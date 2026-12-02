@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { pool } from './db.js'
 import { buildFeed } from './feed.js'
+import { mountSite } from './site.js'
 import { issueToken, requireAuth, revokeAll, signInWithGoogle, userById, type AuthVars } from './auth.js'
 
 // Routes. The server keeps no rules of the product: it stores one state document
@@ -37,6 +38,8 @@ function limited(ip: string, table = attempts, max = RATE_MAX): boolean {
   return a.n > max
 }
 const addressOf = (c: { req: { header: (n: string) => string | undefined } }) => c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local'
+
+mountSite(app)
 
 app.get('/health', async (c) => {
   await pool.query('SELECT 1')

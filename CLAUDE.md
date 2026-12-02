@@ -28,7 +28,7 @@ This is the application layer of Mayorly, a life OS: entries filed into ledgers,
 | `src/core/core.test.ts` | rules tested against a fake clock |
 | `src/main/engine.ts` | heartbeat, sleep detection, broadcast |
 | `src/main/store.ts`, `log.ts`, `updates.ts` | the save and its backups, the log file and crash handling, GitHub-release updates |
-| `docs/release.md`, `docs/privacy.md` | the release checklist (signing, notarization, App Store) and the privacy policy text |
+| `docs/release.md`, `server/site/privacy.md` | the release checklist (signing, notarization, App Store) and the privacy policy, served at the API's `/privacy` (`server/src/site.ts`) |
 | `src/main/overlay.ts` | the window: on Windows the click-through overlay, on macOS the pet-sized panel that follows the tomato |
 | `src/renderer/src/hud/Pet.tsx` | the resting HUD: the tomato, its number, the hover caption |
 | `src/renderer/src/lib/keys.ts` | keys matched by position, hotkeys shown as Option on a Mac |

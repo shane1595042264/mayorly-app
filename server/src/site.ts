@@ -1,0 +1,85 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Hono } from 'hono'
+
+// Mayorly's public pages, on the API's own domain: the home page and the privacy policy that
+// Google's consent screen and App Store Connect link to. The policy is site/privacy.md, the one
+// copy in the repository, rendered here from its few kinds of markdown (headings, paragraphs,
+// lists, bold, italics). Read once at start; the Dockerfile copies site/ next to dist/.
+
+const REPO = 'https://github.com/shane1595042264/mayorly-app'
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const inline = (s: string) =>
+  esc(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/`(.+?)`/g, '<code>$1</code>')
+
+/** The markdown of the policy as HTML: headings, paragraphs, lists, bold, italics, code. */
+export function markdownToHtml(md: string): string {
+  const out: string[] = []
+  for (const block of md.split(/\n\s*\n/)) {
+    const lines = block.trim().split('\n')
+    if (!lines[0]) continue
+    if (lines.every((l) => l.startsWith('- '))) {
+      out.push('<ul>' + lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join('') + '</ul>')
+      continue
+    }
+    const h = /^(#{1,3}) (.*)$/.exec(lines[0])
+    if (h && lines.length === 1) {
+      out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`)
+      continue
+    }
+    out.push(`<p>${inline(lines.join(' '))}</p>`)
+  }
+  return out.join('\n')
+}
+
+const page = (title: string, body: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+:root { color-scheme: light dark; --bg: #faf8f5; --text: #1d1b19; --muted: #6b655f; --accent: #d2452f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #161412; --text: #ece7e1; --muted: #a39b93; --accent: #ef6a52; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 48px 20px 80px; }
+h1 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; }
+h2 { font-size: 21px; margin: 36px 0 8px; }
+p, li { color: var(--text); }
+.lede { color: var(--muted); font-size: 19px; }
+a { color: var(--accent); }
+ul { padding-left: 22px; }
+nav { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 28px; }
+footer { margin-top: 56px; color: var(--muted); font-size: 14px; }
+</style></head>
+<body><main>${body}</main></body></html>`
+
+function readPolicy(): string {
+  for (const dir of [join(process.cwd(), 'site'), join(process.cwd(), 'server', 'site')]) {
+    try {
+      return readFileSync(join(dir, 'privacy.md'), 'utf8')
+    } catch {
+      // the next place
+    }
+  }
+  return '# Mayorly privacy policy\n\nThe policy could not be read. Open an issue in the Mayorly repository on GitHub.'
+}
+
+export function mountSite(app: Hono<any>) {
+  const policy = page('Mayorly privacy policy', markdownToHtml(readPolicy()) + `<footer><a href="/">Mayorly</a></footer>`)
+  const home = page(
+    'Mayorly',
+    `<h1>Mayorly</h1>
+<p class="lede">A desk timer and journal. File what you do into ledgers, run one timer at a time, and earn a coin for every tomato of focused time.</p>
+<p>Mayorly runs on Mac, Windows and iPhone. Everything stays on your device; signing in is optional and only syncs your devices.</p>
+<nav>
+  <a href="${REPO}/releases/latest">Download for Mac and Windows</a>
+  <a href="/privacy">Privacy policy</a>
+  <a href="${REPO}/issues">Support</a>
+</nav>
+<footer>Questions or problems: open an issue on GitHub.</footer>`,
+  )
+  app.get('/', (c) => c.html(home))
+  app.get('/privacy', (c) => c.html(policy))
+}

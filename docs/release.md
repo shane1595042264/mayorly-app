@@ -34,8 +34,8 @@ What only the founder can do:
 1. App Store Connect: create the app with bundle id `app.mayorly`, a **Mac App Distribution** certificate, a **Mac Installer Distribution** certificate, and a Mac App Store provisioning profile saved as `build/embedded.provisionprofile`.
 2. Build with `npm run dist:mas` on a Mac with those certificates, upload the `.pkg` with Transporter, and submit.
 3. **Sign in with Apple (guideline 4.8).** An app that offers Google sign-in must offer Sign in with Apple too. Either add it to mayorly-api (verify Apple identity tokens against Apple's key set the way `server/src/auth.ts` verifies Google's, and open `appleid.apple.com/auth/authorize` through the same loopback flow) or build the store version without the Account section (`MAIN_VITE_API_URL` unset hides it) until that lands. The direct-download build is not bound by 4.8.
-4. A privacy policy URL. `docs/privacy.md` is the text; host it (GitHub Pages is enough) and paste the URL into App Store Connect.
-5. Privacy labels, from `docs/privacy.md`: with an account, "Email Address" and "Name" linked to the user for app functionality, and "Other User Content" (the entries) linked to the user; nothing used for tracking. With the clerk, entry titles go to the AI provider the user chose, under that provider's policy.
+4. A privacy policy URL. `server/site/privacy.md` is the text, served at https://mayorly-api-production.up.railway.app/privacy.
+5. Privacy labels, from `server/site/privacy.md`: with an account, "Email Address" and "Name" linked to the user for app functionality, and "Other User Content" (the entries) linked to the user; nothing used for tracking. With the clerk, entry titles go to the AI provider the user chose, under that provider's policy.
 6. Screenshots, the listing, and the hand-drawn art. Reviewers open the app with no account and no AI key, so the empty flow has to carry the first minute, which it does.
 
 ## The server
