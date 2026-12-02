@@ -62,13 +62,30 @@ jobs:
       # number (CFBundleVersion) is the run number, so every build is higher than the last.
       - name: Package (macOS, signed and notarized)
         if: runner.os == 'macOS' && env.MAC_SIGNED == 'true'
+        # The certificate goes into a keychain of our own: electron-builder 26 unlocks its own
+        # keychain with the .p12's password instead of the keychain's (set-key-partition-list -k),
+        # which macOS refuses ("SecKeychainUnlock: The user name or passphrase you entered is not
+        # correct"), so it gets the identity by name and no CSC_LINK.
         env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          P12: ${{ secrets.CSC_LINK }}
+          P12_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+        run: |
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASSWORD=$(openssl rand -hex 24)
+          security create-keychain -p "$KC_PASSWORD" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASSWORD" "$KC"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/devid.p12"
+          security import "$RUNNER_TEMP/devid.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          rm -f "$RUNNER_TEMP/devid.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASSWORD" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          IDENTITY=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"Developer ID Application: \(.*\)".*/\1/p' | head -1)
+          [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity in the .p12"; exit 1; }
+          CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
       # Squirrel refuses an ad-hoc build, so its feed is renamed out of electron-updater's way:
       # the app's own updater (src/main/macupdate.ts) reads mayorly-mac.yml, stamped with the
       # commit so a Mac already on that commit is not offered it again.
