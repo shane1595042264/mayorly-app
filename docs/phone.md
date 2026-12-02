@@ -81,8 +81,12 @@ A release built before the phone's own build is never taken, so a `ship:ios` ahe
 - **On the iPhone:** Settings, Privacy & Security, Developer Mode, on (it restarts). Pair it with the
   Mac once by cable (Trust This Computer); after that Wi-Fi works.
 - **First launch:** Settings, General, VPN & Device Management, trust your developer certificate.
-- **Free Apple ID:** an install lasts seven days, then iOS will not open it until `ship:ios` runs
-  again. The paid Developer Program ($99 a year) makes it a year, and adds TestFlight.
+- **How long an install lasts:** with a free Apple ID seven days, then iOS will not open it until
+  `ship:ios` runs again. The founder joined the paid Developer Program on 2026-12-02 (renews
+  2027-12-02); the team id stayed 88FX7T6985, and an install now lasts until the Apple Development
+  certificate in the keychain runs out (2027-11-11 for the current one). Run `ship:ios` before
+  then. If an install still says seven days, Xcode reused a profile from the free days: move the
+  `app.mayorly` one out of `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and ship again.
 
 ## Android later
 
