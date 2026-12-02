@@ -11,7 +11,8 @@
 #
 # Once per Mac: Xcode, Settings, Accounts, add your Apple ID (a free one works). Once per phone:
 # Settings, Privacy & Security, Developer Mode on, and pair it with this Mac (cable once, then
-# Wi-Fi). With a free Apple ID an install lasts seven days; run this again within the week.
+# Wi-Fi). With a free Apple ID an install lasts seven days; with a paid Developer Program team
+# (picked on its own once Xcode shows it) it lasts a year.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -38,8 +39,22 @@ if [ -n "${IOS_SIM:-}" ]; then
   exit 0
 fi
 
-# The team: the one in the Apple Development certificate Xcode made for your Apple ID.
+# The team: a paid Developer Program team Xcode knows (an install signed by it lasts a year),
+# else the one in the Apple Development certificate Xcode made for your Apple ID.
 TEAM=${IOS_TEAM:-}
+if [ -z "$TEAM" ]; then
+  TEAM=$(defaults export com.apple.dt.Xcode - 2>/dev/null | python3 -c '
+import plistlib, sys
+try:
+    d = plistlib.loads(sys.stdin.buffer.read())
+except Exception:
+    sys.exit()
+for teams in (d.get("IDEProvisioningTeamByIdentifier") or {}).values():
+    for t in teams:
+        if not t.get("isFreeProvisioningTeam") and t.get("teamID"):
+            print(t["teamID"]); sys.exit()
+' || true)
+fi
 if [ -z "$TEAM" ]; then
   TEAM=$(security find-certificate -a -c "Apple Development" -p 2>/dev/null \
     | openssl x509 -noout -subject -nameopt multiline 2>/dev/null \
