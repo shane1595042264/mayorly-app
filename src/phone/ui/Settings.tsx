@@ -4,7 +4,7 @@ import { ArrowsClockwise, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { type Settings as S } from '@core/index'
 import { BUILD } from '../../shared/build'
-import { accountsAvailable, linkWithCode, signInWithGoogle, signOut, useAccount } from '../account'
+import { accountsAvailable, deleteAccount, linkWithCode, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
@@ -95,6 +95,7 @@ function Account() {
             </span>
             <button type="button" className="btn" style={{ height: 36 }} onClick={() => void signOut()}><SignOut size={16} />Sign out</button>
           </div>
+          <DeleteAccountRow />
         </div>
       ) : (
         <>
@@ -219,5 +220,36 @@ function About() {
         </div>
       </div>
     </section>
+  )
+}
+
+/** Delete account: a second tap confirms, as on the desktop. The phone keeps what is on it. */
+function DeleteAccountRow() {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const press = async () => {
+    if (!confirm) return setConfirm(true)
+    setBusy(true)
+    setErr(null)
+    try {
+      await deleteAccount()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+      setConfirm(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="row" data-setting="delete account, remove account, close account">
+      <span className="row-main">
+        <span className="row-title">Delete account</span>
+        <span className="row-sub" style={err ? { color: 'var(--danger)' } : undefined}>{err ?? 'Removes the account and its copy on the server. This phone keeps its own.'}</span>
+      </span>
+      <button type="button" className="btn" style={{ height: 36, color: 'var(--danger)' }} disabled={busy} onClick={() => void press()}>
+        {busy ? 'Deleting' : confirm ? 'Confirm' : 'Delete'}
+      </button>
+    </div>
   )
 }

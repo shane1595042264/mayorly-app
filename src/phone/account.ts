@@ -97,6 +97,14 @@ export async function linkWithCode(code: string): Promise<void> {
   await signInWith('/auth/link/claim', { code })
 }
 
+/** The account and its synced document go from the server (Apple 5.1.1(v)); the phone keeps its own copy. */
+export async function deleteAccount(): Promise<void> {
+  if (!session) return
+  const res = await fetch(`${API_URL}/account`, { method: 'DELETE', headers: { authorization: `Bearer ${session.token}` } })
+  if (!res.ok && res.status !== 401) throw new Error(`The server answered ${res.status}`)
+  await signOut()
+}
+
 export async function signOut(): Promise<void> {
   session = null
   await removeFile(SESSION)
