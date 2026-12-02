@@ -86,6 +86,8 @@ jobs:
           IDENTITY=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"Developer ID Application: \(.*\)".*/\1/p' | head -1)
           [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity in the .p12"; exit 1; }
           CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+          # The commit, so a Mac already on it (a ship:mac ahead of CI) is not offered it (updates.ts).
+          echo "commit: ${GITHUB_SHA::7}" >> dist/latest-mac.yml
       # Squirrel refuses an ad-hoc build, so its feed is renamed out of electron-updater's way:
       # the app's own updater (src/main/macupdate.ts) reads mayorly-mac.yml, stamped with the
       # commit so a Mac already on that commit is not offered it again.

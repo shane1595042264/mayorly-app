@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { BUILD } from '../shared/build'
 import { log } from './log'
+import { shouldOffer } from './macfeed'
 import { installMacUpdates, signedWithDeveloperId } from './macupdate'
 
 // Updates for the direct-download build: every push to main publishes a GitHub release, checked
@@ -44,13 +46,36 @@ export function installUpdates(dataDir: string): Updates {
   // A Mac build without a Developer ID (every build until the certificate exists, and every
   // ship:mac) updates itself from the same releases: see macupdate.ts.
   if (process.platform === 'darwin' && !signedWithDeveloperId()) return installMacUpdates(dataDir)
-  // A build installed by ship:mac carries no app-update.yml: there is no feed to ask.
-  if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) return updates
-  autoUpdater.autoDownload = true
+  const mac = process.platform === 'darwin'
+  if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) {
+    // A build installed by ship:mac carries no app-update.yml. On Windows there is then no feed
+    // to ask; a Mac with the Developer ID (since 2026-12-02) asks the releases named in
+    // electron-builder.yml, as macupdate.ts did for the ad-hoc builds.
+    if (!mac) return updates
+    autoUpdater.setFeedURL({ provider: 'github', owner: 'shane1595042264', repo: 'mayorly-app' })
+  }
+  // On a Mac a release is downloaded only when macupdate.ts would have offered it: never one from
+  // the commit this build was made from, nor one published before it, so a ship:mac ahead of CI
+  // is not undone by the release CI is still notarizing. dist.yml stamps latest-mac.yml with the
+  // commit.
+  autoUpdater.autoDownload = !mac
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.logger = null
   autoUpdater.on('error', (err) => console.warn('[updates]', err.message))
-  autoUpdater.on('update-available', (info) => log.info('[updates] downloading', info.version))
+  let passed: string | null = null
+  autoUpdater.on('update-available', (info) => {
+    if (mac) {
+      const commit = (info as { commit?: unknown }).commit
+      const feed = { version: info.version, commit: typeof commit === 'string' ? commit : null, releaseDate: info.releaseDate ?? null, files: [] }
+      if (!shouldOffer(feed, BUILD)) {
+        if (passed !== info.version) log.info('[updates] not offered', info.version, '(not newer than this build)')
+        passed = info.version
+        return
+      }
+      autoUpdater.downloadUpdate().catch((err: unknown) => console.warn('[updates]', err instanceof Error ? err.message : String(err)))
+    }
+    log.info('[updates] downloading', info.version)
+  })
   autoUpdater.on('update-downloaded', (info) => {
     log.info('[updates] ready', info.version)
     ready = info.version
