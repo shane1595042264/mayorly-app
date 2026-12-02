@@ -2,6 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The Mac app is signed by its developer
+
+- On a Mac, Mayorly now carries Apple's Developer ID signature and is checked by Apple (notarized), so a fresh download opens without the Open Anyway step in Privacy & Security.
+- Updates on a Mac go through the same signed releases.
+
 ## Ads switch you away, however they start
 
 - An ad on the stream you watch now moves you off Stream watch whenever it shows: one already running when you come back or pick Stream watch, and a pre-roll, too. Before, a break only counted after Mayorly had seen 5 seconds of the stream first, so the ad on Thebausffs' stream today was left playing on Stream watch.
