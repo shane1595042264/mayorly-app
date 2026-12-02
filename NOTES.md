@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Ads switch you away, however they start
+
+- An ad on the stream you watch now moves you off Stream watch whenever it shows: one already running when you come back or pick Stream watch, and a pre-roll, too. Before, a break only counted after Mayorly had seen 5 seconds of the stream first, so the ad on Thebausffs' stream today was left playing on Stream watch.
+- Bringing a stream to the front while it plays an ad keeps you on the task you were on, with the ad muted, and moves you onto Stream watch once the ad is over.
+- Coming back to Stream watch yourself during the same break still stays, as before.
+
 ## Set a hotkey by pressing it
 
 - In Settings, Hotkeys, click a global hotkey's box and press the new keys: it is kept as you press them. Esc, or a click away, keeps the old one.

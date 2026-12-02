@@ -959,9 +959,10 @@ export function wordStep(mem: WordMemory | null, sight: WordSight, hints: { ad: 
  * An ad on the stream being watched is Alt+Q too, and mutes it (with streamMute), so the wait goes
  * to something else. The eye knows an ad the way an ad blocker does, from the page itself: Twitch's
  * banner over the player ("xQc is taking an ad break; stick around to support the stream!",
- * data-a-target video-ad-label) and its countdown, YouTube's player in an ad. Once per break: the
- * break starting while its task is on the desk counts, never one already on when the tab is first
- * heard (a pre-roll as you open it) or one you came back into.
+ * data-a-target video-ad-label) and its countdown, YouTube's player in an ad. Any ad counts, a
+ * pre-roll and a break already on when you arrive included: the founder's rule is that an ad is
+ * never watched on the stream's time. Once per break: coming back to the stream yourself after the
+ * break switched you away is yours, and it stays.
  */
 export const AD = {
   /**
@@ -969,22 +970,16 @@ export const AD = {
    * without it span this long (two of them at least, so one ad-free post between sparse ones is not the end).
    */
   endMs: 3000,
-  /**
-   * A break counts only after this much of the stream itself was seen playing without an ad: a
-   * pre-roll as you open a stream (heard first with no video yet) or after a reload never does.
-   */
-  playMs: 5000,
-  /** Posts come every 0.5 to 5 s; after a silence longer than this, a tab cannot say what it played. */
+  /** Posts come every 0.5 to 5 s; after a silence longer than this, a break heard no more is over. */
   gapMs: 12_000,
+  /** Bringing a stream to the front during an ad waits it out on the task you are on; this long at most. */
+  openWaitMs: 10 * 60_000,
 } as const
 
 /** What the ad watch remembers of one tab. */
 export interface AdMemory {
   on: boolean
   since: number | null
-  /** The stream seen playing without an ad: from when, and last. */
-  playFrom: number | null
-  playAt: number | null
   /** The first post without an ad since one was last seen. */
   clearFrom: number | null
   lastAt: number
@@ -992,38 +987,27 @@ export interface AdMemory {
   switched: boolean
 }
 
-/** One post: whether an ad shows, and whether a video plays (a post with no video says nothing of the stream). */
+/** One post: whether an ad shows. */
 export interface AdPost {
   ad: boolean
-  playing: boolean
 }
 
-/** One post's ad flag: whether a break started or ended on this tab. */
+/**
+ * One post's ad flag: whether a break started or ended on this tab. A break starts with the first
+ * post that shows an ad, whatever came before (a pre-roll too), and ends once ad-free posts span
+ * `AD.endMs`, two of them at least, so the blink between two ads of one break is not its end.
+ */
 export function adWatch(mem: AdMemory | null, post: AdPost, at: number): { memory: AdMemory; started: boolean; ended: boolean } {
-  const quiet = !mem || at - mem.lastAt > AD.gapMs
-  const m: AdMemory = mem ? { ...mem } : { on: false, since: null, playFrom: null, playAt: null, clearFrom: null, lastAt: at, switched: false }
+  const quiet = !!mem && at - mem.lastAt > AD.gapMs
+  const m: AdMemory = mem ? { ...mem } : { on: false, since: null, clearFrom: null, lastAt: at, switched: false }
   m.lastAt = at
-  if (quiet) {
-    m.playFrom = null
-    m.playAt = null
-  }
   if (post.ad) {
     m.clearFrom = null
-    if (m.on) return { memory: m, started: false, ended: false }
-    const played = m.playFrom !== null && m.playAt !== null && m.playAt - m.playFrom >= AD.playMs
+    if (m.on && !quiet) return { memory: m, started: false, ended: false }
     m.on = true
     m.since = at
     m.switched = false
-    m.playFrom = null
-    m.playAt = null
-    return { memory: m, started: played, ended: false }
-  }
-  if (post.playing) {
-    m.playFrom ??= at
-    m.playAt = at
-  } else {
-    m.playFrom = null
-    m.playAt = null
+    return { memory: m, started: true, ended: false }
   }
   if (!m.on) return { memory: m, started: false, ended: false }
   m.clearFrom ??= at
@@ -1122,7 +1106,7 @@ export const OPEN_AFTER_DEATH_MS = 10_000
  * task while a match of yours runs (`leagueHeld`, shared/leagueplay.ts: a look at a stream while you
  * are dead in game is not leaving the game).
  */
-export function openStep(s: MayorlyState, deviceId: string, page: { title: string; live: boolean }, o: { sinceFireMs: number; leagueHeld?: boolean }): PromptStep & { to?: string } {
+export function openStep(s: MayorlyState, deviceId: string, page: { title: string; live: boolean }, o: { sinceFireMs: number; leagueHeld?: boolean }): PromptStep & { to?: string; toId?: Id } {
   if (!s.settings.autoSwitch.streamOpen) return { act: null, why: 'the rule is off' }
   if (!page.live) return { act: null, why: 'not a live stream' }
   const d = s.desk
@@ -1149,7 +1133,7 @@ export function openStep(s: MayorlyState, deviceId: string, page: { title: strin
   // The couch runs only with a coin in hand: no switch to announce that the desk would refuse.
   if (pick.kind === 'leisure' && balance(s) < COUCH_COINS_PER_TOMATO) return { act: null, why: 'no coin for the couch' }
   const act = switchToAction(s, pick)
-  return act ? { act, why: 'switched', to: name(pick) } : { act: null, why: 'already there' }
+  return act ? { act, why: 'switched', to: name(pick), toId: idOf(pick) } : { act: null, why: 'already there' }
 }
 
 const rank = (order: Id[], id: Id) => {

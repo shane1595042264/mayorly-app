@@ -2,6 +2,7 @@ import { appendFile, rename, stat } from 'node:fs/promises'
 import { onDeskId, type Action, type Id } from '@core/index'
 import type { ClerkNotice } from '../shared/bridge'
 import {
+  AD,
   adArm,
   adStep,
   adWatch,
@@ -75,6 +76,10 @@ interface Tab {
   focusSeen: number | null
   /** Its ad break, as last heard. */
   ad: AdMemory | null
+  /** Brought to the front during an ad: the desk waits it out where it is, then goes onto this task (the one that watches streams). */
+  openAfterAd: { at: number; toId: Id | null } | null
+  /** The break and the desk it last tried to switch, so a break that could not switch is not tried again on every post. */
+  adTried: string | null
 }
 
 const OFF: StreamReply = { armed: false, every: HELLO_MS }
@@ -239,12 +244,11 @@ export function streamRule(o: {
     heard = true
     const prev = tabs.get(p.tab)
     const game = gameOf(p.category, p.title)
-    const tab: Tab = prev ?? { seen: null as unknown as TabSeen, memory: null, grid: null, tick: null, mute: false, mutedFor: null, trail: [], focusSeen: null, ad: null }
+    const tab: Tab = prev ?? { seen: null as unknown as TabSeen, memory: null, grid: null, tick: null, mute: false, mutedFor: null, trail: [], focusSeen: null, ad: null, openAfterAd: null, adTried: null }
     // Another game on the same tab (the streamer switched): its detector learns the picture afresh.
     if (prev && prev.seen.game !== game) prev.memory = null
-    // Another load of the page, or another channel in it: what played before says nothing of this
-    // one, so its pre-roll is no break.
-    if (prev?.ad && (prev.seen.eyeId !== p.eyeId || pageOf(prev.seen.title) !== pageOf(p.title))) prev.ad = { ...prev.ad, playFrom: null, playAt: null }
+    // Another load of the page, or another channel in it: its ad, a pre-roll included, is a break of its own.
+    if (prev?.ad && (prev.seen.eyeId !== p.eyeId || pageOf(prev.seen.title) !== pageOf(p.title))) prev.ad = null
     tab.seen = { tab: p.tab, site: p.site, title: p.title, category: p.category, game, visible: p.visible, active: p.active, area: p.area, tainted: p.kind === 'tainted', eye: p.eye, eyeId: p.eyeId, at: now }
     tabs.set(p.tab, tab)
     for (const [k, t] of tabs) if (now - t.seen.at > LEAGUE.forgetMs) tabs.delete(k)
@@ -255,8 +259,19 @@ export function streamRule(o: {
       tab.focusSeen = p.focusAt
       if (now - p.focusAt < 10_000) {
         const step = openStep(engine.state, engine.deviceId, { title: p.title, live: p.live }, { sinceFireMs: fired ? now - fired.at : Infinity, leagueHeld: o.leagueHeld() })
-        if (step.act || step.why !== 'not a live stream') log.info('[stream]', `brought to the front on ${p.site}: ${step.why}${step.to ? `, on ${step.to}` : ''}`)
-        if (step.act) {
+        // An ad on it now: the desk waits the ad out where it is (muted, with streamMute), and goes
+        // onto the stream's task once the ad is over, rather than onto it and straight back off.
+        const waitAd = !!step.act && p.ad
+        const stay = o.title(onDeskId(engine.state))
+        if (step.act || step.why !== 'not a live stream') log.info('[stream]', `brought to the front on ${p.site}: ${waitAd ? `an ad is showing, staying on ${stay} until it is over` : `${step.why}${step.to ? `, on ${step.to}` : ''}`}`)
+        if (waitAd) {
+          tab.openAfterAd = { at: now, toId: step.toId ?? null }
+          if (engine.state.settings.autoSwitch.streamMute && step.toId) {
+            tab.mute = true
+            tab.mutedFor = step.toId
+          }
+          o.say({ phase: 'done', text: `${SITE_NAME[p.site]} ad: staying on ${stay}` })
+        } else if (step.act) {
           o.auto.at = now
           // Bringing a stream to the front is yours: the arrival counts as by hand.
           opening = true
@@ -291,10 +306,14 @@ export function streamRule(o: {
       }
       return r
     }
-    // An ad break beginning on the stream being watched: Alt+Q, and the stream muted on the way out
-    // (through leftStream, with streamMute). Once per break; its end is said only when it switched you.
-    const brk = adWatch(tab.ad, { ad: p.ad, playing: p.area > 0 || p.kind === 'tainted' }, now)
+    // An ad on the stream being watched: Alt+Q, and the stream muted on the way out (through
+    // leftStream, with streamMute). From the break's first moment, or from the desk's arrival on the
+    // stream's task while it still shows (a pre-roll, a break you came back to): the founder never
+    // wants an ad on the stream's time. Once per break: back on the stream yourself after it switched
+    // you is yours. Every break is a line in the log, with what it did and why.
+    const brk = adWatch(tab.ad, { ad: p.ad }, now)
     tab.ad = brk.memory
+    const by = p.adBy ? ` (${p.adBy})` : ''
     // A break that switched you away goes on: the desk brought back to the task it switched you off,
     // by something other than you (an AI prompt's swap-back), is switched off it again while the ad shows.
     const back =
@@ -309,14 +328,17 @@ export function streamRule(o: {
       arrived.taskId === fired.taskId &&
       arrived.taskId === onDeskId(engine.state) &&
       now - arrived.at < 15_000
-    if (brk.started || back) {
+    const tryKey = `${tab.ad.since}:${onDeskId(engine.state)}`
+    if (p.ad && tab.ad.on && (back || (!tab.ad.switched && tab.adTried !== tryKey))) {
       const aa = adArm(engine.state, engine.deviceId)
       const watched = aa.on && pickTab(tabList(), aa.title ?? '', now, { ads: true })?.tab === p.tab
       if (back && !watched) arrived = null
       if (watched) {
         const step = adStep(engine.state, engine.deviceId, { sinceFireMs: fired ? now - fired.at : Infinity, again: back })
         if (back && step.act) arrived = null
-        log.info('[stream]', `ad ${back ? 'still ' : ''}on ${p.site}${p.adBy ? ` (${p.adBy})` : ''}: ${step.why}`)
+        // Tried once for this break on this task; a switch held back a moment ago is tried again.
+        if (step.why !== 'switched a moment ago') tab.adTried = tryKey
+        log.info('[stream]', `ad ${back ? 'still ' : ''}on ${p.site}${by}: ${step.why}`)
         if (step.act) {
           o.auto.at = now
           fired = { at: now, taskId: aa.taskId as Id, tab: p.tab, why: 'ad' }
@@ -328,11 +350,31 @@ export function streamRule(o: {
           }
           o.say({ phase: 'done', text: `${SITE_NAME[p.site]} ad: on ${o.title(onDeskId(engine.state))}` })
         }
+      } else if (brk.started) log.info('[stream]', `ad on ${p.site}${by}: not switched, ${aa.on ? 'another stream is the one watched' : aa.why}`)
+    }
+    if (brk.ended) {
+      const wait = tab.openAfterAd
+      tab.openAfterAd = null
+      tab.adTried = null
+      if (wait && now - wait.at < AD.openWaitMs && p.visible) {
+        // Brought to the front during the ad, and still showing: onto the stream's task now.
+        const step = openStep(engine.state, engine.deviceId, { title: p.title, live: true }, { sinceFireMs: Infinity, leagueHeld: o.leagueHeld() })
+        log.info('[stream]', `ad over on ${p.site}: ${step.act ? `on ${step.to}` : step.why}`)
+        if (step.act) {
+          o.auto.at = now
+          opening = true
+          try {
+            engine.act(step.act, { cause: 'stream', via: `${SITE_NAME[p.site]} ad over`, detail: step.to ? `the task that watches streams: ${step.to}` : undefined })
+          } finally {
+            opening = false
+          }
+          o.say({ phase: 'done', text: `${SITE_NAME[p.site]} ad over: on ${o.title(onDeskId(engine.state))}` })
+        }
+      } else {
+        log.info('[stream]', `ad over on ${p.site}`)
+        const left = brk.memory.switched && fired?.why === 'ad' && fired.tab === p.tab ? fired.taskId : null
+        if (left && onDeskId(engine.state) !== left) o.say({ phase: 'done', text: `${SITE_NAME[p.site]}: the ad break is over` })
       }
-    } else if (brk.ended && brk.memory.switched) {
-      log.info('[stream]', `ad over on ${p.site}`)
-      const left = fired?.why === 'ad' && fired.tab === p.tab ? fired.taskId : null
-      if (left && onDeskId(engine.state) !== left) o.say({ phase: 'done', text: `${SITE_NAME[p.site]}: the ad break is over` })
     }
 
     // While a break that switched you away holds its mute, the eye is not read (an ad has nothing
@@ -428,8 +470,10 @@ export function streamRule(o: {
     if (desk !== lastDesk) {
       const left = lastDesk
       lastDesk = desk
-      const byHand = !firing && now - o.auto.at > 1500 && (action.type === 'desk/switch' || action.type === 'desk/select' || action.type === 'desk/deploy')
+      const byHand = !firing && now - o.auto.at > 1500 && (action.type === 'desk/switch' || action.type === 'desk/select' || action.type === 'desk/deploy' || (action.type === 'entry/capture' && !!action.start))
       arrived = { taskId: desk, at: now, byHand: byHand || opening }
+      // A task you picked yourself drops a wait for an ad's end: you chose where to be.
+      if (byHand) for (const t of tabs.values()) t.openAfterAd = null
       if (byHand && left && lastArm === `on:${left}` && seen && now - seen.at < 3000) {
         log.info('[stream]', `by hand: ${seen.text}`)
         trace(tabs.get(seen.tab), `by hand: ${seen.text}`)

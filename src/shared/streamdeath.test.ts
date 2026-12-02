@@ -567,7 +567,7 @@ describe('a live stream brought to the front', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: gamma', start: true })
     const step = openStep(d.s, 'here', page, { sinceFireMs: Infinity })
-    expect(step).toMatchObject({ why: 'switched', to: 'Stream watch' })
+    expect(step).toMatchObject({ why: 'switched', to: 'Stream watch', toId: d.stream })
     d.act(step.act!)
     expect(onDeskId(d.s)).toBe(d.stream)
     // On it already: nothing more.
@@ -614,7 +614,7 @@ describe('an ad break', () => {
     const out: string[] = []
     for (const [ms, what] of timeline) {
       for (const end = t + ms; t < end; t += every) {
-        const r = adWatch(m, { ad: what === 'ad', playing: what !== 'none' }, now + t)
+        const r = adWatch(m, { ad: what === 'ad' }, now + t)
         m = r.memory
         if (r.started) out.push(`start@${t}`)
         if (r.ended) out.push(`end@${t}`)
@@ -627,17 +627,24 @@ describe('an ad break', () => {
     expect(breaks([[6000, 'play'], [30_000, 'ad'], [6000, 'play']])).toEqual(['start@6000', `end@${36_000 + AD.endMs}`])
   })
 
-  it('never starts on a pre-roll: a tab heard first mid-ad, first with no video yet, or after a moment of play', () => {
-    expect(breaks([[20_000, 'ad'], [5000, 'play']])).toEqual([`end@${20_000 + AD.endMs}`])
+  it('starts on any ad: a pre-roll, one already on when the tab is first heard, one after a moment of play', () => {
+    // A break already on when the tab is first heard (you came back to it): the founder never wants an ad on the stream's time.
+    expect(breaks([[20_000, 'ad'], [5000, 'play']])).toEqual(['start@0', `end@${20_000 + AD.endMs}`])
     // Opening a channel: a hello with no video, then the pre-roll.
-    expect(breaks([[2000, 'none'], [20_000, 'ad'], [5000, 'play']])).toEqual([`end@${22_000 + AD.endMs}`])
+    expect(breaks([[2000, 'none'], [20_000, 'ad'], [5000, 'play']])).toEqual(['start@2000', `end@${22_000 + AD.endMs}`])
     // A reload: the stream played, the page went blank, and its pre-roll came up.
-    expect(breaks([[10_000, 'play'], [1000, 'none'], [3000, 'play'], [10_000, 'ad']])).toEqual([])
-    // After a silence nothing is known of what played.
-    const first = adWatch(null, { ad: false, playing: true }, now)
-    const played = adWatch(first.memory, { ad: false, playing: true }, now + 6000)
-    expect(adWatch(played.memory, { ad: true, playing: true }, now + 30_000).started).toBe(false)
-    expect(adWatch(played.memory, { ad: true, playing: true }, now + 8000).started).toBe(true)
+    expect(breaks([[10_000, 'play'], [1000, 'none'], [3000, 'play'], [10_000, 'ad']])).toEqual(['start@14000'])
+  })
+
+  it('is over after a silence, and an ad heard after one is a break of its own', () => {
+    const on = adWatch(null, { ad: true }, now)
+    expect(on.started).toBe(true)
+    expect(adWatch(on.memory, { ad: false }, now + AD.gapMs + 1000).ended).toBe(true)
+    const again = adWatch(on.memory, { ad: true }, now + AD.gapMs + 1000)
+    expect(again.started).toBe(true)
+    expect(again.memory.switched).toBe(false)
+    // Within the gap it is the same break, and what it did stays.
+    expect(adWatch({ ...on.memory, switched: true }, { ad: true }, now + 4000)).toMatchObject({ started: false, memory: { switched: true } })
   })
 
   it('is one break through the blink between two ads, at two posts a second or one in 5 s', () => {
