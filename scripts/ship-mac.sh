@@ -15,6 +15,10 @@ esac
 # Always Allow for safeStorage holds across ships; without that too, the build is ad-hoc signed
 # and the prompt returns after every ship. See docs/release.md.
 if [ -n "${CSC_NAME:-}${CSC_LINK:-}" ]; then SIGN="-c.mac.hardenedRuntime=true"
+elif DEVID=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1) && [ -n "$DEVID" ]; then
+  # The founder's Developer ID (in the keychain since 2026-12-02): electron-builder wants the name
+  # without its "Developer ID Application: " prefix.
+  export CSC_NAME="${DEVID#Developer ID Application: }"; SIGN="-c.mac.hardenedRuntime=true"
 elif security find-identity -v -p codesigning | grep -q '"Mayorly Local"'; then SIGN="-c.mac.identity=Mayorly Local"
 else SIGN="-c.mac.identity=-"; fi
 echo "ship-mac: signing with ${SIGN#-c.mac.}"
