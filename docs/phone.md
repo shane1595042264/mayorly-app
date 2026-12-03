@@ -74,6 +74,16 @@ question is what am I on and how much is left.
 
 A release built before the phone's own build is never taken, so a `ship:ios` ahead of CI is not undone.
 
+## Friends: TestFlight
+
+Other people install the app from TestFlight's public link,
+https://testflight.apple.com/join/zCGbjPGd (the external group Friends in App Store Connect, app
+Mayorly, id 6842202113; the API's home page links to it). `npm run ship:testflight` archives the
+app and uploads it; add the build to Friends, and Apple's Beta App Review passes the first build of
+each version (about a day), later builds usually at once. A TestFlight build lasts 90 days, so
+upload one at least that often; between uploads the web layer still updates over the air as above.
+Test Information (description, the review contact, no sign-in needed) is filled in once.
+
 ## One-time setup (the founder's hands)
 
 - **Xcode, Settings, Accounts:** add your Apple ID. A free one works. Xcode then makes the Apple

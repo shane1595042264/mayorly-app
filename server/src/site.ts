@@ -8,6 +8,8 @@ import type { Hono } from 'hono'
 // lists, bold, italics). Read once at start; the Dockerfile copies site/ next to dist/.
 
 const REPO = 'https://github.com/shane1595042264/mayorly-app'
+// The Friends group's public link in TestFlight: anyone with it installs the iPhone app.
+const TESTFLIGHT = 'https://testflight.apple.com/join/zCGbjPGd'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const inline = (s: string) =>
@@ -74,6 +76,7 @@ export function mountSite(app: Hono<any>) {
 <p class="lede">A desk timer and journal. File what you do into ledgers, run one timer at a time, and earn a coin for every tomato of focused time.</p>
 <p>Mayorly runs on Mac, Windows and iPhone. Everything stays on your device; signing in is optional and only syncs your devices.</p>
 <nav>
+  <a href="${TESTFLIGHT}">Get it on iPhone (TestFlight)</a>
   <a href="${REPO}/releases/latest">Download for Mac and Windows</a>
   <a href="/privacy">Privacy policy</a>
   <a href="${REPO}/issues">Support</a>
