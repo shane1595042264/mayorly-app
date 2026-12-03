@@ -484,7 +484,10 @@ export interface ClerkLine {
   text: string
 }
 
-export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'tipsForce' | 'tips'
+export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'tipsForce' | 'tips' | RuleHotkey
+
+/** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
+export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay'
 
 /**
  * Tips: a click on something a key does shows that key, big, in the middle of the screen. In force

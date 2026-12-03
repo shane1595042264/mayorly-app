@@ -1,5 +1,5 @@
 import type { Calendar, HoursWindow } from './model'
-import type { HotkeyAction, MayorlyState, Settings } from './model'
+import type { AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
 
@@ -22,6 +22,48 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   // Side by side, and clear of every Alt key above: force mode and tips.
   tipsForce: 'Ctrl+Alt+.',
   tips: 'Ctrl+Alt+,',
+  // The auto switch rules, each on and off from anywhere. The AI prompt rule is Alt+Q's own, with
+  // Shift; the others wait for a key of your choosing.
+  ruleAiPrompt: 'Alt+Shift+Q',
+  ruleStreamDeath: '',
+  ruleStreamAd: '',
+  ruleStreamOpen: '',
+  ruleStreamMute: '',
+  ruleLeaguePlay: '',
+}
+
+/** Each auto switch rule's hotkey. */
+export const RULE_HOTKEY: Record<keyof AutoSwitchRules, RuleHotkey> = {
+  aiPrompt: 'ruleAiPrompt',
+  streamDeath: 'ruleStreamDeath',
+  streamAd: 'ruleStreamAd',
+  streamOpen: 'ruleStreamOpen',
+  streamMute: 'ruleStreamMute',
+  leaguePlay: 'ruleLeaguePlay',
+}
+
+/** Each auto switch rule in a few words, for the pet's notice when its key turns it on or off. */
+export const RULE_NAME: Record<keyof AutoSwitchRules, string> = {
+  aiPrompt: 'Auto switch on AI prompts',
+  streamDeath: 'Auto switch when the streamer dies',
+  streamAd: 'Auto switch on stream ads',
+  streamOpen: 'Auto switch to a stream you bring to the front',
+  streamMute: 'Muting the streams you leave',
+  leaguePlay: 'Auto switch to League when you play',
+}
+
+/**
+ * A save's hotkeys over the defaults. A hotkey new since the save takes its default only when the
+ * save does not already use that combo for something else, so an update never takes a key from you.
+ */
+export function hotkeysOf(saved: Partial<Record<HotkeyAction, string>> | undefined): Record<HotkeyAction, string> {
+  const out = { ...DEFAULT_HOTKEYS, ...saved }
+  if (!saved) return out
+  const used = new Set(Object.values(saved).filter((v): v is string => typeof v === 'string' && !!v).map((v) => v.toLowerCase()))
+  for (const a of Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]) {
+    if (!(a in saved) && out[a] && used.has(out[a].toLowerCase())) out[a] = ''
+  }
+  return out
 }
 
 /** Nine to five, minutes from midnight. */
@@ -143,7 +185,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     leisure: (x.leisure ?? []).map((it) => ({ ...it, cues: Array.isArray(it.cues) ? it.cues : [] })),
     entries: (x.entries ?? []).map((e) => ({ ...e, tomatoes: Number.isFinite(e.tomatoes) ? e.tomatoes : 0 })),
     trash: (Array.isArray(x.trash) ? x.trash : []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.deletedAt)).map((t) => ({ ...t, tomatoes: Number.isFinite(t.tomatoes) ? t.tomatoes : 0 })),
-    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: { ...DEFAULT_HOTKEYS, ...x.settings?.hotkeys }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } } },
+    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } } },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),

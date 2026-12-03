@@ -1,7 +1,7 @@
 // The keymap: every in-app key, by scope, with its default; what the user changed lives in
 // settings.keymap and syncs with the account. The global hotkeys (settings.hotkeys) stay
 // Electron accelerators owned by the shell; the Keymap screen shows them under Anywhere.
-import type { HotkeyAction, Settings } from '@core/index'
+import { RULE_HOTKEY, RULE_NAME, type AutoSwitchRules, type HotkeyAction, type RuleHotkey, type Settings } from '@core/index'
 import { IS_MAC, MODIFIER_KEYS, physicalKey } from './keys'
 
 export type Scope = 'global' | 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'list' | 'shelf' | 'cal' | 'move' | 'keymap'
@@ -52,7 +52,12 @@ export const GLOBAL_ACTIONS: [HotkeyAction, string][] = [
   ['switchLog', 'Switch log: what moved the desk, and why'],
   ['tipsForce', 'Force mode: a click a key does waits for the key, on and off'],
   ['tips', 'Tips for the mouse, on and off'],
+  // Each auto switch rule, set beside its switch under Settings, Auto switch.
+  ...(Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r): [HotkeyAction, string] => [RULE_HOTKEY[r], `${RULE_NAME[r]}, on and off`]),
 ]
+
+/** The auto switch rules' hotkeys, which Settings shows beside each rule rather than with the others. */
+export const RULE_HOTKEYS = new Set<HotkeyAction>(Object.values(RULE_HOTKEY) as RuleHotkey[])
 
 export const KEYS: KeyDef[] = [
   { id: 'plus.ledger', scope: 'plus', label: 'Ledger arm', keys: ['ArrowUp', 'w'], note: 'Also with the swap key, in the same breath' },
@@ -140,6 +145,7 @@ export const KEYS: KeyDef[] = [
   { id: 'keymap.move', scope: 'keymap', label: 'Select a row', keys: ['j', 'k'], fixed: true, note: 'Or the arrows' },
   { id: 'keymap.bind', scope: 'keymap', label: 'Change the key', keys: ['Enter'], fixed: true, note: 'Then press the new key. Shift+Enter sets the second key' },
   { id: 'keymap.reset', scope: 'keymap', label: 'Back to the default', keys: ['Backspace'], fixed: true },
+  { id: 'keymap.remove', scope: 'keymap', label: 'Remove the key', keys: ['Delete'], fixed: true, note: 'A global key goes altogether, so nothing is on it; an in-app one keeps only its first key' },
   { id: 'keymap.close', scope: 'keymap', label: 'Close', keys: ['Escape'], fixed: true },
 ]
 

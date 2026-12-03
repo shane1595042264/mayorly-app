@@ -22,6 +22,12 @@ describe('tips', () => {
     expect(describeTip(el(tip('hotkey:plus', 'open the swap menu')), settings)).toMatchObject({ raw: ['Alt+T'], hotkey: 'plus', does: 'open the swap menu' })
   })
 
+  it('an auto switch rule shows its own key, and nothing while it has none', () => {
+    expect(describeTip(el(tip('hotkey:ruleAiPrompt')), settings)).toMatchObject({ keys: ['Alt+Shift+Q'], hotkey: 'ruleAiPrompt', does: 'auto switch on AI prompts, on and off' })
+    expect(describeTip(el(tip('hotkey:ruleStreamAd')), settings)).toBeNull()
+    expect(describeTip(el(tip('hotkey:ruleStreamAd')), { ...settings, hotkeys: { ...settings.hotkeys, ruleStreamAd: 'Ctrl+Alt+A' } })?.keys).toEqual(['Ctrl+Alt+A'])
+  })
+
   it('names nothing for an id it does not know', () => {
     expect(describeTip(el(tip('no.such.key')), settings)).toBeNull()
   })

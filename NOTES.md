@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## A key for each auto switch rule
+
+- Every rule under Settings, Auto switch has a key box on its right. Click it and press a combo, and that combo turns the rule on and off from any app; the tomato says which, and the key to undo it.
+- Auto switch on AI prompts comes with Alt+Shift+Q (Alt+Q's own switch, with Shift). The other rules wait for a key you choose.
+- With a key set, clicking the rule's switch shows its key as a tip, and in force mode waits for you to press it.
+- Backspace in any hotkey box leaves it without a key.
+
 ## The Mac app is signed by its developer
 
 - On a Mac, Mayorly now carries Apple's Developer ID signature and is checked by Apple (notarized), so a fresh download opens without the Open Anyway step in Privacy & Security.

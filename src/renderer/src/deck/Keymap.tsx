@@ -63,7 +63,8 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
       global: a,
       changed: hk[a] !== DEFAULT_HOTKEYS[a],
       uses: usesOf(`global.${a}`),
-      conflicts: GLOBAL_ACTIONS.filter(([b]) => b !== a && hk[b] === hk[a]).map(([, l]) => l),
+      // Keys left unset ('') are no clash with each other.
+      conflicts: hk[a] ? GLOBAL_ACTIONS.filter(([b]) => b !== a && hk[b] === hk[a]).map(([, l]) => l) : [],
     }))
     const local: Row[] = KEYS.map((d) => {
       const keys = keysFor(d.id, s.settings)
@@ -203,7 +204,9 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
       } else if (k === 'Backspace') {
         if (row) reset(row)
       } else if (k === 'Delete') {
-        if (row && !row.global && !row.fixed) setLocal(row, row.keys.slice(0, 1))
+        // A global key goes altogether; an in-app one keeps its first key.
+        if (row?.global) setGlobal(row.global, '')
+        else if (row && !row.fixed) setLocal(row, row.keys.slice(0, 1))
       } else return
       e.preventDefault()
     }
@@ -227,7 +230,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
             <MagnifyingGlass size={14} />
             <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search  /" spellCheck={false} autoComplete="off" aria-label="Search the keymap" />
           </label>
-          <span className="keymap-hint dim">{flash ?? 'j k select   Enter rebind   Backspace default   Esc done'}</span>
+          <span className="keymap-hint dim">{flash ?? 'j k select   Enter rebind   Backspace default   Del remove   Esc done'}</span>
         </header>
         <div className="keymap-list">
           {sections.map((sc) => (

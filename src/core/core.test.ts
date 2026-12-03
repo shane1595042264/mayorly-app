@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_HOTKEYS, firstRunState, migrate } from './seed'
+import { DEFAULT_HOTKEYS, firstRunState, migrate, RULE_HOTKEY } from './seed'
 import { DEVICE_SETTINGS, isDeviceOnly } from './reducer'
 import { clampScale, dragScale } from '../shared/pet'
 import {
@@ -1509,9 +1509,30 @@ describe('the harvest', () => {
 
 describe('hotkeys', () => {
   it('defaults are distinct combos, so no key does two things', () => {
-    const combos = Object.values(DEFAULT_HOTKEYS)
+    const combos = Object.values(DEFAULT_HOTKEYS).filter(Boolean)
     expect(new Set(combos).size).toBe(combos.length)
     expect(DEFAULT_HOTKEYS.move).toBe('Alt+G')
+  })
+
+  it('every auto switch rule has a hotkey of its own; the AI prompt rule comes with Alt+Shift+Q, the rest wait for one', () => {
+    expect(Object.keys(RULE_HOTKEY).sort()).toEqual(Object.keys(firstRunState(0, () => 'x').settings.autoSwitch).sort())
+    expect(DEFAULT_HOTKEYS.ruleAiPrompt).toBe('Alt+Shift+Q')
+    expect(Object.values(RULE_HOTKEY).filter((a) => DEFAULT_HOTKEYS[a])).toEqual(['ruleAiPrompt'])
+  })
+
+  it('an update gives a new hotkey its default only when the save does not already use that combo', () => {
+    const save = (hotkeys: Record<string, string>) => {
+      const old = JSON.parse(JSON.stringify(firstRunState(0, () => 'x')))
+      old.settings.hotkeys = hotkeys
+      return migrate(old)!.settings.hotkeys
+    }
+    // A save from before the rule keys: Alt+Shift+Q comes with the update.
+    expect(save({ switch: 'Alt+Q', schedule: 'Alt+\\' })).toMatchObject({ ruleAiPrompt: 'Alt+Shift+Q', ruleStreamAd: '', schedule: 'Alt+\\', plus: 'Alt+T' })
+    // A save that put something else on Alt+Shift+Q keeps it, and the rule waits for a key.
+    expect(save({ capture: 'alt+shift+q' })).toMatchObject({ capture: 'alt+shift+q', ruleAiPrompt: '' })
+    // A key you cleared stays cleared, and one you set stays set.
+    expect(save({ ruleAiPrompt: '' }).ruleAiPrompt).toBe('')
+    expect(save({ ruleStreamAd: 'Ctrl+Alt+A' }).ruleStreamAd).toBe('Ctrl+Alt+A')
   })
 })
 

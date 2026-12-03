@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { isDeviceOnly, migrate, onDeskId, randomTask, restSession, scheduledNow, switchToAction, type Action, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { isDeviceOnly, migrate, onDeskId, randomTask, restSession, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClerkNotice, type Command, type UiMode } from '../shared/bridge'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
@@ -635,6 +635,17 @@ function boot() {
       text: what === 'on' ? (next.on ? `Tips on. ${key(hk.tips)} turns them off.` : `Tips off. ${key(hk.tips)} turns them on.`) : next.force ? `Force mode on: a click a key does waits for the key. ${key(hk.tipsForce)} turns it off.` : `Force mode off: clicks work again. ${key(hk.tipsForce)} turns it on.`,
     })
   }
+  // An auto switch rule on its own key: on or off from anywhere, and the pet says which, with the key to undo it.
+  const toggleRule = (rule: keyof AutoSwitchRules) => {
+    const rules = engine.state.settings.autoSwitch
+    const on = !rules[rule]
+    engine.dispatch({ type: 'settings/update', patch: { autoSwitch: { ...rules, [rule]: on } } })
+    const key = (a: string) => (process.platform === 'darwin' ? a.replace('Ctrl', 'Control').replace('Alt', 'Option') : a)
+    const accel = engine.state.settings.hotkeys[RULE_HOTKEY[rule]]
+    log.info('[rules]', `${rule} ${on ? 'on' : 'off'} by its key ${accel}`)
+    say({ phase: 'done', text: `${RULE_NAME[rule]}: ${on ? 'on' : 'off'}. ${key(accel)} turns it ${on ? 'off' : 'on'}.` })
+  }
+  const ruleHandlers = Object.fromEntries((Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r) => [RULE_HOTKEY[r], () => toggleRule(r)])) as Record<(typeof RULE_HOTKEY)[keyof AutoSwitchRules], () => void>
   let applied: Settings | null = null
   let appliedRecipes = ''
   // Settings is listening for a new hotkey: every global shortcut is let go until it is done, or the
@@ -675,6 +686,7 @@ function boot() {
         gaming: toggleGaming,
         tipsForce: () => toggleTips('force'),
         tips: () => toggleTips('on'),
+        ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
       if (failed.length) {
         const failures = { keys: failed, reason: refusedAsOptionOnly(failed) ? ('option-only' as const) : undefined }

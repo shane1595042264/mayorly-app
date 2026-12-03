@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, GoogleLogo, Keyboard, Play, Plus, Robot, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { ALARM_TONES, DEFAULT_HOTKEYS, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
+import { ALARM_TONES, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
 import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
-import { actionFor, GLOBAL_ACTIONS, keymapOpen } from '../lib/keymap'
+import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { decodeAlarm, playAlarm, sfx } from '../lib/sound'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
@@ -135,7 +135,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
 
           {kind === 'electron' && (
             <Area id="switch" title="Auto switch" lede="Rules that change the task on the desk for you. Each one is kept on this computer only." open={area}>
-              <AutoSwitchRows rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} />
+              <AutoSwitchRows rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
             </Area>
           )}
 
@@ -223,7 +223,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
             </Row>
             <Row
               title="Global hotkeys"
-              desc={<>They work from any app. To change one, click its box and press the new keys, a combo such as {EXAMPLE} or Ctrl+Shift+Space; Esc keeps the old one.{IS_MAC && ' Option combos replace the characters they would type while Mayorly runs.'}</>}
+              desc={<>They work from any app. To change one, click its box and press the new keys, a combo such as {EXAMPLE} or Ctrl+Shift+Space; Esc keeps the old one, Backspace leaves it without a key. Each auto switch rule has a key of its own beside it, under Auto switch.{IS_MAC && ' Option combos replace the characters they would type while Mayorly runs.'}</>}
               setting="hotkeys, shortcuts, keys, global"
               aside={
                 <button type="button" className="btn" onClick={openKeymap} title="Every key in the app, and the ones you changed (? in the deck)" {...tip('deck.keymap', 'every key in the app')}>
@@ -232,7 +232,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
               }
             >
               <div className="hotkeys">
-                {GLOBAL_ACTIONS.map(([action, label]) => (
+                {GLOBAL_ACTIONS.filter(([action]) => !RULE_HOTKEYS.has(action)).map(([action, label]) => (
                   <HotkeyField key={action} action={action} label={label} hotkeys={st.hotkeys} onCommit={(v) => set({ hotkeys: { ...st.hotkeys, [action]: v } })} />
                 ))}
               </div>
@@ -699,7 +699,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'streamAd',
     label: 'When the stream plays an ad, switch to your recent task',
-    help: 'On the task that watches streams, an ad break starting on its stream (any game or Just Chatting, even in a tab behind others) does what Alt+Q does, so you can get something done instead of listening to it; the stream is muted too while Mute the streams is on, until the break is over, and a notice says when it is. Mayorly knows an ad from the page itself, as an ad blocker does: Twitch\'s ad banner ("xQc is taking an ad break") and countdown, YouTube\'s ad player. Once per break, and only after the stream itself has played a few seconds, so the ad before a stream starts never switches you away; until the break ends, an AI prompt does not take you back to it. Needs the Mayorly extension; after an update, press its reload button once in chrome://extensions, then reload the stream page.',
+    help: 'On the task that watches streams, an ad break starting on its stream (any game or Just Chatting, even in a tab behind others) does what Alt+Q does, so you can get something done instead of listening to it; the stream is muted too while Mute the streams is on, until the break is over, and a notice says when it is. Mayorly knows an ad from the page itself, as an ad blocker does: Twitch\'s ad banner ("xQc is taking an ad break") and countdown, YouTube\'s ad player. Any ad counts: one already running when you come back to the stream or pick its task, and the one before a stream starts. Once per break, so coming back to the stream yourself during the same break stays; until the break ends, an AI prompt does not take you back to it. Bringing the stream to the front during an ad keeps you where you are, muted, and puts its task on the desk once the ad is over. Needs the Mayorly extension; after an update, press its reload button once in chrome://extensions, then reload the stream page.',
   },
   {
     key: 'streamOpen',
@@ -740,13 +740,27 @@ const SWITCH_GROUPS: { title: string; desc: string; setting: string; keys: (keyo
   },
 ]
 
-function AutoSwitchRows({ rules, set }: { rules: AutoSwitchRules; set: (r: AutoSwitchRules) => void }) {
+function AutoSwitchRows({ rules, set, hotkeys, setHotkeys }: {
+  rules: AutoSwitchRules
+  set: (r: AutoSwitchRules) => void
+  hotkeys: Settings['hotkeys']
+  setHotkeys: (h: Settings['hotkeys']) => void
+}) {
   return (
     <>
       {SWITCH_GROUPS.map((g) => (
-        <Row key={g.title} title={g.title} desc={g.desc} setting={`auto switch, ${g.setting}`}>
+        <Row key={g.title} title={g.title} desc={g.desc} setting={`auto switch, ${g.setting}, hotkey, shortcut`}>
           {AUTO_SWITCH.filter((r) => g.keys.includes(r.key)).map((r) => (
-            <SwitchRule key={r.key} label={r.label} help={r.help} value={rules[r.key]} onChange={(on) => set({ ...rules, [r.key]: on })} />
+            <SwitchRule
+              key={r.key}
+              rule={r.key}
+              label={r.label}
+              help={r.help}
+              value={rules[r.key]}
+              onChange={(on) => set({ ...rules, [r.key]: on })}
+              hotkeys={hotkeys}
+              onKey={(v) => setHotkeys({ ...hotkeys, [RULE_HOTKEY[r.key]]: v })}
+            />
           ))}
         </Row>
       ))}
@@ -754,12 +768,36 @@ function AutoSwitchRows({ rules, set }: { rules: AutoSwitchRules; set: (r: AutoS
   )
 }
 
-/** One rule: its switch and what it does, two lines of that until More opens the rest. */
-function SwitchRule({ label, help, value, onChange }: { label: string; help: string; value: boolean; onChange: (v: boolean) => void }) {
+/**
+ * One rule: its switch, its own global hotkey on the right (on and off from any app), and what it
+ * does, two lines of that until More opens the rest. With a key set, the switch carries a tip, so a
+ * click on it shows the key (and in force mode waits for it).
+ */
+function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
+  rule: keyof AutoSwitchRules
+  label: string
+  help: string
+  value: boolean
+  onChange: (v: boolean) => void
+  hotkeys: Settings['hotkeys']
+  onKey: (v: string) => void
+}) {
   const [open, setOpen] = useState(false)
+  const action = RULE_HOTKEY[rule]
+  const key = useHotkeyCapture(action, hotkeys, onKey)
   return (
     <div className="switch-rule">
-      <Check label={label} value={value} onChange={onChange} />
+      <div className="switch-rule-head">
+        <Check label={label} value={value} onChange={onChange} tip={hotkeys[action] ? tip(`hotkey:${action}`) : undefined} />
+        <button
+          type="button"
+          {...key.box}
+          className={`${key.box.className} hotkey-box-rule`}
+          aria-label={`The key for this rule: ${key.value ? hotkeyLabel(key.value) : 'none'}. Click and press the new keys`}
+          title="Turns this rule on and off from any app. Click, then press the keys"
+        />
+      </div>
+      {key.note && <div className="switch-rule-key-note">{key.note}</div>}
       <p className={`field-help switch-rule-help ${open ? 'open' : ''}`}>{help}</p>
       <button type="button" className="switch-rule-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>
     </div>
@@ -964,17 +1002,16 @@ function HouseRuleRow({ id, text, learned }: { id: string; text: string; learned
   )
 }
 
+/** A label's first word in lower case, unless it is an acronym: "Auto switch" is "auto switch", "AI" stays. */
+const lowerFirst = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)
+
 /**
- * A global hotkey, set by pressing it: click the box (or Enter on it), press the new combo, and it is
+ * Listening for a global hotkey: click the box (or Enter on it), press the new combo, and it is
  * kept. While the box listens the shell lets go of every global shortcut (`holdHotkeys`), so a combo
- * already in use reaches the box instead of running. Esc, or a click away, keeps the old one.
+ * already in use reaches the box instead of running. Esc, or a click away, keeps the old one;
+ * Backspace or Delete leaves the action without a key. Returns the box's props and the line under it.
  */
-function HotkeyField({ action, label, hotkeys, onCommit }: {
-  action: HotkeyAction
-  label: string
-  hotkeys: Settings['hotkeys']
-  onCommit: (v: string) => void
-}) {
+function useHotkeyCapture(action: HotkeyAction, hotkeys: Settings['hotkeys'], onCommit: (v: string) => void) {
   const value = hotkeys[action]
   const [listening, setListening] = useState(false)
   const [held, setHeld] = useState('')
@@ -1001,9 +1038,20 @@ function HotkeyField({ action, label, hotkeys, onCommit }: {
         return
       }
       if (e.type === 'keyup') return
+      const bare = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
       if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) {
         setSay(null)
         stop()
+        return
+      }
+      const { value: was, hotkeys: all, onCommit: commit } = now.current
+      if (bare && (e.key === 'Backspace' || e.key === 'Delete')) {
+        setSay(null)
+        stop()
+        if (was) {
+          sfx.tick()
+          commit('')
+        }
         return
       }
       const accel = acceleratorOf(e)
@@ -1011,10 +1059,9 @@ function HotkeyField({ action, label, hotkeys, onCommit }: {
         setSay(hotkeyRefusal(e))
         return
       }
-      const { value: was, hotkeys: all, onCommit: commit } = now.current
       const other = GLOBAL_ACTIONS.find(([a]) => a !== action && all[a] === accel)
       if (other) {
-        setSay(`${hotkeyLabel(accel)} is already ${other[1].split(/[,:]/)[0].toLowerCase()}. Press another`)
+        setSay(`${hotkeyLabel(accel)} is already ${lowerFirst(other[1].split(/[,:]/)[0])}. Press another`)
         return
       }
       setSay(null)
@@ -1032,34 +1079,45 @@ function HotkeyField({ action, label, hotkeys, onCommit }: {
       bridge.holdHotkeys?.(false)
     }
   }, [listening, action])
+  const box = {
+    className: `hotkey-box mono ${listening ? 'is-listening' : ''} ${say ? 'invalid' : ''} ${!value && !listening ? 'is-empty' : ''}`,
+    onClick: () => {
+      setSay(null)
+      setHeld('')
+      setListening((on) => !on)
+    },
+    onBlur: () => {
+      setListening(false)
+      setHeld('')
+      setSay(null)
+    },
+    children: listening ? (held ? `${hotkeyLabel(held)}+` : 'Press the new keys') : value ? hotkeyLabel(value) : 'No key',
+  }
+  const note = say ? (
+    <span className="field-error">{say}</span>
+  ) : listening ? (
+    <span className="field-help">{value ? `Esc keeps ${hotkeyLabel(value)}, Backspace leaves it without a key` : 'Esc leaves it without a key'}</span>
+  ) : null
+  return { value, listening, box, note }
+}
+
+/** A global hotkey in the Hotkeys area: its name, its box, and the way back to its default. */
+function HotkeyField({ action, label, hotkeys, onCommit }: {
+  action: HotkeyAction
+  label: string
+  hotkeys: Settings['hotkeys']
+  onCommit: (v: string) => void
+}) {
+  const key = useHotkeyCapture(action, hotkeys, onCommit)
   const def = DEFAULT_HOTKEYS[action]
   return (
     <div className="field">
       <span className="field-label caps">{label}</span>
-      <button
-        type="button"
-        className={`hotkey-box mono ${listening ? 'is-listening' : ''} ${say ? 'invalid' : ''}`}
-        aria-label={`${label}: ${hotkeyLabel(value)}. Click and press the new keys`}
-        onClick={() => {
-          setSay(null)
-          setHeld('')
-          setListening((on) => !on)
-        }}
-        onBlur={() => {
-          setListening(false)
-          setHeld('')
-          setSay(null)
-        }}
-      >
-        {listening ? (held ? `${hotkeyLabel(held)}+` : 'Press the new keys') : hotkeyLabel(value)}
-      </button>
-      {say ? (
-        <span className="field-error">{say}</span>
-      ) : listening ? (
-        <span className="field-help">Esc keeps {hotkeyLabel(value)}</span>
-      ) : value !== def ? (
-        <button type="button" className="hotkey-reset" onClick={() => onCommit(def)}>Back to {hotkeyLabel(def)}</button>
-      ) : null}
+      <button type="button" {...key.box} aria-label={`${label}: ${key.value ? hotkeyLabel(key.value) : 'no key'}. Click and press the new keys`} />
+      {key.note ??
+        (key.value !== def ? (
+          <button type="button" className="hotkey-reset" onClick={() => onCommit(def)}>{def ? `Back to ${hotkeyLabel(def)}` : 'Remove the key'}</button>
+        ) : null)}
     </div>
   )
 }
@@ -1224,9 +1282,9 @@ function Num({ label, help, value, min, max, step = 1, onChange }: { label: stri
   )
 }
 
-function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+function Check({ label, value, onChange, tip: tipAttrs }: { label: string; value: boolean; onChange: (v: boolean) => void; tip?: Record<string, string> }) {
   return (
-    <label className="check">
+    <label className="check" {...tipAttrs}>
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
       <span className="check-box" aria-hidden />
       <span>{label}</span>

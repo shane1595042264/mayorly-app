@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Command } from '../../../shared/bridge'
-import type { HotkeyAction, Settings } from '@core/index'
+import { RULE_HOTKEY, type AutoSwitchRules, type HotkeyAction, type Settings } from '@core/index'
 import { bridge } from '../bridge'
 import { current } from '../store'
 import { hotkeyLabel } from '../lib/keys'
@@ -26,6 +26,10 @@ const COMMAND_OF: Partial<Record<HotkeyAction, Command>> = {
   schedule: 'schedule',
   switchLog: 'switchLog',
 }
+/** An auto switch rule's key: the shell turns the rule on or off, and the page sees that in the settings. */
+const RULE_OF = Object.fromEntries(Object.entries(RULE_HOTKEY).map(([rule, a]) => [a, rule])) as Partial<Record<HotkeyAction, keyof AutoSwitchRules>>
+/** A click let through toggles the rule itself; a change this soon after the tip is the click's, not the key's. */
+const CLICK_MS = 800
 /** How long a tip stays, and longer when the click was swallowed. */
 const SHOW_MS = 2800
 const FORCED_MS = 4200
@@ -34,13 +38,14 @@ const AGAIN_MS = 12_000
 
 type Shown = TipCard & { seq: number; forced: boolean; state: 'tip' | 'nice' | 'off' | 'force-off' | 'force-on' }
 
-export function Tips({ enabled, tips, hotkeys }: { enabled: boolean; tips: Settings['tips']; hotkeys: Settings['hotkeys'] }) {
+export function Tips({ enabled, tips, hotkeys, rules }: { enabled: boolean; tips: Settings['tips']; hotkeys: Settings['hotkeys']; rules: AutoSwitchRules }) {
   const reduce = useReducedMotion()
   const [shown, setShown] = useState<Shown | null>(null)
   const shownRef = useRef<Shown | null>(null)
   shownRef.current = shown
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const seq = useRef(0)
+  const shownAt = useRef(0)
 
   const hideIn = (ms: number) => {
     if (timer.current) clearTimeout(timer.current)
@@ -74,6 +79,7 @@ export function Tips({ enabled, tips, hotkeys }: { enabled: boolean; tips: Setti
         if (at && Date.now() - at < AGAIN_MS) return
       }
       last.set(card.id, Date.now())
+      shownAt.current = Date.now()
       setShown({ ...card, seq: ++seq.current, forced, state: 'tip' })
       hideIn(forced ? FORCED_MS : SHOW_MS)
     }
@@ -121,6 +127,18 @@ export function Tips({ enabled, tips, hotkeys }: { enabled: boolean; tips: Setti
       off()
     }
   }, [])
+
+  // A rule's key pressed with its tip up: the rule turned, so Nice.
+  const rulesWas = useRef(rules)
+  useEffect(() => {
+    const before = rulesWas.current
+    rulesWas.current = rules
+    const s = shownRef.current
+    const rule = s?.hotkey ? RULE_OF[s.hotkey] : undefined
+    if (!s || !rule || before[rule] === rules[rule]) return
+    if (!s.forced && Date.now() - shownAt.current < CLICK_MS) return
+    nice()
+  }, [rules])
 
   // Force mode or tips turned off (or on) with a tip up: it says so, and goes.
   const was = useRef(tips)
