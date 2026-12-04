@@ -2,7 +2,8 @@
 
 What App Store Connect holds for the iPhone app (app id 6842202113), kept here so the listing can be
 filled again or changed in one place. The screenshots beside this file are the 6.9-inch set
-(1320x2868), rendered from the phone's demo with `scripts/shot.cjs` at `SHOT_ZOOM=3`:
+(1320x2868, `iphone-6.9-*`) and the set App Store Connect asks for under "iPhone with Dynamic Island
+(medium display)" (1206x2622, `iphone-6.3-*`, the same command with `SHOT_W=1206 SHOT_H=2622`), rendered from the phone's demo with `scripts/shot.cjs` at `SHOT_ZOOM=3`:
 
 ```
 SHOT_ZOOM=3 SHOT_W=1320 SHOT_H=2868 SHOT_URL="http://localhost:5200/?demo" SHOT_OUT=shot.png npx electron scripts/shot.cjs
