@@ -6,6 +6,7 @@ import { PhoneEngine } from './engine'
 import { startAccount } from './account'
 import { startClerk } from './ai'
 import { scheduleAlarms } from './notify'
+import { showDesk } from './live'
 import { afterEvents } from './feel'
 import { setSoundEnabled } from '../renderer/src/lib/sfx'
 import { Capacitor } from '@capacitor/core'
@@ -26,11 +27,15 @@ async function boot() {
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
   engine.onEvents(afterEvents)
   setSoundEnabled(engine.state.settings.sound)
-  engine.on((s) => void scheduleAlarms(s, engine.deviceId))
+  engine.on((s) => {
+    void scheduleAlarms(s, engine.deviceId)
+    void showDesk(s, engine.deviceId)
+  })
   // ?demo and ?fresh in a browser: the console (and scripts/shot.cjs) can read and drive it, as on the desktop's web build.
   if (engine.scratch) Object.assign(window, { __mayorly: { state: () => engine.state, dispatch: (a: Parameters<typeof engine.act>[0]) => engine.act(a) } })
   engine.start()
   void scheduleAlarms(engine.state, engine.deviceId)
+  void showDesk(engine.state, engine.deviceId)
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <MotionConfig reducedMotion="user">

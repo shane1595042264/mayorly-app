@@ -55,5 +55,6 @@ class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AuthSessionPlugin())
         bridge?.registerPluginInstance(DictationPlugin())
+        bridge?.registerPluginInstance(LiveActivityPlugin())
     }
 }

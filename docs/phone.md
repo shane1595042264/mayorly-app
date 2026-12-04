@@ -11,7 +11,8 @@ native folder (below).
 | `src/phone/` | the app: React in a web view, the same `src/core` reducer as the desktop |
 | `src/phone/engine.ts` | state in a file in the app's Library folder, a heartbeat while on screen, the replanner |
 | `src/phone/account.ts` | sign-in by a code from a computer, and `src/shared/sync-client.ts`, the desktop's own sync loop |
-| `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward |
+| `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward, with a chime (`src/phone/public/*.wav`, made by `scripts/phone-chimes.mjs`), time sensitive so they come through a Focus mode |
+| `src/phone/live.ts` | the desk as a Live Activity on the lock screen and in the Dynamic Island: `LiveActivity.swift` starts and updates it, the `DeskWidget` extension (`mobile/ios/App/DeskWidget`) draws it, `DeskAttributes.swift` is shared by both; iOS 16.2 and later |
 | `src/phone/updater.ts` | the web layer over the air from GitHub releases, tried before it is kept |
 | `src/phone/ui/` | four tabs (Desk, Ledgers, Couch, Settings) and the picker sheet |
 | `capacitor.config.json` | Capacitor at the repo root; the native projects live in `mobile/ios` (and later `mobile/android`) |

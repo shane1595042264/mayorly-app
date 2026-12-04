@@ -22,7 +22,7 @@ const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round
 
 const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t)
 
-function phaseOf(s: MayorlyState): string {
+export function phaseOf(s: MayorlyState): string {
   const d = s.desk
   const b = d.block
   if (!b || d.status === 'idle') return 'Ready'

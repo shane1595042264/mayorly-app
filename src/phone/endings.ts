@@ -11,6 +11,8 @@ export interface Ending {
   at: number
   title: string
   body: string
+  /** What kind of block ended, which picks the sound. */
+  ended: 'focus' | 'rest' | 'leisure'
 }
 
 const minutes = (b: Block | null) => (b?.durationMs ? Math.round(b.durationMs / 60_000) : 0)
@@ -41,7 +43,7 @@ export function endings(s: MayorlyState, now: number, device: string): Ending[] 
     else if (next.kind === 'rest') body = going ? `Rest ${minutes(next)} min.` : 'Start the rest when you are ready.'
     else if (next.kind === 'leisure') body = going ? `${nameOf(st, next)}, ${minutes(next)} min.` : `Next: ${nameOf(st, next)}.`
     else body = going ? `Back to ${nameOf(st, next)}.` : `Next: ${nameOf(st, next)}. Start when you are ready.`
-    if (end > now) out.push({ at: end, title, body })
+    if (end > now) out.push({ at: end, title, body, ended: ended?.kind === 'rest' ? 'rest' : ended?.kind === 'leisure' ? 'leisure' : 'focus' })
   }
   return out
 }

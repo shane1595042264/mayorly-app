@@ -21,8 +21,8 @@ describe('block ends on the phone', () => {
   it('rings at the end of focus and of the rest after it, at the real times', () => {
     const s = desk({ autoStartRest: true, autoStartFocus: true })
     const list = endings(s, T0, 'phone')
-    expect(list[0]).toEqual({ at: T0 + 25 * MIN, title: 'Focus done', body: 'Rest 5 min.' })
-    expect(list[1]).toEqual({ at: T0 + 30 * MIN, title: 'Rest over', body: 'Back to Draft the cover letter.' })
+    expect(list[0]).toEqual({ at: T0 + 25 * MIN, title: 'Focus done', body: 'Rest 5 min.', ended: 'focus' })
+    expect(list[1]).toEqual({ at: T0 + 30 * MIN, title: 'Rest over', body: 'Back to Draft the cover letter.', ended: 'rest' })
   })
 
   it('stops at a block that waits to be started', () => {
