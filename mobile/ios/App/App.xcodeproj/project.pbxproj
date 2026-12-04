@@ -23,6 +23,7 @@
 		6A3FBE1236B9C93405823639 /* DeskWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E8BB20BFB316374A1514B71 /* DeskWidget.swift */; };
 		74E2B0DD59282DDBF23477D1 /* DeskAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C27A4E45E8D3073B33596F /* DeskAttributes.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		9DE2CCAA99363DD7B49D0AF2 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB48E10BDC063C0A007C24A0 /* AppleSignIn.swift */; };
 		ADF6C2EF7361972C6A7BA479 /* Screenshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19689E21BE69CE5D2BA986B6 /* Screenshot.swift */; };
 		B841ABC39CA45E32BC554CED /* DeskWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C2D1ECE1789AC1DF1EBA0B7A /* DeskWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B98E56D15104F3CA01B74C5F /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0F48F8220DF0B28153D1B0BF /* SwiftUI.framework */; };
@@ -78,6 +79,7 @@
 		8A7E517E79033741209FEFB1 /* AuthSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthSession.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		BB48E10BDC063C0A007C24A0 /* AppleSignIn.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppleSignIn.swift; sourceTree = "<group>"; };
 		C2A8390DDC7B11CEDE4F6C13 /* LiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivity.swift; sourceTree = "<group>"; };
 		C2D1ECE1789AC1DF1EBA0B7A /* DeskWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeskWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C8C27A4E45E8D3073B33596F /* DeskAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskAttributes.swift; sourceTree = "<group>"; };
@@ -144,6 +146,7 @@
 				C2A8390DDC7B11CEDE4F6C13 /* LiveActivity.swift */,
 				3DFDBA5CF23CAAF280086346 /* App.entitlements */,
 				19689E21BE69CE5D2BA986B6 /* Screenshot.swift */,
+				BB48E10BDC063C0A007C24A0 /* AppleSignIn.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -294,6 +297,7 @@
 				5486F4EBC071D985B7EB6485 /* DeskAttributes.swift in Sources */,
 				25DEAC75CB39ADAB2E965701 /* LiveActivity.swift in Sources */,
 				ADF6C2EF7361972C6A7BA479 /* Screenshot.swift in Sources */,
+				9DE2CCAA99363DD7B49D0AF2 /* AppleSignIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

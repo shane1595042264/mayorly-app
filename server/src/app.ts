@@ -5,7 +5,7 @@ import { pool } from './db.js'
 import { buildFeed } from './feed.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
-import { issueToken, requireAuth, revokeAll, signInWithGoogle, userById, type AuthVars } from './auth.js'
+import { issueToken, requireAuth, revokeAll, signInWithApple, signInWithGoogle, userById, type AuthVars } from './auth.js'
 
 // Routes. The server keeps no rules of the product: it stores one state document
 // per account and tells a client when its copy is stale. Last writer wins, by
@@ -54,6 +54,17 @@ app.post('/auth/google', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   const credential = body?.credential
   if (typeof credential !== 'string' || credential.length > 8192) return c.json({ error: 'credential required' }, 400)
   const r = await signInWithGoogle(credential)
+  if (!r.ok) return c.json({ error: r.error }, r.status)
+  return c.json({ token: r.token, user: r.user })
+})
+
+app.post('/auth/apple', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+  if (limited(addressOf(c))) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)
+  const body = await c.req.json().catch(() => null) as { identityToken?: unknown; nonce?: unknown; name?: unknown } | null
+  const token = body?.identityToken
+  const nonce = body?.nonce
+  if (typeof token !== 'string' || token.length > 8192 || typeof nonce !== 'string' || nonce.length > 200) return c.json({ error: 'identityToken and nonce required' }, 400)
+  const r = await signInWithApple(token, nonce, typeof body?.name === 'string' ? body.name : null)
   if (!r.ok) return c.json({ error: r.error }, r.status)
   return c.json({ token: r.token, user: r.user })
 })

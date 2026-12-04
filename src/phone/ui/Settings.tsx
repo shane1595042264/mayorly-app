@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
-import { ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
+import { AppleLogo, ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
+import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { type Settings as S } from '@core/index'
 import { BUILD } from '../../shared/build'
-import { accountsAvailable, deleteAccount, linkWithCode, signInWithGoogle, signOut, useAccount } from '../account'
+import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
@@ -51,18 +52,22 @@ function Account() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const google = googleAvailable()
-  const [withCode, setWithCode] = useState(!google)
+  const apple = appleAvailable()
+  const [withCode, setWithCode] = useState(!google && !apple)
+  const [via, setVia] = useState<'apple' | 'google' | null>(null)
   if (!accountsAvailable) return null
-  const signIn = async () => {
+  const signIn = async (how: 'apple' | 'google') => {
     setBusy(true)
+    setVia(how)
     setError(null)
     try {
-      await signInWithGoogle()
+      await (how === 'apple' ? signInWithApple() : signInWithGoogle())
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
       if (m !== 'cancelled') setError(m)
     } finally {
       setBusy(false)
+      setVia(null)
     }
   }
   const link = async () => {
@@ -86,7 +91,7 @@ function Account() {
   }
   return (
     <section>
-      <h2 className="section-title" data-setting="Account, Google, sign in, sign out, sync, code">Account</h2>
+      <h2 className="section-title" data-setting="Account, Apple, Google, sign in, sign out, sync, code">Account</h2>
       {account ? (
         <div className="list">
           <div className="row">
@@ -100,18 +105,24 @@ function Account() {
         </div>
       ) : (
         <>
-          <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{google ? 'Sign in with the Google account your computers use.' : 'Link this phone to your computers with a code.'} Your ledgers, entries and the desk then sync with them, and what is on this phone now is kept.</p>
-          {google && (
-            <button type="button" className="primary" style={{ width: '100%' }} disabled={busy} onClick={() => void signIn()}>
-              <GoogleLogo size={20} weight="bold" aria-hidden />
-              {busy && !withCode ? 'Signing in' : 'Sign in with Google'}
+          <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{google || apple ? 'Sign in to sync with your other devices; with the same email, Apple and Google are one account.' : 'Link this phone to your computers with a code.'} Your ledgers, entries and the desk then sync, and what is on this phone now is kept.</p>
+          {apple && (
+            <button type="button" className="primary apple-signin" style={{ width: '100%' }} disabled={busy} onClick={() => void signIn('apple')}>
+              <AppleLogo size={20} weight="fill" aria-hidden />
+              {via === 'apple' ? 'Signing in' : 'Sign in with Apple'}
             </button>
           )}
-          {google && !withCode && (
+          {google && (
+            <button type="button" className="primary" style={{ width: '100%', marginTop: apple ? 10 : 0 }} disabled={busy} onClick={() => void signIn('google')}>
+              <GoogleLogo size={20} weight="bold" aria-hidden />
+              {via === 'google' ? 'Signing in' : 'Sign in with Google'}
+            </button>
+          )}
+          {(google || apple) && !withCode && (
             <button type="button" className="help" style={{ display: 'block', margin: '10px auto 0', padding: 8 }} onClick={() => setWithCode(true)}>Use a code from a computer instead</button>
           )}
           {withCode && <>
-          <p className="help" style={{ paddingTop: google ? 16 : 0, paddingBottom: 10 }}>On a computer, open Settings, Account, Link a phone, and type the code here.</p>
+          <p className="help" style={{ paddingTop: google || apple ? 16 : 0, paddingBottom: 10 }}>On a computer, open Settings, Account, Link a phone, and type the code here.</p>
           <input className="field link-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))} onKeyDown={(e) => e.key === 'Enter' && code.length === 8 && void link()} placeholder="Code" aria-label="Code from your computer" autoCapitalize="characters" autoCorrect="off" spellCheck={false} inputMode="text" enterKeyHint="go" />
           <div className="btn-row">
             <button type="button" className="btn white" disabled={code.length !== 8 || busy} onClick={() => void link()}>{busy ? 'Linking' : 'Link this phone'}</button>

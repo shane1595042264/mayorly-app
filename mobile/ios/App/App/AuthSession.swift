@@ -57,5 +57,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(DictationPlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
         bridge?.registerPluginInstance(ScreenshotPlugin())
+        bridge?.registerPluginInstance(AppleSignInPlugin())
     }
 }

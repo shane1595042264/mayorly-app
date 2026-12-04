@@ -38,6 +38,10 @@ export async function migrate() {
       updated_at timestamptz NOT NULL DEFAULT now()
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version integer NOT NULL DEFAULT 0;
+    -- Sign in with Apple (the iPhone app): an account has a Google id, an Apple id, or both, joined
+    -- by a verified email the two share.
+    ALTER TABLE users ALTER COLUMN google_id DROP NOT NULL;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_id text UNIQUE;
     -- One-time codes that sign a phone in to an account a computer is already signed in to.
     -- Only a hash of the code is kept; a code lives ten minutes and is spent on first use.
     CREATE TABLE IF NOT EXISTS link_codes (

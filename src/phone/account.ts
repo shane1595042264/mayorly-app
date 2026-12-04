@@ -1,3 +1,4 @@
+import { appleCredential } from './apple'
 import { useSyncExternalStore } from 'react'
 import type { Account, SyncStatus } from '../shared/bridge'
 import { SyncClient, type SyncMark } from '../shared/sync-client'
@@ -93,6 +94,12 @@ async function signInWith(path: string, body: unknown): Promise<void> {
 /** Google, in iOS's sign-in sheet. */
 export async function signInWithGoogle(): Promise<void> {
   await signInWith('/auth/google', { credential: await googleIdToken() })
+}
+
+/** Apple, in iOS's own sheet. The same account as Google's when Apple shares the same email. */
+export async function signInWithApple(): Promise<void> {
+  const c = await appleCredential()
+  await signInWith('/auth/apple', { identityToken: c.identityToken, nonce: c.nonce, name: c.name || undefined })
 }
 
 /** The code from the computer, as typed: case, spaces and dashes do not matter. */

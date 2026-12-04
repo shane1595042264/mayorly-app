@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createMiddleware } from 'hono/factory'
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose'
 import { pool } from './db.js'
@@ -50,6 +51,13 @@ export async function signInWithGoogle(credential: string): Promise<GoogleResult
   const name = (payload.name as string | undefined) ?? null
   const avatarUrl = (payload.picture as string | undefined) ?? null
 
+  // An account made with Sign in with Apple under the same verified email is the same person:
+  // Google joins it rather than starting a second account.
+  await pool.query(
+    `UPDATE users SET google_id = $1, updated_at = now() WHERE id = (SELECT id FROM users WHERE lower(email) = lower($2) AND google_id IS NULL ORDER BY created_at LIMIT 1)
+     AND NOT EXISTS (SELECT 1 FROM users WHERE google_id = $1)`,
+    [googleId, email],
+  )
   const { rows } = await pool.query<{ id: string; email: string; name: string | null; avatar_url: string | null; token_version: number }>(
     `INSERT INTO users (google_id, email, name, avatar_url) VALUES ($1, $2, $3, $4)
      ON CONFLICT (google_id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, avatar_url = EXCLUDED.avatar_url, updated_at = now()
@@ -57,6 +65,57 @@ export async function signInWithGoogle(credential: string): Promise<GoogleResult
     [googleId, email, name, avatarUrl],
   )
   const row = rows[0]
+  const user: User = { id: row.id, email: row.email, name: row.name, avatarUrl: row.avatar_url }
+  return { ok: true, user, token: await issueToken(user.id, row.token_version) }
+}
+
+/** Apple's ID tokens name the app's bundle id as their audience: the iPhone app's, and any other listed. */
+const APPLE_AUDIENCES = (process.env.APPLE_CLIENT_IDS ?? 'app.mayorly').split(',').map((s) => s.trim()).filter(Boolean)
+const APPLE_JWKS = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'))
+
+/**
+ * Sign in with Apple, from the iPhone app. The token is checked against Apple's key set, the
+ * audience and the nonce the app made for this sign-in (Apple signs its SHA-256). The account is
+ * the one with this Apple id, else the one whose email Apple has verified is the same (so a
+ * Google account the computers use is the same account), else a new one. Apple gives the name
+ * only on the first sign-in, so the app passes it along.
+ */
+export async function signInWithApple(identityToken: string, rawNonce: string, given: string | null): Promise<GoogleResult> {
+  let payload: Record<string, unknown>
+  try {
+    const r = await jwtVerify(identityToken, APPLE_JWKS, { issuer: 'https://appleid.apple.com', audience: APPLE_AUDIENCES, clockTolerance: '60s' })
+    payload = r.payload as Record<string, unknown>
+  } catch (err) {
+    const code = (err as { code?: string })?.code
+    if (code && INVALID.has(code)) return { ok: false, status: 401, error: 'Invalid Apple token' }
+    console.error(`[auth] could not verify against Apple's key set (code=${code ?? 'none'}):`, err)
+    return { ok: false, status: 503, error: 'Could not reach Apple to verify the sign-in. Try again.' }
+  }
+  if (payload.nonce !== createHash('sha256').update(rawNonce).digest('hex')) return { ok: false, status: 401, error: 'The sign-in did not match this request' }
+  const appleId = payload.sub as string | undefined
+  const email = payload.email as string | undefined
+  if (!appleId) return { ok: false, status: 400, error: 'Invalid token payload' }
+  const verified = payload.email_verified === true || payload.email_verified === 'true'
+  const name = given?.trim().slice(0, 200) || null
+
+  const pick = 'id, email, name, avatar_url, token_version'
+  type Row = { id: string; email: string; name: string | null; avatar_url: string | null; token_version: number }
+  let row: Row | undefined = (await pool.query<Row>(`SELECT ${pick} FROM users WHERE apple_id = $1`, [appleId])).rows[0]
+  if (!row && email && verified) {
+    row = (await pool.query<Row>(
+      `UPDATE users SET apple_id = $1, updated_at = now() WHERE id = (SELECT id FROM users WHERE lower(email) = lower($2) AND apple_id IS NULL ORDER BY created_at LIMIT 1) RETURNING ${pick}`,
+      [appleId, email],
+    )).rows[0]
+  }
+  if (!row) {
+    if (!email) return { ok: false, status: 400, error: 'Apple did not share an email for this account' }
+    row = (await pool.query<Row>(
+      `INSERT INTO users (apple_id, email, name) VALUES ($1, $2, $3) ON CONFLICT (apple_id) DO UPDATE SET updated_at = now() RETURNING ${pick}`,
+      [appleId, email, name],
+    )).rows[0]
+  } else if (name && !row.name) {
+    row = (await pool.query<Row>(`UPDATE users SET name = $2, updated_at = now() WHERE id = $1 RETURNING ${pick}`, [row.id, name])).rows[0]
+  }
   const user: User = { id: row.id, email: row.email, name: row.name, avatarUrl: row.avatar_url }
   return { ok: true, user, token: await issueToken(user.id, row.token_version) }
 }
