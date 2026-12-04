@@ -1,0 +1,48 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { useSyncExternalStore } from 'react'
+import { BUILD } from '../shared/build'
+import { sendFeedback, type FeedbackSent } from '../shared/feedback'
+import { sessionToken } from './account'
+import { API_URL } from './platform'
+import { showToast } from './toast'
+
+// Feedback from the phone (MAYOR-45): the sheet (ui/Feedback.tsx) opens from the desk's header,
+// from Settings, or from the toast a screenshot brings up. A screenshot of the app is heard
+// natively (Screenshot.swift, iOS's screenshot notification), which sends a picture of the app's
+// own view; the toast offers it as feedback and does nothing unless tapped.
+
+interface ScreenshotPlugin {
+  addListener(event: 'taken', fn: (e: { image: string }) => void): Promise<PluginListenerHandle>
+}
+const Screenshot = registerPlugin<ScreenshotPlugin>('Screenshot')
+
+let open: { shot: string | null } | null = null
+const subs = new Set<() => void>()
+const emit = () => subs.forEach((f) => f())
+
+export function openFeedback(shot: string | null = null) {
+  open = { shot }
+  emit()
+}
+
+export function closeFeedback() {
+  open = null
+  emit()
+}
+
+export function useFeedback(): { shot: string | null } | null {
+  return useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => open)
+}
+
+export function submitFeedback(text: string, screenshot: string | null): Promise<FeedbackSent> {
+  return sendFeedback(API_URL, sessionToken(), 'iphone', `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
+}
+
+/** Once at launch: a screenshot of the app offers itself as feedback. */
+export function listenForScreenshots() {
+  if (!Capacitor.isPluginAvailable('Screenshot')) return
+  void Screenshot.addListener('taken', (e) => {
+    if (open) return openFeedback(e.image)
+    showToast('Screenshot taken', () => openFeedback(e.image), 7000, 'Send feedback')
+  })
+}

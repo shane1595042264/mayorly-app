@@ -7,7 +7,7 @@ import type { Overlay } from './overlay'
 import type { Updates } from './updates'
 
 export interface TrayActions {
-  command: (cmd: 'plus' | 'capture' | 'deck') => void
+  command: (cmd: 'plus' | 'capture' | 'deck' | 'feedback') => void
   togglePause: () => void
   dataDir: string
   updates: Updates
@@ -47,6 +47,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
       { label: 'Swap', accelerator: hk.plus, click: () => act.command('plus') },
       { label: 'Capture', accelerator: hk.capture, click: () => act.command('capture') },
       { label: 'Deck', accelerator: hk.deck, click: () => act.command('deck') },
+      { label: 'Send feedback', click: () => act.command('feedback') },
       {
         label: s.desk.status === 'running' ? 'Hold' : 'Resume',
         accelerator: hk.pause,

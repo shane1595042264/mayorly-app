@@ -28,6 +28,7 @@ import { MODIFIER_KEYS, hotkeyLabel, matchesAcceleratorKey, physicalKey } from '
 import { setSoundEnabled, sfx } from './lib/sound'
 import { useHoverJuice } from './lib/hoverJuice'
 import { onCalendarAsk } from './lib/calendarAsk'
+import { requestFeedback } from './lib/feedback'
 import { requestDeckTab } from './lib/deckTab'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { PlusMenu } from './plus/PlusMenu'
@@ -476,6 +477,12 @@ export function App() {
           return
         }
         recordUse(`global.${cmd}`)
+        // Send feedback (the tray): the deck, with its feedback card open.
+        if (cmd === 'feedback') {
+          requestFeedback()
+          if (cur !== 'deck') setMode('deck')
+          return
+        }
         // The schedule: the deck on the Calendar tab; again from there closes it.
         if (cmd === 'schedule') {
           if (cur === 'deck' && document.querySelector('.cal')) setMode('field')

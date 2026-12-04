@@ -17,7 +17,7 @@ export type UiMode = 'field' | 'plus' | 'deck' | 'capture' | 'find' | 'switcher'
 /** Option+digit while the Plus menu is open: pick that number in the arm you are on; 0 is the couch. */
 export type PickCommand = `pick-${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
 /** arm-* and pick-*: Option+arrow or digit while the Plus menu is open, taken by the shell so they land even before the window has the keyboard. */
-export type Command = 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'schedule' | 'drawer' | 'switchLog' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
+export type Command = 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
 
 /** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name. */
 export type CaptionStyle = 'scheduled' | 'notice'
@@ -252,6 +252,10 @@ export interface Bridge {
   signOutEverywhere(): Promise<void>
   /** A one-time code that signs a phone in to this account: eight characters, ten minutes. */
   linkPhone(): Promise<{ code: string; expiresAt: string }>
+  /** Feedback to the founder's board (shared/feedback.ts); answers the ticket's key. */
+  sendFeedback(d: import('./feedback').FeedbackDraft): Promise<import('./feedback').FeedbackSent>
+  /** A screenshot taken while the deck was open, as a data URL: the deck offers it as feedback. */
+  onFeedbackShot(fn: (dataUrl: string) => void): () => void
   /** A line for the shell's log file: the renderer has no file of its own. */
   log(level: 'warn' | 'error', message: string): void
   /** Version, platform and where the data lives. */
@@ -364,6 +368,8 @@ export const IPC = {
   deleteAccount: 'mayorly:delete-account',
   signOutEverywhere: 'mayorly:sign-out-everywhere',
   linkPhone: 'mayorly:link-phone',
+  sendFeedback: 'mayorly:send-feedback',
+  feedbackShot: 'mayorly:feedback-shot',
   log: 'mayorly:log',
   getInfo: 'mayorly:get-info',
   getBuild: 'mayorly:get-build',

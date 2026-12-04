@@ -1207,3 +1207,36 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .market-refunded { font-size: 13px; color: var(--ink-3); }
 .market-removed-price { font-size: 13px; color: var(--ink-3); }
 .market-removed-title { margin-top: 16px; }
+
+/* Feedback (deck/Feedback.tsx): the What changed card's frame, with a text box and the screenshot. */
+.feedback .whatsnew-head { position: relative; }
+.feedback-x { margin-left: auto; width: 30px; height: 30px; }
+.feedback .field-help { margin: 12px 0 0; }
+.feedback-text {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  resize: vertical;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: rgb(0 0 0 / 0.35);
+  border: 1px solid var(--line-2);
+}
+.feedback-text:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.feedback-shot { margin: 12px 0 0; display: grid; gap: 8px; justify-items: start; }
+.feedback-shot img { max-width: 100%; max-height: 220px; border: 1px solid var(--line-2); }
+.feedback-hint { display: flex; align-items: center; gap: 6px; }
+.feedback-done { margin: 18px 0 0; font-size: 16px; color: var(--ink); }
+.deck-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.deck-feedback:hover { color: var(--ink); border-color: var(--line-2); }

@@ -32,6 +32,9 @@ const set = (patch: Partial<View>) => {
 let client: SyncClient | null = null
 let session: Session | null = null
 
+/** The session's bearer token, for calls outside sync (feedback names the account). */
+export const sessionToken = (): string | null => session?.token ?? null
+
 /** Who else needs the session: the key vault rides the same sign-in. renewed: same account, new token. */
 type TokenListener = (token: string | null, renewed: boolean) => void
 const tokenListeners = new Set<TokenListener>()

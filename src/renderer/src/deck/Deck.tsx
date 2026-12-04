@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { X } from '@phosphor-icons/react'
+import { ChatCircleText, X } from '@phosphor-icons/react'
 import { balance, type MayorlyState } from '@core/index'
 import type { BuildInfo } from '../../../shared/bridge'
 import { bridge } from '../bridge'
@@ -19,6 +19,8 @@ import { SettingsTab } from './SettingsTab'
 import { ShelfTab } from './ShelfTab'
 import { SupersetsTab } from './SupersetsTab'
 import { WhatsNew } from './WhatsNew'
+import { Feedback } from './Feedback'
+import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 
 const TABS = ['Flow', 'Calendar', 'Shelf', 'Supersets', 'Leisure', 'Record', 'Settings'] as const
@@ -57,11 +59,15 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
     if ((TABS as readonly string[]).includes(t)) setTab(t as Tab)
   }), [])
   const closeNotes = () => setNews(null)
+  // Feedback: the header's button, the tray's Send feedback, or a screenshot taken while the deck is open.
+  const [feedback, setFeedback] = useState<FeedbackAsk | null>(() => takeFeedback())
+  useEffect(() => onFeedback(() => setFeedback(takeFeedback())), [])
+  useEffect(() => bridge.onFeedbackShot((shot) => setFeedback((f) => ({ shot: shot ?? f?.shot ?? null }))), [])
   // Read by the key handler below, which is not remade when the card opens or closes: it once read
   // `news` from the render it was made in, so after Got it every key stayed ignored until the app
   // happened to render again (an idle desk never did).
   const newsOpen = useRef(false)
-  newsOpen.current = !!news
+  newsOpen.current = !!news || !!feedback
   const panel = useRef<HTMLElement>(null)
   useEffect(() => panel.current?.focus(), [])
   const reduce = useReducedMotion()
@@ -137,6 +143,10 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
             ))}
             <span className="key">E</span>
           </nav>
+          <button className="deck-feedback" onClick={() => setFeedback({ shot: null })} aria-label="Send feedback">
+            <ChatCircleText size={16} />
+            <span className="caps">Feedback</span>
+          </button>
           <span className="deck-balance">
             <span className="mono num">{shownCoins.toLocaleString()}</span>
             <span className="caps dim">Coins</span>
@@ -170,6 +180,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
         </motion.div>
         {keymap && <Keymap s={s} close={() => setKeymap(false)} />}
         {news && <WhatsNew build={news} close={closeNotes} />}
+        {feedback && !news && <Feedback shot={feedback.shot} close={() => setFeedback(null)} />}
       </motion.section>
     </motion.div>
   )

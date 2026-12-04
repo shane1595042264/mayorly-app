@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
-import { ArrowsClockwise, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
+import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { type Settings as S } from '@core/index'
 import { BUILD } from '../../shared/build'
@@ -217,6 +218,13 @@ function About() {
           ) : (
             <button type="button" className="btn" style={{ height: 36 }} aria-label="Check for an update" disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void checkForUpdate()}><ArrowsClockwise size={16} /></button>
           ))}
+        </div>
+        <div className="row" data-setting="feedback, bug, report, suggestion, help, contact">
+          <span className="row-main">
+            <span className="row-title">Send feedback</span>
+            <span className="row-sub">A bug, an idea, anything. A screenshot of the app offers itself too.</span>
+          </span>
+          <button type="button" className="btn" style={{ height: 36 }} aria-label="Send feedback" onClick={() => openFeedback()}><ChatCircleText size={16} /></button>
         </div>
       </div>
     </section>

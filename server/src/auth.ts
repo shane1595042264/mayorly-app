@@ -113,3 +113,14 @@ export const requireAuth = createMiddleware<{ Variables: AuthVars }>(async (c, n
   c.set('tokenVersion', row.token_version)
   await next()
 })
+
+/** The signed-in user behind a bearer header, or null: for routes anyone may call, such as feedback. */
+export async function userFromHeader(header: string | undefined): Promise<User | null> {
+  if (!header?.startsWith('Bearer ')) return null
+  try {
+    const { payload } = await jwtVerify(header.slice(7).trim(), JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, clockTolerance: '60s' })
+    return typeof payload.userId === 'string' ? await userById(payload.userId) : null
+  } catch {
+    return null
+  }
+}

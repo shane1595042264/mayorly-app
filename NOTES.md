@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Feedback, straight to the developer
+
+- The deck has a Feedback button at the top, beside your coins, and the tray menu has Send feedback. Write what went wrong or what you want, and it is filed for the developer to read.
+- Take a screenshot while the deck is open and the feedback card opens with it attached. Leave it out with one click; nothing is sent until you press Send.
+- On a Mac the first screenshot may ask to read your Desktop folder, where screenshots are saved.
+
 ## A key for each auto switch rule
 
 - Every rule under Settings, Auto switch has a key box on its right. Click it and press a combo, and that combo turns the rule on and off from any app; the tomato says which, and the key to undo it.

@@ -43,6 +43,8 @@ mac:
     LSUIElement: true
     # HTTPS only: exempt from export compliance, so App Store Connect does not ask each build.
     ITSAppUsesNonExemptEncryption: false
+    # A screenshot taken while the deck is open is offered as feedback (src/main/screenshots.ts).
+    NSDesktopFolderUsageDescription: Mayorly looks for a screenshot you take while its deck is open, to offer it with your feedback.
   target:
     - target: dmg
       arch: [arm64, x64]

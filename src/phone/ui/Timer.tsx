@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowsLeftRight, CaretRight, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
+import { ArrowsLeftRight, CaretRight, ChatCircleText, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
   balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, tomatoLabel,
   type MayorlyState,
@@ -11,6 +11,7 @@ import { upcoming } from '../next'
 import { act, current, deviceId, useMayorly, useNow } from '../store'
 import { onFeel } from '../feel'
 import { showToast } from '../toast'
+import { openFeedback } from '../feedback'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
 
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
@@ -151,6 +152,7 @@ export function Timer({ openPicker, openSync }: { openPicker: () => void; openSy
         <span className="word">Mayorly</span>
         <span className="spacer" />
         {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSync}>{syncLine}</button>}
+        <motion.button type="button" className="feedback-btn" aria-label="Send feedback" onClick={() => openFeedback()} whileTap={{ scale: 0.88 }}><ChatCircleText size={20} /></motion.button>
         <span className="coins num" aria-label={`${balance(s)} coins`}><Coin scale={1} /><Pop value={balance(s)} /></span>
       </header>
 

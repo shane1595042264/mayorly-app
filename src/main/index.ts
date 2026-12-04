@@ -26,6 +26,8 @@ import { randomUUID } from 'node:crypto'
 import { describeForClerk, draftCommands, fillDraft, parseAnswer, previewApply, PROPOSAL_TTL_MS, toArrangement, type Draft } from '../shared/ai/arrange'
 import { Seal } from './seal'
 import { SessionStore } from './session'
+import { screenshotWatch } from './screenshots'
+import { sendFeedback, type FeedbackDraft } from '../shared/feedback'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
 import { refusedAsOptionOnly, registerHotkeys } from './hotkeys'
@@ -368,8 +370,12 @@ function boot() {
   ipcMain.handle(IPC.aiPreferredProvider, (_e, provider: AiProvider | null) => clerk.setPreferredProvider(provider))
   // Set once the update prompt exists: a panel closing is when a waiting prompt may show.
   let onFieldMode: (() => void) | null = null
+  // A screenshot taken while the deck is open is offered to the deck as feedback.
+  const shots = screenshotWatch((dataUrl) => send(IPC.feedbackShot, dataUrl))
+  app.on('before-quit', () => shots.stop())
   ipcMain.on(IPC.setMode, (_e, mode: UiMode) => {
     overlay.setMode(mode)
+    shots.deck(mode === 'deck')
     if (mode === 'plus') armsOn()
     else armsOff()
     if (mode === 'field') onFieldMode?.()
@@ -446,6 +452,14 @@ function boot() {
     }
     if (!res.ok) throw new Error(`The server answered ${res.status}`)
     return (await res.json()) as { code: string; expiresAt: string }
+  })
+  ipcMain.handle(IPC.sendFeedback, async (_e, d: FeedbackDraft) => {
+    const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform
+    const text = String(d?.text ?? '').slice(0, 8000)
+    const screenshot = typeof d?.screenshot === 'string' ? d.screenshot : null
+    const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit})`, { text, screenshot })
+    log.info('[feedback] sent', sent.key)
+    return sent
   })
   ipcMain.handle(IPC.deleteAccount, async () => {
     if (!session) return

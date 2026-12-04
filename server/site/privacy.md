@@ -39,6 +39,10 @@ The clerk is optional and brings its own key: you paste a key from Anthropic, Op
 
 **Syncing keys** between your devices happens on its own once you sign in. Each device encrypts every AI key (AES-256-GCM) under a vault key before sending it to the server, and files it under a code made from the key, so the same key on two devices is kept once. The vault key itself is held by the server, encrypted under a secret of the server's, so that a device you sign in on can join without a passphrase. That convenience has a cost you should know: whoever runs the server could open your AI keys. The server does see how many keys you sync and when they were added or removed. Signing out forgets the vault key on that device; the keys on each device stay where they are. A vault made with an older sync passphrase still opens with it.
 
+## If you send feedback
+
+Feedback is something you send on purpose: the Feedback button in the deck or on the phone, or the offer that appears after you take a screenshot of Mayorly. What you write, the screenshot if you leave it in, the platform and the app's version go to the server, which files them as a ticket on the developer's issue tracker (Jira, run by Atlassian, under Atlassian's terms). If you are signed in, the ticket also carries your account's name and email so the developer can answer you. A screenshot is never sent unless you press Send. On a computer, Mayorly looks for a new screenshot only while its deck is open, in the folder your system saves screenshots to and on the clipboard; on a Mac this is why it may ask to read your Desktop folder.
+
 ## Children
 
 Mayorly is not directed to children under 13 and does not knowingly collect information from them.

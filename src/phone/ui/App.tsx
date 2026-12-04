@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useFeedback } from '../feedback'
+import { Feedback } from './Feedback'
 import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
 import { Couch as CouchIcon, GearSix, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
@@ -72,6 +74,7 @@ export function App() {
   const closePicker = useCallback(() => setPicking(false), [])
   const [capturing, setCapturing] = useState(() => new URLSearchParams(location.search).has('capture'))
   const closeCapture = useCallback(() => setCapturing(false), [])
+  const feedback = useFeedback()
   // Starting anything, from any sheet or tab, brings the timer to the front: you see it running.
   useEffect(() => onFeel((f) => {
     if (f !== 'start') return
@@ -113,7 +116,7 @@ export function App() {
     }, 0)
   }), [])
   // A sheet opening sends the toast away, so nothing sits over the sheet's buttons.
-  useEffect(() => { if (picking || capturing) dismissToast() }, [picking, capturing])
+  useEffect(() => { if (picking || capturing || feedback) dismissToast() }, [picking, capturing, feedback])
   return (
     <div className="app">
       <div className="stage">
@@ -161,7 +164,7 @@ export function App() {
         {toast && (
           <motion.div key={toast.id} className="toast" role="status" initial={{ clipPath: 'inset(50% 50% 50% 50% round 14px)', y: 10 }} animate={{ clipPath: 'inset(0% 0% 0% 0% round 14px)', y: 0, transition: { type: 'spring', stiffness: 520, damping: 34, delay: 0.22 } }} exit={{ clipPath: 'inset(50% 0% 50% 0% round 14px)', transition: { duration: 0.16 } }} transition={{ type: 'spring', stiffness: 520, damping: 34 }}>
             <span>{toast.text}</span>
-            {toast.undo && <motion.button type="button" whileTap={{ scale: 0.92 }} onClick={() => { tap(); toast.undo?.(); dismissToast() }}>Undo</motion.button>}
+            {toast.undo && <motion.button type="button" whileTap={{ scale: 0.92 }} onClick={() => { tap(); toast.undo?.(); dismissToast() }}>{toast.action ?? 'Undo'}</motion.button>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -170,6 +173,7 @@ export function App() {
       <input ref={kbProxy} className="kb-proxy" aria-hidden tabIndex={-1} />
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
       <AnimatePresence>{capturing && <Capture key="capture" onClose={closeCapture} />}</AnimatePresence>
+      <AnimatePresence>{feedback && <Feedback key="feedback" shot={feedback.shot} />}</AnimatePresence>
     </div>
   )
 }

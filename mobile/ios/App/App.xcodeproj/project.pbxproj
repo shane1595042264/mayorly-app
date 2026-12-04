@@ -23,6 +23,7 @@
 		6A3FBE1236B9C93405823639 /* DeskWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E8BB20BFB316374A1514B71 /* DeskWidget.swift */; };
 		74E2B0DD59282DDBF23477D1 /* DeskAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C27A4E45E8D3073B33596F /* DeskAttributes.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		ADF6C2EF7361972C6A7BA479 /* Screenshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19689E21BE69CE5D2BA986B6 /* Screenshot.swift */; };
 		B841ABC39CA45E32BC554CED /* DeskWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C2D1ECE1789AC1DF1EBA0B7A /* DeskWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B98E56D15104F3CA01B74C5F /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0F48F8220DF0B28153D1B0BF /* SwiftUI.framework */; };
 		BF992988FAEF42C1320DDF03 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0F44F7D7078CE3D2214D130F /* WidgetKit.framework */; };
@@ -57,6 +58,7 @@
 /* Begin PBXFileReference section */
 		0F44F7D7078CE3D2214D130F /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		0F48F8220DF0B28153D1B0BF /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		19689E21BE69CE5D2BA986B6 /* Screenshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Screenshot.swift; sourceTree = "<group>"; };
 		2FA5DD2EADC5E73F7DBB620B /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		3BD0FE71A464693C62E32585 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -141,6 +143,7 @@
 				C8C27A4E45E8D3073B33596F /* DeskAttributes.swift */,
 				C2A8390DDC7B11CEDE4F6C13 /* LiveActivity.swift */,
 				3DFDBA5CF23CAAF280086346 /* App.entitlements */,
+				19689E21BE69CE5D2BA986B6 /* Screenshot.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -290,6 +293,7 @@
 				1C79E4051864BD565E6BE33B /* Dictation.swift in Sources */,
 				5486F4EBC071D985B7EB6485 /* DeskAttributes.swift in Sources */,
 				25DEAC75CB39ADAB2E965701 /* LiveActivity.swift in Sources */,
+				ADF6C2EF7361972C6A7BA479 /* Screenshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
