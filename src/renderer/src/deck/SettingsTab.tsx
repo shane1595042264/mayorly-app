@@ -716,6 +716,11 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
     label: 'When you play League, switch to your League task',
     help: 'The moment a League of Legends match of yours starts on this computer (the game itself, not the client), the couch item or task whose name says League, LoL or 英雄联盟 goes on the desk; the one you played last if there are several, never one that watches streams. From a rest too, and one already on the desk but paused runs again. Not when the desk is idle, and not without a coin for the couch. While the match runs, an AI prompt or a stream brought to the front leaves the desk on it; Alt+Q or a pick still moves it. Mayorly knows a match from the game itself, which answers on this computer only while one is loaded.',
   },
+  {
+    key: 'bg3Loading',
+    label: "When Baldur's Gate 3 shows a loading screen, switch to your recent task",
+    help: "On the couch item or task whose name says Baldur's Gate 3 or BG3, a loading screen in the game does what Alt+Q does, so the wait goes to your recent task. Once per loading screen: coming back to the game while it still loads stays, and until it is done an AI prompt does not take you back to it. Not during a rest or from an idle desk. Mayorly knows a loading screen by looking: while that task is on the desk and the game is open, fullscreen or borderless, a small copy of the game's screen every 2 seconds, Mayorly's own windows left out, read for the black bar along the foot with the progress at its right end, then dropped. Nothing is kept or sent.",
+  },
 ]
 
 /** The rules in rows by what they listen to. */
@@ -734,9 +739,10 @@ const SWITCH_GROUPS: { title: string; desc: string; setting: string; keys: (keyo
   },
   {
     title: 'Games',
-    desc: 'Your own League of Legends match, known from the game itself on this computer.',
-    setting: 'league, lol, game, match, play',
-    keys: ['leaguePlay'],
+    desc: IS_MAC ? 'Your own League of Legends match, known from the game itself on this computer.' : "Your own games on this computer: a League of Legends match, known from the game itself, and Baldur's Gate 3's loading screens.",
+    setting: "league, lol, game, match, play, baldur's gate, bg3, loading",
+    // Baldur's Gate 3's loading screen is read from the screen, which a Mac would ask permission for.
+    keys: IS_MAC ? ['leaguePlay'] : ['leaguePlay', 'bg3Loading'],
   },
 ]
 

@@ -12,10 +12,12 @@ import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
+import { bg3Rule } from './gamewatch'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
 import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, pairedHook, promptStep, type AgentPrompt } from '../shared/aiswitch'
 import { leagueHolds } from '../shared/leagueplay'
+import { loadHolds } from '../shared/gameload'
 import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact } from '../shared/impact'
 import { sealedClerkStore } from './ai/store'
 import { signInWithGoogle } from './auth'
@@ -249,6 +251,8 @@ function boot() {
   const leagueHeld = () => leagueHolds(engine.state, league.playing())
   // A League streamer's death is Alt+Q, seen in the stream's own video (streamwatch.ts).
   const stream = streamRule({ engine, say, send, statusChannel: IPC.streamStatus, title: (id) => short(deskTitle(id)), auto, traceFile: join(dataDir, 'logs', 'stream-trace.jsonl'), leagueHeld })
+  // A Baldur's Gate 3 loading screen while the desk is on its task is Alt+Q (Windows; gamewatch.ts).
+  const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto, hide: (on) => overlay.hideFromCapture(on) })
   ipcMain.handle(IPC.streamGet, () => stream.status())
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
   // The trial that sets the level for starting a ledger goes to the log, line by line.
@@ -763,10 +767,13 @@ function boot() {
     // A prompt a beat after a streamer's death switched the desk would take it back to the stream.
     const g = step.act ? stream.grace(step.act) : null
     const what = g?.by === 'ad' ? 'an ad break' : 'a death'
-    log.info('[agents]', `${e.app} prompt${e.manual ? '' : ' (not typed)'}: ${g?.drop ? `${what} switched a moment ago` : step.why}`)
+    // ...and one while the Baldur's Gate 3 loading screen that switched you away still shows, back to the game.
+    const loading = !!step.act && !g?.drop && loadHolds(engine.state, bg3.holding())
+    log.info('[agents]', `${e.app} prompt${e.manual ? '' : ' (not typed)'}: ${g?.drop ? `${what} switched a moment ago` : loading ? "Baldur's Gate 3 is still loading" : step.why}`)
     if (g?.drop) kept({ cause: 'ai', via: `${AGENT_NAME[e.app]} prompt let go: ${what} had just switched you` })
+    if (loading) kept({ cause: 'ai', via: `${AGENT_NAME[e.app]} prompt let go: Baldur's Gate 3 is still loading` })
     if (step.why === 'your League match is running') kept({ cause: 'ai', via: `${AGENT_NAME[e.app]} prompt let go: your League match is running` })
-    if (!step.act || g?.drop) return
+    if (!step.act || g?.drop || loading) return
     promptSwitchAt = auto.at = Date.now()
     const where = e.app === 'browser' ? 'in a browser side panel' : e.app.endsWith('-web') ? 'in the browser' : e.app.endsWith('-app') ? 'in its desktop app' : 'through its hook'
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
@@ -871,6 +878,7 @@ function boot() {
   if (engine.restoredFrom) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', text: `The save could not be read. Restored from ${engine.restoredFrom}; the original is parked beside it.` }), 2500))
   engine.start()
   stream.start()
+  bg3.start()
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
@@ -914,6 +922,7 @@ function boot() {
     engine.stop()
     stream.stop()
     league.stop()
+    bg3.stop()
     stopAgents()
     if (flushed || sync.current().phase === 'off') return
     // One bounded push so the last seconds of desk time reach the server.

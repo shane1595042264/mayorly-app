@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Baldur's Gate 3's loading screens switch you away
+
+- On Windows, while the desk is on your Baldur's Gate 3 task, a loading screen in the game does what Alt+Q does: the wait goes to your recent task. The tomato says where you went.
+- Once per loading screen: coming back to the game while it still loads stays, and until it is done an AI prompt does not take you back to it. Never during a rest or from an idle desk.
+- Mayorly knows a loading screen by looking at a small copy of the game's screen every 2 seconds, only while that task is on the desk and the game is open, with its own tomato left out of the copy. Nothing is kept or sent.
+- It is under Settings, Auto switch, Games, and it can have its own key like the other rules.
+
 ## Feedback, straight to the developer
 
 - The deck has a Feedback button at the top, beside your coins, and the tray menu has Send feedback. Write what went wrong or what you want, and it is filed for the developer to read.

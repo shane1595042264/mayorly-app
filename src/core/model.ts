@@ -487,7 +487,7 @@ export interface ClerkLine {
 export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'tipsForce' | 'tips' | RuleHotkey
 
 /** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
-export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay'
+export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay' | 'ruleBg3Loading'
 
 /**
  * Tips: a click on something a key does shows that key, big, in the middle of the screen. In force
@@ -547,7 +547,10 @@ export interface Settings {
  * streamAd: an ad break starting on the stream that task watches is Alt+Q too (and mutes it with
  * streamMute), once per break. leaguePlay: a League match of your own starting on this computer puts
  * the task named League on the desk, and while it runs an AI prompt or a stream brought to the front
- * leaves it there (shared/leagueplay.ts).
+ * leaves it there (shared/leagueplay.ts). bg3Loading: on Windows, a Baldur's Gate 3 loading screen
+ * while the desk is on the task named Baldur's Gate 3 is Alt+Q, once per loading screen, read from a
+ * small copy of the screen every 2 s while that task is on the desk and the game is open
+ * (shared/gameload.ts, main/gamewatch.ts).
  */
 export interface AutoSwitchRules {
   aiPrompt: boolean
@@ -556,6 +559,7 @@ export interface AutoSwitchRules {
   streamOpen: boolean
   streamAd: boolean
   leaguePlay: boolean
+  bg3Loading: boolean
 }
 
 /** What the clerk does with an instruction of that kind: do it (with Undo), ask first, or never. */

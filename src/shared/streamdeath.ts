@@ -1067,7 +1067,7 @@ export function graceStep(a: Action, s: MayorlyState, fired: { at: number; taskI
 }
 
 /** Where the plain switch would take the desk now: the swap-back, else the parked session. */
-function switchTarget(s: MayorlyState): Id | null {
+export function switchTarget(s: MayorlyState): Id | null {
   const back = switchBack(s)
   if (back) return back.leisureId ?? back.entryId ?? null
   const held = switchSession(s)

@@ -30,6 +30,7 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   ruleStreamOpen: '',
   ruleStreamMute: '',
   ruleLeaguePlay: '',
+  ruleBg3Loading: '',
 }
 
 /** Each auto switch rule's hotkey. */
@@ -40,6 +41,7 @@ export const RULE_HOTKEY: Record<keyof AutoSwitchRules, RuleHotkey> = {
   streamOpen: 'ruleStreamOpen',
   streamMute: 'ruleStreamMute',
   leaguePlay: 'ruleLeaguePlay',
+  bg3Loading: 'ruleBg3Loading',
 }
 
 /** Each auto switch rule in a few words, for the pet's notice when its key turns it on or off. */
@@ -50,6 +52,7 @@ export const RULE_NAME: Record<keyof AutoSwitchRules, string> = {
   streamOpen: 'Auto switch to a stream you bring to the front',
   streamMute: 'Muting the streams you leave',
   leaguePlay: 'Auto switch to League when you play',
+  bg3Loading: "Auto switch on Baldur's Gate 3 loading screens",
 }
 
 /**
@@ -93,7 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keymap: {},
   openAtLogin: false,
   gaming: false,
-  autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true },
+  autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
 }
@@ -169,7 +172,7 @@ export function sampleState(now: number, newId: () => string): MayorlyState {
 function autoSwitchOf(s: Partial<Settings> | undefined): Settings['autoSwitch'] {
   const rules = s?.autoSwitch as (Partial<Settings['autoSwitch']> & { aiBreak?: unknown; claude?: unknown }) | undefined
   const old = rules?.aiBreak ?? rules?.claude ?? (s as { claudeSwitch?: unknown } | undefined)?.claudeSwitch
-  return { aiPrompt: typeof rules?.aiPrompt === 'boolean' ? rules.aiPrompt : old !== false, streamDeath: rules?.streamDeath !== false, streamMute: rules?.streamMute !== false, streamOpen: rules?.streamOpen !== false, streamAd: rules?.streamAd !== false, leaguePlay: rules?.leaguePlay !== false }
+  return { aiPrompt: typeof rules?.aiPrompt === 'boolean' ? rules.aiPrompt : old !== false, streamDeath: rules?.streamDeath !== false, streamMute: rules?.streamMute !== false, streamOpen: rules?.streamOpen !== false, streamAd: rules?.streamAd !== false, leaguePlay: rules?.leaguePlay !== false, bg3Loading: rules?.bg3Loading !== false }
 }
 
 /** Bring older or partial saves up to the current shape. Never drops user data. */
