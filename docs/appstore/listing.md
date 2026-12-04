@@ -58,7 +58,9 @@ pomodoro,focus,timer,tasks,to do,productivity,study,deep work,planner,habit,adhd
 
 - Category: Productivity
 - Copyright: 2026 Juntao Li
-- Price: free
+- Price: free, in every region but China mainland (it needs a security assessment and an AI services filing first)
+- Not offered on the Mac App Store or Apple Vision Pro: the Mac has its own app
+- Content rights: no third-party content
 - Age rating: 4+ (nothing in the questionnaire applies)
 - Sign-in required for review: no. Everything can be tried without an account; Settings, Account has Sign in with Apple.
 
@@ -68,6 +70,6 @@ No tracking. Data collected, all linked to the person, all for App Functionality
 they sign in or send feedback:
 
 - Contact Info: Email Address, Name (the account)
-- Identifiers: User ID (the account)
+- Identifiers: User ID (the account), Device ID (the random id each install makes, `desk.device`, synced)
 - User Content: Other User Content (ledgers, entries and the desk, synced), Customer Support (feedback and its screenshot)
 - Other Data: the AI keys a person syncs, sealed
