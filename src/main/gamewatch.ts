@@ -1,25 +1,39 @@
-import { desktopCapturer, screen, type DesktopCapturerSource } from 'electron'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { onDeskId, type Id } from '@core/index'
 import type { ClerkNotice } from '../shared/bridge'
-import { BG3_POLL_MS, BG3_WINDOW, isLoadingScreen, LOOK, loadStep, loadWatch, lookOf, NO_LOAD, onBg3, windowSize, type LoadLook, type LoadMemory } from '../shared/gameload'
-import type { Engine } from './engine'
+import { BG3_POLL_MS, isLoading, LOAD_GPU, loadStep, loadWatch, NO_LOAD, onBg3, readingOf, type GameReading, type LoadMemory } from '../shared/gameload'
+import { AGENT_DIR } from './agents'
 import { log } from './log'
+import type { Engine } from './engine'
+import SCRIPT from './game-watch.ps1?raw'
 
-// A Baldur's Gate 3 loading screen, seen on the screen (Windows only; a Mac would ask for Screen
-// Recording). Every BG3_POLL_MS, and only while the rule is on and the desk is on the task named
-// Baldur's Gate 3 (or a loading screen it saw is still on): the list of windows, without pictures,
-// says whether the game is open and at what size; then one 480x270 copy of the screen it fills,
-// Mayorly's own windows left out, is read by shared/gameload.ts and dropped. Never kept, never sent.
+// A Baldur's Gate 3 loading screen, known by the game all but stopping its use of the graphics card
+// (Windows only). While the rule is on and the desk is on the task named Baldur's Gate 3 (or a
+// loading screen it saw is still on), one hidden PowerShell (game-watch.ps1, written beside the AI
+// watcher in ~/.mayorly) reports the game's GPU use once a second, as Windows keeps it for Task
+// Manager; shared/gameload.ts reads the lines. Nothing on the screen is read. Starting the reader
+// costs a few seconds of CPU once, so it stays LINGER_MS after the desk leaves the game, and an
+// AI prompt's switch and back does not start it again.
 
 export interface Bg3Rule {
   start(): void
   stop(): void
-  /** The loading screen that switched you away still shows. */
+  /** The loading screen that switched you away is still on. */
   holding(): boolean
 }
 
-const fmt = (l: LoadLook) => `bar ${l.band.toFixed(1)} lit ${(l.bandLit * 100).toFixed(1)}%, corner ${(l.corner * 100).toFixed(2)}%, top ${(l.top * 100).toFixed(0)}%`
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const GAME_WATCH = join(AGENT_DIR, 'game-watch.ps1')
+/** How long the reader stays after the desk left the game's task. */
+const LINGER_MS = 10 * 60_000
+/** How often the shell checks whether the reader is wanted. */
+const CHECK_MS = 2000
+/** Restarts of a reader that fell over, before giving up until the next launch. */
+const RESTARTS = 5
+
+const pct = (r: GameReading) => (r.gpu === null ? 'unknown' : `${r.gpu}%`)
 
 export function bg3Rule(o: {
   engine: Engine
@@ -28,116 +42,144 @@ export function bg3Rule(o: {
   title: (id: Id | null) => string
   /** When an automatic rule last switched the desk. */
   auto: { at: number }
-  /** Leave Mayorly's own windows out of screen captures, or put them back. */
-  hide: (on: boolean) => void
 }): Bg3Rule {
   const { engine } = o
   let memory: LoadMemory = NO_LOAD
   let switched = false
   let timer: NodeJS.Timeout | null = null
-  let asking = false
   let stopped = false
-  let looking = false
+  let child: ChildProcess | null = null
+  let wantedAt = 0
+  let restarts = 0
+  let restartAt = 0
+  let watching = 0
   let sampleAt = 0
   let nearAt = 0
-  let failAt = 0
+  let errAt = 0
 
-  /** The game's window, and a look at the screen it fills: loading or not, with the numbers. */
-  const look = async (): Promise<{ game: string | null; loading: boolean; look: LoadLook | null }> => {
-    const wins = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false })
-    const game = wins.find((w) => BG3_WINDOW.test(w.name))
-    if (!game) return { game: null, loading: false, look: null }
-    const size = windowSize(game.name)
-    const fits = size ? screen.getAllDisplays().filter((d) => Math.round(d.size.width * d.scaleFactor) === size.width && Math.round(d.size.height * d.scaleFactor) === size.height) : []
-    let shots: DesktopCapturerSource[]
-    o.hide(true)
-    try {
-      // A frame composed after the windows left the capture.
-      await wait(50)
-      shots = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 480, height: 270 } })
-    } finally {
-      o.hide(false)
-    }
-    const ids = new Set(fits.map((d) => String(d.id)))
-    const on = shots.filter((s) => ids.has(s.display_id))
-    let first: LoadLook | null = null
-    for (const s of on.length ? on : shots) {
-      const { width, height } = s.thumbnail.getSize()
-      if (!width || !height) continue
-      const l = lookOf(s.thumbnail.toBitmap(), width, height)
-      if (isLoadingScreen(l)) return { game: game.name, loading: true, look: l }
-      first ??= l
-    }
-    return { game: game.name, loading: false, look: first }
-  }
+  const ruleOn = () => engine.state.settings.autoSwitch.bg3Loading
+  /** The desk is on the game's task, or a loading screen that switched it away is still on. */
+  const wanted = () => ruleOn() && (memory.on || !!onBg3(engine.state))
 
-  const started = (now: number, l: LoadLook) => {
+  const started = (now: number, r: GameReading) => {
     const step = loadStep(engine.state)
-    log.info('[bg3]', `loading screen: ${step.why}${step.from ? ` (${step.from})` : ''}; ${fmt(l)}`)
+    log.info('[bg3]', `loading screen: ${step.why}${step.from ? ` (${step.from})` : ''}; GPU ${pct(r)}`)
     if (!step.act) return
     o.auto.at = now
     switched = true
-    engine.act(step.act, { cause: 'game', via: "Baldur's Gate 3 is loading", detail: fmt(l) })
+    engine.act(step.act, { cause: 'game', via: "Baldur's Gate 3 is loading", detail: `GPU ${pct(r)}` })
     o.say({ phase: 'done', text: `Baldur's Gate 3 loading: on ${o.title(onDeskId(engine.state))}` })
   }
 
-  const poll = async () => {
-    if (asking || stopped) return
-    const s = engine.state
-    if (!s.settings.autoSwitch.bg3Loading || (!memory.on && !onBg3(s))) {
-      if (looking) log.info('[bg3]', 'stopped looking: the desk left the game')
-      looking = false
+  const onLine = (line: string) => {
+    const r = readingOf(line)
+    if (!r || stopped) return
+    const now = Date.now()
+    if (r.err) {
+      if (now - errAt > 60_000) log.warn('[bg3]', `Windows did not give the game's GPU use: ${r.err}`)
+      errAt = now
+    }
+    if (r.gpu !== null) restarts = 0
+    if (!r.pid) {
+      if (watching) log.info('[bg3]', "Baldur's Gate 3 closed")
+      watching = 0
+    } else if (watching !== r.pid) {
+      watching = r.pid
+      sampleAt = now
+      log.info('[bg3]', `watching Baldur's Gate 3 (process ${r.pid}): GPU ${pct(r)}`)
+    }
+    if (!wanted()) {
+      // The desk is elsewhere and the reader is only lingering: nothing to count.
       memory = NO_LOAD
       switched = false
       return
     }
-    asking = true
-    try {
-      const seen = await look()
-      if (stopped) return
-      const now = Date.now()
-      if (!seen.game) {
-        if (looking) log.info('[bg3]', 'stopped looking: the game closed')
-        looking = false
-      } else if (!looking) {
-        looking = true
-        log.info('[bg3]', `looking at ${seen.game}${seen.look ? `: ${fmt(seen.look)}` : ''}`)
-        sampleAt = now
-      }
-      const since = memory.since
-      const step = loadWatch(memory, seen.loading, now)
-      memory = step.memory
-      if (step.ended) {
-        log.info('[bg3]', `loading screen over${since ? ` after ${Math.round((now - since) / 1000)} s` : ''}`)
-        switched = false
-      }
-      if (step.started && seen.look) started(now, seen.look)
-      // For tuning: a look a minute, and the looks that came close (the bar black) at most every 10 s.
-      const l = seen.look
-      if (l && !seen.loading && l.band < LOOK.bandMax && now - nearAt > 10_000) {
-        nearAt = now
-        log.info('[bg3]', `close, not a loading screen: ${fmt(l)}`)
-      } else if (l && now - sampleAt > 60_000) {
-        sampleAt = now
-        log.info('[bg3]', `${seen.loading ? 'loading' : 'playing'}: ${fmt(l)}`)
-      }
-    } catch (err) {
-      if (Date.now() - failAt > 60_000) log.warn('[bg3]', `could not look: ${err instanceof Error ? err.message : String(err)}`)
-      failAt = Date.now()
-    } finally {
-      asking = false
+    const loading = isLoading(r)
+    const since = memory.since
+    const step = loadWatch(memory, loading, now)
+    memory = step.memory
+    if (step.ended) {
+      log.info('[bg3]', `loading screen over${since ? ` after ${Math.round((now - since) / 1000)} s` : ''}; GPU ${pct(r)}`)
+      switched = false
     }
+    if (step.started) started(now, r)
+    // For tuning: a reading a minute, and readings that came close (under twice the line) at most every 10 s.
+    if (!r.pid || r.gpu === null) return
+    if (!loading && !memory.on && r.gpu < LOAD_GPU * 2 && now - nearAt > 10_000) {
+      nearAt = now
+      log.info('[bg3]', `close, not a loading screen: GPU ${pct(r)}${r.min ? ', minimized' : ''}`)
+    } else if (now - sampleAt > 60_000) {
+      sampleAt = now
+      log.info('[bg3]', `${memory.on ? 'loading' : 'playing'}: GPU ${pct(r)}${r.min ? ', minimized' : ''}`)
+    }
+  }
+
+  const writeScript = () => {
+    const text = SCRIPT.replace(/\r?\n/g, '\r\n')
+    if (!existsSync(GAME_WATCH) || readFileSync(GAME_WATCH, 'utf8') !== text) writeFileSync(GAME_WATCH, text)
+  }
+
+  const startReader = () => {
+    try {
+      writeScript()
+    } catch (err) {
+      log.warn('[bg3]', `could not write the GPU reader: ${err instanceof Error ? err.message : String(err)}`)
+      restartAt = Date.now() + LINGER_MS
+      return
+    }
+    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', GAME_WATCH, '-Parent', String(process.pid), '-Every', String(BG3_POLL_MS)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    child = c
+    let errors = ''
+    createInterface({ input: c.stdout! }).on('line', onLine)
+    c.stderr!.on('data', (d: Buffer) => (errors = (errors + d.toString()).slice(-600)))
+    c.on('error', (err) => log.warn('[bg3]', `the GPU reader did not start: ${err.message}`))
+    c.on('exit', (code) => {
+      if (child !== c) return
+      child = null
+      watching = 0
+      if (stopped) return
+      restarts++
+      restartAt = restarts > RESTARTS ? Infinity : Date.now() + 30_000
+      log.warn('[bg3]', `the GPU reader stopped (${code})${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}${restarts > RESTARTS ? '; not starting it again until Mayorly restarts' : ''}`)
+    })
+    log.info('[bg3]', "reading the game's GPU use")
+  }
+
+  const stopReader = (why: string) => {
+    const c = child
+    if (!c) return
+    child = null
+    watching = 0
+    c.kill()
+    log.info('[bg3]', `stopped reading: ${why}`)
+  }
+
+  const check = () => {
+    if (stopped) return
+    if (!ruleOn()) {
+      stopReader('the rule is off')
+      memory = NO_LOAD
+      switched = false
+      return
+    }
+    const now = Date.now()
+    if (wanted()) {
+      wantedAt = now
+      if (!child && now >= restartAt) startReader()
+    } else if (child && now - wantedAt > LINGER_MS) stopReader("the desk left Baldur's Gate 3")
   }
 
   return {
     start() {
       if (timer || stopped || process.platform !== 'win32') return
-      timer = setInterval(() => void poll(), BG3_POLL_MS)
+      timer = setInterval(check, CHECK_MS)
+      check()
     },
     stop() {
       stopped = true
       if (timer) clearInterval(timer)
       timer = null
+      stopReader('Mayorly is quitting')
     },
     holding: () => switched && memory.on,
   }

@@ -548,9 +548,9 @@ export interface Settings {
  * streamMute), once per break. leaguePlay: a League match of your own starting on this computer puts
  * the task named League on the desk, and while it runs an AI prompt or a stream brought to the front
  * leaves it there (shared/leagueplay.ts). bg3Loading: on Windows, a Baldur's Gate 3 loading screen
- * while the desk is on the task named Baldur's Gate 3 is Alt+Q, once per loading screen, read from a
- * small copy of the screen every 2 s while that task is on the desk and the game is open
- * (shared/gameload.ts, main/gamewatch.ts).
+ * while the desk is on the task named Baldur's Gate 3 is Alt+Q, once per loading screen, known by the
+ * game all but stopping its use of the graphics card, which Windows reports as it does for Task
+ * Manager; nothing on the screen is read (shared/gameload.ts, main/gamewatch.ts, main/game-watch.ps1).
  */
 export interface AutoSwitchRules {
   aiPrompt: boolean

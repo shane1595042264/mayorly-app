@@ -373,17 +373,6 @@ export class Overlay {
     if (!this.win.isDestroyed()) this.pin()
   }
 
-  /**
-   * Windows: Mayorly's own windows left out of screen captures (SetWindowDisplayAffinity, through
-   * setContentProtection) for the moment the Baldur's Gate 3 rule takes its look, so the pet over the
-   * game's loading bar is never read as part of it. The screen itself shows them all the while.
-   */
-  hideFromCapture(on: boolean) {
-    if (mac) return
-    if (!this.win.isDestroyed()) this.win.setContentProtection(on)
-    for (const e of this.effects.values()) e.hideFromCapture(on)
-  }
-
   setMode(mode: UiMode) {
     if (this.win.isDestroyed()) return
     debug('mode', mode)
@@ -962,10 +951,6 @@ class EffectsWindow {
 
   owns(wc: WebContents): boolean {
     return !!this.win && !this.win.isDestroyed() && this.win.webContents === wc
-  }
-
-  hideFromCapture(on: boolean) {
-    if (this.win && !this.win.isDestroyed()) this.win.setContentProtection(on)
   }
 
   warm() {

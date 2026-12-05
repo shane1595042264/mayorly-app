@@ -252,7 +252,7 @@ function boot() {
   // A League streamer's death is Alt+Q, seen in the stream's own video (streamwatch.ts).
   const stream = streamRule({ engine, say, send, statusChannel: IPC.streamStatus, title: (id) => short(deskTitle(id)), auto, traceFile: join(dataDir, 'logs', 'stream-trace.jsonl'), leagueHeld })
   // A Baldur's Gate 3 loading screen while the desk is on its task is Alt+Q (Windows; gamewatch.ts).
-  const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto, hide: (on) => overlay.hideFromCapture(on) })
+  const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto })
   ipcMain.handle(IPC.streamGet, () => stream.status())
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
   // The trial that sets the level for starting a ledger goes to the log, line by line.

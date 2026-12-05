@@ -719,7 +719,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'bg3Loading',
     label: "When Baldur's Gate 3 shows a loading screen, switch to your recent task",
-    help: "On the couch item or task whose name says Baldur's Gate 3 or BG3, a loading screen in the game does what Alt+Q does, so the wait goes to your recent task. Once per loading screen: coming back to the game while it still loads stays, and until it is done an AI prompt does not take you back to it. Not during a rest or from an idle desk. Mayorly knows a loading screen by looking: while that task is on the desk and the game is open, fullscreen or borderless, a small copy of the game's screen every 2 seconds, Mayorly's own windows left out, read for the black bar along the foot with the progress at its right end, then dropped. Nothing is kept or sent.",
+    help: "On the couch item or task whose name says Baldur's Gate 3 or BG3, a loading screen in the game does what Alt+Q does, so the wait goes to your recent task. Once per loading screen: coming back to the game while it still loads stays, and until it is done an AI prompt does not take you back to it. Not during a rest or from an idle or paused desk. Mayorly knows a loading screen by the game all but stopping its use of the graphics card, a number Windows gives any program, as it does Task Manager: while that task is on the desk, Mayorly reads it once a second. Nothing on the screen is read, and nothing is kept or sent.",
   },
 ]
 
