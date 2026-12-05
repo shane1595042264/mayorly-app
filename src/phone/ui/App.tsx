@@ -16,6 +16,7 @@ import { blockView, clock } from '@core/index'
 import { current, useMayorly, useNow } from '../store'
 import { art, type ArtId } from '../../renderer/src/lib/art'
 import { Pixel } from '../../renderer/src/lib/Pixel'
+import { Wobble } from '../../renderer/src/hud/Wobble'
 
 // Four places, the desk first, and the inbox in the middle of them: one tap from anywhere to type
 // or say a task. The picker and the capture are sheets over whichever place is open.
@@ -163,7 +164,7 @@ export function App() {
       <AnimatePresence mode="wait">
         {toast && (
           <motion.div key={toast.id} className="toast" role="status" initial={{ clipPath: 'inset(50% 50% 50% 50% round 14px)', y: 10 }} animate={{ clipPath: 'inset(0% 0% 0% 0% round 14px)', y: 0, transition: { type: 'spring', stiffness: 520, damping: 34, delay: 0.22 } }} exit={{ clipPath: 'inset(50% 0% 50% 0% round 14px)', transition: { duration: 0.16 } }} transition={{ type: 'spring', stiffness: 520, damping: 34 }}>
-            <span>{toast.text}</span>
+            <span><Wobble text={toast.text} /></span>
             {toast.undo && <motion.button type="button" whileTap={{ scale: 0.92 }} onClick={() => { tap(); toast.undo?.(); dismissToast() }}>{toast.action ?? 'Undo'}</motion.button>}
           </motion.div>
         )}

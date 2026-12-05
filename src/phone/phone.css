@@ -533,3 +533,43 @@ body:has(.toast) .screen { padding-bottom: 96px; }
 .feedback-shot { margin: 12px 0 0; display: flex; align-items: flex-end; gap: 12px; }
 .feedback-shot img { width: 96px; border-radius: 10px; border: 1px solid var(--raised); }
 .top .feedback-btn { display: grid; place-items: center; width: 36px; height: 36px; margin-right: 6px; border-radius: 18px; color: var(--muted); background: var(--surface); border: 0; }
+
+/* ---- Juice (juice.ts): every tap answers, Balatro's way ----
+   A press squashes on the `scale` property, so Motion's own transform is kept; the release springs
+   past its size and wobbles on `rotate`, and both end at 1 and 0. Anything holding one of the
+   founder's drawings (.juice-still) only squashes, never turns. The chips, the ring and the combo
+   count live in a fixed layer over everything that never takes a touch. */
+.juice-press { scale: 0.9; transition: scale 70ms ease-out; }
+.juice-release { animation: juice-release 440ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.juice-still.juice-release { animation-name: juice-release-still; }
+@keyframes juice-release {
+  0% { scale: 0.9; rotate: 0deg; }
+  28% { scale: 1.09; rotate: -2.5deg; }
+  52% { scale: 0.97; rotate: 1.5deg; }
+  74% { scale: 1.02; rotate: -0.6deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+@keyframes juice-release-still {
+  0% { scale: 0.9; }
+  30% { scale: 1.08; }
+  55% { scale: 0.98; }
+  100% { scale: 1; }
+}
+.juice-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
+.juice-chip { position: absolute; display: block; border-radius: 1px; will-change: transform, opacity; }
+.juice-ring { position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--accent); will-change: transform, opacity; }
+.juice-count {
+  position: absolute; font: 600 26px/1 var(--display); color: var(--accent); letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 #000, 0 0 12px rgb(240 174 60 / 0.5); white-space: nowrap; will-change: transform, opacity;
+}
+/* Balatro's dancing letters (Wobble), for the toast's words. */
+.wobble-word { display: inline-block; white-space: nowrap; }
+.wobble-ch { display: inline-block; animation: wobble-ch 1.5s ease-in-out infinite; animation-delay: calc(var(--i) * -0.11s); }
+@keyframes wobble-ch {
+  0%, 100% { transform: translateY(1px) rotate(-3deg); }
+  50% { transform: translateY(-3px) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .juice-press, .juice-release { scale: none; rotate: none; animation: none; }
+  .wobble-ch { animation: none; }
+}

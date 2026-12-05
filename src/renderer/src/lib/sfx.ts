@@ -239,6 +239,16 @@ export const sfx = {
     tone(a, 294, t, 0.12, 0.04, 'triangle')
     tone(a, 220, t + 0.05, 0.16, 0.03, 'triangle')
   },
+  /** A tap counted like a chip: a short bright blip that climbs a step with each tap in a quick run. */
+  chip(i: number) {
+    const a = ac()
+    if (!a) return
+    const t = a.currentTime
+    const f = 880 * Math.pow(2, Math.min(i, 12) / 12)
+    click(a, t, 0.14, 3600)
+    tone(a, f, t, 0.05, 0.04, 'triangle')
+    tone(a, f * 2, t + 0.012, 0.06, 0.012)
+  },
   /** Not enough coins: a short low double knock, a no that does not scold. */
   nope() {
     const a = ac()
