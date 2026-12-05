@@ -5,6 +5,7 @@ import { pool } from './db.js'
 import { buildFeed } from './feed.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
+import { mountAi } from './ai.js'
 import { issueToken, requireAuth, revokeAll, signInWithApple, signInWithGoogle, userById, type AuthVars } from './auth.js'
 
 // Routes. The server keeps no rules of the product: it stores one state document
@@ -42,6 +43,7 @@ const addressOf = (c: { req: { header: (n: string) => string | undefined } }) =>
 
 mountSite(app)
 mountFeedback(app)
+mountAi(app)
 
 app.get('/health', async (c) => {
   await pool.query('SELECT 1')

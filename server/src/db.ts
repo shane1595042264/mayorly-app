@@ -42,6 +42,7 @@ export async function migrate() {
     -- by a verified email the two share.
     ALTER TABLE users ALTER COLUMN google_id DROP NOT NULL;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_id text UNIQUE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_uses integer NOT NULL DEFAULT 0;
     -- One-time codes that sign a phone in to an account a computer is already signed in to.
     -- Only a hash of the code is kept; a code lives ten minutes and is spent on first use.
     CREATE TABLE IF NOT EXISTS link_codes (
