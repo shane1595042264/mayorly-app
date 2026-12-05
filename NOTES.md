@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Ten free AI filings, no key needed
+
+- Sign in and the clerk files the first 10 lines you capture into the right ledger on Mayorly's own AI, with nothing to set up. Settings shows how many are left.
+- A free filing is spent only on a line you capture yourself, never in the background.
+- After the ten, add your own AI key in Settings, as before, and the clerk keeps filing. With a key of your own the free ones are not used.
+- The phone's Settings leads with the free filings; your own key is one tap away under Use my own AI key.
+
 ## Baldur's Gate 3 no longer stutters while Mayorly watches it
 
 - The loading screen rule no longer copies your screen, which made the game and the mouse hitch every 2 seconds. It now watches how hard the game works the graphics card, a number Windows gives any program, as it does Task Manager. On a loading screen that falls to almost nothing.

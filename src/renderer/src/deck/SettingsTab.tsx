@@ -539,11 +539,31 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
   const working = ai.keys.filter((k) => k.status === 'ok')
   const providers = [...new Set(working.map((k) => k.provider))]
 
+  const free = ai.free
+  const left = free ? Math.max(0, free.limit - free.used) : 0
+
   return (
     <>
+      {free?.available && (
+        <Row
+          title="Free AI"
+          desc="Ten filings on Mayorly, for a signed-in account with no key of its own."
+          setting="free AI uses, filings, no key"
+        >
+          <p className="field-help num">
+            {ai.keys.some((k) => k.status === 'ok')
+              ? `Your own key files, so the free filings wait: ${left} of ${free.limit} left.`
+              : !free.signedIn
+                ? 'Sign in under Account to use them. No key needed.'
+                : left > 0
+                  ? `${left} of ${free.limit} left. The clerk spends one on each line you capture, never in the background.`
+                  : 'All used. Add your own key below to keep the clerk filing.'}
+          </p>
+        </Row>
+      )}
       <Row
         title="AI keys"
-        desc="Bring your own key. Without one, the clerk files by prefix and tag only."
+        desc={free?.available ? 'Or bring your own key. Without either, the clerk files by prefix and tag only.' : 'Bring your own key. Without one, the clerk files by prefix and tag only.'}
         setting="AI clerk, API key, keys, Gemini, OpenAI, Anthropic, Claude, xAI, Grok, model, filing"
       >
         <p className="field-help">

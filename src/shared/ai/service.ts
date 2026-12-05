@@ -98,6 +98,8 @@ const REMOVED_KEEP = 50
 const MAX_PROBES = 4
 const USAGE_KEEP = 500
 const FILE_TIMEOUT_MS = 9_000
+/** What a person sees when the free uses are gone. */
+export const FREE_USED_UP = 'The 10 free AI uses are used up. Add your own AI key in Settings to keep the clerk filing.'
 /** How long a capture waits on the clerk across every model and key it tries. */
 const FILE_BUDGET_MS = 15_000
 const MAX_FILE_TRIES = 4
@@ -118,7 +120,16 @@ export class KeyCheckError extends Error {
   }
 }
 
+/** Where the free uses come from: the account's server, and the session that names the account. */
+export interface FreeLink {
+  apiUrl: string
+  token: () => string | null
+}
+
 export class AiClerk {
+  /** The free uses on Mayorly's own key: null until asked, or when no one is signed in. */
+  private free: { used: number; limit: number; available: boolean } | null = null
+  private freeLink: FreeLink | null = null
   private data: Saved = { keys: [], preferredProvider: null, usage: [], vault: null, removed: [], tuning: {} }
   private tuningNow: Promise<void> | null = null
   private tuningDone = 0
@@ -140,6 +151,70 @@ export class AiClerk {
     return this.data.keys.some((k) => k.status === 'ok')
   }
 
+  /**
+   * The clerk can file a line a person just typed: with a key of their own, or with a free use
+   * left on Mayorly's key. Background work (the tray sweep, tidying the shelf, the trial) asks
+   * enabled() instead, so it never spends a free use behind anyone's back.
+   */
+  canFile(): boolean {
+    return this.enabled() || this.freeReady()
+  }
+
+  private freeReady(): boolean {
+    return !this.enabled() && !!this.freeLink?.token() && !!this.free?.available && this.free.used < this.free.limit
+  }
+
+  /** The shell says where the account lives; the count is asked for now and on every sign-in. */
+  setFreeLink(link: FreeLink | null) {
+    this.freeLink = link
+    void this.refreshFree()
+  }
+
+  /** Asks the server how many free uses this account has spent. Quiet when it cannot reach it. */
+  async refreshFree(): Promise<void> {
+    const token = this.freeLink?.token()
+    if (!this.freeLink || !token) {
+      this.free = null
+      this.onChange(this.public())
+      return
+    }
+    try {
+      const res = await fetch(`${this.freeLink.apiUrl}/ai/allowance`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
+      if (!res.ok) return
+      const b = (await res.json()) as { used?: number; limit?: number; available?: boolean }
+      this.free = { used: Number(b.used ?? 0), limit: Number(b.limit ?? 0), available: !!b.available }
+      this.onChange(this.public())
+    } catch {
+      // Offline: the last count stands.
+    }
+  }
+
+  /** One answer on a free use: the same system and prompt a provider would get, through the server. */
+  private async askFree(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number): Promise<{ r: GenerateResult; model: string }> {
+    const token = this.freeLink?.token()
+    if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use the free AI uses')
+    let res: Response
+    try {
+      res = await fetch(`${this.freeLink.apiUrl}/ai/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify(input),
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch (err) {
+      throw new ProviderError('other', 0, `Could not reach Mayorly: ${(err as Error).message}`)
+    }
+    const b = (await res.json().catch(() => null)) as { text?: string; inputTokens?: number; outputTokens?: number; model?: string; used?: number; limit?: number; error?: string } | null
+    if (typeof b?.used === 'number' && typeof b?.limit === 'number' && this.free) {
+      this.free = { ...this.free, used: b.used, limit: b.limit }
+      this.onChange(this.public())
+    }
+    if (res.status === 402) throw new ProviderError('quota', 402, b?.error ?? FREE_USED_UP)
+    if (!res.ok || typeof b?.text !== 'string') throw new ProviderError(res.status === 401 ? 'auth' : 'other', res.status, b?.error ?? 'The free AI did not answer')
+    const model = b.model ?? 'mayorly'
+    return { r: { text: b.text, inputTokens: b.inputTokens ?? 0, outputTokens: b.outputTokens ?? 0 }, model }
+  }
+
   public(): AiPublic {
     const since = Date.now() - 30 * 86_400_000
     const recent = this.data.usage.filter((u) => u.at >= since)
@@ -148,6 +223,7 @@ export class AiClerk {
       preferredProvider: this.data.preferredProvider,
       providers: PROVIDER_LABEL,
       sync: this.sync,
+      free: this.free ? { ...this.free, signedIn: !!this.freeLink?.token() } : { used: 0, limit: 0, available: false, signedIn: !!this.freeLink?.token() },
       tuning: this.tuned(),
       tuningNow: this.tuningNow !== null,
       tuningDone: this.tuningNow !== null ? this.tuningDone : undefined,
@@ -296,7 +372,7 @@ export class AiClerk {
    * throws when no model could be reached. The caller then files by prefix as before.
    */
   async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<Filing | null> {
-    if (!this.pick()) return null
+    if (!this.canFile()) return null
     const codes = ledgers.map((l) => l.code).join(', ')
     const sess = sessionField(opts)
     const system = [
@@ -314,7 +390,7 @@ export class AiClerk {
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
     const prompt = `${ledgerList(ledgers)}${houseRules(rules)}\nLine: ${text}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
@@ -444,8 +520,8 @@ export class AiClerk {
   /** A calendar request in words: the raw answer and the model that gave it. Null without a key, on a slow call, or when the model said nothing. */
   /** An instruction typed into Alt+N, read into the clerk's own JSON (`shared/instruct.ts`), through every working key. Null without one. */
   async instruct(system: string, prompt: string): Promise<{ text: string; model: string } | null> {
-    if (!this.pick()) return null
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 700 }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2)
+    if (!this.canFile()) return null
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 700 }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, true)
     return { text: r.text, model }
   }
 
@@ -629,8 +705,10 @@ export class AiClerk {
    * provider refuses is marked failing and skipped. Throws the last error when nothing answered
    * within the budget, so the caller knows the clerk was unreachable rather than undecided.
    */
-  private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number): Promise<{ r: GenerateResult; model: string }> {
+  private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, free = false): Promise<{ r: GenerateResult; model: string }> {
     const ok = this.data.keys.filter((k) => k.status === 'ok')
+    // No key of the person's own: a line they just typed may spend one of the free uses.
+    if (ok.length === 0 && free && this.freeReady()) return this.askFree(input, timeoutMs)
     const first = this.pick()
     const keys = first ? [first, ...ok.filter((k) => k !== first)] : ok
     const tries: { k: KeyRecord; model: string }[] = []

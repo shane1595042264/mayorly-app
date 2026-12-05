@@ -397,6 +397,7 @@ function boot() {
     else sessions.clear()
     sync.setSession(s?.token ?? null)
     keySync.setSession(s?.token ?? null)
+    void clerk.refreshFree()
     send(IPC.account, s?.user ?? null)
   }
   sync.onExpired = () => setSession(null)
@@ -406,6 +407,8 @@ function boot() {
     sessions.save(session)
     keySync.setToken(token)
   }
+  // Ten free filings on Mayorly's own key for a signed-in account with no key of its own.
+  if (config.apiUrl) clerk.setFreeLink({ apiUrl: config.apiUrl, token: () => session?.token ?? null })
   if (session) {
     sync.setSession(session.token)
     keySync.setSession(session.token)

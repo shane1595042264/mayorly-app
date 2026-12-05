@@ -3,7 +3,7 @@ import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
 import { makeCapture } from '../shared/capture'
-import { onSessionToken } from './account'
+import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
 import { API_URL, readJson, writeJson } from './platform'
@@ -45,6 +45,8 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
     save: (text) => void writeJson(FILE, { text }).catch((err) => console.error('[clerk] could not save the keys:', err)),
   }, (ai) => set({ ai }))
   keySync = new KeySync(API_URL, clerk)
+  // Ten free filings on Mayorly's own key for a signed-in account with no key of its own.
+  if (API_URL) clerk.setFreeLink({ apiUrl: API_URL, token: sessionToken })
   // What capture does in the person's name goes through the same answer as a tap (feel.ts):
   // Add and start takes them to the timer with its sound.
   capture = makeCapture({
@@ -63,7 +65,13 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   // A key a provider turned away for a rate limit comes back on its own.
   setTimeout(() => void clerk?.heal(true), 20_000)
   setInterval(() => void clerk?.heal(), 2 * 60_000)
-  onSessionToken((token, renewed) => (renewed ? keySync?.setToken(token!) : keySync?.setSession(token)))
+  onSessionToken((token, renewed) => {
+    if (renewed) keySync?.setToken(token!)
+    else {
+      keySync?.setSession(token)
+      void clerk?.refreshFree()
+    }
+  })
 }
 
 /** A line typed or said into the inbox. With start, it goes on the desk at once. */
@@ -92,7 +100,7 @@ export async function captureLine(text: string, start = false): Promise<void> {
 }
 
 export const sweepTray = () => capture?.sweepTray()
-export const clerkEnabled = () => clerk?.enabled() ?? false
+export const clerkEnabled = () => clerk?.canFile() ?? false
 
 const plain = (err: unknown) => {
   const m = err instanceof KeyCheckError ? err.message : err instanceof Error ? err.message : String(err)

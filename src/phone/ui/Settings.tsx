@@ -135,7 +135,8 @@ function Account() {
   )
 }
 
-// The clerk's keys. With an account they come over from the computers on their own (the server
+// The clerk: ten free filings on Mayorly's key for a signed-in account, then a key of your own.
+// The keys: with an account they come over from the computers on their own (the server
 // keeps the vault's key); a key pasted here goes to them the same way.
 function Clerk() {
   const { ai } = useClerk()
@@ -144,6 +145,7 @@ function Clerk() {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState<'pass' | 'key' | null>(null)
   const [withPass, setWithPass] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!ai) return null
   const run = async (what: 'pass' | 'key', fn: () => Promise<void>) => {
@@ -160,9 +162,29 @@ function Clerk() {
     }
   }
   const phase = ai.sync.phase
+  // The free uses lead; a key of your own is the way on, opened by a tap, never the first thing asked.
+  const free = ai.free
+  const left = free ? Math.max(0, free.limit - free.used) : 0
+  const freeOn = !!free?.available
+  const ownKeys = ai.keys.length > 0 || ownOpen || !freeOn || (free?.signedIn && left === 0)
   return (
     <section>
-      <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI">AI clerk</h2>
+      <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI, free">AI clerk</h2>
+      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger.</p>
+      {freeOn && ai.keys.length === 0 && (
+        <div className="list" style={{ marginBottom: 10 }} data-setting="free AI uses">
+          <div className="row">
+            <span className="row-main">
+              <span className="row-title num">{!free?.signedIn ? '10 free filings' : left > 0 ? `${left} of ${free!.limit} free filings left` : 'Free filings used up'}</span>
+              <span className="row-sub">{!free?.signedIn ? `${googleAvailable() ? 'Sign in above' : 'Link this phone above'} to use them. No key needed.` : left > 0 ? 'On Mayorly, nothing to set up.' : 'Add your own AI key below to keep the clerk filing.'}</span>
+            </span>
+          </div>
+        </div>
+      )}
+      {!ownKeys && (
+        <button type="button" className="help" style={{ padding: '0 4px 12px' }} onClick={() => setOwnOpen(true)}>Use my own AI key</button>
+      )}
+      {ownKeys && <>
       {!account && <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{googleAvailable() ? 'Sign in above' : 'Link this phone above'} and the AI keys from your computers come here on their own, or paste one here.</p>}
       {account && phase === 'on' && <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>Keys sync with your computers through your account.</p>}
       {account && (phase === 'checking' || phase === 'none') && <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>Checking for your keys</p>}
@@ -201,6 +223,7 @@ function Clerk() {
         <button type="button" className="btn" disabled={!key || busy !== null} onClick={() => void run('key', () => addKey(key))}>{busy === 'key' ? 'Checking the key' : 'Add key'}</button>
       </div>
       <p className="help">Gemini, OpenAI, Anthropic or xAI. The clerk uses the cheapest model that answers. Keys stay on your devices and go only to their provider.</p>
+      </>}
       {error && <p className="error">{error}</p>}
     </section>
   )

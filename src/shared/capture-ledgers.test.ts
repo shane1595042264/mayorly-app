@@ -31,7 +31,7 @@ const proposing = (confidence: number, fallbackId: string | null) => async (text
 
 function fakeClerk(over: Partial<Record<keyof AiClerk, unknown>> = {}) {
   return {
-    enabled: () => true,
+    enabled: () => true, canFile: () => true,
     tuned: () => null,
     fileMany: vi.fn(async () => new Map()),
     pickGlyph: vi.fn(async () => 'plant'),

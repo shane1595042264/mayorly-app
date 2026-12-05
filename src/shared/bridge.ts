@@ -205,6 +205,8 @@ export interface AiPublic {
   providers: Record<AiProvider, string>
   usage: { days: number; calls: number; costMicroUsd: number }
   sync: AiKeySync
+  /** The free uses on Mayorly's own key, counted on the signed-in account. */
+  free?: { used: number; limit: number; available: boolean; signedIn: boolean }
   /** The level for starting a ledger, found by trial for the model this machine files with; null before it has been tried. */
   tuning?: { model: string; threshold: number; correct: number; total: number; at: number } | null
   /** The trial is running. */

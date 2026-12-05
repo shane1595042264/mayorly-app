@@ -24,7 +24,7 @@ describe('a line the clerk could not file', () => {
     vi.useFakeTimers()
     const { state, engine } = world()
     const fileMany = vi.fn().mockImplementationOnce(busy).mockImplementationOnce(busy).mockImplementation(async () => filed('e1'))
-    const clerk = { enabled: () => true, fileEntry: vi.fn(busy), fileMany } as unknown as AiClerk
+    const clerk = { enabled: () => true, canFile: () => true, fileEntry: vi.fn(busy), fileMany } as unknown as AiClerk
     const said: string[] = []
     const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
     await captureLine('prep for JBATA phone interview')
@@ -46,7 +46,7 @@ describe('a line the clerk could not file', () => {
     vi.useFakeTimers()
     const { state, engine } = world()
     const fileMany = vi.fn(async () => filed('e1'))
-    const clerk = { enabled: () => true, fileEntry: vi.fn(busy), fileMany } as unknown as AiClerk
+    const clerk = { enabled: () => true, canFile: () => true, fileEntry: vi.fn(busy), fileMany } as unknown as AiClerk
     const { captureLine } = makeCapture(engine, clerk, () => {})
     await captureLine('prep for JBATA phone interview')
     state.entries[0].ledgerId = 'l2'

@@ -1,6 +1,7 @@
 import { LEDGER_CAP, prefixClerk, type Action, type Entry, type Filing, type MayorlyState } from '@core/index'
 import type { ClerkNotice } from './bridge'
-import type { AiClerk, TrayFiling } from './ai/service'
+import { FREE_USED_UP, type AiClerk, type TrayFiling } from './ai/service'
+import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { GLYPH_NAMES } from './glyph-names'
 import { distinctTheme } from './themes'
@@ -191,7 +192,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   const captureLine = async (text: string, start = false) => {
     const action: Action = { type: 'entry/capture', text, start }
     // Named for the couch in so many words: there is nothing for the clerk to read.
-    if (!clerk.enabled() || prefixClerk.file(text, engine.state.ledgers).leisure) return engine.act(action)
+    if (!clerk.canFile() || prefixClerk.file(text, engine.state.ledgers).leisure) return engine.act(action)
     if (start) {
       const before = new Set(engine.state.entries.map((x) => x.id))
       const r = engine.act(action)
@@ -205,6 +206,12 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts())
       if (filing) filing = await settle(filing, filing.title)
     } catch (err) {
+      // The free uses ran out on another device meanwhile: the line lands by its prefix, and the
+      // person is told how to keep the clerk.
+      if (err instanceof ProviderError && err.status === 402) {
+        say({ phase: 'done', text: FREE_USED_UP })
+        return engine.act(action)
+      }
       // The provider is down or busy: the line still lands, in the tray, and the clerk tries it again later.
       console.warn('[clerk] could not file:', err instanceof Error ? err.message : String(err))
       say({ phase: 'done', text: `The clerk could not reach its model. '${short(text.trim())}' is in the tray for now; it will try again.` })
