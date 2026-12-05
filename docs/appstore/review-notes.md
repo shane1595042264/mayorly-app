@@ -1,0 +1,18 @@
+# Notes for App Review
+
+What App Store Connect's App Review Information, Notes, holds, answering Guideline 2.1 Information
+Needed (Dec 4, 2026). The screen recording itself is attached in the same section.
+
+```
+1. Screen recording: attached (recorded on an iPhone 14 Pro Max running the latest iOS). It starts at launch and shows the typical flow: picking and starting a task, the timer, pausing, clearing a task, capturing a new task, the ledgers, the couch, and in Settings, Sign in with Apple, signing out and deleting the account.
+
+2. Purpose and audience: Mayorly is a focus timer for people with more to do than they can hold in their head (students, freelancers, people with ADHD). Tasks are filed into ledgers (work, study, a side project). You pick one task and run one timer on it; every 25 minutes of focus earns a tomato and a coin, and time on the couch (games, shows) costs coins, so rest is earned without streaks or penalties. It solves the problem of switching between too many things: one task, one clock.
+
+3. Setup: no account and no login are needed. On first launch the app is ready: tap the white + to capture a task, tap Start on the Desk to run the timer. Every feature works without an account. Signing in (Settings, Account, Sign in with Apple or Google) only syncs the same data with the Mac and Windows apps, and Settings, Account, Delete account removes the account and its data from our server.
+
+4. External services: our own API server (Railway, mayorly-api-production.up.railway.app) stores the synced data for signed-in people and receives feedback sent from the app. Sign in with Apple and Google Sign-In authenticate. Optionally, a person may paste their own AI key (OpenAI, Google Gemini or xAI Grok) in Settings so the app can file captured tasks into the right ledger; without a key, tasks are filed by the ledger name typed before them. GitHub (github.com) hosts the release files the app checks for updates to its web content. No analytics, no ads, no payment processors, no in-app purchases.
+
+5. Regions: the app works the same in every region where it is offered. It is not offered in China mainland.
+
+6. Regulated industry or third-party material: not applicable. The app is a personal productivity tool and contains no protected third-party content; all art is drawn by the developer.
+```
