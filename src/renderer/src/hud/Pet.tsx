@@ -59,7 +59,7 @@ interface Props {
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
 /** A press that moves less than this is not a drag. */
 const DRAG_PX = 4
-/** The hover hop, up 6 px and back; the drawn hop (pet.tomato.hop) shows for exactly this long. */
+/** The hover hop, up 6 px and back, carrying whichever drawing the pet is showing. */
 const HOP_S = 0.32
 /** The founder's digits in the sign: 12x16 a glyph, inside the 80 px plate's 66 px of text. A clock of
  * an hour or more (seven cells, 84 px) does not fit and shows the plain text. */
@@ -96,17 +96,6 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
     if (dragging) setHover(false)
   }, [dragging])
 
-  // The hop on arriving: the drawn hop shows while it plays, then the pet is back to its state.
-  const [hopping, setHopping] = useState(false)
-  useEffect(() => {
-    if (!hover || reduce || dragging) {
-      setHopping(false)
-      return
-    }
-    setHopping(true)
-    const t = setTimeout(() => setHopping(false), HOP_S * 1000)
-    return () => clearTimeout(t)
-  }, [hover, reduce, dragging])
 
   let sign: string
   let tone: PetTone
@@ -126,7 +115,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
   }
   const gaming = s.settings.gaming
   // The founder's drawing for what the pet is doing (PetSprite), or null for the plain tomato.
-  const drawn = drawnPet(petStates({ gaming, held: dragging, hop: hopping, tone }))
+  const drawn = drawnPet(petStates({ gaming, held: dragging, tone }))
   // The plain tomato breathes through a focus block; a drawing is never scaled, and the drawn work
   // loop's two frames are its breath.
   const breathing = tone === 'live' && !reduce && !dragging && !drawn

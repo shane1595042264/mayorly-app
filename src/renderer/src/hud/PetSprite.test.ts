@@ -15,21 +15,21 @@ describe('the pet state', () => {
     drawn.ids = new Set()
   })
 
-  it('reads gaming first, then carried, then the hop, then the desk', () => {
-    expect(petStates({ gaming: true, held: true, hop: true, tone: 'live' })).toEqual(['gaming', 'held', 'hop', 'work'])
-    expect(petStates({ gaming: false, held: false, hop: false, tone: 'ready' })).toEqual(['hold'])
-    expect(petStates({ gaming: false, held: false, hop: false, tone: 'couch' })).toEqual(['couch'])
-    expect(petStates({ gaming: false, held: false, hop: false, tone: 'idle' })).toEqual(['idle'])
+  it('reads gaming first, then carried, then the desk', () => {
+    expect(petStates({ gaming: true, held: true, tone: 'live' })).toEqual(['gaming', 'held', 'work'])
+    expect(petStates({ gaming: false, held: false, tone: 'ready' })).toEqual(['hold'])
+    expect(petStates({ gaming: false, held: false, tone: 'couch' })).toEqual(['couch'])
+    expect(petStates({ gaming: false, held: false, tone: 'idle' })).toEqual(['idle'])
   })
 
   it('is the plain tomato with nothing drawn, and a moment not drawn gives way to the desk', () => {
-    expect(drawnPet(petStates({ gaming: false, held: true, hop: false, tone: 'live' }))).toBeNull()
+    expect(drawnPet(petStates({ gaming: false, held: true, tone: 'live' }))).toBeNull()
     drawn.ids.add('pet.tomato.work')
-    expect(drawnPet(petStates({ gaming: false, held: true, hop: false, tone: 'live' }))).toBe('work')
+    expect(drawnPet(petStates({ gaming: false, held: true, tone: 'live' }))).toBe('work')
     drawn.ids.add('pet.tomato.held')
-    expect(drawnPet(petStates({ gaming: false, held: true, hop: false, tone: 'live' }))).toBe('held')
+    expect(drawnPet(petStates({ gaming: false, held: true, tone: 'live' }))).toBe('held')
     drawn.ids.add('pet.tomato.gaming')
-    expect(drawnPet(petStates({ gaming: true, held: true, hop: false, tone: 'live' }))).toBe('gaming')
+    expect(drawnPet(petStates({ gaming: true, held: true, tone: 'live' }))).toBe('gaming')
   })
 
   it('centres a 24x24 drawing on the 48 px tomato on whole pixels', () => {

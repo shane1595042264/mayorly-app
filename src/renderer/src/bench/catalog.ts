@@ -74,7 +74,6 @@ export const PET_COPY: Partial<Record<PetState, { where: string; today: string }
   hold: { where: 'The pet while the desk is on hold, or waiting to start.', today: 'the plain tomato.' },
   idle: { where: 'The pet while the desk is idle.', today: 'the plain tomato.' },
   held: { where: 'The pet while you drag it.', today: 'the plain tomato.' },
-  hop: { where: 'The pet during its hover hop.', today: 'the plain tomato, hopping.' },
   gaming: { where: 'The pet in gaming mode, Alt+Shift+G.', today: 'the plain tomato.' },
 }
 

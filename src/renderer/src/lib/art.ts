@@ -39,7 +39,6 @@ export const ART = {
   'pet.tomato.hold': PET,
   'pet.tomato.idle': PET,
   'pet.tomato.held': PET,
-  'pet.tomato.hop': PET,
   'pet.tomato.gaming': PET,
   'prop1x1.mailtray': ICON,
   'prop2x2.desk.idle': { w: 32, h: 32, frames: 1 },

@@ -6,7 +6,7 @@ import { Pixel, PixelAnim } from '../lib/Pixel'
 // so the tomato never moves between states and anything drawn round it spreads evenly. A state not
 // drawn yet is null here, and the pet shows the plain tomato as before.
 
-export type PetState = 'work' | 'rest' | 'couch' | 'hold' | 'idle' | 'held' | 'hop' | 'gaming'
+export type PetState = 'work' | 'rest' | 'couch' | 'hold' | 'idle' | 'held' | 'gaming'
 
 /** The desk as the pet's sign colours it (Pet.tsx). */
 export type PetTone = 'idle' | 'live' | 'hold' | 'rest' | 'ready' | 'couch'
@@ -18,7 +18,6 @@ export const PET_ART: Record<PetState, ArtId> = {
   hold: 'pet.tomato.hold',
   idle: 'pet.tomato.idle',
   held: 'pet.tomato.held',
-  hop: 'pet.tomato.hop',
   gaming: 'pet.tomato.gaming',
 }
 
@@ -29,14 +28,14 @@ const TONE_STATE: Record<PetTone, PetState> = { live: 'work', rest: 'rest', couc
 export const petDrawn = (state: PetState): boolean => !!art(PET_ART[state])
 
 /**
- * The states the pet is in, most particular first: gaming mode, then carried, then mid-hop, then
- * what the desk is doing. A moment with no drawing of its own (a hop, say) gives way to the next.
+ * The states the pet is in, most particular first: gaming mode, then carried, then what the desk is
+ * doing. A moment with no drawing of its own gives way to the next. The hover hop is not a state: it
+ * moves whichever drawing is showing, so the pet keeps saying what the desk is doing mid-hop.
  */
-export function petStates(p: { gaming: boolean; held: boolean; hop: boolean; tone: PetTone }): PetState[] {
+export function petStates(p: { gaming: boolean; held: boolean; tone: PetTone }): PetState[] {
   const out: PetState[] = []
   if (p.gaming) out.push('gaming')
   if (p.held) out.push('held')
-  if (p.hop) out.push('hop')
   out.push(TONE_STATE[p.tone])
   return out
 }
