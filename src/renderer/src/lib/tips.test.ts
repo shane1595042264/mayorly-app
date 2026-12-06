@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, DEFAULT_HOTKEYS, type Settings } from '@core/index'
+import { IS_MAC } from './keys'
 import { describeTip, pressesTip, tip } from './tips'
 
 const settings: Settings = { ...DEFAULT_SETTINGS, hotkeys: { ...DEFAULT_HOTKEYS } }
@@ -23,9 +24,9 @@ describe('tips', () => {
   })
 
   it('an auto switch rule shows its own key, and nothing while it has none', () => {
-    expect(describeTip(el(tip('hotkey:ruleAiPrompt')), settings)).toMatchObject({ keys: ['Alt+Shift+Q'], hotkey: 'ruleAiPrompt', does: 'auto switch on AI prompts, on and off' })
+    expect(describeTip(el(tip('hotkey:ruleAiPrompt')), settings)).toMatchObject({ keys: [IS_MAC ? 'Option+Shift+Q' : 'Alt+Shift+Q'], raw: ['Alt+Shift+Q'], hotkey: 'ruleAiPrompt', does: 'auto switch on AI prompts, on and off' })
     expect(describeTip(el(tip('hotkey:ruleStreamAd')), settings)).toBeNull()
-    expect(describeTip(el(tip('hotkey:ruleStreamAd')), { ...settings, hotkeys: { ...settings.hotkeys, ruleStreamAd: 'Ctrl+Alt+A' } })?.keys).toEqual(['Ctrl+Alt+A'])
+    expect(describeTip(el(tip('hotkey:ruleStreamAd')), { ...settings, hotkeys: { ...settings.hotkeys, ruleStreamAd: 'Ctrl+Alt+A' } })).toMatchObject({ keys: [IS_MAC ? 'Control+Option+A' : 'Ctrl+Alt+A'], raw: ['Ctrl+Alt+A'] })
   })
 
   it('names nothing for an id it does not know', () => {
