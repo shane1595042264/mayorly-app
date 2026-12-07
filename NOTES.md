@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The clerk files with Claude again, and learns from your earlier lines
+
+- With a Claude key on Claude Sonnet 5, the clerk sent back nothing: the model spent its whole answer thinking, so captured lines stayed in the tray. It now answers straight away.
+- An answer the clerk cannot read no longer leaves a line in the tray: it asks the next model, and if none answers it tries again a little later.
+- A line that starts like ones you filed before ("IEM 12/8" after "IEM 12/7" went to Professional Work) is filed the same way, unless one of your house rules says otherwise.
+- Lines already waiting in the tray are sorted a few seconds after this update starts.
+
 ## Ten free AI filings, no key needed
 
 - Sign in and the clerk files the first 10 lines you capture into the right ledger on Mayorly's own AI, with nothing to set up. Settings shows how many are left.

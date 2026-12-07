@@ -79,6 +79,8 @@ export interface FileOptions {
   newLedgers?: boolean
   /** The calendar's shortest and longest session: the clerk picks one sitting's length between them. */
   sessions?: { min: number; max: number }
+  /** Where the person's earlier lines with the same first word went (`precedent.ts`). */
+  precedents?: string[]
 }
 
 const sessionField = (o: FileOptions) => (o.sessions ? `, "sessionMin": number from ${o.sessions.min} to ${o.sessions.max}` : '')
@@ -389,8 +391,8 @@ export class AiClerk {
       'estimateMin: the minutes if the line states a duration (~20, 20 min, 1h), otherwise null.',
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}\nLine: ${text}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true)
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}\nLine: ${text}`
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
@@ -454,7 +456,7 @@ export class AiClerk {
       'estimateMin: the minutes if the entry states a duration, otherwise null.',
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
     const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
@@ -705,7 +707,7 @@ export class AiClerk {
    * provider refuses is marked failing and skipped. Throws the last error when nothing answered
    * within the budget, so the caller knows the clerk was unreachable rather than undecided.
    */
-  private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, free = false): Promise<{ r: GenerateResult; model: string }> {
+  private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, free = false, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
     const ok = this.data.keys.filter((k) => k.status === 'ok')
     // No key of the person's own: a line they just typed may spend one of the free uses.
     if (ok.length === 0 && free && this.freeReady()) return this.askFree(input, timeoutMs)
@@ -732,6 +734,8 @@ export class AiClerk {
           new Promise<never>((_, reject) => setTimeout(() => reject(new ProviderError('other', 0, 'The clerk took too long')), timeoutMs)),
         ])
         this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+        // An answer that is not the JSON asked for is a miss like a busy model: the next one tries.
+        if (!readable(r.text)) throw new ProviderError('other', 200, `${model} answered something that is not a filing: ${r.text.slice(0, 80)}`)
         return { r, model }
       } catch (err) {
         last = err
@@ -844,6 +848,7 @@ function bestGuess(text: string, ledgers: Ledger[]): Ledger | null {
 
 const ledgerList = (ledgers: Ledger[]) => `Ledgers:\n${ledgers.map((l) => `- ${l.code}: ${l.name}. ${l.criterion}`).join('\n')}\n`
 const houseRules = (rules: string[]) => (rules.length ? `\nHouse rules:\n${rules.map((r) => `- ${r}`).join('\n')}\n` : '')
+const precedentList = (o: FileOptions) => (o.precedents?.length ? `\nEarlier lines filed by the user that start the same way; file alike unless a house rule says otherwise:\n${o.precedents.map((p) => `- ${p}`).join('\n')}\n` : '')
 
 /** The array of rows, whether it came bare, wrapped in an object, or fenced in markdown. */
 function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown }[] | null {

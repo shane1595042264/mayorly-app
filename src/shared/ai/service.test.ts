@@ -66,6 +66,23 @@ describe('filing when a model is busy', () => {
     expect(clerk.public().keys[0].status).toBe('ok')
   })
 
+  it('hands an answer that is not a filing over to the next model', async () => {
+    const { clerk, asked } = await setup(() => false)
+    let first = true
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (first) {
+        first = false
+        asked.push('garbled')
+        return Response.json({ candidates: [{ content: { parts: [{ text: 'I think this is work.' }] } }] })
+      }
+      return real(url, init)
+    }))
+    const f = await clerk.fileEntry('prep for JBATA phone interview', ledgers)
+    expect(f).toMatchObject({ ledgerId: 'l1', model: 'gemini-3.1-flash-lite' })
+    expect(asked).toEqual(['garbled', 'gemini-3.1-flash-lite'])
+  })
+
   it('says so when no model answers, rather than looking undecided', async () => {
     const { clerk } = await setup(() => true)
     await expect(clerk.fileEntry('prep for JBATA phone interview', ledgers)).rejects.toThrow(/high demand/)

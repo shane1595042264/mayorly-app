@@ -71,6 +71,20 @@ const geminiHeaders = (key: string) => ({ 'x-goog-api-key': key, 'Content-Type':
 // is the user's own and never leaves their device except to call Anthropic, so it is allowed there.
 const anthropic = (key: string) => new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: 1, dangerouslyAllowBrowser: typeof window !== 'undefined' })
 
+/**
+ * The clerk's calls are short JSON answers, so thinking is turned off where the model allows it.
+ * Claude Sonnet 5.5 refuses `disabled` and takes `between_tools` (no tools here, so no thinking);
+ * Claude Opus 5.5, Fable and Mythos always think, so they get low effort and room to think in
+ * before the answer. Every other model takes `disabled`. Until 2026-12-07 the call sent nothing,
+ * and Claude Sonnet 5's default thinking used up the 160-token budget: the answer was empty and
+ * the line stayed in the tray.
+ */
+export function anthropicThinking(model: string): { thinking?: Anthropic.ThinkingConfigParam; effort?: 'low'; headroom: number } {
+  if (/^claude-(opus-5-5|fable|mythos)/.test(model)) return { effort: 'low', headroom: 4096 }
+  if (/^claude-sonnet-5-5/.test(model)) return { thinking: { type: 'between_tools' }, headroom: 1024 }
+  return { thinking: { type: 'disabled' }, headroom: 0 }
+}
+
 /** The SDK's typed errors, mapped to the same kinds as the HTTP providers. */
 async function viaSdk<T>(fn: () => Promise<T>): Promise<T> {
   try {
@@ -146,13 +160,19 @@ export async function generate(provider: AiProvider, key: string, model: string,
     }
     case 'anthropic':
       return viaSdk(async () => {
+        const t = anthropicThinking(model)
         const r = await anthropic(key).messages.create({
           model,
-          max_tokens: input.maxTokens,
+          max_tokens: input.maxTokens + t.headroom,
           system: input.system,
           messages: [{ role: 'user', content: input.prompt }],
+          ...(t.thinking ? { thinking: t.thinking } : {}),
+          ...(t.effort ? { output_config: { effort: t.effort } } : {}),
         })
         const text = r.content.map((c) => (c.type === 'text' ? c.text : '')).join('')
+        // A model that spent the whole budget thinking answers nothing: say so, so the caller
+        // tries its next model instead of reading silence as "no idea".
+        if (!text.trim()) throw new ProviderError('other', 200, `${model} returned no answer (${r.stop_reason ?? 'no stop reason'})`)
         return { text, inputTokens: r.usage.input_tokens, outputTokens: r.usage.output_tokens }
       })
     case 'gemini': {

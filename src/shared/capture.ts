@@ -3,6 +3,7 @@ import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, type AiClerk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
+import { precedents } from './ai/precedent'
 import { GLYPH_NAMES } from './glyph-names'
 import { distinctTheme } from './themes'
 
@@ -37,9 +38,13 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   const own = () => engine.state.settings?.clerk ?? { createLedgers: false, consolidate: false, minConfidence: null }
   /** How sure the clerk must be to start or fold a ledger. */
   const bar = () => own().minConfidence ?? clerk.tuned()?.threshold ?? DEFAULT_THRESHOLD
-  const opts = () => {
+  const opts = (lines: string[] = []) => {
     const cal = engine.state.settings?.calendar
-    return { newLedgers: own().createLedgers && engine.state.ledgers.length < LEDGER_CAP, sessions: cal ? { min: cal.sessionMin, max: cal.sessionMax } : undefined }
+    return {
+      newLedgers: own().createLedgers && engine.state.ledgers.length < LEDGER_CAP,
+      sessions: cal ? { min: cal.sessionMin, max: cal.sessionMax } : undefined,
+      precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
+    }
   }
   const pct = (n: number) => `${Math.round(n * 100)}%`
 
@@ -94,7 +99,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       say({ phase: 'working', text: `Clerk is sorting the tray, ${tray.length} ${tray.length === 1 ? 'entry' : 'entries'}` })
       let filed: Awaited<ReturnType<typeof clerk.fileMany>>
       try {
-        filed = await clerk.fileMany(tray.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts())
+        filed = await clerk.fileMany(tray.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts(tray.map((e) => e.title)))
       } catch (err) {
         console.warn('[clerk] could not sort the tray:', err instanceof Error ? err.message : String(err))
         say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
@@ -140,7 +145,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (sweeping) return scheduleRetry()
     sweeping = true
     try {
-      const filed = await clerk.fileMany(waiting.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts())
+      const filed = await clerk.fileMany(waiting.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts(waiting.map((e) => e.title)))
       await apply(filed)
       for (const e of waiting) {
         const ledger = engine.state.ledgers.find((l) => l.id === engine.state.entries.find((x) => x.id === e.id)?.ledgerId)
@@ -170,11 +175,14 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     say({ phase: 'working', text: `Clerk is filing '${short(e.title)}'` })
     let filing: Awaited<ReturnType<typeof clerk.fileEntry>> = null
     try {
-      filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts())
+      filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text]))
       if (filing) filing = await settle(filing, filing.title)
     } catch (err) {
       console.warn('[clerk] could not file:', err instanceof Error ? err.message : String(err))
-      say({ phase: 'done', text: `The clerk could not reach its model. '${short(e.title)}' stays where it is.` })
+      // A line started from the tray waits there for the clerk's next try, like a captured one.
+      const tray = engine.state.entries.find((x) => x.id === e.id)?.ledgerId === null
+      say({ phase: 'done', text: `The clerk could not reach its model. '${short(e.title)}' stays where it is${tray ? '; it will try again' : ''}.` })
+      if (tray) missedCall(e.id)
       return
     }
     if (filing?.leisure) {
@@ -203,7 +211,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     say({ phase: 'working', text: `Clerk is filing '${short(text.trim())}'` })
     let filing: Awaited<ReturnType<typeof clerk.fileEntry>> = null
     try {
-      filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts())
+      filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text]))
       if (filing) filing = await settle(filing, filing.title)
     } catch (err) {
       // The free uses ran out on another device meanwhile: the line lands by its prefix, and the

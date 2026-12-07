@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectProvider } from './detect'
-import { generate, listModels } from './providers'
+import { anthropicThinking, generate, listModels } from './providers'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -69,5 +69,31 @@ describe('Gemini key validation requests', () => {
       expect(init.headers['x-goog-api-key']).toBe(key)
       expect(init.headers.Authorization).toBeUndefined()
     }
+  })
+})
+
+describe('Anthropic filing calls', () => {
+  it.each([
+    ['claude-sonnet-5', { type: 'disabled' }, undefined],
+    ['claude-haiku-5-5', { type: 'disabled' }, undefined],
+    ['claude-haiku-4-5', { type: 'disabled' }, undefined],
+    ['claude-sonnet-5-5', { type: 'between_tools' }, undefined],
+    ['claude-opus-5-5', undefined, { effort: 'low' }],
+    ['claude-fable-5-2', undefined, { effort: 'low' }],
+  ] as const)('keeps thinking out of the answer budget for %s', async (model, thinking, output_config) => {
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string)
+      expect(body.thinking).toEqual(thinking)
+      expect(body.output_config).toEqual(output_config)
+      expect(body.max_tokens).toBe(160 + anthropicThinking(model).headroom)
+      return Response.json({ id: 'm', type: 'message', role: 'assistant', model, stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: '{"ok":1}' }], usage: { input_tokens: 1, output_tokens: 1 } })
+    })
+    vi.stubGlobal('fetch', fetch)
+    expect((await generate('anthropic', 'sk-ant-dummy', model, { system: 'File the task.', prompt: 'IEM 12/8', maxTokens: 160 })).text).toBe('{"ok":1}')
+  })
+
+  it('throws when the model spent its budget thinking and answered nothing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'claude-sonnet-5', stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '', signature: 's' }], usage: { input_tokens: 1, output_tokens: 160 } })))
+    await expect(generate('anthropic', 'sk-ant-dummy', 'claude-sonnet-5', { system: 's', prompt: 'p', maxTokens: 160 })).rejects.toThrow(/no answer \(max_tokens\)/)
   })
 })
