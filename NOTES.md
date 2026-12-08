@@ -2,6 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The couch plays like a game
+
+- Your coins sit in a purse at the top of the couch list, with the time on the couch they buy. With none left it blinks Insert coin.
+- Sitting down puts a coin in: it flies from the purse into the row's slot with a clink and a thunk, and the row lights up.
+- Short of a coin, the row shakes and the purse flashes. Nothing starts.
+- Each row has a bar filling toward its next coin. When a coin is taken, the row takes the hit.
+- What you are on says Playing and glows. Rows slide in, and slide away when you remove one.
+
 ## Immersive: see-through, and the tomato steps aside
 
 - The screen no longer fills with colour. Its ground is a dark veil you can see your windows through.

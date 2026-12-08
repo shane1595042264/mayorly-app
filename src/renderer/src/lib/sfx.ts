@@ -257,6 +257,20 @@ export const sfx = {
     tone(a, 196, t, 0.07, 0.06, 'triangle')
     tone(a, 165, t + 0.09, 0.1, 0.05, 'triangle')
   },
+  /** A coin into the couch's slot: a bright clink as it leaves the purse, then, `land` seconds later, the thunk of it dropping in and a little rise. */
+  insert(land = 0.36) {
+    const a = ac()
+    if (!a) return
+    const t = a.currentTime
+    click(a, t, 0.22, 5600)
+    tone(a, 2349, t, 0.05, 0.035, 'triangle')
+    tone(a, 3520, t + 0.012, 0.09, 0.014)
+    const d = t + land
+    click(a, d, 0.4, 900)
+    tone(a, 131, d, 0.14, 0.13, 'triangle')
+    tone(a, 784, d + 0.05, 0.08, 0.035, 'triangle')
+    tone(a, 1175, d + 0.11, 0.2, 0.035, 'triangle')
+  },
   /** A coin leaving the counter for the couch; each one a little lower than the last. */
   coinOut(i: number) {
     const a = ac()

@@ -81,7 +81,7 @@
 /* The founder's sprites keep their whole scale whatever the deck's text size: the body's zoom is
    undone on each one (and on the scene and the band as wholes), so an art pixel stays an exact
    square of screen pixels. */
-.deck-body :is(.shelf-scene, .shelf-room, .ledger-open-px, .leisure-band, .art-icon, .empty-art, .mini-tomato, .wallet-coin, .market-price img, .market-chip-price img, .price-input img) {
+.deck-body :is(.shelf-scene, .shelf-room, .ledger-open-px, .leisure-band, .art-icon, .empty-art, .mini-tomato, .wallet-coin, .credits-coin, .market-price img, .market-chip-price img, .price-input img) {
   /* A hair over the exact inverse: 1 / 1.05 in floats lands a whisker under 1, and a sprite came out a pixel short. */
   zoom: calc(1.000001 / var(--text-deck, 1));
 }
@@ -1008,6 +1008,104 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .row-time .row-paid { color: var(--ink-3); }
 .leisure-banked { font-size: 15px; }
 .leisure-banked b { font-weight: 600; color: var(--ink); }
+
+/* ------------------------------------------------------------ leisure: the couch as a game
+   Coins are what you play with. The purse shows them as the founder's coin and a big count; with
+   none it says Insert coin. Sitting down flies a coin from the purse into the row's slot (a portal
+   on the body, LeisureTab's CoinFlight) and the row lights up where it lands; short of a coin the
+   row shakes and the purse flashes. Each row has a meter filling toward its next coin, and when a
+   coin is taken the row takes the hit. Every move ends where it began: no sprite rests scaled. */
+
+.credits {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 12px;
+  margin-top: 16px; padding: 12px 16px; width: fit-content; min-width: 300px;
+  border: 1px solid var(--line); border-radius: 8px; background: rgb(237 240 241 / 0.025);
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.45);
+}
+.credits-coin-box { display: grid; place-items: center; width: 32px; height: 32px; }
+.credits-coin-fallback { display: block; width: 26px; height: 26px; border-radius: 50%; background: #f2c14e; box-shadow: inset -3px -3px 0 #c8902a; }
+.credits-n { font-size: 34px; font-weight: 700; line-height: 1; color: var(--ink); min-width: 1ch; }
+.credits-text { display: grid; gap: 2px; font-size: 13px; }
+.credits-text .caps { color: var(--ink-2); letter-spacing: 0.14em; }
+.credits-text b { font-weight: 600; color: var(--ink); }
+.credits.is-empty { border-color: rgb(255 138 122 / 0.35); }
+.credits.is-empty .credits-n { color: #ff8a7a; }
+/* An arcade's Insert coin: a slow blink, once a second, far under the three a second that hurt. */
+.credits-insert { color: #ff8a7a !important; animation: credits-blink 1s steps(1, end) infinite; }
+@keyframes credits-blink { 50% { opacity: 0.25; } }
+.credits.fx-nope { animation: credits-nope 0.4s ease-out; }
+@keyframes credits-nope {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -4px 0; border-color: #ff8a7a; background: rgb(255 138 122 / 0.12); }
+  35% { translate: 4px 0; }
+  55% { translate: -2px 0; }
+  75% { translate: 2px 0; }
+}
+
+/* The coin in the air: fixed on the body, moved by its transform in whole pixels. */
+.coin-flight { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; will-change: transform; }
+.coin-flight img { display: block; image-rendering: pixelated; }
+
+/* The slot: the row's Play. Short of a coin it reads dimmer, but still answers a press with a no. */
+.couch-slot svg { color: var(--leisure); }
+.couch-slot.is-short svg { color: var(--ink-3); }
+.couch-slot:hover:not(:disabled) { background: rgb(180 140 242 / 0.12); }
+
+/* The meter toward the next coin. */
+.couch-meter { position: relative; display: inline-block; width: 56px; height: 6px; border-radius: 3px; background: rgb(180 140 242 / 0.14); overflow: hidden; vertical-align: middle; }
+.couch-meter.is-wide { width: 120px; height: 8px; border-radius: 4px; }
+.couch-meter-fill { position: absolute; inset: 0; background: var(--leisure); transform-origin: left center; transition: scale 0.9s linear; }
+.row-time { display: inline-flex; align-items: center; gap: 10px; }
+
+.leisure-row { --ledger: var(--leisure); }
+.couch-now {
+  display: inline-block; margin-right: 8px; padding: 1px 6px; border-radius: 3px;
+  font-size: 10px; letter-spacing: 0.14em; color: #120d1c; background: var(--leisure); vertical-align: 1px;
+}
+/* Now playing: the live row breathes in the couch's colour. */
+.row.leisure-row.live { animation: couch-breathe 2.4s ease-in-out infinite; }
+@keyframes couch-breathe {
+  0%, 100% { box-shadow: inset 2px 0 0 var(--leisure), 0 0 0 rgb(180 140 242 / 0); }
+  50% { box-shadow: inset 2px 0 0 var(--leisure), 0 0 18px rgb(180 140 242 / 0.22); }
+}
+
+/* The flash a landing coin or a paid tomato sends across the row. */
+.couch-flash {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, transparent 0%, rgb(180 140 242 / 0.5) 45%, rgb(255 255 255 / 0.35) 50%, rgb(180 140 242 / 0.5) 55%, transparent 100%);
+  background-size: 250% 100%;
+}
+.leisure-row.fx-in { animation: couch-land 0.46s cubic-bezier(0.34, 1.7, 0.64, 1); }
+.leisure-row.fx-in .couch-flash, .leisure-row.fx-paid .couch-flash { animation: couch-sweep 0.5s ease-out; }
+@keyframes couch-land {
+  0% { scale: 1.035; border-color: var(--leisure); }
+  45% { scale: 0.992; }
+  100% { scale: 1; }
+}
+@keyframes couch-sweep {
+  0% { opacity: 1; background-position: 110% 0; }
+  100% { opacity: 0; background-position: -60% 0; }
+}
+.leisure-row.fx-paid { animation: couch-paid 0.36s ease-out; }
+.leisure-row.fx-paid .row-paid { animation: juice-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); display: inline-block; }
+@keyframes couch-paid {
+  0%, 100% { translate: 0 0; }
+  20% { translate: 0 2px; }
+  45% { translate: 0 -1px; }
+}
+.leisure-row.fx-nope { animation: couch-nope 0.36s ease-out; }
+@keyframes couch-nope {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -6px 0; }
+  35% { translate: 6px 0; }
+  55% { translate: -3px 0; }
+  75% { translate: 3px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .credits-insert, .credits.fx-nope, .row.leisure-row.live, .leisure-row.fx-in, .leisure-row.fx-paid, .leisure-row.fx-nope, .leisure-row .couch-flash { animation: none !important; }
+  .couch-meter-fill { transition: none; }
+}
 
 .market { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 30px; min-height: 0; }
 .market-main { display: grid; align-content: start; gap: 14px; min-width: 0; }

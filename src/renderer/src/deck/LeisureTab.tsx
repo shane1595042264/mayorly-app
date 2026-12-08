@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { StreamStatus } from '../../../shared/streamdeath'
 import { bridge } from '../bridge'
 import { AnimatePresence, motion } from 'motion/react'
 import { Couch, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
-import { balance, blockView, clock, leisureList, marketList, leisureSpentMs, leisureTokensSpent, COUCH_COINS_PER_TOMATO, span, type LeisureItem, type MayorlyState } from '@core/index'
+import { balance, blockView, clock, couchTomatoes, leisureList, marketList, leisureSpentMs, leisureTokensSpent, COUCH_COINS_PER_TOMATO, span, type LeisureItem, type MayorlyState } from '@core/index'
 import { art } from '../lib/art'
-import { ArtIcon } from '../lib/Pixel'
+import { ArtIcon, Pixel } from '../lib/Pixel'
 import { hotkeyLabel } from '../lib/keys'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
 import { useListKeys } from '../lib/listkeys'
@@ -94,6 +95,10 @@ function leisureBand() {
   )
 }
 
+/** The coin's flight from the purse to the slot: whole pixels, an arc, this long. */
+const FLIGHT_MS = 360
+const ARC_PX = 70
+
 function CouchList({ s }: { s: MayorlyState }) {
   const now = useNow(1000)
   const items = leisureList(s)
@@ -104,14 +109,54 @@ function CouchList({ s }: { s: MayorlyState }) {
   const [draft, setDraft] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [flights, setFlights] = useState<Flight[]>([])
+  const purse = useRef<HTMLDivElement>(null)
   const price = COUCH_COINS_PER_TOMATO
   const onItem = onCouch ? items.find((x) => x.id === onCouch.block.leisureId) : null
   const streamWord = useStreamWord(onItem?.id)
 
+  // A coin taken while you sit (one for each whole tomato): the row and its meter take the hit.
+  const paid = useRef(new Map<string, number>())
+  useEffect(() => {
+    for (const it of items) {
+      const n = leisureTokensSpent(s, it.id)
+      const was = paid.current.get(it.id)
+      paid.current.set(it.id, n)
+      if (was !== undefined && n > was) kick(rowOf(it.id), 'fx-paid')
+    }
+  })
+
   const add = () => {
     if (!draft.trim()) return
+    sfx.place()
     dispatch({ type: 'leisure/add', title: draft })
     setDraft('')
+  }
+
+  // Sitting down is a coin into the slot: it leaves the purse, arcs to the row and lands with a
+  // thunk, and the row lights up. Short of a coin, the row shakes, the purse says so, and nothing
+  // starts. The desk starts at once; the flight is only what it looks like.
+  const sit = (it: LeisureItem) => {
+    if (onCouch?.block.leisureId === it.id) return
+    const row = rowOf(it.id)
+    if (have < price) {
+      sfx.nope()
+      kick(row, 'fx-nope')
+      kick(purse.current, 'fx-nope')
+      return
+    }
+    const from = centre(purse.current?.querySelector('.credits-coin-box'))
+    const to = centre(row?.querySelector('.couch-slot'))
+    sfx.insert(FLIGHT_MS / 1000)
+    if (from && to && !reducedMotion()) {
+      const id = Date.now() + Math.random()
+      setFlights((f) => [...f, { id, from, to, row: it.id }])
+    } else kick(row, 'fx-in')
+    dispatch({ type: 'desk/deploy', mode: 'couch', leisureId: it.id })
+  }
+  const remove = (it: LeisureItem) => {
+    sfx.drop()
+    dispatch({ type: 'leisure/delete', id: it.id })
   }
 
   // The keyboard: Enter sits down with the selected row, x removes it, Space shows its cues.
@@ -122,16 +167,17 @@ function CouchList({ s }: { s: MayorlyState }) {
     }
     const it = id ? items.find((x) => x.id === id) : undefined
     if (!it) return false
-    const live = onCouch?.block.leisureId === it.id
-    if (action === 'list.go') {
-      if (have >= price && !live) dispatch({ type: 'desk/deploy', mode: 'couch', leisureId: it.id })
-    } else if (action === 'list.clear') dispatch({ type: 'leisure/clear', id: it.id })
-    else if (action === 'list.delete') dispatch({ type: 'leisure/delete', id: it.id })
+    if (action === 'list.go') sit(it)
+    else if (action === 'list.clear') dispatch({ type: 'leisure/clear', id: it.id })
+    else if (action === 'list.delete') remove(it)
     else if (action === 'list.cues') setOpen((o) => (o === it.id ? null : it.id))
     else if (action === 'list.rename') setRenaming(it.id)
     else return false
     return true
   })
+
+  const empty = have < price
+  const liveT = onItem ? couchTomatoes(s, onItem.id, now) : 0
 
   return (
     <div className="leisure">
@@ -147,18 +193,37 @@ function CouchList({ s }: { s: MayorlyState }) {
           </p>
         </form>
 
-        <div className="leisure-buy">
-          <span className={`leisure-banked ${have < price ? 'field-error' : 'dim'}`}><b className="mono num">{have}</b> {have === 1 ? 'coin' : 'coins'}, so <b className="mono num">{span(have * s.settings.focusMin * 60_000)}</b> on the couch</span>
+        <div ref={purse} className={`credits ${empty ? 'is-empty' : ''}`}>
+          <span className="credits-coin-box">
+            <Pixel id="icon.coin" scale={2} className="credits-coin" fallback={<span className="credits-coin-fallback" />} />
+          </span>
+          <motion.b key={have} className="credits-n mono num" initial={{ y: -8, opacity: 0.3 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 22 }}>
+            {have}
+          </motion.b>
+          <span className="credits-text">
+            {empty ? (
+              <>
+                <span className="credits-insert caps">Insert coin</span>
+                <span className="dim">Earn one at the desk: every tomato pays a coin</span>
+              </>
+            ) : (
+              <>
+                <span className="caps">{have === 1 ? 'Coin' : 'Coins'}</span>
+                <span className="dim"><b className="mono num">{span(have * s.settings.focusMin * 60_000)}</b> of play</span>
+              </>
+            )}
+          </span>
         </div>
 
         {onCouch && (
           <div className="leisure-live-wrap">
             <div className="leisure-live">
               <ArtIcon id="icon.couch" size={18} fallback={<Couch size={18} />} />
-              <span className="caps">On the couch</span>
+              <span className="caps">Now playing</span>
               <span className="ellipsis">{onCouch.block.label}</span>
+              {onItem && <Meter t={liveT} wide />}
               <span className="mono num">{onCouch.remainingMs !== null ? clock(onCouch.remainingMs) : ''}</span>
-              <button className="btn ghost" onClick={() => dispatch({ type: 'desk/standDown' })}><Stop size={14} /> Get up</button>
+              <button className="btn ghost" onClick={() => { sfx.drop(); dispatch({ type: 'desk/standDown' }) }}><Stop size={14} /> Get up</button>
             </div>
             {onItem && (onItem.cues.length > 0 || streamWord) && (
               <p className="leisure-cues-live">
@@ -177,50 +242,146 @@ function CouchList({ s }: { s: MayorlyState }) {
           </div>
         ) : (
           <ol className="flow-list">
-            {items.map((it, i) => {
-              const spent = leisureSpentMs(s, it.id, now)
-              const tokens = leisureTokensSpent(s, it.id)
-              const live = onCouch?.block.leisureId === it.id
-              const expanded = open === it.id
-              return (
-                <Fragment key={it.id}>
-                <li className={`row leisure-row ${live ? 'live' : ''} ${expanded ? 'expanded' : ''} ${sel === it.id ? 'is-selected' : ''}`} data-row={it.id} aria-current={sel === it.id ? 'true' : undefined}>
-                  <span className="row-n mono num dim">{String(i + 1).padStart(2, '0')}</span>
-                  <CueToggle open={expanded} onToggle={() => setOpen(expanded ? null : it.id)} />
-                  {renaming === it.id ? (
-                    <Rename item={it} done={() => setRenaming(null)} />
-                  ) : (
-                    <span className="row-title ellipsis" onDoubleClick={() => setRenaming(it.id)} title="Double-click to rename">
-                      {it.title}
-                      <CueCount cues={it.cues} />
+            <AnimatePresence initial={true}>
+              {items.flatMap((it, i) => {
+                const spent = leisureSpentMs(s, it.id, now)
+                const tokens = leisureTokensSpent(s, it.id)
+                const live = onCouch?.block.leisureId === it.id
+                const expanded = open === it.id
+                const t = spent > 0 ? couchTomatoes(s, it.id, now) : 0
+                const row = (
+                  <motion.li
+                    key={it.id}
+                    layout="position"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0, transition: { type: 'spring', stiffness: 520, damping: 30, delay: Math.min(i, 12) * 0.03 } }}
+                    exit={{ opacity: 0, x: -16, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}
+                    className={`row leisure-row ${live ? 'live' : ''} ${expanded ? 'expanded' : ''} ${sel === it.id ? 'is-selected' : ''}`}
+                    data-row={it.id}
+                    aria-current={sel === it.id ? 'true' : undefined}
+                  >
+                    <span className="couch-flash" aria-hidden />
+                    <span className="row-n mono num dim">{String(i + 1).padStart(2, '0')}</span>
+                    <CueToggle open={expanded} onToggle={() => setOpen(expanded ? null : it.id)} />
+                    {renaming === it.id ? (
+                      <Rename item={it} done={() => setRenaming(null)} />
+                    ) : (
+                      <span className="row-title ellipsis" onDoubleClick={() => setRenaming(it.id)} title="Double-click to rename">
+                        {live && <span className="couch-now caps">Playing</span>}
+                        {it.title}
+                        <CueCount cues={it.cues} />
+                      </span>
+                    )}
+                    <span className="row-time mono num" title="Time on the couch, and the coins it cost: one for each whole tomato of it. The bar fills toward the next coin.">
+                      {spent >= 60_000 && <span>{span(spent)}</span>}
+                      {(spent > 0 || live) && <Meter t={t} />}
+                      {tokens > 0 && <span className="row-paid">{tokens} {tokens === 1 ? 'coin' : 'coins'} paid</span>}
                     </span>
-                  )}
-                  <span className="row-time mono num" title="Time on the couch, and the coins it cost: one for each whole tomato of it">
-                    {spent >= 60_000 && <span>{span(spent)}</span>}
-                    {tokens > 0 && <span className="row-paid">{tokens} {tokens === 1 ? 'coin' : 'coins'} paid</span>}
-                  </span>
-                  <span className="row-actions">
-                    <button
-                      className="icon-btn"
-                      aria-label={`Sit down with ${it.title}`}
-                      title={have < price ? 'Needs a coin: earn one at the desk' : `${price} coin for every ${s.settings.focusMin} minutes`}
-                      disabled={have < price || live}
-                      onClick={() => dispatch({ type: 'desk/deploy', mode: 'couch', leisureId: it.id })}
-                    >
-                      <Play size={14} />
-                    </button>
-                    <button className="icon-btn" aria-label={`Remove ${it.title}`} title="Remove" onClick={() => dispatch({ type: 'leisure/delete', id: it.id })}>
-                      <Trash size={14} />
-                    </button>
-                  </span>
-                </li>
-                {expanded && <Cues id={it.id} title={it.title} cues={it.cues} live={live} example="rookie dies in game" />}
-                </Fragment>
-              )
-            })}
+                    <span className="row-actions">
+                      <button
+                        className={`icon-btn couch-slot ${empty && !live ? 'is-short' : ''}`}
+                        aria-label={`Sit down with ${it.title}`}
+                        title={empty ? 'Needs a coin: earn one at the desk' : `Insert a coin: ${price} for every ${s.settings.focusMin} minutes`}
+                        disabled={live}
+                        onClick={() => sit(it)}
+                      >
+                        <Play size={14} weight="fill" />
+                      </button>
+                      <button className="icon-btn" aria-label={`Remove ${it.title}`} title="Remove" onClick={() => remove(it)}>
+                        <Trash size={14} />
+                      </button>
+                    </span>
+                  </motion.li>
+                )
+                return expanded ? [row, <Cues key={`${it.id}:cues`} id={it.id} title={it.title} cues={it.cues} live={live} example="rookie dies in game" />] : [row]
+              })}
+            </AnimatePresence>
           </ol>
         )}
       </section>
+      {createPortal(
+        flights.map((f) => (
+          <CoinFlight
+            key={f.id}
+            from={f.from}
+            to={f.to}
+            row={f.row}
+            onLand={() => {
+              kick(rowOf(f.row), 'fx-in')
+              setFlights((all) => all.filter((x) => x.id !== f.id))
+            }}
+          />
+        )),
+        document.body,
+      )}
+    </div>
+  )
+}
+
+type Point = { x: number; y: number }
+type Flight = { id: number; from: Point; to: Point; row: string }
+
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`.leisure-row[data-row="${CSS.escape(id)}"]`)
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+function centre(el: Element | null | undefined): Point | null {
+  const r = el?.getBoundingClientRect()
+  return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+}
+
+/** Plays a stylesheet animation again from its start. */
+function kick(el: Element | null | undefined, cls: string) {
+  if (!el) return
+  el.classList.remove(cls)
+  void (el as HTMLElement).offsetWidth
+  el.classList.add(cls)
+  el.addEventListener('animationend', function done(e) {
+    if (e.target !== el) return
+    el.classList.remove(cls)
+    el.removeEventListener('animationend', done)
+  })
+}
+
+/** How far this couch item is toward its next coin: the part of a tomato its couch time has run past the last whole one. */
+function Meter({ t, wide = false }: { t: number; wide?: boolean }) {
+  const whole = Math.floor(t)
+  const part = Math.max(0, Math.min(1, t - whole))
+  return (
+    <span className={`couch-meter ${wide ? 'is-wide' : ''}`} role="meter" aria-label="To the next coin" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}>
+      {/* Keyed by the coins it has run through, so a new tomato starts the bar from empty instead of draining it backward. */}
+      <span key={whole} className="couch-meter-fill" style={{ scale: `${part} 1` }} />
+    </span>
+  )
+}
+
+/**
+ * The founder's coin, flown from the purse to the row's slot: whole pixels on an arc, the sprite
+ * never scaled or turned. Outside the deck's zoom (a portal on the body), so its 2x stays exact.
+ */
+function CoinFlight({ from, to, row, onLand }: { from: Point; to: Point; row: string; onLand: () => void }) {
+  const el = useRef<HTMLDivElement>(null)
+  const land = useRef(onLand)
+  land.current = onLand
+  useEffect(() => {
+    const start = performance.now()
+    let raf = 0
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / FLIGHT_MS)
+      const e = 1 - Math.pow(1 - k, 2)
+      // The slot where it is now: the Now playing bar arriving above the list moves the row down mid-flight.
+      to = centre(rowOf(row)?.querySelector('.couch-slot')) ?? to
+      const x = from.x + (to.x - from.x) * e
+      const y = from.y + (to.y - from.y) * k - ARC_PX * 4 * k * (1 - k)
+      if (el.current) el.current.style.transform = `translate(${Math.round(x - 16)}px, ${Math.round(y - 16)}px)`
+      if (k < 1) raf = requestAnimationFrame(step)
+      else land.current()
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [from, to, row])
+  return (
+    <div ref={el} className="coin-flight" aria-hidden style={{ transform: `translate(${Math.round(from.x - 16)}px, ${Math.round(from.y - 16)}px)` }}>
+      <Pixel id="icon.coin" scale={2} fallback={<span className="credits-coin-fallback" />} />
     </div>
   )
 }
