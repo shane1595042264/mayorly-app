@@ -5,7 +5,7 @@ The top section is what the app shows once per build, the first time that build 
 ## Immersive: see-through, and the tomato steps aside
 
 - The screen no longer fills with colour. Its ground is a dark veil you can see your windows through.
-- The time, the task and the line above them are in the ledger's colour (red for PRO), and the part of the block that is gone rises through them in a deeper shade of it.
+- The time, the task and the line above them are in the ledger's colour (red for PRO), and the part of the block that is gone fills them like water in a deeper shade of it: two waves roll across, the water rises as the block runs, sloshes when you switch, and lies calm while the timer is on hold.
 - Settings, Pet and text, Immersive sets how thick the veil is, from none to solid. It is kept on this machine.
 - The tomato and its notices hide while immersive is up and come back when it closes. The swap menu, the switcher and the deck still open over it.
 

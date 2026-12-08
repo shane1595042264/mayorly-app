@@ -39,7 +39,7 @@ html:has(.immersive) body {
 .imm-tide {
   position: absolute;
   inset: 0;
-  transition: clip-path 1s linear;
+  clip-path: inset(100% 0 0 0);
 }
 
 .imm-top {
@@ -121,7 +121,6 @@ html:has(.immersive) body {
 
 @media (prefers-reduced-motion: reduce) {
   .immersive { animation: none; }
-  .imm-tide { transition: none; }
 }
 
 /* A tall screen (the portrait monitor): the task takes more of the height, the time the width. */
