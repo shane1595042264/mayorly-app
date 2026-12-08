@@ -2,6 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Immersive: the whole screen is the timer
+
+- Option+Shift+Z (Alt+Shift+Z on Windows) turns the screen the tomato is on into one big timer: the time as large as the screen allows, the task in large letters over it, and nothing else. Press it again, or Esc, to go back. It is also in the tray's menu.
+- As the block runs, its colour rises from the bottom of the screen, so you can tell from across the room how much is gone. A rest rises in blue, the couch in purple.
+- Space holds and resumes. The swap menu, the switcher and the deck still open over it, and the tomato stays in its corner.
+- On a tall screen the minutes stand over the seconds. The screen stays awake while it is up, and the pointer hides when it is still.
+- With nothing on the desk it is a wall clock, with your next planned task.
+
 ## The clerk files with Claude again, and learns from your earlier lines
 
 - With a Claude key on Claude Sonnet 5, the clerk sent back nothing: the model spent its whole answer thinking, so captured lines stayed in the tray. It now answers straight away.

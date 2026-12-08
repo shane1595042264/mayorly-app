@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BrowserWindow, screen, type Display, type Rectangle, type WebContents } from 'electron'
+import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode } from '../shared/bridge'
 import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, captionBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, nearPet, overlaps, panelBox, petBox, sideOf, type Side } from '../shared/pet'
 import { reachOf, sweepOf, wallsOf, type Impact } from '../shared/impact'
@@ -71,6 +71,8 @@ export class Overlay {
   private drawer: BrowserWindow | null = null
   /** macOS: the switch log's own window under the pet, like the drawer's. */
   private switchLog: BrowserWindow | null = null
+  private immersive: BrowserWindow | null = null
+  private wakeLock: number | null = null
   private switchLogShownAt = 0
   private drawerShownAt = 0
   private dragging = false
@@ -772,12 +774,78 @@ export class Overlay {
     if (this.switchLog && !this.switchLog.isDestroyed() && this.switchLog.isVisible()) this.switchLog.hide()
   }
 
+  /**
+   * Immersive: the display the tomato is on becomes the timer. A window of its own covering the
+   * whole display (simple full screen on a Mac, so no Space of its own and no menu bar; full screen
+   * elsewhere), under the pet's window, which stays on top as always, so the swap menu, the
+   * switcher and the deck still open over it. The display is kept awake while it is up. Esc or
+   * the hotkey again closes it; the window is made afresh each time.
+   */
+  toggleImmersive() {
+    if (this.immersive && !this.immersive.isDestroyed()) {
+      this.closeImmersive()
+      return
+    }
+    const { bounds } = this.display()
+    const win = new BrowserWindow({
+      ...bounds,
+      show: false,
+      frame: false,
+      backgroundColor: '#0b0d0e',
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: !mac,
+      title: 'Mayorly immersive',
+      webPreferences: {
+        preload: join(import.meta.dirname, '../preload/index.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+        spellcheck: false,
+      },
+    })
+    this.immersive = win
+    const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?immersive` : null
+    if (page) void win.loadURL(page)
+    else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { immersive: '1' } })
+    win.once('ready-to-show', () => {
+      if (win.isDestroyed()) return
+      if (mac) win.setSimpleFullScreen(true)
+      else win.setFullScreen(true)
+      win.show()
+      if (mac) app.focus({ steal: true })
+      win.focus()
+      win.webContents.focus()
+      this.pin()
+    })
+    win.on('closed', () => {
+      if (this.immersive === win) this.immersive = null
+      if (this.wakeLock !== null && !this.immersive) {
+        powerSaveBlocker.stop(this.wakeLock)
+        this.wakeLock = null
+      }
+    })
+    if (this.wakeLock === null) this.wakeLock = powerSaveBlocker.start('prevent-display-sleep')
+  }
+
+  closeImmersive() {
+    const win = this.immersive
+    if (!win || win.isDestroyed()) return
+    if (mac && win.isSimpleFullScreen()) win.setSimpleFullScreen(false)
+    win.close()
+  }
+
   /** Every page of ours that renders state: the pet's window, and the drawer and the switch log while they exist (hidden or not, since they are reused). */
   pages(): Electron.WebContents[] {
     const out: Electron.WebContents[] = []
     if (!this.win.isDestroyed()) out.push(this.win.webContents)
     if (this.drawer && !this.drawer.isDestroyed()) out.push(this.drawer.webContents)
     if (this.switchLog && !this.switchLog.isDestroyed()) out.push(this.switchLog.webContents)
+    if (this.immersive && !this.immersive.isDestroyed()) out.push(this.immersive.webContents)
     return out
   }
 

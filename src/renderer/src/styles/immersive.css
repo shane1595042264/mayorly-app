@@ -1,0 +1,147 @@
+/*
+  Immersive: the screen is the timer. Three sizes and no more: the time, as large as the screen
+  allows; the task, large; one line of state and keys at reading size. One ground, one ink, and
+  the task's colour as a flat field that rises as the block runs. No rules, no shadows, no glow.
+*/
+html:has(.immersive),
+html:has(.immersive) body {
+  background: #0b0d0e;
+}
+
+.immersive {
+  --m: clamp(24px, 4vmin, 72px);
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #0b0d0e;
+  color: #edf0f1;
+  overflow: hidden;
+  cursor: default;
+  animation: imm-in 320ms var(--ease) both;
+}
+
+.immersive.is-still,
+.immersive.is-still * {
+  cursor: none;
+}
+
+.imm-face {
+  position: absolute;
+  inset: 0;
+  padding: var(--m);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-ui);
+}
+
+.imm-tide {
+  position: absolute;
+  inset: 0;
+  transition: clip-path 1s linear, background-color 600ms var(--ease);
+}
+
+.imm-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 32px;
+}
+
+.imm-state,
+.imm-keys {
+  margin: 0;
+  font-size: clamp(18px, 1.6vw, 28px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+}
+
+.imm-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1em;
+}
+
+.imm-code {
+  font-weight: 600;
+}
+
+.imm-count {
+  opacity: 0.62;
+  font-variant-numeric: tabular-nums;
+}
+
+.imm-keys {
+  opacity: 0.5;
+  white-space: pre;
+  text-align: right;
+}
+
+.imm-title {
+  margin: calc(var(--m) * 0.6) 0 0;
+  max-width: 22ch;
+  font-size: clamp(44px, min(8.4vw, 11vh), 172px);
+  font-weight: 500;
+  line-height: 0.96;
+  letter-spacing: -0.02em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/*
+  The time fills the width it is given, its figures never taller than about three fifths of the
+  screen. Barlow Condensed's figures stand 0.71em above the baseline and its line box is 1em over
+  and 0.2em under, so a line of 0.71em with the glyphs lifted 0.045em puts the figures' top on the
+  box's top and their foot on its bottom: the bottom margin is the margin.
+*/
+.imm-time {
+  margin: auto 0 0;
+  font-size: min(calc((100vw - 2 * var(--m)) / var(--ems)), 80vh);
+  font-weight: 500;
+  line-height: 0.71;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateY(-0.045em);
+}
+
+.immersive.is-quiet .imm-face:not(.imm-tide .imm-face) .imm-time {
+  opacity: 0.5;
+}
+
+@keyframes imm-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .immersive { animation: none; }
+  .imm-tide { transition: none; }
+}
+
+/* A tall screen (the portrait monitor): the task takes more of the height, the time the width. */
+@media (max-aspect-ratio: 4/5) {
+  .imm-title {
+    font-size: clamp(44px, 10vw, 156px);
+    -webkit-line-clamp: 3;
+  }
+  .imm-top {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .imm-keys { text-align: left; }
+  /* Two lines of 0.71em and a gap of 0.1em: 1.52em, about four fifths of the height under the task. */
+  .imm-time.is-stacked {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1em;
+    font-size: min(calc((100vw - 2 * var(--m)) / var(--ems)), 52vh);
+  }
+  .imm-time.is-stacked span {
+    display: block;
+    line-height: 0.71;
+  }
+}

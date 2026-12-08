@@ -19,6 +19,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   scheduled: 'Alt+I',
   gaming: 'Alt+Shift+G',
   switchLog: 'Alt+Shift+H',
+  // The whole screen as the timer, and back: Z for zen, clear of the editors' Alt+Shift+F.
+  immersive: 'Alt+Shift+Z',
   // Side by side, and clear of every Alt key above: force mode and tips.
   tipsForce: 'Ctrl+Alt+.',
   tips: 'Ctrl+Alt+,',

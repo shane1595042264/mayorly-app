@@ -4,7 +4,7 @@
 import { RULE_HOTKEY, RULE_NAME, type AutoSwitchRules, type HotkeyAction, type RuleHotkey, type Settings } from '@core/index'
 import { IS_MAC, MODIFIER_KEYS, physicalKey } from './keys'
 
-export type Scope = 'global' | 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'list' | 'shelf' | 'cal' | 'move' | 'keymap'
+export type Scope = 'global' | 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'list' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
 
 export interface KeyDef {
   id: string
@@ -31,6 +31,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'shelf', title: 'Shelf', blurb: 'The nine bays.' },
   { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk the blocks and events; Enter starts one.' },
   { id: 'move', title: 'Moving the tomato', blurb: 'After the move hotkey, until Enter.' },
+  { id: 'immersive', title: 'Immersive', blurb: 'While the whole screen is the timer.' },
   { id: 'keymap', title: 'This screen', blurb: '' },
 ]
 
@@ -50,6 +51,7 @@ export const GLOBAL_ACTIONS: [HotkeyAction, string][] = [
   ['scheduled', 'Switch to what the schedule says now'],
   ['gaming', 'Gaming mode: every other shortcut off, and on again'],
   ['switchLog', 'Switch log: what moved the desk, and why'],
+  ['immersive', 'Immersive: this screen becomes the timer, and back'],
   ['tipsForce', 'Force mode: a click a key does waits for the key, on and off'],
   ['tips', 'Tips for the mouse, on and off'],
   // Each auto switch rule, set beside its switch under Settings, Auto switch.
@@ -60,6 +62,8 @@ export const GLOBAL_ACTIONS: [HotkeyAction, string][] = [
 export const RULE_HOTKEYS = new Set<HotkeyAction>(Object.values(RULE_HOTKEY) as RuleHotkey[])
 
 export const KEYS: KeyDef[] = [
+  { id: 'immersive.hold', scope: 'immersive', label: 'Hold and resume', keys: ['Space'] },
+  { id: 'immersive.close', scope: 'immersive', label: 'Leave immersive', keys: ['Escape'], note: 'The immersive hotkey leaves it too' },
   { id: 'plus.ledger', scope: 'plus', label: 'Ledger arm', keys: ['ArrowUp', 'w'], note: 'Also with the swap key, in the same breath' },
   { id: 'plus.entry', scope: 'plus', label: 'Entry arm', keys: ['ArrowLeft', 'a'], note: 'Also with the swap key, in the same breath' },
   { id: 'plus.mode', scope: 'plus', label: 'Mode arm', keys: ['ArrowRight', 'd'], note: 'Also with the swap key, in the same breath' },

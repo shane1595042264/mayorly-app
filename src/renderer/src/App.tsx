@@ -11,6 +11,7 @@ import { Switcher } from './hud/Switcher'
 import { ClerkAsk } from './deck/ClerkAsk'
 import { Deck } from './deck/Deck'
 import { Drawer } from './hud/Drawer'
+import { Immersive } from './hud/Immersive'
 import { actionFor, recordUse } from './lib/keymap'
 import { takeOrigin } from './lib/origin'
 import { Callout } from './hud/Callout'
@@ -54,6 +55,8 @@ export function App() {
   // renders; on a Mac it trails `mode` so each animation plays in a window of the right size.
   const [mode, setModeState] = useState<UiMode>('field')
   const [shown, setShown] = useState<UiMode>('field')
+  // The browser build's immersive mode: the page itself is the screen. The desktops give it a window of its own.
+  const [immersive, setImmersive] = useState(false)
   const [petAway, setPetAway] = useState(false)
   const modeRef = useRef<UiMode>('field')
   // Browsing the Plus menu is temporary. Only its final choice reaches the engine on close.
@@ -492,6 +495,10 @@ export function App() {
           }
           return
         }
+        if (cmd === 'immersive') {
+          setImmersive((on) => !on)
+          return
+        }
         if (cmd === 'move') {
           if (cur !== 'field') setMode('field')
           setMoving((m) => !m)
@@ -645,6 +652,8 @@ export function App() {
 
   return (
     <main className="stage" onPointerDownCapture={onStageDown}>
+      {/* Immersive first of all, so the pet, the panels and every impact paint over it, as over its window on a desktop. */}
+      {immersive && <Immersive s={s} close={() => setImmersive(false)} />}
       {/* First, so every panel and the pet paint over it. */}
       {impacts.map((e) => (
         <ImpactLayer key={e.seq} effect={e} words={e.words && e.seq === speaks} onDone={() => setImpacts((list) => list.filter((x) => x.seq !== e.seq))} />

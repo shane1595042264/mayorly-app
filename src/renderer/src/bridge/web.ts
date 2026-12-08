@@ -146,7 +146,7 @@ export function createWebBridge(): Bridge {
     const combo = `Alt+${e.shiftKey ? 'Shift+' : ''}${k.length === 1 ? k.toUpperCase() : k}`
     const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'hide' | 'scheduled' | 'gaming'> = {
       [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.hide]: 'hide',
-      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog',
+      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive',
     }
     const cmd = map[combo]
     if (!cmd) return
@@ -321,6 +321,7 @@ export function createWebBridge(): Bridge {
       if (style !== 'off') playImpact(previewImpact(moment, style, state))
     },
     closeDrawer: () => {},
+    toggleImmersive: () => cmdSubs.forEach((f) => f('immersive')),
     switchLog: {
       get: async () => switches.slice(),
       onAdd: (fn) => {

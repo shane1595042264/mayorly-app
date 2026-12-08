@@ -17,7 +17,7 @@ export type UiMode = 'field' | 'plus' | 'deck' | 'capture' | 'find' | 'switcher'
 /** Option+digit while the Plus menu is open: pick that number in the arm you are on; 0 is the couch. */
 export type PickCommand = `pick-${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
 /** arm-* and pick-*: Option+arrow or digit while the Plus menu is open, taken by the shell so they land even before the window has the keyboard. */
-export type Command = 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
+export type Command = 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
 
 /** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name. */
 export type CaptionStyle = 'scheduled' | 'notice'
@@ -333,6 +333,8 @@ export interface Bridge {
   previewImpact(moment: ImpactMoment, style: ImpactStyle): void
   /** The drawer page (macOS) is done: Esc, or nothing to show. The shell hides its window. */
   closeDrawer(): void
+  /** Immersive: the screen the tomato is on becomes the timer, or stops being it. */
+  toggleImmersive(): void
   /** Hotkeys that could not be registered (taken by another app, or refused by the OS). */
   onHotkeyFailures(fn: (failures: HotkeyFailures) => void): () => void
   /**
@@ -418,6 +420,7 @@ export const IPC = {
   effectDone: 'mayorly:effect-done',
   impactPreview: 'mayorly:impact-preview',
   drawerClose: 'mayorly:drawer-close',
+  immersiveToggle: 'mayorly:immersive-toggle',
   hotkeyFailures: 'mayorly:hotkey-failures',
   hotkeysHold: 'mayorly:hotkeys-hold',
 } as const

@@ -47,6 +47,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
       { label: 'Swap', accelerator: hk.plus, click: () => act.command('plus') },
       { label: 'Capture', accelerator: hk.capture, click: () => act.command('capture') },
       { label: 'Deck', accelerator: hk.deck, click: () => act.command('deck') },
+      { label: 'Immersive', accelerator: hk.immersive || undefined, click: () => overlay.toggleImmersive() },
       { label: 'Send feedback', click: () => act.command('feedback') },
       {
         label: s.desk.status === 'running' ? 'Hold' : 'Resume',

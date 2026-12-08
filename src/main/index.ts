@@ -555,6 +555,7 @@ function boot() {
     overlay.impact(previewImpact(moment, style, engine.state), engine.state.settings.impact.words)
   })
   ipcMain.on(IPC.drawerClose, () => overlay.closeDrawer())
+  ipcMain.on(IPC.immersiveToggle, () => overlay.toggleImmersive())
   ipcMain.on(IPC.switchLogClose, () => overlay.closeSwitchLog())
   ipcMain.on(IPC.moving, (_e, on: boolean) => overlay.setMoving(!!on))
   ipcMain.on(IPC.nudge, (_e, dx: number, dy: number) => overlay.nudge(Number(dx) || 0, Number(dy) || 0))
@@ -701,6 +702,7 @@ function boot() {
         drawer: () => (process.platform === 'darwin' ? overlay.toggleDrawer() : command('drawer')),
         // The switch log, the same way: a window of its own under the pet on a Mac.
         switchLog: () => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog')),
+        immersive: () => overlay.toggleImmersive(),
         clear: clearDesk,
         schedule: () => command('schedule'),
         scheduled: goScheduled,

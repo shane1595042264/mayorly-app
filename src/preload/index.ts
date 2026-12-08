@@ -81,6 +81,7 @@ const bridge: Bridge = {
   effectDone: () => ipcRenderer.send(IPC.effectDone),
   previewImpact: (moment, style) => ipcRenderer.send(IPC.impactPreview, moment, style),
   closeDrawer: () => ipcRenderer.send(IPC.drawerClose),
+  toggleImmersive: () => ipcRenderer.send(IPC.immersiveToggle),
   onHotkeyFailures: (fn) => sub(IPC.hotkeyFailures, fn),
   holdHotkeys: (on) => ipcRenderer.send(IPC.hotkeysHold, on),
   stream: {
