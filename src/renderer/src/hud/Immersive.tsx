@@ -10,9 +10,10 @@ import '../styles/immersive.css'
 
 // Immersive: the whole screen is the timer. One very large thing, the time; one large thing, what
 // it is for; one small line, the rest. The ground is a dark veil over whatever is behind, as thick
-// as the setting says (`settings.immersive.ground`). The block ripens as it runs: the face is drawn
-// again in the task's colour and shown from the foot of the screen up to how much is gone, so
-// across the room the colour's height in the digits says how much is gone.
+// as the setting says (`settings.immersive.ground`). Everything is in the task's colour, its
+// ledger's. The block ripens as it runs: the face is drawn again in that colour made deeper and
+// shown from the foot of the screen up to how much is gone, so across the room the height of the
+// deeper colour in the digits says how much is gone.
 
 /** The macOS and Windows window: `?immersive`, its own page. */
 export function ImmersiveApp() {
@@ -172,16 +173,17 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
   const leave = keysFor('immersive.close', s.settings)[0]
   const hk = s.settings.hotkeys.immersive
   const keys = [s.desk.block && hold ? `${keyLabel(hold)} to ${s.desk.status === 'running' ? 'hold' : s.desk.status === 'ready' ? 'start' : 'resume'}` : null, leave ? `${keyLabel(leave)}${hk ? ` or ${hotkeyLabel(hk)}` : ''} to leave` : null].filter(Boolean).join('     ')
-  // Held or waiting, the colour stands where it stopped, sunk toward the ink.
-  const ink = f.quiet ? `color-mix(in srgb, ${f.fill} 55%, #edf0f1)` : f.fill
+  // The face is in the task's colour (its ledger's); the part of the block gone is the same colour, deeper.
+  const ink = f.fill
+  const deep = `color-mix(in srgb, ${f.fill} 52%, #000)`
   const top = f.gone === null ? 100 : (1 - f.gone) * 100
   const ground = Math.min(1, Math.max(0, s.settings.immersive?.ground ?? 0.6))
 
   return (
     <main className={`immersive${still ? ' is-still' : ''}${f.quiet ? ' is-quiet' : ''}`} style={{ '--ground': ground } as CSSProperties} aria-label="Immersive timer">
-      <Layer f={f} keys={keys} code={f.fill} tall={tall} />
+      <Layer f={f} keys={keys} ink={ink} code={ink} tall={tall} />
       <div className="imm-tide" aria-hidden style={{ clipPath: `inset(${top}% 0 0 0)` }}>
-        <Layer f={f} keys={keys} ink={ink} code={ink} tall={tall} />
+        <Layer f={f} keys={keys} ink={deep} code={deep} tall={tall} />
       </div>
     </main>
   )
