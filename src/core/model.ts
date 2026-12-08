@@ -518,6 +518,8 @@ export interface Settings {
   hudScale: number
   /** Text size per area, 1 is the design size: the pet's task line, the deck, the swap menu. Per machine. */
   text: { pet: number; deck: number; plus: number }
+  /** Immersive, on this machine: how much of what is behind the timer its dark ground covers, 0 (none) to 1 (all). */
+  immersive: { ground: number }
   /** Work hours and the planner's knobs. Syncs: the zone travels with it. */
   calendar: CalendarSettings
   /** macOS: the running block's clock beside the menu bar tomato. */

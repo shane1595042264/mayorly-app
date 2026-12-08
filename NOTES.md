@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Immersive: see-through, and the tomato steps aside
+
+- The screen no longer fills with colour. Its ground is a dark veil you can see your windows through, and the task's colour rises through the digits and the task's name instead.
+- Settings, Pet and text, Immersive sets how thick the veil is, from none to solid. It is kept on this machine.
+- The tomato and its notices hide while immersive is up and come back when it closes. The swap menu, the switcher and the deck still open over it.
+
 ## Immersive: the whole screen is the timer
 
 - Option+Shift+Z (Alt+Shift+Z on Windows) turns the screen the tomato is on into one big timer: the time as large as the screen allows, the task in large letters over it, and nothing else. Press it again, or Esc, to go back. It is also in the tray's menu.

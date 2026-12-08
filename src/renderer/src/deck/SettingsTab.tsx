@@ -176,6 +176,15 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
                 <TextSize label="Swap menu" value={st.text.plus} onChange={(plus) => set({ text: { ...st.text, plus } })} />
               </div>
             </Row>
+            <Row title="Immersive" desc={`The screen becomes the timer${st.hotkeys.immersive ? ` (${hotkeyLabel(st.hotkeys.immersive)})` : ''}. How much its dark ground covers what is behind it, on this machine.`} setting="immersive, full screen, background, ground, transparent, opacity, dim">
+              <div className="rules">
+                <label className="field">
+                  <span className="field-label caps">Ground</span>
+                  <input type="range" min={0} max={1} step={0.05} value={st.immersive.ground} onChange={(e) => set({ immersive: { ...st.immersive, ground: Number(e.target.value) } })} />
+                  <span className="field-help mono num">{Math.round(st.immersive.ground * 100)}%</span>
+                </label>
+              </div>
+            </Row>
             {kind === 'electron' && (
               <Row title="This computer" desc="Kept on this machine only, never synced." setting="startup, login, launch, menu bar, tray">
                 <div className="checks">

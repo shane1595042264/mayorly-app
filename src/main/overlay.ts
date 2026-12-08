@@ -202,6 +202,7 @@ export class Overlay {
    */
   setCaption(text: string | null, style?: CaptionStyle) {
     if (!mac || this.win.isDestroyed()) return
+    if (this.petHidden()) text = null
     this.captionText = text
     this.captionStyle = style
     if (!text) {
@@ -383,12 +384,8 @@ export class Overlay {
     if (mode === 'field') {
       this.win.blur()
       this.win.setFocusable(false)
-      if (mac) {
-        this.fit()
-        this.win.setIgnoreMouseEvents(false)
-      } else {
-        this.win.setIgnoreMouseEvents(!this.hit, { forward: true })
-      }
+      if (mac) this.fit()
+      this.fieldMouse()
       this.startHoverPoll()
     } else {
       // A panel opens in the middle of the pet's display, all of it on that display.
@@ -414,7 +411,8 @@ export class Overlay {
     debug('hit', hit)
     this.hit = hit
     if (mac) return
-    if ((this.mode === 'field' || besidePet(this.mode)) && !this.win.isDestroyed()) this.win.setIgnoreMouseEvents(!hit, { forward: true })
+    if (this.mode === 'field') this.fieldMouse()
+    else if (besidePet(this.mode) && !this.win.isDestroyed()) this.win.setIgnoreMouseEvents(!hit, { forward: true })
   }
 
   /** The HUD scale setting: the pet window grows with it so nothing is clipped. */
@@ -639,7 +637,19 @@ export class Overlay {
     const wa = this.display().workArea
     const a = this.anchor ?? this.defaultAnchor(wa)
     // Windows: the overlay is the work area, so the page gets the tomato in its own pixels.
-    return { compact: mac, side: this.side(wa, a), dragging: this.dragging, pet: mac ? null : { x: a.x - wa.x, y: a.y - wa.y } }
+    return { compact: mac, side: this.side(wa, a), dragging: this.dragging, pet: mac ? null : { x: a.x - wa.x, y: a.y - wa.y }, immersive: this.petHidden() }
+  }
+
+  /** Immersive is up: the screen is the timer, so the pet hides and its place lets the pointer through. */
+  private petHidden(): boolean {
+    return !!this.immersive && !this.immersive.isDestroyed()
+  }
+
+  /** The pet's window in field mode takes the pointer only where the pet is, and nowhere while it hides. */
+  private fieldMouse() {
+    if (this.win.isDestroyed() || this.mode !== 'field') return
+    if (mac) this.win.setIgnoreMouseEvents(this.petHidden())
+    else this.win.setIgnoreMouseEvents(this.petHidden() || !this.hit, { forward: true })
   }
 
   /**
@@ -791,7 +801,9 @@ export class Overlay {
       ...bounds,
       show: false,
       frame: false,
-      backgroundColor: '#0b0d0e',
+      // The page lays a dark veil as thick as the setting says; what is behind shows through.
+      transparent: true,
+      backgroundColor: '#00000000',
       hasShadow: false,
       resizable: false,
       movable: false,
@@ -824,12 +836,19 @@ export class Overlay {
     })
     win.on('closed', () => {
       if (this.immersive === win) this.immersive = null
+      // The pet comes back.
+      this.sendLayout()
+      this.fieldMouse()
       if (this.wakeLock !== null && !this.immersive) {
         powerSaveBlocker.stop(this.wakeLock)
         this.wakeLock = null
       }
     })
     if (this.wakeLock === null) this.wakeLock = powerSaveBlocker.start('prevent-display-sleep')
+    // The pet hides while the screen is the timer, and its notices with it.
+    this.setCaption(null)
+    this.sendLayout()
+    this.fieldMouse()
   }
 
   closeImmersive() {
@@ -949,6 +968,7 @@ export class Overlay {
       if (st !== this.pollState) debug('poll state', (this.pollState = st))
     }
     if (this.win.isDestroyed() || (this.mode !== 'field' && !besidePet(this.mode)) || !this.win.isVisible()) return false
+    if (this.mode === 'field' && this.petHidden()) return false
     if (this.heldTimer) return true
     const p = screen.getCursorScreenPoint()
     const b = this.win.getBounds()

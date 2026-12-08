@@ -9,30 +9,16 @@ import { dispatch, useMayorly, useNow } from '../store'
 import '../styles/immersive.css'
 
 // Immersive: the whole screen is the timer. One very large thing, the time; one large thing, what
-// it is for; one small line, the rest. The block ripens as it runs: its colour rises from the foot
-// of the screen as a flat field, and everything it covers is drawn again in the ink that reads on
-// it, so the time and the task stay legible across the edge. Across the room, the height of the
-// colour says how much is gone before the digits do.
+// it is for; one small line, the rest. The ground is a dark veil over whatever is behind, as thick
+// as the setting says (`settings.immersive.ground`). The block ripens as it runs: the face is drawn
+// again in the task's colour and shown from the foot of the screen up to how much is gone, so
+// across the room the colour's height in the digits says how much is gone.
 
 /** The macOS and Windows window: `?immersive`, its own page. */
 export function ImmersiveApp() {
   const s = useMayorly()
   if (!s) return null
   return <Immersive s={s} close={() => bridge.toggleImmersive()} />
-}
-
-/** Black or white, whichever reads on a field of this colour. */
-function inkOn(hex: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
-  if (!m) return '#0b0d0e'
-  const n = parseInt(m[1], 16)
-  const lin = (c: number) => {
-    const v = c / 255
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  }
-  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
-  // Contrast against near-black and white; the larger wins.
-  return (L + 0.05) / 0.0055 >= 1.05 / (L + 0.05) ? '#0b0d0e' : '#ffffff'
 }
 
 /**
@@ -186,16 +172,16 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
   const leave = keysFor('immersive.close', s.settings)[0]
   const hk = s.settings.hotkeys.immersive
   const keys = [s.desk.block && hold ? `${keyLabel(hold)} to ${s.desk.status === 'running' ? 'hold' : s.desk.status === 'ready' ? 'start' : 'resume'}` : null, leave ? `${keyLabel(leave)}${hk ? ` or ${hotkeyLabel(hk)}` : ''} to leave` : null].filter(Boolean).join('     ')
-  // Held or waiting, the colour stands where it stopped, sunk toward the ground.
-  const fill = f.quiet ? `color-mix(in srgb, ${f.fill} 42%, #0b0d0e)` : f.fill
-  const ink = inkOn(f.fill)
+  // Held or waiting, the colour stands where it stopped, sunk toward the ink.
+  const ink = f.quiet ? `color-mix(in srgb, ${f.fill} 55%, #edf0f1)` : f.fill
   const top = f.gone === null ? 100 : (1 - f.gone) * 100
+  const ground = Math.min(1, Math.max(0, s.settings.immersive?.ground ?? 0.6))
 
   return (
-    <main className={`immersive${still ? ' is-still' : ''}${f.quiet ? ' is-quiet' : ''}`} aria-label="Immersive timer">
+    <main className={`immersive${still ? ' is-still' : ''}${f.quiet ? ' is-quiet' : ''}`} style={{ '--ground': ground } as CSSProperties} aria-label="Immersive timer">
       <Layer f={f} keys={keys} code={f.fill} tall={tall} />
-      <div className="imm-tide" aria-hidden style={{ background: fill, clipPath: `inset(${top}% 0 0 0)` }}>
-        <Layer f={f} keys={keys} ink={f.quiet ? undefined : ink} code={f.quiet ? f.fill : ink} tall={tall} />
+      <div className="imm-tide" aria-hidden style={{ clipPath: `inset(${top}% 0 0 0)` }}>
+        <Layer f={f} keys={keys} ink={ink} code={ink} tall={tall} />
       </div>
     </main>
   )

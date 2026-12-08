@@ -35,6 +35,8 @@ export interface Layout {
    * the pet sits at its home corner.
    */
   pet?: { x: number; y: number } | null
+  /** Immersive is up: the screen is the timer, and the pet hides until it closes. */
+  immersive?: boolean
 }
 
 export interface DisplayInfo {

@@ -1,11 +1,12 @@
 /*
   Immersive: the screen is the timer. Three sizes and no more: the time, as large as the screen
-  allows; the task, large; one line of state and keys at reading size. One ground, one ink, and
-  the task's colour as a flat field that rises as the block runs. No rules, no shadows, no glow.
+  allows; the task, large; one line of state and keys at reading size. One ground, a dark veil as
+  thick as --ground (0 to 1) over whatever is behind the window; one ink; the task's colour rising
+  through the type as the block runs. No rules, no shadows, no glow.
 */
 html:has(.immersive),
 html:has(.immersive) body {
-  background: #0b0d0e;
+  background: transparent;
 }
 
 .immersive {
@@ -13,7 +14,8 @@ html:has(.immersive) body {
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: #0b0d0e;
+  background: rgb(11 13 14 / var(--ground, 0.6));
+  transition: background-color 200ms var(--ease);
   color: #edf0f1;
   overflow: hidden;
   cursor: default;
@@ -37,7 +39,7 @@ html:has(.immersive) body {
 .imm-tide {
   position: absolute;
   inset: 0;
-  transition: clip-path 1s linear, background-color 600ms var(--ease);
+  transition: clip-path 1s linear;
 }
 
 .imm-top {

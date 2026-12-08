@@ -673,7 +673,8 @@ export function App() {
       </AnimatePresence>
 
       <Objectives s={s} mode={mode} />
-      <Pet
+      {/* Immersive is up (its own window on the desktops, this page in the browser): the screen is the timer, so the pet hides. */}
+      {!(immersive || layout.immersive) && <Pet
         s={s}
         here={here}
         away={petAway}
@@ -691,7 +692,7 @@ export function App() {
         onGrab={onGrab}
         onScale={onScale}
         panel={panel}
-      />
+      />}
       <Feed />
       <Callout quiet={mode !== 'field'} />
       {/* Tips for the mouse, big in the middle; not in a Mac's pet-sized window, which has no middle. */}
