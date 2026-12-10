@@ -85,7 +85,16 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           IDENTITY=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"Developer ID Application: \(.*\)".*/\1/p' | head -1)
           [ -n "$IDENTITY" ] || { echo "no Developer ID Application identity in the .p12"; exit 1; }
-          CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+          # Apple refusing to notarize (an app-specific password revoked by an Apple ID password
+          # change: from December 3 to 10 every build failed so, behind a failing test) must not
+          # hold back the release, the phone's web layer and Windows with it. The build is then
+          # signed with the Developer ID but not notarized: an installed Mac still updates to it,
+          # and only a first download from the release page meets Gatekeeper's warning.
+          if ! CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}; then
+            echo "::warning title=Not notarized::Apple refused to notarize this build, so it is signed but not notarized. Renew the APPLE_APP_SPECIFIC_PASSWORD secret (docs/release.md)."
+            rm -rf dist/mac dist/mac-arm64 dist/mac-universal dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml
+            CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
+          fi
           # The commit, so a Mac already on it (a ship:mac ahead of CI) is not offered it (updates.ts).
           echo "commit: ${GITHUB_SHA::7}" >> dist/latest-mac.yml
       # Squirrel refuses an ad-hoc build, so its feed is renamed out of electron-updater's way:
