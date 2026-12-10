@@ -162,8 +162,9 @@ export class AiClerk {
     return this.enabled() || this.freeReady()
   }
 
+  /** A free use is left for this signed-in account (whether or not it has keys of its own). */
   private freeReady(): boolean {
-    return !this.enabled() && !!this.freeLink?.token() && !!this.free?.available && this.free.used < this.free.limit
+    return !!this.freeLink?.token() && !!this.free?.available && this.free.used < this.free.limit
   }
 
   /** The shell says where the account lives; the count is asked for now and on every sign-in. */
@@ -192,7 +193,7 @@ export class AiClerk {
   }
 
   /** One answer on a free use: the same system and prompt a provider would get, through the server. */
-  private async askFree(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number): Promise<{ r: GenerateResult; model: string }> {
+  private async askFree(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
     const token = this.freeLink?.token()
     if (!this.freeLink || !token) throw new ProviderError('auth', 401, 'Sign in to use the free AI uses')
     let res: Response
@@ -214,6 +215,7 @@ export class AiClerk {
     if (res.status === 402) throw new ProviderError('quota', 402, b?.error ?? FREE_USED_UP)
     if (!res.ok || typeof b?.text !== 'string') throw new ProviderError(res.status === 401 ? 'auth' : 'other', res.status, b?.error ?? 'The free AI did not answer')
     const model = b.model ?? 'mayorly'
+    if (!readable(b.text)) throw new ProviderError('other', 200, `${model} answered something that is not a filing: ${b.text.slice(0, 80)}`)
     return { r: { text: b.text, inputTokens: b.inputTokens ?? 0, outputTokens: b.outputTokens ?? 0 }, model }
   }
 
@@ -457,7 +459,8 @@ export class AiClerk {
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
     const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2)
+    // An answer with no rows in it (an empty one, prose) hands over to the next model, as a single line's does.
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
       const rows = parseRows(r.text)
@@ -710,7 +713,7 @@ export class AiClerk {
   private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, free = false, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
     const ok = this.data.keys.filter((k) => k.status === 'ok')
     // No key of the person's own: a line they just typed may spend one of the free uses.
-    if (ok.length === 0 && free && this.freeReady()) return this.askFree(input, timeoutMs)
+    if (ok.length === 0 && free && this.freeReady()) return this.askFree(input, timeoutMs, readable)
     const first = this.pick()
     const keys = first ? [first, ...ok.filter((k) => k !== first)] : ok
     const tries: { k: KeyRecord; model: string }[] = []
@@ -745,6 +748,17 @@ export class AiClerk {
           this.save()
           refused.add(k)
         }
+      }
+    }
+    // Every key of the person's own failed on a line they just typed: a free use answers instead,
+    // so a key out of credit or a model that answered nothing does not leave the line in the tray.
+    if (free && this.freeReady()) {
+      try {
+        const answer = await this.askFree(input, timeoutMs, readable)
+        console.error('[clerk] own keys failed, filed on a free use')
+        return answer
+      } catch (err) {
+        console.error('[clerk] the free use failed too:', err instanceof Error ? err.message : err)
       }
     }
     throw last

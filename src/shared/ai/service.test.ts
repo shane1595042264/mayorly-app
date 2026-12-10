@@ -89,3 +89,34 @@ describe('filing when a model is busy', () => {
     await expect(clerk.fileMany([{ id: 'e1', title: 'prep for JBATA phone interview' }], ledgers)).rejects.toThrow(/high demand/)
   })
 })
+
+describe('when the person\'s own key fails', () => {
+  const ledgers = [{ id: 'l1', code: 'CAR', name: 'Applications', criterion: 'Job applications and interview prep' }] as never
+  it('files a line they typed on a free use, and never a tray sweep', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+    let checking = true
+    const free: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('https://api.test/ai/allowance')) return Response.json({ used: 2, limit: 10, available: true })
+      if (url.startsWith('https://api.test/ai/generate')) {
+        free.push(url)
+        return Response.json({ text: '{"ledgerCode":"CAR","confidence":0.9,"title":"prep for the onsite","estimateMin":null}', model: 'gemini-2.5-flash-lite', used: 3, limit: 10 })
+      }
+      if (url.includes('/models?')) return Response.json({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }] })
+      if (checking) return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
+      return Response.json({ error: { code: 503, message: 'This model is currently experiencing high demand.' } }, { status: 503 })
+    }))
+    await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
+    checking = false
+    clerk.setFreeLink({ apiUrl: 'https://api.test', token: () => 'session' })
+    await clerk.refreshFree()
+    const f = await clerk.fileEntry('prep for the onsite', ledgers)
+    expect(f).toMatchObject({ ledgerId: 'l1', model: 'gemini-2.5-flash-lite' })
+    expect(free).toHaveLength(1)
+    expect(clerk.public().free).toMatchObject({ used: 3, limit: 10 })
+    await expect(clerk.fileMany([{ id: 'e1', title: 'prep for the onsite' }], ledgers)).rejects.toThrow(/high demand/)
+    expect(free).toHaveLength(1)
+  })
+})

@@ -561,7 +561,7 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
         >
           <p className="field-help num">
             {ai.keys.some((k) => k.status === 'ok')
-              ? `Your own key files, so the free filings wait: ${left} of ${free.limit} left.`
+              ? `Your own key files. When it fails on a line you capture, a free filing steps in: ${left} of ${free.limit} left.`
               : !free.signedIn
                 ? 'Sign in under Account to use them. No key needed.'
                 : left > 0
