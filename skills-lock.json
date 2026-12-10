@@ -94,6 +94,14 @@
       "source": "obra/superpowers",
       "sourceType": "github"
     },
+    "transformers-js": {
+      "commit": "6da9c9fd73dc7845dc809caafba3afd7c9282afb",
+      "computedHash": "f553385521f08ecd3c46a0a6c6a4dd1047765fedc3ace249735f9f25f06fcdeb",
+      "installMode": "copy",
+      "skillPath": "skills/transformers-js/SKILL.md",
+      "source": "huggingface/skills",
+      "sourceType": "github"
+    },
     "vercel-react-best-practices": {
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
       "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",

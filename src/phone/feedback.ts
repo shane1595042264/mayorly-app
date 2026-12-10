@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import { BUILD } from '../shared/build'
-import { sendFeedback, type FeedbackSent } from '../shared/feedback'
+import { FEEDBACK_SHOT_PX, sendFeedback, type FeedbackSent } from '../shared/feedback'
 import { sessionToken } from './account'
 import { API_URL } from './platform'
 import { showToast } from './toast'
@@ -36,6 +36,31 @@ export function useFeedback(): { shot: string | null } | null {
 
 export function submitFeedback(text: string, screenshot: string | null): Promise<FeedbackSent> {
   return sendFeedback(API_URL, sessionToken(), 'iphone', `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
+}
+
+/**
+ * A picture picked from the phone (MAYOR-56), made into what a screenshot is: a JPEG data URL no
+ * longer than FEEDBACK_SHOT_PX on its long edge, so a 12 megapixel photo uploads like a screenshot.
+ */
+export async function pictureOf(file: File): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const scale = Math.min(1, FEEDBACK_SHOT_PX / Math.max(img.naturalWidth, img.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+    const g = canvas.getContext('2d')
+    if (!g) throw new Error('This phone could not read the picture')
+    g.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.85)
+  } catch (err) {
+    throw err instanceof Error && err.message.startsWith('This phone') ? err : new Error('That picture could not be read. Try another one.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /** Once at launch: a screenshot of the app offers itself as feedback. */

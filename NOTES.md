@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The clerk keeps filing, and feedback from the phone takes a picture
+
+- No new version reached anyone since December 2: a test that only fails on a Mac stopped every release. It is fixed, so the phone now gets the clerk's fix for Claude Sonnet 5, which left captured lines in the tray.
+- When your own AI key fails on a line you capture (out of credit, a model that answers nothing), one of your free filings files it instead, while you have some left.
+- Sorting the tray now tries the next model when one answers with nothing, the way a single line already did, instead of saying the clerk could not read the tray.
+- On the phone, Feedback has Add a picture: choose one from Photos or Files, or take one. It goes with your words, like a screenshot does.
+
 ## The couch plays like a game
 
 - Your coins sit in a purse at the top of the couch list, with the time on the couch they buy. With none left it blinks Insert coin.
