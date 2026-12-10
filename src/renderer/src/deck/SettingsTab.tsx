@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, GoogleLogo, Keyboard, Play, Plus, Robot, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
 import { ALARM_TONES, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
@@ -17,10 +17,11 @@ import { HoursFields, PLAN_HELP, PlanFields, SessionFields, WorkFields } from '.
 import { dayKey } from '../../../shared/windows'
 import { SettingsSearch } from '../lib/settingsSearch'
 import { tip } from '../lib/tips'
+import { AdminPanel } from './AdminPanel'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
 
-type AreaId = 'timer' | 'switch' | 'sound' | 'pet' | 'calendar' | 'clerk' | 'keys' | 'account'
+type AreaId = 'timer' | 'switch' | 'sound' | 'pet' | 'calendar' | 'clerk' | 'keys' | 'account' | 'admin'
 
 /**
  * Settings is one view per area, picked from the rail, so a section is never lost in a long page.
@@ -35,6 +36,8 @@ const AREAS: { id: AreaId; label: string; icon: Icon; art?: ArtId; electron?: bo
   { id: 'clerk', label: 'Clerk', icon: Robot, art: 'icon.clerk' },
   { id: 'keys', label: 'Hotkeys', icon: Keyboard },
   { id: 'account', label: 'Account and data', icon: UserCircle },
+  // Only for an admin's session (the server says so in the clerk's allowance).
+  { id: 'admin', label: 'Admin', icon: ShieldStar, electron: true },
 ]
 
 /** The area last open, kept while the app runs, so the deck comes back to it. */
@@ -44,7 +47,9 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
   const st = s.settings
   const set = (patch: Partial<Settings>) => dispatch({ type: 'settings/update', patch })
   const page = useRef<HTMLDivElement>(null)
-  const areas = AREAS.filter((a) => kind === 'electron' || !a.electron)
+  const ai = useAi()
+  const admin = !!ai.free?.admin
+  const areas = AREAS.filter((a) => (a.id === 'admin' ? admin : kind === 'electron' || !a.electron))
   const [area, setArea] = useState<AreaId>(() => (areas.some((a) => a.id === lastArea) ? lastArea : 'timer'))
   useEffect(() => {
     lastArea = area
@@ -253,6 +258,12 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
             <DataRows kind={kind} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
           </Area>
+
+          {admin && (
+            <Area id="admin" title="Admin" lede="Who files without the free limit. Members are added by email; admins are set on the server and are always members." open={area}>
+              <AdminPanel open={area === 'admin'} limit={ai.free?.limit || 10} />
+            </Area>
+          )}
         </div>
       </div>
     </div>
@@ -560,7 +571,9 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
           setting="free AI uses, filings, no key"
         >
           <p className="field-help num">
-            {ai.keys.some((k) => k.status === 'ok')
+            {free.unlimited
+              ? `Unlimited on this account${free.admin ? ', as an admin' : ''}: ${free.used} filed so far.${ai.keys.some((k) => k.status === 'ok') ? ' Your own key files first; a free filing steps in when it fails.' : ''}`
+              : ai.keys.some((k) => k.status === 'ok')
               ? `Your own key files. When it fails on a line you capture, a free filing steps in: ${left} of ${free.limit} left.`
               : !free.signedIn
                 ? 'Sign in under Account to use them. No key needed.'

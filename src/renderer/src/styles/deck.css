@@ -1338,3 +1338,64 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
   color: var(--ink-2);
 }
 .deck-feedback:hover { color: var(--ink); border-color: var(--line-2); }
+
+/* ------------------------------------------------------------ admin (deck/AdminPanel.tsx) */
+
+.admin { display: grid; gap: 18px; padding-top: 8px; min-width: 0; }
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.admin-stat { display: grid; gap: 4px; padding: 14px 16px 12px; border: 1px solid var(--line); background: rgb(237 240 241 / 0.035); min-width: 0; }
+.admin-stat.accent { border-color: var(--accent-2); background: var(--accent-3); }
+.admin-stat-label { font-size: 11px; color: var(--ink-2); }
+.admin-stat.accent .admin-stat-label { color: var(--accent); }
+.admin-stat-value { font-family: var(--font-data); font-size: 40px; font-weight: 500; line-height: 1; color: var(--ink); }
+.admin-stat-note { font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.admin-add { display: grid; gap: 8px; padding: 16px 18px; border: 1px solid var(--line); background: rgb(237 240 241 / 0.035); }
+.admin-add-row { display: flex; gap: 8px; align-items: center; }
+.admin-add-row input { flex: 1; min-width: 0; }
+.admin-add p { margin: 0; }
+
+.admin-notice { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border: 1px solid var(--accent-2); background: var(--accent-3); font-size: 14px; }
+.admin-notice > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-notice .btn { height: 30px; padding: 0 10px; font-size: 12px; }
+
+.admin-tools { display: flex; gap: 8px; align-items: center; }
+.admin-find { position: relative; flex: 1; display: flex; align-items: center; }
+.admin-find input { flex: 1; min-width: 0; padding-left: 32px; }
+.admin-find-icon { position: absolute; left: 10px; color: var(--ink-2); pointer-events: none; }
+
+.admin-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+.admin-list { display: grid; gap: 8px; padding: 12px 12px 10px; border: 1px solid var(--line); min-width: 0; }
+.admin-list-title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 4px 6px; font-size: 13px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.admin-list-title svg { color: var(--accent); }
+.admin-count { margin-left: auto; font-family: var(--font-data); font-size: 13px; color: var(--ink-3); }
+.admin-list > p { margin: 4px; }
+.admin-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 480px; overflow-y: auto; }
+.admin-person {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  border: 1px solid transparent;
+  transition: translate 0.15s var(--ease), border-color 0.15s, background 0.15s;
+}
+.admin-person:hover { translate: 0 -2px; border-color: var(--line); background: rgb(237 240 241 / 0.04); }
+.admin-avatar { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line-2); font-family: var(--font-data); font-size: 14px; color: var(--ink-2); }
+.admin-list:first-of-type .admin-avatar { border-color: var(--accent-2); color: var(--accent); }
+.admin-who { display: grid; gap: 1px; min-width: 0; }
+.admin-email { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-meta { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-act { height: 30px; padding: 0 10px; font-size: 12px; }
+.admin-person .btn.ghost { opacity: 0.55; }
+.admin-person:hover .btn.ghost, .admin-person .btn.ghost:focus-visible { opacity: 1; }
+.admin-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid var(--line-2); color: var(--ink-2); }
+.admin-tag.admin { color: var(--accent); border-color: var(--accent-2); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-person { animation: admin-in 0.32s var(--ease) both; animation-delay: calc(var(--i, 0) * 22ms); }
+  .admin-notice { animation: admin-in 0.28s var(--ease) both; }
+  .admin .spin { animation: admin-spin 0.8s linear infinite; }
+}
+@keyframes admin-in { from { opacity: 0; translate: 0 6px; } }
+@keyframes admin-spin { to { rotate: 1turn; } }

@@ -34,6 +34,11 @@ const bridge: Bridge = {
   deleteAccount: () => ipcRenderer.invoke(IPC.deleteAccount),
   signOutEverywhere: () => ipcRenderer.invoke(IPC.signOutEverywhere),
   linkPhone: () => ipcRenderer.invoke(IPC.linkPhone),
+  admin: {
+    people: () => ipcRenderer.invoke(IPC.adminPeople),
+    add: (email) => ipcRenderer.invoke(IPC.adminAdd, email),
+    remove: (email) => ipcRenderer.invoke(IPC.adminRemove, email),
+  },
   sendFeedback: (d) => ipcRenderer.invoke(IPC.sendFeedback, d),
   onFeedbackShot: (fn) => sub(IPC.feedbackShot, fn),
   log: (level, message) => ipcRenderer.send(IPC.log, level, message),

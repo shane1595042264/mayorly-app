@@ -30,6 +30,7 @@ import { Seal } from './seal'
 import { SessionStore } from './session'
 import { screenshotWatch } from './screenshots'
 import { sendFeedback, type FeedbackDraft } from '../shared/feedback'
+import { adminAdd, adminPeople, adminRemove } from '../shared/admin'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
 import { refusedAsOptionOnly, registerHotkeys } from './hotkeys'
@@ -459,6 +460,16 @@ function boot() {
     }
     if (!res.ok) throw new Error(`The server answered ${res.status}`)
     return (await res.json()) as { code: string; expiresAt: string }
+  })
+  // The admin page: the server checks the session is an admin's; a change is logged, never the email.
+  ipcMain.handle(IPC.adminPeople, () => adminPeople(config.apiUrl, session?.token ?? null))
+  ipcMain.handle(IPC.adminAdd, async (_e, email: string) => {
+    await adminAdd(config.apiUrl, session?.token ?? null, String(email ?? ''))
+    log.info('[admin] added a member')
+  })
+  ipcMain.handle(IPC.adminRemove, async (_e, email: string) => {
+    await adminRemove(config.apiUrl, session?.token ?? null, String(email ?? ''))
+    log.info('[admin] removed a member')
   })
   ipcMain.handle(IPC.sendFeedback, async (_e, d: FeedbackDraft) => {
     const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform

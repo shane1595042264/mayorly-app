@@ -208,7 +208,7 @@ export interface AiPublic {
   usage: { days: number; calls: number; costMicroUsd: number }
   sync: AiKeySync
   /** The free uses on Mayorly's own key, counted on the signed-in account. */
-  free?: { used: number; limit: number; available: boolean; signedIn: boolean }
+  free?: { used: number; limit: number; available: boolean; signedIn: boolean; unlimited?: boolean; admin?: boolean }
   /** The level for starting a ledger, found by trial for the model this machine files with; null before it has been tried. */
   tuning?: { model: string; threshold: number; correct: number; total: number; at: number } | null
   /** The trial is running. */
@@ -256,6 +256,12 @@ export interface Bridge {
   signOutEverywhere(): Promise<void>
   /** A one-time code that signs a phone in to this account: eight characters, ten minutes. */
   linkPhone(): Promise<{ code: string; expiresAt: string }>
+  /** The admin page (shared/admin.ts): who files without the free limit. Admins only; the server checks. */
+  admin: {
+    people(): Promise<import('./admin').AdminPeople>
+    add(email: string): Promise<void>
+    remove(email: string): Promise<void>
+  }
   /** Feedback to the founder's board (shared/feedback.ts); answers the ticket's key. */
   sendFeedback(d: import('./feedback').FeedbackDraft): Promise<import('./feedback').FeedbackSent>
   /** A screenshot taken while the deck was open, as a data URL: the deck offers it as feedback. */
@@ -374,6 +380,9 @@ export const IPC = {
   deleteAccount: 'mayorly:delete-account',
   signOutEverywhere: 'mayorly:sign-out-everywhere',
   linkPhone: 'mayorly:link-phone',
+  adminPeople: 'mayorly:admin-people',
+  adminAdd: 'mayorly:admin-add',
+  adminRemove: 'mayorly:admin-remove',
   sendFeedback: 'mayorly:send-feedback',
   feedbackShot: 'mayorly:feedback-shot',
   log: 'mayorly:log',

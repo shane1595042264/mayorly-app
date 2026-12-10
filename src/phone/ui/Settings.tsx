@@ -166,7 +166,8 @@ function Clerk() {
   const free = ai.free
   const left = free ? Math.max(0, free.limit - free.used) : 0
   const freeOn = !!free?.available
-  const ownKeys = ai.keys.length > 0 || ownOpen || !freeOn || (free?.signedIn && left === 0)
+  const unlimited = !!free?.unlimited && !!free?.signedIn
+  const ownKeys = ai.keys.length > 0 || ownOpen || !freeOn || (free?.signedIn && left === 0 && !unlimited)
   return (
     <section>
       <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI, free">AI clerk</h2>
@@ -175,8 +176,8 @@ function Clerk() {
         <div className="list" style={{ marginBottom: 10 }} data-setting="free AI uses">
           <div className="row">
             <span className="row-main">
-              <span className="row-title num">{!free?.signedIn ? '10 free filings' : left > 0 ? `${left} of ${free!.limit} free filings left` : 'Free filings used up'}</span>
-              <span className="row-sub">{!free?.signedIn ? `${googleAvailable() ? 'Sign in above' : 'Link this phone above'} to use them. No key needed.` : left > 0 ? 'On Mayorly, nothing to set up.' : 'Add your own AI key below to keep the clerk filing.'}</span>
+              <span className="row-title num">{unlimited ? 'Unlimited filings' : !free?.signedIn ? '10 free filings' : left > 0 ? `${left} of ${free!.limit} free filings left` : 'Free filings used up'}</span>
+              <span className="row-sub">{unlimited ? `On Mayorly${free?.admin ? ', as an admin' : ''}: ${free?.used ?? 0} filed so far.` : !free?.signedIn ? `${googleAvailable() ? 'Sign in above' : 'Link this phone above'} to use them. No key needed.` : left > 0 ? 'On Mayorly, nothing to set up.' : 'Add your own AI key below to keep the clerk filing.'}</span>
             </span>
           </div>
         </div>

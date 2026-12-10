@@ -130,7 +130,7 @@ export interface FreeLink {
 
 export class AiClerk {
   /** The free uses on Mayorly's own key: null until asked, or when no one is signed in. */
-  private free: { used: number; limit: number; available: boolean } | null = null
+  private free: { used: number; limit: number; available: boolean; unlimited: boolean; admin: boolean } | null = null
   private freeLink: FreeLink | null = null
   private data: Saved = { keys: [], preferredProvider: null, usage: [], vault: null, removed: [], tuning: {} }
   private tuningNow: Promise<void> | null = null
@@ -164,7 +164,7 @@ export class AiClerk {
 
   /** A free use is left for this signed-in account (whether or not it has keys of its own). */
   private freeReady(): boolean {
-    return !!this.freeLink?.token() && !!this.free?.available && this.free.used < this.free.limit
+    return !!this.freeLink?.token() && !!this.free?.available && (this.free.unlimited || this.free.used < this.free.limit)
   }
 
   /** The shell says where the account lives; the count is asked for now and on every sign-in. */
@@ -184,8 +184,8 @@ export class AiClerk {
     try {
       const res = await fetch(`${this.freeLink.apiUrl}/ai/allowance`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
       if (!res.ok) return
-      const b = (await res.json()) as { used?: number; limit?: number; available?: boolean }
-      this.free = { used: Number(b.used ?? 0), limit: Number(b.limit ?? 0), available: !!b.available }
+      const b = (await res.json()) as { used?: number; limit?: number; available?: boolean; unlimited?: boolean; admin?: boolean }
+      this.free = { used: Number(b.used ?? 0), limit: Number(b.limit ?? 0), available: !!b.available, unlimited: b.unlimited === true, admin: b.admin === true }
       this.onChange(this.public())
     } catch {
       // Offline: the last count stands.
@@ -227,7 +227,7 @@ export class AiClerk {
       preferredProvider: this.data.preferredProvider,
       providers: PROVIDER_LABEL,
       sync: this.sync,
-      free: this.free ? { ...this.free, signedIn: !!this.freeLink?.token() } : { used: 0, limit: 0, available: false, signedIn: !!this.freeLink?.token() },
+      free: this.free ? { ...this.free, signedIn: !!this.freeLink?.token() } : { used: 0, limit: 0, available: false, signedIn: !!this.freeLink?.token(), unlimited: false, admin: false },
       tuning: this.tuned(),
       tuningNow: this.tuningNow !== null,
       tuningDone: this.tuningNow !== null ? this.tuningDone : undefined,

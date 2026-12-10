@@ -37,6 +37,7 @@ export function createWebBridge(): Bridge {
   const demo = params.has('demo')
   const scratch = demo || params.has('fresh') || params.has('art')
   const demoClerk = scratch && params.has('clerk')
+  const demoMembers: string[] = ['friend@example.com']
   let state: MayorlyState = demo
     ? demoState(Date.now(), newId)
     : (!scratch && load()) || firstRunState(Date.now(), newId)
@@ -226,6 +227,39 @@ export function createWebBridge(): Bridge {
     signOut: async () => {},
     deleteAccount: async () => {},
     signOutEverywhere: async () => {},
+    // ?demo&admin: the admin page with sample people, so it can be seen without the server.
+    admin: {
+      people: async () => {
+        if (!(demo && params.has('admin'))) throw new Error('Sign in as an admin first')
+        const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+        const accounts = [
+          { email: 'you@example.com', name: 'You', uses: 214, joinedAt: day(60) },
+          { email: 'friend@example.com', name: null, uses: 31, joinedAt: day(12) },
+          { email: 'sam@example.com', name: 'Sam Rivera', uses: 10, joinedAt: day(9) },
+          { email: 'alex@example.com', name: 'Alex Kim', uses: 4, joinedAt: day(3) },
+          { email: 'jo@example.com', name: null, uses: 0, joinedAt: day(1) },
+        ]
+        const person = (email: string) => {
+          const a = accounts.find((x) => x.email === email)
+          const admin = email === 'you@example.com'
+          const at = demoMembers.indexOf(email)
+          return { email, name: a?.name ?? null, signedUp: !!a, uses: a?.uses ?? 0, joinedAt: a?.joinedAt ?? null, admin, addedAt: admin || at < 0 ? null : day(at) }
+        }
+        return {
+          members: ['you@example.com', ...demoMembers].map(person),
+          others: accounts.map((a) => a.email).filter((e) => e !== 'you@example.com' && !demoMembers.includes(e)).map(person),
+          truncated: false,
+        }
+      },
+      add: async (email: string) => {
+        const e = email.trim().toLowerCase()
+        if (!demoMembers.includes(e)) demoMembers.unshift(e)
+      },
+      remove: async (email: string) => {
+        const i = demoMembers.indexOf(email.trim().toLowerCase())
+        if (i >= 0) demoMembers.splice(i, 1)
+      },
+    },
     sendFeedback: async () => ({ key: 'MAYOR-0' }),
     onFeedbackShot: () => () => {},
     linkPhone: async () => ({ code: 'K7QX4M2P', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
@@ -256,7 +290,10 @@ export function createWebBridge(): Bridge {
     onAccount: () => () => {},
     onSync: () => () => {},
     ai: {
-      get: async () => (demoClerk ? { ...NO_AI, keys: [DEMO_KEY] } : NO_AI),
+      get: async () => {
+        const base = demoClerk ? { ...NO_AI, keys: [DEMO_KEY] } : NO_AI
+        return demo && params.has('admin') ? { ...base, free: { used: 214, limit: 10, available: true, signedIn: true, unlimited: true, admin: true } } : base
+      },
       calibrate: async () => NO_AI,
       instruct: async (text: string): Promise<InstructionPlan> => {
         if (!demoClerk) return { kind: 'none', say: 'Instructions need the desktop app and an AI key.', steps: [], calendarAsk: null, refused: [] }
