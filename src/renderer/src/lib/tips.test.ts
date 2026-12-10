@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, DEFAULT_HOTKEYS, type Settings } from '@core/index'
 import { describeTip, pressesTip, tip } from './tips'
+import { hotkeyLabel } from './keys'
 
 const settings: Settings = { ...DEFAULT_SETTINGS, hotkeys: { ...DEFAULT_HOTKEYS } }
 const el = (attrs: Record<string, string>) => {
@@ -23,9 +24,10 @@ describe('tips', () => {
   })
 
   it('an auto switch rule shows its own key, and nothing while it has none', () => {
-    expect(describeTip(el(tip('hotkey:ruleAiPrompt')), settings)).toMatchObject({ keys: ['Alt+Shift+Q'], hotkey: 'ruleAiPrompt', does: 'auto switch on AI prompts, on and off' })
+    // The label says Option on a Mac (the release build's tests run there), so the key is checked as stored.
+    expect(describeTip(el(tip('hotkey:ruleAiPrompt')), settings)).toMatchObject({ raw: ['Alt+Shift+Q'], keys: [hotkeyLabel('Alt+Shift+Q')], hotkey: 'ruleAiPrompt', does: 'auto switch on AI prompts, on and off' })
     expect(describeTip(el(tip('hotkey:ruleStreamAd')), settings)).toBeNull()
-    expect(describeTip(el(tip('hotkey:ruleStreamAd')), { ...settings, hotkeys: { ...settings.hotkeys, ruleStreamAd: 'Ctrl+Alt+A' } })?.keys).toEqual(['Ctrl+Alt+A'])
+    expect(describeTip(el(tip('hotkey:ruleStreamAd')), { ...settings, hotkeys: { ...settings.hotkeys, ruleStreamAd: 'Ctrl+Alt+A' } })?.raw).toEqual(['Ctrl+Alt+A'])
   })
 
   it('names nothing for an id it does not know', () => {
