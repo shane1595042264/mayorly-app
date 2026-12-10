@@ -43,6 +43,12 @@ export async function migrate() {
     ALTER TABLE users ALTER COLUMN google_id DROP NOT NULL;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_id text UNIQUE;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_uses integer NOT NULL DEFAULT 0;
+    -- Emails an admin gave unlimited free filings (admin.ts), lowercased, kept before they sign up.
+    CREATE TABLE IF NOT EXISTS ai_members (
+      email text PRIMARY KEY,
+      added_by text,
+      added_at timestamptz NOT NULL DEFAULT now()
+    );
     -- One-time codes that sign a phone in to an account a computer is already signed in to.
     -- Only a hash of the code is kept; a code lives ten minutes and is spent on first use.
     CREATE TABLE IF NOT EXISTS link_codes (
