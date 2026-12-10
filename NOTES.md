@@ -8,6 +8,7 @@ The top section is what the app shows once per build, the first time that build 
 - When your own AI key fails on a line you capture (out of credit, a model that answers nothing), one of your free filings files it instead, while you have some left.
 - Sorting the tray now tries the next model when one answers with nothing, the way a single line already did, instead of saying the clerk could not read the tray.
 - On the phone, Feedback has Add a picture: choose one from Photos or Files, or take one. It goes with your words, like a screenshot does.
+- An admin's Settings has an Admin area: who files without the free limit and who does not, and a box to make someone unlimited by email, before or after they sign up.
 
 ## The couch plays like a game
 
