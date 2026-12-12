@@ -29,6 +29,27 @@ describe('discovery', () => {
     expect(res.status).toBe(401)
     expect(res.headers.get('www-authenticate')).toContain(`resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`)
   })
+
+  it('still answers 401 through the real node server, which swaps the global Response', async () => {
+    const { serve } = await import('@hono/node-server')
+    const { app } = await import('../app.js')
+    const server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' })
+    await new Promise((ok) => server.once('listening', ok))
+    const { port } = server.address() as { port: number }
+    try {
+      for (const authorization of [undefined, 'Bearer mya_junk']) {
+        const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(authorization ? { authorization } : {}) },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } }),
+        })
+        expect(res.status).toBe(401)
+        expect(res.headers.get('www-authenticate')).toContain('resource_metadata=')
+      }
+    } finally {
+      await new Promise((ok) => server.close(ok))
+    }
+  })
 })
 
 describe('registration', () => {

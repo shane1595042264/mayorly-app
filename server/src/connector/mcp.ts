@@ -224,7 +224,9 @@ export function mountMcp(app: Hono<any>) {
   app.all('/mcp', async (c: Context) => {
     cors(c)
     const auth = await gate(c.req.raw)
-    if (auth instanceof Response) {
+    // Not `instanceof Response`: @hono/node-server swaps the global Response for its own class, so the
+    // SDK's native challenge is no instance of it and every request walked past the gate (the first deploy).
+    if (!('token' in auth)) {
       for (const [k, v] of c.res.headers) if (k.startsWith('access-control-')) auth.headers.set(k, v)
       return auth
     }
