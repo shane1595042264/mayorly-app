@@ -13,10 +13,13 @@ The sync server. It knows no rules of the product. It verifies a Google sign-in,
 | `POST /cal/feed/rotate` | a fresh token; the old address stops working → `{ token }` |
 | `DELETE /cal/feed` | drops the token |
 | `GET /cal/:token.ics` | public: the plan and the events made in Mayorly as an iCalendar feed, for Google to subscribe to |
+| `POST /mcp` | the Mayorly connector: a remote MCP server for Claude, ChatGPT and other agents, behind its own OAuth (`/.well-known/*`, `/oauth/*`); see `docs/connector.md` |
 | `GET /health` | pings the database |
 
-Runs on Railway from the `Dockerfile`; the tables are created on boot. Environment: see `.env.example`.
+Runs on Railway from the `Dockerfile`; the tables are created on boot. Environment: see `.env.example`. The server bundles `../src/core` (the connector writes through its `reduce()`), so the image is built from a staged copy of both: `npm run deploy` stages them and runs `railway up`. Deploy again whenever `src/core` changes.
 
 ```
 cd server && npm install && npm run dev
+npm test        # PGlite, no database needed
+npm run deploy  # to Railway, RAILWAY_API_TOKEN from ../.env.local
 ```

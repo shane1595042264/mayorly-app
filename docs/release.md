@@ -40,7 +40,7 @@ What only the founder can do:
 
 ## The server
 
-mayorly-api deploys from `server/` with the Railway CLI (`RAILWAY_API_TOKEN` in `.env.local`, the folder linked to the `mayorly` project): `railway up --detach`, then `curl https://mayorly-api-production.up.railway.app/health`. Production needs `JWT_SECRET` (32 characters or more), `GOOGLE_CLIENT_IDS` and `DATABASE_URL`; the schema brings itself up to date on boot. A client on an older build cannot overwrite a newer document (the server refuses a lower schema), and Sign out everywhere bumps the account's token version.
+mayorly-api deploys from `server/` with `npm run deploy` (`scripts/deploy.mjs`: it stages `server/` with the `src/core` files the bundle needs and runs `railway up` with `RAILWAY_API_TOKEN` from `.env.local`, the folder linked to the `mayorly` project), then `curl https://mayorly-api-production.up.railway.app/health`. The connector writes through the bundled core, so deploy the server again after a change to `src/core`. The connector's Google sign-in needs `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECTOR_GOOGLE_CLIENT_SECRET` (a Web client; `docs/connector.md`). Production needs `JWT_SECRET` (32 characters or more), `GOOGLE_CLIENT_IDS` and `DATABASE_URL`; the schema brings itself up to date on boot. A client on an older build cannot overwrite a newer document (the server refuses a lower schema), and Sign out everywhere bumps the account's token version.
 
 ## Checks before pushing to main
 

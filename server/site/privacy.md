@@ -29,6 +29,14 @@ The server keeps the latest copy and a revision number, nothing else. It does no
 
 **Deleting your account** is in Settings. It removes your account and your document from the server at once. The copy on your computer stays yours.
 
+## If you connect an AI assistant
+
+The Mayorly connector lets an assistant such as Claude or ChatGPT read and change your Mayorly document, after you sign in with the same Google account on a Mayorly page and agree. For that the server stores the assistant's registration (its name and where to send you back), and for each connection a record of when it was made and hashes of its access and refresh tokens, never the tokens themselves.
+
+When the assistant calls a tool, the server reads your document and sends the assistant what the tool answers: your desk, your entries and ledgers, your couch list, coins and plan, as asked. What the assistant does with it is under that assistant's terms. When it files, clears, starts or pauses something, the server makes the change the way the app would and saves it as the next revision of your document, which your computers and phone pick up at their next sync. The server keeps no log of the calls beyond errors.
+
+Disconnecting the connector in the assistant ends it. Sign out everywhere in Mayorly's Settings ends every connection, and deleting your account removes them with everything else.
+
 ## The AI clerk, and if you add an AI key
 
 The calendar can read an outside calendar of yours, such as a Google calendar, through its secret iCal address. That address is kept sealed on the machine that added it and is used only to fetch the calendar from Google. The events read from it go into your account's document so the plan on another machine sees them; with "Keep titles" off, only the word Busy and the times are kept.
@@ -57,4 +65,4 @@ If this policy changes, the change is recorded in the Mayorly repository with th
 
 Open an issue in the Mayorly repository on GitHub.
 
-*Last updated 2026-12-02.*
+*Last updated 2026-12-12.*
