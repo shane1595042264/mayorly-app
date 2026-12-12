@@ -1,18 +1,21 @@
+# Built from a staging folder that mirrors the repository: server/ and the files of src/ the server
+# imports (src/core, the product's rules). `npm run deploy` (scripts/deploy.mjs) makes it.
 FROM node:22-alpine AS build
-WORKDIR /app
-COPY package.json package-lock.json ./
+WORKDIR /repo/server
+COPY server/package.json server/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY tsconfig.json ./
-COPY src ./src
+COPY server/tsconfig.json ./
+COPY server/src ./src
+COPY src /repo/src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY package.json ./
-COPY site ./site
+COPY --from=build /repo/server/node_modules ./node_modules
+COPY --from=build /repo/server/dist ./dist
+COPY server/package.json ./
+COPY server/site ./site
 USER node
 EXPOSE 8080
-CMD ["node", "dist/index.js"]
+CMD ["node", "--enable-source-maps", "dist/index.js"]

@@ -11,7 +11,7 @@ const REPO = 'https://github.com/shane1595042264/mayorly-app'
 // The Friends group's public link in TestFlight: anyone with it installs the iPhone app.
 const TESTFLIGHT = 'https://testflight.apple.com/join/zCGbjPGd'
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const inline = (s: string) =>
   esc(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -38,7 +38,7 @@ export function markdownToHtml(md: string): string {
   return out.join('\n')
 }
 
-const page = (title: string, body: string) => `<!doctype html>
+export const page = (title: string, body: string) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <style>

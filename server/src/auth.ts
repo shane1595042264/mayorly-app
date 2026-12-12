@@ -8,7 +8,7 @@ import { pool } from './db.js'
 // back its own 30-day JWT. Every other route takes that JWT as a bearer.
 
 if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET ?? '').length < 32) throw new Error('JWT_SECRET of at least 32 characters is required in production')
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? 'dev-secret-change-in-production')
+export const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? 'dev-secret-change-in-production')
 const ISSUER = 'mayorly-api'
 const SESSION_DAYS = 30
 
@@ -31,12 +31,23 @@ export interface User {
 }
 
 export type GoogleResult = { ok: true; user: User; token: string } | { ok: false; status: 400 | 401 | 503; error: string }
+export type GoogleAccount = { ok: true; user: User; tokenVersion: number } | { ok: false; status: 400 | 401 | 503; error: string }
 
 export async function signInWithGoogle(credential: string): Promise<GoogleResult> {
-  if (AUDIENCES.length === 0) return { ok: false, status: 503, error: 'Sign-in is not configured on this server' }
+  const r = await googleAccount(credential)
+  return r.ok ? { ok: true, user: r.user, token: await issueToken(r.user.id, r.tokenVersion) } : r
+}
+
+/**
+ * The account behind a Google ID token, made on first sight. `audiences` are the OAuth clients the
+ * token may be for; the connector's web client signs in through here too (connector/oauth.ts).
+ * With `nonce`, the token must carry it: the connector's sign-in sends one through Google.
+ */
+export async function googleAccount(credential: string, audiences = AUDIENCES, nonce?: string): Promise<GoogleAccount> {
+  if (audiences.length === 0) return { ok: false, status: 503, error: 'Sign-in is not configured on this server' }
   let payload: Record<string, unknown>
   try {
-    const r = await jwtVerify(credential, GOOGLE_JWKS, { issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: AUDIENCES, clockTolerance: '60s' })
+    const r = await jwtVerify(credential, GOOGLE_JWKS, { issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: audiences, clockTolerance: '60s' })
     payload = r.payload as Record<string, unknown>
   } catch (err) {
     const code = (err as { code?: string })?.code
@@ -44,6 +55,7 @@ export async function signInWithGoogle(credential: string): Promise<GoogleResult
     console.error(`[auth] could not verify against Google's key set (code=${code ?? 'none'}):`, err)
     return { ok: false, status: 503, error: 'Could not reach Google to verify the sign-in. Try again.' }
   }
+  if (nonce !== undefined && payload.nonce !== nonce) return { ok: false, status: 401, error: 'The sign-in did not match this request' }
   const googleId = payload.sub as string | undefined
   const email = payload.email as string | undefined
   if (!googleId || !email) return { ok: false, status: 400, error: 'Invalid token payload' }
@@ -65,8 +77,7 @@ export async function signInWithGoogle(credential: string): Promise<GoogleResult
     [googleId, email, name, avatarUrl],
   )
   const row = rows[0]
-  const user: User = { id: row.id, email: row.email, name: row.name, avatarUrl: row.avatar_url }
-  return { ok: true, user, token: await issueToken(user.id, row.token_version) }
+  return { ok: true, user: { id: row.id, email: row.email, name: row.name, avatarUrl: row.avatar_url }, tokenVersion: row.token_version }
 }
 
 /** Apple's ID tokens name the app's bundle id as their audience: the iPhone app's, and any other listed. */

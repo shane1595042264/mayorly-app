@@ -7,6 +7,8 @@ import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
 import { mountAdmin } from './admin.js'
+import { mountOAuth } from './connector/oauth.js'
+import { mountMcp } from './connector/mcp.js'
 import { issueToken, requireAuth, revokeAll, signInWithApple, signInWithGoogle, userById, type AuthVars } from './auth.js'
 
 // Routes. The server keeps no rules of the product: it stores one state document
@@ -46,6 +48,8 @@ mountSite(app)
 mountFeedback(app)
 mountAi(app)
 mountAdmin(app)
+mountOAuth(app)
+mountMcp(app)
 
 app.get('/health', async (c) => {
   await pool.query('SELECT 1')

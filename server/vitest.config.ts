@@ -1,0 +1,14 @@
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  test: {
+    include: ['src/**/*.test.ts'],
+    testTimeout: 20_000,
+    env: {
+      PUBLIC_URL: 'https://mayorly.test',
+      JWT_SECRET: 'test-secret-test-secret-test-secret-123',
+      CONNECTOR_GOOGLE_CLIENT_ID: 'web-client.apps.googleusercontent.com',
+      CONNECTOR_GOOGLE_CLIENT_SECRET: 'not-a-real-secret',
+    },
+  },
+})
