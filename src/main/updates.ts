@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { BUILD } from '../shared/build'
 import { log } from './log'
-import { shouldOffer } from './macfeed'
+import { APP_UPDATE_YML, shouldOffer } from './macfeed'
 import { installMacUpdates, signedWithDeveloperId } from './macupdate'
 
 // Updates for the direct-download build: every push to main publishes a GitHub release, checked
@@ -48,11 +48,19 @@ export function installUpdates(dataDir: string): Updates {
   if (process.platform === 'darwin' && !signedWithDeveloperId()) return installMacUpdates(dataDir)
   const mac = process.platform === 'darwin'
   if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) {
-    // A build installed by ship:mac carries no app-update.yml. On Windows there is then no feed
-    // to ask; a Mac with the Developer ID (since 2026-12-02) asks the releases named in
-    // electron-builder.yml, as macupdate.ts did for the ad-hoc builds.
+    // A build installed by ship:mac carries no app-update.yml: electron-builder writes it only for
+    // a dmg or a zip. On Windows there is then no feed to ask; a Mac with the Developer ID (since
+    // 2026-12-02) reads one of our own, written beside the save. setFeedURL is not enough: it
+    // answers the check, but the download reads the file itself for its cache folder's name.
     if (!mac) return updates
-    autoUpdater.setFeedURL({ provider: 'github', owner: 'shane1595042264', repo: 'mayorly-app' })
+    const config = join(dataDir, 'app-update.yml')
+    try {
+      writeFileSync(config, APP_UPDATE_YML)
+    } catch (err) {
+      console.warn('[updates] off:', err instanceof Error ? err.message : String(err))
+      return updates
+    }
+    autoUpdater.updateConfigPath = config
   }
   // On a Mac a release is downloaded only when macupdate.ts would have offered it: never one from
   // the commit this build was made from, nor one published before it, so a ship:mac ahead of CI

@@ -24,6 +24,16 @@ export interface MacFeed {
   files: FeedFile[]
 }
 
+/**
+ * What electron-builder puts in a dmg or zip build as app-update.yml, for a Mac build that has
+ * none (updates.ts). The same feed as electron-builder.yml's publish, and the same cache folder.
+ */
+export const APP_UPDATE_YML = `provider: github
+owner: shane1595042264
+repo: mayorly-app
+updaterCacheDirName: mayorly-app-updater
+`
+
 const unquote = (v: string) => v.trim().replace(/^(['"])(.*)\1$/, '$2')
 
 /** The feed, or null when it is not one. Only the keys above are read; the rest is ignored. */

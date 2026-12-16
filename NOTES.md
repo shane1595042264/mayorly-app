@@ -8,6 +8,7 @@ The top section is what the app shows once per build, the first time that build 
 - It can add and remove AI API keys. It never shows a whole key back.
 - It can change this computer's own settings, such as hotkeys, sound and the auto switch rules. This version is the first that listens.
 - Refresh the connector in Claude or ChatGPT to see the new tools.
+- On a Mac, a copy built by hand downloads new versions again. It found them, then failed on a missing file.
 
 ## The clerk keeps filing, and feedback from the phone takes a picture
 
