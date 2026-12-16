@@ -2,8 +2,10 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## A rest says what comes next
+## A rest says what comes next, and Claude prompts switch on a Mac
 
+- Sending Claude Code a prompt switches your task on a Mac too, once it is connected: Settings, Auto switch, Connect. It was never connected there, and nothing said so. Now the rule shows whether it is.
+- A prompt you type counts even when the Claude app adds a note of its own ahead of it, and a message from another session no longer counts as yours.
 - While you rest, the sign beside the tomato reads Rest, an arrow, and the task that comes after it.
 - The number sits next to that task's name: it is the tomatoes that task has had so far. A rest has no number of its own.
 - In a superset it names the next slot. Immersive says the same in its top line.

@@ -53,7 +53,11 @@ const finish = () => {
     // CLAUDE_CODE_ENTRYPOINT (sdk-cli, sdk-ts, sdk-py): nobody typed that prompt. The desktop app
     // is claude-desktop, the terminal cli.
     const headless = /^sdk/i.test(process.env.CLAUDE_CODE_ENTRYPOINT || '')
-    const manual = event !== 'prompt' ? true : headless ? false : kind ? kind === 'human' : !/^\\s*<(scheduled-task|task-notification|system-reminder)/.test(String(j.prompt || ''))
+    // The Claude app puts a note of its own (<system-reminder>) ahead of some prompts you type, so
+    // that is taken off first: what is left is yours, unless nothing is or it begins like a machine's.
+    const text = String(j.prompt || '').replace(/^(\\s*<system-reminder>[\\s\\S]*?<\\/system-reminder>)+/, '').trim()
+    const machine = /^(<(scheduled-task|task-notification|system-reminder|side-sessions-event|ci-monitor-event|cross-session-message)|Another Claude session sent a message|Task \\(from the session that)/.test(text)
+    const manual = event !== 'prompt' ? true : headless ? false : kind ? kind === 'human' : !machine && (text !== '' || !j.prompt)
     const dir = path.join(os.homedir(), '.mayorly')
     fs.mkdirSync(dir, { recursive: true })
     fs.appendFileSync(path.join(dir, 'ai.jsonl'), JSON.stringify({ at: Date.now(), app, event, manual }) + '\\n')

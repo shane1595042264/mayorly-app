@@ -93,6 +93,10 @@ const bridge: Bridge = {
     get: () => ipcRenderer.invoke(IPC.streamGet),
     onStatus: (fn) => sub(IPC.streamStatus, fn),
   },
+  claudeHook: {
+    get: () => ipcRenderer.invoke(IPC.claudeHookGet),
+    connect: () => ipcRenderer.invoke(IPC.claudeHookConnect),
+  },
   switchLog: {
     get: () => ipcRenderer.invoke(IPC.switchLogGet),
     onAdd: (fn) => sub(IPC.switchLog, fn),

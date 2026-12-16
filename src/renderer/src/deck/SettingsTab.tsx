@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
 import { ALARM_TONES, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
-import type { AiKeySync, AiProvider, AiPublic, AppInfo } from '../../../shared/bridge'
+import type { AiKeySync, AiProvider, AiPublic, AppInfo, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
@@ -731,7 +731,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
-    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, Gemini CLI and Codex through their hooks; ChatGPT and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
+    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, in its app or a terminal, once connected here (one hook in ~/.claude/settings.json, with no word of your prompt kept); Gemini CLI and Codex through their own hooks; ChatGPT and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
     key: 'streamDeath',
@@ -847,7 +847,42 @@ function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
       </div>
       {key.note && <div className="switch-rule-key-note">{key.note}</div>}
       <p className={`field-help switch-rule-help ${open ? 'open' : ''}`}>{help}</p>
+      {rule === 'aiPrompt' && value && <ClaudeHookLink />}
       <button type="button" className="switch-rule-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>
+    </div>
+  )
+}
+
+/**
+ * Whether Claude Code tells Mayorly of your prompts on this computer, and the button that makes it.
+ * Without it the rule is on and hears nothing from Claude Code.
+ */
+function ClaudeHookLink() {
+  const [st, setSt] = useState<ClaudeHookStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const link = bridge.claudeHook
+  useEffect(() => {
+    let live = true
+    void link?.get().then((x) => live && setSt(x)).catch(() => {})
+    return () => { live = false }
+  }, [link])
+  if (!link || !st) return null
+  const connect = async () => {
+    setBusy(true)
+    setSt(await link.connect().catch(() => ({ connected: false, error: 'That did not work. Try again.' })))
+    setBusy(false)
+  }
+  return (
+    <div className="switch-rule-link" role="status">
+      {st.connected ? (
+        <><CheckMark size={14} weight="bold" aria-hidden /> Claude Code is connected on this computer</>
+      ) : (
+        <>
+          <span>Claude Code is not connected on this computer</span>
+          <button type="button" className="btn" disabled={busy} title="Adds one hook to ~/.claude/settings.json" onClick={() => void connect()}>{busy ? 'Connecting' : 'Connect'}</button>
+          {st.error && <span className="field-error">{st.error}</span>}
+        </>
+      )}
     </div>
   )
 }

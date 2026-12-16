@@ -115,6 +115,16 @@ describe('the hook', { timeout: 30_000 }, () => {
     expect(hookLine({ session_id: 's', prompt: 'done', origin: { kind: 'task-notification' } }, 'claude-desktop')?.manual).toBe(false)
     expect(hookLine({ session_id: 's', prompt: '<scheduled-task name="x">' }, 'claude-desktop')?.manual).toBe(false)
   })
+
+  it('counts a typed prompt the Claude app put a note of its own ahead of, and not a note alone or another session', () => {
+    const note = '<system-reminder>\nLinked sessions now: one (idle).\n</system-reminder>\n'
+    const typed = (prompt: string) => hookLine({ session_id: 's', prompt }, 'claude-desktop')?.manual
+    expect(typed(`${note}fix the drag`)).toBe(true)
+    expect(typed(`${note}${note}\n<pasted_content id="1">fix it</pasted_content>`)).toBe(true)
+    expect(typed(note)).toBe(false)
+    expect(typed(`${note}<side-sessions-event>None of the sessions is working</side-sessions-event>`)).toBe(false)
+    expect(typed('Another Claude session sent a message:\n<cross-session-message from="a">hi</cross-session-message>')).toBe(false)
+  })
 })
 
 describe('the extension', () => {

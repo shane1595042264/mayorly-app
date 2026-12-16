@@ -217,6 +217,13 @@ export interface AiPublic {
   tuningDone?: number
 }
 
+export interface ClaudeHookStatus {
+  /** Claude Code's settings run Mayorly's hook on every prompt. */
+  connected: boolean
+  /** Why it is not and cannot be, in plain words. */
+  error: string | null
+}
+
 export interface Bridge {
   kind: 'electron' | 'web'
   alarms: {
@@ -352,6 +359,8 @@ export interface Bridge {
   holdHotkeys?(on: boolean): void
   /** The stream rule's word for the couch list (Watching the stream, No stream seen...). The desktop app only. */
   stream?: { get(): Promise<StreamStatus>; onStatus(fn: (s: StreamStatus) => void): () => void }
+  /** Claude Code's hook, which tells Mayorly of a prompt: whether it is in Claude Code's settings, and adding it. The desktop app only. */
+  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus> }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
 }
@@ -423,6 +432,8 @@ export const IPC = {
   placePet: 'mayorly:place-pet',
   streamStatus: 'mayorly:stream-status',
   streamGet: 'mayorly:stream-get',
+  claudeHookGet: 'mayorly:claude-hook-get',
+  claudeHookConnect: 'mayorly:claude-hook-connect',
   switchLog: 'mayorly:switch-log',
   switchLogGet: 'mayorly:switch-log-get',
   switchLogClose: 'mayorly:switch-log-close',

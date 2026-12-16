@@ -10,6 +10,7 @@ import { makeCapture } from '../shared/capture'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
+import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
@@ -795,6 +796,15 @@ function boot() {
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }
+  ipcMain.handle(IPC.claudeHookGet, () => claudeHookStatus())
+  ipcMain.handle(IPC.claudeHookConnect, async () => {
+    const st = await connectClaudeHook()
+    log.info('[agents]', `Claude Code's hook: ${st.connected ? 'connected' : st.error}`)
+    return st
+  })
+  // Said once a launch, so a rule that hears nothing is found in the log and not by its silence.
+  const hook = claudeHookStatus()
+  if (engine.state.settings.autoSwitch.aiPrompt && !hook.connected) log.info('[agents]', `Claude Code's hook: ${hook.error ?? 'not connected (Settings, Auto switch, Connect)'}`)
   const stopAgents = watchAgents((e) => {
     heard.push(e)
     while (heard.length && Date.now() - heard[0].at > 30_000) heard.shift()

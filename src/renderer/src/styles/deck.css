@@ -614,6 +614,9 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .switch-rule-help.open { display: block; }
 .switch-rule-more { margin-left: 26px; font-size: 13px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .switch-rule-more:hover { color: var(--ink); }
+.switch-rule-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: 26px; font-size: 14px; color: var(--ink-2); }
+.switch-rule-link svg { color: var(--accent); }
+.switch-rule-link .field-error { flex-basis: 100%; font-size: 13px; }
 .switch-rule-head { justify-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
 /* A rule's own key, compact, on the right of its switch; dim while it has none. */
 .hotkey-box.hotkey-box-rule { width: auto; min-width: 124px; height: 30px; padding: 0 10px; font-size: 13px; text-align: center; }
