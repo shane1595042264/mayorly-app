@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import { REST_COLOR } from '../../../shared/impact'
 import { bridge } from '../bridge'
@@ -69,7 +69,9 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
     ? `Running on ${s.desk.device!.name}`
     : v.status === 'paused' ? `${kind}, on hold` : v.status === 'ready' ? `${kind}, ready to start` : kind
   const grown = taskTomatoes(s, now)
-  const counts = [grown !== null ? `${tomatoLabel(grown)} on this` : null, `${today} today`].filter((x): x is string => x !== null)
+  // On a rest the number is the next task's, so it is said with its name.
+  const then = afterRest(s, now)
+  const counts = [then ? `Next: ${then.title}${grown !== null ? `, ${tomatoLabel(grown)} so far` : ''}` : grown !== null ? `${tomatoLabel(grown)} on this` : null, `${today} today`].filter((x): x is string => x !== null)
   return {
     time,
     title,

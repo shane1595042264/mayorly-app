@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## A rest says what comes next
+
+- While you rest, the sign beside the tomato reads Rest, an arrow, and the task that comes after it.
+- The number sits next to that task's name: it is the tomatoes that task has had so far. A rest has no number of its own.
+- In a superset it names the next slot. Immersive says the same in its top line.
+
 ## Claude and ChatGPT can do everything here
 
 - The Mayorly connector can now change whatever you can: an entry's title, notes, checklist, ledger, estimate and due time, ledgers, the calendar, the couch list, the market, supersets, house rules, recipes and settings. It can delete and restore too.

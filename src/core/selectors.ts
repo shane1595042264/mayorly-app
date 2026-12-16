@@ -1,8 +1,9 @@
 import type { Block, Entry, Id, Ledger, LeisureItem, MayorlyState, Ms, TokenTx } from './model'
 import { couchTomatoes, entryTomatoes } from './accounting'
-import { openFlow, supersetOf } from './planner'
+import { openFlow, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
 import { matchLedger, parseEstimate } from './clerk'
+import { COUCH_COINS_PER_TOMATO } from './rules'
 
 
 export type FoundTask = { kind: 'entry'; entry: Entry } | { kind: 'leisure'; item: LeisureItem }
@@ -403,12 +404,26 @@ export function leisureTokensSpent(s: MayorlyState, leisureId: Id): number {
 }
 
 /**
+ * What the desk goes on to when the rest it is on ends: the same task in a pomodoro and on the
+ * couch, the next slot in a superset. `title` is the task's, or the ledger's name with no task. Null off a
+ * rest, and when nothing follows it (a couch with no coin left).
+ */
+export function afterRest(s: MayorlyState, now: number): { block: Block; title: string } | null {
+  if (s.desk.block?.kind !== 'rest') return null
+  const block = peekNext(s, now)
+  if (!block || block.kind === 'rest') return null
+  if (block.kind === 'leisure' && balance(s) < COUCH_COINS_PER_TOMATO) return null
+  return { block, title: s.entries.find((e) => e.id === block.entryId)?.title ?? block.label }
+}
+
+/**
  * Tomatoes on the task the desk is on, over its whole life and counting the one ripening now: an
- * entry's focus time in tomatoes; a couch item's time in tomatoes too, the coins it has cost and is costing. A rest counts
- * for the task it follows. Null when the desk is on no task (idle, or ledger time with no entry).
+ * entry's focus time in tomatoes; a couch item's time in tomatoes too, the coins it has cost and is costing. A rest has
+ * none of its own: the number is the task's that comes after it, the one the sign names beside it.
+ * Null when the desk is on no task (idle, or ledger time with no entry).
  */
 export function taskTomatoes(s: MayorlyState, now: number): number | null {
-  const block = restSession(s)?.block ?? s.desk.block
+  const block = afterRest(s, now)?.block ?? s.desk.block
   if (!block || block.kind === 'rest') return null
   if (block.kind === 'leisure') return block.leisureId ? couchTomatoes(s, block.leisureId, now) : null
   return block.entryId ? entryTomatoes(s, block.entryId, now) : null

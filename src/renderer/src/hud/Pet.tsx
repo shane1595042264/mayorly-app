@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowRight } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
-import { blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode } from '../../../shared/bridge'
 import { INSET, anchorInBox, captionBox, dragScale, overlaps, petBox, type Point, type Rect } from '../../../shared/pet'
 import { art } from '../lib/art'
@@ -104,6 +105,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
   // The current task's own count, beside the clock. Idle, the sign itself is today's.
   const grown = v ? taskTomatoes(s, now) : null
   const done = grown === null ? null : tomatoLabel(grown)
+  // A rest counts for nothing: the sign says Rest, then what comes after it, and the number sits on
+  // that name, since it is that task's and not the rest's.
+  const then = v ? afterRest(s, now) : null
   if (!v) {
     sign = String(dayStats(s, startOfDay(now), now).tomatoes)
     tone = 'idle'
@@ -294,9 +298,16 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
         <PixelZoom.Provider value={scale}>
         <div className="pet" role="status" aria-label="Desk status">
           <div className="pet-col">
-            {task && <span className={`pet-task clamp tone-${tone}`} title={task}>{task}</span>}
+            {then ? (
+              <span className={`pet-task is-next tone-${tone}`} title={`${task}, then ${then.title}`} aria-label={`${task}, then ${then.title}${done === null ? '' : `, ${done} ${done === '1' ? 'tomato' : 'tomatoes'} so far`}`}>
+                <span className="pet-next-name">
+                  {task} <ArrowRight className="pet-next-arrow" weight="bold" aria-hidden /> {then.title}
+                </span>
+                {done !== null && <b className="pet-next-n num">{done}</b>}
+              </span>
+            ) : task && <span className={`pet-task clamp tone-${tone}`} title={task}>{task}</span>}
             <div className="pet-sign-row">
-              {done !== null && (
+              {done !== null && !then && (
                 <span className="pet-count num" title="Tomatoes finished on this task" aria-label={`${done} ${done === '1' ? 'tomato' : 'tomatoes'} on this task`}>
                   <PixelNumber text={done} scale={COUNT_SCALE} maxWidth={COUNT_TEXT_PX} />
                 </span>

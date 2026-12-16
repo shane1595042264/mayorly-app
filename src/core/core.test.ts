@@ -6,7 +6,7 @@ import {
   plannedMs,
   type Action, type HudEvent, type MayorlyState,
   balance, blockView, clock, dayStats, deriveCode, entryTomatoes, sampleState, formatSuperset, objectives, switchTarget,
-  findTasks, taskTomatoes, tomatoLabel, onDeskId, recentTasks, switchToAction, switcherAction, mergeStates, parseSuperset, prefixClerk, reduce, tokensForSitting, tokensForTomato,
+  findTasks, afterRest, taskTomatoes, tomatoLabel, onDeskId, recentTasks, switchToAction, switcherAction, mergeStates, parseSuperset, prefixClerk, reduce, tokensForSitting, tokensForTomato,
   scheduledNow, randomTask, marketList, marketBought, purchases, MARKET_UNDO_MS, couchTomatoes,
 } from './index'
 
@@ -2522,5 +2522,56 @@ describe('market ideas put away', () => {
     const old = structuredClone(w.s) as unknown as { settings: Record<string, unknown> }
     delete old.settings.marketHidden
     expect(migrate(JSON.parse(JSON.stringify(old)))!.settings.marketHidden).toEqual([])
+  })
+})
+
+describe('what a rest leads to', () => {
+  /** Runs the desk to its next rest, reads the preview, then lets the rest end: the two must agree. */
+  const check = (w: ReturnType<typeof world>) => {
+    while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
+    const said = afterRest(w.s, w.now)!
+    const number = taskTomatoes(w.s, w.now)
+    while (w.s.desk.block!.kind === 'rest') w.wait(MIN)
+    const b = w.s.desk.block!
+    expect({ entryId: said.block.entryId, leisureId: said.block.leisureId ?? null, ledgerId: said.block.ledgerId }).toEqual({ entryId: b.entryId, leisureId: b.leisureId ?? null, ledgerId: b.ledgerId })
+    if (number !== null) expect(taskTomatoes(w.s, w.now)! - number).toBeLessThan(0.1)
+    return { title: said.title, number: number === null ? null : tomatoLabel(number) }
+  }
+
+  it('names the task you switched to last, with its own number and none for the rest', () => {
+    const w = world((s) => { s.settings.focusMin = 25 })
+    for (const t of ['iem', 'chore']) w.do({ type: 'entry/capture', text: `legal: ${t}` })
+    const pick = (t: string) => w.do({ type: 'desk/select', entryId: w.entry(t).id, ledgerId: w.entry(t).ledgerId })
+    pick('iem')
+    expect(afterRest(w.s, w.now)).toBeNull()
+    w.wait(20 * MIN)
+    pick('chore')
+    expect(check(w)).toEqual({ title: 'chore', number: '0.2' })
+    expect(afterRest(w.s, w.now)).toBeNull()
+    while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
+    const before = taskTomatoes(w.s, w.now)
+    w.wait(2 * MIN)
+    expect(taskTomatoes(w.s, w.now)).toBe(before)
+  })
+
+  it('names the next slot of a superset, not the one before the rest', () => {
+    const w = world()
+    w.do({ type: 'entry/capture', text: 'legal: brief' })
+    w.do({ type: 'entry/capture', text: 'dance: drill' })
+    w.do({ type: 'desk/deploy', mode: 'superset', supersetId: w.s.supersets[0].id })
+    const first = check(w)
+    expect(first.title).toBe(w.s.entries.find((e) => e.id === w.s.desk.block!.entryId)?.title ?? w.s.desk.block!.label)
+    expect(w.s.desk.block!.label).toBe('Dance')
+    check(w)
+    expect(w.s.desk.block!.label).toBe('Career')
+  })
+
+  it('names the couch item, and nothing once the coins are out', () => {
+    const w = world((s) => { s.tokens.push({ id: 'seed', at: T0, amount: 5, reason: 'tomato', sittingId: null } as never) })
+    w.do({ type: 'entry/capture', text: 'couch: civ', start: true })
+    expect(check(w).title).toBe('civ')
+    while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
+    const broke = { ...w.s, tokens: [] } as MayorlyState
+    expect(afterRest(broke, w.now)).toBeNull()
   })
 })
