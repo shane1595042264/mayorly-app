@@ -197,7 +197,7 @@ const connectorPage = () => page('Mayorly connector', `
 <p>The connector's address is <code>${esc(MCP_URL)}</code>.</p>
 <ul>
 <li><strong>Claude</strong> (claude.ai or Claude Desktop): Settings, Connectors, Add custom connector. Paste the address, then Connect and sign in with the Google account you use in Mayorly.</li>
-<li><strong>ChatGPT</strong>: Settings, Apps and Connectors, Advanced settings, turn on Developer mode; then Create, paste the address, choose OAuth, and sign in.</li>
+<li><strong>ChatGPT</strong>: Plugins, Add, Add custom MCP server; paste the address, leave Authentication on OAuth, create it, and sign in.</li>
 <li><strong>Other agents</strong>: add a remote MCP server at the address above. It signs in with OAuth.</li>
 </ul>
 <h2>What it can do</h2>

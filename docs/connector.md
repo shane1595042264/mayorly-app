@@ -10,9 +10,11 @@ A page for people is at `/connector` on the same host.
 
 **Claude** (claude.ai, Claude Desktop, the phone apps; one setting covers all of them): Settings, Connectors, Add custom connector. Name it Mayorly, paste the address, leave the advanced fields empty, Add. Then Connect: a Mayorly page opens, Continue with Google, pick the account, and the browser comes back to Claude. In a chat, the tools menu turns the connector on.
 
-**ChatGPT** (developer mode, on Plus, Pro, Business and Enterprise accounts): Settings, Apps and Connectors, Advanced settings, turn on Developer mode. Back in Apps and Connectors, Create: name Mayorly, paste the address, authentication OAuth, Create, then sign in the same way. In a chat, pick it from the plus menu's developer mode. These are OpenAI's names for the menus as of December 2026; they move often.
+**ChatGPT** (seen on a Plus account, December 2026; no developer mode needed): Plugins in the sidebar, Add, Add custom MCP server. Name it Mayorly, paste the address, leave Authentication on OAuth, tick the box about custom servers, Create as a plugin, then sign in the same way.
 
 **Anything else:** add a remote MCP server at the address. It finds the sign-in on its own (below).
+
+**Pick the Google account Mayorly uses** (Settings, Account in the app). Another account signs in too, as a new, empty Mayorly account, as it would in the app.
 
 **Without Google:** the sign-in page also takes a link code. In Mayorly on a computer, Settings, Account, Link a phone gives eight characters; type them on the page instead. It is the same code the phone uses.
 
