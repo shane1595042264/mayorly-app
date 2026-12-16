@@ -33,6 +33,11 @@ APP=$(ls -d dist/mac*/Mayorly.app 2>/dev/null | head -1)
 # Wait until it is really gone; a new instance started while the old one is still quitting
 # loses the lock and exits, leaving the old build running from a bundle that no longer exists.
 running() { pgrep -f "Mayorly.app/Contents/MacOS/Mayorly|electron-vite dev|Mayorly/node_modules/electron/dist/Electron.app" >/dev/null 2>&1; }
+# A release the app has downloaded is installed by Squirrel's ShipIt as the app quits, which would
+# put that older build over this one, or race the copy below. Drop it before quitting, and again
+# after in case a download finished in between; the app fetches a newer release again by itself.
+unstage() { launchctl remove app.mayorly.ShipIt 2>/dev/null || true; rm -rf "$HOME/Library/Caches/app.mayorly.ShipIt"; }
+unstage
 osascript -e 'quit app "Mayorly"' 2>/dev/null || true
 pkill -f "Mayorly.app/Contents/MacOS/Mayorly" 2>/dev/null || true
 pkill -f "electron-vite dev" 2>/dev/null || true
@@ -44,6 +49,7 @@ if running; then
   sleep 1
 fi
 
+unstage
 rm -rf /Applications/Mayorly.app
 ditto "$APP" /Applications/Mayorly.app
 open -a /Applications/Mayorly.app
