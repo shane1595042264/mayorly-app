@@ -107,7 +107,7 @@ export interface CalEvent extends Interval {
   entryId: Id | null
   createdAt: Epoch
   note?: string
-  /** Bumped when the times change: the feed's SEQUENCE. */
+  /** Bumped when the event changes: the feed's SEQUENCE, and what a merge goes by. */
   seq: number
 }
 
@@ -606,7 +606,24 @@ export interface MayorlyState {
   calendar: Calendar
   /** Things the clerk does on its own, set up by asking it in plain words. Syncs. */
   recipes: Recipe[]
+  /** Changes to one computer's own settings asked for from outside it (the connector). Each computer carries one out once, as it arrives. */
+  deviceOrders: DeviceOrder[]
 }
+
+/**
+ * A computer's own settings (DEVICE_SETTINGS) never come from a sync, so the connector cannot just
+ * write them. It leaves an order instead: the patch, and the computer it is for (null: every one).
+ * A computer applies an order the first time a synced document brings it, never again.
+ */
+export interface DeviceOrder {
+  id: Id
+  at: Epoch
+  device: Id | null
+  /** Only what changes; nested groups are merged, not replaced. */
+  patch: DeepPartial<Settings>
+}
+
+export type DeepPartial<T> = T extends unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T
 
 /**
  * A standing order: when it fires, the line is captured as if typed into Alt+N, `{date}` in

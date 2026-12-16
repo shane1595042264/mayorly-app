@@ -1,4 +1,4 @@
-import { LEDGER_THEMES, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle } from './model'
+import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
 import { DEFAULT_SETTINGS } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
@@ -121,6 +121,8 @@ export type Action =
   /** A person did something on this computer: it becomes the active device. Sent ahead of every user action. */
   | { type: 'desk/claim'; name: string }
   | { type: 'settings/update'; patch: Partial<Settings> }
+  /** From outside the computer (the connector): its own settings, changed at its next sync. `device` null is every computer. */
+  | { type: 'settings/order'; device: Id | null; patch: DeepPartial<Settings> }
   /** The account's state arrived from the sync server and replaces this copy. */
   | { type: 'sync/replace'; state: unknown }
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null }
@@ -164,6 +166,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       : state
     const next = action.type === 'sync/merge' ? mergeStates(local, incoming, action.syncedAt, ctx.device) : replaceState(local, incoming, ctx.device)
     next.settings = sanitiseSettings({ ...next.settings, ...Object.fromEntries(DEVICE_SETTINGS.map((k) => [k, state.settings[k]])) })
+    next.settings = carryOut(next.settings, state.deviceOrders, incoming.deviceOrders, ctx)
     if (winner === 'local' || next.desk.status !== 'running' || taker?.id === ctx.device) return { state: next, events: [] }
     // A desk running on the active device is held here, where it stands as it arrives: only that
     // computer runs the clock, mints and rings. Anything a person does here takes it over.
@@ -813,14 +816,14 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const start = p.start ?? e.start
       const end = p.end ?? e.end
       if (!validSpan(start, end)) break
+      const was = JSON.stringify([e.entryId, e.title, e.note, e.start, e.end])
       if (p.entryId !== undefined) e.entryId = p.entryId && s.entries.some((x) => x.id === p.entryId && x.doneAt === null) ? p.entryId : null
       if (p.title !== undefined && p.title.trim()) e.title = p.title.trim().slice(0, 160)
       if (p.note !== undefined) e.note = p.note.trim().slice(0, 400) || undefined
-      if (start !== e.start || end !== e.end) {
-        e.start = start
-        e.end = end
-        e.seq += 1
-      }
+      e.start = start
+      e.end = end
+      // Any change counts: a merge keeps the copy with the higher seq, and the feed's readers look again.
+      if (JSON.stringify([e.entryId, e.title, e.note, e.start, e.end]) !== was) e.seq += 1
       // Your hand is on it now.
       e.origin = 'user'
       break
@@ -885,6 +888,12 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'settings/update':
       s.settings = sanitiseSettings({ ...s.settings, ...action.patch })
       break
+    case 'settings/order': {
+      const patch = deviceOnly(action.patch)
+      if (Object.keys(patch).length === 0) break
+      s.deviceOrders = [...s.deviceOrders.filter((o) => now - o.at < ORDER_KEEP_MS), { id: ctx.newId(), at: now, device: action.device, patch }].slice(-ORDER_CAP)
+      break
+    }
   }
   return { state: s, events: ev }
 }
@@ -1651,6 +1660,32 @@ export function sanitiseSettings(x: Settings): Settings {
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
   }
+}
+
+/** An order nobody has carried out by now is stale: the computer it was for has been off for a month. */
+const ORDER_KEEP_MS = 30 * 86_400_000
+const ORDER_CAP = 50
+
+/** Only the settings a computer keeps to itself; the rest sync as they are and need no order. */
+const deviceOnly = (patch: DeepPartial<Settings>): DeepPartial<Settings> =>
+  Object.fromEntries(Object.entries(patch ?? {}).filter(([k, v]) => v !== undefined && (DEVICE_SETTINGS as readonly string[]).includes(k)))
+
+const isGroup = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** `patch` over `base`, group by group, so changing one switch leaves its neighbours. */
+export function mergeSettings<T>(base: T, patch: DeepPartial<NoInfer<T>>): T {
+  const out = { ...base } as Record<string, unknown>
+  for (const [k, v] of Object.entries(patch as object)) if (v !== undefined) out[k] = isGroup(v) && isGroup(out[k]) ? mergeSettings(out[k], v) : v
+  return out as T
+}
+
+/** The orders this computer has not seen yet and that are for it, oldest first. Seen means they were in its copy before this sync. */
+function carryOut(settings: Settings, had: DeviceOrder[], incoming: DeviceOrder[], ctx: Ctx): Settings {
+  const seen = new Set(had.map((o) => o.id))
+  const mine = incoming
+    .filter((o) => o && !seen.has(o.id) && (o.device === null || o.device === ctx.device) && ctx.now - o.at < ORDER_KEEP_MS && isGroup(o.patch))
+    .sort((a, b) => a.at - b.at)
+  return mine.length ? sanitiseSettings(mine.reduce<Settings>((x, o) => mergeSettings(x, deviceOnly(o.patch)), settings)) : settings
 }
 
 const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide']

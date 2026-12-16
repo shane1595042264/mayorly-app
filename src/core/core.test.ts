@@ -451,7 +451,7 @@ describe('the calendar', () => {
     w.do({ type: 'calendar/event-update', id, patch: { start: w.now + 10 * MIN, end: w.now + 40 * MIN } })
     expect(w.s.calendar.events[0].seq).toBe(1)
     w.do({ type: 'calendar/event-update', id, patch: { title: 'Standup, moved' } })
-    expect(w.s.calendar.events[0].seq).toBe(1)
+    expect(w.s.calendar.events[0].seq).toBe(2)
     w.do({ type: 'calendar/event-delete', id })
     expect(w.s.calendar.events).toHaveLength(0)
   })
@@ -736,6 +736,30 @@ describe('sync', () => {
     expect(w.s.settings.hotkeys.plus).toBe('Ctrl+Alt+T')
     expect(w.s.settings.hudScale).toBe(1.3)
     expect(w.s.settings.focusMin).toBe(50)
+  })
+
+  it.each(['sync/replace', 'sync/merge'] as const)('an order for this computer changes its own settings once, on %s', (type) => {
+    const w = world()
+    const take = (state: unknown) => w.do(type === 'sync/merge' ? { type, state, syncedAt: null } : { type, state })
+    const ctx = (n: string) => ({ now: w.now, newId: () => n, random: () => 0.5, device: 'server' })
+    const self = 'here'
+    const order = (from: MayorlyState, n: string, device: string | null, patch: object) => reduce(from, { type: 'settings/order', device, patch }, ctx(n)).state
+    let doc = order(structuredClone(w.s), 'o1', self, { sound: false, autoSwitch: { streamAd: false }, impact: { styles: { done: 'off' } }, focusMin: 90 })
+    doc = order(doc, 'o2', 'another-computer', { gaming: true })
+    expect(doc.settings.sound).toBe(true)
+    take(doc)
+    expect(w.s.settings.sound).toBe(false)
+    expect(w.s.settings.autoSwitch).toMatchObject({ streamAd: false, streamDeath: true })
+    expect(w.s.settings.impact.styles).toMatchObject({ done: 'off', switch: 'ripple' })
+    // An order holds only a computer's own settings, and only for the computer it names.
+    expect(w.s.settings.focusMin).toBe(25)
+    expect(w.s.settings.gaming).toBe(false)
+    // Turned back by hand, the same document arriving again leaves it alone; a new order is heard.
+    w.do({ type: 'settings/update', patch: { sound: true } })
+    take(doc)
+    expect(w.s.settings.sound).toBe(true)
+    take(order(doc, 'o3', null, { hudScale: 1.2 }))
+    expect(w.s.settings).toMatchObject({ hudScale: 1.2, sound: true })
   })
 
   it('a desk running on the other machine arrives paused', () => {

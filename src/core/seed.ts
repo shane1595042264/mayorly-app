@@ -116,6 +116,7 @@ export function emptyState(): MayorlyState {
     clerkLog: [],
     houseRules: [],
     recipes: [],
+    deviceOrders: [],
     leisure: [],
     market: [],
     trash: [],
@@ -194,6 +195,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } } },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
+    deviceOrders: Array.isArray(x.deviceOrders) ? x.deviceOrders : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),
   } as MayorlyState)))))
 }
