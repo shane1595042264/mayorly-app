@@ -1,6 +1,5 @@
 import { scryptAsync } from '@noble/hashes/scrypt.js'
-import type { AiProvider } from '../bridge'
-import { AI_PROVIDERS } from './detect'
+import { AI_PROVIDERS, type AiProvider } from './detect'
 
 // The key vault's cryptography, pure and testable. AI keys sync between a user's computers
 // sealed with a key made from their sync passphrase, which never leaves the computer: the
@@ -86,7 +85,7 @@ export async function deriveKeys(passphrase: string, salt: string, kdf: Kdf): Pr
   return { enc: out.slice(0, 32), id: out.slice(32, 64) }
 }
 
-const aes = (keys: VaultKeys) => subtle().importKey('raw', keys.enc as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt'])
+const aes = (keys: VaultKeys) => subtle().importKey('raw', keys.enc as Uint8Array<ArrayBuffer>, 'AES-GCM', false, ['encrypt', 'decrypt'])
 
 /** Nonce, ciphertext and tag in one base64url string. */
 export async function seal(keys: VaultKeys, text: string): Promise<string> {
@@ -116,7 +115,7 @@ export const checks = async (keys: VaultKeys, check: string) => (await open(keys
 
 /** The key's name on the server. */
 export async function keyId(keys: VaultKeys, provider: AiProvider, key: string): Promise<string> {
-  const hmac = await subtle().importKey('raw', keys.id as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const hmac = await subtle().importKey('raw', keys.id as Uint8Array<ArrayBuffer>, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return b64url(new Uint8Array(await subtle().sign('HMAC', hmac, utf8.encode(`${provider}\n${key}`)))).slice(0, 32)
 }
 

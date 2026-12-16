@@ -1,7 +1,8 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { pool } from './db.js'
+import { b64, openEscrow, openWith, sealEscrow, VAULT_CHECK } from './escrow.js'
 import { buildFeed } from './feed.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
@@ -245,31 +246,9 @@ app.post('/vault', requireAuth, bodyLimit({ maxSize: 16 * 1024 }), async (c) => 
 // whoever runs the server could open the AI keys. The vault's own check still says which vault
 // the keys are for, so keys for a vault made again elsewhere are refused.
 
-const ESCROW_KEY = hkdfSync('sha256', process.env.ESCROW_SECRET ?? process.env.JWT_SECRET ?? 'dev-secret-change-in-production', 'mayorly', 'vault escrow v1', 32) as ArrayBuffer
-const VAULT_CHECK = 'mayorly key vault v1'
-const b64 = (s: string) => Buffer.from(s, 'base64')
-
-function sealEscrow(text: string): string {
-  const iv = randomBytes(12)
-  const c = createCipheriv('aes-256-gcm', Buffer.from(ESCROW_KEY), iv)
-  const body = Buffer.concat([c.update(text, 'utf8'), c.final()])
-  return Buffer.concat([iv, body, c.getAuthTag()]).toString('base64url')
-}
-function openWith(key: Buffer, blob: string): string | null {
-  try {
-    const raw = Buffer.from(blob, 'base64url')
-    if (raw.length < 28) return null
-    const d = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12))
-    d.setAuthTag(raw.subarray(raw.length - 16))
-    return Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString('utf8')
-  } catch {
-    return null
-  }
-}
-
 app.get('/vault/escrow', requireAuth, async (c) => {
   const { rows } = await pool.query<{ blob: string }>('SELECT blob FROM vault_escrow WHERE user_id = $1', [c.get('userId')])
-  const text = rows[0] ? openWith(Buffer.from(ESCROW_KEY), rows[0].blob) : null
+  const text = rows[0] ? openEscrow(rows[0].blob) : null
   if (!text) return c.json({ keys: null })
   const keys = JSON.parse(text) as { enc: string; id: string }
   return c.json({ keys })
