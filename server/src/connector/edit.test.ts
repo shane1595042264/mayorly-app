@@ -194,6 +194,10 @@ describe('entries', () => {
     await ok('mayorly_move_to_couch', { entry_id: idOf('fix the sink') })
     expect((await doc()).state.leisure.some((x) => x.title === 'fix the sink')).toBe(true)
     expect(await ok('mayorly_get_record', { days: 2 })).toMatchObject({ by_day: [{ day: '2026-12-14', focus_min: 10 }], by_ledger: [{ ledger: 'Work', focus_min: 10 }] })
+    // An interval over midnight is split between its days.
+    mac.segments.push({ ...mac.segments[0], id: 'late', start: Date.UTC(2026, 11, 13, 5, 30), end: Date.UTC(2026, 11, 13, 6, 45) })
+    await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify(mac)])
+    expect((await ok('mayorly_get_record', { days: 3 })).by_day).toEqual([{ day: '2026-12-12', focus_min: 30, couch_min: 0 }, { day: '2026-12-13', focus_min: 45, couch_min: 0 }, { day: '2026-12-14', focus_min: 10, couch_min: 0 }])
   })
 })
 

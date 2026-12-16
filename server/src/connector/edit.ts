@@ -290,24 +290,26 @@ export function historyView(s: MayorlyState, show: 'cleared' | 'trash', limit: n
 /** Focus time per day and per ledger, from the desk's own log of intervals, as the Record tab counts it. */
 export function recordView(s: MayorlyState, days: number, now: number) {
   const tz = zoneOf(s)
-  let from = startOfDayIn(now, tz)
-  for (let i = 1; i < days; i++) from = startOfDayIn(from - 12 * 3_600_000, tz)
+  // Each day's first moment, oldest first, worked out once: the zone lookups are the slow part.
+  const starts = [startOfDayIn(now, tz)]
+  for (let i = 1; i < days; i++) starts.unshift(startOfDayIn(starts[0] - 12 * 3_600_000, tz))
+  const keys = starts.map((t) => dayKey(t, tz))
+  const from = starts[0]
   const byDay = new Map<string, { focus: number; couch: number }>()
   const byLedger = new Map<string, number>()
   for (const x of s.segments) {
     if (x.kind === 'rest') continue
     const end = Math.min(x.end ?? now, now)
-    let at = Math.max(x.start, from)
-    while (at < end) {
-      const next = Math.min(end, startOfDayIn(startOfDayIn(at, tz) + 36 * 3_600_000, tz))
-      const k = dayKey(at, tz)
-      const day = byDay.get(k) ?? byDay.set(k, { focus: 0, couch: 0 }).get(k)!
+    if (end <= from) continue
+    for (let i = 0; i < starts.length; i++) {
+      const ms = Math.min(end, starts[i + 1] ?? Infinity) - Math.max(x.start, starts[i])
+      if (ms <= 0) continue
+      const day = byDay.get(keys[i]) ?? byDay.set(keys[i], { focus: 0, couch: 0 }).get(keys[i])!
       if (x.kind === 'focus') {
-        day.focus += next - at
+        day.focus += ms
         const l = ledgerOf(s, x.ledgerId)?.name ?? 'No ledger'
-        byLedger.set(l, (byLedger.get(l) ?? 0) + next - at)
-      } else day.couch += next - at
-      at = next
+        byLedger.set(l, (byLedger.get(l) ?? 0) + ms)
+      } else day.couch += ms
     }
   }
   const focus = [...byDay.values()].reduce((n, d) => n + d.focus, 0)
