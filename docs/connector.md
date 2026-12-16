@@ -29,30 +29,54 @@ Reads (marked read-only):
 | `mayorly_list_ledgers` | code, name, criterion, open count, and whether its time pays coins |
 | `mayorly_list_couch` | the couch list with time and coins taken, and the coins left |
 | `mayorly_get_coins` | the balance and the latest coins in and out |
-| `mayorly_get_plan` | a day's plan in the account's time zone: planned blocks, Mayorly's events, outside busy time |
+| `mayorly_get_plan` | the plan of a day, or up to 14 (`days`), in the account's time zone: planned blocks, Mayorly's events with their ids, outside busy time |
+| `mayorly_list_history` | cleared entries, or the trash |
+| `mayorly_get_record` | focus minutes by day and ledger, couch minutes by day |
+| `mayorly_list_supersets`, `mayorly_list_market`, `mayorly_list_rules` | supersets; the market with its purchases; house rules and recipes |
+| `mayorly_get_settings` | every setting, in the form `mayorly_update_settings` takes |
+| `mayorly_list_api_keys` | the AI keys by provider and last four characters, never whole |
 | `search`, `fetch` | ChatGPT's pair: words in titles to `entry:`, `couch:` and `ledger:` ids, and one of those in full |
 
-Writes (not read-only, not destructive, closed world):
+Writes (closed world; the ones that delete are marked destructive, so an assistant can ask first):
 
 | Tool | What it does |
 |---|---|
 | `mayorly_capture` | files a line as the capture box does by prefix (`WRK: ...`, `#home`, `~30m`, `couch: ...`); with `start` it also goes on the desk. The clerk does not file it: no AI runs on the server for this |
-| `mayorly_clear_entry` | `entry/complete`: the entry's tomatoes are harvested; reopening is in the app |
+| `mayorly_clear_entry` | `entry/complete`: the entry's tomatoes are harvested; `mayorly_restore_entry` opens it again |
 | `mayorly_start` | an entry or couch item onto the desk, as a pick in the app (`switchToAction`, so a swap-back keeps its clock); the couch needs a coin |
 | `mayorly_pause`, `mayorly_resume` | `desk/pause` and `desk/resume` |
+| `mayorly_update_entry` | an entry's title, ledger, estimate, notes (`notes` replaces, `append_notes` adds), checklist, switch rules, due, not before, up next, sittings, off the calendar, place in the flow. Notes it wrote over come back as `previous_notes` |
+| `mayorly_create_entry` | a new entry with all of that at once |
+| `mayorly_delete_entry`, `mayorly_restore_entry`, `mayorly_empty_trash` | to the trash; back from it, or open again after a clear; gone for good |
+| `mayorly_move_to_couch`, `mayorly_update_couch_item`, `mayorly_remove_couch_item` | the couch list |
+| `mayorly_create_ledger`, `mayorly_update_ledger`, `mayorly_delete_ledger` | ledgers, with `work` for the job's; a delete sends the entries to the tray, or into `merge_into` |
+| `mayorly_control_desk`, `mayorly_start_mode` | skip, skip a rest, switch back, stand down; a ledger, blitz or a superset |
+| `mayorly_save_superset`, `mayorly_delete_superset` | supersets |
+| `mayorly_market` | add, update, remove, restore, buy, undo a purchase |
+| `mayorly_add_event`, `mayorly_update_event`, `mayorly_delete_event` | the calendar; with `entry_id` an event is a pin. Planned blocks are derived, so moving one is pinning its entry |
+| `mayorly_set_work_day`, `mayorly_outside_calendar` | a day off or on; rename, hide titles of, or stop reading an outside calendar |
+| `mayorly_house_rule`, `mayorly_recipe` | the clerk's house rules, and recipes (`run` makes today's entry) |
+| `mayorly_update_settings` | the account's settings, and a computer's own (below) |
+| `mayorly_add_api_key`, `mayorly_remove_api_key` | AI keys, through the key vault (below) |
 
-Deleting is not offered: the trash, the market, ledgers and settings stay in the app.
+`REACHED` in `edit.test.ts` names, for every action of the reducer, the tool that carries it or the reason none does; a new action does not compile until it is there. What stays in the app: adding an outside calendar (its secret address never leaves the computer), an alarm sound of your own, the preferred AI model (per device), the calendar feed's address, signing out and deleting the account. Nothing grants coins.
+
+Times are `YYYY-MM-DDTHH:MM` in the account's zone, or a day alone (the end of it for `due`, the start of it elsewhere), or ISO with an offset.
+
+**A computer's own settings** (`DEVICE_SETTINGS`: hotkeys, sound, alarms, the auto switch rules) are never taken from a sync. So the connector writes a `settings/order` into `state.deviceOrders`: which computer (or all), and the change. A computer carries one out once, when a sync first brings it (`carryOut` in the reducer). A build older than that carries the order along without doing it.
+
+**AI keys** (`keys.ts`) live in the key vault, not in the document. The server opens the vault's key through the escrow (`escrow.ts`) and seals or names a key the way a device does, so the devices take it at their next key sync. A vault only an old passphrase opens is refused. No tool returns more than the last four characters. A key given in a chat stays in that chat's history; Settings in the app is the private way.
 
 ## How it changes the account without losing work
 
-Every write is one transaction on the account's row: read the document, run `migrate` and the core's own `reduce()` with a `Ctx` the server makes (the clock, `randomUUID`), and save it as the next revision. The computers and the phone see a revision they do not have at their next poll (a minute at most) and take it through `sync/replace` or `sync/merge`, as they would another computer's push. So nothing in `src/core` knows about the connector.
+Every write is one transaction on the account's row: read the document, run `migrate` and the core's own `reduce()` with a `Ctx` the server makes (the clock, `randomUUID`), and save it as the next revision. The computers and the phone see a revision they do not have at their next poll (a minute at most) and take it through `sync/replace` or `sync/merge`, as they would another computer's push. Beyond `settings/order`, nothing in `src/core` knows about the connector. After a change the plan is made again (`replanAction`), so the answer and the calendar feed are current.
 
 Only the top-level keys the action changed are written back into the stored document (`writeBack` in `account.ts`). A newer app may have fields this server's copy of the core does not know; they ride along untouched.
 
 **The desk.** One device runs the desk (`desk.device`), and a merge keeps the later claim. Two kinds of write:
 
-- A write that does not touch the desk (a capture without `start`, clearing an entry that is not on the desk) runs as the device `mayorly-connector` and claims nothing. The desk in the document is left exactly as it was, so the computer running it keeps its own when it merges.
-- A desk action (start, pause, resume, clearing what is on the desk) acts as the device that ran the desk last: `ctx.device` is that device, and the action is preceded by `desk/claim` with that device's name and a `desk/tick`, as a press on that computer would be. The fresh claim wins the merge everywhere; on that computer the desk is its own again and its clock carries on, and on every other device it is held, as when you press something on another computer. An account whose desk never ran anywhere refuses desk actions.
+- A write that does not touch the desk (a capture without `start`, editing or clearing an entry that is not on the desk) runs as the device `mayorly-connector` and claims nothing. The desk in the document is left exactly as it was, so the computer running it keeps its own when it merges.
+- A desk action (start, pause, resume, clearing, refiling or deleting what is on the desk; `change` in `edit.ts` sees that the desk moved and runs the step again this way) acts as the device that ran the desk last: `ctx.device` is that device, and the action is preceded by `desk/claim` with that device's name and a `desk/tick`, as a press on that computer would be. The fresh claim wins the merge everywhere; on that computer the desk is its own again and its clock carries on, and on every other device it is held, as when you press something on another computer. An account whose desk never ran anywhere refuses desk actions.
 
 The one race is the one two computers already have: the document on the server is up to 20 seconds behind a desk that is running (the apps push at most every 20 seconds), so a desk action lands on the desk as it was at the last push. Changes since then, a block that ended, a pick, are not lost; the later claim decides which desk wins, as between two computers.
 
@@ -75,8 +99,9 @@ Google: the connector signs in through a Google OAuth client of the Web applicat
 
 ## Running it
 
-- Tests: `cd server && npm test` (PGlite, Postgres in WebAssembly, so no database is needed; `connector/oauth.test.ts` and `connector/mcp.test.ts`, including one through the real node server).
+- Tests: `cd server && npm test` (PGlite, Postgres in WebAssembly, so no database is needed; `connector/oauth.test.ts`, `connector/mcp.test.ts` and `connector/edit.test.ts`, including one through the real node server).
 - Deploy: `cd server && npm run deploy`. It bundles `src/core` into the server, so **a change to `src/core` needs the server deployed again**, or the connector writes with the old rules. A schema bump in the app the server does not know makes the connector refuse (`ToolError`) rather than write.
+- A client reads the tool list when it connects. After a deploy that adds tools, refresh or reconnect the connector in Claude or ChatGPT to see them.
 - Try it: `npx @modelcontextprotocol/inspector` and the address.
 
 ## For the directories

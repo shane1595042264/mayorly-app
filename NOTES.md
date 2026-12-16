@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Claude and ChatGPT can do everything here
+
+- The Mayorly connector can now change whatever you can: an entry's title, notes, checklist, ledger, estimate and due time, ledgers, the calendar, the couch list, the market, supersets, house rules, recipes and settings. It can delete and restore too.
+- It can add and remove AI API keys. It never shows a whole key back.
+- It can change this computer's own settings, such as hotkeys, sound and the auto switch rules. This version is the first that listens.
+- Refresh the connector in Claude or ChatGPT to see the new tools.
+
 ## The clerk keeps filing, and feedback from the phone takes a picture
 
 - No new version reached anyone since December 2: a test that only fails on a Mac stopped every release. It is fixed, so the phone now gets the clerk's fix for Claude Sonnet 5, which left captured lines in the tray.
