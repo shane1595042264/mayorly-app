@@ -85,6 +85,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The server is built from files of ../src, whose imports resolve in the root's packages.
+      - run: npm ci --ignore-scripts
+        working-directory: .
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
