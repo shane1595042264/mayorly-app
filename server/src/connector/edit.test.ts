@@ -1,0 +1,374 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../db.js', () => import('../test/db.js'))
+
+const { pool } = await import('../db.js')
+const { app } = await import('../app.js')
+const { BASE, makeUser, signedIn } = await import('../test/flow.js')
+const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
+const { emptyState, reduce } = await import('./core.js')
+const vault = await import('../../../src/shared/ai/vault')
+const { issueToken } = await import('../auth.js')
+import type { Action } from './core.js'
+type MayorlyState = ReturnType<typeof emptyState>
+
+// Changing what is there, through a real MCP client and the real endpoint. Each test starts from
+// the same document: a Mac with a focus block running.
+
+/**
+ * Every action the app has, and how an agent reaches it. An action added to the reducer does not
+ * compile here until somebody says which tool carries it, or why none does.
+ */
+const REACHED: Record<Action['type'], string | { not: string }> = {
+  'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
+  'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': { not: 'checklist rewrites the list' },
+  'entry/cue-add': 'mayorly_update_entry', 'entry/cue-delete': 'mayorly_update_entry', 'entry/cue-edit': { not: 'switch_rules rewrites the list' }, 'entry/watch': 'mayorly_update_entry', 'entry/move': 'mayorly_update_entry',
+  'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch',
+  'entry/file': { not: "the clerk's own filing" }, 'entry/confirm': { not: 'setting the same ledger settles it' }, 'rule/explain': { not: 'an answer to the clerk; mayorly_house_rule says the rule' },
+  'trash/drop': 'mayorly_empty_trash', 'trash/empty': 'mayorly_empty_trash',
+  'rule/add': 'mayorly_house_rule', 'rule/update': 'mayorly_house_rule', 'rule/delete': 'mayorly_house_rule',
+  'recipe/add': 'mayorly_recipe', 'recipe/update': 'mayorly_recipe', 'recipe/remove': 'mayorly_recipe', 'recipe/run': 'mayorly_recipe',
+  'calendar/event-add': 'mayorly_add_event', 'calendar/event-update': 'mayorly_update_event', 'calendar/event-delete': 'mayorly_delete_event', 'calendar/work-day': 'mayorly_set_work_day', 'calendar/pin': { not: 'mayorly_add_event with entry_id is a pin' },
+  'calendar/feed-update': 'mayorly_outside_calendar', 'calendar/feed-remove': 'mayorly_outside_calendar', 'calendar/feed-add': { not: 'its secret address stays on the computer' }, 'calendar/external': { not: "a computer's reading of a feed" },
+  'ledger/create': 'mayorly_create_ledger', 'ledger/update': 'mayorly_update_ledger', 'ledger/delete': 'mayorly_delete_ledger', 'ledger/merge': 'mayorly_delete_ledger',
+  'superset/save': 'mayorly_save_superset', 'superset/delete': 'mayorly_delete_superset',
+  'leisure/add': { not: 'mayorly_capture with couch:' }, 'leisure/update': 'mayorly_update_couch_item', 'leisure/delete': 'mayorly_remove_couch_item', 'leisure/clear': 'mayorly_remove_couch_item',
+  'market/add': 'mayorly_market', 'market/update': 'mayorly_market', 'market/delete': 'mayorly_market', 'market/restore': 'mayorly_market', 'market/buy': 'mayorly_market', 'market/undo': 'mayorly_market',
+  'desk/select': 'mayorly_start', 'desk/deploy': 'mayorly_start_mode', 'desk/swap': { not: 'mayorly_start' }, 'desk/switch': 'mayorly_control_desk', 'desk/skip': 'mayorly_control_desk', 'desk/skipRest': 'mayorly_control_desk', 'desk/standDown': 'mayorly_control_desk',
+  'desk/pause': 'mayorly_pause', 'desk/resume': 'mayorly_resume', 'desk/tick': { not: 'the clock' }, 'desk/claim': { not: 'sent ahead of a desk action' },
+  'settings/update': 'mayorly_update_settings', 'settings/order': 'mayorly_update_settings',
+  'schedule/replan': { not: 'the planner' }, 'schedule/apply': { not: "the clerk's proposals; the calendar tools do it directly" }, 'sync/replace': { not: 'sync' }, 'sync/merge': { not: 'sync' },
+}
+
+const MAC = 'mac-1'
+const T0 = Date.UTC(2026, 11, 14, 15, 0) // Monday 09:00 in Chicago
+let now = T0
+const ctx = (device = MAC) => ({ now, newId: randomUUID, random: () => 0.5, device })
+
+function macState(): MayorlyState {
+  let s = emptyState()
+  s.settings.calendar.tz = 'America/Chicago'
+  const made = T0 - 86_400_000
+  s.ledgers.push(
+    { id: 'L-work', name: 'Work', code: 'WRK', criterion: 'The job', glyph: 'briefcase', handWritten: true, createdAt: made },
+    { id: 'L-home', name: 'Home', code: 'HOM', criterion: 'The house', glyph: 'house', handWritten: true, createdAt: made },
+  )
+  for (const text of ['WRK: write the report ~50m', 'WRK: send the invoice', 'HOM: fix the sink', 'couch: Hades']) s = reduce(s, { type: 'entry/capture', text }, ctx()).state
+  s.tokens.push({ id: 'gift', at: made, amount: 5, reason: 'harvest', tomatoes: 5, sittingId: 'old' })
+  s = reduce(s, { type: 'desk/claim', name: 'MacBook' }, ctx()).state
+  s = reduce(s, { type: 'desk/select', entryId: s.entries[0].id, ledgerId: 'L-work' }, ctx()).state
+  now += 10 * 60_000
+  return s
+}
+
+let user = ''
+let access = ''
+let client: InstanceType<typeof Client>
+let mac: MayorlyState
+
+const doc = async () => (await pool.query<{ revision: number; state: MayorlyState }>('SELECT revision, state FROM states WHERE user_id = $1', [user])).rows[0]
+async function call(name: string, args: Record<string, unknown> = {}) {
+  vi.setSystemTime(now)
+  const r = await client.callTool({ name, arguments: args })
+  return { error: r.isError === true, text: (r.content as { text: string }[])[0]?.text ?? '', data: (r.structuredContent ?? {}) as Record<string, any> }
+}
+/** A call that must work. */
+async function ok(name: string, args: Record<string, unknown> = {}) {
+  const r = await call(name, args)
+  expect(r.error, `${name}: ${r.text}`).toBe(false)
+  return r.data
+}
+const idOf = (title: string) => mac.entries.find((e) => e.title === title)!.id
+const entry = async (title: string) => (await doc()).state.entries.find((e) => e.title === title)!
+const onMac = async (from = mac) => reduce(from, { type: 'sync/replace', state: (await doc()).state }, ctx()).state
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(T0)
+  user = await makeUser()
+  access = (await signedIn(user)).access
+  client = new Client({ name: 'test', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: async (url, init) => app.request(String(url), init), requestInit: { headers: { authorization: `Bearer ${access}` } } }))
+})
+beforeEach(async () => {
+  now = T0
+  mac = macState()
+  await pool.query(`INSERT INTO states (user_id, revision, state, device) VALUES ($1, 1, $2, 'mac') ON CONFLICT (user_id) DO UPDATE SET revision = 1, state = EXCLUDED.state`, [user, JSON.stringify(mac)])
+})
+afterAll(async () => {
+  await client?.close()
+  vi.useRealTimers()
+})
+
+describe('what an agent can reach', () => {
+  it('has a tool for every action the app has, or a reason', async () => {
+    const { tools } = await client.listTools()
+    const names = new Set(tools.map((t) => t.name))
+    for (const to of Object.values(REACHED)) if (typeof to === 'string') expect(names.has(to), to).toBe(true)
+    for (const t of tools) {
+      expect(JSON.stringify(t), t.name).not.toContain('—')
+      expect(t.annotations?.readOnlyHint, t.name).toBe(/^(mayorly_(get|list)_.*|search|fetch)$/.test(t.name))
+    }
+    for (const name of ['mayorly_delete_entry', 'mayorly_empty_trash', 'mayorly_delete_ledger', 'mayorly_delete_event', 'mayorly_remove_api_key']) expect(tools.find((t) => t.name === name)!.annotations!.destructiveHint, name).toBe(true)
+  })
+})
+
+describe('entries', () => {
+  it('edits a title, ledger, estimate, notes, checklist, due and place, and the running desk stays the Mac\'s', async () => {
+    const before = await doc()
+    const r = await ok('mayorly_update_entry', {
+      entry_id: idOf('send the invoice'), title: 'Send the December invoice', ledger: 'home', estimate_min: 20, notes: 'To Pat.', due: '2026-12-15T17:00', position: 'first',
+      checklist: [{ text: 'Total', done: true }, { text: 'Send' }], switch_rules: ['Pat calls'], up_next: true,
+    })
+    expect(r.entry).toMatchObject({ title: 'Send the December invoice', ledger: { code: 'HOM' }, estimate_min: 20, notes: 'To Pat.', due: '2026-12-15T17:00', position: 1, up_next: true, switch_rules: ['Pat calls'] })
+    expect(r.entry.checklist).toMatchObject([{ text: 'Total', done: true }, { text: 'Send', done: false }])
+    const after = await doc()
+    expect(after.state.desk).toEqual(before.state.desk)
+    expect(after.state.entries.find((e) => e.title === 'Send the December invoice')!.due).toBe(Date.UTC(2026, 11, 15, 23, 0))
+    // The plan already has it, and the Mac takes it all.
+    expect(after.state.calendar.blocks.length).toBeGreaterThan(0)
+    const m = await onMac()
+    expect(m.desk.status).toBe('running')
+    expect(m.entries.find((e) => e.title === 'Send the December invoice')!.notes).toBe('To Pat.')
+  })
+
+  it('adds to notes and a checklist without losing them, and says back notes it wrote over', async () => {
+    const entry_id = idOf('fix the sink')
+    await ok('mayorly_update_entry', { entry_id, notes: 'Needs a washer.', add_checklist: ['Buy a washer', 'Turn off the water'] })
+    const r = await ok('mayorly_update_entry', { entry_id, append_notes: '12 mm.', check: ['buy a washer'], remove_checklist: ['Turn off the water'] })
+    expect(r.entry.notes).toBe('Needs a washer.\n12 mm.')
+    expect(r.entry.checklist).toMatchObject([{ text: 'Buy a washer', done: true }])
+    // Rewriting the list keeps a tick; rewriting the notes answers with the old ones.
+    const again = await ok('mayorly_update_entry', { entry_id, notes: 'New.', checklist: [{ text: 'Fit it' }, { text: 'Buy a washer' }] })
+    expect(again.previous_notes).toBe('Needs a washer.\n12 mm.')
+    expect(again.entry.checklist.map((x: any) => x.done)).toEqual([false, true])
+    const full = await ok('fetch', { id: `entry:${entry_id}` })
+    expect(full.metadata.details.notes).toBe('New.')
+    const cleared = await ok('mayorly_update_entry', { entry_id, notes: '', estimate_min: null })
+    expect(cleared.entry).toMatchObject({ notes: '', estimate_min: null })
+  })
+
+  it('refuses what it cannot do, and then changes nothing', async () => {
+    const entry_id = idOf('fix the sink')
+    for (const [args, says] of [
+      [{ entry_id: 'nobody', title: 'x' }, 'No entry'], [{ entry_id }, 'Nothing to change'], [{ entry_id, ledger: 'nope', title: 'y' }, 'No ledger'], [{ entry_id, due: 'tomorrow' }, 'not a time'],
+      [{ entry_id, due: '2026-02-30' }, 'not a time'], [{ entry_id, due: '2026-12-15', not_before: '2026-12-16' }, 'after due'], [{ entry_id, check: ['nothing'] }, 'checklist'], [{ entry_id, notes: 'x'.repeat(1999), append_notes: 'yy' }, '2000'],
+    ] as const) {
+      const r = await call('mayorly_update_entry', args)
+      expect(r.error).toBe(true)
+      expect(r.text).toContain(says)
+    }
+    expect((await doc()).revision).toBe(1)
+  })
+
+  it('moving the entry on the desk moves the desk with it, on the Mac too', async () => {
+    await ok('mayorly_update_entry', { entry_id: idOf('write the report'), ledger: 'HOM', title: 'Write it' })
+    const after = await doc()
+    expect(after.state.desk.block).toMatchObject({ ledgerId: 'L-home', label: 'Home' })
+    expect(after.state.desk.device).toMatchObject({ id: MAC, at: now })
+    const m = await onMac()
+    expect(m.desk).toMatchObject({ status: 'running', heldAt: null, block: { ledgerId: 'L-home' } })
+  })
+
+  it('creates with details, deletes to the trash, restores, clears and opens again', async () => {
+    const made = await ok('mayorly_create_entry', { title: 'Plan: the trip', ledger: 'HOM', estimate_min: 45, notes: 'Spring', checklist: [{ text: 'Dates' }], due: '2026-12-20' })
+    // A colon in a title is a title here, not a ledger prefix; a day alone is due at its end.
+    expect(made.entry).toMatchObject({ title: 'Plan: the trip', ledger: { code: 'HOM' }, due: '2026-12-20T23:59' })
+    const entry_id = made.entry.id
+    await ok('mayorly_delete_entry', { entry_id })
+    expect((await ok('mayorly_list_history', { show: 'trash' })).entries).toMatchObject([{ id: entry_id, title: 'Plan: the trip' }])
+    expect((await ok('mayorly_restore_entry', { entry_id })).entry).toMatchObject({ state: 'open', notes: 'Spring' })
+    await ok('mayorly_clear_entry', { entry_id })
+    expect((await ok('mayorly_list_history')).entries[0].id).toBe(entry_id)
+    expect((await ok('mayorly_restore_entry', { entry_id })).summary).toContain('open again')
+    await ok('mayorly_delete_entry', { entry_id })
+    expect((await call('mayorly_empty_trash')).error).toBe(true)
+    expect((await ok('mayorly_empty_trash', { entry_id })).removed).toBe(1)
+    expect((await doc()).state.trash).toHaveLength(0)
+    const started = await ok('mayorly_create_entry', { title: 'Right now', start: true })
+    expect(started.desk).toMatchObject({ status: 'running', task: { title: 'Right now' } })
+  })
+
+  it('turns an entry into a couch item, and counts the time', async () => {
+    await ok('mayorly_move_to_couch', { entry_id: idOf('fix the sink') })
+    expect((await doc()).state.leisure.some((x) => x.title === 'fix the sink')).toBe(true)
+    expect(await ok('mayorly_get_record', { days: 2 })).toMatchObject({ by_day: [{ day: '2026-12-14', focus_min: 10 }], by_ledger: [{ ledger: 'Work', focus_min: 10 }] })
+  })
+})
+
+describe('ledgers', () => {
+  it('makes, edits, merges and deletes one', async () => {
+    const r = await ok('mayorly_create_ledger', { name: 'Dance', criterion: 'Practice and battles', icon: 'music notes', color: 'teal', work: true })
+    expect(r.ledger).toMatchObject({ name: 'Dance', icon: 'music-notes', color: 'teal', work: true, pays_coins: true })
+    const code = r.ledger.code
+    expect((await ok('mayorly_update_ledger', { ledger: code, name: 'Dancing', code: 'DNX', criterion: 'All of it', pays_coins: false, work: false })).ledger).toMatchObject({ name: 'Dancing', code: 'DNX', criterion: 'All of it', pays_coins: false, work: false })
+    expect((await call('mayorly_update_ledger', { ledger: 'DNX', code: 'WRK' })).text).toContain("Work's")
+    expect((await call('mayorly_update_ledger', { ledger: 'DNX', icon: 'a purple cat' })).text).toContain('briefcase')
+    await ok('mayorly_create_entry', { title: 'Drill', ledger: 'DNX' })
+    await ok('mayorly_delete_ledger', { ledger: 'DNX', merge_into: 'Home' })
+    expect((await entry('Drill')).ledgerId).toBe('L-home')
+    await ok('mayorly_delete_ledger', { ledger: 'HOM' })
+    const s = (await doc()).state
+    expect(s.ledgers.map((l) => l.code)).toEqual(['WRK'])
+    expect(s.entries.find((e) => e.title === 'Drill')!.ledgerId).toBeNull()
+    expect(s.houseRules).toHaveLength(0)
+  })
+})
+
+describe('the desk', () => {
+  it('skips, skips the rest, switches back, runs a superset and stands down', async () => {
+    expect((await ok('mayorly_control_desk', { action: 'skip' })).desk.block).toBe('rest')
+    expect((await ok('mayorly_control_desk', { action: 'skip_rest' })).desk).toMatchObject({ block: 'focus', task: { title: 'write the report' } })
+    expect((await call('mayorly_control_desk', { action: 'skip_rest' })).error).toBe(true)
+    await ok('mayorly_start', { task_id: idOf('send the invoice') })
+    expect((await ok('mayorly_control_desk', { action: 'switch_back' })).desk.task.title).toBe('write the report')
+    const ss = await ok('mayorly_save_superset', { name: 'Morning', slots: [{ ledger: 'WRK', minutes: 25 }, { entry_id: idOf('fix the sink'), minutes: 10 }], rounds: 2 })
+    expect(ss.superset).toMatchObject({ rounds: 2, slots: [{ ledger: 'WRK', minutes: 25 }, { title: 'fix the sink', minutes: 10 }] })
+    expect((await ok('mayorly_save_superset', { superset: 'morning', rounds: 4 })).superset).toMatchObject({ name: 'Morning', rounds: 4, slots: [{}, {}] })
+    expect((await ok('mayorly_start_mode', { mode: 'superset', superset: 'Morning' })).desk.mode).toBe('superset')
+    expect((await onMac()).desk.status).toBe('running')
+    await ok('mayorly_delete_superset', { superset: 'Morning' })
+    expect((await ok('mayorly_list_supersets')).supersets).toHaveLength(0)
+    expect((await ok('mayorly_start_mode', { mode: 'blitz' })).desk.mode).toBe('blitz')
+    expect((await ok('mayorly_start_mode', { mode: 'ledger', ledger: 'home' })).desk.ledger.code).toBe('HOM')
+  })
+})
+
+describe('the couch and the market', () => {
+  it('edits and removes a couch item', async () => {
+    const item_id = mac.leisure[0].id
+    expect((await ok('mayorly_update_couch_item', { item_id, title: 'Hades II', notes: 'Chapter 3', add_switch_rules: ['A run ends'] })).item).toMatchObject({ title: 'Hades II', notes: 'Chapter 3', switch_rules: ['A run ends'] })
+    await ok('mayorly_remove_couch_item', { item_id, finished: true })
+    expect((await ok('mayorly_list_couch')).items).toHaveLength(0)
+  })
+
+  it('sells, buys and undoes, never on credit', async () => {
+    const { item } = await ok('mayorly_market', { action: 'add', title: 'A night off', price: 4 })
+    const bought = await ok('mayorly_market', { action: 'buy', item_id: item })
+    expect(bought.coins).toBe(1)
+    expect((await call('mayorly_market', { action: 'buy', item_id: item })).text).toContain('there are 1')
+    expect((await ok('mayorly_market', { action: 'undo_purchase' })).coins).toBe(5)
+    await ok('mayorly_market', { action: 'update', item_id: item, price: 2 })
+    await ok('mayorly_market', { action: 'remove', item_id: item })
+    await ok('mayorly_market', { action: 'restore', item_id: item })
+    expect((await ok('mayorly_list_market')).items).toMatchObject([{ title: 'A night off', price: 2, bought: 0 }])
+  })
+})
+
+describe('the calendar', () => {
+  it('adds, moves, renames and deletes an event, in the person\'s zone, and a rename survives a merge', async () => {
+    const { event } = await ok('mayorly_add_event', { title: 'Dentist', start: '2026-12-15T15:00', minutes: 45 })
+    expect((await doc()).state.calendar.events[0]).toMatchObject({ start: Date.UTC(2026, 11, 15, 21, 0), end: Date.UTC(2026, 11, 15, 21, 45), origin: 'user' })
+    const m = await onMac()
+    expect((await ok('mayorly_update_event', { event_id: event.event_id, start: '2026-12-15T16:00' })).event).toMatchObject({ start: '2026-12-15T16:00', end: '2026-12-15T16:45' })
+    await ok('mayorly_update_event', { event_id: event.event_id, title: 'Dentist, Dr Kim', note: 'Bring the card' })
+    const merged = reduce(reduce(m, { type: 'entry/capture', text: 'buy milk' }, ctx()).state, { type: 'sync/merge', state: (await doc()).state, syncedAt: now }, ctx()).state
+    expect(merged.calendar.events[0]).toMatchObject({ title: 'Dentist, Dr Kim', note: 'Bring the card' })
+    const plan = await ok('mayorly_get_plan', { date: '2026-12-14', days: 3 })
+    expect(plan.items.find((x: any) => x.event_id === event.event_id).title).toBe('Dentist, Dr Kim')
+    expect((await ok('mayorly_delete_event', { event_id: event.event_id })).deleted.title).toBe('Dentist, Dr Kim')
+    expect((await call('mayorly_add_event', { title: 'x', start: '2026-12-15T15:00', end: '2026-12-15T14:00' })).error).toBe(true)
+  })
+
+  it('pins work on an entry, and takes a day off', async () => {
+    const r = await ok('mayorly_add_event', { entry_id: idOf('fix the sink'), start: '2026-12-16T10:00', minutes: 30 })
+    expect(r.event).toMatchObject({ title: 'fix the sink', entry_id: idOf('fix the sink') })
+    await ok('mayorly_set_work_day', { date: '2026-12-24', off: true })
+    expect((await doc()).state.calendar.workMarks).toMatchObject([{ day: '2026-12-24', off: true }])
+  })
+
+  it('renames and stops an outside calendar', async () => {
+    mac.calendar.feeds.push({ id: 'g', label: 'Google', titles: true, createdAt: T0, lastFetchedAt: null, error: null })
+    await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify(mac)])
+    expect((await ok('mayorly_get_settings')).outside_calendars).toMatchObject([{ id: 'g', label: 'Google' }])
+    await ok('mayorly_outside_calendar', { calendar_id: 'g', label: 'Job', keep_titles: false })
+    expect((await doc()).state.calendar.feeds[0]).toMatchObject({ label: 'Job', titles: false })
+    await ok('mayorly_outside_calendar', { calendar_id: 'g', remove: true })
+    expect((await doc()).state.calendar.feeds).toHaveLength(0)
+  })
+})
+
+describe('the clerk\'s rules', () => {
+  it('keeps house rules and recipes', async () => {
+    const { rule } = await ok('mayorly_house_rule', { action: 'add', text: 'The car is Home.' })
+    await ok('mayorly_house_rule', { action: 'update', rule_id: rule.id, text: 'The car and the bike are Home.' })
+    const { recipe } = await ok('mayorly_recipe', { action: 'add', line: 'WRK: stand-up {date}', daily: { days: 'workdays', at: '09:30' } })
+    expect((await ok('mayorly_recipe', { action: 'update', recipe_id: recipe.id, daily: { days: 'everyday', at: '08:00' }, estimate_min: 15 })).recipe).toMatchObject({ line: 'WRK: stand-up {date}', estimate_min: 15, daily: { days: 'everyday', at: '08:00' } })
+    expect((await ok('mayorly_recipe', { action: 'run', recipe_id: recipe.id })).entry).toMatchObject({ title: 'stand-up 12/14', ledger: { code: 'WRK' } })
+    expect((await ok('mayorly_list_rules'))).toMatchObject({ house_rules: [{ text: 'The car and the bike are Home.' }], recipes: [{ enabled: true }] })
+    await ok('mayorly_recipe', { action: 'delete', recipe_id: recipe.id })
+    await ok('mayorly_house_rule', { action: 'delete', rule_id: rule.id })
+    expect((await call('mayorly_recipe', { action: 'add', line: 'x', key: 'W' })).error).toBe(true)
+  })
+})
+
+describe('settings', () => {
+  it('changes the account\'s, group by group, in the form it reads them', async () => {
+    const r = await ok('mayorly_update_settings', { timer: { focus_min: 30 }, calendar: { work_hours: { monday: ['09:00-12:00', '13:00-17:00'] }, work_ledgers: ['WRK'], session_max: 90 }, clerk: { may_start_ledgers: false, instructions_recipes: 'auto' } })
+    expect(r.calendar).toMatchObject({ work_hours: { monday: ['09:00-12:00', '13:00-17:00'], tuesday: [] }, work_ledgers: ['WRK'], session_max: 90, time_zone: 'America/Chicago' })
+    const s = (await doc()).state.settings
+    expect(s).toMatchObject({ focusMin: 30, shortRestMin: 5, clerk: { createLedgers: false, consolidate: true, allow: { settings: 'ask', recipes: 'auto' } } })
+    expect(s.calendar.hours[2]).toEqual([{ start: 540, end: 1020 }])
+    // What it answers is what it takes back.
+    const view = await ok('mayorly_get_settings')
+    await ok('mayorly_update_settings', { timer: view.timer, calendar: view.calendar, clerk: view.clerk, computer: view.computer })
+    expect((await doc()).state.settings).toEqual(s)
+    for (const bad of [{ calendar: { time_zone: 'Mars/Base' } }, { calendar: { your_hours: { monday: ['17:00-09:00'] } } }, { calendar: { session_min: 120, session_max: 60 } }, { timer: { focus_min: 0 } }, { computer: { hotkeys: { capture: 'N' } } }, {}]) expect((await call('mayorly_update_settings', bad)).error, JSON.stringify(bad)).toBe(true)
+  })
+
+  it('asks the active computer to change its own, which it does once', async () => {
+    const r = await ok('mayorly_update_settings', { computer: { sound: false, auto_switch: { streamAd: false }, hotkeys: { capture: 'Alt+Shift+N' }, alarms: { work: 'bell' }, immersive_ground: 0.2 } })
+    expect(r.asked_of).toBe('MacBook')
+    const m = await onMac()
+    expect(m.settings).toMatchObject({ sound: false, autoSwitch: { streamAd: false, streamDeath: true }, alarms: { work: { tone: 'bell' }, rest: { tone: 'classic' } }, immersive: { ground: 0.2 } })
+    expect(m.settings.hotkeys).toMatchObject({ capture: 'Alt+Shift+N', deck: 'Alt+M' })
+    const pc = reduce(emptyState(), { type: 'sync/replace', state: (await doc()).state }, ctx('pc-1')).state
+    expect(pc.settings.sound).toBe(true)
+  })
+})
+
+describe('API keys', () => {
+  // Made up for this test, in the form of an Anthropic key.
+  const KEY = `sk-ant-api03-${'t'.repeat(40)}9xYz`
+
+  it('adds one a device can open, never shows it whole, and removes it everywhere', async () => {
+    expect((await ok('mayorly_list_api_keys')).keys).toEqual([])
+    const added = await call('mayorly_add_api_key', { api_key: KEY })
+    expect(added.error, added.text).toBe(false)
+    expect(added.text).not.toContain(KEY)
+    expect(added.data.key).toMatchObject({ provider: 'Anthropic Claude', ends_with: '9xYz' })
+    await ok('mayorly_add_api_key', { api_key: KEY })
+    expect((await ok('mayorly_list_api_keys')).keys).toHaveLength(1)
+    // Nothing in the database holds it in the open.
+    expect(JSON.stringify((await pool.query('SELECT * FROM vault_items')).rows)).not.toContain(KEY)
+
+    // A device signs in, takes the vault's key from the server, and opens what is there.
+    const { rows } = await pool.query<{ token_version: number }>('SELECT token_version FROM users WHERE id = $1', [user])
+    const headers = { authorization: `Bearer ${await issueToken(user, rows[0].token_version)}` }
+    const get = async (path: string) => (await app.request(`${BASE}${path}`, { headers })).json() as Promise<any>
+    const { keys } = await get('/vault/escrow')
+    const k = { enc: vault.fromBase64(keys.enc), id: vault.fromBase64(keys.id) }
+    const v = await get('/vault')
+    expect(await vault.checks(k, v.vault.check)).toBe(true)
+    const here = (await vault.incoming(k, [], v.items)).add
+    expect(here).toMatchObject([{ provider: 'anthropic', key: KEY }])
+
+    now += 60_000
+    await ok('mayorly_remove_api_key', { key_id: added.data.key.id })
+    expect((await ok('mayorly_list_api_keys')).keys).toEqual([])
+    expect((await vault.incoming(k, here, (await get('/vault')).items)).drop).toMatchObject([{ key: KEY }])
+    // Added again after a removal, it lives again.
+    now += 60_000
+    await ok('mayorly_add_api_key', { api_key: KEY })
+    expect((await ok('mayorly_list_api_keys')).keys).toHaveLength(1)
+    expect((await call('mayorly_add_api_key', { api_key: 'not a key' })).error).toBe(true)
+  })
+
+  it('leaves a vault alone that only a passphrase opens', async () => {
+    await pool.query('DELETE FROM vault_escrow WHERE user_id = $1', [user])
+    const r = await call('mayorly_add_api_key', { api_key: `sk-ant-api03-${'u'.repeat(44)}` })
+    expect(r.error).toBe(true)
+    expect(r.text).toContain('passphrase')
+  })
+})

@@ -203,9 +203,9 @@ input[type=text] { font: inherit; padding: 10px 12px; border-radius: 8px; border
 <div class="card">
 <p>It will be able to:</p>
 <ul>
-<li>see your ledgers, entries, desk, couch list, coins and plan;</li>
-<li>file new entries and clear entries;</li>
-<li>start, switch, pause and resume the desk.</li>
+<li>see everything in your Mayorly: ledgers, entries and notes, desk, couch list, coins, calendar and settings;</li>
+<li>add, change and delete entries, ledgers, calendar events and the rest, and run the desk;</li>
+<li>change your settings, and add or remove AI API keys (it never sees a whole key back).</li>
 </ul>
 <p class="small">Continue only if you started this from ${esc(client.name)} yourself. You can disconnect it there at any time, or end every session with Sign out everywhere in Mayorly's Settings.</p>
 </div>
