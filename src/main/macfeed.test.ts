@@ -94,7 +94,9 @@ describe('the feed of a build without app-update.yml', () => {
   })
 
   it('names the releases electron-builder.yml publishes to, and its cache folder', () => {
-    const publish = /^publish:\n((?: {2}.*\n?)+)/m.exec(readFileSync('electron-builder.yml', 'utf8'))![1]
+    // Git checks the file out with CRLF on Windows.
+    const config = readFileSync('electron-builder.yml', 'utf8').replace(/\r\n/g, '\n')
+    const publish = /^publish:\n((?: {2}.*\n?)+)/m.exec(config)![1]
     for (const line of publish.trim().split('\n')) expect(APP_UPDATE_YML).toContain(`${line.trim()}\n`)
     const { name } = JSON.parse(readFileSync('package.json', 'utf8')) as { name: string }
     expect(APP_UPDATE_YML).toContain(`updaterCacheDirName: ${name}-updater\n`)
