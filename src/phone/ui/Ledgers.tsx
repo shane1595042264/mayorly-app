@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { rowIn } from './motion'
-import { MagnifyingGlass, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { rowIn, soft } from './motion'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
 import {
   dayStats, deriveCode, parseEstimate, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, onDeskId, openFlow, span, startOfDay, tomatoLabel,
   type Entry, type Ledger, type LedgerTheme,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib/glyphs'
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
+import { Pixel } from '../../renderer/src/lib/Pixel'
+import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
 import { act, useMayorly, useNow } from '../store'
 import { dismissToast, showToast } from '../toast'
 import { captured, tap } from '../feel'
@@ -39,6 +41,7 @@ export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (led
     setOpen(null)
     return null
   }
+  const icons = s.settings.ledgerView === 'icons'
   const form = <AnimatePresence>{editing && <LedgerForm key="ledger-form" ledger={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}</AnimatePresence>
   const tray = flow.filter((e) => e.ledgerId === null)
   // A ledger opens like an iOS push: it slides in over the shelf, which slips back and dims under
@@ -56,37 +59,101 @@ export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (led
     <motion.div key="shelf" className="push-page" style={{ zIndex: 0 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
       <header className="top">
         <h1 className="title" style={{ flex: 1, padding: 0 }}>Ledgers</h1>
+        {s.ledgers.length > 0 && (
+          <motion.button type="button" className="btn icon-btn" aria-label={icons ? 'Show as a list' : 'Show as big icons'} onClick={() => act({ type: 'settings/update', patch: { ledgerView: icons ? 'list' : 'icons' } })} whileTap={{ scale: 0.9 }}>
+            {icons ? <Rows size={18} /> : <SquaresFour size={18} />}
+          </motion.button>
+        )}
         {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
         <button type="button" className="btn" onClick={() => setEditing('new')} disabled={s.ledgers.length >= LEDGER_CAP}><Plus size={16} />New</button>
       </header>
-      <div className="list" style={{ marginTop: 8 }}>
-        {s.ledgers.map((l) => {
-          const n = flow.filter((e) => e.ledgerId === l.id).length
-          const t = todayOf(l.id)
-          return (
-            <button type="button" key={l.id} className="row" onClick={() => setOpen({ kind: 'ledger', id: l.id })}>
-              <span className="glyph"><Glyph name={l.glyph} size={20} /></span>
-              <span className="row-main">
-                <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><LedgerDot ledger={l} />{l.name}</span>
-                <span className="row-sub">{l.code}, {n} open{t >= 60_000 ? `, ${span(t)} today` : ''}{l.pays === false ? ', pays no coins' : ''}</span>
-              </span>
+      {icons ? (
+        <LedgerIcons ledgers={s.ledgers} count={(id) => flow.filter((e) => e.ledgerId === id).length} today={todayOf} tray={tray.length} open={(id) => setOpen({ kind: 'ledger', id })} />
+      ) : (
+        <div className="list" style={{ marginTop: 8 }}>
+          {s.ledgers.map((l) => {
+            const n = flow.filter((e) => e.ledgerId === l.id).length
+            const t = todayOf(l.id)
+            return (
+              <button type="button" key={l.id} className="row" onClick={() => setOpen({ kind: 'ledger', id: l.id })}>
+                <span className="glyph"><Glyph name={l.glyph} size={20} /></span>
+                <span className="row-main">
+                  <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><LedgerDot ledger={l} />{l.name}</span>
+                  <span className="row-sub">{l.code}, {n} open{t >= 60_000 ? `, ${span(t)} today` : ''}{l.pays === false ? ', pays no coins' : ''}</span>
+                </span>
+                <CaretRight size={16} className="row-end" />
+              </button>
+            )
+          })}
+          {tray.length > 0 && (
+            <button type="button" className="row" onClick={() => setOpen({ kind: 'ledger', id: null })}>
+              <span className="glyph"><TrayArt size={20} /></span>
+              <span className="row-main"><span className="row-title">Tray</span><span className="row-sub">{tray.length} not filed yet</span></span>
               <CaretRight size={16} className="row-end" />
             </button>
-          )
-        })}
-        {tray.length > 0 && (
-          <button type="button" className="row" onClick={() => setOpen({ kind: 'ledger', id: null })}>
-            <span className="glyph"><TrayArt size={20} /></span>
-            <span className="row-main"><span className="row-title">Tray</span><span className="row-sub">{tray.length} not filed yet</span></span>
-            <CaretRight size={16} className="row-end" />
-          </button>
-        )}
-        {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Legal, Dance, Career.</p>}
-      </div>
+          )}
+        </div>
+      )}
+      {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Legal, Dance, Career.</p>}
       {form}
     </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  )
+}
+
+/** Screen pixels per art pixel for a book: the largest whole scale two of them fit side by side at. */
+const bookScale = (width: number) => Math.min(4, Math.max(1, Math.floor((width - 2 * GUTTER - ICON_GAP) / 2 / OPEN.w)))
+const GUTTER = 20
+const ICON_GAP = 12
+
+/**
+ * The ledgers as big icons, two to a row: each is the founder's open ledger (prop4x3.ledger.open, a
+ * plain book until it is drawn), its glyph and code on the left page and what is open in it on the
+ * right. The tray is his mail tray, standing on the same line as the books.
+ */
+function LedgerIcons({ ledgers, count, today, tray, open }: { ledgers: Ledger[]; count: (id: string) => number; today: (id: string) => number; tray: number; open: (id: string | null) => void }) {
+  const [k, setK] = useState(() => bookScale(window.innerWidth))
+  useEffect(() => {
+    const fit = () => setK(bookScale(window.innerWidth))
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+  const book = { width: OPEN.w * k, height: OPEN.h * k }
+  const page = ([x, y, w, h]: (typeof PAGES)[number]) => ({ left: x * k, top: y * k, width: w * k, height: h * k })
+  const arrive = (i: number) => ({ initial: { opacity: 0.3, y: 10 }, animate: { opacity: 1, y: 0, transition: { ...soft, delay: Math.min(i, 9) * 0.03 } } })
+  return (
+    <div className="ledger-icons">
+      {ledgers.map((l, i) => {
+        const n = count(l.id)
+        const t = today(l.id)
+        const time = t >= 60_000 ? `${span(t)} today` : ''
+        return (
+          <motion.button type="button" key={l.id} className={`ledger-icon ${k > 2 ? 'big' : ''}`} style={{ '--ledger': THEME_COLORS[l.theme ?? 'amber'] } as CSSProperties} aria-label={`${l.name}, ${n} open${time ? `, ${time}` : ''}`} onClick={() => open(l.id)} {...arrive(i)}>
+            <span className="book" style={book}>
+              <Pixel id="prop4x3.ledger.open" scale={k} fallback={<span className="book-plain"><i /><i /></span>} />
+              <span className="book-page" style={page(PAGES[0])}>
+                <Glyph name={l.glyph} size={k > 2 ? 40 : 28} />
+                <b className="book-code">{l.code}</b>
+              </span>
+              <span className="book-page" style={page(PAGES[1])}>
+                <b className="book-n">{n}</b>
+                <span className="book-unit">open</span>
+              </span>
+            </span>
+            <span className="ledger-icon-name">{l.name}</span>
+            <span className="ledger-icon-sub">{time || 'No time today'}</span>
+          </motion.button>
+        )
+      })}
+      {tray > 0 && (
+        <motion.button type="button" className="ledger-icon" aria-label={`Tray, ${tray} not filed yet`} onClick={() => open(null)} {...arrive(ledgers.length)}>
+          <span className="book" style={book}><TrayArt size={16 * 2 * k} /></span>
+          <span className="ledger-icon-name">Tray</span>
+          <span className="ledger-icon-sub">{tray} not filed yet</span>
+        </motion.button>
+      )}
     </div>
   )
 }

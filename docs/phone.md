@@ -50,6 +50,11 @@ desk and lets the clerk move it after.
 there changes the shell id and an older install waits for `ship:ios` instead of taking a bundle that
 calls a plugin it does not have.
 
+**The Ledgers tab's two views.** `settings.ledgerView` (a device setting): the list, or big icons, where
+each ledger is the founder's open ledger (`prop4x3.ledger.open`) at the largest whole scale two fit
+side by side at (2 on most phones, 3 on a Pro Max), written on inside its two pages (`PAGES`). The
+button in the header switches.
+
 **The active device.** The phone is a device like any computer: anything done on it claims the desk,
 and a desk running elsewhere shows here as "Running on MacBook" with that device's clock, until Take
 over here.

@@ -93,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hudScale: 1,
   text: { pet: 1, deck: 1, plus: 1 },
   immersive: { ground: 0.6 },
+  ledgerView: 'list',
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,
   hotkeys: DEFAULT_HOTKEYS,

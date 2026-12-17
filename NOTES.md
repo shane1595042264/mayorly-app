@@ -2,6 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Ledgers as big icons on the phone
+
+- On the phone, the new button at the top of Ledgers shows each ledger as an open book, two to a row: its icon and code on the left page, how many tasks are open on the right, its name and today's time under it. The tray stands beside them.
+- Tap a book to open the ledger. The same button goes back to the list, and the phone remembers which one you like.
+
 ## A rest says what comes next, and Claude prompts switch on a Mac
 
 - Sending Claude Code a prompt switches your task on a Mac too, once it is connected: Settings, Auto switch, Connect. It was never connected there, and nothing said so. Now the rule shows whether it is.

@@ -520,6 +520,8 @@ export interface Settings {
   text: { pet: number; deck: number; plus: number }
   /** Immersive, on this machine: how much of what is behind the timer its dark ground covers, 0 (none) to 1 (all). */
   immersive: { ground: number }
+  /** How the phone's Ledgers tab shows the ledgers: rows, or each one as a big open book. */
+  ledgerView: 'list' | 'icons'
   /** Work hours and the planner's knobs. Syncs: the zone travels with it. */
   calendar: CalendarSettings
   /** macOS: the running block's clock beside the menu bar tomato. */
