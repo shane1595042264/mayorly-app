@@ -682,7 +682,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         const keep = s.desk.previous
         swapAcross(s, ctx, ev, { entryId: null, ledgerId: null, leisureId: item.id })
         s.desk.previous = keep
-        s.entries = s.entries.filter((x) => x.id !== e.id)
+        dropForCouch(s, e, now)
         log(s, now, action.log?.trim() || `couch '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': entertainment, not a ledger`)
         break
       }
@@ -690,7 +690,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const back = action.start ? s.desk.previous : null
       if (onDesk && action.start && !back) endSitting(s, now, ev, 'stood')
       else if (onDesk) swapTo(s, ctx, ev, back?.entryId ?? null, back?.ledgerId ?? s.desk.block?.ledgerId ?? null)
-      s.entries = s.entries.filter((x) => x.id !== e.id)
+      dropForCouch(s, e, now)
       log(s, now, action.log?.trim() || `couch '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': entertainment, not a ledger`)
       if (onDesk && action.start) deploy(s, ctx, ev, { mode: 'couch', supersetId: null, entryId: null, ledgerId: null, leisureId: item.id })
       break
@@ -1513,6 +1513,22 @@ function openSegment(s: MayorlyState, ctx: Ctx, at: number) {
 const taskOf = (s: MayorlyState, id: Id) => s.entries.find((x) => x.id === id) ?? s.leisure.find((x) => x.id === id)
 
 /** The couch list's item with this title, made if there is none. */
+/**
+ * An entry that became a couch item leaves the flow, its calendar and its superset slots. One with
+ * time on it goes to the trash, so its intervals and tomatoes wait there as a deleted entry's do and
+ * a move made by mistake can be undone; a line nobody worked on is simply gone.
+ */
+function dropForCouch(s: MayorlyState, e: Entry, now: number) {
+  s.entries = s.entries.filter((x) => x.id !== e.id)
+  tidyCalendar(s, e.id)
+  for (const ss of s.supersets) {
+    ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
+  }
+  if (s.segments.some((seg) => seg.entryId === e.id)) {
+    s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
+  }
+}
+
 function couchItem(s: MayorlyState, ctx: Ctx, title: string, from?: Entry): LeisureItem {
   const key = title.toLowerCase()
   const have = s.leisure.find((x) => x.archivedAt === null && x.title.toLowerCase() === key)

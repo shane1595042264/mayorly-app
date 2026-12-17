@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Move a task to the couch
+
+- The ledger box on every task row, in Flow and on the Shelf, now ends with Couch. Pick it and the task becomes a couch item.
+- If the task is running, the couch takes over on the same clock, and Alt+Q still goes back to what you were on before.
+- A task with time on it goes to the trash as well, with its time and tomatoes, so a move made by mistake can be brought back from History.
+
 ## Ledgers as big icons on the phone
 
 - On the phone, the new button at the top of Ledgers shows each ledger as an open book, two to a row: its icon and code on the left page, how many tasks are open on the right, its name and today's time under it. The tray stands beside them.

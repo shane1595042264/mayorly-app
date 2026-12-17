@@ -1923,6 +1923,22 @@ describe('the couch works like the flow', () => {
     expect(w.s.desk.block).toMatchObject({ kind: 'focus', entryId: real.id })
   })
 
+  it('moves a worked task to the couch by hand: its time waits in the trash, and it leaves its supersets', () => {
+    const w = rich()
+    w.do({ type: 'entry/capture', text: 'legal: watch the hearing' })
+    const e = w.entry('watch the hearing')
+    w.do({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })
+    w.wait(10 * MIN)
+    w.do({ type: 'entry/toLeisure', id: e.id, start: true })
+    expect(w.s.desk.block).toMatchObject({ kind: 'leisure', label: 'watch the hearing' })
+    expect(w.s.entries.some((x) => x.id === e.id)).toBe(false)
+    expect(w.s.trash.map((x) => x.id)).toContain(e.id)
+    w.do({ type: 'entry/capture', text: 'legal: never started' })
+    const idle = w.entry('never started')
+    w.do({ type: 'entry/toLeisure', id: idle.id })
+    expect(w.s.trash.some((x) => x.id === idle.id)).toBe(false)
+  })
+
   it('takes notes and a checklist like an entry does', () => {
     const w = world()
     w.do({ type: 'leisure/add', title: 'civ' })

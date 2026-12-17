@@ -14,6 +14,7 @@ import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
 import { CueCount, CueToggle, Cues } from './Cues'
+import { LedgerSelect } from './LedgerSelect'
 import { ShelfRoomArt, ShelfScene } from './ShelfScene'
 import { OPEN, PAGES, roomLayout } from './shelfLayout'
 import { art } from '../lib/art'
@@ -442,15 +443,7 @@ function LedgerRow({ s, e, index, now, live, selected, renameTick, expanded, onT
     <li className={`row no-grip has-cues ${live ? 'live' : ''} ${selected ? 'is-selected' : ''} ${expanded ? 'expanded' : ''}`} style={ledgerVars(s.ledgers.find((l) => l.id === e.ledgerId))} data-row={e.id} aria-current={selected ? 'true' : undefined}>
       <span className="row-n mono num dim">{String(index + 1).padStart(2, '0')}</span>
       <CueToggle open={expanded} onToggle={onToggle} />
-      <select
-        className="code-select mono"
-        value={e.ledgerId ?? ''}
-        onChange={(ev) => dispatch({ type: 'entry/update', id: e.id, patch: { ledgerId: ev.target.value || null } })}
-        aria-label="Ledger"
-      >
-        <option value="">TRAY</option>
-        {s.ledgers.map((l) => <option key={l.id} value={l.id}>{l.code}</option>)}
-      </select>
+      <LedgerSelect e={e} s={s} />
       {e.clerkFiled?.confidence === 'unsure' && (
         <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
       )}
