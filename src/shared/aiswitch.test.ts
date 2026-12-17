@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { onDeskId, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
 import { pairedHook, promptStep, type AgentPrompt } from './aiswitch'
-import { agentRoute, BACKGROUND, CONTENT, eventOf, HOOK, MANIFEST, routeAgentRequest, STREAM_MATCHES } from '../main/agents'
+import { agentRoute, BACKGROUND, CONTENT, eventOf, HOOK, MANIFEST, pairRoute, routeAgentRequest, STREAM_MATCHES } from '../main/agents'
+import { extensionFiles } from '../main/extension'
 import EYE from '../main/stream-eye.js?raw'
 import { Script } from 'node:vm'
 
@@ -129,7 +130,7 @@ describe('the hook', { timeout: 30_000 }, () => {
 
 describe('the extension', () => {
   it('carries the stream eye beside the prompt watcher, and both scripts parse', () => {
-    expect(MANIFEST.version).toBe('1.7.0')
+    expect(MANIFEST.version).toBe('1.8.0')
     expect(MANIFEST.content_scripts[1]).toMatchObject({ js: ['stream-eye.js'], matches: STREAM_MATCHES, all_frames: true })
     expect(STREAM_MATCHES).toContain('https://www.twitch.tv/*')
     expect(() => new Script(BACKGROUND)).not.toThrow()
@@ -143,6 +144,41 @@ describe('the extension', () => {
     expect(agentRoute('POST', '/stream', 'tok', undefined)).toBe(false)
     expect(agentRoute('GET', '/stream', 'tok', 'tok')).toBe(false)
     expect(agentRoute('POST', '/other', 'tok', 'tok')).toBe(false)
+  })
+
+  it('hands the token only to an extension that asks at /pair', () => {
+    expect(pairRoute('GET', '/pair', 'chrome-extension://abcdef')).toBe(true)
+    expect(pairRoute('GET', '/pair', 'https://evil.example')).toBe(false)
+    expect(pairRoute('GET', '/pair', 'null')).toBe(false)
+    expect(pairRoute('GET', '/pair', undefined)).toBe(false)
+    expect(pairRoute('POST', '/pair', 'chrome-extension://abcdef')).toBe(false)
+  })
+
+  it('makes a copy for anyone with no token, which pairs before it posts', () => {
+    const files = extensionFiles('// eye', '')
+    expect(files['config.js']).toBe('self.MAYORLY = {"port":47731,"token":""}\n')
+    expect(JSON.parse(files['manifest.json']).version).toBe('1.8.0')
+    expect(files['background.js']).toContain("fetch(base + '/pair')")
+    expect(extensionFiles('// eye', 'tok')['config.js']).toContain('"token":"tok"')
+  })
+
+  it('pairs once, then posts a prompt with the token it was given', async () => {
+    const calls: { url: string; token?: string }[] = []
+    let listener: ((m: unknown, sender: unknown, reply: (x: unknown) => void) => unknown) | null = null
+    const sandbox = {
+      self: {} as { MAYORLY?: unknown },
+      importScripts: () => { sandbox.self.MAYORLY = { port: 47731, token: '' } },
+      fetch: async (url: string, init?: { headers?: Record<string, string> }) => {
+        calls.push({ url, token: init?.headers?.['X-Mayorly-Token'] })
+        if (url.endsWith('/pair')) return { ok: true, status: 200, json: async () => ({ token: 'tok' }) }
+        return { ok: true, status: 204, json: async () => null }
+      },
+      chrome: { runtime: { onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+    }
+    new Script(BACKGROUND).runInNewContext(sandbox)
+    listener!({ app: 'chatgpt-web', event: 'prompt' }, {}, () => {})
+    await new Promise((r) => setTimeout(r, 10))
+    expect(calls).toEqual([{ url: 'http://127.0.0.1:47731/pair', token: undefined }, { url: 'http://127.0.0.1:47731/agent', token: 'tok' }])
   })
 
   it('answers the stream eye with what the rule says, and a prompt as before', () => {

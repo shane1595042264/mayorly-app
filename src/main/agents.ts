@@ -8,6 +8,9 @@ import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import type { StreamReply } from '../shared/streamdeath'
 import WATCH from './ai-watch.ps1?raw'
 import EYE from './stream-eye.js?raw'
+import { AGENT_PORT, extensionFiles, pairRoute } from './extension'
+
+export { AGENT_PORT, AI_MATCHES, BACKGROUND, CONTENT, MANIFEST, STREAM_MATCHES, pairRoute } from './extension'
 
 // When you send an AI a prompt. Claude Code, Gemini CLI and Codex run AGENT_HOOK from their own
 // prompt hooks (UserPromptSubmit, BeforeAgent), which appends one line to AGENT_INBOX: the app,
@@ -25,8 +28,6 @@ export const EXTENSION_DIR = join(AGENT_DIR, 'chrome-extension')
 /** Windows: the watcher for the desktop apps and browsers, which have no hooks (ai-watch.ps1). */
 export const AGENT_WATCH = join(AGENT_DIR, 'ai-watch.ps1')
 const TOKEN_FILE = join(AGENT_DIR, 'token')
-/** The extension's listener. Fixed, so the extension needs no setup beyond loading it. */
-export const AGENT_PORT = 47731
 
 /**
  * The hook script: `node ai-hook.cjs <app> prompt`, the hook's JSON on stdin. Prints nothing,
@@ -71,91 +72,6 @@ process.stdin.on('end', finish)
 setTimeout(finish, 2000).unref()
 `
 
-/** The AI sites whose Stop button is a prompt. */
-export const AI_MATCHES = ['https://chatgpt.com/*', 'https://gemini.google.com/*']
-
-/** The stream sites the eye reads. */
-export const STREAM_MATCHES = [
-  'https://www.twitch.tv/*',
-  'https://player.twitch.tv/*',
-  'https://www.youtube.com/*',
-  'https://kick.com/*',
-  'https://live.bilibili.com/*',
-  'https://www.bilibili.com/*',
-  'https://www.huya.com/*',
-  'https://www.douyu.com/*',
-]
-
-export const MANIFEST = {
-  manifest_version: 3,
-  name: 'Mayorly',
-  version: '1.7.0',
-  description: 'Tells Mayorly on this computer when you send ChatGPT or Gemini a prompt, and, while a stream rule runs, what the stream shows, as a grid of colour (and for GTA, which pixels in its middle are white or red, to read WASTED); mutes the stream when a death or an ad break switches you away, if you let it.',
-  background: { service_worker: 'background.js' },
-  // scripting and the stream sites: the eye goes into stream tabs already open when the extension is installed or reloaded.
-  permissions: ['scripting'],
-  content_scripts: [
-    { matches: AI_MATCHES, js: ['content.js'], run_at: 'document_idle' },
-    { matches: STREAM_MATCHES, js: ['stream-eye.js'], run_at: 'document_idle', all_frames: true },
-  ],
-  host_permissions: [`http://127.0.0.1:${AGENT_PORT}/*`, ...STREAM_MATCHES, ...AI_MATCHES],
-}
-
-export const BACKGROUND = `// Mayorly: hands the pages' news to Mayorly on this computer.
-importScripts('config.js')
-const to = (path, m) =>
-  fetch('http://127.0.0.1:' + self.MAYORLY.port + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Mayorly-Token': self.MAYORLY.token },
-    body: JSON.stringify(m),
-  })
-// Installed or reloaded: stream and AI tabs already open get their script now, not at their next reload.
-chrome.runtime.onInstalled.addListener(() => {
-  const put = (urls, file, allFrames) =>
-    chrome.tabs.query({ url: urls }, (tabs) => {
-      for (const t of tabs || []) {
-        if (t.id === undefined) continue
-        chrome.scripting.executeScript({ target: { tabId: t.id, allFrames }, files: [file] }).catch(() => {})
-      }
-    })
-  put(${JSON.stringify(STREAM_MATCHES)}, 'stream-eye.js', true)
-  put(${JSON.stringify(AI_MATCHES)}, 'content.js', false)
-})
-chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  // The stream eye asks, and waits for whether to read the video.
-  if (m && m.mayorly === 'stream') {
-    const tab = sender.tab ? sender.tab.id + ':' + (sender.frameId || 0) : 'none'
-    const off = { armed: false, every: 5000 }
-    to('/stream', Object.assign({}, m, { tab, active: !!(sender.tab && sender.tab.active) }))
-      .then((r) => (r.ok ? r.json() : off))
-      .then((j) => reply(j || off), () => reply(off))
-    return true
-  }
-  to('/agent', m).catch(() => {})
-})
-`
-
-/** The page is writing an answer while its Stop button shows: that starting is the prompt. */
-export const CONTENT = `// Mayorly AI switch: watches for an answer starting to be written (the Stop button), nothing else.
-// Only one that starts after the page sat idle a moment counts: an answer that thinks in steps can
-// hide and show its Stop button between them, which is not a prompt you typed.
-(() => {
-  const app = location.host.includes('gemini') ? 'gemini-web' : 'chatgpt-web'
-  const busy = () => !!document.querySelector('[data-testid="stop-button"], button[aria-label^="Stop" i], button[aria-label*="stop response" i], button[aria-label*="stop generating" i]')
-  let was = busy()
-  let idleSince = was ? null : Date.now()
-  setInterval(() => {
-    const now = busy()
-    if (now && !was && idleSince !== null && Date.now() - idleSince >= 2500) {
-      try { chrome.runtime.sendMessage({ app, event: 'prompt' }) } catch {}
-    }
-    if (now) idleSince = null
-    else if (was || idleSince === null) idleSince = Date.now()
-    was = now
-  }, 500)
-})()
-`
-
 /** A prompt older than this when it is read is history. */
 const FRESH_MS = 2 * 60_000
 const KEEP_BYTES = 256 * 1024
@@ -179,11 +95,7 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       token = randomBytes(16).toString('hex')
       writeFileSync(TOKEN_FILE, token)
     }
-    writeIfChanged(join(EXTENSION_DIR, 'manifest.json'), JSON.stringify(MANIFEST, null, 2))
-    writeIfChanged(join(EXTENSION_DIR, 'background.js'), BACKGROUND)
-    writeIfChanged(join(EXTENSION_DIR, 'content.js'), CONTENT)
-    writeIfChanged(join(EXTENSION_DIR, 'stream-eye.js'), EYE)
-    writeIfChanged(join(EXTENSION_DIR, 'config.js'), `self.MAYORLY = ${JSON.stringify({ port: AGENT_PORT, token })}\n`)
+    for (const [name, text] of Object.entries(extensionFiles(EYE, token))) writeIfChanged(join(EXTENSION_DIR, name), text)
     if (process.platform === 'win32') writeIfChanged(AGENT_WATCH, WATCH.replace(/\r?\n/g, '\r\n'))
     // 0.1.66 to 0.1.68 followed Claude alone, by project folder.
     for (const old of ['claude-hook.cjs', 'claude.jsonl']) rmSync(join(AGENT_DIR, old), { force: true })
@@ -231,6 +143,11 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
 
   // The Chrome extension. Only a request with the token counts, so a web page cannot move the desk.
   const server = createServer((req, res) => {
+    // A copy of the extension downloaded from the site carries no token and asks for this one.
+    if (pairRoute(req.method, req.url, req.headers.origin)) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ token }))
+      return
+    }
     if (!agentRoute(req.method, req.url, token, req.headers['x-mayorly-token'])) {
       res.writeHead(403).end()
       return

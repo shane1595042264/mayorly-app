@@ -144,12 +144,16 @@ jobs:
             fs.writeFileSync("dist/mayorly-phone.json", JSON.stringify(m, null, 2))
             console.log(m)
           '
+      # The Chrome extension with no token, for shanejli.com/mayorly: it pairs with the app at /pair.
+      - name: Chrome extension
+        run: node --experimental-strip-types scripts/extension-zip.mts dist/mayorly-chrome-extension.zip
       - uses: actions/upload-artifact@v4
         with:
           name: mayorly-phone
           path: |
             dist/mayorly-phone-*.zip
             dist/mayorly-phone.json
+            dist/mayorly-chrome-extension.zip
   publish:
     needs: [dist, phone]
     runs-on: ubuntu-latest
