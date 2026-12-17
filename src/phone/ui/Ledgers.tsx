@@ -105,7 +105,8 @@ export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (led
 
 /** Screen pixels per art pixel for a book: the largest whole scale two of them fit side by side at. */
 const bookScale = (width: number) => Math.min(4, Math.max(1, Math.floor((width - 2 * GUTTER - ICON_GAP) / 2 / OPEN.w)))
-const GUTTER = 20
+// The grid reaches 6 px into the page's own gutter (.ledger-icons), so 3x fits a 430 px phone too.
+const GUTTER = 14
 const ICON_GAP = 12
 
 /**

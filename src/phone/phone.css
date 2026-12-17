@@ -576,7 +576,7 @@ body:has(.toast) .screen { padding-bottom: 96px; }
 
 /* ---- The ledgers as big icons (ui/Ledgers.tsx): the founder's open ledger, written on ----
    The book is drawn at a whole scale and its words sit on its two pages, in his own dark ink. */
-.ledger-icons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; margin-top: 14px; }
+.ledger-icons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; margin: 14px -6px 0; }
 .ledger-icon { display: grid; justify-items: center; align-content: start; min-width: 0; text-align: center; }
 .book { position: relative; display: grid; place-items: end center; }
 .book > .px { display: block; }
