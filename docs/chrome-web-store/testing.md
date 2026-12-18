@@ -34,9 +34,9 @@ Extensions menu (the puzzle piece) until you pin it. If you added it before the 
 click it there once, which says hello to the app.
 
 To see that the app hears it: in the Deck, click **Settings**, then **Auto switch**; under the AI
-prompt rule it says when the Chrome extension was last heard from (as of when Settings opened). The
-note about Load unpacked that shows there before the first hello is for a copy loaded by hand; the
-store's copy needs none of it.
+prompt rule it says when the Chrome extension was last heard from (as of when Settings opened).
+Before the first hello a note shows there instead: for the store's copy it says to open Mayorly once
+from the Extensions menu, as above; its Load unpacked part is for a copy loaded by hand.
 
 ## 3. A prompt to an AI chat switches the task
 
@@ -65,10 +65,11 @@ The extension never reads the prompt or the answer; it only notices that the Sto
 Deaths and ads cannot be made to happen on demand, so this step can take a while. While the first
 task runs, bringing a live stream's tab to the front switches to the stream task too.
 
-The rules watch only while a work block runs. A block lasts 25 minutes, then a rest of 5 (15 after
-every fourth block) starts by itself, and the line beside the tomato says Rest. During a rest an AI
-prompt, a death, an ad or a stream brought to the front switches nothing; the next block starts by
-itself when the rest ends, and the watching with it.
+No rule acts during a rest. A block lasts 25 minutes, then a rest of 5 (15 after every fourth
+block) starts by itself, and the line beside the tomato says Rest (Long rest after the fourth); the
+next block starts by itself when the rest ends, and the watching with it. Deaths and ads are watched
+only while a block runs, not while it is paused (locking the screen pauses it); an AI prompt or a
+stream brought to the front still switches a paused block, and starts its clock.
 
 ## 5. Feedback, and the app not running
 
