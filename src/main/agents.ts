@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -99,11 +99,22 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       token = randomBytes(16).toString('hex')
       writeFileSync(TOKEN_FILE, token)
     }
-    for (const [name, text] of Object.entries(extensionFiles(EYE, token, true))) writeIfChanged(join(EXTENSION_DIR, name), text)
-    // The founder's tomato on the toolbar button, as the store's copy has it.
-    mkdirSync(join(EXTENSION_DIR, 'icons'), { recursive: true })
-    const icons: Record<string, string> = { '16': ICON16, '32': ICON32, '48': ICON48, '128': ICON128 }
-    for (const [n, file] of Object.entries(ICONS)) copyFileSync(icons[n], join(EXTENSION_DIR, file))
+    // The founder's tomato on the toolbar button, as the store's copy has it. On its own: icons that
+    // cannot be written leave the manifest naming none, never the extension or the listener unwritten.
+    let icons = false
+    try {
+      mkdirSync(join(EXTENSION_DIR, 'icons'), { recursive: true })
+      const from: Record<string, string> = { '16': ICON16, '32': ICON32, '48': ICON48, '128': ICON128 }
+      for (const [n, file] of Object.entries(ICONS)) {
+        const bytes = readFileSync(from[n])
+        const to = join(EXTENSION_DIR, file)
+        if (!existsSync(to) || !readFileSync(to).equals(bytes)) writeFileSync(to, bytes)
+      }
+      icons = true
+    } catch (err) {
+      console.warn('[agents] no icons for the Chrome extension:', err instanceof Error ? err.message : String(err))
+    }
+    for (const [name, text] of Object.entries(extensionFiles(EYE, token, icons))) writeIfChanged(join(EXTENSION_DIR, name), text)
     if (process.platform === 'win32') writeIfChanged(AGENT_WATCH, WATCH.replace(/\r?\n/g, '\r\n'))
     // 0.1.66 to 0.1.68 followed Claude alone, by project folder.
     for (const old of ['claude-hook.cjs', 'claude.jsonl']) rmSync(join(AGENT_DIR, old), { force: true })
@@ -160,6 +171,9 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       res.writeHead(403).end()
       return
     }
+    // 1.12.0 and later name their version on every post (1.10.0 and 1.11.0 only in the hello).
+    const named = req.headers['x-mayorly-version']
+    const said = typeof named === 'string' && named ? named.slice(0, 20) : null
     let body = ''
     let over = false
     // A frame of a GTA stream carries two word masks (about 4.6 kB) on top of its grid.
@@ -181,15 +195,17 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       }
       if (req.url === '/hello') {
         const v = safeJson(body) as { version?: unknown }
-        ext?.heard(typeof v.version === 'string' ? v.version.slice(0, 20) : null)
+        ext?.heard(typeof v.version === 'string' && v.version ? v.version.slice(0, 20) : said)
         res.writeHead(204).end()
         return
       }
-      // An extension older than 1.10.0 never says hello; its posts show it runs all the same.
-      if (req.url === '/agent' || req.url === '/stream') ext?.heard(null)
+      // Every post shows the extension runs, with its version when it names one; null leaves the app
+      // the version of its last hello (none from one older than 1.10.0).
+      if (req.url === '/agent' || req.url === '/stream') ext?.heard(said)
       if (req.url === '/feedback') {
         const j = (safeJson(body) ?? {}) as Record<string, unknown>
         const s = (k: string, max: number) => (typeof j[k] === 'string' ? (j[k] as string).slice(0, max) : '')
+        ext?.heard(said ?? (s('version', 20) || null))
         const text = s('text', 8000).trim()
         const shot = s('screenshot', 6 * 1024 * 1024)
         const reply = (status: number, json: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
@@ -221,7 +237,10 @@ export function agentRoute(method: string | undefined, url: string | undefined, 
 
 /** What the app does with the extension's hello and its feedback. */
 export interface ExtensionHandlers {
-  /** The extension spoke: its version when it said hello (1.10.0 and later, each time Chrome starts it), else null. */
+  /**
+   * The extension spoke: its version, from its hello (1.10.0 and later, each time Chrome starts it) or
+   * from any post (1.12.0 and later), else null (an older one, which names none).
+   */
   heard: (version: string | null) => void
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
 }

@@ -796,8 +796,8 @@ function boot() {
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }
-  // When the Chrome extension last spoke, and its version from its last hello ('' if it never said one:
-  // older than 1.10.0). The AI prompt rule's row in Settings says it. Kept in extension.json beside the
+  // When the Chrome extension last spoke, and its version from its last hello or post ('' if it never
+  // named one: older than 1.10.0, or a 1.10.0 or 1.11.0 whose hello came while the app was down). The AI prompt rule's row in Settings says it. Kept in extension.json beside the
   // save: Chrome starts the extension's script only now and then, so a restart of Mayorly alone would
   // hear nothing for a while. Written when the version changes and at most once a minute otherwise,
   // since the stream eye speaks every few seconds.
@@ -837,7 +837,7 @@ function boot() {
       const now = Date.now()
       const version = said ?? chromeSeen?.version ?? ''
       const changed = chromeSeen?.version !== version
-      if (changed) log.info('[agents]', version ? `Chrome extension ${version} is running` : 'a Chrome extension older than 1.10.0 is running')
+      if (changed) log.info('[agents]', version ? `Chrome extension ${version} is running` : 'a Chrome extension that names no version is running (older than 1.10.0, or its hello was missed)')
       chromeSeen = { version, at: now }
       if (!changed && now - chromeWritten < 60_000) return
       chromeWritten = now

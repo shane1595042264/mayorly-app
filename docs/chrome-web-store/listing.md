@@ -6,7 +6,9 @@ icon is `build/extension/icon128.png`, the founder's tomato at 8x.
 
 After the first version is published by hand, CI publishes every new version (`scripts/cws-publish.mjs`,
 the last step of `dist.yml`): bump `MANIFEST.version` in `src/main/extension.ts`, push, and Chrome
-updates everyone after review. It needs three repository secrets: `CWS_SERVICE_ACCOUNT` (the service
+updates everyone after review. While an earlier version is still in review the script uploads nothing
+(the store takes nothing new meanwhile), and the newest version goes in with the first release after
+that review ends, or a run of `dist.yml` started by hand. It needs three repository secrets: `CWS_SERVICE_ACCOUNT` (the service
 account's JSON key), `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID`.
 
 ## Store listing
@@ -27,7 +29,7 @@ Leave a stream when the streamer dies or an ad starts. If a task in Mayorly watc
 
 Send feedback from the toolbar. Click the tomato in Chrome's toolbar and write what happened: Mayorly files it for the developer with the name of the site you were on, a picture of the tab if you tick it, and your Mayorly account's name and email if you are signed in, so the developer can answer.
 
-Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1, and only feedback you send yourself goes further. No analytics. It never reads your prompts or the answers; on stream sites it tells the app only the page's title, a tiny grid of the video's colours and whether an ad shows. Each time Chrome starts it, it asks the app for the key that lets it in, and the app gives that key only to an extension, never to a web page.
+Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1, and only feedback you send yourself goes further. No analytics. It never reads your prompts or the answers. On those stream sites it tells the app each page's title and the game it names, whether it is live, when you bring it to the front and whether an ad shows, and while a stream rule runs, a tiny grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). Each time Chrome starts it, it asks the app for the key that lets it in, and the app gives that key only to an extension, never to a web page.
 
 **Homepage:** https://shanejli.com/mayorly
 **Support:** https://github.com/shane1595042264/mayorly-app/issues
@@ -48,10 +50,10 @@ Private by design. Everything goes to the Mayorly app on your own computer at 12
 
 **Data usage:** the store counts data an extension handles even when it never leaves the computer (its User Data FAQ, question 3), so tick these five:
 
-- **Personally identifiable information:** feedback sent while you are signed in to Mayorly carries your account's name and email, added by the app, so the developer can answer. The extension never reads them from a page.
+- **Personally identifiable information:** feedback sent while you are signed in to Mayorly carries your account's name and email, which Mayorly's server adds from your sign-in, so the developer can answer. The extension never reads them from a page.
 - **Personal communications:** the words of feedback you send.
-- **Web history:** the name of the site you sent feedback from (to the developer, with the feedback), and the titles of stream pages (only to the app on your computer).
-- **User activity:** that you sent a prompt to ChatGPT, Claude or Gemini, and on which site, known from the page's Stop button (only to the app on your computer).
+- **Web history:** the name of the site you sent feedback from (to the developer, with the feedback), and the titles of pages on the six stream sites, YouTube videos embedded elsewhere included (only to the app on your computer).
+- **User activity:** that you sent a prompt to ChatGPT, Claude or Gemini, and on which site, known from the page's Stop button, and when you bring a stream page to the front (only to the app on your computer).
 - **Website content:** a picture of the tab, only when you tick it (to the developer, with the feedback), and a 32x18 grid of a stream video's colours, its word masks and whether its ad banner shows (only to the app on your computer).
 
 Leave the rest unticked (health, financial, authentication, location). Certify all three statements (not sold, not used for unrelated purposes, not used for creditworthiness).

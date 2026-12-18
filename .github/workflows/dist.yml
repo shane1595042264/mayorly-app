@@ -172,7 +172,8 @@ jobs:
           gh release create "v$MAYORLY_VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mayorly $MAYORLY_VERSION" --notes "$NOTES" --draft
           gh release edit "v$MAYORLY_VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       # A new extension version goes to the Chrome Web Store for review, and from there to everyone who
-      # installed it. Does nothing until the store's secrets are set, or when the store has this version.
+      # installed it. Does nothing until the store's secrets are set, when the store has this version, or
+      # while an earlier version is in review (the first release after that review sends the newest).
       - uses: actions/checkout@v4
         with:
           path: src

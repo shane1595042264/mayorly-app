@@ -27,7 +27,7 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.11.0',
+  version: '1.12.0',
   // The store takes 132 characters at most.
   description: 'Tells the Mayorly app on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows.',
   homepage_url: 'https://shanejli.com/mayorly',
@@ -58,10 +58,11 @@ const pair = () =>
     .then((r) => (r.ok ? r.json() : null))
     .then((j) => { if (j && j.token) token = j.token; return !!(j && j.token) }, () => false)
     .finally(() => { pairing = null }))
+// Every post names the version, so the app knows it even when it missed the hello (it was not running then).
 const send = (path, m) =>
   fetch(base + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Mayorly-Token': token },
+    headers: { 'Content-Type': 'application/json', 'X-Mayorly-Token': token, 'X-Mayorly-Version': chrome.runtime.getManifest().version },
     body: JSON.stringify(m),
   })
 const to = async (path, m) => {
@@ -145,6 +146,7 @@ export const POPUP_HTML = `<!doctype html>
   #status { min-height: 1.4em; margin: 10px 0 0; color: var(--ink2); }
   #status.ok { color: var(--accent); }
   #status.bad { color: #f07a6a; }
+  p.small { margin: 14px 0 0; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -154,6 +156,7 @@ export const POPUP_HTML = `<!doctype html>
 <label><input type="checkbox" id="shot"> Attach a picture of this tab</label>
 <button id="send" type="button">Send</button>
 <div id="status" role="status"></div>
+<p class="small">Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows, so it can switch your task.</p>
 <script src="popup.js"></script>
 </body>
 </html>
@@ -185,21 +188,25 @@ const shrink = (url) => new Promise((ok) => {
   img.src = url
 })
 // Chrome refuses some pages (a file it was not allowed to read, a page a policy blocks): null then.
-const picture = () => new Promise((ok) => {
-  if (!shot.checked) return ok(null)
+const picture = (wanted) => new Promise((ok) => {
+  if (!wanted) return ok(null)
   chrome.tabs.captureVisibleTab(undefined, { format: 'jpeg', quality: 80 }, (url) => ok(chrome.runtime.lastError || !url ? null : shrink(url)))
 })
 send.addEventListener('click', async () => {
   const words = text.value.trim()
   if (!words) return say('Say something first.', 'bad')
+  // The box as it was at Send, and locked until the answer, so the answer speaks of what was sent.
+  const wanted = shot.checked
   send.disabled = true
+  shot.disabled = true
   say('Sending...')
-  const [host, screenshot] = await Promise.all([site(), picture()])
+  const [host, screenshot] = await Promise.all([site(), picture(wanted)])
   chrome.runtime.sendMessage({ mayorly: 'feedback', text: words, site: host, screenshot }, (r) => {
     send.disabled = false
+    shot.disabled = false
     if (chrome.runtime.lastError || !r) return say('Mayorly is not running on this computer.', 'bad')
     if (r.error) return say(r.error, 'bad')
-    const without = shot.checked && !screenshot
+    const without = wanted && !screenshot
     text.value = ''
     shot.checked = false
     say('Sent as ' + r.key + (without ? ', without the picture: Chrome would not take one of this page.' : '. Thank you.'), 'ok')
@@ -233,7 +240,7 @@ export function extensionFiles(eye: string, token: string, icons = false): Recor
  * The door that hands out the token: a POST of /pair from an extension. A web page cannot send an
  * extension's Origin, and the answer carries no CORS header, so no page can read it either. Not a
  * GET: an extension's GET to a host it has permission for carries no Origin at all, so in Chrome
- * the GET of 1.9.0 and 1.10.0 was always refused and those downloads never paired.
+ * the GET of 1.8.0 to 1.10.0 was always refused and those downloads never paired.
  */
 export function pairRoute(method: string | undefined, url: string | undefined, origin: unknown): boolean {
   return method === 'POST' && url === '/pair' && typeof origin === 'string' && origin.startsWith('chrome-extension://')

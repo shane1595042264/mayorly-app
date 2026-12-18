@@ -130,7 +130,7 @@ describe('the hook', { timeout: 30_000 }, () => {
 
 describe('the extension', () => {
   it('carries the stream eye beside the prompt watcher, and both scripts parse', () => {
-    expect(MANIFEST.version).toBe('1.11.0')
+    expect(MANIFEST.version).toBe('1.12.0')
     expect(MANIFEST.content_scripts[1]).toMatchObject({ js: ['stream-eye.js'], matches: STREAM_MATCHES, all_frames: true })
     expect(STREAM_MATCHES).toContain('https://www.twitch.tv/*')
     expect(() => new Script(BACKGROUND)).not.toThrow()
@@ -162,7 +162,7 @@ describe('the extension', () => {
   it('makes a copy for anyone with no token, which pairs before it posts', () => {
     const files = extensionFiles('// eye', '')
     expect(files['config.js']).toBe('self.MAYORLY = {"port":47731,"token":""}\n')
-    expect(JSON.parse(files['manifest.json']).version).toBe('1.11.0')
+    expect(JSON.parse(files['manifest.json']).version).toBe('1.12.0')
     expect(files['background.js']).toContain("fetch(base + '/pair', { method: 'POST' })")
     expect(extensionFiles('// eye', 'tok')['config.js']).toContain('"token":"tok"')
   })
@@ -176,10 +176,12 @@ describe('the extension', () => {
       fetch: async (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
         calls.push({ url, token: init?.headers?.['X-Mayorly-Token'] })
         expect(init?.method).toBe('POST')
+        // Every post but the pairing names the version, so a missed hello costs the app nothing.
+        if (!url.endsWith('/pair')) expect(init?.headers?.['X-Mayorly-Version']).toBe('1.12.0')
         if (url.endsWith('/pair')) return { ok: true, status: 200, json: async () => ({ token: 'tok' }) }
         return { ok: true, status: 204, json: async () => null }
       },
-      chrome: { runtime: { getManifest: () => ({ version: '1.11.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+      chrome: { runtime: { getManifest: () => ({ version: '1.12.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
     }
     new Script(BACKGROUND).runInNewContext(sandbox)
     listener!({ app: 'chatgpt-web', event: 'prompt' }, {}, () => {})
@@ -203,12 +205,12 @@ describe('the extension', () => {
         if (url.endsWith('/feedback')) bodies.push(JSON.parse(init!.body!))
         return { ok: true, status: 200, json: async () => ({ key: 'MAYOR-99' }) }
       },
-      chrome: { runtime: { getManifest: () => ({ version: '1.11.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+      chrome: { runtime: { getManifest: () => ({ version: '1.12.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
     }
     new Script(BACKGROUND).runInNewContext(sandbox)
     const ask = (m: unknown) => new Promise((ok) => expect(listener!(m, {}, ok)).toBe(true))
     expect(await ask({ mayorly: 'feedback', text: 'the popup works', site: 'gemini.google.com' })).toEqual({ key: 'MAYOR-99' })
-    expect(bodies).toEqual([{ text: 'the popup works', screenshot: null, site: 'gemini.google.com', version: '1.11.0' }])
+    expect(bodies).toEqual([{ text: 'the popup works', screenshot: null, site: 'gemini.google.com', version: '1.12.0' }])
     up = false
     expect(await ask({ mayorly: 'feedback', text: 'and now?' })).toEqual({ error: 'Mayorly is not running on this computer' })
   })
