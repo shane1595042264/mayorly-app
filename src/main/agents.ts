@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -8,13 +8,17 @@ import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import type { StreamReply } from '../shared/streamdeath'
 import WATCH from './ai-watch.ps1?raw'
 import EYE from './stream-eye.js?raw'
-import { AGENT_PORT, extensionFiles, pairRoute } from './extension'
+import ICON16 from '../../build/extension/icon16.png?asset'
+import ICON32 from '../../build/extension/icon32.png?asset'
+import ICON48 from '../../build/extension/icon48.png?asset'
+import ICON128 from '../../build/extension/icon128.png?asset'
+import { AGENT_PORT, ICONS, extensionFiles, pairRoute } from './extension'
 
 export { AGENT_PORT, AI_MATCHES, BACKGROUND, CONTENT, MANIFEST, STREAM_MATCHES, pairRoute } from './extension'
 
 // When you send an AI a prompt. Claude Code, Gemini CLI and Codex run AGENT_HOOK from their own
 // prompt hooks (UserPromptSubmit, BeforeAgent), which appends one line to AGENT_INBOX: the app,
-// the time, and whether a person typed it; never the prompt. ChatGPT and Gemini in Chrome come through the Mayorly extension in
+// the time, and whether a person typed it; never the prompt. ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension in
 // EXTENSION_DIR, which posts the same to a listener on 127.0.0.1 with the token in TOKEN_FILE.
 // The same extension carries the stream eye (stream-eye.js): on stream sites it says hello, and
 // while a stream rule runs it posts a grid of the video's colour to /stream (shared/streamdeath.ts).
@@ -95,7 +99,11 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       token = randomBytes(16).toString('hex')
       writeFileSync(TOKEN_FILE, token)
     }
-    for (const [name, text] of Object.entries(extensionFiles(EYE, token))) writeIfChanged(join(EXTENSION_DIR, name), text)
+    for (const [name, text] of Object.entries(extensionFiles(EYE, token, true))) writeIfChanged(join(EXTENSION_DIR, name), text)
+    // The founder's tomato on the toolbar button, as the store's copy has it.
+    mkdirSync(join(EXTENSION_DIR, 'icons'), { recursive: true })
+    const icons: Record<string, string> = { '16': ICON16, '32': ICON32, '48': ICON48, '128': ICON128 }
+    for (const [n, file] of Object.entries(ICONS)) copyFileSync(icons[n], join(EXTENSION_DIR, file))
     if (process.platform === 'win32') writeIfChanged(AGENT_WATCH, WATCH.replace(/\r?\n/g, '\r\n'))
     // 0.1.66 to 0.1.68 followed Claude alone, by project folder.
     for (const old of ['claude-hook.cjs', 'claude.jsonl']) rmSync(join(AGENT_DIR, old), { force: true })
@@ -153,21 +161,32 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       return
     }
     let body = ''
+    let over = false
     // A frame of a GTA stream carries two word masks (about 4.6 kB) on top of its grid.
-    // Feedback may carry a picture of the tab.
+    // Feedback may carry a picture of the tab: too big, it hears why rather than a cut line.
     const limit = req.url === '/stream' ? 16384 : req.url === '/feedback' ? 6 * 1024 * 1024 : 2048
     req.setEncoding('utf8')
     req.on('data', (c: string) => {
+      if (over) return
       body += c
-      if (body.length > limit) req.destroy()
+      if (body.length <= limit) return
+      over = true
+      body = ''
+      if (req.url !== '/feedback') req.destroy()
     })
     req.on('end', () => {
+      if (over) {
+        res.writeHead(413, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'That is too big to send. Untick the picture and try again.' }))
+        return
+      }
       if (req.url === '/hello') {
         const v = safeJson(body) as { version?: unknown }
-        if (typeof v.version === 'string') ext?.hello(v.version.slice(0, 20))
+        ext?.heard(typeof v.version === 'string' ? v.version.slice(0, 20) : null)
         res.writeHead(204).end()
         return
       }
+      // An extension older than 1.10.0 never says hello; its posts show it runs all the same.
+      if (req.url === '/agent' || req.url === '/stream') ext?.heard(null)
       if (req.url === '/feedback') {
         const j = (safeJson(body) ?? {}) as Record<string, unknown>
         const s = (k: string, max: number) => (typeof j[k] === 'string' ? (j[k] as string).slice(0, max) : '')
@@ -202,7 +221,8 @@ export function agentRoute(method: string | undefined, url: string | undefined, 
 
 /** What the app does with the extension's hello and its feedback. */
 export interface ExtensionHandlers {
-  hello: (version: string) => void
+  /** The extension spoke: its version when it said hello (1.10.0 and later, each time Chrome starts it), else null. */
+  heard: (version: string | null) => void
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
 }
 

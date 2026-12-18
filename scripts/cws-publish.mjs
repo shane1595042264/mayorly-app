@@ -55,8 +55,23 @@ const auth = await token()
 const status = await call(auth, `${api}:fetchStatus`)
 const live = versionsOf(status.publishedItemRevisionStatus)
 const waiting = versionsOf(status.submittedItemRevisionStatus)
-if (live.includes(version) || waiting.includes(version)) {
-  console.log(`[cws] ${version} is already ${live.includes(version) ? 'live' : 'in review'}: nothing to do`)
+// The submitted revision stays set until the next publish, whatever became of it.
+const state = status.submittedItemRevisionStatus?.state ?? ''
+if (live.includes(version)) {
+  console.log(`[cws] ${version} is already live: nothing to do`)
+  process.exit(0)
+}
+if (waiting.includes(version)) {
+  const said = { PENDING_REVIEW: 'in review', REJECTED: 'rejected', CANCELLED: 'cancelled, back to a draft', STAGED: 'approved and staged' }[state] ?? `submitted (${state || 'state not given'})`
+  console.log(`[cws] ${version} is already ${said}: nothing to do`)
+  // Sent again unchanged, a rejected package would only be rejected again.
+  if (state === 'REJECTED' || state === 'CANCELLED') console.log('[cws] fix it in the developer dashboard and submit it there, or bump MANIFEST.version in src/main/extension.ts')
+  process.exit(0)
+}
+// The store takes nothing new while a review runs; cancelling it would restart the wait every time the
+// version moves. So the newest version goes in with the first release after that review ends.
+if (state === 'PENDING_REVIEW') {
+  console.log(`[cws] ${waiting.join(', ') || 'an earlier version'} is still in review, so ${version} waits for the first release after it`)
   process.exit(0)
 }
 

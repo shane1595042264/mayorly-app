@@ -796,23 +796,28 @@ function boot() {
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }
-  // The Chrome extension says hello each time it starts: the AI prompt rule's row says whether it runs here.
-  // Kept in extension.json beside the save: Chrome starts the extension's script only now and then, so
-  // a restart of Mayorly alone would hear nothing for a while.
+  // When the Chrome extension last spoke, and its version from its last hello ('' if it never said one:
+  // older than 1.10.0). The AI prompt rule's row in Settings says it. Kept in extension.json beside the
+  // save: Chrome starts the extension's script only now and then, so a restart of Mayorly alone would
+  // hear nothing for a while. Written when the version changes and at most once a minute otherwise,
+  // since the stream eye speaks every few seconds.
   const chromeFile = join(dataDir, 'extension.json')
   let chromeSeen: { version: string; at: number } | null = null
+  let chromeWritten = 0
   try {
     const j = JSON.parse(readFileSync(chromeFile, 'utf8')) as { version?: unknown; at?: unknown }
     if (typeof j.version === 'string' && typeof j.at === 'number') chromeSeen = { version: j.version, at: j.at }
   } catch {
     // Never heard from on this computer.
   }
-  ipcMain.handle(IPC.claudeHookGet, () => ({ ...claudeHookStatus(), chrome: chromeSeen }))
-  ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(join(EXTENSION_DIR, 'manifest.json')))
+  const agentsStatus = (st: ReturnType<typeof claudeHookStatus>) => ({ ...st, chrome: chromeSeen, extensionFolder: EXTENSION_DIR })
+  ipcMain.handle(IPC.claudeHookGet, () => agentsStatus(claudeHookStatus()))
+  // The folder itself, picked out in its parent, so it can be dragged into Chrome's Load unpacked picker.
+  ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(EXTENSION_DIR))
   ipcMain.handle(IPC.claudeHookConnect, async () => {
     const st = await connectClaudeHook()
     log.info('[agents]', `Claude Code's hook: ${st.connected ? 'connected' : st.error}`)
-    return st
+    return agentsStatus(st)
   })
   // Said once a launch, so a rule that hears nothing is found in the log and not by its silence.
   const hook = claudeHookStatus()
@@ -828,19 +833,26 @@ function boot() {
       else onPrompt(e)
     }, PAIR_WAIT_MS)
   }, stream.onStream, {
-    hello: (version) => {
-      if (chromeSeen?.version !== version) log.info('[agents]', `Chrome extension ${version} is running`)
-      chromeSeen = { version, at: Date.now() }
+    heard: (said) => {
+      const now = Date.now()
+      const version = said ?? chromeSeen?.version ?? ''
+      const changed = chromeSeen?.version !== version
+      if (changed) log.info('[agents]', version ? `Chrome extension ${version} is running` : 'a Chrome extension older than 1.10.0 is running')
+      chromeSeen = { version, at: now }
+      if (!changed && now - chromeWritten < 60_000) return
+      chromeWritten = now
       try {
         writeFileSync(chromeFile, JSON.stringify(chromeSeen))
       } catch {
-        // Only a status line; the next hello writes it again.
+        // Only a status line; the next word from it writes it again.
       }
     },
     // Feedback from the extension's popup goes the way the deck's does, naming the site it came from.
     feedback: async (d) => {
       const platform = `${process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform} chrome`
-      const text = `${d.text}\n\n(From the Chrome extension ${d.version}${d.site ? ` on ${d.site}` : ''})`
+      // The server keeps 8000 characters; the line saying where it came from fits inside them.
+      const foot = `\n\n(From the Chrome extension ${d.version}${d.site ? ` on ${d.site}` : ''})`
+      const text = d.text.slice(0, 8000 - foot.length) + foot
       const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit}), extension ${d.version}`, { text, screenshot: d.screenshot })
       log.info('[feedback] sent from the Chrome extension', sent.key)
       return sent

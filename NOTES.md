@@ -2,11 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## Feedback from Chrome, and whether the extension runs here
+## The Chrome extension connects, and has a feedback button
 
-- The Chrome extension has a button in the toolbar now: click the tomato, write what happened, and it goes to the founder's board. Tick the box to attach a picture of the tab.
-- Settings, Auto switch, under the AI prompt rule, now says whether the Chrome extension is running on this computer. If it is not, ChatGPT, Claude and Gemini in Chrome switch nothing here, and Show the folder opens what to load in chrome://extensions.
-- A prompt you send Claude on claude.ai switches your task too, as ChatGPT and Gemini already did. All of this needs the extension at version 1.10.0.
+- The extension downloaded from shanejli.com never connected to the app: Chrome left out what the app checks when the extension asked for its key. It asks the right way now, so the download, and the Chrome Web Store copy coming next, work.
+- The extension has a button in Chrome's toolbar: the tomato, under the puzzle piece until you pin it. Click it, write what happened, and it goes to the founder's board with the name of the site you were on. Tick the box to attach a picture of the tab.
+- Settings, Auto switch, under the AI prompt rule, says when the Chrome extension was last heard from on this computer, or how to load it. On a Mac nothing else hears a prompt in Chrome, so without it ChatGPT, Claude and Gemini in Chrome switch nothing there.
+- A prompt you send Claude on claude.ai switches your task too. All of this needs the extension at version 1.11.0: press its reload button in chrome://extensions.
 
 ## Move a task to the couch
 

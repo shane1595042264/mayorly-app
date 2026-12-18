@@ -25,9 +25,9 @@ Switch while an AI thinks. When you send a prompt to ChatGPT, Claude or Gemini, 
 
 Leave a stream when the streamer dies or an ad starts. If a task in Mayorly watches a stream (Twitch, YouTube, Kick, Bilibili, Huya, Douyu), the extension reads a tiny grid of the video's colours so Mayorly can tell a League of Legends death or a GTA 6 WASTED from play, and it notices the site's own ad banner. Mayorly then switches you back to work and can mute the stream until you return.
 
-Send feedback from the toolbar. Click the tomato in Chrome's toolbar, write what happened, and Mayorly files it for the developer, with a picture of the tab if you tick it.
+Send feedback from the toolbar. Click the tomato in Chrome's toolbar and write what happened: Mayorly files it for the developer with the name of the site you were on, a picture of the tab if you tick it, and your Mayorly account's name and email if you are signed in, so the developer can answer.
 
-Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1, and only feedback you send yourself goes further. No account, no analytics, no pictures or text from the page. The first time it runs it pairs with the app, which hands its key only to an extension, never to a web page.
+Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1, and only feedback you send yourself goes further. No analytics. It never reads your prompts or the answers; on stream sites it tells the app only the page's title, a tiny grid of the video's colours and whether an ad shows. Each time Chrome starts it, it asks the app for the key that lets it in, and the app gives that key only to an extension, never to a web page.
 
 **Homepage:** https://shanejli.com/mayorly
 **Support:** https://github.com/shane1595042264/mayorly-app/issues
@@ -38,15 +38,23 @@ Private by design. Everything goes to the Mayorly app on your own computer at 12
 
 **Permission justifications:**
 
-- `activeTab`: the toolbar button's feedback box can attach a picture of the tab it was opened on, only when you tick it.
+- `activeTab`: when you click the toolbar button, its feedback box reads the name of the site you are on, which goes with your feedback, and can attach a picture of that tab, only when you tick it.
 - `scripting`: when the extension is installed or updated, it puts its scripts into AI and stream tabs that are already open, so they work without reloading those tabs.
 - Host permission `http://127.0.0.1:47731/*`: the only place the extension sends anything, the Mayorly app on the same computer.
 - Host permissions for chatgpt.com, claude.ai and gemini.google.com: to see whether the page's Stop button is showing, which means an answer is being written after you sent a prompt.
-- Host permissions for twitch.tv, youtube.com, kick.com, bilibili.com, huya.com and douyu.com: to read a 32x18 grid of the playing video's colours (and for GTA 6 a one-bit mask of the frame's middle), the page's title and game, and whether the site shows its ad banner, and to mute and unmute the stream with the player's own button when Mayorly switches you away and back.
+- Host permissions for twitch.tv, youtube.com, kick.com, bilibili.com, huya.com and douyu.com: to read a 32x18 grid of the playing video's colours (and for GTA 6 two one-bit masks of the frame's middle, its near-white and its bright red pixels), the page's title and game, and whether the site shows its ad banner, and to mute and unmute the stream with the player's own button when Mayorly switches you away and back.
 
 **Remote code:** No, I am not using remote code. Every script is in the package.
 
-**Data usage:** tick **Website content** only, for feedback: when you press Send in the toolbar button's feedback box, your words, the site's name and (if ticked) a picture of the tab go through the Mayorly app to the developer's issue tracker. Nothing else is collected; everything else goes only to the user's own computer (127.0.0.1) and is not kept by the extension. Certify all three statements (not sold, not used for unrelated purposes, not used for creditworthiness).
+**Data usage:** the store counts data an extension handles even when it never leaves the computer (its User Data FAQ, question 3), so tick these five:
+
+- **Personally identifiable information:** feedback sent while you are signed in to Mayorly carries your account's name and email, added by the app, so the developer can answer. The extension never reads them from a page.
+- **Personal communications:** the words of feedback you send.
+- **Web history:** the name of the site you sent feedback from (to the developer, with the feedback), and the titles of stream pages (only to the app on your computer).
+- **User activity:** that you sent a prompt to ChatGPT, Claude or Gemini, and on which site, known from the page's Stop button (only to the app on your computer).
+- **Website content:** a picture of the tab, only when you tick it (to the developer, with the feedback), and a 32x18 grid of a stream video's colours, its word masks and whether its ad banner shows (only to the app on your computer).
+
+Leave the rest unticked (health, financial, authentication, location). Certify all three statements (not sold, not used for unrelated purposes, not used for creditworthiness).
 
 **Privacy policy:** https://mayorly-api-production.up.railway.app/privacy
 

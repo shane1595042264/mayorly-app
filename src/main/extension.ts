@@ -3,7 +3,7 @@
  * this computer's token (agents.ts), and every release zips them with no token and the icons as
  * mayorly-chrome-extension.zip (scripts/extension-zip.mts): the Chrome Web Store's package
  * (scripts/cws-publish.mjs publishes a new version) and shanejli.com/mayorly's download. That copy
- * asks the app for the token at /pair. No imports, so Node can run this file as it is.
+ * asks the app for the token with a POST of /pair. No imports, so Node can run this file as it is.
  */
 
 /** The extension's listener. Fixed, so the extension needs no setup beyond loading it. */
@@ -27,7 +27,7 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.10.0',
+  version: '1.11.0',
   // The store takes 132 characters at most.
   description: 'Tells the Mayorly app on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows.',
   homepage_url: 'https://shanejli.com/mayorly',
@@ -47,13 +47,14 @@ export const BACKGROUND = `// Mayorly: hands the pages' news to Mayorly on this 
 importScripts('config.js')
 const base = 'http://127.0.0.1:' + self.MAYORLY.port
 let token = self.MAYORLY.token || ''
-// A copy downloaded from shanejli.com carries no token: it asks the app for this computer's, which
-// answers an extension and never a web page. A token the app no longer takes is asked for again.
-// One ask at a time: the hello and a first prompt arriving together share it.
+// A copy from the store or shanejli.com carries no token: it asks the app for this computer's, which
+// answers an extension and never a web page. A POST, since Chrome sends the extension's Origin only
+// on that: the host permission takes a GET out of CORS, and with it the Origin header. A token the
+// app no longer takes is asked for again. One ask at a time: the hello and a first prompt share it.
 let pairing = null
 const pair = () =>
   pairing ||
-  (pairing = fetch(base + '/pair')
+  (pairing = fetch(base + '/pair', { method: 'POST' })
     .then((r) => (r.ok ? r.json() : null))
     .then((j) => { if (j && j.token) token = j.token; return !!(j && j.token) }, () => false)
     .finally(() => { pairing = null }))
@@ -148,8 +149,8 @@ export const POPUP_HTML = `<!doctype html>
 </head>
 <body>
 <h1>Send feedback</h1>
-<p>A bug, an idea, anything. It goes to the founder's board through Mayorly on this computer.</p>
-<textarea id="text" aria-label="Your feedback" placeholder="What happened, or what would help?"></textarea>
+<p>A bug, an idea, anything. Mayorly on this computer files it for the founder with this site's name, and your account's name and email if you are signed in.</p>
+<textarea id="text" aria-label="Your feedback" maxlength="7800" placeholder="What happened, or what would help?"></textarea>
 <label><input type="checkbox" id="shot"> Attach a picture of this tab</label>
 <button id="send" type="button">Send</button>
 <div id="status" role="status"></div>
@@ -159,6 +160,7 @@ export const POPUP_HTML = `<!doctype html>
 `
 
 export const POPUP_JS = `// Mayorly feedback: the words, the site's name, and a picture of the tab only when ticked.
+// The picture is made no longer than 1600 px on its long edge, as the app's own feedback does.
 const text = document.getElementById('text')
 const shot = document.getElementById('shot')
 const send = document.getElementById('send')
@@ -168,9 +170,24 @@ text.focus()
 const site = () => new Promise((ok) => chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   try { ok(tabs && tabs[0] && tabs[0].url ? new URL(tabs[0].url).host : '') } catch { ok('') }
 }))
+const shrink = (url) => new Promise((ok) => {
+  const img = new Image()
+  img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight))
+    if (k === 1) return ok(url)
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.naturalWidth * k)
+    c.height = Math.round(img.naturalHeight * k)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    ok(c.toDataURL('image/jpeg', 0.8))
+  }
+  img.onerror = () => ok(url)
+  img.src = url
+})
+// Chrome refuses some pages (a file it was not allowed to read, a page a policy blocks): null then.
 const picture = () => new Promise((ok) => {
   if (!shot.checked) return ok(null)
-  chrome.tabs.captureVisibleTab(undefined, { format: 'jpeg', quality: 80 }, (url) => ok(chrome.runtime.lastError ? null : url || null))
+  chrome.tabs.captureVisibleTab(undefined, { format: 'jpeg', quality: 80 }, (url) => ok(chrome.runtime.lastError || !url ? null : shrink(url)))
 })
 send.addEventListener('click', async () => {
   const words = text.value.trim()
@@ -182,9 +199,10 @@ send.addEventListener('click', async () => {
     send.disabled = false
     if (chrome.runtime.lastError || !r) return say('Mayorly is not running on this computer.', 'bad')
     if (r.error) return say(r.error, 'bad')
+    const without = shot.checked && !screenshot
     text.value = ''
     shot.checked = false
-    say('Sent as ' + r.key + '. Thank you.', 'ok')
+    say('Sent as ' + r.key + (without ? ', without the picture: Chrome would not take one of this page.' : '. Thank you.'), 'ok')
   })
 })
 text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send.click() })
@@ -196,7 +214,8 @@ export const ICONS = Object.fromEntries(ICON_SIZES.map((n) => [String(n), `icons
 
 /**
  * The extension's text files. `eye` is stream-eye.js; `token` is '' for the copy anyone may download
- * and the store's; `icons` names the icon files, which only the zip carries (the app's own copy has none).
+ * and the store's; `icons` names the icon files in the manifest, which whoever writes these files
+ * puts beside them (the zip, and the app's own copy).
  */
 export function extensionFiles(eye: string, token: string, icons = false): Record<string, string> {
   return {
@@ -211,9 +230,11 @@ export function extensionFiles(eye: string, token: string, icons = false): Recor
 }
 
 /**
- * The door that hands out the token: a GET of /pair from an extension. A web page cannot send an
- * extension's Origin, and the answer carries no CORS header, so no page can read it either.
+ * The door that hands out the token: a POST of /pair from an extension. A web page cannot send an
+ * extension's Origin, and the answer carries no CORS header, so no page can read it either. Not a
+ * GET: an extension's GET to a host it has permission for carries no Origin at all, so in Chrome
+ * the GET of 1.9.0 and 1.10.0 was always refused and those downloads never paired.
  */
 export function pairRoute(method: string | undefined, url: string | undefined, origin: unknown): boolean {
-  return method === 'GET' && url === '/pair' && typeof origin === 'string' && origin.startsWith('chrome-extension://')
+  return method === 'POST' && url === '/pair' && typeof origin === 'string' && origin.startsWith('chrome-extension://')
 }

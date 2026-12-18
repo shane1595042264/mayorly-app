@@ -731,7 +731,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
-    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, in its app or a terminal, once connected here (one hook in ~/.claude/settings.json, with no word of your prompt kept); Gemini CLI and Codex through their own hooks; ChatGPT and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
+    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, in its app or a terminal, once connected here (one hook in ~/.claude/settings.json, with no word of your prompt kept); Gemini CLI and Codex through their own hooks; ChatGPT, Claude and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
     key: 'streamDeath',
@@ -853,10 +853,21 @@ function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
   )
 }
 
+/** When, in a few words: just now, 5 minutes ago, today at 3:12 PM, on Dec 17. */
+function heardWhen(at: number, now = Date.now()): string {
+  const min = Math.floor((now - at) / 60_000)
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`
+  const d = new Date(at)
+  if (d.toDateString() === new Date(now).toDateString()) return `today at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  return `on ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+}
+
 /**
  * Whether Claude Code tells Mayorly of your prompts on this computer, and the button that makes it.
- * Without it the rule is on and hears nothing from Claude Code. Below it, whether the Chrome
- * extension has said hello since the app started (it does each time Chrome starts it).
+ * Without it the rule is on and hears nothing from Claude Code. Below it, when the Chrome extension
+ * last spoke here (each time Chrome starts it, and whenever it posts), and how to load it if never:
+ * on a Mac nothing else hears a prompt in Chrome, on Windows the screen watcher does while Chrome is in front.
  */
 function ClaudeHookLink() {
   const [st, setSt] = useState<ClaudeHookStatus | null>(null)
@@ -870,7 +881,8 @@ function ClaudeHookLink() {
   if (!link || !st) return null
   const connect = async () => {
     setBusy(true)
-    setSt(await link.connect().catch(() => ({ connected: false, error: 'That did not work. Try again.' })))
+    const next = await link.connect().catch(() => ({ connected: false, error: 'That did not work. Try again.' }))
+    setSt((prev) => (prev ? { ...prev, ...next } : next))
     setBusy(false)
   }
   return (
@@ -888,11 +900,19 @@ function ClaudeHookLink() {
     </div>
     {st.chrome !== undefined && (
       <div className="switch-rule-link" role="status">
-        {st.chrome ? (
-          <><CheckMark size={14} weight="bold" aria-hidden /> The Chrome extension {st.chrome.version} is running on this computer</>
+        {st.chrome?.version ? (
+          <><CheckMark size={14} weight="bold" aria-hidden /> The Chrome extension {st.chrome.version} was last heard from {heardWhen(st.chrome.at)}</>
+        ) : st.chrome ? (
+          <span>An older Chrome extension was heard from {heardWhen(st.chrome.at)}. Press its reload button in chrome://extensions to bring it up to date.</span>
         ) : (
           <>
-            <span>The Chrome extension has not been heard from on this computer, so ChatGPT, Claude and Gemini in Chrome switch nothing. In chrome://extensions turn on Developer mode, choose Load unpacked and pick this folder.</span>
+            <span>
+              {IS_MAC
+                ? 'The Chrome extension has not been heard from on this computer, so a prompt to ChatGPT, Claude or Gemini in Chrome switches nothing here and no stream is watched.'
+                : 'The Chrome extension has not been heard from on this computer, so no stream is watched; a prompt in Chrome is still seen while Chrome is in front.'}
+              {' '}To load it, turn on Developer mode in chrome://extensions, choose Load unpacked and pick {st.extensionFolder ?? 'the .mayorly folder in your home folder, then chrome-extension'}
+              {IS_MAC ? ' (the folder is hidden: press Cmd+Shift+G in the picker and paste the path, or drag the folder in).' : '.'}
+            </span>
             {link.showExtension && <button type="button" className="btn" onClick={() => void link.showExtension?.()}>Show the folder</button>}
           </>
         )}

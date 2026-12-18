@@ -222,8 +222,13 @@ export interface ClaudeHookStatus {
   connected: boolean
   /** Why it is not and cannot be, in plain words. */
   error: string | null
-  /** The Chrome extension's last hello on this computer since the app started, or null if none. */
+  /**
+   * When the Chrome extension last spoke on this computer, kept across launches, or null if never:
+   * its version from its last hello, '' for one older than 1.10.0, which never says hello.
+   */
   chrome?: { version: string; at: number } | null
+  /** The folder the app writes its own copy of the extension to, for Load unpacked. */
+  extensionFolder?: string
 }
 
 export interface Bridge {
