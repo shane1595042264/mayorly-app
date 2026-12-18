@@ -6,7 +6,10 @@ import { MANIFEST } from '../main/extension'
 // description named six stream sites in brackets. The store's spam FAQ: at most five supported sites
 // or brands in a description, and any one keyword fewer than five times, the product's own name
 // included. docs/chrome-web-store/listing.md holds the texts pasted into the dashboard.
-const listing = readFileSync(new URL('../../docs/chrome-web-store/listing.md', import.meta.url), 'utf8')
+// Read with \n line ends whatever the checkout made them: Git on Windows writes \r\n, and CI's
+// Windows runner failed on 0.1.160 for it.
+const read = (url: URL) => readFileSync(url, 'utf8').replace(/\r\n/g, '\n')
+const listing = read(new URL('../../docs/chrome-web-store/listing.md', import.meta.url))
 
 const block = (title: string): string => {
   const m = listing.match(new RegExp(`### ${title}\\n+\`\`\`text\\n([\\s\\S]*?)\\n\`\`\``))
@@ -94,6 +97,6 @@ describe('the Chrome Web Store listing', () => {
     expect(path).toBeDefined()
     const steps = new URL(`../../${path}`, import.meta.url)
     expect(existsSync(steps)).toBe(true)
-    expect(readFileSync(steps, 'utf8')).not.toMatch(/—/)
+    expect(read(steps)).not.toMatch(/—/)
   })
 })
