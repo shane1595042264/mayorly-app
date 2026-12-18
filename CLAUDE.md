@@ -36,7 +36,7 @@ This is the application layer of Mayorly, a life OS: entries filed into ledgers,
 | `src/renderer/src/lib/keymap.ts` | every in-app key by scope with its default; `settings.keymap` holds what the user changed; `deck/Keymap.tsx` is the screen |
 | `src/renderer/src/lib/listkeys.ts` | j and k on a list, and what the other list keys do, per tab |
 | `src/main/auth.ts`, `session.ts`, `sync.ts` | Google sign-in through the system browser, the encrypted session, the sync loop |
-| `server/` | mayorly-api: Google sign-in, one state document per account, last writer wins; the key vault (`/vault`), merged by key |
+| `server/` | mayorly-api: Google sign-in, one state document per account, last writer wins; the key vault (`/vault`), merged by key; its Railway settings are `server/.railway/railway.ts` (Railway's IaC, a partial owning only the service), which `npm run deploy` plans before every upload, stopping when they would change, and applies with `-- --settings` |
 | `src/shared/ai/` | the AI clerk, the same on the desktop and the phone: provider from the key's shape, cheapest model that answers, keys behind a `ClerkStore` (`src/main/ai/store.ts` seals ai.bin), filing; `keysync.ts` and `vault.ts` sync keys end to end (WebCrypto and @noble scrypt, held to `vault.fixture.json`) |
 | `src/shared/capture.ts` | a captured line on any platform: the clerk files it, else its prefix does; the tray sweep |
 | `src/shared/bridge.ts` | the client contract |
