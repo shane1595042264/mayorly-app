@@ -2,6 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Claude in Chrome switches too
+
+- A prompt you send Claude on claude.ai now switches your task while it answers, as ChatGPT and Gemini already did. This needs the Chrome extension at version 1.9.0.
+- The extension is getting ready for the Chrome Web Store, so it can be added with one click and keep itself up to date.
+
 ## Move a task to the couch
 
 - The ledger box on every task row, in Flow and on the Shelf, now ends with Couch. Pick it and the task becomes a couch item.

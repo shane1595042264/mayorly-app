@@ -154,6 +154,7 @@ jobs:
             dist/mayorly-phone-*.zip
             dist/mayorly-phone.json
             dist/mayorly-chrome-extension.zip
+            dist/mayorly-chrome-extension-store.zip
   publish:
     needs: [dist, phone]
     runs-on: ubuntu-latest
@@ -170,3 +171,17 @@ jobs:
         run: |
           gh release create "v$MAYORLY_VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mayorly $MAYORLY_VERSION" --notes "$NOTES" --draft
           gh release edit "v$MAYORLY_VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      # A new extension version goes to the Chrome Web Store for review, and from there to everyone who
+      # installed it. Does nothing until the store's secrets are set, or when the store has this version.
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: scripts/cws-publish.mjs
+          sparse-checkout-cone-mode: false
+      - name: Chrome Web Store
+        continue-on-error: true
+        env:
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: node src/scripts/cws-publish.mjs release/mayorly-chrome-extension-store.zip

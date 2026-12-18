@@ -1,15 +1,16 @@
 /**
  * The Mayorly extension for Chrome, as files. The app writes them to ~/.mayorly/chrome-extension with
- * this computer's token (agents.ts), and every release zips them with no token as
- * mayorly-chrome-extension.zip (scripts/extension-zip.mts), which shanejli.com/mayorly offers; that
- * copy asks the app for the token at /pair. No imports, so Node can run this file as it is.
+ * this computer's token (agents.ts), and every release zips them with no token and the icons as
+ * mayorly-chrome-extension.zip (scripts/extension-zip.mts): the Chrome Web Store's package
+ * (scripts/cws-publish.mjs publishes a new version) and shanejli.com/mayorly's download. That copy
+ * asks the app for the token at /pair. No imports, so Node can run this file as it is.
  */
 
 /** The extension's listener. Fixed, so the extension needs no setup beyond loading it. */
 export const AGENT_PORT = 47731
 
 /** The AI sites whose Stop button is a prompt. */
-export const AI_MATCHES = ['https://chatgpt.com/*', 'https://gemini.google.com/*']
+export const AI_MATCHES = ['https://chatgpt.com/*', 'https://gemini.google.com/*', 'https://claude.ai/*']
 
 /** The stream sites the eye reads. */
 export const STREAM_MATCHES = [
@@ -26,8 +27,10 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.8.0',
-  description: 'Tells Mayorly on this computer when you send ChatGPT or Gemini a prompt, and, while a stream rule runs, what the stream shows, as a grid of colour (and for GTA, which pixels in its middle are white or red, to read WASTED); mutes the stream when a death or an ad break switches you away, if you let it.',
+  version: '1.9.0',
+  // The store takes 132 characters at most.
+  description: 'Tells the Mayorly app on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows.',
+  homepage_url: 'https://shanejli.com/mayorly',
   background: { service_worker: 'background.js' },
   // scripting and the stream sites: the eye goes into stream tabs already open when the extension is installed or reloaded.
   permissions: ['scripting'],
@@ -90,7 +93,7 @@ export const CONTENT = `// Mayorly AI switch: watches for an answer starting to 
 // Only one that starts after the page sat idle a moment counts: an answer that thinks in steps can
 // hide and show its Stop button between them, which is not a prompt you typed.
 (() => {
-  const app = location.host.includes('gemini') ? 'gemini-web' : 'chatgpt-web'
+  const app = location.host.includes('gemini') ? 'gemini-web' : location.host.includes('claude') ? 'claude-web' : 'chatgpt-web'
   const busy = () => !!document.querySelector('[data-testid="stop-button"], button[aria-label^="Stop" i], button[aria-label*="stop response" i], button[aria-label*="stop generating" i]')
   let was = busy()
   let idleSince = was ? null : Date.now()
@@ -106,10 +109,17 @@ export const CONTENT = `// Mayorly AI switch: watches for an answer starting to 
 })()
 `
 
-/** The extension's files. `eye` is stream-eye.js; `token` is '' for the copy anyone may download. */
-export function extensionFiles(eye: string, token: string): Record<string, string> {
+/** The founder's tomato at whole scales (scripts/make-icon.mjs writes build/extension/icon<size>.png). */
+export const ICON_SIZES = [16, 32, 48, 128] as const
+export const ICONS = Object.fromEntries(ICON_SIZES.map((n) => [String(n), `icons/${n}.png`]))
+
+/**
+ * The extension's text files. `eye` is stream-eye.js; `token` is '' for the copy anyone may download
+ * and the store's; `icons` names the icon files, which only the zip carries (the app's own copy has none).
+ */
+export function extensionFiles(eye: string, token: string, icons = false): Record<string, string> {
   return {
-    'manifest.json': JSON.stringify(MANIFEST, null, 2),
+    'manifest.json': JSON.stringify(icons ? { ...MANIFEST, icons: ICONS } : MANIFEST, null, 2),
     'background.js': BACKGROUND,
     'content.js': CONTENT,
     'stream-eye.js': eye,

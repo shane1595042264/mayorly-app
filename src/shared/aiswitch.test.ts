@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { onDeskId, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
 import { pairedHook, promptStep, type AgentPrompt } from './aiswitch'
 import { agentRoute, BACKGROUND, CONTENT, eventOf, HOOK, MANIFEST, pairRoute, routeAgentRequest, STREAM_MATCHES } from '../main/agents'
-import { extensionFiles } from '../main/extension'
+import { AI_MATCHES, extensionFiles } from '../main/extension'
 import EYE from '../main/stream-eye.js?raw'
 import { Script } from 'node:vm'
 
@@ -130,7 +130,7 @@ describe('the hook', { timeout: 30_000 }, () => {
 
 describe('the extension', () => {
   it('carries the stream eye beside the prompt watcher, and both scripts parse', () => {
-    expect(MANIFEST.version).toBe('1.8.0')
+    expect(MANIFEST.version).toBe('1.9.0')
     expect(MANIFEST.content_scripts[1]).toMatchObject({ js: ['stream-eye.js'], matches: STREAM_MATCHES, all_frames: true })
     expect(STREAM_MATCHES).toContain('https://www.twitch.tv/*')
     expect(() => new Script(BACKGROUND)).not.toThrow()
@@ -157,7 +157,7 @@ describe('the extension', () => {
   it('makes a copy for anyone with no token, which pairs before it posts', () => {
     const files = extensionFiles('// eye', '')
     expect(files['config.js']).toBe('self.MAYORLY = {"port":47731,"token":""}\n')
-    expect(JSON.parse(files['manifest.json']).version).toBe('1.8.0')
+    expect(JSON.parse(files['manifest.json']).version).toBe('1.9.0')
     expect(files['background.js']).toContain("fetch(base + '/pair')")
     expect(extensionFiles('// eye', 'tok')['config.js']).toContain('"token":"tok"')
   })
@@ -189,11 +189,37 @@ describe('the extension', () => {
     expect(routeAgentRequest('/stream', '{}', { onPrompt: h.onPrompt })).toEqual({ status: 200, json: { armed: false, every: 5000 } })
     expect(routeAgentRequest('/agent', '{"app":"chatgpt-web","event":"prompt"}', h)).toEqual({ status: 204 })
     expect(routeAgentRequest('/agent', '{"app":"claude","event":"prompt"}', h)).toEqual({ status: 204 })
-    expect(prompts).toEqual(['chatgpt-web'])
+    expect(routeAgentRequest('/agent', '{"app":"claude-web","event":"prompt"}', h)).toEqual({ status: 204 })
+    expect(prompts).toEqual(['chatgpt-web', 'claude-web'])
   })
 })
 
-describe('ChatGPT or Gemini in Chrome', () => {
+describe('ChatGPT, Claude or Gemini in Chrome', () => {
+  it('names each site, claude.ai included, and the extension watches all three', () => {
+    expect(AI_MATCHES).toContain('https://claude.ai/*')
+    expect(MANIFEST.host_permissions).toContain('https://claude.ai/*')
+    for (const [host, app] of [['chatgpt.com', 'chatgpt-web'], ['gemini.google.com', 'gemini-web'], ['claude.ai', 'claude-web']]) {
+      vi.useFakeTimers()
+      try {
+        let busy = false
+        const sent: unknown[] = []
+        new Function('document', 'location', 'chrome', 'setInterval', CONTENT)({ querySelector: () => (busy ? {} : null) }, { host }, { runtime: { sendMessage: (m: unknown) => sent.push(m) } }, setInterval)
+        vi.advanceTimersByTime(3000)
+        busy = true
+        vi.advanceTimersByTime(1000)
+        expect(sent).toEqual([{ app, event: 'prompt' }])
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  })
+
+  it('keeps the manifest within the store: a description of 132 characters at most, and icons in the zip only', () => {
+    expect(MANIFEST.description.length).toBeLessThanOrEqual(132)
+    expect(JSON.parse(extensionFiles('', 't')['manifest.json']).icons).toBeUndefined()
+    expect(JSON.parse(extensionFiles('', '', true)['manifest.json']).icons).toEqual({ 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' })
+  })
+
   it('takes a Stop button as a prompt only after the page sat idle a moment, not between steps of one answer', () => {
     vi.useFakeTimers()
     try {

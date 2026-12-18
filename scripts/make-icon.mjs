@@ -3,7 +3,7 @@
 // only, the same thing the game's camera zoom does; no pixel is invented.
 // No ImageMagick, no iconutil: the PNG, ICO and ICNS containers are written here,
 // so `npm run icon` gives the same bytes on Windows and macOS.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { deflateSync, inflateSync } from 'node:zlib'
 
 const src = 'build/tomato@1x.png'
@@ -234,6 +234,9 @@ const at = (k) => ({ size: 16 * k, png: png(k) })
 writeFileSync('build/icon.png', png(64))
 // Tray: 2x. Windows uses it as is; macOS pairs it with tomato@1x.png as the 1x representation.
 writeFileSync('build/tray.png', png(2))
+// The Chrome extension's icons, 16 to 128 (src/main/extension.ts, ICON_SIZES).
+mkdirSync('build/extension', { recursive: true })
+for (const k of [1, 2, 3, 8]) writeFileSync(`build/extension/icon${16 * k}.png`, png(k))
 // Windows: 16, 32, 48, 64, 128, 256 (1x, 2x, 3x, 4x, 8x, 16x).
 writeFileSync('build/icon.ico', encodeIco([1, 2, 3, 4, 8, 16].map(at)))
 // macOS: every slot Apple asks for is a whole multiple of 16.

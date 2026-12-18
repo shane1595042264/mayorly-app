@@ -179,11 +179,11 @@ export function agentRoute(method: string | undefined, url: string | undefined, 
   return method === 'POST' && (url === '/agent' || url === '/stream') && typeof given === 'string' && given === token
 }
 
-/** What a request with the token does: a prompt from ChatGPT or Gemini in Chrome, or the stream eye's post and its answer. */
+/** What a request with the token does: a prompt from ChatGPT, Claude or Gemini in Chrome, or the stream eye's post and its answer. */
 export function routeAgentRequest(url: string | undefined, body: string, h: { onPrompt: (e: AgentPrompt) => void; onStream?: (post: unknown) => StreamReply }): { status: number; json?: unknown } {
   if (url === '/stream') return { status: 200, json: h.onStream ? h.onStream(safeJson(body)) : { armed: false, every: 5000 } }
   const e = eventOf(JSON.stringify({ ...safeJson(body), at: Date.now(), manual: true }))
-  if (e && (e.app === 'chatgpt-web' || e.app === 'gemini-web')) h.onPrompt(e)
+  if (e && (e.app === 'chatgpt-web' || e.app === 'gemini-web' || e.app === 'claude-web')) h.onPrompt(e)
   return { status: 204 }
 }
 
