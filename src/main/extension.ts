@@ -1,9 +1,10 @@
 /**
  * The Mayorly extension for Chrome, as files. The app writes them to ~/.mayorly/chrome-extension with
- * this computer's token (agents.ts), and every release zips them with no token and the icons as
- * mayorly-chrome-extension.zip (scripts/extension-zip.mts): the Chrome Web Store's package
- * (scripts/cws-publish.mjs publishes a new version) and shanejli.com/mayorly's download. That copy
- * asks the app for the token with a POST of /pair. No imports, so Node can run this file as it is.
+ * this computer's token (agents.ts), and every release zips them with no token and the icons
+ * (scripts/extension-zip.mts): mayorly-chrome-extension.zip, shanejli.com/mayorly's download, and
+ * flat as mayorly-chrome-extension-store-<version>.zip, the Chrome Web Store's package
+ * (scripts/cws-publish.mjs publishes a new version). That copy asks the app for the token with a
+ * POST of /pair. No imports, so Node can run this file as it is.
  */
 
 /** The extension's listener. Fixed, so the extension needs no setup beyond loading it. */

@@ -1,7 +1,7 @@
 // Publishes the extension zip to the Chrome Web Store when its version is new there, so everyone who
 // installed Mayorly from the store gets it on Chrome's next update check. CI runs it on every release.
 //
-//   node scripts/cws-publish.mjs dist/mayorly-chrome-extension-store.zip   (manifest.json at its top)
+//   node scripts/cws-publish.mjs dist/mayorly-chrome-extension-store-<version>.zip   (manifest.json at its top)
 //
 // Needs, from the environment (GitHub secrets), else it says so and does nothing:
 //   CWS_SERVICE_ACCOUNT  the service account's JSON key; its email is added in the developer dashboard, Account
@@ -13,7 +13,11 @@ import { createSign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
-const zip = process.argv[2] ?? 'dist/mayorly-chrome-extension-store.zip'
+const zip = process.argv[2]
+if (!zip) {
+  console.error('usage: node scripts/cws-publish.mjs dist/mayorly-chrome-extension-store-<version>.zip')
+  process.exit(1)
+}
 const { CWS_SERVICE_ACCOUNT: key, CWS_PUBLISHER_ID: publisher, CWS_EXTENSION_ID: item } = process.env
 if (!key || !publisher || !item) {
   console.log('[cws] no store credentials (CWS_SERVICE_ACCOUNT, CWS_PUBLISHER_ID, CWS_EXTENSION_ID): not published')

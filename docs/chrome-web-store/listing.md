@@ -18,15 +18,18 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## What you need
 
-- **The package:** `dist/chrome-web-store/mayorly-chrome-extension-store.zip`, version **1.13.0**.
+- **The package:** `dist/chrome-web-store/mayorly-chrome-extension-store-1.13.0.zip`: the version
+  is in its name.
   Build it just before you upload: `dist/` is not in git, so a copy already there can be an older
   version (the one built on 2026-12-17 was the rejected 1.12.0). In the repo folder run
   `node --experimental-strip-types scripts/extension-zip.mts dist/chrome-web-store/mayorly-chrome-extension.zip`
-  (it writes the store zip beside the file it names), then check that
-  `unzip -p dist/chrome-web-store/mayorly-chrome-extension-store.zip manifest.json | grep '"version"'`
-  prints `"version": "1.13.0"`. The same file is `mayorly-chrome-extension-store.zip` on every GitHub
-  release from v0.1.161 on (v0.1.160 failed and was never published); v0.1.159 and older carry
-  1.12.0 or earlier.
+  (it writes the store zip, named with its version, beside the file it names; that other zip is the
+  website's, not the store's), then check that
+  `unzip -p dist/chrome-web-store/mayorly-chrome-extension-store-1.13.0.zip manifest.json | grep '"version"'`
+  prints `"version": "1.13.0"`. The same 1.13.0 package is on every GitHub release from v0.1.161
+  on: named `mayorly-chrome-extension-store-1.13.0.zip` from v0.1.162, and
+  `mayorly-chrome-extension-store.zip` on v0.1.161 itself (v0.1.160 failed and was never
+  published); v0.1.159 and older carry 1.12.0 or earlier.
   Each upload must have a higher version than the last one uploaded, and 1.13.0 is higher than any
   so far. It carries the new summary, and its toolbar box says at once when the app is not running.
 - **The screenshots:** `docs/chrome-web-store/shot-1-ai.png`, `shot-2-stream.png`,
@@ -58,7 +61,7 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
 2. **Package** (left menu): click **Upload new package** and choose
-   `mayorly-chrome-extension-store.zip`. Check the version shown is 1.13.0.
+   `mayorly-chrome-extension-store-1.13.0.zip`. Check the version shown is 1.13.0.
 3. **Store listing:**
    1. **Description:** click in the box, select all (Cmd+A), delete, then paste the text from
       [Description](#description) below, exactly as it is. The store shows it as plain text: the
