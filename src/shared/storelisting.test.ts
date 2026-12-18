@@ -27,7 +27,8 @@ const PLAIN = new Set(
     'what where then them they their there one two no not never also each about into up out over under any all than but ' +
     'was were has have do does').split(' '),
 )
-// One keyword in all its forms: switch, switches and switched; site and sites; watch and watching.
+// One keyword in its regular forms: switch, switches and switched; site and sites; watch and watching;
+// run and running; reply and replies; pause and paused; response and responses.
 // Twice, so that a plural of an -ing word (settings) meets its singular.
 const ENDINGS = ['ing', 'ed', 'es', 's']
 const stem = (w: string) => {
@@ -37,8 +38,11 @@ const stem = (w: string) => {
     const end = ENDINGS.find((e) => bare.endsWith(e) && bare.length - e.length >= 2 && !(e === 'ed' && bare.endsWith('eed')))
     if (!end) break
     bare = bare.slice(0, -end.length)
+    // runn and stopp lose a letter; fall, miss, buzz and stuff keep theirs, and add stays add
+    if ((end === 'ing' || end === 'ed') && bare.length >= 4 && /([^aeiouyflsz])\1$/.test(bare)) bare = bare.slice(0, -1)
   }
-  return bare.replace(/e$/, '')
+  // The second pass takes the s of paus(ed), so pause and response lose theirs too; reply meets repli(es)
+  return bare.replace(/e$/, '').replace(/([^s])s$/, '$1').replace(/y$/, 'i')
 }
 const keywords = (text: string) => {
   const counts = new Map<string, number>()
@@ -73,6 +77,12 @@ describe('the Chrome Web Store listing', () => {
     expect(stem('site')).toBe(stem('sites'))
     expect(stem('watching')).toBe(stem('watches'))
     expect(stem('setting')).toBe(stem('settings'))
+    expect(stem('running')).toBe(stem('run'))
+    expect(stem('replies')).toBe(stem('reply'))
+    expect(stem('paused')).toBe(stem('pause'))
+    expect(stem('responses')).toBe(stem('response'))
+    expect(stem('stuffed')).toBe(stem('stuff'))
+    expect(stem('added')).not.toBe(stem('ad'))
   })
 
   it('keeps the house rules: no em dash anywhere, and a summary the store takes', () => {
