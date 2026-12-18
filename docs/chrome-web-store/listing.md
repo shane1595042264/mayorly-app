@@ -24,8 +24,9 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
   `node --experimental-strip-types scripts/extension-zip.mts dist/chrome-web-store/mayorly-chrome-extension.zip`
   (it writes the store zip beside the file it names), then check that
   `unzip -p dist/chrome-web-store/mayorly-chrome-extension-store.zip manifest.json | grep '"version"'`
-  prints `"version": "1.13.0"`. The same file is `mayorly-chrome-extension-store.zip` on the GitHub
-  release of the 1.13.0 commit and every one after it; v0.1.159 and older carry 1.12.0 or earlier.
+  prints `"version": "1.13.0"`. The same file is `mayorly-chrome-extension-store.zip` on every GitHub
+  release from v0.1.161 on (v0.1.160 failed and was never published); v0.1.159 and older carry
+  1.12.0 or earlier.
   Each upload must have a higher version than the last one uploaded, and 1.13.0 is higher than any
   so far. It carries the new summary, and its toolbar box says at once when the app is not running.
 - **The screenshots:** `docs/chrome-web-store/shot-1-ai.png`, `shot-2-stream.png`,
