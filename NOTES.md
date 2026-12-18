@@ -8,7 +8,9 @@ The top section is what the app shows once per build, the first time that build 
 - The extension has a button in Chrome's toolbar: the tomato, under the puzzle piece until you pin it. Click it, write what happened, and it goes to the founder's board with the name of the site you were on. Tick the box to attach a picture of the tab.
 - Settings, Auto switch, under the AI prompt rule, says when the Chrome extension was last heard from on this computer, or how to load it. On a Mac nothing else hears a prompt in Chrome, so without it ChatGPT, Claude and Gemini in Chrome switch nothing there.
 - On a Mac, a prompt you send Claude on claude.ai in Chrome switches your task too, through the extension. Windows already saw it while Chrome was in front.
-- All of this needs the extension at version 1.12.0. If you loaded the folder Mayorly writes, press its reload button in chrome://extensions. If yours came from shanejli.com, download it again and load the new folder.
+- The toolbar box says as it opens when Mayorly is not running on this computer, and where to get it.
+- The privacy policy says more exactly what the extension tells Mayorly on stream pages (how big the video shows, and Twitch players on other sites too), that it mutes the streams you leave whatever switched you, and what Mayorly's log on this computer notes about prompts, ads and streams.
+- All of this needs the extension at version 1.13.0. If you loaded the folder Mayorly writes, press its reload button in chrome://extensions. If yours came from shanejli.com, download it again and load the new folder.
 
 ## Move a task to the couch
 

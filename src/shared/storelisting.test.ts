@@ -1,0 +1,99 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { MANIFEST } from '../main/extension'
+
+// The Chrome Web Store rejected the listing on 2026-12-18 for keyword spam (Yellow Argon): its
+// description named six stream sites in brackets. The store's spam FAQ: at most five supported sites
+// or brands in a description, and any one keyword fewer than five times, the product's own name
+// included. docs/chrome-web-store/listing.md holds the texts pasted into the dashboard.
+const listing = readFileSync(new URL('../../docs/chrome-web-store/listing.md', import.meta.url), 'utf8')
+
+const block = (title: string): string => {
+  const m = listing.match(new RegExp(`### ${title}\\n+\`\`\`text\\n([\\s\\S]*?)\\n\`\`\``))
+  if (!m) throw new Error(`listing.md has no text block under ### ${title}`)
+  return m[1]
+}
+
+const BRANDS = ['ChatGPT', 'Claude', 'Gemini', 'League of Legends', 'GTA', 'Twitch', 'YouTube', 'Kick', 'Bilibili', 'Huya', 'Douyu']
+const STREAM_SITES = ['Twitch', 'YouTube', 'Kick', 'Bilibili', 'Huya', 'Douyu']
+const count = (text: string, word: string) => (text.match(new RegExp(`\\b${word}\\b`, 'gi')) ?? []).length
+
+// Words a keyword count leaves out: they say nothing about the extension.
+const PLAIN = new Set(
+  ('a an the and or of to in on at for it its is are be can you your this that which while with from as by only if so when ' +
+    'what where then them they their there one two no not never also each about into up out over under any all than but ' +
+    'was were has have do does').split(' '),
+)
+// One keyword in all its forms: switch, switches and switched; site and sites; watch and watching.
+// Twice, so that a plural of an -ing word (settings) meets its singular.
+const ENDINGS = ['ing', 'ed', 'es', 's']
+const stem = (w: string) => {
+  let bare = w.replace(/'s$/, '')
+  for (let pass = 0; pass < 2; pass++) {
+    if (/ss$/.test(bare)) break
+    const end = ENDINGS.find((e) => bare.endsWith(e) && bare.length - e.length >= 2 && !(e === 'ed' && bare.endsWith('eed')))
+    if (!end) break
+    bare = bare.slice(0, -end.length)
+  }
+  return bare.replace(/e$/, '')
+}
+const keywords = (text: string) => {
+  const counts = new Map<string, number>()
+  for (const w of text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?/g) ?? []) {
+    if (PLAIN.has(w)) continue
+    counts.set(stem(w), (counts.get(stem(w)) ?? 0) + 1)
+  }
+  return counts
+}
+
+describe('the Chrome Web Store listing', () => {
+  const description = block('Description')
+
+  it('names five sites or brands at most, and no stream site, in the description or the summary', () => {
+    expect(BRANDS.filter((b) => count(description, b) > 0).length).toBeLessThanOrEqual(5)
+    for (const site of STREAM_SITES) {
+      expect(count(description, site), site).toBe(0)
+      expect(count(MANIFEST.description, site), site).toBe(0)
+    }
+  })
+
+  // The store shows the summary right above the description, so the two are counted as one page.
+  it('says no keyword five times or more on the page, the name Mayorly in its URL included', () => {
+    const page = `${MANIFEST.description}\n${description}`
+    const over = [...keywords(page)].filter(([, n]) => n >= 5)
+    expect(over).toEqual([])
+    expect(count(page, 'mayorly')).toBeLessThan(5)
+  })
+
+  it('counts a word in all its forms', () => {
+    expect(new Set(['switch', 'switches', 'switched', 'Switch'].map((w) => stem(w.toLowerCase()))).size).toBe(1)
+    expect(stem('site')).toBe(stem('sites'))
+    expect(stem('watching')).toBe(stem('watches'))
+    expect(stem('setting')).toBe(stem('settings'))
+  })
+
+  it('keeps the house rules: no em dash anywhere, and a summary the store takes', () => {
+    for (const title of ['Description', 'Single purpose', 'activeTab', 'scripting', 'Host permissions', 'Test instructions']) {
+      expect(block(title), title).not.toMatch(/—/)
+    }
+    expect(MANIFEST.description.length).toBeLessThanOrEqual(132)
+  })
+
+  it('keeps each privacy field under the dashboard limit', () => {
+    for (const title of ['Single purpose', 'activeTab', 'scripting', 'Host permissions']) {
+      expect(block(title).length, title).toBeLessThanOrEqual(1000)
+    }
+  })
+
+  // The Test instructions tab's Additional instructions box takes 500 characters, so the box links to
+  // the reviewer's steps in this repository, which must exist under the path it names.
+  it('fits the test instructions in their box, and links to steps that exist', () => {
+    const test = block('Test instructions')
+    expect(test.length).toBeLessThanOrEqual(500)
+    const path = test.match(/github\.com\/shane1595042264\/mayorly-app\/blob\/main\/(\S+\.md)/)?.[1]
+    expect(path).toBeDefined()
+    const steps = new URL(`../../${path}`, import.meta.url)
+    expect(existsSync(steps)).toBe(true)
+    expect(readFileSync(steps, 'utf8')).not.toMatch(/—/)
+  })
+})

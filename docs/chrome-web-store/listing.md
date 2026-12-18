@@ -1,65 +1,221 @@
 # The Chrome Web Store listing
 
-What the developer dashboard asks for, ready to paste. The package is `mayorly-chrome-extension-store.zip`
-from the latest release (manifest.json at its top); the screenshots are beside this file, 1280x800; the
-icon is `build/extension/icon128.png`, the founder's tomato at 8x.
+Everything the developer dashboard asks for, in the order it asks, ready to paste. The item is
+**Mayorly**, ID `odkeagbbdjbjjceonjkpdgnhefopilkb`, at https://chrome.google.com/webstore/devconsole.
 
-After the first version is published by hand, CI publishes every new version (`scripts/cws-publish.mjs`,
-the last step of `dist.yml`): bump `MANIFEST.version` in `src/main/extension.ts`, push, and Chrome
-updates everyone after review. While an earlier version is still in review the script uploads nothing
-(the store takes nothing new meanwhile), and the newest version goes in with the first release after
-that review ends, or a run of `dist.yml` started by hand. It needs three repository secrets: `CWS_SERVICE_ACCOUNT` (the service
-account's JSON key), `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID`.
+## Where it stands
 
-## Store listing
+- **2026-12-18: rejected for Keyword Spam (Yellow Argon).** The description named six stream sites
+  in brackets. The store allows at most five site or brand names in a description, and wants no word
+  five times or more (the name Mayorly included). The texts below keep to both, and
+  `src/shared/storelisting.test.ts` checks them on every test run.
+- The rejection was right, so do not appeal it and do not reply to the email. An appeal can be made
+  only once per violation, and a second rejection for the same text counts as a repeat. Fix and
+  resubmit, as below.
+- CI does not publish to the store yet: its `CWS_*` secrets are not set (each release's log says
+  `[cws] no store credentials`), so a push to main never touches the store. Everything below is
+  done by hand in the dashboard.
 
-**Name:** Mayorly
+## What you need
 
-**Summary** (from the manifest): Tells the Mayorly app on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows.
+- **The package:** `dist/chrome-web-store/mayorly-chrome-extension-store.zip`, version **1.13.0**.
+  Build it just before you upload: `dist/` is not in git, so a copy already there can be an older
+  version (the one built on 2026-12-17 was the rejected 1.12.0). In the repo folder run
+  `node --experimental-strip-types scripts/extension-zip.mts dist/chrome-web-store/mayorly-chrome-extension.zip`
+  (it writes the store zip beside the file it names), then check that
+  `unzip -p dist/chrome-web-store/mayorly-chrome-extension-store.zip manifest.json | grep '"version"'`
+  prints `"version": "1.13.0"`. The same file is `mayorly-chrome-extension-store.zip` on the GitHub
+  release of the 1.13.0 commit and every one after it; v0.1.159 and older carry 1.12.0 or earlier.
+  Each upload must have a higher version than the last one uploaded, and 1.13.0 is higher than any
+  so far. It carries the new summary, and its toolbar box says at once when the app is not running.
+- **The screenshots:** `docs/chrome-web-store/shot-1-ai.png`, `shot-2-stream.png`,
+  `shot-3-feedback.png`, `shot-4-settings.png` (1280x800). They show the extension at work. The two
+  old ones, a page of the app and a page of the website, did not.
+- **The reviewer's steps:** `docs/chrome-web-store/testing.md`, which the Test instructions link to
+  on GitHub, since the dashboard's box takes only 500 characters.
+- **The icon:** `build/extension/icon128.png` (already uploaded; nothing to change).
 
-**Category:** Productivity. **Language:** English.
+## Before you submit
 
-**Description:**
+- Three pages must already say what the texts below say, and none of them goes live by itself.
+  Open each in a private window just before you submit, and submit only when all three pass:
+  - https://github.com/shane1595042264/mayorly-app/blob/main/docs/chrome-web-store/testing.md
+    opens, not a 404. It is the Test instructions' Full steps link; a push of this repo puts it there.
+  - https://mayorly-api-production.up.railway.app/privacy ends "Last updated 2026-12-18" and names
+    the Twitch and YouTube players embedded on other sites. Only `cd server && npm run deploy`
+    changes it, never a push.
+  - https://shanejli.com/mayorly shows Mayorly 1.13.0 and the "Where it works" paragraph in its
+    Chrome extension section, and its answer to "Mac or Windows?" mentions Open Anyway. A push of
+    the website repo changes it (Vercel builds it).
+- Kinder to a reviewer on a Mac: the Mac download notarized again. Since at least 2026-12-16 every
+  release has gone out signed but not notarized (Apple answers `401. Invalid credentials`), so
+  macOS says it cannot verify Mayorly; `testing.md` says how to open it anyway. The fix is a new
+  app-specific password in the `APPLE_APP_SPECIFIC_PASSWORD` secret (`docs/release.md`), then any
+  push that makes a release.
 
-Mayorly is a desk timer for Mac and Windows: a pixel tomato in the corner of your screen that grows while you work and pays a coin for every tomato. This extension connects it to Chrome. It does nothing on its own; it needs the Mayorly app running on the same computer (shanejli.com/mayorly).
+## Resubmit, step by step
 
-Switch while an AI thinks. When you send a prompt to ChatGPT, Claude or Gemini, Mayorly can switch your desk to your other task while the answer is written, the way Alt+Q does. The extension only notices that the page's Stop button appeared after the page sat idle; it never reads your prompt or the answer.
+1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
+2. **Package** (left menu): click **Upload new package** and choose
+   `mayorly-chrome-extension-store.zip`. Check the version shown is 1.13.0.
+3. **Store listing:**
+   1. **Description:** click in the box, select all (Cmd+A), delete, then paste the text from
+      [Description](#description) below, exactly as it is. The store shows it as plain text: the
+      line breaks and the `- ` bullets appear as typed.
+   2. **Category:** Workflow & Planning (in 2023 Google split the old Productivity category; this
+      one is for time trackers and focus tools). **Language:** English.
+   3. **Screenshots:** delete both old ones (point at each, click its delete icon; the store holds
+      five at most), then upload the four new ones in order, 1 to 4.
+   4. **Homepage URL:** `https://shanejli.com/mayorly`. **Support URL:**
+      `https://github.com/shane1595042264/mayorly-app/issues`. (No change.)
+   5. Click **Save draft** (top right).
+4. **Privacy:** every box here still holds the text of the first submission, so in each one select
+   all (Cmd+A) and delete before you paste.
+   1. **Single purpose description:** paste [Single purpose](#single-purpose).
+   2. **Permission justification:** paste [activeTab](#activetab) into the activeTab box,
+      [scripting](#scripting) into the scripting box and [Host permissions](#host-permissions) into
+      the host permission box.
+   3. **Are you using remote code?** No.
+   4. **Data usage:** tick exactly the five boxes in [Data usage](#data-usage), leave the other
+      four unticked, and tick all three statements under them.
+   5. **Privacy policy:** `https://mayorly-api-production.up.railway.app/privacy`. (No change to
+      the address; the page must be the one checked in [Before you submit](#before-you-submit).)
+   6. Click **Save draft**.
+5. **Test instructions:** leave Username and Password empty. In **Additional instructions**, select
+   all and delete, then paste [Test instructions](#test-instructions); the box takes 500 characters
+   at most, and the block is under that. Click **Save draft**. The store calls this tab optional;
+   here it is how a reviewer sees anything happen, since the extension needs the app.
+6. **Distribution:** public, all regions, free. (No change.)
+7. **Account** (left menu): turn on the emails for an item published and an item staged, so an
+   approval reaches you too. A rejection always does.
+8. Back on the item, click **Submit for review** (top right). In the dialog, leave automatic
+   publishing after review on, then confirm. If you turn it off, it must be published by hand
+   within 30 days of approval.
+9. Watch the item's status in the dashboard: Pending, then Published. Most reviews take a few days,
+   some a few weeks, and one after a rejection can take longer. If you spot a mistake while it
+   waits, **Cancel review** in the item's menu returns it to a draft. If it is still waiting after
+   three weeks, ask One Stop Support (support.google.com/chrome_webstore/contact/one_stop_support).
 
-Leave a stream when the streamer dies or an ad starts. If a task in Mayorly watches a stream (Twitch, YouTube, Kick, Bilibili, Huya, Douyu), the extension reads a tiny grid of the video's colours so Mayorly can tell a League of Legends death or a GTA 6 WASTED from play, and it notices the site's own ad banner. Mayorly then switches you back to work and can mute the stream until you return.
+If it is rejected again, the email names a violation ID; look it up at
+https://developer.chrome.com/docs/webstore/troubleshooting, fix that, and resubmit. Appeal only a
+verdict you believe is wrong.
 
-Send feedback from the toolbar. Click the tomato in Chrome's toolbar and write what happened: Mayorly files it for the developer with the name of the site you were on, a picture of the tab if you tick it, and your Mayorly account's name and email if you are signed in, so the developer can answer.
+## Paste-ready text
 
-Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1, and only feedback you send yourself goes further. No analytics. It never reads your prompts or the answers. On those stream sites it tells the app each page's title and the game it names, whether it is live, when you bring it to the front and whether an ad shows, and while a stream rule runs, a tiny grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). Each time Chrome starts it, it asks the app for the key that lets it in, and the app gives that key only to an extension, never to a web page.
+### Summary
 
-**Homepage:** https://shanejli.com/mayorly
-**Support:** https://github.com/shane1595042264/mayorly-app/issues
+Nothing to paste: the store takes it from the package (`MANIFEST.description` in
+`src/main/extension.ts`, 132 characters at most). From 1.13.0 it reads: "Lets the Mayorly desk timer
+switch your task while an AI chat answers, or when a stream you watch shows a death or an ad break."
 
-## Privacy practices
+### Description
 
-**Single purpose:** Connect Chrome to the Mayorly desktop app on this computer: tell it when you send an AI a prompt or what a stream you watch shows, so it can switch your task, and send it your feedback.
+```text
+Needs the Mayorly desk timer for Mac or Windows, running on the same computer (free at shanejli.com/mayorly). This extension notices a few moments in Chrome and reports them to the timer, which then changes your task.
 
-**Permission justifications:**
+What it does
 
-- `activeTab`: when you click the toolbar button, its feedback box reads the name of the site you are on, which goes with your feedback, and can attach a picture of that tab, only when you tick it.
-- `scripting`: when the extension is installed or updated, it puts its scripts into AI and stream tabs that are already open, so they work without reloading those tabs.
-- Host permission `http://127.0.0.1:47731/*`: the only place the extension sends anything, the Mayorly app on the same computer.
-- Host permissions for chatgpt.com, claude.ai and gemini.google.com: to see whether the page's Stop button is showing, which means an answer is being written after you sent a prompt.
-- Host permissions for twitch.tv, youtube.com, kick.com, bilibili.com, huya.com and douyu.com: to read a 32x18 grid of the playing video's colours (and for GTA 6 two one-bit masks of the frame's middle, its near-white and its bright red pixels), the page's title and game, and whether the site shows its ad banner, and to mute and unmute the stream with the player's own button when Mayorly switches you away and back.
+- Switch while an AI answers. When you send a prompt in ChatGPT, Claude or Gemini, you can be moved to your other work while the reply is written. The extension only notices that the chat's Stop button appeared; it never reads your prompt or the reply.
 
-**Remote code:** No, I am not using remote code. Every script is in the package.
+- Back to work at a death or an ad break. While you are on a task that watches a stream, the extension samples the video as a tiny grid of colours to tell a League of Legends death or a GTA 6 "Wasted" screen from play, and on some of the supported sites it notices an ad. You are switched back to work, and the streams playing in Chrome can be muted until you return. Bring a live stream to the front, and the timer moves you to watching it. The supported video sites are listed at shanejli.com/mayorly.
 
-**Data usage:** the store counts data an extension handles even when it never leaves the computer (its User Data FAQ, question 3), so tick these five:
+- Feedback from the toolbar. The toolbar button opens a box for telling the developer about a bug or an idea. Your words go with the domain you are on and, only if you tick the box, a picture of the tab.
 
-- **Personally identifiable information:** feedback sent while you are signed in to Mayorly carries your account's name and email, which Mayorly's server adds from your sign-in, so the developer can answer. The extension never reads them from a page.
-- **Personal communications:** the words of feedback you send.
-- **Web history:** the name of the site you sent feedback from (to the developer, with the feedback), and the titles of pages on the six stream sites, YouTube videos embedded elsewhere included (only to the app on your computer).
-- **User activity:** that you sent a prompt to ChatGPT, Claude or Gemini, and on which site, known from the page's Stop button, and when you bring a stream page to the front (only to the app on your computer).
-- **Website content:** a picture of the tab, only when you tick it (to the developer, with the feedback), and a 32x18 grid of a stream video's colours, its word masks and whether its ad banner shows (only to the app on your computer).
+What it reads, and where it goes
 
-Leave the rest unticked (health, financial, authentication, location). Certify all three statements (not sold, not used for unrelated purposes, not used for creditworthiness).
+The extension sends everything only to the desktop app on your computer (127.0.0.1); only feedback you send goes on from there, to the developer. No analytics. On the AI chats: only that you sent a prompt, and in which one. On the supported video sites, and in some of their players embedded on other pages: each page's title and the game it names, whether it is live, in front or showing an ad, and the size of the player; while a task watches it, also the colour grid (for the Wasted screen, two one-bit maps of the middle of the frame). Feedback carries your words, the domain, the picture if you ticked it, and, if you are signed in, your account's name and email so the developer can reply. Each rule can be turned off in the app's Settings, under Auto switch.
+```
 
-**Privacy policy:** https://mayorly-api-production.up.railway.app/privacy
+### Single purpose
 
-## Distribution
+```text
+Automatic task switching for the Mayorly desk timer app on the same computer. The extension tells the app about moments in Chrome when the user's task should change: an AI chat (ChatGPT, Claude or Gemini) starting to write an answer; a streamer's death (League of Legends or GTA 6) or an ad break on a stream watched during a Mayorly task; and a stream page brought to the front. The app makes the switch, and the extension can mute the streams playing in Chrome until the user returns. The toolbar button only sends the user's feedback about Mayorly to its developer.
+```
 
-Public, all regions, free.
+### activeTab
+
+```text
+Used only by the toolbar button's feedback box, after the user clicks the button. chrome.tabs.query reads the current tab's domain, which goes with the feedback, and chrome.tabs.captureVisibleTab takes a picture of that tab only when the user ticks "Attach a picture of this tab". Feedback can be sent from any site, and captureVisibleTab needs activeTab or <all_urls>; activeTab is the narrower of the two, so the extension asks for neither <all_urls> nor the tabs permission.
+```
+
+### scripting
+
+```text
+Used only in chrome.runtime.onInstalled, when the extension is installed or updated (not when Chrome itself updates): chrome.scripting.executeScript runs the extension's own packaged files, content.js and stream-eye.js, in tabs already open on the sites in host_permissions, so they work without the user reloading those tabs. It runs nothing else, on no other site, and no code from outside the package.
+```
+
+### Host permissions
+
+```text
+127.0.0.1:47731 is the Mayorly desktop app on the same computer. Every message goes there and nowhere else; the app passes on only feedback the user sends. Plain HTTP, since it never leaves the computer.
+
+chatgpt.com, claude.ai, gemini.google.com: content.js checks twice a second whether the page's Stop button shows, and reports only that a prompt was sent, and where.
+
+twitch.tv, player.twitch.tv, youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title, the game it names, whether it is live, in front or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back.
+
+They also let the install step put the packaged scripts into tabs already open.
+```
+
+### Data usage
+
+The store counts data an extension handles even when it never leaves the computer (its User Data
+FAQ, question 3). Tick these five; the notes say why, and are not pasted anywhere.
+
+- [x] **Personally identifiable information:** feedback sent while signed in to Mayorly carries the
+  account's name and email, which Mayorly's server adds from the sign-in so the developer can answer.
+  The extension never reads them from a page.
+- [x] **Personal communications:** the words of the feedback.
+- [x] **Web history:** the domain feedback is sent from (to the developer, with it), and the titles
+  of pages on the supported stream sites and of the Twitch and YouTube players embedded on other
+  pages (only to the app on the same computer).
+- [x] **User activity:** that a prompt was sent to ChatGPT, Claude or Gemini, and on which site,
+  known from the page's Stop button, and when a stream page is brought to the front (only to the
+  app).
+- [x] **Website content:** a picture of the tab, only when ticked (to the developer, with the
+  feedback), and a 32x18 grid of a stream video's colours, its word masks and whether the site shows
+  an ad (only to the app).
+
+Leave unticked: health information, financial and payment information, authentication information,
+location. Tick all three statements: not sold to third parties, not used for purposes unrelated to
+the single purpose, not used to determine creditworthiness or for lending.
+
+### Test instructions
+
+```text
+Needs the free Mayorly app (Mac or Windows) running on the same computer: shanejli.com/mayorly. No sign-in. Without it, the extension's box says so. Full steps: https://github.com/shane1595042264/mayorly-app/blob/main/docs/chrome-web-store/testing.md
+
+Quick check: the app's Deck opens at first launch (on Windows, first press Ctrl+Alt+comma so clicks work). Click Flow, add two tasks, press play on the first, then the second. Send a prompt on chatgpt.com: the app switches to the first task.
+```
+
+## Rules for any later change to the listing
+
+- **At most five site or brand names in the description.** Today: ChatGPT, Claude, Gemini, League of
+  Legends, GTA 6. The stream sites are listed on shanejli.com/mayorly (its Chrome extension section)
+  and in the privacy policy, never in the store's description, title, summary, screenshots or tiles.
+- **No word five times or more**, the name Mayorly included, and a URL counts.
+- **Describe the extension, not the app.** One sentence saying the app is needed is enough.
+- **Screenshots show the extension at work**, with no list of sites.
+- The privacy answers and the policy must say what the code does: a change to what the extension
+  reads or sends changes `server/site/privacy.md` (deploy the server) and the data usage above.
+- **The Test instructions box takes 500 characters at most.** The steps themselves are in
+  `testing.md`, which it links to; keep that file true when the app or the extension changes.
+
+## Publishing later versions
+
+CI can upload and submit every new version (`scripts/cws-publish.mjs`, the last step of
+`dist.yml`) once it has a way in: the Chrome Web Store API enabled in a Google Cloud project, a
+service account made there whose email is added in the developer dashboard under **Account** (one
+per publisher), and three repository secrets: `CWS_SERVICE_ACCOUNT` (that service account's JSON
+key), `CWS_PUBLISHER_ID` (shown in the dashboard under Publisher, Settings) and `CWS_EXTENSION_ID`
+(`odkeagbbdjbjjceonjkpdgnhefopilkb`). Without the secrets it does nothing. Then: bump
+`MANIFEST.version` in `src/main/extension.ts`, push, and Chrome updates everyone after review.
+
+It skips a version the store already has live or submitted, a rejected one included, and uploads
+nothing while an earlier version is still in review (the store takes nothing new meanwhile); the
+newest version then goes in with the first release after that review ends, or a run of `dist.yml`
+started by hand with Run workflow. It does not wait for an approval: after a rejection, only a
+release with a higher `MANIFEST.version` submits again, so a rejection fixed in the dashboard alone
+(the listing or the privacy answers) is resubmitted there, with Submit for review. Its publish
+submits whatever listing is saved in the dashboard, so change the listing there before pushing a
+version that needs it. The store step can fail without failing the release, so read its `[cws]`
+line in the run's log.

@@ -910,7 +910,8 @@ function ClaudeHookLink() {
               {IS_MAC
                 ? 'The Chrome extension has not been heard from on this computer, so a prompt to ChatGPT, Claude or Gemini in Chrome switches nothing here and no stream is watched.'
                 : 'The Chrome extension has not been heard from on this computer, so no stream is watched; a prompt in Chrome is still seen while Chrome is in front.'}
-              {' '}To load it, turn on Developer mode in chrome://extensions, choose Load unpacked and pick {st.extensionFolder ?? 'the .mayorly folder in your home folder, then chrome-extension'}
+              {' '}If you added it from the Chrome Web Store, open it once from Chrome's Extensions menu (the puzzle piece) so it says hello.
+              {' '}To load this computer's copy instead, turn on Developer mode in chrome://extensions, choose Load unpacked and pick {st.extensionFolder ?? 'the .mayorly folder in your home folder, then chrome-extension'}
               {IS_MAC ? ' (the folder is hidden: press Cmd+Shift+G in the picker and paste the path, or drag the folder in).' : '.'}
             </span>
             {link.showExtension && <button type="button" className="btn" onClick={() => void link.showExtension?.()}>Show the folder</button>}

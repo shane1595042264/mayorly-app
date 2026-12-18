@@ -27,9 +27,9 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.12.0',
+  version: '1.13.0',
   // The store takes 132 characters at most.
-  description: 'Tells the Mayorly app on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows.',
+  description: 'Lets the Mayorly desk timer switch your task while an AI chat answers, or when a stream you watch shows a death or an ad break.',
   homepage_url: 'https://shanejli.com/mayorly',
   background: { service_worker: 'background.js' },
   // scripting and the stream sites: the eye goes into stream tabs already open when the extension is installed or reloaded.
@@ -71,7 +71,9 @@ const to = async (path, m) => {
   return r.status === 403 && (await pair()) ? send(path, m) : r
 }
 // Installed or reloaded: stream and AI tabs already open get their script now, not at their next reload.
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((d) => {
+  // Not when Chrome itself updates: it restarted, and its tabs load the scripts on their own.
+  if (d && d.reason === 'chrome_update') return
   const put = (urls, file, allFrames) =>
     chrome.tabs.query({ url: urls }, (tabs) => {
       for (const t of tabs || []) {
@@ -90,6 +92,12 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     to('/feedback', { text: m.text, screenshot: m.screenshot || null, site: m.site || '', version: chrome.runtime.getManifest().version })
       .then((r) => r.json().then((j) => reply(r.ok ? j : { error: (j && j.error) || 'Mayorly answered ' + r.status }), () => reply({ error: 'Mayorly answered ' + r.status })))
       .catch(() => reply({ error: 'Mayorly is not running on this computer' }))
+    return true
+  }
+  // The popup asks whether the app answers, so it can say so before anything is written.
+  if (m && m.mayorly === 'ping') {
+    to('/hello', { version: chrome.runtime.getManifest().version })
+      .then((r) => reply({ ok: r.ok, status: r.status }), () => reply({ ok: false, status: 0 }))
     return true
   }
   // The stream eye asks, and waits for whether to read the video.
@@ -147,16 +155,19 @@ export const POPUP_HTML = `<!doctype html>
   #status.ok { color: var(--accent); }
   #status.bad { color: #f07a6a; }
   p.small { margin: 14px 0 0; font-size: 12px; }
+  p.note { padding: 8px 10px; border-left: 3px solid #f07a6a; background: var(--panel); color: var(--ink); }
+  p.note a { color: var(--accent); }
 </style>
 </head>
 <body>
 <h1>Send feedback</h1>
+<p id="app" class="note" role="status" hidden></p>
 <p>A bug, an idea, anything. Mayorly on this computer files it for the founder with this site's name, and your account's name and email if you are signed in.</p>
 <textarea id="text" aria-label="Your feedback" maxlength="7800" placeholder="What happened, or what would help?"></textarea>
 <label><input type="checkbox" id="shot"> Attach a picture of this tab</label>
 <button id="send" type="button">Send</button>
 <div id="status" role="status"></div>
-<p class="small">Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows, so it can switch your task.</p>
+<p class="small">Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and, on stream sites and in Twitch and YouTube players on other sites, each page's title and game, whether it is live, in front or showing an ad, and how big its video is; while a task watches the stream, also a tiny grid of its colours (for GTA 6, two on-off maps of the frame's middle). Mayorly uses this to switch your task and to mute the streams you leave.</p>
 <script src="popup.js"></script>
 </body>
 </html>
@@ -170,6 +181,24 @@ const send = document.getElementById('send')
 const status = document.getElementById('status')
 const say = (msg, kind) => { status.textContent = msg; status.className = kind || '' }
 text.focus()
+// Whether the app answers, said at once: without it nothing here switches a task or sends anything.
+const app = document.getElementById('app')
+const home = () => {
+  const a = document.createElement('a')
+  a.href = 'https://shanejli.com/mayorly'
+  a.target = '_blank'
+  a.rel = 'noopener'
+  a.textContent = 'shanejli.com/mayorly'
+  return a
+}
+chrome.runtime.sendMessage({ mayorly: 'ping' }, (r) => {
+  if (chrome.runtime.lastError || !r || r.ok) return
+  const words = r.status === 0
+    ? 'The Mayorly app is not running on this computer, so this extension can do nothing yet. Open it, or get it at '
+    : 'The Mayorly app on this computer did not let this extension in. Update the app from '
+  app.replaceChildren(words, home(), '.')
+  app.hidden = false
+})
 const site = () => new Promise((ok) => chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   try { ok(tabs && tabs[0] && tabs[0].url ? new URL(tabs[0].url).host : '') } catch { ok('') }
 }))
