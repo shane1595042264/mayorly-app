@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { isDeviceOnly, migrate, onDeskId, randomTask, restSession, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClerkNotice, type Command, type UiMode } from '../shared/bridge'
 import { BUILD } from '../shared/build'
@@ -9,7 +9,7 @@ import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { makeCapture } from '../shared/capture'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
-import { watchAgents } from './agents'
+import { EXTENSION_DIR, watchAgents } from './agents'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
@@ -796,7 +796,19 @@ function boot() {
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }
-  ipcMain.handle(IPC.claudeHookGet, () => claudeHookStatus())
+  // The Chrome extension says hello each time it starts: the AI prompt rule's row says whether it runs here.
+  // Kept in extension.json beside the save: Chrome starts the extension's script only now and then, so
+  // a restart of Mayorly alone would hear nothing for a while.
+  const chromeFile = join(dataDir, 'extension.json')
+  let chromeSeen: { version: string; at: number } | null = null
+  try {
+    const j = JSON.parse(readFileSync(chromeFile, 'utf8')) as { version?: unknown; at?: unknown }
+    if (typeof j.version === 'string' && typeof j.at === 'number') chromeSeen = { version: j.version, at: j.at }
+  } catch {
+    // Never heard from on this computer.
+  }
+  ipcMain.handle(IPC.claudeHookGet, () => ({ ...claudeHookStatus(), chrome: chromeSeen }))
+  ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(join(EXTENSION_DIR, 'manifest.json')))
   ipcMain.handle(IPC.claudeHookConnect, async () => {
     const st = await connectClaudeHook()
     log.info('[agents]', `Claude Code's hook: ${st.connected ? 'connected' : st.error}`)
@@ -815,7 +827,25 @@ function boot() {
       if (h) log.info('[agents]', `${e.app} prompt: left to its hook (${h.manual ? 'typed' : 'not typed'})`)
       else onPrompt(e)
     }, PAIR_WAIT_MS)
-  }, stream.onStream)
+  }, stream.onStream, {
+    hello: (version) => {
+      if (chromeSeen?.version !== version) log.info('[agents]', `Chrome extension ${version} is running`)
+      chromeSeen = { version, at: Date.now() }
+      try {
+        writeFileSync(chromeFile, JSON.stringify(chromeSeen))
+      } catch {
+        // Only a status line; the next hello writes it again.
+      }
+    },
+    // Feedback from the extension's popup goes the way the deck's does, naming the site it came from.
+    feedback: async (d) => {
+      const platform = `${process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform} chrome`
+      const text = `${d.text}\n\n(From the Chrome extension ${d.version}${d.site ? ` on ${d.site}` : ''})`
+      const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit}), extension ${d.version}`, { text, screenshot: d.screenshot })
+      log.info('[feedback] sent from the Chrome extension', sent.key)
+      return sent
+    },
+  })
 
   // An instruction from Alt+N: the clerk reads it into steps; what the permissions allow is done
   // now (the box offers Undo), the rest waits for Apply in the box.

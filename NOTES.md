@@ -2,10 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## Claude in Chrome switches too
+## Feedback from Chrome, and whether the extension runs here
 
-- A prompt you send Claude on claude.ai now switches your task while it answers, as ChatGPT and Gemini already did. This needs the Chrome extension at version 1.9.0.
-- The extension is getting ready for the Chrome Web Store, so it can be added with one click and keep itself up to date.
+- The Chrome extension has a button in the toolbar now: click the tomato, write what happened, and it goes to the founder's board. Tick the box to attach a picture of the tab.
+- Settings, Auto switch, under the AI prompt rule, now says whether the Chrome extension is running on this computer. If it is not, ChatGPT, Claude and Gemini in Chrome switch nothing here, and Show the folder opens what to load in chrome://extensions.
+- A prompt you send Claude on claude.ai switches your task too, as ChatGPT and Gemini already did. All of this needs the extension at version 1.10.0.
 
 ## Move a task to the couch
 

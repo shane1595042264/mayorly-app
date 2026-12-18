@@ -85,7 +85,7 @@ const writeIfChanged = (file: string, text: string) => {
  * to `onPrompt` and every post of the stream eye to `onStream`, whose answer goes back to the tab.
  * Returns a stop for quitting.
  */
-export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post: unknown) => StreamReply): () => void {
+export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post: unknown) => StreamReply, ext?: ExtensionHandlers): () => void {
   let token: string
   try {
     mkdirSync(EXTENSION_DIR, { recursive: true })
@@ -154,13 +154,33 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
     }
     let body = ''
     // A frame of a GTA stream carries two word masks (about 4.6 kB) on top of its grid.
-    const limit = req.url === '/stream' ? 16384 : 2048
+    // Feedback may carry a picture of the tab.
+    const limit = req.url === '/stream' ? 16384 : req.url === '/feedback' ? 6 * 1024 * 1024 : 2048
     req.setEncoding('utf8')
     req.on('data', (c: string) => {
       body += c
       if (body.length > limit) req.destroy()
     })
     req.on('end', () => {
+      if (req.url === '/hello') {
+        const v = safeJson(body) as { version?: unknown }
+        if (typeof v.version === 'string') ext?.hello(v.version.slice(0, 20))
+        res.writeHead(204).end()
+        return
+      }
+      if (req.url === '/feedback') {
+        const j = (safeJson(body) ?? {}) as Record<string, unknown>
+        const s = (k: string, max: number) => (typeof j[k] === 'string' ? (j[k] as string).slice(0, max) : '')
+        const text = s('text', 8000).trim()
+        const shot = s('screenshot', 6 * 1024 * 1024)
+        const reply = (status: number, json: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
+        if (!text) return reply(400, { error: 'Say something first.' })
+        if (!ext) return reply(503, { error: 'This Mayorly cannot send feedback.' })
+        ext
+          .feedback({ text, screenshot: shot.startsWith('data:image/') ? shot : null, site: s('site', 200), version: s('version', 20) })
+          .then((sent) => reply(200, sent), (err: Error) => reply(502, { error: err.message || 'That did not send. Try again.' }))
+        return
+      }
       const r = routeAgentRequest(req.url, body, { onPrompt, onStream })
       if (r.json === undefined) res.writeHead(r.status).end()
       else res.writeHead(r.status, { 'Content-Type': 'application/json' }).end(JSON.stringify(r.json))
@@ -174,9 +194,16 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
   }
 }
 
-/** The extension's two doors, and only with the token: /agent for a prompt, /stream for the stream eye. */
+/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello and /feedback. */
+export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback']
 export function agentRoute(method: string | undefined, url: string | undefined, token: string, given: unknown): boolean {
-  return method === 'POST' && (url === '/agent' || url === '/stream') && typeof given === 'string' && given === token
+  return method === 'POST' && EXTENSION_DOORS.includes(url ?? '') && typeof given === 'string' && given === token
+}
+
+/** What the app does with the extension's hello and its feedback. */
+export interface ExtensionHandlers {
+  hello: (version: string) => void
+  feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
 }
 
 /** What a request with the token does: a prompt from ChatGPT, Claude or Gemini in Chrome, or the stream eye's post and its answer. */

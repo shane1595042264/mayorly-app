@@ -855,7 +855,8 @@ function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
 
 /**
  * Whether Claude Code tells Mayorly of your prompts on this computer, and the button that makes it.
- * Without it the rule is on and hears nothing from Claude Code.
+ * Without it the rule is on and hears nothing from Claude Code. Below it, whether the Chrome
+ * extension has said hello since the app started (it does each time Chrome starts it).
  */
 function ClaudeHookLink() {
   const [st, setSt] = useState<ClaudeHookStatus | null>(null)
@@ -873,6 +874,7 @@ function ClaudeHookLink() {
     setBusy(false)
   }
   return (
+    <>
     <div className="switch-rule-link" role="status">
       {st.connected ? (
         <><CheckMark size={14} weight="bold" aria-hidden /> Claude Code is connected on this computer</>
@@ -884,6 +886,19 @@ function ClaudeHookLink() {
         </>
       )}
     </div>
+    {st.chrome !== undefined && (
+      <div className="switch-rule-link" role="status">
+        {st.chrome ? (
+          <><CheckMark size={14} weight="bold" aria-hidden /> The Chrome extension {st.chrome.version} is running on this computer</>
+        ) : (
+          <>
+            <span>The Chrome extension has not been heard from on this computer, so ChatGPT, Claude and Gemini in Chrome switch nothing. In chrome://extensions turn on Developer mode, choose Load unpacked and pick this folder.</span>
+            {link.showExtension && <button type="button" className="btn" onClick={() => void link.showExtension?.()}>Show the folder</button>}
+          </>
+        )}
+      </div>
+    )}
+    </>
   )
 }
 

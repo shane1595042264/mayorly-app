@@ -130,7 +130,7 @@ describe('the hook', { timeout: 30_000 }, () => {
 
 describe('the extension', () => {
   it('carries the stream eye beside the prompt watcher, and both scripts parse', () => {
-    expect(MANIFEST.version).toBe('1.9.0')
+    expect(MANIFEST.version).toBe('1.10.0')
     expect(MANIFEST.content_scripts[1]).toMatchObject({ js: ['stream-eye.js'], matches: STREAM_MATCHES, all_frames: true })
     expect(STREAM_MATCHES).toContain('https://www.twitch.tv/*')
     expect(() => new Script(BACKGROUND)).not.toThrow()
@@ -144,6 +144,9 @@ describe('the extension', () => {
     expect(agentRoute('POST', '/stream', 'tok', undefined)).toBe(false)
     expect(agentRoute('GET', '/stream', 'tok', 'tok')).toBe(false)
     expect(agentRoute('POST', '/other', 'tok', 'tok')).toBe(false)
+    expect(agentRoute('POST', '/hello', 'tok', 'tok')).toBe(true)
+    expect(agentRoute('POST', '/feedback', 'tok', 'tok')).toBe(true)
+    expect(agentRoute('POST', '/feedback', 'tok', 'nope')).toBe(false)
   })
 
   it('hands the token only to an extension that asks at /pair', () => {
@@ -157,7 +160,7 @@ describe('the extension', () => {
   it('makes a copy for anyone with no token, which pairs before it posts', () => {
     const files = extensionFiles('// eye', '')
     expect(files['config.js']).toBe('self.MAYORLY = {"port":47731,"token":""}\n')
-    expect(JSON.parse(files['manifest.json']).version).toBe('1.9.0')
+    expect(JSON.parse(files['manifest.json']).version).toBe('1.10.0')
     expect(files['background.js']).toContain("fetch(base + '/pair')")
     expect(extensionFiles('// eye', 'tok')['config.js']).toContain('"token":"tok"')
   })
@@ -173,12 +176,38 @@ describe('the extension', () => {
         if (url.endsWith('/pair')) return { ok: true, status: 200, json: async () => ({ token: 'tok' }) }
         return { ok: true, status: 204, json: async () => null }
       },
-      chrome: { runtime: { onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+      chrome: { runtime: { getManifest: () => ({ version: '1.10.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
     }
     new Script(BACKGROUND).runInNewContext(sandbox)
     listener!({ app: 'chatgpt-web', event: 'prompt' }, {}, () => {})
     await new Promise((r) => setTimeout(r, 10))
-    expect(calls).toEqual([{ url: 'http://127.0.0.1:47731/pair', token: undefined }, { url: 'http://127.0.0.1:47731/agent', token: 'tok' }])
+    expect(calls).toEqual([
+      { url: 'http://127.0.0.1:47731/pair', token: undefined },
+      { url: 'http://127.0.0.1:47731/hello', token: 'tok' },
+      { url: 'http://127.0.0.1:47731/agent', token: 'tok' },
+    ])
+  })
+
+  it("sends the popup's feedback to the app and hands back the ticket, or why not", async () => {
+    const bodies: unknown[] = []
+    let listener: ((m: unknown, sender: unknown, reply: (x: unknown) => void) => unknown) | null = null
+    let up = true
+    const sandbox = {
+      self: {} as { MAYORLY?: unknown },
+      importScripts: () => { sandbox.self.MAYORLY = { port: 47731, token: 'tok' } },
+      fetch: async (url: string, init?: { body?: string }) => {
+        if (!up) throw new Error('refused')
+        if (url.endsWith('/feedback')) bodies.push(JSON.parse(init!.body!))
+        return { ok: true, status: 200, json: async () => ({ key: 'MAYOR-99' }) }
+      },
+      chrome: { runtime: { getManifest: () => ({ version: '1.10.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+    }
+    new Script(BACKGROUND).runInNewContext(sandbox)
+    const ask = (m: unknown) => new Promise((ok) => expect(listener!(m, {}, ok)).toBe(true))
+    expect(await ask({ mayorly: 'feedback', text: 'the popup works', site: 'gemini.google.com' })).toEqual({ key: 'MAYOR-99' })
+    expect(bodies).toEqual([{ text: 'the popup works', screenshot: null, site: 'gemini.google.com', version: '1.10.0' }])
+    up = false
+    expect(await ask({ mayorly: 'feedback', text: 'and now?' })).toEqual({ error: 'Mayorly is not running on this computer' })
   })
 
   it('answers the stream eye with what the rule says, and a prompt as before', () => {
@@ -217,6 +246,12 @@ describe('ChatGPT, Claude or Gemini in Chrome', () => {
   it('keeps the manifest within the store: a description of 132 characters at most, and icons in the zip only', () => {
     expect(MANIFEST.description.length).toBeLessThanOrEqual(132)
     expect(JSON.parse(extensionFiles('', 't')['manifest.json']).icons).toBeUndefined()
+    const popup = extensionFiles('', '')
+    expect(JSON.parse(popup['manifest.json']).action.default_popup).toBe('popup.html')
+    expect(popup['popup.html']).toContain('<script src="popup.js">')
+    expect(popup['popup.html'] + popup['popup.js']).not.toMatch(/\u2014/)
+    expect(() => new Script(popup['popup.js'])).not.toThrow()
+    expect(JSON.parse(extensionFiles('', '', true)['manifest.json']).action.default_icon).toEqual(JSON.parse(extensionFiles('', '', true)['manifest.json']).icons)
     expect(JSON.parse(extensionFiles('', '', true)['manifest.json']).icons).toEqual({ 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' })
   })
 

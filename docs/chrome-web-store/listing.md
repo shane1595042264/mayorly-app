@@ -25,17 +25,20 @@ Switch while an AI thinks. When you send a prompt to ChatGPT, Claude or Gemini, 
 
 Leave a stream when the streamer dies or an ad starts. If a task in Mayorly watches a stream (Twitch, YouTube, Kick, Bilibili, Huya, Douyu), the extension reads a tiny grid of the video's colours so Mayorly can tell a League of Legends death or a GTA 6 WASTED from play, and it notices the site's own ad banner. Mayorly then switches you back to work and can mute the stream until you return.
 
-Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1 and nowhere else. No account, no analytics, no pictures or text from the page. The first time it runs it pairs with the app, which hands its key only to an extension, never to a web page.
+Send feedback from the toolbar. Click the tomato in Chrome's toolbar, write what happened, and Mayorly files it for the developer, with a picture of the tab if you tick it.
+
+Private by design. Everything goes to the Mayorly app on your own computer at 127.0.0.1, and only feedback you send yourself goes further. No account, no analytics, no pictures or text from the page. The first time it runs it pairs with the app, which hands its key only to an extension, never to a web page.
 
 **Homepage:** https://shanejli.com/mayorly
 **Support:** https://github.com/shane1595042264/mayorly-app/issues
 
 ## Privacy practices
 
-**Single purpose:** Tell the Mayorly desktop app on this computer when you send an AI a prompt, and what a stream you watch shows, so it can switch your task.
+**Single purpose:** Connect Chrome to the Mayorly desktop app on this computer: tell it when you send an AI a prompt or what a stream you watch shows, so it can switch your task, and send it your feedback.
 
 **Permission justifications:**
 
+- `activeTab`: the toolbar button's feedback box can attach a picture of the tab it was opened on, only when you tick it.
 - `scripting`: when the extension is installed or updated, it puts its scripts into AI and stream tabs that are already open, so they work without reloading those tabs.
 - Host permission `http://127.0.0.1:47731/*`: the only place the extension sends anything, the Mayorly app on the same computer.
 - Host permissions for chatgpt.com, claude.ai and gemini.google.com: to see whether the page's Stop button is showing, which means an answer is being written after you sent a prompt.
@@ -43,7 +46,7 @@ Private by design. Everything goes to the Mayorly app on your own computer at 12
 
 **Remote code:** No, I am not using remote code. Every script is in the package.
 
-**Data usage:** none of the boxes. Nothing is collected or sent to the developer or anyone else; everything goes to the user's own computer (127.0.0.1) and is not kept by the extension. Certify all three statements (not sold, not used for unrelated purposes, not used for creditworthiness).
+**Data usage:** tick **Website content** only, for feedback: when you press Send in the toolbar button's feedback box, your words, the site's name and (if ticked) a picture of the tab go through the Mayorly app to the developer's issue tracker. Nothing else is collected; everything else goes only to the user's own computer (127.0.0.1) and is not kept by the extension. Certify all three statements (not sold, not used for unrelated purposes, not used for creditworthiness).
 
 **Privacy policy:** https://mayorly-api-production.up.railway.app/privacy
 

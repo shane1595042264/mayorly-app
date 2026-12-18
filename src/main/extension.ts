@@ -27,13 +27,15 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.9.0',
+  version: '1.10.0',
   // The store takes 132 characters at most.
   description: 'Tells the Mayorly app on this computer when you prompt ChatGPT, Claude or Gemini, and what a stream you watch shows.',
   homepage_url: 'https://shanejli.com/mayorly',
   background: { service_worker: 'background.js' },
   // scripting and the stream sites: the eye goes into stream tabs already open when the extension is installed or reloaded.
-  permissions: ['scripting'],
+  // activeTab: the feedback popup may attach a picture of the tab it was opened on, when you tick it.
+  permissions: ['scripting', 'activeTab'],
+  action: { default_title: 'Mayorly: send feedback', default_popup: 'popup.html' },
   content_scripts: [
     { matches: AI_MATCHES, js: ['content.js'], run_at: 'document_idle' },
     { matches: STREAM_MATCHES, js: ['stream-eye.js'], run_at: 'document_idle', all_frames: true },
@@ -47,10 +49,14 @@ const base = 'http://127.0.0.1:' + self.MAYORLY.port
 let token = self.MAYORLY.token || ''
 // A copy downloaded from shanejli.com carries no token: it asks the app for this computer's, which
 // answers an extension and never a web page. A token the app no longer takes is asked for again.
+// One ask at a time: the hello and a first prompt arriving together share it.
+let pairing = null
 const pair = () =>
-  fetch(base + '/pair')
+  pairing ||
+  (pairing = fetch(base + '/pair')
     .then((r) => (r.ok ? r.json() : null))
     .then((j) => { if (j && j.token) token = j.token; return !!(j && j.token) }, () => false)
+    .finally(() => { pairing = null }))
 const send = (path, m) =>
   fetch(base + path, {
     method: 'POST',
@@ -74,7 +80,16 @@ chrome.runtime.onInstalled.addListener(() => {
   put(${JSON.stringify(STREAM_MATCHES)}, 'stream-eye.js', true)
   put(${JSON.stringify(AI_MATCHES)}, 'content.js', false)
 })
+// Each start says hello, so the app can tell you the extension is running on this computer.
+to('/hello', { version: chrome.runtime.getManifest().version }).catch(() => {})
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  // The popup's feedback: the app files it on the founder's Jira board and answers with the ticket.
+  if (m && m.mayorly === 'feedback') {
+    to('/feedback', { text: m.text, screenshot: m.screenshot || null, site: m.site || '', version: chrome.runtime.getManifest().version })
+      .then((r) => r.json().then((j) => reply(r.ok ? j : { error: (j && j.error) || 'Mayorly answered ' + r.status }), () => reply({ error: 'Mayorly answered ' + r.status })))
+      .catch(() => reply({ error: 'Mayorly is not running on this computer' }))
+    return true
+  }
   // The stream eye asks, and waits for whether to read the video.
   if (m && m.mayorly === 'stream') {
     const tab = sender.tab ? sender.tab.id + ':' + (sender.frameId || 0) : 'none'
@@ -109,6 +124,72 @@ export const CONTENT = `// Mayorly AI switch: watches for an answer starting to 
 })()
 `
 
+/** The toolbar button's popup: feedback to the founder, through the app on this computer. */
+export const POPUP_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mayorly feedback</title>
+<style>
+  :root { color-scheme: dark; --void: #0b0d0e; --panel: #14181a; --line: #2a3033; --ink: #edf0f1; --ink2: #9aa3a7; --accent: #f0ae3c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 340px; padding: 16px; background: var(--void); color: var(--ink); font: 14px/1.45 'Barlow Condensed', 'Barlow', system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: 0.02em; }
+  p { margin: 0 0 12px; color: var(--ink2); }
+  textarea { width: 100%; min-height: 110px; resize: vertical; padding: 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 0; font: inherit; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  label { display: flex; gap: 8px; align-items: center; margin: 10px 0 14px; color: var(--ink2); }
+  button { width: 100%; padding: 10px; border: 0; border-radius: 0; background: var(--accent); color: #1a1205; font: 600 15px 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #status { min-height: 1.4em; margin: 10px 0 0; color: var(--ink2); }
+  #status.ok { color: var(--accent); }
+  #status.bad { color: #f07a6a; }
+</style>
+</head>
+<body>
+<h1>Send feedback</h1>
+<p>A bug, an idea, anything. It goes to the founder's board through Mayorly on this computer.</p>
+<textarea id="text" aria-label="Your feedback" placeholder="What happened, or what would help?"></textarea>
+<label><input type="checkbox" id="shot"> Attach a picture of this tab</label>
+<button id="send" type="button">Send</button>
+<div id="status" role="status"></div>
+<script src="popup.js"></script>
+</body>
+</html>
+`
+
+export const POPUP_JS = `// Mayorly feedback: the words, the site's name, and a picture of the tab only when ticked.
+const text = document.getElementById('text')
+const shot = document.getElementById('shot')
+const send = document.getElementById('send')
+const status = document.getElementById('status')
+const say = (msg, kind) => { status.textContent = msg; status.className = kind || '' }
+text.focus()
+const site = () => new Promise((ok) => chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+  try { ok(tabs && tabs[0] && tabs[0].url ? new URL(tabs[0].url).host : '') } catch { ok('') }
+}))
+const picture = () => new Promise((ok) => {
+  if (!shot.checked) return ok(null)
+  chrome.tabs.captureVisibleTab(undefined, { format: 'jpeg', quality: 80 }, (url) => ok(chrome.runtime.lastError ? null : url || null))
+})
+send.addEventListener('click', async () => {
+  const words = text.value.trim()
+  if (!words) return say('Say something first.', 'bad')
+  send.disabled = true
+  say('Sending...')
+  const [host, screenshot] = await Promise.all([site(), picture()])
+  chrome.runtime.sendMessage({ mayorly: 'feedback', text: words, site: host, screenshot }, (r) => {
+    send.disabled = false
+    if (chrome.runtime.lastError || !r) return say('Mayorly is not running on this computer.', 'bad')
+    if (r.error) return say(r.error, 'bad')
+    text.value = ''
+    shot.checked = false
+    say('Sent as ' + r.key + '. Thank you.', 'ok')
+  })
+})
+text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send.click() })
+`
+
 /** The founder's tomato at whole scales (scripts/make-icon.mjs writes build/extension/icon<size>.png). */
 export const ICON_SIZES = [16, 32, 48, 128] as const
 export const ICONS = Object.fromEntries(ICON_SIZES.map((n) => [String(n), `icons/${n}.png`]))
@@ -119,7 +200,9 @@ export const ICONS = Object.fromEntries(ICON_SIZES.map((n) => [String(n), `icons
  */
 export function extensionFiles(eye: string, token: string, icons = false): Record<string, string> {
   return {
-    'manifest.json': JSON.stringify(icons ? { ...MANIFEST, icons: ICONS } : MANIFEST, null, 2),
+    'manifest.json': JSON.stringify(icons ? { ...MANIFEST, icons: ICONS, action: { ...MANIFEST.action, default_icon: ICONS } } : MANIFEST, null, 2),
+    'popup.html': POPUP_HTML,
+    'popup.js': POPUP_JS,
     'background.js': BACKGROUND,
     'content.js': CONTENT,
     'stream-eye.js': eye,

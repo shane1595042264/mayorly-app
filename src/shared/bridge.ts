@@ -222,6 +222,8 @@ export interface ClaudeHookStatus {
   connected: boolean
   /** Why it is not and cannot be, in plain words. */
   error: string | null
+  /** The Chrome extension's last hello on this computer since the app started, or null if none. */
+  chrome?: { version: string; at: number } | null
 }
 
 export interface Bridge {
@@ -360,7 +362,7 @@ export interface Bridge {
   /** The stream rule's word for the couch list (Watching the stream, No stream seen...). The desktop app only. */
   stream?: { get(): Promise<StreamStatus>; onStatus(fn: (s: StreamStatus) => void): () => void }
   /** Claude Code's hook, which tells Mayorly of a prompt: whether it is in Claude Code's settings, and adding it. The desktop app only. */
-  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus> }
+  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void> }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
 }
@@ -434,6 +436,7 @@ export const IPC = {
   streamGet: 'mayorly:stream-get',
   claudeHookGet: 'mayorly:claude-hook-get',
   claudeHookConnect: 'mayorly:claude-hook-connect',
+  extensionShow: 'mayorly:extension-show',
   switchLog: 'mayorly:switch-log',
   switchLogGet: 'mayorly:switch-log-get',
   switchLogClose: 'mayorly:switch-log-close',
