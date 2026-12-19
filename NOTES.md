@@ -2,6 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Mayorly's Chrome extension is on the Chrome Web Store
+
+- Search for Mayorly in the Chrome Web Store and choose Add to Chrome. Chrome keeps that copy up to date by itself, so a new version never needs a reload by hand.
+- If you loaded the folder Mayorly writes, or the download from shanejli.com, remove that copy in chrome://extensions once the store's is in, so only one runs.
+
 ## The Chrome extension connects, and has a feedback button
 
 - The extension downloaded from shanejli.com never connected to the app: Chrome left out what the app checks when the extension asked for its key. It asks the right way now, so the download, and the Chrome Web Store copy coming next, work.

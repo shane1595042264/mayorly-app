@@ -5,13 +5,17 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
-- **2026-12-18: rejected for Keyword Spam (Yellow Argon).** The description named six stream sites
-  in brackets. The store allows at most five site or brand names in a description, and wants no word
-  five times or more (the name Mayorly included). The texts below keep to both, and
-  `src/shared/storelisting.test.ts` checks them on every test run.
-- The rejection was right, so do not appeal it and do not reply to the email. An appeal can be made
-  only once per violation, and a second rejection for the same text counts as a repeat. Fix and
-  resubmit, as below.
+- **2026-12-18: 1.13.0 is published**, at
+  https://chromewebstore.google.com/detail/mayorly/odkeagbbdjbjjceonjkpdgnhefopilkb, and the store's
+  own search finds it. Chrome's update check serves 1.13.0, with the files of
+  `mayorly-chrome-extension-store-1.13.0.zip` (the store adds `update_url` to the manifest and a
+  `_metadata` folder of its signatures). A change ships as a higher version, uploaded as below.
+- **Earlier the same day: 1.12.0 rejected for Keyword Spam (Yellow Argon).** The description named
+  six stream sites in brackets. The store allows at most five site or brand names in a description,
+  and wants no word five times or more (the name Mayorly included). The texts below keep to both,
+  and `src/shared/storelisting.test.ts` checks them on every test run.
+- That rejection was fixed, not appealed. An appeal can be made only once per violation, and a
+  second rejection for the same text counts as a repeat, so keep any new text to those rules.
 - CI does not publish to the store yet: its `CWS_*` secrets are not set (each release's log says
   `[cws] no store credentials`), so a push to main never touches the store. Everything below is
   done by hand in the dashboard.
