@@ -18,7 +18,9 @@ box that the app is not running.
 
 A tomato appears in a bottom corner of the screen, and a moment later its Deck (the app's window)
 opens by itself, on the Shelf tab. A Mac may ask to read the Desktop folder: the app looks there for
-a new screenshot to offer as feedback. Either answer is fine. A few seconds in, a line where the
+a new screenshot to offer as feedback. Either answer is fine. If Claude's or Gemini's desktop app is on
+the Mac, macOS may also ask once, when one of them comes to the front, to let Mayorly use
+Accessibility: it looks for those apps' Stop button. Either answer is fine; nothing below needs it. A few seconds in, a line where the
 tomato sits says there is no working AI key. That is for the clerk, an optional part of the app that
 sorts tasks into ledgers; nothing below needs a key.
 

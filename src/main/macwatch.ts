@@ -1,0 +1,109 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { app } from 'electron'
+import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
+import { MAC_APPS, SCREEN_EVERY_MS, screenLine, screenStep, screenWatch } from '../shared/screenwatch'
+
+// macOS: the Claude app's chat and Gemini's app tell no hook of a prompt typed in them, so a small
+// helper (ai-watch.swift, built into the app's Resources by scripts/mac-watch.mjs) reads the app in
+// front for its Stop button and reports each reading; the rule that makes a reading a prompt is
+// shared/screenwatch.ts. It reads other apps through the Accessibility API, which macOS lets it do
+// only once the person turns Mayorly on in System Settings, Privacy & Security, Accessibility; until
+// then it reads nothing and says so. One at a time, gone when Mayorly is; started again a few times
+// if it falls over.
+
+/** The helper: inside the app, or built in the checkout for `npm run dev` (node scripts/mac-watch.mjs). */
+export function macWatchBin(): string {
+  return app.isPackaged ? join(process.resourcesPath, 'ai-watch') : join(app.getAppPath(), 'build', 'mac', 'ai-watch')
+}
+
+export interface MacWatch {
+  stop(): void
+  /** Whether Mayorly may read other apps, as the helper last said; null before it has. */
+  trusted(): boolean | null
+  /** Which of its apps are on this computer; null before it has said. */
+  installed(): AgentApp[] | null
+}
+
+export interface MacWatchEvents {
+  /** The helper started: its apps on this computer, and whether it may read them. */
+  hello?: (installed: AgentApp[], trusted: boolean) => void
+  /** Accessibility was turned on or off for Mayorly while it ran. */
+  trust?: (trusted: boolean) => void
+  /** One of its apps is in front and Mayorly may not read it yet: said every reading until it may. */
+  untrusted?: (app: AgentApp) => void
+}
+
+/** Starts the helper; null when this build has none. */
+export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEvents = {}, bin = macWatchBin()): MacWatch | null {
+  if (!existsSync(bin)) {
+    console.warn('[agents] no app watcher in this build:', bin)
+    return null
+  }
+  let child: ChildProcess | null = null
+  let stopped = false
+  let restarts = 0
+  let trusted: boolean | null = null
+  let installed: AgentApp[] | null = null
+  const watch = screenWatch()
+  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS })
+  const hear = (line: string) => {
+    const r = screenLine(line)
+    if (!r) return
+    if ('hello' in r) {
+      installed = r.installed
+      trusted = r.trusted
+      on.hello?.(r.installed, r.trusted)
+      return
+    }
+    if (trusted !== null && r.trusted !== trusted) on.trust?.(r.trusted)
+    trusted = r.trusted
+    if (r.app && !r.trusted) on.untrusted?.(r.app)
+    if (r.app && r.busy !== null && screenStep(watch, r.pid, r.busy, r.t, r.page)) onPrompt({ at: r.t, app: r.app, manual: true })
+  }
+  const run = () => {
+    if (stopped) return
+    let c: ChildProcess
+    try {
+      c = spawn(bin, [config], { stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (err) {
+      // A file that is there but cannot be run (a broken build, another processor): Node throws
+      // rather than saying so in 'error', and it will not run better in half a minute.
+      console.warn('[agents] the app watcher cannot run:', err instanceof Error ? err.message : String(err))
+      return
+    }
+    child = c
+    let rest = ''
+    c.stdout?.setEncoding('utf8')
+    c.stdout?.on('data', (chunk: string) => {
+      rest += chunk
+      for (let i = rest.indexOf('\n'); i >= 0; i = rest.indexOf('\n')) {
+        hear(rest.slice(0, i))
+        rest = rest.slice(i + 1)
+      }
+      // A line never ends: drop it rather than keep it growing.
+      if (rest.length > 65536) rest = ''
+    })
+    c.stderr?.setEncoding('utf8')
+    c.stderr?.on('data', (chunk: string) => console.warn('[agents] the app watcher:', chunk.trim().slice(0, 300)))
+    c.on('error', (err) => console.warn('[agents] the app watcher did not start:', err.message))
+    c.on('exit', (code, signal) => {
+      if (child === c) child = null
+      if (stopped || restarts >= 5) return
+      restarts++
+      console.warn(`[agents] the app watcher stopped (${code ?? signal}); starting it again`)
+      setTimeout(run, 30_000)
+    })
+  }
+  run()
+  return {
+    stop: () => {
+      stopped = true
+      child?.kill()
+      child = null
+    },
+    trusted: () => trusted,
+    installed: () => installed,
+  }
+}

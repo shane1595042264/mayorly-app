@@ -9,8 +9,9 @@ import { findNode } from './claudehook'
 // ChatGPT's desktop app runs on Codex (its bundle is com.openai.codex, each chat a Codex thread), and
 // Codex tells another program of a prompt only through a hook in its own hooks.json, which it runs
 // only once the person has trusted it there: Review hooks beside ChatGPT's message box, its
-// Settings, Hooks, or /hooks in the Codex CLI. So, as for Claude Code, the hook is added when they
-// press Connect (Settings, Auto switch), and the trust is theirs to give; Mayorly never writes it.
+// Settings, Hooks, or /hooks in the Codex CLI. So, as for Claude Code, Mayorly adds the hook by
+// itself while the AI prompt rule is on (autoConnect in index.ts; Connect in Settings only after a
+// failed try), and the trust is theirs to give; Mayorly never writes it.
 // On a Mac nothing else hears ChatGPT's app: before this hook its prompts switched nothing there.
 
 const CODEX_HOME = process.env.CODEX_HOME || join(homedir(), '.codex')
@@ -181,8 +182,8 @@ export function codexHookStatus(file = HOOKS, inbox = AGENT_INBOX): CodexHookSta
   const heardAt = lastHeard(inbox)
   const bytes = bytesOf(file)
   const j = bytes && hooksOf(bytes)
-  if (!bytes) return { connected: false, trusted: false, off: false, heardAt, error: "Codex's hooks file (~/.codex/hooks.json) cannot be read. Check it, then connect." }
-  if (!j) return { connected: false, trusted: false, off: false, heardAt, error: "Codex's hooks file (~/.codex/hooks.json) is not valid JSON. Fix it, then connect." }
+  if (!bytes) return { connected: false, trusted: false, off: false, heardAt, error: "Codex's hooks file (~/.codex/hooks.json) cannot be read. Check it, then try again." }
+  if (!j) return { connected: false, trusted: false, off: false, heardAt, error: "Codex's hooks file (~/.codex/hooks.json) is not valid JSON. Fix it, then try again." }
   const tomlFile = join(home, 'config.toml')
   const toml = bytesOf(tomlFile)?.toString('utf8') ?? ''
   const runs = heardAt !== null && heardAt > Math.max(mtimeOf(file), mtimeOf(tomlFile))
@@ -213,7 +214,7 @@ export async function connectCodexHook(file = HOOKS, backup = BACKUP, inbox = AG
   const now = codexHookStatus(file, inbox)
   if (!now || now.connected || now.error) return now
   const found = await node()
-  if (!found) return { ...now, error: 'Codex runs the hook with Node.js, which is not on this computer. Install it, then connect.' }
+  if (!found) return { ...now, error: 'Codex runs the hook with Node.js, which is not on this computer. Install it, then try again.' }
   // Read once: what is written is built from these very bytes, and the copy kept is them.
   const bytes = bytesOf(file)
   const before = bytes && hooksOf(bytes)

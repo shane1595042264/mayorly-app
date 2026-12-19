@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { isDeviceOnly, migrate, onDeskId, randomTask, restSession, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
-import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClerkNotice, type Command, type UiMode } from '../shared/bridge'
+import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { makeCapture } from '../shared/capture'
@@ -12,12 +12,13 @@ import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
 import { EXTENSION_DIR, watchAgents } from './agents'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { codexHookStatus, connectCodexHook } from './codexhook'
+import { startMacWatch, type MacWatch } from './macwatch'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
-import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, pairedHook, promptStep, type AgentPrompt } from '../shared/aiswitch'
+import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { leagueHolds } from '../shared/leagueplay'
 import { loadHolds } from '../shared/gameload'
 import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact } from '../shared/impact'
@@ -811,40 +812,131 @@ function boot() {
   } catch {
     // Never heard from on this computer.
   }
-  const agentsStatus = (st: ReturnType<typeof claudeHookStatus>, codex = codexHookStatus()) => ({ ...st, chrome: chromeSeen, extensionFolder: EXTENSION_DIR, codex })
-  ipcMain.handle(IPC.claudeHookGet, () => agentsStatus(claudeHookStatus()))
-  // The folder itself, picked out in its parent, so it can be dragged into Chrome's Load unpacked picker.
-  ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(EXTENSION_DIR))
-  ipcMain.handle(IPC.claudeHookConnect, async () => {
-    const st = await connectClaudeHook()
-    log.info('[agents]', `Claude Code's hook: ${st.connected ? 'connected' : st.error}`)
-    return agentsStatus(st)
-  })
+  // The desktop apps that tell no hook of a prompt, on a Mac (Claude's chat, Gemini's app): a small
+  // helper reads the one in front for its Stop button while the rule is on (macwatch.ts). It needs
+  // Accessibility, which macOS asks the person for, once a computer, by itself: the first time one of
+  // those apps is in front and Mayorly may not read it yet. Not at launch, where macOS's prompt would
+  // take the focus from the deck (What changed) and so close it.
+  let macWatch: MacWatch | null = null
+  const macNames = (apps: AgentApp[]) => [...new Set(apps.map((a) => AGENT_NAME[a]))].join(' and ')
+  const accessFile = join(dataDir, 'accessibility.json')
+  let askedAccess = (() => {
+    try {
+      return typeof (JSON.parse(readFileSync(accessFile, 'utf8')) as { askedAt?: unknown }).askedAt === 'number'
+    } catch {
+      return false
+    }
+  })()
+  /** macOS's own prompt for Accessibility, which also puts Mayorly in the list there. */
+  const askForAccess = (app: AgentApp | null) => {
+    askedAccess = true
+    try {
+      writeFileSync(accessFile, JSON.stringify({ askedAt: Date.now() }))
+    } catch {
+      // Asked again at the next launch.
+    }
+    log.info('[agents]', `asked macOS for Accessibility, to see a prompt in ${app ? `the ${AGENT_NAME[app]} desktop app` : "the AI apps' desktop apps"}`)
+    systemPreferences.isTrustedAccessibilityClient(true)
+  }
+  const screenStatus = (): ClaudeHookStatus['screen'] =>
+    macWatch && process.platform === 'darwin' ? { trusted: macWatch.trusted() ?? systemPreferences.isTrustedAccessibilityClient(false), installed: macWatch.installed() ?? [] } : null
+  // Why the last try by itself could not add a hook, when the files do not say (no Node.js, a file it
+  // could not write): Settings shows it with Try again, and nothing tries by itself again until the
+  // next launch or the rule is turned on, so opening Settings never waits on a try that failed.
+  const failed: { claude: string | null; codex: string | null } = { claude: null, codex: null }
+  const withFailed = (st: ClaudeHookStatus): ClaudeHookStatus => (!st.connected && !st.error && !st.absent && failed.claude ? { ...st, error: failed.claude } : st)
+  const codexWithFailed = (c: CodexHookStatus | null): CodexHookStatus | null => (c && !c.connected && !c.error && failed.codex ? { ...c, error: failed.codex } : c)
+  const agentsStatus = (st: ClaudeHookStatus, codex = codexHookStatus()): ClaudeHookStatus => ({ ...withFailed(st), chrome: chromeSeen, extensionFolder: EXTENSION_DIR, codex: codexWithFailed(codex), screen: screenStatus() })
   // What a hook that hears nothing waits for, in the log's words.
   const codexWaits = (c: NonNullable<ReturnType<typeof codexHookStatus>>) =>
-    c.error ?? (!c.connected ? 'not connected (Settings, Auto switch, Connect)' : c.trusted ? null : c.off ? 'turned off in ChatGPT (Settings, Hooks) or Codex (/hooks)' : 'added, waiting to be trusted in ChatGPT (Review hooks, or Settings, Hooks) or in Codex (/hooks)')
+    c.error ?? (!c.connected ? 'not connected' : c.trusted ? null : c.off ? 'turned off in ChatGPT (Settings, Hooks) or Codex (/hooks)' : 'added, waiting to be trusted in ChatGPT (Review hooks, or Settings, Hooks) or in Codex (/hooks)')
+  // The hooks connect themselves while the rule is on: at launch, when it is turned on (a fresh try,
+  // whatever failed before), and when Settings asks how they stand. A tool that has never run here
+  // (no ~/.claude, no ~/.codex) is left alone, and so is a file Mayorly cannot read or add to:
+  // Settings says why, with Try again. Turning the rule off is how to stop hearing them. Says what
+  // it tried, and gives back each tool's status after a try (null for a tool it did not try).
+  type Tried = { claude: ClaudeHookStatus | null; codex: CodexHookStatus | null }
+  let connecting: Promise<Tried> | null = null
+  const autoConnect = (why: string, fresh = false): Promise<Tried> => {
+    if (!engine.state.settings.autoSwitch.aiPrompt) return Promise.resolve({ claude: null, codex: null })
+    if (fresh) failed.claude = failed.codex = null
+    connecting ??= (async () => {
+      const tried: Tried = { claude: null, codex: null }
+      const claude = claudeHookStatus()
+      if (!claude.absent && !claude.connected && !claude.error && !failed.claude) {
+        const st = (tried.claude = await connectClaudeHook())
+        failed.claude = st.connected || st.absent ? null : st.error
+        log.info('[agents]', `Claude Code's hook: ${st.connected ? `added ${why}` : (st.error ?? 'not added')}`)
+      }
+      const codex = codexHookStatus()
+      if (codex && !codex.connected && !codex.error && !failed.codex) {
+        const c = (tried.codex = await connectCodexHook())
+        failed.codex = c && !c.connected ? c.error : null
+        if (c) log.info('[agents]', `Codex's hook (ChatGPT's desktop app): ${c.error ?? `added ${why}${c.trusted ? '' : ', waiting to be trusted in ChatGPT (Review hooks, or Settings, Hooks) or in Codex (/hooks)'}`}`)
+      }
+      return tried
+    })()
+      .catch((err: unknown): Tried => {
+        log.warn('[agents] the hooks did not connect:', err instanceof Error ? err.message : String(err))
+        return { claude: null, codex: null }
+      })
+      .finally(() => {
+        connecting = null
+      })
+    return connecting
+  }
+  ipcMain.handle(IPC.claudeHookGet, async () => {
+    await autoConnect('as Settings opened')
+    return agentsStatus(claudeHookStatus())
+  })
+  // The folder itself, picked out in its parent, so it can be dragged into Chrome's Load unpacked picker.
+  ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(EXTENSION_DIR))
+  // Try again, from Settings, when connecting by itself did not work.
+  ipcMain.handle(IPC.claudeHookConnect, async () => {
+    const st = await connectClaudeHook()
+    failed.claude = st.connected || st.absent ? null : st.error
+    log.info('[agents]', `Claude Code's hook: ${st.connected ? 'connected' : st.absent ? 'Claude Code has not run on this computer' : st.error}`)
+    return agentsStatus(st)
+  })
   ipcMain.handle(IPC.codexHookConnect, async () => {
     const codex = await connectCodexHook()
+    failed.codex = codex && !codex.connected ? codex.error : null
     if (codex) log.info('[agents]', `Codex's hook (ChatGPT's desktop app): ${codexWaits(codex) ?? 'connected'}`)
     return agentsStatus(claudeHookStatus(), codex)
   })
-  // Said once a launch, so a rule that hears nothing is found in the log and not by its silence.
-  const hook = claudeHookStatus()
-  if (engine.state.settings.autoSwitch.aiPrompt && !hook.connected) log.info('[agents]', `Claude Code's hook: ${hook.error ?? 'not connected (Settings, Auto switch, Connect)'}`)
-  const codexHook = codexHookStatus()
-  const codexWait = codexHook && codexWaits(codexHook)
-  if (engine.state.settings.autoSwitch.aiPrompt && codexWait) log.info('[agents]', `Codex's hook (ChatGPT's desktop app): ${codexWait}`)
-  const stopAgents = watchAgents((e) => {
+  // Settings' button: macOS's own prompt the first time, its Accessibility pane after that.
+  ipcMain.handle(IPC.accessibilityOpen, () => {
+    if (process.platform !== 'darwin') return
+    if (!askedAccess && !systemPreferences.isTrustedAccessibilityClient(false)) return askForAccess(null)
+    void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility')
+  })
+  // Said once a launch, so a rule that hears nothing is found in the log and not by its silence; a
+  // hook the launch's own try just spoke of is not said twice.
+  void autoConnect('at launch').then((tried) => {
+    if (!engine.state.settings.autoSwitch.aiPrompt) return
+    const hook = claudeHookStatus()
+    if (!tried.claude && !hook.absent && !hook.connected) log.info('[agents]', `Claude Code's hook: ${hook.error ?? 'not connected'}`)
+    const codexHook = codexHookStatus()
+    const codexWait = !tried.codex && codexHook && codexWaits(codexHook)
+    if (codexWait) log.info('[agents]', `Codex's hook (ChatGPT's desktop app): ${codexWait}`)
+  })
+  /**
+   * Every prompt heard: the hooks' lines, the Chrome extension's posts, the app watchers' Stop
+   * buttons. `pair` false for a Mac's app watcher, which reads only Claude's chat and never the Code
+   * tab, so its claude-app prompt has no hook to wait for.
+   */
+  const hearPrompt = (e: AgentPrompt, pair = true) => {
     heard.push(e)
     while (heard.length && Date.now() - heard[0].at > 30_000) heard.shift()
-    if (!HOOK_OF[e.app]) return onPrompt(e)
+    if (!pair || !HOOK_OF[e.app]) return onPrompt(e)
     // The Claude app's Stop button: wait for Claude Code's hook, which knows whether you typed it.
     setTimeout(() => {
       const h = pairedHook(e, heard)
       if (h) log.info('[agents]', `${e.app} prompt: left to its hook (${h.manual ? 'typed' : 'not typed'})`)
       else onPrompt(e)
     }, PAIR_WAIT_MS)
-  }, stream.onStream, {
+  }
+  const stopAgents = watchAgents(hearPrompt, stream.onStream, {
     heard: (said) => {
       const now = Date.now()
       const version = said ?? chromeSeen?.version ?? ''
@@ -869,6 +961,43 @@ function boot() {
       log.info('[feedback] sent from the Chrome extension', sent.key)
       return sent
     },
+  })
+  const macWatchOn = (on: boolean) => {
+    if (process.platform !== 'darwin' || process.mas) return
+    if (!on) {
+      macWatch?.stop()
+      macWatch = null
+      return
+    }
+    if (macWatch) return
+    const w: MacWatch | null = startMacWatch((e) => hearPrompt(e, false), {
+      hello: (installed, trusted) => {
+        if (macWatch !== w) return
+        if (!installed.length) {
+          // Read again at the next launch, after one of them is installed.
+          log.info('[agents]', 'the app watcher: neither Claude nor Gemini has a desktop app on this computer')
+          w?.stop()
+          macWatch = null
+          return
+        }
+        log.info('[agents]', `the app watcher: ${macNames(installed)}'s desktop app${installed.length > 1 ? 's' : ''}, Accessibility ${trusted ? 'allowed' : 'not allowed yet'}`)
+      },
+      // One of the apps in front, and Mayorly may not read it: macOS asks, once a computer.
+      untrusted: (a) => {
+        if (macWatch === w && !askedAccess) askForAccess(a)
+      },
+      trust: (trusted) => log.info('[agents]', trusted ? 'Accessibility allowed: a prompt in the desktop apps switches now' : 'Accessibility turned off for Mayorly: a prompt in the desktop apps is not seen'),
+    })
+    macWatch = w
+  }
+  // The rule turned on reads the apps and connects the hooks; turned off, the watcher stops.
+  let aiRule = engine.state.settings.autoSwitch.aiPrompt
+  macWatchOn(aiRule)
+  engine.on((state) => {
+    if (state.settings.autoSwitch.aiPrompt === aiRule) return
+    aiRule = state.settings.autoSwitch.aiPrompt
+    macWatchOn(aiRule)
+    if (aiRule) void autoConnect('as the rule was turned on', true)
   })
 
   // An instruction from Alt+N: the clerk reads it into steps; what the permissions allow is done
@@ -1004,6 +1133,7 @@ function boot() {
     league.stop()
     bg3.stop()
     stopAgents()
+    macWatchOn(false)
     if (flushed || sync.current().phase === 'off') return
     // One bounded push so the last seconds of desk time reach the server.
     e.preventDefault()

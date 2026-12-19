@@ -18,8 +18,10 @@ export { AGENT_PORT, AI_MATCHES, BACKGROUND, CONTENT, MANIFEST, STREAM_MATCHES, 
 
 // When you send an AI a prompt. Claude Code, Gemini CLI and Codex (ChatGPT's desktop app included,
 // which runs on Codex) run AGENT_HOOK from their own prompt hooks (UserPromptSubmit, BeforeAgent;
-// claudehook.ts and codexhook.ts add them on Connect), which appends one line to AGENT_INBOX: the app,
-// the time, and whether a person typed it; never the prompt. ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension in
+// claudehook.ts and codexhook.ts add them while the rule is on), which appends one line to AGENT_INBOX: the app,
+// the time, and whether a person typed it; never the prompt. The desktop apps without a hook are
+// seen on the screen: on Windows by ai-watch.ps1 (startWatcher, below), on a Mac by ai-watch.swift
+// (macwatch.ts). ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension in
 // EXTENSION_DIR, which posts the same to a listener on 127.0.0.1 with the token in TOKEN_FILE.
 // The same extension carries the stream eye (stream-eye.js): on stream sites it says hello, and
 // while a stream rule runs it posts a grid of the video's colour to /stream (shared/streamdeath.ts).

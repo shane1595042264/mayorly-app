@@ -9,7 +9,8 @@ import { switchBack, switchSession, type Action, type MayorlyState } from '../co
 /**
  * Where a prompt came from. claude, gemini, codex: the command-line tools' hooks. *-app: the desktop
  * apps and *-web: their sites, both seen by the Windows watcher (ai-watch.ps1), which also names
- * `browser` for an AI in a browser's side panel; the Chrome extension reports chatgpt-web, claude-web and gemini-web.
+ * `browser` for an AI in a browser's side panel; on a Mac the app watcher (ai-watch.swift) sees
+ * claude-app (Claude's chat) and gemini-app; the Chrome extension reports chatgpt-web, claude-web and gemini-web.
  */
 export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'browser'
 
@@ -47,7 +48,8 @@ export interface PromptStep {
  * Claude app runs Claude Code sessions, whose hook says whether you typed the prompt (a background
  * task finishing or a schedule restarts a session too). Its Stop button waits PAIR_WAIT_MS for the
  * hook; when the hook spoke within PAIR_MS of it, the hook decides, and the Stop button is the same
- * prompt. Plain Claude chat has no hook, so its Stop button decides alone.
+ * prompt. Plain Claude chat has no hook, so its Stop button decides alone. (A Mac reads only the
+ * chat's button, Stop response, and never the Code tab's, Stop: shared/screenwatch.ts.)
  */
 export const HOOK_OF: Partial<Record<AgentApp, AgentApp>> = { 'claude-app': 'claude' }
 export const PAIR_MS = 3000

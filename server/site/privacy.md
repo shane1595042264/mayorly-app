@@ -18,6 +18,8 @@ The Mayorly extension's use of the information it handles adheres to the Chrome 
 
 Playing League of Legends: every few seconds Mayorly asks this computer (127.0.0.1, port 2999) whether the game answers there, which League does only while a match of yours is loaded. It opens the connection and closes it, reads nothing from the game, and keeps no record of it beyond a log line on your computer when a match starts or ends.
 
+AI prompts in desktop apps: while the AI prompt rule is on, Mayorly adds one hook to the settings of Claude Code (~/.claude/settings.json) and of Codex, which ChatGPT's desktop app runs on (~/.codex/hooks.json; ChatGPT runs it only once you trust it there). Each prompt you send there runs it, and it writes one line to a file on your computer (~/.mayorly/ai.jsonl): the time, the app and whether a person typed the prompt, never the prompt. Claude's and Gemini's desktop apps run no such hook, so while one of them is in front Mayorly looks for its Stop button near the box you type in: on a Mac through Accessibility, once you allow it in System Settings, telling one chat from another by a number made from the page's address (never the address itself), so going back to a chat that is still answering is not taken for a new prompt; on Windows through UI Automation, which also covers ChatGPT's app and AI sites in a browser, named from the window's title. It never reads what you type, stores nothing it sees, and sends nothing anywhere. Mayorly's log on your computer notes each prompt it hears of, with the time and the app.
+
 ## On your iPhone
 
 The iPhone app keeps the same things in the same way, in one file in the app's own storage on the phone. Dictation in Capture uses Apple's speech recognizer: on the phone where the iPhone supports it, otherwise through Apple's servers under Apple's terms. Mayorly keeps the words, never the sound. Notifications for the end of a block are scheduled on the phone itself. The app downloads its own updates from Mayorly's releases on GitHub. Deleting the app deletes its data.
@@ -71,4 +73,4 @@ If this policy changes, the change is recorded in the Mayorly repository with th
 
 Open an issue in the Mayorly repository on GitHub.
 
-*Last updated 2026-12-18.*
+*Last updated 2026-12-19.*

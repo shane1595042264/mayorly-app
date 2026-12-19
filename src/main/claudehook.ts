@@ -1,14 +1,16 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { ClaudeHookStatus } from '../shared/bridge'
 import { AGENT_DIR, AGENT_HOOK } from './agents'
 
 // Claude Code tells Mayorly about a prompt only through a hook in its own settings. Mayorly writes
-// the hook's script at every launch, but the line in ~/.claude/settings.json that runs it is the
-// person's file, so it is added only when they press Connect (Settings, Auto switch). Until 0.1.152
-// it was added by hand, and a computer where nobody had done that showed the rule on and never switched.
+// the hook's script at every launch, and adds the line in ~/.claude/settings.json that runs it by
+// itself while the AI prompt rule is on (index.ts, autoConnect), keeping the file as it was beside
+// the save; Connect in Settings is left for a try that failed. Until 0.1.152 the line was added by
+// hand, and a computer where nobody had done that showed the rule on and never switched; through
+// 0.1.165 it waited for Connect.
 
 const SETTINGS = join(homedir(), '.claude', 'settings.json')
 
@@ -47,8 +49,10 @@ function read(file: string): Json | null {
 }
 
 export function claudeHookStatus(file = SETTINGS): ClaudeHookStatus {
+  // No ~/.claude: Claude Code has never run here, and its folder is not Mayorly's to make.
+  if (!existsSync(dirname(file))) return { connected: false, error: null, absent: true }
   const j = read(file)
-  if (!j) return { connected: false, error: 'Claude Code\'s settings file (~/.claude/settings.json) is not valid JSON. Fix it, then connect.' }
+  if (!j) return { connected: false, error: 'Claude Code\'s settings file (~/.claude/settings.json) is not valid JSON. Fix it, then try again.' }
   if (j.disableAllHooks === true) return { connected: false, error: 'Claude Code\'s hooks are turned off (disableAllHooks in ~/.claude/settings.json).' }
   return { connected: hasClaudeHook(j), error: null }
 }
@@ -77,14 +81,13 @@ export async function findNode(): Promise<string | null> {
 /** Adds the hook to Claude Code's settings, keeping a copy of the file as it was. Sessions already open pick it up. */
 export async function connectClaudeHook(file = SETTINGS): Promise<ClaudeHookStatus> {
   const now = claudeHookStatus(file)
-  if (now.connected || now.error) return now
+  if (now.connected || now.error || now.absent) return now
   const node = await findNode()
-  if (!node) return { connected: false, error: 'Claude Code runs the hook with Node.js, which is not on this computer. Install it, then connect.' }
+  if (!node) return { connected: false, error: 'Claude Code runs the hook with Node.js, which is not on this computer. Install it, then try again.' }
   const before = read(file)
   const after = before && withClaudeHook(before, node, AGENT_HOOK)
   if (!after) return { connected: false, error: 'The hooks in ~/.claude/settings.json are not in a shape Mayorly can add to.' }
   try {
-    mkdirSync(dirname(file), { recursive: true })
     if (existsSync(file)) writeFileSync(join(AGENT_DIR, 'claude-settings.before.json'), readFileSync(file), { mode: 0o600 })
     writeFileSync(file, `${JSON.stringify(after, null, 2)}\n`)
   } catch (err) {

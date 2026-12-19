@@ -1,4 +1,5 @@
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState } from '../core/index'
+import type { AgentApp } from './aiswitch'
 import type { InstructionPlan } from './instruct'
 import type { StreamStatus } from './streamdeath'
 import type { SwitchRecord } from './switchlog'
@@ -218,10 +219,12 @@ export interface AiPublic {
 }
 
 export interface ClaudeHookStatus {
-  /** Claude Code's settings run Mayorly's hook on every prompt. */
+  /** Claude Code's settings run Mayorly's hook on every prompt. Mayorly adds it itself while the AI prompt rule is on. */
   connected: boolean
   /** Why it is not and cannot be, in plain words. */
   error: string | null
+  /** Claude Code has never run on this computer (no ~/.claude), so there is nothing to connect. */
+  absent?: boolean
   /**
    * When the Chrome extension last spoke on this computer, kept across launches, or null if never:
    * its version from its last hello, '' for one older than 1.10.0, which never says hello.
@@ -231,6 +234,12 @@ export interface ClaudeHookStatus {
   extensionFolder?: string
   /** Codex's hook, which is how ChatGPT's desktop app tells Mayorly of a prompt; null when neither has run on this computer. */
   codex?: CodexHookStatus | null
+  /**
+   * A Mac's app watcher, which sees a prompt in Claude's or Gemini's desktop app: whether macOS lets
+   * Mayorly read them (Accessibility), and which are installed. null where there is none: not a Mac,
+   * the rule off, or none of those apps here.
+   */
+  screen?: { trusted: boolean; installed: AgentApp[] } | null
 }
 
 export interface CodexHookStatus {
@@ -389,7 +398,7 @@ export interface Bridge {
    * The hooks that tell Mayorly of a prompt: whether Claude Code's settings and Codex's hooks (ChatGPT's
    * desktop app) run them, and adding each. The desktop app only.
    */
-  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void> }
+  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void>; openAccessibility?(): Promise<void> }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
 }
@@ -463,6 +472,7 @@ export const IPC = {
   streamGet: 'mayorly:stream-get',
   claudeHookGet: 'mayorly:claude-hook-get',
   claudeHookConnect: 'mayorly:claude-hook-connect',
+  accessibilityOpen: 'mayorly:accessibility-open',
   codexHookConnect: 'mayorly:codex-hook-connect',
   extensionShow: 'mayorly:extension-show',
   switchLog: 'mayorly:switch-log',

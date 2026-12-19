@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { claudeHookStatus, hasClaudeHook, withClaudeHook } from './claudehook'
+import { claudeHookStatus, connectClaudeHook, hasClaudeHook, withClaudeHook } from './claudehook'
 
 const SCRIPT = '/Users/me/.mayorly/ai-hook.cjs'
 
@@ -35,6 +35,18 @@ describe("Claude Code's hook", () => {
       expect(readFileSync(file, 'utf8')).toBe('{ "tui": ')
       writeFileSync(file, JSON.stringify(withClaudeHook({}, 'node', SCRIPT)))
       expect(claudeHookStatus(file)).toEqual({ connected: true, error: null })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('leaves a computer where Claude Code has never run alone: no ~/.claude is made', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-claude-'))
+    try {
+      const file = join(dir, '.claude', 'settings.json')
+      expect(claudeHookStatus(file)).toEqual({ connected: false, error: null, absent: true })
+      expect(await connectClaudeHook(file)).toEqual({ connected: false, error: null, absent: true })
+      expect(existsSync(join(dir, '.claude'))).toBe(false)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

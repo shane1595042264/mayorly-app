@@ -3,6 +3,7 @@ import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, Go
 import { ALARM_TONES, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
+import { AGENT_NAME } from '../../../shared/aiswitch'
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
 import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
@@ -731,7 +732,9 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
-    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, in its app or a terminal, once connected here (one hook in ~/.claude/settings.json, with no word of your prompt kept); ChatGPT\'s desktop app and Codex, once connected here and trusted in ChatGPT (one hook in ~/.codex/hooks.json); Gemini CLI through its own hook; ChatGPT, Claude and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
+    help: IS_MAC
+      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and ChatGPT\'s desktop app and Codex (one hook in ~/.codex/hooks.json, which ChatGPT asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. Claude\'s chat and Gemini\'s app are seen on the screen, their Stop button near the box you type in, once you allow Mayorly in Accessibility. ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.'
+      : 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. The Claude, ChatGPT and Gemini apps and the AI sites in a browser are seen on the screen while they are in front, their Stop button near the box you type in; ChatGPT, Claude and Gemini in Chrome also come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
     key: 'streamDeath',
@@ -864,13 +867,16 @@ function heardWhen(at: number, now = Date.now()): string {
 }
 
 /**
- * Whether Claude Code tells Mayorly of your prompts on this computer, and the button that makes it.
- * Without it the rule is on and hears nothing from Claude Code. The same for Codex, which is how
- * ChatGPT's desktop app tells it (the app runs on Codex), once Codex has run here: its hook also
- * waits for your trust in ChatGPT, which this says until Codex's config trusts the hook as it is now
- * (or a prompt came through since), and says when it is turned off there. Below them, when the Chrome extension last spoke here (each time Chrome starts it, and
- * whenever it posts), and how to load it if never: on a Mac nothing else hears a prompt in Chrome,
- * on Windows the screen watcher does while Chrome is in front.
+ * Whether Claude Code tells Mayorly of your prompts on this computer. Mayorly connects it by itself
+ * while the rule is on (asking how it stands is one of the times it tries), so a button shows only
+ * when that did not work, with why. The same for Codex, which is how ChatGPT's desktop app tells it
+ * (the app runs on Codex), once Codex has run here: its hook also waits for your trust in ChatGPT,
+ * which this says until Codex's config trusts the hook as it is now (or a prompt came through
+ * since), and says when it is turned off there. On a Mac, whether macOS lets Mayorly see a prompt
+ * in Claude's or Gemini's desktop app (Accessibility), with the button that asks. Below them, when
+ * the Chrome extension last spoke here (each time Chrome starts it, and whenever it posts), and how
+ * to load it if never: on a Mac nothing else hears a prompt in Chrome, on Windows the screen watcher
+ * does while Chrome is in front.
  */
 function ClaudeHookLink() {
   const [st, setSt] = useState<ClaudeHookStatus | null>(null)
@@ -897,19 +903,23 @@ function ClaudeHookLink() {
     setBusyCodex(false)
   }
   const codex = st.codex
+  const screen = st.screen
+  const apps = screen ? `the ${[...new Set(screen.installed.map((a) => AGENT_NAME[a]))].join(' and ')} desktop app${screen.installed.length > 1 ? 's' : ''}` : ''
   return (
     <>
-    <div className="switch-rule-link" role="status">
-      {st.connected ? (
-        <><CheckMark size={14} weight="bold" aria-hidden /> Claude Code is connected on this computer</>
-      ) : (
-        <>
-          <span>Claude Code is not connected on this computer</span>
-          <button type="button" className="btn" disabled={busy} title="Adds one hook to ~/.claude/settings.json" onClick={() => void connect()}>{busy ? 'Connecting' : 'Connect'}</button>
-          {st.error && <span className="field-error">{st.error}</span>}
-        </>
-      )}
-    </div>
+    {!st.absent && (
+      <div className="switch-rule-link" role="status">
+        {st.connected ? (
+          <><CheckMark size={14} weight="bold" aria-hidden /> Claude Code is connected on this computer</>
+        ) : (
+          <>
+            <span>Claude Code is not connected on this computer</span>
+            <button type="button" className="btn" disabled={busy} title="Adds one hook to ~/.claude/settings.json" onClick={() => void connect()}>{busy ? 'Connecting' : st.error ? 'Try again' : 'Connect'}</button>
+            {st.error && <span className="field-error">{st.error}</span>}
+          </>
+        )}
+      </div>
+    )}
     {codex && (
       <div className="switch-rule-link" role="status">
         {codex.connected && codex.trusted ? (
@@ -921,8 +931,20 @@ function ClaudeHookLink() {
         ) : (
           <>
             <span>ChatGPT and Codex are not connected on this computer, so a prompt in {IS_MAC ? "ChatGPT's desktop app" : 'Codex'} switches nothing here</span>
-            {link.connectCodex && <button type="button" className="btn" disabled={busyCodex} title="Adds one hook to ~/.codex/hooks.json. ChatGPT then asks you to trust it" onClick={() => void connectCodex()}>{busyCodex ? 'Connecting' : 'Connect'}</button>}
+            {link.connectCodex && <button type="button" className="btn" disabled={busyCodex} title="Adds one hook to ~/.codex/hooks.json. ChatGPT then asks you to trust it" onClick={() => void connectCodex()}>{busyCodex ? 'Connecting' : codex.error ? 'Try again' : 'Connect'}</button>}
             {codex.error && <span className="field-error">{codex.error}</span>}
+          </>
+        )}
+      </div>
+    )}
+    {screen && screen.installed.length > 0 && (
+      <div className="switch-rule-link" role="status">
+        {screen.trusted ? (
+          <><CheckMark size={14} weight="bold" aria-hidden /> A prompt you send in {apps} is seen on this computer</>
+        ) : (
+          <>
+            <span>To see a prompt you send in {apps}, Mayorly needs Accessibility: turn Mayorly on in System Settings, Privacy & Security, Accessibility. It looks only for the Stop button near the box you type in, and tells one chat from another by a number made from its address; it never reads what you type, and stores nothing it sees.</span>
+            {link.openAccessibility && <button type="button" className="btn" onClick={() => void link.openAccessibility?.()}>Open Accessibility</button>}
           </>
         )}
       </div>
