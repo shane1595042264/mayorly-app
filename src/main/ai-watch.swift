@@ -1,41 +1,51 @@
 // Mayorly's watcher on a Mac: a prompt you send an AI in a desktop app that tells no hook of it
-// (Claude's chat, Gemini), seen the way a person sees it: the app shows a Stop button near the box
-// you type in while it answers. This is only the eye. Every reading goes to Mayorly as a line of
-// JSON, and Mayorly decides what a prompt is (src/shared/screenwatch.ts, as ai-watch.ps1 does on
-// Windows). Reads the app in front, and only the apps it is given, through the Accessibility API:
-// the roles of the elements a few containers up from the focused one, and the labels of the buttons
-// among them; never what you type, and nothing else of the page. Quits when Mayorly does.
+// (Claude's chat, Gemini), seen the way a person sees it: the app shows a Stop button while it
+// answers. This is only the eye. Every reading goes to Mayorly as a line of JSON, and Mayorly decides
+// what a prompt is (src/shared/screenwatch.ts, as ai-watch.ps1 does on Windows). Reads the app in
+// front, and only the apps it is given, through the Accessibility API, never what you type: in an app
+// whose Stop button is on its web page (Claude's app is claude.ai in a window), one search of the page
+// in front for a button with that label, as VoiceOver's rotor searches it, and the page's address,
+// made into a hash before it leaves this program; in an app with controls of its own (Gemini's), the
+// roles of the elements a few containers up from the focused one and the labels of the buttons among
+// them. Quits when Mayorly does.
 //
-//   ai-watch '{"parent":123,"every":800,"apps":{"com.anthropic.claudefordesktop":{"name":"claude-app","stop":["Stop response"]}}}'
+//   ai-watch '{"parent":123,"every":800,"apps":{"com.anthropic.claudefordesktop":{"name":"claude-app","stop":["Stop response"],"page":true,"fresh":["/new","/project/"]}}}'
 //   ai-watch --once '<the same>'     one reading of the app in front, then quit
 //   ai-watch --once --pid 456 '<the same>'     one reading of that app, in front or not
 //
-// Each line: {"t":ms,"trusted":bool,"app":name|null,"pid":n,"busy":bool|null,"page":hash|null}.
-// busy is null when the app has no focused element to read, when a reading could not finish and the
-// page could not be searched whole either, or when Mayorly may not read it (System Settings, Privacy
-// & Security, Accessibility). page names the web page the focus is in (a chat, the Code tab) by a
-// hash of its address, never the address; null in a native app. The first line says which of the
-// apps are installed: {"hello":1,"trusted":bool,"installed":[names]}.
+// Each line: {"t":ms,"trusted":bool,"app":name|null,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool}.
+// busy is null when the reading cannot tell (no page to search, an app that did not answer, the focus
+// away from the box you type in, in an app with controls of its own) or Mayorly may not read the app
+// (System Settings, Privacy & Security, Accessibility); never false for a search that did not finish.
+// page names the web page in front (a chat, the Code tab) by a hash of its address without the query,
+// never the address; null where there is none. fresh: the page is one of the app's pages for a new
+// chat (its `fresh` paths), which its first message turns into a page of its own. The first line says
+// which of the apps are installed: {"hello":1,"trusted":bool,"installed":[names]}.
 
 import AppKit
 import ApplicationServices
 
 struct Watched {
   let name: String
-  /// The Stop button's labels as given, for a search of the whole page.
+  /// The Stop button's labels as given, for a search of the page.
   let labels: [String]
   /// The same, lowercased, for matching a label read.
   let stop: Set<String>
+  /// The Stop button is on the app's web page, searched whole; else it is one of the app's own
+  /// controls, looked for near the focused element.
+  let inPage: Bool
+  /// Paths of its pages for a new chat: one ending in / is every page under it, another just that page.
+  let fresh: [String]
 }
 
 let given = Array(CommandLine.arguments.dropFirst())
 let once = given.contains("--once")
-// --once --pid: read that app as if it were in front (a native app keeps its focus behind others).
+// --once --pid: read that app as if it were in front.
 let only = given.firstIndex(of: "--pid").flatMap { given.indices.contains($0 + 1) ? pid_t(given[$0 + 1]) : nil }
 guard let json = given.last(where: { $0.hasPrefix("{") }),
   let config = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
 else {
-  FileHandle.standardError.write(Data("usage: ai-watch [--once] '{\"parent\":pid,\"every\":ms,\"apps\":{bundle id:{\"name\":...,\"stop\":[labels]}}}'\n".utf8))
+  FileHandle.standardError.write(Data("usage: ai-watch [--once] '{\"parent\":pid,\"every\":ms,\"apps\":{bundle id:{\"name\":...,\"stop\":[labels],\"page\":bool,\"fresh\":[paths]}}}'\n".utf8))
   exit(2)
 }
 let parent = (config["parent"] as? NSNumber)?.int32Value ?? 0
@@ -44,7 +54,9 @@ var apps: [String: Watched] = [:]
 for (bundle, value) in (config["apps"] as? [String: Any]) ?? [:] {
   guard let o = value as? [String: Any], let name = o["name"] as? String else { continue }
   let labels = ((o["stop"] as? [String]) ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-  apps[bundle] = Watched(name: name, labels: labels, stop: Set(labels.map { $0.lowercased() }))
+  apps[bundle] = Watched(
+    name: name, labels: labels, stop: Set(labels.map { $0.lowercased() }),
+    inPage: (o["page"] as? Bool) ?? false, fresh: ((o["fresh"] as? [String]) ?? []).filter { $0.hasPrefix("/") })
 }
 
 // One line at a time, so Mayorly reads each as it comes.
@@ -62,6 +74,7 @@ func say(_ line: [String: Any]) {
 // nothing but a button's label is read.
 let shape = [kAXRoleAttribute, kAXChildrenAttribute] as CFArray
 let labelNames = [kAXDescriptionAttribute, kAXTitleAttribute, kAXHelpAttribute] as CFArray
+let textRoles: Set<String> = [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole]
 
 func read(_ e: AXUIElement, _ wanted: CFArray) -> [AnyObject?]? {
   var out: CFArray?
@@ -80,6 +93,11 @@ func element(_ v: CFTypeRef?) -> AXUIElement? {
   return (v as! AXUIElement)
 }
 
+func attribute(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
+  var v: CFTypeRef?
+  return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+}
+
 /// The element's container, and whether that was an answer: no container at the top of the tree is
 /// one; an app that did not answer is not.
 func parentOf(_ e: AXUIElement) -> (AXUIElement?, Bool) {
@@ -89,22 +107,9 @@ func parentOf(_ e: AXUIElement) -> (AXUIElement?, Bool) {
   return (nil, err == .noValue || err == .attributeUnsupported)
 }
 
-/// The web page the element sits in: its nearest web area, which Chromium (Claude's app) has and a
-/// native app does not.
-let upward = [kAXRoleAttribute, kAXParentAttribute] as CFArray
-
-func pageOf(_ e: AXUIElement, by deadline: Date) -> AXUIElement? {
-  var at: AXUIElement? = e
-  for _ in 0..<64 {
-    guard let here = at, Date() < deadline, let v = read(here, upward) else { return nil }
-    if (v[0] as? String) == "AXWebArea" { return here }
-    at = element(v[1])
-  }
-  return nil
-}
-
-/// The first web page in a window, a few containers down at most.
-func pageIn(_ window: AXUIElement, by deadline: Date) -> AXUIElement? {
+/// The first web page in the app's window in front, a few containers down at most.
+func pageIn(_ app: AXUIElement, by deadline: Date) -> AXUIElement? {
+  guard let window = element(attribute(app, kAXFocusedWindowAttribute)) ?? element(attribute(app, kAXMainWindowAttribute)) else { return nil }
   var queue = [window]
   var i = 0
   while i < queue.count, i < 200, Date() < deadline {
@@ -117,11 +122,11 @@ func pageIn(_ window: AXUIElement, by deadline: Date) -> AXUIElement? {
   return nil
 }
 
-/// A name for the page, so going from one view of the app to another (a chat, the Code tab) reads
-/// as leaving one and coming to the other: a hash of its address without the query, never the address.
-func pageName(_ page: AXUIElement) -> String? {
-  var v: CFTypeRef?
-  guard AXUIElementCopyAttributeValue(page, kAXURLAttribute as CFString, &v) == .success, let url = v as? URL else { return nil }
+/// A name for the page, so going from one page of the app to another (a chat, the Code tab) reads as
+/// leaving one and coming to the other: a hash of its address without the query, never the address.
+/// And whether it is a page for a new chat.
+func describe(_ page: AXUIElement, _ w: Watched) -> (String?, Bool) {
+  guard let url = attribute(page, kAXURLAttribute) as? URL else { return (nil, false) }
   var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
   parts?.query = nil
   parts?.fragment = nil
@@ -130,65 +135,61 @@ func pageName(_ page: AXUIElement) -> String? {
     h ^= UInt64(b)
     h = h &* 0x0000_0100_0000_01b3
   }
-  return String(h, radix: 16)
+  return (String(h, radix: 16), isFresh(url.path, w.fresh))
 }
 
-/// Whether a button says one of the Stop labels.
-func says(_ button: AXUIElement, _ w: Watched) -> Bool {
-  guard let said = read(button, labelNames) else { return false }
+/// Whether a path is one of these: one ending in / is every path under it, another just that path.
+func isFresh(_ path: String, _ paths: [String]) -> Bool {
+  paths.contains { p in p.hasSuffix("/") ? path.hasPrefix(p) && path.count > p.count : path == p || path == p + "/" }
+}
+
+/// Whether a button says one of the Stop labels; nil when its labels could not be read.
+func says(_ button: AXUIElement, _ w: Watched) -> Bool? {
+  guard let said = read(button, labelNames) else { return nil }
   return said.contains { v in (v as? String).map { w.stop.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) } ?? false }
 }
 
 /// The page searched whole for a button on screen with one of the Stop labels, as VoiceOver's rotor
-/// searches it: one round trip, which Chromium (Claude's app) answers in a few milliseconds whatever
-/// the page's size. nil without a page (a native app), or when the app does not answer.
+/// searches it: one round trip, which Chromium answers in a few milliseconds whatever the page's size.
+/// nil without a page, or when the app does not answer.
 func searchPage(_ page: AXUIElement?, _ w: Watched, by deadline: Date) -> Bool? {
   guard let page = page, Date() < deadline else { return nil }
+  var unread = false
   for label in w.labels {
     let query: [String: Any] = ["AXSearchKey": "AXButtonSearchKey", "AXSearchText": label, "AXDirection": "AXDirectionNext", "AXResultsLimit": 10, "AXVisibleOnly": true]
     var out: CFTypeRef?
     guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, query as CFDictionary, &out) == .success else { return nil }
     // The search matches part of a label; only the whole label counts.
-    for found in (out as? [AXUIElement]) ?? [] where says(found, w) { return true }
+    for found in (out as? [AXUIElement]) ?? [] {
+      switch says(found, w) {
+      case true?: return true
+      case nil: unread = true
+      default: break
+      }
+    }
   }
-  return false
+  return unread ? nil : false
 }
 
-/// Is an answer being written, and on which page: a Stop button near the focused element (the box
-/// you type in, or the Send button you clicked), looking a few containers up from it, not through the
-/// whole window. With no focused element to read (the focus went with a button the page took away),
-/// the page in the focused window is searched whole; nil when there is none.
-func look(_ pid: pid_t, _ w: Watched) -> (Bool?, String?) {
-  // Well inside the time between readings.
-  let deadline = Date().addingTimeInterval(0.5)
-  let app = AXUIElementCreateApplication(pid)
-  var v: CFTypeRef?
-  if AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success, let focused = element(v) {
-    let page = pageOf(focused, by: deadline)
-    return (busy(focused, page, w, by: deadline), page.flatMap(pageName))
-  }
-  var win: CFTypeRef?
-  guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &win) == .success, let window = element(win),
-    let page = pageIn(window, by: deadline)
-  else { return (nil, nil) }
-  return (searchPage(page, w, by: deadline.addingTimeInterval(0.2)), pageName(page))
-}
-
-/// A search cut short (a big page around the focus, a slow app, an element gone as it was read) is
-/// no sign that the button is gone, so it is finished by a search of the whole page, or answers nil.
-func busy(_ focused: AXUIElement, _ page: AXUIElement?, _ w: Watched, by deadline: Date) -> Bool? {
+/// A Stop button among the app's own controls near the focused element (the box you type in), looking
+/// a few containers up from it, not through the whole window, and not into a web page in it. True when
+/// found; false only from the box you type in, after a search that finished, since the app's Stop
+/// button sits beside that box and from anywhere else it may be out of reach; else nil.
+func nearFocus(_ focused: AXUIElement, _ w: Watched, by deadline: Date) -> Bool? {
   var level: AXUIElement? = focused
   var came: AXUIElement? = nil
-  // Elements read in one reading at most, however big the page the focus sits in.
+  var inBox = false
+  // Elements read in one reading at most.
   var budget = 1000
   var whole = true
-  walk: for _ in 0..<7 {
+  walk: for depth in 0..<7 {
     guard let top = level else { break }
     guard let first = read(top, shape) else {
       whole = false
       break
     }
     let role = first[0] as? String ?? ""
+    if depth == 0 { inBox = textRoles.contains(role) }
     if role == kAXWindowRole || role == kAXApplicationRole { break }
     // This container's elements, less the one searched a level down.
     var queue: [(AXUIElement, [AnyObject?]?)] = [(top, first)]
@@ -205,7 +206,16 @@ func busy(_ focused: AXUIElement, _ page: AXUIElement?, _ w: Watched, by deadlin
         whole = false
         continue
       }
-      if (values[0] as? String) == kAXButtonRole, says(e, w) { return true }
+      let r = values[0] as? String
+      if r == kAXButtonRole {
+        switch says(e, w) {
+        case true?: return true
+        case nil: whole = false
+        default: break
+        }
+      }
+      // A web page in the window holds none of the app's own controls.
+      if r == "AXWebArea" { continue }
       for child in (values[1] as? [AXUIElement]) ?? [] {
         if let below = came, CFEqual(child, below) { continue }
         queue.append((child, nil))
@@ -219,7 +229,19 @@ func busy(_ focused: AXUIElement, _ page: AXUIElement?, _ w: Watched, by deadlin
     }
     level = up
   }
-  return whole ? false : searchPage(page, w, by: deadline.addingTimeInterval(0.2))
+  return whole && inBox ? false : nil
+}
+
+/// Is an answer being written, on which page, and is it a page for a new chat.
+func look(_ pid: pid_t, _ w: Watched) -> (Bool?, String?, Bool) {
+  // Well inside the time between readings.
+  let deadline = Date().addingTimeInterval(0.5)
+  let app = AXUIElementCreateApplication(pid)
+  let page = pageIn(app, by: deadline)
+  let (name, fresh) = page.map { describe($0, w) } ?? (nil, false)
+  if w.inPage { return (searchPage(page, w, by: deadline.addingTimeInterval(0.2)), name, fresh) }
+  guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return (nil, name, fresh) }
+  return (nearFocus(focused, w, by: deadline), name, fresh)
 }
 
 // Chromium (Claude's app is Electron) builds its accessibility tree only when it is asked to. Asked
@@ -238,16 +260,20 @@ func reading() -> [String: Any] {
   let pid = front.processIdentifier
   var answer: Any = NSNull()
   var page: Any = NSNull()
+  var fresh = false
   if trusted {
     if !opened.contains(pid) {
       let err = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXManualAccessibility" as CFString, kCFBooleanTrue)
       if err == .success || err == .attributeUnsupported { opened.insert(pid) }
     }
-    let (b, p) = look(pid, watched)
+    let (b, p, f) = look(pid, watched)
     if let b = b { answer = b }
-    if let p = p { page = p }
+    if let p = p {
+      page = p
+      fresh = f
+    }
   }
-  return ["t": now(), "trusted": trusted, "app": watched.name, "pid": Int(pid), "busy": answer, "page": page]
+  return ["t": now(), "trusted": trusted, "app": watched.name, "pid": Int(pid), "busy": answer, "page": page, "fresh": fresh]
 }
 
 func parentGone() -> Bool {

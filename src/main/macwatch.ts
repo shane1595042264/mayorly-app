@@ -31,7 +31,10 @@ export interface MacWatchEvents {
   hello?: (installed: AgentApp[], trusted: boolean) => void
   /** Accessibility was turned on or off for Mayorly while it ran. */
   trust?: (trusted: boolean) => void
-  /** One of its apps is in front and Mayorly may not read it yet: said every reading until it may. */
+  /**
+   * One of its apps came to the front while Mayorly may not read it: said each time it comes from
+   * another app, never for the app already in front when the helper started (at launch).
+   */
   untrusted?: (app: AgentApp) => void
 }
 
@@ -47,6 +50,8 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
   let trusted: boolean | null = null
   let installed: AgentApp[] | null = null
   const watch = screenWatch()
+  // The watched app in front at the last reading (null: another app); undefined before the first.
+  let front: AgentApp | null | undefined
   const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS })
   const hear = (line: string) => {
     const r = screenLine(line)
@@ -59,8 +64,9 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     }
     if (trusted !== null && r.trusted !== trusted) on.trust?.(r.trusted)
     trusted = r.trusted
-    if (r.app && !r.trusted) on.untrusted?.(r.app)
-    if (r.app && r.busy !== null && screenStep(watch, r.pid, r.busy, r.t, r.page)) onPrompt({ at: r.t, app: r.app, manual: true })
+    if (r.app && !r.trusted && front !== undefined && front !== r.app) on.untrusted?.(r.app)
+    front = r.app
+    if (r.app && r.busy !== null && screenStep(watch, r.pid, r.busy, r.t, r.page, r.fresh)) onPrompt({ at: r.t, app: r.app, manual: true })
   }
   const run = () => {
     if (stopped) return

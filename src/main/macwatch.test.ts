@@ -60,6 +60,42 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS })
   })
 
+  it('makes a prompt of a new chat\'s first message, which turns its page into the chat\'s', async () => {
+    const r = (t: number, busy: boolean, page: string, fresh: boolean) => `{"t":${t},"trusted":true,"app":"claude-app","pid":812,"busy":${busy},"page":"${page}","fresh":${fresh}}`
+    const h = helper([
+      '{"hello":1,"trusted":true,"installed":["claude-app"]}',
+      ...[0, 800, 1600, 2400, 3200].map((t) => r(t, false, 'f00d', true)),
+      r(4000, true, 'c4a7', false),
+      r(4800, true, 'c4a7', false),
+    ])
+    const prompts: AgentPrompt[] = []
+    const w = startMacWatch((e) => prompts.push(e), {}, h.bin)
+    await until(() => prompts.length > 0)
+    w?.stop()
+    expect(prompts).toEqual([{ at: 4000, app: 'claude-app', manual: true }])
+  })
+
+  it('asks for Accessibility when one of its apps comes to the front, not for the one in front as it starts', async () => {
+    const h = helper([
+      '{"hello":1,"trusted":false,"installed":["claude-app"]}',
+      // In front as Mayorly started (a login item reopening Claude): not asked.
+      '{"t":200,"trusted":false,"app":"claude-app","pid":812,"busy":null}',
+      '{"t":1000,"trusted":false,"app":"claude-app","pid":812,"busy":null}',
+      // Another app, then Claude brought to the front: asked.
+      '{"t":1800,"trusted":false,"app":null}',
+      '{"t":2600,"trusted":false,"app":"claude-app","pid":812,"busy":null}',
+      '{"t":3400,"trusted":false,"app":"claude-app","pid":812,"busy":null}',
+      // The last line: Accessibility turned on.
+      '{"t":4200,"trusted":true,"app":"claude-app","pid":812,"busy":false}',
+    ])
+    const untrusted: string[] = []
+    const trust: boolean[] = []
+    const w = startMacWatch(() => {}, { untrusted: (a) => untrusted.push(a), trust: (t) => trust.push(t) }, h.bin)
+    await until(() => trust.length > 0)
+    w?.stop()
+    expect(untrusted).toEqual(['claude-app'])
+  })
+
   it('says when an app is in front it may not read, then when Accessibility is turned on, and reads nothing before', async () => {
     const h = helper([
       '{"hello":1,"trusted":false,"installed":["claude-app","gemini-app"]}',
@@ -90,7 +126,8 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
       // Another page, idle for 4 s while the first answers, then back to the first: still the same answer.
       ...[7000, 7800, 8600, 9400, 10200, 11000].map((t) => r(t, false, 'c2')),
       r(11800, true, 'a1'),
-      // Last: an app it may not read, which says the lines before were all read.
+      // Last: another app, then Gemini as Mayorly may not read it, which says the lines before were all read.
+      '{"t":12200,"trusted":true,"app":null}',
       '{"t":12600,"trusted":false,"app":"gemini-app","pid":44,"busy":null}',
     ])
     const prompts: AgentPrompt[] = []

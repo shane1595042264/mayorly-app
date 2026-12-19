@@ -9,17 +9,22 @@ import { AGENT_APPS, type AgentApp } from './aiswitch'
 /**
  * The Mac apps the watcher reads, by bundle id: the name Mayorly gives each and the labels of the
  * button that stops its answer, matched whole and in any case against the button's label, title and
- * help. Every other app is never read.
+ * help. `page`: the button is on the app's web page, which the watcher searches whole whatever has
+ * the focus, and it tells the app's pages apart; else it is one of the app's own controls, looked for
+ * near the box you type in. `fresh`: paths of its pages for a new chat, which a first message turns
+ * into a page of its own (one ending in / is every page under it). Every other app is never read.
  */
-export const MAC_APPS: Record<string, { name: AgentApp; stop: string[] }> = {
-  // Claude's chat (claude.ai inside the app) labels its button Stop response. Its Code tab's says
-  // Stop, and is left to Claude Code's hook, which knows whether you typed the prompt: a Code
+export const MAC_APPS: Record<string, { name: AgentApp; stop: string[]; page?: boolean; fresh?: string[] }> = {
+  // Claude's app is claude.ai in a window. Its chat labels the button Stop response. Its Code tab's
+  // says Stop, and is left to Claude Code's hook, which knows whether you typed the prompt: a Code
   // session you go back to while it works shows its Stop button with nothing typed. So a Mac's
-  // claude-app prompt is always the chat's, and switches at once, with no wait for a hook.
-  'com.anthropic.claudefordesktop': { name: 'claude-app', stop: ['Stop response'] },
-  // Gemini's message box (Stop response), its floating chat (help: Stop generating), its image
-  // editor (Stop generating) and Your Gemini (Stop, with the help Stops Gemini’s reply, its own
-  // apostrophe). Its other plain Stops are for its agent browser and background tasks, which nobody typed.
+  // claude-app prompt is always the chat's, and switches at once, with no wait for a hook. A new chat
+  // is claude.ai/new, or a project's page, until its first message makes it /chat/<id>.
+  'com.anthropic.claudefordesktop': { name: 'claude-app', stop: ['Stop response'], page: true, fresh: ['/new', '/project/'] },
+  // Gemini's app has controls of its own: its message box (Stop response), its floating chat (help:
+  // Stop generating), its image editor (Stop generating) and Your Gemini (Stop, with the help Stops
+  // Gemini’s reply, its own apostrophe). Its other plain Stops are for its agent browser and
+  // background tasks, which nobody typed. Its chats are not told apart.
   'com.google.GeminiMacOS': { name: 'gemini-app', stop: ['Stop response', 'Stop generating', 'Stops Gemini’s reply', "Stops Gemini's reply"] },
 }
 
@@ -40,10 +45,12 @@ export interface ScreenReading {
   pid: number
   busy: boolean | null
   /**
-   * The web page the focus is in (a chat, Claude's Code tab), by a hash of its address, never the
-   * address; null in a native app. Going from one page to another reads as leaving one app for another.
+   * The app's web page in front (a chat, Claude's Code tab), by a hash of its address, never the
+   * address; null where there is none. Each page of an app is kept apart.
    */
   page: string | null
+  /** The page is one of the app's pages for a new chat. */
+  fresh: boolean
 }
 
 /** The watcher's first line: which of its apps are installed. */
@@ -72,21 +79,31 @@ export function screenLine(line: string): ScreenReading | ScreenHello | null {
   const busy = typeof j.busy === 'boolean' ? j.busy : null
   const page = typeof j.page === 'string' && /^[0-9a-f]{1,32}$/.test(j.page) ? j.page : null
   const watched = !!app && !!pid
-  return { t: j.t, trusted: j.trusted, app: watched ? app : null, pid, busy: watched ? busy : null, page: watched ? page : null }
+  return {
+    t: j.t,
+    trusted: j.trusted,
+    app: watched ? app : null,
+    pid,
+    busy: watched ? busy : null,
+    page: watched ? page : null,
+    fresh: watched && page !== null && j.fresh === true,
+  }
 }
 
 /**
  * Per page of an app (its process id and page): whether its Stop button showed, when it was last
- * read, since when it has sat idle while read; and the page each app was last read on.
+ * read, since when it has sat idle while read, and the pages for a new chat; and the page each app was
+ * last read on.
  */
 export interface ScreenWatch {
   busy: Map<string, boolean>
   seen: Map<string, number>
   idle: Map<string, number | null>
+  fresh: Set<string>
   last: Map<number, string>
 }
 
-export const screenWatch = (): ScreenWatch => ({ busy: new Map(), seen: new Map(), idle: new Map(), last: new Map() })
+export const screenWatch = (): ScreenWatch => ({ busy: new Map(), seen: new Map(), idle: new Map(), fresh: new Set(), last: new Map() })
 
 /** Pages not read for this long are forgotten, once there are many. */
 const FORGET_MS = 3_600_000
@@ -97,26 +114,31 @@ const FORGET_MS = 3_600_000
  * app that is still answering shows its Stop button already there, and an answer that thinks in
  * steps can hide and show it between them; neither is a prompt you typed.
  *
- * Each page of an app (`page`: a chat, Claude's Code tab) is kept apart, so going back to a chat
- * that is still answering, from another chat or the Code tab, is coming back to it, as bringing an
- * app back is, and no prompt. Going to a page while the app stays in front carries on from the page
- * you came from: the app sat idle in front all along, so the chat a first message makes (the new
- * chat page turns into it) or one opened a moment before you type is no less in front for being new.
- * A reading that cannot name its page is on the page read last; a native app has none.
+ * Each page of an app (`page`: a chat, Claude's Code tab) is kept apart, and going to one is as
+ * bringing an app to the front: what it shows is where it is, so going back to a chat that is still
+ * answering, or to one whose answer began before it was ever read, is no prompt. Except a page for a
+ * new chat (`fresh`), which carries on from the page you came from, the app having sat in front all
+ * along, and so does the page that a new chat's first message turns it into: so that first message
+ * is a prompt, even typed the moment the new chat opened. A page read a moment ago (a quick look
+ * elsewhere and back) keeps its own. A reading that cannot name its page is on the page read last; an
+ * app with no web page has one page.
  */
-export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number, page: string | null = null): boolean {
+export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number, page: string | null = null, fresh = false): boolean {
   const from = w.last.get(pid)
   const id = page === null && from !== undefined ? from : `${pid} ${page ?? ''}`
   w.last.set(pid, id)
   const fromSeen = from === undefined ? undefined : w.seen.get(from)
   const mine = w.seen.get(id)
   const moved = from !== undefined && from !== id && fromSeen !== undefined && t - fromSeen <= STEADY_MS
-  // Carried over unless this page was read a moment ago (a quick look elsewhere and back), or is a
-  // page read before that is answering now (coming back to it).
-  if (moved && !(mine !== undefined && (t - mine <= STEADY_MS || now))) {
+  const fromFresh = from !== undefined && w.fresh.has(from)
+  if (moved && !(mine !== undefined && t - mine <= STEADY_MS) && (fresh || (fromFresh && mine === undefined))) {
     w.busy.set(id, w.busy.get(from) ?? false)
     w.idle.set(id, w.idle.get(from) ?? null)
     w.seen.set(id, fromSeen)
+  }
+  if (page !== null) {
+    if (fresh) w.fresh.add(id)
+    else w.fresh.delete(id)
   }
   if (w.seen.size > 256) {
     for (const [k, at] of w.seen) {
@@ -124,6 +146,7 @@ export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number,
       w.seen.delete(k)
       w.busy.delete(k)
       w.idle.delete(k)
+      w.fresh.delete(k)
     }
     for (const [p, k] of w.last) if (!w.seen.has(k) && k !== id) w.last.delete(p)
   }
