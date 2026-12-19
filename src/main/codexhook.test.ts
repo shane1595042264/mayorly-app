@@ -161,7 +161,9 @@ describe("Codex's hook, which is how ChatGPT's desktop app tells Mayorly of a pr
     expect(st).toEqual({ connected: true, trusted: false, off: false, heardAt: null, error: null })
     const after = JSON.parse(readFileSync(file, 'utf8')) as { hooks: Record<string, { hooks: { command: string }[] }[]> }
     expect(after.hooks.Stop).toEqual(JSON.parse(mine).hooks.Stop)
-    expect(after.hooks.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: expect.stringMatching(/^'\/usr\/local\/bin\/node' '.+ai-hook\.cjs' codex prompt$/), timeout: 10, async: true }] }])
+    // Each platform's own form: single quotes for a Mac's shell, double quotes on Windows.
+    const form = process.platform === 'win32' ? /^\/usr\/local\/bin\/node ".+ai-hook\.cjs" codex prompt$/ : /^'\/usr\/local\/bin\/node' '.+ai-hook\.cjs' codex prompt$/
+    expect(after.hooks.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: expect.stringMatching(form), timeout: 10, async: true }] }])
     expect(readFileSync(backup, 'utf8')).toBe(mine)
     // Connected already: left alone.
     writeFileSync(file, `${readFileSync(file, 'utf8')}\n`)
