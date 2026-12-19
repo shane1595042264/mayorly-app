@@ -229,6 +229,25 @@ export interface ClaudeHookStatus {
   chrome?: { version: string; at: number } | null
   /** The folder the app writes its own copy of the extension to, for Load unpacked. */
   extensionFolder?: string
+  /** Codex's hook, which is how ChatGPT's desktop app tells Mayorly of a prompt; null when neither has run on this computer. */
+  codex?: CodexHookStatus | null
+}
+
+export interface CodexHookStatus {
+  /** Codex's hooks.json (or its config.toml) runs Mayorly's hook on every prompt. */
+  connected: boolean
+  /**
+   * Codex runs it: its config.toml holds the trust given in ChatGPT (Review hooks, or Settings,
+   * Hooks) or Codex's /hooks for the hook as it is now, or a prompt came through since either file
+   * last changed. Until then Codex skips it.
+   */
+  trusted: boolean
+  /** Turned off in ChatGPT or Codex (that hook, or every hook), so Codex skips it although trusted. */
+  off: boolean
+  /** When a prompt last came through it, or null if none has. */
+  heardAt: number | null
+  /** Why it is not and cannot be, in plain words. */
+  error: string | null
 }
 
 export interface Bridge {
@@ -366,8 +385,11 @@ export interface Bridge {
   holdHotkeys?(on: boolean): void
   /** The stream rule's word for the couch list (Watching the stream, No stream seen...). The desktop app only. */
   stream?: { get(): Promise<StreamStatus>; onStatus(fn: (s: StreamStatus) => void): () => void }
-  /** Claude Code's hook, which tells Mayorly of a prompt: whether it is in Claude Code's settings, and adding it. The desktop app only. */
-  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void> }
+  /**
+   * The hooks that tell Mayorly of a prompt: whether Claude Code's settings and Codex's hooks (ChatGPT's
+   * desktop app) run them, and adding each. The desktop app only.
+   */
+  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void> }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
 }
@@ -441,6 +463,7 @@ export const IPC = {
   streamGet: 'mayorly:stream-get',
   claudeHookGet: 'mayorly:claude-hook-get',
   claudeHookConnect: 'mayorly:claude-hook-connect',
+  codexHookConnect: 'mayorly:codex-hook-connect',
   extensionShow: 'mayorly:extension-show',
   switchLog: 'mayorly:switch-log',
   switchLogGet: 'mayorly:switch-log-get',

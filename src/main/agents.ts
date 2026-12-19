@@ -16,8 +16,9 @@ import { AGENT_PORT, ICONS, extensionFiles, pairRoute } from './extension'
 
 export { AGENT_PORT, AI_MATCHES, BACKGROUND, CONTENT, MANIFEST, STREAM_MATCHES, pairRoute } from './extension'
 
-// When you send an AI a prompt. Claude Code, Gemini CLI and Codex run AGENT_HOOK from their own
-// prompt hooks (UserPromptSubmit, BeforeAgent), which appends one line to AGENT_INBOX: the app,
+// When you send an AI a prompt. Claude Code, Gemini CLI and Codex (ChatGPT's desktop app included,
+// which runs on Codex) run AGENT_HOOK from their own prompt hooks (UserPromptSubmit, BeforeAgent;
+// claudehook.ts and codexhook.ts add them on Connect), which appends one line to AGENT_INBOX: the app,
 // the time, and whether a person typed it; never the prompt. ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension in
 // EXTENSION_DIR, which posts the same to a listener on 127.0.0.1 with the token in TOKEN_FILE.
 // The same extension carries the stream eye (stream-eye.js): on stream sites it says hello, and
@@ -29,7 +30,7 @@ export const AGENT_DIR = join(homedir(), '.mayorly')
 export const AGENT_INBOX = join(AGENT_DIR, 'ai.jsonl')
 export const AGENT_HOOK = join(AGENT_DIR, 'ai-hook.cjs')
 export const EXTENSION_DIR = join(AGENT_DIR, 'chrome-extension')
-/** Windows: the watcher for the desktop apps and browsers, which have no hooks (ai-watch.ps1). */
+/** Windows: the watcher for the desktop apps and browsers without hooks of their own (ai-watch.ps1). */
 export const AGENT_WATCH = join(AGENT_DIR, 'ai-watch.ps1')
 const TOKEN_FILE = join(AGENT_DIR, 'token')
 
@@ -44,6 +45,26 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const [app = 'claude', event = 'prompt'] = process.argv.slice(2)
+// Where a Codex session came from, by the first line of its transcript (its session record, which
+// Codex writes before the prompt reaches a hook): exec is codex exec, a script's; mcp is Codex run by
+// another program; {"subagent":...} and {"internal":...} are Codex's own agents and jobs. Anything
+// else (cli, its terminal; vscode, ChatGPT's desktop app; a {"custom":...} client) is a person's.
+const scripted = (file) => {
+  if (typeof file !== 'string' || !file) return false
+  let fd = -1
+  try {
+    if (!fs.statSync(file).isFile()) return false
+    fd = fs.openSync(file, 'r')
+    const buf = Buffer.alloc(65536)
+    const head = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0)).split('\\n')[0]
+    const m = /"source":("[^"]*"|\\{\\s*"(\\w+)")/.exec(head)
+    return !!m && (m[1] === '"exec"' || m[1] === '"mcp"' || m[2] === 'subagent' || m[2] === 'internal')
+  } catch {
+    return false
+  } finally {
+    if (fd >= 0) try { fs.closeSync(fd) } catch {}
+  }
+}
 let data = ''
 let done = false
 const finish = () => {
@@ -58,11 +79,19 @@ const finish = () => {
     // CLAUDE_CODE_ENTRYPOINT (sdk-cli, sdk-ts, sdk-py): nobody typed that prompt. The desktop app
     // is claude-desktop, the terminal cli.
     const headless = /^sdk/i.test(process.env.CLAUDE_CODE_ENTRYPOINT || '')
+    // Codex (ChatGPT's desktop app runs on it) runs this hook for prompts nobody typed too: one it
+    // gives a subagent of its own names the agent; ChatGPT's helpers that keep no chat (its
+    // suggestions and their safety check, the predictions in its message box) have no transcript;
+    // codex exec and Codex run by another program say so in their session (scripted). ChatGPT's
+    // scheduled tasks start their turns with no text, which reaches no hook at all. A side chat
+    // ChatGPT keeps no record of (environment setup) has no transcript either, so a prompt typed
+    // there is taken as a helper's: the predictions fire as you type, and must never switch.
+    const untyped = app === 'codex' && !!j && typeof j === 'object' && (!!j.agent_id || ('transcript_path' in j && j.transcript_path === null) || scripted(j.transcript_path))
     // The Claude app puts a note of its own (<system-reminder>) ahead of some prompts you type, so
     // that is taken off first: what is left is yours, unless nothing is or it begins like a machine's.
     const text = String(j.prompt || '').replace(/^(\\s*<system-reminder>[\\s\\S]*?<\\/system-reminder>)+/, '').trim()
-    const machine = /^(<(scheduled-task|task-notification|system-reminder|side-sessions-event|ci-monitor-event|cross-session-message)|Another Claude session sent a message|Task \\(from the session that)/.test(text)
-    const manual = event !== 'prompt' ? true : headless ? false : kind ? kind === 'human' : !machine && (text !== '' || !j.prompt)
+    const machine = /^(<(scheduled-task|task-notification|system-reminder|side-sessions-event|ci-monitor-event|cross-session-message|heartbeat|codex_automation_message)|Another Claude session sent a message|Task \\(from the session that)/.test(text)
+    const manual = event !== 'prompt' ? true : headless || untyped ? false : kind ? kind === 'human' : !machine && (text !== '' || !j.prompt)
     const dir = path.join(os.homedir(), '.mayorly')
     fs.mkdirSync(dir, { recursive: true })
     fs.appendFileSync(path.join(dir, 'ai.jsonl'), JSON.stringify({ at: Date.now(), app, event, manual }) + '\\n')
@@ -254,10 +283,11 @@ export function routeAgentRequest(url: string | undefined, body: string, h: { on
 }
 
 /**
- * Windows: the desktop apps (Claude, ChatGPT and Codex, Gemini) and the browsers have no hooks, so a
- * small PowerShell process watches the app in front for its Stop button (ai-watch.ps1) and writes a
- * prompt to the inbox like a hook. One at a time, hidden, gone when Mayorly is; started again a few
- * times if it falls over.
+ * Windows: the Claude, ChatGPT and Gemini desktop apps and the browsers say nothing to a hook of a
+ * prompt typed in them, so a small PowerShell process watches the app in front for its Stop button
+ * (ai-watch.ps1) and writes a prompt to the inbox like a hook. Where ChatGPT's app runs on Codex and
+ * Codex's hook is connected too, one prompt arrives twice and switches once (PROMPT_ECHO_MS). One at
+ * a time, hidden, gone when Mayorly is; started again a few times if it falls over.
  */
 function startWatcher(): () => void {
   let child: ChildProcess | null = null

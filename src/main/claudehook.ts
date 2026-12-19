@@ -54,11 +54,18 @@ export function claudeHookStatus(file = SETTINGS): ClaudeHookStatus {
 }
 
 /**
- * Node, as Claude Code will start it. On Windows its PATH is enough; a Mac app opened from the Dock
- * may not have the shell's PATH, so there the hook names the file itself.
+ * Node, as Claude Code (or Codex) will start it, or null when this computer has none. On Windows its
+ * PATH is enough, once where.exe finds it there; a Mac app opened from the Dock may not have the
+ * shell's PATH, so there the hook names the file itself.
  */
-async function findNode(): Promise<string | null> {
-  if (process.platform === 'win32') return 'node'
+export async function findNode(): Promise<string | null> {
+  // Windows: the hook runs `node` from the PATH, which Claude Code and Codex share with Mayorly
+  // (all three started from Explorer), so Node.js is there for them if where.exe finds it here.
+  if (process.platform === 'win32') {
+    return new Promise((done) => {
+      execFile('where.exe', ['node'], { timeout: 5000, windowsHide: true }, (err) => done(err ? null : 'node'))
+    })
+  }
   for (const p of ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node']) if (existsSync(p)) return p
   return new Promise((done) => {
     execFile(process.env.SHELL || '/bin/zsh', ['-lic', 'command -v node'], { timeout: 5000 }, (_err, out) => {

@@ -2,6 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## A prompt in ChatGPT's desktop app switches your task
+
+- ChatGPT's new desktop app runs on Codex, and Codex tells other apps about a prompt only through a hook you approve. Mayorly had no such hook, so on a Mac a prompt there switched nothing.
+- To turn it on: Settings, Auto switch, under the AI prompt rule, press Connect beside ChatGPT and Codex. Then approve it once in ChatGPT: choose Review hooks beside the message box, or open its Settings, Hooks, and trust Mayorly's hook. Chats already open work too, with no restart.
+- From then on a prompt to ChatGPT switches your task like Alt+Q, as a prompt to Claude does. The pet calls it a Codex prompt, since the hook is Codex's.
+- Prompts nobody typed do not switch your task: work Codex hands its own helpers, ChatGPT's suggestions and the predictions in its message box, and Codex runs a script starts.
+- Settings says when the hook still waits for your approval in ChatGPT, or is turned off there.
+
 ## Mayorly's Chrome extension is on the Chrome Web Store
 
 - Search for Mayorly in the Chrome Web Store and choose Add to Chrome. Chrome keeps that copy up to date by itself, so a new version never needs a reload by hand.

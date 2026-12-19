@@ -11,6 +11,7 @@ import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInst
 import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
 import { EXTENSION_DIR, watchAgents } from './agents'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
+import { codexHookStatus, connectCodexHook } from './codexhook'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
@@ -810,7 +811,7 @@ function boot() {
   } catch {
     // Never heard from on this computer.
   }
-  const agentsStatus = (st: ReturnType<typeof claudeHookStatus>) => ({ ...st, chrome: chromeSeen, extensionFolder: EXTENSION_DIR })
+  const agentsStatus = (st: ReturnType<typeof claudeHookStatus>, codex = codexHookStatus()) => ({ ...st, chrome: chromeSeen, extensionFolder: EXTENSION_DIR, codex })
   ipcMain.handle(IPC.claudeHookGet, () => agentsStatus(claudeHookStatus()))
   // The folder itself, picked out in its parent, so it can be dragged into Chrome's Load unpacked picker.
   ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(EXTENSION_DIR))
@@ -819,9 +820,20 @@ function boot() {
     log.info('[agents]', `Claude Code's hook: ${st.connected ? 'connected' : st.error}`)
     return agentsStatus(st)
   })
+  // What a hook that hears nothing waits for, in the log's words.
+  const codexWaits = (c: NonNullable<ReturnType<typeof codexHookStatus>>) =>
+    c.error ?? (!c.connected ? 'not connected (Settings, Auto switch, Connect)' : c.trusted ? null : c.off ? 'turned off in ChatGPT (Settings, Hooks) or Codex (/hooks)' : 'added, waiting to be trusted in ChatGPT (Review hooks, or Settings, Hooks) or in Codex (/hooks)')
+  ipcMain.handle(IPC.codexHookConnect, async () => {
+    const codex = await connectCodexHook()
+    if (codex) log.info('[agents]', `Codex's hook (ChatGPT's desktop app): ${codexWaits(codex) ?? 'connected'}`)
+    return agentsStatus(claudeHookStatus(), codex)
+  })
   // Said once a launch, so a rule that hears nothing is found in the log and not by its silence.
   const hook = claudeHookStatus()
   if (engine.state.settings.autoSwitch.aiPrompt && !hook.connected) log.info('[agents]', `Claude Code's hook: ${hook.error ?? 'not connected (Settings, Auto switch, Connect)'}`)
+  const codexHook = codexHookStatus()
+  const codexWait = codexHook && codexWaits(codexHook)
+  if (engine.state.settings.autoSwitch.aiPrompt && codexWait) log.info('[agents]', `Codex's hook (ChatGPT's desktop app): ${codexWait}`)
   const stopAgents = watchAgents((e) => {
     heard.push(e)
     while (heard.length && Date.now() - heard[0].at > 30_000) heard.shift()

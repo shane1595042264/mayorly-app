@@ -45,6 +45,8 @@ function App-Of([string]$proc, [string]$title) {
     '^claude$' { return 'claude-app' }
     # Codex is left to its own hook (UserPromptSubmit): an agent run there stops and starts by
     # itself, after a context compaction or between steps, and its Stop button cannot tell.
+    # ChatGPT's app is read here. Where it runs on Codex and Codex's hook is connected too, the same
+    # prompt also comes through the hook, and Mayorly makes the two one switch.
     '^chatgpt$' { return 'chatgpt-app' }
     '^gemini$' { return 'gemini-app' }
     '^(chrome|msedge|brave|arc|vivaldi|opera)$' {

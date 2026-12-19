@@ -96,6 +96,7 @@ const bridge: Bridge = {
   claudeHook: {
     get: () => ipcRenderer.invoke(IPC.claudeHookGet),
     connect: () => ipcRenderer.invoke(IPC.claudeHookConnect),
+    connectCodex: () => ipcRenderer.invoke(IPC.codexHookConnect),
     showExtension: () => ipcRenderer.invoke(IPC.extensionShow),
   },
   switchLog: {

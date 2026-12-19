@@ -731,7 +731,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
-    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, in its app or a terminal, once connected here (one hook in ~/.claude/settings.json, with no word of your prompt kept); Gemini CLI and Codex through their own hooks; ChatGPT, Claude and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
+    help: 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. Claude Code, in its app or a terminal, once connected here (one hook in ~/.claude/settings.json, with no word of your prompt kept); ChatGPT\'s desktop app and Codex, once connected here and trusted in ChatGPT (one hook in ~/.codex/hooks.json); Gemini CLI through its own hook; ChatGPT, Claude and Gemini in Chrome through the Mayorly extension (load ~/.mayorly/chrome-extension in chrome://extensions, Developer mode, Load unpacked). Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
     key: 'streamDeath',
@@ -865,13 +865,17 @@ function heardWhen(at: number, now = Date.now()): string {
 
 /**
  * Whether Claude Code tells Mayorly of your prompts on this computer, and the button that makes it.
- * Without it the rule is on and hears nothing from Claude Code. Below it, when the Chrome extension
- * last spoke here (each time Chrome starts it, and whenever it posts), and how to load it if never:
- * on a Mac nothing else hears a prompt in Chrome, on Windows the screen watcher does while Chrome is in front.
+ * Without it the rule is on and hears nothing from Claude Code. The same for Codex, which is how
+ * ChatGPT's desktop app tells it (the app runs on Codex), once Codex has run here: its hook also
+ * waits for your trust in ChatGPT, which this says until Codex's config trusts the hook as it is now
+ * (or a prompt came through since), and says when it is turned off there. Below them, when the Chrome extension last spoke here (each time Chrome starts it, and
+ * whenever it posts), and how to load it if never: on a Mac nothing else hears a prompt in Chrome,
+ * on Windows the screen watcher does while Chrome is in front.
  */
 function ClaudeHookLink() {
   const [st, setSt] = useState<ClaudeHookStatus | null>(null)
   const [busy, setBusy] = useState(false)
+  const [busyCodex, setBusyCodex] = useState(false)
   const link = bridge.claudeHook
   useEffect(() => {
     let live = true
@@ -885,6 +889,14 @@ function ClaudeHookLink() {
     setSt((prev) => (prev ? { ...prev, ...next } : next))
     setBusy(false)
   }
+  const connectCodex = async () => {
+    if (!link.connectCodex) return
+    setBusyCodex(true)
+    const next = await link.connectCodex().catch(() => null)
+    setSt((prev) => next ?? (prev?.codex ? { ...prev, codex: { ...prev.codex, error: 'That did not work. Try again.' } } : prev))
+    setBusyCodex(false)
+  }
+  const codex = st.codex
   return (
     <>
     <div className="switch-rule-link" role="status">
@@ -898,6 +910,23 @@ function ClaudeHookLink() {
         </>
       )}
     </div>
+    {codex && (
+      <div className="switch-rule-link" role="status">
+        {codex.connected && codex.trusted ? (
+          <><CheckMark size={14} weight="bold" aria-hidden /> ChatGPT and Codex are connected on this computer{codex.heardAt ? `, last heard from ${heardWhen(codex.heardAt)}` : ''}</>
+        ) : codex.connected && codex.off ? (
+          <span>ChatGPT and Codex have Mayorly's hook, but it is turned off there: turn it on in ChatGPT's Settings, Hooks.</span>
+        ) : codex.connected ? (
+          <span>ChatGPT and Codex have Mayorly's hook, and skip it until you trust it: in ChatGPT, choose Review hooks beside the message box, or open Settings, Hooks.</span>
+        ) : (
+          <>
+            <span>ChatGPT and Codex are not connected on this computer, so a prompt in {IS_MAC ? "ChatGPT's desktop app" : 'Codex'} switches nothing here</span>
+            {link.connectCodex && <button type="button" className="btn" disabled={busyCodex} title="Adds one hook to ~/.codex/hooks.json. ChatGPT then asks you to trust it" onClick={() => void connectCodex()}>{busyCodex ? 'Connecting' : 'Connect'}</button>}
+            {codex.error && <span className="field-error">{codex.error}</span>}
+          </>
+        )}
+      </div>
+    )}
     {st.chrome !== undefined && (
       <div className="switch-rule-link" role="status">
         {st.chrome?.version ? (
