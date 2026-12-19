@@ -943,7 +943,7 @@ function ClaudeHookLink() {
           <><CheckMark size={14} weight="bold" aria-hidden /> A prompt you send in {apps} is seen on this computer</>
         ) : (
           <>
-            <span>To see a prompt you send in {apps}, Mayorly needs Accessibility: turn Mayorly on in System Settings, Privacy & Security, Accessibility. It looks only for the app's Stop button, and in Claude's app tells one chat from another by a number made from its address; it never reads what you type, and stores nothing it sees.</span>
+            <span>To see a prompt you send in {apps}, Mayorly needs Accessibility: turn Mayorly on in System Settings, Privacy & Security, Accessibility. It looks only for the app's Stop button and how long ago a key was pressed, and in Claude's app tells one chat from another by a number made from its address; it never reads what you type, and stores nothing it sees.</span>
             {link.openAccessibility && <button type="button" className="btn" onClick={() => void link.openAccessibility?.()}>Open Accessibility</button>}
           </>
         )}

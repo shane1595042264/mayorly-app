@@ -6,6 +6,7 @@ The top section is what the app shows once per build, the first time that build 
 
 - On a Mac, a prompt you sent in Claude's desktop app outside Claude Code, in a chat, switched nothing: Claude tells no other app about it. Windows saw it on the screen. Now a Mac does too, and the same goes for Gemini's desktop app.
 - Mayorly looks only for the app's Stop button. It never looks at what you type, and stores nothing it sees. In Claude's app it also tells one chat from another, so going back to a chat that is still answering switches nothing. The first time you bring Claude's app (or Gemini's) to the front from another app, macOS asks you once to allow that: choose Open System Settings and turn Mayorly on under Privacy & Security, Accessibility. Until then, Settings, Auto switch, says so under the AI prompt rule, with a button that opens that page.
+- A chat still answering that you open from a new chat's page, and a menu or window you open in Claude's app while it answers, no longer switch your task a second time. A prompt sent from Claude's small quick entry box is not seen.
 - Claude Code and ChatGPT's desktop app now connect by themselves while the AI prompt rule is on, so there is no Connect to press. ChatGPT still asks you once to trust Mayorly's hook: choose Review hooks beside its message box, or open its Settings, Hooks. With the rule off, no prompt switches your task; the hooks stay in place and switch nothing.
 
 ## A prompt in ChatGPT's desktop app switches your task

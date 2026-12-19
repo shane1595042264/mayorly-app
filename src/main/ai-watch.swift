@@ -4,23 +4,27 @@
 // what a prompt is (src/shared/screenwatch.ts, as ai-watch.ps1 does on Windows). Reads the app in
 // front, and only the apps it is given, through the Accessibility API, never what you type: in an app
 // whose Stop button is on its web page (Claude's app is claude.ai in a window), one search of the page
-// in front for a button with that label, as VoiceOver's rotor searches it, and the page's address,
-// made into a hash before it leaves this program; in an app with controls of its own (Gemini's), the
-// roles of the elements a few containers up from the focused one and the labels of the buttons among
-// them. Quits when Mayorly does.
+// in front for a button with that label, as VoiceOver's rotor searches it, the page's address, made
+// into a hash before it leaves this program, and, when no Stop button shows, the roles of the
+// containers around the focused element, since a menu or dialog open on the page hides the rest of it;
+// in an app with controls of its own (Gemini's), the roles of the elements a few containers up from the
+// focused one and the labels of the buttons among them. And how long ago a key was last pressed, as
+// macOS keeps it for every app (never which key, never where). Quits when Mayorly does.
 //
 //   ai-watch '{"parent":123,"every":800,"apps":{"com.anthropic.claudefordesktop":{"name":"claude-app","stop":["Stop response"],"page":true,"fresh":["/new","/project/"]}}}'
 //   ai-watch --once '<the same>'     one reading of the app in front, then quit
 //   ai-watch --once --pid 456 '<the same>'     one reading of that app, in front or not
 //
-// Each line: {"t":ms,"trusted":bool,"app":name|null,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool}.
-// busy is null when the reading cannot tell (no page to search, an app that did not answer, the focus
-// away from the box you type in, in an app with controls of its own) or Mayorly may not read the app
-// (System Settings, Privacy & Security, Accessibility); never false for a search that did not finish.
-// page names the web page in front (a chat, the Code tab) by a hash of its address without the query,
-// never the address; null where there is none. fresh: the page is one of the app's pages for a new
-// chat (its `fresh` paths), which its first message turns into a page of its own. The first line says
-// which of the apps are installed: {"hello":1,"trusted":bool,"installed":[names]}.
+// Each line: {"t":ms,"trusted":bool,"app":name|null,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"key":ms|null}.
+// busy is null when the reading cannot tell (no page to search, a menu or dialog open on it, an app
+// that did not answer, the focus away from the box you type in, in an app with controls of its own) or
+// Mayorly may not read the app (System Settings, Privacy & Security, Accessibility); never false for
+// a search that did not finish. page names the web page in front of an app whose Stop button is on its
+// page (a chat, the Code tab) by a hash of its address without the query, never the address; null
+// elsewhere. fresh: the page is one of the app's pages for a new chat (its `fresh` paths), which its
+// first message turns into a page of its own. key: milliseconds since a key was last pressed, in any
+// app, null where macOS does not say. The first line says which of the apps are installed:
+// {"hello":1,"trusted":bool,"installed":[names]}.
 
 import AppKit
 import ApplicationServices
@@ -74,6 +78,10 @@ func say(_ line: [String: Any]) {
 // nothing but a button's label is read.
 let shape = [kAXRoleAttribute, kAXChildrenAttribute] as CFArray
 let labelNames = [kAXDescriptionAttribute, kAXTitleAttribute, kAXHelpAttribute] as CFArray
+let around = [kAXRoleAttribute, kAXSubroleAttribute, kAXParentAttribute] as CFArray
+// What a web page's menu or dialog is to Accessibility (role="menu", "dialog", "alertdialog").
+let popupRoles: Set<String> = [kAXMenuRole, kAXMenuItemRole, kAXSheetRole, "AXPopover"]
+let popupSubroles: Set<String> = ["AXApplicationDialog", "AXApplicationAlertDialog", kAXDialogSubrole, kAXSystemDialogSubrole]
 let textRoles: Set<String> = [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole]
 
 func read(_ e: AXUIElement, _ wanted: CFArray) -> [AnyObject?]? {
@@ -151,16 +159,18 @@ func says(_ button: AXUIElement, _ w: Watched) -> Bool? {
 
 /// The page searched whole for a button on screen with one of the Stop labels, as VoiceOver's rotor
 /// searches it: one round trip, which Chromium answers in a few milliseconds whatever the page's size.
-/// nil without a page, or when the app does not answer.
+/// nil without a page, when the app does not answer, or past the deadline.
 func searchPage(_ page: AXUIElement?, _ w: Watched, by deadline: Date) -> Bool? {
-  guard let page = page, Date() < deadline else { return nil }
+  guard let page = page else { return nil }
   var unread = false
   for label in w.labels {
+    guard Date() < deadline else { return nil }
     let query: [String: Any] = ["AXSearchKey": "AXButtonSearchKey", "AXSearchText": label, "AXDirection": "AXDirectionNext", "AXResultsLimit": 10, "AXVisibleOnly": true]
     var out: CFTypeRef?
     guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, query as CFDictionary, &out) == .success else { return nil }
     // The search matches part of a label; only the whole label counts.
     for found in (out as? [AXUIElement]) ?? [] {
+      guard Date() < deadline else { return nil }
       switch says(found, w) {
       case true?: return true
       case nil: unread = true
@@ -169,6 +179,23 @@ func searchPage(_ page: AXUIElement?, _ w: Watched, by deadline: Date) -> Bool? 
     }
   }
   return unread ? nil : false
+}
+
+/// Whether the focus is in a menu or dialog open on the page. Such a popup hides the rest of the page
+/// from Accessibility while it is open (aria-hidden), the Stop button with it, so a search that finds
+/// no Stop button then says nothing about the answer. False when that cannot be told.
+func inPopup(_ app: AXUIElement, by deadline: Date) -> Bool {
+  var e = element(attribute(app, kAXFocusedUIElementAttribute))
+  var depth = 0
+  while let at = e, depth < 40, Date() < deadline {
+    guard let v = read(at, around) else { return false }
+    let role = v[0] as? String ?? ""
+    if popupRoles.contains(role) || popupSubroles.contains(v[1] as? String ?? "") { return true }
+    if role == kAXWindowRole || role == kAXApplicationRole { return false }
+    e = element(v[2])
+    depth += 1
+  }
+  return false
 }
 
 /// A Stop button among the app's own controls near the focused element (the box you type in), looking
@@ -232,16 +259,29 @@ func nearFocus(_ focused: AXUIElement, _ w: Watched, by deadline: Date) -> Bool?
   return whole && inBox ? false : nil
 }
 
-/// Is an answer being written, on which page, and is it a page for a new chat.
+/// Is an answer being written, on which page, and is it a page for a new chat. Pages are named only in
+/// an app whose Stop button is on its page; an app with controls of its own is one page.
 func look(_ pid: pid_t, _ w: Watched) -> (Bool?, String?, Bool) {
   // Well inside the time between readings.
   let deadline = Date().addingTimeInterval(0.5)
   let app = AXUIElementCreateApplication(pid)
-  let page = pageIn(app, by: deadline)
-  let (name, fresh) = page.map { describe($0, w) } ?? (nil, false)
-  if w.inPage { return (searchPage(page, w, by: deadline.addingTimeInterval(0.2)), name, fresh) }
-  guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return (nil, name, fresh) }
-  return (nearFocus(focused, w, by: deadline), name, fresh)
+  if w.inPage {
+    let page = pageIn(app, by: deadline)
+    let (name, fresh) = page.map { describe($0, w) } ?? (nil, false)
+    var busy = searchPage(page, w, by: deadline)
+    if busy == false && inPopup(app, by: deadline) { busy = nil }
+    return (busy, name, fresh)
+  }
+  guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return (nil, nil, false) }
+  return (nearFocus(focused, w, by: deadline), nil, false)
+}
+
+/// Milliseconds since a key was last pressed, as macOS keeps it for every app (no permission of its
+/// own, never which key); nil where it does not say.
+func keyAgo() -> Int? {
+  let s = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+  guard s.isFinite, s >= 0, s < ProcessInfo.processInfo.systemUptime - 1 else { return nil }
+  return Int((s * 1000).rounded())
 }
 
 // Chromium (Claude's app is Electron) builds its accessibility tree only when it is asked to. Asked
@@ -273,7 +313,8 @@ func reading() -> [String: Any] {
       fresh = f
     }
   }
-  return ["t": now(), "trusted": trusted, "app": watched.name, "pid": Int(pid), "busy": answer, "page": page, "fresh": fresh]
+  let key: Any = keyAgo() ?? NSNull()
+  return ["t": now(), "trusted": trusted, "app": watched.name, "pid": Int(pid), "busy": answer, "page": page, "fresh": fresh, "key": key]
 }
 
 func parentGone() -> Bool {

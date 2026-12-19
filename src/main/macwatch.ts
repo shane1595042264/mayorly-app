@@ -66,7 +66,7 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     trusted = r.trusted
     if (r.app && !r.trusted && front !== undefined && front !== r.app) on.untrusted?.(r.app)
     front = r.app
-    if (r.app && r.busy !== null && screenStep(watch, r.pid, r.busy, r.t, r.page, r.fresh)) onPrompt({ at: r.t, app: r.app, manual: true })
+    if (r.app && r.busy !== null && screenStep(watch, r.pid, r.busy, r.t, r.page, r.fresh, r.key)) onPrompt({ at: r.t, app: r.app, manual: true })
   }
   const run = () => {
     if (stopped) return

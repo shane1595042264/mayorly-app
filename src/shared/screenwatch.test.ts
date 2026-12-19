@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_APPS, HOOK_OF } from './aiswitch'
-import { MAC_APPS, REST_MS, SCREEN_EVERY_MS, STEADY_MS, screenLine, screenStep, screenWatch } from './screenwatch'
+import { MAC_APPS, REST_MS, SCREEN_EVERY_MS, STEADY_MS, TYPED_MS, screenLine, screenStep, screenWatch } from './screenwatch'
 
 /** Reads every 800 ms: B busy, . idle, - not in front (not read). How many prompts fire. */
 function prompts(reads: string, id = 7, w = screenWatch(), start = 1_000_000): number {
@@ -66,16 +66,17 @@ describe('the prompt rule on the screen', () => {
 /**
  * Pages of one app, read every 800 ms: each read is its page's letter and B busy, . idle, or - not
  * in front (any page; not read). `_` reads a page that could not be named; n and p are pages for a
- * new chat (claude.ai/new, a project's page). How many prompts fire.
+ * new chat (claude.ai/new, a project's page). `key`: milliseconds since a key was pressed at every
+ * read, null as when macOS does not say. How many prompts fire.
  */
-function onPages(reads: string): number {
+function onPages(reads: string, key: number | null = null): number {
   const w = screenWatch()
   let n = 0
   let t = 1_000_000
   for (const r of reads.split(' ')) {
     t += SCREEN_EVERY_MS
     if (r === '-') continue
-    if (screenStep(w, 7, r[1] === 'B', t, r[0] === '_' ? null : r[0], 'np'.includes(r[0]))) n++
+    if (screenStep(w, 7, r[1] === 'B', t, r[0] === '_' ? null : r[0], 'np'.includes(r[0]), key)) n++
   }
   return n
 }
@@ -124,6 +125,25 @@ describe('the prompt rule on the pages of an app', () => {
     // But not from a page that was answering when you left it: leaving an answer starts the wait again.
     expect(onPages('a. a. a. a. aB aB n. xB')).toBe(1)
   })
+  it('knows the chat a first message made from a chat picked from the new chat page, by a key pressed just before', () => {
+    const typing = 400
+    const sent = 3000
+    const still = TYPED_MS + 5000
+    // A chat still answering, never read (Mayorly restarted), picked in the sidebar with nothing typed.
+    expect(onPages('n. n. n. n. bB bB', still)).toBe(0)
+    expect(onPages('p. p. p. p. bB bB', still)).toBe(0)
+    expect(onPages('n. n. n. n. b. bB bB', still)).toBe(0)
+    // The first message, sent with Enter, or with a click on Send a few seconds after typing it.
+    expect(onPages('n. n. n. n. xB xB', typing)).toBe(1)
+    expect(onPages('n. n. n. n. x. xB', sent)).toBe(1)
+    expect(onPages('p. p. p. p. xB xB', sent)).toBe(1)
+    // Long after typing it, it counts only where its Stop button shows before the page turns.
+    expect(onPages('n. n. n. n. nB xB', still)).toBe(1)
+    expect(onPages('n. n. n. n. xB', still)).toBe(0)
+    // Pages already read keep their own whatever the keys.
+    expect(onPages('a. a. a. a. aB aB n. n. n. n. aB', typing)).toBe(1)
+    expect(onPages('b. b. b. b. bB bB a. a. a. a. b. bB bB', typing)).toBe(1)
+  })
   it('sees no message sent the moment an existing chat opens, the cost of reading a chat as brought to the front', () => {
     expect(onPages('a. a. a. a. b. bB')).toBe(0)
     // Sent after the wait, it is a prompt.
@@ -143,16 +163,16 @@ describe('the prompt rule on the pages of an app', () => {
 
 describe('the Mac watcher lines', () => {
   it('reads a reading', () => {
-    expect(screenLine('{"t":1797700000000,"trusted":true,"app":"claude-app","pid":812,"busy":true,"page":"ab01678d7c7d5cd3","fresh":true}')).toEqual({ t: 1797700000000, trusted: true, app: 'claude-app', pid: 812, busy: true, page: 'ab01678d7c7d5cd3', fresh: true })
-    expect(screenLine('{"busy":null,"app":"gemini-app","t":5,"trusted":true,"pid":9,"page":null,"fresh":true}')).toEqual({ t: 5, trusted: true, app: 'gemini-app', pid: 9, busy: null, page: null, fresh: false })
+    expect(screenLine('{"t":1797700000000,"trusted":true,"app":"claude-app","pid":812,"busy":true,"page":"ab01678d7c7d5cd3","fresh":true,"key":1250}')).toEqual({ t: 1797700000000, trusted: true, app: 'claude-app', pid: 812, busy: true, page: 'ab01678d7c7d5cd3', fresh: true, key: 1250 })
+    expect(screenLine('{"busy":null,"app":"gemini-app","t":5,"trusted":true,"pid":9,"page":null,"fresh":true,"key":-3}')).toEqual({ t: 5, trusted: true, app: 'gemini-app', pid: 9, busy: null, page: null, fresh: false, key: null })
     // A page is a hash, never an address.
     expect(screenLine('{"t":5,"trusted":true,"app":"claude-app","pid":9,"busy":false,"page":"https://claude.ai/chat/1"}')).toMatchObject({ app: 'claude-app', page: null })
   })
   it('reads any other app in front as none', () => {
-    expect(screenLine('{"t":5,"trusted":true,"app":null}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false })
-    expect(screenLine('{"t":5,"trusted":false,"app":"notepad","pid":3,"busy":true,"page":"ab"}')).toEqual({ t: 5, trusted: false, app: null, pid: 3, busy: null, page: null, fresh: false })
+    expect(screenLine('{"t":5,"trusted":true,"app":null}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false, key: null })
+    expect(screenLine('{"t":5,"trusted":false,"app":"notepad","pid":3,"busy":true,"page":"ab","key":10}')).toEqual({ t: 5, trusted: false, app: null, pid: 3, busy: null, page: null, fresh: false, key: null })
     // An app with no process id cannot be told apart from another, so it is not read.
-    expect(screenLine('{"t":5,"trusted":true,"app":"claude-app","busy":true}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false })
+    expect(screenLine('{"t":5,"trusted":true,"app":"claude-app","busy":true}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false, key: null })
   })
   it('reads the hello', () => {
     expect(screenLine('{"hello":1,"trusted":false,"installed":["claude-app","gemini-app","other"]}')).toEqual({ hello: true, trusted: false, installed: ['claude-app', 'gemini-app'] })

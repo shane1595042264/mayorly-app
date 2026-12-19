@@ -34,6 +34,12 @@ export const SCREEN_EVERY_MS = 800
 export const STEADY_MS = 2500
 /** Idle this long, in front, before a Stop button is a new prompt rather than the same answer going on. */
 export const REST_MS = 2500
+/**
+ * A key pressed this recently before the first reading of a page come to from a new chat's page means
+ * it is the chat your first message made (sent with Enter, or with a click on Send just after typing
+ * it); with no key for longer, you went there some other way (a chat picked in the sidebar).
+ */
+export const TYPED_MS = 10_000
 
 /** One reading of the app in front: whether its Stop button shows, or null when its focus could not be read. */
 export interface ScreenReading {
@@ -51,6 +57,8 @@ export interface ScreenReading {
   page: string | null
   /** The page is one of the app's pages for a new chat. */
   fresh: boolean
+  /** Milliseconds since a key was last pressed, in any app; null where macOS does not say. */
+  key: number | null
 }
 
 /** The watcher's first line: which of its apps are installed. */
@@ -78,6 +86,7 @@ export function screenLine(line: string): ScreenReading | ScreenHello | null {
   const pid = typeof j.pid === 'number' && Number.isInteger(j.pid) && j.pid > 0 ? j.pid : 0
   const busy = typeof j.busy === 'boolean' ? j.busy : null
   const page = typeof j.page === 'string' && /^[0-9a-f]{1,32}$/.test(j.page) ? j.page : null
+  const key = typeof j.key === 'number' && Number.isFinite(j.key) && j.key >= 0 ? j.key : null
   const watched = !!app && !!pid
   return {
     t: j.t,
@@ -87,6 +96,7 @@ export function screenLine(line: string): ScreenReading | ScreenHello | null {
     busy: watched ? busy : null,
     page: watched ? page : null,
     fresh: watched && page !== null && j.fresh === true,
+    key: watched ? key : null,
   }
 }
 
@@ -118,12 +128,15 @@ const FORGET_MS = 3_600_000
  * bringing an app to the front: what it shows is where it is, so going back to a chat that is still
  * answering, or to one whose answer began before it was ever read, is no prompt. Except a page for a
  * new chat (`fresh`), which carries on from the page you came from, the app having sat in front all
- * along, and so does the page that a new chat's first message turns it into: so that first message
- * is a prompt, even typed the moment the new chat opened. A page read a moment ago (a quick look
- * elsewhere and back) keeps its own. A reading that cannot name its page is on the page read last; an
- * app with no web page has one page.
+ * along, and so does the page that a new chat's first message turns it into (a page never read, come
+ * to from a new chat's page within TYPED_MS of a key: `key`, milliseconds since a key was last
+ * pressed, null where that is not known); so that first message is a prompt, even typed the moment
+ * the new chat opened, while a chat picked in the sidebar from there, nothing typed, is as any page
+ * you go to. A message sent long after it was typed, with a click, whose page turns before its Stop
+ * button shows, is missed. A page read a moment ago (a quick look elsewhere and back) keeps its own.
+ * A reading that cannot name its page is on the page read last; an app with no web page has one page.
  */
-export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number, page: string | null = null, fresh = false): boolean {
+export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number, page: string | null = null, fresh = false, key: number | null = null): boolean {
   const from = w.last.get(pid)
   const id = page === null && from !== undefined ? from : `${pid} ${page ?? ''}`
   w.last.set(pid, id)
@@ -131,7 +144,8 @@ export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number,
   const mine = w.seen.get(id)
   const moved = from !== undefined && from !== id && fromSeen !== undefined && t - fromSeen <= STEADY_MS
   const fromFresh = from !== undefined && w.fresh.has(from)
-  if (moved && !(mine !== undefined && t - mine <= STEADY_MS) && (fresh || (fromFresh && mine === undefined))) {
+  const typed = key === null || key < TYPED_MS
+  if (moved && !(mine !== undefined && t - mine <= STEADY_MS) && (fresh || (fromFresh && mine === undefined && typed))) {
     w.busy.set(id, w.busy.get(from) ?? false)
     w.idle.set(id, w.idle.get(from) ?? null)
     w.seen.set(id, fromSeen)
