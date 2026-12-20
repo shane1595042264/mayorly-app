@@ -341,6 +341,22 @@ describe('the calendar', () => {
     expect(lengths('deep')).toEqual([120, 60])
   })
 
+  it('sessions of exactly 15 minutes keep an entry of 20 on the calendar, as 15 and 5', () => {
+    const w = calWorld()
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, sessionMin: 15, sessionMax: 15 } } })
+    w.do({ type: 'entry/capture', text: 'legal: brief ~20' })
+    w.do({ type: 'entry/capture', text: 'dance: drills ~45' })
+    replan(w)
+    const of = (t: string) => w.s.calendar.blocks.filter((b) => b.entryId === w.entry(t).id).map((b) => [(b.start - w.now) / MIN, (b.end - w.now) / MIN])
+    expect(of('brief')).toEqual([[0, 15], [15, 20]])
+    expect(of('drills')).toEqual([[20, 35], [35, 50], [50, 65]])
+    expect(w.s.calendar.overflow).toEqual([])
+    // The next replan keeps them where they are.
+    const before = w.s
+    replan(w)
+    expect(w.s).toBe(before)
+  })
+
   it('the clerk sets a session length only where nobody did', () => {
     const w = calWorld()
     w.do({ type: 'entry/capture', text: 'study for the exam', filing: { title: 'study for the exam', ledgerId: w.ledger('LGL').id, estimateMin: 240, log: 'filed', model: 'm', confidence: 'sure', sessionMin: 92 } })
@@ -488,18 +504,73 @@ describe('the calendar', () => {
     expect(w.s.settings.calendar).toMatchObject({ horizonDays: 1, mode: 'done' })
   })
 
+  it('the block under the desk stays while the desk works it, started late and through a rest', () => {
+    const w = calWorld()
+    w.do({ type: 'entry/capture', text: 'legal: deep ~110' })
+    const id = w.entry('deep').id
+    replan(w)
+    const block = w.s.calendar.blocks.find((b) => b.entryId === id)!
+    // Started three minutes into its block, then a pomodoro: 25 minutes of focus and a rest.
+    w.wait(3 * MIN)
+    w.do({ type: 'desk/select', entryId: id })
+    let rested = false
+    for (let m = 0; m < 40; m++) {
+      w.wait(MIN)
+      replan(w)
+      if (w.s.desk.block?.kind === 'rest') rested = true
+      const under = w.s.calendar.blocks.find((b) => b.start <= w.now && w.now < b.end)
+      expect(under?.entryId).toBe(id)
+      expect(under?.end).toBe(block.end)
+    }
+    expect(rested).toBe(true)
+  })
+
+  it('a pause keeps the block under the desk and every block after it where they were', () => {
+    const w = calWorld()
+    w.do({ type: 'entry/capture', text: 'legal: deep ~110' })
+    w.do({ type: 'entry/capture', text: 'legal: drills ~45' })
+    const deep = w.entry('deep').id
+    const drills = w.entry('drills').id
+    replan(w)
+    const under = w.s.calendar.blocks.find((b) => b.entryId === deep)!
+    const next = w.s.calendar.blocks.find((b) => b.entryId === drills)!
+    w.do({ type: 'desk/select', entryId: deep })
+    const check = () => {
+      replan(w)
+      const now = w.s.calendar.blocks.find((b) => b.start <= w.now && w.now < b.end)
+      expect(now?.entryId).toBe(deep)
+      expect(now?.end).toBe(under.end)
+      expect(w.s.calendar.blocks.find((b) => b.entryId === drills)).toMatchObject({ start: next.start, end: next.end })
+    }
+    for (let m = 0; m < 10; m++) { w.wait(MIN); check() }
+    w.do({ type: 'desk/pause' })
+    for (let m = 0; m < 12; m++) { w.wait(MIN); check() }
+    w.do({ type: 'desk/resume' })
+    for (let m = 0; m < 5; m++) { w.wait(MIN); check() }
+  })
+
   it('an assumed length remains on the plan after more than that much desk time', () => {
     const w = calWorld()
     w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, sessionMin: 60 } } })
     w.do({ type: 'entry/capture', text: 'legal: ongoing', start: true })
     const id = w.entry('ongoing').id
     replan(w)
+    const first = w.s.calendar.blocks.filter((b) => b.entryId === id)
+    expect(first).toHaveLength(1)
+    // The session the desk is on keeps its end, and nothing more is planned while it runs: an
+    // assumed length is not used up by desk time, so what it had after the session would grow with
+    // the clock.
     w.wait(35 * MIN)
     replan(w)
-    const blocks = w.s.calendar.blocks.filter((b) => b.entryId === id)
-    expect(blocks.length).toBeGreaterThan(0)
-    expect(blocks.every((b) => b.assumed)).toBe(true)
-    expect(blocks.reduce((sum, b) => sum + b.end - b.start, 0)).toBe(60 * MIN)
+    const during = w.s.calendar.blocks.filter((b) => b.entryId === id)
+    expect(during.map((b) => b.end)).toEqual([first[0].end])
+    expect(during.every((b) => b.assumed)).toBe(true)
+    // Past the assumed length, with the desk still on it, its next session starts under the desk.
+    w.wait(30 * MIN)
+    replan(w)
+    const later = w.s.calendar.blocks.filter((b) => b.entryId === id)
+    expect(later.some((b) => b.start <= w.now && w.now < b.end)).toBe(true)
+    expect(later.every((b) => b.assumed)).toBe(true)
     expect(w.entry('ongoing').doneAt).toBeNull()
     w.do({ type: 'entry/complete', id })
     replan(w)

@@ -1998,6 +1998,14 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   ]
   const tasks: PlanTask[] = []
   const assumedIds = new Set<Id>()
+  // The entry the desk is on, and the minutes it really has left: the planner counts what it has
+  // after its session in progress from these, so its later blocks stay where they are as the clock
+  // runs. A rest keeps the task it came from; paused, waiting to start, or held while another
+  // computer runs it, the desk is still on it, so every computer plans it alike.
+  const desk = state.desk
+  const deskBlock = desk.block?.kind === 'rest' ? desk.restTask?.block ?? null : desk.block
+  const workingId = desk.status !== 'idle' && deskBlock?.kind === 'focus' ? deskBlock.entryId ?? null : null
+  let working: { id: Id; left: number } | null = null
   // The unit of planned time is a session, not a pomodoro: as long as the entry wants between
   // the calendar's shortest and longest (the clerk picks it when it files the entry), back to
   // back with no gap, on the five-minute grid.
@@ -2009,7 +2017,8 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
     // No estimate: one shortest session, so the plan never waits for a number.
     const estimate = e.estimateMin || sMin
     if (!e.estimateMin) assumedIds.add(e.id)
-    const spent = Math.floor(entrySpentMs(state, e.id, now) / 60_000)
+    const spentMs = entrySpentMs(state, e.id, now)
+    const spent = Math.floor(spentMs / 60_000)
     let pinned = 0
     for (const ev of cal.events) {
       if (ev.entryId !== e.id || ev.end <= now) continue
@@ -2020,6 +2029,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
     const raw = e.estimateMin ? estimate - spent - pinned : estimate - pinned
     if (raw <= 0) continue
     const needMin = Math.ceil(raw / 5) * 5
+    if (e.id === workingId) working = { id: e.id, left: e.estimateMin ? estimate - spentMs / 60_000 - pinned : estimate - pinned }
     const minChunk = session(e.minChunkMin, sMin)
     tasks.push({
       id: e.id,
@@ -2048,7 +2058,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const hasWork = settings.work.hours.some((d) => d.length > 0)
   const workLedgers = new Set(settings.work.ledgerIds)
   const isWork = (t: PlanTask) => hasWork && t.group !== null && workLedgers.has(t.group)
-  const base = { now, horizonEnd, busy, minChunkMin: sMin, gridMin: 5, breakMin: 0, spill: settings.spill, mode: settings.mode }
+  const base = { now, horizonEnd, busy, minChunkMin: sMin, gridMin: 5, breakMin: 0, spill: settings.spill, mode: settings.mode, working }
   const part = (ts: PlanTask[], windows: Interval[]): PlanResult => {
     const ids = new Set(ts.map((t) => t.id))
     return plan({ ...base, windows, tasks: ts, previous: previous.filter((p) => ids.has(p.taskId)) })

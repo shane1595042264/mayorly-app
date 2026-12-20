@@ -66,6 +66,12 @@ export interface PlanInput {
   spill: boolean
   /** done: by due then the flow. rotate: round-robin across groups after rush. */
   mode?: PlanMode
+  /**
+   * The task the desk is on and the minutes it really has left, not rounded: what it has after its
+   * session in progress is counted from these, so its later sessions stay put as the clock runs
+   * and move only when the desk gets ahead of them.
+   */
+  working?: { id: Id; left: number } | null
 }
 
 export interface PlanResult {
@@ -136,14 +142,33 @@ export function containedIn(free: Interval[], x: Interval): boolean {
 
 const roundUp = (t: number, stepMs: number) => Math.ceil(t / stepMs) * stepMs
 
+/**
+ * Whether `n` minutes can be cut into pieces each `least` to `most` minutes long: k pieces hold
+ * n when k * least <= n <= k * most, and the fewest pieces short enough to hold it are the ones
+ * most likely to be long enough. Nothing left over always can.
+ */
+function cuts(n: number, least: number, most: number): boolean {
+  if (n <= 0) return true
+  if (n < least) return false
+  return Math.max(1, Math.ceil(n / most)) * least <= n
+}
+
 // ---------------------------------------------------------------- the plan
 
 export function plan(input: PlanInput): PlanResult {
-  const first = run(input, input.previous)
-  // Stickiness yields once to a deadline: when a task finishes late, kept placements of
-  // tasks ranked below it that sit before its due are released and the plan runs again.
-  const late = first.overflow.filter((o) => o.kind === 'past-due')
-  if (late.length === 0 || input.previous.length === 0) return first
+  // Placed afresh, each task takes the cut that places more of it (`choose`). A replan keeps that
+  // choice for every task, so last time's pieces are judged by the cut that made them, whatever
+  // pieces of other tasks were kept around them.
+  const fresh = run(input, [], null)
+  if (input.previous.length === 0) return fresh.result
+  const afresh: Afresh = { old: fresh.old }
+  const firstRun = run(input, input.previous, afresh)
+  const first = firstRun.result
+  // Stickiness yields once to a deadline: when a task is placed to finish late, kept placements of
+  // tasks ranked below it that sit before its due are released and the plan runs again. A task
+  // kept where it was, late, released them when it was placed there.
+  const late = first.overflow.filter((o) => o.kind === 'past-due' && firstRun.placedLate.has(o.taskId))
+  if (late.length === 0) return first
   const ranked = order(input.tasks, input.mode)
   const rankOf = new Map(ranked.map((t, i) => [t.id, i]))
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
@@ -158,11 +183,13 @@ export function plan(input: PlanInput): PlanResult {
       if (pr === undefined || pr <= r || !pt) continue
       // Never released for it: a task due sooner, which rotate mode may rank lower.
       if (pt.due !== null && pt.due <= t.due) continue
-      if (p.start < t.due && !(p.start < input.now && input.now < p.end)) released.add(key(p))
+      // Never the session in progress, nor the desk's starting at this very moment.
+      const under = p.start < input.now || (p.start === input.now && p.taskId === input.working?.id)
+      if (p.start < t.due && !(under && input.now < p.end)) released.add(key(p))
     }
   }
   if (released.size === 0) return first
-  return run(input, input.previous.filter((p) => !released.has(key(p))))
+  return run(input, input.previous.filter((p) => !released.has(key(p))), afresh).result
 }
 
 const key = (p: Placement) => `${p.taskId}|${p.start}|${p.end}`
@@ -190,114 +217,300 @@ export function order(tasks: PlanTask[], mode: PlanMode = 'done'): PlanTask[] {
   return out
 }
 
-function run(input: PlanInput, previous: Placement[]): PlanResult {
+/** What the plan made afresh at the same moment says of each task, for a replan to go by. */
+interface Afresh {
+  /** The tasks it cut as before the rule. */
+  old: ReadonlySet<Id>
+}
+
+/**
+ * One pass of the placing. With `afresh` null it is the plan made afresh, which chooses each task's
+ * cut and returns the tasks it cut as before the rule. `placedLate` is the tasks this pass placed to
+ * end past their due, as against kept there.
+ */
+function run(input: PlanInput, previous: Placement[], afresh: Afresh | null): { result: PlanResult; old: Set<Id>; placedLate: Set<Id> } {
   const { now, horizonEnd } = input
-  const grid = Math.max(1, Math.round(input.gridMin)) * MIN
+  const step = Math.max(1, Math.round(input.gridMin))
+  const grid = step * MIN
   const breakMs = Math.max(0, input.breakMin) * MIN
   const windows = clip(normalize(input.windows), now, horizonEnd)
   let free = subtract(windows, normalize(input.busy))
   const tasks = order(input.tasks, input.mode)
   const byId = new Map(tasks.map((t) => [t.id, t]))
-  const remaining = new Map(tasks.map((t) => [t.id, Math.max(0, roundUp(t.needMin, input.gridMin)) ]))
+  const remaining = new Map(tasks.map((t) => [t.id, Math.max(0, roundUp(t.needMin, step))]))
   const placements: Placement[] = []
+  // The time a piece holds: itself and a break on either side, so a piece placed next to it later,
+  // before it or after it, keeps the break too, and a replan keeps both where they are.
+  const held = (p: Interval): Interval => ({ start: p.start - breakMs, end: p.end + breakMs })
   const take = (p: Placement) => {
     placements.push(p)
-    free = subtract(free, [{ start: p.start, end: p.end + breakMs }])
+    free = subtract(free, [held(p)])
   }
-
-  // Stickiness: keep last time's chunks where nothing fixed landed on them.
-  const kept = [...previous].sort((a, b) => a.start - b.start || (a.taskId < b.taskId ? -1 : 1))
-  for (const p of kept) {
-    const t = byId.get(p.taskId)
-    if (!t) continue
-    const rem = remaining.get(t.id) ?? 0
-    if (rem <= 0) continue
-    const inProgress = p.start < now && now < p.end
-    let start: number
-    let end: number
-    if (inProgress) {
-      start = now
-      end = p.end
-    } else {
-      if (p.start < now || p.end > horizonEnd) continue
-      if (!containedIn(free, p)) continue
-      if (t.notBefore !== null && p.start < t.notBefore) continue
-      if (t.due !== null && p.end > t.due && !p.late) continue
-      start = p.start
-      end = p.end
-    }
-    const minutes = Math.ceil((end - start) / MIN)
-    if (minutes <= 0) continue
-    let used = Math.min(minutes, rem)
-    // The clock eats into a chunk as it passes, and what it leaves must still be a chunk. A piece
-    // shorter than one goes, and the task is placed again whole below. A piece that would leave a
-    // tail shorter than one grows to hold the tail if there is room, else gives the tail a chunk's
-    // worth. Kept as they were, these piled up as five-minute scraps.
-    const floor = Math.min(Math.max(t.minChunkMin ?? input.minChunkMin, input.gridMin), rem)
-    if (used < floor) continue
-    if (rem - used > 0 && rem - used < floor) {
-      if (containedIn(free, { start, end: start + rem * MIN })) used = rem
-      else {
-        used = rem - floor
-        if (used < floor) continue
-      }
-    }
-    end = start + used * MIN
-    take({ taskId: t.id, start, end, late: t.due !== null && end > t.due })
-    remaining.set(t.id, rem - used)
+  const onGrid = (n: number) => Math.floor(n / step) * step
+  // Every piece of a task is on the grid, from its shortest to its longest; a task that may not be split is one piece, however long.
+  const shortest = (t: PlanTask) => roundUp(Math.max(t.minChunkMin ?? input.minChunkMin, step), step)
+  const longest = (t: PlanTask) => (t.splittable ? onGrid(t.maxChunkMin ?? Infinity) : Infinity)
+  // What a piece may leave of its task. The rule: what can still be cut into pieces from the
+  // shortest to the longest. The cut from before the rule, `old`: nothing, or at least one
+  // shortest piece. Where every remainder of at least the shortest can be cut, as at the default
+  // 30 to 120, the two are the same.
+  const leaves = (t: PlanTask, old: boolean) => {
+    const least = shortest(t)
+    const most = longest(t)
+    return old ? (n: number) => n <= 0 || n >= least : (n: number) => cuts(n, least, most)
   }
+  const cutOf = (t: PlanTask) => leaves(t, afresh?.old.has(t.id) ?? false)
 
-  const overflow: PlanOverflow[] = []
-  for (const t of tasks) {
-    let rem = remaining.get(t.id) ?? 0
-    if (rem <= 0) continue
+  // Cutting `need` minutes of a task into `gaps`, without taking any of it yet: the pieces, what
+  // found no room, and whether the due stopped it. `after` is where the task's latest piece kept
+  // from last time ends.
+  const cut = (t: PlanTask, need: number, fits: (n: number) => boolean, gaps: Interval[], after: number) => {
+    let rem = need
+    const pieces: Placement[] = []
     const from = Math.max(now, t.notBefore ?? 0)
-    // A need smaller than the smallest chunk is placed whole: the minimum is a floor on splitting, not on the task.
-    const minChunk = Math.min(Math.max(t.minChunkMin ?? input.minChunkMin, input.gridMin), rem)
-    const maxChunk = t.maxChunkMin ?? Infinity
+    const working = t.id === input.working?.id
+    const least = shortest(t)
+    const most = longest(t)
+    let last = after
+    // The longest piece from `lo` to `cap` minutes that leaves what may be left, 0 when there is none.
+    const piece = (cap: number, lo: number) => {
+      for (let c = onGrid(Math.min(cap, rem)); c >= lo; c -= step) if (fits(rem - c)) return c
+      return 0
+    }
     let stoppedAtDue = false
-    for (let i = 0; i < free.length && rem > 0; i++) {
-      const gap = free[i]
-      if (gap.end <= from) continue
-      const s = roundUp(Math.max(gap.start, from), grid)
-      let len = Math.floor((gap.end - s) / grid) * input.gridMin
-      if (len < minChunk) continue
+    for (let i = 0; i < gaps.length && rem > 0; i++) {
+      // A need smaller than the smallest chunk is placed whole: the minimum is a floor on splitting, not on the task.
+      const lo = Math.min(least, rem)
+      // A piece shorter than the shortest is the task's last, after every other piece it has, so
+      // the next plan meets it last and keeps it.
+      const begin = rem < least ? Math.max(from, last) : from
+      const gap = gaps[i]
+      if (gap.end <= begin) continue
+      // The desk's task, with nothing else planned now, starts where the desk is: its piece is the
+      // session in progress, counted from the grid step it is in, as a kept one is. Every other piece
+      // starts on the grid.
+      const open = Math.max(gap.start, begin)
+      const s = working && open === now ? now : roundUp(open, grid)
+      const base = Math.floor(s / grid) * grid
+      let len = Math.floor((gap.end - base) / grid) * step
+      if (len < lo) continue
       if (t.due !== null && !input.spill) {
         // No spilling: nothing is placed past the due, and what would cross it is cut at it.
         if (s >= t.due) {
           stoppedAtDue = true
           break
         }
-        len = Math.min(len, Math.floor((t.due - s) / grid) * input.gridMin)
-        if (len < minChunk) {
+        len = Math.min(len, Math.floor((t.due - base) / grid) * step)
+        if (len < lo) {
           stoppedAtDue = true
           break
         }
       }
-      let chunk = t.splittable ? Math.min(rem, len, maxChunk) : rem
-      if (!t.splittable && chunk > len) continue
-      // Never leave a tail shorter than one chunk.
-      if (rem - chunk > 0 && rem - chunk < minChunk) {
-        chunk = rem - minChunk
-        if (chunk < minChunk) continue
+      let chunk = rem
+      if (!t.splittable) {
+        if (chunk > len) continue
+      } else {
+        // Each piece is the longest the gap allows that leaves what may be left, so sessions stay
+        // as long as allowed and nothing is left over at the end. A gap too small for such a piece
+        // is skipped, since a later one may hold it. Only when no piece of any length leaves such
+        // a remainder (20 minutes in pieces of exactly 15) is the longest piece the gap allows cut
+        // anyway, so the task is never stranded for it, and its last piece is what remains,
+        // shorter than the shortest.
+        chunk = piece(Math.min(len, most), lo)
+        if (chunk === 0) {
+          if (fits(rem)) continue
+          chunk = onGrid(Math.min(rem, len, most))
+          if (chunk < lo) continue
+        }
       }
-      chunk = Math.floor(chunk / input.gridMin) * input.gridMin
-      if (chunk < minChunk) continue
-      const end = s + chunk * MIN
-      take({ taskId: t.id, start: s, end, late: t.due !== null && end > t.due })
+      const end = base + chunk * MIN
+      pieces.push({ taskId: t.id, start: s, end, late: t.due !== null && end > t.due })
+      gaps = subtract(gaps, [held({ start: s, end })])
+      last = Math.max(last, end)
       rem -= chunk
       i = -1
     }
-    remaining.set(t.id, rem)
-    if (rem > 0) overflow.push({ taskId: t.id, kind: 'no-room', minutes: rem })
-    else if (!stoppedAtDue && t.due !== null) {
-      const lastEnd = Math.max(...placements.filter((p) => p.taskId === t.id).map((p) => p.end))
-      if (lastEnd > t.due) overflow.push({ taskId: t.id, kind: 'past-due', minutes: Math.ceil((lastEnd - t.due) / MIN) })
+    return { pieces, rem, stoppedAtDue }
+  }
+  // A remainder that can be cut is only worth keeping for gaps that hold its pieces. When the
+  // free time cannot hold the task cut by the rule (the cut needs gaps longer than there are, or
+  // the due comes first) and the cut from before places more minutes, the task is cut as before.
+  const choose = (t: PlanTask, need: number, gaps: Interval[], after: number) => {
+    const rule = cut(t, need, leaves(t, false), gaps, after)
+    if (rule.rem <= 0 || !t.splittable) return { ...rule, old: false }
+    const old = cut(t, need, leaves(t, true), gaps, after)
+    return old.rem < rule.rem ? { ...old, old: true } : { ...rule, old: false }
+  }
+
+  // Where a piece from last time can stay: the session in progress from now to its end, or to
+  // anything fixed that has landed on it since; any other where it was, while it is still ahead,
+  // inside the horizon and free. Neither before its task may start, nor past its due unless it
+  // was already late. A replan at the same moment meets the session in progress starting now, and
+  // keeps it on the same terms.
+  const stays = (p: Placement, t: PlanTask): Interval | null => {
+    if (p.start < now && now < p.end) {
+      if (t.notBefore !== null && now < t.notBefore) return null
+      const open = free.find((f) => f.start <= now && now < f.end)
+      return open ? { start: now, end: Math.min(p.end, open.end) } : null
     }
+    if (p.start < now || p.end > horizonEnd || !containedIn(free, p)) return null
+    if (t.notBefore !== null && p.start < t.notBefore) return null
+    if (t.due !== null && p.end > t.due && !p.late) return null
+    return { start: p.start, end: p.end }
+  }
+
+  // A piece holds its whole minutes rounded up to the grid, as the need is rounded up.
+  const holds = (from: number, to: number) => roundUp(Math.ceil((to - from) / MIN), step)
+  // What last time's plan held of a task after one of its pieces, counting a piece released for a
+  // task due sooner: its minutes are placed again, never hidden.
+  const heldAfter = (p: Placement) => input.previous.reduce((n, q) => (q.taskId === p.taskId && q.start >= p.end ? n + holds(q.start, q.end) : n), 0)
+
+  // Stickiness: keep last time's chunks where nothing fixed landed on them.
+  const kept = [...previous].sort((a, b) => a.start - b.start || (a.taskId < b.taskId ? -1 : 1))
+  const desk = input.working ?? null
+  // Whether a piece from last time after `p` would lose its place, break and all, to `p` grown to end
+  // at `end`: another task's, or with `own` any. A piece that grows never pushes another out.
+  const pushes = (p: Placement, end: number, own: boolean) =>
+    previous.some((q) => q !== p && (own || q.taskId !== p.taskId) && q.start >= p.end && q.start < end + breakMs)
+  // Whether a piece of a task with a due may end at `end`: before the due, or already late.
+  const dueAllows = (t: PlanTask, p: Placement, end: number) => t.due === null || end <= t.due || p.late
+  for (const p of kept) {
+    const t = byId.get(p.taskId)
+    if (!t) continue
+    const rem = remaining.get(t.id) ?? 0
+    if (rem <= 0) continue
+    const at = stays(p, t)
+    if (!at) continue
+    const { start } = at
+    // Every piece ends on the grid, so the session in progress keeps the end it had, and one cut short
+    // by a meeting that starts between two grid steps ends at the step before it.
+    const until = Math.floor(at.end / grid) * grid
+    if (until <= start) continue
+    const least = shortest(t)
+    const most = longest(t)
+    const fits = cutOf(t)
+    // Where a piece holding `n` minutes ends.
+    const endOf = (n: number) => Math.floor((start + n * MIN) / grid) * grid
+    // The session in progress, cut at now, is a few minutes short of the grid, as the need is
+    // rounded up as it falls, so those minutes are never a piece to place. A kept piece is never
+    // longer than the task's longest, even one planned before a shorter one was set.
+    const hold = (to: number) => Math.min(holds(start, to), rem, most)
+    let used = hold(until)
+    if (used <= 0) continue
+    // As short as a piece ahead may shrink to make what it leaves cut as its task's pieces are.
+    const floor = Math.min(least, rem)
+    // The session in progress, or one starting now (a plan made again at this moment meets the
+    // session in progress there). It stays at now, however short the clock has made it. What its
+    // task falls behind while it runs (a late start, a rest, a pause, nobody on it) is planned when
+    // it is over, once, rather than a few minutes at a time as the clock runs, so nothing after it
+    // moves: its later sessions keep what they held. The desk's keeps its end and counts what its
+    // task has after it from what the task really has left, so the two fall together as the desk
+    // works it (counted in rounded minutes, each stepped at its own minute and moved the later
+    // sessions a step and back). Nobody on it, a task's last session moves on instead, keeping its
+    // length, into room nothing kept from last time is in. Minutes something fixed took from a
+    // session go at once, to the first room, and a session stands for no more than the longest, so a
+    // task with no room for the rest says so.
+    if (start === now) {
+      const whole = Math.floor(p.end / grid) * grid
+      const took = Math.max(0, holds(start, whole) - holds(start, until))
+      const later = heldAfter(p)
+      const mine = desk !== null && t.id === desk.id
+      // A task that may not be split, cut by something fixed, goes, and is placed whole where it
+      // fits; under the desk it stays, and what it has left is planned once it is over.
+      if (!t.splittable && took > 0 && !mine) continue
+      let end: number
+      let after: number
+      if (mine) {
+        end = used === most && holds(start, until) > most ? endOf(most) : Math.min(until, roundUp(start + used * MIN, grid))
+        after = t.splittable ? roundUp(Math.min(Math.round(desk.left * MIN) - (end - start), (later + took) * MIN), grid) / MIN : 0
+      } else {
+        if (later === 0 && took === 0) {
+          for (let n = Math.min(rem, most); n > used; n -= step) {
+            const to = endOf(n)
+            if (fits(rem - n) && dueAllows(t, p, to) && containedIn(free, { start, end: to }) && !pushes(p, to, true)) {
+              used = n
+              break
+            }
+          }
+        }
+        // What it falls behind is the most it can hide, as long as what is placed after it cuts as
+        // the task's pieces do; with nothing hidden, it shrinks as a piece ahead does to make that so.
+        let hide = Math.max(0, Math.min(rem - used - later - took, most - used))
+        while (hide > 0 && later === 0 && !fits(rem - used - hide)) hide -= step
+        hide = Math.max(0, hide)
+        if (hide === 0 && !fits(rem - used)) {
+          let shorter = used - step
+          while (shorter >= floor && !fits(rem - shorter)) shorter -= step
+          if (shorter >= floor) used = shorter
+        }
+        after = rem - used - hide
+        end = endOf(used)
+      }
+      after = Math.max(0, after, rem - most)
+      // What it places after it cuts as the task's pieces do: it hides less rather than leave a scrap.
+      while (after > 0 && after < rem - used && !fits(after)) after = Math.min(rem - used, after + step)
+      take({ taskId: t.id, start, end, late: t.due !== null && end > t.due })
+      remaining.set(t.id, Math.min(rem, after))
+      continue
+    }
+    // A piece still ahead holds what it held. One shorter than a piece of its task may be goes, and
+    // the task is placed again below.
+    if (used < floor) continue
+    // What a piece leaves of the task must be what its cut may leave, as the placing below cuts
+    // it. Otherwise the piece grows to hold all the task has left, when that is no longer than the
+    // longest, before its due, and there is room no piece of another task kept from last time is in
+    // the way of; else it shrinks as little as it must; else it goes too, unless the task cannot be
+    // cut that way at all, when it stays as the piece the placing below would cut anyway.
+    if (!fits(rem - used)) {
+      const to = endOf(rem)
+      if (rem <= most && containedIn(free, { start, end: to }) && dueAllows(t, p, to) && !pushes(p, to, false)) used = rem
+      else {
+        let shorter = used - step
+        while (shorter >= floor && !fits(rem - shorter)) shorter -= step
+        if (shorter >= floor) used = shorter
+        else if (fits(rem)) continue
+      }
+    }
+    // A task that may not be split is one piece: one that cannot hold all of it goes, and the task
+    // is placed whole below, where it fits.
+    if (!t.splittable && used < rem) continue
+    const end = endOf(used)
+    take({ taskId: t.id, start, end, late: t.due !== null && end > t.due })
+    remaining.set(t.id, rem - used)
+  }
+
+  const old = new Set<Id>(afresh?.old ?? [])
+  const overflow: PlanOverflow[] = []
+  const placedLate = new Set<Id>()
+  for (const t of tasks) {
+    const need = remaining.get(t.id) ?? 0
+    if (need > 0) {
+      const after = placements.reduce((e, p) => (p.taskId === t.id ? Math.max(e, p.end) : e), -Infinity)
+      let best: ReturnType<typeof cut>
+      if (afresh) best = cut(t, need, cutOf(t), free, after)
+      else {
+        const chosen = choose(t, need, free, after)
+        if (chosen.old) old.add(t.id)
+        best = chosen
+      }
+      for (const p of best.pieces) take(p)
+      remaining.set(t.id, best.rem)
+      if (best.rem > 0) {
+        overflow.push({ taskId: t.id, kind: 'no-room', minutes: best.rem })
+        continue
+      }
+      if (best.stoppedAtDue) continue
+      if (best.pieces.some((p) => p.late)) placedLate.add(t.id)
+    }
+    // Every plan says how late a task finishes, kept where it was or placed this time, so a plan
+    // made again from its own placements says it too.
+    if (t.due === null) continue
+    const lastEnd = placements.reduce((e, p) => (p.taskId === t.id ? Math.max(e, p.end) : e), -Infinity)
+    if (lastEnd > t.due) overflow.push({ taskId: t.id, kind: 'past-due', minutes: Math.ceil((lastEnd - t.due) / MIN) })
   }
 
   placements.sort((a, b) => a.start - b.start || (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0))
-  return { placements, overflow }
+  return { result: { placements, overflow }, old, placedLate }
 }
 
 /** Minutes between two epochs, for callers that credit time. */
