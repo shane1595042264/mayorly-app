@@ -31,7 +31,7 @@ The iPhone app keeps the same things in the same way, in one file in the app's o
 Signing in is optional. It exists so the same ledgers follow you between computers. When you sign in with Google, Mayorly's server (mayorly-api, hosted on Railway) stores:
 
 - your Google account id, email address, name and picture, to know which document is yours;
-- your Mayorly document: the same ledgers, entries, desk time and settings that are in the file on your computer, except settings that belong to one machine (hotkeys, HUD placement, open at login). If a Mac or iPhone of yours reads birthdays from Contacts, the document also holds each birthday it found (a name and a day, never the year) and that device's name, so your other computers' calendars show them.
+- your Mayorly document: the same ledgers, entries, desk time and settings that are in the file on your computer, except settings that belong to one machine (hotkeys, HUD placement, open at login). If a Mac or iPhone of yours reads birthdays from Contacts, the document also holds each birthday it found (a name and a day, never the year) and that device's name, so the calendars on your other devices show them.
 
 The server keeps the latest copy and a revision number, nothing else. It does not read the document, index it, or share it. Traffic is over HTTPS.
 

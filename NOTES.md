@@ -2,6 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## A calendar on your iPhone
+
+- The iPhone app has a Calendar tab, beside the white plus. The Couch moved to the end of the bar, and Settings is now the gear at the top of the Desk.
+- It shows a day at a time under its week: the sessions Mayorly planned for your entries, your own events, your outside calendars and the birthdays in Contacts, as on your computers. Swipe the day to turn it, swipe the week to turn the week, and Today brings you back.
+- Tap a planned session to start it, pin it where it is or keep it off the calendar, and to set its estimate or due date. Tap an empty hour, or the plus, to add an event. Tap an event to change it, unpin it or delete it. Most changes show Undo for a few seconds.
+- The top of today says what is late or waiting past the plan. The sliders button sets how the plan is made: how far ahead, the order, how long sessions are, your hours and your work hours, and puts back what you kept off the calendar. A work day's chip takes that day off, or puts it back.
+- What you change there reaches your computers at the next sync, and theirs reach the phone.
+
 ## Birthdays on the calendar
 
 - The calendar shows the birthdays saved in your Mac's Contacts, every year, at the top of each day. Google contacts count too, if they sync to Contacts on that Mac.

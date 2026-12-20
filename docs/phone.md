@@ -14,7 +14,8 @@ native folder (below).
 | `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward, with a chime (`src/phone/public/*.wav`, made by `scripts/phone-chimes.mjs`), time sensitive so they come through a Focus mode |
 | `src/phone/live.ts` | the desk as a Live Activity on the lock screen and in the Dynamic Island: `LiveActivity.swift` starts and updates it, the `DeskWidget` extension (`mobile/ios/App/DeskWidget`) draws it, `DeskAttributes.swift` is shared by both; iOS 16.2 and later |
 | `src/phone/updater.ts` | the web layer over the air from GitHub releases, tried before it is kept |
-| `src/phone/ui/` | four tabs (Desk, Ledgers, Couch, Settings) and the picker sheet |
+| `src/phone/ui/` | four tabs (Desk, Ledgers, Calendar, Couch), Settings as a sheet from the Desk's gear, and the picker sheet |
+| `src/phone/calendar.ts`, `src/phone/ui/Calendar.tsx` | the calendar: one day under a week strip, with the plan's sessions, your events, outside busy time and birthdays; the day arithmetic pure and tested in the calendar's zone |
 | `capacitor.config.json` | Capacitor at the repo root; the native projects live in `mobile/ios` (and later `mobile/android`) |
 | `vite.phone.config.ts` | builds `src/phone` into `mobile/www`, with `phone.json` (commit, shell, build time) beside it |
 | `scripts/ship-ios.sh` | `npm run ship:ios`: build, sign, install on the phone, open |
@@ -56,7 +57,7 @@ never the year, as the
 Mac's `src/main/contacts.swift` does, a lunar birthday as its days from last year to the year after
 next. `src/phone/birthdays.ts` keeps them as this phone's list in the account (`birthdays/read`
 through the engine's `dispatch`, so a reading never claims the desk), and the Mac and Windows
-calendars show them every year; the phone has no calendar yet (MAYOR-59). iOS is asked once, by the
+calendars show them every year, as the phone's own does. iOS is asked once, by the
 app itself, a few seconds after launch or sign-in, while signed in, on screen and with Settings,
 Birthdays on (`birthdays.json` in the Library folder remembers that it asked); Allow there, or the
 switch turned back on, asks again while iOS has not answered. Limited access (iOS 18) reads the

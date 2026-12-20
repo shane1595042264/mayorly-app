@@ -9,7 +9,7 @@ filled again or changed in one place. The screenshots beside this file are the 6
 SHOT_ZOOM=3 SHOT_W=1320 SHOT_H=2868 SHOT_URL="http://localhost:5200/?demo" SHOT_OUT=shot.png npx electron scripts/shot.cjs
 ```
 
-(`&tab=ledgers`, `&tab=couch`, `&pick`, `&capture` for the other screens; `SHOT_JS` sets `--safe-t`
+(`&tab=ledgers`, `&tab=calendar`, `&tab=couch`, `&tab=settings`, `&pick`, `&capture` for the other screens; `SHOT_JS` sets `--safe-t`
 to 48px and `--safe-b` to 24px so the header and tab bar sit where they do on a phone.)
 
 ## Name and subtitle
@@ -39,7 +39,7 @@ THE COUCH
 
 YOUR DATA
 - Everything works without an account.
-- Sign in with Apple or Google to sync with the Mac and Windows apps, whose calendar can also show the birthdays in your iPhone's Contacts. Mayorly keeps only each name and day, never the year.
+- Sign in with Apple or Google to sync with the Mac and Windows apps. The calendar, here and on your computers, can also show the birthdays in your iPhone's Contacts. Mayorly keeps only each name and day, never the year.
 - No ads, no tracking.
 
 Feedback goes straight to the developer from the button at the top of the desk.
@@ -62,7 +62,7 @@ pomodoro,focus,timer,tasks,to do,productivity,study,deep work,planner,habit,adhd
 - Not offered on the Mac App Store or Apple Vision Pro: the Mac has its own app
 - Content rights: no third-party content
 - Age rating: 4+ (nothing in the questionnaire applies)
-- Sign-in required for review: no. Everything can be tried without an account; Settings, Account has Sign in with Apple.
+- Sign-in required for review: no. Everything can be tried without an account; Settings (the gear at the top of the Desk), Account, has Sign in with Apple.
 
 ## App Privacy (nutrition labels)
 
@@ -70,7 +70,7 @@ No tracking. Data collected, all linked to the person, all for App Functionality
 tracking, and only when they sign in or send feedback:
 
 - Contact Info: Email Address, Name (the account)
-- Contacts: Contacts (the name and the birthday's month and day on each card in the iPhone's Contacts, never the year, once the person allows Contacts; kept in the account so the Mac and Windows calendars show them)
+- Contacts: Contacts (the name and the birthday's month and day on each card in the iPhone's Contacts, never the year, once the person allows Contacts; shown on the iPhone's calendar and kept in the account so the Mac and Windows calendars show them)
 - Identifiers: User ID (the account), Device ID (the random id each install makes, `desk.device`, synced)
 - User Content: Other User Content (ledgers, entries and the desk, synced), Customer Support (feedback and its screenshot)
 - Other Data: the AI keys a person syncs, sealed
