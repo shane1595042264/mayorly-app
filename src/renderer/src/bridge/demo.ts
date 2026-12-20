@@ -72,5 +72,28 @@ export function demoState(now: number, newId: () => string): MayorlyState {
     { name: 'Ruth Okafor', ...md(3) },
   ])
   read('demo-phone', 'iPhone', [{ name: 'maya chen', ...md(today.getDay()) }, { name: 'Grandma', dates: [ymd(5)] }])
+
+  // The calendar beside the plan's blocks: two events of yours, a session pinned within the hour,
+  // an outside calendar's busy, free and all-day time, and an entry already past its due. Weekend
+  // hours too, so a demo opened on a Saturday or a Sunday has a planned day.
+  const cal = s.settings.calendar
+  run({ type: 'settings/update', patch: { calendar: { ...cal, hours: cal.hours.map((h, d) => (d === 0 || d === 6 ? [{ start: 10 * 60, end: 16 * 60 }] : h)) } } }, now)
+  const wall = (days: number, h: number, m = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, h, m).getTime()
+  run({ type: 'calendar/event-add', title: 'Lunch with Maya', start: wall(0, 12, 30), end: wall(0, 13, 30), note: 'The ramen place on 5th' }, now)
+  run({ type: 'calendar/event-add', title: 'Dentist', start: wall(1, 9), end: wall(1, 10) }, now)
+  const freestyle = s.entries.find((e) => e.title.startsWith('Freestyle'))
+  const soon = Math.ceil((now + 60 * MIN) / (15 * MIN)) * 15 * MIN
+  if (freestyle) run({ type: 'calendar/event-add', title: '', entryId: freestyle.id, start: soon, end: soon + 40 * MIN }, now)
+  const emails = s.entries.find((e) => e.title.startsWith('Send two follow-up'))
+  if (emails) run({ type: 'entry/update', id: emails.id, patch: { due: wall(-1, 17) } }, now)
+  const feed = newId()
+  run({ type: 'calendar/feed-add', id: feed, label: 'Personal', titles: true }, now)
+  run({
+    type: 'calendar/external', feedId: feed, fetchedAt: now, error: null, events: [
+      { id: `${feed}:gym:${wall(0, 18)}`, feedId: feed, title: 'Climbing gym', start: wall(0, 18), end: wall(0, 19, 30), allDay: false, free: false },
+      { id: `${feed}:run:${wall(1, 8)}`, feedId: feed, title: 'Run club, maybe', start: wall(1, 7, 30), end: wall(1, 8, 30), allDay: false, free: true },
+      { id: `${feed}:recycling:${wall(1, 0)}`, feedId: feed, title: 'Recycling pickup', start: wall(1, 0), end: wall(2, 0), allDay: true, free: true },
+    ],
+  }, now)
   return s
 }

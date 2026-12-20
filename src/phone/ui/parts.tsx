@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, useDragControls, type PanInfo } from 'motion/react'
+import { motion, useDragControls, useIsPresent, type PanInfo } from 'motion/react'
 import { Couch, Minus, Plus, Tray } from '@phosphor-icons/react'
 import type { Ledger } from '@core/index'
 import { art } from '../../renderer/src/lib/art'
@@ -8,6 +8,7 @@ import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { tap } from '../feel'
 import { dismissToast } from '../toast'
+import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 
 /** The founder's 16px drawings, only ever at whole multiples. */
 export function Tomato({ scale = 1 }: { scale?: number }) {
@@ -31,15 +32,29 @@ export function LedgerDot({ ledger }: { ledger: Ledger | null | undefined }) {
   return <i className="dot" style={ledger ? { background: THEME_COLORS[ledger.theme ?? 'amber'] } : undefined} aria-hidden />
 }
 
-/** A panel from the bottom: the picker, a form, a menu. Done closes it. */
-export function Sheet({ title, onClose, short, action, className, children }: { title: string; onClose: () => void; short?: boolean; action?: ReactNode; className?: string; children: ReactNode }) {
+/**
+ * A panel from the bottom: the picker, a form, a menu. Done closes it; a form whose own button
+ * saves calls it Cancel and gives it `onDone`, so Cancel throws its changes away while a swipe
+ * down, a tap outside or Escape (`onClose`) may keep them.
+ */
+export function Sheet({ title, onClose, onDone, short, action, className, done = 'Done', children }: { title: string; onClose: () => void; onDone?: () => void; short?: boolean; action?: ReactNode; className?: string; done?: string; children: ReactNode }) {
   // A sheet opening sends any toast away, so nothing ever sits over a sheet's buttons.
   useEffect(() => dismissToast(), [])
+  // On the stack of open sheets until its exit begins: only the top one hears Escape.
+  const present = useIsPresent()
+  const me = useRef<symbol | null>(null)
+  useEffect(() => {
+    if (!present) return
+    const id = sheetOpened()
+    me.current = id
+    return () => sheetClosed(id)
+  }, [present])
   useEffect(() => {
     // A search field with something in it takes the first Escape to empty itself.
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLInputElement | null
       if (e.key !== 'Escape' || e.defaultPrevented || (t?.dataset?.escClears !== undefined && t.value)) return
+      if (!me.current || !isTopSheet(me.current)) return
       onClose()
     }
     window.addEventListener('keydown', onKey)
@@ -69,9 +84,11 @@ export function Sheet({ title, onClose, short, action, className, children }: { 
     if (info.offset.y > 110 || info.velocity.y > 650) onClose()
   }
   // Drawn at the root of the page, so a sheet opened inside a screen never moves with that
-  // screen when the tab changes; it slides down where it is.
+  // screen when the tab changes; it slides down where it is. Its backdrop and panel are one layer,
+  // so a sheet opened over another (feedback over Settings) dims and covers all of the one below.
   return createPortal(
-    <>
+    // A sheet on its way out takes no more taps: they go to what it uncovers.
+    <div className="sheet-layer" style={present ? undefined : { pointerEvents: 'none' }}>
       <motion.div className="sheet-back" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
       <motion.div
         className={`sheet ${short ? 'short' : ''} ${className ?? ''}`}
@@ -92,7 +109,7 @@ export function Sheet({ title, onClose, short, action, className, children }: { 
           <i className="sheet-grip" aria-hidden />
           <h2>{title}</h2>
           {action}
-          <motion.button type="button" className="btn" onClick={onClose} whileTap={{ scale: 0.92 }}>Done</motion.button>
+          <motion.button type="button" className="btn" onClick={onDone ?? onClose} whileTap={{ scale: 0.92 }}>{done}</motion.button>
         </div>
         <div
           ref={body}
@@ -104,7 +121,7 @@ export function Sheet({ title, onClose, short, action, className, children }: { 
           {children}
         </div>
       </motion.div>
-    </>,
+    </div>,
     document.body,
   )
 }

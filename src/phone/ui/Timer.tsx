@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowsLeftRight, CaretRight, ChatCircleText, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
+import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
   balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, tomatoLabel,
   type MayorlyState,
@@ -40,7 +40,7 @@ export function phaseOf(s: MayorlyState): string {
   return kind
 }
 
-export function Timer({ openPicker, openSync }: { openPicker: () => void; openSync: () => void }) {
+export function Timer({ openPicker, openSettings }: { openPicker: () => void; openSettings: () => void }) {
   const s = useMayorly()
   // A quarter-second tick, so a new block's clock turns over a second after it starts, not two.
   const now = useNow(250)
@@ -151,8 +151,9 @@ export function Timer({ openPicker, openSync }: { openPicker: () => void; openSy
         <Tomato scale={2} />
         <span className="word">Mayorly</span>
         <span className="spacer" />
-        {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSync}>{syncLine}</button>}
+        {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}
         <motion.button type="button" className="feedback-btn" aria-label="Send feedback" onClick={() => openFeedback()} whileTap={{ scale: 0.88 }}><ChatCircleText size={20} /></motion.button>
+        <motion.button type="button" className="feedback-btn" aria-label="Settings" onClick={openSettings} whileTap={{ scale: 0.88 }}><GearSix size={20} /></motion.button>
         <span className="coins num" aria-label={`${balance(s)} coins`}><Coin scale={1} /><Pop value={balance(s)} /></span>
       </header>
 

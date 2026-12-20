@@ -18,13 +18,14 @@ import { SettingRow, Stepper, Toggle } from './parts'
 
 const when = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
 
-export function Settings() {
+/** Settings, in its sheet (the gear on the Desk): the sheet's head says Settings, so no title of its own. */
+export function Settings({ inSheet = false }: { inSheet?: boolean }) {
   const s = useMayorly()
   const set = (patch: Partial<S>) => act({ type: 'settings/update', patch })
   const page = useRef<HTMLDivElement>(null)
   return (
     <div ref={page}>
-      <header className="top"><h1 className="title" style={{ flex: 1, padding: 0 }}>Settings</h1></header>
+      {!inSheet && <header className="top"><h1 className="title" style={{ flex: 1, padding: 0 }}>Settings</h1></header>}
       <SettingsSearch root={page} />
       <Account />
       <Clerk />
@@ -237,7 +238,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const andList = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
 // Birthdays from this iPhone's Contacts (birthdays.ts): the switch, what iOS said, and every device's
-// birthdays in the account, which the Mac and Windows calendars show. The switch is this phone's own
+// birthdays in the account, which this phone's calendar and the Mac and Windows calendars show. The switch is this phone's own
 // setting and goes through the app's dispatch, so it never claims the desk. Not in the browser build.
 function Birthdays() {
   const s = useMayorly()
@@ -283,10 +284,10 @@ function Birthdays() {
       </div>
       <p className="help">
         {all.people === 0
-          ? 'Birthdays from Contacts on your Mac or iPhone show on the calendar of the Mac and Windows app.'
+          ? 'Birthdays from Contacts on your Mac or iPhone show on the calendar, here and in the Mac and Windows app.'
           : account
             ? `${count(all.people, 'birthday')} on the calendar, from ${andList(names)}.`
-            : `${count(all.people, 'birthday')} kept on this iPhone.${accountsAvailable ? ' Sign in and the calendar of the Mac and Windows app shows them.' : ''}`}
+            : `${count(all.people, 'birthday')} on this iPhone's calendar.${accountsAvailable ? ' Sign in and the calendar of the Mac and Windows app shows them too.' : ''}`}
       </p>
     </section>
   )

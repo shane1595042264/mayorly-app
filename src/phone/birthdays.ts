@@ -9,8 +9,8 @@ import { deviceName, readJson, writeJson } from './platform'
 
 // The iPhone's Contacts on the calendar (MAYOR-58). BirthdaysPlugin.swift reads the name and
 // birthday on each card, and this keeps them as this phone's list in the account (`birthdays/read`,
-// dispatched: the app reading, not a person at the desk), which the Mac and Windows calendars show
-// every year; the phone has no calendar of its own yet (MAYOR-59). The rules are the Mac's
+// dispatched: the app reading, not a person at the desk), which the calendars on the phone
+// (ui/Calendar.tsx), the Mac and Windows show every year. The rules are the Mac's
 // (src/main/birthdays.ts). iOS is asked once, by the app itself, a few seconds after launch or
 // sign-in, while signed in, on screen and with the setting on; Allow in Settings and the setting
 // turned back on ask again while iOS has still not answered. Read again at launch, back on screen

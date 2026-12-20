@@ -268,6 +268,8 @@ textarea.field { height: auto; min-height: 88px; padding: 12px 16px; resize: non
 
 /* ------------------------------------------------------------------ sheets */
 
+/* One layer per sheet, its backdrop and its panel together, so a sheet opened over another covers all of it. */
+.sheet-layer { position: fixed; inset: 0; z-index: 20; }
 .sheet-back { position: fixed; inset: 0; background: rgb(0 0 0 / 0.6); z-index: 20; animation: fade 160ms ease-out; }
 .sheet {
   position: fixed;
@@ -532,7 +534,9 @@ body:has(.toast) .screen { padding-bottom: 96px; }
 /* Feedback (ui/Feedback.tsx): the screenshot, small, with a way to leave it out. */
 .feedback-shot { margin: 12px 0 0; display: flex; align-items: flex-end; gap: 12px; }
 .feedback-shot img { width: 96px; border-radius: 10px; border: 1px solid var(--raised); }
-.top .feedback-btn { display: grid; place-items: center; width: 36px; height: 36px; margin-right: 6px; border-radius: 18px; color: var(--muted); background: var(--surface); border: 0; }
+.top .feedback-btn { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-right: 6px; border-radius: 18px; color: var(--muted); background: var(--surface); border: 0; }
+/* On a narrow phone the sync line gives way first, never the buttons beside it. */
+.top .sync { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Juice (juice.ts): every tap answers, Balatro's way ----
    A press squashes on the `scale` property, so Motion's own transform is kept; the release springs
@@ -595,3 +599,120 @@ body:has(.toast) .screen { padding-bottom: 96px; }
 .book-plain i:last-child { right: 4%; }
 .ledger-icon-name { max-width: 100%; margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ledger-icon-sub { max-width: 100%; font-size: 13px; color: var(--meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Calendar (ui/Calendar.tsx): the week, the day's head, its hours ----
+   The screen itself does not scroll: the header and the week stay, and the hours scroll in
+   .cal-scroll under the day's head, which sticks. Each kind of thing has its own mark: a block a
+   pale fill in its ledger's colour, an event of yours the raised grey, a pin both, an outside
+   event an outline, a free one a dashed outline, a block with no estimate a dashed one; work time
+   is hatched and your hours a faint fill. Amber is now. */
+.screen.screen-cal { overflow: hidden; padding: 0; display: flex; flex-direction: column; }
+.cal { flex: 1; min-height: 0; display: flex; flex-direction: column; --gut: 46px; }
+.cal-top { flex: none; padding: calc(var(--safe-t) + 4px) var(--gutter) 0; }
+.cal-top .title { flex: 1; min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-top .btn { flex: none; }
+.cal-strip-wrap { position: relative; overflow: hidden; margin: 2px calc(var(--gutter) * -1) 0; padding: 0 12px 6px; border-bottom: 1px solid var(--surface); }
+.cal-strip { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal-strip-day { display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 66px; padding: 4px 0 0; color: var(--text); }
+.cal-strip-letter { font-size: 12px; font-weight: 600; color: var(--meta); }
+.cal-strip-num { position: relative; display: grid; place-items: center; width: 36px; height: 36px; font-family: var(--display); font-weight: 600; font-size: 19px; line-height: 1; }
+.cal-strip-num > span { position: relative; mix-blend-mode: difference; }
+.cal-strip-day.past .cal-strip-num { color: var(--meta); }
+.cal-strip-sel { position: absolute; inset: 0; border-radius: 50%; background: var(--text); }
+/* The date is drawn by difference over the disc: dark wherever the disc is under it, its own colour
+   elsewhere, so it never goes dark before the disc arrives or stays dark after it leaves. */
+.cal-strip-day[aria-pressed='true'] .cal-strip-num > span { color: var(--text); }
+/* Today: a line in the data hue under its date, the date itself in ink. */
+.cal-strip-day.today .cal-strip-num { color: var(--text); }
+.cal-strip-day.today .cal-strip-num::after { content: ''; position: absolute; left: 11px; right: 11px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--accent); }
+.cal-strip-dots { display: flex; gap: 3px; height: 5px; }
+.cal-strip-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--meta); }
+
+.cal-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding: 0 var(--gutter) 28px; }
+.cal-pager { position: relative; }
+.cal-dayhead { position: sticky; top: 0; z-index: 4; padding: 12px 0 10px; background: var(--ground); box-shadow: 0 1px 0 var(--surface); }
+.cal-dayline { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.cal-dayname { flex: none; font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.15; }
+.cal-daydate { min-width: 0; font-size: 15px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cal-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 13px; border-radius: 999px; background: var(--surface); color: var(--text); font-size: 14px; }
+.cal-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-chip > svg { flex: none; }
+.cal-chip.birthday > svg { color: #ff8c69; }
+.cal-chip.allday { background: transparent; box-shadow: inset 0 0 0 1px var(--press); }
+.cal-chip.allday.free { box-shadow: none; outline: 1px dashed var(--press); outline-offset: -1px; color: var(--muted); }
+.cal-chip.work { background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.06) 0 1px, transparent 1px 7px); box-shadow: inset 0 0 0 1px var(--press); color: var(--muted); }
+.cal-chip.work.off { background: transparent; color: var(--meta); }
+.cal-chip.late { color: var(--danger); }
+.cal-chip.quiet { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--surface); }
+.cal-chip.pick { background: var(--surface); }
+.cal-chip.pick[aria-pressed='true'] { background: var(--text); color: #000; }
+.cal-quiet { margin-top: 8px; font-size: 13px; color: var(--meta); }
+
+.cal-timeline { position: relative; margin-top: 12px; }
+.cal-hour { position: absolute; left: var(--gut); right: 0; height: 0; border-top: 1px solid rgb(255 255 255 / 0.07); pointer-events: none; }
+.cal-hour > span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: 11px; line-height: 16px; color: var(--meta); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cal-hour > span.hide { visibility: hidden; }
+.cal-band { position: absolute; left: var(--gut); right: 0; pointer-events: none; }
+.cal-band.yours { background: rgb(255 255 255 / 0.03); }
+.cal-band.work { background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 8px); }
+.cal-band.work > span { position: absolute; top: 3px; right: 6px; font-size: 11px; color: var(--meta); }
+.cal-item { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; padding: 4px 6px 3px 10px; overflow: hidden; border-radius: 8px; text-align: left; color: var(--text); background: var(--raised); }
+.cal-item.line, .cal-item.bar { flex-direction: row; align-items: center; gap: 6px; padding-top: 0; padding-bottom: 0; }
+.cal-item-title { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.cal-item-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-item.tall .cal-item-title { align-items: flex-start; }
+.cal-item.tall .cal-item-title > span:last-child { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cal-item.line .cal-item-title, .cal-item.bar .cal-item-title { flex: 1; }
+.cal-item.bar .cal-item-title { font-size: 11px; }
+.cal-item-mark { display: inline-flex; flex: none; padding-top: 1px; }
+.cal-item-when { min-width: 0; font-size: 12px; color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.cal-item.line .cal-item-when { flex: none; max-width: 50%; }
+.cal-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+.cal-item.block { background: color-mix(in srgb, var(--c) 22%, var(--surface)); }
+.cal-item.block.assumed { background: color-mix(in srgb, var(--c) 10%, var(--ground)); outline: 1px dashed color-mix(in srgb, var(--c) 70%, transparent); outline-offset: -1px; }
+.cal-item.block.late .cal-item-mark { color: var(--danger); }
+.cal-item.block.live { box-shadow: 0 0 0 2px var(--accent); }
+.cal-item.event.held { background: color-mix(in srgb, var(--c) 30%, var(--raised)); }
+.cal-item.event.clerk .cal-item-mark { color: var(--accent); }
+.cal-item.outside { background: transparent; box-shadow: inset 0 0 0 1px var(--press); color: var(--muted); }
+.cal-item.outside .cal-item-title { font-weight: 500; }
+.cal-item.outside.free { box-shadow: none; outline: 1px dashed var(--press); outline-offset: -1px; opacity: 0.8; }
+.cal-now { position: absolute; left: var(--gut); right: 0; z-index: 3; height: 0; border-top: 1px solid var(--accent); pointer-events: none; }
+.cal-now::before { content: ''; position: absolute; left: -4px; top: -4.5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.cal-now > span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+/* A block answers a tap, but it is a big thing on a grid: it gives a little and never turns. */
+.cal-item.juice-press { scale: 0.97; }
+.cal-item.juice-release { animation-name: juice-release-cal; animation-duration: 320ms; }
+@keyframes juice-release-cal { 0% { scale: 0.97; } 45% { scale: 1.012; } 100% { scale: 1; } }
+
+.cal-first { padding-top: 0; }
+.cal-gap { margin-top: 10px; }
+.cal-sheet-when { font-size: 17px; font-weight: 500; padding: 2px 4px 0; }
+.cal-sheet-line { padding: 8px 4px 0; }
+.cal-sheet-part { margin-left: auto; font-size: 13px; color: var(--meta); }
+.cal-sheet-note { font-size: 14px; line-height: 1.4; color: var(--muted); padding: 8px 4px 0; }
+.cal-sheet-note.danger { color: var(--danger); }
+.cal-sheet-text { font-size: 15px; line-height: 1.4; padding: 10px 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cal-sheet-menu { margin-top: 14px; }
+.cal-due { display: flex; gap: 8px; }
+.cal-due .field { flex: 1; min-width: 0; }
+.cal-due .btn { height: 48px; flex: none; }
+.cal-when-fields { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; }
+.cal-form-actions .btn.white { flex: 1; justify-content: center; height: 52px; }
+.cal-row-btn { height: 36px; padding: 0 14px; gap: 6px; flex: none; }
+.cal-hours { gap: 10px; }
+.cal-hours-day { width: 40px; flex: none; font-size: 15px; font-weight: 500; }
+.cal-hours-times { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.cal-hours-times.off { color: var(--meta); font-size: 15px; }
+.cal-hours-to { flex: none; font-size: 13px; color: var(--meta); }
+.cal-time { flex: 1; min-width: 0; height: 36px; padding: 0 4px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font: 16px var(--ui); text-align: center; -webkit-appearance: none; }
+/* A desktop browser's clock button takes the room the time needs; the phone's picker opens from the field itself. */
+.cal-time::-webkit-calendar-picker-indicator { display: none; }
+.cal-work-ledgers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* Settings is a sheet now (the gear on the Desk): its search sticks to the top of the sheet's body. */
+.settings-sheet .settings-search { top: -4px; }
+
+/* Words for a screen reader only. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

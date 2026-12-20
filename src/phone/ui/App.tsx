@@ -3,13 +3,15 @@ import { useFeedback } from '../feedback'
 import { Feedback } from './Feedback'
 import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
-import { Couch as CouchIcon, GearSix, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
+import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
+import { Calendar } from './Calendar'
 import { Capture } from './Capture'
 import { Couch } from './Couch'
 import { Ledgers } from './Ledgers'
 import { Picker, type PickerScope } from './Picker'
 import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
+import { Sheet } from './parts'
 import { Timer } from './Timer'
 import { dismissToast, showToast, useToast } from '../toast'
 import { blockView, clock } from '@core/index'
@@ -19,17 +21,20 @@ import { Pixel } from '../../renderer/src/lib/Pixel'
 import { Wobble } from '../../renderer/src/hud/Wobble'
 
 // Four places, the desk first, and the inbox in the middle of them: one tap from anywhere to type
-// or say a task. The picker and the capture are sheets over whichever place is open.
+// or say a task. The picker, the capture and Settings (the gear on the Desk) are sheets over
+// whichever place is open. The bar keeps five spaces so the inbox stays in its middle: the calendar
+// came in beside it and the couch moved to the end, where Settings was (MAYOR-59).
 
-type Tab = 'desk' | 'ledgers' | 'couch' | 'settings'
+type Tab = 'desk' | 'ledgers' | 'calendar' | 'couch'
 const TABS = [
   { id: 'desk', label: 'Desk', icon: TimerIcon },
   { id: 'ledgers', label: 'Ledgers', icon: SquaresFour },
+  { id: 'calendar', label: 'Calendar', icon: CalendarBlank },
   { id: 'couch', label: 'Couch', icon: CouchIcon },
-  { id: 'settings', label: 'Settings', icon: GearSix },
 ] as const
+const isTab = (t: string | null): t is Tab => TABS.some((x) => x.id === t)
 
-/** Each place's drawing in the bar, by the founder; the gear has none, and one not drawn yet is Phosphor's. */
+/** Each place's drawing in the bar, by the founder; the calendar has none yet, and one not drawn yet is Phosphor's. */
 function tabArt(id: Tab, on: boolean): ArtId | null {
   if (id === 'desk') return 'icon.tomato'
   // The ledger book lies open while you are in it.
@@ -56,7 +61,13 @@ function TabIcon({ id, on, Line }: { id: Tab; on: boolean; Line: Icon }) {
 
 export function App() {
   const toast = useToast()
-  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('tab') as Tab) || 'desk')
+  // ?tab= opens a place; ?tab=settings, from before Settings was a sheet, opens the desk with it up.
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(location.search).get('tab')
+    return isTab(t) ? t : 'desk'
+  })
+  const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).get('tab') === 'settings')
+  const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
   // Each opening is a new picker, so a quick reopen never brings back the last search.
   const [opens, setOpens] = useState(0)
@@ -117,13 +128,13 @@ export function App() {
     }, 0)
   }), [])
   // A sheet opening sends the toast away, so nothing sits over the sheet's buttons.
-  useEffect(() => { if (picking || capturing || feedback) dismissToast() }, [picking, capturing, feedback])
+  useEffect(() => { if (picking || capturing || feedback || settingsOpen) dismissToast() }, [picking, capturing, feedback, settingsOpen])
   return (
     <div className="app">
       <div className="stage">
       <AnimatePresence initial={false} custom={dir}>
         <motion.main
-          className="screen"
+          className={`screen ${tab === 'calendar' ? 'screen-cal' : ''}`}
           key={tab}
           custom={dir}
           variants={{
@@ -137,10 +148,10 @@ export function App() {
           animate="center"
           exit="leave"
         >
-          {tab === 'desk' && <Timer openPicker={() => openPicker()} openSync={() => setTab('settings')} />}
+          {tab === 'desk' && <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} />}
           {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} />}
+          {tab === 'calendar' && <Calendar home={home} />}
           {tab === 'couch' && <Couch onSearch={() => openPicker({ couch: true })} />}
-          {tab === 'settings' && <Settings />}
         </motion.main>
       </AnimatePresence>
       </div>
@@ -175,6 +186,13 @@ export function App() {
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
       <AnimatePresence>{capturing && <Capture key="capture" onClose={closeCapture} />}</AnimatePresence>
       <AnimatePresence>{feedback && <Feedback key="feedback" shot={feedback.shot} />}</AnimatePresence>
+      <AnimatePresence>
+        {settingsOpen && (
+          <Sheet key="settings" title="Settings" className="settings-sheet" onClose={closeSettings}>
+            <Settings inSheet />
+          </Sheet>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { BUILD } from '../shared/build'
 import { FEEDBACK_SHOT_PX, sendFeedback, type FeedbackSent } from '../shared/feedback'
 import { sessionToken } from './account'
 import { API_URL } from './platform'
+import { anySheet, onNoSheets } from './sheets'
 import { showToast } from './toast'
 
 // Feedback from the phone (MAYOR-45): the sheet (ui/Feedback.tsx) opens from the desk's header,
@@ -63,11 +64,26 @@ export async function pictureOf(file: File): Promise<string> {
   }
 }
 
+/** A screenshot taken over a sheet is offered once the sheets have gone, if that is this soon. */
+const OFFER_WAIT_MS = 60_000
+
 /** Once at launch: a screenshot of the app offers itself as feedback. */
 export function listenForScreenshots() {
   if (!Capacitor.isPluginAvailable('Screenshot')) return
+  const offer = (image: string) => showToast('Screenshot taken', () => openFeedback(image), 7000, 'Send feedback')
+  let waiting: { image: string; at: number } | null = null
   void Screenshot.addListener('taken', (e) => {
     if (open) return openFeedback(e.image)
-    showToast('Screenshot taken', () => openFeedback(e.image), 7000, 'Send feedback')
+    // The toast sits under sheets, so over one it would go unseen: it waits for them to close.
+    if (anySheet()) {
+      waiting = { image: e.image, at: Date.now() }
+      return
+    }
+    offer(e.image)
+  })
+  onNoSheets(() => {
+    const w = waiting
+    waiting = null
+    if (w && Date.now() - w.at < OFFER_WAIT_MS) offer(w.image)
   })
 }

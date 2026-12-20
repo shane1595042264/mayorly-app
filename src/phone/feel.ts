@@ -26,6 +26,11 @@ const notify = (type: NotificationType) => void Haptics.notification({ type }).c
 export const softConfirm = () => sfx.open()
 /** A light tap for anything pressed: a tab, a toggle, a row. */
 export const tap = () => impact(ImpactStyle.Light)
+/** Something asked for that cannot be done as it stands: the sound of no and a warning in the hand. */
+export const refuse = () => {
+  sfx.nope()
+  notify(NotificationType.Warning)
+}
 
 let lastStart = 0
 const STARTS = new Set(['desk/select', 'desk/deploy', 'desk/switch', 'desk/resume', 'entry/capture', 'superset/run', 'recipe/run'])
