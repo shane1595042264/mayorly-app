@@ -39,7 +39,7 @@ export function LedgerDot({ ledger }: { ledger: Ledger | null | undefined }) {
  */
 const RISE = { type: 'tween', duration: 0.42, ease: [0.2, 0.9, 0.3, 1] } as const
 
-export function Sheet({ title, onClose, onDone, short, action, className, done = 'Done', doneRef, children }: { title: string; onClose: () => void; onDone?: () => void; short?: boolean; action?: ReactNode; className?: string; done?: string; doneRef?: Ref<HTMLButtonElement>; children: ReactNode }) {
+export function Sheet({ title, label, onClose, onDone, short, action, className, done = 'Done', doneRef, children }: { title: string; label?: string; onClose: () => void; onDone?: () => void; short?: boolean; action?: ReactNode; className?: string; done?: string; doneRef?: Ref<HTMLButtonElement>; children: ReactNode }) {
   // A sheet holds any toast out of sight while it is up, so nothing sits over its buttons; the
   // toast comes back, Undo and all, once the sheets have gone.
   useEffect(() => holdToast(), [])
@@ -47,12 +47,18 @@ export function Sheet({ title, onClose, onDone, short, action, className, done =
   const born = useRef(0)
   useEffect(() => { born.current = performance.now() }, [])
   const outside = () => { if (performance.now() - born.current > 350) onClose() }
-  // A name too long for the head's two lines is cut there and written whole at the top of the body.
+  // A name too long for the head's two lines is written whole at the top of the body, once: the
+  // head then says what the sheet is (`label`), or, with none given, keeps the name cut short. It is
+  // measured in a hidden copy of the head's title, so the label shown in its place never feeds back.
   const head = useRef<HTMLHeadingElement>(null)
+  const measure = useRef<HTMLHeadingElement>(null)
   const [cut, setCut] = useState(false)
   useLayoutEffect(() => {
     const h = head.current
-    if (h) setCut(h.scrollHeight > h.clientHeight + 1)
+    const m = measure.current
+    if (!h || !m) return
+    m.style.width = `${h.clientWidth}px`
+    setCut(m.scrollHeight > m.clientHeight + 1)
   }, [title])
   // On the stack of open sheets until its exit begins: only the top one hears Escape.
   const present = useIsPresent()
@@ -124,7 +130,8 @@ export function Sheet({ title, onClose, onDone, short, action, className, done =
       >
         <div className="sheet-head" onPointerDown={(e) => drag.start(e)} style={{ touchAction: 'none' }}>
           <i className="sheet-grip" aria-hidden />
-          <h2 ref={head}>{title}</h2>
+          <h2 ref={head}>{cut && label ? label : title}</h2>
+          <h2 ref={measure} className="sheet-measure" aria-hidden>{title}</h2>
           {action}
           <motion.button ref={doneRef} type="button" className="btn" onClick={onDone ?? onClose} whileTap={{ scale: 0.92 }}>{done}</motion.button>
         </div>

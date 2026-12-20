@@ -568,10 +568,15 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 }
 /* Balatro's dancing letters (Wobble), for the toast's words. */
 .wobble-word { display: inline-block; white-space: nowrap; }
-.wobble-ch { display: inline-block; animation: wobble-ch 1.5s ease-in-out infinite; animation-delay: calc(var(--i) * -0.11s); }
+/* They dance in as the toast arrives, each a beat behind the one before, and settle within a
+   second, so the change and its Undo read at a glance. */
+.wobble-ch { display: inline-block; animation: wobble-ch 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(min(var(--i), 20) * 0.012s); }
 @keyframes wobble-ch {
-  0%, 100% { transform: translateY(1px) rotate(-3deg); }
-  50% { transform: translateY(-3px) rotate(3deg); }
+  0% { transform: translateY(5px) rotate(-6deg); opacity: 0; }
+  30% { transform: translateY(-3px) rotate(4deg); opacity: 1; }
+  55% { transform: translateY(1px) rotate(-2deg); }
+  80% { transform: translateY(-1px) rotate(1deg); }
+  100% { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .juice-press, .juice-release { scale: none; rotate: none; animation: none; }
@@ -766,7 +771,9 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 /* The work ledgers' chips say what they are. */
 .cal-label { padding-top: 12px; padding-bottom: 0; }
 .cal-label + .cal-work-ledgers { margin-top: 6px; }
-/* A name too long for a sheet's head is written whole at the top of its body. */
+/* A name too long for a sheet's head is written whole at the top of its body. The head's hidden
+   copy measures it. */
+.sheet-head h2.sheet-measure { position: absolute; left: 0; top: 0; flex: none; visibility: hidden; pointer-events: none; }
 .sheet-title-full { margin: 0 4px 10px; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; color: var(--text); }
 /* A stepper's number takes its own width, so a long unit (blocks) never touches the plus. */
 .stepper > span > span { min-width: 0; }

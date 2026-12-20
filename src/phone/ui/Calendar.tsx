@@ -504,6 +504,13 @@ function useLast<T>(live: T | null): T | null {
   return last.current
 }
 
+/** What would make room for an entry the plan cannot place, naming only what it has: a later due for one late, a shorter estimate, a longer plan. */
+function roomFor(entry: { due?: number | null; estimateMin: number | null }, late: boolean): string {
+  const ways = [late && entry.due != null ? 'a later due' : null, entry.estimateMin ? 'a shorter estimate' : null, 'a longer plan'].filter((w): w is string => w !== null)
+  const said = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : ways[0]
+  return `${said[0].toUpperCase()}${said.slice(1)} makes room for it.`
+}
+
 /**
  * A planned block, or (from the plan's troubles) an entry: the first of its blocks that ends late,
  * else its first, else the entry alone, so its due and its estimate can be moved from there too.
@@ -532,9 +539,11 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
   const ledger = ledgerOf(s, entry.ledgerId)
   const open = entry.doneAt === null
   const running = runningOn(s, entry.id)
-  const saveEstimate = () => {
+  // Leaving, the box keeps what was typed: the sheet slides away showing it, not the estimate from
+  // before (the sheet shows the state it had while it was up).
+  const saveEstimate = (leaving = false) => {
     if (typed === null) return
-    setTyped(null)
+    if (!leaving) setTyped(null)
     const n = typed.trim() ? Math.round(Number(typed)) : null
     // As the reducer keeps an estimate: none for nothing or 0, a day at most.
     const want = n === null || !Number.isFinite(n) || n <= 0 ? null : Math.min(DAY_MIN, n)
@@ -567,13 +576,13 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
   }
   const name = clip(entry.title, 60)
   const close = () => {
-    saveEstimate()
+    saveEstimate(true)
     const ch = edits()
     onClose()
     if (ch) showToast(`${name}: ${ch.words}`, { undo: ch.undo, still: ch.still, name })
   }
   const start = () => {
-    saveEstimate()
+    saveEstimate(true)
     const ch = edits()
     onClose()
     startFromCalendar(entry.id)
@@ -581,7 +590,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
   }
   const pin = () => {
     if (!b) return
-    saveEstimate()
+    saveEstimate(true)
     const ch = edits()
     const before = current().calendar.events.length
     act({ type: 'calendar/pin', blockId: b.id })
@@ -608,7 +617,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     act({ type: 'entry/update', id: entry.id, patch: { due: at } })
   }
   const offCalendar = () => {
-    saveEstimate()
+    saveEstimate(true)
     const ch = edits()
     act({ type: 'entry/update', id: entry.id, patch: { offCalendar: true } })
     onClose()
@@ -620,7 +629,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     })
   }
   return (
-    <Sheet title={entry.title} short onClose={close}>
+    <Sheet title={entry.title} label="Planned" short onClose={close}>
       <p className="cal-sheet-when">{b ? whenLabel(b.start, b.end, tz) : 'Not on the plan'}</p>
       <p className="ledger-line cal-sheet-line">
         <i className="dot" style={{ background: colorOf(ledger) }} aria-hidden />
@@ -628,7 +637,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
         {b && b.of > 1 && <span className="cal-sheet-part">Part {b.chunk} of {b.of}</span>}
       </p>
       {tr && open && (why
-        ? <p className={`cal-sheet-note ${lateNow ? 'danger' : ''}`}>{why}.{live ? '' : ' A later due, a shorter estimate or a longer plan makes room for it.'}</p>
+        ? <p className={`cal-sheet-note ${lateNow ? 'danger' : ''}`}>{why}.{live ? '' : ` ${roomFor(entry, !!lateNow)}`}</p>
         : <p className="cal-sheet-note">It fits the plan now.</p>)}
       {!tr && b && !live && <p className="cal-sheet-note danger">The plan no longer has this block: it has moved or the entry needs no more time.</p>}
       {!tr && b && live && b.late && <p className="cal-sheet-note danger">{lateHere ? troubleWords(lateHere, true, tz) : `Finishes past its due${entry.due != null ? `, ${dayTimeLabel(entry.due, tz)}` : ''}`}.</p>}
@@ -644,7 +653,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
       </div>
       {b && <p className="help">A pin keeps this time for it; the plan moves the rest around the pin.</p>}
       <label className="label" htmlFor="cal-est">Estimate, minutes</label>
-      <input id="cal-est" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} onBlur={saveEstimate} placeholder="None" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <input id="cal-est" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} onBlur={() => saveEstimate()} placeholder="None" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       <label className="label" htmlFor="cal-due">Due</label>
       <div className="cal-due">
         <input id="cal-due" className="field num" type="datetime-local" value={due ? `${due.date}T${due.time}` : ''} onChange={(e) => setDue(e.target.value)} />
@@ -685,7 +694,7 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
       ? `The clerk placed this${entry ? ` for ${entry.title}` : ''}. Change it and it is yours.`
       : 'Your event. The plan goes around it.'
   return (
-    <Sheet title={e.title} short onClose={onClose}>
+    <Sheet title={e.title} label="Event" short onClose={onClose}>
       <p className="cal-sheet-when">{whenLabel(e.start, e.end, tz)}</p>
       {live ? <p className="cal-sheet-note">{about}</p> : <p className="cal-sheet-note danger">Deleted on another device.</p>}
       {e.note && <p className="cal-sheet-text">{e.note}</p>}
@@ -719,7 +728,7 @@ function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: ()
     when = first === last ? `All day, ${longDate(first, tz)}` : `All day, ${shortDate(first, tz)} to ${shortDate(last, tz)}`
   } else when = whenLabel(x.start, x.end, tz)
   return (
-    <Sheet title={x.title} short onClose={onClose}>
+    <Sheet title={x.title} label="Outside event" short onClose={onClose}>
       <p className="cal-sheet-when">{when}</p>
       <p className="cal-sheet-note">From {feed ? feed.label : 'an outside calendar'}. {x.allDay || x.free ? 'Free time: the plan may use it.' : 'Busy: the plan goes around it.'}</p>
       {feed?.error && <p className="cal-sheet-note danger">The last read of this calendar failed: {feed.error}</p>}

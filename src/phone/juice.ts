@@ -112,7 +112,10 @@ function count(x: number, y: number, n: number): HTMLElement | null {
   c.className = 'juice-count'
   c.textContent = `x${n}`
   c.style.left = `${Math.round(x)}px`
-  c.style.top = `${Math.round(y - 28)}px`
+  // It floats up from above the finger, and keeps clear of the toast and the tab bar: from a tap
+  // on either it sits above the higher of the two, as it never stays over a sheet.
+  const floor = ['.toast', '.tabbar'].reduce((low, sel) => Math.min(low, document.querySelector(sel)?.getBoundingClientRect().top ?? Infinity), Infinity)
+  c.style.top = `${Math.round(Math.min(y - 28, floor - 34))}px`
   surface().appendChild(c)
   c.animate(
     [

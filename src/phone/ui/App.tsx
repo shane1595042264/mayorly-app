@@ -110,6 +110,8 @@ export function App() {
     }
     tap()
     setDir(order.indexOf(t) > order.indexOf(tab) ? 1 : -1)
+    // A toast is about the place it was said in: it does not follow you over another one's list.
+    dismissToast()
     setTab(t)
   }
   useEffect(() => onFeel((f) => {
