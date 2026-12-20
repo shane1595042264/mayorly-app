@@ -20,7 +20,7 @@ const STATE = 'state.json'
 const DEVICE = 'device.json'
 const SAVE_DEBOUNCE_MS = 400
 /** Actions after which the plan is worth working out again, as the desktop's replanner does. */
-const REPLANS = /^(entry\/|calendar\/|settings\/update|ledger\/delete|sync\/)/
+const REPLANS = /^(entry\/|calendar\/|settings\/update|ledger\/delete|sync\/|desk\/(?!tick))/
 
 export class PhoneEngine implements SyncEngine {
   private listeners = new Set<Listener>()

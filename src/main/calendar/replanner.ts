@@ -11,7 +11,7 @@ import type { Engine } from '../engine'
 
 const SETTLE_MS = 250
 const EVERY_MS = 60_000
-const TRIGGERS = ['entry/', 'calendar/', 'schedule/apply', 'settings/update', 'sync/', 'ledger/delete']
+const TRIGGERS = ['entry/', 'calendar/', 'schedule/apply', 'settings/update', 'sync/', 'ledger/delete', 'desk/']
 
 export function installReplanner(engine: Engine) {
   let timer: NodeJS.Timeout | null = null
