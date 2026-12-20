@@ -1,35 +1,52 @@
-// Builds the Mac app watcher (src/main/ai-watch.swift) into build/mac/ai-watch, one file for both
-// Mac processors. electron-builder's afterPack (scripts/after-pack.cjs) runs it and puts the file in
-// the app's Resources, where it is signed with the app; `npm run dev` on a Mac finds it in build/mac
-// (node scripts/mac-watch.mjs). Built again only when the source or this script is newer. Needs
-// Xcode's command-line tools; nothing on another system.
+// Builds the Mac helpers into build/mac/, one file each for both Mac processors: the app watcher
+// (src/main/ai-watch.swift -> ai-watch), which sees a prompt sent in Claude's or Gemini's desktop app,
+// and the Contacts reader (src/main/contacts.swift -> contacts), the calendar's birthdays.
+// electron-builder's afterPack (scripts/after-pack.cjs) runs this and puts them in the app's
+// Resources, where they are signed with the app; `npm run dev` on a Mac finds them in build/mac
+// (node scripts/mac-watch.mjs). Each is built again only when its source or this script is newer
+// (--force: always). Needs Xcode's command-line tools; nothing on another system.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const src = join(root, 'src', 'main', 'ai-watch.swift')
-export const MAC_WATCH = join(root, 'build', 'mac', 'ai-watch')
+const out = join(root, 'build', 'mac')
+/** Each helper: its source and the file it becomes. */
+export const MAC_HELPERS = [
+  { src: join(root, 'src', 'main', 'ai-watch.swift'), bin: join(out, 'ai-watch') },
+  { src: join(root, 'src', 'main', 'contacts.swift'), bin: join(out, 'contacts') },
+]
+export const MAC_WATCH = MAC_HELPERS[0].bin
 
-export function buildMacWatch({ force = false } = {}) {
+function build({ src, bin }, force) {
+  // A change to how it is built (the targets, the flags) counts as much as one to the source.
+  const newest = Math.max(statSync(src).mtimeMs, statSync(fileURLToPath(import.meta.url)).mtimeMs)
+  if (!force && existsSync(bin) && statSync(bin).mtimeMs >= newest) return bin
+  mkdirSync(dirname(bin), { recursive: true })
+  const parts = ['arm64', 'x86_64'].map((arch) => {
+    const part = `${bin}-${arch}`
+    execFileSync('xcrun', ['swiftc', '-O', '-target', `${arch}-apple-macos12.0`, src, '-o', part], { stdio: 'inherit' })
+    return part
+  })
+  execFileSync('xcrun', ['lipo', '-create', ...parts, '-output', bin], { stdio: 'inherit' })
+  for (const part of parts) rmSync(part, { force: true })
+  console.log('mac-watch: built', bin)
+  return bin
+}
+
+/** Builds every helper that is missing or older than its source; their paths, or null off a Mac. */
+export function buildMacHelpers({ force = false } = {}) {
   if (process.platform !== 'darwin') {
     console.log('mac-watch: not a Mac, nothing to build')
     return null
   }
-  // A change to how it is built (the targets, the flags) counts as much as one to the source.
-  const newest = Math.max(statSync(src).mtimeMs, statSync(fileURLToPath(import.meta.url)).mtimeMs)
-  if (!force && existsSync(MAC_WATCH) && statSync(MAC_WATCH).mtimeMs >= newest) return MAC_WATCH
-  mkdirSync(dirname(MAC_WATCH), { recursive: true })
-  const parts = ['arm64', 'x86_64'].map((arch) => {
-    const part = `${MAC_WATCH}-${arch}`
-    execFileSync('xcrun', ['swiftc', '-O', '-target', `${arch}-apple-macos12.0`, src, '-o', part], { stdio: 'inherit' })
-    return part
-  })
-  execFileSync('xcrun', ['lipo', '-create', ...parts, '-output', MAC_WATCH], { stdio: 'inherit' })
-  for (const part of parts) rmSync(part, { force: true })
-  console.log('mac-watch: built', MAC_WATCH)
-  return MAC_WATCH
+  return MAC_HELPERS.map((h) => build(h, force))
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) buildMacWatch({ force: process.argv.includes('--force') })
+/** The app watcher alone (kept for callers of the first version). */
+export function buildMacWatch({ force = false } = {}) {
+  return buildMacHelpers({ force })?.[0] ?? null
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) buildMacHelpers({ force: process.argv.includes('--force') })

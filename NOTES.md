@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Birthdays on the calendar
+
+- The calendar shows the birthdays saved in your Mac's Contacts, every year, at the top of each day. Google contacts count too, if they sync to Contacts on that Mac.
+- The first time you open the calendar, macOS asks once whether Mayorly may read Contacts. Mayorly reads only each card's name and birthday, and keeps the month and day, never the year of birth.
+- Your iPhone reads its own Contacts the same way once its next update is in, and the birthdays from both show on every computer signed in to your account, each person once. Windows shows them too, from your Mac or iPhone.
+- Settings, Calendar, Birthdays turns it off for this Mac, says how many birthdays the calendar has and from where, and opens Contacts in System Settings if you said no.
+
 ## A prompt in Claude's chat switches your task on a Mac
 
 - On a Mac, a prompt you sent in Claude's desktop app outside Claude Code, in a chat, switched nothing: Claude tells no other app about it. Windows saw it on the screen. Now a Mac does too, and the same goes for Gemini's desktop app.

@@ -401,6 +401,28 @@ export interface Bridge {
   claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void>; openAccessibility?(): Promise<void> }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
+  /**
+   * Birthdays from this computer's Contacts (a Mac): how it stands, asking macOS again, its Contacts
+   * pane, and the Calendar tab shown (the first time, macOS is asked). The desktop app only.
+   */
+  birthdays?: { get(): Promise<BirthdayStatus>; ask(): Promise<BirthdayStatus>; openSettings(): Promise<void>; shown(): void }
+}
+
+/** What macOS (or iOS) says of Mayorly reading Contacts; limited: some contacts only (iOS). */
+export type BirthdayAccess = 'notDetermined' | 'restricted' | 'denied' | 'authorized' | 'limited' | 'unknown'
+
+/** Birthdays from this computer's Contacts, for Settings. */
+export interface BirthdayStatus {
+  /** This computer can read its Contacts (a Mac with the reader). */
+  reads: boolean
+  /** What macOS said for Mayorly; null before the reader said. */
+  access: BirthdayAccess | null
+  /** Whether Mayorly has asked macOS on this computer. */
+  asked: boolean
+  /** The last reading this run: when, and how many birthdays it found. */
+  readAt: number | null
+  found: number | null
+  error: string | null
 }
 
 export const IPC = {
@@ -486,4 +508,8 @@ export const IPC = {
   immersiveToggle: 'mayorly:immersive-toggle',
   hotkeyFailures: 'mayorly:hotkey-failures',
   hotkeysHold: 'mayorly:hotkeys-hold',
+  birthdaysGet: 'mayorly:birthdays-get',
+  birthdaysAsk: 'mayorly:birthdays-ask',
+  birthdaysOpen: 'mayorly:birthdays-open',
+  birthdaysShown: 'mayorly:birthdays-shown',
 } as const

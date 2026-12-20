@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { ALARM_TONES, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
-import type { AiKeySync, AiProvider, AiPublic, AppInfo, ClaudeHookStatus } from '../../../shared/bridge'
+import { ALARM_TONES, birthdayCount, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
+import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
 import { builtOn } from '../../../shared/build'
@@ -215,6 +215,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
               <PlanFields s={s} />
             </Row>
             <OutsideCalendars s={s} />
+            <BirthdayRow s={s} />
             <PlanFeed />
           </Area>
 
@@ -1449,6 +1450,66 @@ function Num({ label, help, value, min, max, step = 1, onChange }: { label: stri
       />
       <span className="field-help">{help}</span>
     </label>
+  )
+}
+
+/** "A", "A and B", "A, B and C". */
+const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+const birthdaysWord = (n: number) => `${n} birthday${n === 1 ? '' : 's'}`
+
+/**
+ * Birthdays from Contacts (MAYOR-58): on a Mac, whether it reads its own and what macOS said; on any
+ * computer, how many the calendar has and which devices they came from.
+ */
+function BirthdayRow({ s }: { s: MayorlyState }) {
+  const link = bridge.birthdays
+  const [st, setSt] = useState<BirthdayStatus | null>(null)
+  const on = s.settings.birthdays
+  useEffect(() => {
+    let live = true
+    void link?.get().then((x) => { if (live) setSt(x) })
+    return () => { live = false }
+  }, [link, on, s.birthdays])
+  const all = birthdayCount(s.birthdays)
+  const reads = !!st?.reads
+  const from = [...new Set(all.from.map((f) => f.from ?? 'another device'))]
+  const allow = () => void link?.ask().then(setSt)
+  return (
+    <Row
+      title="Birthdays"
+      desc="Birthdays saved in Contacts on your Mac or iPhone show on the calendar every year. Only each card's name and birthday are read; the year of birth stays out."
+      setting="birthdays, contacts, birthday calendar, address book, anniversaries"
+    >
+      {reads && <Check label="Read this Mac's Contacts" value={on} onChange={(v) => dispatch({ type: 'settings/update', patch: { birthdays: v } })} />}
+      {reads && on && st && (
+        <div className="switch-rule-link" role="status">
+          {st.error ? (
+            <span>Contacts could not be read: {st.error}</span>
+          ) : st.access === 'authorized' || st.access === 'limited' ? (
+            <><CheckMark size={14} weight="bold" aria-hidden /> {st.found === null ? "This Mac's Contacts are allowed" : `${birthdaysWord(st.found)} in this Mac's Contacts, read ${heardWhen(st.readAt ?? Date.now())}`}</>
+          ) : st.access === 'denied' ? (
+            <>
+              <span>Contacts are off for Mayorly. Turn Mayorly on in System Settings, Privacy & Security, Contacts.</span>
+              {link && <button type="button" className="btn" onClick={() => void link.openSettings()}>Open Contacts settings</button>}
+            </>
+          ) : st.access === 'restricted' ? (
+            <span>Contacts are restricted on this Mac.</span>
+          ) : (
+            <>
+              <span>{st.asked ? 'macOS has not been answered yet.' : 'Mayorly asks for Contacts the first time the calendar opens.'}</span>
+              <button type="button" className="btn" onClick={allow}>Allow Contacts</button>
+            </>
+          )}
+        </div>
+      )}
+      <p className="field-help">
+        {all.people > 0
+          ? `${birthdaysWord(all.people)} on the calendar, from ${listed(from)}.`
+          : reads
+            ? 'None on the calendar yet.'
+            : 'Birthdays come from Contacts on a Mac or an iPhone signed in to this account, and show here once one has read them.'}
+      </p>
+    </Row>
   )
 }
 

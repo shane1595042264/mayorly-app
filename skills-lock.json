@@ -32,6 +32,14 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "contacts-framework": {
+      "commit": "0f7263c13e8617e9d07bb63887c214120320e8d4",
+      "computedHash": "88350d707a3a2ab7170b7efcb217185a9d4728ef455b746501cb5c02ece011cd",
+      "installMode": "copy",
+      "skillPath": "skills/contacts-framework/SKILL.md",
+      "source": "dpearson2699/swift-ios-skills",
+      "sourceType": "github"
+    },
     "design-taste-frontend": {
       "computedHash": "0094b3a70572d65b2c534ff811a780ae044621aac7a791ec6f70874c0a02f3d8",
       "skillPath": "skills/taste-skill/SKILL.md",

@@ -48,6 +48,8 @@ mac:
     ITSAppUsesNonExemptEncryption: false
     # A screenshot taken while the deck is open is offered as feedback (src/main/screenshots.ts).
     NSDesktopFolderUsageDescription: Mayorly looks for a screenshot you take while its deck is open, to offer it with your feedback.
+    # The calendar's birthdays, read from Contacts by the helper in Resources (src/main/birthdays.ts); macOS asks in Mayorly's name with these words.
+    NSContactsUsageDescription: Mayorly shows your contacts' birthdays on its calendar. It reads only their names and birthdays.
   target:
     - target: dmg
       arch: [arm64, x64]

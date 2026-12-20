@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { isDeviceOnly, migrate, onDeskId, randomTask, restSession, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, restSession, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
@@ -13,6 +13,7 @@ import { EXTENSION_DIR, watchAgents } from './agents'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { codexHookStatus, connectCodexHook } from './codexhook'
 import { startMacWatch, type MacWatch } from './macwatch'
+import { birthdayReader, contactsBin } from './birthdays'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
@@ -227,6 +228,40 @@ function boot() {
   ipcMain.handle(IPC.calAddSource, (_e, url: string, label: string, titles: boolean) => feeds.add(String(url ?? ''), String(label ?? ''), !!titles))
   ipcMain.handle(IPC.calRemoveSource, (_e, id: string) => feeds.remove(String(id)))
   ipcMain.handle(IPC.calRefresh, () => feeds.refresh())
+  // Birthdays from this Mac's Contacts (birthdays.ts): macOS is asked once, when the Calendar tab
+  // first opens. A reading is the app's, not a person's, so it never takes the desk.
+  const birthdays = birthdayReader({
+    // Never from `npm run dev`: macOS would ask in the name of the terminal that started it, and the
+    // one question would be spent for the installed app, which keeps its data in the same folder.
+    bin: process.platform === 'darwin' && app.isPackaged ? contactsBin(true, process.resourcesPath, app.getAppPath()) : '',
+    dataDir,
+    on: () => engine.state.settings.birthdays,
+    listed: () => (engine.state.birthdays[device.id]?.people.length ?? 0) > 0,
+    keep: (people) => void engine.dispatch({ type: 'birthdays/read', people: people as Birthday[], from: device.name }),
+    asking: async (fn) => {
+      dialogOpen = true
+      try {
+        return await underMacDialog(fn)
+      } finally {
+        dialogOpen = false
+      }
+    },
+    log: (...a) => log.info(...a),
+  })
+  ipcMain.handle(IPC.birthdaysGet, () => birthdays.status())
+  ipcMain.handle(IPC.birthdaysAsk, () => birthdays.ask('Allow in Settings', true))
+  ipcMain.handle(IPC.birthdaysOpen, () => {
+    if (process.platform === 'darwin') void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts')
+  })
+  ipcMain.on(IPC.birthdaysShown, () => birthdays.shown())
+  powerMonitor.on('resume', () => void birthdays.refresh('after a sleep'))
+  let birthdaysOn = engine.state.settings.birthdays
+  engine.on((state) => {
+    if (state.settings.birthdays === birthdaysOn) return
+    birthdaysOn = state.settings.birthdays
+    if (birthdaysOn) void birthdays.ask('turned on in Settings', true)
+    else void birthdays.refresh('turned off in Settings')
+  })
   const clerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => send(IPC.ai, pub))
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
   const keySync = new KeySync(config.apiUrl, clerk)

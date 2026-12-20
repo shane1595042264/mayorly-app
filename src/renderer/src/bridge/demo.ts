@@ -1,4 +1,4 @@
-import { reduce, sampleState, type MayorlyState } from '@core/index'
+import { reduce, sampleState, type Birthday, type MayorlyState } from '@core/index'
 
 // Sample data for the browser preview (?demo). Never used by the desktop app.
 
@@ -52,5 +52,25 @@ export function demoState(now: number, newId: () => string): MayorlyState {
   t = now - 34 * MIN
   run({ type: 'desk/deploy', mode: 'superset', supersetId: s.supersets[0].id })
   for (let at = t; at <= now; at += 1000) run({ type: 'desk/tick' }, at)
+
+  // Birthdays from Contacts as a Mac and a phone would have read them, on days of this week (Sunday
+  // to Saturday, as the calendar opens), so the calendar shows them: one person on both devices and
+  // today, four on Wednesday, one on Monday, and a lunar birthday from the phone on Friday.
+  const today = new Date(now)
+  const on = (weekday: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() + weekday, 12)
+  const md = (weekday: number) => ({ month: on(weekday).getMonth() + 1, day: on(weekday).getDate() })
+  const ymd = (weekday: number) => `${on(weekday).getFullYear()}-${String(on(weekday).getMonth() + 1).padStart(2, '0')}-${String(on(weekday).getDate()).padStart(2, '0')}`
+  const read = (device: string, from: string, people: Birthday[]) => {
+    s = reduce(s, { type: 'birthdays/read', people, from }, { now, newId, random: () => 0.42, device }).state
+  }
+  read('demo-mac', 'MacBook', [
+    { name: 'Maya Chen', ...md(today.getDay()) },
+    { name: 'Jordan Ellis', ...md(1) },
+    { name: 'Sam Rivera', ...md(3) },
+    { name: 'Ana Souza', ...md(3) },
+    { name: 'Leo Park', ...md(3) },
+    { name: 'Ruth Okafor', ...md(3) },
+  ])
+  read('demo-phone', 'iPhone', [{ name: 'maya chen', ...md(today.getDay()) }, { name: 'Grandma', dates: [ymd(5)] }])
   return s
 }

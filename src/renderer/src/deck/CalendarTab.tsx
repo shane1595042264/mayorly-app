@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowCounterClockwise, CalendarBlank, CaretLeft, CaretRight, GearSix, Lock, Play, PushPin, Sparkle, Warning, X } from '@phosphor-icons/react'
-import { openFlow, span, type Action, type CalBlock, type CalEvent, type ExternalEvent, type MayorlyState } from '@core/index'
+import { ArrowCounterClockwise, Cake, CalendarBlank, CaretLeft, CaretRight, GearSix, Lock, Play, PushPin, Sparkle, Warning, X } from '@phosphor-icons/react'
+import { birthdayIndex, birthdaysOn, openFlow, span, type Action, type CalBlock, type CalEvent, type ExternalEvent, type MayorlyState } from '@core/index'
+import { bridge } from '../bridge'
 import { dayKey, startOfDayIn, wallClock, workOn, zonedEpoch } from '../../../shared/windows'
 import { askCalendar } from '../lib/calendarAsk'
 import { ArtIcon } from '../lib/Pixel'
@@ -29,6 +30,8 @@ const HOUR_PX = 60
 const ONE_LINE_PX = 38
 const BAR_PX = 16
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** Birthdays a day's head names; more than this shows one fewer and how many more. */
+const BIRTHDAYS_SHOWN = 3
 
 type Item =
   | { kind: 'block'; id: string; start: number; end: number; block: CalBlock }
@@ -75,6 +78,10 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     return out.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
   }, [cal, weekStart, weekEnd])
   const ribbon = cal.external.filter((x) => x.allDay && x.end > weekStart && x.start < weekEnd)
+  // Birthdays from Contacts on a Mac or an iPhone (core/birthdays.ts), every device's, each person once.
+  const births = useMemo(() => birthdayIndex(s.birthdays), [s.birthdays])
+  // The first time, this is when a Mac asks for Contacts; after that it reads them again if it has been a while.
+  useEffect(() => bridge.birthdays?.shown(), [])
 
   const entryOf = (id: string | null) => (id ? s.entries.find((e) => e.id === id) ?? null : null)
   const ledgerOf = (id: string | null) => (id ? s.ledgers.find((l) => l.id === id) ?? null : null)
@@ -232,7 +239,22 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
             <div key={d} className={`cal-dayhead ${d === todayStart ? 'today' : ''} ${d < todayStart ? 'past' : ''}`}>
               <span className="caps">{DAYS[wallClock(d + DAY / 2, tz).weekday] ?? DAYS[i]}</span>
               <span className="mono num">{fmtDay(d)}</span>
-              {ribbon.filter((x) => x.end > d && x.start < d + DAY).map((x) => (
+              {(() => {
+                const w = wallClock(d + DAY / 2, tz)
+                const names = birthdaysOn(births, w.y, w.m, w.d)
+                const shown = names.length > BIRTHDAYS_SHOWN ? names.slice(0, BIRTHDAYS_SHOWN - 1) : names
+                const more = names.slice(shown.length)
+                return (
+                  <>
+                    {shown.map((n) => (
+                      <span key={n} className="cal-allday cal-birthday" title={`${n}'s birthday`}><Cake size={10} weight="fill" aria-hidden /><span>{n}</span></span>
+                    ))}
+                    {more.length > 0 && <span className="cal-allday cal-birthday" title={`Birthdays: ${more.join(', ')}`}><Cake size={10} weight="fill" aria-hidden /><span>{more.length} more</span></span>}
+                  </>
+                )
+              })()}
+              {/* Up to the next day's start, not 24 hours on: a day that springs forward has 23. */}
+              {ribbon.filter((x) => x.end > d && x.start < (days[i + 1] ?? weekEnd)).map((x) => (
                 <span key={x.id} className="cal-allday" title={x.title}>{x.title}</span>
               ))}
               {(() => {

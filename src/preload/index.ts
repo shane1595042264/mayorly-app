@@ -105,6 +105,12 @@ const bridge: Bridge = {
     onAdd: (fn) => sub(IPC.switchLog, fn),
     close: () => ipcRenderer.send(IPC.switchLogClose),
   },
+  birthdays: {
+    get: () => ipcRenderer.invoke(IPC.birthdaysGet),
+    ask: () => ipcRenderer.invoke(IPC.birthdaysAsk),
+    openSettings: () => ipcRenderer.invoke(IPC.birthdaysOpen),
+    shown: () => ipcRenderer.send(IPC.birthdaysShown),
+  },
 }
 
 contextBridge.exposeInMainWorld('mayorly', bridge)
