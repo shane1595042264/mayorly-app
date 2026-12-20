@@ -7,7 +7,7 @@ import {
   type Action, type HudEvent, type MayorlyState,
   balance, blockView, clock, dayStats, deriveCode, entryTomatoes, sampleState, formatSuperset, objectives, switchTarget,
   findTasks, afterRest, taskTomatoes, tomatoLabel, onDeskId, recentTasks, switchToAction, switcherAction, mergeStates, parseSuperset, prefixClerk, reduce, tokensForSitting, tokensForTomato,
-  scheduledNow, randomTask, marketList, marketBought, purchases, MARKET_UNDO_MS, couchTomatoes,
+  scheduledNow, nextBlock, randomTask, marketList, marketBought, purchases, MARKET_UNDO_MS, couchTomatoes,
 } from './index'
 
 const MIN = 60_000
@@ -630,6 +630,125 @@ describe('the calendar', () => {
     replan(w)
     expect(w.s.calendar.blocks[0]).toMatchObject({ entryId: current.entryId, start: w.now, end: w.now + 60 * MIN })
     expect(w.s.calendar.blocks.map((b) => [b.entryId, (b.end - b.start) / MIN])).toEqual([[current.entryId, 60], [w.entry('c').id, 30], [w.entry('b').id, 30]])
+  })
+
+  it('a task started with nothing kept at now holds now on the calendar, and the scheduled key still goes by the plan', () => {
+    // Was: a change released the plan at 6:15 and the fresh plan had nothing at now, emails at 6:20
+    // and the task on the desk at 7:00.
+    const w = calWorld()
+    for (const text of ['legal: a ~30', 'legal: b ~30', 'dance: c ~30']) w.do({ type: 'entry/capture', text })
+    replan(w)
+    w.wait(2 * MIN)
+    w.do({ type: 'entry/complete', id: w.entry('a').id })
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, sessionMin: 25 } } })
+    const b = w.entry('b').id
+    const c = w.entry('c').id
+    w.do({ type: 'desk/select', entryId: c })
+    replan(w)
+    const atNow = () => w.s.calendar.blocks.find((x) => x.start <= w.now && w.now < x.end)
+    const first = atNow()!
+    expect(first).toMatchObject({ entryId: c, start: w.now, pulled: true })
+    expect(w.s.calendar.blocks.filter((x) => x.entryId === c)).toHaveLength(1)
+    expect(w.s.calendar.blocks.find((x) => x.entryId === b)!.start).toBeGreaterThanOrEqual(first.end)
+    // The plan without the desk had b at the next five: the scheduled key and the nudge go by it.
+    expect(scheduledNow(w.s, w.now)?.entryId).toBe(b)
+    expect(nextBlock(w.s, w.now)?.entryId).toBe(b)
+    for (let m = 0; m < 20; m++) {
+      w.wait(MIN)
+      replan(w)
+      expect(atNow()).toMatchObject({ entryId: c, end: first.end, pulled: true })
+      expect(scheduledNow(w.s, w.now)?.entryId).toBe(b)
+    }
+    // The scheduled key goes to b: on schedule now, so a second press stays.
+    w.do({ type: 'desk/select', entryId: b })
+    replan(w)
+    expect(atNow()).toMatchObject({ entryId: b, start: w.now })
+    expect(scheduledNow(w.s, w.now)?.entryId).toBe(b)
+    // Stood down, the plan is the plan again.
+    w.do({ type: 'desk/standDown' })
+    replan(w)
+    expect(w.s.calendar.blocks.some((x) => x.pulled)).toBe(false)
+    expect(w.s.calendar.unpulled ?? null).toBeNull()
+  })
+
+  it('a pick off the plan while another task is kept at now leaves the plan alone', () => {
+    const w = calWorld()
+    for (const text of ['legal: a ~60', 'dance: b ~30']) w.do({ type: 'entry/capture', text })
+    replan(w)
+    const before = w.s.calendar.blocks.map((x) => [x.entryId, x.start, x.end])
+    w.wait(3 * MIN)
+    w.do({ type: 'desk/select', entryId: w.entry('b').id })
+    replan(w)
+    expect(w.s.calendar.blocks.some((x) => x.pulled)).toBe(false)
+    expect(w.s.calendar.blocks.find((x) => x.start <= w.now && w.now < x.end)?.entryId).toBe(w.entry('a').id)
+    expect(w.s.calendar.blocks.find((x) => x.entryId === w.entry('b').id)).toMatchObject({ start: before[1][1], end: before[1][2] })
+    expect(scheduledNow(w.s, w.now)?.entryId).toBe(w.entry('a').id)
+  })
+
+  it('minutes with no room stay reported while the desk works the session before them', () => {
+    // Was: no-room 60 on the first plan, and none at all on the next while the desk worked it.
+    const w = calWorld()
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, sessionMin: 60 } } })
+    w.do({ type: 'entry/capture', text: 'legal: a ~120' })
+    const t0 = w.now
+    const go = () => w.do({ type: 'schedule/replan', windows: [{ start: t0, end: t0 + 60 * MIN }], horizonEnd: t0 + 14 * 24 * 60 * MIN, work: [] })
+    go()
+    const a = w.entry('a').id
+    expect(w.s.calendar.overflow).toEqual([{ entryId: a, kind: 'no-room', minutes: 60 }])
+    w.do({ type: 'desk/select', entryId: a })
+    for (let m = 0; m < 30; m++) {
+      w.wait(MIN)
+      go()
+      expect(w.s.calendar.overflow).toEqual([{ entryId: a, kind: 'no-room', minutes: 60 }])
+    }
+  })
+
+  it('your hours or a day marked off release the plan, as a change of mode does', () => {
+    const w = calWorld()
+    w.do({ type: 'entry/capture', text: 'legal: a ~60' })
+    const go = (from: number) => w.do({ type: 'schedule/replan', windows: [{ start: w.now + from * MIN, end: w.now + 8 * 60 * MIN }], horizonEnd: w.now + 14 * 24 * 60 * MIN, work: [] })
+    const a = () => w.s.calendar.blocks.filter((x) => x.entryId === w.entry('a').id).map((x) => (x.start - w.now) / MIN)
+    go(120)
+    expect(a()).toEqual([120])
+    // Room sooner alone keeps a block ahead where it is.
+    go(0)
+    expect(a()).toEqual([120])
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, hours: w.s.settings.calendar.hours.map((d, i) => (i === 0 ? [{ start: 420, end: 1260 }] : d)) } } })
+    go(0)
+    expect(a()).toEqual([0])
+    go(120)
+    expect(a()).toEqual([120])
+    go(0)
+    expect(a()).toEqual([120])
+    w.do({ type: 'calendar/work-day', day: '2026-10-20', off: true })
+    go(0)
+    expect(a()).toEqual([0])
+  })
+
+  it('a desk held here while another computer runs it is planned as that computer plans it', () => {
+    const mac = world(undefined, 'mac')
+    const win = world(undefined, 'win')
+    const plan = (w: typeof mac) => w.do({ type: 'schedule/replan', windows: windows(w), horizonEnd: w.now + 14 * 24 * 60 * MIN, work: [] })
+    const shown = (w: typeof mac) => w.s.calendar.blocks.map((x) => [x.entryId, x.start, x.end])
+    // More than one session's worth, so what it has after the session in progress shows the hold.
+    mac.do({ type: 'entry/capture', text: 'legal: deep ~150' })
+    mac.do({ type: 'entry/capture', text: 'dance: next ~30' })
+    plan(mac)
+    mac.do({ type: 'desk/claim', name: 'Mac' })
+    mac.do({ type: 'desk/select', entryId: mac.entry('deep').id })
+    mac.wait(7 * MIN)
+    win.wait(7 * MIN)
+    plan(mac)
+    win.do({ type: 'sync/replace', state: JSON.parse(JSON.stringify(mac.s)) })
+    expect(win.s.desk).toMatchObject({ status: 'paused', device: { name: 'Mac' } })
+    // Until the focus block ends, which the held copy cannot know past.
+    for (let m = 0; m < 17; m++) {
+      mac.wait(MIN)
+      win.wait(MIN)
+      plan(mac)
+      plan(win)
+      expect(shown(win)).toEqual(shown(mac))
+    }
   })
 
   it('a block dragged to another time pins there, never before now, and planned time is summed', () => {

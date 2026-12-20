@@ -1,4 +1,4 @@
-import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle } from './model'
+import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
 import { DEFAULT_SETTINGS } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
@@ -2006,6 +2006,11 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const deskBlock = desk.block?.kind === 'rest' ? desk.restTask?.block ?? null : desk.block
   const workingId = desk.status !== 'idle' && deskBlock?.kind === 'focus' ? deskBlock.entryId ?? null : null
   let working: { id: Id; left: number } | null = null
+  // Held here while another computer runs it, the focus block runs on there: its time is counted as
+  // that computer counts it, as if the clock ran on from the hold to the end of the block, so both
+  // plan the desk's sessions alike between syncs.
+  const held = desk.heldAt !== null && desk.status === 'paused' && desk.block?.kind === 'focus' && desk.block.entryId ? desk.block : null
+  const heldMs = held ? Math.max(0, Math.min(now - desk.heldAt!, held.durationMs === null ? Infinity : held.durationMs - desk.bankMs)) : 0
   // The unit of planned time is a session, not a pomodoro: as long as the entry wants between
   // the calendar's shortest and longest (the clerk picks it when it files the entry), back to
   // back with no gap, on the five-minute grid.
@@ -2017,7 +2022,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
     // No estimate: one shortest session, so the plan never waits for a number.
     const estimate = e.estimateMin || sMin
     if (!e.estimateMin) assumedIds.add(e.id)
-    const spentMs = entrySpentMs(state, e.id, now)
+    const spentMs = entrySpentMs(state, e.id, now) + (held?.entryId === e.id ? heldMs : 0)
     const spent = Math.floor(spentMs / 60_000)
     let pinned = 0
     for (const ev of cal.events) {
@@ -2044,32 +2049,49 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
       group: e.ledgerId,
     })
   }
-  // A change in how the plan is made (the mode, the session lengths, the work schedule)
-  // releases future placements, but keeps the current block and the old blocks below so
-  // moved feed items retain their ids and increment their sequences.
-  const plannedWith = JSON.stringify([PLAN_VERSION, settings.mode, sMin, sMax, settings.work])
+  // A change in how the plan is made (the mode, the session lengths, your hours, the work schedule
+  // and the days marked off or on) releases future placements, but keeps the current block and the
+  // old blocks below so moved feed items retain their ids and increment their sequences.
+  const plannedWith = JSON.stringify([PLAN_VERSION, settings.mode, sMin, sMax, settings.work, settings.hours, cal.workMarks ?? []])
   const changed = (cal.plannedMode ?? 'done') !== settings.mode || cal.plannedWith !== plannedWith
+  const kept = (b: CalBlock) => !changed || (b.start < now && now < b.end)
   const previous: Placement[] = cal.blocks
-    .filter((b) => !changed || (b.start < now && now < b.end))
-    .map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late }))
+    .filter(kept)
+    .map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late, ...(b.pulled ? { pulled: true } : {}) }))
+  // What last time's plan held beyond those blocks: what it had no room for, and the blocks ahead a
+  // change released. The session in progress counts them as owed, not as time fallen behind.
+  const owed: Record<Id, number> = {}
+  const owe = (id: Id, n: number) => void (owed[id] = (owed[id] ?? 0) + n)
+  for (const o of cal.overflow) if (o.kind === 'no-room') owe(o.entryId, o.minutes)
+  for (const b of cal.blocks) if (!kept(b) && b.start >= now) owe(b.entryId, Math.round((b.end - b.start) / 60_000))
   // Work time holds the work ledgers' entries and nothing else; everything else goes in your
   // own hours outside it. Without a work schedule there is one plan, as before.
   const work = normalize(workIn).filter((w) => w.end > now - 86_400_000 && w.start < horizonEnd)
   const hasWork = settings.work.hours.some((d) => d.length > 0)
   const workLedgers = new Set(settings.work.ledgerIds)
   const isWork = (t: PlanTask) => hasWork && t.group !== null && workLedgers.has(t.group)
-  const base = { now, horizonEnd, busy, minChunkMin: sMin, gridMin: 5, breakMin: 0, spill: settings.spill, mode: settings.mode, working }
-  const part = (ts: PlanTask[], windows: Interval[]): PlanResult => {
-    const ids = new Set(ts.map((t) => t.id))
-    return plan({ ...base, windows, tasks: ts, previous: previous.filter((p) => ids.has(p.taskId)) })
+  const base = { now, horizonEnd, busy, minChunkMin: sMin, gridMin: 5, breakMin: 0, spill: settings.spill, mode: settings.mode, working, owed }
+  const plans = (pull: boolean, prev: Placement[]): PlanResult => {
+    const part = (ts: PlanTask[], windows: Interval[]): PlanResult => {
+      const ids = new Set(ts.map((t) => t.id))
+      return plan({ ...base, windows, tasks: ts, previous: prev.filter((p) => ids.has(p.taskId)), pull })
+    }
+    const runs = hasWork
+      ? [part(tasks.filter(isWork), work), part(tasks.filter((t) => !isWork(t)), subtract(normalize(windowsIn), work))]
+      : [part(tasks, windowsIn)]
+    return {
+      placements: runs.flatMap((x) => x.placements).sort((a, b) => a.start - b.start || (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0)),
+      overflow: runs.flatMap((x) => x.overflow),
+    }
   }
-  const runs = hasWork
-    ? [part(tasks.filter(isWork), work), part(tasks.filter((t) => !isWork(t)), subtract(normalize(windowsIn), work))]
-    : [part(tasks, windowsIn)]
-  const r: PlanResult = {
-    placements: runs.flatMap((x) => x.placements).sort((a, b) => a.start - b.start || (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0)),
-    overflow: runs.flatMap((x) => x.overflow),
-  }
+  const r = plans(true, previous)
+  // While the desk's session sits at now only for the desk, the plan without it goes on beside it,
+  // from its own last placements (at first, the plan as it was before the desk left it), so the
+  // scheduled key and the schedule's nudge answer as if the desk had never moved the plan.
+  const unpulled: Calendar['unpulled'] = r.placements.some((p) => p.pulled && p.start <= now && now < p.end)
+    ? plans(false, (cal.unpulled ?? cal.blocks.filter((b) => !b.pulled)).filter((b) => !changed || (b.start < now && now < b.end)).map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late })))
+        .placements.map((p) => ({ entryId: p.taskId, start: p.start, end: p.end, late: p.late }))
+    : null
   // Chunks numbered per entry by start; ids stable per chunk number so a moved chunk keeps its feed UID.
   const byTask = new Map<Id, Placement[]>()
   for (const p of r.placements) byTask.set(p.taskId, [...(byTask.get(p.taskId) ?? []), p])
@@ -2080,14 +2102,14 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
       const id = `${entryId}#${i + 1}`
       const was = old.get(id)
       const seq = was ? (was.start !== p.start || was.end !== p.end ? was.seq + 1 : was.seq) : 0
-      blocks.push({ id, entryId, chunk: i + 1, of: ps.length, start: p.start, end: p.end, late: p.late, seq, assumed: assumedIds.has(entryId) })
+      blocks.push({ id, entryId, chunk: i + 1, of: ps.length, start: p.start, end: p.end, late: p.late, seq, assumed: assumedIds.has(entryId), ...(p.pulled ? { pulled: true } : {}) })
     })
   }
   blocks.sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
   const overflow: Overflow[] = r.overflow.map((o) => ({ entryId: o.taskId, kind: o.kind, minutes: o.minutes }))
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-  if (same(blocks, cal.blocks) && same(overflow, cal.overflow) && same(work, cal.workTime ?? []) && cal.horizonEnd === horizonEnd && cal.plannedAt !== null && cal.plannedMode === settings.mode && cal.plannedWith === plannedWith) return null
-  return { ...state, calendar: { ...cal, blocks, overflow, plannedAt: now, horizonEnd, plannedMode: settings.mode, plannedWith, workTime: work } }
+  if (same(blocks, cal.blocks) && same(overflow, cal.overflow) && same(unpulled, cal.unpulled ?? null) && same(work, cal.workTime ?? []) && cal.horizonEnd === horizonEnd && cal.plannedAt !== null && cal.plannedMode === settings.mode && cal.plannedWith === plannedWith) return null
+  return { ...state, calendar: { ...cal, blocks, overflow, unpulled, plannedAt: now, horizonEnd, plannedMode: settings.mode, plannedWith, workTime: work } }
 }
 
 export const TEXT_MIN = 0.8

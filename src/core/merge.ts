@@ -127,7 +127,7 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
     if (!had || m.at > had.at) marks.set(m.day, m)
   }
   const workMarks = [...marks.values()].sort((a, b) => (a.day < b.day ? -1 : 1))
-  const calendar = { events, feeds, external, blocks: newerPlan.blocks, overflow: newerPlan.overflow, plannedAt: newerPlan.plannedAt, horizonEnd: newerPlan.horizonEnd, plannedMode: newerPlan.plannedMode, plannedWith: newerPlan.plannedWith, workTime: newerPlan.workTime, workMarks }
+  const calendar = { events, feeds, external, blocks: newerPlan.blocks, overflow: newerPlan.overflow, unpulled: newerPlan.unpulled ?? null, plannedAt: newerPlan.plannedAt, horizonEnd: newerPlan.horizonEnd, plannedMode: newerPlan.plannedMode, plannedWith: newerPlan.plannedWith, workTime: newerPlan.workTime, workMarks }
   const seen = new Set<string>()
   const clerkLog = [...incoming.clerkLog, ...local.clerkLog]
     .filter((x) => {

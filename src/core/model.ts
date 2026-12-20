@@ -148,6 +148,11 @@ export interface CalBlock extends Interval {
   seq: number
   /** The entry has no estimate; it was placed at the default length. */
   assumed: boolean
+  /**
+   * Placed at now only because the desk is on the entry and nothing else was planned there. The
+   * calendar shows it; the scheduled key and the schedule's nudge do not count it as scheduled.
+   */
+  pulled?: boolean
 }
 
 export interface Overflow {
@@ -158,6 +163,12 @@ export interface Overflow {
 }
 
 export interface Calendar {
+  /**
+   * While the desk's session sits at now only for the desk (a `pulled` block), the plan as it goes on
+   * without it, made each time from its own last placements, as the plan was before the desk left it:
+   * what the scheduled key and the schedule's nudge go by. Null otherwise.
+   */
+  unpulled?: { entryId: Id; start: Epoch; end: Epoch; late: boolean }[] | null
   events: CalEvent[]
   external: ExternalEvent[]
   feeds: CalFeed[]

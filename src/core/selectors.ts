@@ -4,6 +4,7 @@ import { openFlow, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
 import { matchLedger, parseEstimate } from './clerk'
 import { COUCH_COINS_PER_TOMATO } from './rules'
+import { SOON_MS } from './schedule'
 
 
 export type FoundTask = { kind: 'entry'; entry: Entry } | { kind: 'leisure'; item: LeisureItem }
@@ -235,7 +236,12 @@ export function scheduledNow(s: MayorlyState, now: number): { entryId: Id; start
   const open = new Set(openFlow(s).map((e) => e.id))
   const pin = s.calendar.events.find((e) => e.entryId !== null && open.has(e.entryId) && e.start <= now && now < e.end)
   if (pin) return { entryId: pin.entryId!, start: pin.start, end: pin.end }
-  const b = s.calendar.blocks.find((x) => open.has(x.entryId) && x.start <= now && now < x.end) ?? s.calendar.blocks.find((x) => open.has(x.entryId) && x.start > now && x.start <= now + 5 * 60_000)
+  // A block placed at now only because the desk is on its entry is no schedule: the plan as it goes
+  // on without it (`unpulled`) is.
+  const blocks = s.calendar.blocks.filter((x) => open.has(x.entryId))
+  const atNow = blocks.find((x) => x.start <= now && now < x.end)
+  const plan = atNow?.pulled ? (s.calendar.unpulled ?? []).filter((x) => open.has(x.entryId)) : blocks.filter((x) => !x.pulled)
+  const b = (atNow?.pulled ? plan.find((x) => x.start <= now && now < x.end) : atNow) ?? plan.find((x) => x.start > now && x.start <= now + SOON_MS)
   return b ? { entryId: b.entryId, start: b.start, end: b.end } : null
 }
 
@@ -252,7 +258,7 @@ export function randomTask(s: MayorlyState, r: number): Entry | null {
 
 export function nextBlock(s: MayorlyState, now: number) {
   let best: MayorlyState['calendar']['blocks'][number] | null = null
-  for (const b of s.calendar.blocks) if (b.end > now && (!best || b.start < best.start)) best = b
+  for (const b of s.calendar.blocks) if (b.end > now && !b.pulled && (!best || b.start < best.start)) best = b
   return best
 }
 
