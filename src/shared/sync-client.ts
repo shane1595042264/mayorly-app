@@ -259,7 +259,10 @@ export class SyncClient {
    */
   private adopt(revision: number, doc: unknown): 'taken' | 'merged' | 'blocked' {
     const local = this.engine.state
-    const changedHere = this.mark.hash !== null ? this.hashOf(local) !== this.mark.hash : local.entries.length > 0 || local.sittings.length > 0 || local.ledgers.length > 0
+    // Never synced: work of its own, or birthdays it read from Contacts (a first reading made before sign-in), is merged, not overwritten.
+    const changedHere = this.mark.hash !== null
+      ? this.hashOf(local) !== this.mark.hash
+      : local.entries.length > 0 || local.sittings.length > 0 || local.ledgers.length > 0 || (local.birthdays?.[this.engine.deviceId]?.people.length ?? 0) > 0
     this.engine.snapshot('before-sync')
     this.engine.dispatch(changedHere ? { type: 'sync/merge', state: doc, syncedAt: this.mark.syncedAt } : { type: 'sync/replace', state: doc })
     if (this.engine.state === local) {

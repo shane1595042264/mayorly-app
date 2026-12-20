@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { DEFAULT_SETTINGS } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Block, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Settings, Superset,
+  Birthday, Block, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Settings, Superset,
 } from './model'
 import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, tokensForTomato } from './rules'
@@ -12,9 +12,10 @@ import { deskWinner, mergeStates, replaceState } from './merge'
 import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, ledgerKey, ledgerTomatoes, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
+import { readBirthdays } from './birthdays'
 
 /** Settings that belong to the machine, not the account: a sync never overwrites them. */
-export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView'] as const
+export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays'] as const
 
 /** Only settings that belong to this computer: changing them says nothing about who is at the desk. */
 export const isDeviceOnly = (a: Action): boolean =>
@@ -71,6 +72,12 @@ export type Action =
   | { type: 'schedule/replan'; windows: Interval[]; horizonEnd: Epoch; work?: Interval[] }
   /** No work on this day (YYYY-MM-DD in the calendar's zone), or work back on. */
   | { type: 'calendar/work-day'; day: string; off: boolean }
+  /**
+   * What this device read from its Contacts, replacing its own list of birthdays; an empty list takes
+   * them back out (turned off, or Contacts refused). `from`: the device's name, for Settings. Never
+   * touches the planner: birthdays are not busy time.
+   */
+  | { type: 'birthdays/read'; people: Birthday[]; from?: string }
   /** The clerk's proposal, resolved to ids by main. Each command is checked and applied on its own; a bad one is skipped and counted. */
   | { type: 'schedule/apply'; commands: ClerkCommand[]; log: string; model?: string }
   | { type: 'entry/complete'; id: Id }
@@ -177,6 +184,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     s.desk.status = 'paused'
     s.desk.heldAt = ctx.now
     return { state: s, events: [] }
+  }
+
+  // Contacts are read again and again and seldom change: copy only for a list that did, one due a fresh stamp,
+  // or another device's list gone quiet.
+  if (action.type === 'birthdays/read') {
+    const next = readBirthdays(state.birthdays, ctx.device, action.people, action.from, ctx.now)
+    return { state: next ? { ...state, birthdays: next } : state, events: [] }
   }
 
   // The planner runs often and usually changes nothing: compute first, copy only when it did.
@@ -1675,6 +1689,7 @@ export function sanitiseSettings(x: Settings): Settings {
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
+    birthdays: x.birthdays !== false,
   }
 }
 

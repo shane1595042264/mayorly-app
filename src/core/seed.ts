@@ -2,6 +2,7 @@ import type { Calendar, HoursWindow } from './model'
 import type { AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
+import { cleanBooks } from './birthdays'
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   plus: 'Alt+T',
@@ -103,6 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
+  birthdays: true,
 }
 
 export function emptyState(): MayorlyState {
@@ -118,6 +120,7 @@ export function emptyState(): MayorlyState {
     houseRules: [],
     recipes: [],
     deviceOrders: [],
+    birthdays: {},
     leisure: [],
     market: [],
     trash: [],
@@ -198,5 +201,6 @@ export function migrate(raw: unknown): MayorlyState | null {
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
     deviceOrders: Array.isArray(x.deviceOrders) ? x.deviceOrders : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),
+    birthdays: cleanBooks(x.birthdays),
   } as MayorlyState)))))
 }

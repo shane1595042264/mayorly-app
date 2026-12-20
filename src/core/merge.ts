@@ -1,6 +1,7 @@
 import type { Id, MayorlyState, Segment, WorkMark } from './model'
 import { CLERK_LOG_CAP } from './rules'
 import { focusFromLog, reconcileTomatoes, settleCouch, untangle } from './accounting'
+import { mergeBirthdays } from './birthdays'
 
 // Two copies of one account's state, this machine's and the server's, become one without
 // losing work. Sittings, segments and coins are append-only, so their union is the truth.
@@ -137,5 +138,7 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
     })
     .sort((a, b) => a.at - b.at)
     .slice(-CLERK_LOG_CAP)
-  return focusFromLog(reconcileTomatoes(settleCouch(untangle({ ...incoming, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar }))))
+  // Birthdays: each device's own list, the later reading of it winning.
+  const birthdays = mergeBirthdays(local.birthdays, incoming.birthdays)
+  return focusFromLog(reconcileTomatoes(settleCouch(untangle({ ...incoming, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }))))
 }

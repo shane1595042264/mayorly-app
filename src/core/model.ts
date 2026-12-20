@@ -538,6 +538,8 @@ export interface Settings {
   clerk: ClerkSettings
   /** The market's suggested items put away, by title, so they are not offered again. Syncs. */
   marketHidden: string[]
+  /** Read this computer's or phone's Contacts for the calendar's birthdays (a Mac, an iPhone). A computer's own. */
+  birthdays: boolean
 }
 
 /**
@@ -610,6 +612,28 @@ export interface MayorlyState {
   recipes: Recipe[]
   /** Changes to one computer's own settings asked for from outside it (the connector). Each computer carries one out once, as it arrives. */
   deviceOrders: DeviceOrder[]
+  /** Birthdays from Contacts: each Mac's or iPhone's own list, by its device id (`core/birthdays.ts`). Syncs. */
+  birthdays: Record<string, BirthdayBook>
+}
+
+/**
+ * A birthday read from a device's Contacts: the name on the card and the day, never the year.
+ * `month` and `day` for one kept in the Gregorian calendar, every year; else `dates` (YYYY-MM-DD),
+ * the days one kept in another calendar (a lunar birthday) falls on, worked out by the device that
+ * read it from last year to the year after next.
+ */
+export interface Birthday {
+  name: string
+  month?: number
+  day?: number
+  dates?: string[]
+}
+
+/** One device's reading of its Contacts: when it was stamped, the device's name, and the birthdays (none once it stopped). */
+export interface BirthdayBook {
+  at: Epoch
+  from?: string
+  people: Birthday[]
 }
 
 /**
