@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFeedback } from '../feedback'
 import { Feedback } from './Feedback'
 import { AnimatePresence, motion } from 'motion/react'
@@ -13,7 +13,7 @@ import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
 import { Sheet } from './parts'
 import { Timer } from './Timer'
-import { dismissToast, showToast, useToast } from '../toast'
+import { dismissToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
 import { current, useMayorly, useNow } from '../store'
 import { art, type ArtId } from '../../renderer/src/lib/art'
@@ -173,8 +173,8 @@ export function App() {
       <AnimatePresence mode="wait">
         {toast && (
           <motion.div key={toast.id} className="toast" role="status" initial={{ clipPath: 'inset(50% 50% 50% 50% round 14px)', y: 10 }} animate={{ clipPath: 'inset(0% 0% 0% 0% round 14px)', y: 0, transition: { type: 'spring', stiffness: 520, damping: 34, delay: 0.22 } }} exit={{ clipPath: 'inset(50% 0% 50% 0% round 14px)', transition: { duration: 0.16 } }} transition={{ type: 'spring', stiffness: 520, damping: 34 }}>
-            <span><Wobble text={toast.text} /></span>
-            {toast.undo && <motion.button type="button" whileTap={{ scale: 0.92 }} onClick={() => { tap(); toast.undo?.(); dismissToast() }}>{toast.action ?? 'Undo'}</motion.button>}
+            <ToastText toast={toast} />
+            {toast.undo && <motion.button type="button" whileTap={{ scale: 0.92 }} onClick={() => { tap(); if (stillUndoable(toast)) toast.undo?.(); dismissToast() }}>{toast.action ?? 'Undo'}</motion.button>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -204,4 +204,28 @@ function DeskLabel() {
   const left = v.block.durationMs === null ? null : Math.max(0, v.block.durationMs - v.elapsedMs)
   const paused = s.desk.status !== 'running'
   return <span className={`tab-live num ${paused ? 'paused' : ''} ${v.block.kind === 'rest' ? 'rest' : ''}`}>{left === null ? clock(v.elapsedMs, false) : clock(left)}</span>
+}
+
+const measurer = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null
+
+/**
+ * A toast's words, its name cut short as little as it takes for the whole change to fit its two
+ * lines: measured in its own font at its own width before it is painted, so a long name never
+ * pushes out what happened ("due Tue, Dec 22" cut to "due Tue,").
+ */
+function ToastText({ toast }: { toast: Toast }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [text, setText] = useState(toast.text)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || !measurer || !toast.name) return setText(toast.text)
+    const cs = getComputedStyle(el)
+    measurer.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const spacing = parseFloat(cs.letterSpacing) || 0
+    const measure = (w: string) => measurer.measureText(w).width + spacing * w.length
+    // A little short of the box: the dancing letters are set one by one and lose a hair of kerning.
+    const width = el.clientWidth * 0.96
+    setText(fitName(toast.text, toast.name, (t) => linesOf(t, measure, width) <= 2))
+  }, [toast])
+  return <span ref={box}><Wobble text={text} /></span>
 }

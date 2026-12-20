@@ -135,13 +135,29 @@ function tie(pieces: (HTMLElement | null)[], from: HTMLElement | null) {
   const mine = pieces.filter((x): x is HTMLElement => x !== null)
   if (!mine.length) return
   const gone = () => (from ? !from.isConnected || from.style.pointerEvents === 'none' : anySheet())
+  // From a sheet, they ride with it as it moves (dragged, or sliding away), so nothing is left
+  // hanging over the hours behind it.
+  const sheet = from?.querySelector<HTMLElement>('.sheet') ?? null
+  const top = sheet?.getBoundingClientRect().top ?? 0
+  let moved = 0
+  let fading = false
   const watch = () => {
     if (!mine.some((x) => x.isConnected)) return
-    if (!gone()) return void requestAnimationFrame(watch)
-    for (const x of mine) {
-      if (!x.isConnected) continue
-      x.animate([{ opacity: getComputedStyle(x).opacity }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished.then(() => x.remove(), () => {})
+    if (sheet?.isConnected) {
+      const dy = Math.round(sheet.getBoundingClientRect().top - top)
+      if (dy !== moved) {
+        moved = dy
+        for (const x of mine) x.style.translate = `0 ${dy}px`
+      }
     }
+    if (!fading && gone()) {
+      fading = true
+      for (const x of mine) {
+        if (!x.isConnected) continue
+        x.animate([{ opacity: getComputedStyle(x).opacity }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished.then(() => x.remove(), () => {})
+      }
+    }
+    requestAnimationFrame(watch)
   }
   requestAnimationFrame(watch)
 }
@@ -177,8 +193,11 @@ function down(e: PointerEvent) {
   if (!still()) el.classList.add('juice-press')
 }
 
-/** A tap waiting for its click to run, so it is answered by what the click did. */
-interface Pending { el: HTMLElement; x: number; y: number; at: number; timer: ReturnType<typeof setTimeout> }
+/**
+ * A tap waiting for its click to run, so it is answered by what the click did. `armed`: the button
+ * already asked for a second tap when this one pressed it (Tap again to delete).
+ */
+interface Pending { el: HTMLElement; x: number; y: number; at: number; armed: boolean; timer: ReturnType<typeof setTimeout> }
 let pending: Pending | null = null
 /** A press that makes no click (a row moved under the finger) is answered after this. */
 const NO_CLICK_MS = 250
@@ -202,7 +221,7 @@ function up(e: PointerEvent) {
     clearTimeout(pending.timer)
     answer(pending)
   }
-  const p: Pending = { el, x: e.clientX, y: e.clientY, at: performance.now(), timer: setTimeout(() => answer(p), NO_CLICK_MS) }
+  const p: Pending = { el, x: e.clientX, y: e.clientY, at: performance.now(), armed: el.hasAttribute('data-armed'), timer: setTimeout(() => answer(p), NO_CLICK_MS) }
   pending = p
 }
 
@@ -219,6 +238,14 @@ function answer(p: Pending) {
   // Refused: the refusal's sound and buzz were its answer, and a run of taps starts again.
   if (refusedSince(p.at)) {
     combo = 0
+    return
+  }
+  // A first tap that only asks for a second (Delete became Tap again to delete) has done nothing
+  // yet: a tick and a ring, no confetti, and the run of taps neither grows nor starts again.
+  if (!p.armed && p.el.isConnected && p.el.hasAttribute('data-armed')) {
+    sfx.chip(0)
+    void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
+    if (!still()) tie([ring(p.x, p.y, tint(p.el))], p.el.closest<HTMLElement>('.sheet-layer'))
     return
   }
   combo = p.at - lastTap < COMBO_MS ? combo + 1 : 0

@@ -353,7 +353,7 @@ function DeleteAccountRow() {
         <span className="row-title">Delete account</span>
         <span className="row-sub" style={err ? { color: 'var(--danger)' } : undefined}>{err ?? 'Removes the account and its copy on the server. This phone keeps its own.'}</span>
       </span>
-      <button type="button" className="btn" style={{ height: 36, color: 'var(--danger)' }} disabled={busy} onClick={() => void press()}>
+      <button type="button" className="btn" style={{ height: 36, color: 'var(--danger)' }} disabled={busy} data-armed={confirm || undefined} onClick={() => void press()}>
         {busy ? 'Deleting' : confirm ? 'Confirm' : 'Delete'}
       </button>
     </div>

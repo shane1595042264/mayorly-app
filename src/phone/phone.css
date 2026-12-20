@@ -467,13 +467,13 @@ textarea.field { height: auto; min-height: 88px; padding: 12px 16px; resize: non
 .list > .row { overflow: hidden; }
 
 /* Round 7 fixes */
-/* A toast never leaves one word alone on its second line. */
-.toast > span { text-wrap: balance; }
+/* A toast fills its first line and never leaves one word alone on its second. */
+.toast > span { text-wrap: pretty; }
 .push-page { position: relative; }
 
 /* Round 8 fixes */
 /* While a toast is up the page has room under it, so it never sits on the last rows. */
-body:has(.toast) .screen { padding-bottom: 96px; }
+body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 /* The toggle's knob keeps an edge through the colour change, so it never vanishes mid-flip. */
 .toggle-knob { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.45); transition: background 180ms; }
 /* Rows fade out under the sheet's head instead of being cut by it. */
@@ -728,8 +728,8 @@ body:has(.toast) .screen { padding-bottom: 96px; }
 .cal-item.sliver::after { content: ''; position: absolute; inset: -5px 0; }
 .cal-item.sliver .cal-stripe { width: 100%; border-radius: 2px; opacity: 0.85; }
 /* A toast floats over the hours; their end can still scroll up past it. */
-body:has(.toast) .screen.screen-cal { padding-bottom: 0; }
-body:has(.toast) .cal-scroll { padding-bottom: 110px; }
+body:has(.toast) .screen.screen-cal, body.toasted .screen.screen-cal { padding-bottom: 0; }
+body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; }
 /* A long title takes two lines in a sheet's head at most, and Done stays at the top beside it. */
 .sheet-head { align-items: flex-start; }
 .sheet-head h2 { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

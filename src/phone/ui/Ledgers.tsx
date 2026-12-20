@@ -277,7 +277,7 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
         <button type="button" onClick={done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/complete', id: entry.id }); showToast(`Cleared ${entry.title}`, () => { act({ type: 'entry/reopen', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })}><Check size={20} />Clear</button>
         {index > 0 && <button type="button" onClick={() => act({ type: 'entry/move', id: entry.id, toIndex: index - 1 })}><ArrowUp size={20} />Earlier in the flow</button>}
         {index >= 0 && index < flow.length - 1 && <button type="button" onClick={() => act({ type: 'entry/move', id: entry.id, toIndex: index + 1 })}><ArrowDown size={20} />Later in the flow</button>}
-        <button type="button" className="danger" onClick={() => (confirm ? done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/delete', id: entry.id }); showToast(`Deleted ${entry.title}`, () => { act({ type: 'entry/restore', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })() : setConfirm(true))}>
+        <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => (confirm ? done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/delete', id: entry.id }); showToast(`Deleted ${entry.title}`, () => { act({ type: 'entry/restore', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })() : setConfirm(true))}>
           <Trash size={20} />{confirm ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
         </button>
       </div>
@@ -356,7 +356,7 @@ function LedgerForm({ ledger, onClose }: { ledger: Ledger | null; onClose: () =>
       </div>
       {ledger && (
         <div className="menu" style={{ marginTop: 16 }}>
-          <button type="button" className="danger" onClick={() => (confirm ? (act({ type: 'ledger/delete', id: ledger.id }), onClose()) : setConfirm(true))}>
+          <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => (confirm ? (act({ type: 'ledger/delete', id: ledger.id }), onClose()) : setConfirm(true))}>
             <Trash size={20} />{confirm ? 'Delete: its entries go to the tray' : 'Delete ledger'}
           </button>
         </div>

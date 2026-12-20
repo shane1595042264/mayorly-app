@@ -57,7 +57,7 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
           <div className="menu">
             {sitting ? <button type="button" disabled><Play size={20} />On the desk now</button> : <button type="button" onClick={() => { act({ type: 'desk/select', leisureId: menu.id }); setMenu(null) }}><Play size={20} />Sit down now</button>}
             {/* What is on the desk is not taken off the list under it; stand down first. */}
-            <button type="button" className="danger" disabled={sitting} onClick={() => (removing ? (act({ type: 'leisure/delete', id: menu.id }), setMenu(null), setRemoving(false)) : setRemoving(true))}><Trash size={20} />{sitting ? 'Stand down to remove it' : removing ? 'Tap again to remove it' : 'Remove from the list'}</button>
+            <button type="button" className="danger" disabled={sitting} data-armed={removing || undefined} onClick={() => (removing ? (act({ type: 'leisure/delete', id: menu.id }), setMenu(null), setRemoving(false)) : setRemoving(true))}><Trash size={20} />{sitting ? 'Stand down to remove it' : removing ? 'Tap again to remove it' : 'Remove from the list'}</button>
           </div>
           {menu.cues.length > 0 && (
             <>

@@ -72,10 +72,13 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * cover each other.
  */
 const TURN = { type: 'spring', stiffness: 380, damping: 40 } as const
+// A page turns by the width of the screen, so the one leaving is past the edge before it is taken
+// away, never left standing in the margin beside the one arriving.
+interface Turn { d: number; w: number }
 const PAGE: Variants = {
-  enter: (d: number) => ({ x: `${d * 100}%` }),
-  center: { x: '0%', transition: TURN },
-  leave: (d: number) => ({ x: `${d * -100}%`, transition: TURN }),
+  enter: ({ d, w }: Turn) => ({ x: d * w }),
+  center: { x: 0, transition: TURN },
+  leave: ({ d, w }: Turn) => ({ x: -d * w, transition: TURN }),
 }
 
 export function Calendar({ home = 0 }: { home?: number }) {
@@ -184,7 +187,9 @@ export function Calendar({ home = 0 }: { home?: number }) {
     const view = inView()
     const nowMin = day === today ? wallMinutes(Date.now(), tz) : null
     if (!view || (placed.length === 0 && nowMin === null)) return
-    const seen = placed.some((p) => p.bottom > view[0] && p.top < view[1]) || (nowMin !== null && nowMin >= view[0] && nowMin <= view[1])
+    // What ran on from the night before counts only on a day with nothing of its own.
+    const own = placed.filter((p) => !p.carried)
+    const seen = (own.length ? own : placed).some((p) => p.bottom > view[0] && p.top < view[1]) || (nowMin !== null && nowMin >= view[0] && nowMin <= view[1])
     if (!seen) scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, nowMin, view[1] - view[0]), true)
   }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -223,6 +228,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
   const stepWeek = (n: number) => { tap(); go(addDays(day, 7 * n, tz)) }
 
   const openNew = (minute?: number) => edit({ event: null, ...newEventTimes(day, Date.now(), tz, s, minute) })
+  const turn: Turn = { d: dir, w: typeof window !== 'undefined' ? window.innerWidth : 430 }
 
   return (
     <div className="cal">
@@ -238,8 +244,8 @@ export function Calendar({ home = 0 }: { home?: number }) {
           <button type="button" className="btn icon-btn" aria-label="New event" onClick={() => openNew()}><Plus size={20} /></button>
         </header>
         <div className="cal-strip-wrap">
-          <AnimatePresence initial={false} custom={dir} mode="popLayout">
-            <motion.div key={sunday} className="cal-strip" custom={dir} variants={PAGE} initial="enter" animate="center" exit="leave" {...swipes(stepWeek)}>
+          <AnimatePresence initial={false} custom={turn} mode="popLayout">
+            <motion.div key={sunday} className="cal-strip" custom={turn} variants={PAGE} initial="enter" animate="center" exit="leave" {...swipes(stepWeek)}>
               {week.map((d) => <StripDay key={d} s={s} d={d} day={day} today={today} now={now} tz={tz} births={births} onPick={() => { if (!swiping()) go(d) }} />)}
             </motion.div>
           </AnimatePresence>
@@ -248,8 +254,8 @@ export function Calendar({ home = 0 }: { home?: number }) {
 
       <div ref={scroller} className="cal-scroll">
         <div className="cal-pager">
-          <AnimatePresence initial={false} custom={dir} mode="popLayout">
-            <motion.div key={day} data-day={day} className="cal-page" custom={dir} variants={PAGE} initial="enter" animate="center" exit="leave" {...swipes(stepDay)}>
+          <AnimatePresence initial={false} custom={turn} mode="popLayout">
+            <motion.div key={day} data-day={day} className="cal-page" custom={turn} variants={PAGE} initial="enter" animate="center" exit="leave" {...swipes(stepDay)}>
               <DayHead s={s} day={day} next={next} today={today} tz={tz} births={births} empty={items.length === 0} trouble={trouble}
                 onAllDay={(id) => show({ kind: 'allday', id })} onTroubles={() => setTroublesOpen(true)} onPlan={() => setPlanOpen(true)} />
               <Timeline s={s} day={day} today={today} now={now} tz={tz} placed={placed}
@@ -321,7 +327,10 @@ function DayHead({ s, day, next, today, tz, births, empty, trouble, onAllDay, on
   const key = dayKey(day + DAY / 2, tz)
   const setWorkDay = (off: boolean) => {
     act({ type: 'calendar/work-day', day: key, off })
-    showToast(off ? `No work on ${shortDate(day, tz)}` : `Work back on ${shortDate(day, tz)}`, () => act({ type: 'calendar/work-day', day: key, off: !off }))
+    showToast(off ? `No work on ${shortDate(day, tz)}` : `Work back on ${shortDate(day, tz)}`, {
+      undo: () => act({ type: 'calendar/work-day', day: key, off: !off }),
+      still: () => hoursOn(current(), day, tz).off === off,
+    })
   }
   const horizonEnd = s.calendar.horizonEnd
   // The plan reaches to the end of its last day; a day past it has nothing planned yet.
@@ -433,7 +442,7 @@ function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyS
     const runs = it.parts.length > 1 ? `${it.parts.length} sessions` : ''
     when = `${it.block.assumed ? '~' : ''}${when}${runs && size === 'tall' ? `, ${runs}` : ''}${ledger ? `  ${ledger.code}` : ''}`
     if (it.block.late) mark = <Warning size={13} weight="fill" />
-    label = `${title}, planned ${range}${runs ? `, ${runs} back to back` : it.block.of > 1 ? `, part ${it.block.chunk} of ${it.block.of}` : ''}${it.block.assumed ? ', no estimate yet' : ''}${it.block.late ? ', ends past its due' : ''}${live ? ', on the desk now' : ''}`
+    label = `${title}, planned ${range}${runs ? `, ${runs} back to back` : it.block.of > 1 ? `, part ${it.block.chunk} of ${it.block.of}` : ''}${it.block.assumed ? ', no estimate yet' : ''}${it.block.late ? ', finishes past its due' : ''}${live ? ', on the desk now' : ''}`
   } else if (it.kind === 'event') {
     const kind = eventKind(it.event)
     const held = it.event.entryId !== null
@@ -507,6 +516,8 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
   const why = lateNow ? troubleWords(lateNow, true, tz) : waitNow ? troubleWords(waitNow, false, tz) : null
   const b = useLast(live)
   const entry = s.entries.find((e) => e.id === (id !== undefined ? b?.entryId : entryId)) ?? null
+  // A late session opened from the day says how late in the plan sheet's own words.
+  const lateHere = !tr && live?.late && entry ? troubles(s, Date.now()).late.find((t) => t.entryId === entry.id) ?? null : null
   // What this sheet changed, each field as it was before its first change here, which Undo puts
   // back: a change a sync brought in meanwhile is not the sheet's to undo.
   const changed = useRef<{ estimateMin?: number | null; due?: number | null }>({})
@@ -529,8 +540,8 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     if (!('estimateMin' in changed.current)) changed.current.estimateMin = now.estimateMin
     act({ type: 'entry/update', id: entry.id, patch: { estimateMin: want } })
   }
-  /** What the sheet changed on the entry, in words, and the act that puts it back; null when nothing changed. */
-  const edits = (): { words: string; undo: () => void } | null => {
+  /** What the sheet changed on the entry, in words, the act that puts it back, and whether that is still so; null when nothing changed. */
+  const edits = (): { words: string; undo: () => void; still: () => boolean } | null => {
     const c = changed.current
     const e = current().entries.find((x) => x.id === entry.id)
     if (!e) return null
@@ -544,20 +555,26 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
       words.push(e.due != null ? `due ${dayTimeLabel(e.due, tz)}` : 'no due')
       back.due = c.due
     }
-    return words.length ? { words: words.join(', '), undo: () => act({ type: 'entry/update', id: e.id, patch: back }) } : null
+    const after = { estimateMin: e.estimateMin, due: e.due ?? null }
+    const still = () => {
+      const x = current().entries.find((y) => y.id === e.id)
+      return !!x && (!('estimateMin' in back) || x.estimateMin === after.estimateMin) && (!('due' in back) || (x.due ?? null) === after.due)
+    }
+    return words.length ? { words: words.join(', '), undo: () => act({ type: 'entry/update', id: e.id, patch: back }), still } : null
   }
+  const name = clip(entry.title, 60)
   const close = () => {
     saveEstimate()
     const ch = edits()
     onClose()
-    if (ch) showToast(`${clip(entry.title)}: ${ch.words}`, ch.undo)
+    if (ch) showToast(`${name}: ${ch.words}`, { undo: ch.undo, still: ch.still, name })
   }
   const start = () => {
     saveEstimate()
     const ch = edits()
     onClose()
     startFromCalendar(entry.id)
-    if (ch) showToast(`${clip(entry.title)}: ${ch.words}`, ch.undo)
+    if (ch) showToast(`${name}: ${ch.words}`, { undo: ch.undo, still: ch.still, name })
   }
   const pin = () => {
     if (!b) return
@@ -568,7 +585,13 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     const events = current().calendar.events
     const made = events.length > before ? events[events.length - 1] : null
     onClose()
-    if (made) showToast(`Pinned ${clip(entry.title)}, ${rangeLabel(made.start, made.end, tz)}`, () => { act({ type: 'calendar/event-delete', id: made.id }); ch?.undo() })
+    if (made) {
+      showToast(`Pinned ${name}, ${rangeLabel(made.start, made.end, tz)}`, {
+        undo: () => { act({ type: 'calendar/event-delete', id: made.id }); ch?.undo() },
+        still: () => current().calendar.events.some((x) => x.id === made.id),
+        name,
+      })
+    }
     else showToast('The plan has moved that block. Open it again.')
   }
   const due = entry.due != null ? toFields(entry.due, tz) : null
@@ -586,7 +609,12 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     const ch = edits()
     act({ type: 'entry/update', id: entry.id, patch: { offCalendar: true } })
     onClose()
-    showToast(`${clip(entry.title)} is off the calendar`, () => { act({ type: 'entry/update', id: entry.id, patch: { offCalendar: false } }); ch?.undo() })
+    showToast(`${name} is off the calendar`, {
+      undo: () => { act({ type: 'entry/update', id: entry.id, patch: { offCalendar: false } }); ch?.undo() },
+      // Put back in the plan sheet since, it has nothing left to undo.
+      still: () => current().entries.find((x) => x.id === entry.id)?.offCalendar === true,
+      name,
+    })
   }
   return (
     <Sheet title={entry.title} short onClose={close}>
@@ -600,7 +628,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
         ? <p className={`cal-sheet-note ${lateNow ? 'danger' : ''}`}>{why}.{live ? '' : ' A later due, a shorter estimate or a longer plan makes room for it.'}</p>
         : <p className="cal-sheet-note">It fits the plan now.</p>)}
       {!tr && b && !live && <p className="cal-sheet-note danger">The plan no longer has this block: it has moved or the entry needs no more time.</p>}
-      {!tr && b && live && b.late && <p className="cal-sheet-note danger">Ends past its due{entry.due != null ? `, ${dayTimeLabel(entry.due, tz)}` : ''}.</p>}
+      {!tr && b && live && b.late && <p className="cal-sheet-note danger">{lateHere ? troubleWords(lateHere, true, tz) : `Finishes past its due${entry.due != null ? `, ${dayTimeLabel(entry.due, tz)}` : ''}`}.</p>}
       {b && live && b.assumed && <p className="cal-sheet-note">No estimate yet, so it got the shortest session. Give it one below.</p>}
       <div className="menu cal-sheet-menu">
         {running ? (
@@ -636,10 +664,17 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
     if (!confirm) { setConfirm(true); return }
     act({ type: 'calendar/event-delete', id: e.id })
     onClose()
-    const words = kind === 'pin' ? `Unpinned ${clip(e.title)}` : `Deleted ${clip(e.title)}`
+    const name = clip(e.title, 60)
+    const words = kind === 'pin' ? `Unpinned ${name}` : `Deleted ${name}`
     // Time kept for an entry cannot be made again once it has ended (the calendar refuses those in the past), so it offers no Undo.
-    if (e.entryId && e.end <= Date.now()) showToast(words)
-    else showToast(words, () => act({ type: 'calendar/event-add', title: e.title, start: e.start, end: e.end, note: e.note, entryId: e.entryId, origin: e.origin }))
+    if (e.entryId && e.end <= Date.now()) showToast(words, { name })
+    else {
+      showToast(words, {
+        undo: () => act({ type: 'calendar/event-add', title: e.title, start: e.start, end: e.end, note: e.note, entryId: e.entryId, origin: e.origin }),
+        still: () => !current().calendar.events.some((x) => x.id === e.id),
+        name,
+      })
+    }
   }
   const about = kind === 'pin'
     ? `Time kept for ${entry?.title ?? 'an entry'}. It counts toward the entry, and the plan goes around it.`
@@ -660,9 +695,9 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
         <button type="button" disabled={!live} onClick={() => onEdit(e)}><PencilSimple size={20} />Edit</button>
         {/* Unpinning gives the time back to the plan and deletes nothing, so it is not dressed as a deletion. */}
         {kind === 'pin' ? (
-          <button type="button" disabled={!live} onClick={remove}><PushPinSlash size={20} />{confirm ? 'Tap again to unpin' : 'Unpin'}</button>
+          <button type="button" disabled={!live} onClick={remove} data-armed={confirm || undefined}><PushPinSlash size={20} />{confirm ? 'Tap again to unpin' : 'Unpin'}</button>
         ) : (
-          <button type="button" className="danger" disabled={!live} onClick={remove}><Trash size={20} />{confirm ? 'Tap again to delete' : 'Delete'}</button>
+          <button type="button" className="danger" disabled={!live} onClick={remove} data-armed={confirm || undefined}><Trash size={20} />{confirm ? 'Tap again to delete' : 'Delete'}</button>
         )}
       </div>
     </Sheet>
@@ -756,10 +791,15 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
       onSaved(start, end)
       // Says where it went when it moved, and Undo takes you back to where it was.
       const moved = startOfDayIn(start, tz) !== startOfDayIn(was.start, tz)
-      const words = moved ? `Moved ${clip(t)} to ${dayTimeLabel(start, tz)}` : start !== was.start || end !== was.end ? `Saved ${clip(t)}, ${rangeLabel(start, end, tz)}` : `Saved ${clip(t)}`
-      showToast(words, () => {
-        act({ type: 'calendar/event-update', id: was.id, patch: { title: was.title, start: was.start, end: was.end, note: was.note ?? '' } })
-        onSaved(was.start, was.end)
+      const name = clip(t, 60)
+      const words = moved ? `Moved ${name} to ${dayTimeLabel(start, tz)}` : start !== was.start || end !== was.end ? `Saved ${name}, ${rangeLabel(start, end, tz)}` : `Saved ${name}`
+      showToast(words, {
+        undo: () => {
+          act({ type: 'calendar/event-update', id: was.id, patch: { title: was.title, start: was.start, end: was.end, note: was.note ?? '' } })
+          onSaved(was.start, was.end)
+        },
+        still: () => current().calendar.events.some((x) => x.id === was.id && x.start === start && x.end === end && x.title === t),
+        name,
       })
       return
     }
@@ -771,7 +811,12 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
     if (!made) return refuseAt()
     onClose()
     onSaved(start, end)
-    showToast(`${editing ? 'Saved' : 'Added'} ${clip(t)}, ${dayTimeLabel(start, tz)}`, () => act({ type: 'calendar/event-delete', id: made.id }))
+    const name = clip(t, 60)
+    showToast(`${editing ? 'Saved' : 'Added'} ${name}, ${dayTimeLabel(start, tz)}`, {
+      undo: () => act({ type: 'calendar/event-delete', id: made.id }),
+      still: () => current().calendar.events.some((x) => x.id === made.id),
+      name,
+    })
   }
   // Cancel throws the changes away. A swipe down, a tap outside or Escape keeps them, as the ledger
   // form does: saved when they can be, and when they cannot the form stays up, says why at the

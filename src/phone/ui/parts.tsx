@@ -37,6 +37,8 @@ export function LedgerDot({ ledger }: { ledger: Ledger | null | undefined }) {
  * saves calls it Cancel and gives it `onDone`, so Cancel throws its changes away while a swipe
  * down, a tap outside or Escape (`onClose`) may keep them.
  */
+const RISE = { type: 'tween', duration: 0.42, ease: [0.2, 0.9, 0.3, 1] } as const
+
 export function Sheet({ title, onClose, onDone, short, action, className, done = 'Done', doneRef, children }: { title: string; onClose: () => void; onDone?: () => void; short?: boolean; action?: ReactNode; className?: string; done?: string; doneRef?: Ref<HTMLButtonElement>; children: ReactNode }) {
   // A sheet holds any toast out of sight while it is up, so nothing sits over its buttons; the
   // toast comes back, Undo and all, once the sheets have gone.
@@ -107,7 +109,10 @@ export function Sheet({ title, onClose, onDone, short, action, className, done =
         role="dialog"
         aria-label={title}
         initial={{ y: '100%' }}
-        animate={{ y: 0 }}
+        // It rises on a curve that moves from its first frame, so the tap is answered at once (a
+        // spring from rest barely stirs for its first frames); it leaves on the spring, which
+        // carries a flick's speed.
+        animate={{ y: 0, transition: RISE }}
         exit={{ y: '100%' }}
         transition={{ type: 'spring', stiffness: 420, damping: 40 }}
         drag="y"

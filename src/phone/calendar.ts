@@ -76,9 +76,30 @@ export function wallMinutes(t: number, tz: string): number {
   return h * 60 + m
 }
 
-/** 9:30 AM, as the person's locale writes a time, in the zone. */
+/** 9:30 AM, as the person's locale writes a time, in the zone; in the hour the clocks show twice, with the zone's name: 1:30 AM CDT. */
 export function timeLabel(t: number, tz: string): string {
-  return tight(format(tz, { hour: 'numeric', minute: '2-digit' }), t)
+  return stamp(t, tz, false, shownTwice(t, tz))
+}
+
+/** A time, with its date when asked, and the zone's short name when the clocks alone cannot tell it apart. */
+function stamp(t: number, tz: string, withDay: boolean, zone: boolean): string {
+  return tight(format(tz, { ...(withDay ? { weekday: 'short', month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', ...(zone ? { timeZoneName: 'short' } : {}) }), t)
+}
+
+/** Whether the clocks show this instant's time twice that day: the hour they go back. */
+export function shownTwice(t: number, tz: string): boolean {
+  const w = wallClock(t, tz)
+  return instantsAt(tz, w.y, w.m, w.d, w.minutes).length > 1
+}
+
+/** The zone's short name at an instant (CDT, CST), which changes when the clocks do. */
+function zoneAt(t: number, tz: string): string {
+  return format(tz, { hour: 'numeric', timeZoneName: 'short' }, 'en-US').formatToParts(t).find((p) => p.type === 'timeZoneName')?.value ?? ''
+}
+
+/** Whether a span needs its zone named at each end: it crosses a clock change, or touches the hour shown twice. */
+function needsZone(start: number, end: number, tz: string): boolean {
+  return zoneAt(start, tz) !== zoneAt(end, tz) || shownTwice(start, tz) || shownTwice(end, tz)
 }
 
 /** A time as the format writes it, its figures and its AM or PM held together, so no line ends between them. */
@@ -87,22 +108,26 @@ function tight(f: Intl.DateTimeFormat, t: number): string {
   return parts.map((p, i) => (p.type === 'literal' && /^\s+$/.test(p.value) && (parts[i + 1]?.type === 'dayPeriod' || parts[i - 1]?.type === 'dayPeriod') ? '\u00a0' : p.value)).join('')
 }
 
-/** 9:30 to 10:15 AM, in the zone; an item that runs into another day says so. */
+/**
+ * 9:30 to 10:15 AM, in the zone; an item that runs into another day says so. Across a clock change,
+ * or in the hour the clocks show twice, each end names its zone: 1:00 AM CDT to 1:00 AM CST.
+ */
 export function rangeLabel(start: number, end: number, tz: string): string {
   const sameDay = startOfDayIn(start, tz) === startOfDayIn(end - 1, tz)
-  if (!sameDay) return `${dayTimeLabel(start, tz)} to ${dayTimeLabel(end, tz)}`
-  return `${timeLabel(start, tz)} to ${timeLabel(end, tz)}`
+  const zone = needsZone(start, end, tz)
+  return `${stamp(start, tz, !sameDay, zone)} to ${stamp(end, tz, !sameDay, zone)}`
 }
 
 /** When a thing is, for its sheet: Mon, Dec 21, 9:30 to 10:15 AM, or both days when it runs into another. */
 export function whenLabel(start: number, end: number, tz: string): string {
   const sameDay = startOfDayIn(start, tz) === startOfDayIn(end - 1, tz)
-  return `${dayTimeLabel(start, tz)} to ${sameDay ? timeLabel(end, tz) : dayTimeLabel(end, tz)}`
+  const zone = needsZone(start, end, tz)
+  return `${stamp(start, tz, true, zone)} to ${stamp(end, tz, !sameDay, zone)}`
 }
 
-/** Mon, Dec 21, 9:30 AM, in the zone. */
+/** Mon, Dec 21, 9:30 AM, in the zone; with the zone's name in the hour the clocks show twice. */
 export function dayTimeLabel(t: number, tz: string): string {
-  return tight(format(tz, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), t)
+  return stamp(t, tz, true, shownTwice(t, tz))
 }
 
 /**
@@ -275,9 +300,10 @@ export function layoutDay<T extends { id: string; start: number; end: number }>(
   const rows = items.map((item) => {
     const top = minuteOn(Math.max(item.start, day), day, next, tz)
     let bottom = minuteOn(Math.min(item.end, next), day, next, tz)
-    // The hour the clocks go back is drawn once, so something inside it can end above where it
-    // starts on the wall clock: it is drawn from its start for as long as it lasts.
-    if (bottom < top) bottom = top + (Math.min(item.end, next) - Math.max(item.start, day)) / MIN
+    // The hour the clocks go back is drawn once, so something inside it can end on or above where
+    // it starts on the wall clock (1:00 AM CDT to 1:00 AM CST): it is drawn from its start for as
+    // long as it lasts.
+    if (bottom <= top) bottom = top + (Math.min(item.end, next) - Math.max(item.start, day)) / MIN
     return { item, top, bottom: Math.min(bottom, DAY_MIN), col: 0, cols: 1, group: 0, carried: item.start < day }
   })
   rows.sort((a, b) => a.top - b.top || b.bottom - a.bottom || (a.item.id < b.item.id ? -1 : 1))

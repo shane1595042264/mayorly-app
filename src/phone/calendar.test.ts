@@ -3,7 +3,7 @@ import { birthdayIndex, firstRunState, reduce, type Action, type CalBlock, type 
 import { replanAction, startOfDayIn, wallClock, zonedEpoch } from '../shared/windows'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, DAY, DAY_MIN, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
-  minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, runningOn, startAction, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
+  minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, rangeLabel, runningOn, startAction, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
   weekDays, weekStart, whenLabel, zoneName, type Placed,
 } from './calendar'
 
@@ -85,6 +85,24 @@ describe('where things sit on a day', () => {
     // 1:30 the first time to 1:10 the second time: forty minutes, ending above its start on the clock.
     const [p] = layoutDay([item('a', at(2026, 11, 1, 1, 30), at(2026, 11, 1, 1, 10) + 60 * MIN)], fall, addDays(fall, 1, TZ), TZ)
     expect([p.top, p.bottom]).toEqual([90, 130])
+    // 1:00 the first time to 1:00 the second: an hour, ending where it starts on the clock.
+    const one = at(2026, 11, 1, 1)
+    const [q] = layoutDay([item('b', one, one + 60 * MIN)], fall, addDays(fall, 1, TZ), TZ)
+    expect([q.top, q.bottom]).toEqual([60, 120])
+  })
+
+  it('names the zone where the clocks alone cannot tell two times apart', () => {
+    const one = at(2026, 11, 1, 1)
+    const range = rangeLabel(one, one + 60 * MIN, TZ)
+    expect(range).toMatch(/1:00\sAM\sCDT to 1:00\sAM\sCST/)
+    // Across the change the other way, and a time in the hour shown twice.
+    expect(rangeLabel(at(2026, 3, 8, 1, 30), at(2026, 3, 8, 3, 30), TZ)).toMatch(/CST to .*CDT/)
+    expect(timeLabel(one + 30 * MIN, TZ)).toMatch(/CDT/)
+    expect(timeLabel(one + 90 * MIN, TZ)).toMatch(/CST/)
+    expect(whenLabel(one, one + 60 * MIN, TZ)).toMatch(/Sun, Nov 1, 1:00\sAM\sCDT to 1:00\sAM\sCST/)
+    // Any other day, no zone.
+    expect(rangeLabel(at(2026, 12, 19, 9), at(2026, 12, 19, 10), TZ)).not.toMatch(/C[DS]T/)
+    expect(timeLabel(at(2026, 11, 1, 2, 30), TZ)).not.toMatch(/C[DS]T/)
   })
 
   it('cuts what runs in from the day before or out past midnight at the day', () => {
