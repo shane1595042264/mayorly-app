@@ -92,6 +92,12 @@ export interface PlanInput {
    * the session the desk is in, for what the plan has at now when that session is off the plan.
    */
   pull?: boolean
+  /**
+   * The tasks the desk moves among by itself in this sitting (a superset's slots it has worked): the
+   * session at now of one the desk has moved on from is the desk's, not the plan's, and gives way to
+   * the desk's task as a session placed at now for the desk does.
+   */
+  sitting?: Id[]
 }
 
 export interface PlanResult {
@@ -189,7 +195,8 @@ function wantsPull(input: PlanInput, r: PlanResult): boolean {
   const w = input.working
   const { now } = input
   if (!w || !input.tasks.some((t) => t.id === w.id && t.needMin > 0)) return false
-  const keptAtNow = (id: Id) => input.previous.some((q) => q.taskId === id && !q.pulled && q.start <= now && now < q.end)
+  const sitting = new Set(input.sitting ?? [])
+  const keptAtNow = (id: Id) => !sitting.has(id) && input.previous.some((q) => q.taskId === id && !q.pulled && q.start <= now && now < q.end)
   return !r.placements.some((p) => p.start <= now && now < p.end && (p.taskId === w.id || keptAtNow(p.taskId)))
 }
 
@@ -284,8 +291,14 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
   const grid = step * MIN
   const breakMs = Math.max(0, input.breakMin) * MIN
   const windows = clip(normalize(input.windows), now, horizonEnd)
-  let free = subtract(windows, normalize(input.busy))
+  const busy = normalize(input.busy)
+  let free = subtract(windows, busy)
   const open0 = free
+  // The room the desk's session at now has: from now to the first busy time, whatever the windows
+  // say, since the desk is working now; none while busy time holds now.
+  const roomEnd = busy.some((b) => b.start <= now && now < b.end) ? now : busy.reduce((e, b) => (b.start > now ? Math.min(e, b.start) : e), horizonEnd)
+  // The tasks of the sitting whose session at now gives way to the desk's, while the desk is placed at now.
+  const sitting = new Set(pulling ? input.sitting ?? [] : [])
   const tasks = order(input.tasks, input.mode)
   const byId = new Map(tasks.map((t) => [t.id, t]))
   const desk = input.working ?? null
@@ -321,6 +334,8 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
     const pieces: Placement[] = []
     const from = Math.max(now, t.notBefore ?? 0)
     const working = t.id === input.working?.id
+    // What pieces of the task kept ahead hold already: the desk's session at now leaves it to them.
+    const ahead = Math.max(0, t.needMin - need)
     const least = shortest(t)
     const most = longest(t)
     let last = after
@@ -357,6 +372,20 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
           stoppedAtDue = true
           break
         }
+      }
+      // It ends where the desk finishes the task, as the session in progress does a minute on; a task
+      // that may not be split takes the gap only when all of it fits there.
+      if (s === now && working) {
+        const d = deskAt(t, rem, base + len * MIN, fits, ahead)
+        if (d && (t.splittable || d.whole)) {
+          pieces.push({ taskId: t.id, start: now, end: d.end, late: t.due !== null && d.end > t.due })
+          gaps = subtract(gaps, [held({ start: now, end: d.end })])
+          last = Math.max(last, d.end)
+          rem = d.after
+          i = -1
+          continue
+        }
+        if (!t.splittable) continue
       }
       let chunk = rem
       if (!t.splittable) {
@@ -400,6 +429,9 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
   // was already late. A replan at the same moment meets the session in progress starting now, and
   // keeps it on the same terms.
   const stays = (p: Placement, t: PlanTask): Interval | null => {
+    // The desk's session placed at now for it keeps its room, up to the first busy time, whatever the
+    // windows or its task's start say: it is what the desk is doing.
+    if (p.pulled && t.id === desk?.id && p.start <= now && now < p.end) return roomEnd > now ? { start: now, end: Math.min(p.end, roomEnd) } : null
     if (p.start < now && now < p.end) {
       if (t.notBefore !== null && now < t.notBefore) return null
       const open = free.find((f) => f.start <= now && now < f.end)
@@ -413,6 +445,37 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
 
   // A piece holds its whole minutes rounded up to the grid, as the need is rounded up.
   const holds = (from: number, to: number) => roundUp(Math.ceil((to - from) / MIN), step)
+  // The desk's session from now to as late as `until`, which is on the grid: it ends where the desk
+  // finishes its task, on the grid, never later than `until` nor longer than a session of the task may
+  // be, and what the task has after it is the whole minutes it really has left past that end, cut as
+  // its pieces are. Counted as the session in progress is a minute on, so it holds still as the desk
+  // works it. `whole`: it holds all the task has left. Null when it would end by now. `ahead`: what
+  // pieces of the task kept ahead already hold of its minutes left, which the session leaves to them.
+  const deskAt = (t: PlanTask, rem: number, until: number, fits: (n: number) => boolean, ahead = 0) => {
+    if (!desk || until <= now) return null
+    const most = longest(t)
+    const left = (Number.isFinite(desk.left) && desk.left > 0 ? desk.left : rem + ahead) - ahead
+    if (left <= 0) return null
+    const cap = holds(now, until) > most ? Math.floor((now + most * MIN) / grid) * grid : until
+    const finish = roundUp(now + left * MIN, grid)
+    const end = Math.min(cap, finish)
+    if (end <= now) return null
+    const used = Math.min(holds(now, end), rem)
+    // What it has after the session: what the desk really has left past it, on the grid, as the
+    // session in progress counts it. Beside pieces of the task kept ahead, sized before the session
+    // was, a remainder too short to be a piece is the minutes of the grid step the session started in
+    // that it does not cover: the pieces ahead hold them, as they would the session in progress's,
+    // when what the session leaves of the need cuts as the task's pieces do.
+    const rest = Math.max(0, roundUp(Math.round(left * MIN) - (end - now), grid) / MIN)
+    const less = Math.max(0, Math.min(rest, rem - used))
+    let after = !t.splittable ? 0 : Math.max(ahead > 0 && rest > 0 && !fits(rest) && (less === 0 || fits(less)) ? less : rest, rem - most)
+    if (after > 0 && !fits(after)) {
+      let n = after + step
+      while (n < rem - used && !fits(n)) n += step
+      if (n <= rem - used && fits(n)) after = n
+    }
+    return { end, after: Math.min(rem, after), whole: end >= finish }
+  }
   // What last time's plan held of a task after one of its pieces: its later pieces, a piece released
   // for a task due sooner or one something fixed has landed on since among them, and what it had no
   // room for or held in blocks released since (`owed`). Those minutes are placed again, never hidden.
@@ -439,24 +502,24 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
   // Whether a piece of a task with a due may end at `end`: before the due, or already late.
   const dueAllows = (t: PlanTask, p: Placement, end: number) => t.due === null || end <= t.due || p.late
   let grew: Id | null = null
-  // The desk's task at now, when nothing kept from last time holds now: from now, as long as a session
-  // of the task may be and up to the first piece of another task kept from last time, which it never
-  // pushes out; the task's own pieces ahead hold what is left.
+  // The desk's task at now, when nothing kept from last time holds now: from now, in whatever room
+  // there is (inside the windows or not, however short), up to the first busy time and the first piece
+  // of another task kept from last time, which it never pushes out, and no longer than a session of the
+  // task may be. It ends where the desk finishes the task and counts what the task has after it from
+  // what it really has left, as the session in progress does a minute on, so it holds still as the desk
+  // works; the task's own pieces ahead hold what is left.
   let pulledYet = !pulling
   const pull = () => {
     if (pulledYet) return
     pulledYet = true
     const t = desk ? byId.get(desk.id) : undefined
     const rem = t ? remaining.get(t.id) ?? 0 : 0
-    if (!t || rem <= 0 || placements.some((q) => q.start <= now && now < q.end)) return
-    const open = free.find((f) => f.start <= now && now < f.end)
-    if (!open) return
-    const stop = standing.reduce((e, q) => (q.taskId !== t.id && q.start >= now ? Math.min(e, q.start - breakMs) : e), open.end)
-    if (stop <= now) return
-    const first = cut(t, rem, cutOf(t), [{ start: now, end: stop }], -Infinity).pieces[0]
-    if (!first || first.start !== now) return
-    take({ ...first, pulled: true })
-    remaining.set(t.id, rem - Math.round((first.end - Math.floor(now / grid) * grid) / MIN))
+    if (!desk || !t || rem <= 0 || placements.some((q) => q.start <= now && now < q.end)) return
+    const stop = standing.reduce((e, q) => (q.taskId !== t.id && q.start >= now ? Math.min(e, q.start - breakMs) : e), roomEnd)
+    const d = deskAt(t, rem, Math.floor(stop / grid) * grid, cutOf(t))
+    if (!d) return
+    take({ taskId: t.id, start: now, end: d.end, late: t.due !== null && d.end > t.due, pulled: true })
+    remaining.set(t.id, d.after)
   }
   for (const p of kept) {
     if (p.start > now) pull()
@@ -497,8 +560,9 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
     // task with no room for the rest says so.
     if (start === now) {
       const mine = desk !== null && t.id === desk.id
-      // Placed here only for the desk, it goes once the desk has left its task.
-      if (p.pulled && !mine) continue
+      // Placed here only for the desk, it goes once the desk has left its task; so does the session of
+      // a slot the sitting has moved on from, while the desk's is placed at now.
+      if ((p.pulled || sitting.has(t.id)) && !mine) continue
       const whole = Math.floor(p.end / grid) * grid
       const took = Math.max(0, holds(start, whole) - holds(start, until))
       const later = heldAfter(p)
@@ -596,6 +660,18 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
         best = chosen
       }
       for (const p of best.pieces) take(p)
+      // A piece the desk's session at now leaves that runs on from a piece of its task kept ahead is
+      // one session with it, as the session in progress's next plan makes it, as long as one may be.
+      if (desk !== null && t.id === desk.id && t.splittable) {
+        const mine = placements.filter((p) => p.taskId === t.id && p.start > now).sort((a, b) => a.start - b.start)
+        for (let k = mine.length - 1; k > 0; k--) {
+          const [a, b] = [mine[k - 1], mine[k]]
+          if (a.end !== b.start || holds(a.start, b.end) > longest(t) || !best.pieces.includes(b) || best.pieces.includes(a)) continue
+          a.end = b.end
+          a.late = t.due !== null && a.end > t.due
+          placements.splice(placements.indexOf(b), 1)
+        }
+      }
       remaining.set(t.id, best.rem)
       if (best.rem > 0) {
         overflow.push({ taskId: t.id, kind: 'no-room', minutes: best.rem })

@@ -708,7 +708,7 @@ describe('the planner at narrow session lengths', () => {
     // Over, with the desk still on it and nothing else planned: its next session starts where the desk is.
     const now = at(0, 10) + 17_000
     const next = plan(input([task('a', 60, sessions(60, 120))], { now, minChunkMin: 60, previous: r.placements, working: { id: 'a', left: 60 } }))
-    expect(next.placements.map(span)).toEqual([[now, at(0, 11)]])
+    expect(next.placements.map(span)).toEqual([[now, at(0, 11, 5)]])
   })
 
   it('a task that may not be split stays one piece when the clock eats into it', () => {
@@ -1081,13 +1081,14 @@ describe("the desk's session at now", () => {
     ]
     const tasks = [task('other', 60, s), task('tailor', 45, { ...s, order: 1 })]
     const r = plan(input(tasks, { minChunkMin: 30, now, previous, working: { id: 'tailor', left: 45 } }))
-    expect(r.placements[0]).toEqual({ taskId: 'tailor', start: now, end: at(0, 9, 50), late: false, pulled: true })
+    // It ends where the desk finishes the task: 45 minutes from 9:05:12, on the grid.
+    expect(r.placements[0]).toEqual({ taskId: 'tailor', start: now, end: at(0, 9, 55), late: false, pulled: true })
     expect(r.placements.filter((p) => p.taskId === 'tailor')).toHaveLength(1)
     expect(r.placements.find((p) => p.taskId === 'other')).toEqual(previous[0])
     // A minute on, the session is the desk's and holds still.
     const later = at(0, 9, 6) + 12 * SEC
     const again = plan(input(tasks, { minChunkMin: 30, now: later, previous: r.placements, working: { id: 'tailor', left: 44 } }))
-    expect(again.placements[0]).toEqual({ taskId: 'tailor', start: later, end: at(0, 9, 50), late: false, pulled: true })
+    expect(again.placements[0]).toEqual({ taskId: 'tailor', start: later, end: at(0, 9, 55), late: false, pulled: true })
   })
 
   it('the desk puts its task at now ahead of fresh pieces, and never moves a piece kept from last time', () => {
@@ -1096,8 +1097,8 @@ describe("the desk's session at now", () => {
     const tasks = [task('emails', 20, { ...s, due: at(0, 9), minChunkMin: 15 }), task('footwork', 25, { ...s, order: 1, minChunkMin: 15 })]
     const r = plan(input(tasks, { minChunkMin: 15, now, working: { id: 'footwork', left: 25 } }))
     expect(r.placements.map((p) => [p.taskId, p.start, p.end, !!p.pulled])).toEqual([
-      ['footwork', now, at(0, 9, 40), true],
-      ['emails', at(0, 9, 40), at(0, 10), false],
+      ['footwork', now, at(0, 9, 45), true],
+      ['emails', at(0, 9, 45), at(0, 10, 5), false],
     ])
     // Another task kept at now keeps it: a pick off the plan does not move the plan.
     const kept = [{ taskId: 'emails', start: at(0, 9), end: at(0, 9, 20), late: true }]
@@ -1124,6 +1125,118 @@ describe("the desk's session at now", () => {
     const r = plan(input([task('a', 60, s), task('b', 30, { ...s, order: 1 })], { minChunkMin: 30, now: at(0, 9) + 30 * SEC, working: { id: 'a', left: 60 } }))
     expect(r.placements[0]).toMatchObject({ taskId: 'a', start: at(0, 9) + 30 * SEC })
     expect(r.placements[0].pulled).toBeUndefined()
+  })
+
+  it('the session placed at now ends where the desk finishes its task, on the grid', () => {
+    // Was: a 15-minute task started at 9:49 ended at 10:00, its last four minutes placed nowhere.
+    const now = at(0, 9, 49)
+    const r = plan(input([task('nda', 15, s)], { minChunkMin: 30, now, working: { id: 'nda', left: 15 } }))
+    expect(r.placements).toEqual([{ taskId: 'nda', start: now, end: at(0, 10, 5), late: false }])
+    // A minute on it holds still, nothing left over to place.
+    const later = plan(input([task('nda', 14, s)], { minChunkMin: 30, now: at(0, 9, 50), previous: r.placements, working: { id: 'nda', left: 14 } }))
+    expect(later.placements).toEqual([{ taskId: 'nda', start: at(0, 9, 50), end: at(0, 10, 5), late: false }])
+    expect(r.overflow).toEqual([])
+  })
+
+  it('a session placed at now beside a piece of its task kept ahead leaves that piece the step it started in', () => {
+    // The session holds the grid step it started in; the minutes of that step it does not cover are
+    // never a five-minute piece of their own next to the piece kept ahead.
+    const cfg = { minChunkMin: 45, maxChunkMin: 60 }
+    const now = at(0, 9, 5) + 17_000
+    const busy = [{ start: at(0, 9, 50), end: at(0, 10) }]
+    const previous = [{ taskId: 'a', start: at(0, 10), end: at(0, 10, 55), late: false }]
+    const r = plan(input([task('a', 90, cfg)], { now, busy, previous, working: { id: 'a', left: 90 } }))
+    expect(r.placements.map(span)).toEqual([[now, at(0, 9, 50)], [at(0, 10), at(0, 10, 45)]])
+    expect(r.overflow).toEqual([])
+    const later = plan(input([task('a', 90, cfg)], { now: now + MIN, busy, previous: r.placements, working: { id: 'a', left: 89 } }))
+    expect(later.placements.map(span)).toEqual([[now + MIN, at(0, 9, 50)], [at(0, 10), at(0, 10, 45)]])
+  })
+
+  it('what a session placed at now leaves joins the piece of its task kept ahead that it runs on from', () => {
+    // As the next minute's plan would make it: one session of 50, not 40 and then 10.
+    const cfg = { minChunkMin: 25, maxChunkMin: 60 }
+    const now = at(0, 11, 6) + 33_000
+    const busy = [{ start: at(0, 11, 30), end: at(0, 14, 5) }]
+    const previous = [{ taskId: 'b', start: at(0, 14, 5), end: at(0, 14, 45), late: false }]
+    const r = plan(input([task('b', 75, cfg)], { now, busy, previous, working: { id: 'b', left: 72.5 } }))
+    expect(r.placements.map(span)).toEqual([[now, at(0, 11, 30)], [at(0, 14, 5), at(0, 14, 55)]])
+    const later = plan(input([task('b', 75, cfg)], { now: now + MIN, busy, previous: r.placements, working: { id: 'b', left: 71.5 } }))
+    expect(later.placements.map(span)).toEqual([[now + MIN, at(0, 11, 30)], [at(0, 14, 5), at(0, 14, 55)]])
+  })
+
+  it('a remainder long enough to be a piece is placed whole beside pieces kept ahead, and holds still', () => {
+    // Capped at what the need had left, it was 20 at sessions of 25 or more, and the next minute's
+    // plan shrank the piece ahead to make up for it.
+    const cfg = { minChunkMin: 25, maxChunkMin: 60 }
+    const now = at(0, 11, 29) + 19_000
+    const busy = [{ start: at(0, 11, 50), end: at(0, 11, 55) }, { start: at(0, 12, 30), end: at(0, 13) }]
+    const previous = [{ taskId: 'c', start: at(0, 11, 55), end: at(0, 12, 30), late: false }]
+    const want = (from: number) => [[from, at(0, 11, 50)], [at(0, 11, 55), at(0, 12, 30)], [at(0, 13), at(0, 13, 25)]]
+    const r = plan(input([task('c', 80, cfg)], { now, busy, previous, working: { id: 'c', left: 79 } }))
+    expect(r.placements.map(span)).toEqual(want(now))
+    const later = plan(input([task('c', 80, cfg)], { now: now + MIN, busy, previous: r.placements, working: { id: 'c', left: 78 } }))
+    expect(later.placements.map(span)).toEqual(want(now + MIN))
+  })
+
+  it('a gap shorter than the shortest session still shows the desk from now to the next piece kept', () => {
+    // Was: with 22 minutes before the next block, a 45-minute task stayed where it was planned.
+    const now = at(0, 9, 3)
+    const previous = [
+      { taskId: 'other', start: at(0, 9, 25), end: at(0, 10, 25), late: false },
+      { taskId: 'tailor', start: at(0, 10, 25), end: at(0, 11, 10), late: false },
+    ]
+    const tasks = [task('other', 60, s), task('tailor', 45, { ...s, order: 1 })]
+    const r = plan(input(tasks, { minChunkMin: 30, now, previous, working: { id: 'tailor', left: 45 } }))
+    expect(r.placements.map((p) => [p.taskId, p.start, p.end, !!p.pulled])).toEqual([
+      ['tailor', now, at(0, 9, 25), true],
+      ['other', at(0, 9, 25), at(0, 10, 25), false],
+      ['tailor', at(0, 10, 25), at(0, 10, 50), false],
+    ])
+    // A minute on, nothing moves.
+    const later = at(0, 9, 4)
+    const again = plan(input(tasks, { minChunkMin: 30, now: later, previous: r.placements, working: { id: 'tailor', left: 44 } }))
+    expect(again.placements.map((p) => [p.taskId, p.start, p.end])).toEqual([
+      ['tailor', later, at(0, 9, 25)],
+      ['other', at(0, 9, 25), at(0, 10, 25)],
+      ['tailor', at(0, 10, 25), at(0, 10, 50)],
+    ])
+  })
+
+  it('outside the hours the desk shows at now, up to the first busy time, and holds still', () => {
+    // Was: started at 7:49, before the hours, nothing at now and the task at 9:00.
+    const now = at(0, 7, 49)
+    const tasks = [task('other', 60, s), task('tailor', 45, { ...s, order: 1 })]
+    const r = plan(input(tasks, { minChunkMin: 30, now, working: { id: 'tailor', left: 45 } }))
+    expect(r.placements[0]).toEqual({ taskId: 'tailor', start: now, end: at(0, 8, 35), late: false, pulled: true })
+    expect(r.placements.filter((p) => p.taskId === 'tailor')).toHaveLength(1)
+    expect(r.placements[1]).toMatchObject({ taskId: 'other', start: at(0, 9) })
+    const later = at(0, 7, 50)
+    const again = plan(input(tasks, { minChunkMin: 30, now: later, previous: r.placements, working: { id: 'tailor', left: 44 } }))
+    expect(again.placements[0]).toEqual({ taskId: 'tailor', start: later, end: at(0, 8, 35), late: false, pulled: true })
+    // Busy time ahead ends it; busy time at now keeps now for itself.
+    const meeting = plan(input(tasks, { minChunkMin: 30, now, busy: [{ start: at(0, 8), end: at(0, 8, 30) }], working: { id: 'tailor', left: 45 } }))
+    expect(meeting.placements[0]).toEqual({ taskId: 'tailor', start: now, end: at(0, 8), late: false, pulled: true })
+    const inMeeting = plan(input(tasks, { minChunkMin: 30, now, busy: [{ start: at(0, 7, 30), end: at(0, 8, 30) }], working: { id: 'tailor', left: 45 } }))
+    expect(inMeeting.placements.some((p) => p.pulled)).toBe(false)
+  })
+
+  it("in a superset, the session at now of a slot the sitting has worked gives way to the desk's", () => {
+    // Was: after the rest the desk was on tailor, and footwork's session held now.
+    const now = at(0, 9, 30)
+    const previous = [
+      { taskId: 'footwork', start: at(0, 9), end: at(0, 10), late: false },
+      { taskId: 'tailor', start: at(0, 10), end: at(0, 10, 45), late: false },
+    ]
+    const tasks = [task('footwork', 30, s), task('tailor', 45, { ...s, order: 1 })]
+    const r = plan(input(tasks, { minChunkMin: 30, now, previous, working: { id: 'tailor', left: 45 }, sitting: ['footwork', 'tailor'] }))
+    expect(r.placements.map((p) => [p.taskId, p.start, p.end, !!p.pulled])).toEqual([
+      ['tailor', now, at(0, 10, 15), true],
+      ['footwork', at(0, 10, 15), at(0, 10, 45), false],
+    ])
+    // Without the sitting, the session at now is the plan's, and a pick off it moves nothing.
+    const off = plan(input(tasks, { minChunkMin: 30, now, previous, working: { id: 'tailor', left: 45 } }))
+    expect(off.placements[0]).toMatchObject({ taskId: 'footwork', start: now })
+    expect(off.placements.some((p) => p.pulled)).toBe(false)
   })
 
   it('without the pull the plan is the one the desk would not have changed', () => {
