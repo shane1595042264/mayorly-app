@@ -89,13 +89,22 @@ const TOUR = [
   { name: 'type-capture', do: "__roast.type('.capture-field', 'legal call the notary about the lease')", frames: [200] },
   { name: 'add-capture', do: "__roast.tap('.capture-actions .btn.white')", frames: [0, 150, 500, 1200] },
   { name: 'add-and-start', do: "__roast.type('.capture-field', 'dance stretch twenty minutes'); setTimeout(() => __roast.tap('.capture-actions .btn:not(.white)'), 60)", frames: [200, 400, 800] },
-  { name: 'tab-couch', do: "__roast.tap('.tab:not(.capture-tab)', 2)", frames: [0, 120, 600] },
-  { name: 'tab-settings', do: "__roast.tap('.tab:not(.capture-tab)', 3)", frames: [0, 120, 600] },
-  { name: 'stepper-up', do: "__roast.tap('.stepper button', 1)", frames: [0, 120, 400] },
-  { name: 'toggle', do: "__roast.tap('.toggle', 0)", frames: [0, 80, 200, 500] },
+  { name: 'tab-couch', do: "__roast.tap('.tab:not(.capture-tab)', 3)", frames: [0, 120, 600] },
+  { name: 'tab-calendar', do: "__roast.tap('.tab:not(.capture-tab)', 2)", frames: [0, 120, 600] },
+  { name: 'open-calendar-item', do: "__roast.tap('.cal-page .cal-item', 0)", frames: [0, 100, 260, 600] },
+  { name: 'close-calendar-item', do: "__roast.tap('.sheet-head .btn')", frames: [0, 150, 500] },
+  { name: 'new-event', do: "__roast.tap('[aria-label=\"New event\"]')", frames: [0, 120, 400] },
+  { name: 'type-event', do: "__roast.type('#cal-title', 'Coffee with Sam')", frames: [150] },
+  { name: 'add-event', do: "__roast.tap('.cal-form-actions .btn.white')", frames: [0, 150, 500, 1200] },
+  { name: 'plan-settings', do: "__roast.tap('[aria-label=\"How the plan is made\"]')", frames: [0, 120, 500] },
+  { name: 'close-plan-settings', do: "__roast.tap('.sheet-head .btn')", frames: [0, 150, 500] },
+  { name: 'back-to-desk', do: "__roast.tap('.tab:not(.capture-tab)', 0)", frames: [0, 150, 600] },
+  { name: 'open-settings', do: "__roast.tap('.top [aria-label=Settings]')", frames: [0, 120, 400, 800] },
+  { name: 'stepper-up', do: "__roast.tap('.sheet .stepper button', 1)", frames: [0, 120, 400] },
+  { name: 'toggle', do: "__roast.tap('.sheet .toggle', 0)", frames: [0, 80, 200, 500] },
   { name: 'search-settings', do: "__roast.type('.settings-search input', 'rest')", frames: [150] },
   { name: 'jump-to-setting', do: "__roast.key('.settings-search input', 'Enter')", frames: [100, 300, 700, 1500] },
-  { name: 'back-to-desk', do: "__roast.tap('.tab:not(.capture-tab)', 0)", frames: [0, 150, 600] },
+  { name: 'close-settings', do: "__roast.tap('.sheet-head .btn')", frames: [0, 150, 600] },
   { name: 'stand-down', do: "__roast.tap('.round', 2)", frames: [0, 120, 400, 900] },
 ]
 
@@ -103,7 +112,9 @@ app.whenReady().then(async () => {
   try {
     fs.mkdirSync(OUT, { recursive: true })
     const tour = env.ROAST_TOUR ? JSON.parse(fs.readFileSync(env.ROAST_TOUR, 'utf8')) : TOUR
-    const win = new BrowserWindow({ width: +(env.ROAST_W || 390), height: +(env.ROAST_H || 844), show: false, useContentSize: true, frame: false, webPreferences: { offscreen: true, backgroundThrottling: false } })
+    // A session of its own, in memory: Chromium keeps a zoom per host in the default profile, and a
+    // shot.cjs run with SHOT_ZOOM left localhost drawn at that zoom for every tour after it.
+    const win = new BrowserWindow({ width: +(env.ROAST_W || 390), height: +(env.ROAST_H || 844), show: false, useContentSize: true, frame: false, webPreferences: { offscreen: true, backgroundThrottling: false, partition: 'roast-tour' } })
     win.webContents.setFrameRate(60)
     await win.loadURL('about:blank')
     await win.loadURL(env.ROAST_URL || 'http://localhost:5200/?demo')
