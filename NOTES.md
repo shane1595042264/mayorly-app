@@ -10,8 +10,12 @@ The top section is what the app shows once per build, the first time that build 
 - The top of today says what is late or waiting past the plan; tap one to move its due or its estimate. The sliders button sets how the plan is made: how far ahead, the order, how long sessions are, your hours and your work hours, and puts back what you kept off the calendar. A work day's chip takes that day off, or puts it back.
 - Hours are taller, so a short session shows its name, and one task's sessions back to back are one block: tap the part you want. Another day opens where most of its things are.
 - An event you are typing is never thrown away: swipe the form down or tap outside and it saves, or it stays up and says what to fix. Moving an event to another day says where it went, and Undo brings it back.
-- A note about a change shows all of the change, shortening a long name instead, and goes away if you have already put the change back. On the night the clocks go back, a time that happens twice says which one it is.
-- Sheets open the moment you tap.
+- A note about a change shows all of the change, shortening a long name instead, and goes away if you have already put the change back. On the night the clocks go back, a time that happens twice says which one it is, and the event form says which of the two it took, with a button for the other.
+- A session too short for its name shows a tag of its colour beside it. A button that asks for a second tap no longer takes a quick double tap as both.
+- Sheets open the moment you tap, a long name is written whole at the top of its sheet, and the calendar shows what a tap changed at once.
+- On every device, the session you are working keeps its place on the calendar while you work, through rests and pauses, and nothing after it moves. If you fall behind, the rest is planned once the session is over. A session nobody started is planned again once its time has passed.
+- Start something when the calendar has nothing at that moment, and its session shows from now, with the rest of the plan after it. Alt+I and the Scheduled note still go by what the plan had there before.
+- Time with no room on the calendar stays listed while you work, a computer watching your desk run on another plans it the same way, and changing your hours or taking a day off plans the days again from the start.
 - What you change there reaches your computers at the next sync, and theirs reach the phone.
 
 ## Birthdays on the calendar
