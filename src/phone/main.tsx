@@ -11,7 +11,7 @@ import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
 import { afterEvents } from './feel'
 import { startJuice } from './juice'
-import { setSoundEnabled } from '../renderer/src/lib/sfx'
+import { setSoundEnabled, warmAudio } from '../renderer/src/lib/sfx'
 import { Capacitor } from '@capacitor/core'
 import { native } from './platform'
 import { setEngine } from './store'
@@ -30,6 +30,7 @@ async function boot() {
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
   engine.onEvents(afterEvents)
   setSoundEnabled(engine.state.settings.sound)
+  warmAudio()
   engine.on((s) => {
     void scheduleAlarms(s, engine.deviceId)
     void showDesk(s, engine.deviceId)

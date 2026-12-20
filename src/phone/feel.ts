@@ -35,6 +35,13 @@ export const refuse = () => {
 }
 /** Whether a refusal came since a moment (a tap's): that tap's answer was the refusal, never a cheer. */
 export const refusedSince = (t: number) => refusedAt >= t
+let waitedAt = -Infinity
+/** A button still waits for its second tap: this one came too soon after the first to be it. */
+export const waiting = () => {
+  waitedAt = performance.now()
+}
+/** Whether a tap since a moment was one a button still waiting for its second tap let pass. */
+export const waitedSince = (t: number) => waitedAt >= t
 
 let lastStart = 0
 const STARTS = new Set(['desk/select', 'desk/deploy', 'desk/switch', 'desk/resume', 'entry/capture', 'superset/run', 'recipe/run'])

@@ -1,6 +1,6 @@
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { sfx } from '../renderer/src/lib/sfx'
-import { onFeel, refusedSince, type Feel } from './feel'
+import { onFeel, refusedSince, waitedSince, type Feel } from './feel'
 import { anySheet } from './sheets'
 
 // Every tap answers, Balatro's way. A press squashes what was pressed; the release springs it back
@@ -154,6 +154,11 @@ function tie(pieces: (HTMLElement | null)[], from: HTMLElement | null) {
       fading = true
       for (const x of mine) {
         if (!x.isConnected) continue
+        // The count is words, and would sit over the sheet's: it goes at once.
+        if (x.classList.contains('juice-count')) {
+          x.remove()
+          continue
+        }
         x.animate([{ opacity: getComputedStyle(x).opacity }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished.then(() => x.remove(), () => {})
       }
     }
@@ -240,9 +245,10 @@ function answer(p: Pending) {
     combo = 0
     return
   }
-  // A first tap that only asks for a second (Delete became Tap again to delete) has done nothing
-  // yet: a tick and a ring, no confetti, and the run of taps neither grows nor starts again.
-  if (!p.armed && p.el.isConnected && p.el.hasAttribute('data-armed')) {
+  // A first tap that only asks for a second (Delete became Tap again to delete), or one too soon
+  // after it to be the second, has done nothing yet: a tick and a ring, no confetti, and the run of
+  // taps neither grows nor starts again.
+  if (waitedSince(p.at) || (!p.armed && p.el.isConnected && p.el.hasAttribute('data-armed'))) {
     sfx.chip(0)
     void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
     if (!still()) tie([ring(p.x, p.y, tint(p.el))], p.el.closest<HTMLElement>('.sheet-layer'))

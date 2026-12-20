@@ -81,9 +81,21 @@ export function timeLabel(t: number, tz: string): string {
   return stamp(t, tz, false, shownTwice(t, tz))
 }
 
+/** A time as the clocks show it, its zone never named: 1:30 AM, for saying that the clocks show it twice. */
+export function wallTimeLabel(t: number, tz: string): string {
+  return stamp(t, tz, false, false)
+}
+
 /** A time, with its date when asked, and the zone's short name when the clocks alone cannot tell it apart. */
 function stamp(t: number, tz: string, withDay: boolean, zone: boolean): string {
   return tight(format(tz, { ...(withDay ? { weekday: 'short', month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', ...(zone ? { timeZoneName: 'short' } : {}) }), t)
+}
+
+/** The two moments a time the clocks show twice that day stands for (the night they go back), else null. */
+export function bothAt(t: number, tz: string): [number, number] | null {
+  const w = wallClock(t, tz)
+  const all = instantsAt(tz, w.y, w.m, w.d, w.minutes)
+  return all.length > 1 ? [all[0], all[all.length - 1]] : null
 }
 
 /** Whether the clocks show this instant's time twice that day: the hour they go back. */
@@ -93,7 +105,7 @@ export function shownTwice(t: number, tz: string): boolean {
 }
 
 /** The zone's short name at an instant (CDT, CST), which changes when the clocks do. */
-function zoneAt(t: number, tz: string): string {
+export function zoneAt(t: number, tz: string): string {
   return format(tz, { hour: 'numeric', timeZoneName: 'short' }, 'en-US').formatToParts(t).find((p) => p.type === 'timeZoneName')?.value ?? ''
 }
 
@@ -102,10 +114,17 @@ function needsZone(start: number, end: number, tz: string): boolean {
   return zoneAt(start, tz) !== zoneAt(end, tz) || shownTwice(start, tz) || shownTwice(end, tz)
 }
 
-/** A time as the format writes it, its figures and its AM or PM held together, so no line ends between them. */
+const DATE_PARTS = new Set(['weekday', 'era', 'year', 'month', 'day'])
+const TIME_PARTS = new Set(['hour', 'minute', 'second', 'fractionalSecond', 'dayPeriod', 'timeZoneName'])
+
+/**
+ * A stamp as the format writes it, with no line ending inside its date (Sun, Dec 20) or inside its
+ * time (7:00 AM EST): a line may end only between the two.
+ */
 function tight(f: Intl.DateTimeFormat, t: number): string {
   const parts = f.formatToParts(t)
-  return parts.map((p, i) => (p.type === 'literal' && /^\s+$/.test(p.value) && (parts[i + 1]?.type === 'dayPeriod' || parts[i - 1]?.type === 'dayPeriod') ? '\u00a0' : p.value)).join('')
+  const within = (a?: string, b?: string) => !!a && !!b && ((DATE_PARTS.has(a) && DATE_PARTS.has(b)) || (TIME_PARTS.has(a) && TIME_PARTS.has(b)))
+  return parts.map((p, i) => (p.type === 'literal' && within(parts[i - 1]?.type, parts[i + 1]?.type) ? p.value.replace(/\s/g, '\u00a0') : p.value)).join('')
 }
 
 /**

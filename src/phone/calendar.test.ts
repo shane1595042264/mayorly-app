@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { birthdayIndex, firstRunState, reduce, type Action, type CalBlock, type MayorlyState } from '@core/index'
 import { replanAction, startOfDayIn, wallClock, zonedEpoch } from '../shared/windows'
 import {
-  addDays, allDayOn, atMinutes, birthdaysFor, DAY, DAY_MIN, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
+  addDays, allDayOn, atMinutes, birthdaysFor, bothAt, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
   minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, rangeLabel, runningOn, startAction, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
-  weekDays, weekStart, whenLabel, zoneName, type Placed,
+  wallTimeLabel, weekDays, weekStart, whenLabel, zoneAt, zoneName, type Placed,
 } from './calendar'
 
 // The phone calendar's arithmetic, in a zone with clock changes (Chicago: 8 March and 1 November 2026),
@@ -99,7 +99,7 @@ describe('where things sit on a day', () => {
     expect(rangeLabel(at(2026, 3, 8, 1, 30), at(2026, 3, 8, 3, 30), TZ)).toMatch(/CST to .*CDT/)
     expect(timeLabel(one + 30 * MIN, TZ)).toMatch(/CDT/)
     expect(timeLabel(one + 90 * MIN, TZ)).toMatch(/CST/)
-    expect(whenLabel(one, one + 60 * MIN, TZ)).toMatch(/Sun, Nov 1, 1:00\sAM\sCDT to 1:00\sAM\sCST/)
+    expect(whenLabel(one, one + 60 * MIN, TZ)).toMatch(/Sun,\sNov\s1, 1:00\sAM\sCDT to 1:00\sAM\sCST/)
     // Any other day, no zone.
     expect(rangeLabel(at(2026, 12, 19, 9), at(2026, 12, 19, 10), TZ)).not.toMatch(/C[DS]T/)
     expect(timeLabel(at(2026, 11, 1, 2, 30), TZ)).not.toMatch(/C[DS]T/)
@@ -439,15 +439,21 @@ describe('the plan the phone makes', () => {
 describe('words and fields', () => {
   // In the language of the machine running the tests, as the phone writes them in the person's.
   // A time's AM or PM is held to it with a no-break space, as the calendar writes it.
+  // As the labels write it: no line ends inside the date or inside the time, only between them.
+  const DATE = ['weekday', 'era', 'year', 'month', 'day']
+  const TIME = ['hour', 'minute', 'second', 'dayPeriod', 'timeZoneName']
   const inZone = (t: number, opts: Intl.DateTimeFormatOptions) => {
     const parts = new Intl.DateTimeFormat(undefined, { ...opts, timeZone: TZ }).formatToParts(t)
-    return parts.map((p, i) => (p.type === 'literal' && /^\s+$/.test(p.value) && (parts[i + 1]?.type === 'dayPeriod' || parts[i - 1]?.type === 'dayPeriod') ? '\u00a0' : p.value)).join('')
+    const within = (a?: string, b?: string) => !!a && !!b && ((DATE.includes(a) && DATE.includes(b)) || (TIME.includes(a) && TIME.includes(b)))
+    return parts.map((p, i) => (p.type === 'literal' && within(parts[i - 1]?.type, parts[i + 1]?.type) ? p.value.replace(/\s/g, '\u00a0') : p.value)).join('')
   }
 
   it('titles the month, with its year only outside this one', () => {
     const today = at(2026, 12, 19)
-    expect(monthTitle(at(2026, 12, 28), today, TZ)).toBe(inZone(at(2026, 12, 28, 12), { month: 'long' }))
-    expect(monthTitle(at(2027, 1, 2), today, TZ)).toBe(inZone(at(2027, 1, 2, 12), { month: 'long', year: 'numeric' }))
+    // A title, set on a line of its own, so as the format writes it.
+    const title = (t: number, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...opts, timeZone: TZ }).format(t)
+    expect(monthTitle(at(2026, 12, 28), today, TZ)).toBe(title(at(2026, 12, 28, 12), { month: 'long' }))
+    expect(monthTitle(at(2027, 1, 2), today, TZ)).toBe(title(at(2027, 1, 2, 12), { month: 'long', year: 'numeric' }))
   })
 
   it('says when a thing is, with both days when it runs into another', () => {
@@ -463,6 +469,30 @@ describe('words and fields', () => {
     for (const label of [timeLabel(at(2026, 12, 21, 9, 30), TZ), whenLabel(at(2026, 12, 21, 9, 30), at(2026, 12, 21, 22), TZ)]) {
       expect(label).not.toMatch(/\d[ \u2009](AM|PM|am|pm)/)
     }
+  })
+
+  it('never ends a line inside a date: a toast breaks between the date and the time', () => {
+    // Only a plain space may end a line; Mon, Dec 21 and 9:30 AM hold together.
+    expect(dayTimeLabel(at(2026, 12, 21, 9, 30), TZ).split(' ')).toEqual([expect.stringMatching(/^Mon,\u00a0Dec\u00a021,$/), expect.stringMatching(/^9:30\u00a0AM$/)])
+    const across = rangeLabel(at(2026, 12, 21, 23), at(2026, 12, 22, 1), TZ)
+    expect(across.split(' ')).toEqual(['Mon,\u00a0Dec\u00a021,', '11:00\u00a0PM', 'to', 'Tue,\u00a0Dec\u00a022,', '1:00\u00a0AM'])
+  })
+
+  it('knows the two moments a time the clocks show twice stands for', () => {
+    const first = at(2026, 11, 1, 1, 30) // the first 1:30 AM, CDT
+    const both = bothAt(first, TZ)
+    expect(both).not.toBeNull()
+    expect(both![1] - both![0]).toBe(60 * MIN)
+    expect(both).toContain(first)
+    expect(bothAt(both![1], TZ)).toEqual(both)
+    expect([zoneAt(both![0], TZ), zoneAt(both![1], TZ)]).toEqual(['CDT', 'CST'])
+    // Said as the clocks show it, the same for both, while the time label tells them apart.
+    expect(wallTimeLabel(both![0], TZ)).toBe(wallTimeLabel(both![1], TZ))
+    expect(wallTimeLabel(both![0], TZ)).not.toMatch(/C[DS]T/)
+    expect(timeLabel(both![0], TZ)).not.toBe(timeLabel(both![1], TZ))
+    // Any other time is one moment.
+    expect(bothAt(at(2026, 11, 1, 3), TZ)).toBeNull()
+    expect(bothAt(at(2026, 3, 8, 3, 30), TZ)).toBeNull()
   })
 
   it('names a zone as people say it', () => {

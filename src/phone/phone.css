@@ -630,7 +630,9 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 
 .cal-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding: 0 var(--gutter) 28px; }
 .cal-pager { position: relative; }
-.cal-dayhead { position: sticky; top: 0; z-index: 4; padding: 12px 0 10px; background: var(--ground); box-shadow: 0 1px 0 var(--surface); }
+/* The head's ground reaches into the scroller's side padding too, so nothing scrolled under it (the
+   now line's time, wider than the hours' gutter) shows beside it. */
+.cal-dayhead { position: sticky; top: 0; z-index: 4; padding: 12px 0 10px; background: var(--ground); box-shadow: 0 1px 0 var(--surface), calc(-1 * var(--gutter)) 0 0 var(--ground), var(--gutter) 0 0 var(--ground); }
 .cal-dayline { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .cal-dayname { flex: none; font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.15; }
 .cal-daydate { min-width: 0; font-size: 15px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -670,7 +672,9 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 .cal-item.line .cal-item-when { flex: none; max-width: 50%; }
 .cal-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
 .cal-item.block { background: color-mix(in srgb, var(--c) 22%, var(--surface)); }
-.cal-item.block.assumed { background: color-mix(in srgb, var(--c) 10%, var(--ground)); outline: 1px dashed color-mix(in srgb, var(--c) 70%, transparent); outline-offset: -1px; }
+/* No estimate yet: a lighter fill and a grey dashed edge. Its own colour stays in the stripe and the
+   fill; an amber outline means only what is on the desk. */
+.cal-item.block.assumed { background: color-mix(in srgb, var(--c) 10%, var(--ground)); outline: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent); outline-offset: -1px; }
 .cal-item.block.late .cal-item-mark { color: var(--danger); }
 .cal-item.block.live { box-shadow: 0 0 0 2px var(--accent); }
 .cal-item.event.held { background: color-mix(in srgb, var(--c) 30%, var(--raised)); }
@@ -727,6 +731,11 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 .cal-item.sliver { z-index: 2; overflow: visible; padding: 0; border-radius: 2px; }
 .cal-item.sliver::after { content: ''; position: absolute; inset: -5px 0; }
 .cal-item.sliver .cal-stripe { width: 100%; border-radius: 2px; opacity: 0.85; }
+/* A sliver's name, a tag at its end no taller than the edges of the sessions either side of it, so
+   it covers their padding and never their words. */
+.cal-item-tag { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); max-width: 62%; height: 12px; padding: 0 6px; border-radius: 6px; font-size: 10px; line-height: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); background: color-mix(in srgb, var(--c, var(--muted)) 45%, var(--surface)); box-shadow: 0 0 0 1px var(--ground); pointer-events: none; }
+/* A word in a help line that does something: the line keeps its height, the tap a finger's. */
+.cal-link { display: inline; padding: 10px 2px; margin: -10px -2px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent); }
 /* A toast floats over the hours; their end can still scroll up past it. */
 body:has(.toast) .screen.screen-cal, body.toasted .screen.screen-cal { padding-bottom: 0; }
 body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; }

@@ -12,7 +12,7 @@ import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
 import { act, deviceId, useMayorly, useNow } from '../store'
-import { SettingRow, Stepper, Toggle } from './parts'
+import { SettingRow, Stepper, Toggle, useArm } from './parts'
 
 // The account (a code from a computer), the cadence, and what build this is.
 
@@ -331,18 +331,18 @@ function About() {
 
 /** Delete account: a second tap confirms, as on the desktop. The phone keeps what is on it. */
 function DeleteAccountRow() {
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, yes, disarm] = useArm()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const press = async () => {
-    if (!confirm) return setConfirm(true)
+    if (!yes()) return
     setBusy(true)
     setErr(null)
     try {
       await deleteAccount()
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
-      setConfirm(false)
+      disarm()
     } finally {
       setBusy(false)
     }

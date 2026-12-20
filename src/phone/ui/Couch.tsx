@@ -5,7 +5,7 @@ import { MagnifyingGlass, Play, Trash } from '@phosphor-icons/react'
 import { balance, onDeskId, leisureList, leisureSpentMs, leisureTokensSpent, span, type LeisureItem } from '@core/index'
 import { act, useMayorly, useNow } from '../store'
 import { captured } from '../feel'
-import { Coin, Sheet } from './parts'
+import { Coin, Sheet, useArm } from './parts'
 
 // The couch: what you would like to spend a coin on. Every tomato of couch time costs one coin,
 // however it is split up; nothing is earned here. The balance is what the desk has paid.
@@ -16,7 +16,7 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
   const [title, setTitle] = useState('')
   const [menu, setMenu] = useState<LeisureItem | null>(null)
   // Removing asks for a second tap, as deleting an entry does.
-  const [removing, setRemoving] = useState(false)
+  const [removing, removeYes, disarmRemove] = useArm()
   const sitting = !!menu && s.desk.status !== 'idle' && onDeskId(s) === menu.id
   const items = leisureList(s)
   const coins = balance(s)
@@ -41,7 +41,7 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
           const spent = leisureSpentMs(s, x.id, now)
           const paid = leisureTokensSpent(s, x.id)
           return (
-            <motion.button type="button" key={x.id} className="row" onClick={() => { setRemoving(false); setMenu(x) }} {...rowIn(i)}>
+            <motion.button type="button" key={x.id} className="row" onClick={() => { disarmRemove(); setMenu(x) }} {...rowIn(i)}>
               <span className="row-main">
                 <span className="row-title">{x.title}</span>
                 <span className="row-sub">{spent > 0 ? `${span(spent)} so far, ${paid} ${paid === 1 ? 'coin' : 'coins'}` : 'Not yet'}</span>
@@ -57,7 +57,7 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
           <div className="menu">
             {sitting ? <button type="button" disabled><Play size={20} />On the desk now</button> : <button type="button" onClick={() => { act({ type: 'desk/select', leisureId: menu.id }); setMenu(null) }}><Play size={20} />Sit down now</button>}
             {/* What is on the desk is not taken off the list under it; stand down first. */}
-            <button type="button" className="danger" disabled={sitting} data-armed={removing || undefined} onClick={() => (removing ? (act({ type: 'leisure/delete', id: menu.id }), setMenu(null), setRemoving(false)) : setRemoving(true))}><Trash size={20} />{sitting ? 'Stand down to remove it' : removing ? 'Tap again to remove it' : 'Remove from the list'}</button>
+            <button type="button" className="danger" disabled={sitting} data-armed={removing || undefined} onClick={() => { if (removeYes()) { act({ type: 'leisure/delete', id: menu.id }); setMenu(null); disarmRemove() } }}><Trash size={20} />{sitting ? 'Stand down to remove it' : removing ? 'Tap again to remove it' : 'Remove from the list'}</button>
           </div>
           {menu.cues.length > 0 && (
             <>

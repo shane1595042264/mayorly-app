@@ -66,6 +66,11 @@ export function holdToast() {
   emit()
 }
 
+/** The screen it was about is left (a start takes you to the Desk): a toast waiting under a sheet does not follow. */
+export function dropHeldToast() {
+  if (held) dismissToast()
+}
+
 /** The sheets have gone: a toast that waited comes back for the time it had left. */
 export function releaseToast() {
   if (!held) return

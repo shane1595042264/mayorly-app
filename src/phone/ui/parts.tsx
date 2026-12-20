@@ -6,7 +6,7 @@ import type { Ledger } from '@core/index'
 import { art } from '../../renderer/src/lib/art'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
-import { tap } from '../feel'
+import { tap, waiting } from '../feel'
 import { holdToast } from '../toast'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 
@@ -173,4 +173,36 @@ export function SettingRow({ title, sub, children }: { title: string; sub?: stri
       {children}
     </div>
   )
+}
+
+/** A second tap sooner than this after the first is the same double tap, not the yes. */
+const ARM_MS = 350
+
+/**
+ * A button that asks for a second tap before it acts (Delete, then Tap again to delete): whether the
+ * first tap came, the question each tap asks (is this the yes?), and a way to start over. A tap less
+ * than ARM_MS after the first belongs to the same double tap and does nothing yet; it is answered as
+ * the first was, never cheered.
+ */
+export function useArm(): [armed: boolean, yes: () => boolean, disarm: () => void] {
+  const [armed, setArmed] = useState(false)
+  const at = useRef<number | null>(null)
+  const yes = () => {
+    const t = performance.now()
+    if (at.current === null) {
+      at.current = t
+      setArmed(true)
+      return false
+    }
+    if (t - at.current < ARM_MS) {
+      waiting()
+      return false
+    }
+    return true
+  }
+  const disarm = () => {
+    at.current = null
+    setArmed(false)
+  }
+  return [armed, yes, disarm]
 }

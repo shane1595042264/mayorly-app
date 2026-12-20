@@ -70,7 +70,7 @@ export class PhoneEngine implements SyncEngine {
 
   /** Something the person did here: the phone becomes the device that runs the desk, in the same step. */
   act(action: Action) {
-    this.run([{ type: 'desk/claim', name: deviceName }, action], action)
+    this.run([{ type: 'desk/claim', name: deviceName }, action], action, true)
   }
 
   snapshot(reason: string) {
@@ -104,21 +104,28 @@ export class PhoneEngine implements SyncEngine {
     this.dispatch({ type: 'desk/tick' })
   }
 
-  private run(actions: Action[], action: Action) {
+  private run(actions: Action[], action: Action, person = false) {
     const ctx = { now: Date.now(), newId: () => crypto.randomUUID(), random: Math.random, device: this.deviceId }
     const before = this.state
     const events: HudEvent[] = []
-    for (const a of actions) {
+    const step = (a: Action) => {
       const r = reduce(this.state, a, ctx)
       this.state = r.state
       events.push(...r.events)
     }
+    for (const a of actions) step(a)
+    const moves = action.type !== 'schedule/replan' && REPLANS.test(action.type)
+    // What the person changed is planned in the same step, so the calendar never draws the old plan
+    // beside the new one (a pin beside the session it takes the place of) while a replan waits. A
+    // sync or the clerk can bring many changes at once, so theirs still wait a moment.
+    const now = moves && person && !!this.state.settings.calendar.tz
+    if (now) step(replanAction(this.state, ctx.now))
     if (this.state !== before) {
       this.saveSoon()
       for (const fn of this.listeners) fn(this.state)
     }
     if (events.length) for (const fn of this.eventListeners) fn(events)
-    if (action.type !== 'schedule/replan' && REPLANS.test(action.type)) this.replanSoon()
+    if (moves && !now) this.replanSoon()
   }
 
   private saveSoon() {

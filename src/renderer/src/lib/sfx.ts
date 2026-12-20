@@ -21,6 +21,24 @@ export function ac(preview = false): AudioContext | null {
   }
 }
 
+/**
+ * Make the AudioContext before the first cue needs it, once the page is idle: making one holds the
+ * main thread about a tenth of a second on a phone, which the first tap after launch paid, its sheet
+ * and its burst a few frames late. Made outside a tap it starts suspended; the first cue resumes it.
+ */
+export function warmAudio() {
+  const make = () => {
+    if (!enabled || ctx) return
+    try {
+      ctx = new AudioContext()
+    } catch {
+      // No sound here; ac() tries again when a cue asks.
+    }
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(make, { timeout: 3000 })
+  else setTimeout(make, 1500)
+}
+
 export function tone(a: BaseAudioContext, freq: number, at: number, dur: number, gain: number, type: OscillatorType = 'sine', to: AudioNode = a.destination) {
   const o = a.createOscillator()
   const g = a.createGain()

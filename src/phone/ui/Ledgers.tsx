@@ -13,7 +13,7 @@ import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
 import { act, useMayorly, useNow } from '../store'
 import { dismissToast, showToast } from '../toast'
 import { captured, tap } from '../feel'
-import { LedgerDot, Sheet, Toggle, Tomato, TrayArt } from './parts'
+import { LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm } from './parts'
 
 // The shelf: every ledger with what is open in it and today's time, the tray of unfiled
 // entries, and inside a ledger its entries in the flow's order. A tap on an entry offers what
@@ -236,7 +236,7 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const s = useMayorly()
   const [title, setTitle] = useState(entry.title)
   const [estimate, setEstimate] = useState(entry.estimateMin ? String(entry.estimateMin) : '')
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, yes] = useArm()
   const live = s.entries.find((e) => e.id === entry.id)
   const goneNow = !live || live.doneAt !== null
   // Once the entry is cleared or deleted the sheet keeps what it showed while it slides away.
@@ -277,7 +277,7 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
         <button type="button" onClick={done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/complete', id: entry.id }); showToast(`Cleared ${entry.title}`, () => { act({ type: 'entry/reopen', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })}><Check size={20} />Clear</button>
         {index > 0 && <button type="button" onClick={() => act({ type: 'entry/move', id: entry.id, toIndex: index - 1 })}><ArrowUp size={20} />Earlier in the flow</button>}
         {index >= 0 && index < flow.length - 1 && <button type="button" onClick={() => act({ type: 'entry/move', id: entry.id, toIndex: index + 1 })}><ArrowDown size={20} />Later in the flow</button>}
-        <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => (confirm ? done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/delete', id: entry.id }); showToast(`Deleted ${entry.title}`, () => { act({ type: 'entry/restore', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })() : setConfirm(true))}>
+        <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => { if (yes()) done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/delete', id: entry.id }); showToast(`Deleted ${entry.title}`, () => { act({ type: 'entry/restore', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })() }}>
           <Trash size={20} />{confirm ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
         </button>
       </div>
@@ -295,7 +295,7 @@ function LedgerForm({ ledger, onClose }: { ledger: Ledger | null; onClose: () =>
   // A new ledger's icon follows its name until one is chosen.
   const [chosen, setGlyph] = useState<string | null>(glyphKey(ledger?.glyph) ?? null)
   const [pays, setPays] = useState(ledger?.pays !== false)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, yes] = useArm()
   const worn = others.map((l) => glyphKey(l.glyph)).filter((g): g is string => !!g)
   const glyph = chosen ?? (name.trim() ? localGlyph(name, criterion, worn) : null) ?? 'book-open'
   const taken = others.some((l) => l.code === code.toUpperCase())
@@ -356,7 +356,7 @@ function LedgerForm({ ledger, onClose }: { ledger: Ledger | null; onClose: () =>
       </div>
       {ledger && (
         <div className="menu" style={{ marginTop: 16 }}>
-          <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => (confirm ? (act({ type: 'ledger/delete', id: ledger.id }), onClose()) : setConfirm(true))}>
+          <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => { if (yes()) { act({ type: 'ledger/delete', id: ledger.id }); onClose() } }}>
             <Trash size={20} />{confirm ? 'Delete: its entries go to the tray' : 'Delete ledger'}
           </button>
         </div>

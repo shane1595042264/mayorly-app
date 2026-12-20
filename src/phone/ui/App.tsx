@@ -13,7 +13,7 @@ import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
 import { Sheet } from './parts'
 import { Timer } from './Timer'
-import { dismissToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
+import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
 import { current, useMayorly, useNow } from '../store'
 import { art, type ArtId } from '../../renderer/src/lib/art'
@@ -90,6 +90,8 @@ export function App() {
   // Starting anything, from any sheet or tab, brings the timer to the front: you see it running.
   useEffect(() => onFeel((f) => {
     if (f !== 'start') return
+    // A toast waiting under a sheet was about the screen being left; it does not come back over the Desk.
+    dropHeldToast()
     setPicking(false)
     setCapturing(false)
     setTab('desk')

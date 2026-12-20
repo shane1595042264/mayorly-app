@@ -8,11 +8,12 @@ import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
 import { announce, refuse, tap } from '../feel'
 import { showToast } from '../toast'
-import { SettingRow, Sheet, Stepper, Toggle } from './parts'
+import { sfx } from '../../renderer/src/lib/sfx'
+import { SettingRow, Sheet, Stepper, Toggle, useArm } from './parts'
 import {
-  addDays, allDayOn, atMinutes, birthdaysFor, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
+  addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
-  startAction, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, weekdayNames, weekDays, weekStart, whenLabel, zoneName,
+  startAction, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, weekDays, weekStart, whenLabel, zoneAt, zoneName,
   type CalItem, type Placed, type Trouble,
 } from '../calendar'
 
@@ -260,7 +261,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
                 onAllDay={(id) => show({ kind: 'allday', id })} onTroubles={() => setTroublesOpen(true)} onPlan={() => setPlanOpen(true)} />
               <Timeline s={s} day={day} today={today} now={now} tz={tz} placed={placed}
                 onOpen={(it) => { if (!swiping()) show({ kind: it.kind, id: it.id }) }}
-                onEmpty={(minute) => { if (!swiping()) { tap(); openNew(minute) } }} />
+                onEmpty={(minute) => { if (!swiping()) { tap(); sfx.chip(0); openNew(minute) } }} />
             </motion.div>
           </AnimatePresence>
         </div>
@@ -477,6 +478,8 @@ function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyS
       {color && <i className="cal-stripe" data-color style={{ background: color }} aria-hidden />}
       {parts.slice(1).map((b, k) => <i key={b.id} className="cal-part" style={{ top: partAt(k + 1) - 2 }} aria-hidden />)}
       {size !== 'sliver' && <span className="cal-item-title">{mark && <span className="cal-item-mark" aria-hidden>{mark}</span>}<span>{title}</span></span>}
+      {/* A sliver has no room for its name: it wears it as a tag at its end, no taller than its neighbours' edges. */}
+      {size === 'sliver' && <span className="cal-item-tag" aria-hidden>{title}</span>}
       {/* Beside something else the title takes the row; a tall one keeps its times under it. */}
       {(size === 'tall' || (size === 'line' && p.cols === 1)) && <span className="cal-item-when num">{when}</span>}
     </button>
@@ -655,13 +658,13 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
   const s = useWhileUp(useMayorly())
   const live = s.calendar.events.find((e) => e.id === id) ?? null
   const e = useLast(live)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, yes] = useArm()
   if (!e) return <Sheet title="Event" short onClose={onClose}><p className="empty">This event is gone.</p></Sheet>
   const kind = eventKind(e)
   const entry = e.entryId ? s.entries.find((x) => x.id === e.entryId && x.doneAt === null) ?? null : null
   const running = entry ? runningOn(s, entry.id) : false
   const remove = () => {
-    if (!confirm) { setConfirm(true); return }
+    if (!yes()) return
     act({ type: 'calendar/event-delete', id: e.id })
     onClose()
     const name = clip(e.title, 60)
@@ -766,6 +769,16 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
   const skipped = (at: number | null, typed: string) => (at !== null && toFields(at, tz).time !== typed ? timeLabel(at, tz) : null)
   const startsAt = skipped(start, from.time)
   const endsAt = skipped(end, to.time)
+  // A start the clocks show twice (the night they go back) is one of two moments: the help says
+  // which, by its zone, and offers the other, the end coming along so the length stays.
+  const twice = start !== null ? bothAt(start, tz) : null
+  const other = twice && start !== null ? (start === twice[0] ? twice[1] : twice[0]) : null
+  const useOther = () => {
+    if (other === null || start === null || end === null) return
+    const by = other - start
+    setFrom({ ...from, near: other })
+    setTo({ ...toFields(end + by, tz), near: end + by })
+  }
   // Moving the start carries the end along, so the event keeps its length.
   const moveStart = (f: { date: string; time: string }) => {
     const ns = fromFields(f.date, f.time, tz, from.near)
@@ -848,7 +861,17 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
       </div>
       {timeProblem
         ? <p className="error" role="alert">{timeProblem}</p>
-        : start !== null && end !== null && <p className="help">{endsAt ? `The clocks skip that time that night: it ends at ${endsAt}. ` : ''}{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}</p>}
+        : start !== null && end !== null && (
+          <p className="help">
+            {endsAt ? `The clocks skip that time that night: it ends at ${endsAt}. ` : ''}{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}
+            {twice && other !== null && (
+              <>
+                {`. ${wallTimeLabel(start, tz)} comes twice that night: this is the ${start === twice[0] ? 'first' : 'second'}, ${zoneAt(start, tz)}. `}
+                <button type="button" className="cal-link" onClick={useOther}>Use the {start === twice[0] ? 'second' : 'first'}, {zoneAt(other, tz)}</button>
+              </>
+            )}
+          </p>
+        )}
       <label className="label" htmlFor="cal-note">Note</label>
       <textarea id="cal-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} rows={2} />
       <div className="btn-row cal-form-actions">
@@ -899,8 +922,9 @@ function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
           <div className="list">{trouble.waiting.map((t) => row(t, false))}</div>
         </>
       )}
-      {trouble.late.length === 0 && trouble.waiting.length === 0 && <p className="empty">Everything fits the plan.</p>}
-      <p className="help">Tap one to move its due or change its estimate. Or plan further ahead, or start one now.</p>
+      {trouble.late.length === 0 && trouble.waiting.length === 0
+        ? <p className="empty">Everything fits the plan.</p>
+        : <p className="help">Tap one to move its due or change its estimate. Or plan further ahead, or start one now.</p>}
       <div className="btn-row"><button type="button" className="btn" onClick={onPlan}><SlidersHorizontal size={16} />How the plan is made</button></div>
     </Sheet>
   )
