@@ -1986,6 +1986,18 @@ function tidyCalendar(s: MayorlyState, entryId: Id) {
 const PLAN_VERSION = 2
 
 /** The planner, against the state as it is: the new state when the plan changed, null when it is the same. */
+/**
+ * The entry the desk is on, as the calendar plans it. A rest keeps the task it came from; paused,
+ * waiting to start, or held while another computer runs it, the desk is still on it, so every
+ * computer plans it alike. Null when idle, on the couch, or on a ledger's time with no entry. A tick
+ * that changes it (a superset's next slot, a rest's end) is a reason to plan again.
+ */
+export function deskEntry(state: MayorlyState): Id | null {
+  const desk = state.desk
+  const block = desk.block?.kind === 'rest' ? desk.restTask?.block ?? null : desk.block
+  return desk.status !== 'idle' && block?.kind === 'focus' ? block.entryId ?? null : null
+}
+
 function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: number, now: number, workIn: Interval[]): MayorlyState | null {
   if (!Array.isArray(windowsIn) || windowsIn.length > 400 || !Array.isArray(workIn) || workIn.length > 400 || !Number.isFinite(horizonEndIn)) return null
   const horizonEnd = Math.min(horizonEndIn, now + 60 * 86_400_000)
@@ -2000,11 +2012,9 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const assumedIds = new Set<Id>()
   // The entry the desk is on, and the minutes it really has left: the planner counts what it has
   // after its session in progress from these, so its later blocks stay where they are as the clock
-  // runs. A rest keeps the task it came from; paused, waiting to start, or held while another
-  // computer runs it, the desk is still on it, so every computer plans it alike.
+  // runs.
   const desk = state.desk
-  const deskBlock = desk.block?.kind === 'rest' ? desk.restTask?.block ?? null : desk.block
-  const workingId = desk.status !== 'idle' && deskBlock?.kind === 'focus' ? deskBlock.entryId ?? null : null
+  const workingId = deskEntry(state)
   let working: { id: Id; left: number } | null = null
   // Held here while another computer runs it, the focus block runs on there: its time is counted as
   // that computer counts it, as if the clock ran on from the hold to the end of the block, so both
@@ -2054,8 +2064,13 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   // old blocks below so moved feed items retain their ids and increment their sequences.
   const plannedWith = JSON.stringify([PLAN_VERSION, settings.mode, sMin, sMax, settings.work, settings.hours, cal.workMarks ?? []])
   const changed = (cal.plannedMode ?? 'done') !== settings.mode || cal.plannedWith !== plannedWith
-  const kept = (b: CalBlock) => !changed || (b.start < now && now < b.end)
-  const previous: Placement[] = cal.blocks
+  const kept = (b: { start: number; end: number }) => !changed || (b.start < now && now < b.end)
+  // Once the desk has left the entry shown at now for its sake (for another task, or standing down),
+  // the plan is the one that went on without that session, so the entry it left goes back where the
+  // plan had it instead of landing at now in front of the next.
+  const left = !!cal.unpulled && cal.blocks.some((b) => b.pulled && b.start <= now && now < b.end && b.entryId !== workingId)
+  const last: { entryId: Id; start: number; end: number; late: boolean; pulled?: boolean }[] = left ? cal.unpulled! : cal.blocks
+  const previous: Placement[] = last
     .filter(kept)
     .map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late, ...(b.pulled ? { pulled: true } : {}) }))
   // What last time's plan held beyond those blocks: what it had no room for, and the blocks ahead a
@@ -2063,22 +2078,40 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const owed: Record<Id, number> = {}
   const owe = (id: Id, n: number) => void (owed[id] = (owed[id] ?? 0) + n)
   for (const o of cal.overflow) if (o.kind === 'no-room') owe(o.entryId, o.minutes)
-  for (const b of cal.blocks) if (!kept(b) && b.start >= now) owe(b.entryId, Math.round((b.end - b.start) / 60_000))
+  for (const b of last) if (!kept(b) && b.start >= now) owe(b.entryId, Math.round((b.end - b.start) / 60_000))
   // Work time holds the work ledgers' entries and nothing else; everything else goes in your
   // own hours outside it. Without a work schedule there is one plan, as before.
   const work = normalize(workIn).filter((w) => w.end > now - 86_400_000 && w.start < horizonEnd)
   const hasWork = settings.work.hours.some((d) => d.length > 0)
   const workLedgers = new Set(settings.work.ledgerIds)
   const isWork = (t: PlanTask) => hasWork && t.group !== null && workLedgers.has(t.group)
-  const base = { now, horizonEnd, busy, minChunkMin: sMin, gridMin: 5, breakMin: 0, spill: settings.spill, mode: settings.mode, working, owed }
+  // A superset moves the desk from slot to slot by itself: the session at now of an entry this sitting
+  // has worked and moved on from is the desk's doing, not the plan's, and gives way to the desk's.
+  const sitting = desk.plan?.mode === 'superset' && desk.sittingId
+    ? [...new Set(state.segments.flatMap((g) => (g.sittingId === desk.sittingId && g.kind === 'focus' && g.entryId ? [g.entryId] : [])))]
+    : []
+  const base = { now, horizonEnd, minChunkMin: sMin, gridMin: 5, breakMin: 0, spill: settings.spill, mode: settings.mode, working, owed, sitting }
   const plans = (pull: boolean, prev: Placement[]): PlanResult => {
-    const part = (ts: PlanTask[], windows: Interval[]): PlanResult => {
+    const part = (ts: PlanTask[], windows: Interval[], taken: Placement[] = []): PlanResult => {
       const ids = new Set(ts.map((t) => t.id))
-      return plan({ ...base, windows, tasks: ts, previous: prev.filter((p) => ids.has(p.taskId)), pull })
+      return plan({ ...base, busy: [...busy, ...taken], windows, tasks: ts, previous: prev.filter((p) => ids.has(p.taskId)), pull })
     }
-    const runs = hasWork
-      ? [part(tasks.filter(isWork), work), part(tasks.filter((t) => !isWork(t)), subtract(normalize(windowsIn), work))]
-      : [part(tasks, windowsIn)]
+    // The desk's entry may be shown at now outside its own time, so the other part is planned first
+    // and is busy to it: the two never overlap, and the desk never moves the other part's blocks.
+    let runs: PlanResult[]
+    if (!hasWork) runs = [part(tasks, windowsIn)]
+    else {
+      const jobs = tasks.filter(isWork)
+      const mine = tasks.filter((t) => !isWork(t))
+      const own = subtract(normalize(windowsIn), work)
+      if (working && mine.some((t) => t.id === working!.id)) {
+        const first = part(jobs, work)
+        runs = [first, part(mine, own, first.placements)]
+      } else {
+        const first = part(mine, own)
+        runs = [part(jobs, work, first.placements), first]
+      }
+    }
     return {
       placements: runs.flatMap((x) => x.placements).sort((a, b) => a.start - b.start || (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0)),
       overflow: runs.flatMap((x) => x.overflow),

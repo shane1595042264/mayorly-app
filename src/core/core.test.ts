@@ -685,6 +685,91 @@ describe('the calendar', () => {
     expect(scheduledNow(w.s, w.now)?.entryId).toBe(w.entry('a').id)
   })
 
+  it('a task started before your hours shows from now, and holds still while the desk works it', () => {
+    // Was: started before the hours, nothing at now, the task's block later in the day outlined as the desk's.
+    const w = calWorld()
+    w.do({ type: 'entry/capture', text: 'legal: a ~45' })
+    const t0 = w.now
+    const go = () => w.do({ type: 'schedule/replan', windows: [{ start: t0 + 90 * MIN, end: t0 + 8 * 60 * MIN }], horizonEnd: t0 + 14 * 24 * 60 * MIN, work: [] })
+    go()
+    const a = w.entry('a').id
+    expect(w.s.calendar.blocks.map((b) => [b.entryId, b.start])).toEqual([[a, t0 + 90 * MIN]])
+    w.wait(4 * MIN)
+    w.do({ type: 'desk/select', entryId: a })
+    go()
+    expect(w.s.calendar.blocks).toEqual([expect.objectContaining({ entryId: a, start: w.now, end: t0 + 50 * MIN, pulled: true })])
+    for (let m = 0; m < 10; m++) {
+      w.wait(MIN)
+      go()
+      expect(w.s.calendar.blocks).toEqual([expect.objectContaining({ entryId: a, start: w.now, end: t0 + 50 * MIN, pulled: true })])
+    }
+  })
+
+  it('leaving a session placed at now for the desk puts its entry back where the plan had it', () => {
+    // Was: picking another task, the entry just left came back at now, in front of the new one.
+    const w = calWorld()
+    for (const text of ['legal: x ~20', 'legal: c ~15', 'dance: d ~45']) w.do({ type: 'entry/capture', text })
+    const t0 = w.now
+    w.do({ type: 'entry/update', id: w.entry('x').id, patch: { notBefore: t0 + 10 * MIN } })
+    replan(w)
+    const [x, c, d] = ['x', 'c', 'd'].map((t) => w.entry(t).id)
+    const spans = (id: string) => w.s.calendar.blocks.filter((b) => b.entryId === id).map((b) => [(b.start - t0) / MIN, (b.end - t0) / MIN])
+    expect([spans(x), spans(c), spans(d)]).toEqual([[[10, 30]], [[30, 45]], [[45, 90]]])
+    w.do({ type: 'desk/select', entryId: c })
+    replan(w)
+    expect(spans(c)).toEqual([[0, 10], [30, 35]])
+    w.wait(3 * MIN)
+    replan(w)
+    w.do({ type: 'desk/select', entryId: d })
+    replan(w)
+    expect(w.s.calendar.blocks.find((b) => b.start <= w.now && w.now < b.end)).toMatchObject({ entryId: d, pulled: true, end: t0 + 10 * MIN })
+    expect(spans(c)).toEqual([[30, 45]])
+    expect(spans(x)).toEqual([[10, 30]])
+  })
+
+  it("a superset's next slot shows from now when its rest ends", () => {
+    // Was: after the rest the desk was on the next slot, and the slot it left held now.
+    const w = calWorld()
+    for (const text of ['legal: l ~60', 'dance: m ~60']) w.do({ type: 'entry/capture', text })
+    const t0 = w.now
+    replan(w)
+    const [l, m] = ['l', 'm'].map((t) => w.entry(t).id)
+    w.do({ type: 'desk/deploy', mode: 'superset', supersetId: w.s.supersets[0].id })
+    replan(w)
+    const atNow = () => w.s.calendar.blocks.find((b) => b.start <= w.now && w.now < b.end)
+    expect(atNow()).toMatchObject({ entryId: l })
+    // The rest is the slot's: its session holds now.
+    w.wait(27 * MIN)
+    replan(w)
+    expect(w.s.desk.block?.kind).toBe('rest')
+    expect(atNow()).toMatchObject({ entryId: l })
+    w.wait(3 * MIN)
+    expect(w.s.desk.block?.entryId).toBe(m)
+    replan(w)
+    expect(atNow()).toMatchObject({ entryId: m, start: w.now, end: t0 + 90 * MIN, pulled: true })
+    expect(w.s.calendar.blocks.filter((b) => b.entryId === l).every((b) => b.start >= t0 + 90 * MIN)).toBe(true)
+  })
+
+  it("the desk's session placed at now keeps out of work time's blocks, and shows in work time nothing else holds", () => {
+    const w = calWorld()
+    const career = w.ledger('CAR').id
+    const cal = w.s.settings.calendar
+    w.do({ type: 'settings/update', patch: { calendar: { ...cal, work: { ...cal.work, hours: cal.hours.map(() => [{ start: 9 * 60 + 30, end: 13 * 60 }]), ledgerIds: [career] } } } })
+    for (const text of ['career: job ~60', 'dance: p ~45']) w.do({ type: 'entry/capture', text })
+    const t0 = w.now
+    const work = [{ start: t0 + 30 * MIN, end: t0 + 4 * 60 * MIN }]
+    const go = () => w.do({ type: 'schedule/replan', windows: [{ start: t0, end: t0 + 8 * 60 * MIN }], horizonEnd: t0 + 14 * 24 * 60 * MIN, work })
+    go()
+    const [job, p] = ['job', 'p'].map((t) => w.entry(t).id)
+    expect(w.s.calendar.blocks.find((b) => b.entryId === job)).toMatchObject({ start: t0 + 30 * MIN, end: t0 + 90 * MIN })
+    w.do({ type: 'desk/select', entryId: p })
+    go()
+    const blocks = w.s.calendar.blocks
+    expect(blocks[0]).toMatchObject({ entryId: p, start: w.now, end: t0 + 30 * MIN, pulled: true })
+    for (let i = 1; i < blocks.length; i++) expect(blocks[i].start).toBeGreaterThanOrEqual(blocks[i - 1].end)
+    expect(blocks.find((b) => b.entryId === job)).toMatchObject({ start: t0 + 30 * MIN, end: t0 + 90 * MIN })
+  })
+
   it('minutes with no room stay reported while the desk works the session before them', () => {
     // Was: no-room 60 on the first plan, and none at all on the next while the desk worked it.
     const w = calWorld()

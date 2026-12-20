@@ -1,5 +1,5 @@
 import { powerMonitor } from 'electron'
-import type { Action } from '@core/index'
+import { deskEntry, type Action } from '@core/index'
 import { machineZone, replanAction } from '../../shared/windows'
 import type { Engine } from '../engine'
 
@@ -30,8 +30,17 @@ export function installReplanner(engine: Engine) {
     if (timer) clearTimeout(timer)
     timer = setTimeout(replan, SETTLE_MS)
   }
+  // A tick that moves the desk onto another entry (a superset's next slot, a rest's end) plans
+  // again too, so the calendar shows the entry the desk went on to from that moment.
+  let onDesk = deskEntry(engine.state)
   engine.onAction((action: Action) => {
-    if (action.type === 'schedule/replan' || action.type === 'desk/tick') return
+    const was = onDesk
+    onDesk = deskEntry(engine.state)
+    if (action.type === 'schedule/replan') return
+    if (action.type === 'desk/tick') {
+      if (onDesk !== was) soon()
+      return
+    }
     if (TRIGGERS.some((t) => action.type.startsWith(t))) soon()
   })
   setInterval(replan, EVERY_MS)

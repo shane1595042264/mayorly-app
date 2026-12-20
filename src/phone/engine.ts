@@ -1,5 +1,5 @@
 import { App as CapApp } from '@capacitor/app'
-import { firstRunState, migrate, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { deskEntry, firstRunState, migrate, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
@@ -114,7 +114,9 @@ export class PhoneEngine implements SyncEngine {
       events.push(...r.events)
     }
     for (const a of actions) step(a)
-    const moves = action.type !== 'schedule/replan' && REPLANS.test(action.type)
+    // A tick that moves the desk onto another entry (a superset's next slot, a rest's end) plans
+    // again too, so the calendar shows the entry the desk went on to from that moment.
+    const moves = action.type !== 'schedule/replan' && (REPLANS.test(action.type) || (action.type === 'desk/tick' && deskEntry(this.state) !== deskEntry(before)))
     // What the person changed is planned in the same step, so the calendar never draws the old plan
     // beside the new one (a pin beside the session it takes the place of) while a replan waits. A
     // sync or the clerk can bring many changes at once, so theirs still wait a moment.

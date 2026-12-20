@@ -1,5 +1,5 @@
 import {
-  firstRunState, migrate, randomTask, reduce, restSession, scheduledNow, SLEEP_GAP_MS, switchToAction,
+  deskEntry, firstRunState, migrate, randomTask, reduce, restSession, scheduledNow, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, Command, Effect, Layout, UiMode } from '../../../shared/bridge'
@@ -78,6 +78,7 @@ export function createWebBridge(): Bridge {
     const changed = r.state !== state
     const rec = changed ? switchRecord(state, r.state, action, r.events, undefined, now, newId()) : null
     const before = deskSeen(state)
+    const onDesk = deskEntry(state)
     state = r.state
     if (rec) {
       switches.unshift(rec)
@@ -91,7 +92,9 @@ export function createWebBridge(): Bridge {
     if (r.events.length) eventSubs.forEach((f) => f(r.events))
     const hit = impactFor(r.events, before, state, 'web')
     if (hit && !state.settings.gaming) playImpact(hit)
-    if (action.type !== 'schedule/replan' && action.type !== 'desk/tick' && /^(entry\/|calendar\/|settings\/update|ledger\/delete)/.test(action.type)) replanSoon()
+    // As main's replanner: anything that can move the plan, and a tick that moves the desk onto
+    // another entry (a superset's next slot, a rest's end).
+    if (action.type === 'desk/tick' ? deskEntry(state) !== onDesk : action.type !== 'schedule/replan' && /^(entry\/|calendar\/|settings\/update|ledger\/delete|desk\/)/.test(action.type)) replanSoon()
   }
 
   // The planner, in-page: the same trigger main's replanner gives the app.
