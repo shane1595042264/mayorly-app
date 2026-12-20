@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useDragControls, useIsPresent, type PanInfo } from 'motion/react'
 import { Couch, Minus, Plus, Tray } from '@phosphor-icons/react'
@@ -7,7 +7,7 @@ import { art } from '../../renderer/src/lib/art'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { tap } from '../feel'
-import { dismissToast } from '../toast'
+import { holdToast } from '../toast'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 
 /** The founder's 16px drawings, only ever at whole multiples. */
@@ -37,9 +37,21 @@ export function LedgerDot({ ledger }: { ledger: Ledger | null | undefined }) {
  * saves calls it Cancel and gives it `onDone`, so Cancel throws its changes away while a swipe
  * down, a tap outside or Escape (`onClose`) may keep them.
  */
-export function Sheet({ title, onClose, onDone, short, action, className, done = 'Done', children }: { title: string; onClose: () => void; onDone?: () => void; short?: boolean; action?: ReactNode; className?: string; done?: string; children: ReactNode }) {
-  // A sheet opening sends any toast away, so nothing ever sits over a sheet's buttons.
-  useEffect(() => dismissToast(), [])
+export function Sheet({ title, onClose, onDone, short, action, className, done = 'Done', doneRef, children }: { title: string; onClose: () => void; onDone?: () => void; short?: boolean; action?: ReactNode; className?: string; done?: string; doneRef?: Ref<HTMLButtonElement>; children: ReactNode }) {
+  // A sheet holds any toast out of sight while it is up, so nothing sits over its buttons; the
+  // toast comes back, Undo and all, once the sheets have gone.
+  useEffect(() => holdToast(), [])
+  // The second tap of a quick double tap that opened it lands on its backdrop: that is no tap outside.
+  const born = useRef(0)
+  useEffect(() => { born.current = performance.now() }, [])
+  const outside = () => { if (performance.now() - born.current > 350) onClose() }
+  // A name too long for the head's two lines is cut there and written whole at the top of the body.
+  const head = useRef<HTMLHeadingElement>(null)
+  const [cut, setCut] = useState(false)
+  useLayoutEffect(() => {
+    const h = head.current
+    if (h) setCut(h.scrollHeight > h.clientHeight + 1)
+  }, [title])
   // On the stack of open sheets until its exit begins: only the top one hears Escape.
   const present = useIsPresent()
   const me = useRef<symbol | null>(null)
@@ -89,7 +101,7 @@ export function Sheet({ title, onClose, onDone, short, action, className, done =
   return createPortal(
     // A sheet on its way out takes no more taps: they go to what it uncovers.
     <div className="sheet-layer" style={present ? undefined : { pointerEvents: 'none' }}>
-      <motion.div className="sheet-back" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
+      <motion.div className="sheet-back" onClick={outside} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
       <motion.div
         className={`sheet ${short ? 'short' : ''} ${className ?? ''}`}
         role="dialog"
@@ -107,9 +119,9 @@ export function Sheet({ title, onClose, onDone, short, action, className, done =
       >
         <div className="sheet-head" onPointerDown={(e) => drag.start(e)} style={{ touchAction: 'none' }}>
           <i className="sheet-grip" aria-hidden />
-          <h2>{title}</h2>
+          <h2 ref={head}>{title}</h2>
           {action}
-          <motion.button type="button" className="btn" onClick={onDone ?? onClose} whileTap={{ scale: 0.92 }}>{done}</motion.button>
+          <motion.button ref={doneRef} type="button" className="btn" onClick={onDone ?? onClose} whileTap={{ scale: 0.92 }}>{done}</motion.button>
         </div>
         <div
           ref={body}
@@ -118,6 +130,7 @@ export function Sheet({ title, onClose, onDone, short, action, className, done =
           onScroll={(e) => { if (e.currentTarget.scrollTop < -80) onClose() }}
           style={{ touchAction: fits ? 'none' : undefined }}
         >
+          {cut && <p className="sheet-title-full">{title}</p>}
           {children}
         </div>
       </motion.div>

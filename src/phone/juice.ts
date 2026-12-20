@@ -1,13 +1,16 @@
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { sfx } from '../renderer/src/lib/sfx'
-import { onFeel, type Feel } from './feel'
+import { onFeel, refusedSince, type Feel } from './feel'
 import { anySheet } from './sheets'
 
 // Every tap answers, Balatro's way. A press squashes what was pressed; the release springs it back
 // past its size, wobbling, and throws a handful of chips from under the finger with a ring and a
 // blip. Taps in a quick run are a combo: each blip a step higher, more chips, and from the third a
 // count by the finger. The desk's own big moments (a start, a clear, a harvest) shake the screen by
-// whole pixels and throw a bigger burst. Everything settles at scale 1, no turn and no offset;
+// whole pixels and throw a bigger burst. A tap is answered once its click has run, so a tap the app
+// refused (Add on a form missing its title) gets only the refusal's sound and buzz. What a tap throws
+// goes with where it was: from a sheet, when the sheet leaves; from a screen, when a sheet comes up
+// over it. Everything settles at scale 1, no turn and no offset;
 // nothing that holds one of the founder's drawings turns at all, so no sprite is drawn tilted.
 // Reduce Motion keeps the sound and the haptic and drops the movement.
 
@@ -49,9 +52,10 @@ function tint(el: HTMLElement): string {
 }
 
 /** Chips flung from a point: small squares that fly out, arc down and fade. */
-export function burst(x: number, y: number, n: number, color: string, power = 1) {
-  if (still()) return
+export function burst(x: number, y: number, n: number, color: string, power = 1): HTMLElement[] {
+  if (still()) return []
   const root = surface()
+  const chips: HTMLElement[] = []
   for (let i = 0; i < n; i++) {
     const chip = document.createElement('i')
     chip.className = 'juice-chip'
@@ -61,6 +65,7 @@ export function burst(x: number, y: number, n: number, color: string, power = 1)
     chip.style.top = `${Math.round(y - size / 2)}px`
     chip.style.background = i % 3 === 0 ? color : COLORS[(i + 1) % COLORS.length]
     root.appendChild(chip)
+    chips.push(chip)
     const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.6
     const dist = (36 + Math.random() * 46) * power
     const dx = Math.round(Math.cos(angle) * dist)
@@ -78,11 +83,12 @@ export function burst(x: number, y: number, n: number, color: string, power = 1)
       )
       .finished.finally(() => chip.remove())
   }
+  return chips
 }
 
 /** A ring that opens from the finger and fades: the tap landing. */
-function ring(x: number, y: number, color: string, big = false) {
-  if (still()) return
+function ring(x: number, y: number, color: string, big = false): HTMLElement | null {
+  if (still()) return null
   const r = document.createElement('i')
   r.className = 'juice-ring'
   r.style.left = `${Math.round(x)}px`
@@ -96,11 +102,12 @@ function ring(x: number, y: number, color: string, big = false) {
     ],
     { duration: big ? 620 : 380, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
   ).finished.finally(() => r.remove())
+  return r
 }
 
 /** The combo's count by the finger, as Balatro shows a mult: it pops, wobbles and floats off. */
-function count(x: number, y: number, n: number) {
-  if (still()) return
+function count(x: number, y: number, n: number): HTMLElement | null {
+  if (still()) return null
   const c = document.createElement('b')
   c.className = 'juice-count'
   c.textContent = `x${n}`
@@ -116,6 +123,27 @@ function count(x: number, y: number, n: number) {
     ],
     { duration: 720, easing: 'ease-out' },
   ).finished.finally(() => c.remove())
+  return c
+}
+
+/**
+ * What a tap threw goes with where the tap was: from a sheet, when that sheet starts to leave; from
+ * a screen, when a sheet comes up over it. It fades in a moment instead of floating on over what
+ * took its place.
+ */
+function tie(pieces: (HTMLElement | null)[], from: HTMLElement | null) {
+  const mine = pieces.filter((x): x is HTMLElement => x !== null)
+  if (!mine.length) return
+  const gone = () => (from ? !from.isConnected || from.style.pointerEvents === 'none' : anySheet())
+  const watch = () => {
+    if (!mine.some((x) => x.isConnected)) return
+    if (!gone()) return void requestAnimationFrame(watch)
+    for (const x of mine) {
+      if (!x.isConnected) continue
+      x.animate([{ opacity: getComputedStyle(x).opacity }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished.then(() => x.remove(), () => {})
+    }
+  }
+  requestAnimationFrame(watch)
 }
 
 /**
@@ -149,6 +177,12 @@ function down(e: PointerEvent) {
   if (!still()) el.classList.add('juice-press')
 }
 
+/** A tap waiting for its click to run, so it is answered by what the click did. */
+interface Pending { el: HTMLElement; x: number; y: number; at: number; timer: ReturnType<typeof setTimeout> }
+let pending: Pending | null = null
+/** A press that makes no click (a row moved under the finger) is answered after this. */
+const NO_CLICK_MS = 250
+
 function up(e: PointerEvent) {
   const el = pressed
   pressed = null
@@ -158,24 +192,48 @@ function up(e: PointerEvent) {
   // A swipe that began on a button (a day of the calendar's strip, an item under the page) is the
   // swipe's to answer, not a tap's.
   if (Math.hypot(e.clientX - downX, e.clientY - downY) > SWIPE_PX) return
-  const now = performance.now()
-  combo = now - lastTap < COMBO_MS ? combo + 1 : 0
-  lastTap = now
+  if (!still()) {
+    // The press springs back at once, even on a second tap mid-animation.
+    void el.offsetWidth
+    el.classList.add('juice-release')
+    el.addEventListener('animationend', () => el.classList.remove('juice-release'), { once: true })
+  }
+  if (pending) {
+    clearTimeout(pending.timer)
+    answer(pending)
+  }
+  const p: Pending = { el, x: e.clientX, y: e.clientY, at: performance.now(), timer: setTimeout(() => answer(p), NO_CLICK_MS) }
+  pending = p
+}
+
+/** The tap's click: answered when every handler of it has run, so a refusal it made is known. */
+function clicked(e: MouseEvent) {
+  const p = pending
+  if (!p || !(e.target instanceof Node) || !p.el.contains(e.target)) return
+  clearTimeout(p.timer)
+  p.timer = setTimeout(() => answer(p), 0)
+}
+
+function answer(p: Pending) {
+  if (pending === p) pending = null
+  // Refused: the refusal's sound and buzz were its answer, and a run of taps starts again.
+  if (refusedSince(p.at)) {
+    combo = 0
+    return
+  }
+  combo = p.at - lastTap < COMBO_MS ? combo + 1 : 0
+  lastTap = p.at
   sfx.chip(combo)
   void Haptics.impact({ style: combo >= 4 ? ImpactStyle.Medium : ImpactStyle.Light }).catch(() => {})
   if (still()) return
-  // Restart the spring even on a second tap mid-animation.
-  void el.offsetWidth
-  el.classList.add('juice-release')
-  el.addEventListener('animationend', () => el.classList.remove('juice-release'), { once: true })
-  const color = tint(el)
-  ring(e.clientX, e.clientY, color)
-  burst(e.clientX, e.clientY, 6 + Math.min(combo, 8), color, 1 + Math.min(combo, 6) * 0.08)
+  const color = tint(p.el)
+  const from = p.el.closest<HTMLElement>('.sheet-layer')
+  tie([ring(p.x, p.y, color), ...burst(p.x, p.y, 6 + Math.min(combo, 8), color, 1 + Math.min(combo, 6) * 0.08)], from)
   // The count is for runs of taps on the screens; inside a sheet or on a toast it would sit over
   // the words being read, and a tap that opens a sheet would leave it floating over the sheet.
-  if (combo >= 2 && !el.closest('.sheet-layer, .toast')) {
-    const [x, y, n] = [e.clientX, e.clientY, combo + 1]
-    setTimeout(() => { if (!anySheet()) count(x, y, n) }, 90)
+  if (combo >= 2 && !from && !p.el.closest('.toast')) {
+    const n = combo + 1
+    setTimeout(() => { if (!anySheet()) tie([count(p.x, p.y, n)], null) }, 90)
   }
 }
 
@@ -204,6 +262,7 @@ export function startJuice() {
   document.addEventListener('pointerdown', down, { capture: true, passive: true })
   document.addEventListener('pointerup', up, { capture: true, passive: true })
   document.addEventListener('pointercancel', cancel, { capture: true, passive: true })
+  document.addEventListener('click', clicked, { capture: true, passive: true })
   onFeel((f) => {
     const big = BIG[f]
     if (!big) return

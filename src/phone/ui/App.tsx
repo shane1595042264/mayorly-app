@@ -127,8 +127,6 @@ export function App() {
       showToast(b.kind === 'rest' ? `${b.label || 'Rest'}${mins}` : `${b.kind === 'leisure' ? 'Couch' : 'Focus'}${title ? `: ${title}` : mins}`)
     }, 0)
   }), [])
-  // A sheet opening sends the toast away, so nothing sits over the sheet's buttons.
-  useEffect(() => { if (picking || capturing || feedback || settingsOpen) dismissToast() }, [picking, capturing, feedback, settingsOpen])
   return (
     <div className="app">
       <div className="stage">
