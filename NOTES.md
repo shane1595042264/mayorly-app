@@ -6,8 +6,10 @@ The top section is what the app shows once per build, the first time that build 
 
 - The iPhone app has a Calendar tab, beside the white plus. The Couch moved to the end of the bar, and Settings is now the gear at the top of the Desk.
 - It shows a day at a time under its week: the sessions Mayorly planned for your entries, your own events, your outside calendars and the birthdays in Contacts, as on your computers. Swipe the day to turn it, swipe the week to turn the week, and Today brings you back.
-- Tap a planned session to start it, pin it where it is or keep it off the calendar, and to set its estimate or due date. Tap an empty hour, or the plus, to add an event. Tap an event to change it, unpin it or delete it. Most changes show Undo for a few seconds.
+- Tap a planned session to start it, pin it where it is or keep it off the calendar, and to set its estimate or due date. Tap an empty hour, or the plus, to add an event. Tap an event to change it, unpin it or delete it. Most changes show Undo for a few seconds, and it waits while you have another sheet open.
 - The top of today says what is late or waiting past the plan; tap one to move its due or its estimate. The sliders button sets how the plan is made: how far ahead, the order, how long sessions are, your hours and your work hours, and puts back what you kept off the calendar. A work day's chip takes that day off, or puts it back.
+- Hours are taller, so a short session shows its name, and one task's sessions back to back are one block: tap the part you want. Another day opens where most of its things are.
+- An event you are typing is never thrown away: swipe the form down or tap outside and it saves, or it stays up and says what to fix. Moving an event to another day says where it went, and Undo brings it back.
 - What you change there reaches your computers at the next sync, and theirs reach the phone.
 
 ## Birthdays on the calendar
