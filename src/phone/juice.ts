@@ -1,6 +1,7 @@
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { sfx } from '../renderer/src/lib/sfx'
 import { onFeel, type Feel } from './feel'
+import { anySheet } from './sheets'
 
 // Every tap answers, Balatro's way. A press squashes what was pressed; the release springs it back
 // past its size, wobbling, and throws a handful of chips from under the finger with a ring and a
@@ -117,23 +118,24 @@ function count(x: number, y: number, n: number) {
   ).finished.finally(() => c.remove())
 }
 
-/** The whole screen jolts by whole pixels and settles: for the desk's big moments. */
+/**
+ * The whole screen jolts by whole pixels and settles: for the desk's big moments. What moves is
+ * the screen and the tab bar inside the app's frame, which clips them, so the page itself never
+ * grows past the window (a scrollbar showed for the length of the shake when the frame moved).
+ */
 export function shake(power = 1) {
   if (still()) return
-  const app = document.querySelector<HTMLElement>('.app')
-  if (!app) return
+  const parts = document.querySelectorAll<HTMLElement>('.app > .stage, .app > .tabbar')
   const p = (n: number) => `${Math.round(n * power)}px`
-  app.animate(
-    [
-      { translate: '0 0' },
-      { translate: `${p(-5)} ${p(2)}` },
-      { translate: `${p(4)} ${p(-3)}` },
-      { translate: `${p(-3)} ${p(1)}` },
-      { translate: `${p(2)} ${p(-1)}` },
-      { translate: '0 0' },
-    ],
-    { duration: 340, easing: 'ease-out' },
-  )
+  const frames = [
+    { translate: '0 0' },
+    { translate: `${p(-5)} ${p(2)}` },
+    { translate: `${p(4)} ${p(-3)}` },
+    { translate: `${p(-3)} ${p(1)}` },
+    { translate: `${p(2)} ${p(-1)}` },
+    { translate: '0 0' },
+  ]
+  parts.forEach((el) => el.animate(frames, { duration: 340, easing: 'ease-out' }))
 }
 
 function down(e: PointerEvent) {
@@ -169,7 +171,12 @@ function up(e: PointerEvent) {
   const color = tint(el)
   ring(e.clientX, e.clientY, color)
   burst(e.clientX, e.clientY, 6 + Math.min(combo, 8), color, 1 + Math.min(combo, 6) * 0.08)
-  if (combo >= 2) count(e.clientX, e.clientY, combo + 1)
+  // The count is for runs of taps on the screens; inside a sheet or on a toast it would sit over
+  // the words being read, and a tap that opens a sheet would leave it floating over the sheet.
+  if (combo >= 2 && !el.closest('.sheet-layer, .toast')) {
+    const [x, y, n] = [e.clientX, e.clientY, combo + 1]
+    setTimeout(() => { if (!anySheet()) count(x, y, n) }, 90)
+  }
 }
 
 function cancel() {
