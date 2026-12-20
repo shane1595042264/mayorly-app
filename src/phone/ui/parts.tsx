@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, useDragControls, useIsPresent, type PanInfo } from 'motion/react'
+import { animate, motion, useDragControls, useIsPresent, useMotionValue, type PanInfo } from 'motion/react'
 import { Couch, Minus, Plus, Tray } from '@phosphor-icons/react'
 import type { Ledger } from '@core/index'
 import { art } from '../../renderer/src/lib/art'
@@ -82,6 +82,30 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
   }, [onClose])
   // Pulled down by its head far enough, or flicked, it goes; otherwise it springs back.
   const drag = useDragControls()
+  const y = useMotionValue<number | string>('100%')
+  // A press stops the rise where it is. One that ends without a drag (a tap while it rises, the
+  // second tap of a double tap) takes it the rest of the way up; Motion would leave it there, as
+  // the rise is in percent until a drag measures it. A drag is told by the finger's travel, as
+  // Motion tells it (3 px), not by onDragStart, which comes a frame late: a quick flick can end first.
+  const press = (e: React.PointerEvent) => {
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let moved = false
+    drag.start(e)
+    const move = (m: PointerEvent) => { if (Math.hypot(m.clientX - x0, m.clientY - y0) >= 3) moved = true }
+    const up = (u: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (u.type === 'pointerup') move(u)
+      const v = y.get()
+      if (moved || v === 0 || v === '0%' || v === '0px') return
+      void animate(y, typeof v === 'string' && v.endsWith('%') ? '0%' : 0, RISE)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
   // The body drags the sheet too when it has nothing to scroll, as an iOS sheet does; a body that
   // scrolls keeps its scrolling, and on the phone pulling it past its top (the rubber band) closes it.
   const body = useRef<HTMLDivElement>(null)
@@ -98,7 +122,7 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
   }, [])
   const fromBody = (e: React.PointerEvent) => {
     if (!fits || (e.target as HTMLElement).closest('input, textarea, select')) return
-    drag.start(e)
+    press(e)
   }
   const release = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 110 || info.velocity.y > 650) onClose()
@@ -114,6 +138,7 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
         className={`sheet ${short ? 'short' : ''} ${className ?? ''}`}
         role="dialog"
         aria-label={title}
+        style={{ y }}
         initial={{ y: '100%' }}
         // It rises on a curve that moves from its first frame, so the tap is answered at once (a
         // spring from rest barely stirs for its first frames); it leaves on the spring, which
@@ -128,7 +153,7 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
         dragElastic={{ top: 0.05, bottom: 0.9 }}
         onDragEnd={release}
       >
-        <div className="sheet-head" onPointerDown={(e) => drag.start(e)} style={{ touchAction: 'none' }}>
+        <div className="sheet-head" onPointerDown={press} style={{ touchAction: 'none' }}>
           <i className="sheet-grip" aria-hidden />
           <h2 ref={head}>{cut && label ? label : title}</h2>
           <h2 ref={measure} className="sheet-measure" aria-hidden>{title}</h2>

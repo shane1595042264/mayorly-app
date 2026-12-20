@@ -560,6 +560,9 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
   100% { scale: 1; }
 }
 .juice-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
+/* A screen's chips sit under the toast and every sheet; a sheet's sit over its own panel only. */
+.juice-layer.juice-screen { z-index: 18; }
+.juice-layer.juice-in-sheet { z-index: 22; }
 .juice-chip { position: absolute; display: block; border-radius: 1px; will-change: transform, opacity; }
 .juice-ring { position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--accent); will-change: transform, opacity; }
 .juice-count {
@@ -634,6 +637,10 @@ body:has(.toast) .screen, body.toasted .screen { padding-bottom: 96px; }
 .cal-strip-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--meta); }
 
 .cal-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding: 0 var(--gutter) 28px; }
+/* The day's head is sticky and grows when its chips arrive (a late entry once the plan is made):
+   the browser's scroll anchoring would then keep an hour where it was on the screen, under the
+   taller head, and the first hour would hide. Without it the hour under the head stays the same. */
+.cal-scroll { overflow-anchor: none; }
 .cal-pager { position: relative; }
 /* The head's ground reaches into the scroller's side padding too, so nothing scrolled under it (the
    now line's time, wider than the hours' gutter) shows beside it. */

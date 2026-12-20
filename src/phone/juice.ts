@@ -9,8 +9,9 @@ import { anySheet } from './sheets'
 // count by the finger. The desk's own big moments (a start, a clear, a harvest) shake the screen by
 // whole pixels and throw a bigger burst. A tap is answered once its click has run, so a tap the app
 // refused (Add on a form missing its title) gets only the refusal's sound and buzz. What a tap throws
-// goes with where it was: from a sheet, when the sheet leaves; from a screen, when a sheet comes up
-// over it. Everything settles at scale 1, no turn and no offset;
+// goes with where it was: from a sheet, over that sheet and gone when it leaves; from a screen, under
+// every sheet, gone when a sheet comes up over it or the screen changes, and the run of taps with it.
+// Everything settles at scale 1, no turn and no offset;
 // nothing that holds one of the founder's drawings turns at all, so no sprite is drawn tilted.
 // Reduce Motion keeps the sound and the haptic and drops the movement.
 
@@ -25,7 +26,8 @@ let pressed: HTMLElement | null = null
 let downX = 0
 let downY = 0
 const SWIPE_PX = 10
-let layer: HTMLDivElement | null = null
+/** Counts the screens left: what a tap threw on one goes once another takes its place. */
+let screenNo = 0
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -35,13 +37,45 @@ function pressable(t: EventTarget | null): HTMLElement | null {
   return el
 }
 
-function surface(): HTMLDivElement {
-  if (layer && layer.isConnected) return layer
-  layer = document.createElement('div')
-  layer.className = 'juice-layer'
-  layer.setAttribute('aria-hidden', 'true')
-  document.body.appendChild(layer)
-  return layer
+/**
+ * Where a piece is drawn. From a sheet: inside that sheet's layer, over its panel, so a sheet opened
+ * on top covers it. From a screen: under every sheet and the toast, so a sheet coming up covers it
+ * as it rises. From the toast: over everything, as the toast is.
+ */
+type Host = HTMLElement | 'screen' | 'top'
+const layers: Partial<Record<'screen' | 'top', HTMLDivElement>> = {}
+function surface(at: Host): HTMLDivElement {
+  if (at instanceof HTMLElement) {
+    const had = at.querySelector<HTMLDivElement>(':scope > .juice-layer')
+    if (had) return had
+  } else {
+    const had = layers[at]
+    if (had?.isConnected) return had
+  }
+  const l = document.createElement('div')
+  l.className = at instanceof HTMLElement ? 'juice-layer juice-in-sheet' : at === 'screen' ? 'juice-layer juice-screen' : 'juice-layer'
+  l.setAttribute('aria-hidden', 'true')
+  if (at instanceof HTMLElement) at.appendChild(l)
+  else {
+    document.body.appendChild(l)
+    layers[at] = l
+  }
+  return l
+}
+
+/** Where a tap on this element throws: the sheet it is in, the toast, else the screen. */
+function hostOf(el: HTMLElement): Host {
+  return el.closest<HTMLElement>('.sheet-layer') ?? (el.closest('.toast') ? 'top' : 'screen')
+}
+
+/**
+ * The screen changed (another tab, the timer after a start): the count goes at once, the chips
+ * fade, and the next tap starts a new run.
+ */
+export function leftScreen() {
+  screenNo++
+  combo = 0
+  lastTap = 0
 }
 
 /** The colour the pressed thing speaks in: its ledger's dot if it has one, else the accent. */
@@ -52,9 +86,9 @@ function tint(el: HTMLElement): string {
 }
 
 /** Chips flung from a point: small squares that fly out, arc down and fade. */
-export function burst(x: number, y: number, n: number, color: string, power = 1): HTMLElement[] {
+export function burst(x: number, y: number, n: number, color: string, power = 1, at: Host = 'screen'): HTMLElement[] {
   if (still()) return []
-  const root = surface()
+  const root = surface(at)
   const chips: HTMLElement[] = []
   for (let i = 0; i < n; i++) {
     const chip = document.createElement('i')
@@ -87,14 +121,14 @@ export function burst(x: number, y: number, n: number, color: string, power = 1)
 }
 
 /** A ring that opens from the finger and fades: the tap landing. */
-function ring(x: number, y: number, color: string, big = false): HTMLElement | null {
+function ring(x: number, y: number, color: string, big = false, at: Host = 'screen'): HTMLElement | null {
   if (still()) return null
   const r = document.createElement('i')
   r.className = 'juice-ring'
   r.style.left = `${Math.round(x)}px`
   r.style.top = `${Math.round(y)}px`
   r.style.borderColor = color
-  surface().appendChild(r)
+  surface(at).appendChild(r)
   r.animate(
     [
       { transform: 'translate(-50%, -50%) scale(0.2)', opacity: 0.9 },
@@ -116,7 +150,7 @@ function count(x: number, y: number, n: number): HTMLElement | null {
   // on either it sits above the higher of the two, as it never stays over a sheet.
   const floor = ['.toast', '.tabbar'].reduce((low, sel) => Math.min(low, document.querySelector(sel)?.getBoundingClientRect().top ?? Infinity), Infinity)
   c.style.top = `${Math.round(Math.min(y - 28, floor - 34))}px`
-  surface().appendChild(c)
+  surface('screen').appendChild(c)
   c.animate(
     [
       { transform: 'translate(-50%, 0) scale(0.4) rotate(-12deg)', opacity: 0 },
@@ -131,13 +165,15 @@ function count(x: number, y: number, n: number): HTMLElement | null {
 
 /**
  * What a tap threw goes with where the tap was: from a sheet, when that sheet starts to leave; from
- * a screen, when a sheet comes up over it. It fades in a moment instead of floating on over what
+ * a screen, when a sheet comes up over it, when what was tapped is gone (a row that opened a list),
+ * or when another screen takes its place. It fades in a moment instead of floating on over what
  * took its place.
  */
-function tie(pieces: (HTMLElement | null)[], from: HTMLElement | null) {
+function tie(pieces: (HTMLElement | null)[], from: HTMLElement | null, tapped: HTMLElement | null = null) {
   const mine = pieces.filter((x): x is HTMLElement => x !== null)
   if (!mine.length) return
-  const gone = () => (from ? !from.isConnected || from.style.pointerEvents === 'none' : anySheet())
+  const screen = screenNo
+  const gone = () => (from ? !from.isConnected || from.style.pointerEvents === 'none' : anySheet() || screen !== screenNo || (tapped !== null && !tapped.isConnected))
   // From a sheet, they ride with it as it moves (dragged, or sliding away), so nothing is left
   // hanging over the hours behind it.
   const sheet = from?.querySelector<HTMLElement>('.sheet') ?? null
@@ -254,7 +290,10 @@ function answer(p: Pending) {
   if (waitedSince(p.at) || (!p.armed && p.el.isConnected && p.el.hasAttribute('data-armed'))) {
     sfx.chip(0)
     void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
-    if (!still()) tie([ring(p.x, p.y, tint(p.el))], p.el.closest<HTMLElement>('.sheet-layer'))
+    if (!still()) {
+      const at = hostOf(p.el)
+      tie([ring(p.x, p.y, tint(p.el), false, at)], at instanceof HTMLElement ? at : null, p.el)
+    }
     return
   }
   combo = p.at - lastTap < COMBO_MS ? combo + 1 : 0
@@ -263,13 +302,16 @@ function answer(p: Pending) {
   void Haptics.impact({ style: combo >= 4 ? ImpactStyle.Medium : ImpactStyle.Light }).catch(() => {})
   if (still()) return
   const color = tint(p.el)
-  const from = p.el.closest<HTMLElement>('.sheet-layer')
-  tie([ring(p.x, p.y, color), ...burst(p.x, p.y, 6 + Math.min(combo, 8), color, 1 + Math.min(combo, 6) * 0.08)], from)
+  const at = hostOf(p.el)
+  const from = at instanceof HTMLElement ? at : null
+  tie([ring(p.x, p.y, color, false, at), ...burst(p.x, p.y, 6 + Math.min(combo, 8), color, 1 + Math.min(combo, 6) * 0.08, at)], from, p.el)
   // The count is for runs of taps on the screens; inside a sheet or on a toast it would sit over
-  // the words being read, and a tap that opens a sheet would leave it floating over the sheet.
-  if (combo >= 2 && !from && !p.el.closest('.toast')) {
+  // the words being read, a tap that opens a sheet would leave it floating over the sheet, and one
+  // that changes the screen would leave it over the next.
+  if (combo >= 2 && at === 'screen') {
     const n = combo + 1
-    setTimeout(() => { if (!anySheet()) tie([count(p.x, p.y, n)], null) }, 90)
+    const screen = screenNo
+    setTimeout(() => { if (!anySheet() && screen === screenNo && p.el.isConnected) tie([count(p.x, p.y, n)], null, p.el) }, 90)
   }
 }
 

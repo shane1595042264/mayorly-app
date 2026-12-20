@@ -3,6 +3,7 @@ import { useFeedback } from '../feedback'
 import { Feedback } from './Feedback'
 import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
+import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { Calendar } from './Calendar'
 import { Capture } from './Capture'
@@ -117,6 +118,8 @@ export function App() {
   useEffect(() => onFeel((f) => {
     if (f === 'start') setDir(-1)
   }), [])
+  // What a tap threw on the screen being left goes with it, and so does the run of taps.
+  useEffect(() => leftScreen(), [tab])
   // A block that turns over while another place is open is said in a toast, not only heard.
   const tabRef = useRef(tab)
   tabRef.current = tab
