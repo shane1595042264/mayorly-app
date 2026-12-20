@@ -736,3 +736,30 @@ body:has(.toast) .cal-scroll { padding-bottom: 110px; }
 /* A desktop browser's clock and calendar buttons would push AM or PM out of a narrow time field;
    the phone's picker opens from the field itself. */
 .cal-when-fields input[type='time']::-webkit-calendar-picker-indicator, .cal-due input::-webkit-calendar-picker-indicator { display: none; }
+
+/* Calendar, third round */
+/* An hour is 90 px: a faint line at each half hour reads the time between the hours. */
+.cal-half { position: absolute; left: var(--gut); right: 0; height: 0; border-top: 1px dashed rgb(255 255 255 / 0.035); pointer-events: none; }
+/* One entry's sessions back to back are one item; its colour stripe has a gap where each part ends,
+   clear of the words. */
+.cal-part { position: absolute; z-index: 1; left: 0; width: 3px; height: 3px; background: var(--ground); pointer-events: none; }
+/* A narrow item gives its row to the title; its times show when it has the room. */
+.cal-item { container-type: inline-size; }
+@container (max-width: 300px) {
+  .cal-item.line .cal-item-when { display: none; }
+}
+/* A sliver takes a tap well past its edges, over its neighbours. */
+.cal-item.sliver::after { inset: -7px 0; }
+/* Chips and round buttons take a finger's width of tap, 44 px, at the size they are drawn. */
+.cal-chip, .icon-btn { position: relative; }
+.cal-chip::after { content: ''; position: absolute; inset: -4px -2px; }
+.icon-btn::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; }
+/* The work ledgers' chips say what they are. */
+.cal-label { padding-top: 12px; padding-bottom: 0; }
+.cal-label + .cal-work-ledgers { margin-top: 6px; }
+/* A name too long for a sheet's head is written whole at the top of its body. */
+.sheet-title-full { margin: 0 4px 10px; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; color: var(--text); }
+/* A stepper's number takes its own width, so a long unit (blocks) never touches the plus. */
+.stepper > span > span { min-width: 0; }
+/* On a narrow phone a setting's label (beside a stepper or a switch) wraps rather than losing its end. */
+.row:has(> .stepper, > .toggle) .row-title { white-space: normal; overflow-wrap: anywhere; }

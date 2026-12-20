@@ -3,7 +3,7 @@ import { birthdayIndex, firstRunState, reduce, type Action, type CalBlock, type 
 import { replanAction, startOfDayIn, wallClock, zonedEpoch } from '../shared/windows'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, DAY, DAY_MIN, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
-  minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, runningOn, startAction, toFields, troubles, wallMinutes, weekdayNames,
+  minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, runningOn, startAction, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
   weekDays, weekStart, whenLabel, zoneName, type Placed,
 } from './calendar'
 
@@ -94,6 +94,9 @@ describe('where things sit on a day', () => {
     const of = (id: string) => rows.find((r) => r.item.id === id)!
     expect([of('late').top, of('late').bottom]).toEqual([0, 60])
     expect([of('night').top, of('night').bottom]).toEqual([23 * 60, DAY_MIN])
+    // What ran in from the day before is the night's, not this day's; what starts at midnight is this day's.
+    expect([of('late').carried, of('night').carried]).toEqual([true, false])
+    expect(layoutDay([item('m', day, at(2026, 12, 19, 1))], day, next, TZ)[0].carried).toBe(false)
   })
 
   it('gives a short item room to be tapped, also at the foot of the day', () => {
@@ -161,6 +164,17 @@ describe('where things sit on a day', () => {
     expect(openingMinute([{ top: 10 * 60 + 30 }], [{ start: 9 * 60, end: 17 * 60 }], null)).toBe(8 * 60)
     expect(openingMinute([], [], null)).toBe(8 * 60)
     expect(openingMinute([{ top: 20 }], [], null)).toBe(0)
+    // A pin that ran past midnight does not open the next day at midnight over the day's own things,
+    // nor over your hours; on a day with nothing else it is what shows.
+    expect(openingMinute([{ top: 0, carried: true }, { top: 9 * 60 }], [], null)).toBe(8 * 60)
+    expect(openingMinute([{ top: 0, carried: true }], [{ start: 10 * 60, end: 17 * 60 }], null)).toBe(9 * 60)
+    expect(openingMinute([{ top: 0, carried: true }], [], null)).toBe(0)
+    // Turning to a day, the view goes where most of its things show at once: a pin at midnight
+    // does not take it from the morning's sessions, and of two even places the earlier wins.
+    const day = [0, 7 * 60 + 30, 9 * 60, 10 * 60, 10 * 60 + 20, 11 * 60].map((top) => ({ top }))
+    expect(openingMinute(day, [], null, 5 * 60)).toBe(6 * 60)
+    expect(openingMinute([{ top: 60 }, { top: 14 * 60 }], [], null, 3 * 60)).toBe(0)
+    expect(openingMinute([{ top: 0, carried: true }, { top: 13 * 60 }], [], null, 3 * 60)).toBe(12 * 60)
   })
 })
 
@@ -195,6 +209,26 @@ describe('what a day holds', () => {
     // A cleared entry's block is not drawn either.
     w.run({ type: 'entry/complete', id: lease.id })
     expect(itemsOn({ ...w.s, calendar: { ...w.s.calendar, blocks } }, day, next, now).some((i) => i.kind === 'block')).toBe(false)
+  })
+
+  it('draws one entry’s sessions back to back as one, each part kept', () => {
+    const now = at(2026, 12, 19, 9)
+    const w = world(now)
+    const [lease, notary] = w.s.entries
+    const b = (entryId: string, chunk: number, h: number, m: number, len: number): CalBlock => ({
+      id: `${entryId}#${chunk}`, entryId, chunk, of: 4, start: at(2026, 12, 19, h, m), end: at(2026, 12, 19, h, m) + len * MIN, late: chunk === 2, seq: 0, assumed: false,
+    })
+    const blocks = [b(lease.id, 1, 10, 0, 15), b(lease.id, 2, 10, 15, 15), b(lease.id, 3, 10, 30, 15), b(notary.id, 1, 10, 45, 15), b(lease.id, 4, 11, 30, 15)]
+    const day = at(2026, 12, 19)
+    const items = itemsOn({ ...w.s, calendar: { ...w.s.calendar, blocks } }, day, addDays(day, 1, TZ), now)
+    const runs = items.flatMap((i) => (i.kind === 'block' ? [{ title: i.entry.title, start: i.start, end: i.end, parts: i.parts.map((p) => p.chunk), late: i.block.late, id: i.id }] : []))
+    expect(runs).toEqual([
+      // Three parts back to back are one thing, late because one part is; the notary straight after is its own.
+      { title: 'Review the lease', start: at(2026, 12, 19, 10), end: at(2026, 12, 19, 10, 45), parts: [1, 2, 3], late: true, id: `${lease.id}#1` },
+      { title: 'Call the notary', start: at(2026, 12, 19, 10, 45), end: at(2026, 12, 19, 11), parts: [1], late: false, id: `${notary.id}#1` },
+      // A gap starts a new one.
+      { title: 'Review the lease', start: at(2026, 12, 19, 11, 30), end: at(2026, 12, 19, 11, 45), parts: [4], late: false, id: `${lease.id}#4` },
+    ])
   })
 
   it('names a pin, the clerk’s event and yours', () => {
@@ -386,7 +420,11 @@ describe('the plan the phone makes', () => {
 
 describe('words and fields', () => {
   // In the language of the machine running the tests, as the phone writes them in the person's.
-  const inZone = (t: number, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { ...opts, timeZone: TZ }).format(t)
+  // A time's AM or PM is held to it with a no-break space, as the calendar writes it.
+  const inZone = (t: number, opts: Intl.DateTimeFormatOptions) => {
+    const parts = new Intl.DateTimeFormat(undefined, { ...opts, timeZone: TZ }).formatToParts(t)
+    return parts.map((p, i) => (p.type === 'literal' && /^\s+$/.test(p.value) && (parts[i + 1]?.type === 'dayPeriod' || parts[i - 1]?.type === 'dayPeriod') ? '\u00a0' : p.value)).join('')
+  }
 
   it('titles the month, with its year only outside this one', () => {
     const today = at(2026, 12, 19)
@@ -401,6 +439,12 @@ describe('words and fields', () => {
     expect(whenLabel(at(2026, 12, 21, 23), at(2026, 12, 22), TZ)).toBe(range(at(2026, 12, 21, 23), at(2026, 12, 22)))
     const across = whenLabel(at(2026, 12, 21, 23), at(2026, 12, 22, 1), TZ)
     expect(across).toContain(inZone(at(2026, 12, 22, 1), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))
+  })
+
+  it('never ends a line between a time and its AM or PM', () => {
+    for (const label of [timeLabel(at(2026, 12, 21, 9, 30), TZ), whenLabel(at(2026, 12, 21, 9, 30), at(2026, 12, 21, 22), TZ)]) {
+      expect(label).not.toMatch(/\d[ \u2009](AM|PM|am|pm)/)
+    }
   })
 
   it('names a zone as people say it', () => {

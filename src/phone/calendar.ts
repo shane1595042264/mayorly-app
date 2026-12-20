@@ -78,7 +78,13 @@ export function wallMinutes(t: number, tz: string): number {
 
 /** 9:30 AM, as the person's locale writes a time, in the zone. */
 export function timeLabel(t: number, tz: string): string {
-  return format(tz, { hour: 'numeric', minute: '2-digit' }).format(t)
+  return tight(format(tz, { hour: 'numeric', minute: '2-digit' }), t)
+}
+
+/** A time as the format writes it, its figures and its AM or PM held together, so no line ends between them. */
+function tight(f: Intl.DateTimeFormat, t: number): string {
+  const parts = f.formatToParts(t)
+  return parts.map((p, i) => (p.type === 'literal' && /^\s+$/.test(p.value) && (parts[i + 1]?.type === 'dayPeriod' || parts[i - 1]?.type === 'dayPeriod') ? '\u00a0' : p.value)).join('')
 }
 
 /** 9:30 to 10:15 AM, in the zone; an item that runs into another day says so. */
@@ -96,7 +102,7 @@ export function whenLabel(start: number, end: number, tz: string): string {
 
 /** Mon, Dec 21, 9:30 AM, in the zone. */
 export function dayTimeLabel(t: number, tz: string): string {
-  return format(tz, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
+  return tight(format(tz, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), t)
 }
 
 /**
@@ -174,7 +180,8 @@ export function nearDay(day: number, today: number, tz: string): string | null {
 // ------------------------------------------------------------------ what a day holds
 
 export type CalItem =
-  | { kind: 'block'; id: string; start: number; end: number; block: CalBlock; entry: Entry }
+  /** A planned session, or a run of one entry's sessions back to back drawn as one (`parts`, in order; the block alone when it is one). */
+  | { kind: 'block'; id: string; start: number; end: number; block: CalBlock; entry: Entry; parts: CalBlock[] }
   | { kind: 'event'; id: string; start: number; end: number; event: CalEvent; entry: Entry | null }
   | { kind: 'outside'; id: string; start: number; end: number; outside: ExternalEvent }
 
@@ -186,10 +193,19 @@ export type CalItem =
 export function itemsOn(s: MayorlyState, day: number, next: number, now: number): CalItem[] {
   const open = new Map(openFlow(s).map((e) => [e.id, e]))
   const out: CalItem[] = []
-  for (const b of s.calendar.blocks) {
-    const entry = open.get(b.entryId)
-    if (entry && b.end > now && b.end > day && b.start < next) out.push({ kind: 'block', id: b.id, start: b.start, end: b.end, block: b, entry })
+  // One entry's sessions back to back (a long one cut at the longest session) read as one thing,
+  // with a line where each part ends; a tap opens the part under the finger.
+  const shown = s.calendar.blocks.filter((b) => open.has(b.entryId) && b.end > now && b.end > day && b.start < next).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
+  const runs = new Map<string, CalBlock[]>()
+  for (const b of shown) {
+    const run = runs.get(b.entryId)
+    if (run && run[run.length - 1].end === b.start) run.push(b)
+    else {
+      if (run) out.push(blockItem(run, open.get(run[0].entryId)!))
+      runs.set(b.entryId, [b])
+    }
   }
+  for (const run of runs.values()) out.push(blockItem(run, open.get(run[0].entryId)!))
   for (const e of s.calendar.events) {
     if (e.end > day && e.start < next) out.push({ kind: 'event', id: e.id, start: e.start, end: e.end, event: e, entry: e.entryId ? open.get(e.entryId) ?? null : null })
   }
@@ -197,6 +213,14 @@ export function itemsOn(s: MayorlyState, day: number, next: number, now: number)
     if (!x.allDay && x.end > day && x.start < next) out.push({ kind: 'outside', id: x.id, start: x.start, end: x.end, outside: x })
   }
   return out.sort((a, b) => a.start - b.start || a.end - b.end || (a.id < b.id ? -1 : 1))
+}
+
+/** A run of one entry's sessions as one item: from the first's start to the last's end, late or guessed if any part is. */
+function blockItem(parts: CalBlock[], entry: Entry): CalItem {
+  const first = parts[0]
+  const last = parts[parts.length - 1]
+  const block: CalBlock = parts.length === 1 ? first : { ...first, end: last.end, late: parts.some((p) => p.late), assumed: parts.some((p) => p.assumed) }
+  return { kind: 'block', id: first.id, start: first.start, end: last.end, block, entry, parts }
 }
 
 /** The outside calendars' all-day events touching the day. */
@@ -229,6 +253,8 @@ export interface Placed<T> {
   /** Side by side with what it overlaps: its column, of how many. */
   col: number
   cols: number
+  /** Begun the day before (a pin past midnight): it shows at the top of this day but is not this day's. */
+  carried: boolean
 }
 
 /** Where an instant sits on the day's column, in wall-clock minutes; before the day is its top, after it its foot. */
@@ -252,7 +278,7 @@ export function layoutDay<T extends { id: string; start: number; end: number }>(
     // The hour the clocks go back is drawn once, so something inside it can end above where it
     // starts on the wall clock: it is drawn from its start for as long as it lasts.
     if (bottom < top) bottom = top + (Math.min(item.end, next) - Math.max(item.start, day)) / MIN
-    return { item, top, bottom: Math.min(bottom, DAY_MIN), col: 0, cols: 1, group: 0 }
+    return { item, top, bottom: Math.min(bottom, DAY_MIN), col: 0, cols: 1, group: 0, carried: item.start < day }
   })
   rows.sort((a, b) => a.top - b.top || b.bottom - a.bottom || (a.item.id < b.item.id ? -1 : 1))
   let group: typeof rows = []
@@ -310,11 +336,30 @@ export function hasWork(s: MayorlyState): boolean {
   return s.settings.calendar.work?.hours.some((d) => d.length > 0) ?? false
 }
 
-/** Where the timeline opens: an hour before now today, else an hour before the first thing on the day or your hours, else 8 AM. */
-export function openingMinute(placed: { top: number }[], hours: HoursWindow[], nowMinute: number | null): number {
+/**
+ * Where the timeline opens: an hour before now today. Another day opens an hour before the hour of
+ * its things where the most of them show at once in `span` minutes, the earliest such place (a
+ * session past midnight never takes the view from the day's own morning); with no span, before the
+ * first of them. A day with none opens before your hours, else at 8 AM. What runs on from the night
+ * before counts only when the day has nothing else at all.
+ */
+export function openingMinute(placed: { top: number; carried?: boolean }[], hours: HoursWindow[], nowMinute: number | null, span = 0): number {
   if (nowMinute !== null) return Math.max(0, nowMinute - 60)
-  const first = Math.min(...placed.map((p) => p.top), ...hours.map((h) => h.start))
-  return Number.isFinite(first) ? Math.max(0, Math.floor(first / 60) * 60 - 60) : 8 * 60
+  const before = (m: number) => Math.max(0, Math.floor(m / 60) * 60 - 60)
+  const tops = placed.filter((p) => !p.carried).map((p) => p.top).sort((a, b) => a - b)
+  if (tops.length && span > 0) {
+    let at = before(tops[0])
+    let most = 0
+    for (const t of tops) {
+      const from = before(t)
+      const n = tops.filter((u) => u >= from && u < from + span).length
+      if (n > most) [at, most] = [from, n]
+    }
+    return at
+  }
+  let first = Math.min(...tops, ...hours.map((h) => h.start))
+  if (!Number.isFinite(first) && placed.length) first = 0
+  return Number.isFinite(first) ? before(first) : 8 * 60
 }
 
 // ------------------------------------------------------------------ making an event

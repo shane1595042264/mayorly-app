@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent, type PanInfo, type Variants } from 'motion/react'
 import { ArrowCounterClockwise, Cake, PencilSimple, Play, Plus, PushPin, PushPinSlash, SlidersHorizontal, Sparkle, Trash, Warning, X } from '@phosphor-icons/react'
 import { birthdayIndex, openFlow, span, type BirthdayIndex, type CalEvent, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
 import { dayKey, startOfDayIn } from '../../shared/windows'
@@ -23,8 +23,8 @@ import {
 // same one from the same settings (engine.ts replans every minute), so what shows here is what
 // the Mac and the PC show.
 
-/** Pixels in an hour of the timeline: a half-hour block holds a line of text. */
-const HOUR = 60
+/** Pixels in an hour of the timeline: a half-hour session holds its title and its times, a quarter hour its title. */
+const HOUR = 90
 const PX = HOUR / 60
 /** A swipe this far, or this fast, turns the day or the week. */
 const SWIPE_PX = 56
@@ -35,6 +35,21 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 /** Birthdays the day's head names; past this, one fewer and how many more. */
 const BIRTHDAYS_SHOWN = 3
 const BIRTHDAY = '#ff8c69'
+/** Room at the foot of the hours a toast takes: what a save brings into view is shown above it. */
+const TOAST_ROOM = 100
+/** A name in a toast is cut to this, so what happened to it always shows. */
+const clip = (t: string, n = 30) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t)
+
+/**
+ * What a sheet shows as it leaves: how it looked while it was up, not what its own act just did
+ * (an event deleted, a block pinned), which would flash a wrong note as it slides away.
+ */
+function useWhileUp<T>(value: T): T {
+  const present = useIsPresent()
+  const last = useRef(value)
+  if (present) last.current = value
+  return last.current
+}
 
 // Each sheet opened is a new one (n), so one opened while the last is still sliding away never
 // takes over that one's state: its edits, its Undo, a title typed and thrown away. An 'entry' is
@@ -75,10 +90,13 @@ export function Calendar({ home = 0 }: { home?: number }) {
   const dayRef = useRef(day)
   dayRef.current = day
   const [dir, setDir] = useState(1)
+  // Reads the day shown now, not the one this render saw: an Undo pressed later (a moved event put
+  // back) calls it from an older render.
   const go = (d: number) => {
-    if (d === day) return
-    setDir(d > day ? 1 : -1)
-    kept = { day: d, today }
+    const at = dayRef.current
+    if (d === at) return
+    setDir(d > at ? 1 : -1)
+    kept = { day: d, today: startOfDayIn(Date.now(), tz) }
     setPicked(d)
   }
 
@@ -117,7 +135,8 @@ export function Calendar({ home = 0 }: { home?: number }) {
     sc.scrollTo({ top: Math.max(0, y), behavior: smooth && !reduced() ? 'smooth' : 'auto' })
   }
   useLayoutEffect(() => {
-    scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, day === today ? wallMinutes(Date.now(), tz) : null), false)
+    const view = inView()
+    scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, day === today ? wallMinutes(Date.now(), tz) : null, view ? view[1] - view[0] : 0), false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The minutes of the day the hours show now, under the day's head; null before they are drawn. */
@@ -130,14 +149,17 @@ export function Calendar({ home = 0 }: { home?: number }) {
     const at = tl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop
     return [(sc.scrollTop + head - at) / PX, (sc.scrollTop + sc.clientHeight - at) / PX]
   }
-  /** Scrolls the hours to a span of time on the day shown, unless its start and its first hour show already. */
+  /**
+   * Scrolls the hours to a span of time on the day shown, unless its start and its first hour show
+   * already above the toast the save brings.
+   */
   const bring = (start: number, end: number) => {
     const view = inView()
     const d = dayRef.current
     const n = addDays(d, 1, tz)
     const a = minuteOn(start, d, n, tz)
     const b = Math.min(minuteOn(end, d, n, tz), a + 60)
-    if (!view || (a >= view[0] && b <= view[1])) return
+    if (!view || (a >= view[0] && b <= view[1] - TOAST_ROOM / PX)) return
     scrollToMinute(Math.max(0, a - 30), true)
   }
   // A time to bring into view once its day's page is up: an event just added or moved there.
@@ -163,7 +185,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
     const nowMin = day === today ? wallMinutes(Date.now(), tz) : null
     if (!view || (placed.length === 0 && nowMin === null)) return
     const seen = placed.some((p) => p.bottom > view[0] && p.top < view[1]) || (nowMin !== null && nowMin >= view[0] && nowMin <= view[1])
-    if (!seen) scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, nowMin), true)
+    if (!seen) scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, nowMin, view[1] - view[0]), true)
   }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Today, from the button or the Calendar tab tapped while on it: today's page, at now.
@@ -360,6 +382,7 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
   s: MayorlyState; day: number; today: number; now: number; tz: string; placed: Placed<CalItem>[]; onOpen: (it: CalItem) => void; onEmpty: (minute: number) => void
 }) {
   const nowMin = day === today ? wallMinutes(now, tz) : null
+  const next = addDays(day, 1, tz)
   const wk = hoursOn(s, day, tz)
   const band = (w: HoursWindow): CSSProperties => ({ top: w.start * PX, height: Math.max(0, w.end - w.start) * PX })
   // An empty hour tapped is a new event there; the hours' own labels are not.
@@ -373,23 +396,27 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
     <div className="cal-timeline" onClick={empty} style={{ height: 24 * HOUR }}>
       {HOURS.map((h) => (
         <div key={h} className="cal-hour" style={{ top: h * HOUR }}>
-          <span className={nowMin !== null && Math.abs(nowMin - h * 60) < 16 ? 'hide' : ''}>{hourLabel(h)}</span>
+          <span className={nowMin !== null && Math.abs(nowMin - h * 60) < 12 ? 'hide' : ''}>{hourLabel(h)}</span>
         </div>
       ))}
+      {HOURS.map((h) => <div key={`h${h}`} className="cal-half" style={{ top: h * HOUR + HOUR / 2 }} />)}
       {wk.yours.map((w, i) => <div key={`y${i}`} className="cal-band yours" style={band(w)} />)}
       {wk.work.map((w, i) => <div key={`w${i}`} className="cal-band work" style={band(w)}><span>Work</span></div>)}
-      {placed.map((p) => <Item key={p.item.id} p={p} s={s} tz={tz} onOpen={onOpen} />)}
+      {placed.map((p) => <Item key={p.item.id} p={p} s={s} tz={tz} day={day} next={next} onOpen={onOpen} />)}
       {nowMin !== null && <div className="cal-now" style={{ top: nowMin * PX }} aria-hidden><span className="num">{timeLabel(now, tz)}</span></div>}
     </div>
   )
 }
 
-function Item({ p, s, tz, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: string; onOpen: (it: CalItem) => void }) {
+function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: string; day: number; next: number; onOpen: (it: CalItem) => void }) {
   const it = p.item
   // As long as it is (the layout gave a short one what room there was), less a hairline between neighbours.
   const height = Math.max(3, (p.bottom - p.top) * PX - 2)
   // A sliver has no room for words: its colour shows where it is, a tap opens it, and it is read aloud whole.
-  const size = height >= 46 ? 'tall' : height >= 26 ? 'line' : height >= 12 ? 'bar' : 'sliver'
+  const size = height >= 40 ? 'tall' : height >= 20 ? 'line' : height >= 12 ? 'bar' : 'sliver'
+  // A run of one entry's sessions is one item with a line where each part ends.
+  const parts = it.kind === 'block' ? it.parts : []
+  const partAt = (k: number) => (minuteOn(parts[k].start, day, next, tz) - p.top) * PX
   const range = rangeLabel(it.start, it.end, tz)
   let cls: string
   let color: string | null = null
@@ -403,9 +430,10 @@ function Item({ p, s, tz, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: s
     const live = runningOn(s, it.entry.id)
     cls = `block${it.block.assumed ? ' assumed' : ''}${it.block.late ? ' late' : ''}${live ? ' live' : ''}`
     title = it.entry.title
-    when = `${it.block.assumed ? '~' : ''}${when}${ledger ? `  ${ledger.code}` : ''}`
+    const runs = it.parts.length > 1 ? `${it.parts.length} sessions` : ''
+    when = `${it.block.assumed ? '~' : ''}${when}${runs && size === 'tall' ? `, ${runs}` : ''}${ledger ? `  ${ledger.code}` : ''}`
     if (it.block.late) mark = <Warning size={13} weight="fill" />
-    label = `${title}, planned ${range}${it.block.of > 1 ? `, part ${it.block.chunk} of ${it.block.of}` : ''}${it.block.assumed ? ', no estimate yet' : ''}${it.block.late ? ', ends past its due' : ''}${live ? ', on the desk now' : ''}`
+    label = `${title}, planned ${range}${runs ? `, ${runs} back to back` : it.block.of > 1 ? `, part ${it.block.chunk} of ${it.block.of}` : ''}${it.block.assumed ? ', no estimate yet' : ''}${it.block.late ? ', ends past its due' : ''}${live ? ', on the desk now' : ''}`
   } else if (it.kind === 'event') {
     const kind = eventKind(it.event)
     const held = it.event.entryId !== null
@@ -427,9 +455,18 @@ function Item({ p, s, tz, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: s
     width: `calc((100% - var(--gut)) / ${p.cols} - 4px)`,
     ...(color ? { '--c': color } : {}),
   } as CSSProperties
+  // A run opens the part under the finger; from the keyboard, its first.
+  const open = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (parts.length < 2 || e.detail === 0) return onOpen(it)
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top
+    let k = 0
+    while (k + 1 < parts.length && partAt(k + 1) <= y) k++
+    onOpen({ ...it, id: parts[k].id })
+  }
   return (
-    <button type="button" className={`cal-item ${cls} ${size}`} style={style} onClick={() => onOpen(it)} aria-label={label}>
+    <button type="button" className={`cal-item ${cls} ${size}`} style={style} onClick={open} aria-label={label}>
       {color && <i className="cal-stripe" data-color style={{ background: color }} aria-hidden />}
+      {parts.slice(1).map((b, k) => <i key={b.id} className="cal-part" style={{ top: partAt(k + 1) - 2 }} aria-hidden />)}
       {size !== 'sliver' && <span className="cal-item-title">{mark && <span className="cal-item-mark" aria-hidden>{mark}</span>}<span>{title}</span></span>}
       {/* Beside something else the title takes the row; a tall one keeps its times under it. */}
       {(size === 'tall' || (size === 'line' && p.cols === 1)) && <span className="cal-item-when num">{when}</span>}
@@ -460,7 +497,7 @@ function useLast<T>(live: T | null): T | null {
  * else its first, else the entry alone, so its due and its estimate can be moved from there too.
  */
 function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: string; tz: string; onClose: () => void }) {
-  const s = useMayorly()
+  const s = useWhileUp(useMayorly())
   const mine = id !== undefined ? [] : s.calendar.blocks.filter((b) => b.entryId === entryId).sort((a, b) => a.start - b.start)
   const live = (id !== undefined ? s.calendar.blocks.find((b) => b.id === id) : mine.find((b) => b.late) ?? mine[0]) ?? null
   // Opened from the plan's troubles: what is wrong with it now, so moving its due shows the answer.
@@ -513,14 +550,14 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     saveEstimate()
     const ch = edits()
     onClose()
-    if (ch) showToast(`${entry.title}: ${ch.words}`, ch.undo)
+    if (ch) showToast(`${clip(entry.title)}: ${ch.words}`, ch.undo)
   }
   const start = () => {
     saveEstimate()
     const ch = edits()
     onClose()
     startFromCalendar(entry.id)
-    if (ch) showToast(`${entry.title}: ${ch.words}`, ch.undo)
+    if (ch) showToast(`${clip(entry.title)}: ${ch.words}`, ch.undo)
   }
   const pin = () => {
     if (!b) return
@@ -531,7 +568,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     const events = current().calendar.events
     const made = events.length > before ? events[events.length - 1] : null
     onClose()
-    if (made) showToast(`Pinned ${entry.title}, ${rangeLabel(made.start, made.end, tz)}`, () => { act({ type: 'calendar/event-delete', id: made.id }); ch?.undo() })
+    if (made) showToast(`Pinned ${clip(entry.title)}, ${rangeLabel(made.start, made.end, tz)}`, () => { act({ type: 'calendar/event-delete', id: made.id }); ch?.undo() })
     else showToast('The plan has moved that block. Open it again.')
   }
   const due = entry.due != null ? toFields(entry.due, tz) : null
@@ -549,7 +586,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     const ch = edits()
     act({ type: 'entry/update', id: entry.id, patch: { offCalendar: true } })
     onClose()
-    showToast(`${entry.title} is off the calendar`, () => { act({ type: 'entry/update', id: entry.id, patch: { offCalendar: false } }); ch?.undo() })
+    showToast(`${clip(entry.title)} is off the calendar`, () => { act({ type: 'entry/update', id: entry.id, patch: { offCalendar: false } }); ch?.undo() })
   }
   return (
     <Sheet title={entry.title} short onClose={close}>
@@ -587,7 +624,7 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
 }
 
 function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClose: () => void; onEdit: (e: CalEvent) => void }) {
-  const s = useMayorly()
+  const s = useWhileUp(useMayorly())
   const live = s.calendar.events.find((e) => e.id === id) ?? null
   const e = useLast(live)
   const [confirm, setConfirm] = useState(false)
@@ -599,7 +636,7 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
     if (!confirm) { setConfirm(true); return }
     act({ type: 'calendar/event-delete', id: e.id })
     onClose()
-    const words = kind === 'pin' ? `Unpinned ${e.title}` : `Deleted ${e.title}`
+    const words = kind === 'pin' ? `Unpinned ${clip(e.title)}` : `Deleted ${clip(e.title)}`
     // Time kept for an entry cannot be made again once it has ended (the calendar refuses those in the past), so it offers no Undo.
     if (e.entryId && e.end <= Date.now()) showToast(words)
     else showToast(words, () => act({ type: 'calendar/event-add', title: e.title, start: e.start, end: e.end, note: e.note, entryId: e.entryId, origin: e.origin }))
@@ -633,7 +670,7 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
 }
 
 function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: () => void }) {
-  const s = useMayorly()
+  const s = useWhileUp(useMayorly())
   const x = useLast(s.calendar.external.find((v) => v.id === id) ?? null)
   if (!x) return <Sheet title="Outside" short onClose={onClose}><p className="empty">This event is gone from its calendar.</p></Sheet>
   const feed = s.calendar.feeds.find((f) => f.id === x.feedId)
@@ -660,6 +697,12 @@ function nudge(el: HTMLElement | null) {
   el.animate([{ translate: '0 0' }, { translate: '-8px 0' }, { translate: '7px 0' }, { translate: '-5px 0' }, { translate: '3px 0' }, { translate: '0 0' }], { duration: 320, easing: 'ease-out' })
 }
 
+/** Points at a way out: the control swells twice and settles at its size. */
+function pulse(el: HTMLElement | null) {
+  if (!el || reduced()) return
+  el.animate([{ scale: '1' }, { scale: '1.14' }, { scale: '1' }, { scale: '1.08' }, { scale: '1' }], { duration: 560, easing: 'ease-out' })
+}
+
 function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; onClose: () => void; onSaved: (start: number, end: number) => void }) {
   const s = useMayorly()
   const editing = draft.event
@@ -674,6 +717,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
   const [tried, setTried] = useState(false)
   const titleField = useRef<HTMLInputElement>(null)
   const ends = useRef<HTMLDivElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
   const start = fromFields(from.date, from.time, tz, from.near)
   const end = fromFields(to.date, to.time, tz, to.near, start ?? undefined)
   const pinPast = gone && editing?.entryId != null && end !== null && end <= Date.now()
@@ -683,17 +727,21 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
   const timeProblem = eventProblem('-', start, end) ?? (pinPast ? 'Time kept for an entry has to end later than now' : null)
   const problem = titleProblem ?? timeProblem
   const changed = title.trim() !== (editing?.title ?? '') || note.trim() !== (editing?.note ?? '') || start !== draft.start || end !== draft.end
+  // A time the clocks skip that night (spring forward) is the moment after the gap: said, not hidden.
+  const skipped = (at: number | null, typed: string) => (at !== null && toFields(at, tz).time !== typed ? timeLabel(at, tz) : null)
+  const startsAt = skipped(start, from.time)
+  const endsAt = skipped(end, to.time)
   // Moving the start carries the end along, so the event keeps its length.
   const moveStart = (f: { date: string; time: string }) => {
     const ns = fromFields(f.date, f.time, tz, from.near)
     if (ns !== null && start !== null && end !== null && end > start) setTo({ ...toFields(ns + (end - start), tz), near: ns + (end - start) })
     setFrom({ ...f, near: ns ?? from.near })
   }
-  /** Says no at the field that is wrong, and puts the cursor in the title when that is what is missing. */
-  const refuseAt = () => {
+  /** Says no at the field that is wrong, and puts the cursor in the title when that is what is missing and Add was pressed. */
+  const refuseAt = (focus = true) => {
     if (titleProblem) {
       nudge(titleField.current)
-      titleField.current?.focus()
+      if (focus) titleField.current?.focus()
     } else nudge(ends.current)
   }
   const save = () => {
@@ -706,7 +754,13 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
       act({ type: 'calendar/event-update', id: was.id, patch: { title: t, start, end, note: n } })
       onClose()
       onSaved(start, end)
-      showToast(`Saved ${t}`, () => act({ type: 'calendar/event-update', id: was.id, patch: { title: was.title, start: was.start, end: was.end, note: was.note ?? '' } }))
+      // Says where it went when it moved, and Undo takes you back to where it was.
+      const moved = startOfDayIn(start, tz) !== startOfDayIn(was.start, tz)
+      const words = moved ? `Moved ${clip(t)} to ${dayTimeLabel(start, tz)}` : start !== was.start || end !== was.end ? `Saved ${clip(t)}, ${rangeLabel(start, end, tz)}` : `Saved ${clip(t)}`
+      showToast(words, () => {
+        act({ type: 'calendar/event-update', id: was.id, patch: { title: was.title, start: was.start, end: was.end, note: was.note ?? '' } })
+        onSaved(was.start, was.end)
+      })
       return
     }
     // A new event, or one deleted elsewhere while it was open, made again as it is now.
@@ -717,13 +771,20 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
     if (!made) return refuseAt()
     onClose()
     onSaved(start, end)
-    showToast(`${editing ? 'Saved' : 'Added'} ${t}, ${dayTimeLabel(start, tz)}`, () => act({ type: 'calendar/event-delete', id: made.id }))
+    showToast(`${editing ? 'Saved' : 'Added'} ${clip(t)}, ${dayTimeLabel(start, tz)}`, () => act({ type: 'calendar/event-delete', id: made.id }))
   }
-  // Cancel throws the changes away; a swipe down, a tap outside or Escape keeps them when they can
-  // be kept, as the ledger form does.
-  const dismiss = () => (changed && !problem ? save() : onClose())
+  // Cancel throws the changes away. A swipe down, a tap outside or Escape keeps them, as the ledger
+  // form does: saved when they can be, and when they cannot the form stays up, says why at the
+  // field, and points at Cancel, so nothing typed is ever lost without a word.
+  const dismiss = () => {
+    if (!changed) return onClose()
+    if (!problem) return save()
+    setTried(true)
+    refuseAt(false)
+    pulse(cancel.current)
+  }
   return (
-    <Sheet title={editing ? 'Edit event' : 'New event'} short done="Cancel" onDone={onClose} onClose={dismiss}>
+    <Sheet title={editing ? 'Edit event' : 'New event'} short done="Cancel" doneRef={cancel} onDone={onClose} onClose={dismiss}>
       {gone && <p className="cal-sheet-note danger cal-first">Deleted on another device. Save puts it back.</p>}
       <label className="label" htmlFor="cal-title">Title</label>
       <input ref={titleField} id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Coffee with Sam" maxLength={160} enterKeyHint="done" autoFocus={!editing}
@@ -734,6 +795,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
         <input className="field num" type="date" aria-label="Start date" value={from.date} onChange={(e) => moveStart({ ...from, date: e.target.value })} />
         <input className="field num" type="time" aria-label="Start time" value={from.time} onChange={(e) => moveStart({ ...from, time: e.target.value })} />
       </div>
+      {startsAt && <p className="help">The clocks skip that time that night: it starts at {startsAt}.</p>}
       <span className="label">Ends</span>
       <div ref={ends} className="cal-when-fields">
         <input className="field num" type="date" aria-label="End date" aria-invalid={!!timeProblem} value={to.date} onChange={(e) => setTo({ ...to, date: e.target.value })} />
@@ -741,7 +803,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
       </div>
       {timeProblem
         ? <p className="error" role="alert">{timeProblem}</p>
-        : start !== null && end !== null && <p className="help">{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}</p>}
+        : start !== null && end !== null && <p className="help">{endsAt ? `The clocks skip that time that night: it ends at ${endsAt}. ` : ''}{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}</p>}
       <label className="label" htmlFor="cal-note">Note</label>
       <textarea id="cal-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} rows={2} />
       <div className="btn-row cal-form-actions">
@@ -762,7 +824,8 @@ function troubleWords(t: Trouble, late: boolean, tz: string): string {
 function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
   trouble: Troubles; tz: string; horizonEnd: number | null; onClose: () => void; onOpen: (entryId: string) => void; onPlan: () => void
 }) {
-  const s = useMayorly()
+  const s = useWhileUp(useMayorly())
+  trouble = useWhileUp(trouble)
   // A row opens its entry (its due, its estimate, its blocks); Start puts it on the desk.
   const row = (t: Trouble, late: boolean) => (
     <div key={t.entryId} className="row">
@@ -901,6 +964,7 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
       <HoursList name="Work" hours={c.work.hours} fresh={{ start: 7 * 60, end: 16 * 60 }} onChange={(hours) => setWork({ hours })} />
       {work && (
         <>
+          <span className="label cal-label">Work ledgers</span>
           <div className="cal-work-ledgers" role="group" aria-label="Work ledgers">
             {s.ledgers.map((l) => (
               <button key={l.id} type="button" className="cal-chip pick" aria-pressed={c.work.ledgerIds.includes(l.id)} onClick={() => toggleLedger(l.id)}>
