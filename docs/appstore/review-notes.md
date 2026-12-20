@@ -15,4 +15,6 @@ Needed (Dec 4, 2026). The screen recording itself is attached in the same sectio
 5. Regions: the app works the same in every region where it is offered. It is not offered in China mainland.
 
 6. Regulated industry or third-party material: not applicable. The app is a personal productivity tool and contains no protected third-party content; all art is drawn by the developer.
+
+7. Contacts: the app asks for Contacts once, a few seconds after sign-in, and reads only each contact's name and birthday, keeping its month and day (never the year), so the calendar of Mayorly's Mac and Windows app shows their birthdays every year; they are kept with the person's account and used for nothing else. Settings, Birthdays shows how many were read and turns the reading off, which also removes this iPhone's birthdays from the account.
 ```

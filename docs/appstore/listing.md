@@ -38,8 +38,8 @@ THE COUCH
 - Rest time is free. Time on the couch, a game or a show, costs one coin for each tomato of time, so fun is paid for by focus, without guilt and without streaks.
 
 YOUR DATA
-- Everything works without an account and stays on your phone.
-- Sign in with Apple or Google to sync with the Mac and Windows apps.
+- Everything works without an account.
+- Sign in with Apple or Google to sync with the Mac and Windows apps, whose calendar can also show the birthdays in your iPhone's Contacts. Mayorly keeps only each name and day, never the year.
 - No ads, no tracking.
 
 Feedback goes straight to the developer from the button at the top of the desk.
@@ -66,10 +66,11 @@ pomodoro,focus,timer,tasks,to do,productivity,study,deep work,planner,habit,adhd
 
 ## App Privacy (nutrition labels)
 
-No tracking. Data collected, all linked to the person, all for App Functionality, and only when
-they sign in or send feedback:
+No tracking. Data collected, all linked to the person, all for App Functionality, none used for
+tracking, and only when they sign in or send feedback:
 
 - Contact Info: Email Address, Name (the account)
+- Contacts: Contacts (the name and the birthday's month and day on each card in the iPhone's Contacts, never the year, once the person allows Contacts; kept in the account so the Mac and Windows calendars show them)
 - Identifiers: User ID (the account), Device ID (the random id each install makes, `desk.device`, synced)
 - User Content: Other User Content (ledgers, entries and the desk, synced), Customer Support (feedback and its screenshot)
 - Other Data: the AI keys a person syncs, sealed

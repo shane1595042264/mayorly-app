@@ -1,16 +1,17 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
 import { AppleLogo, ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
 import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
-import { type Settings as S } from '@core/index'
+import { allowContacts, openContactsSettings, setBirthdaysOn, useBirthdays } from '../birthdays'
+import { birthdayCount, type Settings as S } from '@core/index'
 import { BUILD } from '../../shared/build'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
-import { act, useMayorly, useNow } from '../store'
+import { act, deviceId, useMayorly, useNow } from '../store'
 import { SettingRow, Stepper, Toggle } from './parts'
 
 // The account (a code from a computer), the cadence, and what build this is.
@@ -40,6 +41,7 @@ export function Settings() {
       </div>
       <p className="help">These are the same settings as on your computers. The phone rings at the end of each block, also when locked.</p>
       </section>
+      <Birthdays />
       <About />
     </div>
   )
@@ -226,6 +228,66 @@ function Clerk() {
       <p className="help">Gemini, OpenAI, Anthropic or xAI. The clerk uses the cheapest model that answers. Keys stay on your devices and go only to their provider.</p>
       </>}
       {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+/** Names as a sentence says them: A, B and C. */
+const andList = (names: string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+// Birthdays from this iPhone's Contacts (birthdays.ts): the switch, what iOS said, and every device's
+// birthdays in the account, which the Mac and Windows calendars show. The switch is this phone's own
+// setting and goes through the app's dispatch, so it never claims the desk. Not in the browser build.
+function Birthdays() {
+  const s = useMayorly()
+  const b = useBirthdays()
+  const { account } = useAccount()
+  if (!b.available) return null
+  const on = s.settings.birthdays
+  const self = deviceId()
+  const mine = s.birthdays?.[self]?.people.length ?? 0
+  const all = birthdayCount(s.birthdays)
+  const where = b.access === 'limited' ? 'the contacts you shared' : "this iPhone's Contacts"
+  let line = 'Checking Contacts'
+  let danger = false
+  let action: ReactNode = null
+  if (b.error && b.access !== 'notDetermined' && b.access !== 'denied' && b.access !== 'restricted') {
+    line = `Contacts could not be read: ${b.error}`
+    danger = true
+  } else if (b.access === 'authorized' || b.access === 'limited') {
+    if (mine > 0) line = `${count(mine, 'birthday')} read from ${where}`
+    else line = b.readAt === null ? `Reading ${where}` : `No birthdays in ${where}`
+  } else if (b.access === 'notDetermined') {
+    line = 'Not allowed yet'
+    action = <button type="button" className="btn white" style={{ height: 36 }} disabled={b.asking} onClick={() => void allowContacts()}>{b.asking ? 'Asking' : 'Allow'}</button>
+  } else if (b.access === 'denied') {
+    line = "Contacts are off for Mayorly in the iPhone's Settings"
+    action = <button type="button" className="btn" style={{ height: 36 }} onClick={openContactsSettings}>Open Settings</button>
+  } else if (b.access === 'restricted') line = 'Contacts are restricted on this iPhone'
+  else if (b.access === 'unknown') line = 'Contacts are not available on this iPhone'
+  const names = [...new Set(all.from.map((f) => (f.device === self ? 'this iPhone' : f.from ?? 'another device')))]
+  return (
+    <section>
+      <h2 className="section-title" data-setting="Birthdays, birthday, contacts, calendar">Birthdays</h2>
+      <div className="list">
+        <SettingRow title="Read this iPhone's Contacts" sub="Names and birthdays only, without the year"><Toggle label="Read this iPhone's Contacts" on={on} onChange={setBirthdaysOn} /></SettingRow>
+        {on && (
+          <div className="row">
+            <span className="row-main">
+              <span className="row-title" style={{ whiteSpace: 'normal', ...(danger ? { color: 'var(--danger)' } : {}) }}>{line}</span>
+            </span>
+            {action}
+          </div>
+        )}
+      </div>
+      <p className="help">
+        {all.people === 0
+          ? 'Birthdays from Contacts on your Mac or iPhone show on the calendar of the Mac and Windows app.'
+          : account
+            ? `${count(all.people, 'birthday')} on the calendar, from ${andList(names)}.`
+            : `${count(all.people, 'birthday')} kept on this iPhone.${accountsAvailable ? ' Sign in and the calendar of the Mac and Windows app shows them.' : ''}`}
+      </p>
     </section>
   )
 }

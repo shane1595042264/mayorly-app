@@ -50,6 +50,20 @@ desk and lets the clerk move it after.
 there changes the shell id and an older install waits for `ship:ios` instead of taking a bundle that
 calls a plugin it does not have.
 
+**Birthdays from Contacts (MAYOR-58).** `BirthdaysPlugin.swift` reads the name and birthday on each
+card in the iPhone's Contacts (Google contacts too, when they sync there), keeping the month and day,
+never the year, as the
+Mac's `src/main/contacts.swift` does, a lunar birthday as its days from last year to the year after
+next. `src/phone/birthdays.ts` keeps them as this phone's list in the account (`birthdays/read`
+through the engine's `dispatch`, so a reading never claims the desk), and the Mac and Windows
+calendars show them every year; the phone has no calendar yet (MAYOR-59). iOS is asked once, by the
+app itself, a few seconds after launch or sign-in, while signed in, on screen and with Settings,
+Birthdays on (`birthdays.json` in the Library folder remembers that it asked); Allow there, or the
+switch turned back on, asks again while iOS has not answered. Limited access (iOS 18) reads the
+contacts shared. Read again at launch, back on screen (a reading under ten minutes old stands unless
+iOS's answer changed) and every six hours. Contacts refused in iOS's Settings, or the switch off,
+takes this phone's list back out; a reading that fails keeps it.
+
 **The Ledgers tab's two views.** `settings.ledgerView` (a device setting): the list, or big icons, where
 each ledger is the founder's open ledger (`prop4x3.ledger.open`) at the largest whole scale two fit
 side by side at (2 on most phones, 3 from 424 px wide, a Plus or a Pro Max), written on inside its two pages (`PAGES`). The
@@ -75,8 +89,10 @@ question is what am I on and how much is left.
    (`Library/NoCloud/ionic_built_snapshots`). It switches the next time it launches or comes back
    after a minute away. A switch is a trial for one session: the bundle must boot and call
    `markBooted`, or the next launch comes up on the last good one and the bad commit is skipped.
-3. **A native change** (a Capacitor package, `mobile/ios`) changes the shell id; bundles built for
-   another shell wait, and Settings says the update needs an install. Run `ship:ios` again.
+3. **A native change** changes the shell id, which is made from the Capacitor packages and their
+   versions and the files in `NATIVE_FILES`, nothing else: a new native file goes into that list
+   with it, and a change elsewhere in `mobile/ios` (the Xcode project, say) does not count. Bundles
+   built for another shell wait, and Settings says the update needs an install. Run `ship:ios` again.
 
 A release built before the phone's own build is never taken, so a `ship:ios` ahead of CI is not undone.
 

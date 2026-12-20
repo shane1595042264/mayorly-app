@@ -5,6 +5,7 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 import { PhoneEngine } from './engine'
 import { startAccount } from './account'
 import { startClerk } from './ai'
+import { startBirthdays } from './birthdays'
 import { scheduleAlarms } from './notify'
 import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
@@ -49,6 +50,8 @@ async function boot() {
   )
   await startAccount(engine)
   await startClerk(engine)
+  // After the account: iOS is asked for Contacts only while signed in.
+  startBirthdays(engine)
   markBooted()
   void checkForUpdate()
 }
