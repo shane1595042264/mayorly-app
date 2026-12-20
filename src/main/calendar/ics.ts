@@ -30,6 +30,15 @@ export function expandIcs(data: CalendarResponse, feedId: string, lo: number, hi
     const start = ev.start.getTime()
     const end = ev.end instanceof Date ? ev.end.getTime() : start + (ev.datetype === 'date' ? 86_400_000 : 3_600_000)
     const dur = Math.max(0, end - start)
+    // An all-day occurrence ends as many days after its start as the first did, at local midnight
+    // (node-ical's days are local midnights): a day the clocks change is 23 or 25 hours long, and a
+    // length in hours would end it at 1 am the next day, showing it on that day too.
+    const days = ev.datetype === 'date' ? Math.round(dur / 86_400_000) : 0
+    const endOf = (t: number) => {
+      if (!days) return t + dur
+      const s = new Date(t)
+      return new Date(s.getFullYear(), s.getMonth(), s.getDate() + days).getTime()
+    }
     const uid = String(ev.uid ?? start)
     if (!ev.rrule) {
       push(uid, start, end, ev)
@@ -50,9 +59,9 @@ export function expandIcs(data: CalendarResponse, feedId: string, lo: number, hi
       const o = overrides[key] as VEvent | undefined
       if (o && o.start instanceof Date) {
         const os = o.start.getTime()
-        const oe = o.end instanceof Date ? o.end.getTime() : os + dur
+        const oe = o.end instanceof Date ? o.end.getTime() : endOf(os)
         push(uid, os, oe, o)
-      } else push(uid, t, t + dur, ev)
+      } else push(uid, t, endOf(t), ev)
     }
     // Exceptions whose date moved out of the series' own dates still count once.
     for (const [key, o] of Object.entries(overrides)) {
@@ -60,7 +69,7 @@ export function expandIcs(data: CalendarResponse, feedId: string, lo: number, hi
       if (!(ov.start instanceof Date)) continue
       const os = ov.start.getTime()
       if (dates.some((d) => d.toISOString().slice(0, 10) === key)) continue
-      push(uid, os, ov.end instanceof Date ? ov.end.getTime() : os + dur, ov)
+      push(uid, os, ov.end instanceof Date ? ov.end.getTime() : endOf(os), ov)
     }
   }
   // One occurrence per id, sorted.
