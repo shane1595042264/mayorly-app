@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { birthdayIndex, firstRunState, reduce, type Action, type CalBlock, type MayorlyState } from '@core/index'
 import { replanAction, startOfDayIn, wallClock, zonedEpoch } from '../shared/windows'
 import {
-  addDays, allDayOn, atMinutes, birthdaysFor, DAY, DAY_MIN, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, MIN,
+  addDays, allDayOn, atMinutes, birthdaysFor, DAY, DAY_MIN, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
   minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, runningOn, startAction, toFields, troubles, wallMinutes, weekdayNames,
-  weekDays, weekStart, whenLabel, zoneName,
+  weekDays, weekStart, whenLabel, zoneName, type Placed,
 } from './calendar'
 
 // The phone calendar's arithmetic, in a zone with clock changes (Chicago: 8 March and 1 November 2026),
@@ -120,6 +120,42 @@ describe('where things sit on a day', () => {
     expect([of('d').col, of('d').cols]).toEqual([0, 1])
   })
 
+  it('keeps sessions back to back in one column, each as long as it is', () => {
+    const day = at(2026, 12, 20)
+    const next = addDays(day, 1, TZ)
+    // The plan's sessions, one after another: a five-minute one between two others.
+    const rows = layoutDay([
+      item('a', at(2026, 12, 20, 10), at(2026, 12, 20, 10, 20)),
+      item('b', at(2026, 12, 20, 10, 20), at(2026, 12, 20, 10, 25)),
+      item('c', at(2026, 12, 20, 10, 25), at(2026, 12, 20, 10, 40)),
+    ], day, next, TZ)
+    const of = (id: string) => rows.find((r) => r.item.id === id)!
+    expect(rows.map((r) => [r.col, r.cols])).toEqual([[0, 1], [0, 1], [0, 1]])
+    expect([of('a').top, of('a').bottom, of('b').top, of('b').bottom, of('c').top, of('c').bottom]).toEqual([600, 620, 620, 625, 625, 640])
+  })
+
+  it('draws a short one taller only into time nothing else takes', () => {
+    const day = at(2026, 12, 20)
+    const next = addDays(day, 1, TZ)
+    const of = (rows: Placed<{ id: string }>[], id: string) => rows.find((r) => r.item.id === id)!
+    // Room for all of it, then only up to the next thing.
+    const roomy = layoutDay([item('s', at(2026, 12, 20, 9), at(2026, 12, 20, 9, 5)), item('n', at(2026, 12, 20, 9, 30), at(2026, 12, 20, 10))], day, next, TZ)
+    expect([of(roomy, 's').bottom, of(roomy, 's').cols]).toEqual([9 * 60 + 15, 1])
+    const tight = layoutDay([item('s', at(2026, 12, 20, 9), at(2026, 12, 20, 9, 5)), item('n', at(2026, 12, 20, 9, 10), at(2026, 12, 20, 9, 40))], day, next, TZ)
+    expect([of(tight, 's').bottom, of(tight, 'n').top, of(tight, 'n').cols]).toEqual([9 * 60 + 10, 9 * 60 + 10, 1])
+    // Beside a longer one, it grows in its own column, up to what comes next in that column.
+    const beside = layoutDay([
+      item('x', at(2026, 12, 20, 9), at(2026, 12, 20, 10)),
+      item('s', at(2026, 12, 20, 9), at(2026, 12, 20, 9, 5)),
+      item('y', at(2026, 12, 20, 9, 7), at(2026, 12, 20, 9, 30)),
+    ], day, next, TZ)
+    expect([of(beside, 's').col, of(beside, 'y').col, of(beside, 'x').col, of(beside, 's').cols]).toEqual([1, 1, 0, 2])
+    expect([of(beside, 's').top, of(beside, 's').bottom]).toEqual([9 * 60, 9 * 60 + 7])
+    // Something that takes no time still gets its room beside what it shares a start with.
+    const instant = layoutDay([item('z', at(2026, 12, 20, 9), at(2026, 12, 20, 9)), item('a', at(2026, 12, 20, 9), at(2026, 12, 20, 10))], day, next, TZ)
+    expect([of(instant, 'z').top, of(instant, 'z').bottom, of(instant, 'z').col]).toEqual([9 * 60, 9 * 60 + 15, 1])
+  })
+
   it('opens an hour before now today, else before the first thing or your hours, else at 8', () => {
     expect(openingMinute([], [], 14 * 60 + 10)).toBe(13 * 60 + 10)
     expect(openingMinute([{ top: 10 * 60 + 30 }], [{ start: 9 * 60, end: 17 * 60 }], null)).toBe(8 * 60)
@@ -214,6 +250,14 @@ describe('what a day holds', () => {
     expect(troubles(s, at(2026, 12, 19, 13)).late).toEqual([])
     // Said once when the planner says it too.
     expect(troubles({ ...s, calendar: { ...s.calendar, overflow: [{ entryId: lease.id, kind: 'past-due', minutes: 120 }] } }, now).late).toHaveLength(1)
+  })
+
+  it('says how late in days past a day', () => {
+    expect(lengthLabel(45 * MIN)).toBe('45m')
+    expect(lengthLabel(23 * 60 * MIN + 59 * MIN)).toBe('23h 59m')
+    expect(lengthLabel(DAY)).toBe('1 day')
+    expect(lengthLabel((62 * 60 + 20) * MIN)).toBe('2 days 14h')
+    expect(lengthLabel(47 * 60 * MIN + 40 * MIN)).toBe('2 days')
   })
 })
 

@@ -1,5 +1,5 @@
 import {
-  birthdaysOn, onDeskId, openFlow, switchToAction,
+  birthdaysOn, onDeskId, openFlow, span, switchToAction,
   type Action, type BirthdayIndex, type CalBlock, type CalEvent, type Entry, type ExternalEvent, type HoursWindow, type Id, type MayorlyState, type Overflow,
 } from '@core/index'
 import { startOfDayIn, wallClock, workOn, zonedEpoch } from '../shared/windows'
@@ -239,32 +239,31 @@ export function minuteOn(t: number, day: number, next: number, tz: string): numb
 }
 
 /**
- * The day's items placed on its column: each from its start to its end on the wall clock, never
- * shorter than `minLen` minutes so a short one can still be tapped, and things that overlap as
- * drawn side by side in columns, the earliest on the left, as a phone's calendar does.
+ * The day's items placed on its column: each from its start to its end on the wall clock, and
+ * what overlaps in time side by side in columns, the earliest on the left, as a phone's calendar
+ * does. One thing straight after another (the plan's sessions, back to back) stays in its column.
+ * A short one is drawn taller, up to `minLen` minutes so it can be read and tapped, but only into
+ * time nothing else takes there: it never covers the next thing or pushes it aside.
  */
 export function layoutDay<T extends { id: string; start: number; end: number }>(items: T[], day: number, next: number, tz: string, minLen = 15): Placed<T>[] {
   const rows = items.map((item) => {
-    let top = minuteOn(Math.max(item.start, day), day, next, tz)
+    const top = minuteOn(Math.max(item.start, day), day, next, tz)
     let bottom = minuteOn(Math.min(item.end, next), day, next, tz)
     // The hour the clocks go back is drawn once, so something inside it can end above where it
     // starts on the wall clock: it is drawn from its start for as long as it lasts.
     if (bottom < top) bottom = top + (Math.min(item.end, next) - Math.max(item.start, day)) / MIN
-    if (bottom - top < minLen) bottom = top + minLen
-    if (bottom > DAY_MIN) {
-      bottom = DAY_MIN
-      top = Math.min(top, DAY_MIN - minLen)
-    }
-    return { item, top, bottom, col: 0, cols: 1 }
+    return { item, top, bottom: Math.min(bottom, DAY_MIN), col: 0, cols: 1, group: 0 }
   })
   rows.sort((a, b) => a.top - b.top || b.bottom - a.bottom || (a.item.id < b.item.id ? -1 : 1))
   let group: typeof rows = []
   let cols: number[] = []
   let groupEnd = -1
+  let g = 0
   const close = () => {
     for (const r of group) r.cols = cols.length
     group = []
     cols = []
+    g++
   }
   for (const r of rows) {
     if (r.top >= groupEnd) close()
@@ -274,10 +273,27 @@ export function layoutDay<T extends { id: string; start: number; end: number }>(
       cols.push(r.bottom)
     } else cols[c] = r.bottom
     r.col = c
+    r.group = g
     group.push(r)
     groupEnd = Math.max(groupEnd, r.bottom)
   }
   close()
+  // What a short one may grow into: its own column up to the next thing in it, and nothing past
+  // where the next group of things begins, which may be laid out in other columns.
+  const shares = (q: (typeof rows)[number], r: (typeof rows)[number]) => q !== r && (q.group !== r.group || q.col === r.col)
+  for (const r of rows) {
+    if (r.bottom - r.top >= minLen) continue
+    let room = DAY_MIN
+    for (const q of rows) if (shares(q, r) && q.top >= r.bottom) room = Math.min(room, q.top)
+    r.bottom = Math.max(r.bottom, Math.min(r.top + minLen, room))
+    // At the day's foot there is no time below it: it reaches up instead, into time nothing takes.
+    if (r.bottom - r.top < minLen && room === DAY_MIN && r.top + minLen > DAY_MIN) {
+      let above = 0
+      for (const q of rows) if (shares(q, r) && q.bottom <= r.top) above = Math.max(above, q.bottom)
+      r.top = Math.max(above, DAY_MIN - minLen)
+      r.bottom = DAY_MIN
+    }
+  }
   return rows
 }
 
@@ -380,6 +396,15 @@ export function eventProblem(title: string, start: number | null, end: number | 
 
 export interface Trouble extends Overflow {
   entry: Entry
+}
+
+/** A length of time as people say it: hours and minutes under a day, days and hours past one. */
+export function lengthLabel(ms: number): string {
+  if (ms < DAY) return span(ms)
+  const hours = Math.round(ms / (60 * MIN))
+  const d = Math.floor(hours / 24)
+  const h = hours % 24
+  return `${d} ${d === 1 ? 'day' : 'days'}${h ? ` ${h}h` : ''}`
 }
 
 /**

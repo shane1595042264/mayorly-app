@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
-import { ArrowCounterClockwise, Cake, PencilSimple, Play, Plus, PushPin, SlidersHorizontal, Sparkle, Trash, Warning, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Cake, PencilSimple, Play, Plus, PushPin, PushPinSlash, SlidersHorizontal, Sparkle, Trash, Warning, X } from '@phosphor-icons/react'
 import { birthdayIndex, openFlow, span, type BirthdayIndex, type CalEvent, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
 import { dayKey, startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
@@ -11,7 +11,7 @@ import { showToast } from '../toast'
 import { SettingRow, Sheet, Stepper, Toggle } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
-  itemsOn, layoutDay, longDate, MIN, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
+  itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
   startAction, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, weekdayNames, weekDays, weekStart, whenLabel, zoneName,
   type CalItem, type Placed, type Trouble,
 } from '../calendar'
@@ -36,8 +36,11 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const BIRTHDAYS_SHOWN = 3
 const BIRTHDAY = '#ff8c69'
 
-type Open = { kind: CalItem['kind'] | 'allday'; id: string } | null
-type Draft = { event: CalEvent | null; start: number; end: number }
+// Each sheet opened is a new one (n), so one opened while the last is still sliding away never
+// takes over that one's state: its edits, its Undo, a title typed and thrown away. An 'entry' is
+// one of the plan's troubles, opened by its entry (it may have no block).
+type Open = { kind: CalItem['kind'] | 'allday' | 'entry'; id: string; n: number } | null
+type Draft = { event: CalEvent | null; start: number; end: number; n: number }
 type Troubles = { late: Trouble[]; waiting: Trouble[] }
 
 // The day picked is kept while the app runs, so leaving the tab and coming back keeps it; a new
@@ -48,11 +51,16 @@ const ledgerOf = (s: MayorlyState, id: string | null): Ledger | null => (id ? s.
 const colorOf = (l: Ledger | null) => THEME_COLORS[l?.theme ?? 'amber'] ?? THEME_COLORS.amber
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The day's page slides in from the side it was asked for, as a phone's calendar turns a day. */
+/**
+ * The day's page slides in from the side it was asked for and pushes the last one out the other
+ * side, on one spring, as a phone's calendar turns a day: the two move as one strip and never
+ * cover each other.
+ */
+const TURN = { type: 'spring', stiffness: 380, damping: 40 } as const
 const PAGE: Variants = {
-  enter: (d: number) => ({ x: `${d * 34}%`, opacity: 0 }),
-  center: { x: '0%', opacity: 1, transition: { type: 'spring', stiffness: 420, damping: 40 } },
-  leave: (d: number) => ({ x: `${d * -34}%`, opacity: 0, transition: { duration: 0.16 } }),
+  enter: (d: number) => ({ x: `${d * 100}%` }),
+  center: { x: '0%', transition: TURN },
+  leave: (d: number) => ({ x: `${d * -100}%`, transition: TURN }),
 }
 
 export function Calendar({ home = 0 }: { home?: number }) {
@@ -84,6 +92,9 @@ export function Calendar({ home = 0 }: { home?: number }) {
 
   const [open, setOpen] = useState<Open>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const opened = useRef(0)
+  const show = (o: Omit<NonNullable<Open>, 'n'>) => setOpen({ ...o, n: ++opened.current })
+  const edit = (d: Omit<Draft, 'n'>) => setDraft({ ...d, n: ++opened.current })
   const [planOpen, setPlanOpen] = useState(false)
   const [troublesOpen, setTroublesOpen] = useState(false)
 
@@ -108,6 +119,52 @@ export function Calendar({ home = 0 }: { home?: number }) {
   useLayoutEffect(() => {
     scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, day === today ? wallMinutes(Date.now(), tz) : null), false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The minutes of the day the hours show now, under the day's head; null before they are drawn. */
+  const inView = (): [number, number] | null => {
+    const sc = scroller.current
+    const page = sc?.querySelector<HTMLElement>(`.cal-page[data-day="${dayRef.current}"]`)
+    const tl = page?.querySelector<HTMLElement>('.cal-timeline')
+    if (!sc || !tl) return null
+    const head = page?.querySelector<HTMLElement>('.cal-dayhead')?.offsetHeight ?? 0
+    const at = tl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop
+    return [(sc.scrollTop + head - at) / PX, (sc.scrollTop + sc.clientHeight - at) / PX]
+  }
+  /** Scrolls the hours to a span of time on the day shown, unless its start and its first hour show already. */
+  const bring = (start: number, end: number) => {
+    const view = inView()
+    const d = dayRef.current
+    const n = addDays(d, 1, tz)
+    const a = minuteOn(start, d, n, tz)
+    const b = Math.min(minuteOn(end, d, n, tz), a + 60)
+    if (!view || (a >= view[0] && b <= view[1])) return
+    scrollToMinute(Math.max(0, a - 30), true)
+  }
+  // A time to bring into view once its day's page is up: an event just added or moved there.
+  const revealing = useRef<{ start: number; end: number } | null>(null)
+  /** Shows where a saved event went: its day, then its hours. */
+  const reveal = (start: number, end: number) => {
+    const d = startOfDayIn(start, tz)
+    if (d !== dayRef.current) {
+      revealing.current = { start, end }
+      go(d)
+    } else requestAnimationFrame(() => bring(start, end))
+  }
+  // A new day opens where its things are: when none of them (or now, today) shows at the hours the
+  // last day was left at, the hours go to the first of them. A day with nothing keeps its place.
+  const lastDay = useRef(day)
+  useLayoutEffect(() => {
+    if (lastDay.current === day) return
+    lastDay.current = day
+    const want = revealing.current
+    revealing.current = null
+    if (want) return bring(want.start, want.end)
+    const view = inView()
+    const nowMin = day === today ? wallMinutes(Date.now(), tz) : null
+    if (!view || (placed.length === 0 && nowMin === null)) return
+    const seen = placed.some((p) => p.bottom > view[0] && p.top < view[1]) || (nowMin !== null && nowMin >= view[0] && nowMin <= view[1])
+    if (!seen) scrollToMinute(openingMinute(placed, hoursOn(s, day, tz).yours, nowMin), true)
+  }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Today, from the button or the Calendar tab tapped while on it: today's page, at now.
   const firstHome = useRef(home)
@@ -143,7 +200,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
   const stepDay = (n: number) => { tap(); go(addDays(day, n, tz)) }
   const stepWeek = (n: number) => { tap(); go(addDays(day, 7 * n, tz)) }
 
-  const openNew = (minute?: number) => setDraft({ event: null, ...newEventTimes(day, Date.now(), tz, s, minute) })
+  const openNew = (minute?: number) => edit({ event: null, ...newEventTimes(day, Date.now(), tz, s, minute) })
 
   return (
     <div className="cal">
@@ -172,9 +229,9 @@ export function Calendar({ home = 0 }: { home?: number }) {
           <AnimatePresence initial={false} custom={dir} mode="popLayout">
             <motion.div key={day} data-day={day} className="cal-page" custom={dir} variants={PAGE} initial="enter" animate="center" exit="leave" {...swipes(stepDay)}>
               <DayHead s={s} day={day} next={next} today={today} tz={tz} births={births} empty={items.length === 0} trouble={trouble}
-                onAllDay={(id) => setOpen({ kind: 'allday', id })} onTroubles={() => setTroublesOpen(true)} onPlan={() => setPlanOpen(true)} />
+                onAllDay={(id) => show({ kind: 'allday', id })} onTroubles={() => setTroublesOpen(true)} onPlan={() => setPlanOpen(true)} />
               <Timeline s={s} day={day} today={today} now={now} tz={tz} placed={placed}
-                onOpen={(it) => { if (!swiping()) setOpen({ kind: it.kind, id: it.id }) }}
+                onOpen={(it) => { if (!swiping()) show({ kind: it.kind, id: it.id }) }}
                 onEmpty={(minute) => { if (!swiping()) { tap(); openNew(minute) } }} />
             </motion.div>
           </AnimatePresence>
@@ -182,12 +239,14 @@ export function Calendar({ home = 0 }: { home?: number }) {
       </div>
 
       <AnimatePresence>
-        {open?.kind === 'block' && <BlockSheet key="block" id={open.id} tz={tz} onClose={() => setOpen(null)} />}
-        {open?.kind === 'event' && <EventSheet key="event" id={open.id} tz={tz} onClose={() => setOpen(null)} onEdit={(e) => { setOpen(null); setDraft({ event: e, start: e.start, end: e.end }) }} />}
-        {(open?.kind === 'outside' || open?.kind === 'allday') && <OutsideSheet key="outside" id={open.id} tz={tz} onClose={() => setOpen(null)} />}
-        {draft && <EventForm key="form" draft={draft} tz={tz} onClose={() => setDraft(null)} />}
         {planOpen && <PlanSheet key="plan" onClose={() => setPlanOpen(false)} />}
-        {troublesOpen && <TroublesSheet key="troubles" trouble={trouble} tz={tz} horizonEnd={s.calendar.horizonEnd} onClose={() => setTroublesOpen(false)} onPlan={() => { setTroublesOpen(false); setPlanOpen(true) }} />}
+        {troublesOpen && <TroublesSheet key="troubles" trouble={trouble} tz={tz} horizonEnd={s.calendar.horizonEnd} onClose={() => setTroublesOpen(false)}
+          onOpen={(entryId) => show({ kind: 'entry', id: entryId })} onPlan={() => { setTroublesOpen(false); setPlanOpen(true) }} />}
+        {open?.kind === 'block' && <BlockSheet key={`block${open.n}`} id={open.id} tz={tz} onClose={() => setOpen(null)} />}
+        {open?.kind === 'entry' && <BlockSheet key={`entry${open.n}`} entryId={open.id} tz={tz} onClose={() => setOpen(null)} />}
+        {open?.kind === 'event' && <EventSheet key={`event${open.n}`} id={open.id} tz={tz} onClose={() => setOpen(null)} onEdit={(e) => { setOpen(null); edit({ event: e, start: e.start, end: e.end }) }} />}
+        {(open?.kind === 'outside' || open?.kind === 'allday') && <OutsideSheet key={`outside${open.n}`} id={open.id} tz={tz} onClose={() => setOpen(null)} />}
+        {draft && <EventForm key={`form${draft.n}`} draft={draft} tz={tz} onClose={() => setDraft(null)} onSaved={reveal} />}
       </AnimatePresence>
     </div>
   )
@@ -247,7 +306,8 @@ function DayHead({ s, day, next, today, tz, births, empty, trouble, onAllDay, on
   const unplanned = horizonEnd !== null && day >= horizonEnd
   const isToday = day === today
   const chips = names.length > 0 || allDay.length > 0 || work || unplanned || (isToday && (trouble.late.length > 0 || trouble.waiting.length > 0))
-  const quiet = !empty ? '' : day < today ? 'Nothing was on this day.' : 'Nothing planned. Tap an hour to add an event.'
+  // Said only of a day with nothing at all: a past day with a birthday or an all-day event had something on it.
+  const quiet = !empty ? '' : day >= today ? 'Nothing planned. Tap an hour to add an event.' : names.length || allDay.length ? '' : 'Nothing was on this day.'
   return (
     <div className="cal-dayhead">
       <div className="cal-dayline">
@@ -326,8 +386,10 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
 
 function Item({ p, s, tz, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: string; onOpen: (it: CalItem) => void }) {
   const it = p.item
-  const height = Math.max(14, (p.bottom - p.top) * PX - 2)
-  const size = height >= 46 ? 'tall' : height >= 26 ? 'line' : 'bar'
+  // As long as it is (the layout gave a short one what room there was), less a hairline between neighbours.
+  const height = Math.max(3, (p.bottom - p.top) * PX - 2)
+  // A sliver has no room for words: its colour shows where it is, a tap opens it, and it is read aloud whole.
+  const size = height >= 46 ? 'tall' : height >= 26 ? 'line' : height >= 12 ? 'bar' : 'sliver'
   const range = rangeLabel(it.start, it.end, tz)
   let cls: string
   let color: string | null = null
@@ -368,8 +430,9 @@ function Item({ p, s, tz, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: s
   return (
     <button type="button" className={`cal-item ${cls} ${size}`} style={style} onClick={() => onOpen(it)} aria-label={label}>
       {color && <i className="cal-stripe" data-color style={{ background: color }} aria-hidden />}
-      <span className="cal-item-title">{mark && <span className="cal-item-mark" aria-hidden>{mark}</span>}<span>{title}</span></span>
-      {size !== 'bar' && <span className="cal-item-when num">{when}</span>}
+      {size !== 'sliver' && <span className="cal-item-title">{mark && <span className="cal-item-mark" aria-hidden>{mark}</span>}<span>{title}</span></span>}
+      {/* Beside something else the title takes the row; a tall one keeps its times under it. */}
+      {(size === 'tall' || (size === 'line' && p.cols === 1)) && <span className="cal-item-when num">{when}</span>}
     </button>
   )
 }
@@ -392,18 +455,28 @@ function useLast<T>(live: T | null): T | null {
   return last.current
 }
 
-function BlockSheet({ id, tz, onClose }: { id: string; tz: string; onClose: () => void }) {
+/**
+ * A planned block, or (from the plan's troubles) an entry: the first of its blocks that ends late,
+ * else its first, else the entry alone, so its due and its estimate can be moved from there too.
+ */
+function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: string; tz: string; onClose: () => void }) {
   const s = useMayorly()
-  const live = s.calendar.blocks.find((b) => b.id === id) ?? null
+  const mine = id !== undefined ? [] : s.calendar.blocks.filter((b) => b.entryId === entryId).sort((a, b) => a.start - b.start)
+  const live = (id !== undefined ? s.calendar.blocks.find((b) => b.id === id) : mine.find((b) => b.late) ?? mine[0]) ?? null
+  // Opened from the plan's troubles: what is wrong with it now, so moving its due shows the answer.
+  const tr = entryId !== undefined ? troubles(s, Date.now()) : null
+  const lateNow = tr?.late.find((t) => t.entryId === entryId)
+  const waitNow = tr?.waiting.find((t) => t.entryId === entryId)
+  const why = lateNow ? troubleWords(lateNow, true, tz) : waitNow ? troubleWords(waitNow, false, tz) : null
   const b = useLast(live)
-  const entry = b ? s.entries.find((e) => e.id === b.entryId) ?? null : null
+  const entry = s.entries.find((e) => e.id === (id !== undefined ? b?.entryId : entryId)) ?? null
   // What this sheet changed, each field as it was before its first change here, which Undo puts
   // back: a change a sync brought in meanwhile is not the sheet's to undo.
   const changed = useRef<{ estimateMin?: number | null; due?: number | null }>({})
   // The estimate box shows the entry's (a sync can change it under the sheet) until you type in it;
   // only what you typed is saved, so a box left alone never writes an old estimate back.
   const [typed, setTyped] = useState<string | null>(null)
-  if (!b || !entry) return <Sheet title="Planned" short onClose={onClose}><p className="empty">This block is gone from the plan.</p></Sheet>
+  if (!entry) return <Sheet title="Planned" short onClose={onClose}><p className="empty">{id !== undefined ? 'This block is gone from the plan.' : 'This entry is gone.'}</p></Sheet>
   const estimate = typed ?? (entry.estimateMin ? String(entry.estimateMin) : '')
   const ledger = ledgerOf(s, entry.ledgerId)
   const open = entry.doneAt === null
@@ -450,6 +523,7 @@ function BlockSheet({ id, tz, onClose }: { id: string; tz: string; onClose: () =
     if (ch) showToast(`${entry.title}: ${ch.words}`, ch.undo)
   }
   const pin = () => {
+    if (!b) return
     saveEstimate()
     const ch = edits()
     const before = current().calendar.events.length
@@ -479,25 +553,28 @@ function BlockSheet({ id, tz, onClose }: { id: string; tz: string; onClose: () =
   }
   return (
     <Sheet title={entry.title} short onClose={close}>
-      <p className="cal-sheet-when">{whenLabel(b.start, b.end, tz)}</p>
+      <p className="cal-sheet-when">{b ? whenLabel(b.start, b.end, tz) : 'Not on the plan'}</p>
       <p className="ledger-line cal-sheet-line">
         <i className="dot" style={{ background: colorOf(ledger) }} aria-hidden />
         {ledger ? <><span className="code">{ledger.code}</span>{ledger.name}</> : 'Tray'}
-        {b.of > 1 && <span className="cal-sheet-part">Part {b.chunk} of {b.of}</span>}
+        {b && b.of > 1 && <span className="cal-sheet-part">Part {b.chunk} of {b.of}</span>}
       </p>
-      {!live && <p className="cal-sheet-note danger">The plan no longer has this block: it has moved or the entry needs no more time.</p>}
-      {live && b.late && <p className="cal-sheet-note danger">Ends past its due{entry.due != null ? `, ${dayTimeLabel(entry.due, tz)}` : ''}.</p>}
-      {live && b.assumed && <p className="cal-sheet-note">No estimate yet, so it got the shortest session. Give it one below.</p>}
+      {tr && open && (why
+        ? <p className={`cal-sheet-note ${lateNow ? 'danger' : ''}`}>{why}.{live ? '' : ' A later due, a shorter estimate or a longer plan makes room for it.'}</p>
+        : <p className="cal-sheet-note">It fits the plan now.</p>)}
+      {!tr && b && !live && <p className="cal-sheet-note danger">The plan no longer has this block: it has moved or the entry needs no more time.</p>}
+      {!tr && b && live && b.late && <p className="cal-sheet-note danger">Ends past its due{entry.due != null ? `, ${dayTimeLabel(entry.due, tz)}` : ''}.</p>}
+      {b && live && b.assumed && <p className="cal-sheet-note">No estimate yet, so it got the shortest session. Give it one below.</p>}
       <div className="menu cal-sheet-menu">
         {running ? (
           <button type="button" disabled><Play size={20} />On the desk now</button>
         ) : (
           <button type="button" disabled={!open} onClick={start}><Play size={20} weight="fill" />Start now</button>
         )}
-        <button type="button" disabled={!live || !open} onClick={pin}><PushPin size={20} />Pin it here</button>
+        {b && <button type="button" disabled={!live || !open} onClick={pin}><PushPin size={20} />Pin it here</button>}
         <button type="button" disabled={!open || entry.offCalendar} onClick={offCalendar}><X size={20} />{entry.offCalendar ? 'Off the calendar' : 'Keep it off the calendar'}</button>
       </div>
-      <p className="help">A pin keeps this time for it; the plan moves the rest around the pin.</p>
+      {b && <p className="help">A pin keeps this time for it; the plan moves the rest around the pin.</p>}
       <label className="label" htmlFor="cal-est">Estimate, minutes</label>
       <input id="cal-est" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))} onBlur={saveEstimate} placeholder="None" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       <label className="label" htmlFor="cal-due">Due</label>
@@ -544,9 +621,12 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
           <button type="button" disabled={!live} onClick={() => { onClose(); startFromCalendar(entry.id) }}><Play size={20} weight="fill" />Start now</button>
         ))}
         <button type="button" disabled={!live} onClick={() => onEdit(e)}><PencilSimple size={20} />Edit</button>
-        <button type="button" className="danger" disabled={!live} onClick={remove}>
-          <Trash size={20} />{confirm ? (kind === 'pin' ? 'Tap again to unpin' : 'Tap again to delete') : kind === 'pin' ? 'Unpin' : 'Delete'}
-        </button>
+        {/* Unpinning gives the time back to the plan and deletes nothing, so it is not dressed as a deletion. */}
+        {kind === 'pin' ? (
+          <button type="button" disabled={!live} onClick={remove}><PushPinSlash size={20} />{confirm ? 'Tap again to unpin' : 'Unpin'}</button>
+        ) : (
+          <button type="button" className="danger" disabled={!live} onClick={remove}><Trash size={20} />{confirm ? 'Tap again to delete' : 'Delete'}</button>
+        )}
       </div>
     </Sheet>
   )
@@ -580,7 +660,7 @@ function nudge(el: HTMLElement | null) {
   el.animate([{ translate: '0 0' }, { translate: '-8px 0' }, { translate: '7px 0' }, { translate: '-5px 0' }, { translate: '3px 0' }, { translate: '0 0' }], { duration: 320, easing: 'ease-out' })
 }
 
-function EventForm({ draft, tz, onClose }: { draft: Draft; tz: string; onClose: () => void }) {
+function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; onClose: () => void; onSaved: (start: number, end: number) => void }) {
   const s = useMayorly()
   const editing = draft.event
   // Deleted on another device while it was open: Save puts it back.
@@ -592,13 +672,16 @@ function EventForm({ draft, tz, onClose }: { draft: Draft; tz: string; onClose: 
   const [to, setTo] = useState(() => ({ ...toFields(draft.end, tz), near: draft.end }))
   const [note, setNote] = useState(editing?.note ?? '')
   const [tried, setTried] = useState(false)
-  const actions = useRef<HTMLDivElement>(null)
+  const titleField = useRef<HTMLInputElement>(null)
+  const ends = useRef<HTMLDivElement>(null)
   const start = fromFields(from.date, from.time, tz, from.near)
   const end = fromFields(to.date, to.time, tz, to.near, start ?? undefined)
   const pinPast = gone && editing?.entryId != null && end !== null && end <= Date.now()
-  const problem = eventProblem(title, start, end) ?? (pinPast ? 'Time kept for an entry has to end later than now' : null)
-  // A time that cannot work is said at once; a missing title only once Add or Save was tried.
-  const shown = tried ? problem : eventProblem('-', start, end)
+  // Each problem is said under the field it is about: a time that cannot work at once, a missing
+  // title only once Add or Save was tried, and both at once when both are wrong.
+  const titleProblem = title.trim() ? null : eventProblem(title, start, end)
+  const timeProblem = eventProblem('-', start, end) ?? (pinPast ? 'Time kept for an entry has to end later than now' : null)
+  const problem = titleProblem ?? timeProblem
   const changed = title.trim() !== (editing?.title ?? '') || note.trim() !== (editing?.note ?? '') || start !== draft.start || end !== draft.end
   // Moving the start carries the end along, so the event keeps its length.
   const moveStart = (f: { date: string; time: string }) => {
@@ -606,15 +689,23 @@ function EventForm({ draft, tz, onClose }: { draft: Draft; tz: string; onClose: 
     if (ns !== null && start !== null && end !== null && end > start) setTo({ ...toFields(ns + (end - start), tz), near: ns + (end - start) })
     setFrom({ ...f, near: ns ?? from.near })
   }
+  /** Says no at the field that is wrong, and puts the cursor in the title when that is what is missing. */
+  const refuseAt = () => {
+    if (titleProblem) {
+      nudge(titleField.current)
+      titleField.current?.focus()
+    } else nudge(ends.current)
+  }
   const save = () => {
     setTried(true)
-    if (problem || start === null || end === null) return nudge(actions.current)
+    if (problem || start === null || end === null) return refuseAt()
     const t = title.trim()
     const n = note.trim()
     if (editing && !gone) {
       const was = editing
       act({ type: 'calendar/event-update', id: was.id, patch: { title: t, start, end, note: n } })
       onClose()
+      onSaved(start, end)
       showToast(`Saved ${t}`, () => act({ type: 'calendar/event-update', id: was.id, patch: { title: was.title, start: was.start, end: was.end, note: was.note ?? '' } }))
       return
     }
@@ -623,8 +714,9 @@ function EventForm({ draft, tz, onClose }: { draft: Draft; tz: string; onClose: 
     act({ type: 'calendar/event-add', title: t, start, end, note: n || undefined, entryId: editing?.entryId ?? null })
     const events = current().calendar.events
     const made = events.length > before ? events[events.length - 1] : null
-    if (!made) return nudge(actions.current)
+    if (!made) return refuseAt()
     onClose()
+    onSaved(start, end)
     showToast(`${editing ? 'Saved' : 'Added'} ${t}, ${dayTimeLabel(start, tz)}`, () => act({ type: 'calendar/event-delete', id: made.id }))
   }
   // Cancel throws the changes away; a swipe down, a tap outside or Escape keeps them when they can
@@ -634,37 +726,50 @@ function EventForm({ draft, tz, onClose }: { draft: Draft; tz: string; onClose: 
     <Sheet title={editing ? 'Edit event' : 'New event'} short done="Cancel" onDone={onClose} onClose={dismiss}>
       {gone && <p className="cal-sheet-note danger cal-first">Deleted on another device. Save puts it back.</p>}
       <label className="label" htmlFor="cal-title">Title</label>
-      <input id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Coffee with Sam" maxLength={160} enterKeyHint="done" autoFocus={!editing} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      <input ref={titleField} id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Coffee with Sam" maxLength={160} enterKeyHint="done" autoFocus={!editing}
+        aria-invalid={tried && !!titleProblem} aria-describedby={tried && titleProblem ? 'cal-title-problem' : undefined} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      {tried && titleProblem && <p id="cal-title-problem" className="error" role="alert">{titleProblem}</p>}
       <span className="label">Starts</span>
       <div className="cal-when-fields">
         <input className="field num" type="date" aria-label="Start date" value={from.date} onChange={(e) => moveStart({ ...from, date: e.target.value })} />
         <input className="field num" type="time" aria-label="Start time" value={from.time} onChange={(e) => moveStart({ ...from, time: e.target.value })} />
       </div>
       <span className="label">Ends</span>
-      <div className="cal-when-fields">
-        <input className="field num" type="date" aria-label="End date" value={to.date} onChange={(e) => setTo({ ...to, date: e.target.value })} />
-        <input className="field num" type="time" aria-label="End time" value={to.time} onChange={(e) => setTo({ ...to, time: e.target.value })} />
+      <div ref={ends} className="cal-when-fields">
+        <input className="field num" type="date" aria-label="End date" aria-invalid={!!timeProblem} value={to.date} onChange={(e) => setTo({ ...to, date: e.target.value })} />
+        <input className="field num" type="time" aria-label="End time" aria-invalid={!!timeProblem} value={to.time} onChange={(e) => setTo({ ...to, time: e.target.value })} />
       </div>
-      {start !== null && end !== null && end > start && <p className="help">{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}</p>}
+      {timeProblem
+        ? <p className="error" role="alert">{timeProblem}</p>
+        : start !== null && end !== null && <p className="help">{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}</p>}
       <label className="label" htmlFor="cal-note">Note</label>
       <textarea id="cal-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} rows={2} />
-      {shown && <p className="error" role="alert">{shown}</p>}
-      <div ref={actions} className="btn-row cal-form-actions">
+      <div className="btn-row cal-form-actions">
         <button type="button" className="btn white" onClick={save}>{editing && !gone ? 'Save' : editing ? 'Save it again' : 'Add event'}</button>
       </div>
     </Sheet>
   )
 }
 
-function TroublesSheet({ trouble, tz, horizonEnd, onClose, onPlan }: { trouble: Troubles; tz: string; horizonEnd: number | null; onClose: () => void; onPlan: () => void }) {
+/** What one of the plan's troubles is, in words: how late it finishes, or how much is still to place. */
+function troubleWords(t: Trouble, late: boolean, tz: string): string {
+  const due = t.entry.due != null ? `, ${dayTimeLabel(t.entry.due, tz)}` : ''
+  const length = lengthLabel(t.minutes * MIN)
+  if (!late) return `${length} still to place`
+  return t.kind === 'past-due' ? `Finishes ${length} past its due${due}` : `No room before its due${due}: ${length} still to place`
+}
+
+function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
+  trouble: Troubles; tz: string; horizonEnd: number | null; onClose: () => void; onOpen: (entryId: string) => void; onPlan: () => void
+}) {
   const s = useMayorly()
-  const dueOf = (t: Trouble) => (t.entry.due != null ? `, ${dayTimeLabel(t.entry.due, tz)}` : '')
-  const row = (t: Trouble, why: string) => (
+  // A row opens its entry (its due, its estimate, its blocks); Start puts it on the desk.
+  const row = (t: Trouble, late: boolean) => (
     <div key={t.entryId} className="row">
-      <span className="row-main">
+      <button type="button" className="row-main cal-row-open" onClick={() => onOpen(t.entryId)}>
         <span className="row-title">{t.entry.title}</span>
-        <span className="row-sub wrap">{why}</span>
-      </span>
+        <span className="row-sub wrap">{troubleWords(t, late, tz)}</span>
+      </button>
       {runningOn(s, t.entryId)
         ? <span className="row-end">On the desk</span>
         : <button type="button" className="btn cal-row-btn" onClick={() => { onClose(); startFromCalendar(t.entryId) }}><Play size={14} weight="fill" />Start</button>}
@@ -676,20 +781,18 @@ function TroublesSheet({ trouble, tz, horizonEnd, onClose, onPlan }: { trouble: 
         <>
           <h3 className="section-title cal-first">Late</h3>
           <div className="list">
-            {trouble.late.map((t) => row(t, t.kind === 'past-due'
-              ? `Finishes ${span(t.minutes * MIN)} past its due${dueOf(t)}`
-              : `No room before its due${dueOf(t)}: ${span(t.minutes * MIN)} still to place`))}
+            {trouble.late.map((t) => row(t, true))}
           </div>
         </>
       )}
       {trouble.waiting.length > 0 && (
         <>
           <h3 className={`section-title ${trouble.late.length ? '' : 'cal-first'}`}>Waiting past the plan{horizonEnd ? `, which ends ${shortDate(addDays(horizonEnd, -1, tz), tz)}` : ''}</h3>
-          <div className="list">{trouble.waiting.map((t) => row(t, `${span(t.minutes * MIN)} still to place`))}</div>
+          <div className="list">{trouble.waiting.map((t) => row(t, false))}</div>
         </>
       )}
       {trouble.late.length === 0 && trouble.waiting.length === 0 && <p className="empty">Everything fits the plan.</p>}
-      <p className="help">Move a due, plan further ahead, or start one now.</p>
+      <p className="help">Tap one to move its due or change its estimate. Or plan further ahead, or start one now.</p>
       <div className="btn-row"><button type="button" className="btn" onClick={onPlan}><SlidersHorizontal size={16} />How the plan is made</button></div>
     </Sheet>
   )
@@ -755,9 +858,26 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
     setWork({ ledgerIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] })
   }
   const work = hasWork(s)
-  // What Keep it off the calendar took out of the plan, to put back.
-  const off = openFlow(s).filter((e) => e.offCalendar)
-  const putBack = (e: Entry) => { tap(); act({ type: 'entry/update', id: e.id, patch: { offCalendar: false } }) }
+  // What Keep it off the calendar took out of the plan, to put back. One put back stays in the
+  // list while the sheet is open, saying where the plan put it, with Undo there: a toast would sit
+  // under this sheet, and a row that vanished would move the rest.
+  const [back, setBack] = useState<string[]>([])
+  const off = openFlow(s).filter((e) => e.offCalendar || back.includes(e.id))
+  const putBack = (e: Entry) => {
+    tap()
+    act({ type: 'entry/update', id: e.id, patch: { offCalendar: false } })
+    setBack((b) => [...b, e.id])
+  }
+  const keepOff = (e: Entry) => {
+    tap()
+    act({ type: 'entry/update', id: e.id, patch: { offCalendar: true } })
+    setBack((b) => b.filter((id) => id !== e.id))
+  }
+  /** Where the plan put an entry back, once it has (a replan follows a quarter of a second later). */
+  const placedAt = (e: Entry) => {
+    const first = s.calendar.blocks.filter((b) => b.entryId === e.id).sort((a, b) => a.start - b.start)[0]
+    return first ? `Back on the calendar, ${dayTimeLabel(first.start, c.tz)}` : 'Back on the calendar'
+  }
   return (
     <Sheet title="How the plan is made" onClose={onClose}>
       <p className="help cal-first">Mayorly lays your open entries out on the calendar from these. They are the same on your computers{c.tz ? `, in ${zoneName(c.tz)} time` : ''}.</p>
@@ -801,8 +921,13 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
           <div className="list">
             {off.map((e) => (
               <div key={e.id} className="row">
-                <span className="row-main"><span className="row-title">{e.title}</span></span>
-                <button type="button" className="btn cal-row-btn" onClick={() => putBack(e)}>Put back</button>
+                <span className="row-main">
+                  <span className="row-title">{e.title}</span>
+                  {!e.offCalendar && <span className="row-sub wrap" role="status">{placedAt(e)}</span>}
+                </span>
+                {e.offCalendar
+                  ? <button type="button" className="btn cal-row-btn" onClick={() => putBack(e)}>Put back</button>
+                  : <button type="button" className="btn cal-row-btn" onClick={() => keepOff(e)}>Undo</button>}
               </div>
             ))}
           </div>
