@@ -486,6 +486,8 @@ export function eventProblem(title: string, start: number | null, end: number | 
 
 export interface Trouble extends Overflow {
   entry: Entry
+  /** Work with no work hours left before its due, or before the plan ends: what it waits for. */
+  noWork?: boolean
 }
 
 /** A length of time as people say it: hours and minutes under a day, days and hours past one. */
@@ -507,12 +509,19 @@ export function troubles(s: MayorlyState, now: number): { late: Trouble[]; waiti
   const open = new Map(openFlow(s).map((e) => [e.id, e]))
   const late: Trouble[] = []
   const waiting: Trouble[] = []
+  // Work goes only in work time: with none left before its due or the plan's end, that is what it
+  // waits for, not a longer plan.
+  const end = s.calendar.horizonEnd ?? now
+  const work = new Set(hasWork(s) ? s.settings.calendar.work.ledgerIds : [])
+  const workBefore = (until: number) => (s.calendar.workTime ?? []).some((w) => Math.min(w.end, until) > Math.max(w.start, now))
   for (const o of s.calendar.overflow) {
     const entry = open.get(o.entryId)
     if (!entry) continue
-    const needs = o.kind === 'past-due' || (entry.due != null && entry.due <= (s.calendar.horizonEnd ?? now))
-    if (needs) late.push({ ...o, entry })
-    else waiting.push({ ...o, entry })
+    const needs = o.kind === 'past-due' || (entry.due != null && entry.due <= end)
+    const noWork = o.kind === 'no-room' && entry.ledgerId !== null && work.has(entry.ledgerId) && !workBefore(needs && entry.due != null ? entry.due : end)
+    const t: Trouble = { ...o, entry, ...(noWork ? { noWork } : {}) }
+    if (needs) late.push(t)
+    else waiting.push(t)
   }
   const told = new Set(s.calendar.overflow.map((o) => o.entryId))
   const lastLate = new Map<Id, number>()

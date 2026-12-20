@@ -288,6 +288,31 @@ describe('what a day holds', () => {
     expect(t.waiting.map((x) => x.entry.title)).toEqual(['Review the lease'])
   })
 
+  it('says work waits for work hours when none are left before its due or the plan ends', () => {
+    const now = at(2026, 12, 19, 9)
+    const w = world(now)
+    const [lease, notary] = w.s.entries
+    w.run({ type: 'entry/update', id: notary.id, patch: { due: at(2026, 12, 20, 12) } })
+    const cal = w.s.settings.calendar
+    const job = { ...cal, work: { ...cal.work, hours: cal.hours.map(() => [{ start: 9 * 60, end: 17 * 60 }]), ledgerIds: [lease.ledgerId!, notary.ledgerId!] } }
+    const plan = (workTime: { start: number; end: number }[]): MayorlyState => ({
+      ...w.s,
+      settings: { ...w.s.settings, calendar: job },
+      calendar: { ...w.s.calendar, horizonEnd: at(2026, 12, 21), workTime, overflow: [{ entryId: lease.id, kind: 'no-room', minutes: 60 }, { entryId: notary.id, kind: 'no-room', minutes: 30 }] },
+    })
+    // No work time left at all: both wait for work hours, the late one and the waiting one.
+    const none = troubles(plan([{ start: at(2026, 12, 18, 9), end: at(2026, 12, 18, 17) }]), now)
+    expect(none.late.map((t) => [t.entry.title, !!t.noWork])).toEqual([['Call the notary', true]])
+    expect(none.waiting.map((t) => [t.entry.title, !!t.noWork])).toEqual([['Review the lease', true]])
+    // Work time after the notary's due only: the lease has it before the plan ends, the notary none before its due.
+    const after = troubles(plan([{ start: at(2026, 12, 20, 13), end: at(2026, 12, 20, 17) }]), now)
+    expect(after.late.map((t) => !!t.noWork)).toEqual([true])
+    expect(after.waiting.map((t) => !!t.noWork)).toEqual([false])
+    // Without a work schedule, nothing is work.
+    const plain = troubles({ ...plan([]), settings: w.s.settings }, now)
+    expect([...plain.late, ...plain.waiting].some((t) => t.noWork)).toBe(false)
+  })
+
   it('keeps a block that ends past its due late after the planner stops saying so', () => {
     const now = at(2026, 12, 19, 9)
     const w = world(now)

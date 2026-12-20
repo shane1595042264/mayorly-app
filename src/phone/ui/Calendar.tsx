@@ -677,7 +677,12 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
     act({ type: 'calendar/event-delete', id: e.id })
     onClose()
     const name = clip(e.title, 60)
-    const words = kind === 'pin' ? `Unpinned ${name}` : `Deleted ${name}`
+    // Time kept for an entry goes back to the plan, which places it at once: the toast says where,
+    // as a move does.
+    const at = Date.now()
+    const next = e.entryId ? current().calendar.blocks.filter((b) => b.entryId === e.entryId && b.end > at).sort((a, b) => a.start - b.start)[0] : undefined
+    const where = next ? `, planned ${dayTimeLabel(Math.max(next.start, at), tz)}` : ''
+    const words = kind === 'pin' ? `Unpinned ${name}${where}` : `Deleted ${name}${where}`
     // Time kept for an entry cannot be made again once it has ended (the calendar refuses those in the past), so it offers no Undo.
     if (e.entryId && e.end <= Date.now()) showToast(words, { name })
     else {
@@ -782,6 +787,8 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
   // which, by its zone, and offers the other, the end coming along so the length stays.
   const twice = start !== null ? bothAt(start, tz) : null
   const other = twice && start !== null ? (start === twice[0] ? twice[1] : twice[0]) : null
+  // An end the clocks show twice names its zone too, so the length it makes is never a guess.
+  const twiceEnd = end !== null ? bothAt(end, tz) : null
   const useOther = () => {
     if (other === null || start === null || end === null) return
     const by = other - start
@@ -873,12 +880,10 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
         : start !== null && end !== null && (
           <p className="help">
             {endsAt ? `The clocks skip that time that night: it ends at ${endsAt}. ` : ''}{span(end - start)}{tz ? `, ${zoneName(tz)} time` : ''}
-            {twice && other !== null && (
-              <>
-                {`. ${wallTimeLabel(start, tz)} comes twice that night: this is the ${start === twice[0] ? 'first' : 'second'}, ${zoneAt(start, tz)}. `}
-                <button type="button" className="cal-link" onClick={useOther}>Use the {start === twice[0] ? 'second' : 'first'}, {zoneAt(other, tz)}</button>
-              </>
-            )}
+            {twice && other !== null ? `. ${wallTimeLabel(start, tz)} comes twice that night: this is the ${start === twice[0] ? 'first' : 'second'}, ${zoneAt(start, tz)}` : ''}
+            {twiceEnd ? `. It ends at the ${end === twiceEnd[0] ? 'first' : 'second'} ${wallTimeLabel(end, tz)}, ${zoneAt(end, tz)}` : ''}
+            {(twice && other !== null) || twiceEnd ? '. ' : ''}
+            {twice && other !== null && <button type="button" className="cal-link" onClick={useOther}>Use the {start === twice[0] ? 'second' : 'first'}, {zoneAt(other, tz)}</button>}
           </p>
         )}
       <label className="label" htmlFor="cal-note">Note</label>
@@ -894,6 +899,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
 function troubleWords(t: Trouble, late: boolean, tz: string): string {
   const due = t.entry.due != null ? `, ${dayTimeLabel(t.entry.due, tz)}` : ''
   const length = lengthLabel(t.minutes * MIN)
+  if (t.noWork) return late ? `No work hours before its due${due}: ${length} still to place` : `No work hours before the plan ends: ${length} still to place`
   if (!late) return `${length} still to place`
   return t.kind === 'past-due' ? `Finishes ${length} past its due${due}` : `No room before its due${due}: ${length} still to place`
 }
@@ -934,6 +940,7 @@ function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
       {trouble.late.length === 0 && trouble.waiting.length === 0
         ? <p className="empty">Everything fits the plan.</p>
         : <p className="help">Tap one to move its due or change its estimate. Or plan further ahead, or start one now.</p>}
+      {[...trouble.late, ...trouble.waiting].some((t) => t.noWork) && <p className="help">Work goes only in your work hours. Set them, or put a day back on, in How the plan is made.</p>}
       <div className="btn-row"><button type="button" className="btn" onClick={onPlan}><SlidersHorizontal size={16} />How the plan is made</button></div>
     </Sheet>
   )
