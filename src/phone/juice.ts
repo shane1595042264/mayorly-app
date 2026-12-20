@@ -17,6 +17,10 @@ const COLORS = ['#f0ae3c', '#ffffff', '#ff8a7a', '#ffd27a']
 let combo = 0
 let lastTap = 0
 let pressed: HTMLElement | null = null
+/** Where the press began: a finger that travelled was a swipe or a scroll, not a tap. */
+let downX = 0
+let downY = 0
+const SWIPE_PX = 10
 let layer: HTMLDivElement | null = null
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -136,6 +140,8 @@ function down(e: PointerEvent) {
   const el = pressable(e.target)
   if (!el) return
   pressed = el
+  downX = e.clientX
+  downY = e.clientY
   el.classList.remove('juice-release')
   el.classList.toggle('juice-still', !!el.querySelector('.px, .pet-sprite, canvas'))
   if (!still()) el.classList.add('juice-press')
@@ -147,6 +153,9 @@ function up(e: PointerEvent) {
   if (!el) return
   el.classList.remove('juice-press')
   if (!el.contains(e.target as Node) && pressable(e.target) !== el) return
+  // A swipe that began on a button (a day of the calendar's strip, an item under the page) is the
+  // swipe's to answer, not a tap's.
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > SWIPE_PX) return
   const now = performance.now()
   combo = now - lastTap < COMBO_MS ? combo + 1 : 0
   lastTap = now
