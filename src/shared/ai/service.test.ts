@@ -176,3 +176,35 @@ describe('a line for the calendar', () => {
     expect(out.get('c')).toMatchObject({ ledgerId: 'l1' })
   })
 })
+
+describe('a spoken name nothing matched', () => {
+  const tasks = [{ title: 'Review lease renewal', where: 'Legal' }, { title: "Baldur's Gate 3", where: 'Couch' }]
+  const answering = async (text: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+    let checking = true
+    const bodies: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/models?')) return Response.json({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }] })
+      if (checking) return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
+      bodies.push(String(init?.body ?? ''))
+      return Response.json({ candidates: [{ content: { parts: [{ text }] } }] })
+    }))
+    await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
+    checking = false
+    return { clerk, bodies }
+  }
+
+  it('is the task the clerk names by number, with the words and the list in the prompt', async () => {
+    const { clerk, bodies } = await answering('2')
+    expect(await clerk.pickTask('bg three', tasks)).toBe(1)
+    expect(bodies[0]).toContain('Heard: bg three')
+    expect(bodies[0]).toContain("2. Baldur's Gate 3 (Couch)")
+  })
+
+  it('is none when the clerk says none fits or names one not on the list', async () => {
+    expect(await (await answering('0')).clerk.pickTask('the dishes', tasks)).toBeNull()
+    expect(await (await answering('7')).clerk.pickTask('the dishes', tasks)).toBeNull()
+  })
+})

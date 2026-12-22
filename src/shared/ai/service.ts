@@ -770,6 +770,25 @@ export class AiClerk {
     }
   }
 
+  /**
+   * Which task a spoken name means, when the words matched none (voice, MAYOR-80): speech
+   * recognition writes "BG three" for Baldur's Gate 3. The index of the one it means, or null when
+   * none is a clear match or nothing answered. Only ever asked after "switch to", never with what
+   * else was said in the room.
+   */
+  async pickTask(words: string, options: { title: string; where: string }[]): Promise<number | null> {
+    if (options.length === 0) return null
+    const system = 'You hear a spoken command to switch to one task in a personal task list. Speech recognition may have misheard the name: words that sound alike, numbers written as words, initials, a name cut short. Reply with the number of the one task it clearly means, or 0 when none is a clear match. The number only.'
+    const prompt = `Heard: ${words}\nTasks:\n${options.map((o, i) => `${i + 1}. ${o.title} (${o.where})`).join('\n')}`
+    try {
+      const { r } = await this.ask({ system, prompt, maxTokens: 10 }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, false, (t) => /\d/.test(t))
+      const n = Number(r.text.match(/\d+/)?.[0] ?? 0)
+      return n >= 1 && n <= options.length ? n - 1 : null
+    } catch {
+      return null
+    }
+  }
+
   // ---- internals ----
 
   /**
