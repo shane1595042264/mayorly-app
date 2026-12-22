@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
-import { Calendar } from './Calendar'
+import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
 import { Couch } from './Couch'
 import { Ledgers } from './Ledgers'
@@ -154,7 +154,7 @@ export function App() {
           exit="leave"
         >
           {tab === 'desk' && <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} />}
-          {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} />}
+          {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} onShow={(where, at) => { if (at !== undefined) showDayOf(at, current().settings.calendar.tz); go(where) }} />}
           {tab === 'calendar' && <Calendar home={home} />}
           {tab === 'couch' && <Couch onSearch={() => openPicker({ couch: true })} />}
         </motion.main>

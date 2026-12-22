@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { AnimatePresence, motion, type Variants } from 'motion/react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, CalendarBlank, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
 import {
   dayStats, deriveCode, parseEstimate, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, onDeskId, openFlow, span, startOfDay, tomatoLabel,
   type Entry, type Ledger, type LedgerTheme,
@@ -13,16 +13,21 @@ import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
 import { act, useMayorly, useNow } from '../store'
 import { dismissToast, showToast } from '../toast'
 import { captured, tap } from '../feel'
-import { LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm } from './parts'
+import { CouchArt, LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm } from './parts'
+import { agoLabel, recentlyAdded } from '../recent'
+import { dayTimeLabel } from '../calendar'
 
-// The shelf: every ledger with what is open in it and today's time, the tray of unfiled
-// entries, and inside a ledger its entries in the flow's order. A tap on an entry offers what
-// can be done with it; adding is the line at the top.
+// The shelf: what was added lately and where each thing went, every ledger with what is open in
+// it and today's time, the tray of unfiled entries, and inside a ledger its entries in the flow's
+// order. A tap on an entry offers what can be done with it; adding is the line at the top.
 
 type Open = { kind: 'ledger'; id: string | null } | null
 let lastOpen: Open = null
 
-export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (ledgerId?: string | null) => void }) {
+/** Where a row in Recently added takes you: the couch, or the calendar at an event's day. */
+export type ShowPlace = (where: 'calendar' | 'couch', at?: number) => void
+
+export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearch?: (ledgerId?: string | null) => void; onShow?: ShowPlace }) {
   const s = useMayorly()
   const now = useNow(30_000)
   // The open ledger is remembered while the app runs, so leaving the tab and coming back keeps it;
@@ -32,6 +37,7 @@ export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (led
   const firstHome = useRef(home)
   useEffect(() => { if (home !== firstHome.current) setOpen(null) }, [home]) // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState<Ledger | 'new' | null>(null)
+  const [menu, setMenu] = useState<Entry | null>(null)
   const flow = openFlow(s)
   const today = dayStats(s, startOfDay(now), now)
   const todayOf = (id: string | null) => today.byLedger.find((b) => b.ledgerId === id)?.focusMs ?? 0
@@ -67,6 +73,7 @@ export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (led
         {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
         <button type="button" className="btn" onClick={() => setEditing('new')} disabled={s.ledgers.length >= LEDGER_CAP}><Plus size={16} />New</button>
       </header>
+      <RecentlyAdded now={now} onEntry={setMenu} onShow={onShow} />
       {icons ? (
         <LedgerIcons ledgers={s.ledgers} count={(id) => flow.filter((e) => e.ledgerId === id).length} today={todayOf} tray={tray.length} open={(id) => setOpen({ kind: 'ledger', id })} />
       ) : (
@@ -96,10 +103,70 @@ export function Ledgers({ home = 0, onSearch }: { home?: number; onSearch?: (led
       )}
       {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Legal, Dance, Career.</p>}
       {form}
+      <AnimatePresence>{menu && <EntryMenu key="entry-menu" entry={menu} onClose={() => setMenu(null)} />}</AnimatePresence>
     </motion.div>
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/**
+ * What was added in the last week, newest first, and where each thing is now: a line the clerk
+ * sorted out of the tray shows its ledger as soon as it moves, an appointment its time on the
+ * calendar. An open entry opens its menu (to move it), a couch item the couch, an event its day.
+ */
+function RecentlyAdded({ now, onEntry, onShow }: { now: number; onEntry: (e: Entry) => void; onShow?: ShowPlace }) {
+  const s = useMayorly()
+  const items = recentlyAdded(s, now)
+  if (items.length === 0) return null
+  const tz = s.settings.calendar.tz
+  return (
+    <section className="recent">
+      <h2 className="section-title">Recently added</h2>
+      <div className="list">
+        <AnimatePresence initial={false} mode="popLayout">
+          {items.map((r, i) => {
+            let icon: ReactNode
+            let sub: string
+            let go: (() => void) | null = null
+            if (r.kind === 'entry') {
+              const l = s.ledgers.find((x) => x.id === r.ledgerId)
+              const entry = s.entries.find((x) => x.id === r.id)
+              icon = l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />
+              sub = r.done ? `${l?.name ?? 'Tray'}, cleared` : l ? `${l.name}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet'
+              if (entry && !r.done) go = () => { tap(); onEntry(entry) }
+            } else if (r.kind === 'couch') {
+              icon = <CouchArt size={18} />
+              sub = 'Couch'
+              if (onShow) go = () => onShow('couch')
+            } else {
+              const start = r.start
+              icon = <CalendarBlank size={18} />
+              sub = `Calendar, ${dayTimeLabel(start, tz)}`
+              if (onShow) go = () => onShow('calendar', start)
+            }
+            const body = (
+              <>
+                <span className="glyph">{icon}</span>
+                <span className="row-main">
+                  <span className="row-title">{r.title}</span>
+                  {/* An event says when it is; the rest say when they came in. */}
+                  <span className="row-sub">{r.kind === 'event' ? sub : `${sub}, ${agoLabel(r.at, now)}`}</span>
+                </span>
+                {go && <CaretRight size={16} className="row-end" />}
+              </>
+            )
+            // Keyed by where it is, so a line the clerk moves out of the tray arrives in its new place.
+            const key = `${r.kind}:${r.id}:${r.kind === 'entry' ? r.ledgerId ?? 'tray' : ''}`
+            return go
+              ? <motion.button type="button" key={key} className="row" onClick={go} {...rowIn(i)}>{body}</motion.button>
+              : <motion.div key={key} className="row" {...(rowIn(i) as HTMLMotionProps<'div'>)} whileTap={undefined}>{body}</motion.div>
+          })}
+        </AnimatePresence>
+      </div>
+      <h2 className="section-title">Ledgers</h2>
+    </section>
   )
 }
 

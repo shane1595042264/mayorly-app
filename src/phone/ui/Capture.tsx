@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, tap } from '../feel'
-import { Broom, Microphone, Play, Stop } from '@phosphor-icons/react'
-import { captureLine, clearNotice, sweepTray, useClerk } from '../ai'
+import { Broom, CalendarPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
+import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepTray, useClerk } from '../ai'
+import type { TimeAsk } from '../../shared/capture'
+import { fromFields } from '../calendar'
 import { dictationAvailable, listen } from '../dictation'
 import { act, useMayorly } from '../store'
 import { findTasks, foldSearch, onDeskId, prefixClerk } from '@core/index'
@@ -11,13 +13,15 @@ import { marked } from './Picker'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 
 // The inbox, one tap from anywhere: type a line or say it, and the clerk files it into a ledger
-// (or onto the couch). Add keeps the sheet open for the next line; Add and start puts it on the
-// desk at once and the clerk moves it afterwards. With no AI key, the line is filed by its first
-// word when that names a ledger, else it waits in the tray.
+// (or onto the couch, or the calendar). Add keeps the sheet open for the next line; Add and start
+// puts it on the desk at once and the clerk moves it afterwards. With no AI key, the line is filed
+// by its first word when that names a ledger, else it waits in the tray. Something for the calendar
+// with a time goes straight on as an event; with only a day, the sheet asks for the time, and a
+// sheet closed before it was given keeps the line as a task.
 
 export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
-  const { ai, notice } = useClerk()
+  const { ai, notice, ask } = useClerk()
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -47,9 +51,15 @@ export function Capture({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     clearNotice()
+    captureShown(true)
     // A sheet that opens to talk should not throw up the keyboard over the microphone.
     if (!canTalk) field.current?.focus()
-    return () => void stopRef.current?.()
+    return () => {
+      void stopRef.current?.()
+      captureShown(false)
+      // Closed without a time for the calendar: the line is kept as a task, and a toast says where.
+      keepAsTask()
+    }
   }, [canTalk])
 
   const toggleMic = async () => {
@@ -128,6 +138,9 @@ export function Capture({ onClose }: { onClose: () => void }) {
 {!same && <motion.button type="button" className="btn" disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
       </div>
       {error && <p className="error">{error}</p>}
+      <AnimatePresence initial={false}>
+        {ask && <WhenCard key={`${ask.text}|${ask.day}`} ask={ask} />}
+      </AnimatePresence>
       {/* A line that is already a task offers that task, so Capture never makes a second copy. */}
       <AnimatePresence initial={false}>
         {shown.length > 0 && !listening && (
@@ -157,7 +170,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         <motion.p key={notice?.text ?? 'hint'} className={`help capture-note ${notice ? 'said' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
-          {notice ? notice.text : keys > 0 ? 'The clerk files it into a ledger, or onto the couch.' : 'Without an AI key, start with a ledger and a colon, like legal: call the notary, or tag it #legal; the rest waits in the tray.'}
+          {notice ? notice.text : keys > 0 ? 'The clerk files it into a ledger, onto the couch, or on the calendar when it has a time.' : 'Without an AI key, start with a ledger and a colon, like legal: call the notary, or tag it #legal; the rest waits in the tray.'}
         </motion.p>
       </AnimatePresence>
       {keys > 0 && tray > 0 && (
@@ -166,5 +179,39 @@ export function Capture({ onClose }: { onClose: () => void }) {
         </button>
       )}
     </Sheet>
+  )
+}
+
+/** How long an event runs, as the length picker says it: 45 min, 1 h, 1 h 30 min. */
+const lengthLabel = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`)
+
+/** A line the clerk read as something for the calendar, on a day, with no time said: the time, then on it goes. */
+function WhenCard({ ask }: { ask: TimeAsk }) {
+  const s = useMayorly()
+  const tz = s.settings.calendar.tz
+  const [title, setTitle] = useState(ask.title)
+  const [day, setDay] = useState(ask.day)
+  const [time, setTime] = useState('')
+  const [minutes, setMinutes] = useState(ask.minutes)
+  const start = fromFields(day, time, tz)
+  const lengths = [...new Set([15, 30, 45, 60, 90, 120, 180, ask.minutes])].sort((a, b) => a - b)
+  return (
+    <motion.div className="capture-when" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
+      <h3 className="section-title">On the calendar</h3>
+      <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Event name" maxLength={160} />
+      <div className="cal-when-fields" style={{ marginTop: 8 }}>
+        <input className="field num" type="date" aria-label="Day" value={day} onChange={(e) => setDay(e.target.value)} />
+        <input className="field num" type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} />
+      </div>
+      <select className="field" style={{ marginTop: 8 }} aria-label="How long" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+        {lengths.map((m) => <option key={m} value={m}>{lengthLabel(m)}</option>)}
+      </select>
+      <div className="capture-actions">
+        <motion.button type="button" className="btn white" disabled={start === null || !title.trim()} whileTap={{ scale: 0.94 }} onClick={() => { if (start === null) return; captured(); placeAsk(title, start, start + minutes * 60_000) }}>
+          <CalendarPlus size={18} />{time ? 'Add to the calendar' : 'Pick a time'}
+        </motion.button>
+        <motion.button type="button" className="btn" whileTap={{ scale: 0.94 }} onClick={() => { tap(); keepAsTask() }}>Keep as a task</motion.button>
+      </div>
+    </motion.div>
   )
 }

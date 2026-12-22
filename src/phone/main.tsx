@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { PhoneEngine } from './engine'
 import { startAccount } from './account'
-import { startClerk } from './ai'
+import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
 import { scheduleAlarms } from './notify'
 import { showDesk } from './live'
@@ -36,7 +36,8 @@ async function boot() {
     void showDesk(s, engine.deviceId)
   })
   // ?demo and ?fresh in a browser: the console (and scripts/shot.cjs) can read and drive it, as on the desktop's web build.
-  if (engine.scratch) Object.assign(window, { __mayorly: { state: () => engine.state, dispatch: (a: Parameters<typeof engine.act>[0]) => engine.act(a) } })
+  // `clerk` plays what the clerk does with no model: a line for the calendar that waits for its time, a word said.
+  if (engine.scratch) Object.assign(window, { __mayorly: { state: () => engine.state, dispatch: (a: Parameters<typeof engine.act>[0]) => engine.act(a), clerk: demoClerk } })
   engine.start()
   listenForScreenshots()
   startJuice()

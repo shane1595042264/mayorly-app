@@ -2,11 +2,13 @@ import { useSyncExternalStore } from 'react'
 import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
-import { makeCapture } from '../shared/capture'
+import { makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
 import { API_URL, readJson, writeJson } from './platform'
+import { anySheet } from './sheets'
+import { holdToast, showToast } from './toast'
 
 // The clerk on the phone: the same AiClerk, KeySync and capture as the computers. Keys come over
 // from the computers through the key vault once the sync passphrase is typed here (the keys made
@@ -19,8 +21,10 @@ const FILE = 'ai.json'
 interface View {
   ai: AiPublic | null
   notice: ClerkNotice | null
+  /** A line for the calendar on a day with no time said: the Capture sheet asks for the time. */
+  ask: TimeAsk | null
 }
-let view: View = { ai: null, notice: null }
+let view: View = { ai: null, notice: null, ask: null }
 const subs = new Set<() => void>()
 const set = (patch: Partial<View>) => {
   view = { ...view, ...patch }
@@ -30,6 +34,20 @@ export const useClerk = () => useSyncExternalStore((f) => {
   subs.add(f)
   return () => subs.delete(f)
 }, () => view)
+
+/** Whether the Capture sheet is up: the clerk's word shows there; anywhere else it is a toast. */
+let captureUp = false
+export function captureShown(up: boolean) {
+  captureUp = up
+}
+
+/** What the clerk did, said: in the Capture sheet while it is up, else in a toast, held under any sheet. */
+function tell(n: ClerkNotice) {
+  set({ notice: { ...n, at: Date.now() } })
+  if (n.phase !== 'done' || captureUp) return
+  showToast(n.text, { ms: 6000 })
+  if (anySheet()) holdToast()
+}
 
 let clerk: AiClerk | null = null
 let engineRef: PhoneEngine | null = null
@@ -60,7 +78,13 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
       afterAct(before, engine.state, a.type)
     },
     dispatch: (a) => engine.dispatch(a),
-  }, clerk, (notice) => set({ notice: { ...notice, at: Date.now() } }))
+  }, clerk, tell, {
+    // A second line for the calendar before the first got its time: the first is kept as a task, never lost.
+    askTime: (a) => {
+      if (view.ask) keepAsTask()
+      set({ ask: a })
+    },
+  })
   set({ ai: clerk.public() })
   // A key a provider turned away for a rate limit comes back on its own.
   setTimeout(() => void clerk?.heal(true), 20_000)
@@ -100,6 +124,34 @@ export async function captureLine(text: string, start = false): Promise<void> {
 }
 
 export const sweepTray = () => capture?.sweepTray()
+
+/** ?demo and ?fresh only: what the clerk would do, without a model, for the console and screenshots. */
+export const demoClerk = {
+  ask: (a: TimeAsk) => set({ ask: a }),
+  say: (text: string) => tell({ phase: 'done', text }),
+}
+
+/** The time chosen for a line the clerk read as something for the calendar: it goes on as an event of yours. */
+export function placeAsk(title: string, start: number, end: number) {
+  if (!engineRef || !view.ask) return
+  const before = engineRef.state.calendar.events.length
+  engineRef.act({ type: 'calendar/event-add', title: title.trim() || view.ask.title, start, end })
+  if (engineRef.state.calendar.events.length === before) return
+  set({ ask: null })
+  tell({ phase: 'done', text: `“${(title.trim() || view.ask?.title || '').slice(0, 34)}” is on the calendar, ${whenLabel(start, engineRef.state.settings.calendar.tz)}` })
+}
+
+/** No time after all: the line lands as typed, by its prefix, as a task. Nothing typed is lost. */
+export function keepAsTask() {
+  const a = view.ask
+  if (!engineRef || !a) return
+  set({ ask: null })
+  const before = new Set(engineRef.state.entries.map((e) => e.id))
+  engineRef.act({ type: 'entry/capture', text: a.text })
+  const e = engineRef.state.entries.find((x) => !before.has(x.id))
+  const ledger = engineRef.state.ledgers.find((l) => l.id === e?.ledgerId)
+  if (e) tell({ phase: 'done', text: `“${e.title.slice(0, 34)}” is a task ${ledger ? `in ${ledger.name}` : 'in the tray'}` })
+}
 export const clerkEnabled = () => clerk?.canFile() ?? false
 
 const plain = (err: unknown) => {

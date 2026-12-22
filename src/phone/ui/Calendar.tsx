@@ -63,6 +63,11 @@ type Troubles = { late: Trouble[]; waiting: Trouble[] }
 // day (the night passed) starts on today again.
 let kept: { day: number; today: number } | null = null
 
+/** Opens the calendar at the day `t` falls on, in the calendar's zone: a row elsewhere that names an event takes you to its day. */
+export function showDayOf(t: number, tz: string) {
+  kept = { day: startOfDayIn(t, tz), today: startOfDayIn(Date.now(), tz) }
+}
+
 const ledgerOf = (s: MayorlyState, id: string | null): Ledger | null => (id ? s.ledgers.find((l) => l.id === id) ?? null : null)
 const colorOf = (l: Ledger | null) => THEME_COLORS[l?.theme ?? 'amber'] ?? THEME_COLORS.amber
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
