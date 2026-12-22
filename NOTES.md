@@ -2,6 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The Chrome extension, from the store
+
+- Settings, Auto switch has an Add to Chrome button: it opens Mayorly's page in the Chrome Web Store, in Chrome. There is no folder to load by hand any more, and the store's copy updates itself.
+- It also says which copy your Chrome runs. One you once loaded from a folder never updates, so it asks you to swap it for the store's.
+
 ## The market on your iPhone
 
 - The Couch tab has a second side, Market: the things you priced in coins, as on your computers. Hold Buy until it fills and the coins leave your purse for it. Undo is in the note at the bottom, and in the Bought list for ten minutes.

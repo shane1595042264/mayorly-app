@@ -875,9 +875,10 @@ function heardWhen(at: number, now = Date.now()): string {
  * which this says until Codex's config trusts the hook as it is now (or a prompt came through
  * since), and says when it is turned off there. On a Mac, whether macOS lets Mayorly see a prompt
  * in Claude's or Gemini's desktop app (Accessibility), with the button that asks. Below them, when
- * the Chrome extension last spoke here (each time Chrome starts it, and whenever it posts), and how
- * to load it if never: on a Mac nothing else hears a prompt in Chrome, on Windows the screen watcher
- * does while Chrome is in front.
+ * the Chrome extension last spoke here (each time Chrome starts it, and whenever it posts), and Add to
+ * Chrome, which opens its page in the Chrome Web Store, when it never did or when the one here was
+ * loaded by hand and so never updates itself. On a Mac nothing else hears a prompt in Chrome, on
+ * Windows the screen watcher does while Chrome is in front.
  */
 function ClaudeHookLink() {
   const [st, setSt] = useState<ClaudeHookStatus | null>(null)
@@ -903,6 +904,7 @@ function ClaudeHookLink() {
     setSt((prev) => next ?? (prev?.codex ? { ...prev, codex: { ...prev.codex, error: 'That did not work. Try again.' } } : prev))
     setBusyCodex(false)
   }
+  const addToChrome = link.openStore && <button type="button" className="btn" title="Opens its page in the Chrome Web Store" onClick={() => void link.openStore?.()}>Add to Chrome</button>
   const codex = st.codex
   const screen = st.screen
   const apps = screen ? `the ${[...new Set(screen.installed.map((a) => AGENT_NAME[a]))].join(' and ')} desktop app${screen.installed.length > 1 ? 's' : ''}` : ''
@@ -952,21 +954,28 @@ function ClaudeHookLink() {
     )}
     {st.chrome !== undefined && (
       <div className="switch-rule-link" role="status">
-        {st.chrome?.version ? (
-          <><CheckMark size={14} weight="bold" aria-hidden /> The Chrome extension {st.chrome.version} was last heard from {heardWhen(st.chrome.at)}</>
-        ) : st.chrome ? (
-          <span>An older Chrome extension was heard from {heardWhen(st.chrome.at)}. Press its reload button in chrome://extensions to bring it up to date.</span>
-        ) : (
+        {!st.chrome ? (
           <>
             <span>
               {IS_MAC
                 ? 'The Chrome extension has not been heard from on this computer, so a prompt to ChatGPT, Claude or Gemini in Chrome switches nothing here and no stream is watched.'
                 : 'The Chrome extension has not been heard from on this computer, so no stream is watched; a prompt in Chrome is still seen while Chrome is in front.'}
-              {' '}If you added it from the Chrome Web Store, open it once from Chrome's Extensions menu (the puzzle piece) so it says hello.
-              {' '}To load this computer's copy instead, turn on Developer mode in chrome://extensions, choose Load unpacked and pick {st.extensionFolder ?? 'the .mayorly folder in your home folder, then chrome-extension'}
-              {IS_MAC ? ' (the folder is hidden: press Cmd+Shift+G in the picker and paste the path, or drag the folder in).' : '.'}
             </span>
-            {link.showExtension && <button type="button" className="btn" onClick={() => void link.showExtension?.()}>Show the folder</button>}
+            {addToChrome}
+            <span className="field-help">Added it already? Open it once from Chrome's Extensions menu (the puzzle piece), so it says hello.</span>
+          </>
+        ) : st.chrome.from === 'folder' || !st.chrome.version ? (
+          <>
+            <span>
+              {st.chrome.version ? `The Chrome extension ${st.chrome.version}` : 'An older Chrome extension'} was last heard from {heardWhen(st.chrome.at)}.
+              {' '}It was loaded from a folder, so it never updates itself. Add it from the Chrome Web Store, then remove this one in chrome://extensions.
+            </span>
+            {addToChrome}
+          </>
+        ) : (
+          <>
+            <CheckMark size={14} weight="bold" aria-hidden /> The Chrome extension {st.chrome.version}{st.chrome.from === 'store' ? ', from the Chrome Web Store,' : ''} was last heard from {heardWhen(st.chrome.at)}
+            {st.chrome.both && <span className="field-help">Another copy, loaded from a folder, runs beside it and never updates itself: remove that one in chrome://extensions.</span>}
           </>
         )}
       </div>

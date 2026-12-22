@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
+import { extensionIdOf } from '../shared/chromecopy'
 import type { StreamReply } from '../shared/streamdeath'
 import WATCH from './ai-watch.ps1?raw'
 import EYE from './stream-eye.js?raw'
@@ -205,6 +206,8 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
     // 1.12.0 and later name their version on every post (1.10.0 and 1.11.0 only in the hello).
     const named = req.headers['x-mayorly-version']
     const said = typeof named === 'string' && named ? named.slice(0, 20) : null
+    // Which copy it is: the store's, or one loaded by hand (every post of an extension carries its id).
+    const copy = extensionIdOf(req.headers.origin)
     let body = ''
     let over = false
     // A frame of a GTA stream carries two word masks (about 4.6 kB) on top of its grid.
@@ -226,17 +229,17 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       }
       if (req.url === '/hello') {
         const v = safeJson(body) as { version?: unknown }
-        ext?.heard(typeof v.version === 'string' && v.version ? v.version.slice(0, 20) : said)
+        ext?.heard(typeof v.version === 'string' && v.version ? v.version.slice(0, 20) : said, copy)
         res.writeHead(204).end()
         return
       }
       // Every post shows the extension runs, with its version when it names one; null leaves the app
       // the version of its last hello (none from one older than 1.10.0).
-      if (req.url === '/agent' || req.url === '/stream') ext?.heard(said)
+      if (req.url === '/agent' || req.url === '/stream') ext?.heard(said, copy)
       if (req.url === '/feedback') {
         const j = (safeJson(body) ?? {}) as Record<string, unknown>
         const s = (k: string, max: number) => (typeof j[k] === 'string' ? (j[k] as string).slice(0, max) : '')
-        ext?.heard(said ?? (s('version', 20) || null))
+        ext?.heard(said ?? (s('version', 20) || null), copy)
         const text = s('text', 8000).trim()
         const shot = s('screenshot', 6 * 1024 * 1024)
         const reply = (status: number, json: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
@@ -270,9 +273,10 @@ export function agentRoute(method: string | undefined, url: string | undefined, 
 export interface ExtensionHandlers {
   /**
    * The extension spoke: its version, from its hello (1.10.0 and later, each time Chrome starts it) or
-   * from any post (1.12.0 and later), else null (an older one, which names none).
+   * from any post (1.12.0 and later), else null (an older one, which names none). And its id, which
+   * tells the store's copy from one loaded by hand (shared/chromecopy.ts); null when its Origin names none.
    */
-  heard: (version: string | null) => void
+  heard: (version: string | null, id: string | null) => void
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
 }
 

@@ -37,8 +37,8 @@ click it there once, which says hello to the app.
 
 To see that the app hears it: in the Deck, click **Settings**, then **Auto switch**; under the AI
 prompt rule it says when the Chrome extension was last heard from (as of when Settings opened).
-Before the first hello a note shows there instead: for the store's copy it says to open Mayorly once
-from the Extensions menu, as above; its Load unpacked part is for a copy loaded by hand.
+Before the first hello a note shows there instead, with a button, **Add to Chrome**, that opens this
+extension's page in the store, and says to open Mayorly once from the Extensions menu, as above.
 
 ## 3. A prompt to an AI chat switches the task
 

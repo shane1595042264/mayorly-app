@@ -9,7 +9,9 @@ import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { makeCapture } from '../shared/capture'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
-import { EXTENSION_DIR, watchAgents } from './agents'
+import { watchAgents } from './agents'
+import { openInChrome } from './chrome'
+import { STORE_URL, chromeStatus, copiesOf, copyName, heardFrom, type ChromeCopy } from '../shared/chromecopy'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { codexHookStatus, connectCodexHook } from './codexhook'
 import { startMacWatch, type MacWatch } from './macwatch'
@@ -833,17 +835,17 @@ function boot() {
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }
-  // When the Chrome extension last spoke, and its version from its last hello or post ('' if it never
-  // named one: older than 1.10.0, or a 1.10.0 or 1.11.0 whose hello came while the app was down). The AI prompt rule's row in Settings says it. Kept in extension.json beside the
-  // save: Chrome starts the extension's script only now and then, so a restart of Mayorly alone would
-  // hear nothing for a while. Written when the version changes and at most once a minute otherwise,
-  // since the stream eye speaks every few seconds.
+  // The copies of the Chrome extension heard from here, when each last spoke and its version
+  // (shared/chromecopy.ts): the store's, which Chrome keeps up to date, or one loaded by hand. The AI
+  // prompt rule's row in Settings says which. Kept in extension.json beside the save: Chrome starts the
+  // extension's script only now and then, so a restart of Mayorly alone would hear nothing for a
+  // while. Written when a copy or a version is new and at most once a minute otherwise, since the
+  // stream eye speaks every few seconds.
   const chromeFile = join(dataDir, 'extension.json')
-  let chromeSeen: { version: string; at: number } | null = null
+  let chromeCopies: ChromeCopy[] = []
   let chromeWritten = 0
   try {
-    const j = JSON.parse(readFileSync(chromeFile, 'utf8')) as { version?: unknown; at?: unknown }
-    if (typeof j.version === 'string' && typeof j.at === 'number') chromeSeen = { version: j.version, at: j.at }
+    chromeCopies = copiesOf(JSON.parse(readFileSync(chromeFile, 'utf8')))
   } catch {
     // Never heard from on this computer.
   }
@@ -881,7 +883,7 @@ function boot() {
   const failed: { claude: string | null; codex: string | null } = { claude: null, codex: null }
   const withFailed = (st: ClaudeHookStatus): ClaudeHookStatus => (!st.connected && !st.error && !st.absent && failed.claude ? { ...st, error: failed.claude } : st)
   const codexWithFailed = (c: CodexHookStatus | null): CodexHookStatus | null => (c && !c.connected && !c.error && failed.codex ? { ...c, error: failed.codex } : c)
-  const agentsStatus = (st: ClaudeHookStatus, codex = codexHookStatus()): ClaudeHookStatus => ({ ...withFailed(st), chrome: chromeSeen, extensionFolder: EXTENSION_DIR, codex: codexWithFailed(codex), screen: screenStatus() })
+  const agentsStatus = (st: ClaudeHookStatus, codex = codexHookStatus()): ClaudeHookStatus => ({ ...withFailed(st), chrome: chromeStatus(chromeCopies, Date.now()), codex: codexWithFailed(codex), screen: screenStatus() })
   // What a hook that hears nothing waits for, in the log's words.
   const codexWaits = (c: NonNullable<ReturnType<typeof codexHookStatus>>) =>
     c.error ?? (!c.connected ? 'not connected' : c.trusted ? null : c.off ? 'turned off in ChatGPT (Settings, Hooks) or Codex (/hooks)' : 'added, waiting to be trusted in ChatGPT (Review hooks, or Settings, Hooks) or in Codex (/hooks)')
@@ -924,8 +926,11 @@ function boot() {
     await autoConnect('as Settings opened')
     return agentsStatus(claudeHookStatus())
   })
-  // The folder itself, picked out in its parent, so it can be dragged into Chrome's Load unpacked picker.
-  ipcMain.handle(IPC.extensionShow, () => shell.showItemInFolder(EXTENSION_DIR))
+  // The extension's page in the Chrome Web Store, opened in Chrome itself, where Add to Chrome puts it.
+  ipcMain.handle(IPC.extensionStore, async () => {
+    const where = await openInChrome(STORE_URL)
+    log.info('[agents]', `the extension's page in the Chrome Web Store, opened in ${where === 'chrome' ? 'Chrome' : 'the default browser (no Chrome here)'}`)
+  })
   // Try again, from Settings, when connecting by itself did not work.
   ipcMain.handle(IPC.claudeHookConnect, async () => {
     const st = await connectClaudeHook()
@@ -972,16 +977,17 @@ function boot() {
     }, PAIR_WAIT_MS)
   }
   const stopAgents = watchAgents(hearPrompt, stream.onStream, {
-    heard: (said) => {
+    heard: (said, id) => {
       const now = Date.now()
-      const version = said ?? chromeSeen?.version ?? ''
-      const changed = chromeSeen?.version !== version
-      if (changed) log.info('[agents]', version ? `Chrome extension ${version} is running` : 'a Chrome extension that names no version is running (older than 1.10.0, or its hello was missed)')
-      chromeSeen = { version, at: now }
+      const before = chromeCopies.find((c) => c.id === id)
+      chromeCopies = heardFrom(chromeCopies, id, said, now)
+      const { version } = chromeCopies[0]
+      const changed = !before || before.version !== version
+      if (changed) log.info('[agents]', `Chrome extension ${version || 'of no named version (older than 1.10.0, or its hello was missed)'} is running, ${copyName(id)}`)
       if (!changed && now - chromeWritten < 60_000) return
       chromeWritten = now
       try {
-        writeFileSync(chromeFile, JSON.stringify(chromeSeen))
+        writeFileSync(chromeFile, JSON.stringify({ copies: chromeCopies }))
       } catch {
         // Only a status line; the next word from it writes it again.
       }

@@ -1,5 +1,6 @@
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState } from '../core/index'
 import type { AgentApp } from './aiswitch'
+import type { ChromeStatus } from './chromecopy'
 import type { InstructionPlan } from './instruct'
 import type { StreamStatus } from './streamdeath'
 import type { SwitchRecord } from './switchlog'
@@ -226,12 +227,11 @@ export interface ClaudeHookStatus {
   /** Claude Code has never run on this computer (no ~/.claude), so there is nothing to connect. */
   absent?: boolean
   /**
-   * When the Chrome extension last spoke on this computer, kept across launches, or null if never:
-   * its version from its last hello, '' for one older than 1.10.0, which never says hello.
+   * The Chrome extension on this computer, kept across launches, or null if never heard from: its
+   * version ('' for one older than 1.10.0, which never says hello), when it last spoke, and whether it
+   * is the Chrome Web Store's or one loaded by hand.
    */
-  chrome?: { version: string; at: number } | null
-  /** The folder the app writes its own copy of the extension to, for Load unpacked. */
-  extensionFolder?: string
+  chrome?: ChromeStatus | null
   /** Codex's hook, which is how ChatGPT's desktop app tells Mayorly of a prompt; null when neither has run on this computer. */
   codex?: CodexHookStatus | null
   /**
@@ -398,7 +398,7 @@ export interface Bridge {
    * The hooks that tell Mayorly of a prompt: whether Claude Code's settings and Codex's hooks (ChatGPT's
    * desktop app) run them, and adding each. The desktop app only.
    */
-  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; showExtension?(): Promise<void>; openAccessibility?(): Promise<void> }
+  claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; openStore?(): Promise<void>; openAccessibility?(): Promise<void> }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
   /**
@@ -496,7 +496,7 @@ export const IPC = {
   claudeHookConnect: 'mayorly:claude-hook-connect',
   accessibilityOpen: 'mayorly:accessibility-open',
   codexHookConnect: 'mayorly:codex-hook-connect',
-  extensionShow: 'mayorly:extension-show',
+  extensionStore: 'mayorly:extension-store',
   switchLog: 'mayorly:switch-log',
   switchLogGet: 'mayorly:switch-log-get',
   switchLogClose: 'mayorly:switch-log-close',
