@@ -28,6 +28,40 @@ export const MAC_APPS: Record<string, { name: AgentApp; stop: string[]; page?: b
   'com.google.GeminiMacOS': { name: 'gemini-app', stop: ['Stop response', 'Stop generating', 'Stops Gemini’s reply', "Stops Gemini's reply"] },
 }
 
+/** One Stop item of an app's menu bar. */
+export interface MenuStop {
+  /** What it stops, as the watcher names it. */
+  part: string
+  /** The menu's title and the item's. */
+  menu: string
+  item: string
+  /** It is about the page in front (a session), not the whole app. */
+  page?: boolean
+}
+
+/**
+ * The Mac apps that say in their own menu bar whether they are answering, by bundle id: each Stop item
+ * is on only while there is something to stop. The watcher reads those items and the window's title (as
+ * a hash), nothing on the page.
+ *
+ * Claude Duet (native, its bundle still named Aibo) is one long chat with Claude, with Claude Code
+ * sessions beside it. Its chat has no Stop button to look for near the message box and takes a message
+ * while Claude still works, so what counts is Claude starting: Chat > Stop Claude turning on. Session >
+ * Stop is the session's on the page in front, so going to one that is working turns it on with nothing
+ * sent; the title tells the sessions apart, and `fresh` is the title of a new one, which its first
+ * message gives a name.
+ */
+export const MAC_MENU_APPS: Record<string, { name: AgentApp; items: MenuStop[]; fresh: string[] }> = {
+  'com.anthropic.aibo.macOS': {
+    name: 'claude-duet',
+    items: [
+      { part: 'chat', menu: 'Chat', item: 'Stop Claude' },
+      { part: 'session', menu: 'Session', item: 'Stop', page: true },
+    ],
+    fresh: ['New Claude Code session'],
+  },
+}
+
 /** How often the Mac watcher reads, in milliseconds. */
 export const SCREEN_EVERY_MS = 800
 /** Read this recently, the app was in front the whole time. */
@@ -68,8 +102,28 @@ export interface ScreenHello {
   installed: AgentApp[]
 }
 
+/**
+ * One look at a Stop item in an app's menu bar, taken while the app is in front or has the keyboard
+ * and for ten seconds after, since you may leave the moment you press Enter.
+ */
+export interface MenuReading {
+  menu: true
+  t: number
+  app: AgentApp
+  pid: number
+  part: string
+  /** Something to stop: Claude is answering. null when it could not be read. */
+  on: boolean | null
+  /** The page in front, by a hash of the window's title; null for an item about the whole app. */
+  page: string | null
+  /** The page is one for a new session. */
+  fresh: boolean
+  /** Milliseconds since a key or the mouse was last pressed, in any app; null where macOS does not say. */
+  hand: number | null
+}
+
 /** A line from the Mac watcher, checked; null when it is neither a reading nor its hello. */
-export function screenLine(line: string): ScreenReading | ScreenHello | null {
+export function screenLine(line: string): ScreenReading | ScreenHello | MenuReading | null {
   let j: Record<string, unknown>
   try {
     const x = JSON.parse(line) as unknown
@@ -78,15 +132,24 @@ export function screenLine(line: string): ScreenReading | ScreenHello | null {
   } catch {
     return null
   }
-  if (typeof j.trusted !== 'boolean') return null
   const known = (a: unknown): a is AgentApp => AGENT_APPS.includes(a as AgentApp)
+  const count = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null)
+  const hashed = (x: unknown) => (typeof x === 'string' && /^[0-9a-f]{1,32}$/.test(x) ? x : null)
+  const process = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x > 0 ? x : 0)
+  if (known(j.menu)) {
+    const pid = process(j.pid)
+    if (typeof j.t !== 'number' || !Number.isFinite(j.t) || !pid || typeof j.part !== 'string' || !j.part) return null
+    const page = hashed(j.page)
+    return { menu: true, t: j.t, app: j.menu, pid, part: j.part, on: typeof j.on === 'boolean' ? j.on : null, page, fresh: page !== null && j.fresh === true, hand: count(j.hand) }
+  }
+  if (typeof j.trusted !== 'boolean') return null
   if (j.hello === 1) return { hello: true, trusted: j.trusted, installed: Array.isArray(j.installed) ? j.installed.filter(known) : [] }
   if (typeof j.t !== 'number' || !Number.isFinite(j.t)) return null
   const app = known(j.app) ? j.app : null
-  const pid = typeof j.pid === 'number' && Number.isInteger(j.pid) && j.pid > 0 ? j.pid : 0
+  const pid = process(j.pid)
   const busy = typeof j.busy === 'boolean' ? j.busy : null
-  const page = typeof j.page === 'string' && /^[0-9a-f]{1,32}$/.test(j.page) ? j.page : null
-  const key = typeof j.key === 'number' && Number.isFinite(j.key) && j.key >= 0 ? j.key : null
+  const page = hashed(j.page)
+  const key = count(j.key)
   const watched = !!app && !!pid
   return {
     t: j.t,
@@ -179,4 +242,22 @@ export function screenStep(w: ScreenWatch, pid: number, now: boolean, t: number,
   w.busy.set(id, now)
   w.seen.set(id, t)
   return fire
+}
+
+/** Each Stop item of an app's menu bar, kept apart. */
+export type MenuWatch = Map<string, ScreenWatch>
+export const menuWatch = (): MenuWatch => new Map()
+
+/**
+ * One look at an app's Stop item: null unless it just turned on where it had been off a moment before
+ * (screenStep, each session apart). Then it is a prompt of yours (`typed`) when you had just pressed a
+ * key or the mouse. Claude starts by itself too (`alone`: a check-in, a routine, a message you sent
+ * from your phone), and nobody typed those here.
+ */
+export function menuStep(w: MenuWatch, r: MenuReading): 'typed' | 'alone' | null {
+  if (r.on === null) return null
+  let one = w.get(r.part)
+  if (!one) w.set(r.part, (one = screenWatch()))
+  if (!screenStep(one, r.pid, r.on, r.t, r.page, r.fresh, r.hand)) return null
+  return r.hand === null || r.hand < TYPED_MS ? 'typed' : 'alone'
 }

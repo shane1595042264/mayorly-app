@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { onDeskId, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
-import { pairedHook, promptStep, type AgentPrompt } from './aiswitch'
+import { hookSaidUntyped, pairedHook, promptStep, type AgentPrompt } from './aiswitch'
 import { agentRoute, BACKGROUND, CONTENT, eventOf, HOOK, MANIFEST, pairRoute, routeAgentRequest, STREAM_MATCHES } from '../main/agents'
 import { AI_MATCHES, extensionFiles } from '../main/extension'
 import EYE from '../main/stream-eye.js?raw'
@@ -365,5 +365,14 @@ describe('the Claude app\'s Stop button and Claude Code\'s hook', () => {
     expect(pairedHook(stop, [{ at: now, app: 'codex', manual: true }])).toBeNull()
     // Apps with no hook are not paired at all.
     expect(pairedHook({ at: now, app: 'chatgpt-app', manual: true }, [{ at: now, app: 'claude', manual: false }])).toBeNull()
+  })
+  it('lets a session in Claude Duet go when Claude Code\'s hook just said nobody typed it', () => {
+    const session: AgentPrompt = { at: now, app: 'claude-duet', manual: true, session: true }
+    expect(hookSaidUntyped(session, [{ at: now - 900, app: 'claude', manual: false }])).toBe(true)
+    // One you typed, or one long ago, is not that.
+    expect(hookSaidUntyped(session, [{ at: now - 900, app: 'claude', manual: true }])).toBe(false)
+    expect(hookSaidUntyped(session, [{ at: now - 9000, app: 'claude', manual: false }])).toBe(false)
+    // The chat has nothing to do with the sessions running beside it.
+    expect(hookSaidUntyped({ at: now, app: 'claude-duet', manual: true, session: false }, [{ at: now - 900, app: 'claude', manual: false }])).toBe(false)
   })
 })

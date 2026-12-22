@@ -2,6 +2,11 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Claude Duet switches tasks
+
+- On your Mac, a message you send Claude Duet now does what Alt+Q does, in its chat, its quick entry and its Claude Code sessions, like the Claude app already did. It switches when Claude starts on it; when Claude starts by itself, nothing moves.
+- It uses the same switch as the other AI apps (Settings, Auto switch, or Option+Shift+Q) and the same Accessibility permission.
+
 ## The Chrome extension, from the store
 
 - Settings, Auto switch has an Add to Chrome button: it opens Mayorly's page in the Chrome Web Store, in Chrome. There is no folder to load by hand any more, and the store's copy updates itself.

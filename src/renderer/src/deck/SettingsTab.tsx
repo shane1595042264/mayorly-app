@@ -734,7 +734,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
     help: IS_MAC
-      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and ChatGPT\'s desktop app and Codex (one hook in ~/.codex/hooks.json, which ChatGPT asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. Claude\'s chat and Gemini\'s app are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.'
+      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and ChatGPT\'s desktop app and Codex (one hook in ~/.codex/hooks.json, which ChatGPT asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. Claude\'s chat, Claude Duet and Gemini\'s app are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. ChatGPT, Claude and Gemini in Chrome come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.'
       : 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. The Claude, ChatGPT and Gemini apps and the AI sites in a browser are seen on the screen while they are in front, their Stop button near the box you type in; ChatGPT, Claude and Gemini in Chrome also come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
@@ -874,7 +874,7 @@ function heardWhen(at: number, now = Date.now()): string {
  * (the app runs on Codex), once Codex has run here: its hook also waits for your trust in ChatGPT,
  * which this says until Codex's config trusts the hook as it is now (or a prompt came through
  * since), and says when it is turned off there. On a Mac, whether macOS lets Mayorly see a prompt
- * in Claude's or Gemini's desktop app (Accessibility), with the button that asks. Below them, when
+ * in Claude's, Claude Duet's or Gemini's desktop app (Accessibility), with the button that asks. Below them, when
  * the Chrome extension last spoke here (each time Chrome starts it, and whenever it posts), and Add to
  * Chrome, which opens its page in the Chrome Web Store, when it never did or when the one here was
  * loaded by hand and so never updates itself. On a Mac nothing else hears a prompt in Chrome, on
@@ -907,7 +907,7 @@ function ClaudeHookLink() {
   const addToChrome = link.openStore && <button type="button" className="btn" title="Opens its page in the Chrome Web Store" onClick={() => void link.openStore?.()}>Add to Chrome</button>
   const codex = st.codex
   const screen = st.screen
-  const apps = screen ? `the ${[...new Set(screen.installed.map((a) => AGENT_NAME[a]))].join(' and ')} desktop app${screen.installed.length > 1 ? 's' : ''}` : ''
+  const apps = screen ? `the ${listed([...new Set(screen.installed.map((a) => AGENT_NAME[a]))].sort())} desktop app${screen.installed.length > 1 ? 's' : ''}` : ''
   return (
     <>
     {!st.absent && (
@@ -946,7 +946,7 @@ function ClaudeHookLink() {
           <><CheckMark size={14} weight="bold" aria-hidden /> A prompt you send in {apps} is seen on this computer</>
         ) : (
           <>
-            <span>To see a prompt you send in {apps}, Mayorly needs Accessibility: turn Mayorly on in System Settings, Privacy & Security, Accessibility. It looks only for the app's Stop button and how long ago a key was pressed, and in Claude's app tells one chat from another by a number made from its address; it never reads what you type, and stores nothing it sees.</span>
+            <span>To see a prompt you send in {apps}, Mayorly needs Accessibility: turn Mayorly on in System Settings, Privacy & Security, Accessibility. It looks only for the app's Stop button (in Claude Duet, the Stop items of its menus) and how long ago you pressed a key or the mouse, and tells one chat from another by a number made from its address or title; it never reads what you type, and stores nothing it sees.</span>
             {link.openAccessibility && <button type="button" className="btn" onClick={() => void link.openAccessibility?.()}>Open Accessibility</button>}
           </>
         )}

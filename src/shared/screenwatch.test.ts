@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_APPS, HOOK_OF } from './aiswitch'
-import { MAC_APPS, REST_MS, SCREEN_EVERY_MS, STEADY_MS, TYPED_MS, screenLine, screenStep, screenWatch } from './screenwatch'
+import { MAC_APPS, MAC_MENU_APPS, REST_MS, SCREEN_EVERY_MS, STEADY_MS, TYPED_MS, menuStep, menuWatch, screenLine, screenStep, screenWatch, type MenuReading } from './screenwatch'
 
 /** Reads every 800 ms: B busy, . idle, - not in front (not read). How many prompts fire. */
 function prompts(reads: string, id = 7, w = screenWatch(), start = 1_000_000): number {
@@ -205,5 +205,102 @@ describe('the Mac apps', () => {
   })
   it("never reads ChatGPT's desktop app, which tells Mayorly through Codex's hook", () => {
     expect(Object.keys(MAC_APPS)).not.toContain('com.openai.codex')
+  })
+})
+
+/**
+ * Claude Duet, looked at every 800 ms while in front and for ten seconds after: each look is its Stop
+ * Claude (C on, . off), its session's Stop (S on, . off) and the page's letter, n being a new session's
+ * page; - is no look (another app in front for long). `hand`: milliseconds since a key or the mouse was
+ * pressed, at every look, or a look's own after a slash. How many prompts fire.
+ */
+function onDuet(looks: string, hand: number | null = 300): number {
+  const w = menuWatch()
+  let n = 0
+  let t = 1_000_000
+  for (const look of looks.split(' ')) {
+    t += SCREEN_EVERY_MS
+    if (look === '-') continue
+    const [seen, own] = look.split('/')
+    const base = { menu: true as const, t, app: 'claude-duet' as const, pid: 7, hand: own === undefined ? hand : Number(own) }
+    const chat: MenuReading = { ...base, part: 'chat', on: seen[0] === 'C', page: null, fresh: false }
+    const session: MenuReading = { ...base, part: 'session', on: seen[1] === 'S', page: `${seen.charCodeAt(2).toString(16)}`, fresh: seen[2] === 'n' }
+    if (menuStep(w, chat) === 'typed') n++
+    if (menuStep(w, session) === 'typed') n++
+  }
+  return n
+}
+
+describe('the prompt rule on the menus of Claude Duet', () => {
+  it('is a prompt when Claude starts to answer in the chat', () => {
+    expect(onDuet('..m ..m ..m ..m C.m C.m C.m ..m')).toBe(1)
+    // And the next one, once it is done.
+    expect(onDuet('..m ..m ..m ..m C.m C.m ..m ..m ..m ..m C.m')).toBe(2)
+  })
+  it('counts it when you leave the moment you press Enter, since Duet is looked at a little longer', () => {
+    // The looks go on while another app is in front; the key was the Enter that sent it.
+    expect(onDuet('..m/200 ..m/200 ..m/200 ..m/100 ..m/900 ..m/1700 C.m/2500')).toBe(1)
+  })
+  it('is one prompt when Claude pauses between steps, and none for a second message while it works', () => {
+    expect(onDuet('..m ..m ..m ..m C.m ..m C.m ..m C.m')).toBe(1)
+    expect(onDuet('..m ..m ..m ..m C.m C.m C.m C.m C.m C.m')).toBe(1)
+  })
+  it('is no prompt when you come to Duet with Claude already at work', () => {
+    expect(onDuet('C.m C.m C.m')).toBe(0)
+    expect(onDuet('..m ..m ..m ..m - - - - - C.m C.m')).toBe(0)
+  })
+  it('is no prompt when Claude starts by itself, with nothing pressed lately', () => {
+    // A check-in, a routine, or a message sent from the phone, with Duet in front.
+    expect(onDuet('..m ..m ..m ..m C.m C.m', TYPED_MS + 1)).toBe(0)
+    // Where macOS does not say when a key was pressed, a start counts.
+    expect(onDuet('..m ..m ..m ..m C.m C.m', null)).toBe(1)
+  })
+  it('is a prompt when the session in front starts, and none for going to one already at work', () => {
+    expect(onDuet('..a ..a ..a ..a .Sa .Sa')).toBe(1)
+    // From the chat, or from another session, by a click in the sidebar.
+    expect(onDuet('..m ..m ..m ..m .Sa .Sa .Sa')).toBe(0)
+    expect(onDuet('..a ..a ..a ..a .Sa .Sa ..b ..b ..b ..b .Sa .Sa')).toBe(1)
+  })
+  it('is a prompt when the first message of a new session gives it its name', () => {
+    expect(onDuet('..n ..n ..n ..n .Sa .Sa')).toBe(1)
+    expect(onDuet('..n ..n ..n ..n .Sn .Sa .Sa')).toBe(1)
+    // Named again while it works (Claude titles it a moment later): still the one prompt.
+    expect(onDuet('..n ..n ..n ..n .Sa .Sb .Sb')).toBe(1)
+  })
+  it('keeps the chat and the sessions apart', () => {
+    // Claude at work in the chat while you prompt a session: one more prompt.
+    expect(onDuet('..a ..a ..a ..a C.a C.a C.a C.a CSa CSa')).toBe(2)
+  })
+  it('makes nothing of an item it could not read', () => {
+    const w = menuWatch()
+    const at = (i: number, on: boolean | null): MenuReading => ({ menu: true, t: 1000 + i * 800, app: 'claude-duet', pid: 7, part: 'chat', on, page: null, fresh: false, hand: 100 })
+    const fired = [false, false, false, false, null, true, true].map((on, i) => menuStep(w, at(i, on)))
+    expect(fired).toEqual([null, null, null, null, null, 'typed', null])
+  })
+  it('says when Claude started by itself, so the log can', () => {
+    const w = menuWatch()
+    const at = (i: number, on: boolean, hand: number): MenuReading => ({ menu: true, t: 1000 + i * 800, app: 'claude-duet', pid: 7, part: 'chat', on, page: null, fresh: false, hand })
+    const fired = [false, false, false, false, true, true].map((on, i) => menuStep(w, at(i, on, 60_000)))
+    expect(fired).toEqual([null, null, null, null, 'alone', null])
+  })
+})
+
+describe('the lines of an app read by its menus', () => {
+  it('reads a look, and refuses a broken one', () => {
+    expect(screenLine('{"t":5,"menu":"claude-duet","pid":9,"part":"session","on":true,"page":"ab12","fresh":true,"hand":40}')).toEqual({ menu: true, t: 5, app: 'claude-duet', pid: 9, part: 'session', on: true, page: 'ab12', fresh: true, hand: 40 })
+    expect(screenLine('{"t":5,"menu":"claude-duet","pid":9,"part":"chat","on":null,"page":null,"fresh":true,"hand":null}')).toEqual({ menu: true, t: 5, app: 'claude-duet', pid: 9, part: 'chat', on: null, page: null, fresh: false, hand: null })
+    // Never a title, only its hash.
+    expect(screenLine('{"t":5,"menu":"claude-duet","pid":9,"part":"session","on":true,"page":"My session"}')).toMatchObject({ page: null })
+    for (const bad of ['{"menu":"claude-duet","pid":9,"part":"chat","on":true}', '{"t":5,"menu":"claude-duet","part":"chat","on":true}', '{"t":5,"menu":"claude-duet","pid":9,"on":true}', '{"t":5,"menu":"notepad","pid":9,"part":"chat","on":true}']) expect(screenLine(bad)).toBeNull()
+  })
+  it('knows Claude Duet by its bundle, with a name for each item', () => {
+    const duet = MAC_MENU_APPS['com.anthropic.aibo.macOS']
+    expect(duet.name).toBe('claude-duet')
+    expect(AGENT_APPS).toContain(duet.name)
+    expect(new Set(duet.items.map((i) => i.part)).size).toBe(duet.items.length)
+    for (const i of duet.items) expect(i.item).toMatch(/^Stop/)
+    // It is read by its menus alone, and has no hook to wait for.
+    expect(Object.keys(MAC_APPS)).not.toContain('com.anthropic.aibo.macOS')
+    expect(HOOK_OF[duet.name]).toBeUndefined()
   })
 })

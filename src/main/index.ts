@@ -21,7 +21,7 @@ import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
-import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
+import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { leagueHolds } from '../shared/leagueplay'
 import { loadHolds } from '../shared/gameload'
 import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact } from '../shared/impact'
@@ -831,7 +831,7 @@ function boot() {
     if (step.why === 'your League match is running') kept({ cause: 'ai', via: `${AGENT_NAME[e.app]} prompt let go: your League match is running` })
     if (!step.act || g?.drop || loading) return
     promptSwitchAt = auto.at = Date.now()
-    const where = e.app === 'browser' ? 'in a browser side panel' : e.app.endsWith('-web') ? 'in the browser' : e.app.endsWith('-app') ? 'in its desktop app' : 'through its hook'
+    const where = e.app === 'browser' ? 'in a browser side panel' : e.app.endsWith('-web') ? 'in the browser' : e.app.endsWith('-app') || e.app === 'claude-duet' ? 'in its desktop app' : 'through its hook'
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }
@@ -849,8 +849,8 @@ function boot() {
   } catch {
     // Never heard from on this computer.
   }
-  // The desktop apps that tell no hook of a prompt, on a Mac (Claude's chat, Gemini's app): a small
-  // helper reads the one in front for its Stop button while the rule is on (macwatch.ts). It needs
+  // The desktop apps that tell no hook of a prompt, on a Mac (Claude's chat, Claude Duet, Gemini's app):
+  // a small helper reads the one in front for its Stop button while the rule is on (macwatch.ts). It needs
   // Accessibility, which macOS asks the person for, once a computer, by itself: the first time one of
   // those apps is in front and Mayorly may not read it yet. Not at launch, where macOS's prompt would
   // take the focus from the deck (What changed) and so close it.
@@ -963,11 +963,14 @@ function boot() {
   /**
    * Every prompt heard: the hooks' lines, the Chrome extension's posts, the app watchers' Stop
    * buttons. `pair` false for a Mac's app watcher, which reads only Claude's chat and never the Code
-   * tab, so its claude-app prompt has no hook to wait for.
+   * tab, so its claude-app prompt has no hook to wait for. A Claude Code session in Claude Duet may
+   * reach both its hook and Duet's Stop item: one you typed is one switch (PROMPT_ECHO_MS), and one its
+   * hook says nobody typed is none (hookSaidUntyped).
    */
   const hearPrompt = (e: AgentPrompt, pair = true) => {
     heard.push(e)
     while (heard.length && Date.now() - heard[0].at > 30_000) heard.shift()
+    if (hookSaidUntyped(e, heard)) return log.info('[agents]', `${e.app} prompt: left to its hook (not typed)`)
     if (!pair || !HOOK_OF[e.app]) return onPrompt(e)
     // The Claude app's Stop button: wait for Claude Code's hook, which knows whether you typed it.
     setTimeout(() => {
@@ -1016,7 +1019,7 @@ function boot() {
         if (macWatch !== w) return
         if (!installed.length) {
           // Read again at the next launch, after one of them is installed.
-          log.info('[agents]', 'the app watcher: neither Claude nor Gemini has a desktop app on this computer')
+          log.info('[agents]', 'the app watcher: none of Claude, Claude Duet and Gemini has a desktop app on this computer')
           w?.stop()
           macWatch = null
           return

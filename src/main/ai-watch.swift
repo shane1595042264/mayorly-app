@@ -8,8 +8,11 @@
 // into a hash before it leaves this program, and, when no Stop button shows, the roles of the
 // containers around the focused element, since a menu or dialog open on the page hides the rest of it;
 // in an app with controls of its own (Gemini's), the roles of the elements a few containers up from the
-// focused one and the labels of the buttons among them. And how long ago a key was last pressed, as
-// macOS keeps it for every app (never which key, never where). Quits when Mayorly does.
+// focused one and the labels of the buttons among them; and in an app that says in its own menu bar
+// whether it is answering (Claude Duet: Stop Claude, in its Chat menu, is on only while Claude
+// answers), whether those menu items are on and its window's title, made into a hash too. And how long
+// ago a key was last pressed or the mouse clicked, as macOS keeps it for every app (never which key,
+// never where). Quits when Mayorly does.
 //
 //   ai-watch '{"parent":123,"every":800,"apps":{"com.anthropic.claudefordesktop":{"name":"claude-app","stop":["Stop response"],"page":true,"fresh":["/new","/project/"]}}}'
 //   ai-watch --once '<the same>'     one reading of the app in front, then quit
@@ -25,6 +28,14 @@
 // first message turns into a page of its own. key: milliseconds since a key was last pressed, in any
 // app, null where macOS does not say. The first line says which of the apps are installed:
 // {"hello":1,"trusted":bool,"installed":[names]}.
+//
+// "menus" in the configuration names the apps read by their menu bar:
+//   {"com.anthropic.aibo.macOS":{"name":"claude-duet","items":[{"part":"chat","menu":"Chat","item":"Stop Claude"},{"part":"session","menu":"Session","item":"Stop","page":true}],"fresh":["New Claude Code session"]}}
+// While one is in front or has the keyboard (its quick entry, over another app), and for ten seconds
+// after, since you may leave the moment you press Enter, each of its items is a line of its own:
+// {"t":ms,"menu":name,"pid":n,"part":part,"on":bool|null,"page":hash|null,"fresh":bool,"hand":ms|null}.
+// page is the window's title for an item that is about the page in front, null for one that is about the
+// whole app; hand: milliseconds since a key or the mouse was last pressed, in any app.
 
 import AppKit
 import ApplicationServices
@@ -61,6 +72,23 @@ for (bundle, value) in (config["apps"] as? [String: Any]) ?? [:] {
   apps[bundle] = Watched(
     name: name, labels: labels, stop: Set(labels.map { $0.lowercased() }),
     inPage: (o["page"] as? Bool) ?? false, fresh: ((o["fresh"] as? [String]) ?? []).filter { $0.hasPrefix("/") })
+}
+
+/// An app that says in its own menu bar whether it is answering.
+struct Menued {
+  let name: String
+  let items: [(part: String, menu: String, item: String, paged: Bool)]
+  /// Titles of its pages for a new session: a window's title that begins with one.
+  let fresh: [String]
+}
+var menued: [String: Menued] = [:]
+for (bundle, value) in (config["menus"] as? [String: Any]) ?? [:] {
+  guard let o = value as? [String: Any], let name = o["name"] as? String else { continue }
+  let items = ((o["items"] as? [[String: Any]]) ?? []).compactMap { i -> (part: String, menu: String, item: String, paged: Bool)? in
+    guard let part = i["part"] as? String, let menu = i["menu"] as? String, let item = i["item"] as? String else { return nil }
+    return (part, menu, item, (i["page"] as? Bool) ?? false)
+  }
+  menued[bundle] = Menued(name: name, items: items, fresh: ((o["fresh"] as? [String]) ?? []).filter { !$0.isEmpty })
 }
 
 // One line at a time, so Mayorly reads each as it comes.
@@ -138,12 +166,17 @@ func describe(_ page: AXUIElement, _ w: Watched) -> (String?, Bool) {
   var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
   parts?.query = nil
   parts?.fragment = nil
+  return (hash(parts?.string ?? url.absoluteString), isFresh(url.path, w.fresh))
+}
+
+/// Words made into a number that says only whether they are the same words again.
+func hash(_ words: String) -> String {
   var h: UInt64 = 0xcbf2_9ce4_8422_2325
-  for b in (parts?.string ?? url.absoluteString).utf8 {
+  for b in words.utf8 {
     h ^= UInt64(b)
     h = h &* 0x0000_0100_0000_01b3
   }
-  return (String(h, radix: 16), isFresh(url.path, w.fresh))
+  return String(h, radix: 16)
 }
 
 /// Whether a path is one of these: one ending in / is every path under it, another just that path.
@@ -277,11 +310,98 @@ func look(_ pid: pid_t, _ w: Watched) -> (Bool?, String?, Bool) {
 }
 
 /// Milliseconds since a key was last pressed, as macOS keeps it for every app (no permission of its
-/// own, never which key); nil where it does not say.
-func keyAgo() -> Int? {
-  let s = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+/// own, never which key); nil where it does not say. The same for a click.
+func keyAgo(_ type: CGEventType = .keyDown) -> Int? {
+  let s = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
   guard s.isFinite, s >= 0, s < ProcessInfo.processInfo.systemUptime - 1 else { return nil }
   return Int((s * 1000).rounded())
+}
+
+/// Milliseconds since a key or the mouse was last pressed; nil where macOS says neither.
+func handAgo() -> Int? { [keyAgo(), keyAgo(.leftMouseDown)].compactMap { $0 }.min() }
+
+/// The apps read by their menu bar: when each last had the front or the keyboard, its items once found,
+/// and when they were last looked for.
+var heldAt: [pid_t: Date] = [:]
+var itemsOf: [pid_t: [AXUIElement?]] = [:]
+var soughtAt: [pid_t: Date] = [:]
+/// You may leave the moment you press Enter, before its Stop item turns on.
+let afterFront = 10.0
+
+/// Each item among the menus of the app's menu bar, by the menu's title and its own. Only the menus
+/// named are opened, which takes a few milliseconds; nothing is shown and nothing is pressed.
+func seek(_ app: AXUIElement, _ m: Menued, by deadline: Date) -> [AXUIElement?] {
+  guard let bar = element(attribute(app, kAXMenuBarAttribute)) else { return m.items.map { _ in nil } }
+  let tops = (attribute(bar, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+  return m.items.map { wanted in
+    for top in tops where Date() < deadline && (attribute(top, kAXTitleAttribute) as? String) == wanted.menu {
+      for menu in (attribute(top, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+        for item in (attribute(menu, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where Date() < deadline {
+          if (attribute(item, kAXTitleAttribute) as? String) == wanted.item { return item }
+        }
+      }
+    }
+    return nil
+  }
+}
+
+/// Whether a menu item is on; nil when it could not be read (gone, or the app did not answer).
+func isOn(_ item: AXUIElement?, _ title: String) -> Bool? {
+  guard let item = item, let v = read(item, [kAXEnabledAttribute, kAXTitleAttribute] as CFArray) else { return nil }
+  // An app that rebuilds its menus may hand this item to another command.
+  guard (v[1] as? String) == title else { return nil }
+  return v[0] as? Bool
+}
+
+/// The app that has the keyboard, which need not be the one in front: a panel over another app.
+func keyboardApp() -> pid_t? {
+  guard let app = element(attribute(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute)) else { return nil }
+  var pid: pid_t = 0
+  return AXUIElementGetPid(app, &pid) == .success ? pid : nil
+}
+
+/// A line for each item of each app read by its menu bar, while it has the front or the keyboard and a
+/// little after. Nothing before Mayorly may read other apps.
+func menuReadings() -> [[String: Any]] {
+  guard !menued.isEmpty, AXIsProcessTrusted() else { return [] }
+  let front = only ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+  var keyboard: pid_t?? = nil
+  var lines: [[String: Any]] = []
+  for (bundle, m) in menued {
+    guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first(where: { only == nil || $0.processIdentifier == only }) else { continue }
+    let pid = running.processIdentifier
+    if keyboard == nil && pid != front { keyboard = .some(keyboardApp()) }
+    if pid == front || pid == (keyboard ?? nil) { heldAt[pid] = Date() }
+    guard let held = heldAt[pid], Date().timeIntervalSince(held) <= afterFront else {
+      // Away for a while: its items are found again when it comes back, in case it was opened anew.
+      itemsOf[pid] = nil
+      continue
+    }
+    let deadline = Date().addingTimeInterval(0.5)
+    let app = AXUIElementCreateApplication(pid)
+    var items = itemsOf[pid] ?? []
+    var on = zip(items, m.items).map { isOn($0, $1.item) }
+    // Not looked for yet, or one is gone: look, though not at every reading for one that is not there.
+    if on.count != m.items.count || (on.contains { $0 == nil } && Date().timeIntervalSince(soughtAt[pid] ?? .distantPast) > 5) {
+      soughtAt[pid] = Date()
+      items = seek(app, m, by: deadline)
+      itemsOf[pid] = items
+      on = zip(items, m.items).map { isOn($0, $1.item) }
+    }
+    var title: String? = nil
+    if m.items.contains(where: { $0.paged }), let window = element(attribute(app, kAXFocusedWindowAttribute)) ?? element(attribute(app, kAXMainWindowAttribute)) {
+      title = attribute(window, kAXTitleAttribute) as? String
+    }
+    let hand: Any = handAgo() ?? NSNull()
+    for (i, item) in m.items.enumerated() {
+      let named = item.paged ? title.flatMap { $0.isEmpty ? nil : $0 } : nil
+      lines.append([
+        "t": now(), "menu": m.name, "pid": Int(pid), "part": item.part, "on": on[i] ?? NSNull() as Any,
+        "page": named.map { hash($0) } ?? NSNull() as Any, "fresh": named.map { t in m.fresh.contains { t.hasPrefix($0) } } ?? false, "hand": hand,
+      ])
+    }
+  }
+  return lines
 }
 
 // Chromium (Claude's app is Electron) builds its accessibility tree only when it is asked to. Asked
@@ -294,6 +414,10 @@ func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 func reading() -> [String: Any] {
   let trusted = AXIsProcessTrusted()
   let front = only.flatMap { NSRunningApplication(processIdentifier: $0) } ?? NSWorkspace.shared.frontmostApplication
+  if let front = front, let id = front.bundleIdentifier, let m = menued[id] {
+    // Read by its menu bar (menuReadings): here only that it is the one in front.
+    return ["t": now(), "trusted": trusted, "app": m.name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
+  }
   guard let front = front, let id = front.bundleIdentifier, let watched = apps[id] else {
     return ["t": now(), "trusted": trusted, "app": NSNull()]
   }
@@ -327,10 +451,14 @@ func parentGone() -> Bool {
 // otherwise keep every reading's leftovers (about 5 KB each, half a gigabyte a day).
 autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
 if once {
-  autoreleasepool { say(reading()) }
+  autoreleasepool {
+    say(reading())
+    menuReadings().forEach(say)
+  }
   exit(0)
 }
-let installed = apps.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.key) != nil }.map { $0.value.name }.sorted()
+let named = apps.mapValues { $0.name }.merging(menued.mapValues { $0.name }) { a, _ in a }
+let installed = named.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.key) != nil }.map { $0.value }.sorted()
 say(["hello": 1, "trusted": AXIsProcessTrusted(), "installed": installed])
 while true {
   let next = Date().addingTimeInterval(every)
@@ -340,5 +468,8 @@ while true {
     if !ran { Thread.sleep(until: next) }
   }
   if parentGone() { exit(0) }
-  autoreleasepool { say(reading()) }
+  autoreleasepool {
+    say(reading())
+    menuReadings().forEach(say)
+  }
 }

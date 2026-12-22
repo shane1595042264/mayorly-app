@@ -3,15 +3,16 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, SCREEN_EVERY_MS, screenLine, screenStep, screenWatch } from '../shared/screenwatch'
+import { MAC_APPS, MAC_MENU_APPS, SCREEN_EVERY_MS, menuStep, menuWatch, screenLine, screenStep, screenWatch } from '../shared/screenwatch'
+import { log } from './log'
 
-// macOS: the Claude app's chat and Gemini's app tell no hook of a prompt typed in them, so a small
-// helper (ai-watch.swift, built into the app's Resources by scripts/mac-watch.mjs) reads the app in
-// front for its Stop button and reports each reading; the rule that makes a reading a prompt is
-// shared/screenwatch.ts. It reads other apps through the Accessibility API, which macOS lets it do
-// only once the person turns Mayorly on in System Settings, Privacy & Security, Accessibility; until
-// then it reads nothing and says so. One at a time, gone when Mayorly is; started again a few times
-// if it falls over.
+// macOS: the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, so
+// a small helper (ai-watch.swift, built into the app's Resources by scripts/mac-watch.mjs) reads the app
+// in front for its Stop button, or Claude Duet's menu bar for its Stop items, and reports each reading;
+// the rule that makes a reading a prompt is shared/screenwatch.ts. It reads other apps through the
+// Accessibility API, which macOS lets it do only once the person turns Mayorly on in System Settings,
+// Privacy & Security, Accessibility; until then it reads nothing and says so. One at a time, gone when
+// Mayorly is; started again a few times if it falls over.
 
 /** The helper: inside the app, or built in the checkout for `npm run dev` (node scripts/mac-watch.mjs). */
 export function macWatchBin(): string {
@@ -50,12 +51,19 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
   let trusted: boolean | null = null
   let installed: AgentApp[] | null = null
   const watch = screenWatch()
+  const menus = menuWatch()
   // The watched app in front at the last reading (null: another app); undefined before the first.
   let front: AgentApp | null | undefined
-  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS })
+  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS })
   const hear = (line: string) => {
     const r = screenLine(line)
     if (!r) return
+    if ('menu' in r) {
+      const started = menuStep(menus, r)
+      if (started === 'typed') onPrompt({ at: r.t, app: r.app, manual: true, session: r.part === 'session' })
+      else if (started) log.info('[agents]', `${r.app} started by itself in its ${r.part}: nothing pressed for ${Math.round((r.hand ?? 0) / 1000)} s`)
+      return
+    }
     if ('hello' in r) {
       installed = r.installed
       trusted = r.trusted

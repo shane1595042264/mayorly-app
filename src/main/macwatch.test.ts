@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS } from '../shared/screenwatch'
+import { MAC_APPS, MAC_MENU_APPS } from '../shared/screenwatch'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' } }))
 const { startMacWatch } = await import('./macwatch')
@@ -57,7 +57,7 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     expect(w?.installed()).toEqual(['claude-app'])
     expect(w?.trusted()).toBe(true)
     // It was told its apps and Mayorly's process, so it quits when Mayorly does.
-    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS })
+    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS })
   })
 
   it('makes a prompt of a new chat\'s first message, which turns its page into the chat\'s', async () => {
@@ -73,6 +73,26 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     await until(() => prompts.length > 0)
     w?.stop()
     expect(prompts).toEqual([{ at: 4000, app: 'claude-app', manual: true }])
+  })
+
+  it('makes a prompt of Claude Duet starting to answer, by its menu, even after you left it', async () => {
+    const front = (t: number) => `{"t":${t},"trusted":true,"app":"claude-duet","pid":61,"busy":null,"page":null,"fresh":false,"key":null}`
+    const look = (t: number, on: boolean, hand: number) => `{"t":${t},"menu":"claude-duet","pid":61,"part":"chat","on":${on},"page":null,"fresh":false,"hand":${hand}}`
+    const h = helper([
+      '{"hello":1,"trusted":true,"installed":["claude-app","claude-duet"]}',
+      ...[0, 800, 1600, 2400, 3200].flatMap((t) => [front(t), look(t, false, 200)]),
+      // Enter, and off to another app before Claude starts.
+      '{"t":4000,"trusted":true,"app":null}',
+      look(4000, false, 900),
+      '{"t":4800,"trusted":true,"app":null}',
+      look(4800, true, 1700),
+      look(5600, true, 2500),
+    ])
+    const prompts: AgentPrompt[] = []
+    const w = startMacWatch((e) => prompts.push(e), {}, h.bin)
+    await until(() => prompts.length > 0)
+    w?.stop()
+    expect(prompts).toEqual([{ at: 4800, app: 'claude-duet', manual: true, session: false }])
   })
 
   it('asks for Accessibility when one of its apps comes to the front, not for the one in front as it starts', async () => {

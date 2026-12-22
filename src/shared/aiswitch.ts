@@ -10,14 +10,15 @@ import { switchBack, switchSession, type Action, type MayorlyState } from '../co
  * Where a prompt came from. claude, gemini, codex: the command-line tools' hooks. *-app: the desktop
  * apps and *-web: their sites, both seen by the Windows watcher (ai-watch.ps1), which also names
  * `browser` for an AI in a browser's side panel; on a Mac the app watcher (ai-watch.swift) sees
- * claude-app (Claude's chat) and gemini-app; the Chrome extension reports chatgpt-web, claude-web and gemini-web.
+ * claude-app (Claude's chat), gemini-app and claude-duet (Claude Duet, a Mac app of its own); the
+ * Chrome extension reports chatgpt-web, claude-web and gemini-web.
  */
-export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'browser'
+export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'browser'
 
-export const AGENT_APPS: readonly AgentApp[] = ['claude', 'gemini', 'codex', 'claude-app', 'chatgpt-app', 'gemini-app', 'claude-web', 'chatgpt-web', 'gemini-web', 'browser']
+export const AGENT_APPS: readonly AgentApp[] = ['claude', 'gemini', 'codex', 'claude-app', 'claude-duet', 'chatgpt-app', 'gemini-app', 'claude-web', 'chatgpt-web', 'gemini-web', 'browser']
 
 export const AGENT_NAME: Record<AgentApp, string> = {
-  claude: 'Claude', gemini: 'Gemini', codex: 'Codex', 'claude-app': 'Claude', 'chatgpt-app': 'ChatGPT', 'gemini-app': 'Gemini',
+  claude: 'Claude', gemini: 'Gemini', codex: 'Codex', 'claude-app': 'Claude', 'claude-duet': 'Claude Duet', 'chatgpt-app': 'ChatGPT', 'gemini-app': 'Gemini',
   'claude-web': 'Claude', 'chatgpt-web': 'ChatGPT', 'gemini-web': 'Gemini', browser: 'The AI',
 }
 
@@ -34,6 +35,8 @@ export interface AgentPrompt {
   app: AgentApp
   /** Typed by a person; a scheduled task or a background notice is not. */
   manual: boolean
+  /** Seen in a Claude Code session by its Stop item (Claude Duet's Session menu), where the hook may have spoken too. */
+  session?: boolean
 }
 
 export interface PromptStep {
@@ -60,6 +63,17 @@ export function pairedHook(e: AgentPrompt, heard: AgentPrompt[]): AgentPrompt | 
   const hook = HOOK_OF[e.app]
   if (!hook) return null
   return heard.find((h) => h.app === hook && Math.abs(h.at - e.at) <= PAIR_MS) ?? null
+}
+
+/**
+ * A session in Claude Duet that started right after Claude Code's hook said nobody typed its prompt (a
+ * background task finishing, a schedule): the same start, though you were typing something at the time.
+ * Not waited for, as the Claude app's button is: the hook speaks before the session shows it is
+ * working, and one you typed makes one switch whichever comes first (PROMPT_ECHO_MS). Only a session:
+ * Duet's chat has nothing to do with the Claude Code sessions running beside it.
+ */
+export function hookSaidUntyped(e: AgentPrompt, heard: AgentPrompt[]): boolean {
+  return !!e.session && heard.some((h) => h.app === 'claude' && !h.manual && Math.abs(h.at - e.at) <= PAIR_MS)
 }
 
 /**
