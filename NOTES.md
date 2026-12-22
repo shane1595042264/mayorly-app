@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## See where the clerk put it
+
+- After you capture something, the clerk says where it went. Until now that word was often replaced by "The tray is empty" a moment later.
+- When the clerk sorts something out of the tray later, it says where each one went, on the pet or, on the iPhone, in a note at the bottom of the screen. Sort the tray names each one too.
+- The iPhone's Ledgers tab starts with Recently added: what you added this week and where each thing is now. Tap one to move it, or to see it on the calendar.
+- Something at a set time, like "dentist tomorrow at 3" or "add the haircut to my calendar Thursday at 2", goes on the calendar as your event, not into a ledger. Give a day with no time and the iPhone asks for the time; close the sheet without one and it is kept as a task.
+
 ## A calendar on your iPhone
 
 - The iPhone app has a Calendar tab, beside the white plus. The Couch moved to the end of the bar, and Settings is now the gear at the top of the Desk.
