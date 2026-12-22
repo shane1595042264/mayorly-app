@@ -9,6 +9,7 @@ import { useListKeys } from '../lib/listkeys'
 import { noteOrigin } from '../lib/origin'
 import { sfx } from '../lib/sound'
 import { dispatch, useNow } from '../store'
+import { bringBackIdeas, BUY_GAP_MS, HOLD_MS, ideasAway, ideasLeft, NOTE_MAX, NOTICE_MS, PRICE_FIRST, putAwayIdea, sellIdea, TITLE_MAX, wholePrice, type Idea } from '../../../shared/market'
 
 // The market: actions bought with coins at a price you set, with no timer. The couch sells
 // time by the block; this sells a thing at once (empower the next game, a night off). A card
@@ -18,22 +19,6 @@ import { dispatch, useNow } from '../store'
 // is always there, so nothing below it moves. Everything on it works from the keys alone: h j k l
 // and the arrows move over the cards, the ideas and the side column by where they are on screen,
 // Enter does what the thing picked does, x removes, r edits, n writes, u undoes the last thing.
-
-/** How long the Buy button must be held. */
-const HOLD_MS = 650
-/** A second purchase of the same item this soon is a held or doubled key, not a choice. */
-const BUY_GAP_MS = 900
-/** The notice line keeps what just happened this long. */
-const NOTICE_MS = 8000
-const TITLE_MAX = 120
-const NOTE_MAX = 200
-const SUGGESTIONS: { title: string; price: number; note?: string }[] = [
-  { title: 'Empower the next game', price: 10, note: 'Play the next match all in' },
-  { title: 'Empower the next LeetCode', price: 10, note: 'Solve it in time and it unlocks a reward' },
-  { title: 'A movie night', price: 6 },
-  { title: 'Takeout dinner', price: 8 },
-  { title: 'Sleep in tomorrow', price: 12 },
-]
 
 const ago = (ms: number) => {
   const m = Math.floor(ms / 60_000)
@@ -194,22 +179,20 @@ export function Market({ s, enabled }: { s: MayorlyState; enabled: boolean }) {
   }
   const removed = (s.market ?? []).filter((m) => m.archivedAt !== null && now - m.archivedAt < MARKET_UNDO_MS).sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0))
 
-  // A suggestion already on sale is not offered again, by where the item came from, so a renamed one stays put;
-  // nor one put away with its x, until Bring back.
-  const hidden = s.settings.marketHidden ?? []
-  const unused = SUGGESTIONS.filter((x) => !hidden.includes(x.title) && !items.some((it) => it.idea === x.title || it.title.toLowerCase() === x.title.toLowerCase()))
-  const putAway = SUGGESTIONS.filter((x) => hidden.includes(x.title)).length
+  // An idea on sale already is not offered again; nor one put away with its x, until Bring back.
+  const unused = ideasLeft(s)
+  const putAway = ideasAway(s)
   const hideIdea = (title: string) => {
     sfx.drop()
-    dispatch({ type: 'settings/update', patch: { marketHidden: [...hidden, title] } })
+    dispatch(putAwayIdea(s, title))
   }
-  const addIdea = (x: (typeof SUGGESTIONS)[number]) => {
+  const addIdea = (x: Idea) => {
     sfx.place()
-    dispatch({ type: 'market/add', ...x, idea: x.title })
+    dispatch(sellIdea(x))
   }
   const bringBack = () => {
     sfx.tick()
-    dispatch({ type: 'settings/update', patch: { marketHidden: hidden.filter((t) => !SUGGESTIONS.some((x) => x.title === t)) } })
+    dispatch(bringBackIdeas(s))
   }
   const undoable = log.filter((p) => !p.refunded && now - p.at < MARKET_UNDO_MS)
   /** The last thing done, undone: the notice line's Undo, from the keys. */
@@ -659,7 +642,7 @@ function PriceInput({ value, set, onDraft }: { value: number; set: (n: number) =
   useEffect(() => onDraft?.(/^\d+$/.test(draft)), [draft])
   // The price when the box was entered: a box emptied and left goes back to it, not to a digit typed on the way.
   const was = useRef(value)
-  const clamp = (n: number) => Math.min(999, Math.max(1, Math.round(n) || 1))
+  const clamp = wholePrice
   const settle = () => {
     if (!/^\d+$/.test(draft)) {
       set(was.current)
@@ -703,8 +686,8 @@ function PriceInput({ value, set, onDraft }: { value: number; set: (n: number) =
 
 function AddItem() {
   const [title, setTitle] = useState('')
-  const [price, setPrice] = useState(10)
-  // An emptied price box holds Add back; each add starts the box afresh at 10.
+  const [price, setPrice] = useState(PRICE_FIRST)
+  // An emptied price box holds Add back; each add starts the box afresh.
   const [priceOk, setPriceOk] = useState(true)
   const [round, setRound] = useState(0)
   const [note, setNote] = useState('')
@@ -715,7 +698,7 @@ function AddItem() {
     dispatch({ type: 'market/add', title, price, note })
     setTitle('')
     setNote('')
-    setPrice(10)
+    setPrice(PRICE_FIRST)
     setRound((n) => n + 1)
   }
   return (
