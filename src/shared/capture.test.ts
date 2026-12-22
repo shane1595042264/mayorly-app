@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Action, MayorlyState } from '@core/index'
+import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
 import { makeCapture, RETRY_AFTER_MS } from './capture'
 import type { AiClerk } from './ai/service'
 
@@ -52,5 +52,105 @@ describe('a line the clerk could not file', () => {
     state.entries[0].ledgerId = 'l2'
     await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS[0])
     expect(fileMany).not.toHaveBeenCalled()
+  })
+})
+
+describe('saying where a captured line went', () => {
+  const TZ = 'America/Chicago'
+  const T0 = Date.UTC(2026, 11, 21, 15, 0)
+  /** The real reducer, so what the notices say is what the state holds. */
+  function real(seed?: (s: MayorlyState) => void) {
+    let n = 0
+    let state = sampleState(T0, () => `id${++n}`)
+    state.settings.calendar.tz = TZ
+    seed?.(state)
+    const run = (a: Action) => { state = reduce(state, a, { now: T0, newId: () => `id${++n}`, random: () => 0.5, device: 'here' }).state }
+    return { get state() { return state }, act: run, dispatch: run }
+  }
+  const ledger = (e: ReturnType<typeof real>, code: string) => e.state.ledgers.find((l) => l.code === code)!
+  const clerkFiling = (f: object, rows: Map<string, object> = new Map()) => ({ enabled: () => true, canFile: () => true, fileEntry: vi.fn(async () => f), fileMany: vi.fn(async () => rows) }) as unknown as AiClerk
+
+  it('names the ledger, with nothing in the tray to sort', async () => {
+    const engine = real()
+    const lgl = ledger(engine, 'LGL').id
+    const said: string[] = []
+    const clerk = clerkFiling({ title: 'call the notary', ledgerId: lgl, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' })
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('call the notary')
+    expect(said.at(-1)).toBe(`'call the notary' went to ${ledger(engine, 'LGL').name}`)
+    expect(clerk.fileMany).not.toHaveBeenCalled()
+  })
+
+  it('keeps the line\'s word and adds what the sweep after it moved, by name', async () => {
+    const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'waiting', title: 'buy stamps', ledgerId: null, doneAt: null, order: 99 }))
+    const lgl = ledger(engine, 'LGL')
+    const said: string[] = []
+    const clerk = clerkFiling({ title: 'call the notary', ledgerId: lgl.id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }, new Map([['waiting', { ledgerId: lgl.id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }]]))
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('call the notary')
+    await vi.waitFor(() => expect(said.at(-1)).toBe(`'call the notary' went to ${lgl.name}. From the tray: 'buy stamps' to ${lgl.name}`))
+    expect((clerk.fileMany as ReturnType<typeof vi.fn>).mock.calls[0][0]).toEqual([{ id: 'waiting', title: 'buy stamps' }])
+  })
+
+  it('puts a line at a set time on the calendar, and says when', async () => {
+    const engine = real()
+    const entries = engine.state.entries.length
+    const start = Date.UTC(2026, 11, 22, 21, 0)
+    const said: string[] = []
+    const clerk = clerkFiling({ title: 'Dentist', ledgerId: null, estimateMin: null, log: "calendar 'Dentist'", model: 'm', confidence: 'sure', event: { start, end: start + 3_600_000 } })
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('dentist tomorrow at 3')
+    expect(engine.state.entries.length).toBe(entries)
+    expect(engine.state.calendar.events).toEqual([expect.objectContaining({ title: 'Dentist', origin: 'user', start })])
+    expect(said.at(-1)).toBe("'Dentist' is on the calendar, Tue, Dec 22, 3:00 PM")
+  })
+
+  it('asks for the time of a day with none, and files nothing meanwhile', async () => {
+    const engine = real()
+    const entries = engine.state.entries.length
+    const asked: unknown[] = []
+    const said: string[] = []
+    const clerk = clerkFiling({ title: 'Haircut', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', eventAsk: { day: '2026-12-24', minutes: 30 } })
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text), { askTime: (a) => asked.push(a) })
+    await captureLine('add a haircut to the calendar thursday')
+    expect(asked).toEqual([{ text: 'add a haircut to the calendar thursday', title: 'Haircut', day: '2026-12-24', minutes: 30 }])
+    expect(engine.state.entries.length).toBe(entries)
+    expect(engine.state.calendar.events).toEqual([])
+    expect(said.at(-1)).toBe("'Haircut' goes on the calendar on Thu, Dec 24: what time?")
+  })
+
+  it('with no way to ask, the line waits in the tray and the clerk never files it into a ledger', async () => {
+    const engine = real()
+    const said: string[] = []
+    const ask = { ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', eventAsk: { day: '2026-12-24', minutes: 30 } }
+    const clerk = { enabled: () => true, canFile: () => true, fileEntry: vi.fn(async () => ({ ...ask, title: 'Haircut' })), fileMany: vi.fn(async (rows: { id: string }[]) => new Map(rows.map((r) => [r.id, ask]))) } as unknown as AiClerk
+    const { captureLine, sweepTray } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('add a haircut to the calendar thursday')
+    const e = engine.state.entries.find((x) => x.title === 'add a haircut to the calendar thursday')!
+    expect(e.ledgerId).toBeNull()
+    expect(said.at(-1)).toContain('with no time said: it waits in the tray')
+    await sweepTray()
+    expect(engine.state.entries.find((x) => x.id === e.id)?.ledgerId).toBeNull()
+    expect(said.at(-1)).toBe("The clerk left the tray as it is. Waiting for a time: 'add a haircut to the calendar thurs…' on Thu, Dec 24")
+  })
+
+  it('sorting the tray says where each one went, the calendar included', async () => {
+    const engine = real((s) => {
+      s.entries.push({ ...s.entries[0], id: 't1', title: 'physio tue 9:30', ledgerId: null, doneAt: null, order: 98 })
+      s.entries.push({ ...s.entries[0], id: 't2', title: 'renew the lease', ledgerId: null, doneAt: null, order: 99 })
+    })
+    const lgl = ledger(engine, 'LGL')
+    const start = Date.UTC(2026, 11, 22, 15, 30)
+    const said: string[] = []
+    const clerk = clerkFiling({}, new Map<string, object>([
+      ['t1', { ledgerId: null, estimateMin: null, log: "calendar 'physio'", model: 'm', confidence: 'sure', event: { start, end: start + 45 * 60_000 }, title: 'Physio' }],
+      ['t2', { ledgerId: lgl.id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }],
+    ]))
+    const { sweepTray } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await sweepTray()
+    expect(engine.state.entries.some((x) => x.id === 't1')).toBe(false)
+    expect(engine.state.trash.map((t) => t.id)).toContain('t1')
+    expect(engine.state.calendar.events).toEqual([expect.objectContaining({ title: 'Physio', start })])
+    expect(said.at(-1)).toBe(`Clerk filed 2 of 2 from the tray: 'Physio' on the calendar, Tue, Dec 22, 9:30 AM; 'renew the lease' to ${lgl.name}`)
   })
 })

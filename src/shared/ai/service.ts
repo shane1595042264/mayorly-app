@@ -7,6 +7,7 @@ import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider 
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
 import type { VaultSecret } from './keysync'
 import type { LocalKey, LocalRemoval } from './vault'
+import { dayKey, wallClock, zonedEpoch } from '../windows'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
@@ -71,7 +72,24 @@ export interface TrayFiling {
   leisure?: boolean
   newLedger?: { name: string; criterion: string; confidence: number }
   sessionMin?: number | null
+  /** Something at a set time: it becomes an event of yours on the calendar. */
+  event?: { start: number; end: number }
+  /** The event's name, without the day or the time. */
+  title?: string
+  /** Something for the calendar with no time said: it waits in the tray until one is. */
+  eventAsk?: EventAsk
 }
+
+/** A line the clerk read as something for the calendar on a day, with no time said. */
+export interface EventAsk {
+  /** The day, YYYY-MM-DD, in the calendar's zone. */
+  day: string
+  /** How long, said or an hour. */
+  minutes: number
+}
+
+/** A captured line as the clerk filed it: a filing, or a day on the calendar still wanting its time. */
+export type ClerkFiling = Filing & { eventAsk?: EventAsk }
 
 /** What the filing calls may do beyond picking a ledger. */
 export interface FileOptions {
@@ -81,6 +99,37 @@ export interface FileOptions {
   sessions?: { min: number; max: number }
   /** Where the person's earlier lines with the same first word went (`precedent.ts`). */
   precedents?: string[]
+  /** The calendar's clock: with it, a line at a set time may go on the calendar instead of a ledger. */
+  calendar?: { now: number; tz: string }
+}
+
+const CALENDAR_RULE =
+  'CALENDAR is for something that happens at a set time, not a task to work on: an appointment, a meeting, a call booked for a time, a class, a dinner, a flight, a haircut, or a line that asks to put something on the calendar. For CALENDAR give event: {"date": "YYYY-MM-DD", "time": "HH:MM" or null, "minutes": number or null} on the user\'s clock: the day it is on (today when none is said), the time when one is said, else null, and how long when said. Something to get done by a day or a time is a task with a deadline, in a ledger, not CALENDAR.'
+const calendarField = (o: FileOptions) => (o.calendar ? ', "event": {"date": string, "time": string or null, "minutes": number or null} or null' : '')
+/** In a sweep, a calendar row names its event: the entry's title is the line as typed. */
+const calendarTitle = (o: FileOptions) => (o.calendar ? ', "title": for CALENDAR the event\'s short name without the day, the time or the words about the calendar, else null' : '')
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** The day and time now, as the clerk reads a line's "tomorrow at 3". */
+const calendarNow = (o: FileOptions) => {
+  if (!o.calendar) return ''
+  const { now, tz } = o.calendar
+  const w = wallClock(now, tz)
+  return `\nNow: ${DAY_NAMES[w.weekday]} ${dayKey(now, tz)} ${String(Math.floor(w.minutes / 60)).padStart(2, '0')}:${String(w.minutes % 60).padStart(2, '0')} (${tz || 'local time'}).`
+}
+
+/** The model's event, as an event in the calendar's zone, or a day still wanting a time; null when it named no day. */
+export function eventOf(v: unknown, tz: string): { event: { start: number; end: number } } | { ask: EventAsk } | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as { date?: unknown; time?: unknown; minutes?: unknown }
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(o.date ?? '').trim())
+  if (!d || Number(d[2]) < 1 || Number(d[2]) > 12 || Number(d[3]) < 1 || Number(d[3]) > 31) return null
+  const n = Number(o.minutes)
+  const minutes = o.minutes !== null && o.minutes !== undefined && Number.isFinite(n) && n > 0 ? Math.min(24 * 60, Math.max(5, Math.round(n / 5) * 5)) : 60
+  const day = `${d[1]}-${d[2]}-${d[3]}`
+  const t = /^(\d{1,2}):(\d{2})/.exec(String(o.time ?? '').trim())
+  if (!t || Number(t[1]) > 23 || Number(t[2]) > 59) return { ask: { day, minutes } }
+  const start = zonedEpoch(tz, Number(d[1]), Number(d[2]), Number(d[3]), Number(t[1]) * 60 + Number(t[2]))
+  return { event: { start, end: start + minutes * 60_000 } }
 }
 
 const sessionField = (o: FileOptions) => (o.sessions ? `, "sessionMin": number from ${o.sessions.min} to ${o.sessions.max}` : '')
@@ -375,10 +424,11 @@ export class AiClerk {
    * Files one captured line. Null when there is no working key or the model answers nonsense;
    * throws when no model could be reached. The caller then files by prefix as before.
    */
-  async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<Filing | null> {
+  async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<ClerkFiling | null> {
     if (!this.canFile()) return null
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts)
+    const sess = sessionField(opts) + calendarField(opts)
+    const cal = opts.calendar ? ', CALENDAR' : ''
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. The user typed one line into the capture tray.',
       `Decide which ledger it belongs to from the list, by each ledger\'s criterion. ${opts.newLedgers ? NEW_LEDGER_RULE : 'Never invent a ledger.'}`,
@@ -386,15 +436,16 @@ export class AiClerk {
       'Entertainment is not a ledger: games, shows, streams, films, scrolling, anything with no productive value gets ledgerCode LEISURE. Exercise, study and work are not entertainment.',
       'The house rules are the user\'s own corrections and come before the criteria.',
       opts.newLedgers
-        ? `Reply with JSON only, no prose: {"ledgerCode": one of ${codes}, LEISURE or NEW, "confidence": number from 0 to 1, "title": string, "estimateMin": number or null${sess}, "newLedger": {"name": string, "criterion": string} or null, "fallbackCode": one of ${codes} or null}. ledgerCode is never null.`
-        : `Reply with JSON only, no prose: {"ledgerCode": one of ${codes}, LEISURE, "confidence": number from 0 to 1, "title": string, "estimateMin": number or null${sess}}. ledgerCode is never null.`,
+        ? `Reply with JSON only, no prose: {"ledgerCode": one of ${codes}, LEISURE${cal} or NEW, "confidence": number from 0 to 1, "title": string, "estimateMin": number or null${sess}, "newLedger": {"name": string, "criterion": string} or null, "fallbackCode": one of ${codes} or null}. ledgerCode is never null.`
+        : `Reply with JSON only, no prose: {"ledgerCode": one of ${codes}, LEISURE${cal}, "confidence": number from 0 to 1, "title": string, "estimateMin": number or null${sess}}. ledgerCode is never null.`,
+      opts.calendar ? CALENDAR_RULE : '',
       CONFIDENCE_RULE,
-      'title: the entry as a short line in the user\'s own words, without the ledger name, tags such as #dance, or the time estimate.',
+      `title: the entry as a short line in the user\'s own words, without the ledger name, tags such as #dance, or the time estimate${opts.calendar ? ', and for CALENDAR without the day, the time or the words about the calendar' : ''}.`,
       'estimateMin: the minutes if the line states a duration (~20, 20 min, 1h), otherwise null.',
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}\nLine: ${text}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${calendarNow(opts)}\nLine: ${text}`
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
@@ -403,6 +454,14 @@ export class AiClerk {
       const quoted = `'${title.length > 40 ? title.slice(0, 39) + '…' : title}'`
       if (parsed.ledgerCode?.toUpperCase() === 'LEISURE') {
         return { title, ledgerId: null, estimateMin: parsed.estimateMin, log: `couch ${quoted}: entertainment (clerk, ${model})`, model, confidence: confidenceOf(parsed.confidence), leisure: true }
+      }
+      // On the calendar, at its time: an event, never an entry. With no day the clerk could read, it is filed as a task.
+      const when = parsed.ledgerCode?.toUpperCase() === 'CALENDAR' && opts.calendar ? eventOf(parsed.event, opts.calendar.tz) : null
+      if (when) {
+        const base = { title, ledgerId: null, estimateMin: null, model, confidence: confidenceOf(parsed.confidence) }
+        return 'event' in when
+          ? { ...base, log: `calendar ${quoted} at ${eventStamp(when.event.start, opts.calendar!.tz)} for ${Math.round((when.event.end - when.event.start) / 60_000)}m (clerk, ${model})`, event: when.event }
+          : { ...base, log: `calendar ${quoted} on ${when.ask.day}, no time said (clerk, ${model})`, eventAsk: when.ask }
       }
       const proposal = opts.newLedgers && parsed.ledgerCode?.toUpperCase() === 'NEW' ? proposedLedger(parsed.newLedger, parsed.confidence) : null
       if (proposal) {
@@ -444,7 +503,8 @@ export class AiClerk {
     const out = new Map<string, TrayFiling>()
     if (!this.pick() || entries.length === 0) return out
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts)
+    const sess = sessionField(opts) + calendarField(opts) + calendarTitle(opts)
+    const cal = opts.calendar ? ', CALENDAR' : ''
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. Here are entries waiting in the tray, each with a number.',
       `For each, decide which ledger it belongs to by each ledger\'s criterion. ${opts.newLedgers ? `${NEW_LEDGER_RULE} Entries that need the same new ledger give it the same name.` : 'Never invent a ledger.'}`,
@@ -452,15 +512,16 @@ export class AiClerk {
       'Entertainment is not a ledger: games, shows, streams, films, scrolling, anything with no productive value gets ledgerCode LEISURE. Exercise, study and work are not entertainment.',
       'The house rules are the user\'s own corrections and come before the criteria.',
       opts.newLedgers
-        ? `Reply with JSON only, no prose and no wrapper object: an array of {"n": number, "ledgerCode": one of ${codes}, LEISURE or NEW, "confidence": number from 0 to 1, "estimateMin": number or null${sess}, "newLedger": {"name": string, "criterion": string} or null, "fallbackCode": one of ${codes} or null}, one per entry. ledgerCode is never null.`
-        : `Reply with JSON only, no prose and no wrapper object: an array of {"n": number, "ledgerCode": one of ${codes}, LEISURE, "confidence": number from 0 to 1, "estimateMin": number or null${sess}}, one per entry. ledgerCode is never null.`,
+        ? `Reply with JSON only, no prose and no wrapper object: an array of {"n": number, "ledgerCode": one of ${codes}, LEISURE${cal} or NEW, "confidence": number from 0 to 1, "estimateMin": number or null${sess}, "newLedger": {"name": string, "criterion": string} or null, "fallbackCode": one of ${codes} or null}, one per entry. ledgerCode is never null.`
+        : `Reply with JSON only, no prose and no wrapper object: an array of {"n": number, "ledgerCode": one of ${codes}, LEISURE${cal}, "confidence": number from 0 to 1, "estimateMin": number or null${sess}}, one per entry. ledgerCode is never null.`,
+      opts.calendar ? CALENDAR_RULE : '',
       CONFIDENCE_RULE,
       'estimateMin: the minutes if the entry states a duration, otherwise null.',
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
     // An answer with no rows in it (an empty one, prose) hands over to the next model, as a single line's does.
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
       const rows = parseRows(r.text)
@@ -475,6 +536,14 @@ export class AiClerk {
         const code = typeof row.ledgerCode === 'string' ? row.ledgerCode : null
         if (code?.toUpperCase() === 'LEISURE') {
           out.set(entry.id, { ledgerId: null, estimateMin: null, log: `couch '${entry.title.length > 40 ? entry.title.slice(0, 39) + '…' : entry.title}': entertainment (clerk, ${model}, from the tray)`, model, confidence: 'sure', leisure: true })
+          continue
+        }
+        const when = code?.toUpperCase() === 'CALENDAR' && opts.calendar ? eventOf(row.event, opts.calendar.tz) : null
+        if (when) {
+          const quoted = `'${entry.title.length > 40 ? entry.title.slice(0, 39) + '…' : entry.title}'`
+          out.set(entry.id, 'event' in when
+            ? { ledgerId: null, estimateMin: null, log: `calendar ${quoted} at ${eventStamp(when.event.start, opts.calendar!.tz)} for ${Math.round((when.event.end - when.event.start) / 60_000)}m (clerk, ${model}, from the tray)`, model, confidence: confidenceOf(row.confidence), event: when.event, title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 160) : undefined }
+            : { ledgerId: null, estimateMin: null, log: `calendar ${quoted} on ${when.ask.day}, no time said (clerk, ${model}, from the tray)`, model, confidence: confidenceOf(row.confidence), eventAsk: when.ask })
           continue
         }
         const proposal = opts.newLedgers && code?.toUpperCase() === 'NEW' ? proposedLedger(row.newLedger, row.confidence) : null
@@ -844,6 +913,12 @@ export class AiClerk {
  * words with the line, or the first ledger. Always reported as unsure: the point is
  * that nothing is left in the tray and the doubt is visible.
  */
+/** An event's start for the log: YYYY-MM-DD HH:MM in the calendar's zone. */
+function eventStamp(t: number, tz: string): string {
+  const w = wallClock(t, tz)
+  return `${dayKey(t, tz)} ${String(Math.floor(w.minutes / 60)).padStart(2, '0')}:${String(w.minutes % 60).padStart(2, '0')}`
+}
+
 function bestGuess(text: string, ledgers: Ledger[]): Ledger | null {
   if (ledgers.length === 0) return null
   const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2))
@@ -865,7 +940,7 @@ const houseRules = (rules: string[]) => (rules.length ? `\nHouse rules:\n${rules
 const precedentList = (o: FileOptions) => (o.precedents?.length ? `\nEarlier lines filed by the user that start the same way; file alike unless a house rule says otherwise:\n${o.precedents.map((p) => `- ${p}`).join('\n')}\n` : '')
 
 /** The array of rows, whether it came bare, wrapped in an object, or fenced in markdown. */
-function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown }[] | null {
+function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; title?: unknown }[] | null {
   const body = text.replace(/```(?:json)?/gi, '').trim()
   const start = body.search(/[[{]/)
   if (start < 0) return null
@@ -916,14 +991,14 @@ function proposedLedger(raw: unknown, confidence: unknown): { name: string; crit
   return { name: name.charAt(0).toUpperCase() + name.slice(1), criterion, confidence: confidenceValue(confidence) ?? 0 }
 }
 
-function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown } | null {
+function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown } | null {
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
   try {
-    const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown }
+    const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown }
     if (typeof j.title !== 'string') return null
     const est = typeof j.estimateMin === 'number' && j.estimateMin > 0 ? Math.round(j.estimateMin) : null
-    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin }
+    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event }
   } catch {
     return null
   }

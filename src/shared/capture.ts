@@ -1,11 +1,12 @@
 import { LEDGER_CAP, prefixClerk, type Action, type Entry, type Filing, type MayorlyState } from '@core/index'
 import type { ClerkNotice } from './bridge'
-import { FREE_USED_UP, type AiClerk, type TrayFiling } from './ai/service'
+import { FREE_USED_UP, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { precedents } from './ai/precedent'
 import { GLYPH_NAMES } from './glyph-names'
 import { distinctTheme } from './themes'
+import { zonedEpoch } from './windows'
 
 // Capturing a line, on any platform: the clerk files it first when there is a working key, then
 // the reducer takes it with that filing; without a key it is filed by its prefix. Captured and
@@ -27,13 +28,47 @@ export const RETRY_AFTER_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000]
 /** A ledger the clerk started is left a day to collect entries before it may be folded away. */
 export const FOLD_AFTER_MS = 24 * 3_600_000
 
+/** A line the clerk read as something for the calendar, on a day, with no time said. */
+export interface TimeAsk extends EventAsk {
+  /** The line as typed. */
+  text: string
+  /** The event's name. */
+  title: string
+}
+
+export interface CaptureHooks {
+  /** A line for the calendar with no time said: the platform asks for the time. Without this, the line waits in the tray. */
+  askTime?: (ask: TimeAsk) => void
+}
+
+/** A time as the notices say it, in the calendar's zone: Tue, Dec 22, 3:00 PM. */
+export function whenLabel(t: number, tz: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
+}
+
+/** A day as the notices say it: Tue, Dec 22. */
+export function dayLabel(day: string, tz: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!m) return day
+  return new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, weekday: 'short', month: 'short', day: 'numeric' }).format(zonedEpoch(tz, Number(m[1]), Number(m[2]), Number(m[3]), 12 * 60))
+}
+
+/** Where the clerk put one line: "to Legal", "on the couch", "on the calendar, Tue, Dec 22, 3:00 PM". */
+interface Moved {
+  title: string
+  to: string
+}
+
 // The clerk may also start a ledger for a line no ledger fits, and fold a ledger it started into
 // another that covers the same ground (settings.clerk). Both wait for it to be sure enough: the
 // user's level, else the one tuned by trial for its model (ai/tuning.ts). A ledger a person wrote
 // or edited is never folded, renamed or removed; the reducer refuses it too.
 
-export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: ClerkNotice) => void) {
+export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: ClerkNotice) => void, hooks: CaptureHooks = {}) {
   const short = (t: string) => (t.length > 36 ? `${t.slice(0, 35)}…` : t)
+  const tz = () => engine.state.settings?.calendar?.tz ?? ''
+  /** Up to three moves by name, then how many more: 'a' to Legal; 'b' on the couch. */
+  const listed = (moved: Moved[]) => `${moved.slice(0, 3).map((m) => `'${short(m.title)}' ${m.to}`).join('; ')}${moved.length > 3 ? `; and ${moved.length - 3} more` : ''}`
   const rules = () => engine.state.houseRules.map((r) => r.text)
   const own = () => engine.state.settings?.clerk ?? { createLedgers: false, consolidate: false, minConfidence: null }
   /** How sure the clerk must be to start or fold a ledger. */
@@ -44,6 +79,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       newLedgers: own().createLedgers && engine.state.ledgers.length < LEDGER_CAP,
       sessions: cal ? { min: cal.sessionMin, max: cal.sessionMax } : undefined,
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
+      // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
+      calendar: { now: Date.now(), tz: tz() },
     }
   }
   const pct = (n: number) => `${Math.round(n * 100)}%`
@@ -81,38 +118,52 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const quoted = `'${title.length > 40 ? title.slice(0, 39) + '…' : title}'`
     return { ...f, ledgerId: ledger.id, confidence: 'sure', log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, in the ledger it started)` }
   }
-  // Everything still in the tray goes to the clerk in one call; what fits a ledger moves.
+  // Everything still in the tray goes to the clerk in one call; what fits a ledger moves. Asked
+  // for (Sort the tray), it says what it did either way. On its own (after a capture, at launch, a
+  // key added) it is quiet and speaks only when it moved something; after a capture it speaks after
+  // the line's own word, which it never hides, and leaves that line to the clerk's answer for it.
   let sweeping = false
-  const sweepTray = async () => {
+  const sweepTray = async (after?: { quiet: true; said?: string; skip?: string }) => {
     if (sweeping) return
+    const quiet = after?.quiet === true
     if (!clerk.enabled()) {
-      say({ phase: 'done', text: 'No working AI key: add one in Settings for the clerk to sort the tray' })
+      if (!quiet) say({ phase: 'done', text: 'No working AI key: add one in Settings for the clerk to sort the tray' })
       return
     }
-    const tray = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null)
+    const tray = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
     if (tray.length === 0) {
-      say({ phase: 'done', text: 'The tray is empty' })
+      if (!quiet) say({ phase: 'done', text: 'The tray is empty' })
       return
     }
     sweeping = true
     try {
-      say({ phase: 'working', text: `Clerk is sorting the tray, ${tray.length} ${tray.length === 1 ? 'entry' : 'entries'}` })
+      if (!quiet) say({ phase: 'working', text: `Clerk is sorting the tray, ${tray.length} ${tray.length === 1 ? 'entry' : 'entries'}` })
       let filed: Awaited<ReturnType<typeof clerk.fileMany>>
       try {
         filed = await clerk.fileMany(tray.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts(tray.map((e) => e.title)))
       } catch (err) {
         console.warn('[clerk] could not sort the tray:', err instanceof Error ? err.message : String(err))
-        say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
+        if (!quiet) say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
         return
       }
-      await apply(filed)
-      const unsure = [...filed.values()].filter((f) => f.confidence === 'unsure').length
-      say({ phase: 'done', text: filed.size === 0 ? 'The clerk could not read the tray this time' : `Clerk filed ${filed.size} of ${tray.length} from the tray${unsure ? `, ${unsure} with a question mark` : ''}` })
+      const { moved, waiting } = await apply(filed)
+      const unsure = [...filed.values()].filter((f) => f.confidence === 'unsure' && !f.eventAsk).length
+      const waits = waiting.length ? `. Waiting for a time: ${listed(waiting)}` : ''
+      if (quiet) {
+        if (!moved.length && !waiting.length) return
+        const what = moved.length ? listed(moved) : 'nothing moved'
+        say({ phase: 'done', text: after.said ? `${after.said}. From the tray: ${what}${waits}` : `Clerk filed ${moved.length} from the tray: ${what}${waits}` })
+        return
+      }
+      say({ phase: 'done', text: filed.size === 0 ? 'The clerk could not read the tray this time' : moved.length === 0 ? `The clerk left the tray as it is${waits}` : `Clerk filed ${moved.length} of ${tray.length} from the tray${unsure ? `, ${unsure} with a question mark` : ''}: ${listed(moved)}${waits}` })
     } finally {
       sweeping = false
     }
   }
-  const apply = async (filed: Map<string, TrayFiling>) => {
+  /** The clerk's answers for tray entries, carried out: where each went, and which wait for a time. */
+  const apply = async (filed: Map<string, TrayFiling>): Promise<{ moved: Moved[]; waiting: Moved[] }> => {
+    const moved: Moved[] = []
+    const waiting: Moved[] = []
     for (const [id, raw] of filed) {
       missed.delete(id)
       const title = engine.state.entries.find((e) => e.id === id)?.title ?? ''
@@ -120,9 +171,27 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       // The line may have been filed by hand or cleared while a ledger was being started.
       const now = engine.state.entries.find((e) => e.id === id)
       if (!now || now.ledgerId !== null || now.doneAt !== null) continue
-      if (f.leisure) engine.dispatch({ type: 'entry/toLeisure', id, log: f.log })
-      else engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin })
+      // For the calendar with no time: it stays in the tray, never filed into a ledger meanwhile.
+      if (f.eventAsk) {
+        waiting.push({ title, to: `on ${dayLabel(f.eventAsk.day, tz())}` })
+        continue
+      }
+      if (f.event) {
+        engine.dispatch({ type: 'entry/toEvent', id, start: f.event.start, end: f.event.end, title: f.title, log: f.log })
+        // The reducer keeps as a task a line someone started meanwhile.
+        if (!engine.state.entries.some((e) => e.id === id)) moved.push({ title: f.title ?? title, to: `on the calendar, ${whenLabel(f.event.start, tz())}` })
+        continue
+      }
+      if (f.leisure) {
+        engine.dispatch({ type: 'entry/toLeisure', id, log: f.log })
+        moved.push({ title, to: 'on the couch' })
+        continue
+      }
+      engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin })
+      const ledger = engine.state.ledgers.find((l) => l.id === engine.state.entries.find((x) => x.id === id)?.ledgerId)
+      if (ledger) moved.push({ title, to: `to ${ledger.name}${f.confidence === 'unsure' ? ', best guess' : ''}` })
     }
+    return { moved, waiting }
   }
 
   // Lines that landed in the tray because the clerk could not reach any model (a provider busy or
@@ -146,11 +215,10 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     sweeping = true
     try {
       const filed = await clerk.fileMany(waiting.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts(waiting.map((e) => e.title)))
-      await apply(filed)
-      for (const e of waiting) {
-        const ledger = engine.state.ledgers.find((l) => l.id === engine.state.entries.find((x) => x.id === e.id)?.ledgerId)
-        if (ledger) say({ phase: 'done', text: `'${short(e.title)}' went to ${ledger.name}` })
-      }
+      const done = await apply(filed)
+      // Said by name, as a captured line is: where each one went once the model answered.
+      if (done.moved.length === 1 && done.waiting.length === 0) say({ phase: 'done', text: `'${short(done.moved[0].title)}' went ${done.moved[0].to}` })
+      else if (done.moved.length || done.waiting.length) say({ phase: 'done', text: `The clerk filed what waited in the tray: ${done.moved.length ? listed(done.moved) : 'nothing moved'}${done.waiting.length ? `. Waiting for a time: ${listed(done.waiting)}` : ''}` })
       // The model answered; whatever it left in the tray is its answer, not a missed call.
       missed.clear()
       retryStep = 0
@@ -188,6 +256,12 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (filing?.leisure) {
       engine.dispatch({ type: 'entry/toLeisure', id: e.id, log: filing.log, start: true })
       say({ phase: 'done', text: `'${short(e.title)}' is entertainment: on the couch` })
+      return
+    }
+    // Something at a set time, but started already: the desk's time stays with a task.
+    if (filing?.event || filing?.eventAsk) {
+      const when = filing.event ? `, ${whenLabel(filing.event.start, tz())}` : filing.eventAsk ? ` on ${dayLabel(filing.eventAsk.day, tz())}` : ''
+      say({ phase: 'done', text: `'${short(e.title)}' reads as something for the calendar${when}. You started it, so it stays a task` })
       return
     }
     if (filing && filing.ledgerId && filing.ledgerId !== e.ledgerId) {
@@ -229,11 +303,32 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       missedCall(added?.id)
       return r
     }
+    // For the calendar, with no time said: asked where the platform can ask, else it waits in the tray.
+    if (filing?.eventAsk) {
+      const day = dayLabel(filing.eventAsk.day, tz())
+      if (hooks.askTime) {
+        hooks.askTime({ text: text.trim(), title: filing.title, ...filing.eventAsk })
+        say({ phase: 'done', text: `'${short(filing.title)}' goes on the calendar on ${day}: what time?` })
+        return
+      }
+      const before = new Set(engine.state.entries.map((x) => x.id))
+      const r = engine.act(action)
+      const added = engine.state.entries.find((x) => !before.has(x.id))
+      say({ phase: 'done', text: `'${short(filing.title)}' is for the calendar on ${day}, with no time said: it waits ${added?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.` })
+      return r
+    }
+    const before = new Set(engine.state.entries.map((x) => x.id))
     const r = engine.act(filing ? { ...action, filing } : action)
-    const ledger = filing?.ledgerId ? engine.state.ledgers.find((l) => l.id === filing.ledgerId) : null
+    const added = engine.state.entries.find((x) => !before.has(x.id))
+    const ledger = added?.ledgerId ? engine.state.ledgers.find((l) => l.id === added.ledgerId) : null
     const title = short(filing?.title ?? text.trim())
-    say({ phase: 'done', text: filing?.leisure ? `'${title}' is entertainment: on the couch list` : ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray` })
-    void sweepTray()
+    const event = filing?.event && !added ? engine.state.calendar.events.find((x) => x.start === filing.event!.start && x.title === filing.title.slice(0, 160)) : null
+    const said = filing?.leisure ? `'${title}' is entertainment: on the couch list`
+      : event ? `'${title}' is on the calendar, ${whenLabel(event.start, tz())}`
+      : ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}`
+      : `'${title}' stays in the tray`
+    say({ phase: 'done', text: said })
+    void sweepTray({ quiet: true, said, skip: added?.id })
     return r
   }
 

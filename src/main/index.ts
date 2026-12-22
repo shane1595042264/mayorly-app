@@ -392,7 +392,7 @@ function boot() {
     clerk.pickGlyph(String(name), String(criterion), Array.isArray(options) ? options.map(String) : [], Array.isArray(taken) ? taken.map(String) : []))
   ipcMain.handle(IPC.aiAddKey, (_e, key: string) => aiCall(async () => {
     const pub = await clerk.addKey(String(key))
-    void sweepTray()
+    void sweepTray({ quiet: true })
     return pub
   }))
   ipcMain.handle(IPC.aiRemoveKey, (_e, id: string) => clerk.removeKey(String(id)))
@@ -1127,8 +1127,8 @@ function boot() {
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
   setTimeout(() => league.start(), 20_000)
-  // The tray is sorted once at every launch, after the window is up.
-  setTimeout(() => void sweepTray(), 4000)
+  // The tray is sorted once at every launch, after the window is up, saying only what it moved.
+  setTimeout(() => void sweepTray({ quiet: true }), 4000)
 
   // mayorly://capture?text=..., mayorly://deck, plus, capture, pause, clear, switch.
   const handleUrl = (raw: string) => {

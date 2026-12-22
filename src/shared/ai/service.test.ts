@@ -120,3 +120,59 @@ describe('when the person\'s own key fails', () => {
     expect(free).toHaveLength(1)
   })
 })
+
+describe('a line for the calendar', () => {
+  const ledgers = [{ id: 'l1', code: 'HLT', name: 'Health', criterion: 'Doctors, dentists and staying well' }] as never
+  const TZ = 'America/Chicago'
+  const NOW = Date.UTC(2026, 11, 21, 15, 0)
+  const answering = async (text: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+    let checking = true
+    const bodies: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/models?')) return Response.json({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }] })
+      if (checking) return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
+      bodies.push(String(init?.body ?? ''))
+      return Response.json({ candidates: [{ content: { parts: [{ text }] } }] })
+    }))
+    await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
+    checking = false
+    return { clerk, bodies }
+  }
+
+  it('is an event at its time in the calendar\'s zone, never an entry', async () => {
+    const { clerk, bodies } = await answering('{"ledgerCode":"CALENDAR","confidence":0.9,"title":"Dentist","estimateMin":null,"event":{"date":"2026-12-22","time":"15:00","minutes":30}}')
+    const f = await clerk.fileEntry('dentist tomorrow at 3 for half an hour', ledgers, [], { calendar: { now: NOW, tz: TZ } })
+    const start = Date.UTC(2026, 11, 22, 21, 0)
+    expect(f).toMatchObject({ title: 'Dentist', ledgerId: null, event: { start, end: start + 30 * 60_000 } })
+    expect(f?.log).toContain("calendar 'Dentist' at 2026-12-22 15:00 for 30m")
+    expect(bodies[0]).toContain('CALENDAR')
+    expect(bodies[0]).toContain('Now: Mon 2026-12-21 09:00 (America/Chicago)')
+  })
+
+  it('with a day and no time, waits for one', async () => {
+    const { clerk } = await answering('{"ledgerCode":"CALENDAR","confidence":0.9,"title":"Haircut","estimateMin":null,"event":{"date":"2026-12-24","time":null,"minutes":null}}')
+    const f = await clerk.fileEntry('add a haircut to the calendar on thursday', ledgers, [], { calendar: { now: NOW, tz: TZ } })
+    expect(f).toMatchObject({ title: 'Haircut', ledgerId: null, eventAsk: { day: '2026-12-24', minutes: 60 } })
+    expect(f?.event).toBeUndefined()
+  })
+
+  it('is only offered when the calendar\'s clock is given, and a day it cannot read files it as a task', async () => {
+    const { clerk, bodies } = await answering('{"ledgerCode":"CALENDAR","confidence":0.9,"title":"Dentist","estimateMin":null,"event":{"date":"soon"}}')
+    const f = await clerk.fileEntry('dentist', ledgers)
+    expect(bodies[0]).not.toContain('CALENDAR')
+    expect(f).toMatchObject({ ledgerId: 'l1', confidence: 'unsure' })
+    expect(f?.event).toBeUndefined()
+  })
+
+  it('in a tray sweep, as a row', async () => {
+    const { clerk } = await answering('[{"n":1,"ledgerCode":"CALENDAR","confidence":0.9,"estimateMin":null,"event":{"date":"2026-12-22","time":"09:30","minutes":45},"title":"Physio"},{"n":2,"ledgerCode":"CALENDAR","confidence":0.9,"estimateMin":null,"event":{"date":"2026-12-23","time":null}},{"n":3,"ledgerCode":"HLT","confidence":0.9,"estimateMin":null}]')
+    const out = await clerk.fileMany([{ id: 'a', title: 'physio tue 9:30' }, { id: 'b', title: 'eye exam wednesday' }, { id: 'c', title: 'refill the prescription' }], ledgers, [], { calendar: { now: NOW, tz: TZ } })
+    const start = Date.UTC(2026, 11, 22, 15, 30)
+    expect(out.get('a')).toMatchObject({ ledgerId: null, title: 'Physio', event: { start, end: start + 45 * 60_000 } })
+    expect(out.get('b')).toMatchObject({ ledgerId: null, eventAsk: { day: '2026-12-23', minutes: 60 } })
+    expect(out.get('c')).toMatchObject({ ledgerId: 'l1' })
+  })
+})
