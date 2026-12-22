@@ -6,7 +6,7 @@ import { restSession, type Action, type DeskStatus, type HudEvent, type MayorlyS
 // the last hundred records (main/switchlog.ts); Alt+Shift+H shows them under the tomato. Pure.
 
 /** Who or what moved the desk. */
-export type SwitchCause = 'you' | 'ai' | 'stream' | 'game' | 'timer' | 'coins' | 'clerk' | 'sync' | 'import'
+export type SwitchCause = 'you' | 'ai' | 'stream' | 'game' | 'timer' | 'coins' | 'clerk' | 'sync' | 'import' | 'voice'
 
 /** Why, as the call site knows it: the cause, a few words, and the numbers or names behind it. */
 export interface SwitchWhy {
@@ -150,6 +150,7 @@ export const CAUSE_LABEL: Record<SwitchCause, string> = {
   clerk: 'Clerk',
   sync: 'Sync',
   import: 'Import',
+  voice: 'Voice',
 }
 
 /** A task's name for the log: its ledger's code first, as the tomato shows it. */
