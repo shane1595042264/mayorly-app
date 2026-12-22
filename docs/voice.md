@@ -116,7 +116,7 @@ There is no Android app (`src/mobile` is an old web preview). Android's way is A
 
 ## 5. The build, in tickets
 
-1. **MAYOR-80, the commands** (`src/shared/voice.ts`, pure): the grammar with "switch" alone, choices and their answers, a yes for a clear when the setting asks, undo, what's on, sleep and wake; the whole-utterance rule; no clerk for anything that is not a command; the task search with the clerk's pick; the switch log's `voice`; the table of tests. Everything else waits on this.
+1. **MAYOR-80, the commands** (`src/shared/voice.ts`, pure; built 2026-12-22, held by `voice.test.ts`): the grammar with "switch" alone, choices and their answers, a yes for a clear when the setting asks, undo, what's on, sleep and wake; the whole-utterance rule; no clerk for anything that is not a command; the task search with the clerk's pick; the switch log's `voice`; the table of tests. Everything else waits on this.
 2. **MAYOR-82, the computers: just say it**: the microphone and its input in Settings, sherpa-onnx in a utility process (voice activity, the recognizer with hotwords, the speaker check and its setup), the pet's heard animation and the choices big on screen, Settings' Voice area with its defaults, spoken answers as an option, the optional wake phrase, models on first use, permissions, thresholds from `[voice]` lines, power and distance measured. Done when, from the kitchen, "switch to Baldur's Gate 3" switches, "switch" goes back, "the second one" picks, and a stream saying "pause" does nothing, on both computers, through a day with no wrong acts.
 3. **MAYOR-83, the iPhone: Siri**: the App Intents and phrases, the entity query from the save, the hand-off to the web layer, other names for the app, the note on shortcuts of your own.
 
