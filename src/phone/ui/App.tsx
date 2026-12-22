@@ -65,7 +65,8 @@ export function App() {
   // ?tab= opens a place; ?tab=settings, from before Settings was a sheet, opens the desk with it up.
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(location.search).get('tab')
-    return isTab(t) ? t : 'desk'
+    // The market is the couch's other side (Couch.tsx reads the same word).
+    return isTab(t) ? t : t === 'market' ? 'couch' : 'desk'
   })
   const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).get('tab') === 'settings')
   const closeSettings = useCallback(() => setSettingsOpen(false), [])

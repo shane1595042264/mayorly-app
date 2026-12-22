@@ -1,16 +1,62 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { rowIn } from './motion'
+import { Pop, rowIn, spring } from './motion'
 import { MagnifyingGlass, Play, Trash } from '@phosphor-icons/react'
 import { balance, onDeskId, leisureList, leisureSpentMs, leisureTokensSpent, span, type LeisureItem } from '@core/index'
+import { useShownCoins } from '../../renderer/src/lib/coinView'
 import { act, useMayorly, useNow } from '../store'
 import { captured } from '../feel'
+import { leftScreen } from '../juice'
+import { dismissToast } from '../toast'
+import { Market } from './Market'
 import { Coin, Sheet, useArm } from './parts'
 
-// The couch: what you would like to spend a coin on. Every tomato of couch time costs one coin,
-// however it is split up; nothing is earned here. The balance is what the desk has paid.
+// Where coins go: the couch, which sells time by the tomato, and the market, which sells a thing at
+// once at the price you set (Market.tsx). Their two names are the title, the one you are on lit;
+// the purse stays at the top while the list scrolls, since every price here is read against it.
+
+type Side = 'couch' | 'market'
+const SIDES: { id: Side; label: string }[] = [{ id: 'couch', label: 'Couch' }, { id: 'market', label: 'Market' }]
+/** The side you were on, remembered while the app runs. */
+let lastSide: Side = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tab') === 'market' ? 'market' : 'couch'
 
 export function Couch({ onSearch }: { onSearch?: () => void }) {
+  const s = useMayorly()
+  const coins = useShownCoins(balance(s))
+  const [side, setSide] = useState<Side>(() => lastSide)
+  const purse = useRef<HTMLSpanElement>(null)
+  const go = (to: Side) => {
+    if (to === side) return
+    lastSide = to
+    // A toast is about the side it was said on, and so is what a tap there threw.
+    dismissToast()
+    leftScreen()
+    purse.current?.closest('.screen')?.scrollTo({ top: 0 })
+    setSide(to)
+  }
+  return (
+    <>
+      <header className="top top-stick">
+        <div className="pivot" role="tablist" aria-label="Couch and market">
+          {SIDES.map((x) => (
+            <button key={x.id} type="button" role="tab" id={`side-${x.id}`} aria-selected={side === x.id} aria-controls="side" onClick={() => go(x.id)}>
+              {x.label}
+              {side === x.id && <motion.i layoutId="pivot-bar" className="pivot-bar" transition={spring} />}
+            </button>
+          ))}
+        </div>
+        {side === 'couch' && onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={onSearch} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
+        <span ref={purse} className="coins num" aria-label={`${coins} ${coins === 1 ? 'coin' : 'coins'}`}><Coin scale={1} /><Pop value={coins} /></span>
+      </header>
+      <motion.div key={side} id="side" role="tabpanel" aria-labelledby={`side-${side}`} initial={{ opacity: 0.2, x: side === 'market' ? 28 : -28 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
+        {side === 'couch' ? <CouchList /> : <Market purse={purse} />}
+      </motion.div>
+    </>
+  )
+}
+
+/** What you would like to spend a coin on: every tomato of time costs one, however it is split up, and nothing is earned here. */
+function CouchList() {
   const s = useMayorly()
   const now = useNow(30_000)
   const [title, setTitle] = useState('')
@@ -28,11 +74,6 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
   }
   return (
     <>
-      <header className="top">
-        <h1 className="title" style={{ flex: 1, padding: 0 }}>Couch</h1>
-        {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={onSearch} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
-        <span className="coins num" aria-label={`${coins} coins`}><Coin scale={1} />{coins}</span>
-      </header>
       <p className="help" style={{ padding: '2px 4px 14px' }}>{coins > 0 ? `Every tomato of time here costs one coin of the ${coins} the desk has paid, however it is split up.` : 'Every tomato of time here costs one coin, and the desk pays one for every tomato.'}</p>
       <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Add something to enjoy" aria-label="New couch item" enterKeyHint="done" />
       <div className="list" style={{ marginTop: 10 }}>
