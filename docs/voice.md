@@ -1,4 +1,4 @@
-# Voice: "Hey Mayorly" on the computers, Siri on the iPhone
+# Voice: a wake phrase of your own on the computers, Siri on the iPhone
 
 The discovery spike for MAYOR-63 (2026-12-21): what is possible, what it costs, and how to build it. The goal from the ticket: say "Hey Mayorly", then "switch to Baldur's Gate 3", and the desk switches, as Alt+Q and a pick would.
 
@@ -7,7 +7,7 @@ Voice is for when your hands are busy: cooking, across the room. With a hand on 
 ## In short
 
 - **One command layer for every platform.** The words become an act in `src/shared` (pure, tested), whoever heard them: the computer or Siri. "Switch to X" is `findTasks` and `switchToAction`, the same as Find and the switcher, so a swap-back keeps its clock and Alt+Q undoes it.
-- **Computers: "Hey Mayorly", hands-free.** It runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, offline, one Node addon for macOS and Windows): a keyword spotter that takes "Hey Mayorly" as written, with no training, and a small recognizer for the command, biased toward the titles of your open tasks. Audio never leaves the computer and is never saved. The cost: the microphone is open all day while it is on.
+- **Computers: a wake phrase of your own, hands-free.** "Mayorly" is hard to say and recognizers hear it as "merely", so the phrase is a setting: "Hey Mayorly", "hey tomato", whatever you say easily. It runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, offline, one Node addon for macOS and Windows): a keyword spotter that takes any phrase as written, with no training, and a small recognizer for the command, biased toward the titles of your open tasks. Audio never leaves the computer and is never saved. The cost: the microphone is open all day while it is on.
 - **iPhone: Siri through App Intents.** "Hey Siri, switch to Baldur's Gate 3 in Mayorly", plus "Ask Mayorly" for anything else. The same intents work from Shortcuts and Spotlight at no extra cost.
 - **Android: nothing to build.** Mayorly has no Android app.
 
@@ -15,7 +15,7 @@ Voice is for when your hands are busy: cooking, across the room. With a hand on 
 
 A new `src/shared/voice.ts`, pure, takes the words and the state and gives back what to do:
 
-1. **Tidy the words.** Drop the wake word and filler ("hey Mayorly", "please", "can you", "um"). Numbers both ways, since a recognizer writes "three" or "3" ("Baldur's Gate three" finds "Baldur's Gate 3").
+1. **Tidy the words.** Drop the wake phrase the person set, the app's name as recognizers write it ("Mayorly", "merely", "mayor lee") and filler ("please", "can you", "um"). Numbers both ways, since a recognizer writes "three" or "3" ("Baldur's Gate three" finds "Baldur's Gate 3").
 2. **A small grammar first**, no model needed:
    - *switch to, start, go to, play, open* + a task: switch to it.
    - *switch back, go back*: Alt+Q.
@@ -32,17 +32,24 @@ Tests: a table of spoken lines and the act each makes, grown from what the recog
 
 ### Listening
 
-- **One way in: "Hey Mayorly".** A setting in Settings (the person turns it on; after that it stays on). The microphone stays open and the keyword model listens all the time; the command recognizer only runs after the wake word, and a second of silence ends the command.
+- **One way in: your wake phrase.** A setting in Settings (the person turns it on; after that it stays on). The microphone stays open and the keyword model listens all the time; the command recognizer only runs after the wake word, and a second of silence ends the command.
 - **A microphone that hears the room.** A headset left on the desk will not hear you at the stove; a laptop's or a webcam's microphone will. Settings picks which input it listens on.
-- **Answers you can hear.** You are away from the screen, so a chime says it heard "Hey Mayorly" and the switch sound (`sfx.switch`, already played on every switch) says it switched. The pet shows the words as heard and what it did, for when you look. A wake that hears no command closes with a lower chime.
+- **Answers you can hear.** You are away from the screen, so a chime says it heard the wake phrase and the switch sound (`sfx.switch`, already played on every switch) says it switched. The pet shows the words as heard and what it did, for when you look. A wake that hears no command closes with a lower chime.
+
+### Your own wake phrase
+
+- **The phrase is yours.** Typed as words in Settings: "Hey Mayorly", "hey tomato", "okay mayor". Several at once is fine, one per line; suggestions sit under the box. The words after it are the command, whatever the phrase.
+- **No training, no restart.** sherpa-onnx's spotter takes a phrase as the model's word pieces. Mayorly turns the typed phrase into them in JS (sentencepiece BPE from the model's own vocabulary, held by tests to what sherpa-onnx's `text2token` gives) and hands the new list to a new listening stream (`createStream(keywords)`), at once.
+- **A good phrase** is two to four words and four syllables or more, and not words said all day near the desk ("okay" or "switch" alone). Settings says when a phrase is too short.
+- **Test it where you will say it.** A Test button listens while you say the phrase a few times, from the stove if that is where, shows how sure the spotter was each time, and sets that phrase's own threshold from it (the keyword list holds a boost and a threshold per phrase). A phrase it cannot hear well says so in Settings, not by failing you in the kitchen.
 
 ### Wake word options
 
-| Option | "Hey Mayorly" | How it runs | Licence, cost | Verdict |
+| Option | A phrase of your own | How it runs | Licence, cost | Verdict |
 |---|---|---|---|---|
-| sherpa-onnx keyword spotter | Written in a text file, no training (open vocabulary) | Offline; Node addon for macOS and Windows, x64 and arm64; a 3.3M-parameter model, about 16 MB; a Chinese and English model too | Apache-2.0; 16.8k stars, active | **Use this** |
-| openWakeWord | Needs a model trained for it (synthetic speech, Python) | ONNX, Python first; Node would need a port | Code Apache-2.0; its own trained models are non-commercial | No |
-| Picovoice Porcupine | Trained in their console | Offline, but the key is checked online | Free tier keys were reported to stop working after 30 June 2026; paid otherwise | No |
+| sherpa-onnx keyword spotter | Written as text, no training (open vocabulary), changed any time | Offline; Node addon for macOS and Windows, x64 and arm64; a 3.3M-parameter model, about 16 MB; a Chinese and English model too | Apache-2.0; 16.8k stars, active | **Use this** |
+| openWakeWord | A model trained for each phrase (synthetic speech, Python) | ONNX, Python first; Node would need a port | Code Apache-2.0; its own trained models are non-commercial | No |
+| Picovoice Porcupine | Trained in their console, per phrase | Offline, but the key is checked online | Free tier keys were reported to stop working after 30 June 2026; paid otherwise | No |
 | The operating system | Neither macOS nor Windows lets an app add a wake word | | | No |
 | A full recognizer always on, matching the words | Yes | Transcribes everything all day | Free | No: costs power for nothing |
 
@@ -66,10 +73,10 @@ Tests: a table of spoken lines and the act each makes, grown from what the recog
 
 ### What it costs
 
-- **The microphone light.** macOS shows its orange dot, and Windows its microphone icon, for as long as an app holds the microphone: with "Hey Mayorly" on, all day. That is the price of hands-free, and the setting says so.
+- **The microphone light.** macOS shows its orange dot, and Windows its microphone icon, for as long as an app holds the microphone: with the wake phrase on, all day. That is the price of hands-free, and the setting says so.
 - **Distance.** Every recognizer hears worse across a room. Test it from the kitchen with the microphone the founder will use, and tune for that.
 - **Power.** The keyword model is made to run all the time, but it must be measured on the founder's PC and Mac before it ships (aim: under 2% of one core). A setting can stop listening on battery.
-- **Wrong wakes.** A threshold, tuned from `[voice]` log lines (score and time, never audio), as the stream rules are tuned from `[stream]` lines. A wake that hears no command within 5 seconds closes quietly. A friend saying "Hey Mayorly" on voice chat only reaches the microphone without a headset.
+- **Wrong wakes.** A threshold, tuned from `[voice]` log lines (score and time, never audio), as the stream rules are tuned from `[stream]` lines. A wake that hears no command within 5 seconds closes quietly. A friend saying your phrase on voice chat only reaches the microphone without a headset.
 - **Privacy.** Audio stays in memory and is dropped once read. Only the words reach the clerk, and only when the grammar could not place them.
 
 ## 3. The iPhone: Siri
@@ -79,6 +86,8 @@ An app cannot listen in the background on iOS, so the phone goes through Siri, a
 - **App Intents in the app target** (Swift, beside the plugins): `SwitchTaskIntent` with a `TaskEntity` parameter, and intents for pause, resume and skip rest. `TaskQuery` (an `EntityStringQuery`) reads the open entries and couch items from the save the app keeps in its Library folder (`mayorly/`), so Siri can match a title without the web layer running.
 - **App Shortcuts** give the spoken phrases: "Switch to *task* in Mayorly", "Start *task* in Mayorly", "Pause Mayorly", "Ask Mayorly".
 - **What Apple allows** (an Apple engineer on its developer forums): a phrase names the app; a parameter inside a phrase must be an entity Siri already knows, never free text; developers report those phrases matching unreliably. So "Ask Mayorly" is a phrase with no parameter: Siri asks "What should Mayorly do?" and the answer, free text, goes to the command layer above.
+- **Siri may hear "Mayorly" as "merely" too**, and its phrases must name the app. Info.plist's `INAlternativeAppNames` gives Siri up to three other names, each with a "sounds like" hint; Apple says it still works for App Shortcuts, and developers report it unreliable. Pick them by trying them on the founder's iPhone ("Mayor", "Merely").
+- **A phrase of your own, here too.** Any shortcut you make in the Shortcuts app can run one of Mayorly's intents, and Siri runs it by the name you gave it, with no app name: "Hey Siri, kitchen time" asks what to do and hands the answer to Ask Mayorly; "Hey Siri, back to work" switches to a task you set. The phone's Settings says how and opens Shortcuts.
 - **The intent opens the app** and hands the command to the web layer through a plugin event; the desk switches there and lands on the timer, as every start does on the phone (`feel.ts`). Acting without opening the app would need the Swift side to act on the state, or to call the server as the connector does. Later, if wanted.
 - **The phone then runs the desk**, as when you pick a task there; the computer holds it where it stands and takes it back at your next key there.
 - **Free with it:** the same intents appear in Shortcuts and Spotlight.
@@ -91,8 +100,8 @@ There is no Android app (`src/mobile` is an old web preview). Android's way is A
 ## 5. The build, in tickets
 
 1. **MAYOR-80, voice commands: words to an act** (`src/shared/voice.ts`, pure): the tidy, the grammar, the task search with the clerk's pick, the switch log's `voice` cause, the table of tests. Everything else waits on this.
-2. **MAYOR-82, computers: "Hey Mayorly", hands-free**: the microphone in the page and its input picked in Settings, sherpa-onnx in a utility process (the keyword spotter, voice activity, a recognizer with the tasks' titles as hotwords), models on first use, macOS and Windows permissions, the chimes and the pet's line, the threshold tuned from `[voice]` lines, power and distance measured. Done when the founder says "Hey Mayorly, switch to Baldur's Gate 3" from the kitchen and the desk switches, on both computers.
-3. **MAYOR-83, iPhone: "Hey Siri, switch to X in Mayorly"**: the App Intents and App Shortcuts above, the entity query from the save, the hand-off to the web layer.
+2. **MAYOR-82, computers: a wake phrase of your own, hands-free**: the phrases in Settings (several, turned into word pieces in JS, a Test that sets each one's threshold), the microphone in the page and its input picked in Settings, sherpa-onnx in a utility process (the keyword spotter, voice activity, a recognizer with the tasks' titles as hotwords), models on first use, macOS and Windows permissions, the chimes and the pet's line, the threshold tuned from `[voice]` lines, power and distance measured. Done when the founder says his own phrase and "switch to Baldur's Gate 3" from the kitchen and the desk switches, on both computers.
+3. **MAYOR-83, iPhone: "Hey Siri, switch to X in Mayorly"**: the App Intents and App Shortcuts above, the entity query from the save, the hand-off to the web layer, other names for the app (`INAlternativeAppNames`), and Settings' note on naming a shortcut of your own.
 
 MAYOR-81 (talk on a hotkey) was dropped: a hand on the keyboard already has Alt+F and Alt+Q.
 
@@ -106,6 +115,6 @@ MAYOR-81 (talk on a hotkey) was dropped: a hand on the keyboard already has Alt+
 - sherpa-onnx: [repository](https://github.com/k2-fsa/sherpa-onnx), [keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/index.html), [Node package](https://www.npmjs.com/package/sherpa-onnx-node)
 - openWakeWord: [models and licence](https://huggingface.co/davidscripka/openwakeword)
 - Picovoice: [pricing](https://picovoice.ai/pricing), [free tier keys after June 2026](https://community.home-assistant.io/t/fyi-picovoice-confirmed-free-tier-accesskeys-will-stop-working-after-june-30-2026/1012744)
-- Apple: [SpeechAnalyzer, WWDC25](https://developer.apple.com/videos/play/wwdc2025/277/), [App Shortcut phrases with parameters](https://developer.apple.com/forums/thread/759909), [parameter recognition](https://developer.apple.com/forums/thread/782605)
+- Apple: [app name synonyms](https://developer.apple.com/documentation/sirikit/specifying-synonyms-for-your-app-name), [SpeechAnalyzer, WWDC25](https://developer.apple.com/videos/play/wwdc2025/277/), [App Shortcut phrases with parameters](https://developer.apple.com/forums/thread/759909), [parameter recognition](https://developer.apple.com/forums/thread/782605)
 - Electron and Web Speech: [the `network` error](https://groups.google.com/a/chromium.org/g/chromium-dev/c/RBZXqc0Zvmc)
 - Android: [App Actions](https://developer.android.com/guide/app-actions/action-schema), [Assistant replaced by Gemini](https://www.androidauthority.com/google-assistant-shutdown-3694622)
