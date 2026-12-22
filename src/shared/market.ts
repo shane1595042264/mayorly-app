@@ -42,7 +42,7 @@ export const sellIdea = (x: Idea): Action => ({ type: 'market/add', ...x, idea: 
 export const putAwayIdea = (s: MayorlyState, title: string): Action => ({ type: 'settings/update', patch: { marketHidden: [...(s.settings.marketHidden ?? []), title] } })
 export const bringBackIdeas = (s: MayorlyState): Action => ({ type: 'settings/update', patch: { marketHidden: (s.settings.marketHidden ?? []).filter((t) => !IDEAS.some((x) => x.title === t)) } })
 
-/** A price as the reducer takes it: whole coins, 1 to 999. */
+/** What was typed, as a price the reducer takes: whole coins, 1 to 999. */
 export const wholePrice = (n: number): number => Math.min(PRICE_MAX, Math.max(1, Math.round(n) || 1))
 
 export interface Standing {

@@ -526,7 +526,7 @@ function Card({ ref, it, s, seen, now, selected, editing, shake, buy, short, ent
             <div className="market-meter" aria-hidden>
               <motion.span initial={false} animate={{ scaleX: Math.min(1, seen / it.price) }} transition={{ type: 'spring', stiffness: 200, damping: 30 }} />
             </div>
-            <p className="market-stat">{bought.count ? `Bought ${bought.count}x, last ${ago(now - (bought.lastAt ?? now))}` : 'Never bought'}</p>
+            <p className="market-stat">{bought.count ? `Bought ${bought.count}x, ${bought.count > 1 ? 'last ' : ''}${ago(now - (bought.lastAt ?? now))}` : 'Never bought'}</p>
             <div className="market-foot">
               <span className={`market-need ${can ? '' : 'is-short'}`}>
                 {can ? (times > 1 ? `${times}x in the wallet` : 'In the wallet') : <>Need <b className="mono num">{it.price - seen}</b> more</>}

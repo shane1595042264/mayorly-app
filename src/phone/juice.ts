@@ -15,7 +15,9 @@ import { anySheet } from './sheets'
 // nothing that holds one of the founder's drawings turns at all, so no sprite is drawn tilted.
 // Reduce Motion keeps the sound and the haptic and drops the movement.
 
-const PRESSABLE = 'button, [role=button], [role=switch], [role=tab], .row, .task, .swatch'
+// A row that opens something is a button; one that only says something (a log line, a setting beside
+// its switch) stays still under the finger.
+const PRESSABLE = 'button, [role=button], [role=switch], [role=tab], .task, .swatch'
 const COMBO_MS = 650
 const COLORS = ['#f0ae3c', '#ffffff', '#ff8a7a', '#ffd27a']
 

@@ -2,6 +2,13 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The market on your iPhone
+
+- The Couch tab has a second side, Market: the things you priced in coins, as on your computers. Hold Buy until it fills and the coins leave your purse for it. Undo is in the note at the bottom, and in the Bought list for ten minutes.
+- Type a name to put something up for sale, then set its price and when it is allowed. Tap an item to buy it without holding, to change it, or to take it off.
+- Titles no longer sit under the iPhone's clock. After some updates the iPhone did not tell Mayorly how much room the clock takes. Mayorly now asks again, and until it hears it leaves the room it had last time. Rows you scroll go behind the clock, not through it.
+- Opening a second entry's menu on the iPhone right after closing the first no longer shows the first one's name and estimate, which it then saved onto the second.
+
 ## See where the clerk put it
 
 - After you capture something, the clerk says where it went. Until now that word was often replaced by "The tray is empty" a moment later.

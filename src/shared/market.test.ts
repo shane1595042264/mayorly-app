@@ -49,11 +49,19 @@ describe('the market’s counter', () => {
     expect(standing(-3, 10)).toEqual({ can: false, times: 0, need: 10, share: 0 })
   })
 
-  it('takes a price as the reducer does', () => {
-    for (const [n, p] of [[0, 1], [-4, 1], [2.4, 2], [1200, 999], [NaN, 1]] as const) expect(wholePrice(n)).toBe(p)
+  it('turns whatever was typed into a price the reducer takes as it is', () => {
     const w = world()
-    w.run({ type: 'market/add', title: 'x'.repeat(TITLE_MAX + 5), price: 1200, note: 'y'.repeat(NOTE_MAX + 5) })
+    for (const [n, p] of [[0, 1], [-4, 1], [2.4, 2], [1200, 999], [NaN, 1]] as const) {
+      expect(wholePrice(n)).toBe(p)
+      w.run({ type: 'market/add', title: `typed ${n}`, price: wholePrice(n) })
+      expect(marketList(w.s).find((x) => x.title === `typed ${n}`)?.price).toBe(p)
+    }
+  })
+
+  it('lets nothing longer be typed than the reducer keeps', () => {
+    const w = world()
+    w.run({ type: 'market/add', title: 'x'.repeat(TITLE_MAX + 5), price: 3, note: 'y'.repeat(NOTE_MAX + 5) })
     const it = marketList(w.s)[0]
-    expect([it.title.length, it.note?.length, it.price]).toEqual([TITLE_MAX, NOTE_MAX, wholePrice(1200)])
+    expect([it.title.length, it.note?.length]).toEqual([TITLE_MAX, NOTE_MAX])
   })
 })

@@ -14,7 +14,7 @@ import { captured, refuse, tap, waiting } from '../feel'
 import { agoLabel } from '../recent'
 import { dismissToast, showToast } from '../toast'
 import { rowIn, soft } from './motion'
-import { Coin, Sheet, useArm } from './parts'
+import { ARM_MS, Coin, nudge, pulse, Sheet, useArm, useOpen } from './parts'
 
 // The market on the phone: the couch's other side. The couch sells time by the tomato; this sells a
 // thing at once, at a price you set (empower the next game, a night off). It is the deck's market
@@ -36,12 +36,19 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
   const seen = useShownCoins(wallet)
   const items = marketList(s)
   const [title, setTitle] = useState('')
-  const [form, setForm] = useState<{ item: MarketItem | null; title: string; n: number } | null>(null)
-  const forms = useRef(0)
-  const openForm = (item: MarketItem | null, first = '') => setForm({ item, title: first, n: ++forms.current })
-  const [menu, setMenu] = useState<MarketItem | null>(null)
+  const [form, openForm, closeForm] = useOpen<{ item: MarketItem | null; title: string }>()
+  const [menu, openMenu, closeMenu] = useOpen<MarketItem>()
   const [shake, setShake] = useState<{ id: string; n: number } | null>(null)
   const lastBuy = useRef<{ id: string; at: number } | null>(null)
+  // These lists move as something joins or leaves them, so the second tap of a double tap would land
+  // on what slid under the finger, and sell or put away that too.
+  const moved = useRef(-ARM_MS)
+  const once = (f: () => void) => () => {
+    const t = performance.now()
+    if (t - moved.current < ARM_MS) return waiting()
+    moved.current = t
+    f()
+  }
 
   const short = (it: MarketItem) => {
     refuse()
@@ -113,7 +120,7 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
     if (!title.trim()) return
     captured()
     ;(document.activeElement as HTMLElement | null)?.blur()
-    openForm(null, title.trim())
+    openForm({ item: null, title: title.trim() })
   }
 
   return (
@@ -123,7 +130,7 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
       <ul className="mk-list">
         <AnimatePresence initial={false}>
           {items.map((it, i) => (
-            <Card key={it.id} it={it} index={i} seen={seen} shake={shake?.id === it.id ? shake.n : 0} bought={marketBought(s, it.id).count} onOpen={() => setMenu(it)} onBuy={(el) => buy(it, el)} onShort={() => short(it)} />
+            <Card key={it.id} it={it} index={i} seen={seen} shake={shake?.id === it.id ? shake.n : 0} bought={marketBought(s, it.id).count} onOpen={() => openMenu(it)} onBuy={(el) => buy(it, el)} onShort={() => short(it)} />
           ))}
         </AnimatePresence>
       </ul>
@@ -134,7 +141,7 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
             <AnimatePresence initial={false}>
               {ideas.map((x, i) => (
                 <motion.div key={x.title} className="mk-idea" {...arrives(i)}>
-                  <button type="button" className="row" aria-label={`Put ${x.title} up for sale at ${x.price} ${coinsWord(x.price)}`} onClick={() => sell(x)}>
+                  <button type="button" className="row" aria-label={`Put ${x.title} up for sale at ${x.price} ${coinsWord(x.price)}`} onClick={once(() => sell(x))}>
                     <Plus size={18} className="mk-idea-plus" aria-hidden />
                     <span className="row-main">
                       <span className="row-title">{x.title}</span>
@@ -142,12 +149,12 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
                     </span>
                     <Price n={x.price} />
                   </button>
-                  <button type="button" className="mk-idea-x" aria-label={`Put away the idea ${x.title}`} onClick={() => { sfx.drop(); act(putAwayIdea(current(), x.title)) }}><X size={16} /></button>
+                  <button type="button" className="mk-idea-x" aria-label={`Put away the idea ${x.title}`} onClick={once(() => { sfx.drop(); act(putAwayIdea(current(), x.title)) })}><X size={16} /></button>
                 </motion.div>
               ))}
             </AnimatePresence>
             {away > 0 && (
-              <button type="button" className="row add" onClick={() => { sfx.tick(); act(bringBackIdeas(current())) }}>
+              <button type="button" className="row add" onClick={once(() => { sfx.tick(); act(bringBackIdeas(current())) })}>
                 <ArrowCounterClockwise size={18} aria-hidden />
                 <span className="row-title">Bring back {away} {away === 1 ? 'idea' : 'ideas'}</span>
               </button>
@@ -176,7 +183,7 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
           <div className="list">
             {removed.map((m) => (
               <LogRow key={m.id} title={m.title} sub={agoLabel(m.archivedAt ?? now, now)} quiet>
-                <button type="button" className="btn mk-small" aria-label={`Put ${m.title} back on sale`} onClick={() => { dismissToast(); putBack(m) }}>Put back</button>
+                <button type="button" className="btn mk-small" aria-label={`Put ${m.title} back on sale`} onClick={once(() => { dismissToast(); putBack(m) })}>Put back</button>
               </LogRow>
             ))}
           </div>
@@ -185,17 +192,17 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
       <AnimatePresence>
         {menu && (
           <ItemMenu
-            key={`menu-${menu.id}`}
-            id={menu.id}
-            onClose={() => setMenu(null)}
-            onBuy={(it) => { setMenu(null); buy(it, document.querySelector(`[data-item="${CSS.escape(it.id)}"] .mk-buy`)) }}
-            onEdit={(it) => { setMenu(null); openForm(it) }}
-            onRemove={(it) => { setMenu(null); remove(it) }}
+            key={`menu-${menu.n}`}
+            id={menu.it.id}
+            onClose={closeMenu}
+            onBuy={(it) => { closeMenu(); buy(it, document.querySelector(`[data-item="${CSS.escape(it.id)}"] .mk-buy`)) }}
+            onEdit={(it) => { closeMenu(); openForm({ item: it, title: it.title }) }}
+            onRemove={(it) => { closeMenu(); remove(it) }}
           />
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {form && <ItemForm key={`form-${form.n}`} item={form.item} first={form.title} onClose={() => setForm(null)} onAdded={() => setTitle('')} />}
+        {form && <ItemForm key={`form-${form.n}`} item={form.it.item} first={form.it.title} onClose={closeForm} onAdded={() => setTitle('')} />}
       </AnimatePresence>
       <CoinsInAir />
     </>
@@ -236,7 +243,7 @@ function Card({ it, index, seen, shake, bought, onOpen, onBuy, onShort }: {
   it: MarketItem; index: number; seen: number; shake: number; bought: number
   onOpen: () => void; onBuy: (el: Element) => boolean; onShort: () => void
 }) {
-  const { can, share } = standing(seen, it.price)
+  const { can, need, share } = standing(seen, it.price)
   const words = standsWords(seen, it.price)
   const controls = useAnimationControls()
   useEffect(() => {
@@ -254,21 +261,27 @@ function Card({ it, index, seen, shake, bought, onOpen, onBuy, onShort }: {
           <span className="track mk-meter" aria-hidden><i style={{ width: `${share * 100}%` }} /></span>
           <span className="mk-stand">{words}</span>
         </button>
-        <HoldToBuy can={can} label={`Hold to buy ${it.title} for ${it.price} ${coinsWord(it.price)}`} bought={bought} onBuy={onBuy} onShort={onShort} />
+        <HoldToBuy can={can} label={can ? `Hold to buy ${it.title} for ${it.price} ${coinsWord(it.price)}` : `${it.title}, ${need} more ${coinsWord(need)} to buy it`} bought={bought} onBuy={onBuy} onShort={onShort} onMenu={onOpen} />
       </motion.div>
     </motion.li>
   )
 }
 
-/** A finger this far off the button has let go of it: the way to change your mind mid-hold. */
+/** A finger this far off a button has let go of it: the way to change your mind mid-hold. */
 const SLIP_PX = 20
+/** The finger is off the button it is held on. iOS keeps sending a touch to the button it began on, so nothing else says so. */
+function slipped(e: React.PointerEvent): boolean {
+  const r = e.currentTarget.getBoundingClientRect()
+  return e.clientX < r.left - SLIP_PX || e.clientX > r.right + SLIP_PX || e.clientY < r.top - SLIP_PX || e.clientY > r.bottom + SLIP_PX
+}
 
 /**
  * Bought by holding: the fill runs across the button, ticking in the hand on the way, and the
  * purchase lands when it is full. Lifting early drains it, and the button says Hold for a moment. A
- * finger that starts to scroll or slides off never buys. Short of coins, a tap says so.
+ * finger that starts to scroll or slides off never buys. Short of coins, a tap says so. Pressed with
+ * no finger at all (a key, an assistive tool), it opens the item's menu, where buying takes two taps.
  */
-function HoldToBuy({ can, label, bought, onBuy, onShort }: { can: boolean; label: string; bought: number; onBuy: (el: Element) => boolean; onShort: () => void }) {
+function HoldToBuy({ can, label, bought, onBuy, onShort, onMenu }: { can: boolean; label: string; bought: number; onBuy: (el: Element) => boolean; onShort: () => void; onMenu: () => void }) {
   const [phase, setPhase] = useState<'rest' | 'holding' | 'bought' | 'early'>('rest')
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const landed = useRef(false)
@@ -308,9 +321,7 @@ function HoldToBuy({ can, label, bought, onBuy, onShort }: { can: boolean; label
     }, HOLD_MS))
   }
   const move = (e: React.PointerEvent) => {
-    const r = btn.current?.getBoundingClientRect()
-    if (!r || phase !== 'holding') return
-    if (e.clientX < r.left - SLIP_PX || e.clientX > r.right + SLIP_PX || e.clientY < r.top - SLIP_PX || e.clientY > r.bottom + SLIP_PX) stop('rest')
+    if (phase === 'holding' && slipped(e)) stop('rest')
   }
   const word = phase === 'bought' ? 'Bought' : phase === 'holding' || phase === 'early' ? 'Hold' : can ? 'Buy' : 'Short'
   return (
@@ -319,19 +330,21 @@ function HoldToBuy({ can, label, bought, onBuy, onShort }: { can: boolean; label
       type="button"
       className={`mk-buy is-${phase} ${can ? '' : 'is-short'}`}
       aria-label={label}
+      style={{ ['--hold' as string]: `${HOLD_MS}ms` }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={() => stop('early')}
       onPointerCancel={() => stop('rest')}
       onContextMenu={(e) => e.preventDefault()}
-      onClick={() => {
+      onClick={(e) => {
         // The lift that ends a hold: the purchase, or the refusal, was its answer.
         if (landed.current) {
           landed.current = false
           return waiting()
         }
+        if (e.detail === 0) return onMenu()
         if (!can) return onShort()
-        // A tap, or a key or VoiceOver with no hold in it: nothing is bought, and the button says how.
+        // A tap with no hold in it: nothing is bought, and the button says how.
         waiting()
         if (phase === 'rest') {
           setPhase('early')
@@ -363,7 +376,7 @@ function ItemMenu({ id, onClose, onBuy, onEdit, onRemove }: { id: string; onClos
   const b = marketBought(s, it.id)
   return (
     <Sheet title={it.title} label="For sale" short onClose={onClose}>
-      <p className="mk-sheet-line"><Price n={it.price} /><span>{b.count ? `Bought ${b.count === 1 ? 'once' : `${b.count} times`}, last ${agoLabel(b.lastAt ?? now, now)}` : 'Never bought'}</span></p>
+      <p className="mk-sheet-line"><Price n={it.price} /><span>{b.count ? `Bought ${b.count === 1 ? 'once,' : `${b.count} times, last`} ${agoLabel(b.lastAt ?? now, now)}` : 'Never bought'}</span></p>
       {it.note && <p className="mk-sheet-note">{it.note}</p>}
       <div className="menu">
         <button type="button" disabled={!can} data-armed={sure || undefined} onClick={() => { if (yes()) onBuy(it) }}>
@@ -376,33 +389,46 @@ function ItemMenu({ id, onClose, onBuy, onEdit, onRemove }: { id: string; onClos
   )
 }
 
-/** Something new for sale, or a change to what is. Cancel throws the changes away; a swipe down keeps them, as the other forms do. */
+/**
+ * Something new for sale, or a change to what is. Cancel throws the changes away. A swipe down or a
+ * tap outside keeps them, as the other forms do: saved when they can be; with the name missing the
+ * form stays up, says so, and points at Cancel.
+ */
 function ItemForm({ item, first, onClose, onAdded }: { item: MarketItem | null; first: string; onClose: () => void; onAdded: () => void }) {
   const s = useMayorly()
   const [title, setTitle] = useState(item?.title ?? first)
   const [price, setPrice] = useState(item?.price ?? PRICE_FIRST)
   const [note, setNote] = useState(item?.note ?? '')
   const [tried, setTried] = useState(false)
+  const [typing, setTyping] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
   const missing = !title.trim()
+  const changed = title.trim() !== (item?.title ?? first) || price !== (item?.price ?? PRICE_FIRST) || note.trim() !== (item?.note ?? '')
   const have = balance(s)
+  // Taken off on another device while this was open: Save puts it back.
+  const gone = item !== null && !s.market.some((x) => x.id === item.id && x.archivedAt === null)
   const save = () => {
     const t = title.trim()
     if (!t) {
       setTried(true)
-      refuse()
+      nudge(field.current)
       field.current?.focus()
       return
     }
     const name = t.slice(0, TITLE_MAX)
     onClose()
     if (item) {
-      if (t === item.title && price === item.price && note.trim() === (item.note ?? '')) return
+      if (!changed && !gone) return
       sfx.place()
+      if (gone) act({ type: 'market/restore', id: item.id })
       act({ type: 'market/update', id: item.id, patch: { title: t, price, note } })
-      showToast(`Saved ${name}, ${price} ${coinsWord(price)}`, {
+      showToast(gone ? `Put ${name} back on sale at ${price} ${coinsWord(price)}` : `Saved ${name}, ${price} ${coinsWord(price)}`, {
         name,
-        undo: () => act({ type: 'market/update', id: item.id, patch: { title: item.title, price: item.price, note: item.note ?? '' } }),
+        undo: () => {
+          act({ type: 'market/update', id: item.id, patch: { title: item.title, price: item.price, note: item.note ?? '' } })
+          if (gone) act({ type: 'market/delete', id: item.id })
+        },
         still: () => current().market.some((x) => x.id === item.id && x.archivedAt === null && x.title === name && x.price === price),
       })
       return
@@ -417,18 +443,27 @@ function ItemForm({ item, first, onClose, onAdded }: { item: MarketItem | null; 
       still: () => current().market.some((x) => x.id === made.id && x.archivedAt === null),
     })
   }
-  // With no name there is nothing to keep; the line it was typed on still has what it had.
-  const dismiss = () => (missing ? onClose() : save())
+  // Nothing changed is nothing to keep: a new item's name is still in the line it was typed on.
+  const dismiss = () => {
+    if (!changed) return onClose()
+    if (!missing) return save()
+    setTried(true)
+    nudge(field.current)
+    pulse(cancel.current)
+  }
   return (
-    <Sheet title={item ? 'Change it' : 'Put up for sale'} short done="Cancel" onDone={onClose} onClose={dismiss}>
+    <Sheet title={item ? 'Change it' : 'Put up for sale'} short done="Cancel" doneRef={cancel} onDone={onClose} onClose={dismiss}
+      // iOS's number pad has no key that ends it, and it covers Save: this puts it away.
+      action={typing ? <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>Done</button> : undefined}>
+      {gone && <p className="cal-sheet-note danger cal-first">Taken off on another device. Save puts it back.</p>}
       <label className="label" htmlFor="mk-title">What it is</label>
       <textarea ref={field} id="mk-title" className="field entry-title" rows={title.length > 32 ? 2 : 1} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} placeholder="Empower the next game" autoComplete="off" enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); field.current?.blur() } }} aria-invalid={tried && missing} aria-describedby={tried && missing ? 'mk-title-problem' : undefined} />
       {tried && missing && <p id="mk-title-problem" className="error" role="alert">It needs a name.</p>}
       <span className="label" id="mk-price-label">Price</span>
-      <PriceField value={price} set={setPrice} />
+      <PriceField value={price} set={setPrice} onTyping={setTyping} />
       <p className="help mk-price-help">{price} {price === 1 ? 'tomato' : 'tomatoes'} at the desk, about {span(price * s.settings.focusMin * 60_000)}. You have {have} {coinsWord(have)}.</p>
       <label className="label" htmlFor="mk-note">When it is allowed</label>
-      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional: after a LeetCode solved in time" />
+      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after a LeetCode solved in time" />
       <div className="btn-row cal-form-actions">
         <button type="button" className="btn white" onClick={save}>{item ? 'Save' : 'Put it up for sale'}</button>
       </div>
@@ -437,7 +472,7 @@ function ItemForm({ item, first, onClose, onAdded }: { item: MarketItem | null; 
 }
 
 /** Whole coins, 1 to 999: a step a tap, a run while held, or typed. An empty box goes back to the price it had. */
-function PriceField({ value, set }: { value: number; set: (n: number) => void }) {
+function PriceField({ value, set, onTyping }: { value: number; set: (n: number) => void; onTyping: (on: boolean) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const was = useRef(value)
   // A step while the box is being typed in goes on from what it says, and the box follows.
@@ -459,13 +494,13 @@ function PriceField({ value, set }: { value: number; set: (n: number) => void })
           value={draft ?? String(value)}
           style={{ width: `${Math.max(1, (draft ?? String(value)).length) + 0.2}ch` }}
           // iOS puts the caret where the finger was after the focus: all of it is selected a moment later.
-          onFocus={(e) => { was.current = value; const el = e.currentTarget; requestAnimationFrame(() => el.setSelectionRange(0, 3)) }}
+          onFocus={(e) => { onTyping(true); was.current = value; const el = e.currentTarget; requestAnimationFrame(() => el.setSelectionRange(0, 3)) }}
           onChange={(e) => {
             const d = e.target.value.replace(/\D/g, '').slice(0, 3)
             setDraft(d)
             set(d ? wholePrice(Number(d)) : was.current)
           }}
-          onBlur={() => setDraft(null)}
+          onBlur={() => { onTyping(false); setDraft(null) }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
       </label>
@@ -501,10 +536,11 @@ function StepButton({ label, disabled, step, children }: { label: string; disabl
       className="mk-step"
       aria-label={label}
       disabled={disabled}
-      onPointerDown={(e) => { if (e.button !== 0) return; ran.current = 0; stop(); timer.current = setTimeout(run, 380) }}
+      // Held, it is not the sheet's to drag: a thumb that wobbles would carry the sheet along.
+      onPointerDown={(e) => { e.stopPropagation(); if (e.button !== 0) return; ran.current = 0; stop(); timer.current = setTimeout(run, 380) }}
+      onPointerMove={(e) => { if (timer.current && slipped(e)) stop() }}
       onPointerUp={stop}
       onPointerCancel={stop}
-      onPointerLeave={stop}
       onContextMenu={(e) => e.preventDefault()}
       // The lift after a run is not one step more.
       onClick={() => { if (ran.current) { ran.current = 0; return waiting() } step() }}
