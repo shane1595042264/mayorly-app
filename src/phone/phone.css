@@ -26,8 +26,9 @@
   --r-card: 20px;
   --r-row: 14px;
   --gutter: 20px;
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
+  /* The kept ones are set only while the page has not been told its insets (safearea.ts). */
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--kept-t, 0px));
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--kept-b, 0px));
   color-scheme: dark;
 }
 

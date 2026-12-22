@@ -13,7 +13,8 @@ import { afterEvents } from './feel'
 import { startJuice } from './juice'
 import { setSoundEnabled, warmAudio } from '../renderer/src/lib/sfx'
 import { Capacitor } from '@capacitor/core'
-import { native } from './platform'
+import { native, platformName } from './platform'
+import { keepSafeArea } from './safearea'
 import { setEngine } from './store'
 import { applyStagedAtLaunch, checkForUpdate, markBooted } from './updater'
 import { App } from './ui/App'
@@ -22,6 +23,8 @@ import './phone.css'
 async function boot() {
   // A bundle downloaded last session goes in first; the page reloads into it.
   if (applyStagedAtLaunch()) return
+  // Before anything is drawn: the room the clock and the home bar take, whether WebKit said or not.
+  if (platformName === 'ios') keepSafeArea()
   // One line in the device log saying what this bundle can reach natively, for diagnosing an install.
   if (native) console.log('[phone] native plugins', JSON.stringify(((window as { Capacitor?: { PluginHeaders?: { name: string }[] } }).Capacitor?.PluginHeaders ?? []).map((h) => h.name)), 'AuthSession', Capacitor.isPluginAvailable('AuthSession'))
   const engine = await PhoneEngine.boot()

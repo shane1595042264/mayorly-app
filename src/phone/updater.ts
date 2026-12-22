@@ -4,6 +4,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 import { unzipSync } from 'fflate'
 import { BUILD } from '../shared/build'
 import { native } from './platform'
+import { insetsReady } from './safearea'
 
 // Updates to the phone's web layer, without a reinstall. Every push to main publishes the
 // built web layer with the desktop release (mayorly-phone.zip and its manifest). The app reads
@@ -108,6 +109,9 @@ export function applyStagedAtLaunch(): boolean {
 async function apply(o: Ota) {
   const staged = o.staged
   if (!staged) return
+  // The new bundle is a second page. Going to it while this one's safe area is still on its way
+  // would leave it with none, its titles under the clock.
+  await insetsReady()
   o.trial = staged
   delete o.staged
   save(o)
