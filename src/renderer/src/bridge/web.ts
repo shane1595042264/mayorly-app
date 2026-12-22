@@ -7,7 +7,8 @@ import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared
 import { clampAnchor, cornerAnchor, homeAnchor, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
 import { machineZone, replanAction } from '../../../shared/windows'
-import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord } from '../../../shared/switchlog'
+import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
+import { makeVoice } from '../../../shared/voice'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { physicalKey } from '../lib/keys'
 import { demoState } from './demo'
@@ -72,11 +73,11 @@ export function createWebBridge(): Bridge {
   // The switch log, in-page: the same record main keeps, for the browser build and its checks.
   const switches: SwitchRecord[] = []
   const switchSubs = new Set<(r: SwitchRecord) => void>()
-  function dispatch(action: Action) {
+  function dispatch(action: Action, why?: SwitchWhy) {
     const now = Date.now()
     const r = reduce(state, action, { now, newId, random: Math.random, device: 'web' })
     const changed = r.state !== state
-    const rec = changed ? switchRecord(state, r.state, action, r.events, undefined, now, newId()) : null
+    const rec = changed ? switchRecord(state, r.state, action, r.events, why, now, newId()) : null
     const before = deskSeen(state)
     const onDesk = deskEntry(state)
     state = r.state
@@ -124,8 +125,26 @@ export function createWebBridge(): Bridge {
     dispatch({ type: 'desk/tick' })
   }, 1000)
 
+  // The clerk's words on the pet; here only voice speaks, through the same caption.
+  const clerkSubs = new Set<(n: { phase: 'working' | 'done'; text: string; at?: number }) => void>()
+
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
-  if (scratch) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state }
+  // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over
+  // (MAYOR-80); a line to add goes in as Capture's would, filed by its prefix.
+  if (scratch) {
+    const voice = makeVoice({
+      state: () => state,
+      now: () => Date.now(),
+      act: (actions, why) => actions.forEach((a) => dispatch(a, why)),
+      capture: (line) => dispatch({ type: 'entry/capture', text: line }),
+      options: () => ({ askBeforeClear: false }),
+      show: (r) => {
+        const text = 'says' in r ? r.says : null
+        if (text) clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now() }))
+      },
+    })
+    ;(window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: (text: string) => voice.hear(text), switches: () => switches }
+  }
 
   // Browsers have no global hotkeys, so the same combos work while the tab has focus; not while
   // Settings listens for a new one (`holdHotkeys`).
@@ -334,7 +353,10 @@ export function createWebBridge(): Bridge {
       refreshSources: async () => {},
       feed: async (op) => (demo && op !== 'drop' ? 'https://api.mayorly.example/cal/demo-token-demo-token-demo-tok.ics' : null),
     },
-    onClerk: () => () => {},
+    onClerk: (fn) => {
+      clerkSubs.add(fn)
+      return () => clerkSubs.delete(fn)
+    },
     // The preview has no AI clerk; the question after a correction is the shell's own fallback line.
     onClerkAsk: (fn) => {
       const h = (evs: HudEvent[]) => {
