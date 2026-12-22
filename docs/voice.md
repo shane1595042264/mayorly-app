@@ -2,11 +2,13 @@
 
 The discovery spike for MAYOR-63 (2026-12-21): what is possible, what it costs, and how to build it. The goal from the ticket: say "Hey Mayorly", then "switch to Baldur's Gate 3", and the desk switches, as Alt+Q and a pick would.
 
+Voice is for when your hands are busy: cooking, across the room. With a hand on the keyboard, Alt+F and Alt+Q are already quicker, so nothing here is press a key and talk; it is hands-free or nothing (the founder's call, 2026-12-21).
+
 ## In short
 
-- **One command layer for every platform.** The words become an act in `src/shared` (pure, tested), whoever heard them: the computer, Siri, the phone's microphone. "Switch to X" is `findTasks` and `switchToAction`, the same as Find and the switcher, so a swap-back keeps its clock and Alt+Q undoes it.
-- **Computers: talk on a hotkey first, the wake word second.** Both run on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, offline, one Node addon for macOS and Windows): a keyword spotter that takes "Hey Mayorly" as written, with no training, and a small recognizer for the command, biased toward the titles of your open tasks. Audio never leaves the computer and is never saved.
-- **iPhone: Siri through App Intents.** "Hey Siri, switch to Baldur's Gate 3 in Mayorly", plus "Ask Mayorly" for anything else. The same intents work from Shortcuts, Spotlight and the Action Button.
+- **One command layer for every platform.** The words become an act in `src/shared` (pure, tested), whoever heard them: the computer or Siri. "Switch to X" is `findTasks` and `switchToAction`, the same as Find and the switcher, so a swap-back keeps its clock and Alt+Q undoes it.
+- **Computers: "Hey Mayorly", hands-free.** It runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, offline, one Node addon for macOS and Windows): a keyword spotter that takes "Hey Mayorly" as written, with no training, and a small recognizer for the command, biased toward the titles of your open tasks. Audio never leaves the computer and is never saved. The cost: the microphone is open all day while it is on.
+- **iPhone: Siri through App Intents.** "Hey Siri, switch to Baldur's Gate 3 in Mayorly", plus "Ask Mayorly" for anything else. The same intents work from Shortcuts and Spotlight at no extra cost.
 - **Android: nothing to build.** Mayorly has no Android app.
 
 ## 1. From words to an act (every platform)
@@ -28,12 +30,11 @@ Tests: a table of spoken lines and the act each makes, grown from what the recog
 
 ## 2. The computers
 
-### Two ways to start listening
+### Listening
 
-- **A hotkey (first): Alt+V**, free today. Press it, speak, and a second of silence ends the command; press again or Esc to cancel. The microphone is open only then. Electron's global shortcuts report a press and never a release, so it is press and speak, not hold to talk.
-- **"Hey Mayorly" (second):** a setting, off until turned on. The microphone stays open and the keyword model listens all the time.
-
-Either way the pet shows it is listening (a chime, `Listening` under the tomato, the words as they are heard), then what it did.
+- **One way in: "Hey Mayorly".** A setting in Settings (the person turns it on; after that it stays on). The microphone stays open and the keyword model listens all the time; the command recognizer only runs after the wake word, and a second of silence ends the command.
+- **A microphone that hears the room.** A headset left on the desk will not hear you at the stove; a laptop's or a webcam's microphone will. Settings picks which input it listens on.
+- **Answers you can hear.** You are away from the screen, so a chime says it heard "Hey Mayorly" and the switch sound (`sfx.switch`, already played on every switch) says it switched. The pet shows the words as heard and what it did, for when you look. A wake that hears no command closes with a lower chime.
 
 ### Wake word options
 
@@ -65,7 +66,8 @@ Either way the pet shows it is listening (a chime, `Listening` under the tomato,
 
 ### What it costs
 
-- **The microphone light.** macOS shows its orange dot, and Windows its microphone icon, for as long as an app holds the microphone. With "Hey Mayorly" on, that is all day. It is honest, but it is why the hotkey comes first.
+- **The microphone light.** macOS shows its orange dot, and Windows its microphone icon, for as long as an app holds the microphone: with "Hey Mayorly" on, all day. That is the price of hands-free, and the setting says so.
+- **Distance.** Every recognizer hears worse across a room. Test it from the kitchen with the microphone the founder will use, and tune for that.
 - **Power.** The keyword model is made to run all the time, but it must be measured on the founder's PC and Mac before it ships (aim: under 2% of one core). A setting can stop listening on battery.
 - **Wrong wakes.** A threshold, tuned from `[voice]` log lines (score and time, never audio), as the stream rules are tuned from `[stream]` lines. A wake that hears no command within 5 seconds closes quietly. A friend saying "Hey Mayorly" on voice chat only reaches the microphone without a headset.
 - **Privacy.** Audio stays in memory and is dropped once read. Only the words reach the clerk, and only when the grammar could not place them.
@@ -78,8 +80,8 @@ An app cannot listen in the background on iOS, so the phone goes through Siri, a
 - **App Shortcuts** give the spoken phrases: "Switch to *task* in Mayorly", "Start *task* in Mayorly", "Pause Mayorly", "Ask Mayorly".
 - **What Apple allows** (an Apple engineer on its developer forums): a phrase names the app; a parameter inside a phrase must be an entity Siri already knows, never free text; developers report those phrases matching unreliably. So "Ask Mayorly" is a phrase with no parameter: Siri asks "What should Mayorly do?" and the answer, free text, goes to the command layer above.
 - **The intent opens the app** and hands the command to the web layer through a plugin event; the desk switches there and lands on the timer, as every start does on the phone (`feel.ts`). Acting without opening the app would need the Swift side to act on the state, or to call the server as the connector does. Later, if wanted.
-- **Free with it:** the same intents appear in Shortcuts and Spotlight, and can go on the Action Button or in Control Center ("Talk to Mayorly").
-- **In the app:** the Capture sheet's dictation can feed the same layer, so a spoken command acts instead of being filed.
+- **The phone then runs the desk**, as when you pick a task there; the computer holds it where it stands and takes it back at your next key there.
+- **Free with it:** the same intents appear in Shortcuts and Spotlight.
 - It changes native files, so it goes out with `ship:ios`, not over the air. The microphone and speech descriptions are in Info.plist already.
 
 ## 4. Android
@@ -88,17 +90,16 @@ There is no Android app (`src/mobile` is an old web preview). Android's way is A
 
 ## 5. The build, in tickets
 
-1. **Voice commands: words to an act** (`src/shared/voice.ts`, pure): the tidy, the grammar, the task search with the clerk's pick, the switch log's `voice` cause, the table of tests. Everything else waits on this.
-2. **Computers: talk on Alt+V**: the microphone in the page, sherpa-onnx in a utility process (voice activity, a recognizer with the tasks' titles as hotwords), models on first use, macOS and Windows permissions, the pet's listening line. Done when the founder presses Alt+V, says "switch to Baldur's Gate 3", and the desk switches, on both computers.
-3. **Computers: "Hey Mayorly"**: the keyword spotter on the open microphone, the setting (off until turned on, stop on battery), the chime, the threshold tuned from `[voice]` lines, the power measured.
-4. **iPhone: Siri and the Action Button**: the App Intents and App Shortcuts above, the entity query from the save, the hand-off to the web layer, and the Capture sheet's microphone acting on commands.
+1. **MAYOR-80, voice commands: words to an act** (`src/shared/voice.ts`, pure): the tidy, the grammar, the task search with the clerk's pick, the switch log's `voice` cause, the table of tests. Everything else waits on this.
+2. **MAYOR-82, computers: "Hey Mayorly", hands-free**: the microphone in the page and its input picked in Settings, sherpa-onnx in a utility process (the keyword spotter, voice activity, a recognizer with the tasks' titles as hotwords), models on first use, macOS and Windows permissions, the chimes and the pet's line, the threshold tuned from `[voice]` lines, power and distance measured. Done when the founder says "Hey Mayorly, switch to Baldur's Gate 3" from the kitchen and the desk switches, on both computers.
+3. **MAYOR-83, iPhone: "Hey Siri, switch to X in Mayorly"**: the App Intents and App Shortcuts above, the entity query from the save, the hand-off to the web layer.
+
+MAYOR-81 (talk on a hotkey) was dropped: a hand on the keyboard already has Alt+F and Alt+Q.
 
 ## Decisions to confirm
 
-- The hotkey first, the wake word after it.
-- With "Hey Mayorly" on, the orange microphone dot stays on all day.
-- Voice keeps listening in gaming mode (that is when hands are busy), unlike the other shortcuts.
-- Mayorly answers on the pet, not out loud.
+- Voice keeps listening in gaming mode, unlike the other shortcuts.
+- Mayorly answers with a chime and the switch sound; should it also say the task's name out loud?
 
 ## Sources
 
