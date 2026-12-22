@@ -17,12 +17,14 @@ interface ScreenshotPlugin {
 }
 const Screenshot = registerPlugin<ScreenshotPlugin>('Screenshot')
 
-let open: { shot: string | null } | null = null
+let open: { shot: string | null; n: number } | null = null
+/** Each opening is a new sheet, for its key; a screenshot taken while it is up joins the one there. */
+let opened = 0
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
 export function openFeedback(shot: string | null = null) {
-  open = { shot }
+  open = { shot, n: open ? open.n : ++opened }
   emit()
 }
 
@@ -31,7 +33,7 @@ export function closeFeedback() {
   emit()
 }
 
-export function useFeedback(): { shot: string | null } | null {
+export function useFeedback(): { shot: string | null; n: number } | null {
   return useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => open)
 }
 

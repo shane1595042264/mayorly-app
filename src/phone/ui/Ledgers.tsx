@@ -13,7 +13,7 @@ import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
 import { act, useMayorly, useNow } from '../store'
 import { dismissToast, showToast } from '../toast'
 import { captured, tap } from '../feel'
-import { CouchArt, LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm } from './parts'
+import { CouchArt, LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm, useOpen } from './parts'
 import { agoLabel, recentlyAdded } from '../recent'
 import { dayTimeLabel } from '../calendar'
 
@@ -36,8 +36,8 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   const setOpen = (o: Open) => { lastOpen = o; setOpenState(o) }
   const firstHome = useRef(home)
   useEffect(() => { if (home !== firstHome.current) setOpen(null) }, [home]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [editing, setEditing] = useState<Ledger | 'new' | null>(null)
-  const [menu, setMenu] = useState<Entry | null>(null)
+  const [editing, edit, closeForm] = useOpen<Ledger | 'new'>()
+  const [menu, openMenu, closeMenu] = useOpen<Entry>()
   const flow = openFlow(s)
   const today = dayStats(s, startOfDay(now), now)
   const todayOf = (id: string | null) => today.byLedger.find((b) => b.ledgerId === id)?.focusMs ?? 0
@@ -48,7 +48,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
     return null
   }
   const icons = s.settings.ledgerView === 'icons'
-  const form = <AnimatePresence>{editing && <LedgerForm key="ledger-form" ledger={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}</AnimatePresence>
+  const form = <AnimatePresence>{editing && <LedgerForm key={`ledger-form-${editing.n}`} ledger={editing.it === 'new' ? null : editing.it} onClose={closeForm} />}</AnimatePresence>
   const tray = flow.filter((e) => e.ledgerId === null)
   // A ledger opens like an iOS push: it slides in over the shelf, which slips back and dims under
   // it, and Back plays it in reverse. Both pages are drawn for the whole move, so no frame is empty.
@@ -58,7 +58,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
       <AnimatePresence initial={false} custom={dir} mode="popLayout">
         {open ? (
           <motion.div key={`ledger-${open.id ?? 'tray'}`} className="push-page" style={{ zIndex: 2 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
-            <LedgerView ledger={openLedger} back={() => setOpen(null)} edit={() => openLedger && setEditing(openLedger)} onSearch={onSearch} />
+            <LedgerView ledger={openLedger} back={() => setOpen(null)} edit={() => openLedger && edit(openLedger)} onSearch={onSearch} />
             {form}
           </motion.div>
         ) : (
@@ -71,9 +71,9 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
           </motion.button>
         )}
         {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
-        <button type="button" className="btn" onClick={() => setEditing('new')} disabled={s.ledgers.length >= LEDGER_CAP}><Plus size={16} />New</button>
+        <button type="button" className="btn" onClick={() => edit('new')} disabled={s.ledgers.length >= LEDGER_CAP}><Plus size={16} />New</button>
       </header>
-      <RecentlyAdded now={now} onEntry={setMenu} onShow={onShow} />
+      <RecentlyAdded now={now} onEntry={openMenu} onShow={onShow} />
       {icons ? (
         <LedgerIcons ledgers={s.ledgers} count={(id) => flow.filter((e) => e.ledgerId === id).length} today={todayOf} tray={tray.length} open={(id) => setOpen({ kind: 'ledger', id })} />
       ) : (
@@ -103,7 +103,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
       )}
       {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Legal, Dance, Career.</p>}
       {form}
-      <AnimatePresence>{menu && <EntryMenu key="entry-menu" entry={menu} onClose={() => setMenu(null)} />}</AnimatePresence>
+      <AnimatePresence>{menu && <EntryMenu key={`entry-menu-${menu.n}`} entry={menu.it} onClose={closeMenu} />}</AnimatePresence>
     </motion.div>
         )}
       </AnimatePresence>
@@ -238,7 +238,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
   const s = useMayorly()
   const now = useNow(10_000)
   const [title, setTitle] = useState('')
-  const [menu, setMenu] = useState<Entry | null>(null)
+  const [menu, openMenu, closeMenu] = useOpen<Entry>()
   const id = ledger?.id ?? null
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
   const day = startOfDay(now)
@@ -269,7 +269,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
           {entries.map((e, i) => {
             const crop = entryTomatoes(s, e.id, now)
             return (
-              <motion.button type="button" key={e.id} className="row" onClick={() => setMenu(e)} {...rowIn(i)}>
+              <motion.button type="button" key={e.id} className="row" onClick={() => openMenu(e)} {...rowIn(i)}>
                 <span className="row-main">
                   <span className="row-title">{e.title}</span>
                   {e.estimateMin ? <span className="row-sub">{e.estimateMin} min</span> : null}
@@ -294,7 +294,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
           </div>
         </>
       )}
-      <AnimatePresence>{menu && <EntryMenu key="entry-menu" entry={menu} onClose={() => setMenu(null)} />}</AnimatePresence>
+      <AnimatePresence>{menu && <EntryMenu key={`entry-menu-${menu.n}`} entry={menu.it} onClose={closeMenu} />}</AnimatePresence>
     </>
   )
 }

@@ -7,12 +7,12 @@ import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
-import { Couch } from './Couch'
+import { Couch, showCouchSide } from './Couch'
 import { Ledgers } from './Ledgers'
 import { Picker, type PickerScope } from './Picker'
 import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
-import { Sheet } from './parts'
+import { Sheet, useOpen } from './parts'
 import { Timer } from './Timer'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
@@ -86,8 +86,7 @@ export function App() {
     setPicking(true)
   }
   const closePicker = useCallback(() => setPicking(false), [])
-  const [capturing, setCapturing] = useState(() => new URLSearchParams(location.search).has('capture'))
-  const closeCapture = useCallback(() => setCapturing(false), [])
+  const [capturing, openCapture, closeCapture] = useOpen<true>(new URLSearchParams(location.search).has('capture') ? true : null)
   const feedback = useFeedback()
   // Starting anything, from any sheet or tab, brings the timer to the front: you see it running.
   useEffect(() => onFeel((f) => {
@@ -95,7 +94,7 @@ export function App() {
     // A toast waiting under a sheet was about the screen being left; it does not come back over the Desk.
     dropHeldToast()
     setPicking(false)
-    setCapturing(false)
+    closeCapture()
     setTab('desk')
   }), [])
   // Which way a tab change slides: toward the tab's place in the bar.
@@ -155,7 +154,7 @@ export function App() {
           exit="leave"
         >
           {tab === 'desk' && <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} />}
-          {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} onShow={(where, at) => { if (at !== undefined) showDayOf(at, current().settings.calendar.tz); go(where) }} />}
+          {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} onShow={(where, at) => { if (at !== undefined) showDayOf(at, current().settings.calendar.tz); if (where === 'couch') showCouchSide('couch'); go(where) }} />}
           {tab === 'calendar' && <Calendar home={home} />}
           {tab === 'couch' && <Couch onSearch={() => openPicker({ couch: true })} />}
         </motion.main>
@@ -165,7 +164,7 @@ export function App() {
         {TABS.map((t, i) => (
           <span key={t.id} style={{ display: 'contents' }}>
             {i === 2 && (
-              <button type="button" className="tab capture-tab" onClick={() => { tap(); setCapturing(true) }} aria-label="Capture a task">
+              <button type="button" className="tab capture-tab" onClick={() => { tap(); openCapture(true) }} aria-label="Capture a task">
                 <motion.span className="capture-dot" whileTap={{ scale: 0.86, rotate: 90 }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}><Plus size={24} weight="bold" aria-hidden /></motion.span>
               </button>
             )}
@@ -190,8 +189,8 @@ export function App() {
           for a focus a touch made, and keeps it up as focus moves on to the picker's search. */}
       <input ref={kbProxy} className="kb-proxy" aria-hidden tabIndex={-1} />
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
-      <AnimatePresence>{capturing && <Capture key="capture" onClose={closeCapture} />}</AnimatePresence>
-      <AnimatePresence>{feedback && <Feedback key="feedback" shot={feedback.shot} />}</AnimatePresence>
+      <AnimatePresence>{capturing && <Capture key={`capture-${capturing.n}`} onClose={closeCapture} />}</AnimatePresence>
+      <AnimatePresence>{feedback && <Feedback key={`feedback-${feedback.n}`} shot={feedback.shot} />}</AnimatePresence>
       <AnimatePresence>
         {settingsOpen && (
           <Sheet key="settings" title="Settings" className="settings-sheet" onClose={closeSettings}>

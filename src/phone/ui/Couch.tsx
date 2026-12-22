@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Pop, rowIn, spring } from './motion'
 import { MagnifyingGlass, Play, Trash } from '@phosphor-icons/react'
@@ -18,21 +18,28 @@ import { Coin, Sheet, useArm } from './parts'
 type Side = 'couch' | 'market'
 const SIDES: { id: Side; label: string }[] = [{ id: 'couch', label: 'Couch' }, { id: 'market', label: 'Market' }]
 /** The side you were on, remembered while the app runs. */
-let lastSide: Side = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tab') === 'market' ? 'market' : 'couch'
+let side: Side = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tab') === 'market' ? 'market' : 'couch'
+const subs = new Set<() => void>()
+
+/** Turns the tab to one side: a couch item tapped in another place is on the couch, whichever side was last open. */
+export function showCouchSide(to: Side) {
+  side = to
+  subs.forEach((f) => f())
+}
+const useSide = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => side)
 
 export function Couch({ onSearch }: { onSearch?: () => void }) {
   const s = useMayorly()
   const coins = useShownCoins(balance(s))
-  const [side, setSide] = useState<Side>(() => lastSide)
+  const side = useSide()
   const purse = useRef<HTMLSpanElement>(null)
   const go = (to: Side) => {
     if (to === side) return
-    lastSide = to
     // A toast is about the side it was said on, and so is what a tap there threw.
     dismissToast()
     leftScreen()
     purse.current?.closest('.screen')?.scrollTo({ top: 0 })
-    setSide(to)
+    showCouchSide(to)
   }
   return (
     <>

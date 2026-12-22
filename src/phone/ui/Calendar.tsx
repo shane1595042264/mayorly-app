@@ -6,10 +6,10 @@ import { dayKey, startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
-import { announce, refuse, tap } from '../feel'
+import { announce, tap } from '../feel'
 import { showToast } from '../toast'
 import { sfx } from '../../renderer/src/lib/sfx'
-import { SettingRow, Sheet, Stepper, Toggle, useArm } from './parts'
+import { nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
@@ -70,7 +70,6 @@ export function showDayOf(t: number, tz: string) {
 
 const ledgerOf = (s: MayorlyState, id: string | null): Ledger | null => (id ? s.ledgers.find((l) => l.id === id) ?? null : null)
 const colorOf = (l: Ledger | null) => THEME_COLORS[l?.theme ?? 'amber'] ?? THEME_COLORS.amber
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * The day's page slides in from the side it was asked for and pushes the last one out the other
@@ -745,19 +744,6 @@ function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: ()
       <p className="help">Outside calendars are added on a computer, which reads them every fifteen minutes. Change this event where it was made.</p>
     </Sheet>
   )
-}
-
-/** The form's way of saying no: a shake by whole pixels, the refusal's sound and buzz. */
-function nudge(el: HTMLElement | null) {
-  refuse()
-  if (!el || reduced()) return
-  el.animate([{ translate: '0 0' }, { translate: '-8px 0' }, { translate: '7px 0' }, { translate: '-5px 0' }, { translate: '3px 0' }, { translate: '0 0' }], { duration: 320, easing: 'ease-out' })
-}
-
-/** Points at a way out: the control swells twice and settles at its size. */
-function pulse(el: HTMLElement | null) {
-  if (!el || reduced()) return
-  el.animate([{ scale: '1' }, { scale: '1.14' }, { scale: '1' }, { scale: '1.08' }, { scale: '1' }], { duration: 560, easing: 'ease-out' })
 }
 
 function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; onClose: () => void; onSaved: (start: number, end: number) => void }) {

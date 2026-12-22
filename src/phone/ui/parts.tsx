@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { animate, motion, useDragControls, useIsPresent, useMotionValue, type PanInfo } from 'motion/react'
 import { Couch, Minus, Plus, Tray } from '@phosphor-icons/react'
@@ -6,7 +6,7 @@ import type { Ledger } from '@core/index'
 import { art } from '../../renderer/src/lib/art'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
-import { tap, waiting } from '../feel'
+import { refuse, tap, waiting } from '../feel'
 import { holdToast } from '../toast'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 
@@ -124,6 +124,15 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
     if (!fits || (e.target as HTMLElement).closest('input, textarea, select')) return
     press(e)
   }
+  // Pulled past its top a scroll event comes with every frame of the pull: it asks to close once, and
+  // again only after the body has been back at rest (a form that would not close stays up).
+  const pulled = useRef(false)
+  const pull = (top: number) => {
+    if (top >= 0) pulled.current = false
+    if (top >= -80 || pulled.current || !present) return
+    pulled.current = true
+    onClose()
+  }
   const release = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 110 || info.velocity.y > 650) onClose()
   }
@@ -164,7 +173,7 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
           ref={body}
           className="sheet-body"
           onPointerDown={fromBody}
-          onScroll={(e) => { if (e.currentTarget.scrollTop < -80) onClose() }}
+          onScroll={(e) => pull(e.currentTarget.scrollTop)}
           style={{ touchAction: fits ? 'none' : undefined }}
         >
           {cut && <p className="sheet-title-full">{title}</p>}
@@ -194,6 +203,21 @@ export function Stepper({ value, min, max, step = 1, unit, onChange, label }: { 
   )
 }
 
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** A form's way of saying no: a shake by whole pixels, the refusal's sound and buzz. */
+export function nudge(el: HTMLElement | null) {
+  refuse()
+  if (!el || reduced()) return
+  el.animate([{ translate: '0 0' }, { translate: '-8px 0' }, { translate: '7px 0' }, { translate: '-5px 0' }, { translate: '3px 0' }, { translate: '0 0' }], { duration: 320, easing: 'ease-out' })
+}
+
+/** Points at a way out: the control swells twice and settles at its size. */
+export function pulse(el: HTMLElement | null) {
+  if (!el || reduced()) return
+  el.animate([{ scale: '1' }, { scale: '1.14' }, { scale: '1' }, { scale: '1.08' }, { scale: '1' }], { duration: 560, easing: 'ease-out' })
+}
+
 /** A row with a label on the left and a control on the right, for settings. */
 export function SettingRow({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
   return (
@@ -207,8 +231,21 @@ export function SettingRow({ title, sub, children }: { title: string; sub?: stri
   )
 }
 
+/**
+ * What a sheet is open on. Each opening has its own number, for the sheet's key: one opened while the
+ * last still slides away is a new sheet, never the last one back with what was typed in it, or with
+ * the first of two taps already given.
+ */
+export function useOpen<T>(first: T | null = null): [open: { it: T; n: number } | null, show: (it: T) => void, close: () => void] {
+  const [open, setOpen] = useState<{ it: T; n: number } | null>(first === null ? null : { it: first, n: 0 })
+  const count = useRef(0)
+  const show = useCallback((it: T) => setOpen({ it, n: ++count.current }), [])
+  const close = useCallback(() => setOpen(null), [])
+  return [open, show, close]
+}
+
 /** A second tap sooner than this after the first is the same double tap, not the yes. */
-const ARM_MS = 350
+export const ARM_MS = 350
 
 /**
  * A button that asks for a second tap before it acts (Delete, then Tap again to delete): whether the
