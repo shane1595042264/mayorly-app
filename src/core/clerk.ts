@@ -1,4 +1,4 @@
-import type { Id, Ledger } from './model'
+import type { Epoch, Id, Ledger } from './model'
 
 // The clerk is mute. It files and tags; it never asks. Its only voice is the log.
 // This is the deterministic stand-in for the classifier the spec describes as a
@@ -20,6 +20,8 @@ export interface Filing {
   newLedger?: { name: string; criterion: string; confidence: number }
   /** The AI clerk's pick for one sitting on it, minutes: the entry's longest session on the calendar. */
   sessionMin?: number | null
+  /** The line is something at a set time (an appointment, a meeting): it goes on the calendar as an event of yours, not into a ledger. */
+  event?: { start: Epoch; end: Epoch }
 }
 
 export interface Clerk {

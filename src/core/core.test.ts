@@ -1072,6 +1072,57 @@ describe('the AI clerk', () => {
   })
 })
 
+describe('the clerk and the calendar', () => {
+  const HOUR = 3_600_000
+  it('a line at a set time goes on the calendar as an event of yours, never into a ledger', () => {
+    const w = world()
+    const entries = w.s.entries.length
+    const start = T0 + 26 * HOUR
+    w.do({ type: 'entry/capture', text: 'dentist tomorrow at 3', filing: { title: 'Dentist', ledgerId: null, estimateMin: null, log: "calendar 'Dentist' (clerk, test)", model: 'test', event: { start, end: start + HOUR } } })
+    expect(w.s.entries.length).toBe(entries)
+    expect(w.s.calendar.events).toEqual([expect.objectContaining({ title: 'Dentist', origin: 'user', entryId: null, start, end: start + HOUR })])
+    expect(w.s.clerkLog.at(-1)?.text).toContain("calendar 'Dentist'")
+  })
+
+  it('an event with no sensible span is filed as the line, by its prefix', () => {
+    const w = world()
+    w.do({ type: 'entry/capture', text: 'legal: call the notary', filing: { title: 'call the notary', ledgerId: null, estimateMin: null, log: 'x', event: { start: T0 + HOUR, end: T0 } } })
+    expect(w.s.calendar.events).toEqual([])
+    expect(w.entry('call the notary').ledgerId).toBe(w.ledger('LGL').id)
+  })
+
+  it('a tray line read as an event becomes one, and waits in the trash as the task', () => {
+    const w = world()
+    w.do({ type: 'entry/capture', text: 'haircut friday 10am' })
+    const e = w.entry('haircut friday 10am')
+    const start = T0 + 72 * HOUR
+    w.do({ type: 'entry/toEvent', id: e.id, start, end: start + HOUR / 2, log: "calendar 'haircut friday 10am' (clerk, test, from the tray)" })
+    expect(w.s.entries.some((x) => x.id === e.id)).toBe(false)
+    expect(w.s.trash.map((t) => t.id)).toEqual([e.id])
+    expect(w.s.calendar.events).toEqual([expect.objectContaining({ title: 'haircut friday 10am', origin: 'user', start, end: start + HOUR / 2 })])
+    w.do({ type: 'entry/restore', id: e.id })
+    expect(w.entry('haircut friday 10am').ledgerId).toBeNull()
+  })
+
+  it('a line on the desk, worked on or cleared stays a task', () => {
+    const w = world()
+    const start = T0 + 72 * HOUR
+    w.do({ type: 'entry/capture', text: 'call the bank at 4', start: true })
+    const onDesk = w.entry('call the bank at 4')
+    w.do({ type: 'entry/toEvent', id: onDesk.id, start, end: start + HOUR })
+    w.wait(60_000)
+    w.do({ type: 'desk/standDown' })
+    w.do({ type: 'entry/toEvent', id: onDesk.id, start, end: start + HOUR })
+    expect(w.s.entries.some((x) => x.id === onDesk.id)).toBe(true)
+    w.do({ type: 'entry/capture', text: 'pick up the suit' })
+    const done = w.entry('pick up the suit')
+    w.do({ type: 'entry/complete', id: done.id })
+    w.do({ type: 'entry/toEvent', id: done.id, start, end: start + HOUR })
+    expect(w.s.entries.some((x) => x.id === done.id)).toBe(true)
+    expect(w.s.calendar.events).toEqual([])
+  })
+})
+
 describe('the tray sweep', () => {
   it('entry/file moves a tray entry into a ledger and logs it', () => {
     const w = world()

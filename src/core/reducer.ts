@@ -115,6 +115,8 @@ export type Action =
   | { type: 'desk/switch' }
   /** The clerk says a tray entry is entertainment: it becomes a couch item and leaves the flow. */
   | { type: 'entry/toLeisure'; id: Id; log?: string; start?: boolean }
+  /** The clerk read a tray entry as something at a set time: it becomes an event of yours, and the entry waits in the trash. */
+  | { type: 'entry/toEvent'; id: Id; start: Epoch; end: Epoch; title?: string; log?: string }
   | { type: 'desk/pause'; at?: number }
   | { type: 'desk/resume' }
   | { type: 'desk/skip' }
@@ -210,6 +212,12 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const byClerk = !!(action.filing && validFiling(s, action.filing))
       const filing = byClerk ? action.filing! : clerk.file(text, s.ledgers)
       if (!filing.title) break
+      // Something at a set time: an event of yours on the calendar, never an entry in a ledger.
+      if (filing.event) {
+        s.calendar.events.push({ id: ctx.newId(), title: filing.title.slice(0, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, seq: 0 })
+        log(s, now, filing.log)
+        break
+      }
       if (filing.leisure) {
         // Entertainment never enters the flow: it goes straight to the couch list.
         const item = couchItem(s, ctx, filing.title)
@@ -707,6 +715,22 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       dropForCouch(s, e, now)
       log(s, now, action.log?.trim() || `couch '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': entertainment, not a ledger`)
       if (onDesk && action.start) deploy(s, ctx, ev, { mode: 'couch', supersetId: null, entryId: null, ledgerId: null, leisureId: item.id })
+      break
+    }
+    case 'entry/toEvent': {
+      const e = s.entries.find((x) => x.id === action.id)
+      // Only a line nobody has worked on: time on the desk stays with a task.
+      if (!e || e.doneAt !== null || !validSpan(action.start, action.end)) break
+      if (deskHolds(s, e.id) || s.segments.some((seg) => seg.entryId === e.id)) break
+      s.entries = s.entries.filter((x) => x.id !== e.id)
+      tidyCalendar(s, e.id)
+      for (const ss of s.supersets) {
+        ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
+      }
+      // In the trash, as a delete leaves it: a merge keeps it out, and Restore brings the task back.
+      s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
+      s.calendar.events.push({ id: ctx.newId(), title: action.title?.trim().slice(0, 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, seq: 0 })
+      log(s, now, action.log?.trim() || `calendar '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': an event, not an entry`)
       break
     }
     case 'desk/pause': {
@@ -1661,8 +1685,15 @@ export function sanitiseSuperset(s: MayorlyState, ss: Superset): Superset {
 }
 
 /** A filing from outside the core is trusted only if it names a real ledger and a real title. */
+/** Whether the desk has this entry anywhere: its block or plan, the parked session, the swap-back, the task behind a rest. */
+function deskHolds(s: MayorlyState, id: Id): boolean {
+  const d = s.desk
+  return [d.block?.entryId, d.plan?.anchorEntryId, d.holster?.block.entryId, d.holster?.plan.anchorEntryId, d.previous?.entryId, d.restTask?.block.entryId, d.restTask?.plan.anchorEntryId].includes(id)
+}
+
 function validFiling(s: MayorlyState, f: Filing): boolean {
   if (!f || typeof f.title !== 'string' || !f.title.trim() || typeof f.log !== 'string') return false
+  if (f.event !== undefined && (!f.event || !validSpan(f.event.start, f.event.end))) return false
   if (f.ledgerId !== null && !s.ledgers.some((l) => l.id === f.ledgerId)) return false
   if (f.estimateMin !== null && (!Number.isFinite(f.estimateMin) || f.estimateMin <= 0 || f.estimateMin > 24 * 60)) return false
   return true

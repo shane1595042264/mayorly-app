@@ -24,7 +24,7 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
   'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': { not: 'checklist rewrites the list' },
   'entry/cue-add': 'mayorly_update_entry', 'entry/cue-delete': 'mayorly_update_entry', 'entry/cue-edit': { not: 'switch_rules rewrites the list' }, 'entry/watch': 'mayorly_update_entry', 'entry/move': 'mayorly_update_entry',
-  'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch',
+  'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch', 'entry/toEvent': { not: 'the clerk reads a tray line as an event; mayorly_add_event adds one' },
   'entry/file': { not: "the clerk's own filing" }, 'entry/confirm': { not: 'setting the same ledger settles it' }, 'rule/explain': { not: 'an answer to the clerk; mayorly_house_rule says the rule' },
   'trash/drop': 'mayorly_empty_trash', 'trash/empty': 'mayorly_empty_trash',
   'rule/add': 'mayorly_house_rule', 'rule/update': 'mayorly_house_rule', 'rule/delete': 'mayorly_house_rule',
