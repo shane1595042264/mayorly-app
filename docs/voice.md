@@ -14,7 +14,7 @@ The bar is ChatGPT's Skydive, launched on 14 December 2026. Skydive can drive an
 | Speed | 17 to 26 times faster clicks than ChatGPT's old computer use; about 2 minutes a benchmark task | Aim: acts within half a second of the end of the command, since it reads no screen and clicks nothing |
 | Your tasks | Reads them off the screen | Knows every task by name, and the recognizer listens for those names |
 | Choices | Talks it through; answers on screen | Numbered on screen and read out loud; "the second one", "two", a name, "never mind" |
-| Answers | Text and drawings on screen | Spoken, short, with the switch sound, for when you are at the stove |
+| Answers | Text and drawings on screen | The pet and the screen answer at once, big enough to see from the stove; spoken too if you turn it on |
 | Speech not meant for it | Nothing described; mute or stop it | Whole commands only, your voice only, "go to sleep" |
 | Platforms | macOS 26 or later, Windows 10 or later | macOS and Windows, every Mayorly; Siri on the iPhone |
 
@@ -25,9 +25,9 @@ Said on their own, as the whole of what you say:
 - **"Switch"**: back to the last task, as Alt+Q.
 - **"Switch to *X*"** (or *start*, *play*, *go to*): one clear match switches at once; several open the choices below.
 - **"Pause"**, **"resume"** (or *go on*), **"skip the rest"**.
-- **"Done"** (or *clear it*): asks "Clear Baldur's Gate 3?" and waits for "yes", since a clear pays the harvest; a switch never asks.
+- **"Done"** (or *clear it*): clears at once. A setting makes it ask "Clear Baldur's Gate 3?" and wait for "yes"; a switch never asks.
 - **"Undo"**: takes back the last thing voice did.
-- **"What's on?"**: says the task on the desk and the time left.
+- **"What's on?"**: shows the task on the desk and the time left, big, and says it when spoken answers are on.
 - **"Add *line*"** (or *remind me to*): the capture box, so the clerk files it, on the calendar when it names a time (MAYOR-60).
 - **"Go to sleep"**, **"wake up"**: stop and start acting on what it hears, as Apple's Voice Control does.
 
@@ -35,7 +35,7 @@ Anything else is ignored, and never sent to the clerk: with no wake word, everyt
 
 ### Choosing out loud
 
-"Switch to Baldur's Gate" with three matches: the switcher opens in the middle of the screen, big enough to read from the kitchen, its rows numbered, and Mayorly reads them: "One, Baldur's Gate 3. Two, Baldur's Gate stream. Three, Baldur's Gate notes." For eight seconds it takes an answer with no command word: "the second one", "two", "number two", "the stream one" (a word only one choice has), "never mind". Then it closes quietly. Past five matches it asks for more of the name. The same window takes the "yes" for a clear.
+"Switch to Baldur's Gate" with three matches: the switcher opens in the middle of the screen, big enough to read from the kitchen, its rows numbered, and, when spoken answers are on, Mayorly reads them: "One, Baldur's Gate 3. Two, Baldur's Gate stream. Three, Baldur's Gate notes." For eight seconds it takes an answer with no command word: "the second one", "two", "number two", "the stream one" (a word only one choice has), "never mind". Then it closes quietly. Past five matches it asks for more of the name. The same window takes the "yes" for a clear, when that setting asks for one.
 
 ### Hearing only what is meant for it
 
@@ -43,7 +43,7 @@ Anything else is ignored, and never sent to the clerk: with no wake word, everyt
 - **Your voice only.** Setting it up, you say a few commands once; a speaker check (a voice print, about 30 MB, on the computer) then compares every command with your voice, so a stream, a video, the TV or a friend on Discord saying "pause" does nothing. More voices can be added.
 - **Sure enough.** The recognizer's confidence and the speaker score both clear thresholds tuned from `[voice]` log lines (scores and times, never audio, never words that were not a command).
 - **Sleep.** "Go to sleep" before a call or a meeting; the pet shows a sleeping microphone until "wake up".
-- **One word to put it right.** Every act says what it did, and "undo" or Alt+Q takes it back.
+- **One word to put it right.** Every act shows what it did, and "undo" or Alt+Q takes it back.
 - **For a loud room, a wake phrase of your own.** Off by default: with it on, a command counts only after your phrase ("hey tomato, switch"), typed in Settings, since "Mayorly" is hard to say and recognizers hear it as "merely".
 
 ### From words to an act
@@ -64,7 +64,21 @@ Tests: a table of spoken lines and the act each makes, the ones that must do not
   1. voice activity (Silero, about 2 MB) runs all the time and marks where each utterance starts and ends;
   2. only while someone speaks, a streaming recognizer turns it into words, its *hotwords* the commands, your open tasks' titles and, while choosing, the choices;
   3. at the pause, the words go to `voice.ts`; a command's audio goes to the speaker check; then main acts.
-- **Spoken answers** through the system's own voice (`speechSynthesis` in the page, on the computer on both; Electron lacks only recognition, not speech): "Baldur's Gate 3." "Paused, 12 minutes left." A setting leaves only the sounds.
+- **It answers with motion, at once.** The moment a command is heard the pet reacts (a hop and a ring under the tomato in the task's colour, whole pixels, the founder's sprite untouched), so you know it heard before anything happens; then the moment itself plays as any switch, pause or clear does (`shared/impact.ts`: the wave, the words in the middle of the screen, the switch sound). Gaming mode plays no impacts, so there the pet's hop and its caption say it. "Go to sleep" shows a microphone with a slash on the pet (Phosphor) until "wake up".
+- **Spoken answers, if you turn them on,** through the system's own voice (`speechSynthesis` in the page, on the computer on both; Electron lacks only recognition, not speech): "Baldur's Gate 3." "Paused, 12 minutes left."
+- **Settings, Voice**, every choice a setting (device settings, like the rest of the rules), the defaults as eager as it gets:
+
+  | Setting | Default |
+  |---|---|
+  | Listen | Off until turned on |
+  | Ask "yes?" before clearing | Off: "done" clears at once |
+  | Say answers out loud | Off: the pet and the screen answer |
+  | Listen in gaming mode | On |
+  | How sure before it acts | The most eager level that passed testing |
+  | Only my voice | On once set up: it is what lets the eagerest level be safe with a stream playing |
+  | Wake phrase | Off; a phrase of your own when on |
+  | Microphone | The system's default input |
+  | Stop on battery | Off |
 - **Models downloaded on first use**, about 100 MB in all, from our own release assets, checked by sha256, into `voice/` beside the save.
 - **Permissions.** macOS needs `NSMicrophoneUsageDescription` and the hardened runtime's `com.apple.security.device.audio-input` (`build/entitlements.mac.plist` has neither today), asked when voice is turned on, never at launch, as Contacts is. Windows: Settings, Privacy, Microphone, Let desktop apps access your microphone; Mayorly's Settings says when it is off.
 
@@ -102,17 +116,15 @@ There is no Android app (`src/mobile` is an old web preview). Android's way is A
 
 ## 5. The build, in tickets
 
-1. **MAYOR-80, the commands** (`src/shared/voice.ts`, pure): the grammar with "switch" alone, choices and their answers, yes for a clear, undo, what's on, sleep and wake; the whole-utterance rule; no clerk for anything that is not a command; the task search with the clerk's pick; the switch log's `voice`; the table of tests. Everything else waits on this.
-2. **MAYOR-82, the computers: just say it**: the microphone and its input in Settings, sherpa-onnx in a utility process (voice activity, the recognizer with hotwords, the speaker check and its setup), the choices big on screen, spoken answers, the optional wake phrase, models on first use, permissions, thresholds from `[voice]` lines, power and distance measured. Done when, from the kitchen, "switch to Baldur's Gate 3" switches, "switch" goes back, "the second one" picks, and a stream saying "pause" does nothing, on both computers, through a day with no wrong acts.
+1. **MAYOR-80, the commands** (`src/shared/voice.ts`, pure): the grammar with "switch" alone, choices and their answers, a yes for a clear when the setting asks, undo, what's on, sleep and wake; the whole-utterance rule; no clerk for anything that is not a command; the task search with the clerk's pick; the switch log's `voice`; the table of tests. Everything else waits on this.
+2. **MAYOR-82, the computers: just say it**: the microphone and its input in Settings, sherpa-onnx in a utility process (voice activity, the recognizer with hotwords, the speaker check and its setup), the pet's heard animation and the choices big on screen, Settings' Voice area with its defaults, spoken answers as an option, the optional wake phrase, models on first use, permissions, thresholds from `[voice]` lines, power and distance measured. Done when, from the kitchen, "switch to Baldur's Gate 3" switches, "switch" goes back, "the second one" picks, and a stream saying "pause" does nothing, on both computers, through a day with no wrong acts.
 3. **MAYOR-83, the iPhone: Siri**: the App Intents and phrases, the entity query from the save, the hand-off to the web layer, other names for the app, the note on shortcuts of your own.
 
 MAYOR-81 (talk on a hotkey) was dropped.
 
-## Decisions to confirm
+## Decided
 
-- A clear by voice asks "yes" first; a switch never asks.
-- It speaks its answers by default; a setting leaves only the sounds.
-- It keeps listening in gaming mode.
+The founder, 2026-12-21: every choice is a setting, and the defaults are the most eager: "done" clears without a yes, answers are motion and not speech, and voice listens in gaming mode too.
 
 ## Sources
 
