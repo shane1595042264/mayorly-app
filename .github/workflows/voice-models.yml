@@ -25,8 +25,8 @@ jobs:
           get() { curl -fsSL --retry 3 -o "$2" "$from/$1" && echo "$3  $2" | sha256sum -c -; }
           get asr-models/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8.tar.bz2 parakeet.tar.bz2 f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b
           mkdir -p unpacked models
-          tar -xjf parakeet.tar.bz2 --strip-components 1 -C unpacked
-          mv unpacked/encoder.int8.onnx unpacked/decoder.int8.onnx unpacked/joiner.int8.onnx unpacked/tokens.txt models/
+          tar -xjf parakeet.tar.bz2 -C unpacked
+          mv unpacked/*/{encoder.int8.onnx,decoder.int8.onnx,joiner.int8.onnx,tokens.txt} models/
           get asr-models/silero_vad.onnx models/silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
           get speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx models/speaker.onnx ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b
           # As models.ts has them.
