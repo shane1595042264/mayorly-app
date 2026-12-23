@@ -59,4 +59,7 @@ mkdirSync(dir, { recursive: true })
 writeFileSync(join(dir, 'focus-done.wav'), render([[784, 0, 0.9, 0.7], [1046.5, 0.16, 0.9, 0.7], [1318.5, 0.32, 1.6, 0.8]], 2.2))
 // Rest over: two notes down and a low one (E6, C6, G5), a call back to the desk.
 writeFileSync(join(dir, 'rest-over.wav'), render([[1318.5, 0, 0.8, 0.7], [1046.5, 0.18, 0.8, 0.7], [784, 0.36, 1.6, 0.9]], 2.2))
-console.log('phone-chimes: wrote focus-done.wav and rest-over.wav to', dir)
+// The eye break: one soft pair down to look away (B5, E5), the same pair up to look back, as the computer's own cue (sfx.eyes).
+writeFileSync(join(dir, 'eyes-away.wav'), render([[988, 0, 1.0, 0.6], [659, 0.26, 1.5, 0.7]], 2))
+writeFileSync(join(dir, 'eyes-back.wav'), render([[659, 0, 1.0, 0.6], [988, 0.26, 1.5, 0.7]], 2))
+console.log('phone-chimes: wrote the block ends and the eye break to', dir)

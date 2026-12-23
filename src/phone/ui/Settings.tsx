@@ -6,6 +6,7 @@ import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { allowContacts, openContactsSettings, setBirthdaysOn, useBirthdays } from '../birthdays'
+import { setEyesOn } from '../eyes'
 import { birthdayCount, choresOf, choreTitle, type Chore, type Settings as S } from '@core/index'
 import { agoLabel } from '../../shared/ago'
 import { choreRefused, choresFrom, isList } from '../../shared/chores'
@@ -47,6 +48,7 @@ export function Settings({ inSheet = false }: { inSheet?: boolean }) {
       <p className="help">These are the same settings as on your computers. The phone rings at the end of each block, also when locked.</p>
       </section>
       <Chores />
+      <EyeBreaks />
       <Birthdays />
       <About />
     </div>
@@ -234,6 +236,20 @@ function Clerk() {
       <p className="help">Gemini, OpenAI, Anthropic or xAI. The clerk uses the cheapest model that answers. Keys stay on your devices and go only to their provider.</p>
       </>}
       {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+// The 20-20-20 eye break (eyes.ts): this iPhone's own switch.
+function EyeBreaks() {
+  const s = useMayorly()
+  return (
+    <section>
+      <h2 className="section-title" data-setting="Eye break, eyes, 20-20-20, twenty, black screen, look away, eye strain">Eye break</h2>
+      <div className="list">
+        <SettingRow title="Rest my eyes" sub="Every 20 minutes, 20 seconds to look 20 feet away"><Toggle label="Rest my eyes" on={s.settings.eyes.on} onChange={setEyesOn} /></SettingRow>
+      </div>
+      <p className="help">It counts in focus blocks this iPhone runs, and a rest starts the 20 minutes over. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back. This switch is for this iPhone only.</p>
     </section>
   )
 }

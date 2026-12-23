@@ -1,4 +1,5 @@
 import { askedChore, blockEndsAt, reduce, type Block, type MayorlyState } from '@core/index'
+import type { Stretch } from '../shared/eyes'
 
 // Every block end from now on, as the desk will really run it: the reducer is run forward,
 // tick by tick at each block's end, so auto-start, rests, rounds and a sitting that ends all
@@ -23,16 +24,27 @@ function nameOf(s: MayorlyState, b: Block | null): string {
   return s.entries.find((e) => e.id === b.entryId)?.title ?? s.ledgers.find((l) => l.id === b.ledgerId)?.name ?? 'the desk'
 }
 
-/** Every block end from now on, as the desk will run it, up to twelve hours or twelve endings. */
-export function endings(s: MayorlyState, now: number, device: string): Ending[] {
+/** The desk from now on, up to twelve hours or twelve endings: every block end, and the blocks, the one under way first. */
+export interface Ahead {
+  ends: Ending[]
+  blocks: Stretch[]
+}
+
+/** Every block end from now on, as the desk will run it. `max`: how many it looks for; each is a step of the whole state. */
+export const endings = (s: MayorlyState, now: number, device: string, max = MAX): Ending[] => ahead(s, now, device, max).ends
+
+export function ahead(s: MayorlyState, now: number, device: string, max = MAX): Ahead {
   const out: Ending[] = []
+  const blocks: Stretch[] = []
   let st = s
   let n = 0
   const ctx = (at: number) => ({ now: at, newId: () => `sim-${n++}`, random: () => 0.5, device })
-  for (let i = 0; i < MAX; i++) {
+  for (let i = 0; i < max; i++) {
     const d = st.desk
     const end = blockEndsAt(st)
-    if (d.status !== 'running' || end === null || end - now > HORIZON_MS) break
+    if (d.status !== 'running' || !d.block) break
+    blocks.push({ kind: d.block.kind, start: st.segments.findLast((x) => x.end === null)?.start ?? d.runStartedAt ?? now, end })
+    if (end === null || end - now > HORIZON_MS) break
     const ended = d.block
     st = reduce(st, { type: 'desk/tick' }, ctx(end)).state
     const next = st.desk.block
@@ -49,6 +61,6 @@ export function endings(s: MayorlyState, now: number, device: string): Ending[] 
     else body = going ? `Back to ${nameOf(st, next)}.` : `Next: ${nameOf(st, next)}. Start when you are ready.`
     if (end > now) out.push({ at: end, title, body, ended: ended?.kind === 'rest' ? 'rest' : ended?.kind === 'leisure' ? 'leisure' : 'focus' })
   }
-  return out
+  return { ends: out, blocks }
 }
 

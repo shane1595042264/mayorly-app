@@ -14,6 +14,8 @@ import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
 import { Sheet, useOpen } from './parts'
 import { Timer } from './Timer'
+import { EyeCover } from '../../renderer/src/hud/EyeCover'
+import { skipEyes, useEyes } from '../eyes'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
 import { current, useMayorly, useNow } from '../store'
@@ -88,6 +90,7 @@ export function App() {
   const closePicker = useCallback(() => setPicking(false), [])
   const [capturing, openCapture, closeCapture] = useOpen<true>(new URLSearchParams(location.search).has('capture') ? true : null)
   const feedback = useFeedback()
+  const eyes = useEyes()
   // Starting anything, from any sheet or tab, brings the timer to the front: you see it running.
   useEffect(() => onFeel((f) => {
     if (f !== 'start') return
@@ -198,6 +201,8 @@ export function App() {
           </Sheet>
         )}
       </AnimatePresence>
+      {/* The eye break, over everything. */}
+      {eyes && <EyeCover until={eyes.until} onSkip={() => { tap(); skipEyes() }} />}
     </div>
   )
 }

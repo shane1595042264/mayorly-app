@@ -1,5 +1,5 @@
 import { App as CapApp } from '@capacitor/app'
-import { deskEntry, firstRunState, migrate, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { deskEntry, firstRunState, migrate, ownSettings, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
@@ -55,7 +55,7 @@ export class PhoneEngine implements SyncEngine {
     }
     const raw = await readJson(STATE)
     const saved = migrate(raw)
-    const engine = new PhoneEngine(saved ?? firstRunState(Date.now(), newId), device, false, !saved)
+    const engine = new PhoneEngine(saved ? ownSettings(saved, device) : firstRunState(Date.now(), newId), device, false, !saved)
     if (saved) engine.opened = { raw, state: saved }
     return engine
   }

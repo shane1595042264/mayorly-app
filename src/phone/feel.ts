@@ -24,6 +24,11 @@ const impact = (style: ImpactStyle) => void Haptics.impact({ style }).catch(() =
 const notify = (type: NotificationType) => void Haptics.notification({ type }).catch(() => {})
 /** A soft sound for a pick that changes nothing: the task already on the desk. */
 export const softConfirm = () => sfx.open()
+/** An eye break is over: heard and felt, since the person is looking away. */
+export const eyesBack = (sound: boolean) => {
+  if (sound) sfx.eyes()
+  notify(NotificationType.Success)
+}
 /** A light tap for anything pressed: a tab, a toggle, a row. */
 export const tap = () => impact(ImpactStyle.Light)
 let refusedAt = -Infinity

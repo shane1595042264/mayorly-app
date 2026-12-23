@@ -937,3 +937,7 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .chore-note { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; }
 .chore-note span { min-width: 0; overflow-wrap: anywhere; }
 .chore-note button { min-height: 44px; color: var(--text); font-weight: 500; }
+
+/* The eye break's black screen (hud/EyeCover.tsx, styles/eyes.css), in the phone's shapes. */
+.eyes .eyes-skip { border-radius: 22px; }
+.eyes .eyes-left { font-family: var(--display); }

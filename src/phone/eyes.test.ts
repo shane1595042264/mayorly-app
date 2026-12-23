@@ -1,0 +1,204 @@
+import { describe, expect, it, vi } from 'vitest'
+import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
+
+vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {} }))
+vi.mock('./platform', () => ({ native: false }))
+vi.mock('@capacitor/haptics', () => ({ Haptics: {}, ImpactStyle: {}, NotificationType: {} }))
+const { eyesLeft, phoneEyes } = await import('./eyes')
+const { alarmsOf, NO_PLAN, planned } = await import('./notify')
+const { EYE, eyeClock, eyeDesk, eyeStep } = await import('../shared/eyes')
+type PhoneEyes = Parameters<typeof phoneEyes>[0]
+
+const S = 1000
+const MIN = 60 * S
+const base: PhoneEyes = { times: [20 * MIN, 40 * MIN], up: null, done: 0, front: 0 }
+
+/** Looks once a second from `from` to `to`: what the screen did, and when. */
+function run(e: PhoneEyes, from: number, to: number, busy: (t: number) => boolean = () => false) {
+  const did: [number, string][] = []
+  for (let t = from; t <= to; t += S) {
+    const [next, d] = phoneEyes(e, t, busy(t))
+    e = next
+    if (d) did.push([t / S, d])
+  }
+  return { e, did }
+}
+
+describe('the eye break on the phone, Mayorly in front', () => {
+  it('goes black at each break for 20 seconds', () => {
+    expect(run(base, 0, 41 * MIN).did).toEqual([[1200, 'show'], [1220, 'end'], [2400, 'show'], [2420, 'end']])
+  })
+  it('waits for an open sheet, then has its whole 20 seconds; past two minutes it lets go', () => {
+    expect(run(base, 0, 25 * MIN, (t) => t < 20 * MIN + 45 * S).did).toEqual([[1245, 'show'], [1265, 'end']])
+    expect(run(base, 0, 25 * MIN, (t) => t < 20 * MIN + EYE.sheetMs).did).toEqual([])
+  })
+  it('skipped is done with, and the next comes at its time', () => {
+    const { e } = run(base, 0, 20 * MIN + 3 * S)
+    expect(e.up).toEqual({ at: 20 * MIN, until: 20 * MIN + 20 * S })
+    expect(run({ ...e, up: null, done: 20 * MIN }, 20 * MIN + 4 * S, 41 * MIN).did).toEqual([[2400, 'show'], [2420, 'end']])
+  })
+})
+
+describe('the eye break on the phone, behind another app or locked', () => {
+  it('shows nothing: the notifications do it', () => {
+    expect(run({ ...base, front: null }, 0, 41 * MIN).did).toEqual([])
+  })
+  it('opened from the notification it shows what is left, and nothing once it is over', () => {
+    const { did } = run({ ...base, front: 20 * MIN + 6 * S }, 20 * MIN + 6 * S, 22 * MIN)
+    expect(did).toEqual([[1206, 'show'], [1220, 'end']])
+    expect(run({ ...base, front: 20 * MIN + 25 * S }, 20 * MIN + 25 * S, 22 * MIN).did).toEqual([])
+  })
+  it('one on the screen as the phone locks is over without a sound; its notification says so', () => {
+    const { e } = run(base, 0, 20 * MIN + 3 * S)
+    const [next, did] = phoneEyes({ ...e, front: null }, 20 * MIN + 4 * S, false)
+    expect([next.up, next.done, did]).toEqual([null, 20 * MIN, null])
+  })
+})
+
+describe('leaving Mayorly with a break about', () => {
+  it('one that waited for a sheet was never shown, so nothing says it is over', () => {
+    const { e } = run(base, 0, 20 * MIN + 10 * S, () => true)
+    const [left, unseen] = eyesLeft(e, 20 * MIN + 10 * S)
+    expect([unseen, left.front, left.done]).toEqual([20 * MIN, null, 20 * MIN])
+    // Back within the two minutes, it is not shown after all.
+    expect(run({ ...left, front: 21 * MIN }, 21 * MIN, 23 * MIN).did).toEqual([])
+  })
+  it('one on the screen, one whose look away has rung, and no break at all keep what is to ring', () => {
+    const shown = run(base, 0, 20 * MIN + 3 * S).e
+    expect(eyesLeft(shown, 20 * MIN + 4 * S)[1]).toBeNull()
+    const opened = run({ ...base, front: 20 * MIN + 5 * S }, 20 * MIN + 5 * S, 20 * MIN + 9 * S, () => true).e
+    expect(eyesLeft(opened, 20 * MIN + 10 * S)[1]).toBeNull()
+    expect(eyesLeft(base, 5 * MIN)[1]).toBeNull()
+  })
+})
+
+describe('what rings on the phone', () => {
+  let n = 0
+  const newId = () => `id${++n}`
+  function desk(patch: object = {}) {
+    let s: MayorlyState = sampleState(0, newId)
+    const act = (a: Action, now: number) => (s = reduce(s, a, { now, newId, random: () => 0.5, device: 'phone-1' }).state)
+    act({ type: 'settings/update', patch: { autoStartFocus: true, autoStartRest: true, focusMin: 25, shortRestMin: 5, longRestMin: 15, longRestEvery: 4, eyes: { on: true, when: 'focus', everyScreen: true }, ...patch } }, 0)
+    act({ type: 'desk/claim', name: 'Phone' }, 0)
+    act({ type: 'entry/capture', text: 'LGL a long read', start: true }, 0)
+    return { act, get s() { return s } }
+  }
+  const at = (x: { schedule?: { at?: Date } }) => (x.schedule!.at!.getTime() / MIN).toFixed(2)
+
+  it('a break is two, away and back, between the block ends, with ids of their own', () => {
+    const { notifications } = alarmsOf(desk().s, 0, 'phone-1')
+    const soonest = [...notifications].sort((a, b) => a.schedule!.at!.getTime() - b.schedule!.at!.getTime()).slice(0, 5)
+    expect(soonest.map((x) => [at(x), x.title])).toEqual([['20.00', 'Eye break'], ['20.33', 'Eye break over'], ['25.00', 'Focus done'], ['30.00', 'Rest over'], ['50.00', 'Eye break']])
+    expect(new Set(notifications.map((x) => x.id)).size).toBe(notifications.length)
+    // iOS keeps 64 for an app.
+    expect(notifications.length).toBeLessThanOrEqual(64)
+    expect(notifications.filter((x) => x.threadIdentifier === 'eyes').every((x) => x.foreground === false)).toBe(true)
+  })
+  it('in the middle of one, only its end is still to come', () => {
+    const { notifications } = alarmsOf(desk().s, 20 * MIN + 5 * S, 'phone-1')
+    expect(notifications.filter((x) => x.threadIdentifier === 'eyes').slice(0, 2).map((x) => [at(x), x.title])).toEqual([['20.33', 'Eye break over'], ['50.00', 'Eye break']])
+  })
+  it('a block with no end of its own has no ending to ring, and still has its breaks', () => {
+    const d = desk()
+    d.act({ type: 'desk/standDown' }, MIN)
+    d.act({ type: 'entry/capture', text: 'LGL no estimate' }, MIN)
+    d.act({ type: 'desk/deploy', mode: 'blitz', entryId: d.s.entries.find((e) => e.title.endsWith('no estimate'))!.id }, 2 * MIN)
+    expect(d.s.desk.block).toMatchObject({ kind: 'focus', durationMs: null })
+    const { notifications, breaks } = alarmsOf(d.s, 2 * MIN, 'phone-1')
+    // A minute of focus before the stand down counts, and it goes quiet after two hours: nobody may be there.
+    expect(breaks.map((x) => x / MIN)).toEqual([21, 41, 61, 81, 101, 121])
+    expect(notifications.every((x) => x.threadIdentifier === 'eyes')).toBe(true)
+  })
+  it('the breaks stop with the last block end that rings', () => {
+    const { notifications } = alarmsOf(desk().s, 0, 'phone-1')
+    const last = (eyes: boolean) => Math.max(...notifications.filter((x) => (x.threadIdentifier === 'eyes') === eyes).map((x) => x.schedule!.at!.getTime()))
+    expect(last(true)).toBeLessThan(last(false))
+  })
+  it('off, the block ends ring as they did; paused or run elsewhere, nothing does', () => {
+    const off = desk({ eyes: { on: false, when: 'focus', everyScreen: true } })
+    expect(alarmsOf(off.s, 0, 'phone-1').notifications.every((x) => x.threadIdentifier === undefined)).toBe(true)
+    expect(alarmsOf(off.s, 0, 'phone-1').notifications.length).toBeGreaterThan(0)
+    const d = desk()
+    expect(alarmsOf(d.s, 0, 'phone-2').notifications).toEqual([])
+    d.act({ type: 'desk/pause' }, MIN)
+    expect(alarmsOf(d.s, MIN, 'phone-1').notifications).toEqual([])
+  })
+
+  it('is worked out when the course of the desk changes, and not for a name, a note or a tomato', () => {
+    const d = desk()
+    const first = planned(NO_PLAN, d.s, 0, 'phone-1')!
+    expect(first.breaks.slice(0, 2)).toEqual([20 * MIN, 50 * MIN])
+    d.act({ type: 'entry/update', id: d.s.desk.block!.entryId!, patch: { title: 'Another name' } }, MIN)
+    d.act({ type: 'entry/capture', text: 'LGL and more' }, MIN)
+    expect(planned(first, d.s, MIN, 'phone-1')).toBeNull()
+    d.act({ type: 'desk/pause' }, 21 * MIN)
+    const paused = planned(first, d.s, 21 * MIN, 'phone-1')!
+    expect([paused.breaks, paused.last]).toEqual([[], 20 * MIN])
+    // Resumed at once, the count goes on from the break there was.
+    d.act({ type: 'desk/resume' }, 23 * MIN)
+    expect(planned(paused, d.s, 23 * MIN, 'phone-1')!.breaks.slice(0, 2)).toEqual([52 * MIN, 82 * MIN])
+  })
+  it('a block with no end is planned again as its two hours go by', () => {
+    const d = desk()
+    d.act({ type: 'desk/standDown' }, MIN)
+    d.act({ type: 'entry/capture', text: 'LGL no estimate' }, MIN)
+    d.act({ type: 'desk/deploy', mode: 'blitz', entryId: d.s.entries.find((e) => e.title.endsWith('no estimate'))!.id }, 10 * MIN)
+    let plan = planned(NO_PLAN, d.s, 10 * MIN, 'phone-1')!
+    expect(planned(plan, d.s, 39 * MIN, 'phone-1')).toBeNull()
+    plan = planned(plan, d.s, 40 * MIN, 'phone-1')!
+    expect(plan.breaks.map((x) => x / MIN)).toEqual([50, 70, 90, 110, 130, 150])
+    // Nobody looked for five hours: it goes on in time.
+    plan = planned(plan, d.s, 341 * MIN, 'phone-1')!
+    expect(plan.breaks.map((x) => x / MIN)).toEqual([350, 370, 390, 410, 430, 450])
+  })
+})
+
+/** The computers' clock on the same desk, looking once a second, with nothing in its way. */
+describe('the phone breaks when a computer would', () => {
+  const MODES: Record<string, { patch?: object; start: Action; at?: Record<number, Action[]>; every?: number }> = {
+    'a pomodoro': { start: { type: 'desk/deploy', mode: 'pomodoro' } as Action },
+    'fifty minutes and long rests': { patch: { focusMin: 50, longRestEvery: 2 }, start: { type: 'desk/deploy', mode: 'pomodoro' } as Action },
+    'rests of nothing': { patch: { focusMin: 21, shortRestMin: 0, longRestMin: 0 }, start: { type: 'desk/deploy', mode: 'pomodoro' } as Action },
+    'fifteen minutes with no rests': { patch: { focusMin: 15, shortRestMin: 0, longRestMin: 0 }, start: { type: 'desk/deploy', mode: 'pomodoro' } as Action },
+    'a Blitz, a task cleared every 12 minutes': { start: { type: 'desk/deploy', mode: 'blitz' } as Action, every: 12 },
+    'a Blitz, a task cleared every 19 minutes': { start: { type: 'desk/deploy', mode: 'blitz' } as Action, every: 19 },
+    'a Blitz, a task cleared every 41 minutes': { start: { type: 'desk/deploy', mode: 'blitz' } as Action, every: 41 },
+    'pauses short and long': { patch: { focusMin: 60 }, start: { type: 'desk/deploy', mode: 'pomodoro' } as Action, at: { 9: [{ type: 'desk/pause' }], 11: [{ type: 'desk/resume' }], 19: [{ type: 'desk/pause' }], 79: [{ type: 'desk/resume' }], 97: [{ type: 'desk/pause' }], 99: [{ type: 'desk/resume' }] } },
+  }
+  let n = 0
+  for (const [name, m] of Object.entries(MODES)) {
+    it(name, () => {
+      let s: MayorlyState = sampleState(0, () => `e${++n}`)
+      const act = (a: Action, now: number) => (s = reduce(s, a, { now, newId: () => `e${++n}`, random: () => 0.5, device: 'phone-1' }).state)
+      act({ type: 'settings/update', patch: { autoStartFocus: true, autoStartRest: true, eyes: { on: true, when: 'focus', everyScreen: true }, ...m.patch } }, 0)
+      for (let i = 0; i < 25; i++) act({ type: 'entry/capture', text: `LGL number ${i}` }, 0)
+      act({ type: 'desk/claim', name: 'Phone' }, 0)
+      act({ ...m.start, entryId: s.entries.find((e) => e.title.endsWith('number 0'))!.id } as Action, 0)
+      const phone: number[] = []
+      const computer: number[] = []
+      let clock = eyeClock(0)
+      let plan = planned(NO_PLAN, s, 0, 'phone-1')!
+      for (let sec = 1; sec <= 240 * 60; sec++) {
+        const now = sec * S
+        if (sec % 60 === 0) for (const a of m.at?.[sec / 60] ?? []) act(a, now)
+        if (m.every && sec % (m.every * 60) === 0 && s.desk.block?.entryId) act({ type: 'entry/complete', id: s.desk.block.entryId }, now)
+        act({ type: 'desk/tick' }, now)
+        // The phone looks when something changes; a break is there once its time has come.
+        phone.push(...plan.breaks.filter((t) => t > now - S && t <= now))
+        const next = planned(plan, s, now, 'phone-1')
+        if (next) {
+          phone.push(...next.breaks.filter((t) => t > now - S && t <= now && !phone.includes(t)))
+          plan = next
+        }
+        const [after, did] = eyeStep(clock, { now, on: true, idleMs: 3000, hold: null, ...eyeDesk(s, now, 'phone-1') })
+        clock = after
+        if (did === 'black') computer.push(now)
+      }
+      expect(computer.length, name).toBeGreaterThan(2)
+      if (m.every) expect(s.entries.filter((e) => e.doneAt).length).toBeGreaterThan(4)
+      // A computer's comes with a word before it and counts from its end: up to 25 seconds later each time, until a rest.
+      const off = computer.filter((t, i) => !(t - phone[i] >= 0 && t - phone[i] <= (i + 1) * 25 * S + 2 * MIN))
+      expect(off, `${phone.map((t) => t / MIN)} | ${computer.map((t) => t / MIN)}`).toEqual([])
+    }, 30_000)
+  }
+})

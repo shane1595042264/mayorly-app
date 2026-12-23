@@ -6,7 +6,8 @@ import { PhoneEngine } from './engine'
 import { startAccount } from './account'
 import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
-import { scheduleAlarms } from './notify'
+import { startEyes } from './eyes'
+import { startAlarms } from './notify'
 import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
 import { afterEvents } from './feel'
@@ -34,17 +35,15 @@ async function boot() {
   engine.onEvents(afterEvents)
   setSoundEnabled(engine.state.settings.sound)
   warmAudio()
-  engine.on((s) => {
-    void scheduleAlarms(s, engine.deviceId)
-    void showDesk(s, engine.deviceId)
-  })
+  engine.on((s) => void showDesk(s, engine.deviceId))
   // ?demo and ?fresh in a browser: the console (and scripts/shot.cjs) can read and drive it, as on the desktop's web build.
   // `clerk` plays what the clerk does with no model: a line for the calendar that waits for its time, a word said.
   if (engine.scratch) Object.assign(window, { __mayorly: { state: () => engine.state, dispatch: (a: Parameters<typeof engine.act>[0]) => engine.act(a), clerk: demoClerk } })
   engine.start()
+  startAlarms(engine)
+  startEyes(engine)
   listenForScreenshots()
   startJuice()
-  void scheduleAlarms(engine.state, engine.deviceId)
   void showDesk(engine.state, engine.deviceId)
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

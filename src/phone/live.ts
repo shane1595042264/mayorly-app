@@ -41,7 +41,7 @@ export async function showDesk(s: MayorlyState, device: string): Promise<void> {
   // The block's own start, so the bar and a clock counting up stand where the timer does.
   const start = Math.round(now - v.elapsedMs)
   const end = dur === null ? undefined : start + dur
-  const next = paused ? '' : endings(s, now, device)[0]?.body ?? ''
+  const next = paused ? '' : endings(s, now, device, 1)[0]?.body ?? ''
   // The block's clock moves only when its run starts or stops, so that is what is compared.
   const key = JSON.stringify([title, kind, color, next, paused, dur, d.runStartedAt, d.bankMs])
   if (key === lastKey) return
