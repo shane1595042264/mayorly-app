@@ -352,14 +352,15 @@ export function recordView(s: MayorlyState, days: number, now: number) {
 
 // ---- The couch ----
 
-export function updateCouchItem(raw: unknown, id: string, p: DrawerEdit & { title?: string }, now: number) {
+export function updateCouchItem(raw: unknown, id: string, p: DrawerEdit & { title?: string; put_back?: boolean }, now: number) {
   if (!given(p)) throw new ToolError(NOTHING)
   return change(raw, now, (d) => {
     const was = couchOr(d.s, id)
+    if (p.put_back && was.archivedAt !== null) d.do({ type: 'leisure/restore', id: was.id })
     if (p.title !== undefined) d.do({ type: 'leisure/update', id: was.id, patch: { title: p.title } })
     editDrawer(d, was.id, p)
     const x = couchOr(d.s, id)
-    return { summary: `Updated "${x.title}" on the couch list.`, item: couchFull(d.s, x, d.ctx.now), ...overwritten(was.notes, p) }
+    return { summary: p.put_back && was.archivedAt !== null ? `"${x.title}" is back on the couch list.` : `Updated "${x.title}" on the couch list.`, item: couchFull(d.s, x, d.ctx.now), ...overwritten(was.notes, p) }
   })
 }
 

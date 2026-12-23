@@ -201,7 +201,7 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
   server.registerTool('mayorly_update_couch_item', {
     title: 'Edit a couch item',
     description: 'Changes a couch item: its title, notes, checklist and context switch rules. Only the fields given change. To add one, use mayorly_capture with "couch: Hades".',
-    inputSchema: z.strictObject({ item_id: id('The item id, from mayorly_list_couch.'), title: z.string().trim().min(1).max(120).optional(), ...drawer }),
+    inputSchema: z.strictObject({ item_id: id('The item id, from mayorly_list_couch.'), title: z.string().trim().min(1).max(120).optional(), put_back: z.literal(true).optional().describe('Back on the list, for one taken off or finished by mistake.'), ...drawer }),
     annotations: EDIT,
   }, async ({ item_id, ...p }) => guarded('mayorly_update_couch_item', () => write((raw, now) => updateCouchItem(raw, item_id, p, now))))
 

@@ -67,6 +67,14 @@ describe('clerk', () => {
     expect(tray.ledgerId).toBeNull()
     expect(tray.log).toMatch(/^tray 'buy milk'/)
   })
+  it('takes a length off the end, and leaves a time to come where it is', () => {
+    const of = (text: string) => { const f = prefixClerk.file(text, s.ledgers); return [f.title, f.estimateMin] }
+    expect(of('call mom 15m')).toEqual(['call mom', 15])
+    expect(of('meditate for 20 minutes')).toEqual(['meditate', 20])
+    expect(of('check the oven in 10 minutes')).toEqual(['check the oven in 10 minutes', null])
+    expect(of('30 minutes of reading')).toEqual(['reading', 30])
+    expect(of('30 minutes')).toEqual(['', 30])
+  })
   it('does not treat an unknown prefix as a ledger', () => {
     expect(prefixClerk.file('note: call mom', s.ledgers)).toMatchObject({ title: 'note: call mom', ledgerId: null })
   })
@@ -1617,6 +1625,12 @@ describe('the quick switch', () => {
     expect(w.s.leisure[0].archivedAt).toBe(w.now)
     // A second clear does nothing.
     expect(w.do({ type: 'leisure/clear', id: w.s.leisure[0].id }).events).toEqual([])
+    // Put back, it is as it was before.
+    const { archivedAt, doneAt, ...rest } = w.s.leisure[0]
+    expect([archivedAt, doneAt]).toEqual([w.now, w.now])
+    w.do({ type: 'leisure/restore', id: rest.id })
+    expect(w.s.leisure).toEqual([{ ...rest, archivedAt: null }])
+    expect(w.s.desk).toEqual(before)
   })
 
   it('resolves a rest parked by an older build from its recorded task', () => {
@@ -2287,6 +2301,43 @@ describe('skip rest shortcut', () => {
     w.do({ type: 'desk/skipRest' })
     expect(w.s.desk.block).toMatchObject({ kind: 'focus', ledgerId: w.ledger('LGL').id, slotIndex: 0 })
     expect(w.s.desk.plan).toMatchObject({ mode: 'superset', step: 0, focusCount: 1 })
+  })
+
+  it('is put back as it was left, chore and cadence and all, by an undo', () => {
+    const w = world((s) => { s.settings.autoStartRest = s.settings.autoStartFocus = true })
+    w.do({ type: 'chore/add', title: 'Take out the trash' })
+    for (const title of ['a', 'b']) w.do({ type: 'entry/capture', text: `legal: ${title}` })
+    w.do({ type: 'desk/deploy', mode: 'pomodoro', entryId: w.entry('a').id })
+    w.wait(27 * MIN)
+    const rest = structuredClone(w.s.desk.block!)
+    expect(rest).toMatchObject({ kind: 'rest', chore: { id: w.s.chores[0].id } })
+    const back = () => w.do({ type: 'desk/rest', block: rest, spentMs: 2 * MIN })
+    w.do({ type: 'desk/skipRest' })
+    w.wait(0)
+    back()
+    expect(w.s.desk).toMatchObject({ status: 'running', block: rest, restTask: { block: { entryId: w.entry('a').id } }, plan: { focusCount: 1 } })
+    expect(blockView(w.s, w.now)?.remainingMs).toBe(3 * MIN)
+    expect(w.s.segments.filter((x) => x.end === null)).toMatchObject([{ kind: 'rest' }])
+    // Left for another task meanwhile: once that is switched back, the same.
+    w.do({ type: 'desk/select', entryId: w.entry('b').id })
+    w.wait(MIN)
+    w.do({ type: 'desk/switch' })
+    back()
+    w.wait(3 * MIN)
+    expect(w.s.desk).toMatchObject({ status: 'running', block: { kind: 'focus', entryId: w.entry('a').id, round: 2 }, plan: { focusCount: 1 } })
+    // Nothing to rest from, or already in one.
+    const still = () => {
+      const before = w.s.desk
+      back()
+      expect(w.s.desk).toEqual(before)
+    }
+    w.do({ type: 'desk/skip' })
+    still()
+    w.do({ type: 'desk/standDown' })
+    w.do({ type: 'desk/standDown' })
+    still()
+    w.do({ type: 'desk/deploy', mode: 'superset', supersetId: w.s.supersets[0].id })
+    still()
   })
 
   it('does nothing when idle or during held work', () => {

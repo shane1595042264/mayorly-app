@@ -35,8 +35,8 @@ export function recentTasks(s: MayorlyState, limit = 10): FoundTask[] {
 export interface Clearing {
   what: 'chore' | 'couch' | 'entry'
   action: Action
-  /** Takes it back; null where nothing does (a couch item cleared). */
-  undo: Action | null
+  /** Takes it back. */
+  undo: Action
   title: string
 }
 
@@ -54,7 +54,7 @@ export function clearing(s: MayorlyState, now: Epoch): Clearing | null {
   }
   const block = s.desk.block
   const couch = block?.kind === 'leisure' ? block.leisureId : block?.kind === 'rest' ? restSession(s)?.block.leisureId : null
-  if (couch) return { what: 'couch', action: { type: 'leisure/clear', id: couch }, undo: null, title: s.leisure.find((l) => l.id === couch)?.title ?? 'it' }
+  if (couch) return { what: 'couch', action: { type: 'leisure/clear', id: couch }, undo: { type: 'leisure/restore', id: couch }, title: s.leisure.find((l) => l.id === couch)?.title ?? 'it' }
   const id = block?.entryId
   return id ? { what: 'entry', action: { type: 'entry/complete', id }, undo: { type: 'entry/reopen', id }, title: s.entries.find((e) => e.id === id)?.title ?? 'it' } : null
 }

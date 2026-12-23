@@ -36,10 +36,10 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'calendar/feed-update': 'mayorly_outside_calendar', 'calendar/feed-remove': 'mayorly_outside_calendar', 'calendar/feed-add': { not: 'its secret address stays on the computer' }, 'calendar/external': { not: "a computer's reading of a feed" }, 'birthdays/read': { not: "a Mac's or iPhone's reading of its own Contacts" },
   'ledger/create': 'mayorly_create_ledger', 'ledger/update': 'mayorly_update_ledger', 'ledger/delete': 'mayorly_delete_ledger', 'ledger/merge': 'mayorly_delete_ledger',
   'superset/save': 'mayorly_save_superset', 'superset/delete': 'mayorly_delete_superset',
-  'leisure/add': { not: 'mayorly_capture with couch:' }, 'leisure/update': 'mayorly_update_couch_item', 'leisure/delete': 'mayorly_remove_couch_item', 'leisure/clear': 'mayorly_remove_couch_item',
+  'leisure/add': { not: 'mayorly_capture with couch:' }, 'leisure/update': 'mayorly_update_couch_item', 'leisure/delete': 'mayorly_remove_couch_item', 'leisure/clear': 'mayorly_remove_couch_item', 'leisure/restore': 'mayorly_update_couch_item',
   'market/add': 'mayorly_market', 'market/update': 'mayorly_market', 'market/delete': 'mayorly_market', 'market/restore': 'mayorly_market', 'market/buy': 'mayorly_market', 'market/undo': 'mayorly_market',
-  'desk/select': 'mayorly_start', 'desk/deploy': 'mayorly_start_mode', 'desk/swap': { not: 'mayorly_start' }, 'desk/switch': 'mayorly_control_desk', 'desk/skip': 'mayorly_control_desk', 'desk/skipRest': 'mayorly_control_desk', 'desk/standDown': 'mayorly_control_desk',
-  'desk/pause': 'mayorly_pause', 'desk/resume': 'mayorly_resume', 'desk/tick': { not: 'the clock' }, 'desk/claim': { not: 'sent ahead of a desk action' }, 'desk/leave': { not: "the computer's own word that it closes or locks; run_when_closed is the setting" }, 'desk/back': { not: "the computer's own word that somebody is there again" },
+  'desk/select': 'mayorly_start', 'desk/deploy': 'mayorly_start_mode', 'desk/swap': { not: 'mayorly_start' }, 'desk/switch': 'mayorly_control_desk', 'desk/skip': 'mayorly_control_desk', 'desk/skipRest': 'mayorly_control_desk', 'desk/rest': { not: 'undo by voice puts a rest back; an agent has skip for one' }, 'desk/standDown': 'mayorly_control_desk',
+  'desk/pause': 'mayorly_pause', 'desk/resume': 'mayorly_resume', 'desk/tick': { not: 'the clock' }, 'desk/claim': { not: 'sent ahead of a desk action' }, 'desk/leave': { not: "the computer's own word that it closes or locks; run_when_closed is the setting" }, 'desk/back': { not: "the computer's own word that somebody is there again" }, 'voice/ear': { not: "the computer's own word that its voice listens, or heard a command" },
   'settings/update': 'mayorly_update_settings', 'settings/order': 'mayorly_update_settings',
   'settings/scope': { not: 'each device says for itself what it keeps to itself' },
   'schedule/replan': { not: 'the planner' }, 'schedule/apply': { not: "the clerk's proposals; the calendar tools do it directly" }, 'sync/replace': { not: 'sync' }, 'sync/merge': { not: 'sync' },
@@ -307,6 +307,11 @@ describe('the couch and the market', () => {
     expect((await ok('mayorly_update_couch_item', { item_id, title: 'Hades II', notes: 'Chapter 3', add_switch_rules: ['A run ends'] })).item).toMatchObject({ title: 'Hades II', notes: 'Chapter 3', switch_rules: ['A run ends'] })
     await ok('mayorly_remove_couch_item', { item_id, finished: true })
     expect((await ok('mayorly_list_couch')).items).toHaveLength(0)
+    // One finished by mistake is back with its notes and its rules, renamed in the same breath if asked.
+    const back = await ok('mayorly_update_couch_item', { item_id, put_back: true, title: 'Hades 2' })
+    expect(back).toMatchObject({ summary: '"Hades 2" is back on the couch list.', item: { title: 'Hades 2', notes: 'Chapter 3', switch_rules: ['A run ends'] } })
+    expect((await ok('mayorly_list_couch')).items).toMatchObject([{ title: 'Hades 2' }])
+    expect((await ok('mayorly_update_couch_item', { item_id, put_back: true })).summary).toBe('Updated "Hades 2" on the couch list.')
   })
 
   it('sells, buys and undoes, never on credit', async () => {

@@ -627,4 +627,23 @@ describe('a change meant for one device alone', () => {
     // Its own, so a launch keeps it.
     expect(ownSettings(mine, 'phone-1').settings.eyes.on).toBe(true)
   })
+
+  it('keeps no wake phrase that nobody could say to it: every command would be shut out', () => {
+    const { mac } = pair()
+    const after = (phrase: string) => set(mac, 'mac', { voice: { ...DEFAULT_SETTINGS.voice, phrase } }).settings.voice.phrase
+    for (const phrase of ['Hey tomato', 'Café, listen!', "Let's go", 'hey tomato 🍅', 'R2']) expect(after(phrase), phrase).toBe(phrase)
+    for (const phrase of ['你好番茄', 'hey 番茄', '🍅', '!!!', 'привет', '   ']) expect(after(phrase), phrase).toBe('')
+  })
+
+  it('listens on no computer where nobody turned it on: an app from before voice took it from another by sync', () => {
+    const { mac } = pair()
+    const voice = { ...DEFAULT_SETTINGS.voice, on: true, speak: true, mic: 'Blue Yeti' }
+    const there = set(mac, 'mac', { voice })
+    expect(there.settings.setOn).toMatchObject({ voice: 'mac' })
+    expect(ownSettings(there, 'mac').settings.voice).toEqual(voice)
+    expect(ownSettings(there, 'pc').settings.voice).toEqual(DEFAULT_SETTINGS.voice)
+    // One that knows it never takes it at all, and nobody can make a microphone everyone's.
+    expect(hear(pair().phone, 'phone-1', there).settings.voice.on).toBe(false)
+    expect('voice' in SCOPES).toBe(false)
+  })
 })

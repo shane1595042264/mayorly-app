@@ -4,6 +4,7 @@ import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
 import { cleanChores } from './chores'
 import { cleanBooks } from './birthdays'
+import { mergeEars } from './ears'
 import { cleanHere, isGroup } from './scope'
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
@@ -27,6 +28,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   // Side by side, and clear of every Alt key above: force mode and tips.
   tipsForce: 'Ctrl+Alt+.',
   tips: 'Ctrl+Alt+,',
+  // Voice asleep and awake, as "go to sleep" and "wake up". No key until you give it one.
+  voice: '',
   // The auto switch rules, each on and off from anywhere. The AI prompt rule is Alt+Q's own, with
   // Shift; the others wait for a key of your choosing.
   ruleAiPrompt: 'Alt+Shift+Q',
@@ -98,6 +101,8 @@ export const DEFAULT_SETTINGS: Settings = {
   immersive: { ground: 0.6 },
   // Off until asked for: a screen that goes black unasked reads as a crash.
   eyes: { on: false, when: 'focus', everyScreen: true },
+  // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
+  voice: { on: false, askBeforeClear: false, speak: false, gaming: true, sure: 'eager', mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, awake: true, ownSound: null },
   ledgerView: 'list',
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,
@@ -213,6 +218,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     ...cleanHere(x.here),
     // Another version may know of settings this one does not: theirs stay as they came.
     common: isGroup(x.common) ? x.common : undefined,
+    ears: mergeEars(undefined, x.ears),
     ...(x.words === undefined ? {} : { words: (Array.isArray(x.words) ? x.words : []).filter((w) => w && Number.isFinite(w.at) && typeof w.by === 'string') }),
   } as MayorlyState))))))
 }

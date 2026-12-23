@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, ChoreSettings, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx,
+  Birthday, Block, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings,
 } from './model'
 import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -15,6 +15,7 @@ import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
 import { readBirthdays } from './birthdays'
+import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
 import { sameValue } from './same'
 import { askedChore, CHORE_FORGET_MS, choreFor, choreId, choreNamed, CHORES_CAP, choresOf, choreTitle } from './chores'
@@ -131,6 +132,8 @@ export type Action =
   | { type: 'leisure/delete'; id: Id }
   /** Done with a couch item (the show watched, the game finished): off the list, and the desk goes back to the task before it. */
   | { type: 'leisure/clear'; id: Id }
+  /** Back on the list, taken off by mistake or by a word misheard. */
+  | { type: 'leisure/restore'; id: Id }
   /** The market: an action for sale at a price in coins; buying it takes them at once. */
   | { type: 'market/add'; title: string; price: number; note?: string; idea?: string }
   | { type: 'market/update'; id: Id; patch: { title?: string; price?: number; note?: string } }
@@ -154,6 +157,8 @@ export type Action =
   | { type: 'desk/skip' }
   /** Leave only a rest, returning to its task with a fresh running block. */
   | { type: 'desk/skipRest' }
+  /** A rest that was left by mistake goes on, `spentMs` into it, before the task on the desk now (undo, by voice). */
+  | { type: 'desk/rest'; block: Block; spentMs: number }
   | { type: 'desk/standDown' }
   | { type: 'desk/swap'; entryId?: Id | null; ledgerId?: Id | null }
   /** A final Plus menu choice, applied once when the menu closes against the current desk. */
@@ -167,6 +172,8 @@ export type Action =
   | { type: 'desk/leave'; at: Epoch; on?: boolean }
   /** Somebody is at this computer again: a desk left going is brought up to now, and goes on as usual from here. */
   | { type: 'desk/back' }
+  /** This computer's voice listens now, or no longer, or it heard a command: said to the others in the room (ears.ts). */
+  | { type: 'voice/ear'; on: boolean; as?: Ear['as'] }
   /**
    * A person did something on this computer: it becomes the active device. Sent ahead of every user action.
    * `asked`: an AI agent did, for this computer.
@@ -330,6 +337,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     const { away: _, ...desk } = then.desk
     return { state: { ...then, desk }, events }
   }
+  if (action.type === 'voice/ear') return { state: { ...state, ears: tellEar(state, ctx.device, ctx.now, action.on, action.as) }, events: [] }
 
   // The server's document: taken whole (nothing changed here since the last sync) or merged.
   // Either way the desk is the copy's that has the last word it was given (deskWinner).
@@ -379,6 +387,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     next = cleanSettings(settleHere(next, state))
     next = withOwn({ ...next, settings: carryOut(next, state.deviceOrders, incoming.deviceOrders, ctx) }, ctx.device)
     next.words = words
+    next.ears = mergeEars(state.ears, incoming.ears)
     next = relabelled(next)
     if (winner === 'local') {
       // Somebody used another device that had not heard of this desk. An app from before there were words goes by claims alone: this one is made again.
@@ -986,6 +995,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'leisure/clear':
       clearLeisure(s, ctx, ev, action.id)
       break
+    case 'leisure/restore': {
+      const it = s.leisure.find((x) => x.id === action.id)
+      if (!it) break
+      it.archivedAt = null
+      delete it.doneAt
+      break
+    }
     case 'entry/toLeisure': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e || e.doneAt !== null) break
@@ -1045,6 +1061,20 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'desk/skipRest':
       leaveRest(s, ctx, ev, true)
       break
+    case 'desk/rest': {
+      const d = s.desk
+      // A superset's rest leads to another slot than the one it came from, and a blitz has none.
+      if (!d.block || !d.plan || (d.plan.mode !== 'pomodoro' && d.plan.mode !== 'couch') || d.block.kind === 'rest' || action.block.kind !== 'rest') break
+      if (d.status === 'running') closeSegment(s, now)
+      mint(s, now, ev)
+      d.restTask = { plan: structuredClone(d.plan), block: d.block }
+      d.block = structuredClone(action.block)
+      d.bankMs = Math.max(0, action.spentMs)
+      d.status = 'running'
+      d.runStartedAt = now
+      openSegment(s, ctx, now)
+      break
+    }
     case 'desk/skip': {
       const { block, plan, status } = s.desk
       if (!block || !plan || status === 'idle') break
@@ -2202,6 +2232,19 @@ export function sanitiseSettings(x: Settings): Settings {
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
     birthdays: x.birthdays !== false,
     eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false },
+    voice: sanitiseVoice(x.voice),
+  }
+}
+
+function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
+  const line = (x: unknown, most: number) => (typeof x === 'string' ? cut(x.replace(/\s+/g, ' ').trim(), most) : '')
+  // The recognizer writes English: a wake phrase it can never write would shut every command out.
+  const written = (x: string) => (/[a-z0-9]/i.test(x) && !/[^\p{Script=Latin}\p{N}\p{P}\p{S}\p{M}\p{Cf}\s]/u.test(x) ? x : '')
+  return {
+    on: v?.on === true, askBeforeClear: v?.askBeforeClear === true, speak: v?.speak === true, gaming: v?.gaming !== false,
+    sure: v?.sure === 'steady' || v?.sure === 'careful' ? v.sure : 'eager',
+    mine: v?.mine !== false, phrase: written(line(v?.phrase, 40)), mic: line(v?.mic, 200),
+    offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,
   }
 }
 
@@ -2213,9 +2256,9 @@ function sanitiseChores(c: Partial<ChoreSettings> | undefined): ChoreSettings {
 const ORDER_KEEP_MS = 30 * 86_400_000
 const ORDER_CAP = 50
 
-/** Only the settings a computer keeps to itself; the rest sync as they are and need no order. */
+/** Only the settings a computer keeps to itself; the rest sync as they are and need no order. Never its microphone: that is for somebody at it to turn on. */
 const deviceOnly = (patch: DeepPartial<Settings>): DeepPartial<Settings> =>
-  Object.fromEntries(Object.entries(patch ?? {}).filter(([k, v]) => v !== undefined && (DEVICE_SETTINGS as readonly string[]).includes(k)))
+  Object.fromEntries(Object.entries(patch ?? {}).filter(([k, v]) => v !== undefined && k !== 'voice' && (DEVICE_SETTINGS as readonly string[]).includes(k)))
 
 /** `patch` over `base`, group by group, so changing one switch leaves its neighbours. */
 export function mergeSettings<T>(base: T, patch: DeepPartial<NoInfer<T>>): T {

@@ -65,7 +65,7 @@ export const settingsShape = {
       on, when: z.enum(['focus', 'always']).optional().describe('focus: the 20 minutes count in focus blocks that computer runs. always: whenever someone is at it, rests and the couch aside.'), every_screen: on,
     }).optional().describe('The 20-20-20 eye break: every 20 minutes that computer\'s screen goes black for 20 seconds, never in a call, a game or a full screen film. Off unless asked for.'),
     hotkeys: z.strictObject(Object.fromEntries(HOTKEY_NAMES.map((k) => [k, accel.optional()]))).optional().describe('Global shortcuts, such as {"capture": "Alt+N"}; "" turns one off. On a Mac Alt is Option.'),
-  }).optional().describe('Settings each computer keeps to itself, but for those the person made the same on every device (same_on_every_device in mayorly_get_settings): changed on one, those change on all.'),
+  }).optional().describe('Settings each computer keeps to itself, but for those the person made the same on every device (same_on_every_device in mayorly_get_settings): changed on one, those change on all. Voice, which uses the microphone, is not here: it is turned on at the computer itself, in Settings, Voice.'),
   apply_computer_to: z.enum(['active_computer', 'every_computer']).default('active_computer').describe('Where the computer settings go: the one that last ran the desk, or all of them and the phone.'),
 }
 export type SettingsEdit = z.infer<z.ZodObject<typeof settingsShape>>

@@ -34,8 +34,10 @@ const ESTIMATE = /(?:^|\s)~\s*(\d+(?:\.\d+)?)\s*(h|hr|hrs|m|min|mins)?(?=\s|$)/i
 /** At the start of the line, with its unit: "1 h freestyle", "30m call mom". */
 /** A line that is nothing but an estimate ("30m", "~2h") is an estimate with no title. */
 const WHOLE = /^\s*~?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s*$/i
-const LEADING = /^\s*~?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s+/i
-const TRAILING = /\s(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s*$/i
+const LEADING = /^\s*~?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s+(?:of\s+)?/i
+const TRAILING = /\s(?:for\s+)?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s*$/i
+/** "Check the oven in 10 minutes" says when, not how long. */
+const UNTIL = /(?:^|\s)in$/i
 const PREFIX = /^\s*([a-z][\w-]{0,23})\s*:\s*/i
 const TAG = /(?:^|\s)#([a-z][\w-]{0,23})(?=\s|$)/i
 
@@ -66,7 +68,7 @@ export function parseEstimate(text: string): { rest: string; minutes: number | n
     return { rest: text.replace(c[0], ' '), minutes: minutes > 0 ? minutes : null }
   }
   const m = text.match(WHOLE) ?? text.match(ESTIMATE) ?? text.match(TRAILING) ?? text.match(LEADING)
-  if (!m) return { rest: text, minutes: null }
+  if (!m || UNTIL.test(text.slice(0, m.index))) return { rest: text, minutes: null }
   const n = Number(m[1])
   const unit = (m[2] ?? 'm').toLowerCase()
   const minutes = Math.round(unit.startsWith('h') ? n * 60 : n)

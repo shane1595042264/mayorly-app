@@ -506,6 +506,16 @@ export interface DeskDevice {
   keeps?: ScopedKey[]
 }
 
+/** What a computer says of its voice (MAYOR-82), for the others in the room, which hear the same (ears.ts). */
+export interface Ear {
+  /** When it last said so, by its own clock and only ever later: that it listens, that it stopped, that it heard a command. */
+  at: Epoch
+  /** It listens for commands. */
+  on: boolean
+  /** `stranger`: the command it heard last was in a voice it does not know. `learning`: it is being taught one, and what is said is for it alone. */
+  as?: 'stranger' | 'learning'
+}
+
 export interface TokenTx {
   id: Id
   at: Epoch
@@ -577,7 +587,7 @@ export interface ClerkLine {
   text: string
 }
 
-export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | RuleHotkey
+export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | RuleHotkey
 
 /** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
 export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay' | 'ruleBg3Loading'
@@ -639,6 +649,8 @@ export interface Settings {
   birthdays: boolean
   /** The 20-20-20 eye break, on this machine. */
   eyes: EyeSettings
+  /** Commands said out loud to this computer. Always its own: only somebody at it turns its microphone on. */
+  voice: VoiceSettings
   /** The device each of the youngest settings was set on (YOUNG_SETTINGS in the reducer). A machine's own. */
   setOn?: Record<string, Id>
 }
@@ -663,6 +675,33 @@ export interface EyeSettings {
   when: 'focus' | 'always'
   /** Every screen of this computer goes black, or only the tomato's. */
   everyScreen: boolean
+}
+
+/** Voice (shared/voice.ts, main/voice): the microphone is on, and a whole command said near it is carried out. */
+export interface VoiceSettings {
+  on: boolean
+  /** "Done" asks "Clear it?" and waits for a yes. */
+  askBeforeClear: boolean
+  /** Says its answers out loud, in the system's voice. */
+  speak: boolean
+  /** Listens in gaming mode too. */
+  gaming: boolean
+  /** How sure it has to be before it acts. */
+  sure: 'eager' | 'steady' | 'careful'
+  /** Acts on the voices it was taught only, once it was taught one. */
+  mine: boolean
+  /** A command counts only after this phrase; empty, none is needed. */
+  phrase: string
+  /** The microphone, by the name the system gives it; empty, the system's own choice. */
+  mic: string
+  /** Stops while the computer runs on its battery. */
+  offOnBattery: boolean
+  /** Stops while another app has the microphone: a call. */
+  offInCalls: boolean
+  /** Keeps the screen on while a task runs and somebody was here within the hour: a dark screen locks, and a locked computer does not listen. */
+  awake: boolean
+  /** Takes out what this computer itself plays, so a stream cannot give it commands. Null: where that asks for nothing, so not on a Mac, where macOS has a question of its own for it. */
+  ownSound: boolean | null
 }
 
 /**
@@ -743,6 +782,8 @@ export interface MayorlyState {
   deviceOrders: DeviceOrder[]
   /** The words the desk was given, oldest first, the last WORD_CAP. Two copies tell by them which has the desk as it is, and for how long each one's clock was timing it (handover.ts). */
   words?: Word[]
+  /** Which computers listen for commands, and when each heard one last. Syncs. */
+  ears?: Record<Id, Ear>
   /** The last push of each device that is in this document, by the name it syncs under: how a push whose answer was lost is known to have arrived (sync-client.ts). */
   pushes?: Record<string, string>
   /** Birthdays from Contacts: each Mac's or iPhone's own list, by its device id (`core/birthdays.ts`). Syncs. */
