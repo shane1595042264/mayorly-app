@@ -40,9 +40,10 @@ describe('the pet state', () => {
     expect(renderToStaticMarkup(createElement(PetSprite, { state: 'rest' }))).toBe('')
   })
 
-  it('plays the work strip, and holds its first frame when still', () => {
+  it('turns the work strip by a timer: a CSS animation would wake the page at every refresh, all day', () => {
     drawn.ids.add('pet.tomato.work')
-    expect(renderToStaticMarkup(createElement(PetSprite, { state: 'work' }))).toContain('px-strip 1s steps(2) infinite')
-    expect(renderToStaticMarkup(createElement(PetSprite, { state: 'work', still: true }))).not.toContain('animation:')
+    const out = renderToStaticMarkup(createElement(PetSprite, { state: 'work' }))
+    expect(out).toContain('background-size:72px 144px')
+    expect(out).not.toContain('animation:')
   })
 })

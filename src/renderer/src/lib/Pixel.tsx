@@ -1,4 +1,4 @@
-import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { art, specOf, type ArtId } from './art'
 import './pixel.css'
 
@@ -39,6 +39,9 @@ export function Pixel({ id, scale = 1, fallback = null, className, style, title 
   return <img className={`px ${className ?? ''}`} src={url} width={s.w * k} height={s.h * k} alt="" draggable={false} style={style} title={title} />
 }
 
+/** Up to so many frames a second a timer turns the strip. A CSS animation, stepped or not, wakes the page at every refresh of the screen: for the tomato's two frames that was a twentieth of a core, all day. */
+const TIMED_FPS = 4
+
 /**
  * A strip of frames stacked top to bottom, played on a loop at `fps` (0 holds the first frame). The
  * strip is a background stepped a whole frame at a time, never tweened.
@@ -46,20 +49,37 @@ export function Pixel({ id, scale = 1, fallback = null, className, style, title 
 export function PixelAnim({ id, scale = 1, fps = 2, fallback = null, className, style, title }: Props & { fps?: number }) {
   const url = art(id)
   const zoom = useContext(PixelZoom)
+  const strip = useRef<HTMLSpanElement>(null)
   const k = Math.max(1, Math.round(scale))
-  if (!url || (fallback !== null && !wholeUnder(k, zoom))) return <>{fallback}</>
   const s = specOf(id)
   const h = s.h * k
+  const shown = !!url && (fallback === null || wholeUnder(k, zoom))
+  const plays = shown && fps > 0 && s.frames > 1
+  const timed = plays && fps <= TIMED_FPS
+  useEffect(() => {
+    const el = strip.current
+    if (!timed || !el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let frame = 0
+    const timer = window.setInterval(() => {
+      frame = (frame + 1) % s.frames
+      el.style.backgroundPositionY = `${-frame * h}px`
+    }, 1000 / fps)
+    return () => {
+      window.clearInterval(timer)
+      el.style.backgroundPositionY = ''
+    }
+  }, [timed, url, h, s.frames, fps])
+  if (!shown) return <>{fallback}</>
   const css = {
     width: s.w * k,
     height: h,
     backgroundImage: `url("${url}")`,
     backgroundSize: `${s.w * k}px ${h * s.frames}px`,
     '--px-strip': `${-h * s.frames}px`,
-    animation: fps > 0 && s.frames > 1 ? `px-strip ${s.frames / fps}s steps(${s.frames}) infinite` : undefined,
+    animation: plays && !timed ? `px-strip ${s.frames / fps}s steps(${s.frames}) infinite` : undefined,
     ...style,
   } as CSSProperties
-  return <span className={`px px-anim ${className ?? ''}`} style={css} title={title} aria-hidden />
+  return <span ref={strip} className={`px px-anim ${className ?? ''}`} style={css} title={title} aria-hidden />
 }
 
 /**
