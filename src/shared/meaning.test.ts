@@ -31,6 +31,12 @@ describe('any wording: what an AI is told', () => {
     expect(p.match(/^Heard: /gm)).toHaveLength(1)
     expect(p).toContain("1. A Heard: 'stop' (Work)")
   })
+
+  it('cuts a long title before an emoji, never through one', () => {
+    const p = promptFor(room({ tasks: [task(`${'x'.repeat(79)}\u{1F3D6} and pack`)] }))
+    expect(p).toContain(`1. ${'x'.repeat(79)} (Work)`)
+    expect(/[\ud800-\udbff](?![\udc00-\udfff])/.test(p)).toBe(false)
+  })
 })
 
 describe('any wording: what it answers', () => {
@@ -56,9 +62,33 @@ describe('any wording: what it answers', () => {
     expect(steps('go 1 IEM 12/23')).toEqual([{ do: 'go', n: [1] }])
   })
 
+  it('reads a number however it is put, and takes a name in its place for no answer: never for what is on the desk', () => {
+    for (const a of ['go task 2', 'go #2', 'go (2)', 'go to task 2', 'go number 2', 'Go 2 is the vocab one.']) expect(steps(a), a).toEqual([{ do: 'go', n: [2] }])
+    for (const a of ['done task 2', 'done #2', 'done (2)', 'done: 2', 'Done - task 2', 'done – 2']) expect(steps(a), a).toEqual([{ do: 'done', n: [2] }])
+    expect(steps('go 1 and 3')).toEqual([{ do: 'go', n: [1, 3] }])
+    for (const a of ['done Call dad', 'today Call dad', 'done the first one']) expect(steps(a), a).toBeNull()
+  })
+
   it('knows a doubt', () => {
     expect(steps('go 2?')).toEqual([{ do: 'go', n: [2], maybe: true }])
     expect(steps('pause ?')).toEqual([{ do: 'pause', maybe: true }])
+    expect(steps('**done?**')).toEqual([{ do: 'done', n: [], maybe: true }])
+    expect(steps('go 2? (they may only be telling somebody)')).toEqual([{ do: 'go', n: [2], maybe: true }])
+  })
+
+  it('takes nothing a model goes on to say of its answer for more to do', () => {
+    expect(steps('none\n\nStop is said to another person.')).toEqual([])
+    expect(steps('none\nDone is about dinner, not a task.')).toEqual([])
+    expect(steps('none - "pause" is said of a video')).toEqual([])
+    expect(steps('done\n\nDone because they said that one is finished.')).toEqual([{ do: 'done', n: [] }])
+    // After an empty line only what is a step and nothing else.
+    expect(steps('done\n\ngo 2\n\nadd buy eggs')).toEqual([{ do: 'done', n: [] }, { do: 'go', n: [2] }, { do: 'add', text: 'buy eggs' }])
+    expect(steps('pause\n\nRest: they may want one.\nGo 2 would be the vocab one.\nAdd is not meant.')).toEqual([{ do: 'pause' }])
+    expect(steps('pause\nStop would be too much, as they come back.')).toEqual([{ do: 'pause' }])
+    expect(steps('Sleep is mentioned, but it is not a request.')).toBeNull()
+    expect(steps('pause - they step away')).toEqual([{ do: 'pause' }])
+    expect(steps('back to the previous task')).toEqual([{ do: 'back' }])
+    expect(steps('Back to work is what they tell the cat')).toBeNull()
   })
 
   it('drops a number that stands for nothing, and is no answer when nothing is left', () => {

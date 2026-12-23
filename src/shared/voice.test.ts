@@ -1234,12 +1234,345 @@ describe('voice: any wording, read by an AI', () => {
     expect(w.entry('Review lease renewal').doneAt).toBeNull()
   })
 
-  it('stops at a question: what was said after it waits for nobody', async () => {
+  it('stops at a question, and does the rest of the breath once that is answered with a yes', async () => {
+    for (const [answer, ai] of [['yes', null], ['yeah that is right', 'yes']] as const) {
+      const w = world()
+      const v = shell(w, { ...OPEN, askBeforeClear: true })
+      await v.says('finished here, now footwork', 'done\ngo {Footwork drills}')
+      expect(v.shown.at(-1)).toMatchObject({ kind: 'confirm', says: 'Clear Review lease renewal?' })
+      expect(v.title()).toBe('Review lease renewal')
+      await v.says(answer, ai)
+      expect([w.entry('Review lease renewal').doneAt !== null, v.title()]).toEqual([true, 'Footwork drills'])
+    }
+    // A no is a no to all of it, and so is a yes that comes too late.
     const w = world()
     const v = shell(w, { ...OPEN, askBeforeClear: true })
     await v.says('finished here, now footwork', 'done\ngo {Footwork drills}')
-    expect(v.shown.at(-1)).toMatchObject({ kind: 'confirm', says: 'Clear Review lease renewal?' })
-    expect(v.title()).toBe('Review lease renewal')
+    await v.voice.hear('no')
+    await v.voice.hear('yes')
+    expect([w.entry('Review lease renewal').doneAt, v.title()]).toEqual([null, 'Review lease renewal'])
+  })
+
+  it('clears what was on the desk when it was said, whatever is there by the time it is done', async () => {
+    const w = world()
+    const v = shell(w)
+    await v.says("I'm gonna do the dishes now, the lease thing is finished", 'go {Do the dishes}\ndone')
+    expect([w.entry('Review lease renewal').doneAt !== null, w.entry('Do the dishes').doneAt, v.title()]).toEqual([true, null, 'Do the dishes'])
+    // Gone from the list meanwhile.
+    let land = (_: string) => {}
+    v.at.answer = () => new Promise((r) => (land = r))
+    const late = v.voice.hear('that one is finished as well')
+    w.run({ type: 'leisure/clear', id: 'none' } as never)
+    w.run({ type: 'entry/delete', id: w.entry('Do the dishes').id })
+    land('done')
+    await late
+    expect(w.s.entries.every((e) => e.title === 'Review lease renewal' || e.doneAt === null)).toBe(true)
+  })
+
+  it('clears the task behind a rest when "done" comes with its name, and what else is done there is the chore', async () => {
+    for (const [line, off, chore] of [['the lease is finished, finally', true, false], ['okay, that is finished', false, true], ['the trash is all done', false, true]] as const) {
+      const w = world()
+      w.run({ type: 'settings/update', patch: { chores: { ...w.s.settings.chores, on: true } } } as Action)
+      w.run({ type: 'chore/add', title: 'Take out the trash' } as Action)
+      w.run({ type: 'desk/skip' }, T0 + 60_000)
+      const v = shell(w)
+      v.at.now = T0 + 90_000
+      expect(w.s.desk.block?.kind).toBe('rest')
+      await v.says(line, 'done')
+      expect([line, w.entry('Review lease renewal').doneAt !== null, w.s.chores.some((c) => !!c.doneAt)]).toEqual([line, off, chore])
+    }
+  })
+
+  it('once the breath has gone on to another task, asks which of the two is finished, unless it is named', async () => {
+    const w = world()
+    const v = shell(w)
+    await v.says('start the dishes, no wait, already finished', 'go {Do the dishes}\ndone')
+    expect([v.title(), w.entry('Review lease renewal').doneAt, v.shown.at(-1)]).toEqual(['Do the dishes', null, expect.objectContaining({ kind: 'confirm', says: 'Clear Review lease renewal?' })])
+    const x = world()
+    const u = shell(x)
+    await u.says('dishes now, the lease is through', 'go {Do the dishes}\ndone')
+    expect([u.title(), x.entry('Review lease renewal').doneAt !== null]).toEqual(['Do the dishes', true])
+    // The other way round it was said of the desk as it stands.
+    const y = world()
+    const t = shell(y)
+    await t.says('finished with this, dishes now', 'done\ngo {Do the dishes}')
+    expect([t.title(), y.entry('Review lease renewal').doneAt !== null]).toEqual(['Do the dishes', true])
+  })
+
+  it('asks about what it barely heard, beside the task that sounds like it, and not where the words name the task', async () => {
+    const blurred = async (line: string, answer: string, sure: number, opts: VoiceOptions = OPEN) => {
+      const w = world()
+      w.run({ type: 'entry/capture', text: 'IEM 12/23' })
+      const v = shell(w, opts)
+      const list = hear(v.voice.state, line, w.s, T0, opts).reply
+      const tasks = list.kind === 'ask' ? list.room.tasks : []
+      v.at.answer = answer.replace(/\{([^}]+)\}/g, (_, t) => String(tasks.findIndex((x) => x.title === t) + 1))
+      const r = await v.voice.hear({ text: line, plain: line, strain: 0.98, sure })
+      return [r.kind, r.kind === 'choose' ? r.options.map((o) => o.title) : 'says' in r ? r.says : null]
+    }
+    const [gate, feet] = ["Baldur's Gate 3", 'Footwork drills']
+    expect(await blurred('Foe work, foe work.', `go {${gate}}`, 0.22)).toEqual(['choose', [feet, gate]])
+    expect(await blurred('Foe work, foe work.', `go {${gate}}`, 0.6)).toEqual(['act', `On ${gate}`])
+    // With nothing on the list like it, or only a word in passing: that one alone, with a yes to give.
+    expect(await blurred('Like dang, let us get it.', `go {${gate}}`, 0.3)).toEqual(['choose', [gate]])
+    expect(await blurred('And then foe work was all he ever wanted.', `go {${gate}}`, 0.3)).toEqual(['choose', [gate]])
+    // Named, or as good as: done at once, a name of two letters where it sounds the same.
+    expect(await blurred('Honestly I would rather do footwork.', `go {${feet}}`, 0.2)).toEqual(['act', `On ${feet}`])
+    expect(await blurred('Bowl ders gate, come on.', `go {${gate}}`, 0.2)).toEqual(['act', `On ${gate}`])
+    expect(await blurred('Um, IM.', 'go {IEM 12/23}', 0.34)).toEqual(['act', 'On IEM 12/23'])
+    // What moves the desk without a name, and what goes on the list, is asked about; how things stand is only told.
+    expect(await blurred('Hold it there a sec.', 'pause', 0.3)).toEqual(['confirm', 'Pause?'])
+    expect(await blurred('Remember the eggs.', 'add buy eggs', 0.3)).toEqual(['confirm', 'Add buy eggs?'])
+    expect((await blurred('How long do I have here.', 'what', 0.3))[0]).toBe('say')
+    // Steady wants to have heard it better.
+    expect(await blurred('Hold it there a sec.', 'pause', 0.45)).toEqual(['act', 'Paused'])
+    expect(await blurred('Hold it there a sec.', 'pause', 0.45, { ...OPEN, sure: 'steady' })).toEqual(['confirm', 'Pause?'])
+  })
+
+  it('clears the task a rest interrupts when that is named, and never the chore for it', async () => {
+    const w = world()
+    const v = shell(w)
+    w.run({ type: 'chore/add', title: 'Water the plants' })
+    w.run({ type: 'desk/skip' })
+    expect(w.s.desk.block?.chore).toBeTruthy()
+    await v.says('the lease review is finished', 'done {Review lease renewal}')
+    expect([w.entry('Review lease renewal').doneAt !== null, w.s.chores[0].doneAt ?? null]).toEqual([true, null])
+  })
+
+  it('asks when two fit what is finished', async () => {
+    const w = world()
+    w.run({ type: 'entry/capture', text: 'Call the bank' })
+    w.run({ type: 'entry/capture', text: 'Call the dentist' })
+    const v = shell(w)
+    await v.says('okay the call is finished', `done ${['Call the bank', 'Call the dentist'].map((t) => `{${t}}`).join(' ')}`)
+    expect(v.shown.at(-1)).toMatchObject({ kind: 'confirm', says: 'Clear Call the bank?' })
+  })
+
+  it('takes a new task back that it started, and a line that is still with the clerk', async () => {
+    const w = world()
+    const v = shell(w)
+    await v.says("I'm gonna bake some bread", 'new Bake bread')
+    await v.voice.hear('yes')
+    expect(v.title()).toBe('Bake bread')
+    await v.voice.hear('undo')
+    expect([v.title(), w.s.entries.some((e) => e.title === 'Bake bread')]).toEqual(['Review lease renewal', false])
+  })
+
+  it('takes both of two lines back, though the first landed after the second was said', async () => {
+    const w = world()
+    const waiting: (() => void)[] = []
+    const voice = makeVoice({
+      state: () => w.s, now: () => T0, options: () => OPEN, show: () => {}, act: (actions) => actions.forEach((a) => w.run(a)),
+      capture: (line, landed) => void waiting.push(() => { w.run({ type: 'entry/capture', text: line }); landed([{ type: 'entry/delete', id: w.entry(line).id }]) }),
+      understand: async () => [{ do: 'add', text: 'buy eggs' }, { do: 'add', text: 'put the laundry away' }],
+    })
+    await voice.hear('we are out of eggs, and the laundry has to go away later')
+    waiting.forEach((land) => land())
+    await voice.hear('undo')
+    await voice.hear('undo')
+    expect(w.s.entries.map((e) => e.title)).not.toEqual(expect.arrayContaining(['buy eggs']))
+    expect(w.s.entries.map((e) => e.title)).not.toEqual(expect.arrayContaining(['put the laundry away']))
+  })
+
+  it('takes back all of a breath, also where its end has no way back', async () => {
+    const w = world()
+    const v = shell(w)
+    await v.says("that one's finished, I'm done for today", 'done\nstop')
+    expect(w.s.desk.status).toBe('idle')
+    await v.voice.hear('undo')
+    await v.voice.hear('undo')
+    expect(w.entry('Review lease renewal').doneAt).toBeNull()
+    // Back to the one it came from, not to what was left last on the way.
+    const x = world()
+    x.run({ type: 'desk/select', entryId: x.entry('Do the dishes').id, ledgerId: x.entry('Do the dishes').ledgerId })
+    x.run({ type: 'desk/select', entryId: x.entry('Review lease renewal').id, ledgerId: x.entry('Review lease renewal').ledgerId })
+    const u = shell(x)
+    await u.says('go back to the other one and mark it done', 'back\ndone {Do the dishes}')
+    expect([x.entry('Do the dishes').doneAt !== null, x.entry('Review lease renewal').doneAt]).toEqual([true, null])
+    await u.voice.hear('undo')
+    await u.voice.hear('undo')
+    expect([x.entry('Do the dishes').doneAt, u.title()]).toEqual([null, 'Review lease renewal'])
+  })
+
+  it('leaves a clock that stood standing, once a break or the end of the day is taken back', async () => {
+    for (const [words, answer] of [['I need a break', 'rest'], ["okay I'm done working for today", 'stop']]) {
+      const w = world()
+      w.run({ type: 'desk/pause' })
+      const v = shell(w)
+      await v.says(words, answer)
+      await v.voice.hear('undo')
+      expect([w.s.desk.status, v.title()], answer).toEqual(['paused', 'Review lease renewal'])
+    }
+  })
+
+  it('waits for the name after half of a switch, and asks nobody meanwhile', async () => {
+    const w = world()
+    const v = shell(w)
+    await v.says('switch to the', 'back')
+    expect([v.rooms.length, v.voice.state.window?.kind]).toEqual([0, 'half'])
+    v.at.now += 1500
+    await v.says('dishes', 'none')
+    expect([v.rooms.length, v.title()]).toEqual([0, 'Do the dishes'])
+  })
+
+  it('goes on looking for a name through what else is said, until "never mind"', async () => {
+    const give: ((x: string) => void)[] = []
+    const looking = async (between: string) => {
+      give.length = 0
+      const w = world()
+      const v = shell(w)
+      v.at.answer = () => new Promise((r) => give.push(r))
+      const first = v.voice.hear('switch to the soapy water thing')
+      v.at.now += 500
+      const other = v.voice.hear(between)
+      give[1]?.('none')
+      await other
+      give[0]('go 2')
+      return [(await first).kind, v.title()]
+    }
+    expect(await looking('she is coming at six')).toEqual(['act', 'Do the dishes'])
+    expect(await looking('never mind')).toEqual(['none', 'Review lease renewal'])
+    // The filter is asked of it as at any other time: most of what a room says goes no further.
+    const asked: [string, boolean][] = []
+    const v = shell(world(), { ...OPEN, reads: (words, _, righting) => (asked.push([words, righting]), null) })
+    v.at.answer = () => new Promise(() => {})
+    void v.voice.hear('switch to the soapy water thing')
+    await v.voice.hear('she is coming at six')
+    expect([v.rooms.length, asked]).toEqual([1, [['she is coming at six', false]]])
+    // The wake phrase waits for its command as patiently.
+    const w = world()
+    const c = shell(w, { ...OPEN, phrase: 'hey tomato' })
+    await c.voice.hear('hey tomato')
+    await c.says('um', 'none')
+    await c.voice.hear('pause')
+    expect(w.s.desk.status).toBe('paused')
+  })
+
+  it('does both of two things said while the first is still being read, and the later one where they differ', async () => {
+    const two = async (first: string, second: string, answers: [string, string], order = [0, 1]) => {
+      const w = world()
+      const v = shell(w)
+      const give: ((x: string) => void)[] = []
+      v.at.answer = () => new Promise((r) => give.push(r))
+      const said = [v.voice.hear(first), v.voice.hear(second)]
+      for (const i of order) {
+        give[i]?.(answers[i].replace(/\{([^}]+)\}/g, (_, t) => String(v.rooms[i].tasks.findIndex((x) => x.title === t) + 1)))
+        await said[i]
+      }
+      return [v.title(), v.captured.map(([line]) => line)]
+    }
+    expect(await two('I am off to the dishes', 'no wait, footwork', ['go {Do the dishes}', 'go {Footwork drills}'])).toEqual(['Footwork drills', []])
+    // Whichever is read first.
+    expect(await two('I am off to the dishes', 'no wait, footwork', ['go {Do the dishes}', 'go {Footwork drills}'], [1, 0])).toEqual(['Footwork drills', []])
+    for (const order of [[0, 1], [1, 0]]) expect(await two('I am off to the dishes', 'and I need to buy soap', ['go {Do the dishes}', 'add buy soap'], order)).toEqual(['Do the dishes', ['buy soap']])
+    expect(await two('I am off to the dishes', 'never mind', ['go {Do the dishes}', 'none'])).toEqual(['Review lease renewal', []])
+  })
+
+  it('offers those that fit a name at once, however many there are, and reads what is said to that in any words', async () => {
+    const w = world()
+    for (let i = 1; i < 9; i++) w.run({ type: 'entry/capture', text: `Read chapter ${i} of the biology book` })
+    const v = shell(w)
+    await v.says('switch to chapter', 'none')
+    expect([v.rooms.length, v.shown.at(-1)]).toEqual([0, expect.objectContaining({ kind: 'choose', says: 'More than five: say more of the name, or pick one' })])
+    await v.voice.hear('chapter three')
+    expect(v.title()).toBe('Read chapter 3 of the biology book')
+    await v.voice.hear('switch to chapter')
+    // One of them that is not among the five shown.
+    await v.says('the last one, eight I think it is', 'go {Read chapter 8 of the biology book}')
+    expect([v.rooms.at(-1)!.asking!.options.length, v.title()]).toEqual([5, 'Read chapter 8 of the biology book'])
+  })
+
+  it('leaves what is said to another assistant alone, also with a question on the screen', async () => {
+    const w = world()
+    const v = shell(w)
+    await v.voice.hear("switch to Baldur's Gate")
+    expect(v.shown.at(-1)).toMatchObject({ kind: 'choose' })
+    await v.says('Alexa, turn off the kitchen light', 'pick 1')
+    await v.says('and the hallway too', 'pick 1')
+    expect([v.rooms, v.title()]).toEqual([[], 'Review lease renewal'])
+  })
+
+  it('asks before it starts a clock or ends a rest in doubt, and at careful before anything', async () => {
+    const paused = world()
+    paused.run({ type: 'desk/pause' })
+    const a = shell(paused)
+    await a.says('the lease thing, then', 'go {Review lease renewal}?')
+    expect([a.shown.at(-1), paused.s.desk.status]).toEqual([{ kind: 'confirm', says: 'Start the clock?' }, 'paused'])
+    await a.voice.hear('yes')
+    expect(paused.s.desk.status).toBe('running')
+    const resting = world()
+    resting.run({ type: 'desk/skip' })
+    const b = shell(resting)
+    await b.says('the lease thing, then', 'go {Review lease renewal}?')
+    expect([b.shown.at(-1), resting.s.desk.block?.kind]).toEqual([{ kind: 'confirm', says: 'Skip the rest?' }, 'rest'])
+    // A question on the screen is answered at careful as anywhere; what is no answer to it is asked about.
+    const careful = world()
+    const c = shell(careful, { ...OPEN, sure: 'careful' })
+    await c.voice.hear("switch to Baldur's Gate")
+    await c.says('she finished all of it yesterday', 'done')
+    expect([c.shown.at(-1), careful.entry('Review lease renewal').doneAt]).toEqual([{ kind: 'confirm', says: 'Clear Review lease renewal?' }, null])
+    // What it asked about, said in full instead of a yes, is one; anything else is asked about in its turn.
+    await c.says('yep the lease thing is through', 'done {Review lease renewal}')
+    expect(careful.entry('Review lease renewal').doneAt).not.toBeNull()
+    await c.says('hang on, the phone', 'pause')
+    expect([c.shown.at(-1), careful.s.desk.status]).toEqual([{ kind: 'confirm', says: 'Pause?' }, 'running'])
+    await c.says('ugh, coffee first', 'rest')
+    expect([c.shown.at(-1), careful.s.desk.block?.kind]).toEqual([{ kind: 'confirm', says: 'Take a rest?' }, 'focus'])
+    await c.says('a rest, please, yes', 'rest')
+    expect(careful.s.desk.block?.kind).toBe('rest')
+    // Another new one is a question of its own.
+    const d = shell(world())
+    await d.says('time to bake some bread', 'new Bake bread')
+    await d.says('I mean start cleaning the oven', 'new Clean the oven')
+    expect([d.shown.at(-1), d.captured]).toEqual([{ kind: 'confirm', says: 'Not on your list. Start "Clean the oven"?' }, []])
+  })
+
+  it('asks nothing about the task that runs already, and says what a doubtful switch back would leave', async () => {
+    const v = shell(world(), { ...OPEN, sure: 'careful' })
+    await v.says('yeah the lease thing it is', 'go {Review lease renewal}')
+    expect(v.shown).toEqual([])
+    // Time on a ledger, with no task to name.
+    const w = world()
+    w.run({ type: 'desk/select', entryId: null, ledgerId: w.entry('Footwork drills').ledgerId })
+    w.run({ type: 'desk/select', entryId: w.entry('Review lease renewal').id, ledgerId: w.entry('Review lease renewal').ledgerId })
+    const u = shell(w)
+    await u.says('take me back to the other thing', 'back?')
+    expect(u.shown.at(-1)).toMatchObject({ kind: 'confirm', says: expect.stringMatching(/^Switch /) })
+  })
+
+  it('hears an answer that was begun while the question stood, and none that was begun after it', async () => {
+    for (const [ago, title] of [[2_600, "Baldur's Gate 3"], [900, 'Review lease renewal']] as const) {
+      const w = world()
+      const v = shell(w)
+      await v.voice.hear("switch to Baldur's Gate")
+      const first = v.shown.at(-1) as { options: { title: string }[] }
+      v.at.now += WINDOW_MS + 1_500
+      const at = first.options.findIndex((o) => o.title === "Baldur's Gate 3") + 1
+      await v.voice.hear({ text: `number ${at}`, plain: `number ${at}`, strain: 0, ago })
+      expect(v.title(), `${ago} ms ago`).toBe(title)
+    }
+  })
+
+  it('says what wakes it, with a phrase of your own', async () => {
+    const v = shell(world(), { ...OPEN, phrase: 'hey tomato' })
+    await v.says('hey tomato be quiet for a while', 'sleep?')
+    await v.voice.hear('yes')
+    expect(v.shown.at(-1)).toMatchObject({ says: 'Asleep: say hey tomato, wake up' })
+  })
+
+  it('is told of the couch, and of whatever the words name, however long the list', async () => {
+    const w = world()
+    w.run({ type: 'entry/capture', text: 'Kombucha batch' })
+    w.run({ type: 'entry/capture', text: 'Repaint the garden fence' })
+    for (const e of w.s.entries) e.createdAt = T0 - 90 * 86_400_000
+    for (let i = 0; i < 130; i++) w.run({ type: 'entry/capture', text: `Errand ${i}` })
+    w.s.entries.at(-1)!.createdAt = T0 + 60_000
+    const v = shell(w)
+    for (const line of ['I wanna play my game', 'okay, garden fence time', 'learning com bucha, go to that']) await v.says(line, 'none')
+    const told = v.rooms.map((r) => r.tasks.map((t) => t.title))
+    expect(told.map((t) => t.length)).toEqual([120, 120, 120])
+    for (const t of told) expect(t).toEqual(expect.arrayContaining(["Baldur's Gate 3", 'Errand 129', 'Review lease renewal']))
+    expect([told[1], told[2]]).toEqual([expect.arrayContaining(['Repaint the garden fence']), expect.arrayContaining(['Kombucha batch'])])
   })
 
   it('takes a break early, ends the session, and gives either back', async () => {

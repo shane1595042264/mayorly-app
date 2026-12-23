@@ -10,10 +10,10 @@
  * out as `ask`: an AI reads it (meaning.ts), and `meant` does what it makes of it.
  * `makeVoice` at the foot runs it for a platform: it acts, captures, asks the AI, and shows the reply.
  */
-import { askedChore, blockElapsed, blockView, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings } from '../core/index'
+import { askedChore, blockElapsed, blockView, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, recentTasks, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings } from '../core/index'
 import { deskTitle } from './impact'
 import type { Room, Step } from './meaning'
-import { samePhrase, soundsLike } from './sounds'
+import { samePhrase, soundingLike, soundsApart, soundsLike } from './sounds'
 import { deskEnd, type SwitchWhy } from './switchlog'
 
 /** How long a list of choices, or a "Clear it?", waits for its answer. */
@@ -56,7 +56,7 @@ interface Done {
   undo: Action[] | null
   says: string
   /** The desk as the act left it (deskEnd), and the way back from there. Gone somewhere else since, it stays there. */
-  desk?: { at: string | null; back: Action[]; /** Its clock, where that is all the act touched (makeVoice): stopped or started by hand since, it stays so. */ clock?: string }
+  desk?: { at: string | null; back: Action[]; /** The task it goes back to. */ to?: Id | null; /** Its clock, where that is all the act touched (makeVoice): stopped or started by hand since, it stays so. */ clock?: string }
   /** A task it took off the desk, and what the desk went to then. */
   off?: { id: Id; next: Id | null }
   /** When it was a plain "switch", which may go on "to the dishes" after a breath. */
@@ -70,7 +70,8 @@ interface Done {
 /** What an AI made of something said (meaning.ts), by the tasks' ids: the list may change while it thinks. */
 export type Deed = { maybe?: true } & (
   | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'yes' | 'no' }
-  | { do: 'go' | 'done' | 'pick' | 'today'; ids: Id[] }
+  /** `was`: what `done` with no task means, by the desk the AI was told of: it may have moved on since. */
+  | { do: 'go' | 'done' | 'pick' | 'today'; ids: Id[]; was?: Clearing | null }
   | { do: 'new' | 'add'; text: string }
 )
 
@@ -101,6 +102,8 @@ export interface Said {
   strain: number
   /** How sure the recognizer is of `text`, 0 to 1. */
   sure?: number
+  /** How long ago the first of the words was said, in ms. */
+  ago?: number
 }
 
 /**
@@ -148,7 +151,7 @@ export type VoiceReply = {
    * answer. `ids`: the tasks and the choices by their numbers there. `name`: it is a switch to this, whatever it is.
    * `unsure`: it was hardly likely to be meant so, and what an AI finds in it is asked about first.
    */
-  | { kind: 'ask'; room: Room; ids: { tasks: Id[]; options: Id[] }; name: string | null; unsure: boolean }
+  | { kind: 'ask'; room: Room; ids: { tasks: Id[]; options: Id[] }; name: string | null; unsure: boolean; clerk?: Choice[] }
   /** Only words for the person: where things stand, or why nothing happened. */
   | { kind: 'say'; says: string }
 )
@@ -161,6 +164,8 @@ interface Turn {
   answers?: boolean
   /** It takes a task off, which wants more to be sure of than anything else. */
   clears?: boolean
+  /** It only says how things stand. */
+  tells?: boolean
   /** The most strain it is believed with, where the level would believe more. */
   most?: number
 }
@@ -699,15 +704,26 @@ const clockOf = ({ desk }: MayorlyState): string => `${desk.status} ${desk.bankM
 function wayBack(s: MayorlyState, a: Action, now: number): Done['desk'] | null {
   const { status, block, plan } = s.desk
   const after = tried(s, [a], now).s
+  const to = onDeskId(s)
   // A break taken early goes back to the task it left.
-  if (a.type === 'desk/skip') return { at: deskAt(after), back: [{ type: 'desk/skipRest' }] }
+  if (a.type === 'desk/skip') return { at: deskAt(after), back: [{ type: 'desk/skipRest' }, ...stood(s)] }
   if (a.type === 'desk/pause' || a.type === 'desk/resume') return { at: deskAt(after), back: [{ type: a.type === 'desk/pause' ? 'desk/resume' : 'desk/pause' }] }
   const resting = block?.kind === 'rest'
   const rest: Action[] = resting && (plan?.mode === 'pomodoro' || plan?.mode === 'couch') ? [{ type: 'desk/rest', block, spentMs: blockElapsed(s, now) }] : []
   if (a.type === 'desk/skipRest' && !rest.length) return null
   const there: Action[] = status === 'idle' ? [{ type: 'desk/standDown' }] : a.type === 'desk/skipRest' ? [] : [{ type: 'desk/switch' }]
-  const back = [...there, ...rest, ...(status === 'paused' || status === 'ready' ? [{ type: 'desk/pause' } as Action] : [])]
-  return deskAt(tried(after, back, now).s) === deskAt(s) ? { at: deskAt(after), back } : null
+  const back = [...there, ...rest, ...stood(s)]
+  return deskAt(tried(after, back, now).s) === deskAt(s) ? { at: deskAt(after), back, to } : null
+}
+/** A desk that stood goes on standing. */
+const stood = ({ desk: { status } }: MayorlyState): Action[] => (status === 'paused' || status === 'ready' ? [{ type: 'desk/pause' }] : [])
+
+/** The way back as it is by now: a switch goes to what was left last, which may be another task than the one it came from. */
+function wayThere(s: MayorlyState, { back, to }: NonNullable<Done['desk']>, now: number): Action[] {
+  if (!to || back[0]?.type !== 'desk/switch' || onDeskId(tried(s, back, now).s) === to) return back
+  const f = foundById(s, to)
+  const go = f && switchToAction(s, f)
+  return go ? [go, ...back.slice(1)] : back
 }
 
 /** An act on the desk, which undo takes back. */
@@ -774,11 +790,27 @@ const telling = (title: string): string[] => {
 }
 
 /** How many of the words that tell a title these words have, and whether they are all of them. */
-function told(f: FoundTask, words: string, verb = ''): { n: number; all: boolean } {
-  const its = telling(key(titleOf(f)))
+const told = (f: FoundTask, words: string, verb = '') => toldOfTitle(titleOf(f), words, verb)
+function toldOfTitle(title: string, words: string, verb = ''): { n: number; all: boolean } {
+  const its = telling(key(title))
   const said = ways(words).flatMap((q) => q.split(' ')).concat(verb.split(' '))
   const n = its.filter((w) => said.some((x) => sameWord(w, x))).length
   return { n, all: n === its.length }
+}
+
+/** Of what was said, the words that may be part of a name. */
+const wordsIn = (said: string): Set<string> => new Set(said.split(' ').filter((w) => !NOTHING.has(w)))
+/** Whether so many of them are most of what was said: one that a word in passing sounds like was not meant. */
+const mostOf = (some: Iterable<string>, all: Set<string>): boolean => [...some].filter((w) => all.has(w)).length * 2 >= Math.max(1, all.size)
+
+/**
+ * Whether these words have one that tells the task, or that sounds like it: "gio guess her" for GeoGuessr. A name as short
+ * as IEM sounds like something in every other sentence, "get" like Gate: there "im" has to be most of what was said.
+ */
+function bears(title: string, words: string): boolean {
+  const its = telling(key(title))
+  const all = wordsIn(words)
+  return toldOfTitle(title, words).n > 0 || soundingLike(words, its).size > 0 || mostOf([...all].filter((w) => its.some((x) => soundsApart(w, x) === 0)), all)
 }
 
 /**
@@ -926,19 +958,19 @@ function clear(v: VoiceState, s: MayorlyState, c: Clearing, heard: string, now: 
  */
 function undone(v: VoiceState, s: MayorlyState, heard: string, now: number): Turn {
   const { at, undo, says, off, desk } = v.last ?? { at: 0, undo: [], says: '' }
-  const worked = (undo ?? []).some((a) => (a.type === 'entry/delete' || a.type === 'leisure/delete') && (a.id === onDeskId(s) || s.segments.some((x) => x.entryId === a.id || x.leisureId === a.id)))
+  // One that voice put on the desk itself, as it was added, is worked on from the start.
+  const worked = !desk && (undo ?? []).some((a) => (a.type === 'entry/delete' || a.type === 'leisure/delete') && (a.id === onDeskId(s) || s.segments.some((x) => x.entryId === a.id || x.leisureId === a.id)))
   const moved = desk && (desk.at !== deskAt(s) || (desk.clock !== undefined && desk.clock !== clockOf(s)))
   // Taken off the list since, or made something else; or added elsewhere and not heard of here yet, so it is asked for again.
   const gone = (undo ?? []).some((a) => ((a.type === 'entry/delete' || a.type === 'entry/reopen') && !s.entries.some((e) => e.id === a.id)) || (a.type === 'leisure/delete' && !s.leisure.some((l) => l.id === a.id && l.archivedAt === null)) || (a.type === 'calendar/event-delete' && !s.calendar.events.some((e) => e.id === a.id)))
   if (!v.last || now - at > UNDO_MS || moved || worked) return { v: { ...v, window: null, last: null }, reply: { kind: 'say', says: 'Nothing to undo' } }
   if (gone) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'That is not here to take back' } }
-  const actions = [...(undo ?? []), ...(desk?.back ?? [])]
+  const actions = [...(desk ? wayThere(s, desk, now) : []), ...(undo ?? [])]
   if (undo && off && onDeskId(s) === off.next) {
     const open = tried(s, undo, now).s
     const f = foundById(open, off.id)
     const go = f && switchToAction(open, f)
-    // A desk that stands goes on standing.
-    const back: Action[] = !go ? [] : s.desk.status === 'paused' || s.desk.status === 'ready' ? [go, { type: 'desk/pause' }] : [go]
+    const back: Action[] = go ? [go, ...stood(s)] : []
     if (tried(open, back, now).no === null) actions.push(...back)
   }
   return { v: { ...v, window: null, last: v.last.first ?? null }, reply: { kind: 'act', actions, says, why: why(heard) } }
@@ -946,7 +978,7 @@ function undone(v: VoiceState, s: MayorlyState, heard: string, now: number): Tur
 
 // What the plain commands come to, however they were said: by the book, or as an AI read them.
 
-const saying = (v: VoiceState, says: string): Turn => ({ v: { ...v, window: null }, reply: { kind: 'say', says } })
+const saying = (v: VoiceState, says: string, tells = false): Turn => ({ v: { ...v, window: null }, reply: { kind: 'say', says }, tells })
 const switching = (v: VoiceState, s: MayorlyState, heard: string, now: number): Turn => {
   const a = quickSwitch(s)
   if (!a) return saying(v, 'Nowhere to switch to')
@@ -960,8 +992,9 @@ const resuming = (v: VoiceState, s: MayorlyState, heard: string, now: number): T
 const working = (v: VoiceState, s: MayorlyState, heard: string, now: number): Turn => act(v, s, { type: 'desk/skipRest' }, null, 'Back to the rest', heard, now)
 const sleeping = (v: VoiceState, opts: VoiceOptions): Turn => ({ v: { ...v, window: null, asleep: true }, reply: { kind: 'say', says: `Asleep: say ${wakeWords(opts.phrase)}`, own: true } })
 /** What is on the desk is done. A chore is no task: nothing is lost by hearing it wrong, so it never asks first. */
-function finishing(v: VoiceState, s: MayorlyState, heard: string, now: number, ask: boolean): Turn {
-  const c = clearing(s, now)
+function finishing(v: VoiceState, s: MayorlyState, heard: string, now: number, ask: boolean, was?: Clearing | null): Turn {
+  const c = was === undefined ? clearing(s, now) : was
+  if (c && c.what !== 'chore' && 'id' in c.action && c.action.id && !foundById(s, c.action.id)) return saying(v, 'That one is gone')
   if (!c) return saying(v, ((x) => x && !x.chore)(askedChore(s)) ? 'Pick a chore first' : 'Nothing on the desk to clear')
   return ask && c.what !== 'chore' ? unsureOf(v, c, now) : clear(v, s, c, heard, now)
 }
@@ -1013,13 +1046,13 @@ function amongst(options: Choice[], name: string, sound: boolean): Choice[] {
 }
 
 /** An answer to the open window, or null when these words are not one (they may still be a command). */
-function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: number): Turn | null {
+function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: number, opts: VoiceOptions): Turn | null {
   const w = v.window
   if (!w || w.kind === 'called' || w.kind === 'half') return null
   if (NO.test(t)) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'Never mind' } }
   if (w.kind === 'looking') return null
   if (w.kind === 'confirm') return YES.test(t) ? { ...clear(v, s, w.clear, heard, now), clears: false } : null
-  if (w.kind === 'maybe') return YES.test(t) || THAT_ONE.test(t) ? { ...doing(v, w.deed, heard, s, now, { askBeforeClear: false }), clears: false } : null
+  if (w.kind === 'maybe') return YES.test(t) || THAT_ONE.test(t) ? { ...doing(v, w.deed, heard, s, now, { ...opts, askBeforeClear: false }), clears: false } : null
   const pick = (c: Choice | undefined) => {
     const f = c ? foundById(s, c.id) : null
     return f ? goTo(v, s, f, heard, now) : { v: { ...v, window: null }, reply: { kind: 'say', says: 'That one is gone' } as VoiceReply }
@@ -1115,8 +1148,11 @@ function called(heard: string, phrase: string): string | null {
  * toward what it expected counts as it is; where that says nothing, what it wrote leaning may, if it did not have to
  * bend what it heard too far. A line to add is only ever the plain words: the lean writes "buy" as "by".
  */
-export function hear(v0: VoiceState, heard: string | Said, there: MayorlyState, now: number, opts: VoiceOptions): Turn {
-  const said = typeof heard === 'string' ? { text: heard, plain: heard, strain: 0 } : heard
+export function hear(state: VoiceState, heard: string | Said, there: MayorlyState, now: number, opts: VoiceOptions): Turn {
+  const said: Said = typeof heard === 'string' ? { text: heard, plain: heard, strain: 0 } : heard
+  // What began while a question was up answers it, however long it took to say.
+  const late = state.window && now > state.window.until && now - (said.ago ?? 0) <= state.window.until
+  const v0: VoiceState = late ? { ...state, window: { ...state.window!, until: now } } : state
   const { theirs, ...v } = v0
   const s = standing(there, now)
   if (![said.plain, said.text].some((w) => CALLS_US.test(foldSearch(w)) || (opts.phrase && called(w, opts.phrase) !== null))) {
@@ -1126,6 +1162,8 @@ export function hear(v0: VoiceState, heard: string | Said, there: MayorlyState, 
     if (theirs !== undefined && now <= theirs) return { v: v0, reply: NONE }
   }
   const r = allowed(v, weighed(v, said, s, now, opts), s, now)
+  // "Alexa, stop" with a question on the screen: her name alone may be an answer to it, and this was none.
+  if (r.reply.kind === 'none' && callsAnother(said.plain, false)) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
   return (opts.reads && wondered(v, r, said, s, now, opts, opts.reads)) || r
 }
 
@@ -1133,8 +1171,20 @@ export function hear(v0: VoiceState, heard: string | Said, there: MayorlyState, 
 
 /** Longer than this is talk: nobody asks a timer for something in so many words. */
 const LONGEST = 24
-/** The most tasks an AI is told of: past this, the ones not touched for months. */
+/** The most tasks an AI is told of. Past this, the oldest that nobody has worked on lately are left out, unless the words may mean them. */
 const MOST_TASKS = 120
+const MOST_COUCH = 30
+/** The tasks it is told of, the last used first. */
+function toldOf(s: MayorlyState, words: string[]): FoundTask[] {
+  const all = findTasks(s, '', Infinity)
+  if (all.length <= MOST_TASKS) return all
+  const lately = recentTasks(s)
+  const newest = [...all].sort((a, b) => madeAt(b) - madeAt(a))
+  const named = newest.filter((f) => words.some((w) => bears(titleOf(f), foldSearch(w))))
+  const couch = newest.filter((f) => f.kind === 'leisure').slice(0, MOST_COUCH)
+  return [...new Map([...lately, ...named, ...couch, ...newest].map((f) => [idOf(f), f])).values()].slice(0, MOST_TASKS)
+}
+const madeAt = (f: FoundTask) => (f.kind === 'entry' ? f.entry : f.item).createdAt
 /** What Mayorly did is told for this long: "no, not that one" is said at once. */
 const DID_MS = 90_000
 /** So soon after it did something, what is said may well be that it was wrong ("I said chess, not chores"), in words nobody would take for a request. */
@@ -1160,36 +1210,53 @@ export const waits = (v: VoiceState, now: number): boolean => (!!v.window && now
 
 /** Less likely than this to be meant for Mayorly at all, what an AI finds in it is asked about first: two judges that do not agree. */
 const UNLIKELY = { eager: 0.05, steady: 0.15, careful: 1 }
+/** Words the recognizer is less sure of than this were barely heard: of 392 requests in free wording, five of the half said near it and fifteen of the half from across a kitchen. */
+export const BLURRED = { eager: 0.35, steady: 0.5, careful: 1 }
+
+/**
+ * What an AI made of words that were barely heard. It makes the best of whatever they are: "foe work, foe work", from
+ * across the room, is a game to one, with Footwork drills on the list. So it is asked about, beside the tasks that do
+ * sound like it; but a task the words name, or sound like, is meant.
+ */
+function guessed(s: MayorlyState, d: Deed, said: Said): Deed {
+  if (d.do !== 'go') return CHANGES.has(d.do) || d.do === 'new' || d.do === 'add' ? { ...d, maybe: true } : d
+  const words = foldSearch(said.plain)
+  if (d.ids.some((id) => ((f) => !!f && bears(titleOf(f), words))(foundById(s, id)))) return d
+  const alike = findTasks(s, '', 500).filter((f) => mostOf(soundingLike(words, telling(key(titleOf(f)))), wordsIn(words)))
+  return { ...d, ids: [...alike.slice(0, 2).map(idOf), ...d.ids], maybe: true }
+}
 
 /**
  * What is no command by the book but may be meant for Mayorly goes to an AI with the desk, the tasks and the open question
- * in view; null for what may not. A switch to a name nothing matched goes there as well, and one to a name that too many have.
+ * in view; null for what may not. A switch to a name nothing matched goes there as well.
  */
 function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: number, opts: VoiceOptions, reads: NonNullable<VoiceOptions['reads']>): Turn | null {
   const { kind } = r.reply
-  const many = r.reply.kind === 'choose' && r.v.window?.kind === 'choose' && r.v.window.options.length > MAX_CHOICES
-  if ((kind !== 'none' && kind !== 'clerk' && !many) || v0.asleep) return null
+  if ((kind !== 'none' && kind !== 'clerk') || v0.asleep) return null
+  // Half of a switch: it waits here for the name.
+  if (kind === 'none' && r.v.window?.kind === 'half' && r.v.window !== v0.window) return null
   const w = v0.window && now <= v0.window.until ? v0.window : null
   let [words, or] = [said.plain, said.text]
   if (opts.phrase) {
     const [a, b] = [called(words, opts.phrase), called(or, opts.phrase)]
-    if (a === null && b === null && !w) return null
+    if (a === null && b === null && (!w || w.kind === 'looking')) return null
     ;[words, or] = [a ?? b ?? words, b ?? a ?? or]
   }
   if (w?.kind === 'half') [words, or] = [`switch to ${words}`, `switch to ${or}`]
   const n = foldSearch(words) ? foldSearch(words).split(' ').length : 0
   if (!n || n > LONGEST) return null
   const open = w?.kind === 'choose' || w?.kind === 'confirm' || w?.kind === 'maybe' ? w : null
-  // What is waited for may be anything; else most of what a room says goes no further than this computer.
+  // With a question of its own on the screen the answer may be anything; else most of what a room says goes no further
+  // than this computer, also while it looks for a name.
   let unsure = false
-  if (kind === 'none' && !(v0.window && now <= v0.window.until)) {
+  if (kind === 'none' && !open) {
     const names = namesOf(s)
-    const righting = waits(v0, now)
+    const righting = waits(v0, now) && w?.kind !== 'looking'
     const likely = Math.max(...[...new Set([words, or])].map((x) => reads(x, names, righting) ?? -1))
     if (likely < 0) return null
     unsure = !righting && likely < UNLIKELY[opts.sure ?? 'eager']
   }
-  const tasks = findTasks(s, '', MOST_TASKS).map((f) => choiceOf(s, f))
+  const tasks = toldOf(s, [words, or]).map((f) => choiceOf(s, f))
   const options = open?.kind === 'choose' ? open.options.slice(0, MAX_CHOICES) : []
   const at = (id: Id | null | undefined) => ((i) => (i < 0 ? `"${(id && foundById(s, id) && titleOf(foundById(s, id)!)) || 'a task that is gone'}"` : `task ${i + 1}`))(tasks.findIndex((t) => t.id === id))
   const did = v0.last?.did && now - v0.last.at < DID_MS ? `${v0.last.did}, ${Math.max(1, Math.round((now - v0.last.at) / 1000))} seconds ago` : null
@@ -1200,10 +1267,10 @@ function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: num
     asking: open && { says: open.kind === 'confirm' ? `Clear ${open.clear.title}?` : open.kind === 'maybe' ? open.says : options.length === 1 ? `Did you mean ${options[0].title}?` : 'Which one?', options, yes: open.kind !== 'choose' || options.length === 1 },
     tasks,
   }
-  const name = r.reply.kind === 'clerk' ? r.reply.words : many ? namesIn(tidy(words)).at(-1)! : null
-  // It is looked for while the screen says so, and "never mind" puts an end to that; else what was open stays open.
-  const window: VoiceState['window'] = name === null ? open : { kind: 'looking', until: now + SEEK_MS }
-  return { v: { ...r.v, window }, reply: { kind: 'ask', room, ids: { tasks: tasks.map((t) => t.id), options: options.map((o) => o.id) }, name, unsure } }
+  const name = r.reply.kind === 'clerk' ? r.reply.words : null
+  // It is looked for while the screen says so, and "never mind" puts an end to that; else what was waited for still is.
+  const window: VoiceState['window'] = name === null ? r.v.window : { kind: 'looking', until: now + SEEK_MS }
+  return { v: { ...r.v, window }, reply: { kind: 'ask', room, ids: { tasks: tasks.map((t) => t.id), options: options.map((o) => o.id) }, name, unsure, ...(r.reply.kind === 'clerk' ? { clerk: r.reply.options } : {}) } }
 }
 
 /** The words that tell the open tasks: what is said of one of them has one, or sounds like it. */
@@ -1213,11 +1280,35 @@ export const namesOf = (s: MayorlyState): string[] => [...new Set(findTasks(s, '
 export const deedsOf = (steps: Step[], ids: { tasks: Id[]; options: Id[] }): Deed[] =>
   steps.map(({ ...x }) => ('n' in x ? { do: x.do, ids: x.n.map((n) => (x.do === 'pick' ? ids.options : ids.tasks)[n - 1]).filter(Boolean), ...(x.maybe ? { maybe: true as const } : {}) } : x))
 
+/**
+ * "Done" with no number is of the desk as it was when it was said. In a rest that is the chore, unless the words name the
+ * task behind it. And once the same breath has gone on to another task, only its name says which of the two is finished.
+ */
+function finished(s: MayorlyState, d: Deed, before: Deed[], words: string, now: number): Deed {
+  if (d.do !== 'done' || d.ids.length) return d
+  const task = foundById(s, onDeskId(s) ?? '')
+  const named = !!task && bears(titleOf(task), words)
+  const c = clearing(s, now)
+  if (named && s.desk.block?.kind === 'rest' && !(c?.what === 'chore' && bears(c.title, words))) return { ...d, ids: [idOf(task)] }
+  const left = before.some((x) => x.do === 'go' || x.do === 'back' || x.do === 'next')
+  return { ...d, was: c, ...(left && !named ? { maybe: true as const } : {}) }
+}
+
+/** What answers the question on the screen: a yes, a no, one of its choices, or the very thing it asks about, which is a yes. Null for what does not. */
+function answering(w: VoiceState['window'], d: Deed, s: MayorlyState, now: number): Deed | null {
+  if (!w) return null
+  if (d.do === 'yes' || d.do === 'no' || d.do === 'pick') return d
+  if (w.kind === 'choose') return d.do === 'go' && d.ids.length > 0 && d.ids.every((id) => w.options.some((o) => o.id === id)) ? d : null
+  const clears = w.kind === 'confirm' && 'id' in w.clear.action ? w.clear.action.id : undefined
+  const same = w.kind === 'confirm' ? d.do === 'done' && (!d.ids.length || (!!clears && d.ids.includes(clears))) : w.kind === 'maybe' && doubt(s, d, now) === w.says
+  return same ? { do: 'yes' } : null
+}
+
 /** One of the things an AI made of something said, done as the command for it would be. `v`: as it was when it was asked. */
 export function meant(v: VoiceState, deed: Deed, heard: string, there: MayorlyState, now: number, opts: VoiceOptions): Turn {
   const s = standing(there, now)
   // Told to be careful it asks first, but for the answer to its own question.
-  const d: Deed = opts.sure === 'careful' && !v.window ? { ...deed, maybe: true } : deed
+  const d: Deed = answering(v.window, deed, s, now) ?? (opts.sure === 'careful' ? { ...deed, maybe: true } : deed)
   return allowed(v, doing(v, d, heard, s, now, opts), s, now)
 }
 
@@ -1228,14 +1319,17 @@ const CHANGES = new Set<Deed['do']>(['back', 'next', 'pause', 'resume', 'work', 
 function doubt(s: MayorlyState, d: Deed, now: number): string | null {
   if (d.do === 'pause') return 'Pause?'
   if (d.do === 'resume') return 'Start the clock?'
-  if (d.do === 'work') return 'Skip the rest?'
+  // To the task that is on the desk already, or behind the rest: its clock starts, if it does not run.
+  const here = (d.do === 'go' || d.do === 'pick') && d.ids.length === 1 && d.ids[0] === onDeskId(s) ? foundById(s, d.ids[0]) : null
+  if (d.do === 'work' || (here && startAction(s, here))) return s.desk.block?.kind === 'rest' ? 'Skip the rest?' : 'Start the clock?'
+  if (d.do === 'new') return `Not on your list. Start "${d.text}"?`
   if (d.do === 'rest') return 'Take a rest?'
   if (d.do === 'stop') return 'End the session?'
   if (d.do === 'sleep') return 'Stop listening?'
   if (d.do === 'undo') return 'Undo that?'
   if (d.do === 'add') return `Add ${d.text}?`
   if (d.do === 'next') return ((f) => f && `Switch to ${titleOf(f)}?`)(nextTask(s, now))
-  if (d.do === 'back') return ((a) => a && ((x) => x && `Switch to ${x}?`)(switchTarget(s, a)))(quickSwitch(s))
+  if (d.do === 'back') return ((a) => a && ((x) => (x ? `Switch to ${x}?` : s.desk.block?.kind === 'rest' ? 'Skip the rest?' : 'Switch back?'))(switchTarget(s, a)))(quickSwitch(s))
   return null
 }
 
@@ -1263,8 +1357,8 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
     case 'resume': return resuming(v, s, heard, now)
     case 'work': return s.desk.block?.kind === 'rest' ? working(v, s, heard, now) : resuming(v, s, heard, now)
     case 'undo': return undone(v, s, heard, now)
-    case 'what': return saying(v, status(s, now))
-    case 'today': return saying(v, today(s, now, d.ids[0]))
+    case 'what': return saying(v, status(s, now), true)
+    case 'today': return saying(v, today(s, now, d.ids[0]), true)
     case 'sleep': return sleeping(v, opts)
     case 'add': return adding(v, d.text, now, heard)
     case 'next': return ((f) => (f ? goTo(v, s, f, heard, now) : saying(v, 'Nothing else is open')))(nextTask(s, now))
@@ -1279,22 +1373,24 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
       const after = tried(s, [{ type: 'desk/standDown' }], now).s
       const f = foundById(s, onDeskId(s) ?? '')
       const back = f && switchToAction(after, f)
-      const last = back ? { at: now, undo: [], says: `Back on ${titleOf(f)}`, desk: { at: deskAt(after), back: [back] }, did: 'The session is over' } : null
+      const last = back ? { at: now, undo: [], says: `Back on ${titleOf(f)}`, desk: { at: deskAt(after), back: [back, ...stood(s)] }, did: 'The session is over' } : null
       return { v: { ...v, window: null, last }, reply: { kind: 'act', actions: [{ type: 'desk/standDown' }], says: 'The session is over', why: why(heard) } }
     }
     case 'done': {
       const desk = onDeskId(s)
       const id = d.ids.find((x) => x === desk) ?? d.ids.find((x) => foundById(s, x))
-      if (!d.ids.length || (id && id === desk)) return finishing(v, s, heard, now, opts.askBeforeClear || !!d.maybe)
+      if (!d.ids.length) return finishing(v, s, heard, now, opts.askBeforeClear || !!d.maybe, d.was)
+      // In a rest what is done there is the chore, and this names the task.
+      if (id && id === desk && s.desk.block?.kind !== 'rest') return finishing(v, s, heard, now, opts.askBeforeClear || !!d.maybe)
       const f = id ? foundById(s, id) : null
       if (!f) return saying(v, 'That one is gone')
       const c: Clearing = f.kind === 'entry' ? { what: 'entry', action: { type: 'entry/complete', id: id! }, undo: { type: 'entry/reopen', id: id! }, title: titleOf(f) } : { what: 'couch', action: { type: 'leisure/clear', id: id! }, undo: { type: 'leisure/restore', id: id! }, title: titleOf(f) }
-      // Not the one they look at: asked, unless its own name was said.
-      return opts.askBeforeClear || d.maybe || told(f, foldSearch(heard)).n === 0 ? unsureOf(v, c, now) : clear(v, s, c, heard, now)
+      // Not the one they look at: asked, unless its own name was said, and no other fits it as well.
+      return opts.askBeforeClear || d.maybe || d.ids.length > 1 || (id !== desk && told(f, foldSearch(heard)).n === 0) ? unsureOf(v, c, now) : clear(v, s, c, heard, now)
     }
     case 'new': {
-      const says = `Not on your list. Start "${d.text}"?`
-      if (w?.kind === 'maybe' && w.deed.do === 'new') return { ...adding(v, d.text, now, heard), reply: { kind: 'capture', line: d.text, start: true, says: `New: ${d.text}` } }
+      const says = doubt(s, d, now)!
+      if (w?.kind === 'maybe' && w.deed.do === 'new' && w.deed.text === d.text) return { ...adding(v, d.text, now, heard), reply: { kind: 'capture', line: d.text, start: true, says: `New: ${d.text}` } }
       return { v: { ...v, window: { kind: 'maybe', deed: d, says, until: now + WINDOW_MS } }, reply: { kind: 'confirm', says } }
     }
     case 'yes':
@@ -1309,7 +1405,7 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
       const all = d.ids.map((id) => foundById(s, id)).filter((f): f is FoundTask => !!f)
       const found = all.length > 1 ? all.filter((f) => idOf(f) !== desk) : all
       if (!found.length) return saying(v, 'That one is gone')
-      if (d.maybe && found.length === 1 && idOf(found[0]) !== desk) return offer(v, [choiceOf(s, found[0])], now)
+      if (d.maybe && found.length === 1) return offer(v, [choiceOf(s, found[0])], now)
       return between(v, s, found, heard, now)
     }
   }
@@ -1352,7 +1448,7 @@ function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: V
   if (!t) return { v, reply: NONE }
   if (v.asleep) return WAKE.test(t) ? { v: { ...v, asleep: false, window: null }, reply: { kind: 'say', says: 'Listening', own: true } } : { v, reply: NONE }
 
-  const answered = answer(v, t, s, heard, now)
+  const answered = answer(v, t, s, heard, now, opts)
   if (answered) return { ...answered, answers: true, reply: { ...answered.reply, own: true } }
   const closed: VoiceState = { ...v, window: null }
   // Said to somebody, "can you pause it", only what names something of ours is a command.
@@ -1364,7 +1460,7 @@ function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: V
   if (WAKE.test(few)) return { v: closed, reply: { kind: 'say', says: 'Listening', own: true } }
   const led = t.replace(LEAD_IN, '')
   if (ours && UNDO.test(led)) return undone(v, s, heard, now)
-  if (ours && STATUS.test(t)) return { v: closed, reply: { kind: 'say', says: status(s, now) } }
+  if (ours && STATUS.test(t)) return saying(v, status(s, now), true)
 
   if (HALF_SWITCH.test(t)) return { v: { ...v, window: { kind: 'half', until: now + GOES_ON_MS } }, reply: NONE }
   if (v.window?.kind === 'half') {
@@ -1489,15 +1585,27 @@ export interface VoiceShell {
   show: (reply: VoiceReply) => void
 }
 
+/** The way back from a new line that went on the desk as it was added: to what was there, when the desk is still on it. */
+function started(from: MayorlyState, s: MayorlyState, undo: Action[], now: number): NonNullable<Done['desk']> | null {
+  if (!undo.some((a) => (a.type === 'entry/delete' || a.type === 'leisure/delete') && a.id === onDeskId(s))) return null
+  const back: Action[] = from.desk.status === 'idle' ? [{ type: 'desk/standDown' }] : [{ type: 'desk/switch' }, ...stood(from)]
+  return deskAt(tried(s, back, now).s) === deskAt(from) ? { at: deskAt(s), back, to: onDeskId(from) } : null
+}
+
 /** Voice for one platform: hand it each utterance as it ends. */
 export function makeVoice(shell: VoiceShell) {
   let v = VOICE_START
   /** Lines taken back while they were still with the clerk. */
   const unwanted = new WeakSet<object>()
-  /** Counts what was done, asked or said, so that an answer that comes after something else was is let go. */
-  let turn = 0
-  /** One reply takes effect and is shown. */
-  function perform(r: { v: VoiceState; reply: VoiceReply }, heard: string, before: Done | null): VoiceReply {
+  /** Everything said has its number: the last, and the last that came to something or was "never mind". What an AI made of anything before that one is let go. */
+  let [said, settled] = [0, 0]
+  /** How often voice did or asked something, and the desk as it left it last: what is otherwise by now was done by hand. */
+  let acts = 0
+  let left: MayorlyState | null = null
+  /** What else was asked for in the breath that ended in this question: done once that is answered. */
+  let owed: { window: VoiceState['window']; deeds: Deed[] } | null = null
+  /** One reply takes effect and is shown. `n`: the number of what was said. */
+  function perform(r: Turn, heard: string, before: Done | null, n: number): VoiceReply {
     v = r.v
     let { reply } = r
     if (reply.kind === 'act') {
@@ -1513,14 +1621,23 @@ export function makeVoice(shell: VoiceShell) {
     }
     if (reply.kind === 'capture') {
       const mine = v.last
+      const from = reply.start ? shell.state() : null
       const taken = why(heard)
       shell.capture(reply.line, (undo) => {
-        if (mine && v.last === mine) v = { ...v, last: undo.length ? { ...mine, undo } : null }
-        else if (mine && unwanted.has(mine)) shell.act(undo, taken)
+        if (!mine) return
+        const desk = from && started(from, shell.state(), undo, shell.now())
+        let its: Done | null | undefined = v.last
+        while (its && its !== mine) its = its.first
+        if (its && undo.length) Object.assign(mine, { undo, ...(desk ? { desk } : {}) })
+        else if (v.last === mine) v = { ...v, last: null }
+        else if (unwanted.has(mine)) shell.act([...(desk?.back ?? []), ...undo], taken)
       }, reply.start === true)
     }
     if (reply.kind !== 'none') {
-      turn++
+      // A line for the list, or how things stand, takes back nothing that was asked for just before it.
+      if (!r.tells && !(reply.kind === 'capture' && !reply.start)) settled = Math.max(settled, n)
+      acts++
+      left = shell.state()
       shell.show(reply)
     }
     return reply
@@ -1530,20 +1647,22 @@ export function makeVoice(shell: VoiceShell) {
    * What an AI made of it, one thing after another; it stops where one asks something. Undone, they go back one at a time.
    * `asked`: the conversation as it was when the AI was asked, whose question it may answer.
    */
-  function carry(deeds: Deed[], heard: string, asked: VoiceState['window'], name: string | null): VoiceReply {
+  function carry(deeds: Deed[], heard: string, asked: VoiceState['window'], n: number): VoiceReply {
     let reply: VoiceReply = NONE
-    for (const deed of deeds) {
+    for (const [i, deed] of deeds.entries()) {
       const first = reply.kind === 'none' ? null : v.last
       const before = v.last
       const r = meant({ ...v, window: asked }, deed, heard, shell.state(), shell.now(), shell.options())
       if (r.reply.kind === 'none') continue
-      if (first && r.v.last && r.v.last !== first) r.v = { ...r.v, last: { ...r.v.last, first } }
-      reply = perform(r, heard, before)
+      if (first && r.v.last !== first) r.v = { ...r.v, last: r.v.last ? { ...r.v.last, first } : first }
+      reply = perform(r, heard, before, n)
       asked = null
-      if (reply.kind === 'choose' || reply.kind === 'confirm') break
+      if (reply.kind === 'choose' || reply.kind === 'confirm') {
+        owed = { window: v.window, deeds: deeds.slice(i + 1) }
+        break
+      }
     }
-    if (reply.kind !== 'none' || name === null) return reply
-    return perform({ v: { ...v, window: null }, reply: { kind: 'say', says: `No task like "${name}"` } }, heard, null)
+    return reply
   }
 
   return {
@@ -1563,46 +1682,70 @@ export function makeVoice(shell: VoiceShell) {
       v = { ...v, window: null }
     },
     /** What this would come to, with nothing done. */
-    would: (said: string | Said): VoiceReply => hear(v, said, shell.state(), shell.now(), shell.options()).reply,
+    would: (words: string | Said): VoiceReply => hear(v, words, shell.state(), shell.now(), shell.options()).reply,
     /**
      * What was said takes effect. `how`, for a platform with more to it: `read` asks the AI in place of `understand`,
      * and `before`, once it is known that something is to be done, says whether this computer is the one to do it.
      */
-    async hear(said: string | Said, how: { read?: (room: Room, ids: { tasks: Id[]; options: Id[] }, name: string | null) => Promise<Step[] | null>; before?: () => Promise<boolean> } = {}): Promise<VoiceReply> {
-      const heard = typeof said === 'string' ? said : said.plain || said.text
+    async hear(words: string | Said, how: { read?: (room: Room, ids: { tasks: Id[]; options: Id[] }, name: string | null) => Promise<Step[] | null>; before?: () => Promise<boolean | 'ask'> } = {}): Promise<VoiceReply> {
+      const heard = typeof words === 'string' ? words : words.plain || words.text
       const before = v.last
-      const r = hear(v, said, shell.state(), shell.now(), shell.options())
-      let reply = r.reply
-      if (reply.kind !== 'clerk' && reply.kind !== 'ask') return perform(r, heard, before)
+      const mine = ++said
+      const more = owed && owed.window === v.window ? owed.deeds : []
+      const r = hear(v, words, shell.state(), shell.now(), shell.options())
+      const { reply } = r
+      // With no question open it is said of what an AI is still reading.
+      if ((reply.kind === 'none' || reply.kind === 'ask') && NO.test(tidy(heard))) settled = mine
+      if (reply.kind !== 'clerk' && reply.kind !== 'ask') {
+        const done = perform(r, heard, before, mine)
+        if (!more.length || !r.answers || (done.kind !== 'act' && done.kind !== 'capture')) return done
+        const next = carry(more, heard, null, mine)
+        return next.kind === 'none' ? done : next
+      }
       const asked = reply.kind === 'ask' && reply.name === null ? r.v.window : null
       v = r.v
       const looking = v.window
-      const [was, since, mine] = [shell.state(), shell.now(), turn]
+      const [was, since, did] = [shell.state(), shell.now(), acts]
       const name = reply.kind === 'ask' ? reply.name : reply.words
       if (name !== null && (reply.kind === 'ask' || shell.pickTask)) shell.looking?.(name)
-      let deeds: Deed[] | null = null
+      let deeds: Deed[] = []
       let i: number | null = null
       if (reply.kind === 'ask') {
         const steps = await (how.read ?? shell.understand ?? (async () => null))(reply.room, reply.ids, reply.name).catch(() => null)
         const { unsure, room } = reply
-        // Nothing of Mayorly's to take back lately: "undo it, undo it" was said of something else.
-        deeds = steps && deedsOf(steps, reply.ids).map((d) => (unsure || (d.do === 'undo' && !room.did) ? { ...d, maybe: true } : d))
-        if (deeds?.length && how.before && !(await how.before())) {
+        const at = standing(was, since)
+        deeds = (steps ? deedsOf(steps, reply.ids) : []).map((d, i, all) => ({
+          ...finished(at, d, all.slice(0, i), foldSearch(heard), since),
+          // Nothing of Mayorly's to take back lately: "undo it, undo it" was said of something else.
+          ...(unsure || (d.do === 'undo' && !room.did) ? { maybe: true as const } : {}),
+        }))
+        if (deeds.some((d) => d.do === 'yes' || d.do === 'pick')) deeds.push(...more)
+        const goes = (deeds.length || name !== null) && how.before ? await how.before() : true
+        if (!goes) {
           if (name !== null && v.window === looking) v = { ...v, window: null }
           return NONE
         }
+        if (goes === 'ask') deeds = deeds.map((d) => ({ ...d, maybe: true as const }))
+        else if (typeof words !== 'string' && (words.sure ?? 1) < BLURRED[shell.options().sure ?? 'eager']) deeds = deeds.map((d) => guessed(at, d, words))
+        // Not asked, as in a call, or no answer: the clerk looks for the name, as without such an AI.
+        if (!steps && name !== null && reply.clerk && shell.pickTask) i = await shell.pickTask(name, reply.clerk).catch(() => null)
       } else i = shell.pickTask ? await shell.pickTask(reply.words, reply.options).catch(() => null) : null
       // Never mind, or something else to do was said meanwhile, or it was turned off.
-      if (turn !== mine || (name !== null && v.window !== looking) || v.asleep) return NONE
+      // What was asked for before it and is done only now closes no search.
+      if (settled > mine || (name !== null && v.window !== looking && acts === did) || v.asleep) return NONE
       // Another task was picked by hand, or the clock stopped or started: that is the later word. Not a sync that only
       // now brings what was done before.
-      const is = shell.state()
-      if ((is.desk.device?.at ?? since) >= since && (deskAt(is) !== deskAt(was) || (is.desk.status !== was.desk.status && [is, was].some((s) => s.desk.status === 'paused')))) {
+      const [is, then] = [shell.state(), acts > did ? left! : was]
+      if ((is.desk.device?.at ?? since) >= since && (deskAt(is) !== deskAt(then) || (is.desk.status !== then.desk.status && [is, then].some((s) => s.desk.status === 'paused')))) {
         if (name !== null) v = { ...v, window: null }
         return NONE
       }
-      if (reply.kind === 'ask') return carry(deeds ?? [], heard, asked, name)
-      return perform(picked(v, i === null ? null : (reply.options[i]?.id ?? null), reply.words, heard, shell.state(), shell.now()), heard, before)
+      if (reply.kind === 'clerk') return perform(picked(v, i === null ? null : (reply.options[i]?.id ?? null), reply.words, heard, shell.state(), shell.now()), heard, before, mine)
+      if (i !== null && reply.clerk?.[i]) return perform(picked(v, reply.clerk[i].id, name!, heard, shell.state(), shell.now()), heard, before, mine)
+      const done = carry(deeds, heard, asked, mine)
+      if (done.kind !== 'none' || name === null) return done
+      // Nothing came of the AI: those the name fits by the book, as without one.
+      return perform(saying(v, `No task like "${name}"`), heard, null, mine)
     },
   }
 }

@@ -8,6 +8,8 @@
  * The answer is a few short words a line, not JSON: any model writes them right, and in a third of the time.
  */
 
+import { cut } from '../core/format'
+
 /** A task or a choice as the AI sees it. */
 export interface Named {
   title: string
@@ -59,9 +61,9 @@ next - to whatever comes next in the plan
 pause - stop the clock for now ("stop the timer", "don't count this"), or they step away for a moment
 resume - start the stopped clock again, or they are back
 work - end the rest and get on with the work
-rest - a break now
-done - the task on the desk is finished
-done N - another task of the list is finished
+rest - a break now, if only for a few minutes
+done - the task you are told is on the desk is finished
+done N - another task of the list is finished; "go back to the other one and check it off" is back, then done N
 undo - take back what Mayorly just did ("put it back", "that wasn't for you"), or it was the wrong one; when they say which one they meant instead, that is go N
 what - they ask what they are on, how long is left or how it stands
 today - they ask how much they did today, or how the day goes; today N - how long they were on task N today
@@ -88,7 +90,7 @@ Anything else is as above. What they say to somebody else in the room is none, a
 export const systemFor = (r: Room): string => MEANING_SYSTEM + (r.asking ? (r.asking.yes ? YES_NO : ASKED) : '')
 
 /** One line, with nothing in it that could be taken for the end of a quote or for another line. */
-const plain = (text: string, most: number) => text.replace(/\s+/g, ' ').replace(/"/g, "'").trim().slice(0, most)
+const plain = (text: string, most: number) => cut(text.replace(/\s+/g, ' ').replace(/"/g, "'").trim(), most)
 
 export function promptFor(r: Room): string {
   const list = (items: Named[]) => items.map((t, i) => `${i + 1}. ${plain(t.title, 80)} (${plain(t.where, 30)})`).join('\n')
@@ -102,38 +104,46 @@ export function promptFor(r: Room): string {
 }
 
 const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo', 'what', 'stop', 'sleep', 'yes', 'no'])
+/** What may stand after a word, or after its numbers, on a line that is an answer: nothing, a doubt, or its reason set off. "Stop is said to the cat" is a sentence. */
+const ENDS = /^\s*(?:$|[?:(–—-])/
+/** A line that is a step and nothing else. */
+const ONLY = /^(?:(?:[a-z]+|[A-Z][a-z]+)(?:[\s,]+\d+)*|(?:new|add) .+?)\s*\??$/
 /** More than this at once was not asked for. */
 const MOST_STEPS = 3
 
 /**
  * The answer as steps: none when it is not for the timer, null when it is no answer at all. A number that stands for
- * nothing on the list is dropped, and a line that is none of the words is no step.
+ * nothing on the list is dropped, a line that is none of the words is no step, and what a model goes on to say of its
+ * answer is no part of it.
  */
 export function stepsOf(text: string, r: Pick<Room, 'tasks' | 'asking'>): Step[] | null {
   const out: Step[] = []
-  let understood = false
+  let [understood, over] = [false, false]
   for (const raw of text.split('\n')) {
-    const line = raw.replace(/^[\s>*`"'\-–•\d.)]*(?=[a-z])/i, '').replace(/[\s`"'.]+$/, '')
-    const [, word, rest] = line.match(/^([a-z]+)\b[\s:]*(.*)$/i) ?? []
-    if (!word) continue
+    const line = raw.replace(/^[\s>*`"'\-–•\d.)]*(?=[a-z])/i, '').replace(/[\s`"'.*]+$/, '')
+    // What stands after an empty line may be its reasons: there only a line that is nothing but a step is one.
+    if (!line) over = understood
+    const [, word, after] = line.match(/^([a-z]+)\b(.*)$/i) ?? []
+    if (!word || (over && !ONLY.test(line))) continue
     const what = word.toLowerCase()
-    if (what === 'none') {
-      understood = true
-      continue
-    }
-    const maybe = /\?$/.test(line) ? { maybe: true as const } : {}
-    const said = rest.replace(/\s*\?$/, '').trim()
-    if (ALONE.has(what)) out.push({ do: what, ...maybe } as Step)
-    else if (what === 'go' || what === 'done' || what === 'pick' || what === 'today') {
-      // "go 12 (Write IEM report)" is task 12, whatever numbers are in its name.
+    if (what === 'none') return out.slice(0, MOST_STEPS)
+    const maybe = /\?$/.test(line) || /^[^(–—]*?\?\s*[-(–—]/.test(line) ? { maybe: true as const } : {}
+    const said = after.replace(/^[\s:]+/, '').replace(/\s*\?$/, '').trim()
+    if (ALONE.has(what)) {
+      if (!ENDS.test(what === 'back' ? after.replace(/^ to (?:(?:the|their) )?(?:(?:previous|last|other|earlier) )?(?:task(?: \d+)?|one)(?: before(?: this(?: one)?)?)?/i, '') : after)) continue
+      out.push({ do: what, ...maybe } as Step)
+    } else if (what === 'go' || what === 'done' || what === 'pick' || what === 'today') {
       const most = what === 'pick' ? (r.asking?.options.length ?? 0) : r.tasks.length
-      const n = [...new Set((said.match(/^[\s\d,]+/)?.[0].match(/\d+/g) ?? []).map(Number))].filter((x) => x >= 1 && x <= most)
-      if (n.length || ((what === 'done' || what === 'today') && !/^\d/.test(said))) out.push({ do: what, n, ...maybe })
-      else continue
+      const bare = said.replace(/^(?:[-–—]\s*)?(?:to )?(?:(?:task|choice|number|no\.?) ?)?[#(]? ?(?=\d)/i, '')
+      // "go 12 (Write IEM report)" is task 12, whatever numbers are in its name.
+      const list = bare.match(/^\d+(?:(?:[\s,]+|,? (?:and|or) )\d+)*(?=\s*(?:$|[?():–—-]))/)?.[0] ?? bare.match(/^\d+/)?.[0] ?? ''
+      const n = [...new Set((list.match(/\d+/g) ?? []).map(Number))].filter((x) => x >= 1 && x <= most)
+      if (!n.length && !((what === 'done' || what === 'today') && ENDS.test(bare))) continue
+      out.push({ do: what, n, ...maybe })
     } else if (what === 'new' || what === 'add') {
       const name = said.replace(/^["']|["']$/g, '').trim()
       if (!name) continue
-      out.push({ do: what, text: name.slice(0, 200), ...maybe })
+      out.push({ do: what, text: cut(name, 200), ...maybe })
     } else continue
     understood = true
   }
