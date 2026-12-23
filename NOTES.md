@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Close the laptop, keep the timer going
+
+- A switch in Settings, Timer, Closed or locked: keep the timer going when this computer is closed or locked. The focus or couch block you are in runs to its end, and so does the rest after it if your rests start on their own. The next block waits until you are back.
+- When you come back, a line by the pet says what ended and when, instead of an alarm hours late. Locked, the computer still rings when a block ends; closed, it is asleep and cannot. Open Mayorly on your iPhone once after you close it, and the iPhone rings instead. Capturing a line there does not start the next block.
+- It is off until you turn it on, and each computer has its own. Off, closing or locking pauses the timer, as before.
+
 ## Rest your eyes, on your iPhone
 
 - The eye break is on your iPhone too: 20 minutes into a focus block that runs on it, 20 seconds to look at something 20 feet away. Turn it on in Settings, Eye break. It is this iPhone's own switch, apart from your computers'.

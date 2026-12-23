@@ -5,7 +5,7 @@ vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {} }))
 vi.mock('./platform', () => ({ native: false }))
 vi.mock('@capacitor/haptics', () => ({ Haptics: {}, ImpactStyle: {}, NotificationType: {} }))
 const { eyesLeft, phoneEyes } = await import('./eyes')
-const { alarmsOf, NO_PLAN, planned } = await import('./notify')
+const { alarmsOf, courseOf, NO_PLAN, planned } = await import('./notify')
 const { EYE, eyeClock, eyeDesk, eyeStep } = await import('../shared/eyes')
 type PhoneEyes = Parameters<typeof phoneEyes>[0]
 
@@ -122,6 +122,15 @@ describe('what rings on the phone', () => {
     expect(alarmsOf(d.s, 0, 'phone-2').notifications).toEqual([])
     d.act({ type: 'desk/pause' }, MIN)
     expect(alarmsOf(d.s, MIN, 'phone-1').notifications).toEqual([])
+  })
+  it('a computer closed with its timer left going rings here: its block and the rest, and no further', () => {
+    const mac = (s: MayorlyState, a: Action, now: number) => reduce(s, a, { now, newId, random: () => 0.5, device: 'mac' }).state
+    const on = mac(mac(desk({ eyes: { on: false, when: 'focus', everyScreen: true } }).s, { type: 'desk/claim', name: 'MacBook' }, MIN), { type: 'desk/resume' }, MIN)
+    const closed = mac(on, { type: 'desk/leave', at: 10 * MIN, on: true }, 10 * MIN)
+    const [seen, shut] = [on, closed].map((doc) => reduce(sampleState(0, newId), { type: 'sync/replace', state: JSON.parse(JSON.stringify(doc)) }, { now: 10 * MIN, newId, random: () => 0.5, device: 'phone-1' }).state)
+    expect(alarmsOf(seen, 10 * MIN, 'phone-1').notifications).toEqual([])
+    expect(alarmsOf(shut, 10 * MIN, 'phone-1').notifications.map((x) => [at(x), x.title])).toEqual([['25.00', 'Focus done'], ['30.00', 'Rest over']])
+    expect(courseOf(shut, 'phone-1')).not.toBe(courseOf(seen, 'phone-1'))
   })
 
   it('is worked out when the course of the desk changes, and not for a name, a note or a tomato', () => {

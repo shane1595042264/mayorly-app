@@ -104,6 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keymap: {},
   openAtLogin: false,
   gaming: false,
+  runWhenClosed: false,
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],

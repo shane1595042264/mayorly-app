@@ -1,4 +1,4 @@
-import { onDeskId, switchBack, switchSession, type Id, type MayorlyState } from '../core/index'
+import { awaySince, onDeskId, switchBack, switchSession, type Id, type MayorlyState } from '../core/index'
 import type { PromptStep } from './aiswitch'
 import { isWatched, STREAM, switchTarget, type WatchTask } from './streamdeath'
 
@@ -122,6 +122,7 @@ export function loadStep(s: MayorlyState): PromptStep & { from?: string } {
   if (s.desk.status === 'idle' || !s.desk.block) return { act: null, why: 'the desk is idle' }
   if (s.desk.block.kind === 'rest') return { act: null, why: 'resting' }
   if (s.desk.status !== 'running') return { act: null, why: 'the desk is paused' }
+  if (awaySince(s.desk) !== null) return { act: null, why: 'nobody is at this computer' }
   if (!switchBack(s) && !switchSession(s)) return { act: null, why: 'no recent task to switch to' }
   return { act: { type: 'desk/switch' }, why: 'switched', from }
 }

@@ -233,7 +233,7 @@ export function App() {
     const off = bridge.onClerk((n) => {
       if (timer) clearTimeout(timer)
       setClerk(n.text)
-      if (n.phase === 'done') timer = setTimeout(() => setClerk(null), 5000)
+      if (n.phase === 'done') timer = setTimeout(() => setClerk(null), n.stay ?? 5000)
     })
     return () => {
       off()

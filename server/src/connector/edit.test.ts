@@ -39,7 +39,7 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'leisure/add': { not: 'mayorly_capture with couch:' }, 'leisure/update': 'mayorly_update_couch_item', 'leisure/delete': 'mayorly_remove_couch_item', 'leisure/clear': 'mayorly_remove_couch_item',
   'market/add': 'mayorly_market', 'market/update': 'mayorly_market', 'market/delete': 'mayorly_market', 'market/restore': 'mayorly_market', 'market/buy': 'mayorly_market', 'market/undo': 'mayorly_market',
   'desk/select': 'mayorly_start', 'desk/deploy': 'mayorly_start_mode', 'desk/swap': { not: 'mayorly_start' }, 'desk/switch': 'mayorly_control_desk', 'desk/skip': 'mayorly_control_desk', 'desk/skipRest': 'mayorly_control_desk', 'desk/standDown': 'mayorly_control_desk',
-  'desk/pause': 'mayorly_pause', 'desk/resume': 'mayorly_resume', 'desk/tick': { not: 'the clock' }, 'desk/claim': { not: 'sent ahead of a desk action' },
+  'desk/pause': 'mayorly_pause', 'desk/resume': 'mayorly_resume', 'desk/tick': { not: 'the clock' }, 'desk/claim': { not: 'sent ahead of a desk action' }, 'desk/leave': { not: "the computer's own word that it closes or locks; run_when_closed is the setting" }, 'desk/back': { not: "the computer's own word that somebody is there again" },
   'settings/update': 'mayorly_update_settings', 'settings/order': 'mayorly_update_settings',
   'schedule/replan': { not: 'the planner' }, 'schedule/apply': { not: "the clerk's proposals; the calendar tools do it directly" }, 'sync/replace': { not: 'sync' }, 'sync/merge': { not: 'sync' },
 }

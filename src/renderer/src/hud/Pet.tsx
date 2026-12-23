@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
-import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode } from '../../../shared/bridge'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
 import { art } from '../lib/art'
@@ -135,7 +135,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
     ? `Gaming mode: shortcuts off. ${hotkeyLabel(s.settings.hotkeys.gaming)} turns them on.`
     : !v
     ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.` : `Desk idle. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.`
-    : s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here ? `Running on ${s.desk.device.name}. Anything you do here takes it over.`
+    : s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
     : back ? `${hotkeyLabel(s.settings.hotkeys.switch)}: back to ${back}` : ''
   const quiet = !moving && !notice && !!nudge && !(hover && !dragging)
   const text = moving ? MOVE_HINT : (notice ?? (quiet ? nudge! : hint))

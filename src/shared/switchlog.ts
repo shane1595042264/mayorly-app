@@ -72,7 +72,8 @@ export function askedNow(before: MayorlyState, after: MayorlyState): boolean {
 export function switchCause(action: Action, before: MayorlyState, after: MayorlyState, events: HudEvent[]): SwitchWhy {
   const notice = (start: string) => events.some((e) => e.type === 'notice' && e.text.startsWith(start))
   switch (action.type) {
-    case 'desk/tick': {
+    case 'desk/tick':
+    case 'desk/back': {
       if (notice('Out of coins')) return { cause: 'coins', via: 'Out of coins: back to the desk' }
       if (events.some((e) => e.type === 'sitting-end')) return { cause: 'timer', via: after.desk.block ? 'The sitting ended; the parked one came back' : 'The sitting ended' }
       const p = after.desk.plan
@@ -131,7 +132,9 @@ export function switchRecord(before: MayorlyState, after: MayorlyState, action: 
   if ((from?.key ?? null) === (to?.key ?? null)) return null
   // Nor does one done elsewhere, when a sync brings it.
   if (action.type.startsWith('sync/') && from?.kind === 'ledger' && to?.kind === 'ledger' && from.key !== 'l:tray' && !after.ledgers.some((l) => `l:${l.id}` === from.key)) return null
-  return { id, at, from, to, status: after.desk.status, ...(why ?? switchCause(action, before, after, events)) }
+  // The clock's own, caught up with after a sleep: as of when it happened, not when it was seen.
+  const clock = action.type === 'desk/tick' || action.type === 'desk/back' ? events.map((e) => e.at) : []
+  return { id, at: clock.length ? Math.min(at, Math.max(...clock)) : at, from, to, status: after.desk.status, ...(why ?? switchCause(action, before, after, events)) }
 }
 
 /** A record checked as it comes back from the file; null when it is not one. */

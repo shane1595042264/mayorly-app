@@ -24,10 +24,12 @@ function desk() {
     t += ms
     return act({ type: 'desk/tick' })
   }
+  /** Time nothing here sees. */
+  const sleep = (ms: number) => void (t += ms)
   act({ type: 'entry/capture', text: 'legal: alpha', start: true })
   act({ type: 'leisure/add', title: 'Stream watch' })
   const stream = s.leisure.find((l) => l.title === 'Stream watch')!.id
-  return { get s() { return s }, act, wait, log, stream }
+  return { get s() { return s }, act, wait, sleep, log, stream }
 }
 
 describe('the switch log', () => {
@@ -71,6 +73,23 @@ describe('the switch log', () => {
     expect(d.log.length).toBeGreaterThan(before)
     expect(r).toMatchObject({ cause: 'timer', via: 'Superset: the next slot' })
     expect(r.detail).toMatch(/^slot 2 of 2, round 1$/)
+  })
+
+  it('says so of a sleep it catches up with, as of when it happened', () => {
+    const d = desk()
+    const ss = parseSuperset(`${d.s.ledgers[0].code} 20, ${d.s.ledgers[1].code} 20`, d.s.ledgers, () => 'ss1')
+    if (!ss.ok) throw new Error(ss.error)
+    d.act({ type: 'superset/save', superset: ss.superset })
+    d.act({ type: 'desk/deploy', mode: 'superset', supersetId: 'ss1' })
+    d.act({ type: 'desk/leave', at: now, on: true })
+    const { log } = d
+    log.length = 0
+    d.sleep(2 * 3_600_000)
+    d.act({ type: 'desk/back' })
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatchObject({ cause: 'timer', via: 'Superset: the next slot' })
+    // The rest after the first slot is five minutes; opened two hours later, it is not said to have happened now.
+    expect(log[0].at).toBe(now + 25 * 60_000)
   })
 
   it('reads a record back from the file, and refuses what is not one', () => {

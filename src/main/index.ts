@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { askedChore, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { askedChore, awaySince, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
@@ -25,13 +25,15 @@ import { EyeScreens } from './eyescreens'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
 import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
+import { awayLine, LATE_MS } from '../shared/away'
+import { lockedNow } from './locked'
 import { leagueHolds } from '../shared/leagueplay'
 import { loadHolds, onBg3 } from '../shared/gameload'
 import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact } from '../shared/impact'
 import { sealedClerkStore } from './ai/store'
 import { signInWithGoogle } from './auth'
 import { accountsConfigured, config } from './config'
-import { Engine } from './engine'
+import { Engine, type Gone } from './engine'
 import { installLog, log } from './log'
 import { randomUUID } from 'node:crypto'
 import { describeForClerk, draftCommands, fillDraft, parseAnswer, previewApply, PROPOSAL_TTL_MS, toArrangement, type Draft } from '../shared/ai/arrange'
@@ -217,26 +219,55 @@ function boot() {
     if (st === 'running') engine.act({ type: 'desk/pause' })
     else if (st === 'paused' || st === 'ready') engine.act({ type: 'desk/resume' })
   }
-  // A locked screen or a sleeping machine is not a desk. The rule that time the app could not
-  // see is not desk time, applied the moment it starts; the user resumes when they are back.
-  // Sent at once, since the computer is about to be gone: an AI agent asked something meanwhile acts on
-  // the desk as the server has it.
-  const away = new Set<'asleep' | 'locked'>()
-  const left = (how: 'asleep' | 'locked') => () => {
-    away.add(how)
-    if (engine.state.desk.status !== 'running') return
-    engine.dispatch({ type: 'desk/pause', at: Date.now() })
-    void sync.flush()
+  // A locked screen or a sleeping machine is not a desk: it pauses the moment that starts, or, with Settings'
+  // Closed or locked on, runs on to the end of its block and waits there (Engine.leave). Sent at once, since the
+  // computer is about to be gone: an AI agent asked something meanwhile acts on the desk as the server has it.
+  let goneAt = 0
+  const leave = (how: Gone) => {
+    const running = engine.state.desk.status === 'running'
+    if (!engine.away) goneAt = Date.now()
+    engine.leave(how)
+    if (running) void sync.flush()
   }
-  // Each ends on its own word: a lid opened on a locked screen is still nobody there.
-  const back = (how: 'asleep' | 'locked') => () => {
-    away.delete(how)
+  // What ended meanwhile is said once, when somebody can read it: a moment after the screen is theirs, and after the
+  // sync that may know better (the desk was taken over on another device).
+  let welcome: NodeJS.Timeout | null = null
+  let backAt = 0
+  let pageUp = false
+  const sayMissed = (ms = 2500) => {
+    if (welcome) clearTimeout(welcome)
+    welcome = setTimeout(() => {
+      welcome = null
+      // Somebody coming back starts this again, and so does the page once there is one to say it.
+      if (engine.away || !pageUp) return
+      const st = sync.current()
+      // Nothing heard of the server since: a moment longer, ten seconds at most.
+      if (st.phase !== 'off' && (st.at ?? 0) < backAt && Date.now() - backAt < 10_000) return sayMissed(500)
+      const missed = engine.takeMissed()
+      const line = engine.state.desk.heldAt === null ? awayLine(missed, engine.state, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : null
+      if (!line) return
+      log.info('[away]', line)
+      if (overlay.win.isVisible()) say({ phase: 'done', text: line, stay: 12_000, immersive: true })
+      // The HUD is hidden: through the system, as a block's end is.
+      else if (Notification.isSupported()) new Notification({ title: 'Mayorly', body: line, silent: true }).show()
+    }, ms)
+  }
+  const back = (how?: Gone) => {
+    engine.back(how)
+    if (engine.away) return
+    backAt = Date.now()
+    sayMissed()
     onFieldMode?.()
   }
-  powerMonitor.on('suspend', left('asleep'))
-  powerMonitor.on('lock-screen', left('locked'))
-  powerMonitor.on('resume', back('asleep'))
-  powerMonitor.on('unlock-screen', back('locked'))
+  powerMonitor.on('suspend', () => leave('asleep'))
+  powerMonitor.on('lock-screen', () => leave('locked'))
+  powerMonitor.on('resume', () => back('asleep'))
+  powerMonitor.on('unlock-screen', () => back('locked'))
+  // An unlock the system never told of would leave every block waiting: somebody at the keys says so too. Not in the
+  // first minutes, while the keys that locked it still count.
+  setInterval(() => {
+    if (engine.away && Date.now() - goneAt > 2 * 60_000 && powerMonitor.getSystemIdleState(60) === 'active') back()
+  }, 5000)
 
   // The AI clerk: a captured line goes to the user's own model first, when there is
   // one, and arrives at the reducer with its filing. Any failure files by prefix.
@@ -626,8 +657,11 @@ function boot() {
   let quitting = false
   // What the desk looked like before each step, for the moments only a change shows (a pause, a rest ending).
   let seen = deskSeen(engine.state)
-  engine.on((state, events) => {
+  engine.on((state, all, late) => {
     send(IPC.state, state)
+    // A block that ended hours ago, while the computer slept, rings nothing now: it is said in a line instead.
+    const events = all.filter((ev) => Date.now() - ev.at < LATE_MS)
+    if (events.length < all.length) sayMissed()
     if (events.length) send(IPC.events, events)
     for (const ev of events) {
       if (ev.type === 'clerk-wonders') void ask(ev)
@@ -641,7 +675,7 @@ function boot() {
     }
     // Something happened on the desk (a switch, a task done, a rest ending...): it hits the screen in
     // the style chosen for that moment, from the tomato, on every screen when asked (shared/impact.ts).
-    const hit = impactFor(events, seen, state, device.id)
+    const hit = engine.away || late || events.length < all.length ? null : impactFor(events, seen, state, device.id)
     seen = deskSeen(state)
     // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs. Nor over the black of an eye break.
     if (hit && !quitting && !state.settings.gaming && ownLeagueMatchNow() !== true && !eyes.up()) overlay.impact(hit, state.settings.impact.words)
@@ -1158,7 +1192,7 @@ function boot() {
   let offered: string | null = null
   const offerUpdate = async () => {
     const version = updates.ready()
-    if (!version || version === offered || dialogOpen || quitting || away.size || eyes.up()) return
+    if (!version || version === offered || dialogOpen || quitting || engine.away || eyes.up()) return
     const { status, block } = engine.state.desk
     if (status === 'running' && block?.kind === 'focus') return
     if (overlay.mode !== 'field') return
@@ -1195,6 +1229,19 @@ function boot() {
   // A save that could not be read: say which backup stood in, where the user will see it.
   if (engine.restoredFrom) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', text: `The save could not be read. Restored from ${engine.restoredFrom}; the original is parked beside it.` }), 2500))
   engine.start()
+  // What ran out while the computer was off, for whoever opens it.
+  overlay.win.webContents.once('did-finish-load', () => {
+    pageUp = true
+    sayMissed(3500)
+  })
+  // Behind a locked screen itself, this launch has nobody at it: what an agent starts here runs its block, and no more.
+  void lockedNow().then((locked) => {
+    if (locked) {
+      goneAt = Date.now()
+      engine.leave('locked')
+      eyes.locked(true)
+    } else if (locked === false && engine.away) back()
+  })
   stream.start()
   bg3.start()
   eyes.start()
@@ -1247,7 +1294,8 @@ function boot() {
     stream.stop()
     bg3.stop()
     eyes.stop()
-    if (engine.state.desk.status === 'running') engine.dispatch({ type: 'desk/pause', at: Date.now() })
+    // Closed with the timer left going, it says so itself: its block runs to its end, and no further.
+    if (engine.state.desk.status === 'running' && awaySince(engine.state.desk) === null) engine.dispatch({ type: 'desk/pause', at: Date.now() })
   }
   app.on('before-quit', (e) => {
     stopWork()

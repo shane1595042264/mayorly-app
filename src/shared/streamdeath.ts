@@ -1,4 +1,4 @@
-import { balance, COUCH_COINS_PER_TOMATO, onDeskId, quickSwitch, recentTasks, switchBack, switchSession, switchToAction, type Action, type FoundTask, type Id, type MayorlyState } from '../core/index'
+import { awaySince, balance, COUCH_COINS_PER_TOMATO, onDeskId, quickSwitch, recentTasks, switchBack, switchSession, switchToAction, type Action, type FoundTask, type Id, type MayorlyState } from '../core/index'
 import { PROMPT_ECHO_MS, type PromptStep } from './aiswitch'
 import { isWasted, readWord, WORD_BYTES, type WordRead } from './streamword'
 
@@ -241,6 +241,8 @@ function watchArm(s: MayorlyState, deviceId: string, ruleOn: boolean): StreamArm
   }
   const d = s.desk
   if (d.status !== 'running' || !d.block || d.heldAt != null) return { on: false, why: 'the desk is not running' }
+  // Its screen is locked with the timer left going: a stream playing on to nobody moves nothing.
+  if (awaySince(d) !== null) return { on: false, why: 'nobody is at this computer' }
   if (d.block.kind === 'rest') return { on: false, why: 'resting' }
   if (d.device && d.device.id !== deviceId) return { on: false, why: 'running on another computer' }
   const rule = ruleOf(s)

@@ -314,6 +314,16 @@ describe('a desk moved here', () => {
     expect(sent).toHaveLength(2)
   })
 
+  it('and so is a lock with the timer left going, and an unlock: what others make of the desk hangs on it', async () => {
+    const { mac, sent } = await running()
+    mac.dispatch({ type: 'desk/leave', at: Date.now(), on: true })
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(sent).toHaveLength(1)
+    mac.dispatch({ type: 'desk/back' })
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(sent).toHaveLength(2)
+  })
+
   it('and so is a task cleared in a rest, which leads to another then', async () => {
     const { mac, sent, act } = await running()
     act({ type: 'desk/skip' })

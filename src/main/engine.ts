@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { ownSettings, reduce, SLEEP_GAP_MS, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { awaySince, ownSettings, reduce, SLEEP_GAP_MS, type Action, type HudEvent, type MayorlyState } from '../core/index'
+import { endedIn, endedSince, LATE_MS, type Missed } from '../shared/away'
 import { switchRecord, type SwitchRecord, type SwitchWhy } from '../shared/switchlog'
 import type { Store } from './store'
 
 // The main process owns the one true state. Windows (and, later, the local sync
 // API for mods) send actions in and receive snapshots out, so no client is special.
 
-type Listener = (state: MayorlyState, events: HudEvent[]) => void
+/** `late`: the step only caught up with what ended a while ago, which is told in a line and rings and hits nothing now. */
+type Listener = (state: MayorlyState, events: HudEvent[], late: boolean) => void
 type ActionListener = (action: Action, changed: boolean) => void
 
 /** This computer as the desk knows it: an id kept beside the save, and its host name. */
@@ -14,6 +16,9 @@ export interface Device {
   id: string
   name: string
 }
+
+/** What keeps a person from this computer: it sleeps, as with its lid closed, or its screen is locked. */
+export type Gone = 'asleep' | 'locked'
 
 export class Engine {
   state: MayorlyState
@@ -27,6 +32,8 @@ export class Engine {
   private switchListeners = new Set<(r: SwitchRecord) => void>()
   private beat: NodeJS.Timeout | null = null
   private lastPersistedBeat = 0
+  private gone = new Set<Gone>()
+  private missed: Missed[] = []
 
   constructor(private store: Store, private device: Device) {
     const saved = store.load(randomUUID)
@@ -34,14 +41,33 @@ export class Engine {
     this.fresh = !!saved.fresh
     this.restoredFrom = saved.restoredFrom ?? null
     this.lastBeat = Date.now()
-    // The app was closed or crashed mid-block. Pause where the last heartbeat
-    // landed: time the app could not see is not desk time.
-    if (this.state.desk.status === 'running') this.dispatch({ type: 'desk/pause', at: saved.lastBeat ?? Date.now() })
+    if (awaySince(this.state.desk) !== null && this.mine) {
+      // Left going with nobody there, and it died or was started again. A launch is nobody coming back: it may be an
+      // update behind a locked screen. The shell says when somebody is here (locked.ts, and the keys).
+      this.gone.add('locked')
+      this.missed = endedSince(this.state)
+      this.dispatch({ type: 'desk/tick' })
+    } else if (this.state.desk.status === 'running') {
+      // The app was closed or crashed mid-block. Pause where the last heartbeat
+      // landed: time the app could not see is not desk time.
+      this.dispatch({ type: 'desk/pause', at: saved.lastBeat ?? Date.now() })
+    }
+  }
+
+  /** The desk is this computer's, by the last claim on it. */
+  private get mine(): boolean {
+    const by = this.state.desk.device
+    return !by || by.id === this.device.id
   }
 
   /** This computer's id, the one desk.device names. */
   get deviceId(): string {
     return this.device.id
+  }
+
+  /** Nobody is at this computer: it sleeps, or its screen is locked. */
+  get away(): boolean {
+    return this.gone.size > 0
   }
 
   start() {
@@ -101,6 +127,30 @@ export class Engine {
   }
 
   /**
+   * The computer is going to sleep, or its screen locks. A running desk pauses, or with settings.runWhenClosed
+   * goes on to the end of its block. Written at once: it may be gone in a moment, and its battery with it.
+   */
+  leave(how: Gone) {
+    this.gone.add(how)
+    this.dispatch({ type: 'desk/leave', at: Date.now() })
+    this.save()
+  }
+
+  /** It woke, or was unlocked; without `how`, somebody is known to be here. Awake and still locked is not here yet. */
+  back(how?: Gone) {
+    if (how) this.gone.delete(how)
+    else this.gone.clear()
+    // What another device says of its own desk stands.
+    if (!this.gone.size) this.dispatch({ type: this.mine ? 'desk/back' : 'desk/tick' })
+  }
+
+  /** What ended while nobody was here, handed over once (shared/away.ts has the words). */
+  takeMissed(): Missed[] {
+    // A sync since may have brought that the desk was paused or switched elsewhere before that: then nothing ended there.
+    return this.missed.splice(0).filter((m) => this.state.segments.some((x) => x.end === m.at))
+  }
+
+  /**
    * Something the app does on its own: a tick, a replan, a sync, the clerk's filing, a pause for
    * sleep. `why`: what moved the desk, when this may move it and the step alone cannot tell.
    */
@@ -113,6 +163,8 @@ export class Engine {
    * step, so the desk runs here and the other computers hold it when they hear.
    */
   act(action: Action, why?: SwitchWhy) {
+    // A desk left going is brought up to now first, apart from what the person does with it.
+    if (awaySince(this.state.desk) !== null && this.state.desk.heldAt === null) this.dispatch({ type: 'desk/back' })
     this.run([{ type: 'desk/claim', name: this.device.name }, action], action, why)
   }
 
@@ -128,25 +180,41 @@ export class Engine {
     }
     const changed = this.state !== before
     if (changed) this.store.save(this.state, this.lastBeat)
+    const ended = changed && (action.type === 'desk/tick' || action.type === 'desk/back') ? endedIn(before, events, this.state) : []
+    const late = ended.filter((m) => ctx.now - m.at > LATE_MS)
+    this.missed.push(...(this.away ? ended : late))
     if (changed && this.switchListeners.size) {
       const r = switchRecord(before, this.state, action, events, why, ctx.now, ctx.newId())
       if (r) for (const fn of this.switchListeners) fn(r)
     }
-    if (changed || events.length) for (const fn of this.listeners) fn(this.state, events)
+    if (changed || events.length) for (const fn of this.listeners) fn(this.state, events, late.length > 0)
     for (const fn of this.actionListeners) fn(action, changed)
+    this.agree()
   }
 
   /**
-   * A gap in the heartbeats: the machine slept, and the desk stops at the last one, so sleep never mints tomatoes.
-   * Settled before anything else that happens, or a key pressed first would count the sleep as work, and what an AI
-   * agent started for this computer meanwhile, heard of first, would be stopped in its place.
+   * A gap in the heartbeats nobody told of: the machine slept. Settled before anything else that happens, or a key
+   * pressed first would count the sleep as work, and what an AI agent started for this computer meanwhile, heard of
+   * first, would be stopped in its place. The desk stops at the last beat, or ran on from it.
    */
   private caughtUp() {
     const now = Date.now()
     const last = this.lastBeat
     if (last === null || now - last <= SLEEP_GAP_MS) return
     this.lastBeat = now
-    if (this.state.desk.status === 'running') this.dispatch({ type: 'desk/pause', at: last })
+    if (this.state.desk.status === 'running') this.dispatch({ type: 'desk/leave', at: last })
+  }
+
+  /**
+   * The desk says what this computer knows: whether anybody is here. An AI agent may start it while the screen is
+   * locked, which must not run block after block with nobody there; and what was left going is over once somebody is back.
+   */
+  private agree() {
+    if (!this.mine) return
+    const d = this.state.desk
+    const left = awaySince(d) !== null
+    if (this.away && !left && d.status === 'running') this.dispatch({ type: 'desk/leave', at: Date.now(), on: true })
+    else if (!this.away && left) this.dispatch({ type: 'desk/back' })
   }
 
   private heartbeat() {

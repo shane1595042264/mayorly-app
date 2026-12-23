@@ -195,6 +195,10 @@ export interface ClerkNotice {
   text: string
   /** When it was said, where a screen needs to know whether it is fresh. */
   at?: number
+  /** How long it stays up, for one somebody may look up at late; five seconds otherwise. */
+  stay?: number
+  /** Immersive says it too, in its own line: the pet, which says the rest, is hidden there. */
+  immersive?: boolean
 }
 
 /**

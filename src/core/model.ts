@@ -450,6 +450,12 @@ export interface Desk {
    * the task it was typed on (beforePrompt). That interval still being the open one says the desk has not moved since.
    */
   prompted?: { segmentId: Id; sent: Prompted[] }
+  /**
+   * Since when nobody has been at the computer running this desk, its lid closed or its screen locked, with the
+   * timer left going (settings.runWhenClosed): what runs goes to its end, a rest may follow it, and the next block
+   * waits (awaySince). Gone once somebody is back there, or picks the desk up elsewhere.
+   */
+  away?: Epoch
 }
 
 /** A prompt that switched the desk: when, the AI it went to, the task it was typed on, and whether the clock was running. */
@@ -607,6 +613,8 @@ export interface Settings {
   openAtLogin: boolean
   /** Gaming mode, on this machine: every global shortcut but the one that turns it off is let go, so a game gets those keys. The desk runs on. */
   gaming: boolean
+  /** Closing or locking this computer leaves the timer going, on this machine: the block in progress runs to its end. Off, it pauses. */
+  runWhenClosed: boolean
   /** Rules that move the desk on their own, each on or off, on this machine. */
   autoSwitch: AutoSwitchRules
   /** What the AI clerk may do to the shelf on its own. Syncs. */

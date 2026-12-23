@@ -1,4 +1,4 @@
-import type { Block, Entry, Id, MayorlyState, Segment, TokenTx, Word } from './model'
+import type { Block, Desk, Entry, Id, MayorlyState, Segment, TokenTx, Word } from './model'
 import { couchTomatoes, entryTomatoes, focusFromLog, harvestedTomatoes, ledgerKey, ledgerTomatoes, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { blockEndsAt, restSession } from './reducer'
 import { SLEEP_GAP_MS, WORD_CAP } from './rules'
@@ -14,6 +14,27 @@ export const PHONE_ID = 'phone-'
 /** Whether a device is a phone: locked through most of every block, and meant to run on. */
 export const isPhone = (deviceId: string | undefined): boolean => !!deviceId?.startsWith(PHONE_ID)
 
+/**
+ * Since when nobody has been at the computer running this desk, with its timer left going (settings.runWhenClosed),
+ * or null. Every copy reads it off the desk, so they agree on what a closed laptop's desk has come to without a word
+ * from it: the block in progress ran to its end, a rest may have followed, and the next block waits. A person's claim
+ * ends it; one from a build that does not know that comes later than it. An agent's does not: nobody sat down.
+ */
+export const awaySince = (d: Desk): number | null =>
+  d.away !== undefined && (d.device?.asked || d.away >= (d.device?.at ?? 0)) ? d.away : null
+
+/**
+ * When the running block stops by itself, or null when only a person ends it. A blitz never does, unless nobody is
+ * there: then it runs to its estimate, or for one focus block without one, and no further than they stayed past that.
+ */
+export function stopsAt(s: MayorlyState): number | null {
+  const end = blockEndsAt(s)
+  const d = s.desk
+  const away = awaySince(d)
+  if (end !== null || away === null || !d.block || d.runStartedAt === null) return end
+  return Math.max(away, d.runStartedAt + Math.max(0, (d.block.durationMs ?? s.settings.focusMin * 60_000) - d.bankMs))
+}
+
 /** The run a held desk was in: its interval, which the hold ended here. */
 export function heldRun(s: MayorlyState): Segment | undefined {
   const d = s.desk
@@ -24,21 +45,35 @@ export function heldRun(s: MayorlyState): Segment | undefined {
   return mine.findLast((x) => x.end === Math.max(x.start, at)) ?? mine.findLast((x) => x.start <= at && x.end !== null && x.end > at)
 }
 
+/** The desk of a held one as it runs over there. */
+function deskThere(s: MayorlyState, run = heldRun(s)): Desk {
+  const d = s.desk
+  if (d.heldAt === null || d.status !== 'paused' || !d.block) return d
+  // From where its run began, which it ran from without a stop, and not from when it was heard of here: that can be hours later.
+  const from = run ? Math.min(run.start, d.heldAt) : d.heldAt
+  return { ...d, status: 'running', runStartedAt: from, bankMs: Math.max(0, d.bankMs - (d.heldAt - from)), heldAt: null }
+}
+
 /**
  * A held desk as the computer running it has it: running, its interval open. A hold is this computer's
  * view of a run that goes on over there; sent on, or acted on, as it stood, it ended that run at the hold.
  */
 export function unheld(s: MayorlyState): MayorlyState {
-  const d = s.desk
-  if (d.heldAt === null || d.status !== 'paused' || !d.block) return s
   const run = heldRun(s)
-  // From where its run began, which it ran from without a stop, and not from when it was heard of here: that can be hours later.
-  const from = run ? Math.min(run.start, d.heldAt) : d.heldAt
-  return focusFromLog({
-    ...s,
-    desk: { ...d, status: 'running', runStartedAt: from, bankMs: Math.max(0, d.bankMs - (d.heldAt - from)), heldAt: null },
-    segments: s.segments.map((x) => (x === run ? { ...x, end: null } : x)),
-  })
+  const desk = deskThere(s, run)
+  return desk === s.desk ? s : focusFromLog({ ...s, desk, segments: s.segments.map((x) => (x === run ? { ...x, end: null } : x)) })
+}
+
+/**
+ * The clock of a desk held here, where it runs: how long its block has gone, and whether it has ended there, though no
+ * word of that has come. A blitz goes on past its estimate, unless nobody is at that computer, and a phone's next
+ * block has begun by itself. Null when none is held.
+ */
+export function thereNow(s: MayorlyState, now: number): { elapsedMs: number; over: boolean } | null {
+  if (s.desk.heldAt === null) return null
+  const desk = deskThere(s)
+  const stops = stopsAt({ ...s, desk })
+  return { elapsedMs: desk.bankMs + Math.max(0, Math.min(now, stops ?? now) - (desk.runStartedAt ?? now)), over: stops !== null && now >= stops && (!isPhone(desk.device?.id) || awaySince(desk) !== null) }
 }
 
 // ---- The words the desk was given ----
@@ -90,7 +125,7 @@ export function giveWord(was: MayorlyState, s: MayorlyState, ctx: { now: number;
   const claimed = d.at >= ctx.now && last.at === d.at
   if ((claimed && last.asked) || (toldOf(was) === toldOf(s) && !(claimed && order))) return
   if (claimed && last.kind === 'used') s.words = [...words.slice(0, -1), { at: last.at, by: last.by }]
-  else give(s, words, { at: Math.max(at, last.at + 1), by: ctx.device, kind: s.desk.status === 'paused' ? 'away' : 'self' })
+  else give(s, words, { at: Math.max(at, last.at + 1), by: ctx.device, kind: s.desk.status === 'running' ? 'self' : 'away' })
 }
 
 // ---- Two copies ----
@@ -127,7 +162,8 @@ export function knownEnd(s: MayorlyState, x: Segment, self?: Id): number {
   if (x.end !== null) return x.end
   const d = s.desk
   if (d.status !== 'running') return x.start
-  if (self !== undefined && d.device?.id === self) return Infinity
+  // One left going with nobody there goes no further than its block, also before its own clock has caught up with that.
+  if (self !== undefined && d.device?.id === self) return awaySince(d) === null ? Infinity : Math.max(x.start, stopsAt(s) ?? Infinity)
   const { kind, leisureId } = d.block ?? {}
   const seen = kind === 'focus' && d.runStartedAt !== null ? [seenTo(s)] : kind === 'leisure' ? s.tokens.flatMap((t) => (t.reason === 'leisure' && t.leisureId === leisureId ? [t.at] : [])) : []
   return Math.max(x.start, wordsOf(s).at(-1)?.at ?? 0, ...seen)
@@ -341,11 +377,12 @@ function seenTo(s: MayorlyState): number {
  * nothing to say when it went, a block the clock ended long ago does, since a computer that is up tells of
  * that within a second: then all that is sure of its own run is that it began, or that somebody was there.
  * A blitz has no end of its own, but grows a tomato every so often, and a computer that is up tells of that too.
+ * One closed with the timer left going said so itself (awaySince), and its clock is caught up instead.
  * `patience`: how long past its end a block may go unheard of.
  */
 export function leftAt(s: MayorlyState, now: number, last: number | null, patience = SLEEP_GAP_MS): number | null {
   const d = s.desk
-  if (d.status !== 'running' || d.runStartedAt === null || !d.block) return null
+  if (d.status !== 'running' || d.runStartedAt === null || !d.block || awaySince(d) !== null) return null
   const end = blockEndsAt(s)
   const asked = !!d.device?.asked
   // Stamped after the claim before it, which a clock that is ahead may have made: then all it says is that the run on now began.

@@ -141,6 +141,17 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
                 <Check label="Start rests on their own" value={st.autoStartRest} onChange={(autoStartRest) => set({ autoStartRest })} />
               </div>
             </Row>
+            {kind === 'electron' && (
+              <Row
+                title="Closed or locked"
+                desc="On, the block in progress runs to its end, and so does the rest after it if rests start on their own. The next block waits for you. Off, the timer pauses. Kept on this computer only."
+                setting="close, lid, laptop, sleep, asleep, lock, screen lock, suspend, keep going, keep running, pause"
+              >
+                <div className="checks">
+                  <Check label="Keep the timer going when this computer is closed or locked" value={st.runWhenClosed} onChange={(runWhenClosed) => set({ runWhenClosed })} />
+                </div>
+              </Row>
+            )}
             <ChoresRow s={s} set={(chores) => set({ chores })} />
             <EyesRow eyes={st.eyes} set={(eyes) => set({ eyes })} />
           </Area>

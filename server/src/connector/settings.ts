@@ -48,7 +48,8 @@ export const settingsShape = {
   keymap: z.record(z.string().regex(/^[a-z]+\.[A-Za-z]+$/), z.array(z.string().max(30)).max(2)).optional().describe('Keys inside the app by action id, such as {"list.down": ["j"]}; [] puts that action back to its default. Ids are on the Keymap screen in the app.'),
   hidden_market_ideas: z.array(z.string().max(120)).max(50).optional(),
   computer: z.strictObject({
-    sound: on, gaming_mode: on.describe('Lets go of every global shortcut but its own.'), open_at_login: on, menu_bar_timer: on.describe('Mac: the clock beside the menu bar icon.'),
+    sound: on, gaming_mode: on.describe('Lets go of every global shortcut but its own.'), open_at_login: on,
+    run_when_closed: on.describe('Closing or locking that computer leaves the timer going: the block in progress runs to its end and the next one waits. Off, it pauses.'), menu_bar_timer: on.describe('Mac: the clock beside the menu bar icon.'),
     side: z.enum(['left', 'right']).optional(), scale: z.number().min(0.7).max(1.6).optional().describe('Size of the tomato.'),
     text_size: z.strictObject({ pet: size, deck: size, plus: size }).optional(),
     immersive_ground: z.number().min(0).max(1).optional().describe('How dark the immersive screen is behind the timer.'),
@@ -101,7 +102,7 @@ export function settingsView(s: MayorlyState) {
     keymap: x.keymap,
     hidden_market_ideas: x.marketHidden,
     computer: {
-      sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
+      sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
       alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
       eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen }, hotkeys: x.hotkeys,
     },
@@ -157,7 +158,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
     if (p.computer && Object.keys(p.computer).length) {
       const c = p.computer
       const order = clean({
-        sound: c.sound, gaming: c.gaming_mode, openAtLogin: c.open_at_login, trayTimer: c.menu_bar_timer, hudSide: c.side, hudScale: c.scale, text: c.text_size,
+        sound: c.sound, gaming: c.gaming_mode, openAtLogin: c.open_at_login, runWhenClosed: c.run_when_closed, trayTimer: c.menu_bar_timer, hudSide: c.side, hudScale: c.scale, text: c.text_size,
         immersive: c.immersive_ground === undefined ? undefined : { ground: c.immersive_ground },
         alarms: c.alarms && clean({ work: c.alarms.work && { tone: c.alarms.work }, rest: c.alarms.rest && { tone: c.alarms.rest } }),
         impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),

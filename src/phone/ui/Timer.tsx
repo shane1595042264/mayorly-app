@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
-  balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, tomatoLabel,
+  balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel,
   type MayorlyState,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
@@ -51,8 +51,8 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
   const v = blockView(s, now)
   // Running on another device: this phone holds it and shows that device's clock, carried on from the hold.
   const elsewhere = d.device && d.device.id !== me && d.heldAt !== null ? d.device.name : null
-  let elapsed = v?.elapsedMs ?? 0
-  if (v && elsewhere && d.heldAt !== null) elapsed = d.bankMs + Math.max(0, now - d.heldAt)
+  const there = v && elsewhere ? thereNow(s, now) : null
+  const elapsed = there?.elapsedMs ?? v?.elapsedMs ?? 0
   const dur = v?.block.durationMs ?? null
   const remaining = dur === null ? null : Math.max(0, dur - elapsed)
   const progress = dur ? Math.min(1, elapsed / dur) : 0
@@ -88,7 +88,8 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
 
   const shown = idle ? clock(s.settings.focusMin * 60_000) : remaining === null ? clock(elapsed, false) : clock(remaining)
   let sub = `${s.settings.focusMin} min focus, ${s.settings.shortRestMin} min rest`
-  if (elsewhere) sub = `Running on ${elsewhere}`
+  // Past the end of its block there is nothing to count: it is over there, and what is next waits or has not been heard of yet.
+  if (elsewhere) sub = `${there?.over ? 'Ended on' : 'Running on'} ${elsewhere}`
   else if (!idle && d.status === 'running' && remaining !== null) sub = `Ends at ${at(now + remaining)}`
   else if (!idle && remaining === null) sub = 'Counting up'
   else if (!idle && dur) sub = `${clock(elapsed, false)} of ${Math.round(dur / 60_000)} min`

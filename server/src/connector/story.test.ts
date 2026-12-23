@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { blockEndsAt, couchTomatoes, emptyState, entryTomatoes, onDeskId, reduce, restSession, SLEEP_GAP_MS, toldOf, unheld, type Action, type MayorlyState } from './core.js'
+import { awaySince, blockEndsAt, couchTomatoes, emptyState, entryTomatoes, onDeskId, reduce, restSession, SLEEP_GAP_MS, toldOf, unheld, type Action, type HudEvent, type MayorlyState } from './core.js'
 import { controlDesk, createEntry, deleteEntry, moveToCouch, removeCouchItem, restoreEntry, startMode, updateCouchItem, updateEntry, updateLedger } from './edit.js'
 import { asking, capture, clearEntry, pauseDesk, resumeDesk, startNamed, startTask, ToolError, type Written } from './account.js'
 import { hold, tell } from '../live.js'
 import { ledgerTomatoes, settleCouch, withoutTwins } from '../../../src/core/accounting'
+import { Engine } from '../../../src/main/engine'
+import type { Store } from '../../../src/main/store'
 import { promptStep } from '../../../src/shared/aiswitch'
+import { actOnPhone } from '../../../src/shared/away'
 import { SyncClient } from '../../../src/shared/sync-client'
 import { writtenBy } from '../../../src/shared/sync-writer'
 
 // Random stories of one account: a Mac and a PC, a phone, and an AI agent asked to work the desk, over the
-// real reducer, sync loop, held requests and connector, with a server of a few lines and a made-up clock.
-// Computers fall asleep, crash, are cut off from the network and come back; the phone is locked most of the
-// time; answers get lost. People use whichever device is at hand, whether it has heard of the rest or not, and
+// real reducer, sync loop, held requests and connector, and the computers' own engine, with a server of a few
+// lines and a made-up clock. Computers are closed, locked, start again behind the locked screen, crash, are cut off
+// from the network and come back, some with their timer left going; the phone is locked most of the time; answers get lost. People use whichever device is at hand, whether it has heard of the rest or not, and
 // type prompts to the agent. Whatever happened, once all have heard, the copies agree, and every minute and coin is there once.
 // STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw.
 
@@ -22,6 +25,9 @@ const { SEED, FROM, STORIES } = process.env
 const [FIRST, COUNT] = SEED ? [Number(SEED), 1] : [Number(FROM ?? 1), Number(STORIES ?? 12)]
 /** Days that once went wrong, one for each rule they led to: always played, unless others are asked for. */
 const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 6360, 6835, 8592]
+
+/** One of a list, off dice of its own. */
+const roll_ = <T,>(next: () => number, list: readonly T[]) => list[Math.floor(next() * list.length)]
 
 function dice(seed: number) {
   let a = seed * 0x9e3779b1
@@ -39,7 +45,11 @@ function dice(seed: number) {
  * the device `on`. `bare`: somebody used a device and left the desk as it was, which only gave it that device.
  * `not`: or it stayed where it ran, that device having gone again or taken the computer it ran on for gone.
  */
-interface Told { at: number; state: MayorlyState; by: string; on: string; bare: boolean; away: boolean; stop: number | null; woke: number | null; knew: Set<Edit>; not?: Device }
+interface Told {
+  at: number; state: MayorlyState; by: string; on: string; bare: boolean; away: boolean; stop: number | null; woke: number | null; knew: Set<Edit>; not?: Device
+  /** When nobody was at that computer any more with its timer left going, and when somebody was again. */
+  gone: { at: number; a: Action }[]
+}
 
 /** Something done to the lists, not to the desk. What a run turns to next depends on it, and on when whoever ran it heard. */
 interface Edit { at: number; to: (s: MayorlyState, at: number) => MayorlyState }
@@ -88,11 +98,41 @@ const known = (k: Knower): Knower => ({ heard: new Set(k.heard), edits: new Set(
 let ids = 0
 let asked = 0
 const newId = () => `i${++ids}`
+// The computers' engine and the connector name things by it too: a story told again is the same one.
+vi.mock('node:crypto', async (crypto) => ({ ...(await crypto<typeof import('node:crypto')>()), randomUUID: () => newId() }))
+
+/** The phone's engine: a tick when it is looked at, and never a pause of its own. */
+class PhoneEngine {
+  state: MayorlyState = emptyState()
+  private subs = new Set<(s: MayorlyState, events: HudEvent[]) => void>()
+  constructor(readonly deviceId: string, private readonly name: string) {}
+  private ctx = () => ({ now: Date.now(), newId, random: () => 0.5, device: this.deviceId })
+  private take({ state, events }: { state: MayorlyState; events: HudEvent[] }) {
+    this.state = state
+    for (const fn of this.subs) fn(this.state, events)
+  }
+  dispatch(a: Action) { this.take(reduce(this.state, a, this.ctx())) }
+  act(a: Action) { this.take(actOnPhone(this.state, a, this.name, this.ctx())) }
+  snapshot() {}
+  on(fn: (s: MayorlyState, events: HudEvent[]) => void) { this.subs.add(fn); return () => void this.subs.delete(fn) }
+  heartbeat() { this.dispatch({ type: 'desk/tick' }) }
+}
+
+/** A computer's: the app's own, its save in memory and its heartbeat the story's. */
+class ComputerEngine extends Engine {
+  constructor(id: string, name: string, disk: { state: MayorlyState; lastBeat: number | null }) {
+    super({ load: () => disk, save: () => {}, flush: () => true, backup: () => {} } as unknown as Store, { id, name })
+  }
+}
+
+const LEFT = (): Action => ({ type: 'desk/leave', at: Date.now(), on: true })
 
 class Device implements Knower {
-  state: MayorlyState = emptyState()
+  engine: PhoneEngine | ComputerEngine
   up = true
   online = true
+  /** Its screen is locked: nobody is at it, though it runs. */
+  locked = false
   heard = new Set<Told>()
   edits = new Set<Edit>()
   /** When it heard of each. */
@@ -105,10 +145,10 @@ class Device implements Knower {
   sync: SyncClient
   private mark: unknown = null
   private beat = Date.now()
-  private subs = new Set<(s: MayorlyState) => void>()
   readonly fetch: (url: string, init?: { method?: string; body?: string; signal?: AbortSignal }) => Promise<Response>
   constructor(readonly deviceId: string, readonly name: string, server: Server, net: () => number) {
     this.computer = !deviceId.startsWith('phone-')
+    this.engine = this.computer ? new ComputerEngine(deviceId, name, { state: emptyState(), lastBeat: null }) : new PhoneEngine(deviceId, name)
     this.fetch = async (url, init) => {
       const brings = known(this)
       await Promise.resolve()
@@ -116,7 +156,11 @@ class Device implements Knower {
       const { res, says } = await server.route(new URL(url), init, brings)
       // The network may go as the answer is on its way: what was sent has arrived, and nobody here knows.
       if (!this.up || !this.online || (init?.method === 'PUT' && net() < 0.05)) throw new Error('no network')
-      says?.heard.forEach((t) => this.heard.add(t))
+      // A desk it hears is its own goes by whether anybody is there from then on.
+      says?.heard.forEach((t) => {
+        if (!this.heard.has(t) && this.computer && t.on === deviceId) t.gone.push({ at: Date.now(), a: this.locked ? LEFT() : { type: 'desk/back' } })
+        this.heard.add(t)
+      })
       says?.edits.forEach((e) => this.hear(e))
       return res
     }
@@ -127,41 +171,41 @@ class Device implements Knower {
     this.edits.add(e)
   }
   private connect() {
+    // The save this launch reads, as it was written: what came up on the couch for want of coins is told by the engine.
     const read = this.state
+    let was = read
+    this.engine.on((s: MayorlyState, events: HudEvent[]) => {
+      if (events.some((e) => e.type === 'notice' && e.text.startsWith('Out of coins'))) for (const id of [was.desk.block?.leisureId, was.desk.plan?.leisureId]) if (id) this.dry.add(id)
+      was = s
+    })
     const mark = { loadMark: () => this.mark as never, loadSave: () => ({ raw: JSON.parse(JSON.stringify(read)), state: read }), saveMark: (m: unknown) => void (this.mark = JSON.parse(JSON.stringify(m))) }
-    return new SyncClient(this, `http://${this.deviceId}`, { hash: (t) => t, ...mark, newDevice: () => `${this.name}-1`, live: this.computer }, () => {})
+    return new SyncClient(this.engine, `http://${this.deviceId}`, { hash: (t) => t, ...mark, newDevice: () => `${this.name}-1`, live: this.computer }, () => {})
   }
-  private run(actions: Action[]) {
-    for (const a of actions) {
-      const { block, plan } = this.state.desk
-      const { state, events } = reduce(this.state, a, { now: Date.now(), newId, random: () => 0.5, device: this.deviceId })
-      this.state = state
-      if (events.some((e) => e.type === 'notice' && e.text.startsWith('Out of coins'))) for (const id of [block?.leisureId, plan?.leisureId]) if (id) this.dry.add(id)
-    }
-    for (const fn of this.subs) fn(this.state)
-  }
-  dispatch(a: Action) { this.run([a]) }
-  act(a: Action) { this.run([{ type: 'desk/claim', name: this.name }, a]) }
-  snapshot() {}
-  on(fn: (s: MayorlyState) => void) { this.subs.add(fn); return () => void this.subs.delete(fn) }
-  /** The engine's heartbeat: a gap means the computer slept. */
+  get state() { return this.engine.state }
+  set state(s: MayorlyState) { this.engine.state = s }
+  dispatch(a: Action) { this.engine.dispatch(a) }
+  act(a: Action) { this.engine.act(a) }
   heartbeat() {
     if (!this.up) return
-    if (this.computer && Date.now() - this.beat > SLEEP_GAP_MS && this.state.desk.status === 'running') this.dispatch({ type: 'desk/pause', at: this.beat })
     this.beat = Date.now()
-    this.dispatch({ type: 'desk/tick' })
+    ;(this.engine as unknown as { heartbeat: () => void }).heartbeat()
   }
   get lastBeat() { return this.beat }
-  /** Opened again after a crash: a desk found running is paused at the last heartbeat, and sync goes on from its mark alone. */
+  /** Its lid closes, or its screen locks: what runs pauses, or goes on to its end with the setting on. */
+  leave(how: 'asleep' | 'locked') { (this.engine as ComputerEngine).leave(how) }
+  back(how: 'asleep' | 'locked') { (this.engine as ComputerEngine).back(how) }
+  get goes() { return this.state.settings.runWhenClosed }
+  /** Opened again after a crash, or started again, from what it had saved; sync goes on from its mark alone. The shell says whether anybody is there. */
   launch() {
     const mark = this.mark
     // Only to stop the client that was: signing out is no part of a crash.
     this.sync.setSession(null)
     this.mark = mark
-    this.subs.clear()
+    this.engine = new ComputerEngine(this.deviceId, this.name, { state: this.state, lastBeat: this.beat })
     this.sync = this.connect()
-    if (this.computer && this.state.desk.status === 'running') this.dispatch({ type: 'desk/pause', at: this.beat })
     this.sync.setSession(this.deviceId)
+    if (this.locked) (this.engine as ComputerEngine).leave('locked')
+    else (this.engine as ComputerEngine).back()
   }
 }
 
@@ -174,6 +218,8 @@ async function story(seed: number) {
   const say = (text: string) => log.push(`${clock(Date.now())} ${text}`)
   const server = new Server(`story-${seed}`)
   const net = dice(seed + 1e6).next
+  // Added later, so on dice of its own: the days that once went wrong stay as they were.
+  const again = dice(seed + 2e6).next
   const mac = new Device(`mac-${seed}`, 'MacBook', server, net)
   const pc = new Device(`pc-${seed}`, 'Desktop', server, net)
   const phone = new Device(`phone-${seed}`, 'iPhone', server, net)
@@ -202,6 +248,8 @@ async function story(seed: number) {
   ]
   for (const a of setup) mac.dispatch(a)
   const garden = mac.state.ledgers.find((l) => l.name === 'Garden')!.id
+  // Some keep their timer going when they are closed or locked.
+  for (const [d, n] of [[mac, 2], [pc, 3]] as const) if (seed % n) d.dispatch({ type: 'settings/update', patch: { runWhenClosed: true } })
   mac.state = { ...mac.state, tokens: [{ id: 'gift', at: T0 - MIN, amount: 6, reason: 'harvest', tomatoes: 6, sittingId: 'old' }] }
   mac.dispatch({ type: 'superset/save', superset: { id: 'mix', name: 'Mix', slots: [{ id: 'a', target: { kind: 'ledger', ledgerId: garden }, minutes: 15 }, { id: 'b', target: { kind: 'entry', entryId: mac.state.entries[0].id }, minutes: 20 }], rounds: 0, restMin: 5, roundRestMin: 10, order: 'fixed' } } as Action)
   mac.act({ type: 'desk/select', entryId: mac.state.entries[0].id })
@@ -217,7 +265,7 @@ async function story(seed: number) {
   const tell_ = (k: Knower, by: string, state: MayorlyState, { bare = false, away = false, at = state.desk.device!.at, not = undefined as Device | undefined } = {}) => {
     // A line typed on a phone that has not heard that the desk was switched does not take it back.
     if (bare && unheard(k, false)) return false
-    const t: Told = { at, state, by, on: state.desk.device!.id, bare, away, stop: null, woke: null, knew: new Set(k.edits), not }
+    const t: Told = { at, state, by, on: state.desk.device!.id, bare, away, stop: null, woke: null, knew: new Set(k.edits), not, gone: [] }
     told.push(t)
     k.heard.add(t)
     if (k instanceof Device) k.astray = false
@@ -245,6 +293,11 @@ async function story(seed: number) {
     const o = all.find((x) => x !== d && runs(x))
     if (o) tell_(o, 'nobody', o.state, { bare: true, at, not: d })
   }
+  /** Nobody is at the computer that has the desk any more, its timer left going, or somebody is again. */
+  const mark = (d: Device, a: Action) => {
+    const t = latest()
+    if (t.on === d.deviceId && !unheard(d, true)) t.gone.push({ at: Date.now(), a })
+  }
   const woke = (d: Device) => {
     const t = latest()
     if (t.on === d.deviceId && t.away && t.woke === null) t.woke = Date.now()
@@ -269,6 +322,7 @@ async function story(seed: number) {
   /** Somebody uses a device: mostly one that has heard everything by then, else as it stands. */
   const person = async (d: Device) => {
     if (!d.up) return
+    await unlock(d)
     if (d.online && roll.next() < 0.6) {
       for (const x of all) if (x !== d) await flushed(x)
       for (let i = 0; i < 30 && d.sync.current().revision !== server.revision; i++) await pass(5 * SEC)
@@ -316,7 +370,7 @@ async function story(seed: number) {
 
   /** A stream's death, an ad: the rule switches the desk by itself, on the computer that runs it. */
   const rule = (d: Device) => {
-    if (!d.up || d.state.desk.status !== 'running' || d.state.desk.device!.id !== d.deviceId || d.state.desk.block!.kind === 'rest') return
+    if (!d.up || d.locked || d.state.desk.status !== 'running' || d.state.desk.device!.id !== d.deviceId || d.state.desk.block!.kind === 'rest') return
     d.heartbeat()
     const before = stands(d.state)
     d.dispatch({ type: 'desk/switch' })
@@ -402,26 +456,71 @@ async function story(seed: number) {
     if (!d.up) return
     await pass(25 * SEC)
     d.heartbeat()
-    stopped(d, crash ? d.lastBeat : Date.now())
-    // Told that it is about to sleep, it pauses and sends that; a crash or a pulled plug does neither.
+    // Left going as it is closed, or before, when it was locked: it runs its block out whatever becomes of it.
+    const going = d.locked ? awaySince(d.state.desk) !== null : !crash && d.goes
+    if (!going) stopped(d, crash ? d.lastBeat : Date.now())
+    else if (!d.locked) mark(d, LEFT())
+    // Told that it is about to sleep, it pauses, or leaves it going, and sends that; a crash or a pulled plug does neither.
     if (!crash) {
-      if (d.state.desk.status === 'running') d.dispatch({ type: 'desk/pause', at: Date.now() })
+      d.leave('asleep')
       await flushed(d)
     }
     d.up = false
     if (crash) crashed.add(d)
-    say(`${d.name} ${crash ? 'crashes' : 'sleeps'}`)
+    // Most ask for a password as they wake.
+    else if (roll.next() < 0.5) {
+      d.locked = true
+      d.leave('locked')
+    }
+    say(`${d.name} ${crash ? 'crashes' : 'sleeps'}${going ? ', its timer left going' : ''}`)
   }
   const crashed = new Set<Device>()
   const wake = async (d: Device) => {
     if (d.up) return
     d.up = true
     if (d.online) woke(d)
-    if (crashed.delete(d)) d.launch()
+    if (crashed.delete(d)) {
+      d.locked = false
+      d.launch()
+    }
+    // It may beat before the system says that it woke.
+    if (roll.next() < 0.5) d.heartbeat()
+    // A phone that is looked at is nobody sitting down: only something done there is.
+    if (d.computer) {
+      d.back('asleep')
+      if (!d.locked) mark(d, { type: 'desk/back' })
+    }
     d.heartbeat()
     d.sync.poke()
+    if (roll.next() < 0.7) await unlock(d)
     await pass(2 * SEC)
-    say(`${d.name} wakes: ${stands(d.state)}`)
+    say(`${d.name} wakes${d.locked ? ', locked' : ''}: ${stands(d.state)}`)
+  }
+  /** Its screen locks and it goes on running, until somebody is back at it. */
+  const lock = async (d: Device) => {
+    if (!d.up || d.locked) return
+    await pass(25 * SEC)
+    d.heartbeat()
+    if (d.goes) mark(d, LEFT())
+    else stopped(d, Date.now())
+    d.locked = true
+    d.leave('locked')
+    await flushed(d)
+    say(`${d.name} is locked: ${stands(d.state)}`)
+    // An agent ships a build, or an update installs itself.
+    if (again() < 0.4) {
+      await pass(roll_(again, [2 * SEC, 5 * MIN, 27 * MIN]))
+      d.launch()
+      say(`${d.name} starts again behind the locked screen: ${stands(d.state)}`)
+    }
+  }
+  const unlock = async (d: Device) => {
+    if (!d.locked || !d.up) return
+    d.locked = false
+    d.back('locked')
+    mark(d, { type: 'desk/back' })
+    await pass(2 * SEC)
+    say(`${d.name} is unlocked: ${stands(d.state)}`)
   }
   const cut = async (d: Device) => {
     if (!d.up || !d.online) return
@@ -481,14 +580,16 @@ async function story(seed: number) {
     else if (x < 0.5) await person(computer)
     else if (x < 0.54) rule(computer)
     else if (x < 0.66) await pocket()
-    else if (x < 0.74) await sleep(computer, false)
-    else if (x < 0.79) await sleep(computer, true)
-    else if (x < 0.85) await cut(computer)
-    else for (const d of [mac, pc]) { await wake(d); await back(d) }
+    else if (x < 0.73) await sleep(computer, false)
+    else if (x < 0.77) await sleep(computer, true)
+    else if (x < 0.81) await lock(computer)
+    else if (x < 0.86) await cut(computer)
+    else for (const d of [mac, pc]) { await wake(d); await unlock(d); await back(d) }
   }
   peek('last')
   for (const d of all) {
     await wake(d)
+    await unlock(d)
     await back(d)
     peek(`${d.name} up`)
   }
@@ -556,8 +657,8 @@ async function story(seed: number) {
     if (t.state.desk.status !== 'running') return
     const until = told[i + 1]?.at ?? now
     let stop = Math.min(until, t.stop ?? until)
-    if (t.away) {
-      // Asked for a computer that was not there: its block runs out, and what comes after waits for it. A blitz has no end but its estimate's.
+    if (t.away && awaySince(t.state.desk) === null) {
+      // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it. A blitz has no end but its estimate's.
       const { runStartedAt, block, bankMs } = t.state.desk
       const left = (block!.durationMs ?? 0) - bankMs - (t.at - runStartedAt!)
       const end = t.at + (left > 0 ? left : t.state.desk.plan!.mode === 'blitz' ? t.state.settings.focusMin * MIN : 0)
@@ -571,14 +672,16 @@ async function story(seed: number) {
       const going = t.state.segments.filter((x) => x.end === null).map((x) => ({ ...x, start: t.at }))
       let c = known ? t.state : settleCouch({ ...t.state, segments: [...before, ...going], tokens: s.tokens.filter((x) => x.reason !== 'leisure' && x.at <= t.at) })
       const news = edits.filter((e) => e.at < until && !t.knew.has(e)).map((e) => ({ at: Math.max(t.at, heard(e)), to: e.to })).filter((e) => e.at < stop)
+      const gone = [...t.gone]
       for (let at = t.at; at < stop;) {
+        while (gone.length && gone[0].at <= at) c = reduce(c, gone.shift()!.a, { now: at, newId, random: () => 0.5, device: c.desk.device!.id }).state
         // What arrives at once is known at once: it goes on to what is next with all of it on the lists. `listed`: off
         // the lists alone, the block it is on runs out, and what follows it is of what is left.
         const batch = news.filter((e) => e.at <= at && e.at > at - MIN)
         const moves = listed ? [] : batch.filter((e) => onDeskId(e.to(c, at)) !== onDeskId(c))
         for (const e of batch) if (!moves.includes(e)) c = { ...e.to(c, at), desk: c.desk, segments: c.segments, sittings: c.sittings }
         for (const e of moves) c = e.to(c, at)
-        const next = Math.min(stop, at + MIN, ...news.map((e) => e.at).filter((x) => x > at))
+        const next = Math.min(stop, at + MIN, gone[0]?.at ?? Infinity, ...news.map((e) => e.at).filter((x) => x > at))
         c = reduce(c, { type: 'desk/tick' }, { now: next, newId, random: () => 0.5, device: c.desk.device!.id }).state
         news.splice(0, news.length, ...news.filter((e) => e.at > at))
         at = next
@@ -588,7 +691,7 @@ async function story(seed: number) {
         const ms = Math.min(x.end ?? stop, stop) - Math.max(x.start, t.at)
         if (x.kind !== 'rest' && ms > 0) on.set(id(x), (on.get(id(x)) ?? 0) + ms)
       }
-      if (process.env.PEEK) log.push(`   told ${clock(t.at)} by ${t.by}${t.bare ? ', bare' : ''}${t.away ? ', away' : ''}, until ${clock(until)}, stop ${clock(stop)}: ${c.segments.filter((x) => x.kind !== 'rest' && (x.end ?? stop) > t.at).map((x) => `${nameOf(c, id(x))} (${id(x)}) ${clock(Math.max(x.start, t.at))}-${clock(x.end ?? stop)}`).join('; ')}`)
+      if (process.env.PEEK) log.push(`   told ${clock(t.at)} by ${t.by}${t.bare ? ', bare' : ''}${t.away ? ', away' : ''}${t.gone.map((g) => ` ${clock(g.at)} ${g.a.type.slice(5)}`).join('')}, until ${clock(until)}, stop ${clock(stop)}: ${c.segments.filter((x) => x.kind !== 'rest' && (x.end ?? stop) > t.at).map((x) => `${nameOf(c, id(x))} (${id(x)}) ${clock(Math.max(x.start, t.at))}-${clock(x.end ?? stop)}`).join('; ')}`)
       return { on, runs: c.segments.filter((x) => x.start >= t.at && x.start < stop).map((x) => ({ ...x, end: Math.min(x.end ?? stop, stop) })) }
     }
     const { on: ran, runs } = run(() => Infinity)

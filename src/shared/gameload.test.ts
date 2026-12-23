@@ -127,6 +127,10 @@ describe("a loading screen on the game's task", () => {
     paused.act({ type: 'desk/pause' })
     expect(paused.s.desk.status).toBe('paused')
     expect(loadStep(paused.s)).toEqual({ act: null, why: 'the desk is paused' })
+    // Its screen locked with the timer left going: the game loads for nobody.
+    const locked = desk()
+    locked.act({ type: 'desk/leave', at: now, on: true })
+    expect(loadStep(locked.s)).toEqual({ act: null, why: 'nobody is at this computer' })
     let n = 0
     const ctx = { now, newId: () => `x${++n}`, random: () => 0.5, device: 'here' }
     let alone: MayorlyState = sampleState(now, ctx.newId)

@@ -1,4 +1,4 @@
-import { askedChore, blockEndsAt, reduce, type Block, type MayorlyState } from '@core/index'
+import { askedChore, reduce, stopsAt, type Block, type MayorlyState } from '@core/index'
 import type { Stretch } from '../shared/eyes'
 
 // Every block end from now on, as the desk will really run it: the reducer is run forward,
@@ -41,7 +41,7 @@ export function ahead(s: MayorlyState, now: number, device: string, max = MAX): 
   const ctx = (at: number) => ({ now: at, newId: () => `sim-${n++}`, random: () => 0.5, device })
   for (let i = 0; i < max; i++) {
     const d = st.desk
-    const end = blockEndsAt(st)
+    const end = stopsAt(st)
     if (d.status !== 'running' || !d.block) break
     blocks.push({ kind: d.block.kind, start: st.segments.findLast((x) => x.end === null)?.start ?? d.runStartedAt ?? now, end })
     if (end === null || end - now > HORIZON_MS) break

@@ -9,7 +9,7 @@ import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focus
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
 import { migrate } from './seed'
 import { deskWinner, mergeStates, replaceState, yielded, type SyncBase } from './merge'
-import { giveClaim, giveWord, heldRun, isPhone, knownEnd, leftAt, meet, overlaps, toldOf, unheld, without, wordsOf } from './handover'
+import { awaySince, giveClaim, giveWord, heldRun, isPhone, knownEnd, leftAt, meet, overlaps, stopsAt, toldOf, unheld, without, wordsOf } from './handover'
 import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
@@ -19,14 +19,14 @@ import { sameValue } from './same'
 import { askedChore, CHORE_FORGET_MS, choreFor, choreId, choreNamed, CHORES_CAP, choresOf, choreTitle } from './chores'
 
 /** Settings that belong to the machine, not the account: a sync never overwrites them. */
-export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'setOn'] as const
+export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'runWhenClosed', 'setOn'] as const
 
 /**
  * A machine's own settings that are younger than some of the apps still in use. An app from before one does not
  * know whose it is: it takes another device's by sync, and its update would find it on. So each is kept with the
  * device it was set on (`setOn`), and what a launch finds of another device's goes back to how it starts.
  */
-export const YOUNG_SETTINGS = ['eyes'] as const satisfies readonly (keyof Settings)[]
+export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed'] as const satisfies readonly (keyof Settings)[]
 
 export function ownSettings(s: MayorlyState, device: Id): MayorlyState {
   const others = YOUNG_SETTINGS.filter((k) => s.settings.setOn?.[k] !== device && !sameValue(s.settings[k], DEFAULT_SETTINGS[k]))
@@ -164,6 +164,14 @@ export type Action =
   /** A final Plus menu choice, applied once when the menu closes against the current desk. */
   | { type: 'desk/select'; entryId?: Id | null; ledgerId?: Id | null; leisureId?: Id | null; mode?: Mode; supersetId?: Id | null }
   | { type: 'desk/tick' }
+  /**
+   * The computer running the desk closes, or its screen locks, at `at`: the desk pauses there, or with
+   * settings.runWhenClosed runs on to the end of its block. `on`: it runs on whatever the setting says, for a
+   * desk an AI agent starts on a computer nobody is at.
+   */
+  | { type: 'desk/leave'; at: Epoch; on?: boolean }
+  /** Somebody is at this computer again: a desk left going is brought up to now, and goes on as usual from here. */
+  | { type: 'desk/back' }
   /**
    * A person did something on this computer: it becomes the active device. Sent ahead of every user action.
    * `asked`: an AI agent did, for this computer.
@@ -306,6 +314,24 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
   // The heartbeat runs every second; only pay for a copy when something is due.
   if (action.type === 'desk/tick' && !tickDue(state, ctx.now)) return { state, events: [] }
 
+  if (action.type === 'desk/leave') {
+    const d = state.desk
+    if (d.status !== 'running' || awaySince(d) !== null) return { state, events: [] }
+    if (!action.on && !state.settings.runWhenClosed) {
+      const s = { ...leave(state, action.at, ctx, clerk) }
+      giveWord(state, s, ctx, action.at, false)
+      return { state: s, events: [] }
+    }
+    // Never earlier than the claim it follows, by whichever clock that was made: it says nobody is there since.
+    return { state: { ...state, desk: { ...d, away: Math.max(action.at, d.device?.at ?? 0) } }, events: [] }
+  }
+  if (action.type === 'desk/back') {
+    if (state.desk.away === undefined || state.desk.heldAt !== null) return { state, events: [] }
+    const { state: then, events } = reduce(state, { type: 'desk/tick' }, ctx, clerk)
+    const { away: _, ...desk } = then.desk
+    return { state: { ...then, desk }, events }
+  }
+
   // The server's document: taken whole (nothing changed here since the last sync) or merged.
   // Either way the desk is the copy's that has the last word it was given (deskWinner).
   if (action.type === 'sync/merge' || action.type === 'sync/replace') {
@@ -399,7 +425,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     const there = unheld(state)
     gone = isPhone(there.desk.device?.id) ? null : leftAt(there, ctx.now, null)
     state = ranOn(there, ctx.now, ctx, clerk)
+    // One left going with nobody there has come to its end by now, unless somebody has been back at it: only its own copy knows.
+    if (!isPhone(there.desk.device?.id) && awaySince(there.desk) !== null && state.desk.status !== 'running') gone = ctx.now
   }
+  // Somebody sat down at a computer left going: what it did meanwhile comes before what they do.
+  if (action.type === 'desk/claim' && !action.asked) state = reduce(state, { type: 'desk/back' }, ctx, clerk).state
   // And off a task that is gone by now, before anything is done here. Alt+Q still goes where it showed it would.
   if (action.type === 'desk/claim' && !action.asked && onGone(state)) {
     const { previous } = state.desk
@@ -1275,7 +1305,8 @@ function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at:
     endSitting(s, at, ev, 'complete')
     return
   }
-  const auto = !waits && (force || (block.kind === 'rest' ? s.settings.autoStartRest : s.settings.autoStartFocus))
+  // With nobody at the computer a rest may run, and nothing after it: work and the couch wait for somebody to be there.
+  const auto = !waits && (force || (block.kind === 'rest' ? s.settings.autoStartRest : s.settings.autoStartFocus && awaySince(s.desk) === null))
   s.desk.block = block
   if (block.kind !== 'rest') s.desk.restTask = null
   else askChore(s, block, at)
@@ -1571,7 +1602,7 @@ function endSitting(s: MayorlyState, at: number, ev: HudEvent[], reason: 'stood'
     ev.push({ type: 'sitting-end', at, reason, focusMs: sitting.focusMs, tomatoes: sitting.tomatoes, tokens: sitting.tokens })
   }
   const held = d.holster ? taskSession(s, d.holster) : null
-  s.desk = { status: 'idle', sittingId: null, plan: null, block: null, runStartedAt: null, bankMs: 0, holster: null, previous: null, device: s.desk.device, heldAt: null }
+  s.desk = { status: 'idle', sittingId: null, plan: null, block: null, runStartedAt: null, bankMs: 0, holster: null, previous: null, device: s.desk.device, heldAt: null, ...(s.desk.away !== undefined ? { away: s.desk.away } : {}) }
   // The parked session comes back, paused where it was.
   if (held) restore(s, null, held, at, false)
 }
@@ -1799,7 +1830,7 @@ function leaveRest(s: MayorlyState, ctx: Ctx, ev: HudEvent[], run: boolean) {
 function tickDue(s: MayorlyState, now: number): boolean {
   const d = s.desk
   if (d.status !== 'running' || !d.block || d.runStartedAt === null) return false
-  const end = blockEndsAt(s)
+  const end = stopsAt(s)
   if (end !== null && now >= end) return true
   const sitting = s.sittings.find((x) => x.id === d.sittingId)
   if (!sitting) return false
@@ -1831,7 +1862,7 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
   for (let turned = 1; ; turned++) {
     const d = s.desk
     if (d.status !== 'running' || !d.block || !d.plan) return
-    const end = blockEndsAt(s)
+    const end = stopsAt(s)
     // The couch runs on a coin in hand: with none left for the next tomato, it is back to the desk. The last
     // one going as the block ends is that block's, and its rest follows.
     const broke = brokeAt(s, end === null ? now : Math.min(now, end))
@@ -1846,8 +1877,16 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       mint(s, now, ev)
       return
     }
+    // A blitz has no end of its own: nobody is there, and it goes no further until somebody is.
+    const open = blockEndsAt(s) === null
     closeSegment(s, end)
     mint(s, end, ev)
+    if (open) {
+      d.bankMs += Math.max(0, end - d.runStartedAt!)
+      d.runStartedAt = null
+      d.status = 'paused'
+      return
+    }
     const next = advanceDesk(s, ctx, end)
     if (!next) {
       endSitting(s, end, ev, 'complete')
@@ -2111,6 +2150,7 @@ export function sanitiseSettings(x: Settings): Settings {
     alarms: sanitiseAlarms(x.alarms),
     clerk: sanitiseClerk(x.clerk),
     gaming: x.gaming === true,
+    runWhenClosed: x.runWhenClosed === true,
     impact: sanitiseImpact(x.impact, switchPulse),
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },

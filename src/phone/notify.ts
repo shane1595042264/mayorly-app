@@ -1,5 +1,5 @@
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications'
-import type { MayorlyState } from '@core/index'
+import { awaySince, unheld, type MayorlyState } from '@core/index'
 import { EYE, eyeBreaks, eyeRun } from '../shared/eyes'
 import { ahead } from './endings'
 import type { PhoneEngine } from './engine'
@@ -10,7 +10,8 @@ import { native } from './platform'
 // block's end, the way the desk will really go (auto-start, rests, rounds, a sitting that ends),
 // and each ending becomes a local notification with its chime. The eye breaks in between (eyes.ts)
 // are two more each: look away, look back. Any change to the desk replaces the lot. A desk
-// that runs on another computer rings there, not here.
+// that runs on another computer rings there, not here, unless that computer is closed or locked with
+// its timer left going: then nothing rings there, and this phone, once it has heard, does.
 
 const IDS = Array.from({ length: 12 }, (_, i) => 1001 + i)
 /** iOS keeps 64 notifications waiting for an app: 12 block ends and 20 breaks of two are 52. */
@@ -34,11 +35,16 @@ export interface Plan {
 }
 export const NO_PLAN: Plan = { key: '', at: 0, open: false, breaks: [], last: null }
 
-/** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, which takes a tenth of a second on a full save. */
-export function planned(was: Plan, s: MayorlyState, now: number, device: string): (Plan & { notifications: LocalNotificationSchema[] }) | null {
+/** Everything what will ring hangs on: the same, and the alarms already set still stand. */
+export function courseOf(s: MayorlyState, device: string): string {
   const d = s.desk
   const here = !d.device || d.device.id === device
-  const key = JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, s.settings.autoStartFocus, s.settings.autoStartRest, s.settings.chores, s.chores, s.settings.eyes.on])
+  return JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, d.away, s.settings.autoStartFocus, s.settings.autoStartRest, s.settings.chores, s.chores, s.settings.eyes.on])
+}
+
+/** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, which takes a tenth of a second on a full save. */
+export function planned(was: Plan, s: MayorlyState, now: number, device: string): (Plan & { notifications: LocalNotificationSchema[] }) | null {
+  const key = courseOf(s, device)
   if (key === was.key && !(was.open && now - was.at >= RENEW_MS)) return null
   const last = was.breaks.findLast((t) => t <= now) ?? was.last
   return { key, at: now, last, ...alarmsOf(s, now, device, last) }
@@ -46,13 +52,17 @@ export function planned(was: Plan, s: MayorlyState, now: number, device: string)
 
 /** What will ring from now on, as this desk will go: pure, so it can be tested. `last`: the eye break before. */
 export function alarmsOf(s: MayorlyState, now: number, device: string, last: number | null = null): Pick<Plan, 'open' | 'breaks'> & { notifications: LocalNotificationSchema[] } {
-  const d = s.desk
-  if ((d.device && d.device.id !== device) || d.status !== 'running' || d.heldAt !== null) return { notifications: [], breaks: [], open: false }
+  const none = { notifications: [], breaks: [], open: false }
+  const here = !s.desk.device || s.desk.device.id === device
+  if (s.desk.heldAt !== null && awaySince(s.desk) !== null) s = unheld(s)
+  else if (!here) return none
+  if (s.desk.status !== 'running' || s.desk.heldAt !== null) return none
   const { ends, blocks } = ahead(s, now, device)
   const open = blocks.at(-1)?.end === null
   // The breaks stop with the last block end that rings, so a timer left running overnight does not ping through it.
   const until = Math.max(ends.at(-1)?.at ?? now, open ? now + OPEN_MS : 0)
-  const eyes = s.settings.eyes.on ? eyeBreaks(eyeRun(s, blocks), last, now - EYE.sheetMs, until, EYES_MAX) : []
+  // A closed computer's block ends ring here; nobody is at its screen.
+  const eyes = here && s.settings.eyes.on ? eyeBreaks(eyeRun(s, blocks), last, now - EYE.sheetMs, until, EYES_MAX) : []
   const at = (t: number) => ({ at: new Date(t), allowWhileIdle: true })
   return {
     open,

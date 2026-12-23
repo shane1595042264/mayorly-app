@@ -1,5 +1,6 @@
 import { App as CapApp } from '@capacitor/app'
 import { deskEntry, firstRunState, migrate, ownSettings, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { actOnPhone } from '../shared/away'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
@@ -79,12 +80,12 @@ export class PhoneEngine implements SyncEngine {
 
   /** Something the app does on its own: a tick, a replan, a sync. */
   dispatch(action: Action) {
-    this.run([action], action)
+    this.run(action)
   }
 
   /** Something the person did here: the phone becomes the device that runs the desk, in the same step. */
   act(action: Action) {
-    this.run([{ type: 'desk/claim', name: deviceName }, action], action, true)
+    this.run(action, true)
   }
 
   snapshot(reason: string) {
@@ -125,16 +126,15 @@ export class PhoneEngine implements SyncEngine {
     this.dispatch({ type: 'desk/tick' })
   }
 
-  private run(actions: Action[], action: Action, person = false) {
+  private run(action: Action, person = false) {
     const ctx = { now: Date.now(), newId: () => crypto.randomUUID(), random: Math.random, device: this.deviceId }
     const before = this.state
     const events: HudEvent[] = []
-    const step = (a: Action) => {
-      const r = reduce(this.state, a, ctx)
+    const take = (r: { state: MayorlyState; events: HudEvent[] }) => {
       this.state = r.state
       events.push(...r.events)
     }
-    for (const a of actions) step(a)
+    take(person ? actOnPhone(this.state, action, deviceName, ctx) : reduce(this.state, action, ctx))
     // A tick that moves the desk onto another entry (a superset's next slot, a rest's end) plans
     // again too, so the calendar shows the entry the desk went on to from that moment.
     const moves = action.type !== 'schedule/replan' && (REPLANS.test(action.type) || (action.type === 'desk/tick' && deskEntry(this.state) !== deskEntry(before)))
@@ -142,7 +142,7 @@ export class PhoneEngine implements SyncEngine {
     // beside the new one (a pin beside the session it takes the place of) while a replan waits. A
     // sync or the clerk can bring many changes at once, so theirs still wait a moment.
     const now = moves && person && !!this.state.settings.calendar.tz
-    if (now) step(replanAction(this.state, ctx.now))
+    if (now) take(reduce(this.state, replanAction(this.state, ctx.now), ctx))
     if (this.state !== before) {
       this.saveSoon()
       for (const fn of this.listeners) fn(this.state)

@@ -62,7 +62,7 @@ New nouns this layer adds:
 
 - **Timers are absolute.** A running block stores `runStartedAt` and `bankMs`; elapsed time is computed from the wall clock, never counted. Nothing drifts and a restart loses nothing.
 - **Block ends are exact.** The heartbeat closes a block at its true end time, not at the tick that noticed, and can roll through several blocks in one tick.
-- **Sleep is not desk time.** If the heartbeat sees a gap over two minutes the desk is paused at the last beat. On launch, a desk left running is paused at the last persisted beat.
+- **Sleep is not desk time.** If the heartbeat sees a gap over two minutes the desk is paused at the last beat. On launch, a desk left running is paused at the last persisted beat. With Closed or locked on (`settings.runWhenClosed`), a computer that is closed or locked runs the block it is in to its end instead, and the next one waits.
 - **Redeploying keeps the sitting.** Switching from a pomodoro to a superset mid-sitting keeps banked focus toward the three-tomato bonus.
 - **Swaps keep the clock.** Swapping ledger or entry closes one segment and opens the next at the same instant; the block timer runs on. In blitz the timer belongs to the entry, so a swap re-arms it.
 

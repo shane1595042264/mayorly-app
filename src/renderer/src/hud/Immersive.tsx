@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import { REST_COLOR } from '../../../shared/impact'
 import { bridge } from '../bridge'
@@ -68,7 +68,7 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   // What the rest asks for is its title, and stays there struck off once you did it.
   const asked = askedChore(s)
   const state = held
-    ? `Running on ${s.desk.device!.name}`
+    ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device!.name}`
     : v.status === 'paused' ? `${kind}, on hold` : v.status === 'ready' ? `${kind}, ready to start` : kind
   const grown = taskTomatoes(s, now)
   // On a rest the number is the next task's, so it is said with its name.
@@ -199,6 +199,22 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
     void bridge.getInfo().then((info) => setHere(info.device)).catch(() => {})
   }, [])
 
+  // What ended while nobody was here: the one notice Immersive has a line for, the pet being hidden.
+  const [line, setLine] = useState<string | null>(null)
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const off = bridge.onClerk((n) => {
+      if (!n.immersive) return
+      clearTimeout(t)
+      setLine(n.text)
+      t = setTimeout(() => setLine(null), n.stay ?? 5000)
+    })
+    return () => {
+      clearTimeout(t)
+      off()
+    }
+  }, [])
+
   // A clock on the wall has no pointer: it hides after a moment of stillness and comes back on a move.
   useEffect(() => {
     let t = setTimeout(() => setStill(true), 2500)
@@ -242,7 +258,8 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
     return () => window.removeEventListener('keydown', onKey)
   }, [s, close])
 
-  const f = faceOf(s, now, here)
+  const face = faceOf(s, now, here)
+  const f = line === null ? face : { ...face, code: null, state: line, counts: [] }
   const hold = keysFor('immersive.hold', s.settings)[0]
   const leave = keysFor('immersive.close', s.settings)[0]
   const hk = s.settings.hotkeys.immersive

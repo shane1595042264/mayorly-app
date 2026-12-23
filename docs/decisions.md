@@ -94,6 +94,9 @@ The spec says each completed interval is one tomato. With supersets the blocks h
 ### Redeploying keeps the sitting; sleep pauses it
 A new plan mid-sitting keeps banked focus toward the three-tomato bonus. A heartbeat gap over two minutes pauses the desk at the last beat, and so does launching with a desk left running. **Why:** switching plans is the whole point of supersets and must not be punished; sleeping is not desk time and must not be paid. Both follow the spec's anti-cheat and anti-guilt rules.
 
+### Closed or locked, the timer may go on, to the end of its block
+A switch per computer, off by default (Settings, Timer, Closed or locked). On, a block running as the lid closes or the screen locks runs to its end and a rest may follow it; no focus or couch block starts until somebody is back. What ended meanwhile is said in one line, never rung hours late. **Why:** the founder closes the laptop and goes on with the task (reading on paper, a call), and a timer that paused by itself lost that time without a word (MAYOR-77). One block is what the person started; the next one would be time nobody asked for, and coins for it. **Reverses when:** never for the default.
+
 ### Hold to peek, tap to toggle
 Alt+T held longer than 400 ms closes the Plus menu on release, like the attachment menu it is modelled on. A quick tap leaves it open for keyboard use. Auto-repeat from a held global hotkey is ignored until the key is released.
 

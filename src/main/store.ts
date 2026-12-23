@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { firstRunState, migrate, type MayorlyState } from '@core/index'
+import { firstRunState, migrate, type MayorlyState } from '../core/index'
 
 // Local-first: one JSON file in the user's app data folder (AppData on Windows,
 // Application Support on macOS), written atomically. Beside it, backups/: one copy a

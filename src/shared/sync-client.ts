@@ -345,7 +345,7 @@ export class SyncClient {
     const was = since?.desk
     const is = state.desk
     if (!since || !was || is.device?.id !== this.engine.deviceId) return false
-    return was.device?.id !== is.device?.id || was.status !== is.status || was.block?.kind !== is.block?.kind || was.block?.ledgerId !== is.block?.ledgerId || onDeskId(since) !== onDeskId(state)
+    return was.device?.id !== is.device?.id || was.status !== is.status || was.away !== is.away || was.block?.kind !== is.block?.kind || was.block?.ledgerId !== is.block?.ledgerId || onDeskId(since) !== onDeskId(state)
   }
 
   /**
