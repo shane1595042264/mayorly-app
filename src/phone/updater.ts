@@ -106,12 +106,17 @@ export function applyStagedAtLaunch(): boolean {
   return true
 }
 
+let waitsFor: () => Promise<void> = async () => {}
+/** What an update waits for before it leaves this page: a command under way, which the next would find half done. */
+export const updateWaitsFor = (fn: () => Promise<void>): void => void (waitsFor = fn)
+
 async function apply(o: Ota) {
   const staged = o.staged
   if (!staged) return
   // The new bundle is a second page. Going to it while this one's safe area is still on its way
   // would leave it with none, its titles under the clock.
   await insetsReady()
+  await waitsFor()
   o.trial = staged
   delete o.staged
   save(o)

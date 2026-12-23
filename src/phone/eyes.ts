@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { blockEndsAt, type MayorlyState } from '@core/index'
-import { EYE, eyeRingOf, eyeRun, sameRing, type EyeRing } from '../shared/eyes'
+import type { MayorlyState } from '@core/index'
+import { EYE, eyeRingOf, eyeRunNow, sameRing, type EyeRing } from '../shared/eyes'
 import type { PhoneEngine } from './engine'
 import { eyesBack, tap } from './feel'
 import { eyesAhead, lastEyes, quietEyes } from './notify'
@@ -59,8 +59,7 @@ export const eyesWait = (e: PhoneEyes, now: number): boolean => !e.up && e.front
 export function phoneRing(s: MayorlyState, now: number, device: string, last: number | null): EyeRing | null {
   const d = s.desk
   if (!s.settings.eyes.on || (d.device && d.device.id !== device)) return null
-  const open = d.status === 'running' && d.heldAt === null && d.block ? s.segments.findLast((x) => x.end === null)?.start ?? d.runStartedAt : null
-  return eyeRingOf(eyeRun(s, open === null || !d.block ? [] : [{ kind: d.block.kind, start: open, end: blockEndsAt(s) }]), last, now)
+  return eyeRingOf(eyeRunNow(s), last, now)
 }
 
 let eyes: PhoneEyes = { times: [], up: null, done: 0, front: null }

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
+import type { Action } from '@core/index'
 import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
+import type { Room } from '../shared/meaning'
 import { makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
@@ -122,6 +124,23 @@ export async function captureLine(text: string, start = false): Promise<void> {
     set({ notice: { phase: 'done', text: ledger ? `“${short(entry.title)}” went to ${ledger.name}` : `“${short(entry.title)}” is in the tray`, at: Date.now() } })
   }
 }
+
+/** A line said to Siri, filed as one typed here, and in after `ms` at most, however slow the clerk is: how to take it back. */
+export async function addLine(text: string, ms: number): Promise<Action[]> {
+  let undo: Action[] = []
+  await capture?.captureLine(text, false, (u) => { undo = u }, ms)
+  return undo
+}
+
+/** The clerk's pick for a name nothing matches, or null without a key, or without an answer in `ms`. */
+export const pickTask = async (words: string, options: { title: string; where: string }[], ms: number): Promise<number | null> =>
+  clerk?.enabled() ? Promise.race([clerk.pickTask(words, options), new Promise<null>((r) => setTimeout(() => r(null), ms))]) : null
+
+/** Reads what no command says (shared/meaning.ts), with a key of the person's own; undefined without one that works. */
+export const understand = () => (clerk?.readers().names.length ? async (room: Room) => (await clerk!.understand(room))?.steps ?? null : undefined)
+
+/** The AI provider put first on this phone, for the server, which asks one in its place behind the lock. */
+export const preferred = () => clerk?.public().preferredProvider ?? null
 
 export const sweepTray = () => capture?.sweepTray()
 

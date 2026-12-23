@@ -6,6 +6,7 @@ import { PhoneEngine } from './engine'
 import { startAccount } from './account'
 import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
+import { startSiri } from './siri'
 import { startEyes } from './eyes'
 import { startAlarms } from './notify'
 import { showDesk } from './live'
@@ -56,6 +57,8 @@ async function boot() {
   )
   await startAccount(engine)
   await startClerk(engine)
+  // After the two: a command may need the account as it is by now, and the clerk.
+  startSiri(engine)
   // After the account: iOS is asked for Contacts only while signed in.
   startBirthdays(engine)
   markBooted()

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
+import { alarmsOf, courseOf, NO_PLAN, planned } from './alarms'
+import { glanceOf, type Glance } from './glance'
 
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {} }))
 vi.mock('./platform', () => ({ native: false }))
 vi.mock('@capacitor/haptics', () => ({ Haptics: {}, ImpactStyle: {}, NotificationType: {} }))
 const { eyesLeft, eyesWait, phoneEyes, phoneRing } = await import('./eyes')
-const { alarmsOf, courseOf, lastKept, NO_PLAN, planned } = await import('./notify')
+const { lastKept } = await import('./notify')
 const { EYE, eyeClock, eyeDesk, eyeRing, eyeStep, ringAt } = await import('../shared/eyes')
 type PhoneEyes = Parameters<typeof phoneEyes>[0]
 
@@ -193,6 +195,14 @@ describe('what rings on the phone', () => {
 })
 
 /** The computers' clock on the same desk, looking once a second, with nothing in its way. */
+/** What the lock screen makes of it (EyeRing in DeskWidget.swift), with nobody to tell it anything. */
+const drawn = ({ still, fills, drains }: NonNullable<Glance['eye']>, now: number) => {
+  const part = (t: number) => Math.min(1, Math.max(0, t))
+  const up = (from: number) => part((now - from) / EYE.restMs)
+  const down = (from: number) => part(1 - (now - from) / EYE.everyMs)
+  return Math.max(still, fills === null ? 0 : up(fills), ...drains.map((t, i) => (i === 0 ? down(t) : Math.min(down(t), up(t)))))
+}
+
 describe('the phone breaks when a computer would', () => {
   const MODES: Record<string, { patch?: object; start: Action; at?: Record<number, Action[]>; every?: number }> = {
     'a pomodoro': { start: { type: 'desk/deploy', mode: 'pomodoro' } as Action },
@@ -221,6 +231,10 @@ describe('the phone breaks when a computer would', () => {
       let apart = 0
       let clock = eyeClock(0)
       let plan = planned(NO_PLAN, s, 0, 'phone-1')!
+      /** The lock screen, put up once a block, and how often it was told anything. */
+      let up: ReturnType<typeof glanceOf> = null
+      let told = 0
+      const locked: string[] = []
       for (let sec = 1; sec <= 240 * 60; sec++) {
         const now = sec * S
         if (sec % 60 === 0) for (const a of m.at?.[sec / 60] ?? []) act(a, now)
@@ -240,6 +254,16 @@ describe('the phone breaks when a computer would', () => {
         // The ring is the same on both, but for the 20 seconds and the word before them, which come at other moments.
         const here = phoneRing(s, now, 'phone-1', plan.breaks.findLast((t) => t <= now) ?? plan.last)!
         const mine = ringAt(eyeRing(clock, look), now)
+        const g = glanceOf(s, now, 'phone-1', plan.breaks.findLast((t) => t <= now) ?? plan.last)!
+        if (g.key !== up?.key) {
+          up = g
+          told++
+        }
+        const eye = up.show.eye!
+        const lit = drawn(eye, now)
+        // Three minutes paused fill it: there over 20 seconds, in the app at once.
+        const filling = up.show.paused && eye.fills !== null && now >= eye.fills && now < eye.fills + EYE.restMs
+        if (!filling && Math.abs(lit - here.full) > 0.002) locked.push(`${(now / MIN).toFixed(2)}: ${lit.toFixed(3)} on the lock screen, ${here.full.toFixed(3)} in the app`)
         if (phone.at(-1) === now || did === 'black') apart++
         if (here.full >= 1 && mine >= 1) apart = 0
         const near = now - (phone.at(-1) ?? -Infinity) < (apart + 2) * 25 * S || now - (computer.at(-1) ?? -Infinity) < 30 * S || mine <= 0 || here.full <= 0
@@ -249,6 +273,9 @@ describe('the phone breaks when a computer would', () => {
       }
       expect(computer.length, name).toBeGreaterThan(2)
       expect(rings.slice(0, 5)).toEqual([])
+      expect(locked.slice(0, 5)).toEqual([])
+      // Once a block, once a task, and in a block with no end once for every break that comes within its two hours.
+      expect(told).toBeLessThan(s.segments.length + 14)
       if (m.every) expect(s.entries.filter((e) => e.doneAt).length).toBeGreaterThan(4)
       // A computer's comes with a word before it and counts from its end: up to 25 seconds later each time, until a rest.
       const late = computer.filter((t, i) => !(t - phone[i] >= 0 && t - phone[i] <= (i + 1) * 25 * S + 2 * MIN))

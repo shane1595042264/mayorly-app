@@ -46,8 +46,18 @@ const tellToken = (token: string | null, renewed = false) => tokenListeners.forE
 
 export const accountsAvailable = !!API_URL
 
+/** Siri's command that was done here though it went to the server too, and the one the account knew of then. */
+let siri: { id: string; before: string | undefined } | null = null
+/** Every push from now on says so, until the account does (server/src/siri.ts reads it). */
+export const signSiri = (id: string): void => { siri = { id, before: running?.state.pushes?.siri } }
+let running: PhoneEngine | null = null
+
+/** The account as the server has it by now, waited for this long at most. */
+export const freshAccount = async (ms: number): Promise<void> => client?.fresh(ms)
+
 export async function startAccount(engine: PhoneEngine): Promise<void> {
   if (!accountsAvailable || engine.scratch) return
+  running = engine
   const mark = await readJson<SyncMark>(MARK)
   session = await readJson<Session>(SESSION)
   client = new SyncClient(engine, API_URL, {
@@ -57,6 +67,7 @@ export async function startAccount(engine: PhoneEngine): Promise<void> {
     loadSave: () => engine.takeSave(),
     saveMark: (m) => engine.keep(m),
     newDevice: () => `${platformName}-${crypto.randomUUID().slice(0, 8)}`,
+    signs: (): Record<string, string> => (siri && engine.state.pushes?.siri === siri.before ? { siri: siri.id } : {}),
   }, (sync) => set({ sync }))
   client.onExpired = () => void signOut()
   client.onRefreshed = (token) => {

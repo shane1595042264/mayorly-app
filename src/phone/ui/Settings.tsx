@@ -16,8 +16,9 @@ import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signIn
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
+import { openShortcuts, siriAvailable } from '../siri'
 import { act, actAll, current, deviceId, useMayorly, useNow } from '../store'
-import { Seg, Stepper, Toggle, useArm } from './parts'
+import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 import { ScopedRow, useScopes } from './ScopedRow'
 
 // The account (a code from a computer), the cadence, and what build this is.
@@ -49,6 +50,7 @@ export function Settings({ inSheet = false }: { inSheet?: boolean }) {
       </div>
       <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it on this iPhone only. '}The phone rings at the end of each block, also when locked.</p>
       </section>
+      <Siri />
       <Chores />
       <EyeBreaks />
       <Birthdays />
@@ -252,6 +254,59 @@ function EyeBreaks() {
         <ScopedRow k="eyes.on" title="Rest my eyes" sub="Every 20 minutes, 20 seconds to look 20 feet away"><Toggle label="Rest my eyes" on={s.settings.eyes.on} onChange={setEyesOn} /></ScopedRow>
       </div>
       <p className="help">It counts in focus blocks this iPhone runs, and a rest starts the 20 minutes over. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>
+    </section>
+  )
+}
+
+/** What to say to Siri, and what it does. The longer ways: Pause Mayorly is one she knows too, but may take for music. */
+const SAYINGS: [string, string][] = [
+  ['Switch to the dishes in Mayorly', 'Any open task or couch item, by its name'],
+  ['Switch back in Mayorly', 'To the task before'],
+  ['Pause my task in Mayorly', 'Resume my task goes on with it'],
+  ["What's on in Mayorly", 'The task, and how long is left'],
+]
+/** What to say once she listens for Mayorly: with an AI of theirs to read it, and without. */
+const ASKING = { any: "Then say it your own way: I'm gonna cook now, that one's finished, add buy milk", book: 'Then one of these: done, add buy milk, skip the rest, undo' }
+
+// Siri (src/phone/siri.ts): she wants an app's name in what is said, unless a shortcut of your own has a name for it.
+function Siri() {
+  const { account } = useAccount()
+  const { ai } = useClerk()
+  const s = useMayorly()
+  if (!siriAvailable()) return null
+  const { any } = s.settings.voice
+  const reads = !!ai?.keys.some((k) => k.status === 'ok')
+  return (
+    <section>
+      <h2 className="section-title" data-setting="Siri, voice, speech, say, speak, hands free, Hey Siri, shortcut, shortcuts, AirPods, own words, AI">Siri</h2>
+      <div className="list">
+        {[...SAYINGS, ['Ask Mayorly, or Talk to Mayorly', any && reads ? ASKING.any : ASKING.book]].map(([say, does]) => (
+          <div className="row" key={say}>
+            <span className="row-main">
+              <span className="row-title" style={{ whiteSpace: 'normal' }}>{say}</span>
+              <span className="row-sub" style={{ whiteSpace: 'normal' }}>{does}</span>
+            </span>
+          </div>
+        ))}
+        <div className="row">
+          <span className="row-main">
+            <span className="row-title" style={{ whiteSpace: 'normal' }}>A name of your own</span>
+            <span className="row-sub" style={{ whiteSpace: 'normal' }}>Make a shortcut with Switch Task in it and call it Switch. Hey Siri, switch, and she asks which task.</span>
+          </span>
+          <button type="button" className="btn" style={{ height: 36 }} onClick={() => void openShortcuts()}>Shortcuts</button>
+        </div>
+        <SettingRow title="Let my AI work out what I mean" sub={any && !reads ? 'It needs an AI key of yours that works, under AI clerk' : 'No words to learn after Ask Mayorly'}>
+          <Toggle label="Let my AI work out what I mean" on={any} onChange={(on) => act({ type: 'settings/update', patch: { voice: { ...s.settings.voice, any: on } } })} />
+        </SettingRow>
+      </div>
+      <p className="help">
+        Hey Siri first, then one of these. {account ? 'Mayorly can stay closed and the iPhone locked.' : 'Signed in, Mayorly can stay closed and the iPhone locked; signed out, Siri opens it.'} If she does not catch the name, try Merely, Mayor Lee or Tomato for it: pause my task in Tomato.
+      </p>
+      {any && (reads || !!account) && (
+        <p className="help">
+          What is no command goes as text to the provider of your AI key, with the titles of your open tasks and couch items and what is on the desk, and to a second one of yours only if the first is slow or refuses. {account ? "With Mayorly open the iPhone sends it. Closed or locked, Mayorly's server does, with the key your account keeps for your devices, and it keeps none of it." : 'The iPhone sends it itself.'}
+        </p>
+      )}
     </section>
   )
 }

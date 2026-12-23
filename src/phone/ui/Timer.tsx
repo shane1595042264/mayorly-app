@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
-  balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
-  type MayorlyState,
+  balance, blockView, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAccount } from '../account'
 import { Pop, RollingText, rowIn, spring, useFeelKey } from './motion'
+import { phaseOf } from '../glance'
 import { upcoming } from '../next'
 import { act, current, deviceId, useMayorly, useNow } from '../store'
 import { onFeel } from '../feel'
@@ -25,23 +25,6 @@ const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round
 // control for the next thing to do, and three quiet ones: skip, clear, stand down.
 
 const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t)
-
-export function phaseOf(s: MayorlyState): string {
-  const d = s.desk
-  const b = d.block
-  if (!b || d.status === 'idle') return 'Ready'
-  const obj = objectives(s)
-  let kind: string
-  if (b.kind === 'rest') kind = b.label || 'Rest'
-  else if (b.kind === 'leisure') kind = 'Couch'
-  else if (d.plan?.mode === 'blitz') kind = 'Blitz'
-  else if (obj) kind = `${obj.name || 'Superset'}, round ${obj.round}${obj.rounds ? ` of ${obj.rounds}` : ''}`
-  else kind = `Focus, round ${Math.max(1, b.round)}`
-  // Held from another device the desk only looks paused here; the line under the clock says where it runs.
-  if (d.status === 'paused' && d.heldAt === null) return `${kind}, paused`
-  if (d.status === 'ready') return `${kind}, waiting to start`
-  return kind
-}
 
 export function Timer({ openPicker, openSettings }: { openPicker: () => void; openSettings: () => void }) {
   const s = useMayorly()

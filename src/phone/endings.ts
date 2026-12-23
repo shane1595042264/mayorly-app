@@ -1,9 +1,9 @@
-import { askedChore, reduce, stopsAt, type Block, type MayorlyState } from '@core/index'
+import { askedChore, reduce, stopsAt, type Block, type MayorlyState } from '../core/index'
 import type { Stretch } from '../shared/eyes'
 
 // Every block end from now on, as the desk will really run it: the reducer is run forward,
 // tick by tick at each block's end, so auto-start, rests, rounds and a sitting that ends all
-// come out as they will. Pure, so it can be tested; notify.ts turns these into notifications.
+// come out as they will. Pure, so it can be tested; alarms.ts turns these into notifications.
 
 const MAX = 12
 const HORIZON_MS = 12 * 3_600_000

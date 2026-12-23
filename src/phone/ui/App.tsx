@@ -98,8 +98,10 @@ export function App() {
     dropHeldToast()
     setPicking(false)
     closeCapture()
+    // Siri starts one with Settings up.
+    closeSettings()
     setTab('desk')
-  }), [])
+  }), [closeSettings])
   // Which way a tab change slides: toward the tab's place in the bar.
   const [dir, setDir] = useState(1)
   const order = TABS.map((t) => t.id as Tab)
