@@ -2,19 +2,58 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatCircleText, ImageSquare, X } from '@phosphor-icons/react'
 import { bridge } from '../bridge'
+import { useAccount } from '../store'
+import { FeedbackHistory } from './FeedbackHistory'
 import { ui9Frame } from './ui9'
 
 // Feedback to the founder (MAYOR-45): a few words and, if one came, the screenshot, sent through
 // the shell to mayorly-api, which files a ticket on the Jira board. Cmd or Ctrl+Enter sends, Esc
-// closes. The screenshot can be dropped before sending.
+// closes. The screenshot can be dropped before sending. The card's other side is the history
+// (MAYOR-74, FeedbackHistory.tsx): what was sent, where it stands and what is to do.
 
 export function Feedback({ shot: given, close }: { shot: string | null; close: () => void }) {
+  const account = useAccount()
+  const [side, setSide] = useState<'write' | 'history'>('write')
   const [text, setText] = useState('')
   const [shot, setShot] = useState<string | null>(given)
   const [state, setState] = useState<{ sending?: boolean; sent?: string; error?: string }>({})
   const box = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => setShot(given), [given])
-  useEffect(() => box.current?.focus(), [])
+  // A screenshot taken while the history shows is for writing about.
+  useEffect(() => {
+    setShot(given)
+    if (!given) return
+    // With the last one sent it is for the next.
+    if (side === 'history' && state.sent) {
+      setText('')
+      setState({})
+    }
+    setSide('write')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [given])
+  // The box is made again on every way back, with the cursor before what was written.
+  useEffect(() => {
+    const el = box.current
+    if (side !== 'write' || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.scrollTop = el.scrollHeight
+  }, [side])
+  /** When the sides last turned: the card changes its size, so a double click's second press lands outside it. */
+  const turned = useRef(0)
+  /** The Thanks was on the screen when the history opened; one that comes meanwhile is still to be said. */
+  const thanked = useRef(false)
+  const turn = (to: 'write' | 'history') => {
+    if (to !== side) turned.current = performance.now()
+    if (to === 'history') {
+      if (side === 'write') thanked.current = !!state.sent
+    } else if (state.sent && (side === 'write' || thanked.current)) {
+      // The last one sent, and its Thanks seen: an empty box for the next.
+      setText('')
+      setShot(null)
+      setState({})
+    }
+    setSide(to)
+  }
 
   const send = async () => {
     if (!text.trim() || state.sending) return
@@ -24,6 +63,8 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
       setState({ sent: r.key })
     } catch (err) {
       setState({ error: err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'It did not send. Try again.' })
+      // Turned to the history meanwhile: the words and why they did not go are on this side.
+      setSide('write')
     }
   }
 
@@ -33,7 +74,7 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
       if (e.key === 'Escape') {
         e.preventDefault()
         close()
-      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      } else if (side === 'write' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         if (state.sent) close()
         else void send()
@@ -46,20 +87,25 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
   const frame = ui9Frame('ui9.panel.wood', 2)
 
   return createPortal(
-    <div className="keymap-wrap" role="dialog" aria-label="Send feedback" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <section className={`whatsnew feedback ${frame ? 'is-framed' : ''}`} style={frame}>
+    <div className="keymap-wrap" role="dialog" aria-label="Feedback" onMouseDown={(e) => e.target === e.currentTarget && performance.now() - turned.current > 400 && close()}>
+      <section className={`whatsnew feedback ${side === 'history' ? 'is-history' : ''} ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="whatsnew-head">
           <ChatCircleText size={20} weight="fill" />
           <h2 className="keymap-title">Feedback</h2>
+          <div className="seg feedback-sides" role="radiogroup" aria-label="Write or look back">
+            {(['write', 'history'] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={side === v} className={side === v ? 'on' : ''} onClick={() => turn(v)}>{v === 'write' ? 'Write' : 'History'}</button>
+            ))}
+          </div>
           <button type="button" className="deck-close feedback-x" onClick={close} aria-label="Close feedback">
             <X size={16} />
           </button>
         </header>
-        {state.sent ? (
+        {side === 'history' ? <FeedbackHistory sent={state.sent} /> : state.sent ? (
           <>
             <p className="feedback-done">Thanks. It is filed as {state.sent}.</p>
             <footer className="whatsnew-foot">
-              <span />
+              {account ? <button type="button" className="btn ghost" onClick={() => turn('history')}>See where it stands</button> : <span />}
               <button type="button" className="btn primary" onClick={close}>Done</button>
             </footer>
           </>

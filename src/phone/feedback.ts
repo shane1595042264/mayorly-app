@@ -1,8 +1,8 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
 import { BUILD } from '../shared/build'
-import { FEEDBACK_SHOT_PX, sendFeedback, type FeedbackSent } from '../shared/feedback'
-import { sessionToken } from './account'
+import { FEEDBACK_SHOT_PX, feedbackHistory, sampleHistory, sendFeedback, type FeedbackAnswer, type FeedbackSent } from '../shared/feedback'
+import { sessionToken, signOut } from './account'
 import { API_URL } from './platform'
 import { anySheet, onNoSheets } from './sheets'
 import { showToast } from './toast'
@@ -39,6 +39,17 @@ export function useFeedback(): { shot: string | null; n: number } | null {
 
 export function submitFeedback(text: string, screenshot: string | null): Promise<FeedbackSent> {
   return sendFeedback(API_URL, sessionToken(), 'iphone', `${BUILD.version} (${BUILD.commit})`, { text, screenshot })
+}
+
+/** What this account sent, where it stands, and the rest of the board (MAYOR-74). ?demo has a sample. */
+export async function readFeedback(): Promise<FeedbackAnswer> {
+  const params = new URLSearchParams(location.search)
+  if (!Capacitor.isNativePlatform() && params.has('demo')) return { ok: true, history: sampleHistory(Date.now(), params.has('admin')) }
+  const token = sessionToken()
+  const r = await feedbackHistory(API_URL, token)
+  // The session it was asked with is over: as a sync finds out, unless another came meanwhile.
+  if (!r.ok && r.ended && token && sessionToken() === token) void signOut()
+  return r
 }
 
 /**

@@ -35,7 +35,7 @@ import { describeForClerk, draftCommands, fillDraft, parseAnswer, previewApply, 
 import { Seal } from './seal'
 import { SessionStore } from './session'
 import { screenshotWatch } from './screenshots'
-import { sendFeedback, type FeedbackDraft } from '../shared/feedback'
+import { feedbackHistory, sendFeedback, type FeedbackDraft } from '../shared/feedback'
 import { adminAdd, adminPeople, adminRemove } from '../shared/admin'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
@@ -535,6 +535,13 @@ function boot() {
     const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit})`, { text, screenshot })
     log.info('[feedback] sent', sent.key)
     return sent
+  })
+  ipcMain.handle(IPC.feedbackHistory, async () => {
+    const token = session?.token ?? null
+    const r = await feedbackHistory(config.apiUrl, token)
+    // The session this was asked with is over, as linkPhone finds out: unless another came meanwhile.
+    if (!r.ok && r.ended && token && session?.token === token) setSession(null)
+    return r
   })
   ipcMain.handle(IPC.deleteAccount, async () => {
     if (!session) return

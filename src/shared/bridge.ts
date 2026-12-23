@@ -301,6 +301,8 @@ export interface Bridge {
   }
   /** Feedback to the founder's board (shared/feedback.ts); answers the ticket's key. */
   sendFeedback(d: import('./feedback').FeedbackDraft): Promise<import('./feedback').FeedbackSent>
+  /** What this account sent, where it stands, and the rest of the board. Never throws. */
+  feedbackHistory(): Promise<import('./feedback').FeedbackAnswer>
   /** A screenshot taken while the deck was open, as a data URL: the deck offers it as feedback. */
   onFeedbackShot(fn: (dataUrl: string) => void): () => void
   /** A line for the shell's log file: the renderer has no file of its own. */
@@ -448,6 +450,7 @@ export const IPC = {
   adminAdd: 'mayorly:admin-add',
   adminRemove: 'mayorly:admin-remove',
   sendFeedback: 'mayorly:send-feedback',
+  feedbackHistory: 'mayorly:feedback-history',
   feedbackShot: 'mayorly:feedback-shot',
   log: 'mayorly:log',
   getInfo: 'mayorly:get-info',

@@ -2,6 +2,12 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## See where your feedback stands
+
+- Feedback has a second side, History, on your computers and your iPhone: everything you sent and whether it is waiting, being worked on or done. What you sent before this update is there too.
+- It also lists what else is on Mayorly's to-do list and what was finished in the last month, so you can see what is coming. Choose Yours for only what you sent.
+- Other people do not see what you wrote, unless its ticket is made public; then they see its title. You need to be signed in: what you send signed out cannot be followed.
+
 ## Tell Claude to switch
 
 - Say "switch to Baldur's Gate 3" to a Claude that has the Mayorly connector and your computer is on it about a second later, with the same sound and wave as a switch of your own. It used to take up to a minute. The pet and the switch log say Claude did it, and Alt+Q goes back.

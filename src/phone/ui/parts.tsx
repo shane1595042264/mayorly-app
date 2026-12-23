@@ -118,7 +118,19 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
     const ro = new ResizeObserver(check)
     ro.observe(el)
     for (const c of Array.from(el.children)) ro.observe(c)
-    return () => ro.disconnect()
+    // What comes in later (a list read from the server, a side turned to) counts as well.
+    const mo = new MutationObserver((changes) => {
+      for (const c of changes) {
+        for (const n of Array.from(c.removedNodes)) if (n instanceof Element) ro.unobserve(n)
+        for (const n of Array.from(c.addedNodes)) if (n instanceof Element) ro.observe(n)
+      }
+      check()
+    })
+    mo.observe(el, { childList: true })
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
   }, [])
   const fromBody = (e: React.PointerEvent) => {
     if (!fits || (e.target as HTMLElement).closest('input, textarea, select')) return

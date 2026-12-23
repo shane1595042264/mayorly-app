@@ -886,3 +886,28 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .mk-air { position: fixed; inset: 0; z-index: 61; pointer-events: none; overflow: hidden; }
 .mk-flying { position: absolute; left: 0; top: 0; display: block; width: 32px; height: 32px; }
 .mk-flying > * { display: block; }
+
+/* Feedback's other side (ui/FeedbackHistory.tsx): what was sent and where it stands. The sheet keeps
+   its height as the two sides turn, so the switch stays under the finger. */
+/* Clear of the band at the top of a sheet's body where what scrolls fades out. */
+.fb-sides { margin: 10px 0 12px; }
+.feedback-sheet .help + .capture-field { margin-top: 8px; }
+.sheet.short.feedback-sheet.is-history { height: 82dvh; }
+/* With the keyboard up on a 4.7 inch iPhone, all the room there is: the switch and Send both show. */
+@media (max-height: 460px) { .sheet.short.feedback-sheet { max-height: calc(100dvh - var(--safe-t) - 12px); } }
+.fb-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fb-only { display: flex; gap: 18px; }
+.fb-only button { min-height: 44px; font-size: 15px; font-weight: 500; color: var(--meta); }
+.fb-only button[aria-checked='true'] { color: var(--text); }
+.fb-only b { margin-left: 5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--meta); }
+.fb-refresh { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; color: var(--muted); }
+.fb-refresh span { display: grid; }
+.fb-row { align-items: flex-start; }
+.row .glyph.fb-state { margin-top: 1px; color: var(--meta); }
+.row .glyph.fb-state.is-doing { color: var(--accent); }
+.fb-row .fb-title { white-space: normal; overflow-wrap: anywhere; }
+.fb-caret { flex: none; margin-top: 4px; color: var(--meta); transition: transform 180ms; }
+[aria-expanded='true'] > .fb-caret { transform: rotate(180deg); }
+.fb-full { margin-top: 6px; font-size: 15px; line-height: 1.45; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-more { margin-top: 10px; }
+.fb-none { display: grid; gap: 10px; justify-items: start; }

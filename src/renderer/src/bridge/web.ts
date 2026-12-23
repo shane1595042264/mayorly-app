@@ -6,6 +6,7 @@ import type { Bridge, Command, Effect, Layout, UiMode } from '../../../shared/br
 import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
 import { clampAnchor, cornerAnchor, homeAnchor, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
+import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { makeVoice } from '../../../shared/voice'
@@ -283,6 +284,8 @@ export function createWebBridge(): Bridge {
       },
     },
     sendFeedback: async () => ({ key: 'MAYOR-0' }),
+    // ?demo shows a sample board, ?demo&admin as an admin sees it; anywhere else there is no account.
+    feedbackHistory: async () => (demo ? { ok: true, history: sampleHistory(Date.now(), params.has('admin')) } : { ok: false, ended: true, error: 'Sign in to see what you sent and where it stands.' }),
     onFeedbackShot: () => () => {},
     linkPhone: async () => ({ code: 'K7QX4M2P', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
     log: (level, message) => console[level](message),

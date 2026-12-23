@@ -1335,6 +1335,45 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .feedback-shot img { max-width: 100%; max-height: 220px; border: 1px solid var(--line-2); }
 .feedback-hint { display: flex; align-items: center; gap: 6px; }
 .feedback-done { margin: 18px 0 0; font-size: 16px; color: var(--ink); }
+/* Its other side, the history (deck/FeedbackHistory.tsx): the head and the bar stay, the list scrolls. */
+.feedback-sides { margin-left: auto; }
+.feedback-sides + .feedback-x { margin-left: 0; }
+.feedback.is-history { width: min(720px, 100%); height: min(680px, 100%); display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.feedback-bar { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.feedback-bar .seg button { display: inline-flex; align-items: center; gap: 6px; }
+.feedback-bar .seg button .num { font-size: 12px; }
+.feedback-bar .seg button.on .dim { color: inherit; opacity: 0.6; }
+.feedback .feedback-read { flex: 1; min-width: 0; margin: 0; text-align: right; }
+.feedback-bar .icon-btn.is-turning svg { animation: feedback-turn 0.9s linear infinite; }
+@keyframes feedback-turn { to { transform: rotate(360deg); } }
+.feedback-list { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -28px 0; padding: 0 28px 24px; border-top: 1px solid var(--line); }
+.feedback-list:focus { outline: none; }
+.feedback-group { padding-top: 20px; }
+.feedback-group .side-title { margin: 0 0 4px; }
+.feedback-group ol { margin: 0; padding: 0; list-style: none; }
+.feedback-group li > * { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 9px 0; text-align: left; border-bottom: 1px solid var(--line); }
+.feedback-group li:last-child > * { border-bottom: 0; }
+.feedback-group li { animation: juice-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; animation-delay: calc(var(--i, 0) * 18ms); }
+.feedback-group li > button { cursor: pointer; }
+.feedback-group li > button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.feedback-state { flex: none; margin-top: 2px; color: var(--ink-3); }
+.is-doing .feedback-state { color: var(--accent); }
+.feedback-what { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.feedback-caret { flex: none; margin-top: 4px; color: var(--ink-3); transition: transform 0.18s; }
+[aria-expanded='true'] > .feedback-caret { transform: rotate(180deg); }
+.feedback-group li > button:hover .feedback-caret { color: var(--ink); }
+.feedback-title { font-size: 15px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.is-done .feedback-title { color: var(--ink-2); }
+.feedback-line { font-size: 13px; color: rgb(237 240 241 / 0.6); }
+.is-mine .feedback-line { color: var(--accent); }
+.feedback-full { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--line-2); font-size: 14px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback-group > .btn { margin-top: 8px; margin-left: 18px; }
+.feedback-none { padding: 28px 0; font-size: 15px; color: var(--ink); }
+.feedback-none p { margin: 0 0 10px; }
+.feedback-none .small { font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .feedback-group li, .feedback-bar .icon-btn.is-turning svg { animation: none; }
+}
 .deck-feedback {
   display: inline-flex;
   align-items: center;

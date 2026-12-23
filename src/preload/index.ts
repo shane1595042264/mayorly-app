@@ -40,6 +40,7 @@ const bridge: Bridge = {
     remove: (email) => ipcRenderer.invoke(IPC.adminRemove, email),
   },
   sendFeedback: (d) => ipcRenderer.invoke(IPC.sendFeedback, d),
+  feedbackHistory: () => ipcRenderer.invoke(IPC.feedbackHistory),
   onFeedbackShot: (fn) => sub(IPC.feedbackShot, fn),
   log: (level, message) => ipcRenderer.send(IPC.log, level, message),
   getInfo: () => ipcRenderer.invoke(IPC.getInfo),
