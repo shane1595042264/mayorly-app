@@ -95,12 +95,32 @@ jobs:
           url=$(grep -oE "https://[^']+/voice-models-[0-9]+" src/main/voice/models.ts)
           for i in $(seq 60); do curl -sfIL -o /dev/null "$url/speaker.onnx" && exit 0; sleep 10; done
           echo "Nothing at $url"; exit 1
+      # Settings, Privacy, Microphone, which a server's Windows has at no for desktop apps. Here and not in the script,
+      # which changes no setting of a computer it is run on.
+      - name: Desktop apps may use the microphone
+        shell: powershell
+        run: |
+          foreach ($hive in 'HKLM', 'HKCU') {
+            $key = "${hive}:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+            foreach ($at in $key, "$key\NonPackaged") {
+              if (-not (Test-Path $at)) { New-Item -Path $at -Force | Out-Null }
+              $was = (Get-ItemProperty -Path $at -Name Value -ErrorAction SilentlyContinue).Value
+              "::notice title=microphone::$hive $(Split-Path $at -Leaf) was '$was'"
+              Set-ItemProperty -Path $at -Name Value -Value 'Allow'
+            }
+          }
       - name: Say it
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-voice.ps1 -Out e2e-voice.json
           $code = $LASTEXITCODE
-          Get-Content e2e-voice.json
+          $json = Get-Content e2e-voice.json -Raw
+          $json
+          # A public repository's logs need a sign-in to read, its annotations do not.
+          $kind = if ($code) { 'error' } else { 'notice' }
+          for ($i = 0; $i -lt $json.Length -and $i -lt 28000; $i += 3500) {
+            "::$kind title=voice::" + $json.Substring($i, [Math]::Min(3500, $json.Length - $i)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+          }
           exit $code
       - uses: actions/upload-artifact@v4
         if: always()
