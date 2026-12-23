@@ -344,6 +344,8 @@ export interface Block {
   leisureId?: Id | null
   /** null counts up with no end, used by blitz entries that have no estimate. */
   durationMs: Ms | null
+  /** How long a tomato in it is, where the sitting began with another length: on another device, or before Focus was changed. */
+  tomatoMs?: Ms
   slotIndex: number | null
   round: number
   label: string
@@ -373,7 +375,7 @@ export interface Sitting {
   id: Id
   startedAt: Epoch
   endedAt: Epoch | null
-  /** Tomato interval locked at the moment you sat down. */
+  /** How long a tomato is, as you sat down. A block that begins under another focus length says its own. */
   tomatoMs: Ms
   /** Focus time from closed segments. */
   focusMs: Ms
@@ -391,6 +393,8 @@ export interface Segment {
   entryId: Id | null
   /** leisure segments: the entertainment being consumed. */
   leisureId?: Id | null
+  /** How long a tomato in it is, as its block says; the sitting's when it says nothing. */
+  tomatoMs?: Ms
   start: Epoch
   end: Epoch | null
 }

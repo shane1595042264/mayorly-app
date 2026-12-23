@@ -103,7 +103,8 @@ function stands(local: MayorlyState, kept: MayorlyState): (l: Segment, t: Segmen
   }
 }
 
-const onWhat = (x: Segment) => `${x.kind === 'rest' ? 'rest' : x.leisureId ?? x.entryId ?? x.ledgerId ?? ''}`
+/** And how long a tomato was there: replayed under two focus lengths, a block came to two different counts. */
+const onWhat = (x: Segment) => `${x.kind === 'rest' ? 'rest' : x.leisureId ?? x.entryId ?? x.ledgerId ?? ''} ${x.tomatoMs ?? ''}`
 
 /** Each run a copy has, by the interval somebody or an agent began it with: the clock names the blocks after it for that one (tick). */
 function runsOf(s: MayorlyState): Map<Id, Segment[]> {

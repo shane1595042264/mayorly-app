@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accountCopy, alarmInstead, baseOf, DEFAULT_SETTINGS, DEVICE_SETTINGS, isDeviceOnly, leftAt, migrate, ownSettings, reduce, sampleState, SCOPES, scopeOf, settingOf, syncContent, thereNow, timersOf, unheld,
+  accountCopy, alarmInstead, baseOf, DEFAULT_SETTINGS, DEVICE_SETTINGS, entryTomatoes, isDeviceOnly, leftAt, migrate, ownSettings, reduce, sampleState, SCOPES, scopeOf, settingOf, syncContent, thereNow, timersOf, unheld,
   type Action, type MayorlyState, type Scope, type ScopedKey, type SyncBase,
 } from './index'
 import { LATELY_MS, lately } from '../shared/lately'
@@ -399,6 +399,88 @@ describe('a desk goes by the timers of the device that runs it', () => {
     expect(set(hear(mac, 'mac', started), 'mac', { focusMin: 40 }).desk.device?.own).toEqual({ focusMin: 15, autoStartRest: false })
     const joined = turn(turn(started, 'phone-1', 'autoStartRest', 'universal'), 'phone-1', 'focusMin', 'universal')
     expect(joined.desk.device).not.toHaveProperty('own')
+  })
+
+  /** Begun at one device, carried on at another after a minute: the block on then, and `blocks` more of the other's own, a rest of five minutes before each. */
+  function carried(from: number, to: number, begin: (s: MayorlyState) => Action, blocks = 3) {
+    const { mac, phone } = pair()
+    const rich = run({ ...mac, tokens: [{ id: 'c', at: T0 - 60 * MIN, amount: 50, reason: 'tomato' as const, sittingId: 'x' }] }, { type: 'leisure/add', title: 'Zelda' }, T0 - MIN, 'mac')
+    const [there, here] = [
+      set(turn(hear(phone, 'phone-1', rich), 'phone-1', 'focusMin', 'device'), 'phone-1', { focusMin: from }),
+      set(turn(rich, 'mac', 'focusMin', 'device'), 'mac', { focusMin: to }),
+    ]
+    const began = act(there, 'phone-1', T0, begin(there))
+    const taken = act(hear(here, 'mac', began, T0 + MIN), 'mac', T0 + MIN, { type: 'desk/resume' })
+    const end = T0 + (from + blocks * (5 + to)) * MIN + 1000
+    return { there: began, mac: run(taken, { type: 'desk/tick' }, end, 'mac'), end }
+  }
+
+  it('a tomato is as long as the focus block it grew in, wherever the sitting began', () => {
+    for (const [from, to] of [[25, 50], [50, 25], [10, 60]]) {
+      const { mac, there, end } = carried(from, to, (s) => ({ type: 'desk/select', entryId: s.entries[0].id }))
+      const lengths = (s: MayorlyState) => s.segments.filter((x) => x.kind === 'focus').map((x) => (x.end! - x.start) / MIN)
+      expect([from, to, lengths(mac), entryTomatoes(mac, mac.entries[0].id, end)]).toEqual([from, to, [from, to, to, to], 4])
+      expect(mac.sittings).toHaveLength(1)
+      // One coin for each block, and the phone, which hears of it all at once, says the same.
+      const cleared = act(mac, 'mac', end, { type: 'entry/complete', id: mac.entries[0].id })
+      expect(cleared.tokens.filter((t) => t.reason === 'harvest').map((t) => [t.amount, t.tomatoes])).toEqual([[4, 4]])
+      expect(entryTomatoes(hear(there, 'phone-1', mac, end), mac.entries[0].id, end)).toBe(4)
+    }
+  })
+
+  it('and so is one on the couch, or of time on a ledger with nothing open', () => {
+    for (const [from, to] of [[25, 50], [50, 25]]) {
+      const couch = carried(from, to, (s) => ({ type: 'desk/deploy', mode: 'couch', leisureId: s.leisure[0].id }))
+      expect([from, to, couch.mac.tokens.filter((t) => t.reason === 'leisure').length]).toEqual([from, to, 4])
+      const free = carried(from, to, (s) => ({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: s.ledgers.find((l) => !s.entries.some((e) => e.ledgerId === l.id))!.id }))
+      expect([from, to, free.mac.tokens.filter((t) => t.reason === 'tomato' && t.id !== 'c').length]).toEqual([from, to, 4])
+    }
+  })
+
+  it('Focus changed in the middle of a sitting counts from the next block on; what ran before keeps its count', () => {
+    const { mac, report } = pair()
+    const long = set(act(mac, 'mac', T0, { type: 'desk/select', entryId: report }), 'mac', { focusMin: 50 }, T0 + 10 * MIN)
+    const at = (min: number) => entryTomatoes(run(long, { type: 'desk/tick' }, T0 + min * MIN, 'mac'), report, T0 + min * MIN)
+    // 25 minutes, a rest of five, then a block of 50.
+    expect([25, 30, 55, 80].map(at)).toEqual([1, 1, 1.5, 2])
+    // And back again, with that block on the desk: it is still one tomato, the next ones are shorter.
+    const short = set(run(long, { type: 'desk/tick' }, T0 + 31 * MIN, 'mac'), 'mac', { focusMin: 25 }, T0 + 31 * MIN)
+    const later = run(short, { type: 'desk/tick' }, T0 + 110 * MIN, 'mac')
+    expect(entryTomatoes(later, report, T0 + 110 * MIN)).toBe(3)
+    expect(later.segments.filter((x) => x.kind === 'focus').map((x) => x.tomatoMs)).toEqual([undefined, 50 * MIN, undefined])
+  })
+
+  it('a block picked again after a rest, or a blitz going on to the next task, has the length of where it goes on', () => {
+    const { mac, phone, report } = pair()
+    const long = set(turn(mac, 'mac', 'focusMin', 'device'), 'mac', { focusMin: 50 })
+    const rest = run(act(phone, 'phone-1', T0, { type: 'desk/select', entryId: report }), { type: 'desk/tick' }, T0 + 26 * MIN, 'phone-1')
+    const back = run(act(hear(long, 'mac', rest, T0 + 26 * MIN), 'mac', T0 + 26 * MIN, { type: 'desk/skipRest' }), { type: 'desk/tick' }, T0 + 77 * MIN, 'mac')
+    expect(entryTomatoes(back, report, T0 + 77 * MIN)).toBe(2)
+    // A computer that times a blitz is up as long as it tells of each tomato of the block that is on, not of the one the sitting began with.
+    const blitz = act(run(phone, { type: 'entry/capture', text: 'legal: Letter' }, T0 - MIN, 'phone-1'), 'phone-1', T0, { type: 'desk/deploy', mode: 'blitz' })
+    const next = act(hear(long, 'mac', blitz, T0 + MIN), 'mac', T0 + MIN, { type: 'entry/complete', id: blitz.desk.block!.entryId! })
+    const told = doc(run(next, { type: 'desk/tick' }, T0 + 51 * MIN, 'mac'))
+    expect([next.desk.block!.tomatoMs, told.entries.find((e) => e.id === next.desk.block!.entryId)!.tomatoes]).toEqual([50 * MIN, 1])
+    expect(leftAt(told, T0 + 90 * MIN, null)).toBeNull()
+    // Gone three minutes on with the phone's blitz, that computer is not believed to have done one of its own long tomatoes of it.
+    expect((leftAt(doc(act(hear(long, 'mac', blitz, T0 + MIN), 'mac', T0 + MIN, { type: 'entry/capture', text: 'Milk' })), T0 + 40 * MIN, null)! - T0) / MIN).toBe(1)
+    // A blitz times each task by itself, so one picked in the middle of it starts afresh too.
+    const letter = blitz.entries.find((e) => e.title === 'Letter')!.id
+    const picked = act(hear(long, 'mac', blitz, T0 + MIN), 'mac', T0 + MIN, { type: 'desk/select', entryId: letter === blitz.desk.block!.entryId ? report : letter })
+    expect([picked.desk.bankMs, picked.desk.block!.tomatoMs]).toEqual([0, 50 * MIN])
+  })
+
+  it('two copies that replayed one block under two lengths agree on one of them', () => {
+    const { mac, report } = pair()
+    const ran = (tomatoMs?: number): MayorlyState => ({
+      ...mac,
+      sittings: [{ id: 'sat', startedAt: T0, endedAt: T0 + 50 * MIN, tomatoMs: 25 * MIN, focusMs: 50 * MIN, tomatoes: 0, ledgerTomatoes: {}, tokens: 0 }],
+      segments: [{ id: 'run', sittingId: 'sat', kind: 'focus', ledgerId: null, entryId: report, ...(tomatoMs ? { tomatoMs } : {}), start: T0, end: T0 + 50 * MIN }],
+    })
+    const count = (s: MayorlyState) => entryTomatoes(s, report, T0 + 60 * MIN)
+    const [one, other] = [ran(), ran(50 * MIN)]
+    expect([count(one), count(other)]).toEqual([2, 1])
+    expect(count(meetIn(one, 'mac', other, null))).toBe(count(meetIn(other, 'phone-1', one, null)))
   })
 
   it('and a blitz left running by a computer that is gone ends by its own tomato', () => {

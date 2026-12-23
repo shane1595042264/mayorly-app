@@ -10,13 +10,19 @@ export function wholeTomatoes(n: number): number {
   return Math.floor(n + 1e-9)
 }
 
-/** Keep each sitting's original tomato length, even after Settings changes. Focus time unless told otherwise. */
+/** How long a tomato is in each interval: as long as the focus block it grew in, whatever Settings say now. */
+function lengths(s: MayorlyState): (seg: Segment) => number {
+  const sat = new Map(s.sittings.map(x => [x.id, x.tomatoMs]))
+  return seg => seg.tomatoMs ?? sat.get(seg.sittingId) ?? s.settings.focusMin * 60_000
+}
+
+/** Tomatoes in these intervals. Focus time unless told otherwise. */
 function units(s: MayorlyState, now: number, match: (seg: Segment) => boolean, kind: Segment['kind'] = 'focus'): number {
-  const intervals = new Map(s.sittings.map(x => [x.id, x.tomatoMs]))
+  const length = lengths(s)
   const time = new Map<number, number>()
   for (const seg of s.segments) {
     if (seg.kind !== kind || !match(seg)) continue
-    const interval = intervals.get(seg.sittingId) ?? s.settings.focusMin * 60_000
+    const interval = length(seg)
     if (interval <= 0) continue
     time.set(interval, (time.get(interval) ?? 0) + segmentMs(seg, now))
   }
@@ -28,7 +34,7 @@ export function entryTomatoes(s: MayorlyState, entryId: Id, now: number): number
   return units(s, now, seg => seg.entryId === entryId)
 }
 
-/** Lifetime time on a couch item in tomatoes, at each sitting's tomato length, as for a task. */
+/** Lifetime time on a couch item in tomatoes, each as long as in the block it was spent in, as for a task. */
 export function couchTomatoes(s: MayorlyState, leisureId: Id, now: number): number {
   return units(s, now, seg => seg.leisureId === leisureId, 'leisure')
 }
@@ -42,11 +48,11 @@ export type CouchCharge = { k: number; at: number; sittingId: Id }
 
 /** Every whole tomato these intervals come to, counted over them in order, dated when it was complete. */
 function completed(s: MayorlyState, segs: Segment[], now: number): CouchCharge[] {
-  const lengths = new Map(s.sittings.map(x => [x.id, x.tomatoMs]))
+  const length = lengths(s)
   const out: CouchCharge[] = []
   let acc = 0
   for (const seg of [...segs].sort((a, b) => a.start - b.start)) {
-    const len = lengths.get(seg.sittingId) ?? s.settings.focusMin * 60_000
+    const len = length(seg)
     if (len <= 0) continue
     const end = seg.end ?? now
     const after = acc + Math.max(0, end - seg.start) / len
@@ -162,9 +168,9 @@ export function settleLedgers(s: MayorlyState, one: MayorlyState, other: Mayorly
 export function settleHarvests(s: MayorlyState, one: MayorlyState, other: MayorlyState): MayorlyState {
   const owed = (x: MayorlyState) => {
     const grown = new Map<Id, number>()
-    const lengths = new Map(x.sittings.map(y => [y.id, y.tomatoMs]))
+    const of = lengths(x)
     for (const seg of x.segments) {
-      const length = lengths.get(seg.sittingId) ?? x.settings.focusMin * 60_000
+      const length = of(seg)
       if (seg.kind === 'focus' && seg.entryId && seg.end !== null && length > 0) grown.set(seg.entryId, (grown.get(seg.entryId) ?? 0) + Math.max(0, seg.end - seg.start) / length)
     }
     const paid = new Map<Id, number>()

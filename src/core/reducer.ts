@@ -1326,8 +1326,10 @@ function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at:
   const timers = timersOf(s)
   const auto = !waits && (force || (block.kind === 'rest' ? timers.autoStartRest : timers.autoStartFocus && awaySince(s.desk) === null))
   s.desk.block = block
-  if (block.kind !== 'rest') s.desk.restTask = null
-  else askChore(s, block, at)
+  if (block.kind !== 'rest') {
+    s.desk.restTask = null
+    ripens(s, s.desk.sittingId, block)
+  } else askChore(s, block, at)
   s.desk.bankMs = 0
   if (auto) {
     s.desk.status = 'running'
@@ -1338,6 +1340,16 @@ function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at:
     s.desk.runStartedAt = null
   }
   ev.push({ type: 'block', at, block, started: auto })
+}
+
+/**
+ * A tomato is as long as the focus block it grows in. A block that begins says so when the sitting began under another
+ * length: a phone's 25 minutes carried on at a computer with 50, or Focus changed since. What ran before keeps its own.
+ */
+function ripens(s: MayorlyState, sittingId: Id | null, block: Block) {
+  const tomatoMs = timersOf(s).focusMin * 60_000
+  delete block.tomatoMs
+  if (tomatoMs !== (s.sittings.find((x) => x.id === sittingId)?.tomatoMs ?? tomatoMs)) block.tomatoMs = tomatoMs
 }
 
 /** A rest asks for a chore as it gets on the desk, whether it starts by itself or waits for you. */
@@ -1455,6 +1467,7 @@ function swapTo(s: MayorlyState, ctx: Ctx, ev: HudEvent[], entryId: Id | null, l
     const e = s.entries.find((x) => x.id === entryId)!
     d.plan.anchorEntryId = entryId
     block.durationMs = blitzBlock(s, e, now).durationMs
+    ripens(s, d.sittingId, block)
     d.bankMs = 0
     if (running) d.runStartedAt = now
   }
@@ -1781,7 +1794,10 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
   if (!rest && held.plan.mode === 'blitz') {
     // A blitz times the entry itself, and goes on with the next of the flow, or is over.
     const next = nextInFlow(s, held.block.entryId)
-    return next && { ...held, plan: { ...held.plan, anchorEntryId: next.id }, block: blitzBlock(s, next, s.segments.at(-1)?.start ?? 0), bankMs: 0 }
+    if (!next) return null
+    const block = blitzBlock(s, next, s.segments.at(-1)?.start ?? 0)
+    ripens(s, held.sittingId, block)
+    return { ...held, plan: { ...held.plan, anchorEntryId: next.id }, block, bankMs: 0 }
   }
   const plan = structuredClone((rest && held.restTask?.plan) || held.plan)
   const task = rest ? held.restTask?.block : held.block
@@ -1811,6 +1827,7 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
   if (!block || block.kind === 'rest') return null
   // A fresh block is as long as the one the clock would begin after the rest: the timers may have changed, or be another device's.
   if (rest && (plan.mode === 'pomodoro' || plan.mode === 'couch')) block.durationMs = timersOf(s).focusMin * 60_000
+  if (rest) ripens(s, held.sittingId, block)
   if (block.kind === 'leisure') {
     const item = s.leisure.find(x => x.id === block!.leisureId && x.archivedAt === null)
     if (!item) return null
@@ -1993,6 +2010,7 @@ function openSegment(s: MayorlyState, ctx: Ctx, at: number) {
     ledgerId: block.ledgerId,
     entryId: block.entryId,
     ...(block.kind === 'leisure' ? { leisureId: block.leisureId ?? null } : {}),
+    ...(block.tomatoMs ? { tomatoMs: block.tomatoMs } : {}),
     start: at,
     end: null,
   })

@@ -9,6 +9,8 @@ The top section is what the app shows once per build, the first time that build 
 - Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, hotkeys and the auto switch rules, is This device.
 - Turn a setting back to Universal and it is what your other devices have; what you had here comes back if you turn it round again. Make one of a computer's own settings Universal and your other devices follow.
 - The calendar is one plan, so its settings stay the same on every device.
+- With a longer focus on one device than on another, each block you finish is one tomato, whichever device it was on.
+- Update Mayorly on your other computers too. One that has not updated yet counts by the shared settings, also what your phone did.
 
 ## Close the laptop, keep the timer going
 

@@ -394,14 +394,15 @@ export function without(mine: MayorlyState, theirs: MayorlyState, spans: Span[],
 function seenTo(s: MayorlyState): number {
   const { block, runStartedAt, sittingId } = s.desk
   // From when it went onto this task: a swap keeps the block's clock.
-  const [from, { entryId, ledgerId }] = [s.segments.findLast((x) => x.end === null)?.start ?? runStartedAt!, block!]
+  const run = s.segments.findLast((x) => x.end === null)
+  const [from, { entryId, ledgerId }] = [run?.start ?? runStartedAt!, block!]
   const sitting = s.sittings.find((x) => x.id === sittingId)
   if (!sitting) return from
   const before = { ...s, segments: s.segments.filter((x) => x.end !== null) }
   const grown = entryId
     ? harvestedTomatoes(s, entryId) + (s.entries.find((e) => e.id === entryId)?.tomatoes ?? 0) - entryTomatoes(before, entryId, from)
     : (sitting.ledgerTomatoes?.[ledgerKey(ledgerId)] ?? 0) - ledgerTomatoes(before, sitting.id, ledgerId, from)
-  return from + Math.max(0, Math.round(grown * sitting.tomatoMs))
+  return from + Math.max(0, Math.round(grown * (run?.tomatoMs ?? sitting.tomatoMs)))
 }
 
 /**
@@ -410,7 +411,7 @@ function seenTo(s: MayorlyState): number {
  * when it went; one an agent started for it later runs to the end of the block that was asked for. With
  * nothing to say when it went, a block the clock ended long ago does, since a computer that is up tells of
  * that within a second: then all that is sure of its own run is that it began, or that somebody was there.
- * A blitz has no end of its own, but grows a tomato every so often, as long as its sitting's are, and a computer that
+ * A blitz has no end of its own, but grows a tomato every so often, as long as its block's are, and a computer that
  * is up tells of that too.
  * One closed with the timer left going said so itself (awaySince), and its clock is caught up instead.
  * `patience`: how long past its end a block may go unheard of.
@@ -429,12 +430,12 @@ export function leftAt(s: MayorlyState, now: number, last: number | null, patien
   if (gone && (claimed <= last || !asked)) return Math.min(end ?? Infinity, Math.max(known, last))
   if (end !== null) return now - end <= patience ? null : asked ? end : Math.min(end, known)
   if (last !== null && !gone) return null
-  // Of a blitz, what is left of its estimate, or one focus block, is as long as an agent asked for, from when it did: a swap keeps the clock.
+  // Of a blitz, what is left of its estimate, or one of its tomatoes; an agent asked for one focus block from when it did: a swap keeps the clock.
   const tomato = timersOf(s).focusMin * 60_000
+  const ripe = d.block.tomatoMs ?? s.sittings.find((x) => x.id === d.sittingId)?.tomatoMs ?? tomato
   const from = asked ? Math.max(d.runStartedAt, claimed) : d.runStartedAt
   const left = (d.block.durationMs ?? 0) - d.bankMs - (from - d.runStartedAt)
-  const [until, seen] = [from + (left > 0 ? left : tomato), seenTo(s)]
-  const ripe = s.sittings.find((x) => x.id === d.sittingId)?.tomatoMs ?? tomato
+  const [until, seen] = [from + (left > 0 ? left : asked ? tomato : ripe), seenTo(s)]
   if (now - Math.max(until, seen + ripe) <= patience) return null
   return Math.max(seen, asked ? until : known)
 }
