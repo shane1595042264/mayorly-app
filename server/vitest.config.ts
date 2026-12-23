@@ -9,6 +9,10 @@ export default defineConfig({
       JWT_SECRET: 'test-secret-test-secret-test-secret-123',
       CONNECTOR_GOOGLE_CLIENT_ID: 'web-client.apps.googleusercontent.com',
       CONNECTOR_GOOGLE_CLIENT_SECRET: 'not-a-real-secret',
+      JIRA_SITE: 'jira.test',
+      JIRA_EMAIL: 'bot@jira.test',
+      JIRA_TOKEN: 'not-a-real-token',
+      ADMIN_EMAILS: 'founder@example.com',
     },
   },
 })

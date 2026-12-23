@@ -120,6 +120,8 @@ export async function signInWithApple(identityToken: string, rawNonce: string, g
   }
   if (!row) {
     if (!email) return { ok: false, status: 400, error: 'Apple did not share an email for this account' }
+    // An admin is known by email (admin.ts), so an account is never made on one nobody proved is theirs.
+    if (!verified) return { ok: false, status: 400, error: 'Apple has not verified the email of this account' }
     row = (await pool.query<Row>(
       `INSERT INTO users (apple_id, email, name) VALUES ($1, $2, $3) ON CONFLICT (apple_id) DO UPDATE SET updated_at = now() RETURNING ${pick}`,
       [appleId, email, name],
@@ -189,7 +191,11 @@ export async function userFromHeader(header: string | undefined): Promise<User |
   if (!header?.startsWith('Bearer ')) return null
   try {
     const { payload } = await jwtVerify(header.slice(7).trim(), JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, clockTolerance: '60s' })
-    return typeof payload.userId === 'string' ? await userById(payload.userId) : null
+    if (typeof payload.userId !== 'string') return null
+    // As requireAuth: a session ended by a sign-out everywhere is nobody's.
+    const { rows } = await pool.query<{ token_version: number }>('SELECT token_version FROM users WHERE id = $1', [payload.userId])
+    if (rows[0]?.token_version !== (typeof payload.v === 'number' ? payload.v : 0)) return null
+    return await userById(payload.userId)
   } catch {
     return null
   }

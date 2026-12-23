@@ -37,6 +37,16 @@ export const SCHEMA = `
       expires_at timestamptz NOT NULL,
       used_at timestamptz
     );
+    -- What a signed-in person sent as feedback, by the ticket it became, so their history can show
+    -- it (feedback.ts). Where it stands is the board's to say; this goes with the account.
+    CREATE TABLE IF NOT EXISTS feedback (
+      key text PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      text text NOT NULL,
+      platform text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS feedback_user ON feedback (user_id, created_at DESC);
     CREATE TABLE IF NOT EXISTS feed_tokens (
       user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       token text NOT NULL UNIQUE,

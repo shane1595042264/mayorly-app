@@ -1,17 +1,26 @@
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { userFromHeader } from './auth.js'
+import { cut } from '../../src/core/format'
+import type { FeedbackHistory, FeedbackItem, FeedbackState } from '../../src/shared/feedback'
+import { standingOf } from './admin.js'
+import { requireAuth, userFromHeader, type AuthVars } from './auth.js'
+import { pool } from './db.js'
 
 // Feedback from any Mayorly (desktop, phone, signed in or not) becomes a ticket on the founder's
 // Jira board, with the screenshot attached when one came. The Jira token lives only here, in
 // the server's environment: JIRA_SITE (a1595042264.atlassian.net), JIRA_EMAIL, JIRA_TOKEN and
 // JIRA_PROJECT (MAYOR). Without them the route answers 503 and the apps say feedback is off.
+//
+// GET /feedback is the way back (MAYOR-74): what you sent and where it stands, and the board, so
+// anyone signed in can see what is coming. Whose words are shown to whom is `boardFor`.
 
-const SITE = process.env.JIRA_SITE ?? ''
-const EMAIL = process.env.JIRA_EMAIL ?? ''
-const TOKEN = process.env.JIRA_TOKEN ?? ''
-const PROJECT = process.env.JIRA_PROJECT ?? 'MAYOR'
-const ISSUE_TYPE = process.env.JIRA_ISSUE_TYPE ?? 'Bug'
+const env = (k: string, or = '') => process.env[k] ?? or
+const SITE = env('JIRA_SITE')
+const EMAIL = env('JIRA_EMAIL')
+const TOKEN = env('JIRA_TOKEN')
+const PROJECT = env('JIRA_PROJECT', 'MAYOR')
+const ISSUE_TYPE = env('JIRA_ISSUE_TYPE', 'Bug')
+const BASE = `https://${SITE}/rest/api/3`
 
 /** A screenshot as a data URL is about 1.4 MB for a big Retina window; room for that and the text. */
 const LIMIT = 12 * 1024 * 1024
@@ -47,9 +56,231 @@ export interface FeedbackBody {
   screenshot?: unknown
 }
 
-const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+/** A NUL is the one character Postgres keeps in no text. */
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replaceAll('\u0000', '').slice(0, max) : '')
+/** What the client says of itself goes on a line of its own under the text, so it is one line. */
+const line = (v: unknown, max: number) => str(v, max).replace(/\s+/g, ' ').trim() || 'unknown'
 
-export function mountFeedback(app: Hono<any>) {
+// ---- The board ----
+
+/** On every ticket the apps file: somebody's words, written to the person who makes Mayorly. */
+const FROM_APP = 'feedback'
+/** And how each of their titles begins. Either says so, since tidying the board can take one off. */
+const TITLED = /^\s*\[feedback\]\s*/i
+/** Set by hand on the board: shows a ticket the apps filed to everyone, by its title. */
+const PUBLIC = 'public'
+/** Set by hand on the board: keeps a ticket out of the apps. */
+const PRIVATE = 'private'
+
+/** What the client calls itself, as a label; never one of the three that decide who sees a ticket. */
+const platformLabel = (platform: string) => {
+  const l = platform.replace(/\W+/g, '-')
+  return [FROM_APP, PUBLIC, PRIVATE].includes(l.toLowerCase()) ? 'unknown' : l
+}
+
+interface Ticket {
+  key: string
+  title: string
+  labels: string[]
+  /** Filed by an app, going by its label or its title. */
+  fromApp: boolean
+  state: FeedbackState
+  createdAt: string
+  changedAt: string | null
+}
+
+const STATES: Record<string, FeedbackState> = { new: 'todo', indeterminate: 'doing', done: 'done' }
+/** The whole board is read at most this often, however many people look. */
+const BOARD_MS = 60_000
+/** How long a look waits for a newer board than the one in hand, and for the first one. The read goes on behind either way. */
+const WAIT_MS = 3_000
+const FIRST_WAIT_MS = 10_000
+/** A ticket is not in Jira's search the moment it is filed; until then it is To do. */
+const INDEX_LAG_MS = 5 * 60_000
+/** Done this long ago is no news to somebody who did not ask for it. */
+const DONE_LATELY_MS = 30 * 24 * 3_600_000
+const PAGES = 10
+
+let board: { at: number; tickets: Ticket[] } | null = null
+let reading: Promise<void> | null = null
+/** Not asked again before this, after Jira refused or could not be reached. */
+let restUntil = 0
+/** The shortest such rest. */
+const REST_MS = 30_000
+
+const iso = (v: unknown): string | null => {
+  const t = typeof v === 'string' ? Date.parse(v) : NaN
+  return Number.isFinite(t) ? new Date(t).toISOString() : null
+}
+
+interface Issue {
+  key: string
+  fields: { summary?: string; status?: { statusCategory?: { key?: string } }; labels?: string[]; created?: string; statuscategorychangedate?: string; description?: { content?: { content?: { text?: string }[] }[] } | null }
+}
+
+/** Everything a search finds, page after page. */
+async function search(jql: string, fields: string[]): Promise<Issue[]> {
+  const found: Issue[] = []
+  let nextPageToken: string | undefined
+  for (let page = 0; page < PAGES; page++) {
+    const res = await fetch(`${BASE}/search/jql`, {
+      method: 'POST',
+      headers: { Authorization: auth(), 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ jql, fields, maxResults: 100, nextPageToken }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) {
+      const wait = Number(res.headers.get('retry-after'))
+      throw Object.assign(new Error(`Jira answered ${res.status}: ${(await res.text()).slice(0, 300)}`), { restMs: Math.min(10 * 60_000, Math.max(REST_MS, Number.isFinite(wait) ? wait * 1000 : 0)) })
+    }
+    const data = (await res.json()) as { issues?: Issue[]; nextPageToken?: string; isLast?: boolean }
+    found.push(...(data.issues ?? []))
+    nextPageToken = data.nextPageToken
+    if (data.isLast !== false || !nextPageToken) break
+  }
+  return found
+}
+
+/** Every ticket by title, labels, state and dates: never its text, nor who wrote it, which can name people. */
+async function readBoard(): Promise<Ticket[]> {
+  const found = await search(`project = "${PROJECT}" ORDER BY created DESC`, ['summary', 'status', 'labels', 'created', 'statuscategorychangedate'])
+  // Jira shows an account that may not see a project an empty one, and a token it no longer knows the same.
+  if (!found.length) throw new Error('Jira shows no tickets: the token may have ended, or not see the project')
+  return found.map(({ key, fields: f }) => ({
+    key,
+    title: (f.summary ?? '').replace(TITLED, '').trim() || key,
+    labels: (f.labels ?? []).map((l) => l.toLowerCase()),
+    fromApp: TITLED.test(f.summary ?? '') || (f.labels ?? []).some((l) => l.toLowerCase() === FROM_APP),
+    state: STATES[f.status?.statusCategory?.key ?? ''] ?? 'todo',
+    createdAt: iso(f.created) ?? new Date(0).toISOString(),
+    changedAt: iso(f.statuscategorychangedate),
+  }))
+}
+
+/** The board as of the last minute; the copy before it while Jira cannot be read; null when there is none. */
+async function currentBoard(): Promise<{ at: number; tickets: Ticket[] } | null> {
+  const now = Date.now()
+  if (!SITE || !EMAIL || !TOKEN) return null
+  if ((!board || now - board.at > BOARD_MS) && now >= restUntil) {
+    reading ??= readBoard()
+      .then((tickets) => {
+        board = { at: Date.now(), tickets }
+        if (owed) void adopt()
+      })
+      .catch((err: unknown) => {
+        restUntil = Date.now() + ((err as { restMs?: number }).restMs ?? REST_MS)
+        console.error('[feedback] could not read the board:', err instanceof Error ? err.message : err)
+      })
+      .finally(() => void (reading = null))
+    await Promise.race([reading, new Promise((done) => setTimeout(done, board ? WAIT_MS : FIRST_WAIT_MS))])
+  }
+  return board
+}
+
+/** The last ticket filed before the server kept who sent what (MAYOR-74). */
+const LAST_UNKEPT = 83
+
+/**
+ * Feedback sent before the server kept it, taken into the accounts that sent it, so their history
+ * starts where they did: every ticket ends with the three lines the route writes under the words, the
+ * first naming the account. Only the tickets from before, whose last lines were all checked by hand.
+ */
+async function adoptEarlier(): Promise<number> {
+  const old = await search(`project = "${PROJECT}" AND labels = "${FROM_APP}" AND key <= "${PROJECT}-${LAST_UNKEPT}"`, ['description', 'created'])
+  let kept = 0
+  for (const { key, fields: f } of old) {
+    const lines = (f.description?.content ?? []).map((p) => (p.content ?? []).map((t) => t.text ?? '').join(''))
+    const [from = '', platform = '', version = ''] = lines.slice(-3)
+    const email = /^From: .*<([^<>\s]+@[^<>\s]+)>$/.exec(from)?.[1]
+    const text = lines.slice(0, -3).join('\n').trim()
+    if (!email || !text || !platform.startsWith('Platform: ') || !version.startsWith('Version: ')) continue
+    const { rows } = await pool.query(
+      'INSERT INTO feedback (key, user_id, text, platform, created_at) SELECT $1, id, $2, $3, $4 FROM users WHERE lower(email) = lower($5) ORDER BY created_at LIMIT 1 ON CONFLICT (key) DO NOTHING RETURNING key',
+      [key, text, platform.slice('Platform: '.length), new Date(iso(f.created) ?? Date.now()), email],
+    )
+    kept += rows.length
+  }
+  return kept
+}
+
+/** It could not be taken in at start: tried again after the next good read of the board. */
+let owed = false
+
+async function adopt(): Promise<void> {
+  owed = false
+  try {
+    const kept = await adoptEarlier()
+    if (kept) console.log('[feedback] took in', kept, 'sent before the history')
+  } catch (err) {
+    owed = true
+    console.error('[feedback] could not take in what was sent before:', err instanceof Error ? err.message : err)
+  }
+}
+
+/** At start: earlier feedback taken in, and a line in the log saying whether the board can be read. */
+export async function startFeedback(): Promise<void> {
+  if (!SITE || !EMAIL || !TOKEN) return console.log('[feedback] off: no Jira here')
+  await adopt()
+  const b = await currentBoard()
+  if (b) console.log('[feedback] the board has', b.tickets.length, 'tickets')
+}
+
+/** For the tests: the next look reads the board afresh. */
+export function forgetBoard() {
+  board = null
+  restUntil = 0
+  owed = false
+}
+
+/**
+ * The tickets a person may see. An admin sees every one. Anyone else sees what the people who make
+ * Mayorly wrote down to do, and did in the last month; never a ticket another person's feedback made,
+ * whose title is their words, unless it was marked `public` on the board, nor one marked `private`.
+ * `sent` is every ticket known to have come from an account.
+ */
+function boardFor(tickets: Ticket[], admin: boolean, now: number, sent: Set<string>): Ticket[] {
+  if (admin) return tickets
+  return tickets.filter((t) =>
+    !t.labels.includes(PRIVATE)
+    && (t.labels.includes(PUBLIC) || !(t.fromApp || sent.has(t.key)))
+    && (t.state !== 'done' || now - Date.parse(t.changedAt ?? t.createdAt) < DONE_LATELY_MS))
+}
+
+/** The first line of what someone wrote, as a title. */
+const titleOf = (text: string) => {
+  const first = text.split('\n')[0].trim()
+  return first.length > 120 ? cut(first, 117) + '...' : first
+}
+
+export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
+  /** What this account sent and where it stands, and the board. */
+  app.get('/feedback', requireAuth, async (c) => {
+    const userId = c.get('userId')
+    const now = Date.now()
+    const [{ admin }, { rows }, seen] = await Promise.all([
+      standingOf(userId),
+      pool.query<{ key: string; text: string; created_at: Date }>('SELECT key, text, created_at FROM feedback WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500', [userId]),
+      currentBoard(),
+    ])
+    const byKey = new Map(seen?.tickets.map((t) => [t.key, t]))
+    // Their own words as they wrote them, never the ticket's title: it may have been rewritten since, about somebody else too.
+    const mine: FeedbackItem[] = rows.map((r) => {
+      const t = byKey.get(r.key)
+      return { key: r.key, title: titleOf(r.text), text: r.text, state: t?.state ?? (seen && now - r.created_at.getTime() > INDEX_LAG_MS ? null : seen ? 'todo' : null), sentAt: r.created_at.toISOString(), changedAt: t?.changedAt ?? null }
+    })
+    const own = new Set(rows.map((r) => r.key))
+    const { rows: sent } = await pool.query<{ key: string; name: string | null; email: string }>('SELECT f.key, u.name, u.email FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.key = ANY($1)', [seen?.tickets.map((t) => t.key) ?? []])
+    const shown = boardFor(seen?.tickets ?? [], admin, now, new Set(sent.map((f) => f.key))).filter((t) => !own.has(t.key))
+    const senders = new Map(admin ? sent.map((f) => [f.key, f.name || f.email]) : [])
+    const history: FeedbackHistory = {
+      admin,
+      mine,
+      board: shown.map((t) => ({ key: t.key, title: t.title, state: t.state, sentAt: t.createdAt, changedAt: t.changedAt, ...(senders.has(t.key) ? { from: senders.get(t.key) } : {}) })),
+      at: seen ? new Date(seen.at).toISOString() : null,
+    }
+    return c.json(history)
+  })
+
   app.post('/feedback', bodyLimit({ maxSize: LIMIT }), async (c) => {
     if (!SITE || !EMAIL || !TOKEN) return c.json({ error: 'Feedback is not set up on this server' }, 503)
     const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
@@ -57,18 +288,16 @@ export function mountFeedback(app: Hono<any>) {
     const body = (await c.req.json().catch(() => null)) as FeedbackBody | null
     const text = str(body?.text, TEXT_MAX).trim()
     if (!text) return c.json({ error: 'Say something first' }, 400)
-    const platform = str(body?.platform, 40) || 'unknown'
-    const version = str(body?.version, 80) || 'unknown'
+    const platform = line(body?.platform, 40)
+    const version = line(body?.version, 80)
     const shot = str(body?.screenshot, LIMIT)
     const user = await userFromHeader(c.req.header('Authorization'))
-    const first = text.split('\n')[0].trim()
-    const summary = `[feedback] ${first.length > 120 ? first.slice(0, 117) + '...' : first}`
+    const summary = `[feedback] ${titleOf(text)}`
     const lines = [text, '', `From: ${user ? `${user.name ?? ''} <${user.email}>`.trim() : 'not signed in'}`, `Platform: ${platform}`, `Version: ${version}`]
-    const base = `https://${SITE}/rest/api/3`
-    const made = await fetch(`${base}/issue`, {
+    const made = await fetch(`${BASE}/issue`, {
       method: 'POST',
       headers: { Authorization: auth(), 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ fields: { project: { key: PROJECT }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(lines.join('\n')), labels: ['feedback', platform.replace(/\W+/g, '-')] } }),
+      body: JSON.stringify({ fields: { project: { key: PROJECT }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(lines.join('\n')), labels: [FROM_APP, platformLabel(platform)] } }),
     }).catch((err: unknown) => {
       console.error('[feedback] Jira unreachable:', err)
       return null
@@ -78,11 +307,16 @@ export function mountFeedback(app: Hono<any>) {
       return c.json({ error: 'Could not file it just now. Try again shortly.' }, 502)
     }
     const { key } = (await made.json()) as { key: string }
+    // Kept with the account, so its history can show it; the ticket is filed whether this works or not.
+    if (user) {
+      await pool.query('INSERT INTO feedback (key, user_id, text, platform, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING', [key, user.id, text, platform, new Date()])
+        .catch((err: unknown) => console.error('[feedback] filed', key, 'but not kept in the account:', err))
+    }
     const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(shot)
     if (m) {
       const form = new FormData()
       form.append('file', new Blob([Buffer.from(m[2], 'base64')], { type: `image/${m[1]}` }), `screenshot.${m[1] === 'jpeg' ? 'jpg' : 'png'}`)
-      const att = await fetch(`${base}/issue/${key}/attachments`, { method: 'POST', headers: { Authorization: auth(), 'X-Atlassian-Token': 'no-check' }, body: form }).catch(() => null)
+      const att = await fetch(`${BASE}/issue/${key}/attachments`, { method: 'POST', headers: { Authorization: auth(), 'X-Atlassian-Token': 'no-check' }, body: form }).catch(() => null)
       if (!att?.ok) console.error('[feedback] the screenshot did not attach to', key, att?.status)
     }
     console.log('[feedback]', key, platform, user ? 'signed in' : 'anonymous')

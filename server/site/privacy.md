@@ -61,7 +61,7 @@ The clerk can also use a key of your own: you paste a key from Anthropic, OpenAI
 
 ## If you send feedback
 
-Feedback is something you send on purpose: the Feedback button in the deck or on the phone, the offer that appears after you take a screenshot of Mayorly, or the Mayorly button in Chrome's toolbar. From Chrome, the extension hands your words, the name of the site you were on and, only if you tick it, a picture of that tab to Mayorly on your computer, which sends them on as below. What you write, the screenshot if you leave it in, the platform and the app's version go to the server, which files them as a ticket on the developer's issue tracker (Jira, run by Atlassian, under Atlassian's terms). If you are signed in, the ticket also carries your account's name and email so the developer can answer you. A screenshot is never sent unless you press Send. On a computer, Mayorly looks for a new screenshot only while its deck is open, in the folder your system saves screenshots to and on the clipboard; on a Mac this is why it may ask to read your Desktop folder.
+Feedback is something you send on purpose: the Feedback button in the deck or on the phone, the offer that appears after you take a screenshot of Mayorly, or the Mayorly button in Chrome's toolbar. From Chrome, the extension hands your words, the name of the site you were on and, only if you tick it, a picture of that tab to Mayorly on your computer, which sends them on as below. What you write, the screenshot if you leave it in, the platform and the app's version go to the server, which files them as a ticket on the developer's issue tracker (Jira, run by Atlassian, under Atlassian's terms). If you are signed in, the ticket also carries your account's name and email so the developer can answer you, and the server keeps your words and the ticket's number with your account, so Feedback's History can show you what you sent and where it stands. Deleting your account deletes that copy; the ticket stays on the tracker. History also shows everyone who is signed in the titles of the tickets the developer wrote. It never shows anyone else what you sent, unless the developer marks your ticket public, which shows its title and nothing else. A screenshot is never sent unless you press Send. On a computer, Mayorly looks for a new screenshot only while its deck is open, in the folder your system saves screenshots to and on the clipboard; on a Mac this is why it may ask to read your Desktop folder.
 
 ## Children
 
@@ -75,4 +75,4 @@ If this policy changes, the change is recorded in the Mayorly repository with th
 
 Open an issue in the Mayorly repository on GitHub.
 
-*Last updated 2026-12-19.*
+*Last updated 2026-12-22.*
