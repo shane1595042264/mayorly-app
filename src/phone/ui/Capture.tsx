@@ -4,6 +4,7 @@ import { announce, captured, tap } from '../feel'
 import { Broom, CalendarPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
 import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepTray, useClerk } from '../ai'
 import type { TimeAsk } from '../../shared/capture'
+import { isEnter } from '../../shared/ime'
 import { fromFields } from '../calendar'
 import { dictationAvailable, listen } from '../dictation'
 import { act, useMayorly } from '../store'
@@ -111,7 +112,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if (isEnter(e) && !e.shiftKey) {
             e.preventDefault()
             void add(false)
           }

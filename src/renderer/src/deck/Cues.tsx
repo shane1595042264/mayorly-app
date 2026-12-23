@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CaretDown, CaretRight, Eye, EyeSlash, Plus, X } from '@phosphor-icons/react'
 import { isWatched, watchedCues } from '../../../shared/streamdeath'
+import { isEnter } from '../../../shared/ime'
 import { current, dispatch } from '../store'
 
 // Context switch rules: cues in your words for when to leave something and do something
@@ -85,7 +86,7 @@ export function Cues({ id, title, cues, live, example, inRow }: { id: string; ti
         </ul>
       )}
       <div className="cues-add">
-        <input value={draft} placeholder={cues.length ? 'Another cue' : example} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} aria-label="New cue" />
+        <input value={draft} placeholder={cues.length ? 'Another cue' : example} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} aria-label="New cue" />
         <button className="btn" onClick={add} disabled={!draft.trim()}><Plus size={14} /> Add cue</button>
       </div>
     </Box>

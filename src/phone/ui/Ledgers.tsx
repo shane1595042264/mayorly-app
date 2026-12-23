@@ -16,6 +16,7 @@ import { captured, tap } from '../feel'
 import { CouchArt, LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm, useOpen } from './parts'
 import { agoLabel, recentlyAdded } from '../recent'
 import { dayTimeLabel } from '../calendar'
+import { isEnter } from '../../shared/ime'
 
 // The shelf: what was added lately and where each thing went, every ledger with what is open in
 // it and today's time, the tray of unfiled entries, and inside a ledger its entries in the flow's
@@ -263,7 +264,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
         {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}</> : 'Tray'}
       </h1>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
-      <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
+      <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
       <div className="list" style={{ marginTop: 10 }}>
         <AnimatePresence initial={false} mode="popLayout">
           {entries.map((e, i) => {

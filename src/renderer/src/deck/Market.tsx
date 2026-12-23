@@ -10,6 +10,7 @@ import { noteOrigin } from '../lib/origin'
 import { sfx } from '../lib/sound'
 import { dispatch, useNow } from '../store'
 import { bringBackIdeas, BUY_GAP_MS, HOLD_MS, ideasAway, ideasLeft, NOTE_MAX, NOTICE_MS, PRICE_FIRST, putAwayIdea, sellIdea, TITLE_MAX, wholePrice, type Idea } from '../../../shared/market'
+import { isEnter } from '../../../shared/ime'
 
 // The market: actions bought with coins at a price you set, with no timer. The couch sells
 // time by the block; this sells a thing at once (empower the next game, a night off). A card
@@ -743,7 +744,7 @@ function EditItem({ it, done }: { it: MarketItem; done: () => void }) {
         if (e.key === 'Escape') {
           e.stopPropagation()
           done()
-        } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+        } else if (isEnter(e) && (e.target as HTMLElement).tagName === 'INPUT') {
           e.preventDefault()
           save()
         }
@@ -757,7 +758,7 @@ function EditItem({ it, done }: { it: MarketItem; done: () => void }) {
         maxLength={TITLE_MAX}
         onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (isEnter(e)) {
             e.preventDefault()
             save()
           }

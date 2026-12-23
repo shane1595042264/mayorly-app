@@ -8,6 +8,7 @@ import { useShownCoins } from '../../renderer/src/lib/coinView'
 import { Pixel, PixelAnim } from '../../renderer/src/lib/Pixel'
 import { sfx } from '../../renderer/src/lib/sfx'
 import { bringBackIdeas, BUY_GAP_MS, HOLD_MS, ideasAway, ideasLeft, NOTE_MAX, NOTICE_MS, PRICE_FIRST, PRICE_MAX, putAwayIdea, sellIdea, standing, TITLE_MAX, wholePrice, type Idea } from '../../shared/market'
+import { isEnter } from '../../shared/ime'
 import { act, current, useMayorly, useNow } from '../store'
 import { arc, FLIGHT_MS, flyCoins, middleOf, useFlights, type Flight } from '../coins'
 import { captured, refuse, tap, waiting } from '../feel'
@@ -126,7 +127,7 @@ export function Market({ purse }: { purse: RefObject<HTMLElement | null> }) {
   return (
     <>
       <p className="help mk-help">{items.length ? 'Yours at once, at your price. Hold Buy to spend.' : 'Price the things you want in coins, one for each tomato finished at the desk.'}</p>
-      <input className="field" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next()} placeholder="Put something up for sale" aria-label="New market item" enterKeyHint="next" autoComplete="off" />
+      <input className="field" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && next()} placeholder="Put something up for sale" aria-label="New market item" enterKeyHint="next" autoComplete="off" />
       <ul className="mk-list">
         <AnimatePresence initial={false}>
           {items.map((it, i) => (
@@ -457,13 +458,13 @@ function ItemForm({ item, first, onClose, onAdded }: { item: MarketItem | null; 
       action={typing ? <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>Done</button> : undefined}>
       {gone && <p className="cal-sheet-note danger cal-first">Taken off on another device. Save puts it back.</p>}
       <label className="label" htmlFor="mk-title">What it is</label>
-      <textarea ref={field} id="mk-title" className="field entry-title" rows={title.length > 32 ? 2 : 1} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} placeholder="Empower the next game" autoComplete="off" enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); field.current?.blur() } }} aria-invalid={tried && missing} aria-describedby={tried && missing ? 'mk-title-problem' : undefined} />
+      <textarea ref={field} id="mk-title" className="field entry-title" rows={title.length > 32 ? 2 : 1} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} placeholder="Empower the next game" autoComplete="off" enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); field.current?.blur() } }} aria-invalid={tried && missing} aria-describedby={tried && missing ? 'mk-title-problem' : undefined} />
       {tried && missing && <p id="mk-title-problem" className="error" role="alert">It needs a name.</p>}
       <span className="label" id="mk-price-label">Price</span>
       <PriceField value={price} set={setPrice} onTyping={setTyping} />
       <p className="help mk-price-help">{price} {price === 1 ? 'tomato' : 'tomatoes'} at the desk, about {span(price * s.settings.focusMin * 60_000)}. You have {have} {coinsWord(have)}.</p>
       <label className="label" htmlFor="mk-note">When it is allowed</label>
-      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after a LeetCode solved in time" />
+      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after a LeetCode solved in time" />
       <div className="btn-row cal-form-actions">
         <button type="button" className="btn white" onClick={save}>{item ? 'Save' : 'Put it up for sale'}</button>
       </div>

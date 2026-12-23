@@ -10,6 +10,7 @@ import { leftScreen } from '../juice'
 import { dismissToast } from '../toast'
 import { Market } from './Market'
 import { Coin, Sheet, useArm } from './parts'
+import { isEnter } from '../../shared/ime'
 
 // Where coins go: the couch, which sells time by the tomato, and the market, which sells a thing at
 // once at the price you set (Market.tsx). Their two names are the title, the one you are on lit;
@@ -82,7 +83,7 @@ function CouchList() {
   return (
     <>
       <p className="help" style={{ padding: '2px 4px 14px' }}>{coins > 0 ? `Every tomato of time here costs one coin of the ${coins} the desk has paid, however it is split up.` : 'Every tomato of time here costs one coin, and the desk pays one for every tomato.'}</p>
-      <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Add something to enjoy" aria-label="New couch item" enterKeyHint="done" />
+      <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder="Add something to enjoy" aria-label="New couch item" enterKeyHint="done" />
       <div className="list" style={{ marginTop: 10 }}>
         <AnimatePresence initial={false}>
         {items.map((x, i) => {

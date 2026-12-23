@@ -4,6 +4,7 @@ import { Check, Plus, X } from '@phosphor-icons/react'
 import { blockView, type Entry, type MayorlyState } from '@core/index'
 import { bridge } from '../bridge'
 import { dispatch, useMayorly } from '../store'
+import { isEnter } from '../../../shared/ime'
 
 // The quick drawer: what is on the desk, with room to write under it. A task and a couch
 // item alike get their context switch rules, a few lines of notes and a checklist. It hangs
@@ -170,7 +171,7 @@ function Lines(props: {
           spellCheck={false}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && draft.trim()) {
+            if (isEnter(e) && draft.trim()) {
               e.preventDefault()
               onAdd(draft)
               setDraft('')
@@ -193,7 +194,7 @@ function Line({ text, onCommit }: { text: string; onCommit: (t: string) => void 
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => { if (value.trim() && value.trim() !== text) onCommit(value) }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (isEnter(e)) (e.target as HTMLInputElement).blur()
       }}
     />
   )

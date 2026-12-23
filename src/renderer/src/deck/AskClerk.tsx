@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Sparkle, X } from '@phosphor-icons/react'
 import type { Arrangement } from '../../../shared/bridge'
+import { isEnter } from '../../../shared/ime'
 import { bridge } from '../bridge'
 import { onCalendarAsk, takeCalendarAsk } from '../lib/calendarAsk'
 import { ArtIcon } from '../lib/Pixel'
@@ -56,7 +57,7 @@ export function AskClerk() {
 
   if (proposal) {
     return (
-      <section className="cal-sel ask-card" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); discard() } else if (e.key === 'Enter' && !needs.length) { e.preventDefault(); void apply() } e.stopPropagation() }} tabIndex={-1} ref={(el) => el?.focus()}>
+      <section className="cal-sel ask-card" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); discard() } else if (isEnter(e) && !needs.length) { e.preventDefault(); void apply() } e.stopPropagation() }} tabIndex={-1} ref={(el) => el?.focus()}>
         <h3 className="side-title caps"><ArtIcon id="icon.clerk" size={12} fallback={<Sparkle size={12} weight="fill" />} /> The clerk proposes</h3>
         <p className="ask-say mono">{proposal.say}</p>
         {proposal.ask && <p className="field-help">{proposal.ask}</p>}
@@ -101,7 +102,7 @@ export function AskClerk() {
         placeholder={aiOn() ? 'move leetcode to tomorrow 9am' : 'Add an AI key in Settings to ask'}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (isEnter(e)) {
             e.preventDefault()
             void send(text)
           }

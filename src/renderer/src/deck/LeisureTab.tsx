@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { StreamStatus } from '../../../shared/streamdeath'
+import { isEnter } from '../../../shared/ime'
 import { bridge } from '../bridge'
 import { AnimatePresence, motion } from 'motion/react'
 import { Couch, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
@@ -399,7 +400,7 @@ function Rename({ item, done }: { item: LeisureItem; done: () => void }) {
         if (title.trim() && title !== item.title) dispatch({ type: 'leisure/update', id: item.id, patch: { title } })
       }}
       onKeyDown={(ev) => {
-        if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur()
+        if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
         if (ev.key === 'Escape') {
           setTitle(item.title)
           done()

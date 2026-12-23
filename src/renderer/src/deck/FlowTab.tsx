@@ -16,6 +16,7 @@ import { EntryHistory } from './EntryHistory'
 import { CueCount, CueToggle, Cues } from './Cues'
 import { LedgerSelect } from './LedgerSelect'
 import { tip } from '../lib/tips'
+import { isEnter } from '../../../shared/ime'
 
 export function FlowTab({ s }: { s: MayorlyState }) {
   const now = useNow(5000)
@@ -208,7 +209,7 @@ function Row({ e, s, index, live, selected, renameTick, now, onDrop, expanded, o
             if (title.trim() && title !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
           }}
           onKeyDown={(ev) => {
-            if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur()
+            if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
             if (ev.key === 'Escape') {
               setTitle(e.title)
               setEditing(false)

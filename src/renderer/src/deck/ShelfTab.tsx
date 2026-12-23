@@ -21,6 +21,7 @@ import { art } from '../lib/art'
 import { Pixel } from '../lib/Pixel'
 import { keyLabel, keysFor } from '../lib/keymap'
 import { tip } from '../lib/tips'
+import { isEnter } from '../../../shared/ime'
 
 // The ledger shelf: nine bays. Every ledger here is hand-written by you, so the
 // clerk may file into it but never rename, merge or remove it. With room for it, the
@@ -458,7 +459,7 @@ function LedgerRow({ s, e, index, now, live, selected, renameTick, expanded, onT
             if (title.trim() && title !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
           }}
           onKeyDown={(ev) => {
-            if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur()
+            if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
             if (ev.key === 'Escape') { setTitle(e.title); setEditing(false) }
           }}
         />

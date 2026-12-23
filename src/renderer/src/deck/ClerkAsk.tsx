@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { ClerkQuestion } from '../../../shared/bridge'
+import { isEnter } from '../../../shared/ime'
 import { art } from '../lib/art'
 import { Pixel } from '../lib/Pixel'
 import { bridge } from '../bridge'
@@ -77,7 +78,7 @@ export function ClerkAsk() {
               }}
               onFocus={() => { if (!text) arm() }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') answer()
+                if (isEnter(e)) answer()
                 if (e.key === 'Escape') dismiss()
                 e.stopPropagation()
               }}
