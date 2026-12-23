@@ -1,6 +1,8 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '../core/index'
-import { digitsOf, hear, makeVoice, picked, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
+import { asSaid, digitsOf, expected, hear, makeVoice, pauseAfter, picked, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
 
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
 const EAGER: VoiceOptions = { askBeforeClear: false }
@@ -9,6 +11,8 @@ const EAGER: VoiceOptions = { askBeforeClear: false }
 function world() {
   let n = 0
   let s = sampleState(T0, () => `id${++n}`)
+  // Coins for the couch.
+  s.tokens = [{ id: 'gift', at: T0, amount: 9, reason: 'harvest', tomatoes: 9, sittingId: 'old' }]
   const run = (a: Action, now = T0) => {
     s = reduce(s, a, { now, newId: () => `id${++n}`, random: () => 0.5, device: 'here' }).state
   }
@@ -69,8 +73,30 @@ describe('voice: what must do nothing', () => {
     'jump to conclusions',
     'yes',
     'the second one',
+    // Said to a teammate, over a pan, to a friend: none of it to Mayorly.
+    'go', 'hold', 'play', 'clear', "I'm done", 'well done', 'oh, well done', 'take that back', 'continue', 'go on',
+    'add some salt', 'add the milk', 'add two eggs', 'add it to the list', 'add that', 'new task force', 'capture the flag',
+    'switch the lights off', 'player one', 'to do that you need a key',
+    // Asked of somebody, or said to a child.
+    'can you clear this', 'can you pause it', 'could you switch', 'so done', 'done thanks', 'clear it for me', 'go to sleep now', "let's switch", 'can you add salt',
+    // Names nobody has.
+    'switch to it', 'switch to that', 'switch to me', 'switch to something else', 'switch to low heat', 'swap to mid', 'can you switch to decaf',
+    'last task', 'no break', 'back to work',
+    // In the pan, in a page, in a call.
+    'add salt', 'add garlic and onions', 'add water', 'add water to the pot', 'add both sides', 'add Sarah to the group chat', 'add comments', 'add John as a reviewer',
+    'to do well in this class you have to study', 'to do nothing', 'new tasks every day', 'new task everyone', 'remind me to never do that again', 'remind me to tell you something', 'Add garlic. Then stir it.',
   ])('"%s"', (line) => {
     expect(one(w.s, line)).toEqual({ kind: 'none' })
+  })
+
+  it('a command that is said to people too, with one word of a title: "open the door" is not Fix the front door', () => {
+    const v = world()
+    for (const title of ['Fix the front door', 'Wash the car', 'Work on the Q4 deck', 'Call the dentist', 'Clean the windows', 'Laundry', 'Take out the trash']) v.run({ type: 'entry/capture', text: `LGL: ${title}` })
+    v.run({ type: 'leisure/add', title: 'League of Legends' })
+    for (const line of ['open the door', 'start the car', 'go to work', 'go to the dentist', 'open the window please', 'switch it on', 'switch cars', 'switch the laundry', 'swap the laundry', 'start League'])
+      expect(one(v.s, line), line).toEqual({ kind: 'none' })
+    for (const [line, says] of [['open the front door', 'On Fix the front door'], ['start the laundry', 'On Laundry'], ['switch to the door', 'On Fix the front door'], ['switch to laundry', 'On Laundry'], ['play League', 'On League of Legends'], ['start working on the deck', 'On Work on the Q4 deck'], ['switch the windows', 'On Clean the windows'], ['can you switch to the car', 'On Wash the car']] as const)
+      expect(one(v.s, line), line).toMatchObject({ kind: 'act', says })
   })
 })
 
@@ -139,7 +165,7 @@ describe('voice: the commands', () => {
     expect(yes[0]).toEqual({ kind: 'confirm', says: 'Clear Review lease renewal?' })
     expect(yes[1]).toMatchObject({ kind: 'act', actions: [{ type: 'entry/complete' }] })
     const no = say(w.s, ['done', 'never mind', 'yes'], ask).replies
-    expect(no.slice(1)).toEqual([{ kind: 'say', says: 'Never mind' }, { kind: 'none' }])
+    expect(no.slice(1)).toEqual([{ kind: 'say', says: 'Never mind', own: true }, { kind: 'none' }])
   })
 
   it('says what is on, and how long is left', () => {
@@ -151,6 +177,67 @@ describe('voice: the commands', () => {
     const w = world()
     expect(one(w.s, 'Add buy eggs.')).toEqual({ kind: 'capture', line: 'buy eggs', says: 'Added: buy eggs' })
     expect(one(w.s, 'Hey Mayorly, remind me to call Mom at 5.')).toMatchObject({ kind: 'capture', line: 'call Mom at 5' })
+  })
+
+  it('adds what is named a task, put on a list or given a time, however it begins', () => {
+    const w = world()
+    for (const [line, added] of [
+      ['Add milk to my list.', 'milk'], ['add a task to call the bank', 'call the bank'], ['Add a meeting with Bob tomorrow at 3', 'a meeting with Bob tomorrow at 3'],
+      ['new task clean the garage', 'clean the garage'], ['Add by milk.', 'buy milk'], ['Remind me to call the dentist to morrow.', 'call the dentist tomorrow'],
+    ]) expect(one(w.s, line), line).toMatchObject({ kind: 'capture', line: added })
+  })
+
+  it('takes what is put on a list of things to buy as something to buy, and a reminder with its time where it was said', () => {
+    const w = world()
+    for (const [line, added] of [
+      ['Add milk to my shopping list.', 'buy milk'], ['add buy milk to the grocery list', 'buy milk'], ['put eggs on the shopping list', 'buy eggs'], ['add two eggs to my list', 'two eggs'],
+      ['Remind me tomorrow to buy milk.', 'buy milk tomorrow'], ['Set a reminder to call Dr. Lee', 'call Dr. Lee'], ['Add buy milk. Tomorrow at 3.', 'buy milk tomorrow at 3'], ['add dentist appointment', 'dentist appointment'],
+      ['add water the plants', 'water the plants'], ['Can you remind me to call Mom?', 'call Mom'],
+    ]) expect(one(w.s, line), line).toMatchObject({ kind: 'capture', line: added })
+    // A thing with nothing to do about it only where it is to be eager.
+    expect(one(w.s, 'add math homework')).toMatchObject({ kind: 'capture' })
+    expect(one(w.s, 'add math homework', { ...EAGER, sure: 'steady' })).toEqual({ kind: 'none' })
+  })
+
+  it('takes a command in more than one wording', () => {
+    const w = world()
+    w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id, ledgerId: null })
+    for (const line of ['go back to the last task', 'switch to the previous task', 'switch to the other one', 'switch again', 'Switch. Switch.', 'can you switch tasks']) expect(one(w.s, line), line).toMatchObject({ actions: [{ type: 'desk/switch' }] })
+    for (const line of ['pause my timer', 'pause this task', 'stop my timer', 'can you pause the timer', 'Mayorly, can you pause it']) expect(one(w.s, line), line).toMatchObject({ says: 'Paused' })
+    for (const line of ['mark this task as done', 'clear my task', 'task complete', 'check this task off', 'okay, done']) expect(one(w.s, line), line).toMatchObject({ says: 'Cleared Do the dishes' })
+    for (const line of ['what is on', "what's on right now", 'what am I working on', 'how much time do I have left', 'how long is left']) expect(one(w.s, line), line).toEqual({ kind: 'say', says: 'Do the dishes, 25 min left' })
+    for (const line of ["now switch to Baldur's Gate three", "let's switch to Baldur's Gate three", "Switch to Baldur's Gate three instead.", 'switch me to baldurs gate 3', "switch to um Baldur's Gate three", 'switch to BG three', "no wait, switch to playing Baldur's Gate three"])
+      expect(one(w.s, line), line).toMatchObject({ says: "On Baldur's Gate 3" })
+    expect(one(w.s, 'skip my break')).toEqual({ kind: 'say', says: 'No rest to skip' })
+    w.run({ type: 'desk/pause' })
+    for (const line of ['unpause the timer', 'start my timer', 'continue the timer', 'back to work', 'start again']) expect(one(w.s, line), line).toMatchObject({ says: 'Going again' })
+  })
+
+  it('takes a number as it is said: a date, a time, letters and a year', () => {
+    const w = world()
+    for (const title of ['IEM 12/22', 'IEM 12/8', 'Read chapter 20', 'Read chapter 21', '1:1 with Dana', '2026 taxes', '401k rollover', 'MAYOR-82', 'Q4 planning', 'CS 101 homework']) w.run({ type: 'entry/capture', text: `LGL: ${title}` })
+    for (const [name, title] of [
+      ['IEM twelve twenty two', 'IEM 12/22'], ['IEM twelve eight', 'IEM 12/8'], ['I E M December eighth', 'IEM 12/8'], ['chapter twenty one', 'Read chapter 21'], ['chapter twenty-one', 'Read chapter 21'], ['chapter twenty', 'Read chapter 20'],
+      ['one on one with Dana', '1:1 with Dana'], ['one on one', '1:1 with Dana'], ['twenty twenty six taxes', '2026 taxes'], ['four oh one K', '401k rollover'], ['mayor eighty two', 'MAYOR-82'], ['Q four', 'Q4 planning'], ['CS one oh one', 'CS 101 homework'],
+    ]) expect(one(w.s, `switch to ${name}`), name).toMatchObject({ kind: 'act', says: `On ${title}` })
+    // One that is not there goes to no other.
+    for (const name of ['chapter twenty two', 'IEM twelve nine', 'mayor eighty three']) expect(one(w.s, `switch to ${name}`), name).toMatchObject({ kind: 'clerk' })
+  })
+
+  it('takes what a recognizer writes for a command it half heard', () => {
+    const w = world()
+    w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id, ledgerId: null })
+    for (const line of ['Switched back.', 'Switched bag.', 'Switchback.']) expect(one(w.s, line), line).toMatchObject({ kind: 'act', actions: [{ type: 'desk/switch' }] })
+    for (const line of ["Clear, it's.", 'clear it is']) expect(one(w.s, line), line).toMatchObject({ kind: 'act', says: 'Cleared Do the dishes' })
+    for (const line of ["Switched or Baldur's Gate three", 'switch a footwork drills', 'Switch boulders gate three.']) expect(one(w.s, line), line).toMatchObject({ kind: 'act', actions: [{ type: 'desk/select' }] })
+    expect(one(w.s, "Player Baldur's Gate three.")).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
+  })
+
+  it('finds a name by its sound when no title is written so, and offers those that sound as much alike', () => {
+    const w = world()
+    expect(one(w.s, 'Switch to boulders gate three.')).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
+    expect(one(w.s, 'Switch to boulders gate.')).toMatchObject({ kind: 'choose' })
+    expect(one(w.s, 'Switch to the lighthouse.')).toMatchObject({ kind: 'clerk' })
   })
 
   it('sleeps until "wake up", acting on nothing meanwhile', () => {
@@ -179,7 +266,7 @@ describe('voice: choosing out loud', () => {
 
   it('closes on "never mind", on another command, and when its time is up', () => {
     const w = world()
-    expect(say(w.s, ["switch to Baldur's Gate", 'never mind', 'two']).replies.slice(1)).toEqual([{ kind: 'say', says: 'Never mind' }, { kind: 'none' }])
+    expect(say(w.s, ["switch to Baldur's Gate", 'never mind', 'two']).replies.slice(1)).toEqual([{ kind: 'say', says: 'Never mind', own: true }, { kind: 'none' }])
     expect(say(w.s, ["switch to Baldur's Gate", 'pause', 'two']).replies.slice(1).map((r) => r.kind)).toEqual(['act', 'none'])
     let v = hear(VOICE_START, "switch to Baldur's Gate", w.s, T0, EAGER).v
     v = hear(v, 'what a game that was', w.s, T0 + 1000, EAGER).v
@@ -187,33 +274,435 @@ describe('voice: choosing out loud', () => {
     expect(hear(v, 'two', w.s, T0 + WINDOW_MS + 1, EAGER).reply).toEqual({ kind: 'none' })
   })
 
-  it('a third choice out of range is no answer', () => {
+  it('a third choice out of range is no answer, unless one of them has it for its number', () => {
     const w = world()
     expect(say(w.s, ["switch to Baldur's Gate", 'the fifth one']).replies[1]).toEqual({ kind: 'none' })
+    for (const line of ['three', 'number three', 'gate three']) expect(say(w.s, ["switch to Baldur's Gate", line]).replies[1], line).toMatchObject({ says: "On Baldur's Gate 3" })
+  })
+
+  it('takes any that matched by its name, not only those shown, asks again of the few that are left, and knows a place', () => {
+    const w = world()
+    for (const title of ['Report for Dana', 'Report for Sam', 'Q3 report', 'Lab report', 'Expense report', 'Bug report', 'Weekly report', 'Weekly expense report']) w.run({ type: 'entry/capture', text: `${/lab/i.test(title) ? 'DNC' : 'LGL'}: ${title}` })
+    const after = (...lines: string[]) => say(w.s, ['switch to the report', ...lines]).replies.at(-1)
+    expect(say(w.s, ['switch to the report']).replies[0]).toMatchObject({ kind: 'choose', says: 'More than five: say more of the name, or pick one' })
+    expect((after() as { options: unknown[] }).options).toHaveLength(5)
+    for (const [line, says] of [['bug report', 'On Bug report'], ['the bug', 'On Bug report'], ['the one for Dana', 'On Report for Dana'], ['the weekly report', 'On Weekly report'], ['the middle one', 'On Q3 report'], ['the second option', 'On Report for Sam'], ['the dance one', 'On Lab report']] as const)
+      expect(after(line), line).toMatchObject({ kind: 'act', says })
+    expect(after('weekly')).toMatchObject({ kind: 'choose', options: [{ title: 'Weekly report' }, { title: 'Weekly expense report' }] })
+    expect(after('weekly', 'two')).toMatchObject({ says: 'On Weekly expense report' })
+    for (const line of ['nah', 'cancel that', 'none of these', 'close it']) expect(after(line), line).toMatchObject({ says: 'Never mind' })
+    for (const line of ['the', 'is', 'so', 'the other one']) expect(after(line), line).toEqual({ kind: 'none' })
+  })
+
+  it('takes an answer with a verb in front, as people give one', () => {
+    const w = world()
+    for (const line of ['switch to the second one', 'go to number two', 'play the second one', "let's do the second one", "I'll take the second one", 'ye the 2nd one', 'no, the second one', 'switch to the stream', 'play the stream one'])
+      expect(say(w.s, ["switch to Baldur's Gate", line]).replies[1], line).toMatchObject({ kind: 'act', says: "On Baldur's Gate stream" })
+    // Another name is a switch of its own, and "switch to" by itself no "two".
+    expect(say(w.s, ["switch to Baldur's Gate", 'switch to the dishes']).replies[1]).toMatchObject({ says: 'On Do the dishes' })
+    expect(say(w.s, ["switch to Baldur's Gate", 'switch to']).replies[1]).toEqual({ kind: 'none' })
+  })
+
+  it('takes the day of a date for an answer', () => {
+    const w = world()
+    for (const title of ['IEM 12/22', 'IEM 12/8']) w.run({ type: 'entry/capture', text: `LGL: ${title}` })
+    for (const [line, says] of [['the eighth', 'On IEM 12/8'], ['twelve twenty two', 'On IEM 12/22'], ['December eighth', 'On IEM 12/8'], ['the twenty second', 'On IEM 12/22']] as const)
+      expect(say(w.s, ['switch to IEM', line]).replies[1], line).toMatchObject({ kind: 'act', says })
+  })
+})
+
+describe('voice: a breath in the middle', () => {
+  it('waits for the name after "switch to the", for a while', () => {
+    const w = world()
+    expect(say(w.s, ['Switch to the', 'dishes.']).replies).toMatchObject([{ kind: 'none' }, { kind: 'act', says: 'On Do the dishes' }])
+    expect(say(w.s, ['Switch to, um,', 'the store', 'pause']).replies).toMatchObject([{ kind: 'none' }, { kind: 'none' }, { says: 'Paused' }])
+    const v = hear(VOICE_START, 'Switch to the', w.s, T0, EAGER).v
+    expect(hear(v, 'dishes', w.s, T0 + 6_000, EAGER).reply).toEqual({ kind: 'none' })
+    expect(one(w.s, 'dishes')).toEqual({ kind: 'none' })
+  })
+
+  it('takes "to the dishes" for the rest of a "switch" it had done, and goes there from where the desk was', () => {
+    const w = world()
+    w.run({ type: 'desk/select', entryId: w.entry('Footwork drills').id, ledgerId: null })
+    const first = hear(VOICE_START, 'Switch.', w.s, T0, EAGER)
+    expect(first.reply).toMatchObject({ says: 'On Review lease renewal' })
+    for (const a of (first.reply as { actions: Action[] }).actions) w.run(a)
+    const then = hear(first.v, 'to the dishes', w.s, T0 + 2_000, EAGER)
+    expect(then.reply).toMatchObject({ kind: 'act', says: 'On Do the dishes' })
+    for (const a of (then.reply as { actions: Action[] }).actions) w.run(a)
+    expect(w.s.desk).toMatchObject({ block: { entryId: w.entry('Do the dishes').id }, previous: { entryId: w.entry('Footwork drills').id } })
+    // With a wake phrase too, which was said before the switch; not later, and not after another act.
+    expect(hear(first.v, 'to the dishes', w.s, T0 + 2_000, { ...EAGER, phrase: 'hey tomato' }).reply).toMatchObject({ kind: 'say' })
+    expect(hear(first.v, 'to the dishes', w.s, T0 + 6_000, EAGER).reply).toEqual({ kind: 'none' })
+    expect(one(w.s, 'to the dishes')).toEqual({ kind: 'none' })
+    expect(shaped('to the dishes', false)).toBe(true)
+  })
+})
+
+describe('voice: undo puts the desk back as it stood', () => {
+  const does = (w: ReturnType<typeof world>, v: VoiceState, line: string, at = T0) => {
+    const r = hear(v, line, w.s, at, EAGER)
+    if (r.reply.kind === 'act') for (const a of r.reply.actions) w.run(a, at)
+    return r
+  }
+  const MIN = 60_000
+
+  it('in the rest it was in, with what was left of it, and paused where it was paused', () => {
+    for (const [line, paused] of [['skip the rest', false], ['switch', false], ["switch to Baldur's Gate three", false], ['switch to the dishes', true]] as const) {
+      const w = world()
+      w.run({ type: 'desk/select', entryId: w.entry('Footwork drills').id, ledgerId: null })
+      for (let m = 1; m <= 27; m++) w.run({ type: 'desk/tick' }, T0 + m * MIN)
+      if (paused) w.run({ type: 'desk/pause' }, T0 + 27 * MIN)
+      expect(w.s.desk.block?.kind, line).toBe('rest')
+      const was = w.s.desk
+      const { v } = does(w, VOICE_START, line, T0 + 27 * MIN)
+      expect(w.s.desk.block?.kind, line).not.toBe('rest')
+      expect(does(w, v, 'undo', T0 + 28 * MIN).reply, line).toMatchObject({ kind: 'act' })
+      expect(w.s.desk, line).toMatchObject({ status: paused ? 'paused' : 'running', block: was.block, bankMs: 2 * MIN, restTask: { block: { entryId: w.entry('Footwork drills').id } } })
+    }
+  })
+
+  it('idle where it was idle, and nothing once it has gone somewhere else', () => {
+    const w = world()
+    w.run({ type: 'desk/standDown' })
+    const { v } = does(w, VOICE_START, 'switch to the dishes')
+    expect(w.s.desk.status).toBe('running')
+    expect(does(w, v, 'undo').reply).toMatchObject({ says: 'Off the desk' })
+    expect(w.s.desk.status).toBe('idle')
+    const again = does(w, VOICE_START, 'switch to the dishes').v
+    w.run({ type: 'desk/select', entryId: w.entry('Footwork drills').id, ledgerId: null })
+    expect(does(w, again, 'undo').reply).toEqual({ kind: 'say', says: 'Nothing to undo' })
+    expect(w.s.desk.block?.entryId).toBe(w.entry('Footwork drills').id)
+  })
+
+  it('only for a while', () => {
+    for (const line of ['switch to the dishes', 'done', 'add buy eggs', 'pause']) {
+      const w = world()
+      const { v } = does(w, VOICE_START, line)
+      expect(hear(v, 'undo', w.s, T0 + 9 * MIN, EAGER).reply, line).toMatchObject({ kind: 'act' })
+      expect(hear(v, 'undo', w.s, T0 + 11 * MIN, EAGER).reply, line).toEqual({ kind: 'say', says: 'Nothing to undo' })
+    }
+  })
+})
+
+describe('voice: a name like another', () => {
+  it('goes by whole words before a slip of a letter, and by that only where it sounds alike', () => {
+    const w = world()
+    for (const title of ['Quarterly report', 'Repot the plants', 'Booking the hotel', 'Walk the dog']) w.run({ type: 'entry/capture', text: `LGL: ${title}` })
+    expect(one(w.s, 'switch to the report')).toMatchObject({ says: 'On Quarterly report' })
+    w.run({ type: 'desk/select', entryId: w.entry('Quarterly report').id, ledgerId: null })
+    expect(one(w.s, 'switch to the report')).toEqual({ kind: 'say', says: 'Already on Quarterly report' })
+    expect(one(w.s, 'switch to the repot')).toMatchObject({ says: 'On Repot the plants' })
+    for (const line of ['switch to cooking', 'switch to talk']) expect(one(w.s, line), line).toMatchObject({ kind: 'clerk' })
+    for (const line of ['swap to cooking', 'swap to talk', 'swap to my bow', 'swap to the car']) expect(one(w.s, line), line).toEqual({ kind: 'none' })
+  })
+})
+
+describe('voice: a question nobody answered', () => {
+  it('makes nothing easier to say once its time is up, nor a task easier to clear while it is', () => {
+    const w = world()
+    const open = hear(VOICE_START, "switch to Baldur's Gate", w.s, T0, EAGER).v
+    const bent = (plain: string, text: string, strain: number): Said => ({ plain, text, strain })
+    expect(hear(open, bent('Play it.', 'Clear it.', 1.4), w.s, T0 + 1_000, EAGER).reply).toEqual({ kind: 'none' })
+    expect(hear(open, bent("What's up?", "What's on?", 1.9), w.s, T0 + 60_000, EAGER).reply).toEqual({ kind: 'none' })
+    expect(hear(open, bent("What's up?", "What's on?", 1.9), w.s, T0 + 1_000, EAGER).reply).toEqual({ kind: 'none' })
+    expect(hear(open, bent('So.', 'Two.', 1.9), w.s, T0 + 1_000, EAGER).reply).toMatchObject({ kind: 'act' })
+    const asked = hear(VOICE_START, 'done', w.s, T0, { askBeforeClear: true }).v
+    expect(hear(asked, bent('Yet.', 'Yes.', 1.9), w.s, T0 + 1_000, { askBeforeClear: true }).reply).toMatchObject({ says: 'Cleared Review lease renewal' })
+  })
+})
+
+describe('voice: a desk that runs on another device', () => {
+  /** The lease running on the phone since T0, held here as a sync brings it. */
+  const held = (now: number) => {
+    const w = world()
+    let k = 0
+    const ctx = (device: string, at: number) => ({ now: at, newId: () => `p${++k}`, random: () => 0.5, device })
+    let phone = reduce(w.s, { type: 'desk/claim', name: 'iPhone' }, ctx('phone-1', T0)).state
+    phone = reduce(phone, { type: 'desk/select', entryId: w.entry('Do the dishes').id }, ctx('phone-1', T0)).state
+    const here = reduce(w.s, { type: 'sync/replace', state: phone }, ctx('here', now)).state
+    expect(here.desk).toMatchObject({ status: 'paused', heldAt: now, device: { id: 'phone-1' } })
+    return here
+  }
+  const MIN = 60_000
+
+  it('runs, whatever the copy here looks like: pause pauses it, talk leaves it, and what is on is told as it is there', () => {
+    const s = held(T0 + 2 * MIN)
+    const at = T0 + 5 * MIN
+    expect(say(s, ['pause'], EAGER, at).replies[0]).toMatchObject({ kind: 'act', actions: [{ type: 'desk/pause' }], says: 'Paused' })
+    for (const line of ['go on', 'continue', 'keep going', 'carry on']) expect(say(s, [line], EAGER, at).replies[0], line).toEqual({ kind: 'none' })
+    expect(say(s, ['resume'], EAGER, at).replies[0]).toEqual({ kind: 'say', says: 'Already going' })
+    expect(say(s, ["what's on"], EAGER, at).replies[0]).toEqual({ kind: 'say', says: 'Do the dishes, 20 min left' })
+    expect(say(s, ['switch to the dishes'], EAGER, at).replies[0]).toEqual({ kind: 'say', says: 'Already on Do the dishes' })
+    expect(say(s, ['switch'], EAGER, at).replies[0]).toMatchObject({ kind: 'act', says: 'On Review lease renewal' })
+  })
+
+  it('has gone on to what comes next by the time it is asked of: the rest, and the block after it', () => {
+    const s = held(T0 + 2 * MIN)
+    s.settings = { ...s.settings, focusMin: 25, shortRestMin: 5, autoStartRest: true, autoStartFocus: false }
+    expect(say(s, ["what's on"], EAGER, T0 + 27 * MIN).replies[0]).toEqual({ kind: 'say', says: 'Rest, 3 min left' })
+    expect(say(s, ['skip the rest'], EAGER, T0 + 27 * MIN).replies[0]).toMatchObject({ kind: 'act', actions: [{ type: 'desk/skipRest' }] })
+    // Its next block waits, so there is nothing to pause, and going on is a command.
+    expect(say(s, ["what's on"], EAGER, T0 + 40 * MIN).replies[0]).toEqual({ kind: 'say', says: 'Do the dishes, waiting to start, 25 min left' })
+    expect(say(s, ['pause'], EAGER, T0 + 40 * MIN).replies[0]).toEqual({ kind: 'say', says: 'It has not started' })
+    expect(say(s, ['go on'], EAGER, T0 + 40 * MIN).replies[0]).toMatchObject({ kind: 'act', actions: [{ type: 'desk/resume' }] })
+  })
+})
+
+describe('voice: a couch with no coin left', () => {
+  const NO_COIN = 'No coins: a tomato at the desk buys a tomato on the couch'
+  const broke = () => {
+    const w = world()
+    w.s.tokens = []
+    return w
+  }
+
+  it('says so in place of going there, however it is asked for, and nothing is there to undo', () => {
+    const w = broke()
+    const r = say(w.s, ["switch to Baldur's Gate 3", 'undo'])
+    expect(r.replies).toEqual([{ kind: 'say', says: NO_COIN }, { kind: 'say', says: 'Nothing to undo' }])
+    expect(say(w.s, ["switch to Baldur's Gate", 'the second one']).replies[1]).toMatchObject({ kind: 'say', says: NO_COIN })
+    const item = w.couch("Baldur's Gate 3")
+    expect(picked(VOICE_START, item.id, 'the elf game', 'switch to the elf game', w.s, T0).reply).toEqual({ kind: 'say', says: NO_COIN })
+    // Work costs nothing.
+    expect(one(w.s, 'switch to the dishes')).toMatchObject({ kind: 'act' })
+  })
+
+  it('is not gone back to either, by a plain switch', () => {
+    const w = world()
+    w.run({ type: 'desk/select', leisureId: w.couch("Baldur's Gate 3").id })
+    w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id })
+    expect(one(w.s, 'switch')).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
+    w.s.tokens = []
+    expect(one(w.s, 'switch')).toEqual({ kind: 'say', says: NO_COIN })
+  })
+})
+
+describe('voice: what is for this computer alone', () => {
+  it('is an answer to what it asked, and its own sleep; a command is any computer\'s to do', () => {
+    const w = world()
+    const asked = say(w.s, ["switch to Baldur's Gate"]).v
+    const then = (v: VoiceState, line: string) => hear(v, line, w.s, T0 + 1000, EAGER).reply
+    expect(then(asked, 'the second one')).toMatchObject({ kind: 'act', own: true })
+    expect(then(asked, 'never mind')).toEqual({ kind: 'say', says: 'Never mind', own: true })
+    expect(then(asked, 'pause')).not.toHaveProperty('own')
+    expect(then(VOICE_START, 'go to sleep')).toMatchObject({ kind: 'say', own: true })
+    expect(then({ ...VOICE_START, asleep: true }, 'wake up')).toMatchObject({ kind: 'say', own: true })
+    expect(then(VOICE_START, "what's on")).not.toHaveProperty('own')
+  })
+})
+
+describe('voice: two readings of one sound', () => {
+  const heard = (plain: string, text: string, strain: number): Said => ({ plain, text, strain })
+  const kind = (s: MayorlyState, said: Said, opts: VoiceOptions = EAGER, v = VOICE_START) => hear(v, said, s, T0, opts).reply
+
+  it('goes by the plain one when it says something, and by the leaning one when it did not bend too far', () => {
+    const w = world()
+    // Bent all the way to a command, but what was heard was one already.
+    expect(kind(w.s, heard('Pause.', 'Resume.', 0.1))).toMatchObject({ says: 'Paused' })
+    expect(kind(w.s, heard('Cause.', 'Pause.', 0.4))).toMatchObject({ says: 'Paused' })
+    expect(kind(w.s, heard('Horse.', 'Pause.', 2.4))).toEqual({ kind: 'none' })
+    expect(kind(w.s, heard('switched or palders gave three', "Switch to Baldur's Gate three", 0.3))).toMatchObject({ says: "On Baldur's Gate 3" })
+  })
+
+  it('wants more for clearing a task than for the rest, and more of everything when it is to be careful', () => {
+    const w = world()
+    expect(kind(w.s, heard('Go.', 'Done.', 1.3))).toEqual({ kind: 'none' })
+    expect(kind(w.s, heard('Dun.', 'Done.', 0.5))).toMatchObject({ says: 'Cleared Review lease renewal' })
+    expect(kind(w.s, heard('Dun.', 'Done.', 0.5), { ...EAGER, sure: 'steady' })).toEqual({ kind: 'none' })
+    expect(kind(w.s, heard('Cause.', 'Pause.', 0.4), { ...EAGER, sure: 'careful' })).toEqual({ kind: 'none' })
+  })
+
+  it('adds only the plain words, and an "add" only the lean heard only before a thing to do', () => {
+    const w = world()
+    expect(kind(w.s, heard('Add buy milk.', 'Add by milk.', 0.1))).toMatchObject({ kind: 'capture', line: 'buy milk' })
+    expect(kind(w.s, heard('And call Mom on Friday.', 'Add call now on Friday.', 0.3))).toMatchObject({ kind: 'capture', line: 'call Mom on Friday' })
+    expect(kind(w.s, heard('And then we went home.', 'Add then we went home.', 0.2))).toEqual({ kind: 'none' })
+    expect(kind(w.s, heard('And buy milk.', 'Add buy milk.', 1.1))).toEqual({ kind: 'none' })
+    expect(kind(w.s, heard('Remind me of the water of the plants.', 'Remind me to water the plants.', 0.1))).toMatchObject({ kind: 'capture', line: 'water the plants' })
+  })
+
+  it('expects an answer to an open question more than anything else', () => {
+    const w = world()
+    const open = hear(VOICE_START, "switch to Baldur's Gate", w.s, T0, EAGER).v
+    expect(kind(w.s, heard('So.', 'Two.', 1.9), EAGER, open)).toMatchObject({ kind: 'act' })
+    expect(kind(w.s, heard('So.', 'Two.', 1.9))).toEqual({ kind: 'none' })
+  })
+})
+
+describe('voice: a wake phrase of your own', () => {
+  const opts: VoiceOptions = { askBeforeClear: false, phrase: 'Hey tomato' }
+
+  it('is needed by every command, however it is written, and by no answer', () => {
+    const w = world()
+    expect(one(w.s, 'pause', opts)).toEqual({ kind: 'none' })
+    for (const line of ['Hey tomato, pause.', 'hey tomatoe pause', 'Hey to mato pause']) expect(one(w.s, line, opts), line).toMatchObject({ says: 'Paused' })
+    for (const line of ['time to pause', 'hey mate, pause', 'done yet, pause']) expect(one(w.s, line, opts), line).toEqual({ kind: 'none' })
+    expect(say(w.s, ["Hey tomato, switch to Baldur's Gate", 'the second one'], opts).replies.map((r) => r.kind)).toEqual(['choose', 'act'])
+    expect(say(w.s, ['hey tomato go to sleep', 'wake up', 'hey tomato wake up'], opts).replies.map((r) => r.kind)).toEqual(['say', 'none', 'say'])
+  })
+
+  it('is said where it says how to wake it, and by itself waits for "wake up" too', () => {
+    const w = world()
+    const { replies, v } = say(w.s, ['hey tomato go to sleep', 'wake up', 'hey tomato', 'pause', 'wake up'], opts)
+    expect(replies.map((r) => ('says' in r ? r.says : r.kind))).toEqual(['Asleep: say Hey tomato, wake up', 'none', 'Asleep: say wake up', 'none', 'Listening'])
+    expect(v).toMatchObject({ asleep: false, window: null })
+    expect(one(w.s, 'go to sleep')).toMatchObject({ says: 'Asleep: say wake up' })
+  })
+
+  it('is one the recognizer can write', () => {
+    for (const phrase of ['Hey tomato', 'Computer', 'Café, listen!', "Let's go", 'hey tomato 🍅', 'R2']) expect(sayable(phrase), phrase).toBe(true)
+    for (const phrase of ['你好番茄', 'hey 番茄', '🍅', '!!!', '', 'привет']) expect(sayable(phrase), phrase).toBe(false)
+  })
+
+  it('does no harm said again right after itself, or before an answer', () => {
+    const w = world()
+    expect(say(w.s, ['Hey tomato.', 'Hey tomato.', 'Hey tomato, pause.'], opts).replies.map((r) => ('says' in r ? r.says : r.kind))).toEqual(['Listening', 'Listening', 'Paused'])
+    const choosing = say(w.s, ["Hey tomato, switch to Baldur's Gate", 'Hey tomato.', 'Hey tomato, the second one.'], opts).replies
+    expect(choosing.map((r) => r.kind)).toEqual(['choose', 'none', 'act'])
+    expect(choosing[2]).toMatchObject({ actions: [{ leisureId: w.couch("Baldur's Gate stream").id }] })
+    expect(say(w.s, ['Hey tomato, switch to the gate game', 'pause', 'never mind'], opts).replies).toMatchObject([{ kind: 'clerk' }, { kind: 'none' }, { says: 'Never mind' }])
+  })
+
+  it('said by itself waits for the command', () => {
+    const w = world()
+    expect(say(w.s, ['Hey tomato.', 'pause', 'resume'], opts).replies.map((r) => ('says' in r ? r.says : r.kind))).toEqual(['Listening', 'Paused', 'none'])
+    const v = hear(VOICE_START, 'Hey tomato.', w.s, T0, opts).v
+    expect(hear(v, 'pause', w.s, T0 + WINDOW_MS + 1, opts).reply).toEqual({ kind: 'none' })
+  })
+})
+
+describe('voice: what the words around a name say', () => {
+  it('takes no word for a part of another: tea is not the steak', () => {
+    const w = world()
+    for (const title of ['Defrost the steak', 'Clean the headphones', 'Launch the campaign', 'Business cards', 'Statistics homework', 'Skateboarding lesson', 'Write the quarterly business review deck for the paid search team, covering spend, conversions, the landing pages Dana raised, and attribution']) w.run({ type: 'entry/capture', text: title })
+    // Nor does a title as long as a paragraph sound like whatever is said.
+    for (const name of ['tea', 'the phone', 'art', 'undo', 'the rest', 'the race']) expect(one(w.s, `switch to ${name}`), name).toMatchObject({ kind: 'clerk' })
+    // The beginning of one is how it is said for short, and a recognizer writes one word as two.
+    for (const [name, title] of [['the stat homework', 'Statistics homework'], ['skate boarding', 'Skateboarding lesson'], ['headphone', 'Clean the headphones'], ['the business card', 'Business cards']]) expect(one(w.s, `switch to ${name}`), name).toMatchObject({ kind: 'act', says: `On ${title}` })
+  })
+
+  it('says that a line rings for nobody where a reminder is asked for, and leaves its time in it', () => {
+    const w = world()
+    expect(one(w.s, 'remind me in 10 minutes to check the oven')).toEqual({ kind: 'capture', line: 'check the oven in 10 minutes', says: 'Added: check the oven in 10 minutes. It will not ring' })
+    expect(one(w.s, 'remind me to call mom tomorrow')).toMatchObject({ says: 'Added: call mom tomorrow. It will not ring' })
+    expect(one(w.s, 'remind me to water the plants')).toMatchObject({ says: 'Added: water the plants' })
+    expect(one(w.s, 'add call mom tomorrow')).toMatchObject({ says: 'Added: call mom tomorrow' })
+  })
+
+  it('takes the line without what is only said around it', () => {
+    const w = world()
+    for (const [said, line] of [['add buy milk please', 'buy milk'], ['Could you add milk to the shopping list, please?', 'buy milk'], ['add call the bank to the list, thanks', 'call the bank'], ['new task to write the essay', 'write the essay'], ['make a task called clean the garage', 'clean the garage'], ['add buy milk in Mayorly', 'buy milk']]) expect(one(w.s, said), said).toMatchObject({ kind: 'capture', line })
+    // Thanks that go to somebody else are part of it.
+    for (const [said, line] of [['add send Dana thanks', 'send Dana thanks'], ['add write a thank you', 'write a thank you'], ['add give thanks, please', 'give thanks'], ['add tell the team thank you', 'tell the team thank you'], ['add ask mom to say please', 'ask mom to say please'], ['add buy milk thanks', 'buy milk'], ['add call the bank, thank you', 'call the bank'], ['add send the invoice, thanks', 'send the invoice'], ['Add write the essay please, thanks!', 'write the essay']]) expect(one(w.s, said), said).toMatchObject({ kind: 'capture', line })
+  })
+
+  it('names the chore a rest asks for', () => {
+    const w = world()
+    w.run({ type: 'chore/add', title: 'Take out the trash' })
+    w.run({ type: 'desk/skip' })
+    expect(one(w.s, "what's on")).toEqual({ kind: 'say', says: 'Rest, 5 min left. The chore: Take out the trash' })
+    w.run({ type: 'chore/done', id: w.s.chores[0].id })
+    expect(one(w.s, "what's on")).toEqual({ kind: 'say', says: 'Rest, 5 min left' })
+  })
+})
+
+describe('voice: said to another assistant', () => {
+  const w = world()
+  const back = () => { w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id }, T0 + 1000); w.run({ type: 'desk/select', entryId: w.entry('Review lease renewal').id }, T0 + 2000) }
+  back()
+  const kinds = (lines: (string | [string, number])[], opts = EAGER) => {
+    let v = VOICE_START
+    return lines.map((l) => {
+      const [line, at] = typeof l === 'string' ? [l, 5_000] : l
+      const r = hear(v, line, w.s, T0 + at, opts)
+      v = r.v
+      return r.reply.kind
+    })
+  }
+
+  it('leaves what is said with its name, and what follows it, to that one', () => {
+    for (const line of ['Hey Siri, pause.', 'Hey, Siri, switch to the dishes in Mayorly.', 'Siri, resume', 'Alexa, pause', 'Okay Google, add milk', 'Hey Claude, done']) expect(kinds([line]), line).toEqual(['none'])
+    // A breath, "Hey Siri", and then the command; and her question answered.
+    expect(kinds([['Hey Siri.', 0], ['Pause.', 2_000]])).toEqual(['none', 'none'])
+    expect(kinds([['Hey Siri, ask Mayorly', 0], ['switch', 7_000]])).toEqual(['none', 'none'])
+    // Then it is ours again.
+    expect(kinds([['Hey Siri.', 0], ['Pause.', 13_000]])).toEqual(['none', 'act'])
+  })
+
+  it('still hears its own name, or the phrase of your own', () => {
+    expect(kinds([['Hey Siri.', 0], ['Mayorly, pause.', 2_000], ['switch', 3_000]])).toEqual(['none', 'act', 'act'])
+    const opts = { ...EAGER, phrase: 'hey tomato' }
+    expect(kinds([['Hey Siri.', 0], ['hey tomato pause', 2_000]], opts)).toEqual(['none', 'act'])
+    expect(kinds(['hey siri pause'], { ...EAGER, phrase: 'hey siri' })).toEqual(['act'])
+  })
+
+  it('is no answer to a question of ours, but a name alone may be', () => {
+    w.run({ type: 'leisure/add', title: 'Siri: the film' }, T0 + 3000)
+    w.run({ type: 'leisure/add', title: 'Siri: the book' }, T0 + 3000)
+    const open = hear(VOICE_START, 'switch to siri', w.s, T0 + 5_000, EAGER)
+    expect(open.reply.kind).toBe('choose')
+    expect(hear(open.v, 'Siri the book', w.s, T0 + 6_000, EAGER).reply.kind).toBe('act')
+    const other = hear(open.v, 'Hey Siri, the second one', w.s, T0 + 6_000, EAGER)
+    expect(other.reply.kind).toBe('none')
+  })
+
+  it('leaning toward its name takes nothing from what was plainly ours, and is looked at twice', () => {
+    expect(shaped('Hey Google.', false)).toBe(true)
+    const said = (text: string, plain: string) => hear(VOICE_START, { text, plain, strain: 0.2 }, w.s, T0 + 5_000, EAGER)
+    expect(said('Hey Google.', 'Pause.').reply.kind).toBe('act')
+    expect(said('Hey Google.', 'a google').v.theirs).toBe(T0 + 17_000)
+    expect(said('Pause.', 'Hey Claude.').reply.kind).toBe('none')
+  })
+})
+
+describe('voice: how long to wait, and what to expect', () => {
+  it('acts almost at once on a whole command, and waits for the rest of half a one', () => {
+    for (const [line, ms] of [['Pause.', 320], ['Done', 320], ['Switch.', 480], ['Switch to the dishes', 480], ['switch to', 1200], ['add', 1200], ['switch to the', 1200], ['add buy', 1200], ['remind me to', 1200], ['to the dishes', 480], ['Add buy milk', 900], ['and then he said', 650]] as const) expect(pauseAfter(line, false), line).toBe(ms)
+    expect(pauseAfter('the second one', true)).toBe(320)
+    expect(pauseAfter('the second one', false)).toBe(650)
+    expect(pauseAfter('hey tomato pause', false, 'hey tomato')).toBe(320)
+  })
+
+  it('looks twice only at what has the shape of a command', () => {
+    for (const line of ['pause', 'switch to the dishes', 'add buy milk', 'play the game']) expect(shaped(line, false), line).toBe(true)
+    for (const line of ['what a game that was', 'are you coming home tonight', 'yes']) expect(shaped(line, false), line).toBe(false)
+    expect([shaped("Baldur's Gate stream", true), shaped('pause', false, 'hey tomato'), shaped('hey tomato pause', false, 'hey tomato')]).toEqual([true, false, true])
+  })
+
+  it('expects the commands and the tasks as they are said, the answers first while a question is open, and "wake up" alone while asleep', () => {
+    const w = world()
+    expect(asSaid("Baldur's Gate 3")).toBe("Baldur's Gate three")
+    expect(asSaid('GTA VI')).toBe('GTA six')
+    const all = expected(VOICE_START, w.s)
+    expect(all).toEqual(expect.arrayContaining(['switch to', 'pause', "Baldur's Gate three", 'Do the dishes']))
+    const open = hear(VOICE_START, "switch to Baldur's Gate", w.s, T0, EAGER).v
+    expect(expected(open, w.s).slice(0, 2)).toEqual(['the first one', 'the second one'])
+    expect(expected({ ...VOICE_START, asleep: true }, w.s, 'hey tomato')).toEqual(['hey tomato', 'wake up', 'start listening'])
   })
 })
 
 describe('voice: a name nothing matches', () => {
   it('goes to the clerk only after "switch to", with the tasks there are', () => {
     const w = world()
-    const r = one(w.s, 'switch to BG three')
-    expect(r).toMatchObject({ kind: 'clerk', words: 'bg three' })
+    const r = one(w.s, 'switch to the gate game')
+    expect(r).toMatchObject({ kind: 'clerk', words: 'the gate game' })
     const titles = (r as Extract<VoiceReply, { kind: 'clerk' }>).options.map((o) => o.title)
     expect(titles).toContain("Baldur's Gate 3")
     expect(titles).not.toContain('Review lease renewal')
-    expect(one(w.s, 'play BG three')).toEqual({ kind: 'none' })
+    expect(one(w.s, 'play the gate game')).toEqual({ kind: 'none' })
   })
 
   it('takes the clerk\'s pick, or says it found nothing', () => {
     const w = world()
     const bg3 = w.couch("Baldur's Gate 3").id
-    expect(picked(VOICE_START, bg3, 'bg 3', 'switch to BG three', w.s).reply).toMatchObject({ kind: 'act', actions: [{ type: 'desk/select', leisureId: bg3 }] })
-    expect(picked(VOICE_START, null, 'bg 3', 'switch to BG three', w.s).reply).toEqual({ kind: 'say', says: 'No task like "bg 3"' })
+    expect(picked(VOICE_START, bg3, 'the gate game', 'switch to the gate game', w.s, T0).reply).toMatchObject({ kind: 'act', actions: [{ type: 'desk/select', leisureId: bg3 }] })
+    expect(picked(VOICE_START, null, 'the gate game', 'switch to the gate game', w.s, T0).reply).toEqual({ kind: 'say', says: 'No task like "the gate game"' })
   })
 })
 
 describe('voice: running it', () => {
-  function shell(w: ReturnType<typeof world>, pick: number | null = null) {
+  function shell(w: ReturnType<typeof world>, pick: number | null | (() => Promise<number | null>) = null, opts = EAGER) {
     const shown: VoiceReply[] = []
     const captured: string[] = []
     const acted: { type: string; why: string }[] = []
@@ -224,9 +713,13 @@ describe('voice: running it', () => {
         acted.push({ type: a.type, why: why.via })
         w.run(a)
       }),
-      capture: (line) => captured.push(line),
-      pickTask: vi.fn(async () => pick),
-      options: () => EAGER,
+      capture: (line, landed) => {
+        captured.push(line)
+        w.run({ type: 'entry/capture', text: line })
+        landed([{ type: 'entry/delete', id: w.s.entries.find((e) => e.title === line)!.id }])
+      },
+      pickTask: vi.fn(async () => (typeof pick === 'function' ? pick() : pick)),
+      options: () => opts,
       show: (r) => shown.push(r),
     })
     return { voice, shown, captured, acted }
@@ -243,10 +736,87 @@ describe('voice: running it', () => {
     expect(w.s.entries.find((e) => e.id === w.s.desk.block?.entryId)?.title).toBe('Do the dishes')
   })
 
+  /** How the desk stands, and on what: a task, or time on a ledger with nothing left in it. */
+  const on = ({ s }: ReturnType<typeof world>) => `${s.desk.status} ${[...s.entries, ...s.leisure].find((x) => x.id === (s.desk.block?.entryId ?? s.desk.block?.leisureId))?.title ?? s.ledgers.find((l) => l.id === s.desk.block?.ledgerId)?.name}`
+
+  it('puts the task back on the desk when a "done" is undone, one of the couch too', async () => {
+    for (const opts of [EAGER, { askBeforeClear: true }]) {
+      const w = world()
+      const { voice, shown } = shell(w, null, opts)
+      const done = async () => {
+        await voice.hear('done')
+        if (opts.askBeforeClear) await voice.hear('yes')
+      }
+      await done()
+      expect(on(w)).toBe('running Legal')
+      await voice.hear('undo')
+      expect(shown.at(-1)).toMatchObject({ says: 'Reopened Review lease renewal' })
+      expect(w.entry('Review lease renewal').doneAt).toBeNull()
+      expect(on(w)).toBe('running Review lease renewal')
+      await voice.hear("switch to Baldur's Gate three")
+      await done()
+      expect(w.couch("Baldur's Gate 3").archivedAt).toBe(T0)
+      expect(on(w)).toBe('running Review lease renewal')
+      await voice.hear('undo')
+      expect(w.couch("Baldur's Gate 3").archivedAt).toBeNull()
+      expect(on(w)).toBe("running Baldur's Gate 3")
+    }
+  })
+
+  it('leaves the desk where it has gone since, and standing where it stood', async () => {
+    const w = world()
+    const { voice } = shell(w)
+    await voice.hear('done')
+    w.run({ type: 'desk/select', entryId: w.entry('Footwork drills').id, ledgerId: null })
+    await voice.hear('undo')
+    expect(w.entry('Review lease renewal').doneAt).toBeNull()
+    expect(on(w)).toBe('running Footwork drills')
+    w.run({ type: 'desk/pause' })
+    await voice.hear('done')
+    expect(on(w)).toMatch(/^paused (?!Footwork)/)
+    await voice.hear('undo')
+    expect(on(w)).toBe('paused Footwork drills')
+    // The couch has no coin left: the item is on its list again, and the desk stays where it can be.
+    await voice.hear("switch to Baldur's Gate three")
+    await voice.hear('done')
+    w.s.tokens = []
+    const before = on(w)
+    await voice.hear('undo')
+    expect(w.couch("Baldur's Gate 3").archivedAt).toBeNull()
+    expect(on(w)).toBe(before)
+  })
+
+  it('lets a search for a name go when something else is said meanwhile', async () => {
+    const w = world()
+    let found: (i: number | null) => void = () => {}
+    const { voice, shown, acted } = shell(w, () => new Promise((yes) => (found = yes)))
+    for (const [line, says] of [['never mind', 'Never mind'], ['pause', 'Paused'], ['switch', 'On Review lease renewal']] as const) {
+      w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id, ledgerId: null })
+      acted.length = 0
+      const looking = voice.hear('switch to the gate game')
+      // Talk ends nothing.
+      expect(await voice.hear('where did I put it')).toEqual({ kind: 'none' })
+      expect(await voice.hear(line)).toMatchObject({ says })
+      const n = [shown.length, acted.length]
+      found(0)
+      expect(await looking).toEqual({ kind: 'none' })
+      expect([shown.length, acted.length]).toEqual(n)
+    }
+    // Turned off, or halted, it comes to nothing either; left alone it does what was asked.
+    const off = voice.hear('switch to the gate game')
+    voice.close()
+    found(0)
+    expect(await off).toEqual({ kind: 'none' })
+    const last = voice.hear('switch to the gate game')
+    found(0)
+    expect(await last).toMatchObject({ kind: 'act' })
+    expect(voice.state.window).toBeNull()
+  })
+
   it('asks the clerk for a name nothing matched, and acts on its pick', async () => {
     const w = world()
     const { voice, shown } = shell(w, 0)
-    const reply = await voice.hear('switch to BG three')
+    const reply = await voice.hear('switch to the gate game')
     expect(reply).toMatchObject({ kind: 'act' })
     expect(shown).toHaveLength(1)
   })
@@ -258,6 +828,141 @@ describe('voice: running it', () => {
     await voice.hear('and then we went to the beach')
     expect(captured).toEqual(['buy eggs'])
     expect(shown.map((r) => r.kind)).toEqual(['capture'])
+    await voice.hear('undo')
+    expect(shown.at(-1)).toMatchObject({ kind: 'act', says: 'Took back: buy eggs' })
+    expect(w.s.entries.some((e) => e.title === 'buy eggs')).toBe(false)
+  })
+
+  it('leaves what was done by hand since: a clock stopped or started, a line worked on', async () => {
+    const w = world()
+    const { voice, shown } = shell(w)
+    await voice.hear('pause')
+    w.run({ type: 'desk/resume' })
+    w.run({ type: 'desk/pause' }, T0 + 60_000)
+    await voice.hear('undo')
+    expect([w.s.desk.status, shown.at(-1)]).toEqual(['paused', { kind: 'say', says: 'Nothing to undo' }])
+    await voice.hear('resume')
+    await voice.hear('undo')
+    expect(w.s.desk.status).toBe('paused')
+    await voice.hear('add write the grant proposal')
+    w.run({ type: 'desk/select', entryId: w.entry('write the grant proposal').id, ledgerId: null })
+    await voice.hear('undo')
+    w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id, ledgerId: null })
+    expect(shown.at(-1)).toEqual({ kind: 'say', says: 'Nothing to undo' })
+    expect(w.entry('write the grant proposal').doneAt).toBeNull()
+  })
+
+  it('is over with a word said over and over in no time, the app\'s name among them', () => {
+    const w = world()
+    const began = performance.now()
+    // Twenty-six are enough: at two ways to read each, the work doubles with every one more.
+    for (const word of ['mayorly', 'merely', 'mayor lee', 'marley', 'please', 'thank you', 'in mayorly', 'can you', 'um', 'so', 'switch to', 'the', 'add', 'to the list', 'and then', 'for now', 'one', 'twenty', 'over', 'undo']) {
+      for (const line of [`${`${word} `.repeat(26)}x`, `x${` ${word}`.repeat(26)} x`, `switch to ${`${word} `.repeat(26)}x`, `add ${`${word} `.repeat(26)}x`]) one(w.s, line)
+    }
+    // Nor with a Chinese word that many titles hold.
+    for (let i = 0; i < 22; i++) w.run({ type: 'entry/capture', text: `日语作业 ${i}` })
+    for (const word of ['日语', '作业', '日语作业']) one(w.s, `switch to ${`${word} `.repeat(120)}`)
+    expect(performance.now() - began).toBeLessThan(8_000)
+  })
+
+  it('leaves the desk where a hand put it while the clerk was looking', async () => {
+    const w = world()
+    let found: (i: number | null) => void = () => {}
+    const { voice, acted } = shell(w, () => new Promise((yes) => (found = yes)))
+    const looking = voice.hear('switch to the gate game')
+    w.run({ type: 'desk/select', entryId: w.entry('Footwork drills').id, ledgerId: null })
+    found(0)
+    expect(await looking).toEqual({ kind: 'none' })
+    expect([acted.length, voice.state.window]).toEqual([0, null])
+  })
+
+  it('goes there all the same when a sync brings an older desk while the clerk is looking', async () => {
+    const w = world()
+    let found: (i: number | null) => void = () => {}
+    const { voice, shown } = shell(w, () => new Promise((yes) => (found = yes)))
+    const looking = voice.hear('switch to the gate game')
+    w.run({ type: 'desk/claim', name: 'Mac' }, T0 - 60_000)
+    w.run({ type: 'desk/select', entryId: w.entry('Footwork drills').id, ledgerId: null }, T0 - 60_000)
+    found(0)
+    await looking
+    expect(shown.at(-1)).toMatchObject({ kind: 'act' })
+  })
+
+  it('leaves a clock standing that a hand stopped while the clerk was looking', async () => {
+    const w = world()
+    let found: (i: number | null) => void = () => {}
+    const { voice, acted } = shell(w, () => new Promise((yes) => (found = yes)))
+    const looking = voice.hear('switch to the gate game')
+    w.run({ type: 'desk/pause' })
+    found(0)
+    expect(await looking).toEqual({ kind: 'none' })
+    expect([acted.length, w.s.desk.status]).toEqual([0, 'paused'])
+  })
+
+  it('says so when what it is to take back is not there, and can once it is', async () => {
+    for (const [line, meanwhile] of [
+      ['add buy milk', (w) => w.run({ type: 'entry/delete', id: w.entry('buy milk').id })],
+      ['add buy milk', (w) => w.run({ type: 'entry/toLeisure', id: w.entry('buy milk').id })],
+      ['done', (w) => w.run({ type: 'entry/delete', id: w.entry('Review lease renewal').id })],
+    ] as [string, (w: ReturnType<typeof world>) => void][]) {
+      const w = world()
+      const { voice, shown } = shell(w)
+      await voice.hear(line)
+      meanwhile(w)
+      await voice.hear('undo')
+      expect(shown.at(-1), line).toMatchObject({ kind: 'say', says: 'That is not here to take back' })
+    }
+    // Added elsewhere, and this copy has not heard of it: the same word a moment later does it.
+    const w = world()
+    const { voice, shown } = shell(w)
+    await voice.hear('add buy milk')
+    const { id } = w.entry('buy milk')
+    w.run({ type: 'entry/delete', id })
+    await voice.hear('undo')
+    w.run({ type: 'entry/restore', id })
+    await voice.hear('undo')
+    expect([shown.at(-1), w.s.entries.some((e) => e.id === id)]).toMatchObject([{ says: 'Took back: buy milk' }, false])
+  })
+
+  it('asks whether that is it when the name may well be another task\'s, and starts nothing', () => {
+    const w = world()
+    for (const text of ['1:1 with Mike', 'Book flights to Shanghai', 'Reply to Dana', 'write IEM report', 'Book haircut']) w.run({ type: 'entry/capture', text })
+    for (const [name, title] of [['1:1 with Dana', '1:1 with Mike'], ['one on one with Dana', '1:1 with Mike'], ['book flights to Tokyo', 'Book flights to Shanghai'], ['write the IEM budget', 'write IEM report']]) {
+      const r = one(w.s, `switch to ${name}`)
+      expect([r.kind, 'says' in r && r.says, r.kind === 'choose' && r.options.map((c) => c.title)], name).toEqual(['choose', `Did you mean ${title}?`, [title]])
+      for (const yes of ['yes', 'yeah', 'the first one', 'that one']) expect(say(w.s, [`switch to ${name}`, yes]).replies[1], yes).toMatchObject({ kind: 'act', says: `On ${title}` })
+      expect(say(w.s, [`switch to ${name}`, 'no']).replies[1]).toMatchObject({ kind: 'say', says: 'Never mind' })
+    }
+    // A word more than the title has, or a slip of the ear, is no other task.
+    for (const [name, title] of [['the IEM report draft', 'write IEM report'], ['book haircut tomorrow', 'Book haircut'], ['one on one with Mic', '1:1 with Mike'], ['footwork drills practice', 'Footwork drills'], ['book the flight to Shanghai', 'Book flights to Shanghai'], ['balancers gay three', "Baldur's Gate 3"]]) expect(one(w.s, `switch to ${name}`), name).toMatchObject({ kind: 'act', says: `On ${title}` })
+  })
+
+  it('takes a line back that is still with the clerk, and only that one', async () => {
+    const w = world()
+    const landing: (() => void)[] = []
+    const shown: VoiceReply[] = []
+    const voice = makeVoice({
+      state: () => w.s, now: () => T0, options: () => EAGER, show: (r) => shown.push(r), act: (actions) => actions.forEach((a) => w.run(a)),
+      capture: (line, landed) => landing.push(() => {
+        w.run({ type: 'entry/capture', text: line })
+        landed([{ type: 'entry/delete', id: w.s.entries.find((e) => e.title === line)!.id }])
+      }),
+    })
+    const open = (title: string) => w.s.entries.some((e) => e.title === title)
+    await voice.hear('add buy eggs')
+    await voice.hear('undo')
+    expect(shown.at(-1)).toMatchObject({ says: 'Took back: buy eggs' })
+    await voice.hear('add buy milk')
+    landing.forEach((land) => land())
+    expect([open('buy eggs'), open('buy milk')]).toEqual([false, true])
+    await voice.hear('undo')
+    expect(open('buy milk')).toBe(false)
+    // Something else done meanwhile is what undo takes back; the line stays.
+    await voice.hear('add buy bread')
+    await voice.hear('pause')
+    landing.at(-1)!()
+    await voice.hear('undo')
+    expect([w.s.desk.status, open('buy bread')]).toEqual(['running', true])
   })
 })
 
@@ -408,4 +1113,24 @@ describe('a task by the name an agent was given', () => {
     expect(titled('Quarterly report', 'the report in work', 'work wrk')).toBe(true)
     expect(titled('Quarterly report', 'work', 'work wrk')).toBe(false)
   })
+})
+
+// The save the Windows runner starts the packaged app with (scripts/e2e-voice.ps1): voice turned on on that computer,
+// Alpha on the desk and running, the dishes in the tray, built through the reducer like any save.
+it.runIf(!!process.env.E2E_VOICE_SEED)('writes the e2e seed', () => {
+  const dir = process.env.E2E_VOICE_SEED as string
+  const at = Date.now()
+  let n = 0
+  let s = sampleState(at, () => `id${++n}`)
+  const run = (a: Action) => {
+    s = reduce(s, a, { now: at, newId: () => `id${++n}`, random: () => 0.5, device: 'runner' }).state
+  }
+  run({ type: 'entry/capture', text: 'LGL: Alpha' })
+  run({ type: 'entry/capture', text: 'Wash the dishes' })
+  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true } } })
+  const alpha = s.entries.find((e) => e.title === 'Alpha')!
+  run({ type: 'desk/claim', name: 'runner' })
+  run({ type: 'desk/select', entryId: alpha.id, ledgerId: alpha.ledgerId })
+  writeFileSync(join(dir, 'device.json'), JSON.stringify({ id: 'runner' }))
+  writeFileSync(join(dir, 'mayorly.json'), JSON.stringify({ lastBeat: at, state: s }))
 })

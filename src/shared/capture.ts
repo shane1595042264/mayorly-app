@@ -271,13 +271,21 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const ledger = engine.state.ledgers.find((l) => l.id === now?.ledgerId)
     say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${short(e.title)}' stays in the tray` })
   }
-  const captureLine = async (text: string, start = false) => {
+  /** `landed`: told how to take the line back once it is in, as an entry, a couch item or an event. */
+  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void) => {
     const action: Action = { type: 'entry/capture', text, start }
+    const lands = (a: Action) => {
+      const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id }))]
+      const had = new Set(landed && made().map((x) => x.id))
+      const r = engine.act(a)
+      landed?.(made().filter((x) => !had.has(x.id)))
+      return r
+    }
     // Named for the couch in so many words: there is nothing for the clerk to read.
-    if (!clerk.canFile() || prefixClerk.file(text, engine.state.ledgers).leisure) return engine.act(action)
+    if (!clerk.canFile() || prefixClerk.file(text, engine.state.ledgers).leisure) return lands(action)
     if (start) {
       const before = new Set(engine.state.entries.map((x) => x.id))
-      const r = engine.act(action)
+      const r = lands(action)
       const added = engine.state.entries.find((x) => !before.has(x.id))
       if (added) void fileLater(added, text)
       return r
@@ -292,13 +300,13 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       // person is told how to keep the clerk.
       if (err instanceof ProviderError && err.status === 402) {
         say({ phase: 'done', text: FREE_USED_UP })
-        return engine.act(action)
+        return lands(action)
       }
       // The provider is down or busy: the line still lands, in the tray, and the clerk tries it again later.
       console.warn('[clerk] could not file:', err instanceof Error ? err.message : String(err))
       say({ phase: 'done', text: `The clerk could not reach its model. '${short(text.trim())}' is in the tray for now; it will try again.` })
       const before = new Set(engine.state.entries.map((x) => x.id))
-      const r = engine.act(action)
+      const r = lands(action)
       const added = engine.state.entries.find((x) => !before.has(x.id) && x.ledgerId === null)
       missedCall(added?.id)
       return r
@@ -312,13 +320,13 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         return
       }
       const before = new Set(engine.state.entries.map((x) => x.id))
-      const r = engine.act(action)
+      const r = lands(action)
       const added = engine.state.entries.find((x) => !before.has(x.id))
       say({ phase: 'done', text: `'${short(filing.title)}' is for the calendar on ${day}, with no time said: it waits ${added?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.` })
       return r
     }
     const before = new Set(engine.state.entries.map((x) => x.id))
-    const r = engine.act(filing ? { ...action, filing } : action)
+    const r = lands(filing ? { ...action, filing } : action)
     const added = engine.state.entries.find((x) => !before.has(x.id))
     const ledger = added?.ledgerId ? engine.state.ledgers.find((l) => l.id === added.ledgerId) : null
     const title = short(filing?.title ?? text.trim())

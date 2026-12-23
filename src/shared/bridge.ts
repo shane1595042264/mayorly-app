@@ -120,7 +120,7 @@ export interface ClerkQuestion {
 }
 
 /** A screen effect the shell asks an effects window to play (macOS, and the other screens), or the overlay plays itself (Windows). */
-export type Effect = CashInEffect | ImpactEffect
+export type Effect = CashInEffect | ImpactEffect | VoiceEffect
 
 /**
  * Something happened on the desk and hits the screen (hud/Impact.tsx). Every screen it plays on gets
@@ -142,6 +142,55 @@ export interface ImpactEffect {
   at: number
   /** This window shows the words: the tomato's screen. */
   words: boolean
+}
+
+/** What voice shows big in the middle of the tomato's screen, or null: it is over. */
+export interface VoiceEffect {
+  kind: 'voice'
+  board: VoiceBoard | null
+}
+
+/** Numbered choices waiting for "the second one", a question that wants a yes, or an answer in a line (shared/voice.ts). */
+export interface VoiceBoard {
+  kind: 'choose' | 'confirm' | 'line'
+  says: string
+  options: { title: string; where: string; color: string }[]
+  /** When it goes by itself, and how long it was given. */
+  until: number
+  ms: number
+}
+
+/** What the pet shows of voice: a small microphone with a slash while it does not hear, and why; a hop when it did what it heard. */
+export interface VoiceLight {
+  deaf: string | null
+  heardAt: number
+}
+
+/** off, or why it does not listen: it cannot here, nobody was asked for the microphone yet, refused, its models are coming, it starts, it rests for a while, something failed. on: it listens. */
+export type VoicePhase = 'off' | 'unable' | 'unasked' | 'refused' | 'fetching' | 'starting' | 'resting' | 'failed' | 'on'
+
+/** How voice stands on this computer, for Settings. */
+export interface VoiceStatus {
+  phase: VoicePhase
+  /** Why, in words. */
+  why: string | null
+  /** How much of the models is here, 0 to 1, while they come. */
+  part: number
+  /** Told to go to sleep: it waits for "wake up". */
+  asleep: boolean
+  /** The microphone that is open, and all there are. */
+  mic: string | null
+  mics: string[]
+  /** How many sayings it knows this person's voice from; 0: not at all. */
+  knows: number
+  /** Whether the models are on this disk, all or some of them. */
+  models: 'all' | 'some' | 'none'
+  /** Learning the voice: which phrase to say, what came instead, how loud it is. */
+  teaching: { step: number; of: number; phrase: string; far: boolean; heard: string | null; loud: number } | null
+  /** How the last lesson ended, until its page is left. */
+  taught: string | null
+  /** What it heard lately, the newest first: kept only while Settings asks for it, and never written down. */
+  recent: { at: number; heard: string; did: string }[]
 }
 
 export interface CashInEffect {
@@ -423,6 +472,26 @@ export interface Bridge {
    * (Try in Settings), the end of the one that is up, and how it stands in a line. The desktop app and the browser build.
    */
   eyes?: { get(): Promise<EyeShow | null>; onShow(fn: (e: EyeShow | null) => void): () => void; now(): void; skip(): void; says(): Promise<string> }
+  /** Voice (main/voice/service.ts). The desktop app only. */
+  voice?: {
+    get(): Promise<VoiceStatus>
+    onStatus(fn: (s: VoiceStatus) => void): () => void
+    /** Settings shows it: what is heard is kept for it to show, until it says no more. */
+    watch(on: boolean): void
+    /** What its button says: ask for the microphone, open the system's own page for it, or try again. */
+    retry(): void
+    /** Learn this person's voice, or stop doing so. */
+    teach(on: boolean): void
+    /** The phrase on screen is left out. */
+    skip(): void
+    /** Forget the voice it learned, or take its models off the disk. */
+    forget(what: 'voice' | 'models'): void
+    getLight(): Promise<VoiceLight>
+    onLight(fn: (l: VoiceLight) => void): () => void
+    /** An answer to say out loud, null: say no more; and that it has been said. */
+    onSpeak(fn: (text: string | null) => void): () => void
+    spoken(): void
+  }
 }
 
 /** What macOS (or iOS) says of Mayorly reading Contacts; limited: some contacts only (iOS). */
@@ -535,4 +604,15 @@ export const IPC = {
   eyesNow: 'mayorly:eyes-now',
   eyesSkip: 'mayorly:eyes-skip',
   eyesSays: 'mayorly:eyes-says',
+  voiceGet: 'mayorly:voice-get',
+  voiceStatus: 'mayorly:voice-status',
+  voiceWatch: 'mayorly:voice-watch',
+  voiceRetry: 'mayorly:voice-retry',
+  voiceTeach: 'mayorly:voice-teach',
+  voiceSkip: 'mayorly:voice-skip',
+  voiceForget: 'mayorly:voice-forget',
+  voiceLight: 'mayorly:voice-light',
+  voiceLightGet: 'mayorly:voice-light-get',
+  voiceSpeak: 'mayorly:voice-speak',
+  voiceSpoken: 'mayorly:voice-spoken',
 } as const

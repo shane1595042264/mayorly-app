@@ -105,6 +105,34 @@ describe('saying where a captured line went', () => {
     expect(said.at(-1)).toBe("'Dentist' is on the calendar, Tue, Dec 22, 3:00 PM")
   })
 
+  it('tells who asked how to take the line back, whatever it became', async () => {
+    const start = Date.UTC(2026, 11, 22, 21, 0)
+    const lists = (e: ReturnType<typeof real>) => [e.state.entries, e.state.leisure.filter((x) => x.archivedAt === null), e.state.calendar.events].map((x) => x.length)
+    for (const [line, filing] of [
+      ['call the notary', { title: 'call the notary', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }],
+      ['play Tetris', { title: 'play Tetris', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', leisure: true }],
+      ['couch: Tetris', {}],
+      ['dentist tomorrow at 3', { title: 'Dentist', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', event: { start, end: start + 3_600_000 } }],
+      ['dentist tomorrow', { title: 'Dentist', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', eventAsk: { day: '2026-12-22', minutes: 60 } }],
+    ] as [string, object][]) {
+      const engine = real()
+      const was = lists(engine)
+      const undo: Action[][] = []
+      await makeCapture(engine, clerkFiling(filing), () => {}).captureLine(line, false, (u) => undo.push(u))
+      expect(lists(engine), line).not.toEqual(was)
+      expect(undo, line).toHaveLength(1)
+      expect(undo[0], line).toHaveLength(1)
+      engine.act(undo[0][0])
+      expect(lists(engine), line).toEqual(was)
+    }
+    // And with no model answering, from the tray.
+    const engine = real()
+    const undo: Action[][] = []
+    vi.useFakeTimers()
+    await makeCapture(engine, { ...clerkFiling({}), fileEntry: vi.fn(busy) } as unknown as AiClerk, () => {}).captureLine('call the notary', false, (u) => undo.push(u))
+    expect(undo).toEqual([[{ type: 'entry/delete', id: engine.state.entries.at(-1)!.id }]])
+  })
+
   it('asks for the time of a day with none, and files nothing meanwhile', async () => {
     const engine = real()
     const entries = engine.state.entries.length

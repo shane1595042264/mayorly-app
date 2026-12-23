@@ -38,11 +38,17 @@ export function busyLine(line: string): BusyReading | null {
  */
 const NOT_A_CALL = ['app.mayorly', 'mayorly', 'com.github.electron', 'electron', 'com.apple.corespeech', 'com.apple.speech', 'com.apple.siri', 'com.apple.assistant', 'com.apple.voicebankingd', 'com.anthropic.', 'claude', 'com.openai.', 'openai.', 'chatgpt', 'com.google.gemini', 'com.superduper.', 'superwhisper', 'com.electron.wispr', 'wispr']
 
-/** Why a break waits, in a few words for Settings, with the app that listens so a wrong one can be found; null when nothing is in the way. */
-export function busyWhy(r: BusyReading): string | null {
+/** The apps that listen as in a call; none where the system does not say whose microphone it is. */
+export const callers = (r: BusyReading): string[] => (r.mic ?? []).filter((id) => !NOT_A_CALL.some((x) => id.toLowerCase().startsWith(x)))
+
+/**
+ * Why a break waits, in a few words for Settings, with the app that listens so a wrong one can be found; null when
+ * nothing is in the way. `ours`: Mayorly's own voice has the microphone.
+ */
+export function busyWhy(r: BusyReading, ours = false): string | null {
   // Before macOS 14.2 only the device says that it is on, and one that plays and records is on while it plays.
-  if (r.mic === null && r.on) return 'a microphone, or a headset that has one, is in use'
-  const calls = (r.mic ?? []).filter((id) => !NOT_A_CALL.some((x) => id.toLowerCase().startsWith(x)))
+  if (r.mic === null && r.on && !ours) return 'a microphone, or a headset that has one, is in use'
+  const calls = callers(r)
   if (calls.length > 0) return `a call (${calls.join(', ')} is listening)`
   if (r.full && r.awake !== false) return 'a full screen app'
   return null

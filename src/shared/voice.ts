@@ -9,12 +9,17 @@
  * `makeVoice` at the foot runs it for a platform: it acts, captures, asks the clerk to pick a
  * task it could not settle, and shows the reply.
  */
-import { askedChore, blockView, clearing, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, searchWords, switchBack, switchSession, switchToAction, type Action, type FoundTask, type Id, type Ledger, type MayorlyState } from '../core/index'
+import { askedChore, blockElapsed, blockView, clearing, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, reduce, searchWords, startAction, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings } from '../core/index'
 import { deskTitle } from './impact'
-import type { SwitchWhy } from './switchlog'
+import { samePhrase, soundsLike } from './sounds'
+import { deskEnd, type SwitchWhy } from './switchlog'
 
 /** How long a list of choices, or a "Clear it?", waits for its answer. */
 export const WINDOW_MS = 8_000
+/** How long the clerk may take to find a name; said meanwhile, "never mind" and any command put an end to it. */
+const SEEK_MS = 20_000
+/** "Undo" is said of what was just done: later, whatever it took back would come as a surprise. */
+const UNDO_MS = 10 * 60_000
 /** The most choices read out; past this, more of the name is asked for. */
 export const MAX_CHOICES = 5
 
@@ -29,10 +34,31 @@ export interface Choice {
 export interface VoiceState {
   /** "Go to sleep" until "wake up": nothing else is acted on meanwhile. */
   asleep: boolean
-  /** A question waiting for an answer with no command word, until `until`. */
-  window: { kind: 'choose'; options: Choice[]; until: number } | { kind: 'confirm'; actions: Action[]; undo: Action[] | null; says: string; until: number } | null
-  /** What "undo" takes back: the last act's opposite, when it has one. */
-  last: { undo: Action[]; says: string } | null
+  /**
+   * A question waiting for an answer with no command word, until `until` (of the tasks to choose from, the first
+   * MAX_CHOICES are shown, and any may be named); `called`, the wake phrase said on its own, for
+   * the command after it; `half`, a "switch to the" that stopped there, for the name; or `looking`, while the clerk
+   * looks for one.
+   */
+  window: { kind: 'choose'; options: Choice[]; until: number } | { kind: 'confirm'; clear: Clearing; until: number } | { kind: 'called'; until: number } | { kind: 'half'; until: number } | { kind: 'looking'; until: number } | null
+  last: Done | null
+  /** Another assistant was called by its name, and until then nothing said is Mayorly's. */
+  theirs?: number
+}
+
+/** What "undo" takes back: the last act's opposite, when it has one. */
+interface Done {
+  /** When it was. */
+  at: number
+  /** What puts back what is not the desk's; null for a line that is still with the clerk, which is taken back as it lands. */
+  undo: Action[] | null
+  says: string
+  /** The desk as the act left it (deskEnd), and the way back from there. Gone somewhere else since, it stays there. */
+  desk?: { at: string | null; back: Action[]; /** Its clock, where that is all the act touched (makeVoice): stopped or started by hand since, it stays so. */ clock?: string }
+  /** A task it took off the desk, and what the desk went to then. */
+  off?: { id: Id; next: Id | null }
+  /** When it was a plain "switch", which may go on "to the dishes" after a breath. */
+  went?: number
 }
 
 export const VOICE_START: VoiceState = { asleep: false, window: null, last: null }
@@ -41,9 +67,37 @@ export const VOICE_START: VoiceState = { asleep: false, window: null, last: null
 export interface VoiceOptions {
   /** "Done" asks "Clear X?" and waits for a yes, instead of clearing at once. */
   askBeforeClear: boolean
+  /** How far it may lean on what it expected to hear before it acts. */
+  sure?: VoiceSettings['sure']
+  /** A command counts only after this; empty, none is needed. */
+  phrase?: string
 }
 
-export type VoiceReply =
+/**
+ * What a recognizer made of something said, both ways: `text`, leaning toward what it was told to expect, and `plain`,
+ * with no lean; and `strain`, how far the lean bent what was heard, 0 for not at all.
+ */
+export interface Said {
+  text: string
+  plain: string
+  strain: number
+}
+
+/**
+ * How much strain is still believed, for a command and for one that takes a task off the desk. Measured on 2,700
+ * recordings, near and across a kitchen (docs/voice.md): a name misheard and put right strains 0.1 to 1.5, and so
+ * do "go" for "done" and "what's up" for "what's on", from 1.
+ */
+const STRAIN: Record<VoiceSettings['sure'], { act: number; clear: number }> = {
+  eager: { act: 1.5, clear: 0.9 },
+  steady: { act: 0.6, clear: 0.3 },
+  careful: { act: 0.15, clear: 0.1 },
+}
+
+export type VoiceReply = {
+  /** For the computer that heard it alone, where several in the room did: an answer to what it asked, or its own sleep. */
+  own?: true
+} & (
   /** Not a command: nothing at all, not even a sign that it was heard. */
   | { kind: 'none' }
   /** Do these. `says` is null when only the state after can say it (where a plain switch landed). */
@@ -58,6 +112,17 @@ export type VoiceReply =
   | { kind: 'clerk'; words: string; options: Choice[] }
   /** Only words for the person: where things stand, or why nothing happened. */
   | { kind: 'say'; says: string }
+)
+
+/** What was said comes to: the conversation after it, and the reply. */
+interface Turn {
+  v: VoiceState
+  reply: VoiceReply
+  /** It answers the open question. */
+  answers?: boolean
+  /** It takes a task off, which wants more to be sure of than anything else. */
+  clears?: boolean
+}
 
 const NONE: VoiceReply = { kind: 'none' }
 
@@ -69,6 +134,10 @@ const numberOf = (w: string): number | null => {
   const i = NUMBER_WORDS.indexOf(w)
   return i >= 0 ? i : TENS[w] ?? null
 }
+/** Folding takes the hyphen out of "twenty-one". */
+const RUN_ON = /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(one|two|three|four|five|six|seven|eight|nine)\b/g
+/** A number as it is said, up to 99: "twenty one". */
+const inWords = (n: number): string | null => NUMBER_WORDS[n] ?? (n > 99 ? null : [Object.keys(TENS).find((k) => TENS[k] === n - (n % 10)) ?? 'twenty', n % 10 ? NUMBER_WORDS[n % 10] : ''].join(' ').trim())
 
 /** A sequel's number as its makers write it: "GTA VI", "Hades II". */
 const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi']
@@ -78,23 +147,101 @@ const romanAt = (w: string, i: number, all: string[]): number | null => {
   return n > 1 && (w.length > 1 || (i > 0 && i === all.length - 1)) ? n : null
 }
 
-/** Number words and Roman numerals as digits, "Baldur's Gate three" as "baldurs gate 3", so a title written any way is found. */
+/**
+ * Number words and Roman numerals as digits, "Baldur's Gate three" as "baldurs gate 3", so a title written any way is
+ * found. The words of one number are one: "twenty one" 21, "a hundred and five" 105, "four oh one" 401.
+ */
 export function digitsOf(folded: string): string {
-  return folded.split(' ').map((w, i, all) => String(numberOf(w) ?? romanAt(w, i, all) ?? w)).join(' ')
+  const all = folded.replace(RUN_ON, '$1 $2').split(' ')
+  const out: string[] = []
+  const at = (i: number, from: number, to: number) => {
+    const n = numberOf(all[i] ?? '')
+    return n !== null && n >= from && n <= to ? n : 0
+  }
+  for (let i = 0; i < all.length; i++) {
+    let n = numberOf(all[i])
+    if (n === null) {
+      out.push(String(romanAt(all[i], i, all) ?? all[i]))
+      continue
+    }
+    if (n > 0 && n < 10 && all[i + 1] === 'hundred') [n, i] = [n * 100, i + 1]
+    if (n >= 100) {
+      const j = all[i + 1] === 'and' ? i + 2 : i + 1
+      if (at(j, 1, 99)) [n, i] = [n + at(j, 1, 99), j]
+    }
+    if (n % 10 === 0 && n % 100 >= 20 && at(i + 1, 1, 9)) [n, i] = [n + at(i + 1, 1, 9), i + 1]
+    let said = String(n)
+    while (n < 10 && /^(?:oh|o)$/.test(all[i + 1] ?? '') && at(i + 2, 1, 9)) [said, i] = [`${said}0${at(i + 2, 1, 9)}`, i + 2]
+    out.push(said)
+  }
+  return out.join(' ')
 }
 
-/** The ways a title may write these words: as heard, its numbers as digits, as words or as Roman numerals, and a number off the word it was run into ("gta6"). */
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const ORDINAL_WORDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth']
+/** The day a word or two says: "eighth", "8th", "twenty second", "thirty first", "8". */
+function dayOf(words: string): number | null {
+  const [a, b] = words.split(' ')
+  const ones = ORDINAL_WORDS.indexOf(b ?? a) + 1
+  const n = /^\d{1,2}(?:st|nd|rd|th)?$/.test(words) ? parseInt(words, 10) : b ? (/^(?:20|twenty)$/.test(a) && ones && ones < 10 ? 20 + ones : /^(?:30|thirty)$/.test(a) && ones === 1 ? 31 : 0) : a === 'thirtieth' ? 30 : ones
+  return n > 0 && n < 32 ? n : null
+}
+const MONTH_FIRST = new RegExp(`\\b(${MONTHS.map((m) => `${m}|${m.slice(0, 3)}`).join('|')}) (?:the )?(\\S+(?: \\S+)?)`)
+const DAY_FIRST = new RegExp(`(?:\\bthe )?\\b(\\S+(?: \\S+)?) (?:of )?(${MONTHS.join('|')})\\b`)
+/** A day of the year as a title may write it, "december eighth" as "12/8", "dec 8" and the like. */
+function dated(digits: string): string[] {
+  for (const re of [MONTH_FIRST, DAY_FIRST]) {
+    const m = digits.match(re)
+    if (!m) continue
+    const [month, words] = re === MONTH_FIRST ? [m[1], m[2]] : [m[2], m[1]]
+    const two = words.split(' ')
+    for (const said of re === MONTH_FIRST ? [words, two[0]] : [words, two.at(-1)!]) {
+      const day = dayOf(said)
+      if (!day) continue
+      const i = MONTHS.findIndex((x) => x.startsWith(month.slice(0, 3)))
+      const whole = re === MONTH_FIRST ? m[0].slice(0, m[0].length - words.length + said.length) : m[0].slice(m[0].indexOf(said))
+      return [`${i + 1}/${day}`, `${MONTHS[i]} ${day}`, `${MONTHS[i].slice(0, 3)} ${day}`].map((as) => digits.replace(whole, as))
+    }
+  }
+  return []
+}
+
+/**
+ * The ways a title may write these words, as they are searched for: as heard; its numbers as digits, as words or as
+ * Roman numerals; a number run into a word or off it ("gta6", "mayor 21"); two numbers in a row as a date, a time or one
+ * number ("twelve eight", "one on one", "twenty twenty six"); a day of a month; letters said one by one.
+ */
 function spellings(words: string): string[] {
   const digits = digitsOf(words)
   const apart = digits.replace(/(\p{L})(\d+)(?= |$)/gu, '$1 $2')
-  const with_ = (list: string[]) => apart.split(' ').map((w) => (/^\d+$/.test(w) && list[+w]) || w).join(' ')
-  return [...new Set([digits, words, with_(NUMBER_WORDS), with_(ROMAN), apart])]
+  const as = (list: string[]) => apart.split(' ').map((w) => (/^\d+$/.test(w) && list[+w]) || w).join(' ')
+  const out = [digits, words, as(NUMBER_WORDS), as(ROMAN), apart, apart.replace(/(?<=\p{L}) (?=\d)|(?<=\d) (?=\p{L}(?: |$))/gu, '')]
+  const TWO = /(?<![^ ])(\d{1,2}) (?:slash |on |to )?(\d{1,2})(?= |$)/
+  if (TWO.test(apart)) for (const seam of ['/', ':', '']) out.push(apart.replace(TWO, `$1${seam}$2`))
+  else out.push(apart.replace(/(?<![^ ])(1[0-2]|[1-9])(\d\d)(?= |$)/, '$1/$2'))
+  out.push(...dated(digits))
+  for (const x of [...out]) out.push(x.replace(/(?<![^ ])\p{L}(?: \p{L}(?![^ ]))+/gu, (m) => m.replace(/ /g, '')))
+  return [...new Set(out)]
 }
 
-// The app's name as recognizers write it: "Mayorly" is hard to say, and is heard as "merely".
-const NAME = '(?:mayorly|merely|mayor ?lee|mayor ?ly|marley)'
-const LEADING = new RegExp(`^(?:(?:um|uh|er|erm|hmm|okay|ok|so|hey|alright|yo|well|oh|please|can you|could you|would you|will you|${NAME}) )+`)
-const TRAILING = new RegExp(`(?: (?:please|now|thanks|thank you|for me|(?:in |on )?${NAME}))+$`)
+/** A title as it is said: "Baldur's Gate 3" as "Baldur's Gate three", "GTA VI" as "GTA six", "IEM 12/8" as "IEM twelve eight", "1:1" as "one on one". */
+export function asSaid(title: string): string {
+  return title.split(/\s+/).map((w, i, all) => {
+    if (w === '1:1') return 'one on one'
+    const [, a, b] = w.match(/^(\d{1,2})(?:[/:.](\d{1,2}))?$/) ?? w.match(/^((?:1[0-9]|20))([1-9]\d)$/) ?? []
+    if (a) return [inWords(+a), b && +b ? inWords(+b) : ''].join(' ').trim()
+    const n = romanAt(w.toLowerCase(), i, all)
+    return (n !== null && NUMBER_WORDS[n]) || w
+  }).join(' ')
+}
+
+// The app's name as recognizers write it: "Mayorly" is hard to say, and is heard as "merely". Each spelling once: two
+// ways to read one, inside the repeats below, and the work doubles with every time it is said.
+const NAME = '(?:merely|mayor ?lee|mayor ?ly|marley)'
+const LEADING = new RegExp(`^(?:(?:um|uh|er|erm|hmm|okay|ok|so|hey|alright|yo|well(?! done\\b)|oh|please|(?:can|could|would|will) you|${NAME}) )+`)
+const TRAILING = new RegExp(`(?: (?:please|right now|now|thanks|thank you|for me|(?:in |on )?${NAME}))+$`)
+/** All that is taken off what clears a task or puts voice to sleep: "can you clear this" and "go to sleep now" are said to people. */
+const BARELY = new RegExp(`^(?:(?:um|uh|okay|ok|hey|alright|please|${NAME}) )+|(?: (?:please|${NAME}))+$`, 'g')
 
 /** The words as one folded line, filler and the app's name off both ends. What is left is never empty when something was said. */
 export function tidy(heard: string): string {
@@ -104,29 +251,116 @@ export function tidy(heard: string): string {
   return u || folded
 }
 
+const bare = (heard: string): string => {
+  const folded = foldSearch(heard)
+  return folded.replace(BARELY, '') || folded
+}
+
+// "Hey Siri", a breath, "pause": that is hers, and so is the "Done" she answers with.
+const OTHERS = ['Hey Siri', 'Siri', 'Alexa', 'Hey Google', 'Okay Google', 'Hey Claude']
+const CALLS_ANOTHER = /^(?:(?:hey|hi|ok|okay) (?:siri|google|alexa|claude|gemini|copilot|cortana|chat ?gpt)|(siri|alexa))\b/
+const THEIRS_MS = 12_000
+const CALLS_US = new RegExp(`^(?:(?:hey|hi|ok|okay) )?${NAME}\\b`)
+/** Whether these words call another assistant, and not Mayorly by its name or by a phrase of your own. A name alone may be the answer to a question. */
+const callsAnother = (heard: string, asking: boolean): boolean => {
+  const m = foldSearch(heard).match(CALLS_ANOTHER)
+  return !!m && !(asking && m[1])
+}
+
+/** Asked of somebody in the room, unless the app's name is in it: "can you pause it". */
+const ASKED = /^(?:(?:um|uh|okay|ok|so|hey|alright|yo|well|oh|please|then|and) )*(?:can|could|would|will) you /
+const NAMED = new RegExp(`\\b${NAME}\\b`)
+const asked = (heard: string): boolean => ((f) => ASKED.test(f) && !NAMED.test(f))(foldSearch(heard))
+
 // ---- the grammar: each must be the whole utterance ----
+//
+// The microphone is on all day, so a word people say on its own for other reasons ("go", "hold", "play", "clear",
+// "I'm done", "take that back", "let's switch") is no command, however handy: a game's voice chat is full of them. What
+// a recognizer writes for a command it half heard is one ("switched bag", "clear it's"), where nobody would say that itself.
 
-const SWITCH_BACK = /^(?:switch|swap|switch back|swap back|go back|switch tasks?|swap tasks?|other task|last task|previous task)$/
-/** Said only to switch: a name nothing matches goes to the clerk. */
-const SWITCH_TO = /^(?:switch|swap)(?: over| back)? to (.+)$/
-/** Said to people too ("go to the store", "play the next song"): a name nothing matches does nothing. */
-const START = /^(?:go to|go back to|change to|jump to|start working on|start|play|open|work on|resume) (.+)$/
-const PAUSE = /^(?:pause|pause it|pause (?:the )?(?:timer|clock)|stop (?:the )?(?:timer|clock)|hold|hold (?:the )?(?:timer|clock))$/
-const RESUME = /^(?:resume|resume it|go|go on|keep going|continue|unpause|start|start again|start (?:the )?(?:timer|clock)|play|carry on)$/
-const SKIP = /^(?:skip|skip (?:the )?(?:rest|break)|end (?:the )?(?:rest|break)|back to work|no (?:rest|break))$/
-const DONE = /^(?:done|clear|clear it|clear this|clear (?:the )?task|finished|task done|im done|i am done|all done|mark (?:it )?(?:as )?done|complete|completed|done with (?:it|this))$/
-const UNDO = /^(?:undo|undo (?:it|that)|take (?:it|that) back)$/
-const STATUS = /^(?:whats on|what am i on|what am i doing|whats running|status|time left|how much time(?: is)? left|how long left)$/
-const SLEEP = /^(?:go to sleep|stop listening|sleep)$/
-const WAKE = /^(?:wake up|start listening|wake)$/
-const ADD = /^(?:add|capture|remind me to|note|new task|todo|to do) \S/
+const CLOCK = '(?:(?:the|my|this) )?(?:timer|clock)'
+const TASK = '(?:(?:the|my|this) )?task'
+const ITS = '(?:(?:the|my|this) )?(?:timer|clock|task|desk)'
+/** What is Mayorly's by name, so that "can you pause the timer" is a command, and "can you pause it" said to somebody. */
+const OURS = /\b(?:timer|clock|tasks?|desk|rest|break)\b/
+
+const SWITCH_BACK = /^(?:switch|swap|(?:switch|switched|swap|swapped) (?:back|bag|bank)|switchba(?:ck|g|nk)|switch again|(?:switch|swap)(?: (?:the|my))? tasks?|(?:go|(?:switch|swap)(?: over)?)(?: back)? to (?:the |my )?(?:last|previous|other) task|(?:switch|swap)(?: over| back)? to (?:the )?(?:last|previous|other) one)$/
+/** Said only to switch: a name nothing matches is looked for by its sound, then goes to the clerk. */
+const SWITCH_TO = new RegExp(`^(?:switch|swap)(?: me| ${TASK})?(?: over| back)? to (.+)$`)
+/** "Switch to" with its small word misheard or missed: only a name that is surely a task's makes it one ("switch the lights off" is not). */
+const SWITCH_NEAR = /^(?:switch|switched|swap|swapped)((?: (?:it|to|two|too|2|the|a|his|this|into|for|or|as|of))*) (.+)$/
+/** Said to people too ("go to the store", "play the next song", "open the door"): only a name that says which task (enough). */
+const START = /^(go to|go back to|change to|jump to|start working on|start|play|open|work on|resume) (.+)$/
+/** "Play" with a name after it, misheard: only a task's whole title makes it one. */
+const PLAY_NEAR = /^(?:player|players|glay) (.+)$/
+/** The rest of a "switch" that was taken for all of it: "switch", a breath, "to the dishes". */
+const GOES_ON = /^(?:to|two|too) (.+)$/
+/** How long after a plain switch that still counts. */
+const GOES_ON_MS = 5_000
+/** Half a switch: what is said within as long is where to. */
+const HALF_SWITCH = /^(?:switch|swap)(?: over| back)? to(?: (?:the|my|um|uh|er|like|do))*$/
+/** Before a switch to a name and before an undo these say nothing; before anything else they make it talk. */
+const LEAD_IN = new RegExp(`^(?:(?:now|and|then|just|lets|actually|no|wait|oops|yeah) )+(?=(?:switch|swap)(?: me| ${TASK})?(?: over| back)? to |(?:undo|undue)\\b)`)
+const PAUSE = new RegExp(`^(?:pause(?: it| ${ITS})?|(?:stop|hold) ${CLOCK})$`)
+const RESUME = new RegExp(`^(?:(?:resume|unpause)(?: it| ${ITS})?|(?:start|continue) ${CLOCK})$`)
+/** Said to people too: they resume a clock that is stopped, and are nothing while it runs. */
+const GO_ON = /^(?:go on|keep going|continue|carry on|start again|back to work)$/
+const SKIP = /^(?:(?:skip|end) (?:(?:the|this|my) )?(?:rest|break)|no (?:rest|break))$/
+const DONE = new RegExp(`^(?:done|clear its?|clear it is|clear this|clear ${TASK}|task (?:done|complete)|mark (?:(?:it|this|that|${TASK}) )?(?:as )?done|done with (?:it|this|${TASK})|check ${TASK} off|check off ${TASK})$`)
+const UNDO = /^(?:undo|undue)(?: (?:it|that|this|the last (?:one|thing)))?$/
+const STATUS = /^(?:(?:whats|what is) (?:on|running)(?: (?:the|my) desk)?|what am i (?:on|doing|working on)|(?:whats|what is) (?:the|my) task|(?:what|which) task am i on|(?:(?:how (?:much time|long|many minutes)(?: (?:is|are))?)|time) left|how (?:much time|long) do i have left)$/
+const SLEEP = /^(?:go to sleep|stop listening)$/
+const WAKE = /^(?:wake up|start listening)(?: again)?$/
+
+// ---- a line to add ----
+
+const LATER = '(?:today|tonight|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|next week|at (?:\\d+(?::\\d+)?|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: ?(?:am|pm))?|in (?:\\S+ ){1,3}?(?:minutes?|hours?|days?|weeks?))'
+const ADD = new RegExp(`^(add|put|remind me(?: ${LATER})? to|new tasks?|todo|to do|(?:create|make|set) (?:an? )?(?:new )?(?:task|entry|reminder|note)(?: (?:to|for|about))?) (.+)$`)
 /** The line after "add", taken from what was heard so its capitals and marks stay. */
-const ADD_LINE = new RegExp(`^[\\s,.!?]*(?:(?:um|uh|okay|ok|so|hey|please|${NAME})\\b[\\s,.!?]*)*(?:add|capture|remind me to|note|new task|to-?do|to do)\\b[\\s,:.-]*(.+?)[\\s.!?]*$`, 'i')
+const ADD_LINE = new RegExp(`^[\\s,.!?]*(?:(?:um|uh|okay|ok|so|hey|please|(?:can|could|would|will) you|${NAME})\\b[\\s,.!?]*)*(?:add|put|remind me(?: (${LATER}))? to|new tasks?|to-?do|to do|(?:create|make|set) (?:an? )?(?:new )?(?:task|entry|reminder|note)(?: (?:to|for|about))?)\\b[\\s,:.-]*(.+?)[\\s,.!?]*$`, 'i')
+/** Added to something already spoken of: "add it to the list", "add that", "to do so". */
+const ADD_THAT = /^(?:it|its|them|that|this|these|those|to|up|on|in|so|you|me|him|her|us|both|everything|all)\b/
+/** Said over a pan: "add some salt", "add two eggs", "add the milk". Only a list named, a task called one or a time makes it a line. */
+const ADD_SOME = /^(?:some|more|another|extra|a|an|the|any|half|\d+|one|two|three|four|five|six|ten|your|his|our|their)\b/
+const ADD_TIME = new RegExp(`\\b(?:${LATER}|\\d+ ?(?:am|pm))(?= |$)`)
+/** What has a time, said or not. */
+const ON_CALENDAR = /\b(?:appointment|meeting|interview|reservation|deadline)$|^(?:an? |the )?(?:appointment|meeting|interview|reservation|deadline)\b/
+const TO_LIST = /[\s,]+(?:to|on|in) (?:(?:my|the|our) )?(?:lists?|to-?do(?: list|s)?|to do(?: list)?|tasks?(?: list)?|inbox|tray|mayorly|calendar)$/i
+/** What is put on a list of things to buy is something to buy. */
+const TO_BUY = /[\s,]+(?:to|on) (?:(?:my|the|our) )?(?:(?:shopping|grocery|groceries) list|groceries|shopping)$/i
+/** Said with a line and no part of it. */
+const POLITE = /^(.*?)([\s,.!?]+)(please|thanks|thank you|in (?:mayorly|merely|mayor ?lee|tomato))[\s,.!?]*$/is
+/** And thanks that are somebody else's: "send Dana thanks", "write a thank you", "say please". */
+const GIVEN = /(?:^|\s)(?:say|saying|give|write|an?|my|our|some|many|big|quick|of|with|(?:say|give|write|send|text|message|email|mail|tell)\s+[^\s,.!?]+|(?:tell|give|text|message)\s+(?:the|my|our)\s+[^\s,.!?]+)$/i
 
-const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|do it|yes please|confirm|go ahead|clear it|done)$/
-const NO = /^(?:no|nope|never mind|nevermind|cancel|none|neither|none of them|stop|forget it|not that)$/
-const ORDINAL = /^(?:(?:the|number|option|choice|pick|take|go with) )*(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|two|three|four|five|1|2|3|4|5|last|top|bottom)(?: one)?$/
-const ORDINALS: Record<string, number> = { first: 0, '1st': 0, one: 0, '1': 0, top: 0, second: 1, '2nd': 1, two: 1, '2': 1, third: 2, '3rd': 2, three: 2, '3': 2, fourth: 3, '4th': 3, four: 3, '4': 3, fifth: 4, '5th': 4, five: 4, '5': 4 }
+/** A line without what is said to Mayorly at its end. */
+export function unthanked(line: string): string {
+  for (;;) {
+    const [, rest, gap, word] = line.match(POLITE) ?? []
+    if (!rest || (/^\s+$/.test(gap) && (/^thank/i.test(word) ? GIVEN.test(rest) : /^please/i.test(word) && /(?:^|\s)say(?:ing)?$/i.test(rest)))) return line
+    line = rest
+  }
+}
+/** "New task to write the essay", "make a task called groceries". */
+const CALLED = /^(?:to|called|named)\s+(?=\S)/i
+const A_TASK = /^(?:a |an )?(?:new )?(?:task|entry|note|reminder|to-?do|to do)(?: (?:to|called|for|named))?[\s,:]+(?=\S)/i
+/** What a thing to do begins with. */
+const TO_DO = /^(?:apply|arrange|ask|attend|back up|backup|bake|begin|book|bring|build|buy|call|cancel|change|charge|check|clean|clear|collect|complete|confirm|contact|cook|copy|create|cut|debug|decide|deposit|design|do|donate|download|draft|draw|drop|edit|email|enroll|exercise|feed|figure|file|fill|find|finish|fix|fold|follow|get|give|go|grab|hang|help|install|invite|iron|join|learn|look|mail|make|meet|merge|message|mop|move|mow|order|organi[sz]e|pack|paint|pay|pick|plan|play|post|practi[cs]e|prep|prepare|print|publish|put|read|refill|register|renew|repair|replace|reply|research|reschedule|reserve|respond|return|review|run|schedule|sell|send|set|ship|shop|sign|sort|start|study|submit|sweep|take|talk|tell|test|text|thank|think|throw|tidy|transfer|translate|try|turn|update|upload|vacuum|visit|vote|walk|wash|watch|water|wipe|work|wrap|write)(?= \S)/
+/** What goes in a pan or a bowl. */
+const FOOD = /\b(?:salt|pepper|garlic|onions?|oil|butter|water(?! (?:the|my|our) (?:plants?|flowers?|garden|lawn|grass|trees?|cactus)\b)|milk|sugar|flour|eggs?|cheese|sauce|vinegar|lemons?|limes?|rice|pasta|noodles?|chicken|beef|pork|bacon|sausages?|fish|salmon|shrimps?|tofu|spices?|herbs?|basil|cilantro|parsley|oregano|thyme|rosemary|ginger|chil[il]i?(?:es|s)?|cream|yogh?urt|broth|stock|wine|yeast|baking (?:soda|powder)|vanilla|honey|syrup|ice|seasoning|paprika|cumin|turmeric|curry|cinnamon|veggies|vegetables?|carrots?|celery|potato(?:es)?|tomato(?:es)?|mushrooms?|spinach|lettuce|cabbage|broccoli|peppers|corn|beans?|peas|lentils|nuts?|chocolate|mayo|mayonnaise|ketchup|mustard|breadcrumbs|bread|dressing|toppings?|fruit|berries|apples?|bananas?|heat|scallions?|sesame|starch|cornstarch|msg|soy)\b/
+/** What people add to a page, a program, a post or a game. */
+const PIECES = /\b(?:comments?|notes?|tests?|reviewers?|friends?|people|members?|users?|buttons?|links?|columns?|rows?|fields?|features?|images?|photos?|pictures?|captions?|effects?|filters?|songs?|music|subtitles?|emojis?|hashtags?|tags?|labels?|props?|imports?|logs?|logging|spaces?|lines?|code|support|numbers?|names?|text|colou?rs?|borders?|padding|slides?|pages?|sections?|paragraphs?|weight|reps|friction|more|detail|details|context)\b/
+
+const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|do it|yes please|confirm|go ahead|clear it|yes clear it|done)$/
+/** To "Did you mean this one?" */
+const THAT_ONE = /^(?:(?:yes|yeah) )?(?:(?:thats )?(?:that|this|the) one|thats (?:it|right)|right|correct|exactly)$/
+const NO = /^(?:no|nope|nah|never ?mind|cancel(?: (?:it|that))?|none|neither|none of (?:them|these|those)|nothing|stop|forget it|not (?:that|now)|leave it|close it|go away)$/
+/** What an answer may begin with: "yeah, the second one", "switch to number two", "I'll take the stream one". */
+const CHOSEN = '(?:(?:ye|yea|yeah|yep|yes|no|actually|wait|and|then|just|(?:switch|swap|go)(?: over| back)? to|play|open|start|do|lets (?:do|play|go with)|(?:i|ill) (?:want|mean|choose|pick|take|do|have|go with)|its|thats|make it|give me|the|number|option|choice|pick|take|go with) )*'
+/** An answer while choices are up, where "two" is as often written "to". */
+const ORDINAL = new RegExp(`^${CHOSEN}(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|won|two|to|too|three|four|for|five|1|2|3|4|5|middle|last|top|bottom)(?: (?:one|option|choice))?$`)
+const BEFORE_NAME = new RegExp(`^${CHOSEN}`)
+const ORDINALS: Record<string, number> = { first: 0, '1st': 0, one: 0, won: 0, '1': 0, top: 0, second: 1, '2nd': 1, two: 1, to: 1, too: 1, '2': 1, third: 2, '3rd': 2, three: 2, '3': 2, fourth: 3, '4th': 3, four: 3, for: 3, '4': 3, fifth: 4, '5th': 4, five: 4, '5': 4 }
 
 // ---- tasks ----
 
@@ -148,6 +382,12 @@ function foundById(s: MayorlyState, id: Id): FoundTask | null {
 
 /** Folded, with numbers as digits and a leading "the" dropped: how a name and a title are compared. */
 const key = (text: string) => digitsOf(foldSearch(text)).replace(/^the /, '')
+/** The ways a name may be written, each as a title's `key` is. */
+const ways = (name: string) => [...new Set(spellings(foldSearch(name)).map((x) => x.replace(/^the /, '')))]
+const isTitle = (title: string, name: string) => ways(name).includes(key(title))
+/** Whether a title starts with this, no number of its cut in two: "chapter 2" does not begin "Chapter 21". */
+const begins = (title: string, q: string) => title.startsWith(q) && !/^\d\d/.test(q.slice(-1) + title.slice(q.length))
+const numbersIn = (text: string): string[] => text.match(/\d+/g) ?? []
 
 /** Where a task lives, as findTasks searches it: its ledger's name and code, the tray, or the couch. */
 function homeOf(s: MayorlyState, f: FoundTask): string {
@@ -177,15 +417,21 @@ function otherNumber(a: string, b: string): boolean {
 function matchesFor(s: MayorlyState, words: string): FoundTask[] {
   const seen = new Set<Id>()
   const out: FoundTask[] = []
-  const numbersIn = (text: string): string[] => text.match(/\d+/g) ?? []
-  const said = key(words)
   for (const q of spellings(words)) {
+    const said = key(q)
+    // Letters said one by one are a word: apart, each would be found at the start of any.
+    const letters = q.match(/(?<![^ ])\p{L}(?: \p{L}(?![^ ]))+/u)?.[0]
+    // And a numeral: the I that "one" may be is not the start of IEM.
+    const numerals = q.split(' ').filter((w) => /^[ivx]$/.test(w))
     for (const f of findTasks(s, q, 20)) {
       if (seen.has(idOf(f))) continue
-      seen.add(idOf(f))
       const title = key(titleOf(f))
+      if (letters && !` ${title} `.includes(` ${letters} `)) continue
+      if (numerals.some((w) => !foldSearch(titleOf(f)).split(' ').includes(w))) continue
       const there = numbersIn(`${title} ${homeOf(s, f)}`)
-      if (numbersIn(said).every((n) => there.includes(n)) && !otherNumber(said, title)) out.push(f)
+      if (!numbersIn(said).every((n) => there.includes(n)) || otherNumber(said, title)) continue
+      seen.add(idOf(f))
+      out.push(f)
     }
   }
   return out
@@ -198,10 +444,9 @@ function matchesFor(s: MayorlyState, words: string): FoundTask[] {
  */
 function settle(words: string, matches: FoundTask[]): FoundTask | null {
   if (matches.length === 1) return matches[0]
-  const q = key(words)
-  const exact = matches.filter((f) => key(titleOf(f)) === q)
+  const exact = matches.filter((f) => isTitle(titleOf(f), words))
   if (exact.length === 1) return exact[0]
-  const starts = matches.filter((f) => key(titleOf(f)).startsWith(q))
+  const starts = matches.filter((f) => ways(words).some((q) => begins(key(titleOf(f)), q)))
   return starts.length === 1 ? starts[0] : null
 }
 
@@ -217,8 +462,11 @@ export function taskNamed(s: MayorlyState, name: string): Named {
   const words = foldSearch(name)
   if (!words) return { kind: 'none' }
   const desk = onDeskId(s)
-  const all = matchesFor(s, words)
-  const exact = all.filter((f) => key(titleOf(f)) === key(words))
+  const found = matchesFor(s, words)
+  // Whole words beat a part of one and a slip of a letter: "the report" is Quarterly report, and never Repot the plants.
+  const held = found.filter((f) => titled(titleOf(f), words, homeOf(s, f)))
+  const all = held.length ? held : found
+  const exact = all.filter((f) => isTitle(titleOf(f), words))
   if (exact.length === 1 && idOf(exact[0]) === desk) return { kind: 'already', task: exact[0] }
   const others = all.filter((f) => idOf(f) !== desk)
   if (others.length === 0) return all.length ? { kind: 'already', task: all[0] } : { kind: 'none' }
@@ -235,18 +483,20 @@ function otherMark(a: string, b: string): boolean {
   return differs(a, b) || differs(b, a)
 }
 
+let segmenter: Intl.Segmenter | null = null
+/** Where the words of a text with no spaces begin and end. */
+const seamsOf = (text: string): Set<number> => new Set([0, text.length, ...[...(segmenter ??= new Intl.Segmenter('zh', { granularity: 'word' })).segment(text)].map((x) => x.index)])
+
 /**
  * Whether a run of Chinese or Japanese stands in the text as words of its own: "日语" is not in "明日语音", nor "作业三"
  * in "作业三十". `anywhere`: wherever its characters do, since where a word begins with no space before it is a guess.
  */
-function standsIn(text: string, run: string, anywhere: boolean): boolean {
+function standsIn(text: string, run: string, anywhere: boolean, seams: (text: string) => Set<number>): boolean {
   const NUMERAL = /[零〇一二两三四五六七八九十百千万]/
-  const ends = new Set([0, text.length])
-  for (const x of new Intl.Segmenter('zh', { granularity: 'word' }).segment(text)) ends.add(x.index)
   for (let i = text.indexOf(run); i >= 0; i = text.indexOf(run, i + 1)) {
     const end = i + run.length
     const goesOn = [[i - 1, i], [end - 1, end]].some((pair) => pair.every((n) => NUMERAL.test(text[n] ?? '')))
-    if (!goesOn && (anywhere || (ends.has(i) && ends.has(end)))) return true
+    if (!goesOn && (anywhere || (seams(text).has(i) && seams(text).has(end)))) return true
   }
   return false
 }
@@ -263,10 +513,19 @@ const UNSAID = /^(?:the|my|an|to|for|of|and|at|with)$/
  * spaces, may stand anywhere a word begins and ends (`anywhere`: or in the middle of what looks like one).
  */
 export function titled(title: string, name: string, home = '', anywhere = false): boolean {
-  const [t, q] = [key(title), key(name)]
-  if (otherMark(title, name) || otherNumber(q, t)) return false
-  const plural = (one: string, many: string) => one.length > 2 && many !== 'news' && (many === `${one}s` || (/(?:s|x|z|ch|sh|o)$/.test(one) && many === `${one}es`))
-  const has = (text: string, w: string) => (SPACELESS.test(w) ? standsIn(text, w, anywhere) : text.split(' ').some((x) => x === w || plural(x, w) || plural(w, x)))
+  return !otherMark(title, name) && ways(name).some((q) => holds(key(title), q, home, anywhere))
+}
+
+const plural = (one: string, many: string) => one.length > 2 && many !== 'news' && (many === `${one}s` || (/(?:s|x|z|ch|sh|o)$/.test(one) && many === `${one}es`))
+/** One word of a title and one that was said: the same, or the other's plural. */
+const sameWord = (a: string, b: string) => a === b || plural(a, b) || plural(b, a)
+
+function holds(t: string, q: string, home: string, anywhere: boolean): boolean {
+  if (otherNumber(q, t)) return false
+  // Each text's once: a name of many words asks of them over and over.
+  const known = new Map<string, Set<number>>()
+  const seams = (text: string) => known.get(text) ?? known.set(text, seamsOf(text)).get(text)!
+  const has = (text: string, w: string) => (SPACELESS.test(w) ? standsIn(text, w, anywhere, seams) : text.split(' ').some((x) => sameWord(x, w)))
   const said = q.split(' ')
   const place = (words: string[]) => words.length > 0 && words.some((w) => has(home, w)) && words.every((w) => /^(?:the|my)$/.test(w) || has(home, w))
   if (said.some((_, i) => place(said.slice(0, i)) && said.slice(i).join(' ') === t)) return true
@@ -325,9 +584,8 @@ export function taskAsked(s: MayorlyState, name: string): Asked {
   const words = foldSearch(name)
   if (!words) return { kind: 'none' }
   const all = matchesFor(s, words)
-  const q = key(words)
   const held = all.filter((f) => titled(titleOf(f), name, homeOf(s, f)))
-  const exact = held.filter((f) => key(titleOf(f)) === q)
+  const exact = held.filter((f) => isTitle(titleOf(f), words))
   const ledger = exact.length ? null : ledgerCalled(s, words)
   if (ledger) return { kind: 'ledger', ledger, tasks: openFlow(s).filter((e) => e.ledgerId === ledger.id).map((entry) => ({ kind: 'entry', entry })) }
   if (!held.length) {
@@ -337,7 +595,7 @@ export function taskAsked(s: MayorlyState, name: string): Asked {
   // Where words are cut in Chinese is a guess: a title with the name's characters anywhere may be the one meant.
   const maybe = exact.length ? [] : all.filter((f) => !held.includes(f) && titled(titleOf(f), name, homeOf(s, f), true))
   if (maybe.length) return { kind: 'many', tasks: [...held, ...maybe] }
-  const first = held.filter((f) => `${key(titleOf(f))} `.startsWith(`${q} `))
+  const first = held.filter((f) => ways(words).some((q) => `${key(titleOf(f))} `.startsWith(`${q} `)))
   const one = [exact, held, first].find((x) => x.length === 1)?.[0]
   if (!one) return { kind: 'many', tasks: exact.length > 1 ? exact : held }
   const also = exact.length ? [] : held.filter((f) => f !== one)
@@ -348,6 +606,32 @@ export function taskAsked(s: MayorlyState, name: string): Asked {
 export const offered = (s: MayorlyState, f: FoundTask): Choice => choiceOf(s, f)
 
 // ---- acting ----
+
+/** What wakes it, as it is said: a wake phrase, if there is one, comes before everything. */
+export const wakeWords = (phrase: string | undefined): string => (phrase ? `${phrase}, wake up` : 'wake up')
+
+/** What is only tried on a copy, to see what comes of it. */
+const TRIED = (now: number) => ({ now, newId: () => 'tried', random: () => 0, device: 'tried' })
+
+/** The desk as it stands. One that runs on another device is held here, looking paused as it was heard of: it goes by where it has got to there, as it would be taken over. */
+const standing = (s: MayorlyState, now: number): MayorlyState => (s.desk.heldAt === null ? s : reduce(s, { type: 'desk/claim', name: 'tried' }, TRIED(now)).state)
+
+/** What these would come to: the state after them, and why it is nothing, in the words the reducer refuses them with (the couch without a coin). */
+function tried(s: MayorlyState, actions: Action[], now: number): { s: MayorlyState; no: string | null } {
+  for (const a of actions) {
+    const { state, events } = reduce(s, a, TRIED(now))
+    const no = events.find((e) => e.type === 'notice')
+    if (no) return { s, no: no.text }
+    s = state
+  }
+  return { s, no: null }
+}
+
+/** An act that would be refused is no act: why, in its place. */
+function allowed(v: VoiceState, r: Turn, s: MayorlyState, now: number): Turn {
+  const no = r.reply.kind === 'act' ? tried(s, r.reply.actions, now).no : null
+  return no === null ? r : { v: { ...v, window: null }, reply: { kind: 'say', says: no, ...(r.reply.own ? { own: true } : {}) } }
+}
 
 const why = (heard: string): SwitchWhy => ({ cause: 'voice', via: `Said "${heard.trim().replace(/\s+/g, ' ').slice(0, 80)}"` })
 
@@ -364,40 +648,257 @@ function switchTarget(s: MayorlyState, a: Action): string | null {
   return f ? titleOf(f) : null
 }
 
-/** Going to one task: nothing if the desk is on it, else the switcher's own way there, and undo goes back. */
-function goTo(v: VoiceState, s: MayorlyState, f: FoundTask, heard: string): { v: VoiceState; reply: VoiceReply } {
-  const a = switchToAction(s, f)
-  if (!a) return { v: { ...v, window: null }, reply: { kind: 'say', says: `Already on ${titleOf(f)}` } }
-  const last = onDeskId(s) ? { undo: [{ type: 'desk/switch' } as Action], says: 'Back' } : v.last
-  return { v: { ...v, window: null, last }, reply: { kind: 'act', actions: [a], says: `On ${titleOf(f)}`, why: why(heard) } }
+const deskAt = (s: MayorlyState): string | null => deskEnd(s)?.key ?? null
+const clockOf = ({ desk }: MayorlyState): string => `${desk.status} ${desk.bankMs} ${desk.runStartedAt}`
+
+/**
+ * What puts the desk back as it stands now, after this act: the task that was on it, the rest it was in with what
+ * was left of it, and its clock stopped if it stood. Null when nothing does.
+ */
+function wayBack(s: MayorlyState, a: Action, now: number): Done['desk'] | null {
+  const { status, block, plan } = s.desk
+  const after = tried(s, [a], now).s
+  if (a.type === 'desk/pause' || a.type === 'desk/resume') return { at: deskAt(after), back: [{ type: a.type === 'desk/pause' ? 'desk/resume' : 'desk/pause' }] }
+  const resting = block?.kind === 'rest'
+  const rest: Action[] = resting && (plan?.mode === 'pomodoro' || plan?.mode === 'couch') ? [{ type: 'desk/rest', block, spentMs: blockElapsed(s, now) }] : []
+  if (a.type === 'desk/skipRest' && !rest.length) return null
+  const there: Action[] = status === 'idle' ? [{ type: 'desk/standDown' }] : a.type === 'desk/skipRest' ? [] : [{ type: 'desk/switch' }]
+  const back = [...there, ...rest, ...(status === 'paused' || status === 'ready' ? [{ type: 'desk/pause' } as Action] : [])]
+  return deskAt(tried(after, back, now).s) === deskAt(s) ? { at: deskAt(after), back } : null
 }
 
-/** "Switch to X": settled, a list to choose from, or the clerk's turn when nothing matched. */
-function switchTo(v: VoiceState, s: MayorlyState, words: string, heard: string, now: number, strong: boolean): { v: VoiceState; reply: VoiceReply } {
-  const named = taskNamed(s, words)
-  if (named.kind === 'already') return { v: { ...v, window: null }, reply: { kind: 'say', says: `Already on ${titleOf(named.task)}` } }
-  if (named.kind === 'none') {
-    const desk = onDeskId(s)
-    // A name of more than a few words is not a task's name said to Mayorly.
-    if (!strong || words.split(' ').length > 6) return { v, reply: NONE }
-    // Nothing found by the words: the clerk, which hears "BG three" as Baldur's Gate 3, may pick
-    // among the tasks there are, most recent first.
-    const options = findTasks(s, '', 20).filter((f) => idOf(f) !== desk).map((f) => choiceOf(s, f))
-    if (options.length === 0) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'No tasks to switch to' } }
-    return { v: { ...v, window: null }, reply: { kind: 'clerk', words, options } }
+/** An act on the desk, which undo takes back. */
+function act(v: VoiceState, s: MayorlyState, a: Action, says: string | null, undone: string, heard: string, now: number, went?: number): Turn {
+  const desk = wayBack(s, a, now)
+  return { v: { ...v, window: null, last: desk ? { at: now, undo: [], says: s.desk.status === 'idle' ? 'Off the desk' : undone, desk, ...(went ? { went } : {}) } : null }, reply: { kind: 'act', actions: [a], says, why: why(heard) } }
+}
+
+/** Going to one task: the switcher's own way there. On the desk already, its clock starts if it is stopped. */
+function goTo(v: VoiceState, s: MayorlyState, f: FoundTask, heard: string, now: number): Turn {
+  const a = startAction(s, f)
+  if (!a) return { v: { ...v, window: null }, reply: { kind: 'say', says: `Already on ${titleOf(f)}` } }
+  return act(v, s, a, `On ${titleOf(f)}`, a.type === 'desk/resume' ? 'Paused' : 'Back', heard, now)
+}
+
+/** How much more alike than the next a name has to sound to be the one meant (sounds.ts). */
+const AHEAD = 0.08
+
+/**
+ * The tasks whose names sound like these words, for a name no search finds: the likeliest first, and only those about
+ * as likely. A number that was said is in the name. `most`: how unlike it may be at most; `whole`: like all of the name.
+ */
+function bySound(s: MayorlyState, words: string, most = 1, whole = false): FoundTask[] {
+  const said = asSaid(words)
+  const numbers = numbersIn(key(words))
+  const near = findTasks(s, '', 500).flatMap((f) => {
+    const there = numbersIn(key(titleOf(f)))
+    const d = numbers.every((n) => there.includes(n)) ? soundsLike(said, asSaid(foldSearch(titleOf(f))), whole) : null
+    return d === null || d > most ? [] : [{ f, d }]
+  }).sort((a, b) => a.d - b.d)
+  return near.filter((x) => x.d < near[0].d + AHEAD).map((x) => x.f)
+}
+
+/** The tasks a name is the first letters of, or the other way round: "BG three" for Baldur's Gate 3, "grand theft auto six" for GTA VI. */
+function byInitials(s: MayorlyState, name: string): FoundTask[] {
+  const first = (words: string) => words.split(' ').map((w) => (/^\d/.test(w) ? w : w[0])).join('')
+  const said = key(name)
+  const letters = said.replace(/ /g, '')
+  const long = said.match(/^((?:[^\d ]\S* ){2,}[^\d ]\S*)( \d+)?$/)
+  return findTasks(s, '', 500).filter((f) => {
+    const title = key(titleOf(f))
+    return (/^\p{L}{2,4}\d*$/u.test(letters) && first(title).startsWith(letters)) || (!!long && title.startsWith(first(long[1]) + (long[2] ?? '')))
+  })
+}
+
+/** The choice between several, or the one. */
+function between(v: VoiceState, s: MayorlyState, tasks: FoundTask[], heard: string, now: number): Turn {
+  return tasks.length === 1 ? goTo(v, s, tasks[0], heard, now) : offer(v, tasks.map((f) => choiceOf(s, f)), now)
+}
+
+/** Which one? The first few are shown, and any of them may be named. Of one alone: whether that is it. */
+function offer(v: VoiceState, options: Choice[], now: number): Turn {
+  const says = options.length > MAX_CHOICES ? 'More than five: say more of the name, or pick one' : options.length === 1 ? `Did you mean ${options[0].title}?` : 'Which one?'
+  return { v: { ...v, window: { kind: 'choose', options, until: now + WINDOW_MS } }, reply: { kind: 'choose', options: options.slice(0, MAX_CHOICES), says } }
+}
+
+/** Words that say nothing of which task is meant: a name of only these is no name ("switch to the other one", "to that"). */
+const NOTHING = new Set('the a an it its that this these those him her me you us them what which who how on off in out up down one ones other others another next new old same something anything someone else thing things stuff here there now then again last first second my your his our their to and or for of at with by from uh um like so just too two is do be go'.split(' '))
+/** Of a title, the words that say which task it is; all of them when none does. */
+const telling = (title: string): string[] => {
+  const all = title.split(' ')
+  const some = all.filter((w) => !/^(?:the|my|a|an|to|for|of|and|at|with|in|on|do|it|is|\d.*)$/.test(w))
+  return some.length ? some : all
+}
+
+/** How many of the words that tell a title these words have, and whether they are all of them. */
+function told(f: FoundTask, words: string, verb = ''): { n: number; all: boolean } {
+  const its = telling(key(titleOf(f)))
+  const said = ways(words).flatMap((q) => q.split(' ')).concat(verb.split(' '))
+  const n = its.filter((w) => said.some((x) => sameWord(w, x))).length
+  return { n, all: n === its.length }
+}
+
+/**
+ * Whether a name says enough of a title to be meant when its command is also said to people: "open the door" is not
+ * Fix the front door. All that tells it from others, or two such words, the command itself counting as one where the
+ * title has it ("play the piano"). One is enough of what is worked on, or played on the couch.
+ */
+function enough(f: FoundTask, words: string, verb: string): boolean {
+  const { n, all } = told(f, words, verb)
+  return titled(titleOf(f), words) && (all || n > 1 || (n === 1 && (/work/.test(verb) || (verb === 'play' && f.kind === 'leisure'))))
+}
+
+/** The name in what came after "switch to": as it was said, then without the words around it that are part of none. */
+function namesIn(said: string): string[] {
+  const from = said.replace(/^(?:(?:um|uh|er|erm|hmm|like|okay|(?:the )?task) )+(?=\S)/, '').replace(/ task$/, '')
+  const to = from.replace(/(?: (?:then|instead|again|first|(?:real|really) quick|for (?:now|a (?:bit|while|sec|second|minute))|and start(?: the (?:timer|clock))?))+$/, '')
+  return [...new Set([said, from, to, to.replace(/^(?:playing |watching |working on |\w+ing (?=(?:the|my) ))/, '')])]
+}
+
+/** People, and what is somebody else's or nobody's in particular: no name for the clerk to look for. */
+const NOT_A_NAME = /^(?:your|his|her|their|our|this|that|these|those|some|any|another|an?)\b|\b(?:heat|flame|burner|channel|hands?|side|gear)\b/
+
+/**
+ * Whether a task was found by a word that is only a letter off one of its title's and does not sound like it, or that
+ * stands inside one: a recognizer writes words that there are, so "Gale" is no typo of "Gate", nor "cooking" of
+ * "booking", but another name.
+ */
+function onlyNear(s: MayorlyState, f: FoundTask, name: string): boolean {
+  const words = searchWords(name)
+  return words.length < 3 && !words.every(hasWord(s, f))
+}
+
+/** Whether a word somebody said is one of a task's title or of where it lives. Nobody who says "tea" means the steak, or the team: it is there whole, or is short for one, as "bio" is, or sounds like it. */
+function hasWord(s: MayorlyState, f: FoundTask): (w: string) => boolean {
+  const title = foldSearch(titleOf(f))
+  const text = `${title} ${key(titleOf(f))} ${homeOf(s, f)}`
+  const its = text.split(' ')
+  const starts = (w: string) => (SPACELESS.test(w) ? text.includes(w) : its.some((x) => x === w || plural(w, x) || (x.startsWith(w) && (w.length > 3 || (x.length > w.length + 2 && telling(key(titleOf(f))).length <= 6)))))
+  return (w) => /\d/.test(w) || starts(w) || ways(w).some((x) => (/\d/.test(x) ? text.includes(x) : starts(x))) || title.split(' ').some((x) => soundsLike(w, x, true) !== null)
+}
+
+/**
+ * Whether a name may well be another task's, though a search finds this one: it has a word this title has not, and the
+ * title one it has not, besides the verb it begins with. "One on one with Dana" is not 1:1 with Mike, but "the IEM report
+ * draft" is Write IEM report.
+ */
+function anothers(s: MayorlyState, f: FoundTask, name: string): boolean {
+  const has = hasWord(s, f)
+  const title = key(titleOf(f))
+  // In any way its numbers may be written, "four oh one K", or a word cut in two: "skate boarding".
+  if (ways(name).some((q) => title.replace(/ /g, '').includes(q.replace(/ /g, '')) || searchWords(q).every((w) => NOTHING.has(w) || ABOUT.test(w) || has(w)))) return false
+  const said = searchWords(name)
+  // Not one word of it as it may be written, or a number alone: all of it misheard ("GDA zigs" for GTA 6), and like it as a whole.
+  if (!ways(name).some((q) => searchWords(q).some((w) => !/^\d+$/.test(w) && title.split(' ').some((x) => sameWord(w, x))))) return false
+  const its = telling(TO_DO.test(title) ? title.replace(/^\S+ /, '') : title)
+  return !its.every((x) => said.some((w) => sameWord(w, x) || x.startsWith(w) || soundsLike(w, x, true) !== null))
+}
+
+/**
+ * "Switch to X": settled, a list to choose from, or the clerk's turn when nothing matched. `how` far it may go to find
+ * it: only a task's own words (`sure`), by its `sound`, or by the `clerk`.
+ */
+function switchTo(v: VoiceState, s: MayorlyState, said: string, heard: string, now: number, how: 'sure' | 'sound' | 'clerk'): Turn {
+  const names = namesIn(said)
+  const none: Turn = { v, reply: NONE }
+  const name = names.at(-1)!
+  // "One on one" is a title with 1:1 in it.
+  if (name.split(' ').every((w) => NOTHING.has(w)) && !/\d[/:]\d/.test(ways(name).join(' '))) {
+    const its = findTasks(s, '', 500).filter((f) => names.some((x) => isTitle(titleOf(f), x)))
+    return its.length ? between(v, s, its, heard, now) : none
   }
-  if (named.kind === 'one') return goTo(v, s, named.task, heard)
-  const matches = named.tasks
-  const options = matches.slice(0, MAX_CHOICES).map((f) => choiceOf(s, f))
-  const says = matches.length > MAX_CHOICES ? 'More than five: say more of the name, or pick one' : 'Which one?'
-  return { v: { ...v, window: { kind: 'choose', options, until: now + WINDOW_MS } }, reply: { kind: 'choose', options, says } }
+  for (const x of names) {
+    const named = taskNamed(s, x)
+    const tasks = named.kind === 'none' ? [] : named.kind === 'many' ? named.tasks : [named.task]
+    const meant = tasks.filter((f) => (how === 'sure' ? titled(titleOf(f), x, homeOf(s, f)) : !onlyNear(s, f, x)))
+    if (meant.length === 1 && anothers(s, meant[0], x)) return offer(v, [choiceOf(s, meant[0])], now)
+    if (meant.length) return between(v, s, meant, heard, now)
+  }
+  // A name of more than a few words is not a task's name said to Mayorly.
+  if (how === 'sure' || name.split(' ').length > 6) return none
+  const short = byInitials(s, name)
+  if (short.length) return between(v, s, short, heard, now)
+  const near = bySound(s, name)
+  if (near.length === 1 && anothers(s, near[0], name)) return offer(v, [choiceOf(s, near[0])], now)
+  if (near.length) return between(v, s, near, heard, now)
+  if (how === 'sound' || NOT_A_NAME.test(name)) return none
+  // Nothing found by the words or by their sound: the clerk, which hears "BG three" as Baldur's Gate 3,
+  // may pick among the tasks there are, most recent first.
+  const desk = onDeskId(s)
+  const options = findTasks(s, '', 20).filter((f) => idOf(f) !== desk).map((f) => choiceOf(s, f))
+  if (options.length === 0) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'No tasks to switch to' } }
+  return { v: { ...v, window: { kind: 'looking', until: now + SEEK_MS } }, reply: { kind: 'clerk', words: name, options } }
+}
+
+/** "Play X", "go to X", which people say to each other: only a name that says which task it is, and never a guess. */
+function start(v: VoiceState, s: MayorlyState, verb: string, said: string, heard: string, now: number): Turn {
+  for (const x of namesIn(said)) {
+    const named = taskNamed(s, x)
+    const tasks = (named.kind === 'none' ? [] : named.kind === 'many' ? named.tasks : [named.task]).filter((f) => enough(f, x, verb))
+    if (tasks.length) return between(v, s, tasks, heard, now)
+  }
+  return { v, reply: NONE }
+}
+
+/** What is switched by hand: "switch the laundry", "swap the batteries". */
+const BY_HAND = /^(?:laundry|lights?|lamps?|channels?|sides?|seats?|places?|gears?|batter(?:y|ies)|cars?|keys?|tires?|sheets?|towels?|bags?|shoes?|books?|plates?|pans?|filters?|images?|colou?rs?|columns?|values?|order|songs?|music|phones?|weapons?|items?|roles?|lanes?)$/
+
+/**
+ * "Switch" and a name with the "to" between them misheard or lost. "Switch two" is as good as "switch to", and so are
+ * "switch as a" and "switch the" ("switch the taxes"), but for what is switched by hand; another small word needs all
+ * that tells a title or two of its words, and none at all two of them ("switch cars").
+ */
+function switchNear(v: VoiceState, s: MayorlyState, small: string, said: string, heard: string, now: number): Turn {
+  const [to, some] = [/^ (?:(?:to|two|too|2)\b|(?:the|(?:as|or)(?: a| the)?)$)/.test(small) && !BY_HAND.test(said), small !== '']
+  const named = taskNamed(s, said)
+  const tasks = (named.kind === 'none' ? [] : named.kind === 'many' ? named.tasks : [named.task]).filter((f) => {
+    const { n, all } = told(f, said)
+    return titled(titleOf(f), said) && (to || n > 1 || (some && all && !BY_HAND.test(said)))
+  })
+  if (tasks.length) return between(v, s, tasks, heard, now)
+  const near = said.split(' ').length > 1 || (some && !BY_HAND.test(said)) ? bySound(s, said, 0.12, !to && !said.includes(' ')) : []
+  return near.length ? between(v, s, near, heard, now) : { v, reply: NONE }
 }
 
 /** The clerk's answer to a `clerk` reply: the task it picked, or why nothing happened. */
-export function picked(v: VoiceState, id: Id | null, words: string, heard: string, s: MayorlyState): { v: VoiceState; reply: VoiceReply } {
-  const f = id ? foundById(s, id) : null
-  if (!f) return { v, reply: { kind: 'say', says: `No task like "${words}"` } }
-  return goTo(v, s, f, heard)
+export function picked(v: VoiceState, id: Id | null, words: string, heard: string, there: MayorlyState, now: number): Turn {
+  const f = id ? foundById(there, id) : null
+  if (!f) return { v: { ...v, window: null }, reply: { kind: 'say', says: `No task like "${words}"` } }
+  const s = standing(there, now)
+  return allowed(v, goTo(v, s, f, heard, now), s, now)
+}
+
+/** Taking a task off, and what "undo" does of it later. */
+function clear(v: VoiceState, s: MayorlyState, c: Clearing, heard: string, now: number): Turn {
+  const id = 'id' in c.action ? c.action.id : undefined
+  const off = c.what !== 'chore' && id && id === onDeskId(s) ? { id, next: onDeskId(tried(s, [c.action], now).s) } : undefined
+  const last = { at: now, undo: [c.undo], says: c.what === 'chore' ? `${c.title} is not done` : `Reopened ${c.title}`, off }
+  return { v: { ...v, window: null, last }, clears: c.what !== 'chore', reply: { kind: 'act', actions: [c.action], says: `${c.what === 'chore' ? 'Done:' : 'Cleared'} ${c.title}`, why: why(heard) } }
+}
+
+/**
+ * The last act taken back, for a while. The desk goes back the way it came, but not once it has gone somewhere else; a
+ * task taken off it goes back on it, on the same condition. A line that is still with the clerk is taken back as it
+ * lands, an act of nothing yet, and one that has been worked on since is no slip any more.
+ */
+function undone(v: VoiceState, s: MayorlyState, heard: string, now: number): Turn {
+  const { at, undo, says, off, desk } = v.last ?? { at: 0, undo: [], says: '' }
+  const worked = (undo ?? []).some((a) => (a.type === 'entry/delete' || a.type === 'leisure/delete') && (a.id === onDeskId(s) || s.segments.some((x) => x.entryId === a.id || x.leisureId === a.id)))
+  const moved = desk && (desk.at !== deskAt(s) || (desk.clock !== undefined && desk.clock !== clockOf(s)))
+  // Taken off the list since, or made something else; or added elsewhere and not heard of here yet, so it is asked for again.
+  const gone = (undo ?? []).some((a) => ((a.type === 'entry/delete' || a.type === 'entry/reopen') && !s.entries.some((e) => e.id === a.id)) || (a.type === 'leisure/delete' && !s.leisure.some((l) => l.id === a.id && l.archivedAt === null)) || (a.type === 'calendar/event-delete' && !s.calendar.events.some((e) => e.id === a.id)))
+  if (!v.last || now - at > UNDO_MS || moved || worked) return { v: { ...v, window: null, last: null }, reply: { kind: 'say', says: 'Nothing to undo' } }
+  if (gone) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'That is not here to take back' } }
+  const actions = [...(undo ?? []), ...(desk?.back ?? [])]
+  if (undo && off && onDeskId(s) === off.next) {
+    const open = tried(s, undo, now).s
+    const f = foundById(open, off.id)
+    const go = f && switchToAction(open, f)
+    // A desk that stands goes on standing.
+    const back: Action[] = !go ? [] : s.desk.status === 'paused' || s.desk.status === 'ready' ? [go, { type: 'desk/pause' }] : [go]
+    if (tried(open, back, now).no === null) actions.push(...back)
+  }
+  return { v: { ...v, window: null, last: null }, reply: { kind: 'act', actions, says, why: why(heard) } }
 }
 
 /** "What's on?" in a line: the task, how it stands and the time left. */
@@ -405,111 +906,318 @@ function status(s: MayorlyState, now: number): string {
   const view = blockView(s, now)
   if (!view || s.desk.status === 'idle') return 'Nothing on the desk'
   const left = view.remainingMs === null ? '' : `, ${Math.max(0, Math.ceil(view.remainingMs / 60_000))} min left`
-  if (view.block.kind === 'rest') return `Rest${left}`
-  const paused = s.desk.status === 'running' ? '' : ', paused'
-  return `${deskTitle(s) ?? 'Ledger time'}${paused}${left}`
+  if (view.block.kind === 'rest') {
+    const asked = askedChore(s)
+    return `Rest${left}${asked?.chore && !asked.done ? `. The chore: ${asked.chore.title}` : ''}`
+  }
+  const stands = s.desk.status === 'running' ? '' : s.desk.status === 'ready' ? ', waiting to start' : ', paused'
+  return `${deskTitle(s) ?? 'Ledger time'}${stands}${left}`
+}
+
+/** Which of the choices a name means: the one that is all of it, or those that hold its words, where they live included; then by its sound. */
+function meant(options: Choice[], name: string, sound: boolean): Choice[] {
+  const qs = ways(name)
+  const all = options.filter((c) => qs.includes(key(c.title)))
+  if (all.length) return all
+  // "The eighth" is the day of a date.
+  const day = dayOf(foldSearch(name))
+  if (day) qs.push(String(day))
+  const words = qs.map((q) => q.split(' ').filter((w) => w && !/^(?:the|my|a|an|of|for)$/.test(w))).filter((q) => q.length)
+  const held = options.filter((c) => {
+    const its = `${key(c.title)} ${key(c.where)}`.split(' ').flatMap((w) => [w, ...(/^\d+[/:]\d+$/.test(w) ? w.split(/[/:]/) : [])])
+    return words.some((q) => q.every((w) => its.some((x) => sameWord(x, w) || (w.length > 2 && !/^\d/.test(w) && x.startsWith(w)))))
+  })
+  if (held.length || !sound) return held
+  const near = options.flatMap((c) => ((d) => (d === null ? [] : [{ c, d }]))(soundsLike(asSaid(name), asSaid(foldSearch(c.title))))).sort((a, b) => a.d - b.d)
+  return near.filter((x) => x.d < near[0].d + AHEAD).map((x) => x.c)
 }
 
 /** An answer to the open window, or null when these words are not one (they may still be a command). */
-function answer(v: VoiceState, t: string, s: MayorlyState, heard: string): { v: VoiceState; reply: VoiceReply } | null {
+function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: number): Turn | null {
   const w = v.window
-  if (!w) return null
+  if (!w || w.kind === 'called' || w.kind === 'half') return null
   if (NO.test(t)) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'Never mind' } }
-  if (w.kind === 'confirm') {
-    if (!YES.test(t)) return null
-    const last = w.undo ? { undo: w.undo, says: 'Undone' } : v.last
-    return { v: { ...v, window: null, last }, reply: { kind: 'act', actions: w.actions, says: w.says, why: why(heard) } }
-  }
+  if (w.kind === 'looking') return null
+  if (w.kind === 'confirm') return YES.test(t) ? { ...clear(v, s, w.clear, heard, now), clears: false } : null
   const pick = (c: Choice | undefined) => {
     const f = c ? foundById(s, c.id) : null
-    return f ? goTo(v, s, f, heard) : { v: { ...v, window: null }, reply: { kind: 'say', says: 'That one is gone' } as VoiceReply }
+    return f ? goTo(v, s, f, heard, now) : { v: { ...v, window: null }, reply: { kind: 'say', says: 'That one is gone' } as VoiceReply }
   }
-  const ord = t.match(ORDINAL)
-  if (ord) {
-    const word = ord[1]
-    if (word === 'last' || word === 'bottom') return pick(w.options.at(-1))
-    const i = ORDINALS[word]
-    return i < w.options.length ? pick(w.options[i]) : null
+  if (w.options.length === 1 && (YES.test(t) || THAT_ONE.test(t))) return pick(w.options[0])
+  const shown = Math.min(w.options.length, MAX_CHOICES)
+  const word = t.match(ORDINAL)?.[1]
+  const i = word === undefined ? -1 : word === 'last' || word === 'bottom' ? shown - 1 : word === 'middle' ? (shown % 2 ? (shown - 1) / 2 : -1) : ORDINALS[word]
+  if (i >= 0 && i < shown) return pick(w.options[i])
+  // A name, a word only one of them has, or where it lives: "Baldur's Gate stream", "the stream one", "the one for Dana".
+  const name = t.replace(BEFORE_NAME, '').replace(/^one (?:(?:for|with|about|in|on|from|of|to|called) )?/, '').replace(/(?: (?:one|option|choice))+$/, '')
+  if (!name || name.split(' ').every((x) => NOTHING.has(x) && !numberOf(x))) return null
+  // "Switch to the dishes" may be a command of its own: only words of a title make it an answer.
+  const left = meant(w.options, name, !SWITCH_TO.test(t) && !START.test(t))
+  if (left.length === 1) return pick(left[0])
+  return left.length > 1 && left.length < w.options.length ? offer(v, left, now) : null
+}
+
+/** A line in one sentence. One that has a second is talk, and none, unless that says when: "buy milk. Tomorrow." */
+function joined(line: string): string {
+  const end = [...line.matchAll(/[.!?]+\s+(?=\S)/g)].find((m) => !/\b(?:dr|mr|mrs|ms|st|vs|no|jr|sr|[ap]\.m|[a-z])$/i.test(line.slice(0, m.index)))
+  if (!end) return line
+  const when = line.slice(end.index + end[0].length)
+  return new RegExp(`^${LATER}`).test(foldSearch(when)) ? `${line.slice(0, end.index)} ${when[0].toLowerCase()}${when.slice(1)}` : ''
+}
+
+/** The line these words add, or null when they are said of something else: what goes in the pan, "add that", "add a button". */
+function lineOf(heard: string, t: string, sure: VoiceSettings['sure'], toSomebody = false): string | null {
+  const [, verb, after] = t.match(ADD) ?? []
+  if (!after) return null
+  const [, later, words] = heard.match(ADD_LINE) ?? []
+  const alone = (line: string) => (/^(?:add|put|remind)/.test(verb) ? line : line.replace(CALLED, ''))
+  const [rest, said] = [alone(after), alone(unthanked((words ?? '').trim()) || after)]
+  const buys = TO_BUY.test(said)
+  // Nothing to do begins with "by", and "to morrow" is how one recognizer writes it.
+  const line = joined(said.replace(TO_LIST, '').replace(TO_BUY, '').replace(A_TASK, '').trim().replace(/^by(?= \S)/i, (by) => (by[0] === 'B' ? 'Buy' : 'buy')).replace(/\bto (morrow|night)\b/gi, 'to$1'))
+  if (!line) return null
+  const plain = foldSearch(line)
+  const todo = TO_DO.test(plain)
+  if (verb.startsWith('remind')) return /^(?:never|not)\b|\byou\b(?! (?:card|note|letter)s?\b)/.test(plain) ? null : later ? `${line} ${later}` : line
+  if (ADD_THAT.test(rest) || (verb === 'new task' && /^(?:force|everyone|everybody|guys|folks|unlocked|complete)$/.test(rest))) return null
+  if (buys) return todo ? line : `buy ${line}`
+  if (TO_LIST.test(said) || (verb !== 'put' && A_TASK.test(said)) || /^(?:create|make|set|new task$)/.test(verb)) return line
+  if (verb !== 'add') return todo ? line : null
+  if (ADD_TIME.test(rest) || ON_CALENDAR.test(plain)) return line
+  if (plain.search(FOOD) === 0 || ADD_SOME.test(rest)) return null
+  if (todo) return line
+  // A thing with nothing to do about it: most of what is added is added to something else.
+  if (sure !== 'eager' || toSomebody || plain.split(' ').length > 5 || TO_DO.test(`${plain} x`) || FOOD.test(plain) || PIECES.test(plain) || /\b(?:to|in|into|on|onto|over|under|as|by|from)\b/.test(plain)) return null
+  return line
+}
+
+/** "Add" as it is written when it was half heard: "and call Mom", "at buy milk". */
+const ADD_HEARD = /^[\s,.!?]*(?:ad|ab|and|at|had|ed|as|i'?d|out|that|odd)\b[\s,.:-]+/i
+/** What follows an "and" or an "at" that was meant: talk, and no line. */
+const TALKING = /^(?:then|i|im|ive|id|the|he|she|we|they|you|it|its|that|thats|this|there|so|now|also|a|an|is|was|were|are|if|when|but|not|no|just|maybe|in|on|for|with|what|whats|how|why|who|where|my|your|his|her|our|their|some|all|one|even|like|yeah|yes|because|well|still|again|here|of|to|at|from|first|least|home|work|night|noon|lunch|dinner|school|done|go|stop|pause|switch|cut|repeat)\b/
+
+/**
+ * A line to add whose "add" only the lean heard. By itself the lean makes one of any sentence that begins with "and", so
+ * it may bend little, the words after it must not go on as talk does, and they are the plain ones.
+ */
+function lineHeard(said: Said, most: number, sure: VoiceSettings['sure']): string | null {
+  if (said.strain > Math.min(0.45, most)) return null
+  if (/^\W*remind me\b/i.test(said.plain)) return /^\W*remind me to\b/i.test(said.text) ? lineOf(said.text, tidy(said.text), sure) : null
+  const rest = said.plain.replace(ADD_HEARD, '')
+  return rest === said.plain || TALKING.test(foldSearch(rest)) ? null : lineOf(`add ${rest}`, tidy(`add ${rest}`), sure)
+}
+
+/** Mayorly rings for no line, and whoever says "remind me in ten minutes" with a pan on the stove counts on it. */
+const rings = (line: string, heard: string): string => (/\bremind me\b/.test(foldSearch(heard)) && ADD_TIME.test(foldSearch(line)) ? '. It will not ring' : '')
+/** Until it lands, how to take it back is not known (makeVoice). */
+const adding = (v: VoiceState, line: string, now: number, heard = ''): Turn => ({ v: { ...v, window: null, last: { at: now, undo: null, says: `Took back: ${line}` } }, reply: { kind: 'capture', line, says: `Added: ${line}${rings(line, heard)}` } })
+
+/** Whether a wake phrase can be heard at all: the recognizer writes English, so every word of it needs English letters. */
+export const sayable = (phrase: string): boolean => foldSearch(phrase).split(' ').every((w) => /^[a-z0-9]+$/.test(w))
+
+/** What is left after the wake phrase, however it was written; null when these words do not begin with it. */
+function called(heard: string, phrase: string): string | null {
+  const want = foldSearch(phrase)
+  const words = heard.trim().split(/\s+/)
+  const n = want.split(' ').length
+  // A word or two more, or one fewer, since "tomato" may come as "to mate oh".
+  for (const size of [n, n + 1, n - 1, n + 2]) {
+    if (size < 1 || size > words.length) continue
+    const head = foldSearch(words.slice(0, size).join(' '))
+    if (head === want || samePhrase(head, want)) return words.slice(size).join(' ')
   }
-  // A name, or a word only one choice has: "Baldur's Gate stream", "the stream one".
-  // "one" here is the choice, not a number: taken off before number words become digits.
-  const words = digitsOf(foldSearch(t).replace(/^the /, '').replace(/ one$/, '')).split(' ').filter((x) => x && x !== 'the')
-  if (words.length === 0) return null
-  const hits = w.options.filter((c) => {
-    const title = key(c.title)
-    return words.every((x) => title.split(' ').some((y) => y.startsWith(x)))
-  })
-  return hits.length === 1 ? pick(hits[0]) : null
+  return null
 }
 
 /**
- * What these words do. Pure: the next state of the conversation and a reply. A window past its
- * time is closed first; while asleep only "wake up" counts; an answer to an open window comes
- * before the commands, and a command closes any window.
+ * What these words do. Pure: the next state of the conversation and a reply. What a recognizer wrote without leaning
+ * toward what it expected counts as it is; where that says nothing, what it wrote leaning may, if it did not have to
+ * bend what it heard too far. A line to add is only ever the plain words: the lean writes "buy" as "by".
  */
-export function hear(v0: VoiceState, heard: string, s: MayorlyState, now: number, opts: VoiceOptions): { v: VoiceState; reply: VoiceReply } {
-  const v: VoiceState = v0.window && now > v0.window.until ? { ...v0, window: null } : v0
-  const t = tidy(heard)
-  if (!t) return { v, reply: NONE }
-  if (v.asleep) return WAKE.test(t) ? { v: { ...v, asleep: false }, reply: { kind: 'say', says: 'Listening' } } : { v, reply: NONE }
-
-  const answered = answer(v, t, s, heard)
-  if (answered) return answered
-  const closed: VoiceState = { ...v, window: null }
-
-  if (SLEEP.test(t)) return { v: { ...closed, asleep: true }, reply: { kind: 'say', says: 'Asleep: say wake up' } }
-  if (WAKE.test(t)) return { v: closed, reply: { kind: 'say', says: 'Listening' } }
-  if (UNDO.test(t)) {
-    if (!v.last) return { v: closed, reply: { kind: 'say', says: 'Nothing to undo' } }
-    return { v: { ...closed, last: null }, reply: { kind: 'act', actions: v.last.undo, says: v.last.says, why: why(heard) } }
+export function hear(v0: VoiceState, heard: string | Said, there: MayorlyState, now: number, opts: VoiceOptions): Turn {
+  const said = typeof heard === 'string' ? { text: heard, plain: heard, strain: 0 } : heard
+  const { theirs, ...v } = v0
+  const s = standing(there, now)
+  if (![said.plain, said.text].some((w) => CALLS_US.test(foldSearch(w)) || (opts.phrase && called(w, opts.phrase) !== null))) {
+    const asking = !!v.window && now <= v.window.until && v.window.kind !== 'half' && v.window.kind !== 'looking'
+    // "Keep going" from across the room may be leant into "Hey Google": what is ours without the lean stays ours.
+    if (callsAnother(said.plain, asking) || (callsAnother(said.text, asking) && read(v, said.plain, s, now, opts).reply.kind === 'none')) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
+    if (theirs !== undefined && now <= theirs) return { v: v0, reply: NONE }
   }
-  if (STATUS.test(t)) return { v: closed, reply: { kind: 'say', says: status(s, now) } }
+  return allowed(v, weighed(v, said, s, now, opts), s, now)
+}
 
-  if (SWITCH_BACK.test(t)) {
+function weighed(v: VoiceState, said: Said, s: MayorlyState, now: number, opts: VoiceOptions): Turn {
+  const plain = read(v, said.plain, s, now, opts)
+  const kind = plain.reply.kind
+  if (said.text === said.plain || (kind !== 'none' && kind !== 'clerk' && kind !== 'choose')) return plain
+  const leaning = read(v, said.text, s, now, opts)
+  const most = STRAIN[opts.sure ?? 'eager']
+  if (leaning.reply.kind === 'capture') {
+    const line = lineHeard(said, most.act, opts.sure ?? 'eager')
+    return line ? adding(leaning.v, line, now, said.plain) : plain
+  }
+  if (leaning.reply.kind === 'none' || leaning.reply.kind === 'clerk') return plain
+  // An answer to a question is expected more than anything is, and so is what follows the wake phrase: for as long as it is waited for.
+  const awaited = leaning.answers || (v.window?.kind === 'called' && now <= v.window.until)
+  return said.strain <= (leaning.clears ? most.clear : awaited ? most.act * 1.7 : most.act) ? leaning : plain
+}
+
+/**
+ * A window past its time is closed first; while asleep only "wake up" counts; an answer to an open window comes
+ * before the commands, and a command closes any window. With a wake phrase set, everything needs it but an answer, what
+ * is said right after it, "never mind" while the clerk looks for a name, and the rest of a switch.
+ */
+function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: VoiceOptions): Turn {
+  const v: VoiceState = v0.window && now > v0.window.until ? { ...v0, window: null } : v0
+  let heard = raw
+  const rest = opts.phrase ? called(raw, opts.phrase) : null
+  const went = v.last?.went !== undefined && now - v.last.went <= GOES_ON_MS && !v.asleep
+  if (rest !== null) {
+    if (tidy(rest)) heard = rest
+    else if (v.window?.kind === 'choose' || v.window?.kind === 'confirm') return { v, reply: NONE }
+    else return { v: { ...v, window: { kind: 'called', until: now + WINDOW_MS } }, reply: v.asleep ? { kind: 'say', says: 'Asleep: say wake up', own: true } : { kind: 'say', says: 'Listening' } }
+  } else if (opts.phrase && (!v.window || (v.window.kind === 'looking' && !NO.test(tidy(raw)))) && !(went && GOES_ON.test(tidy(raw)))) return { v, reply: NONE }
+  // Said twice for good measure: "switch, switch".
+  const t = tidy(heard).replace(/^(.+) \1$/, '$1')
+  if (!t) return { v, reply: NONE }
+  if (v.asleep) return WAKE.test(t) ? { v: { ...v, asleep: false, window: null }, reply: { kind: 'say', says: 'Listening', own: true } } : { v, reply: NONE }
+
+  const answered = answer(v, t, s, heard, now)
+  if (answered) return { ...answered, answers: true, reply: { ...answered.reply, own: true } }
+  const closed: VoiceState = { ...v, window: null }
+  // Said to somebody, "can you pause it", only what names something of ours is a command.
+  const toSomebody = asked(heard)
+  const ours = !toSomebody || OURS.test(t)
+  const few = bare(heard)
+
+  if (SLEEP.test(few)) return { v: { ...closed, asleep: true }, reply: { kind: 'say', says: `Asleep: say ${wakeWords(opts.phrase)}`, own: true } }
+  if (WAKE.test(few)) return { v: closed, reply: { kind: 'say', says: 'Listening', own: true } }
+  const led = t.replace(LEAD_IN, '')
+  if (ours && UNDO.test(led)) return undone(v, s, heard, now)
+  if (ours && STATUS.test(t)) return { v: closed, reply: { kind: 'say', says: status(s, now) } }
+
+  if (HALF_SWITCH.test(t)) return { v: { ...v, window: { kind: 'half', until: now + GOES_ON_MS } }, reply: NONE }
+  if (v.window?.kind === 'half') {
+    const r = switchTo(closed, s, t, heard, now, 'sure')
+    if (r.reply.kind !== 'none') return r
+  }
+  const on = went ? t.match(GOES_ON)?.[1] : undefined
+  if (on) {
+    // "Switch" has been done, and this is where to: from where the desk was before it, so that undo goes back there.
+    const back = v.last?.desk?.at === deskAt(s) ? v.last.desk.back : []
+    const r = switchTo({ ...closed, last: null }, tried(s, back, now).s, on, heard, now, 'sure')
+    if (r.reply.kind === 'act') return { ...r, reply: { ...r.reply, actions: [...back, ...r.reply.actions] } }
+    if (r.reply.kind !== 'none') return switchTo(closed, s, on, heard, now, 'sure')
+  }
+  if (ours && SWITCH_BACK.test(t)) {
     const a = quickSwitch(s)
     if (!a) return { v: closed, reply: { kind: 'say', says: 'Nowhere to switch to' } }
     const target = switchTarget(s, a)
-    return { v: { ...closed, last: { undo: [{ type: 'desk/switch' }], says: 'Back' } }, reply: { kind: 'act', actions: [a], says: target ? `On ${target}` : null, why: why(heard) } }
+    return act(closed, s, a, target ? `On ${target}` : null, 'Back', heard, now, now)
   }
-  if (PAUSE.test(t)) {
-    if (s.desk.status === 'running') return { v: { ...closed, last: { undo: [{ type: 'desk/resume' }], says: 'Going again' } }, reply: { kind: 'act', actions: [{ type: 'desk/pause' }], says: 'Paused', why: why(heard) } }
-    return { v: closed, reply: { kind: 'say', says: s.desk.status === 'idle' ? 'Nothing on the desk' : 'Already paused' } }
+  if (ours && PAUSE.test(t)) {
+    if (s.desk.status === 'running') return act(closed, s, { type: 'desk/pause' }, 'Paused', 'Going again', heard, now)
+    return { v: closed, reply: { kind: 'say', says: s.desk.status === 'idle' ? 'Nothing on the desk' : s.desk.status === 'ready' ? 'It has not started' : 'Already paused' } }
   }
-  if (RESUME.test(t)) {
-    if (s.desk.status === 'paused' || s.desk.status === 'ready') return { v: { ...closed, last: { undo: [{ type: 'desk/pause' }], says: 'Paused' } }, reply: { kind: 'act', actions: [{ type: 'desk/resume' }], says: 'Going again', why: why(heard) } }
+  const resting = s.desk.block?.kind === 'rest'
+  if (resting && (few === 'back to work' || (ours && SKIP.test(t)))) return act(closed, s, { type: 'desk/skipRest' }, null, 'Back to the rest', heard, now)
+  if (ours && /^(?:skip|end) /.test(t) && SKIP.test(t)) return { v: closed, reply: { kind: 'say', says: 'No rest to skip' } }
+  const stopped = s.desk.status === 'paused' || s.desk.status === 'ready'
+  if (GO_ON.test(few) && ((opts.sure ?? 'eager') !== 'eager' || !stopped)) return { v, reply: NONE }
+  if ((ours && RESUME.test(t)) || GO_ON.test(few)) {
+    if (stopped) return act(closed, s, { type: 'desk/resume' }, 'Going again', 'Paused', heard, now)
     return { v: closed, reply: { kind: 'say', says: s.desk.status === 'idle' ? 'Nothing on the desk' : 'Already going' } }
   }
-  if (SKIP.test(t)) {
-    if (s.desk.block?.kind !== 'rest') return { v: closed, reply: { kind: 'say', says: 'No rest to skip' } }
-    return { v: { ...closed, last: null }, reply: { kind: 'act', actions: [{ type: 'desk/skipRest' }], says: null, why: why(heard) } }
-  }
-  if (DONE.test(t)) {
+  if (DONE.test(few)) {
     const c = clearing(s, now)
     if (!c) {
-      const asked = askedChore(s)
-      return { v: closed, reply: { kind: 'say', says: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' } }
+      const chore = askedChore(s)
+      return { v: closed, reply: { kind: 'say', says: chore && !chore.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' } }
     }
-    const [actions, undo] = [[c.action], c.undo && [c.undo]]
     // A chore is no task: nothing is lost by hearing it wrong, so it never asks first.
-    if (c.what === 'chore') return { v: { ...closed, last: undo && { undo, says: `${c.title} is not done` } }, reply: { kind: 'act', actions, says: `Done: ${c.title}`, why: why(heard) } }
-    const says = `Cleared ${c.title}`
-    if (opts.askBeforeClear) return { v: { ...closed, window: { kind: 'confirm', actions, undo, says, until: now + WINDOW_MS } }, reply: { kind: 'confirm', says: `Clear ${c.title}?` } }
-    return { v: { ...closed, last: undo && { undo, says: `Reopened ${c.title}` } }, reply: { kind: 'act', actions, says, why: why(heard) } }
+    if (opts.askBeforeClear && c.what !== 'chore') return { v: { ...closed, window: { kind: 'confirm', clear: c, until: now + WINDOW_MS } }, clears: true, reply: { kind: 'confirm', says: `Clear ${c.title}?` } }
+    return clear(v, s, c, heard, now)
   }
-  if (ADD.test(t)) {
-    const line = heard.match(ADD_LINE)?.[1]?.trim() || t.replace(/^\S+(?: me to)? /, '')
-    return { v: closed, reply: { kind: 'capture', line, says: `Added: ${line}` } }
-  }
-  const to = t.match(SWITCH_TO) ?? t.match(START)
-  if (to) {
-    const words = (to[1] ?? '').replace(/^(?:the )?task /, '').replace(/ task$/, '').trim()
-    if (words) {
-      const r = switchTo(closed, s, words, heard, now, SWITCH_TO.test(t))
-      if (r.reply.kind !== 'none') return r
-    }
-  }
+  const line = lineOf(heard, t, opts.sure ?? 'eager', toSomebody)
+  if (line) return adding(v, line, now, heard)
+  const to = led.match(SWITCH_TO)?.[1]
+  // "Swap to" is said in every game: it never goes to the clerk.
+  if (to) return switchTo(closed, s, to, heard, now, toSomebody || led !== t ? 'sure' : t.startsWith('switch') ? 'clerk' : 'sound')
+  // From here on it takes a name that says which task, and nobody was asked to do it.
+  if (toSomebody) return { v, reply: NONE }
+  const near = t.match(SWITCH_NEAR)
+  const r = near ? switchNear(closed, s, near[1], near[2], heard, now) : null
+  if (r && r.reply.kind !== 'none') return r
+  const what = t.match(START)
+  const started = what ? start(closed, s, what[1], what[2], heard, now) : null
+  if (started && started.reply.kind !== 'none') return started
+  const played = t.match(PLAY_NEAR)?.[1]
+  const whole = played ? findTasks(s, played, 5).filter((f) => isTitle(titleOf(f), played)) : []
+  if (whole.length === 1) return goTo(closed, s, whole[0], heard, now)
   // Anything else was not said to Mayorly. An open window stays open for its answer.
   return { v, reply: NONE }
+}
+
+// ---- listening ----
+
+/** Commands that are whole as they stand. */
+const WHOLE = [PAUSE, RESUME, GO_ON, SKIP, DONE, UNDO, STATUS, SLEEP, WAKE]
+/** The first half of one: its name or its line is still to come, after a breath ("switch to the", "add buy"). */
+const HALF = new RegExp(`^(?:(?:(?:switch|swap|go|change|jump)(?: over| back)? to|start|play|open|(?:start )?work(?:ing)? on)(?: (?:the|my|um|uh|like|do|do the))*|add(?: (?:a|an|the|my))?(?: (?:new )?(?:task|entry|note|reminder)(?: to| called)?)?|new task|remind me(?: ${LATER})?(?: to)?)$`)
+
+const after = (heard: string, phrase: string) => tidy(phrase ? (called(heard, phrase) ?? heard) : heard)
+
+/**
+ * How long it has to stay quiet after these words before they are all that was said, in ms. A command that is whole
+ * acts almost at once; "switch" may go on "to the dishes", a line to add may stop for thought, and talk is
+ * waited out, so that "pause" at the end of a sentence stays a part of it.
+ */
+export function pauseAfter(heard: string, choosing: boolean, phrase = ''): number {
+  const t = after(heard, phrase)
+  if (choosing && (YES.test(t) || NO.test(t) || ORDINAL.test(t))) return 320
+  if (WHOLE.some((r) => r.test(t))) return 320
+  const line = t.match(ADD)?.[2]
+  if (HALF.test(t) || (line && !TO_DO.test(line) && TO_DO.test(`${line} x`))) return 1_200
+  if (line) return 900
+  if ([SWITCH_BACK, SWITCH_NEAR, START, GOES_ON].some((r) => r.test(t))) return 480
+  return choosing ? 480 : 650
+}
+
+/**
+ * Whether these words have the shape of a command or of an answer, which is worth a second look: what was heard with
+ * no lean toward the expected, and whose voice it was. Nearly all that is said in a room has not. `called`: the wake
+ * phrase was said just before, by itself.
+ */
+export function shaped(heard: string, choosing: boolean, phrase = '', called_ = false): boolean {
+  const t = after(heard, phrase).replace(LEAD_IN, '')
+  if (choosing && t.split(' ').length <= 8) return true
+  if (CALLS_ANOTHER.test(foldSearch(heard))) return true
+  if (GOES_ON.test(t)) return true
+  if (phrase && !called_ && called(heard, phrase) === null) return false
+  return !t || [...WHOLE, ADD, SWITCH_BACK, SWITCH_TO, SWITCH_NEAR, START, PLAY_NEAR].some((r) => r.test(t))
+}
+
+/** The commands as people say them. */
+const COMMANDS = [
+  'switch', 'switch back', 'switch to', 'swap to', 'pause', 'pause the timer', 'resume', 'resume the timer', 'skip the rest', 'skip the break', 'done', 'clear it', 'undo',
+  "what's on", 'how much time is left', 'add', 'remind me to', 'go to sleep', 'stop listening', 'wake up', 'start listening',
+]
+const ANSWERS = ['the first one', 'the second one', 'the third one', 'the fourth one', 'the fifth one', 'the last one', 'number one', 'number two', 'number three', 'number four', 'number five', 'one', 'two', 'three', 'four', 'five', 'never mind', 'cancel']
+/** Names told to the recognizer: past this they pull at everything said. */
+const NAMES = 60
+
+/**
+ * What the recognizer should expect to hear, the likeliest first: the answers to an open question, the commands, and
+ * the tasks used last. It leans toward these and still writes down anything else. Other assistants' names are among
+ * them, or from across the room "Hey Claude" is bent into "pause".
+ */
+export function expected(v: VoiceState, s: MayorlyState, phrase = ''): string[] {
+  const own = phrase ? [phrase] : []
+  if (v.asleep) return [...own, 'wake up', 'start listening']
+  const answers = v.window?.kind === 'choose' ? [...ANSWERS, ...v.window.options.slice(0, 20).map((o) => asSaid(o.title))] : v.window?.kind === 'confirm' ? ['yes', 'no', 'never mind'] : v.window?.kind === 'looking' ? ['never mind'] : []
+  const names = findTasks(s, '', NAMES).map((f) => asSaid(titleOf(f)).split(' ').slice(0, 5).join(' '))
+  return [...new Set([...answers, ...own, ...COMMANDS, ...OTHERS, ...names])]
 }
 
 // ---- running it ----
@@ -517,12 +1225,14 @@ export function hear(v0: VoiceState, heard: string, s: MayorlyState, now: number
 export interface VoiceShell {
   state: () => MayorlyState
   now: () => number
-  /** Acted, as a person's own pick: voice is someone at this computer. */
-  act: (actions: Action[], why: SwitchWhy) => void
-  /** A line for the capture box: the clerk files it and says where it went. */
-  capture: (line: string) => void
+  /** Acted, as a person's own pick: voice is someone at this computer. Words back when it was let go instead: why. */
+  act: (actions: Action[], why: SwitchWhy) => string | void
+  /** A line for the capture box: the clerk files it and says where it went. `landed` is told how to take it back, once it is in. */
+  capture: (line: string, landed: (undo: Action[]) => void) => void
   /** The clerk's pick among tasks for words that matched none, its index or null; absent without a key. */
   pickTask?: (words: string, options: Choice[]) => Promise<number | null>
+  /** The clerk is asked, which takes a second or two. */
+  looking?: (words: string) => void
   options: () => VoiceOptions
   /** Every reply but `none`, after it took effect, for the pet and the screen. */
   show: (reply: VoiceReply) => void
@@ -531,26 +1241,70 @@ export interface VoiceShell {
 /** Voice for one platform: hand it each utterance as it ends. */
 export function makeVoice(shell: VoiceShell) {
   let v = VOICE_START
+  /** Lines taken back while they were still with the clerk. */
+  const unwanted = new WeakSet<object>()
   return {
     get state() {
       return v
     },
-    async hear(heard: string): Promise<VoiceReply> {
-      const r = hear(v, heard, shell.state(), shell.now(), shell.options())
+    /** The question was asked out loud, which took its time: the wait for an answer begins now. */
+    asked() {
+      if (v.window) v = { ...v, window: { ...v.window, until: shell.now() + WINDOW_MS } }
+    },
+    /** Put to sleep or woken by hand, as "go to sleep" and "wake up" do it. */
+    sleep(on: boolean) {
+      v = { ...v, asleep: on, window: null }
+    },
+    /** A question that was up is no longer: it was answered on another computer. */
+    close() {
+      v = { ...v, window: null }
+    },
+    /** What this would come to, with nothing done. */
+    would: (said: string | Said): VoiceReply => hear(v, said, shell.state(), shell.now(), shell.options()).reply,
+    async hear(said: string | Said): Promise<VoiceReply> {
+      const heard = typeof said === 'string' ? said : said.plain || said.text
+      const before = v.last
+      const r = hear(v, said, shell.state(), shell.now(), shell.options())
       v = r.v
       let reply = r.reply
       if (reply.kind === 'clerk') {
         const { words, options } = reply
+        const looking = v.window
+        const [was, since] = [shell.state(), shell.now()]
+        if (shell.pickTask) shell.looking?.(words)
         const i = shell.pickTask ? await shell.pickTask(words, options).catch(() => null) : null
-        const p = picked(v, i === null ? null : (options[i]?.id ?? null), words, heard, shell.state())
+        // Never mind, or something else to do was said meanwhile, or it was turned off.
+        if (v.window !== looking) return NONE
+        // Another task was picked by hand, or the clock stopped or started: that is the later word. Not a sync that only
+        // now brings what was done before.
+        const is = shell.state()
+        if ((is.desk.device?.at ?? since) >= since && (deskAt(is) !== deskAt(was) || (is.desk.status !== was.desk.status && [is, was].some((s) => s.desk.status === 'paused')))) {
+          v = { ...v, window: null }
+          return NONE
+        }
+        const p = picked(v, i === null ? null : (options[i]?.id ?? null), words, heard, shell.state(), shell.now())
         v = p.v
         reply = p.reply
       }
       if (reply.kind === 'act') {
-        shell.act(reply.actions, reply.why)
-        if (reply.says === null) reply = { ...reply, says: `On ${deskTitle(shell.state()) ?? 'nothing'}` }
+        if (before && !reply.actions.length) unwanted.add(before)
+        const instead = shell.act(reply.actions, reply.why)
+        if (typeof instead === 'string') {
+          v = { ...v, last: null }
+          reply = { kind: 'say', says: instead }
+        } else {
+          if (reply.says === null) reply = { ...reply, says: `On ${deskTitle(shell.state()) ?? 'nothing'}` }
+          if (v.last?.desk && reply.actions.every((a) => a.type === 'desk/pause' || a.type === 'desk/resume')) v = { ...v, last: { ...v.last, desk: { ...v.last.desk, clock: clockOf(shell.state()) } } }
+        }
       }
-      if (reply.kind === 'capture') shell.capture(reply.line)
+      if (reply.kind === 'capture') {
+        const mine = v.last
+        const taken = why(heard)
+        shell.capture(reply.line, (undo) => {
+          if (mine && v.last === mine) v = { ...v, last: undo.length ? { ...mine, undo } : null }
+          else if (mine && unwanted.has(mine)) shell.act(undo, taken)
+        })
+      }
       if (reply.kind !== 'none') shell.show(reply)
       return reply
     },
