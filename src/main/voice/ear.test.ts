@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VoiceEngine } from './engine'
-import type { FromEar, ToEar } from './wire'
+import type { FromEar, Sound, ToEar } from './wire'
 
 // The voice process by its messages, with a stand-in for its models: what it is told counts whenever it comes, and what
 // has the shape of a command is looked at twice.
@@ -13,17 +13,20 @@ let next = 'pause'
 let voice: (s: Float32Array) => Float32Array
 let said: FromEar[] = []
 let post: (m: ToEar, ports?: unknown[]) => void
-let sound: (d: Float32Array) => void
+let sound: (d: Float32Array, how?: Partial<Sound>) => void
+/** What the detector was given. */
+let windows: number[] = []
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(async () => {
   vi.resetModules()
   told = []
   said = []
+  windows = []
   voice = () => Float32Array.of(1, 0)
   let loud = false
   made.engine = {
-    speaking: (w: Float32Array) => (loud = w[0] !== 0),
+    speaking: (w: Float32Array) => (windows.push(w[0]), (loud = w[0] !== 0)),
     words: async (_s: Float32Array, free?: boolean) => ({ text: next, sure: 0.9, pieces: 2, score: free ? -1 : -2 }),
     expect: (p: string[]) => void told.push(p),
     voice: (s) => voice(s),
@@ -39,7 +42,7 @@ const expects = (m: Partial<Extract<ToEar, { type: 'expect' }>>): ToEar => ({ ty
 const ready = async () => {
   made.land()
   await tick()
-  post({ type: 'sound' }, [{ on: (_: string, fn: (x: { data: Float32Array }) => void) => (sound = (data) => fn({ data })), start: () => {}, close: () => {} }])
+  post({ type: 'sound' }, [{ on: (_: string, fn: (x: { data: Sound }) => void) => (sound = (s, how) => fn({ data: { sound: s, quiet: false, lift: 1, ...how } })), start: () => {}, close: () => {} }])
 }
 /** Says this, then is quiet. */
 async function say(text: string) {
@@ -66,7 +69,7 @@ describe('the voice process', () => {
 
   it('takes a voice print of what is shaped like a command: with a wake phrase, only after it, however long ago it was said', async () => {
     await ready()
-    expect(await say('pause')).toMatchObject({ text: 'pause', who: [1, 0], strain: 0.5 })
+    expect(await say('pause')).toMatchObject({ text: 'pause', who: [1, 0], strain: 0.5, loud: -6 })
     expect(await say('what a game that was')).toMatchObject({ who: null, strain: 0 })
     post(expects({ phrase: 'hey tomato' }))
     expect(await say('pause')).toMatchObject({ who: null })
@@ -74,6 +77,23 @@ describe('the voice process', () => {
     // "Hey tomato", a pause, then the command.
     post(expects({ phrase: 'hey tomato', called: true }))
     expect(await say('pause')).toMatchObject({ who: [1, 0] })
+  })
+
+  it('runs its detector on nothing in a room that is quiet, and gives it a voice from afar made louder', async () => {
+    await ready()
+    sound(new Float32Array(512 * 31).fill(0.001), { quiet: true, lift: 50 })
+    expect(windows).toEqual([])
+    sound(new Float32Array(512).fill(0.001), { lift: 50 })
+    expect(windows).toHaveLength(1)
+    expect(windows[0]).toBeCloseTo(0.05, 3)
+    // Once somebody is loud, no louder than it is best at.
+    sound(new Float32Array(512).fill(0.5), { lift: 50 })
+    expect(windows[1]).toBeLessThan(0.1)
+    // The level told while it learns a voice is what a person sees move, so it is made louder too.
+    post({ type: 'teach', on: true })
+    for (let i = 0; i < 3; i++) sound(new Float32Array(512).fill(0.002), { lift: 50 })
+    expect(said.at(-1)).toMatchObject({ type: 'level' })
+    expect((said.at(-1) as { loud: number }).loud).toBeCloseTo(0.1, 3)
   })
 
   it('hears a command over a quieter voice that talks on when it is in another voice, and not when one stressed a word oneself', async () => {

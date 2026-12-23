@@ -4,9 +4,10 @@
 import type { MessagePortMain } from 'electron'
 import { pauseAfter, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
+import { Lift, loudest } from './lift'
 import { Listener, RATE, type Words } from './listener'
 import { sameVoice } from './speaker'
-import type { FromEar, ToEar } from './wire'
+import type { FromEar, Sound, ToEar } from './wire'
 
 const shell = process.parentPort
 const say = (m: FromEar) => shell.postMessage(m)
@@ -20,13 +21,18 @@ let teaching = false
 let deaf = false
 let loud = 0
 let frames = 0
+/** The room has been quiet through what comes in now: nobody speaks in it. */
+let quiet = false
+/** As much louder as the detector may be given it. */
+let most = 1
+const lift = new Lift()
 
 type Studied = Words & { plain: string; strain: number; who: number[] | null }
 
 const listener = () =>
   new Listener({
     engine: {
-      speaking: (w) => engine!.speaking(w),
+      speaking: (w) => !quiet && engine!.speaking(lift.take(w, most)),
       // Words that may be a command are looked at twice while the pause goes on: without the hints, and for whose voice it is.
       async words(samples): Promise<Studied> {
         const words = await engine!.words(samples)
@@ -46,14 +52,17 @@ const listener = () =>
     },
     heard: (u) => {
       const { text, plain, sure, strain, who } = u as typeof u & Studied
-      say({ type: 'heard', text, plain, sure, strain, who, ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag) })
+      say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag) })
     },
     failed: (err) => say({ type: 'trouble', why: why(err) }),
   })
 
 let ears: Listener | null = null
-function sound(samples: Float32Array) {
+function sound(s: Sound) {
   if (!engine || deaf) return
+  const samples = s.sound
+  quiet = s.quiet
+  most = s.lift
   ears ??= listener()
   try {
     ears.feed(samples)
@@ -63,7 +72,7 @@ function sound(samples: Float32Array) {
     say({ type: 'trouble', why: why(err) })
   }
   if (!teaching) return
-  for (const v of samples) loud = Math.max(loud, Math.abs(v))
+  for (const v of samples) loud = Math.max(loud, Math.abs(v) * most)
   if (++frames % 3) return
   say({ type: 'level', loud })
   loud = 0
@@ -86,8 +95,8 @@ shell.on('message', (e) => {
     port = e.ports[0] ?? null
     ears = null
     port?.on('message', (x) => {
-      const data = x.data as Float32Array
-      if (data instanceof Float32Array && data.length <= RATE) sound(data)
+      const s = x.data as Sound
+      if (s?.sound instanceof Float32Array && s.sound.length <= RATE) sound(s)
     })
     port?.start()
   } else if (m.type === 'expect') {

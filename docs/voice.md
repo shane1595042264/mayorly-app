@@ -66,13 +66,14 @@ A name can fit a task and still not be it: "switch to 1:1 with Dana", with only 
 
 Three parts, none of which can stall the desk's heartbeat (`src/main/voice/`):
 
-- **The microphone's page** (`src/renderer/src/mic/`, a hidden window of its own; `ears.ts` opens it): `getUserMedia` and an AudioWorklet, 16 kHz, one channel, no speakers opened. Its session may use the microphone and nothing else. The sound goes to the voice process over a port and never through main.
+- **The microphone's page** (`src/renderer/src/mic/`, a hidden window of its own; `ears.ts` opens it): `getUserMedia` and an AudioWorklet, 16 kHz, one channel, no speakers opened. Its session may use the microphone and nothing else. The sound goes to the voice process over a port and never through main. It is taken as the microphone gives it: the echo canceller only where what the computer plays is to be taken out, and never Chromium's gain control, which moves the microphone's own volume, the one every other app has too (on the founder's MacBook from 0.35 to 0.39 of full in the first morning). What is lower than any voice is taken out by the tap (`mic-tap.js`), which also knows how loud the room itself is: while nothing is louder it sends a second of sound at once, and the detector does not run on it, or the voice process would be woken 31 times a second all day for nothing.
 - **The voice process** (`ear.ts`, a utility process): [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, offline, `sherpa-onnx-node`) with three models. It decides nothing; it hands over words and measures.
 - **The service** in main (`service.ts`; `index.ts` gives it the system): when it listens and why not, whose voice counts, what is shown. It runs in a test as it is, on stand-ins.
 
 ### Hearing
 
-1. **Voice activity** (Silero, 0.6 MB) runs on every 32 ms, all day (`listener.ts`). It misses the "s" of "switch", so a quarter of a second before its start is taken along. A stream that talks on leaves no pause around a command, however quiet it is, so sound is cut by loudness as well: what is 8 dB over the loudest talk of the last six seconds is a piece by itself. That one counts only when it has the shape of a command and is in another voice than that talk, or a word somebody stresses would.
+0. **Loud enough** (`lift.ts`). What comes in is as loud as whoever spoke was near, and both models mind. The detector finds only half of the voices 30 dB quieter than it is best at, and one 10 dB quieter holds it on for half a second after its last word. So it is given the sound louder, by as much as brings the voice's loudest to -25 dB: down at once when somebody is loud, up again by 15 dB a second, and never by more than leaves the room itself quiet. The recognizer and the voice print get each thing said at one loudness as a whole. What is cut by loudness goes by the sound as it came.
+1. **Voice activity** (Silero, 0.6 MB) runs on every 32 ms in which the room is not quiet (`listener.ts`). It misses the "s" of "switch", so a quarter of a second before its start is taken along. A stream that talks on leaves no pause around a command, however quiet it is, so sound is cut by loudness as well: what is 8 dB over the loudest talk of the last six seconds is a piece by itself. That one counts only when it has the shape of a command and is in another voice than that talk, or a word somebody stresses would.
 2. **At a pause of 160 ms** the recognizer (NVIDIA's Parakeet TDT, 110 million parameters, int8, offline, 136 MB) turns the whole utterance into words, leaning toward what is likely to be said (`hotwords.ts`: the commands, the open tasks by how lately they were used and, while choosing, the choices; 240 phrases at most, spelled in the model's own pieces). Going on after the pause starts it over.
 3. **Shaped like a command,** it is decoded a second time with no leaning. The **strain** is how much better the leaning made it score, by piece: talk bent into a command has a high one. "Switch" by itself is a word it writes without leaning even from across the kitchen, so for that one the most is 0.6 at every level, and whatever was bent further than that counts only when the recognizer is at least 0.2 sure of what came of it. What is no command is never decoded twice. A line to add takes the plain words, since hints bend free text.
 4. **How long the quiet must last** goes by what was said (`pauseAfter`): 320 ms for a whole command, 480 after "switch", which may go on "to the dishes", 650 for talk, 900 for a line to add, 1,200 for half a command. So a command acts 0.3 to 0.5 seconds after its last word.
@@ -134,20 +135,28 @@ macOS asks for the microphone once, the moment voice is turned on, never at laun
 
 ### How well it hears
 
-On 2,744 recordings of synthetic voices, near and as from across a kitchen (made with `say`, room echo and noise added; a real room is the founder's to try):
+On 2,744 recordings of synthetic voices, near and as from across a kitchen (made with `say`, room echo and noise added, and all of it 20 dB quieter, as a laptop's own microphone may give it; a real room is the founder's to try):
 
 | How sure | Commands near: right, not heard, wrong | From across the kitchen | Talk that did something, of 1,904 |
 |---|---|---|---|
-| Eager | 403, 14, 3 | 362, 54, 4 | 26, mostly "go on" and the like while the clock was paused |
-| Steady | 379, 38, 3 | 336, 80, 4 | 1 |
-| Careful | 362, 57, 1 | 315, 104, 1 | 1 |
+| Eager | 390, 26, 4 | 351, 66, 3 | 26, mostly "go on" and the like while the clock was paused |
+| Steady | 371, 45, 4 | 325, 92, 3 | 1 |
+| Careful | 353, 65, 2 | 304, 112, 4 | 1 |
+
+Run again on the same recordings with other noise, these move by ten either way. How loud the voice comes in hardly matters since it is made louder for each model (Eager, right of 420):
+
+| The voice is quieter by | 0 dB | 20 dB | 40 dB |
+|---|---|---|---|
+| Near, across the kitchen | 389, 357 | 390, 351 | 385, 351 |
+| The same without that | 395, 350 | 388, 347 | 317, 181 |
+| Without it the detector lets go later by | | 0.3 s | 0.5 s and more |
 
 Over somebody who talks on, a stream or a film, a command is heard when you are well louder. Of 84 commands said right in the middle of such talk, by how much quieter it is than you:
 
 | The other voice is quieter by | 20 dB | 15 dB | 10 dB |
 |---|---|---|---|
-| You near the microphone | 71 heard | 64 | 46 |
-| You across the kitchen | 54 | 50 | 35 |
+| You near the microphone | 67 heard | 64 | 45 |
+| You across the kitchen | 54 | 49 | 34 |
 
 It acts as fast as ever then: half of them within 0.34 seconds of the last word, nine in ten within 0.5.
 

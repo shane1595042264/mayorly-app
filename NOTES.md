@@ -8,6 +8,7 @@ The top section is what the app shows once per build, the first time that build 
 - When several tasks fit, they come up big and numbered. Say "the second one", a word of its name, or "never mind".
 - It acts only when a command is all you said, so nearly all talk in the room does nothing. If it takes a few words for a command, say "undo". What you say to Siri or Alexa is left to them. Teach it your voice in Settings and it lets nearly every other voice go by, a stream's too.
 - No sound is ever kept or sent. Only a line you add, or a name none of your tasks has, goes to the clerk, as text and with your tasks' titles. It fetches 163 MB the first time, and the light that says the microphone is in use stays on while it listens.
+- New since this morning: it hears a quiet voice from across the room as well as one up close, answers sooner and takes less power. It also leaves your microphone's volume alone, which this morning's version could move a little, for every app.
 - Say "go to sleep" before a call and "wake up" after, or put that on a key. Asking before it clears a task, answers out loud, a wake phrase of your own and how sure it must be are all in Settings, Voice.
 
 ## The same everywhere, or only here

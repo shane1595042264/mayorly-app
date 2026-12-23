@@ -42,11 +42,15 @@ async function start() {
         audio: {
           ...(choice.id ? { deviceId: { exact: choice.id } } : {}),
           channelCount: 1,
-          // "all" takes out what the whole computer plays, true only what Mayorly does. Not in TypeScript's list yet.
-          echoCancellation: (own ? { exact: 'all' } : true) as unknown as boolean,
+          // "all" takes out what the whole computer plays. Not in TypeScript's list yet. Only when it is wanted: the
+          // canceller is at work a hundred times a second, all day.
+          echoCancellation: (own ? { exact: 'all' } : false) as unknown as boolean,
           noiseSuppression: false,
-          autoGainControl: true,
-        },
+          // Never: Chromium's moves the microphone's own volume, as every other app has it. The detector's sound is made louder instead (mic-tap.js).
+          autoGainControl: false,
+          // As it comes from the microphone it may come in bigger pieces.
+          latency: { ideal: 0.032 },
+        } as MediaTrackConstraints,
       })
     const stream = await ask(want.ownSound).catch((err: unknown) => {
       // Refused, or a system too old for it: the microphone all the same.
@@ -55,7 +59,8 @@ async function start() {
     })
     if (mine !== turn) return stream.getTracks().forEach((t) => t.stop())
     // No speakers: an output held open all day would keep them, and the computer, awake.
-    const ctx = new AudioContext({ sampleRate: 16_000, sinkId: { type: 'none' } } as AudioContextOptions)
+    // One window of the detector's at a time, or it would be at work 125 times a second for the same.
+    const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
     await ctx.audioWorklet.addModule('./mic-tap.js')
     const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
     // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).

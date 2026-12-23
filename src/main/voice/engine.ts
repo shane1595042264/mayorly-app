@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { PAUSE_MS, RATE, SPEECH_MS, WINDOW, type Engine, type Words } from './listener'
 import { hotwords } from './hotwords'
+import { evened } from './lift'
 
 /** What is used of sherpa-onnx-node, which describes itself in comments only. */
 interface Sherpa {
@@ -75,7 +76,7 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
     },
     async words(samples, free = false): Promise<Words> {
       const stream = recognizer.createStream(free ? undefined : leaning)
-      stream.acceptWaveform({ sampleRate: RATE, samples })
+      stream.acceptWaveform({ sampleRate: RATE, samples: evened(samples) })
       const { text, ys_log_probs: probs } = await recognizer.decodeAsync(stream)
       const score = probs.reduce((a, b) => a + b, 0)
       return { text, sure: probs.length ? Math.exp(score / probs.length) : 0, pieces: probs.length, score }
@@ -85,7 +86,7 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
     },
     voice(samples) {
       const stream = speaker.createStream()
-      stream.acceptWaveform({ sampleRate: RATE, samples })
+      stream.acceptWaveform({ sampleRate: RATE, samples: evened(samples) })
       stream.inputFinished()
       // Copied by the engine: Electron allows no memory of its own to be handed over.
       return speaker.isReady(stream) ? speaker.compute(stream, false) : null

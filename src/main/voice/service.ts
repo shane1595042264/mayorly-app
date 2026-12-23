@@ -278,7 +278,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (mine !== turn || phase !== 'on') return
     const words = { text: h.text, plain: h.plain, strain: h.strain, sure: h.sure }
     const { kind, own } = voice.would(words)
-    const measures = `${h.ms} ms said, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}`
+    const measures = `${h.ms} ms said at ${h.loud} dB, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}`
     if (kind === 'none') {
       // Counted, with nothing of what it was; one that nearly was a command says which and how nearly, or nobody could
       // tell from the log whether what is let go is a room's talk or the person not being heard.

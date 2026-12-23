@@ -1,6 +1,14 @@
 // What the shell and the voice process say to each other (index.ts and ear.ts). The sound itself never comes this way:
 // it goes from the microphone's page to the voice process over a port of their own, and stays there.
 
+/** The sound as the microphone's page sends it (mic-tap.js): some windows of it, or a whole second in which nothing was louder than the room. */
+export interface Sound {
+  sound: Float32Array
+  quiet: boolean
+  /** How much louder the detector is to be given it, so that a voice across a quiet room is loud enough for it. */
+  lift: number
+}
+
 export type ToEar =
   | { type: 'start'; root: string; models: string }
   /** A port the sound comes in on goes with this. */
@@ -22,6 +30,8 @@ export interface Heard {
   sure: number
   /** How far the lean bent what was heard: 0, not at all. */
   strain: number
+  /** How loud it came in, in dB under full: about -30 close by, -50 from across a kitchen. */
+  loud: number
   /** How long it took to say, and the quiet before it, in ms. */
   ms: number
   quiet: number

@@ -109,7 +109,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       w.mic?.({ type: 'open', mic: 'MacBook Pro Microphone' })
     },
     async hear(text: string, more: Partial<Heard> = {}) {
-      w.ear?.({ type: 'heard', text, plain: text, sure: 0.95, strain: 0, ms: 900, quiet: 4000, who: ME, lag: 340, ...more })
+      w.ear?.({ type: 'heard', text, plain: text, sure: 0.95, strain: 0, loud: -40, ms: 900, quiet: 4000, who: ME, lag: 340, ...more })
       await vi.advanceTimersByTimeAsync(0)
     },
   }
@@ -399,7 +399,7 @@ describe('what it does with what it hears', () => {
     expect(r.w.lights.at(-1)!.heardAt).toBe(Date.now() - 1000)
     expect(r.w.boards.filter(Boolean)).toEqual([])
     expect(r.w.logged.join('\n')).not.toMatch(/dishes|other thing/i)
-    expect(r.w.logged.join('\n')).toMatch(/desk\/select: 900 ms said, 340 ms ago, sure 0\.95, strain 0\.00/)
+    expect(r.w.logged.join('\n')).toMatch(/desk\/select: 900 ms said at -40 dB, 340 ms ago, sure 0\.95, strain 0\.00/)
   })
   it('says in the log which command something nearly was, and never the words', async () => {
     const r = listening()
@@ -408,7 +408,7 @@ describe('what it does with what it hears', () => {
     await r.hear('Switch to that thing', { plain: 'which of that thing', strain: 0.4 })
     expect(r.title()).toBe('Report')
     const letGo = r.w.logged.filter((x) => x.includes('let go'))
-    expect(letGo[0]).toMatch(/let go, nearly (desk\/|say)[^:]*: 900 ms said, 340 ms ago, sure 0\.12, strain 1\.39/)
+    expect(letGo[0]).toMatch(/let go, nearly (desk\/|say)[^:]*: 900 ms said at -40 dB, 340 ms ago, sure 0\.12, strain 1\.39/)
     expect(letGo.join('\n')).not.toMatch(/it is|that thing/i)
   })
 
