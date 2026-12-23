@@ -3,6 +3,7 @@ import { CLERK_LOG_CAP } from './rules'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleHarvests, settleLedgers, untangle } from './accounting'
 import { mergeBirthdays } from './birthdays'
 import { knownEnd, meet, type Span } from './handover'
+import { mergeChore } from './chores'
 import { bothSettings, bothTask, sameValue, threeWay, type Both } from './same'
 
 // Two copies of one account's state, this machine's and the server's, become one without
@@ -18,10 +19,10 @@ import { bothSettings, bothTask, sameValue, threeWay, type Both } from './same'
 type WithId = { id: Id }
 
 /** What a merge is made against: everything that can be edited and deleted, as two copies last had it in common. */
-export type SyncBase = Pick<MayorlyState, 'entries' | 'trash' | 'ledgers' | 'leisure' | 'market' | 'houseRules' | 'recipes' | 'supersets' | 'settings'> & { calendar: Pick<MayorlyState['calendar'], 'events' | 'feeds'> }
+export type SyncBase = Pick<MayorlyState, 'entries' | 'trash' | 'ledgers' | 'leisure' | 'market' | 'houseRules' | 'recipes' | 'supersets' | 'chores' | 'settings'> & { calendar: Pick<MayorlyState['calendar'], 'events' | 'feeds'> }
 
-export const baseOf = ({ entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, settings, calendar: { events, feeds } }: SyncBase): SyncBase =>
-  ({ entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, settings, calendar: { events, feeds } })
+export const baseOf = ({ entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, chores, settings, calendar: { events, feeds } }: SyncBase): SyncBase =>
+  ({ entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, chores, settings, calendar: { events, feeds } })
 
 function unionLogs<T extends WithId>(mine: T[], theirs: T[], prefer: (m: T, t: T) => T, at: (x: T) => number): T[] {
   const m = new Map(mine.map((x) => [x.id, x]))
@@ -240,6 +241,8 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   const market = mergeDeletable(local.market ?? [], incoming.market ?? [], since, (m) => m.createdAt, theirs, base?.market)
   const houseRules = mergeDeletable(local.houseRules, incoming.houseRules, since, (r) => r.createdAt, theirs, base?.houseRules)
   const recipes = mergeDeletable(local.recipes ?? [], incoming.recipes ?? [], since, (r) => r.createdAt, theirs, base?.recipes)
+  // A chore taken off the list stays on it as removed, so its removal wins like any other later change.
+  const chores = mergeDeletable(local.chores ?? [], incoming.chores ?? [], since, (c) => c.createdAt, mergeChore, base?.chores)
   // Supersets carry no date: without a base, one only this machine has is kept. A slot goes, or goes on in another
   // ledger, with what it was on, and that is nobody's change to the superset.
   const sameSuperset = (was: Superset, is: Superset) => {
@@ -285,6 +288,6 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   // Birthdays: each device's own list, the later reading of it winning.
   const birthdays = mergeBirthdays(local.birthdays, incoming.birthdays)
   const settings = base ? threeWay(base.settings, local.settings, incoming.settings, bothSettings) : incoming.settings
-  const both = goingOn(oneClock(housed({ ...incoming, settings, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }), kept, other))
+  const both = goingOn(oneClock(housed({ ...incoming, settings, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, chores, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }), kept, other))
   return settled(both, local, incoming)
 }

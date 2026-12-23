@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { blockView, type MayorlyState } from '@core/index'
+import { askedChore, blockView, type MayorlyState } from '@core/index'
 import { deskTitle, REST_COLOR } from '../shared/impact'
 import { pulseColor } from '../shared/pulse'
 import { endings } from './endings'
@@ -34,7 +34,8 @@ export async function showDesk(s: MayorlyState, device: string): Promise<void> {
   }
   const paused = d.status !== 'running'
   const kind = phaseOf(s)
-  const title = v.block.kind === 'rest' ? (v.block.label || 'Rest') : deskTitle(s) ?? 'The desk'
+  const chore = askedChore(s)
+  const title = v.block.kind === 'rest' ? (chore?.chore && !chore.done ? chore.chore.title : v.block.label || 'Rest') : deskTitle(s) ?? 'The desk'
   const color = v.block.kind === 'rest' ? REST_COLOR : pulseColor(s)
   const dur = v.block.durationMs
   // The block's own start, so the bar and a clock counting up stand where the timer does.

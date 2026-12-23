@@ -3,7 +3,7 @@ import { ArrowRight } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
 import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode } from '../../../shared/bridge'
-import { INSET, anchorInBox, captionBox, dragScale, overlaps, petBox, type Point, type Rect } from '../../../shared/pet'
+import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
@@ -55,6 +55,8 @@ interface Props {
   here: string | null
   /** Windows: the drawer or switch log open beside the pet, which a notice keeps clear of. */
   panel?: Rect | null
+  /** That panel is the chore card, which stays for the whole rest: a notice goes on top of it rather than nowhere. */
+  card?: boolean
 }
 
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
@@ -84,7 +86,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card }: Props) {
   // Idle, the pet only counts today's tomatoes; a clock is what needs the quarter second.
   const now = useNow(s.desk.status === 'idle' ? 10_000 : 250)
   const reduce = useReducedMotion()
@@ -156,7 +158,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
   const cap = !tomatoAt
     ? null
     : lineUp
-      ? ([captionBox(tomatoAt, whole, side, scale, 'below', s.settings.text.pet), captionBox(tomatoAt, whole, side, scale, 'over', s.settings.text.pet)].find((c) => !panel || !overlaps(c, panel)) ?? null)
+      ? lineBox(tomatoAt, whole, side, scale, s.settings.text.pet, panel ?? null, card)
       : captionBox(tomatoAt, whole, side, scale, 'above', s.settings.text.pet)
   const placed = box
     ? right

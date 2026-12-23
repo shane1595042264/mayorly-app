@@ -6,6 +6,7 @@ import type { InstructionPlan } from './instruct'
 import type { StreamStatus } from './streamdeath'
 import type { SwitchRecord } from './switchlog'
 import type { Impact, Walls } from './impact'
+import type { PanelWhere, Rect } from './pet'
 
 // The contract between a Mayorly client (the HUD) and whatever owns the state.
 // In Electron that is the main process over IPC; in a plain browser it is an
@@ -40,6 +41,8 @@ export interface Layout {
   pet?: { x: number; y: number } | null
   /** Immersive is up: the screen is the timer, and the pet hides until it closes. */
   immersive?: boolean
+  /** The chore a rest asks for shows beside the pet, in this box of the window's own pixels. On a Mac it is a window of its own, and this stays away. */
+  chore?: Rect & { where: PanelWhere } | null
 }
 
 export interface DisplayInfo {

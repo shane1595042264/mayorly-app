@@ -73,6 +73,9 @@ export function demoState(now: number, newId: () => string): MayorlyState {
   ])
   read('demo-phone', 'iPhone', [{ name: 'maya chen', ...md(today.getDay()) }, { name: 'Grandma', dates: [ymd(5)] }])
 
+  // What a rest asks for: skip a focus block to see one.
+  for (const title of ['Dishes', 'Water the plants', 'Take out the trash', 'Fold the laundry']) run({ type: 'chore/add', title }, now)
+
   // The calendar beside the plan's blocks: two events of yours, a session pinned within the hour,
   // an outside calendar's busy, free and all-day time, and an entry already past its due. Weekend
   // hours too, so a demo opened on a Saturday or a Sunday has a planned day.

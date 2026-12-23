@@ -215,6 +215,17 @@ export function Stepper({ value, min, max, step = 1, unit, onChange, label }: { 
   )
 }
 
+/** A choice of a few, side by side. */
+export function Seg<T extends string | number>({ label, options, value, onChange }: { label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  )
+}
+
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** A form's way of saying no: a shake by whole pixels, the refusal's sound and buzz. */

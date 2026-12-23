@@ -63,6 +63,8 @@ export const RULE_HOTKEYS = new Set<HotkeyAction>(Object.values(RULE_HOTKEY) as 
 
 export const KEYS: KeyDef[] = [
   { id: 'immersive.hold', scope: 'immersive', label: 'Hold and resume', keys: ['Space'] },
+  { id: 'immersive.chore', scope: 'immersive', label: 'The chore a rest asks for is done', keys: ['Enter'] },
+  { id: 'immersive.another', scope: 'immersive', label: 'Another chore', keys: ['n'] },
   { id: 'immersive.close', scope: 'immersive', label: 'Leave immersive', keys: ['Escape'], note: 'The immersive hotkey leaves it too' },
   { id: 'plus.ledger', scope: 'plus', label: 'Ledger arm', keys: ['ArrowUp', 'w'], note: 'Also with the swap key, in the same breath' },
   { id: 'plus.entry', scope: 'plus', label: 'Entry arm', keys: ['ArrowLeft', 'a'], note: 'Also with the swap key, in the same breath' },

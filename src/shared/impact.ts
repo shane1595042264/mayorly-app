@@ -1,4 +1,4 @@
-import { onDeskId, type Block, type DeskStatus, type HudEvent, type Id, type ImpactMoment, type ImpactStyle, type MayorlyState } from '../core/index'
+import { choresOf, onDeskId, type Block, type DeskStatus, type HudEvent, type Id, type ImpactMoment, type ImpactStyle, type MayorlyState } from '../core/index'
 import { THEME_COLORS } from './themes'
 import { COUCH_COLOR, pulseColor, switchedIn } from './pulse'
 
@@ -83,6 +83,8 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
     const entry = cleared.entryId ? s.entries.find((x) => x.id === cleared.entryId) : undefined
     return { moment: 'done', color: cleared.leisureId ? COUCH_COLOR : ledgerColor(s, entry?.ledgerId), kicker: 'Done', title: cleared.title }
   }
+  const chore = events.find((e): e is Extract<HudEvent, { type: 'chore' }> => e.type === 'chore')
+  if (chore) return { moment: 'done', color: REST_COLOR, kicker: 'Chore done', title: chore.title }
   if (switchedIn(events)) return { moment: 'switch', color: pulseColor(s), kicker: 'Switched to', title: deskTitle(s) }
   const block = [...events].reverse().find((e): e is Extract<HudEvent, { type: 'block' }> => e.type === 'block')
   if (block) {
@@ -93,6 +95,9 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
     }
     if (b.kind === 'rest') {
       const len = minutes(b.durationMs)
+      // A rest that asks for a chore says that big, and the rest small.
+      const asks = b.chore && (choresOf(s).find((c) => c.id === b.chore!.id)?.title ?? (b.chore.id === null ? 'Pick a chore' : null))
+      if (asks) return { moment: 'rest', color: REST_COLOR, kicker: len ? `Focus done, rest ${len}` : 'Focus done, rest', title: asks }
       return { moment: 'rest', color: REST_COLOR, kicker: 'Focus done', title: len ? `Rest, ${len}` : 'Rest' }
     }
     const color = b.kind === 'leisure' ? COUCH_COLOR : pulseColor(s)

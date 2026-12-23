@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { DEFAULT_SETTINGS } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx,
+  Birthday, Block, ChoreSettings, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx,
 } from './model'
 import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -16,6 +16,7 @@ import { completionHistory } from './history'
 import { readBirthdays } from './birthdays'
 import { brief, cut } from './format'
 import { sameValue } from './same'
+import { askedChore, CHORE_FORGET_MS, choreFor, choreId, choreNamed, CHORES_CAP, choresOf, choreTitle } from './chores'
 
 /** Settings that belong to the machine, not the account: a sync never overwrites them. */
 export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays'] as const
@@ -50,6 +51,18 @@ export type Action =
   | { type: 'rule/add'; text: string }
   | { type: 'rule/update'; id: Id; text: string }
   | { type: 'rule/delete'; id: Id }
+  /** The chore list (`core/chores.ts`): each rest asks for one. */
+  | { type: 'chore/add'; title: string }
+  | { type: 'chore/update'; id: Id; title: string }
+  | { type: 'chore/remove'; id: Id }
+  /** One taken off by mistake is back where it was, with when it was last done. */
+  | { type: 'chore/restore'; id: Id }
+  /** Did it (`done` false: not after all). On the rest that asked for it, that is its answer. */
+  | { type: 'chore/done'; id: Id; done?: boolean }
+  /** This rest asks for `id`, or for the next in line. */
+  | { type: 'chore/another'; id?: Id }
+  /** Not now: this rest asks for nothing more. */
+  | { type: 'chore/later' }
   | { type: 'recipe/add'; recipe: Recipe }
   | { type: 'recipe/update'; id: Id; patch: Partial<Pick<Recipe, 'enabled' | 'name' | 'line' | 'estimateMin' | 'start'>> }
   | { type: 'recipe/remove'; id: Id }
@@ -553,6 +566,69 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'rule/delete':
       s.houseRules = s.houseRules.filter((x) => x.id !== action.id)
+      break
+    case 'chore/add': {
+      const title = choreTitle(action.title)
+      const list = choresOf(s)
+      if (!title || list.length >= CHORES_CAP || choreNamed(list, title)) break
+      // Taken off before, it is the same one again, at the end of the list. A chore that was given another name since keeps the id.
+      const id = choreId(title)
+      const was = s.chores.find((c) => c.id === id)
+      const chore = was && was.removedAt !== null
+        ? { ...was, title, createdAt: now, seq: was.seq + 1, removedAt: null }
+        : { id: was ? ctx.newId() : id, title, createdAt: now, seq: 1, askedAt: null, doneAt: null, removedAt: null }
+      s.chores = [...s.chores.filter((c) => c.id !== chore.id && (c.removedAt === null || now - c.removedAt < CHORE_FORGET_MS)), chore]
+      break
+    }
+    case 'chore/update': {
+      const c = choresOf(s).find((x) => x.id === action.id)
+      const title = choreTitle(action.title)
+      if (!c || !title || title === c.title || choreNamed(choresOf(s), title, c.id)) break
+      c.title = title
+      c.seq++
+      break
+    }
+    case 'chore/remove': {
+      const c = choresOf(s).find((x) => x.id === action.id)
+      if (!c) break
+      c.removedAt = now
+      c.seq++
+      break
+    }
+    case 'chore/restore': {
+      const c = s.chores.find((x) => x.id === action.id && x.removedAt !== null)
+      const list = choresOf(s)
+      if (!c || list.length >= CHORES_CAP || choreNamed(list, c.title)) break
+      c.removedAt = null
+      c.seq++
+      break
+    }
+    case 'chore/done': {
+      const c = choresOf(s).find((x) => x.id === action.id)
+      if (!c) break
+      const asked = s.desk.block?.chore
+      if (action.done === false) {
+        if (c.doneAt === null) break
+        c.doneAt = null
+      } else {
+        // A clock behind the one that began the rest still answers that rest.
+        c.doneAt = Math.max(now, asked?.id === c.id ? asked.at : 0)
+        ev.push({ type: 'chore', at: now, id: c.id, title: c.title })
+      }
+      c.seq++
+      break
+    }
+    case 'chore/another': {
+      const asked = askedChore(s)
+      if (!asked || !s.desk.block) break
+      const next = action.id !== undefined ? choresOf(s).find((c) => c.id === action.id) : s.settings.chores.pick === 'choose' && asked.chore ? null : asked.others[0]
+      if (next === undefined || next?.id === asked.chore?.id) break
+      s.desk.block.chore = { id: next?.id ?? null, at: asked.at }
+      if (next) next.askedAt = Math.max(now, asked.at)
+      break
+    }
+    case 'chore/later':
+      if (s.desk.block) delete s.desk.block.chore
       break
     case 'recipe/add': {
       const r = cleanRecipe(action.recipe, now)
@@ -1184,6 +1260,7 @@ function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at:
   const auto = !waits && (force || (block.kind === 'rest' ? s.settings.autoStartRest : s.settings.autoStartFocus))
   s.desk.block = block
   if (block.kind !== 'rest') s.desk.restTask = null
+  else askChore(s, block, at)
   s.desk.bankMs = 0
   if (auto) {
     s.desk.status = 'running'
@@ -1194,6 +1271,14 @@ function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at:
     s.desk.runStartedAt = null
   }
   ev.push({ type: 'block', at, block, started: auto })
+}
+
+/** A rest asks for a chore as it gets on the desk, whether it starts by itself or waits for you. */
+function askChore(s: MayorlyState, block: Block, at: number) {
+  const chore = choreFor(s, at)
+  if (chore === undefined) return
+  block.chore = { id: chore?.id ?? null, at }
+  if (chore) chore.askedAt = at
 }
 
 function resumeDesk(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
@@ -2011,9 +2096,14 @@ export function sanitiseSettings(x: Settings): Settings {
     impact: sanitiseImpact(x.impact, switchPulse),
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },
+    chores: sanitiseChores(x.chores),
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
     birthdays: x.birthdays !== false,
   }
+}
+
+function sanitiseChores(c: Partial<ChoreSettings> | undefined): ChoreSettings {
+  return { on: c?.on !== false, pick: c?.pick === 'random' || c?.pick === 'choose' ? c.pick : 'order', again: c?.again === 'turn' ? 'turn' : 'day' }
 }
 
 /** An order nobody has carried out by now is stale: the computer it was for has been off for a month. */

@@ -4,6 +4,7 @@ import type { Action, FoundTask, HudEvent } from '@core/index'
 import type { Command, Layout, UiMode } from '../../shared/bridge'
 import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
+import { ChoreCard } from './hud/Chore'
 import { bridge } from './bridge'
 import { Capture } from './capture/Capture'
 import { Find } from './capture/Find'
@@ -639,14 +640,16 @@ export function App() {
   const logRect = anchor ? panelBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet), whole, petSide, LOG) : null
   const logAt = logRect ? { left: logRect.x + 4, top: logRect.y + 4, width: logRect.width - 8, height: logRect.height - 8 } : undefined
   // What a notice keeps clear of: the panel open beside the pet.
-  const panel = shown === 'drawer' ? drawerRect : shown === 'switchLog' ? logRect : null
+  // On a Mac the chore has a window of its own.
+  const card = shown === 'field' && !layout.compact && !immersive && dragAnchor === null ? layout.chore ?? null : null
+  const panel = shown === 'drawer' ? drawerRect : shown === 'switchLog' ? logRect : card
 
   // A click outside the open interface closes it, like clicking away from a menu.
   const onStageDown = (e: React.PointerEvent) => {
     if (modeRef.current === 'field') return
     // .keymap-wrap: the Keymap and the What changed card are portalled to the body, outside the
     // deck in the page, while React still bubbles their presses through here.
-    const inside = (e.target as Element | null)?.closest?.('.plus, .deck-wrap, .keymap-wrap, .capture, .switcher, .clerk-ask, .drawer, .switch-log, .pet, .pet-caption-box')
+    const inside = (e.target as Element | null)?.closest?.('.plus, .deck-wrap, .keymap-wrap, .capture, .switcher, .clerk-ask, .drawer, .switch-log, .chore, .pet, .pet-caption-box')
     if (!inside) close()
   }
 
@@ -692,6 +695,7 @@ export function App() {
         onGrab={onGrab}
         onScale={onScale}
         panel={panel}
+        card={!!card}
       />}
       <Feed />
       <Callout quiet={mode !== 'field'} />
@@ -707,6 +711,7 @@ export function App() {
         {shown === 'find' && <Find key="find" s={s} close={close} />}
         {shown === 'switcher' && switcher && <Switcher key="switcher" s={s} rows={switcher.rows} at={switcher.at} point={pointSwitcher} pick={(i) => finishSwitcher(true, i)} />}
         {shown === 'drawer' && <Drawer key="drawer" s={s} close={close} style={drawerAt} />}
+        {card && <ChoreCard key="chore" s={s} where={card.where} style={{ left: card.x + 4, top: card.y + 4, width: card.width - 8, height: card.height - 8 }} />}
         {shown === 'switchLog' && <SwitchLog key="switchLog" close={close} hotkey={s.settings.hotkeys.switchLog} style={logAt} where={logRect?.where} />}
       </AnimatePresence>
 

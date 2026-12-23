@@ -2,6 +2,16 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## A chore for your rest
+
+- Write a list of chores in Settings (Timer on your computers, Chores on your iPhone), or paste one, one a line. When a rest starts, Mayorly asks for one of them: a small card beside the pet, under the timer on your iPhone, and in the notification your iPhone shows when a focus block ends.
+- Press Done, or Option+C (Alt+C on Windows) as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn.
+- Two choices in Settings: which one it asks for (in turn, random, or you pick from the list) and when one you did is asked for again (the next day, or when its turn comes).
+- Claude and other assistants with the Mayorly connector can read the list, add to it, change it and mark a chore done.
+- With no chores written, nothing changes. A switch turns the asking off and keeps the list.
+- What you wrote on a new computer or iPhone before signing in (a couch item, something for sale, an event) now joins your account. It used to be replaced by it.
+- Typing Chinese or Japanese, the Enter that ends a word no longer adds the half-typed line.
+
 ## See where your feedback stands
 
 - Feedback has a second side, History, on your computers and your iPhone: everything you sent and whether it is waiting, being worked on or done. What you sent before this update is there too.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorInBox, captionBox, clampAnchor, drawerBox, homeAnchor, LOG, nearPet, overlaps, panelBox, petBox, sideOf, type Point, type Rect } from './pet'
+import { anchorInBox, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, LOG, nearPet, overlaps, panelBox, petBox, sideOf, type Point, type Rect } from './pet'
 
 // The Mac pet window's geometry as overlay.ts computed it before it moved here, kept verbatim
 // so the shared functions are held to it: the Mac must not move by a pixel.
@@ -184,6 +184,56 @@ describe('pet geometry matches the Mac pet window', () => {
     expect(squeezed.height).toBeLessThan(LOG.height)
     expect(squeezed.height).toBeGreaterThanOrEqual(LOG.min)
     expect(squeezed.y + squeezed.height).toBeLessThanOrEqual(420)
+  })
+
+  it('keeps the chore card and any line about the desk whole on the screen, off the pet and off each other, wherever the pet is', () => {
+    const inside = (r: Rect, a: Rect) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height
+    let lines = 0
+    let places = 0
+    for (const area of [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 0, y: 25, width: 1440, height: 875 }, { x: -1080, y: -400, width: 1080, height: 1880 }])
+      for (const text of [0.8, 1, 1.6])
+        for (const scale of [1, 1.5])
+          for (const corner of [1, 2, 3, 4] as const) {
+            const a = clampAnchor(cornerAnchor(area, corner, scale), area, scale)
+            const side = sideOf(area, a)
+            const pet = petBox(a, area, scale, text)
+            for (const choices of [0, 1, 3, 5, 40]) {
+              const card = choreBox(pet, area, side, choices, text)
+              const at = JSON.stringify({ area, text, scale, corner, choices })
+              expect(inside(card, area), at).toBe(true)
+              expect(overlaps(card, pet), at).toBe(false)
+              places++
+              const line = lineBox(a, area, side, scale, text, card, true)
+              if (!line) continue
+              lines++
+              expect(overlaps(line, card), at).toBe(false)
+              expect(inside(line, area), at).toBe(true)
+            }
+          }
+    // A line has a place beside the card everywhere but in a tight corner.
+    expect(lines / places).toBeGreaterThan(0.9)
+  })
+
+  it('makes the chore card as tall as the list to pick from, five at most, and as big as the pet\'s text', () => {
+    const area = { x: 0, y: 0, width: 1920, height: 1040 }
+    const a = cornerAnchor(area, 4, 1)
+    const box = (n: number, text = 1) => choreBox(petBox(a, area, 1, text), area, 'right', n, text)
+    expect(box(0)).toMatchObject({ width: CHORE.width, height: CHORE.height, where: 'above' })
+    expect(box(3).height).toBe(CHORE.head + 3 * CHORE.row + 12)
+    expect(box(9).height).toBe(box(5).height)
+    expect(box(0, 1.6)).toMatchObject({ width: Math.ceil(CHORE.width * 1.6), height: Math.ceil(CHORE.height * 1.6) })
+  })
+
+  it('puts a line on top of a card that stands on the pet, and nowhere beside any other panel that is in the way', () => {
+    const area = { x: 0, y: 0, width: 1920, height: 1040 }
+    const a = cornerAnchor(area, 4, 1)
+    const pet = petBox(a, area, 1, 1)
+    const card = choreBox(pet, area, 'right', 0)
+    const line = lineBox(a, area, 'right', 1, 1, card, true)!
+    expect(line.below || line.y + CAPTION.height <= card.y).toBe(true)
+    expect(overlaps(line, card)).toBe(false)
+    const none = lineBox(a, area, 'right', 1, 1, null)
+    expect(none).not.toBeNull()
   })
 
   it('puts a notice over the whole pet first when asked, under the tomato only when the top is in the way', () => {

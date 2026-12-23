@@ -2,6 +2,7 @@ import type { Calendar, HoursWindow } from './model'
 import type { AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
+import { cleanChores } from './chores'
 import { cleanBooks } from './birthdays'
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
@@ -104,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
+  chores: { on: true, pick: 'order', again: 'day' },
   birthdays: true,
 }
 
@@ -119,6 +121,7 @@ export function emptyState(): MayorlyState {
     clerkLog: [],
     houseRules: [],
     recipes: [],
+    chores: [],
     deviceOrders: [],
     birthdays: {},
     leisure: [],
@@ -196,9 +199,10 @@ export function migrate(raw: unknown): MayorlyState | null {
     leisure: (x.leisure ?? []).map((it) => ({ ...it, cues: Array.isArray(it.cues) ? it.cues : [] })),
     entries: (x.entries ?? []).map((e) => ({ ...e, tomatoes: Number.isFinite(e.tomatoes) ? e.tomatoes : 0 })),
     trash: (Array.isArray(x.trash) ? x.trash : []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.deletedAt)).map((t) => ({ ...t, tomatoes: Number.isFinite(t.tomatoes) ? t.tomatoes : 0 })),
-    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } } },
+    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores } },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
+    chores: cleanChores(x.chores),
     deviceOrders: Array.isArray(x.deviceOrders) ? x.deviceOrders : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),
     birthdays: cleanBooks(x.birthdays),

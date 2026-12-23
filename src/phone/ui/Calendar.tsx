@@ -3,13 +3,14 @@ import { AnimatePresence, motion, useIsPresent, type PanInfo, type Variants } fr
 import { ArrowCounterClockwise, Cake, PencilSimple, Play, Plus, PushPin, PushPinSlash, SlidersHorizontal, Sparkle, Trash, Warning, X } from '@phosphor-icons/react'
 import { birthdayIndex, openFlow, span, type BirthdayIndex, type CalEvent, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
 import { dayKey, startOfDayIn } from '../../shared/windows'
+import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
 import { announce, tap } from '../feel'
 import { showToast } from '../toast'
 import { sfx } from '../../renderer/src/lib/sfx'
-import { nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm } from './parts'
+import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
@@ -853,7 +854,7 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
       {gone && <p className="cal-sheet-note danger cal-first">Deleted on another device. Save puts it back.</p>}
       <label className="label" htmlFor="cal-title">Title</label>
       <input ref={titleField} id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Coffee with Sam" maxLength={160} enterKeyHint="done" autoFocus={!editing}
-        aria-invalid={tried && !!titleProblem} aria-describedby={tried && titleProblem ? 'cal-title-problem' : undefined} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        aria-invalid={tried && !!titleProblem} aria-describedby={tried && titleProblem ? 'cal-title-problem' : undefined} onKeyDown={(e) => isEnter(e) && save()} />
       {tried && titleProblem && <p id="cal-title-problem" className="error" role="alert">{titleProblem}</p>}
       <span className="label">Starts</span>
       <div className="cal-when-fields">
@@ -941,16 +942,6 @@ function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
 
 const RANGES: [number, string][] = [[1, 'Today'], [2, '2 days'], [7, 'A week'], [14, '2 weeks']]
 const MODES: [PlanMode, string][] = [['done', 'Get it done'], ['rotate', 'Rotate']]
-
-function Seg<T extends string | number>({ label, options, value, onChange }: { label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}>{text}</button>
-      ))}
-    </div>
-  )
-}
 
 /** One window a day, as the desktop's grid edits it; extra windows a clerk's request added are kept. */
 function HoursList({ name, hours, fresh, onChange }: { name: string; hours: HoursWindow[][]; fresh: HoursWindow; onChange: (h: HoursWindow[][]) => void }) {

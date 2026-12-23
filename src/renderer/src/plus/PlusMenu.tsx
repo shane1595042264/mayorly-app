@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useAnimate, useReducedMotion, useTransform } from 'motion/react'
 import {
-  Check, Couch, Lightning, Pause, Play, Repeat, SkipForward, SquaresFour, Stop, Timer, Tray,
+  ArrowsClockwise, Broom, Check, Couch, Lightning, Pause, Play, Repeat, SkipForward, SquaresFour, Stop, Timer, Tray,
 } from '@phosphor-icons/react'
 import {
-  balance, blockView, clock, leisureList, COUCH_COINS_PER_TOMATO, openFlow, type Action, type HudEvent, type Id, type MayorlyState, type Mode,
+  askedChore, balance, blockView, clock, leisureList, COUCH_COINS_PER_TOMATO, openFlow, type Action, type HudEvent, type Id, type MayorlyState, type Mode,
 } from '@core/index'
 import type { UiMode } from '../../../shared/bridge'
 import { Glyph } from '../lib/glyphs'
@@ -94,6 +94,8 @@ export function PlusMenu({ s, close, open, stage }: Props) {
   const fit = useFit(1180 * textSize, 720 * textSize) * textSize
 
   const live = v !== null && v.block.kind === 'focus'
+  // What the rest on the desk asks for (core/chores.ts).
+  const chore = useMemo(() => askedChore(s), [s])
   const couchNow = v !== null && v.block.kind === 'leisure'
   // The couch item on the desk, as an id: `v` itself is a new object every render (the clock), and
   // depending on it rebuilt the arms every render, which looped through the cursor effect below.
@@ -211,15 +213,19 @@ export function PlusMenu({ s, close, open, stage }: Props) {
               desk === 'running'
                 ? { key: 'hold', label: 'Hold', icon: <Pause size={18} weight="light" />, apply: () => finish({ type: 'desk/pause' }) }
                 : { key: 'resume', label: 'Resume', icon: <Play size={18} weight="light" />, apply: () => picked ? close() : finish({ type: 'desk/resume' }) },
-              onCouch && couchOn && pick.leisureId === couchOn
+              chore?.chore && !chore.done
+                ? { key: 'clear', label: 'Chore done', meta: chore.chore.title, icon: <Broom size={18} weight="light" />, apply: () => finish({ type: 'chore/done', id: chore.chore!.id }) }
+                : onCouch && couchOn && pick.leisureId === couchOn
                 ? { key: 'clear', label: 'Clear', icon: <ArtIcon id="icon.stamp" size={18} fallback={<Check size={18} weight="light" />} />, apply: () => finish({ type: 'leisure/clear', id: couchOn }) }
                 : { key: 'clear', label: 'Clear', icon: <ArtIcon id="icon.stamp" size={18} fallback={<Check size={18} weight="light" />} />, disabled: !entry || !live, apply: () => entry && finish({ type: 'entry/complete', id: entry.id }) },
               { key: 'skip', label: 'Skip', icon: <SkipForward size={18} weight="light" />, apply: () => finish({ type: 'desk/skip' }) },
               { key: 'stand', label: 'Stand down', icon: <Stop size={18} weight="light" />, apply: () => finish({ type: 'desk/standDown' }) },
               { key: 'deck', label: 'Deck', icon: <SquaresFour size={18} weight="light" />, apply: () => open('deck') },
+              // At the end, so 1 to 5 stay where the hand knows them.
+              ...(chore && !chore.done && chore.others.length ? [{ key: 'chore', label: chore.chore ? 'Another chore' : 'A chore', meta: chore.others[0].title, icon: <ArrowsClockwise size={18} weight="light" />, apply: () => finish({ type: 'chore/another', id: chore.others[0].id }) }] : []),
             ],
     }
-  }, [s, ledgerId, entryId, live, couchOn, onCouch, pick, picked, stage, close, open])
+  }, [s, chore, ledgerId, entryId, live, couchOn, onCouch, pick, picked, stage, close, open])
 
   // An arrow pressed with the swap key, before this mounted, already chose the arm.
   const [arm, setArm] = useState<Arm>(() => takeArmHint() ?? (live || s.ledgers.length ? 'ledger' : 'mode'))

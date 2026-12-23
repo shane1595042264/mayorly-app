@@ -29,6 +29,8 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'entry/file': { not: "the clerk's own filing" }, 'entry/confirm': { not: 'setting the same ledger settles it' }, 'rule/explain': { not: 'an answer to the clerk; mayorly_house_rule says the rule' },
   'trash/drop': 'mayorly_empty_trash', 'trash/empty': 'mayorly_empty_trash',
   'rule/add': 'mayorly_house_rule', 'rule/update': 'mayorly_house_rule', 'rule/delete': 'mayorly_house_rule',
+  'chore/add': 'mayorly_chore', 'chore/update': 'mayorly_chore', 'chore/remove': 'mayorly_chore', 'chore/restore': { not: 'an undo in Settings; an agent adds it again' }, 'chore/done': 'mayorly_chore',
+  'chore/another': { not: 'answers the rest on the screen that shows it' }, 'chore/later': { not: 'answers the rest on the screen that shows it' },
   'recipe/add': 'mayorly_recipe', 'recipe/update': 'mayorly_recipe', 'recipe/remove': 'mayorly_recipe', 'recipe/run': 'mayorly_recipe',
   'calendar/event-add': 'mayorly_add_event', 'calendar/event-update': 'mayorly_update_event', 'calendar/event-delete': 'mayorly_delete_event', 'calendar/work-day': 'mayorly_set_work_day', 'calendar/pin': { not: 'mayorly_add_event with entry_id is a pin' },
   'calendar/feed-update': 'mayorly_outside_calendar', 'calendar/feed-remove': 'mayorly_outside_calendar', 'calendar/feed-add': { not: 'its secret address stays on the computer' }, 'calendar/external': { not: "a computer's reading of a feed" }, 'birthdays/read': { not: "a Mac's or iPhone's reading of its own Contacts" },
@@ -366,6 +368,46 @@ describe('the clerk\'s rules', () => {
   })
 })
 
+describe('chores', () => {
+  it('are read, added several at once, reworded, done and taken off', async () => {
+    expect((await ok('mayorly_list_chores'))).toMatchObject({ chores: [], asked_now: null, settings: { on: true, pick: 'order', again: 'day' } })
+    const r = await ok('mayorly_chore', { action: 'add', title: 'Dishes', titles: ['Water  the plants', 'dishes'] })
+    expect(r.added.map((c: any) => c.title)).toEqual(['Dishes', 'Water the plants'])
+    expect(r.summary).toContain('Already there: "dishes"')
+    const [dishes, plants] = r.added
+    await ok('mayorly_chore', { action: 'update', chore_id: plants.id, title: 'Water the ferns' })
+    // Another's name is refused, and said, rather than answered as if it had worked.
+    expect(await call('mayorly_chore', { action: 'update', chore_id: plants.id, title: 'DISHES' })).toMatchObject({ error: true })
+    expect((await ok('mayorly_list_chores')).chores.map((c: any) => c.title)).toEqual(['Dishes', 'Water the ferns'])
+    expect((await ok('mayorly_chore', { action: 'done', chore_id: dishes.id })).chore.last_done).toBeTruthy()
+    expect((await ok('mayorly_chore', { action: 'not_done', chore_id: dishes.id })).chore.last_done).toBeNull()
+    await ok('mayorly_chore', { action: 'delete', chore_id: dishes.id })
+    const list = await ok('mayorly_list_chores')
+    expect(list.chores.map((c: any) => c.title)).toEqual(['Water the ferns'])
+    // The desk is not touched, so no computer is made the active one.
+    expect((await doc()).state.desk).toEqual(JSON.parse(JSON.stringify(mac.desk)))
+    for (const bad of [{ action: 'add' }, { action: 'add', titles: ['   '] }, { action: 'done' }, { action: 'done', chore_id: dishes.id }, { action: 'update', chore_id: plants.id }]) expect((await call('mayorly_chore', bad)).error, JSON.stringify(bad)).toBe(true)
+  })
+
+  it('answers the rest that asked for one, from the chat', async () => {
+    await ok('mayorly_chore', { action: 'add', title: 'Dishes' })
+    await ok('mayorly_start', { task_id: idOf('send the invoice') })
+    await ok('mayorly_control_desk', { action: 'skip' })
+    const asked = await ok('mayorly_list_chores')
+    expect(asked.asked_now).toEqual({ title: 'Dishes', done: false })
+    const before = (await doc()).state.desk
+    await ok('mayorly_chore', { action: 'done', chore_id: asked.chores[0].id })
+    expect((await ok('mayorly_list_chores')).asked_now).toEqual({ title: 'Dishes', done: true })
+    expect((await doc()).state.desk).toEqual(before)
+    const list = await ok('mayorly_chore', { action: 'add', titles: Array.from({ length: 50 }, (_, i) => `One ${i}`) })
+    expect(list.added).toHaveLength(50)
+    const more = await ok('mayorly_chore', { action: 'add', titles: Array.from({ length: 50 }, (_, i) => `Two ${i}`) })
+    expect(more.added).toHaveLength(49)
+    expect(more.summary).toContain('No room for 1 more')
+    expect((await call('mayorly_chore', { action: 'add', title: 'One too many' })).error).toBe(true)
+  })
+})
+
 describe('settings', () => {
   it('changes the account\'s, group by group, in the form it reads them', async () => {
     const r = await ok('mayorly_update_settings', { timer: { focus_min: 30 }, calendar: { work_hours: { monday: ['09:00-12:00', '13:00-17:00'] }, work_ledgers: ['WRK'], session_max: 90 }, clerk: { may_start_ledgers: false, instructions_recipes: 'auto' } })
@@ -375,8 +417,9 @@ describe('settings', () => {
     expect(s.calendar.hours[2]).toEqual([{ start: 540, end: 1020 }])
     // What it answers is what it takes back.
     const view = await ok('mayorly_get_settings')
-    await ok('mayorly_update_settings', { timer: view.timer, calendar: view.calendar, clerk: view.clerk, computer: view.computer })
+    await ok('mayorly_update_settings', { timer: view.timer, chores: view.chores, calendar: view.calendar, clerk: view.clerk, computer: view.computer })
     expect((await doc()).state.settings).toEqual(s)
+    expect((await ok('mayorly_update_settings', { chores: { pick: 'choose' } })).chores).toEqual({ on: true, pick: 'choose', again: 'day' })
     for (const bad of [{ calendar: { time_zone: 'Mars/Base' } }, { calendar: { your_hours: { monday: ['17:00-09:00'] } } }, { calendar: { session_min: 120, session_max: 60 } }, { timer: { focus_min: 0 } }, { computer: { hotkeys: { capture: 'N' } } }, {}]) expect((await call('mayorly_update_settings', bad)).error, JSON.stringify(bad)).toBe(true)
   })
 

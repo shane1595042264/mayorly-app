@@ -4,7 +4,7 @@ import type { MayorlyState } from './core.js'
 import { LEDGER_THEMES } from './core.js'
 import { type Written } from './account.js'
 import {
-  addEvent, controlDesk, createEntry, createLedger, deleteEntry, deleteEvent, deleteLedger, deleteSuperset, emptyTrash, historyView, houseRule, market, marketView, moveToCouch, outsideCalendar, recipe, recordView,
+  addEvent, chore, choresView, controlDesk, createEntry, createLedger, deleteEntry, deleteEvent, deleteLedger, deleteSuperset, emptyTrash, historyView, houseRule, market, marketView, moveToCouch, outsideCalendar, recipe, recordView,
   removeCouchItem, restoreEntry, rulesView, saveSuperset, setWorkDay, startMode, supersetsView, updateCouchItem, updateEntry, updateEvent, updateLedger,
 } from './edit.js'
 import { addKey, listKeys, removeKey } from './keys.js'
@@ -284,6 +284,23 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
     annotations: REMOVE,
   }, async ({ rule_id, ...p }) => guarded('mayorly_house_rule', () => write((raw, now) => houseRule(raw, { ...p, id: rule_id }, now))))
 
+  server.registerTool('mayorly_list_chores', {
+    title: 'Chores',
+    description: 'The chore list: small things around the house, one of which Mayorly asks for whenever a rest starts. With ids, when each was last done, what the rest on the desk is asking for now, and how one is picked.',
+    inputSchema: z.strictObject({}),
+    annotations: READ,
+  }, async () => guarded('mayorly_list_chores', () => read((s) => choresView(s))))
+
+  server.registerTool('mayorly_chore', {
+    title: 'Change a chore',
+    description: 'Adds, rewords or deletes a chore, or marks one done (not_done takes that back). Chores are asked for during rests; they earn no coins and are not entries, so use mayorly_capture for a task to work on. Examples: action="add", titles=["Dishes","Water the plants"]; action="done", chore_id="...". Whether rests ask, and how one is picked, is mayorly_update_settings, group chores.',
+    inputSchema: z.strictObject({
+      action: z.enum(['add', 'update', 'delete', 'done', 'not_done']), chore_id: z.string().max(200).optional().describe('For all but add.'),
+      title: z.string().min(1).max(120).optional().describe('The chore in a few words, for add and update.'), titles: z.array(z.string().min(1).max(120)).max(50).optional().describe('Several chores to add at once.'),
+    }),
+    annotations: REMOVE,
+  }, async ({ chore_id, ...p }) => guarded('mayorly_chore', () => write((raw, now) => chore(raw, { ...p, id: chore_id }, now))))
+
   server.registerTool('mayorly_recipe', {
     title: 'Change or run a recipe',
     description: 'A recipe files the same line every day at a time, or when a shortcut is pressed. {date} in the line becomes the day. add and update take the fields; delete removes it; run makes today\'s entry now. Example: action="add", line="WRK: stand-up {date}", daily={"days":"workdays","at":"09:00"}.',
@@ -301,14 +318,14 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
 
   server.registerTool('mayorly_get_settings', {
     title: 'Settings',
-    description: 'Every setting: the timer, hours and planning, the AI clerk, keys inside the app, outside calendars, and what each computer keeps to itself (sound, alarms, hotkeys, tips, the auto switch rules). In the form mayorly_update_settings takes.',
+    description: 'Every setting: the timer, chores, hours and planning, the AI clerk, keys inside the app, outside calendars, and what each computer keeps to itself (sound, alarms, hotkeys, tips, the auto switch rules). In the form mayorly_update_settings takes.',
     inputSchema: z.strictObject({}),
     annotations: READ,
   }, async () => guarded('mayorly_get_settings', () => read((s) => settingsView(s))))
 
   server.registerTool('mayorly_update_settings', {
     title: 'Change settings',
-    description: 'Changes settings. Only what is given changes. Groups are timer, calendar, clerk, keymap and computer. Computer settings are carried out by the computer itself at its next sync. Examples: {"timer":{"focus_min":30}}; {"calendar":{"work_hours":{"friday":["09:00-13:00"]}}}; {"computer":{"sound":false,"auto_switch":{"streamAd":false}}}.',
+    description: 'Changes settings. Only what is given changes. Groups are timer, chores, calendar, clerk, keymap and computer. Computer settings are carried out by the computer itself at its next sync. Examples: {"timer":{"focus_min":30}}; {"calendar":{"work_hours":{"friday":["09:00-13:00"]}}}; {"computer":{"sound":false,"auto_switch":{"streamAd":false}}}.',
     inputSchema: z.strictObject(settingsShape),
     annotations: EDIT,
   }, async (p) => guarded('mayorly_update_settings', () => write((raw, now) => updateSettings(raw, p, now))))

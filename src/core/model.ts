@@ -279,6 +279,32 @@ export interface HouseRule {
   learnedFrom?: { title: string; fromLedgerId: Id | null; toLedgerId: Id | null }
 }
 
+/**
+ * A chore (MAYOR-75): one line on a plain list that rests ask from (`core/chores.ts`). It has no
+ * ledger, no estimate, no time and no coins.
+ */
+export interface Chore {
+  id: Id
+  title: string
+  createdAt: Epoch
+  /** Bumped by every change of yours, so of two devices' copies the later change wins. */
+  seq: number
+  /** The last time a rest asked for it; in turn, the one asked longest ago is next. */
+  askedAt: Epoch | null
+  doneAt: Epoch | null
+  /** Taken off the list: kept a month, so a device that has not heard yet does not bring it back. */
+  removedAt: Epoch | null
+}
+
+export interface ChoreSettings {
+  /** A rest asks for a chore. With an empty list there is nothing to ask. */
+  on: boolean
+  /** Which one: each in turn, shuffled, or you choose when the rest starts. */
+  pick: 'order' | 'random' | 'choose'
+  /** One you did is asked for again another day, or whenever its turn comes. */
+  again: 'day' | 'turn'
+}
+
 export type SlotTarget = { kind: 'ledger'; ledgerId: Id } | { kind: 'entry'; entryId: Id }
 
 export interface SupersetSlot {
@@ -319,6 +345,8 @@ export interface Block {
   slotIndex: number | null
   round: number
   label: string
+  /** rest: the chore it asks for and when it asked; `id` null means you choose. Absent when there is none, or it was put off. */
+  chore?: { id: Id | null; at: Epoch }
 }
 
 export interface Plan {
@@ -585,6 +613,8 @@ export interface Settings {
   clerk: ClerkSettings
   /** The market's suggested items put away, by title, so they are not offered again. Syncs. */
   marketHidden: string[]
+  /** What a rest asks for off the chore list, and how it chooses. Syncs. */
+  chores: ChoreSettings
   /** Read this computer's or phone's Contacts for the calendar's birthdays (a Mac, an iPhone). A computer's own. */
   birthdays: boolean
 }
@@ -657,6 +687,8 @@ export interface MayorlyState {
   calendar: Calendar
   /** Things the clerk does on its own, set up by asking it in plain words. Syncs. */
   recipes: Recipe[]
+  /** The chore list rests ask from, those taken off it lately included (`choresOf`). Syncs. */
+  chores: Chore[]
   /** Changes to one computer's own settings asked for from outside it (the connector). Each computer carries one out once, as it arrives. */
   deviceOrders: DeviceOrder[]
   /** The words the desk was given, oldest first, the last WORD_CAP. Two copies tell by them which has the desk as it is, and for how long each one's clock was timing it (handover.ts). */
@@ -740,6 +772,8 @@ export type HudEvent =
   | { type: 'cleared'; at: Epoch; entryId: Id | null; title: string; leisureId?: Id }
   | { type: 'sitting-end'; at: Epoch; reason: 'stood' | 'complete' | 'flow-clear'; focusMs: Ms; tomatoes: number; tokens: number }
   | { type: 'notice'; at: Epoch; text: string }
+  /** A chore was done, on this device. */
+  | { type: 'chore'; at: Epoch; id: Id; title: string }
   /** The quick switch: now on `label`, the other session parked. */
   | { type: 'switch'; at: Epoch; label: string; parked: string | null }
   /** You corrected or confirmed a filing; the clerk may ask why, and the answer goes into the rule. */

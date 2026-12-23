@@ -38,6 +38,12 @@ export const INSET = { x: 12, y: 12 }
 export const DRAWER = { width: 340, height: 360 }
 /** The switch log's box, inset included, and the least height it shrinks to where the screen is short. */
 export const LOG = { width: 380, height: 340, min: 150 }
+/**
+ * The chore a rest asks for, a card beside the pet, inset included, at the design text size: the height
+ * of one chore whose name takes three lines (a shorter one leaves the room free on the side away from the
+ * pet), and with a list to pick from the head, each row and how many show before it scrolls.
+ */
+export const CHORE = { width: 308, height: 148, head: 46, row: 36, rows: 5 }
 /** The caption's box: generous, because it never takes the pointer; the text hugs the tomato's side. */
 export const CAPTION = { width: 360, height: 40 }
 /** The tomato sprite at scale 1. */
@@ -192,6 +198,23 @@ export function panelBox(pet: Rect, area: Rect, side: Side, size: { width: numbe
   const room = Math.max(min, Math.floor(Math.max(roomBelow, roomAbove)))
   const height = Math.min(h, room)
   return { x: clampX(flushX), y: clampY(down ? pet.y + pet.height + gap : pet.y - gap - height, height), width: w, height, where: down ? 'below' : 'above' }
+}
+
+/** The chore card's box: under the pet, over it or beside it, wherever it is whole. `choices`: a list to pick from, this long. */
+export function choreBox(pet: Rect, area: Rect, side: Side, choices: number, text = 1): Rect & { where: PanelWhere } {
+  const height = choices > 0 ? CHORE.head + CHORE.row * Math.min(choices, CHORE.rows) + 12 : CHORE.height
+  return panelBox(pet, area, side, { width: Math.ceil(CHORE.width * text), height: Math.ceil(height * text), min: CHORE.height })
+}
+
+/**
+ * Where a line about the desk goes (a notice, the schedule's): clear of the task's name, under the
+ * tomato or over the whole pet, and clear of a panel open beside the pet. Over a card that stands on
+ * the pet it goes on top of the card, since that one stays for the whole rest. Null: no room.
+ */
+export function lineBox(a: Point, area: Rect, side: Side, scale: number, text: number, panel: Rect | null, card = false): (Rect & { below: boolean }) | null {
+  const tries = [captionBox(a, area, side, scale, 'below', text), captionBox(a, area, side, scale, 'over', text)]
+  if (card && panel && panel.y - CAPTION.height >= area.y) tries.push({ ...tries[1], y: Math.round(panel.y - CAPTION.height), below: false })
+  return tries.find((c) => !panel || !overlaps(c, panel)) ?? null
 }
 
 /** Two boxes overlap. */

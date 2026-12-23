@@ -1,5 +1,6 @@
-import type { Block, Entry, Id, Ledger, LeisureItem, MayorlyState, Ms, TokenTx } from './model'
+import type { Block, Entry, Epoch, Id, Ledger, LeisureItem, MayorlyState, Ms, TokenTx } from './model'
 import { couchTomatoes, entryTomatoes } from './accounting'
+import { askedChore, choreShows } from './chores'
 import { openFlow, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
 import { matchLedger, parseEstimate } from './clerk'
@@ -29,6 +30,33 @@ export function recentTasks(s: MayorlyState, limit = 10): FoundTask[] {
     }
   }
   return out
+}
+
+export interface Clearing {
+  what: 'chore' | 'couch' | 'entry'
+  action: Action
+  /** Takes it back; null where nothing does (a couch item cleared). */
+  undo: Action | null
+  title: string
+}
+
+/**
+ * What "done" means now, for the clear key, the swap menu and your voice: the chore a rest asks for,
+ * else the couch item, the one behind a rest included, else the entry on the desk. Null when there is
+ * nothing, while a chore is yours to pick, and for the moment one you did still shows: a key held down
+ * would go on to clear the couch item behind the rest.
+ */
+export function clearing(s: MayorlyState, now: Epoch): Clearing | null {
+  const asked = askedChore(s)
+  if (asked && choreShows(s, now)) {
+    const c = asked.chore
+    return c && !asked.done ? { what: 'chore', action: { type: 'chore/done', id: c.id }, undo: { type: 'chore/done', id: c.id, done: false }, title: c.title } : null
+  }
+  const block = s.desk.block
+  const couch = block?.kind === 'leisure' ? block.leisureId : block?.kind === 'rest' ? restSession(s)?.block.leisureId : null
+  if (couch) return { what: 'couch', action: { type: 'leisure/clear', id: couch }, undo: null, title: s.leisure.find((l) => l.id === couch)?.title ?? 'it' }
+  const id = block?.entryId
+  return id ? { what: 'entry', action: { type: 'entry/complete', id }, undo: { type: 'entry/reopen', id }, title: s.entries.find((e) => e.id === id)?.title ?? 'it' } : null
 }
 
 /** The task the desk is on, the one behind a rest included. */

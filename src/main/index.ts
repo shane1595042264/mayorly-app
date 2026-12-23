@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, restSession, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { askedChore, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
@@ -303,7 +303,7 @@ function boot() {
   }
   // A League match of yours starting here puts the League task on the desk, and while it runs the
   // rules that switch on their own leave it there (leaguewatch.ts, shared/leagueplay.ts).
-  const league = leagueRule({ engine, say, title: (id) => short(deskTitle(id)), auto, file: join(dataDir, 'league.json') })
+  const league = leagueRule({ engine, say, title: (id) => short(deskTitle(id)), auto, file: join(dataDir, 'league.json'), changed: () => showChore(engine.state) })
   const leagueHeld = () => leagueHolds(engine.state, league.playing())
   // A League streamer's death is Alt+Q, seen in the stream's own video (streamwatch.ts).
   const stream = streamRule({ engine, say, send, statusChannel: IPC.streamStatus, title: (id) => short(deskTitle(id)), auto, traceFile: join(dataDir, 'logs', 'stream-trace.jsonl'), leagueHeld })
@@ -624,7 +624,21 @@ function boot() {
     seen = deskSeen(state)
     // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs.
     if (hit && !quitting && !state.settings.gaming && ownLeagueMatchNow() !== true) overlay.impact(hit, state.settings.impact.words)
+    showChore(state)
   })
+  // The chore a rest asks for, beside the pet of the computer that runs the desk, and never over a game.
+  let choreGoes: NodeJS.Timeout | null = null
+  const showChore = (state: MayorlyState) => {
+    if (choreGoes) clearTimeout(choreGoes)
+    choreGoes = null
+    const now = Date.now()
+    const here = state.desk.device?.id === device.id && state.desk.heldAt === null
+    const asked = here && !state.settings.gaming && !league.playing() && choreShows(state, now) ? askedChore(state) : null
+    overlay.setChore(asked ? (asked.chore ? 0 : asked.others.length) : null)
+    // One you did says so for a moment, then goes by itself: nothing in the state changes then.
+    if (asked?.done) choreGoes = setTimeout(() => showChore(engine.state), CHORE_DONE_MS + 20 - Math.max(0, now - asked.chore!.doneAt!))
+  }
+  showChore(engine.state)
   ipcMain.on(IPC.effectDone, (e) => overlay.effectDone(e.sender))
   ipcMain.on(IPC.impactPreview, (_e, moment: ImpactMoment, style: ImpactStyle) => {
     if (!IMPACT_STYLES.some((x) => x.id === style) || !IMPACT_MOMENTS.some((x) => x.id === moment) || style === 'off') return
@@ -660,12 +674,14 @@ function boot() {
   }
 
   const clearDesk = () => {
-    const block = engine.state.desk.block
-    // A couch item clears too: off the list, and the desk goes back to the task before it.
-    const couch = block?.kind === 'leisure' ? block.leisureId : block?.kind === 'rest' ? restSession(engine.state)?.block.leisureId : null
-    if (couch) engine.act({ type: 'leisure/clear', id: couch }, { cause: 'you', via: 'Cleared with the clear key; back to the task before it' })
-    else if (block?.entryId) engine.act({ type: 'entry/complete', id: block.entryId }, { cause: 'you', via: 'Cleared with the clear key; the desk took the next' })
-    else say({ phase: 'done', text: 'Nothing on the desk to clear' })
+    // The chore a rest asks for is done; a couch item goes off the list, and the desk back to the task before it.
+    const c = clearing(engine.state, Date.now())
+    if (c) engine.act(c.action, { cause: 'you', via: c.what === 'couch' ? 'Cleared with the clear key; back to the task before it' : 'Cleared with the clear key; the desk took the next' })
+    else {
+      const asked = askedChore(engine.state)
+      // The one just done still shows: a key held down or pressed twice says nothing.
+      if (!(asked?.done && choreShows(engine.state, Date.now()))) say({ phase: 'done', text: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' })
+    }
   }
   /**
    * Alt+I: onto what the calendar says now, the way the switcher would go there, so a parked or
@@ -692,9 +708,10 @@ function boot() {
     if (!Notification.isSupported()) return
     const hk = engine.state.settings.hotkeys
     const key = (a: string) => (process.platform === 'darwin' ? a.replace('Alt', 'Option') : a)
+    const chore = ev.type === 'block' && ev.block.kind === 'rest' ? askedChore(engine.state)?.chore?.title ?? null : null
     const body =
       ev.type === 'block'
-        ? ev.started ? `${ev.block.label} is on` : `${ev.block.label} is ready. ${key(hk.pause)} starts it.`
+        ? `${ev.started ? `${ev.block.label} is on` : `${ev.block.label} is ready. ${key(hk.pause)} starts it.`}${chore ? `${ev.started ? '.' : ''} Chore: ${chore}.` : ''}`
         : ev.type === 'sitting-end' ? `Sitting over: ${ev.tomatoes} ${ev.tomatoes === 1 ? 'tomato' : 'tomatoes'}` : ''
     if (!body) return
     new Notification({ title: 'Mayorly', body, silent: true }).show()

@@ -19,7 +19,7 @@ export async function scheduleAlarms(s: MayorlyState, device: string): Promise<v
   if (!native) return
   const d = s.desk
   const here = !d.device || d.device.id === device
-  const key = JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, s.settings.autoStartFocus, s.settings.autoStartRest])
+  const key = JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, s.settings.autoStartFocus, s.settings.autoStartRest, s.settings.chores, s.chores])
   if (key === lastKey) return
   lastKey = key
   try {

@@ -74,6 +74,8 @@ export function leagueRule(o: {
    * and not a new one, and a League task the launch paused runs on. Null keeps nothing.
    */
   file: string | null
+  /** A match of yours began or is over: what stays off the screen meanwhile is looked at again. */
+  changed?: () => void
 }): LeagueRule {
   const { engine } = o
   let memory: MatchMemory = NO_MATCH_YET
@@ -138,6 +140,7 @@ export function leagueRule(o: {
       if (step.ended) log.info('[league]', 'your match is over')
       if (step.goesOn) goOn(now)
       if (step.started) started(now)
+      if (step.started || step.goesOn || step.ended) o.changed?.()
       if (open) keep(now)
     } catch (err) {
       log.warn('[league]', `not acted on: ${err instanceof Error ? err.message : String(err)}`)

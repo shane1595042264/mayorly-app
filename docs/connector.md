@@ -33,6 +33,7 @@ Reads (marked read-only):
 | `mayorly_list_history` | cleared entries, or the trash |
 | `mayorly_get_record` | focus minutes by day and ledger, couch minutes by day |
 | `mayorly_list_supersets`, `mayorly_list_market`, `mayorly_list_rules` | supersets; the market with its purchases; house rules and recipes |
+| `mayorly_list_chores` | the chores rests ask for, when each was last done, and what the rest on the desk is asking for now |
 | `mayorly_get_settings` | every setting, in the form `mayorly_update_settings` takes |
 | `mayorly_list_api_keys` | the AI keys by provider and last four characters, never whole |
 | `search`, `fetch` | ChatGPT's pair: words in titles to `entry:`, `couch:` and `ledger:` ids, and one of those in full |
@@ -56,6 +57,7 @@ Writes (closed world; the ones that delete are marked destructive, so an assista
 | `mayorly_add_event`, `mayorly_update_event`, `mayorly_delete_event` | the calendar; with `entry_id` an event is a pin. Planned blocks are derived, so moving one is pinning its entry |
 | `mayorly_set_work_day`, `mayorly_outside_calendar` | a day off or on; rename, hide titles of, or stop reading an outside calendar |
 | `mayorly_house_rule`, `mayorly_recipe` | the clerk's house rules, and recipes (`run` makes today's entry) |
+| `mayorly_chore` | add chores (several in one call), reword, delete, done and not done. Done from a chat answers the rest that asked, and never moves the desk |
 | `mayorly_update_settings` | the account's settings, and a computer's own (below) |
 | `mayorly_add_api_key`, `mayorly_remove_api_key` | AI keys, through the key vault (below) |
 

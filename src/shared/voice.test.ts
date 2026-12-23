@@ -115,6 +115,23 @@ describe('voice: the commands', () => {
     expect(replies[2]).toEqual({ kind: 'say', says: 'Nothing to undo' })
   })
 
+  it('"done" in a rest that asks for a chore is the chore, never asked about, and undo takes it back', () => {
+    const w = world()
+    w.run({ type: 'chore/add', title: 'Take out the trash' })
+    w.run({ type: 'desk/skip' })
+    const id = w.s.chores[0].id
+    for (const opts of [EAGER, { askBeforeClear: true }]) {
+      const { replies } = say(w.s, ['done', 'undo'], opts)
+      expect(replies[0]).toMatchObject({ kind: 'act', actions: [{ type: 'chore/done', id }], says: 'Done: Take out the trash' })
+      expect(replies[1]).toMatchObject({ kind: 'act', actions: [{ type: 'chore/done', id, done: false }], says: 'Take out the trash is not done' })
+    }
+    w.run({ type: 'chore/add', title: 'Dishes' })
+    w.run({ type: 'settings/update', patch: { chores: { ...w.s.settings.chores, pick: 'choose' } } })
+    w.run({ type: 'desk/skipRest' })
+    w.run({ type: 'desk/skip' })
+    expect(one(w.s, 'done')).toEqual({ kind: 'say', says: 'Pick a chore first' })
+  })
+
   it('"done" asks first when the setting says so, and takes yes or no', () => {
     const w = world()
     const ask = { askBeforeClear: true }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
-  balance, DEFAULT_HOTKEYS, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onDeskId, openFlow, purchases, reduce, relabelled, restSession, switchBack, switchSession, switchToAction,
-  type Action, type Ctx, type HudEvent, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
+  askedChore, balance, choreNamed, CHORES_CAP, choresOf, choreTitle, DEFAULT_HOTKEYS, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onDeskId, openFlow, purchases, reduce, relabelled, restSession, switchBack, switchSession, switchToAction,
+  type Action, type Chore, type Ctx, type HudEvent, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
 } from './core.js'
 import { GLYPH_NAMES } from '../../../src/shared/glyph-names'
 import { dayKey, startOfDayIn, zonedEpoch } from '../../../src/shared/windows'
@@ -705,6 +705,64 @@ export function houseRule(raw: unknown, p: { action: 'add' | 'update' | 'delete'
     if (!r) throw new ToolError('No house rule has that id. mayorly_list_rules gives ids.')
     d.do(p.action === 'delete' ? { type: 'rule/delete', id: r.id } : { type: 'rule/update', id: r.id, text: p.text! })
     return { summary: p.action === 'delete' ? `Deleted the house rule: ${r.text}` : 'Updated the house rule.' }
+  })
+}
+
+// ---- Chores ----
+
+const choreOut = (s: MayorlyState, c: Chore) => ({ id: c.id, title: c.title, last_done: when(c.doneAt, zoneOf(s)), last_asked: when(c.askedAt, zoneOf(s)) })
+
+/** What a rest asks for, in words. */
+const chorePick = { order: 'in turn', random: 'at random', choose: 'by letting the person choose' } as const
+
+export function choresView(s: MayorlyState) {
+  const list = choresOf(s)
+  const asked = askedChore(s)
+  const { on, pick, again } = s.settings.chores
+  return {
+    summary: `${list.length === 1 ? '1 chore' : `${list.length} chores`}. ${!on ? 'Rests do not ask for one: chores are turned off in settings.' : list.length ? `Each rest asks for one, ${chorePick[pick]}.` : 'With chores on the list, each rest asks for one.'}`,
+    asked_now: asked ? { title: asked.chore?.title ?? null, done: asked.done } : null,
+    settings: { on, pick, again },
+    chores: list.map((c) => choreOut(s, c)),
+  }
+}
+
+export interface ChoreEdit { action: 'add' | 'update' | 'delete' | 'done' | 'not_done'; id?: string; title?: string; titles?: string[] }
+
+export function chore(raw: unknown, p: ChoreEdit, now: number) {
+  return change(raw, now, (d) => {
+    if (p.action === 'add') {
+      const asked = [...(p.title ? [p.title] : []), ...(p.titles ?? [])].map(choreTitle).filter(Boolean)
+      if (!asked.length) throw new ToolError('Say the chore in title, or several in titles.')
+      const before = choresOf(d.s).length
+      if (before >= CHORES_CAP) throw new ToolError(`The list is full at ${CHORES_CAP} chores. Delete some first.`)
+      const has = (t: string) => !!choreNamed(choresOf(d.s), t)
+      const already: string[] = []
+      const full: string[] = []
+      for (const title of asked) {
+        if (has(title)) already.push(title)
+        else {
+          d.do({ type: 'chore/add', title })
+          if (!has(title)) full.push(title)
+        }
+      }
+      const added = choresOf(d.s).slice(before)
+      return {
+        summary: [added.length ? `Added ${added.map((c) => `"${c.title}"`).join(', ')} to the chores.` : 'Added nothing.', already.length ? `Already there: ${already.map((t) => `"${t}"`).join(', ')}.` : '', full.length ? `No room for ${full.length} more: the list holds ${CHORES_CAP}.` : ''].filter(Boolean).join(' '),
+        added: added.map((c) => choreOut(d.s, c)),
+      }
+    }
+    const c = choresOf(d.s).find((x) => x.id === p.id)
+    if (!c) throw new ToolError(p.id ? 'No chore has that id. mayorly_list_chores gives ids.' : 'Say which chore in chore_id. mayorly_list_chores gives ids.')
+    if (p.action === 'update' && !choreTitle(p.title)) throw new ToolError('Say the chore\'s new words in title.')
+    const twin = p.action === 'update' && choreNamed(choresOf(d.s), choreTitle(p.title), c.id)
+    if (twin) throw new ToolError(`"${twin.title}" is on the list already, so "${c.title}" keeps its name. Delete one of them instead.`)
+    d.do(p.action === 'delete' ? { type: 'chore/remove', id: c.id } : p.action === 'update' ? { type: 'chore/update', id: c.id, title: p.title! } : { type: 'chore/done', id: c.id, done: p.action === 'done' })
+    const is = choresOf(d.s).find((x) => x.id === c.id)
+    return {
+      summary: p.action === 'delete' ? `Took "${c.title}" off the chores.` : p.action === 'update' ? `The chore is now "${is!.title}".` : p.action === 'done' ? `"${c.title}" is done${d.s.settings.chores.again === 'day' ? ', and is not asked for again today' : ''}.` : `"${c.title}" is not done.`,
+      ...(is ? { chore: choreOut(d.s, is) } : {}),
+    }
   })
 }
 

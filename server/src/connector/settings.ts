@@ -26,6 +26,11 @@ export const settingsShape = {
     focus_min: min(1, 180).describe('Focus length, which is also one tomato.'), short_rest_min: min(0, 60), long_rest_min: min(0, 120), long_rest_every: min(1, 12).describe('A long rest after this many focus blocks.'),
     auto_start_focus: on, auto_start_rest: on,
   }).optional().describe('The pomodoro timer.'),
+  chores: z.strictObject({
+    on: on.describe('Each rest asks for one of the chores.'),
+    pick: z.enum(['order', 'random', 'choose']).optional().describe('order: the one asked longest ago. random: shuffled. choose: the person picks from the list.'),
+    again: z.enum(['day', 'turn']).optional().describe('A chore that was done is asked for again: day, not until the next day; turn, when its turn comes round.'),
+  }).optional().describe('Chores asked for during rests.'),
   calendar: z.strictObject({
     time_zone: z.string().max(64).optional().describe('An IANA zone, such as America/Chicago.'),
     your_hours: week.optional().describe('When tasks may be planned, by day: {"monday": ["09:00-12:00","13:00-17:00"], "sunday": []}. Days left out stay as they are; [] is a day off.'),
@@ -82,6 +87,7 @@ export function settingsView(s: MayorlyState) {
   return {
     summary: `Settings of the account, and the computer settings as ${s.desk.device?.name ?? 'the last computer'} or another computer last synced them.`,
     timer: { focus_min: x.focusMin, short_rest_min: x.shortRestMin, long_rest_min: x.longRestMin, long_rest_every: x.longRestEvery, auto_start_focus: x.autoStartFocus, auto_start_rest: x.autoStartRest },
+    chores: { on: x.chores.on, pick: x.chores.pick, again: x.chores.again },
     calendar: {
       time_zone: c.tz || zoneOf(s), your_hours: weekOut(c.hours), work_hours: weekOut(c.work.hours), work_ledgers: c.work.ledgerIds.map((id) => ledgerOf(s, id)?.code).filter((v): v is string => !!v),
       us_holidays_off: c.work.usHolidays, days_ahead: c.horizonDays, order: c.mode, plan_past_due: c.spill, session_min: c.sessionMin, session_max: c.sessionMax,
@@ -108,6 +114,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
       const t = p.timer
       Object.assign(patch, clean({ focusMin: t.focus_min, shortRestMin: t.short_rest_min, longRestMin: t.long_rest_min, longRestEvery: t.long_rest_every, autoStartFocus: t.auto_start_focus, autoStartRest: t.auto_start_rest }))
     }
+    if (p.chores && Object.keys(clean(p.chores)).length) patch.chores = { ...x.chores, ...clean(p.chores) }
     if (p.calendar) {
       const c = p.calendar
       if (c.time_zone !== undefined) {
@@ -162,6 +169,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
     return {
       summary: [changed ? 'Updated the account\'s settings.' : '', ordered ? `Asked ${ordered} to change its own settings; it does at its next sync, usually within a minute, if its Mayorly is up to date.` : ''].filter(Boolean).join(' '),
       ...(p.timer ? { timer: now_.timer } : {}),
+      ...(p.chores ? { chores: now_.chores } : {}),
       ...(p.calendar ? { calendar: now_.calendar } : {}),
       ...(p.clerk ? { clerk: now_.clerk } : {}),
       ...(p.keymap ? { keymap: now_.keymap } : {}),

@@ -61,6 +61,14 @@ export function afterAct(before: MayorlyState, after: MayorlyState, kind?: strin
     tell('restore')
     return
   }
+  if (kind?.startsWith('chore/')) {
+    // One done has its own cue, as something the desk did (below); the rest are light.
+    if (kind === 'chore/remove' || kind === 'chore/later') sfx.close()
+    else if (kind === 'chore/another') sfx.swap()
+    else if (kind !== 'chore/done') sfx.tick()
+    if (kind !== 'chore/done') impact(kind === 'chore/remove' ? ImpactStyle.Medium : ImpactStyle.Light)
+    return
+  }
   if (kind === 'entry/delete' || kind === 'leisure/delete' || kind === 'ledger/delete') {
     sfx.close()
     impact(ImpactStyle.Medium)
@@ -120,6 +128,9 @@ export function afterEvents(events: HudEvent[]) {
       sfx.clear()
       notify(NotificationType.Success)
       tell('clear')
+    } else if (e.type === 'chore') {
+      sfx.clear()
+      notify(NotificationType.Success)
     } else if (e.type === 'tomato') {
       sfx.tomato()
       impact(ImpactStyle.Light)

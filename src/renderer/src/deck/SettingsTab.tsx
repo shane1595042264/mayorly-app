@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { ALARM_TONES, birthdayCount, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
+import { ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
+import { agoLabel } from '../../../shared/ago'
+import { choreRefused, choresFrom, isList } from '../../../shared/chores'
+import { isEnter } from '../../../shared/ime'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
@@ -10,6 +13,7 @@ import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modif
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { decodeAlarm, playAlarm, sfx } from '../lib/sound'
+import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
 import { ArtIcon } from '../lib/Pixel'
 import type { ArtId } from '../lib/art'
@@ -137,6 +141,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
                 <Check label="Start rests on their own" value={st.autoStartRest} onChange={(autoStartRest) => set({ autoStartRest })} />
               </div>
             </Row>
+            <ChoresRow s={s} set={(chores) => set({ chores })} />
           </Area>
 
           {kind === 'electron' && (
@@ -1131,6 +1136,115 @@ function KeySyncRow({ sync }: { sync: AiKeySync }) {
  * filed, and the correction is written here as a rule, with the ledger it chose
  * and the one you chose. Edit the wording, add your own, remove what no longer holds.
  */
+/** A choice of a few, side by side. */
+function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="field">
+      <span className="field-label caps">{label}</span>
+      <div className="seg" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) => void }) {
+  const [draft, setDraft] = useState('')
+  const [note, setNote] = useState<{ text: string; undo?: string } | null>(null)
+  const list = choresOf(s)
+  const c = s.settings.chores
+  const add = (text: string) => {
+    const r = choresFrom(text, list)
+    for (const title of r.add) dispatch({ type: 'chore/add', title })
+    setNote(r.note ? { text: r.note } : null)
+    if (r.add.length > 0 || !choreTitle(text)) setDraft('')
+  }
+  const putBack = (id: string) => {
+    const no = choreRefused(s.chores.find((x) => x.id === id)?.title ?? '', list)
+    if (!no) dispatch({ type: 'chore/restore', id })
+    setNote(no ? { text: no } : null)
+  }
+  return (
+    <Row
+      title="Chores"
+      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins, and nothing is counted. Claude and other assistants with the Mayorly connector can read and change the list too."
+      setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry"
+    >
+      <div className="checks">
+        <Check label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
+      </div>
+      {list.length === 0 ? (
+        <p className="field-help">No chores yet, so rests ask for nothing. Write one below, or paste a list, one a line.</p>
+      ) : (
+        <div className="rules-list">
+          {list.map((x) => (
+            <ChoreRow
+              key={x.id}
+              chore={x}
+              onName={(title) => {
+                const no = choreRefused(title, choresOf(current()!), x.id)
+                setNote(no ? { text: no } : null)
+                if (!no) dispatch({ type: 'chore/update', id: x.id, title })
+                return !no
+              }}
+              onRemove={() => {
+                dispatch({ type: 'chore/remove', id: x.id })
+                setNote({ text: `Took ${x.title} off the list.`, undo: x.id })
+              }}
+            />
+          ))}
+        </div>
+      )}
+      <div className="ai-add">
+        <input
+          value={draft}
+          placeholder="Water the plants"
+          aria-label="A new chore"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => isEnter(e) && add(draft)}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData('text')
+            if (!isList(text)) return
+            e.preventDefault()
+            add(text)
+          }}
+        />
+        <button className="btn" onClick={() => add(draft)} disabled={!draft.trim()}><Plus size={14} /> Add chore</button>
+      </div>
+      {note && (
+        <p className="field-help" role="status">
+          {note.text}{' '}
+          {note.undo && <button type="button" className="btn ghost small" onClick={() => putBack(note.undo!)}>Put it back</button>}
+        </p>
+      )}
+      <div className="rules chore-how">
+        <Seg label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
+        <Seg label="Once done, ask again" value={c.again} options={[{ id: 'day', label: 'The next day' }, { id: 'turn', label: 'At its turn' }]} onChange={(again) => set({ ...c, again })} />
+      </div>
+    </Row>
+  )
+}
+
+/** `onName`: the chore's new words; false when they are another's, and the old ones stand. */
+function ChoreRow({ chore, onName, onRemove }: { chore: Chore; onName: (title: string) => boolean; onRemove: () => void }) {
+  const [v, setV] = useState(chore.title)
+  useEffect(() => setV(chore.title), [chore.title])
+  const keep = () => {
+    const title = choreTitle(v)
+    if (title !== chore.title && (!title || !onName(title))) setV(chore.title)
+  }
+  useLeave(keep)
+  return (
+    <div className="rule-row">
+      <input value={v} aria-label={`Chore: ${chore.title}`} onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()} />
+      {chore.doneAt !== null && <span className="ai-status" title={new Date(chore.doneAt).toLocaleString()}>Done {agoLabel(chore.doneAt, Date.now())}</span>}
+      <button className="icon-btn" aria-label={`Take ${chore.title} off the list`} title="Remove" onClick={onRemove}><Trash size={14} /></button>
+    </div>
+  )
+}
+
 function HouseRulesRow({ s }: { s: MayorlyState }) {
   const [draft, setDraft] = useState('')
   const add = () => {
@@ -1156,7 +1270,7 @@ function HouseRulesRow({ s }: { s: MayorlyState }) {
           value={draft}
           placeholder='Anything about visas or forms goes to Legal.'
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onKeyDown={(e) => isEnter(e) && add()}
         />
         <button className="btn" onClick={add} disabled={!draft.trim()}><Plus size={14} /> Add rule</button>
       </div>
@@ -1167,13 +1281,15 @@ function HouseRulesRow({ s }: { s: MayorlyState }) {
 function HouseRuleRow({ id, text, learned }: { id: string; text: string; learned: boolean }) {
   const [v, setV] = useState(text)
   useEffect(() => setV(text), [text])
+  const keep = () => void (v.trim() && v !== text && dispatch({ type: 'rule/update', id, text: v }))
+  useLeave(keep)
   return (
     <div className="rule-row">
       <input
         value={v}
         onChange={(e) => setV(e.target.value)}
-        onBlur={() => v.trim() && v !== text && dispatch({ type: 'rule/update', id, text: v })}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onBlur={keep}
+        onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()}
         aria-label="House rule"
       />
       {learned && <span className="ai-status caps" title="Learned from a correction">learned</span>}

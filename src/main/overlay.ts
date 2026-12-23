@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode } from '../shared/bridge'
-import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, captionBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, nearPet, overlaps, panelBox, petBox, sideOf, type Side } from '../shared/pet'
+import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, captionBox, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, nearPet, overlaps, panelBox, petBox, sideOf, type PanelWhere, type Side } from '../shared/pet'
 import { reachOf, sweepOf, wallsOf, type Impact } from '../shared/impact'
 
 /** Windows: the panels drawn beside the pet in the click-through overlay, where only they and the pet take the pointer. */
@@ -71,6 +71,11 @@ export class Overlay {
   private drawer: BrowserWindow | null = null
   /** macOS: the switch log's own window under the pet, like the drawer's. */
   private switchLog: BrowserWindow | null = null
+  /** macOS: the chore a rest asks for, its own window beside the pet (setChore). */
+  private chore: BrowserWindow | null = null
+  /** A chore is to show: 0 for the one asked for, else how many there are to pick from; null for none. */
+  private choreAsks: number | null = null
+  private choreLeaves: NodeJS.Timeout | null = null
   private immersive: BrowserWindow | null = null
   private wakeLock: number | null = null
   private switchLogShownAt = 0
@@ -138,7 +143,11 @@ export class Overlay {
       this.win.setIgnoreMouseEvents(true, { forward: true })
     }
     // showInactive, never show: show() would activate the app or make the panel key.
-    this.win.once('ready-to-show', () => this.win.showInactive())
+    this.win.once('ready-to-show', () => {
+      this.win.showInactive()
+      // A rest was already asking for a chore when we launched.
+      this.syncChore()
+    })
     this.win.webContents.on('did-finish-load', () => this.sendLayout())
     // What the page hears: the pet's deaf check compares it with where the cursor is.
     this.win.webContents.on('input-event', (_e, ev) => {
@@ -348,8 +357,9 @@ export class Overlay {
     const side = this.layout().side
     const lineUp = this.captionStyle === 'scheduled' || this.captionStyle === 'notice'
     const open = [this.drawer, this.switchLog].find((w) => w && !w.isDestroyed() && w.isVisible())?.getBounds() ?? null
-    const tries = lineUp ? [captionBox(a, wa, side, this.scale, 'below', this.text), captionBox(a, wa, side, this.scale, 'over', this.text)] : [captionBox(a, wa, side, this.scale, 'above', this.text)]
-    const fit = tries.find((c) => !open || !overlaps(c, open))
+    const card = open ? null : this.chorePlace()
+    const hover = captionBox(a, wa, side, this.scale, 'above', this.text)
+    const fit = lineUp ? lineBox(a, wa, side, this.scale, this.text, open ?? card, !!card) : open && overlaps(hover, open) ? null : hover
     if (!fit) {
       this.caption.hide()
       return
@@ -361,8 +371,11 @@ export class Overlay {
 
   /** Re-assert topmost. Some focus changes on Windows quietly drop the level. 'screen-saver' is also the right macOS level: above the Dock and menu bar. */
   private pin() {
-    if (this.yielding) this.win.setAlwaysOnTop(false)
-    else this.win.setAlwaysOnTop(true, 'screen-saver')
+    for (const w of [this.win, this.chore]) {
+      if (!w || w.isDestroyed()) continue
+      if (this.yielding) w.setAlwaysOnTop(false)
+      else w.setAlwaysOnTop(true, 'screen-saver')
+    }
   }
 
   /**
@@ -381,6 +394,7 @@ export class Overlay {
     debug('mode', mode)
     this.mode = mode
     if (mode !== 'field') this.setCaption(null)
+    this.syncChore()
     if (mode === 'field') {
       this.win.blur()
       this.win.setFocusable(false)
@@ -420,7 +434,8 @@ export class Overlay {
     const next = Math.min(1.6, Math.max(0.7, Number(scale) || 1))
     if (next === this.scale) return
     this.scale = next
-    if (mac && this.mode === 'field') this.fit()
+    if (!mac) this.sendLayout()
+    else if (this.mode === 'field') this.fit()
   }
 
   /** The pet's text size (settings.text.pet): the window gets the extra height two bigger task lines need. */
@@ -428,7 +443,8 @@ export class Overlay {
     const next = Math.min(1.6, Math.max(0.8, Number(factor) || 1))
     if (next === this.text) return
     this.text = next
-    if (mac && this.mode === 'field') this.fit()
+    if (!mac) this.sendLayout()
+    else if (this.mode === 'field') this.fit()
   }
 
   /** Keyboard move: the pet window takes the keyboard while the user nudges it, and gives it back after. */
@@ -528,6 +544,7 @@ export class Overlay {
       this.dragging = true
       this.stopHoverPoll()
       this.setCaption(null)
+      this.syncChore()
       this.sendLayout()
     }
     if (this.settle) clearTimeout(this.settle)
@@ -560,6 +577,7 @@ export class Overlay {
       this.pin()
       this.startHoverPoll()
     }
+    this.syncChore()
   }
 
   displays() {
@@ -603,6 +621,7 @@ export class Overlay {
     this.win.setBounds(mac && this.mode === 'field' ? this.fieldBounds(target) : target.workArea)
     this.fitting = false
     this.pin()
+    this.syncChore()
     // The page places the pet by the window it is in; tell it in the same step the window changes.
     this.sendLayout()
   }
@@ -636,8 +655,90 @@ export class Overlay {
   layout(): Layout {
     const wa = this.display().workArea
     const a = this.anchor ?? this.defaultAnchor(wa)
-    // Windows: the overlay is the work area, so the page gets the tomato in its own pixels.
-    return { compact: mac, side: this.side(wa, a), dragging: this.dragging, pet: mac ? null : { x: a.x - wa.x, y: a.y - wa.y }, immersive: this.petHidden() }
+    // Windows: the overlay is the work area, so the page gets the tomato in its own pixels, and the
+    // chore's card. On a Mac the card's own window reads there which side of the pet it stands on.
+    const card = this.chorePlace()
+    return { compact: mac, side: this.side(wa, a), dragging: this.dragging, pet: mac ? null : { x: a.x - wa.x, y: a.y - wa.y }, immersive: this.petHidden(), ...(card ? { chore: { ...card, x: card.x - wa.x, y: card.y - wa.y } } : {}) }
+  }
+
+  /**
+   * A rest asks for a chore: a card beside the pet says it, with Done, Another and Not now, until you
+   * answer or the rest is over. It waits while anything else of ours is open or the pet is hidden or
+   * carried. `asks`: 0 for the chore asked for, else how many there are to pick from; null for none.
+   */
+  setChore(asks: number | null) {
+    if (asks === this.choreAsks || this.win.isDestroyed()) return
+    this.choreAsks = asks
+    this.syncChore()
+    this.placeCaption()
+  }
+
+  /** Where the chore's card stands now, on the screen; null when it does not show. */
+  private chorePlace(): (Rectangle & { where: PanelWhere }) | null {
+    if (this.choreAsks === null || this.mode !== 'field' || this.dragging || this.petHidden() || this.win.isDestroyed() || !this.win.isVisible()) return null
+    if ([this.drawer, this.switchLog].some((w) => w && !w.isDestroyed() && w.isVisible())) return null
+    const wa = this.display().workArea
+    const a = this.anchor ?? this.defaultAnchor(wa)
+    return choreBox(petBox(a, wa, this.scale, this.text), wa, this.side(wa, a), this.choreAsks, this.text)
+  }
+
+  /**
+   * The card as it should be, told again whenever what hides it opens or closes. Windows: the page draws it,
+   * from the layout. macOS: a window of its own, which never takes the focus: it comes while you type elsewhere.
+   */
+  private syncChore() {
+    if (!mac) return this.sendLayout()
+    const place = this.chorePlace()
+    if (this.choreLeaves) clearTimeout(this.choreLeaves)
+    this.choreLeaves = null
+    if (!place) {
+      // Answered: its page fades the card, then the window goes. Anything else takes its place at once.
+      if (this.choreAsks === null) this.choreLeaves = setTimeout(() => this.chore && !this.chore.isDestroyed() && this.chore.hide(), 220)
+      else if (this.chore && !this.chore.isDestroyed()) this.chore.hide()
+      return
+    }
+    const { where: _where, ...box } = place
+    if (!this.chore || this.chore.isDestroyed()) {
+      const win = new BrowserWindow({
+        ...box,
+        show: false,
+        frame: false,
+        transparent: true,
+        backgroundColor: '#00000000',
+        hasShadow: false,
+        resizable: false,
+        movable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        hiddenInMissionControl: true,
+        focusable: false,
+        alwaysOnTop: true,
+        type: 'panel',
+        title: 'Mayorly chore',
+        webPreferences: {
+          preload: join(import.meta.dirname, '../preload/index.cjs'),
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          backgroundThrottling: false,
+          spellcheck: false,
+        },
+      })
+      this.chore = win
+      this.pin()
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+      const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?chore` : null
+      if (page) void win.loadURL(page)
+      else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { chore: '1' } })
+      win.on('closed', () => {
+        if (this.chore === win) this.chore = null
+      })
+    }
+    this.chore.setBounds(box)
+    this.chore.webContents.send(IPC.layout, this.layout())
+    if (!this.chore.isVisible()) this.chore.showInactive()
   }
 
   /** Immersive is up: the screen is the timer, so the pet hides and its place lets the pointer through. */
@@ -664,6 +765,7 @@ export class Overlay {
       return
     }
     this.setCaption(null)
+    if (this.chore && !this.chore.isDestroyed()) this.chore.hide()
     if (!this.drawer || this.drawer.isDestroyed()) {
       this.drawer = new BrowserWindow({
         width: DRAWER.width,
@@ -715,6 +817,7 @@ export class Overlay {
 
   closeDrawer() {
     if (this.drawer && !this.drawer.isDestroyed() && this.drawer.isVisible()) this.drawer.hide()
+    this.syncChore()
   }
 
   /**
@@ -729,6 +832,7 @@ export class Overlay {
     }
     this.closeDrawer()
     this.setCaption(null)
+    if (this.chore && !this.chore.isDestroyed()) this.chore.hide()
     if (!this.switchLog || this.switchLog.isDestroyed()) {
       this.switchLog = new BrowserWindow({
         width: LOG.width,
@@ -782,6 +886,7 @@ export class Overlay {
 
   closeSwitchLog() {
     if (this.switchLog && !this.switchLog.isDestroyed() && this.switchLog.isVisible()) this.switchLog.hide()
+    this.syncChore()
   }
 
   /**
@@ -837,6 +942,7 @@ export class Overlay {
     win.on('closed', () => {
       if (this.immersive === win) this.immersive = null
       // The pet comes back.
+      this.syncChore()
       this.sendLayout()
       this.fieldMouse()
       if (this.wakeLock !== null && !this.immersive) {
@@ -847,6 +953,7 @@ export class Overlay {
     if (this.wakeLock === null) this.wakeLock = powerSaveBlocker.start('prevent-display-sleep')
     // The pet hides while the screen is the timer, and its notices with it.
     this.setCaption(null)
+    this.syncChore()
     this.sendLayout()
     this.fieldMouse()
   }
@@ -858,12 +965,13 @@ export class Overlay {
     win.close()
   }
 
-  /** Every page of ours that renders state: the pet's window, and the drawer and the switch log while they exist (hidden or not, since they are reused). */
+  /** Every page of ours that renders state: the pet's window, and the drawer, the switch log and the chore while they exist (hidden or not, since they are reused). */
   pages(): Electron.WebContents[] {
     const out: Electron.WebContents[] = []
     if (!this.win.isDestroyed()) out.push(this.win.webContents)
     if (this.drawer && !this.drawer.isDestroyed()) out.push(this.drawer.webContents)
     if (this.switchLog && !this.switchLog.isDestroyed()) out.push(this.switchLog.webContents)
+    if (this.chore && !this.chore.isDestroyed()) out.push(this.chore.webContents)
     if (this.immersive && !this.immersive.isDestroyed()) out.push(this.immersive.webContents)
     return out
   }
@@ -942,7 +1050,7 @@ export class Overlay {
     if (this.win.isDestroyed() || this.mode !== 'field' || !this.win.isVisible()) return false
     const p = screen.getCursorScreenPoint()
     const b = this.win.getBounds()
-    const near = p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX
+    const near = this.pollChore(p) || (p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX)
     if (p.x === this.cursor.x && p.y === this.cursor.y) return near
     const x = p.x - b.x
     const y = p.y - b.y
@@ -953,6 +1061,23 @@ export class Overlay {
     if (inside) wc.sendInputEvent({ type: 'mouseMove', x, y })
     else if (wasInside) wc.sendInputEvent({ type: 'mouseLeave', x: 0, y: 0 })
     return near
+  }
+
+  /** macOS: the same for the chore's window, which never has the keyboard either; true while the pointer is on it. */
+  private choreHover = { x: NaN, y: NaN, inside: false }
+  private pollChore(p: Anchor): boolean {
+    const w = this.chore && !this.chore.isDestroyed() && this.chore.isVisible() ? this.chore : null
+    if (!w) {
+      this.choreHover = { x: NaN, y: NaN, inside: false }
+      return false
+    }
+    const b = w.getBounds()
+    const was = this.choreHover
+    const inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height
+    this.choreHover = { x: p.x, y: p.y, inside }
+    if (inside && (p.x !== was.x || p.y !== was.y)) w.webContents.sendInputEvent({ type: 'mouseMove', x: p.x - b.x, y: p.y - b.y })
+    else if (!inside && was.inside) w.webContents.sendInputEvent({ type: 'mouseLeave', x: 0, y: 0 })
+    return inside
   }
 
   /**
@@ -1005,12 +1130,12 @@ export class Overlay {
     this.win.webContents.send(IPC.hit, hit)
   }
 
-  /** The pointer is over the pet's box, or the open drawer's or switch log's, give or take `margin`. */
+  /** The pointer is over the pet's box, or the open drawer's, switch log's or chore's, give or take `margin`. */
   private onPet(p: Anchor, a: Anchor, b: Rectangle, margin: number): boolean {
     if (nearPet(p, a, b, this.scale, this.text, margin)) return true
-    if (!besidePet(this.mode)) return false
     const pet = petBox(a, b, this.scale, this.text)
-    const d = this.mode === 'drawer' ? drawerBox(pet, b, sideOf(b, a)) : panelBox(pet, b, sideOf(b, a), LOG)
+    const d = this.mode === 'drawer' ? drawerBox(pet, b, sideOf(b, a)) : besidePet(this.mode) ? panelBox(pet, b, sideOf(b, a), LOG) : this.chorePlace()
+    if (!d) return false
     return p.x >= d.x - margin && p.x < d.x + d.width + margin && p.y >= d.y - margin && p.y < d.y + d.height + margin
   }
 }

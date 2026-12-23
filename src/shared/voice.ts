@@ -9,7 +9,7 @@
  * `makeVoice` at the foot runs it for a platform: it acts, captures, asks the clerk to pick a
  * task it could not settle, and shows the reply.
  */
-import { blockView, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, restSession, searchWords, switchBack, switchSession, switchToAction, type Action, type FoundTask, type Id, type Ledger, type MayorlyState } from '../core/index'
+import { askedChore, blockView, clearing, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, searchWords, switchBack, switchSession, switchToAction, type Action, type FoundTask, type Id, type Ledger, type MayorlyState } from '../core/index'
 import { deskTitle } from './impact'
 import type { SwitchWhy } from './switchlog'
 
@@ -400,16 +400,6 @@ export function picked(v: VoiceState, id: Id | null, words: string, heard: strin
   return goTo(v, s, f, heard)
 }
 
-/** "Done": what the clear key does, the couch item or the entry on the desk. */
-function clearing(s: MayorlyState): { actions: Action[]; undo: Action[] | null; title: string } | null {
-  const block = s.desk.block
-  const couch = block?.kind === 'leisure' ? block.leisureId : block?.kind === 'rest' ? restSession(s)?.block.leisureId : null
-  if (couch) return { actions: [{ type: 'leisure/clear', id: couch }], undo: null, title: s.leisure.find((l) => l.id === couch)?.title ?? 'it' }
-  const entryId = block?.entryId
-  if (!entryId) return null
-  return { actions: [{ type: 'entry/complete', id: entryId }], undo: [{ type: 'entry/reopen', id: entryId }], title: s.entries.find((e) => e.id === entryId)?.title ?? 'it' }
-}
-
 /** "What's on?" in a line: the task, how it stands and the time left. */
 function status(s: MayorlyState, now: number): string {
   const view = blockView(s, now)
@@ -494,11 +484,17 @@ export function hear(v0: VoiceState, heard: string, s: MayorlyState, now: number
     return { v: { ...closed, last: null }, reply: { kind: 'act', actions: [{ type: 'desk/skipRest' }], says: null, why: why(heard) } }
   }
   if (DONE.test(t)) {
-    const c = clearing(s)
-    if (!c) return { v: closed, reply: { kind: 'say', says: 'Nothing on the desk to clear' } }
+    const c = clearing(s, now)
+    if (!c) {
+      const asked = askedChore(s)
+      return { v: closed, reply: { kind: 'say', says: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' } }
+    }
+    const [actions, undo] = [[c.action], c.undo && [c.undo]]
+    // A chore is no task: nothing is lost by hearing it wrong, so it never asks first.
+    if (c.what === 'chore') return { v: { ...closed, last: undo && { undo, says: `${c.title} is not done` } }, reply: { kind: 'act', actions, says: `Done: ${c.title}`, why: why(heard) } }
     const says = `Cleared ${c.title}`
-    if (opts.askBeforeClear) return { v: { ...closed, window: { kind: 'confirm', actions: c.actions, undo: c.undo, says, until: now + WINDOW_MS } }, reply: { kind: 'confirm', says: `Clear ${c.title}?` } }
-    return { v: { ...closed, last: c.undo ? { undo: c.undo, says: `Reopened ${c.title}` } : null }, reply: { kind: 'act', actions: c.actions, says, why: why(heard) } }
+    if (opts.askBeforeClear) return { v: { ...closed, window: { kind: 'confirm', actions, undo, says, until: now + WINDOW_MS } }, reply: { kind: 'confirm', says: `Clear ${c.title}?` } }
+    return { v: { ...closed, last: undo && { undo, says: `Reopened ${c.title}` } }, reply: { kind: 'act', actions, says, why: why(heard) } }
   }
   if (ADD.test(t)) {
     const line = heard.match(ADD_LINE)?.[1]?.trim() || t.replace(/^\S+(?: me to)? /, '')

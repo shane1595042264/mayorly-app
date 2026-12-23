@@ -1,18 +1,22 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
+import { useLeave } from '../../renderer/src/lib/useLeave'
 import { AppleLogo, ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
 import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { allowContacts, openContactsSettings, setBirthdaysOn, useBirthdays } from '../birthdays'
-import { birthdayCount, type Settings as S } from '@core/index'
+import { birthdayCount, choresOf, choreTitle, type Chore, type Settings as S } from '@core/index'
+import { agoLabel } from '../../shared/ago'
+import { choreRefused, choresFrom, isList } from '../../shared/chores'
+import { isEnter } from '../../shared/ime'
 import { BUILD } from '../../shared/build'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
-import { act, deviceId, useMayorly, useNow } from '../store'
-import { SettingRow, Stepper, Toggle, useArm } from './parts'
+import { act, actAll, current, deviceId, useMayorly, useNow } from '../store'
+import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 
 // The account (a code from a computer), the cadence, and what build this is.
 
@@ -42,6 +46,7 @@ export function Settings({ inSheet = false }: { inSheet?: boolean }) {
       </div>
       <p className="help">These are the same settings as on your computers. The phone rings at the end of each block, also when locked.</p>
       </section>
+      <Chores />
       <Birthdays />
       <About />
     </div>
@@ -230,6 +235,107 @@ function Clerk() {
       </>}
       {error && <p className="error">{error}</p>}
     </section>
+  )
+}
+
+// The chore list (core/chores.ts): what each rest asks for, one of these. Written here, on a computer or
+// by an assistant with the connector; the list and how it is asked are the account's, the same everywhere.
+function Chores() {
+  const s = useMayorly()
+  const now = useNow(60_000)
+  const c = s.settings.chores
+  const set = (patch: Partial<S['chores']>) => act({ type: 'settings/update', patch: { chores: { ...c, ...patch } } })
+  const list = choresOf(s)
+  const [draft, setDraft] = useState('')
+  const [note, setNote] = useState<{ text: string; undo?: string } | null>(null)
+  const add = (text: string) => {
+    const r = choresFrom(text, choresOf(current()))
+    actAll(r.add.map((title) => ({ type: 'chore/add', title })))
+    setNote(r.note ? { text: r.note } : null)
+    if (r.add.length > 0 || !choreTitle(text)) setDraft('')
+  }
+  const putBack = (id: string) => {
+    const no = choreRefused(s.chores.find((x) => x.id === id)?.title ?? '', list)
+    if (!no) act({ type: 'chore/restore', id })
+    setNote(no ? { text: no } : null)
+  }
+  return (
+    <section>
+      <h2 className="section-title" data-setting="Chores, chore list, housework, cleaning, dishes, rest, prompt">Chores</h2>
+      <div className="list">
+        <SettingRow title="Ask for a chore on a rest" sub="One thing from the list when a rest starts"><Toggle label="Ask for a chore on a rest" on={c.on} onChange={(on) => set({ on })} /></SettingRow>
+        {list.map((x) => (
+          <ChoreRow
+            key={x.id}
+            chore={x}
+            now={now}
+            onName={(title) => {
+              const no = choreRefused(title, choresOf(current()), x.id)
+              setNote(no ? { text: no } : null)
+              if (!no) act({ type: 'chore/update', id: x.id, title })
+              return !no
+            }}
+            onRemove={() => {
+              act({ type: 'chore/remove', id: x.id })
+              setNote({ text: `Took ${x.title} off the list.`, undo: x.id })
+            }}
+          />
+        ))}
+      </div>
+      <input
+        className="field"
+        style={{ marginTop: 10 }}
+        value={draft}
+        placeholder={list.length ? 'Add a chore' : 'Water the plants'}
+        aria-label="A new chore"
+        enterKeyHint="done"
+        autoComplete="off"
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => isEnter(e) && add(draft)}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData('text')
+          if (!isList(text)) return
+          e.preventDefault()
+          add(text)
+        }}
+      />
+      {draft.trim() !== '' && (
+        <div className="btn-row" style={{ marginTop: 10 }}>
+          <button type="button" className="btn" onClick={() => add(draft)}>Add chore</button>
+        </div>
+      )}
+      {note && (
+        <p className="help chore-note" role="status">
+          <span>{note.text}</span>
+          {note.undo && <button type="button" onClick={() => putBack(note.undo!)}>Put it back</button>}
+        </p>
+      )}
+      <span className="label">Which one</span>
+      <Seg label="Which chore a rest asks for" value={c.pick} options={[['order', 'In turn'], ['random', 'Random'], ['choose', 'I pick']]} onChange={(pick) => set({ pick })} />
+      <span className="label">Once done, ask again</span>
+      <Seg label="When a chore that is done is asked for again" value={c.again} options={[['day', 'The next day'], ['turn', 'At its turn']]} onChange={(again) => set({ again })} />
+      <p className="help">{list.length ? 'It shows on the Desk and in the notification at the end of a focus block. No coins, and nothing is counted.' : 'Write one, or paste a list, one a line. With none, rests ask for nothing.'}</p>
+    </section>
+  )
+}
+
+/** `onName`: the chore's new words; false when they are another's, and the old ones stand. */
+function ChoreRow({ chore, now, onName, onRemove }: { chore: Chore; now: number; onName: (title: string) => boolean; onRemove: () => void }) {
+  const [v, setV] = useState(chore.title)
+  useEffect(() => setV(chore.title), [chore.title])
+  const keep = () => {
+    const title = choreTitle(v)
+    if (title !== chore.title && (!title || !onName(title))) setV(chore.title)
+  }
+  useLeave(keep)
+  return (
+    <div className="row chore-row">
+      <span className="row-main">
+        <input value={v} aria-label={`Chore: ${chore.title}`} enterKeyHint="done" autoComplete="off" onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()} />
+        {chore.doneAt !== null && <span className="row-sub">Done {agoLabel(chore.doneAt, Math.max(now, chore.doneAt))}</span>}
+      </span>
+      <button type="button" className="btn" aria-label={`Take ${chore.title} off the list`} onClick={onRemove}><X size={16} /></button>
+    </div>
   )
 }
 

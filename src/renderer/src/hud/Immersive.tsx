@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, tomatoLabel, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import { REST_COLOR } from '../../../shared/impact'
 import { bridge } from '../bridge'
@@ -65,6 +65,8 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   const title = b.kind === 'focus' && v.entry ? v.entry.title : b.label
   const held = s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here
   const kind = b.kind === 'rest' ? 'Rest' : b.kind === 'leisure' ? 'On the couch' : 'Focus'
+  // What the rest asks for is its title, and stays there struck off once you did it.
+  const asked = askedChore(s)
   const state = held
     ? `Running on ${s.desk.device!.name}`
     : v.status === 'paused' ? `${kind}, on hold` : v.status === 'ready' ? `${kind}, ready to start` : kind
@@ -74,7 +76,7 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   const counts = [then ? `Next: ${then.title}${grown !== null ? `, ${tomatoLabel(grown)} so far` : ''}` : grown !== null ? `${tomatoLabel(grown)} on this` : null, `${today} today`].filter((x): x is string => x !== null)
   return {
     time,
-    title,
+    title: asked ? (asked.chore ? (asked.done ? `Done: ${asked.chore.title}` : asked.chore.title) : `Pick a chore: ${asked.others.slice(0, 3).map((c) => c.title).join(', ')}`) : title,
     code: b.kind === 'focus' ? v.ledger?.code ?? 'FREE' : null,
     state,
     counts,
@@ -226,6 +228,14 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
         const st = s.desk.status
         if (st === 'running') void dispatch({ type: 'desk/pause' })
         else if (st === 'paused' || st === 'ready') void dispatch({ type: 'desk/resume' })
+      } else if (a === 'immersive.chore' || a === 'immersive.another') {
+        const asked = askedChore(s)
+        if (!asked || e.repeat) return
+        e.preventDefault()
+        recordUse(a)
+        // With the list to pick from, Another brings the first one, and Enter waits for one to be there.
+        if (a === 'immersive.another') void dispatch(asked.chore ? { type: 'chore/another' } : { type: 'chore/another', id: asked.others[0]?.id })
+        else if (asked.chore) void dispatch({ type: 'chore/done', id: asked.chore.id, done: !asked.done })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -236,7 +246,9 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
   const hold = keysFor('immersive.hold', s.settings)[0]
   const leave = keysFor('immersive.close', s.settings)[0]
   const hk = s.settings.hotkeys.immersive
-  const keys = [s.desk.block && hold ? `${keyLabel(hold)} to ${s.desk.status === 'running' ? 'hold' : s.desk.status === 'ready' ? 'start' : 'resume'}` : null, leave ? `${keyLabel(leave)}${hk ? ` or ${hotkeyLabel(hk)}` : ''} to leave` : null].filter(Boolean).join('     ')
+  const asked = askedChore(s)
+  const [did, other] = [keysFor('immersive.chore', s.settings)[0], keysFor('immersive.another', s.settings)[0]]
+  const keys = [asked?.chore && did ? `${keyLabel(did)} ${asked.done ? 'if it is not done' : 'when it is done'}` : null, asked && !asked.done && asked.others.length && other ? `${keyLabel(other)} for ${asked.chore ? 'another' : 'the first'}` : null, s.desk.block && hold ? `${keyLabel(hold)} to ${s.desk.status === 'running' ? 'hold' : s.desk.status === 'ready' ? 'start' : 'resume'}` : null, leave ? `${keyLabel(leave)}${hk ? ` or ${hotkeyLabel(hk)}` : ''} to leave` : null].filter(Boolean).join('     ')
   // The face is in the task's colour (its ledger's); the part of the block gone is water in it, the
   // same colour deeper, with a paler wave behind.
   const ink = f.fill

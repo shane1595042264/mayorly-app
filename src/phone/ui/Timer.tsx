@@ -13,6 +13,7 @@ import { onFeel } from '../feel'
 import { showToast } from '../toast'
 import { openFeedback } from '../feedback'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
+import { Chore } from './Chore'
 
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
 const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round(parseFloat(String(y ?? 0)) || 0)}px)`
@@ -235,6 +236,8 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
           <Stop size={22} />
         </motion.button>
       </div>
+
+      <Chore s={s} now={now} />
 
       <AnimatePresence initial={false}>
         {back && !elsewhere && (

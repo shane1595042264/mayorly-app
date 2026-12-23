@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, reduce, sampleState, sanitiseSettings, type Action, type HudEvent, type MayorlyState, type Settings } from '../core/index'
-import { deskSeen, impactFor, lastImpact, momentOf, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact } from './impact'
+import { deskSeen, impactFor, lastImpact, momentOf, REST_COLOR, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact } from './impact'
 
 const now = Date.parse('2026-11-24T18:00:00Z')
 
@@ -73,6 +73,22 @@ describe('what hits the screen', () => {
     expect(work?.moment).toBe('work')
     expect(work?.title).toBe('alpha')
     expect(work?.color).not.toBe(rest?.color)
+  })
+
+  it('a rest that asks for a chore says the chore big, and one done is Done in the cool of a rest', () => {
+    const d = desk()
+    d.act({ type: 'chore/add', title: 'Dishes' })
+    d.act({ type: 'chore/add', title: 'Mop' })
+    d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
+    expect(d.wait(d.s.desk.block!.durationMs!)).toMatchObject({ moment: 'rest', color: REST_COLOR, title: 'Dishes' })
+    expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'work' })
+    expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'rest', kicker: `Focus done, rest ${d.s.settings.shortRestMin} min`, title: 'Mop' })
+    const id = d.s.chores[1].id
+    expect(d.act({ type: 'chore/done', id })).toMatchObject({ moment: 'done', color: REST_COLOR, kicker: 'Chore done', title: 'Mop' })
+    expect(d.act({ type: 'chore/done', id, done: false })).toBeNull()
+    d.act({ type: 'settings/update', patch: { chores: { ...d.s.settings.chores, pick: 'choose' } } })
+    d.act({ type: 'desk/skip' })
+    expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'rest', title: 'Pick a chore' })
   })
 
   it('a pause and a resume show as a change of the desk', () => {

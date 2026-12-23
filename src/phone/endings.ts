@@ -1,4 +1,4 @@
-import { blockEndsAt, reduce, type Block, type MayorlyState } from '@core/index'
+import { askedChore, blockEndsAt, reduce, type Block, type MayorlyState } from '@core/index'
 
 // Every block end from now on, as the desk will really run it: the reducer is run forward,
 // tick by tick at each block's end, so auto-start, rests, rounds and a sitting that ends all
@@ -40,7 +40,11 @@ export function endings(s: MayorlyState, now: number, device: string): Ending[] 
     const title = ended?.kind === 'focus' ? 'Focus done' : ended?.kind === 'rest' ? 'Rest over' : 'Couch time is up'
     let body: string
     if (!next || st.desk.status === 'idle') body = 'The sitting is complete.'
-    else if (next.kind === 'rest') body = going ? `Rest ${minutes(next)} min.` : 'Start the rest when you are ready.'
+    else if (next.kind === 'rest') {
+      // The rest asks for a chore as it begins, so its notification names the one the app will show.
+      const asked = askedChore(st)
+      body = `${going ? `Rest ${minutes(next)} min.` : 'Start the rest when you are ready.'}${asked ? (asked.chore ? ` Chore: ${asked.chore.title}.` : ' Pick a chore.') : ''}`
+    }
     else if (next.kind === 'leisure') body = going ? `${nameOf(st, next)}, ${minutes(next)} min.` : `Next: ${nameOf(st, next)}.`
     else body = going ? `Back to ${nameOf(st, next)}.` : `Next: ${nameOf(st, next)}. Start when you are ready.`
     if (end > now) out.push({ at: end, title, body, ended: ended?.kind === 'rest' ? 'rest' : ended?.kind === 'leisure' ? 'leisure' : 'focus' })

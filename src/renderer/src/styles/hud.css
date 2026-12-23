@@ -222,6 +222,52 @@ body.drawer-page .drawer { position: fixed; inset: 4px; width: auto; height: aut
 .drawer-empty { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
 .drawer-foot { margin-top: auto; padding-top: 6px; }
 
+/* ------------------------------------------------------------ the chore
+   A rest asks for a chore: a card beside the pet, in the blue of a rest, at the pet's text size. On a
+   Mac its own window the size of the box, so nothing may reach past it but what fades. */
+.chore-place { position: absolute; z-index: var(--z-hud); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.chore-place.is-below { justify-content: flex-start; }
+.chore {
+  pointer-events: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--text-pet, 1));
+  padding: calc(10px * var(--text-pet, 1)) calc(14px * var(--text-pet, 1));
+  background: var(--glass);
+  border: 1px solid color-mix(in srgb, var(--rest) 55%, transparent);
+  border-left: 3px solid var(--rest);
+  font-size: calc(13px * var(--text-pet, 1));
+  overflow: hidden;
+}
+body.chore-page { background: transparent; }
+body.chore-page .chore-place { position: fixed; inset: 4px; }
+.chore.is-list { flex: 1 1 auto; }
+.chore-head { display: flex; align-items: center; gap: 6px; min-height: calc(18px * var(--text-pet, 1)); color: var(--rest); }
+.chore-kicker { flex: 1; font-size: calc(12px * var(--text-pet, 1)); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.chore-title { flex: 1 1 auto; min-height: 0; margin: 0; font-size: calc(17px * var(--text-pet, 1)); font-weight: 600; line-height: 1.12; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* Done: a line is drawn through the words, one line of them after the other. */
+.chore-title span { background: linear-gradient(var(--rest), var(--rest)) 0 58% / 0 2px no-repeat; transition: background-size 0.32s cubic-bezier(0.22, 1, 0.36, 1), color 0.32s; }
+.is-done .chore-title span { background-size: 100% 2px; color: var(--ink-2); }
+.chore-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.chore-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: calc(28px * var(--text-pet, 1)); padding: 0 calc(10px * var(--text-pet, 1));
+  border: 1px solid var(--line-2); background: rgb(237 240 241 / 0.05); color: var(--ink); font: inherit; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s, scale 0.34s cubic-bezier(0.34, 1.9, 0.64, 1);
+}
+.chore-btn:hover { border-color: var(--ink-2); }
+.chore-btn:active { scale: 0.92; transition-duration: 0.06s; }
+/* A clear key of three modifiers is cut short rather than pushing Not now off the card. */
+.chore-btn.is-main { flex: 0 1 auto; min-width: 0; background: var(--rest); border-color: var(--rest); color: var(--void); }
+.chore-btn.is-main:hover { background: color-mix(in srgb, var(--rest) 82%, #fff); }
+.chore-btn.is-quiet { border-color: transparent; background: none; color: var(--ink-2); padding-inline: 6px; }
+.chore-btn.is-quiet:hover { color: var(--ink); }
+.chore-btn kbd { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; font-weight: 500; font-size: calc(11px * var(--text-pet, 1)); opacity: 0.75; }
+.chore-list { list-style: none; flex: 1 1 auto; min-height: 0; margin: 0 -6px; padding: 0; overflow-y: auto; }
+.chore-row { display: block; width: 100%; height: calc(34px * var(--text-pet, 1)); padding: 0 6px; border: 0; background: none; color: var(--ink); font: inherit; font-size: calc(15px * var(--text-pet, 1)); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background 0.12s, translate 0.2s cubic-bezier(0.34, 1.7, 0.64, 1); }
+.chore-row:hover { background: color-mix(in srgb, var(--rest) 22%, transparent); translate: 3px 0; }
+
 /* ------------------------------------------------------------ the switch log
    Alt+Shift+H: what moved the desk, and why. Under the pet, over it or beside it, wherever it
    stays whole on the screen; on a Mac its own window the size of the box. Reads only. */

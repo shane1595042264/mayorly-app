@@ -1,10 +1,10 @@
 import {
-  deskEntry, firstRunState, migrate, randomTask, reduce, restSession, scheduledNow, SLEEP_GAP_MS, switchToAction,
+  askedChore, choreShows, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, Command, Effect, Layout, UiMode } from '../../../shared/bridge'
 import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
-import { clampAnchor, cornerAnchor, homeAnchor, sideOf, type Point } from '../../../shared/pet'
+import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
@@ -183,10 +183,8 @@ export function createWebBridge(): Bridge {
       dispatch(st === 'running' ? { type: 'desk/pause' } : { type: 'desk/resume' })
     } else if (cmd === 'skipRest') dispatch({ type: 'desk/skipRest' })
     else if (cmd === 'clear') {
-      const block = state.desk.block
-      const couch = block?.kind === 'leisure' ? block.leisureId : block?.kind === 'rest' ? restSession(state)?.block.leisureId : null
-      if (couch) dispatch({ type: 'leisure/clear', id: couch })
-      else if (block?.entryId) dispatch({ type: 'entry/complete', id: block.entryId })
+      const c = clearing(state, Date.now())
+      if (c) dispatch(c.action)
     } else if (cmd === 'hide') {
       // A browser tab has nothing to hide behind.
     } else if (cmd === 'scheduled') {
@@ -209,8 +207,20 @@ export function createWebBridge(): Bridge {
   const area = () => ({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight })
   const layout = (): Layout => {
     const a = anchor ? clampAnchor(anchor, area(), state.settings.hudScale) : homeAnchor(area(), state.settings.hudScale, state.settings.hudSide)
-    return { compact: false, side: sideOf(area(), a), dragging: false, pet: a }
+    const side = sideOf(area(), a)
+    const asked = choreShows(state, Date.now()) && !state.settings.gaming ? askedChore(state) : null
+    const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
+    return { compact: false, side, dragging: false, pet: a, chore }
   }
+  // The shell's part on a desktop: the card comes with the rest, and one you did goes after a moment.
+  let choreSeen = ''
+  setInterval(() => {
+    const l = layout()
+    const now = JSON.stringify(l.chore ?? null)
+    if (now === choreSeen) return
+    choreSeen = now
+    layoutSubs.forEach((f) => f(l))
+  }, 250)
   const place = (a: Point) => {
     anchor = clampAnchor(a, area(), state.settings.hudScale)
     const l = layout()

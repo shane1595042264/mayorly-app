@@ -18,11 +18,16 @@ export function useMayorly(): MayorlyState {
 
 /** A person did this, here: the phone runs the desk from now on. */
 export function act(action: Action) {
-  if (!engine) return
+  actAll([action])
+}
+
+/** Acts that are one thing to the person, such as a pasted list: one sound and one tap in the hand. */
+export function actAll(actions: Action[]) {
+  if (!engine || actions.length === 0) return
   const before = engine.state
   beginAct()
-  engine.act(action)
-  afterAct(before, engine.state, action.type)
+  for (const action of actions) engine.act(action)
+  afterAct(before, engine.state, actions[0].type)
 }
 
 export function current(): MayorlyState {
