@@ -2,6 +2,8 @@
 
 How Mayorly is told what to do out loud. It began as the discovery spike for MAYOR-63 (2026-12-21), revised with the founder the same day; the commands are MAYOR-80, the computers MAYOR-82, the iPhone MAYOR-83. The goal: switch tasks by voice while your hands are busy, cooking, across the room. With a hand on the keyboard, Alt+F and Alt+Q are already quicker, so nothing here is press a key and talk. And nothing waits for a wake word either: you say "switch", and it switches; you say "switch to Baldur's Gate", it shows the choices, and you say "the second one".
 
+Nobody has to learn that. The words above act at once, on the computer; say it any other way, "swap", "take me back to the other thing", "learning Shanbay", "oh go to that", and an AI works out what you mean, in about a second.
+
 The bar is ChatGPT's Skydive, launched on 14 December 2026. Skydive can drive any app; Mayorly does one job, and must do that job better.
 
 ## Skydive, and where Mayorly beats it
@@ -9,18 +11,19 @@ The bar is ChatGPT's Skydive, launched on 14 December 2026. Skydive can drive an
 | | Skydive | Mayorly |
 |---|---|---|
 | Starting | Control+Space or a click, then the microphone button; it listens until you stop it | Always listening, nothing to press; "go to sleep" and "wake up" |
-| Where it runs | In the cloud: your desktop's video and your voice stream to OpenAI | On the computer: audio never leaves it and is never saved |
-| Cost | Pro plans only, 5 to 25 hours a week; listening counts even while you are silent; OpenAI calls it compute-intensive, for bursts | Free, all day, no cap |
-| Speed | 17 to 26 times faster clicks than ChatGPT's old computer use; about 2 minutes a benchmark task | Acts 0.3 to 0.5 seconds after the last word, since it reads no screen and clicks nothing |
+| Any wording | Yes: its model sees the screen and hears you | Yes: an AI of yours is told your desk and your tasks, and works out which of the things Mayorly can do you mean |
+| Where it runs | In the cloud: your desktop's video and your voice stream to OpenAI | On the computer: audio never leaves it and is never saved. Words that may be meant for it, and are none of the commands, go to your AI as text |
+| Cost | Pro plans only, 5 to 25 hours a week; listening counts even while you are silent; OpenAI calls it compute-intensive, for bursts | The commands are free, all day, no cap. Other words cost about a cent for every fifty things read, on your own AI key |
+| Speed | 17 to 26 times faster clicks than ChatGPT's old computer use; about 2 minutes a benchmark task | A command acts 0.3 to 0.5 seconds after the last word, other words in about a second, since it reads no screen and clicks nothing |
 | Your tasks | Reads them off the screen | Knows every task by name, and the recognizer listens for those names |
 | Choices | Talks it through; answers on screen | Numbered on screen, and read out loud if you turn that on; "the second one", "two", a name, "never mind" |
 | Answers | Text and drawings on screen | The pet and the screen answer at once, big enough to see from the stove; spoken too if you turn it on |
-| Speech not meant for it | Nothing described; mute or stop it | Whole commands only, your voice only, "go to sleep" |
+| Speech not meant for it | Nothing described; mute or stop it | Your voice only, a filter on the computer, an AI that is told most of what it reads is not for it, "go to sleep" |
 | Platforms | macOS 26 or later, Windows 10 or later | macOS and Windows, every Mayorly; Siri on the iPhone |
 
-## 1. The commands
+## 1. What you can say
 
-Said on their own, as the whole of what you say:
+Anything that means one of the things below. The words in bold and those beside them act at once, on the computer and with no internet, when they are the whole of what you say; any others are for the AI (Any other words, below):
 
 - **"Switch"** (or *switch back*, *go back to the last task*): back to the last task, as Alt+Q.
 - **"Switch to *X*"** (or *swap to*): one clear match switches at once; several open the choices below. A breath in the middle does no harm: "switch", "to the dishes" goes there from where you were, and "switch to the" waits five seconds for the name. *Go to*, *open*, *start* and *play* are said to people too, so they need all the words that tell a title from others, or two of them: "open the door" is not Fix the front door.
@@ -31,9 +34,29 @@ Said on their own, as the whole of what you say:
 - **"Add *line*"** (or *remind me to*): the capture box, so the clerk files it, on the calendar when it names a time (MAYOR-60). "Add milk to the shopping list" is Buy milk. What is said over a pan or of a page is no line: "add some salt", "add garlic", "add a button".
 - **"Go to sleep"**, **"wake up"**: stop and start acting on what it hears, as Apple's Voice Control does. Asleep, it is still asleep after an update or a restart.
 
-"Can you pause it?" is said to somebody in the room and does nothing; "can you pause the timer" names what is Mayorly's, and pauses.
+"Can you pause it?" is said to somebody in the room and is no command; "can you pause the timer" names what is Mayorly's, and pauses.
 
-Anything else is ignored, and never sent to the clerk: with no wake word, everything said in the room is heard, so only something shaped like a command goes on. The clerk is asked only for a name after "switch to" that no task answers to ("the gate game"), and gets those words and the tasks' titles, as text.
+### Any other words
+
+"I'm gonna do the dishes now", "swap the task", "okay enough, coffee", "how long have I got", "that one's finished, back to the report": nobody should have to learn a command. The founder, 2026-12-23: "I can say whatever ... it should be actual AI processing it ... there are a million variations, right? I needed to be able to handle those." Of 573 free ways of asking for the things above, the grammar knows 11.
+
+What is no command goes three steps on (`hear` answers `ask` with a `Room`: the words, the desk, what voice did just before, any question that is open, and the open tasks, numbered):
+
+1. **A filter on the computer** (`shared/gate.ts`): could this be meant for Mayorly at all? It is a table of words and pairs of words with a weight for each of 14 kinds of request and for talk (`gate-model.json`, 415 KB, a fraction of a millisecond a line), learned from 15,166 lines written for it, and it knows where a task's name stands in a line, by its sound too, since a recognizer writes a name it never met as words it knows ("sham bay"). It is no judge: a line that is 1% likely to be meant goes through, and an AI finds what of it is talk. While people talk, or a film is on (four things said in half a minute that were talk), it takes 12%. While a question is open, and for 15 seconds after voice did something ("no no, I said chess"), what is said is for Mayorly more often than not, and goes on without it, but for the 12%.
+2. **An AI reads it** (`shared/meaning.ts`; `AiClerk.understand`): by a key of your own, the one that has answered soonest lately, the next one as well after 1.5 seconds or at once when one refuses, five seconds in all, since an act later than that comes as a surprise. It is told what Mayorly is, that a microphone hears the whole room and most of it is not for it, the desk, the tasks and the question, and gets both readings of the sound, the plain one and the one that leans toward your tasks' names. It answers in a line for each thing to do: `go 7`, `done`, `add buy milk`, `none`; a question mark where it is in doubt.
+3. **The act** (`meant`), by the same functions, checks and undo as the commands. In doubt it asks ("Pause?"): the AI's own, or where the filter found the line hardly likely to be meant at all (under 5%, at steady under 15%), at careful always; what is not on the list is asked about before it is made ("Not on your list. Start "Bake bread"?"); and what it says about a question is an answer to it ("the one for work", "yeah that one").
+
+It begins before you are sure to be done: 160 ms after a word, when the filter finds the words likely, the AI is asked, and its answer counts if you say no more. The tomato bobs, with a ring that breathes, while it thinks.
+
+What goes to the AI is text: the words, your open tasks' titles and the ledgers they are in, the date and time, what is on the desk and how long it has left, and what voice did just before. Never the sound. And never:
+
+- what the filter finds to be talk, which is most of it;
+- what another voice than yours says, once it knows yours;
+- what is said while this computer is in a call (the commands still work), unless you turn on "Also while I am in a call";
+- what is said to another assistant, or while voice sleeps;
+- more than 150 lines an hour of what most likely is talk, as from a TV that is on all evening.
+
+With no AI key, or with "Let my AI work out what I mean" off, only the commands work. The clerk's free uses are never spent on a room's talk.
 
 ### Choosing out loud
 
@@ -43,7 +66,8 @@ A name can fit a task and still not be it: "switch to 1:1 with Dana", with only 
 
 ### Hearing only what is meant for it
 
-- **A whole command.** It acts only when the command is all that was said between two pauses, and short. "I'll switch to the dishes later" does not start with a command; "okay, pause the video for a sec" holds more than one. Neither acts.
+- **A whole command.** It acts at once only when the command is all that was said between two pauses, and short. "I'll switch to the dishes later" does not start with a command; "okay, pause the video for a sec" holds more than one. Neither acts by itself, and an AI that reads them finds no request in them.
+- **Two judges for other words.** The filter, then the AI, which is told that most of what it hears is talk and has a word for doubt. A doubt about something that would change nothing is let go without a question.
 - **Your voice only.** Settings has you say eight short lines, two of them from across the room; a speaker check then compares every command with your voice, so a stream, a video, the TV or a friend on Discord saying "pause" nearly always does nothing. A voice much like yours may get through: of ten voices compared, one pair passed for each other about half the time, and "careful" tells them apart better. Until it knows you, anybody in the room can give it commands.
 - **Sure enough.** Three levels (`sure`): eager, steady, careful. What they weigh is how far the recognizer had to lean toward the command (the strain, below), never a word of what was said to somebody else.
 - **Not said to another.** After "Hey Siri", "Alexa", "Hey Google" or "Hey Claude" what is said for the next twelve seconds is that one's, its answer too, unless it begins with Mayorly's name or your wake phrase. So "Hey Siri", a breath, "pause" does not pause the timer here as well.
@@ -56,7 +80,7 @@ A name can fit a task and still not be it: "switch to 1:1 with Dana", with only 
 `src/shared/voice.ts`, pure, takes what was heard and the state and gives back what to do, so every platform shares it (`hear`; `makeVoice` is what a platform hands each utterance):
 
 1. **Tidy.** Drop filler ("um", "please", "can you") and the app's name as recognizers write it ("Mayorly", "merely", "mayor lee"). What clears a task or puts voice to sleep keeps nearly all of its words, since "can you clear this" and "go to sleep now" are said to people. Numbers go every way a title may write them (`spellings`): "Baldur's Gate three" finds Baldur's Gate 3, "IEM twelve eight" and "December eighth" find IEM 12/8, "twenty one" is 21, "one on one" is 1:1.
-2. **The grammar** above, which must cover the whole utterance.
+2. **The grammar** above, which must cover the whole utterance. What it does not know goes the way of Any other words, above.
 3. **The task.** `findTasks` ranks by tiers (starts the title, every word starts a word, holds them, one typo away) and recent use; whole words beat a part of one, and a slip of a letter has to sound alike too ("cooking" is not Booking the hotel). Nothing found, the name is looked for by its initials ("BG three" for Baldur's Gate 3, "grand theft auto six" for GTA VI), then by its sound (`shared/sounds.ts`: "boulders gate three"), then, after "switch to" alone, by the clerk. One match, or one that is the name, is taken; else the choices.
 4. **The act.** `switchToAction`, so a swap-back keeps its clock, acted with `voice` and the words as the switch log's why. What the desk would refuse (the couch without a coin) is said instead of done.
 
@@ -74,8 +98,8 @@ Three parts, none of which can stall the desk's heartbeat (`src/main/voice/`):
 
 0. **Loud enough** (`lift.ts`). What comes in is as loud as whoever spoke was near, and both models mind. The detector finds only half of the voices 30 dB quieter than it is best at, and one 10 dB quieter holds it on for half a second after its last word. So it is given the sound louder, by as much as brings the voice's loudest to -25 dB: down at once when somebody is loud, up again by 15 dB a second, and never by more than leaves the room itself quiet. The recognizer and the voice print get each thing said at one loudness as a whole. What is cut by loudness goes by the sound as it came.
 1. **Voice activity** (Silero, 0.6 MB) runs on every 32 ms in which the room is not quiet (`listener.ts`). It misses the "s" of "switch", so a quarter of a second before its start is taken along. A stream that talks on leaves no pause around a command, however quiet it is, so sound is cut by loudness as well: what is 8 dB over the loudest talk of the last six seconds is a piece by itself. That one counts only when it has the shape of a command and is in another voice than that talk, or a word somebody stresses would.
-2. **At a pause of 160 ms** the recognizer (NVIDIA's Parakeet TDT, 110 million parameters, int8, offline, 136 MB) turns the whole utterance into words, leaning toward what is likely to be said (`hotwords.ts`: the commands, the open tasks by how lately they were used and, while choosing, the choices; 240 phrases at most, spelled in the model's own pieces). Going on after the pause starts it over.
-3. **Shaped like a command,** it is decoded a second time with no leaning. The **strain** is how much better the leaning made it score, by piece: talk bent into a command has a high one. "Switch" by itself is a word it writes without leaning even from across the kitchen, so for that one the most is 0.6 at every level, and whatever was bent further than that counts only when the recognizer is at least 0.2 sure of what came of it. What is no command is never decoded twice. A line to add takes the plain words, since hints bend free text.
+2. **At a pause of 160 ms** the recognizer (NVIDIA's Parakeet TDT, 110 million parameters, int8, offline, 136 MB) turns the whole utterance into words, leaning toward what is likely to be said (`hotwords.ts`: the commands, the open tasks by how lately they were used and, while choosing, the choices; 240 phrases at most, spelled in the model's own pieces). A word of a title that the model needs three pieces or more to write, one it hardly knows, is a hint by itself, since nobody says a title from its beginning: of 99 such words in freely worded requests 87 are heard right, 67 without that. Going on after the pause starts it over.
+3. **Shaped like a command, or let through by the filter,** it is decoded a second time with no leaning. The **strain** is how much better the leaning made it score, by piece: talk bent into a command has a high one. "Switch" by itself is a word it writes without leaning even from across the kitchen, so for that one the most is 0.6 at every level, and whatever was bent further than that counts only when the recognizer is at least 0.2 sure of what came of it. What is talk is never decoded twice. A line to add takes the plain words, since hints bend free text; the AI gets both.
 4. **How long the quiet must last** goes by what was said (`pauseAfter`): 320 ms for a whole command, 480 after "switch", which may go on "to the dishes", 650 for talk, 900 for a line to add, 1,200 for half a command. So a command acts 0.3 to 0.5 seconds after its last word.
 5. Anything longer than nine seconds is talk or a film, and is not turned into words at all.
 
@@ -90,11 +114,12 @@ Both hear a command, and one does it (`main/voice/turns.ts`). Each says in the a
 - One that knows your voice and heard another says that too (`stranger`): a computer that knows no voice then leaves the command alone, and one that knows yours and heard you well does it.
 - While one is being taught a voice (`learning`), what is said is for that one.
 - An answer to a question is for the computer that asked it, and each goes to sleep and wakes by itself.
+- Other words take an AI a second. What surely is a request the first computer says it is at right away, and the other leaves it alone; of a line that most likely is talk it says so only when the AI finds something to do in it, so talk is told to nobody. One with no AI leaves it to the other.
 - Cut off from the account, each does what it hears. So it is where word of the first cannot arrive in time: a document of a megabyte, a year of heavy use, over a line that sends less than about 4 Mbit/s.
 
 ### What it answers with
 
-The pet hops with a ring under the tomato in the task's colour the moment a command is heard, then the moment itself plays as any switch, pause or clear does (`shared/impact.ts`). Gaming mode plays no impacts, so there the hop and the caption say it. Choices, a yes and what is on the desk stand in the middle of the tomato's screen (`hud/VoiceBoard.tsx`: the overlay on Windows, the effects window on a Mac, never taking a click). Spoken answers, if you turn them on, are the system's own voice in the page, and it hears nothing while it speaks.
+The pet hops with a ring under the tomato in the task's colour the moment a command is heard, then the moment itself plays as any switch, pause or clear does (`shared/impact.ts`). While an AI works out what most likely was meant for it, the tomato bobs and the ring breathes. Gaming mode plays no impacts, so there the hop and the caption say it. Choices, a yes and what is on the desk stand in the middle of the tomato's screen (`hud/VoiceBoard.tsx`: the overlay on Windows, the effects window on a Mac, never taking a click). Spoken answers, if you turn them on, are the system's own voice in the page, and it hears nothing while it speaks.
 
 ### Settings, Voice
 
@@ -103,6 +128,8 @@ Every choice is a setting, each computer's own (`settings.voice`, in `DEVICE_SET
 | Setting | Default |
 |---|---|
 | Listen | Off until turned on |
+| Let my AI work out what I mean | On, with an AI key of yours that works |
+| Also while I am in a call | Off: the commands work in a call, other words are not sent |
 | Take commands from my voice only | On once it knows your voice |
 | Ask for a yes before it clears a task | Off: "done" clears at once |
 | Say its answers out loud | Off: the pet and the screen answer |
@@ -130,7 +157,8 @@ macOS asks for the microphone once, the moment voice is turned on, never at laun
 ### What it costs
 
 - **The microphone light** (macOS's orange dot, Windows' microphone icon) is on all day while voice is on. The setting says so.
-- **Privacy.** Everything said near the computer is turned into words on the computer and dropped at once unless it is a command. No sound is ever kept or sent. The log has only times and scores, of commands and of what nearly was one or came in another voice, and an hourly count of the rest; the switch log, which is this computer's alone, has the words of the commands that moved the desk. The account has when each computer last heard one, where two listen. Two things can leave the computer, both as text: a line you add, as if you had typed it; a name after "switch to" that no task answers to, with your tasks' titles, to the clerk.
+- **Privacy.** Everything said near the computer is turned into words on the computer and dropped at once unless it is a command or may be meant for Mayorly. No sound is ever kept or sent. The log has only times and scores, of commands and of what nearly was one or came in another voice, and an hourly count of the rest; the switch log, which is this computer's alone, has the words of the commands that moved the desk. The account has when each computer last heard one, where two listen. Three things can leave the computer, all as text: what may be meant for Mayorly and is no command, to the AI whose key you gave (what goes along, and what never goes, is in Any other words); a line you add, as if you had typed it; a name after "switch to" that no task answers to, with your tasks' titles, to the clerk.
+- **Money.** A reading is about 1,800 words in and a handful out: with Claude Haiku 5.5 or Gemini Flash Lite about fifty for a cent. Settings, Clerk, says how many were read in the last 30 days and what the clerk and voice cost together.
 - **Power.** On an M3 MacBook Air in a room where nobody speaks: the voice process 0.9 to 1.0% of one core and 365 MB, the page 0.4% and 140 MB. Turning something said into words takes about 25 ms (53 at most, over 80 recordings), and the voice print of a command 70 (160 at most).
 
 ### How well it hears
@@ -162,13 +190,32 @@ It acts as fast as ever then: half of them within 0.34 seconds of the last word,
 
 With the clock running, over four task lists of ten to fifteen everyday titles (a home, a flat being cleaned, an office, a student), 4 of the 1,904 did something at Eager, and none of them moved the desk.
 
+### How well it understands
+
+Tried with the small model a Claude key gives the clerk (Haiku 5.5), on the exact text the app sends, with lines that nobody wrote the prompt by:
+
+| What was said | Read right |
+|---|---|
+| 400 requests in free wording, over a real list of 73 tasks | 384 |
+| 223 answers to what is on the screen, in any words, 25 of them talk | 221 |
+| 382 lines of talk that the filter had let through | 366 |
+| 1,062 requests and lines of hard talk, over three made-up lists | 1,021 |
+| 201 of the same kind of request spoken by three synthetic voices, heard by the recognizer and sorted by the filter first | 187 |
+
+Of the 16 lines of talk read wrongly one would have stopped the clock ("give me one sec chat, there's someone at my door"); the others ask, or show what is on.
+
+The filter, on lines by writers it did not learn from: in a quiet room it holds back 2% of the requests and lets 38% of ordinary talk through (most of that is a word or three), while people talk 9% and 13%. Learned from twice as many lines, or with a small network in place of the table, it is hardly better; what would help is a language model on the computer. Apple's own (macOS 26) reads 27 of 43 requests right, in over a second, so it is not used.
+
+How long an AI takes is in the log with every reading.
+
 ### Checking it
 
-- `npx vitest run src/main/voice src/shared/voice` for the rules, the service and the listener, on stand-ins.
-- `npm run web`, `/?demo`: `__mayorly.voice('switch to the dishes')` hears a line, with the board and the pet; `__mayorly.voiceStands({ phase: 'refused' })` shows how Settings looks.
+- `npx vitest run src/main/voice src/shared` for the rules, the service and the listener, on stand-ins.
+- `npm run web`, `/?demo`: `__mayorly.voice('switch to the dishes')` hears a line, with the board and the pet; `__mayorly.voice('learning shan bay', 'go 3')` hears one that an AI answers with `go 3`, and `__mayorly.voiceAsks('learning shan bay')` gives what the AI would be sent; `__mayorly.voiceStands({ phase: 'refused' })` shows how Settings looks.
+- **The filter** learns from `scripts/voice-gate/lines` (a line a thing said: `s` the words, a task's name in square brackets, `w` what is meant, `none` for talk): `npx esbuild scripts/voice-gate/train.ts --bundle --platform=node --alias:@core=./src/core --alias:@shared=./src/shared --outfile=/tmp/gate.cjs`, then `node /tmp/gate.cjs --write [a file to try it on]...`; seconds. Lines it gets wrong belong in there, in words of their own, never a real person's task or name.
 - `scripts/e2e-voice.ps1` on CI's Windows runner (job `voice`): the packaged app with a recording for a microphone, its models from the release, and the desk.
 - **Never open a microphone from a script or a test on a Mac.** Chromium's fake device flags still open the real one there, and macOS asks in the name of whatever ran the script. Replace `navigator.mediaDevices.getUserMedia` in the page instead.
-- To tune it, read the `[voice]` lines of `mayorly.log`: each command with how long it took, how sure and strained it was and how like your voice, and what was let go with the command it nearly was. The first half hour on the founder's MacBook, on 2026-12-23, had something 0.3 seconds long taken for "switch" at a strain of 1.39 and 0.12 sure, which is where the two rules above come from.
+- To tune it, read the `[voice]` lines of `mayorly.log`: each command with how long it took, how sure and strained it was and how like your voice, what was let go with the command it nearly was, and how long an AI took over a reading and whether it found a request. The first half hour on the founder's MacBook, on 2026-12-23, had something 0.3 seconds long taken for "switch" at a strain of 1.39 and 0.12 sure, which is where the two rules above come from.
 
 ### Engines considered
 
@@ -199,14 +246,14 @@ There is no Android app (`src/mobile` is an old web preview). Android's way is A
 ## 5. The build, in tickets
 
 1. **MAYOR-80, the commands** (`src/shared/voice.ts`, pure; built 2026-12-22, held by `voice.test.ts`): the grammar with "switch" alone, choices and their answers, a yes for a clear when the setting asks, undo, what's on, sleep and wake; the whole-utterance rule; no clerk for anything that is not a command; the task search with the clerk's pick; the switch log's `voice`; the table of tests. Everything else waits on this.
-2. **MAYOR-82, the computers: just say it** (section 2; built 2026-12-23). Done when, from the kitchen, "switch to Baldur's Gate 3" switches, "switch" goes back, "the second one" picks, and a stream saying "pause" does nothing, on both computers, through a day with no wrong acts.
+2. **MAYOR-82, the computers: just say it** (section 2; built 2026-12-23, then any wording the same day). Done when, from the kitchen, "switch to Baldur's Gate 3" switches, "switch" goes back, "the second one" picks, and a stream saying "pause" does nothing, on both computers, through a day with no wrong acts.
 3. **MAYOR-83, the iPhone: Siri**: the App Intents and phrases, the entity query from the save, the hand-off to the web layer, other names for the app, the note on shortcuts of your own.
 
 MAYOR-81 (talk on a hotkey) was dropped.
 
 ## Decided
 
-The founder, 2026-12-21: every choice is a setting, and the defaults are the most eager: "done" clears without a yes, answers are motion and not speech, and voice listens in gaming mode too.
+The founder, 2026-12-21: every choice is a setting, and the defaults are the most eager: "done" clears without a yes, answers are motion and not speech, and voice listens in gaming mode too. 2026-12-23: no command to learn. Any wording, understood by an AI, for the requests and for the answers to its choices.
 
 ## Sources
 

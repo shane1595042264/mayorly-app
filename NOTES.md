@@ -2,14 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## Just say it
+## Just say it, in your own words
 
-- Your computer can listen for you. Turn it on in Settings, Voice, and say "switch", or "switch to the dishes", from across the room: no button and no wake word. "Pause", "resume", "skip the rest", "done", "undo", "what's on" and "add buy eggs" work too.
-- When several tasks fit, they come up big and numbered. Say "the second one", a word of its name, or "never mind".
-- It acts only when a command is all you said, so nearly all talk in the room does nothing. If it takes a few words for a command, say "undo". What you say to Siri or Alexa is left to them. Teach it your voice in Settings and it lets nearly every other voice go by, a stream's too.
-- No sound is ever kept or sent. Only a line you add, or a name none of your tasks has, goes to the clerk, as text and with your tasks' titles. It fetches 163 MB the first time, and the light that says the microphone is in use stays on while it listens.
-- New since this morning: it hears a quiet voice from across the room as well as one up close, answers sooner and takes less power. It also leaves your microphone's volume alone, which this morning's version could move a little, for every app.
-- Say "go to sleep" before a call and "wake up" after, or put that on a key. Asking before it clears a task, answers out loud, a wake phrase of your own and how sure it must be are all in Settings, Voice.
+- There is no command to learn. "Swap", "okay, dishes", "I'm gonna learn some Spanish", "enough, coffee", "that one's finished": an AI works out what you mean, in about a second. The tomato bobs while it thinks.
+- When several tasks fit, they come up big and numbered, and any answer will do: "the second one", "oh, go to that", a word of its name, "never mind". A wrong one? Say so, or say "undo".
+- The short ones act at once, with no AI and no internet: "switch", "switch to the dishes", "pause", "resume", "skip the rest", "done", "undo", "what's on", "add buy eggs".
+- It uses the AI key you gave Mayorly, and a reading costs a small part of a cent. Words that may be meant for Mayorly are sent as text, with the titles of your open tasks, never the sound. A filter on your computer keeps back most of what a room says, and nothing is sent while you are in a call.
+- Teach it your voice in Settings, Voice, and what anybody else says, or a stream, is neither done nor sent. "In your own words" there turns all of this off, and "How sure" makes it ask first.
+- New here? Turn it on in Settings, Voice, on each computer. It listens all the time with no button and no wake word, fetches 163 MB once, and leaves the light on that says the microphone is in use. Say "go to sleep" to stop it and "wake up" after.
 
 ## The same everywhere, or only here
 
