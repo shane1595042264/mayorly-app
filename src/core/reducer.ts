@@ -19,7 +19,25 @@ import { sameValue } from './same'
 import { askedChore, CHORE_FORGET_MS, choreFor, choreId, choreNamed, CHORES_CAP, choresOf, choreTitle } from './chores'
 
 /** Settings that belong to the machine, not the account: a sync never overwrites them. */
-export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays'] as const
+export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'setOn'] as const
+
+/**
+ * A machine's own settings that are younger than some of the apps still in use. An app from before one does not
+ * know whose it is: it takes another device's by sync, and its update would find it on. So each is kept with the
+ * device it was set on (`setOn`), and what a launch finds of another device's goes back to how it starts.
+ */
+export const YOUNG_SETTINGS = ['eyes'] as const satisfies readonly (keyof Settings)[]
+
+export function ownSettings(s: MayorlyState, device: Id): MayorlyState {
+  const others = YOUNG_SETTINGS.filter((k) => s.settings.setOn?.[k] !== device && !sameValue(s.settings[k], DEFAULT_SETTINGS[k]))
+  return others.length ? { ...s, settings: { ...s.settings, ...Object.fromEntries(others.map((k) => [k, DEFAULT_SETTINGS[k]])) } } : s
+}
+
+/** The settings with what `patch` changed of the young ones marked as this device's. */
+function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
+  const young = YOUNG_SETTINGS.filter((k) => k in patch)
+  return young.length && device ? { ...settings, setOn: { ...settings.setOn, ...Object.fromEntries(young.map((k) => [k, device])) } } : settings
+}
 
 /** Only settings that belong to this computer: changing them says nothing about who is at the desk. */
 export const isDeviceOnly = (a: Action): boolean =>
@@ -1164,7 +1182,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
     case 'settings/update':
-      s.settings = sanitiseSettings({ ...s.settings, ...action.patch })
+      s.settings = sanitiseSettings(setHere({ ...s.settings, ...action.patch }, action.patch, ctx.device))
       break
     case 'settings/order': {
       const patch = deviceOnly(action.patch)
@@ -2099,6 +2117,7 @@ export function sanitiseSettings(x: Settings): Settings {
     chores: sanitiseChores(x.chores),
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
     birthdays: x.birthdays !== false,
+    eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false },
   }
 }
 
@@ -2129,7 +2148,7 @@ function carryOut(settings: Settings, had: DeviceOrder[], incoming: DeviceOrder[
   const mine = incoming
     .filter((o) => o && !seen.has(o.id) && (o.device === null || o.device === ctx.device) && ctx.now - o.at < ORDER_KEEP_MS && isGroup(o.patch))
     .sort((a, b) => a.at - b.at)
-  return mine.length ? sanitiseSettings(mine.reduce<Settings>((x, o) => mergeSettings(x, deviceOnly(o.patch)), settings)) : settings
+  return mine.length ? sanitiseSettings(mine.reduce<Settings>((x, o) => setHere(mergeSettings(x, deviceOnly(o.patch)), o.patch, ctx.device), settings)) : settings
 }
 
 const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide']

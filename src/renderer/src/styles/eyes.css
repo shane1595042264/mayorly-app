@@ -1,0 +1,79 @@
+/*
+  The eye break: a black screen to look away from. Small, dim, still; one line, the seconds, a way out.
+*/
+.eyes {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #8b9599;
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.eyes-mid {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 0 24px;
+}
+
+.eyes-pet {
+  margin-bottom: 6px;
+}
+
+.eyes-say {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.eyes-left {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  /* The rest's colour, turned down. */
+  color: #5e8aa3;
+}
+
+.eyes-skip {
+  position: absolute;
+  left: 50%;
+  /* An iPhone's home bar; nothing on a computer. */
+  bottom: max(48px, calc(var(--safe-b, 0px) + 28px));
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid #2c3336;
+  border-radius: 6px;
+  background: #0b0d0e;
+  color: #8b9599;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.eyes-skip:hover,
+.eyes-skip:focus-visible {
+  border-color: #56636a;
+  color: #dfe5e7;
+}
+
+.eyes-skip kbd {
+  font: inherit;
+  font-size: 15px;
+  color: #69757a;
+}

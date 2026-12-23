@@ -2,6 +2,19 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Rest your eyes, on your iPhone
+
+- The eye break is on your iPhone too: 20 minutes into a focus block that runs on it, 20 seconds to look at something 20 feet away. Turn it on in Settings, Eye break. It is this iPhone's own switch, apart from your computers'.
+- With Mayorly open the screen goes black and counts down, with a sound and a tap in the hand when it is over. Locked, or in another app, one notification says to look away and the next that it is over.
+- It waits while you are typing or have a sheet open, and a rest starts the 20 minutes over. A timer you left running goes quiet with its last block, and does not ping through the night.
+- Your phone and your computer each count only the focus blocks they run. On Any time, your computer counts whenever you are at it.
+
+## Rest your eyes
+
+- The 20-20-20 rule: every 20 minutes your computer's screen goes black for 20 seconds, so you can look at something 20 feet away. A sound says when it is over. It is off until you turn it on: Settings, Timer, Eye break.
+- It waits until you stop typing, and it never comes in a call, a game, gaming mode or a full screen film. A rest counts as a break, so the 20 minutes start over after it. The timer runs on.
+- Esc or Skip ends it. You choose whether it counts only while you are in a focus block or any time you are at the computer, and whether every screen goes black or only the tomato's. Try shows you one.
+
 ## A chore for your rest
 
 - Write a list of chores in Settings (Timer on your computers, Chores on your iPhone), or paste one, one a line. When a rest starts, Mayorly asks for one of them: a small card beside the pet, under the timer on your iPhone, and in the notification your iPhone shows when a focus block ends.

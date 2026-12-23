@@ -112,6 +112,13 @@ const bridge: Bridge = {
     openSettings: () => ipcRenderer.invoke(IPC.birthdaysOpen),
     shown: () => ipcRenderer.send(IPC.birthdaysShown),
   },
+  eyes: {
+    get: () => ipcRenderer.invoke(IPC.eyesGet),
+    onShow: (fn) => sub(IPC.eyes, fn),
+    now: () => ipcRenderer.send(IPC.eyesNow),
+    skip: () => ipcRenderer.send(IPC.eyesSkip),
+    says: () => ipcRenderer.invoke(IPC.eyesSays),
+  },
 }
 
 contextBridge.exposeInMainWorld('mayorly', bridge)

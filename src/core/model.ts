@@ -617,6 +617,19 @@ export interface Settings {
   chores: ChoreSettings
   /** Read this computer's or phone's Contacts for the calendar's birthdays (a Mac, an iPhone). A computer's own. */
   birthdays: boolean
+  /** The 20-20-20 eye break, on this machine. */
+  eyes: EyeSettings
+  /** The device each of the youngest settings was set on (YOUNG_SETTINGS in the reducer). A machine's own. */
+  setOn?: Record<string, Id>
+}
+
+/** The eye break (shared/eyes.ts): after 20 minutes at the screen it goes black for 20 seconds. */
+export interface EyeSettings {
+  on: boolean
+  /** When the 20 minutes count: in focus blocks running here, or whenever you are at this computer, rests and the couch aside. A phone counts focus blocks. */
+  when: 'focus' | 'always'
+  /** Every screen of this computer goes black, or only the tomato's. */
+  everyScreen: boolean
 }
 
 /**

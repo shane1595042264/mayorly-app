@@ -77,6 +77,8 @@ export class Overlay {
   private choreAsks: number | null = null
   private choreLeaves: NodeJS.Timeout | null = null
   private immersive: BrowserWindow | null = null
+  /** An eye break has the screens black. */
+  private dark = false
   private wakeLock: number | null = null
   private switchLogShownAt = 0
   private drawerShownAt = 0
@@ -600,7 +602,7 @@ export class Overlay {
 
   // ---- geometry ----------------------------------------------------------------
 
-  private display(): Display {
+  display(): Display {
     return screen.getAllDisplays().find((d) => d.id === this.displayId) ?? screen.getPrimaryDisplay()
   }
 
@@ -741,9 +743,25 @@ export class Overlay {
     if (!this.chore.isVisible()) this.chore.showInactive()
   }
 
-  /** Immersive is up: the screen is the timer, so the pet hides and its place lets the pointer through. */
+  /** Immersive is up (the screen is the timer) or an eye break is (it is black): the pet hides and its place lets the pointer through. */
   private petHidden(): boolean {
-    return !!this.immersive && !this.immersive.isDestroyed()
+    return this.dark || (!!this.immersive && !this.immersive.isDestroyed())
+  }
+
+  /** The screens go black for an eye break, or come back (eyescreens.ts). */
+  setDark(on: boolean) {
+    if (this.dark === on || this.win.isDestroyed()) return
+    this.dark = on
+    if (on) this.setCaption(null)
+    this.syncChore()
+    this.sendLayout()
+    this.fieldMouse()
+  }
+
+  /** Something of ours is open or in the hand: the deck, a menu, the drawer, the switch log, the tomato being carried. */
+  inUse(): boolean {
+    const open = (w: BrowserWindow | null) => !!w && !w.isDestroyed() && w.isVisible()
+    return this.mode !== 'field' || this.dragging || open(this.drawer) || open(this.switchLog)
   }
 
   /** The pet's window in field mode takes the pointer only where the pet is, and nowhere while it hides. */

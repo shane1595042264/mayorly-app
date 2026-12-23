@@ -65,7 +65,7 @@ Writes (closed world; the ones that delete are marked destructive, so an assista
 
 Times are `YYYY-MM-DDTHH:MM` in the account's zone, or a day alone (the end of it for `due`, the start of it elsewhere), or ISO with an offset.
 
-**A computer's own settings** (`DEVICE_SETTINGS`: hotkeys, sound, alarms, the auto switch rules) are never taken from a sync. So the connector writes a `settings/order` into `state.deviceOrders`: which computer (or all), and the change. A computer carries one out once, when a sync first brings it (`carryOut` in the reducer). A build older than that carries the order along without doing it.
+**A computer's own settings** (`DEVICE_SETTINGS`: hotkeys, sound, alarms, the auto switch rules, the eye break) are never taken from a sync. So the connector writes a `settings/order` into `state.deviceOrders`: which computer (or all), and the change. A computer carries one out once, when a sync first brings it (`carryOut` in the reducer). A build older than that carries the order along without doing it.
 
 **AI keys** (`keys.ts`) live in the key vault, not in the document. The server opens the vault's key through the escrow (`escrow.ts`) and seals or names a key the way a device does, so the devices take it at their next key sync. A vault only an old passphrase opens is refused. No tool returns more than the last four characters. A key given in a chat stays in that chat's history; Settings in the app is the private way.
 

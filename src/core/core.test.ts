@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_HOTKEYS, firstRunState, migrate, RULE_HOTKEY } from './seed'
-import { DEVICE_SETTINGS, isDeviceOnly } from './reducer'
+import { DEFAULT_HOTKEYS, DEFAULT_SETTINGS, firstRunState, migrate, RULE_HOTKEY } from './seed'
+import { DEVICE_SETTINGS, isDeviceOnly, ownSettings, YOUNG_SETTINGS } from './reducer'
 import { clampScale, dragScale } from '../shared/pet'
 import {
   plannedMs,
@@ -1144,6 +1144,26 @@ describe('sync', () => {
     expect(w.s.settings.sound).toBe(true)
     take(order(doc, 'o3', null, { hudScale: 1.2 }))
     expect(w.s.settings).toMatchObject({ hudScale: 1.2, sound: true })
+  })
+
+  it("a setting younger than another device's app stays where it was set, once that device updates too", () => {
+    const w = world()
+    const on = { ...w.s.settings.eyes, on: true }
+    w.do({ type: 'settings/update', patch: { eyes: on } })
+    expect(ownSettings(w.s, 'here')).toBe(w.s)
+    // An app from before the eye break takes the document with a setting it does not know, and its update finds it.
+    const updated = migrate(JSON.parse(JSON.stringify(w.s)))!
+    const pc = ownSettings(updated, 'pc')
+    expect([updated.settings.eyes.on, pc.settings.eyes]).toEqual([true, DEFAULT_SETTINGS.eyes])
+    // Turned on there, by hand or by an order, it stays through a sync and the next launch.
+    const ctx = (device: string) => ({ now: w.now, newId: () => 'o', random: () => 0.5, device })
+    const byHand = reduce(pc, { type: 'settings/update', patch: { eyes: on } }, ctx('pc')).state
+    const ordered = reduce(pc, { type: 'sync/replace', state: reduce(w.s, { type: 'settings/order', device: 'pc', patch: { eyes: { on: true } } }, ctx('server')).state }, ctx('pc')).state
+    for (const s of [byHand, ordered]) {
+      const synced = reduce(s, { type: 'sync/replace', state: { ...w.s, settings: { ...w.s.settings, eyes: DEFAULT_SETTINGS.eyes } } }, ctx('pc')).state
+      expect(ownSettings(migrate(JSON.parse(JSON.stringify(synced)))!, 'pc').settings.eyes.on).toBe(true)
+    }
+    for (const k of YOUNG_SETTINGS) expect(DEVICE_SETTINGS).toContain(k)
   })
 
   it('a desk running on the other machine arrives paused', () => {

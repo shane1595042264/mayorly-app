@@ -184,6 +184,12 @@ export interface BuildInfo {
   notes: BuildNotes | null
 }
 
+/** What a black screen of an eye break shows: when it is over, and whether this screen makes the sound that says so. */
+export interface EyeShow {
+  until: number
+  sound: boolean
+}
+
 export interface ClerkNotice {
   phase: 'working' | 'done'
   text: string
@@ -406,6 +412,11 @@ export interface Bridge {
    * pane, and the Calendar tab shown (the first time, macOS is asked). The desktop app only.
    */
   birthdays?: { get(): Promise<BirthdayStatus>; ask(): Promise<BirthdayStatus>; openSettings(): Promise<void>; shown(): void }
+  /**
+   * The eye break (shared/eyes.ts): what this page's black screen shows (null: it is over), one now
+   * (Try in Settings), the end of the one that is up, and how it stands in a line. The desktop app and the browser build.
+   */
+  eyes?: { get(): Promise<EyeShow | null>; onShow(fn: (e: EyeShow | null) => void): () => void; now(): void; skip(): void; says(): Promise<string> }
 }
 
 /** What macOS (or iOS) says of Mayorly reading Contacts; limited: some contacts only (iOS). */
@@ -513,4 +524,9 @@ export const IPC = {
   birthdaysAsk: 'mayorly:birthdays-ask',
   birthdaysOpen: 'mayorly:birthdays-open',
   birthdaysShown: 'mayorly:birthdays-shown',
+  eyes: 'mayorly:eyes',
+  eyesGet: 'mayorly:eyes-get',
+  eyesNow: 'mayorly:eyes-now',
+  eyesSkip: 'mayorly:eyes-skip',
+  eyesSays: 'mayorly:eyes-says',
 } as const

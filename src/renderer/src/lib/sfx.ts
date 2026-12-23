@@ -210,6 +210,16 @@ export const sfx = {
     tone(a, 392, t, 0.22, 0.06, 'triangle')
     tone(a, 523, t + 0.09, 0.3, 0.05, 'triangle')
   },
+  /** An eye break is over: two soft bells, heard by someone looking out of the window. Its page knows no settings, so whoever shows it says whether it sounds. */
+  eyes() {
+    const a = ac(true)
+    if (!a) return
+    const t = a.currentTime
+    for (const [f, at] of [[659, 0], [988, 0.26]] as const) {
+      tone(a, f, t + at, 1.1, 0.09)
+      tone(a, f * 2, t + at, 0.6, 0.025)
+    }
+  },
   tick() {
     const a = ac()
     if (!a) return

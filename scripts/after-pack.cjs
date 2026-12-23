@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process')
 const { chmodSync, copyFileSync } = require('node:fs')
 const { join } = require('node:path')
 
-const HELPERS = ['ai-watch', 'contacts']
+const HELPERS = ['ai-watch', 'contacts', 'busy']
 
 exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== 'darwin') return

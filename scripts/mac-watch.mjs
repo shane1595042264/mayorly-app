@@ -1,6 +1,7 @@
 // Builds the Mac helpers into build/mac/, one file each for both Mac processors: the app watcher
 // (src/main/ai-watch.swift -> ai-watch), which sees a prompt sent in Claude's or Gemini's desktop app,
-// and the Contacts reader (src/main/contacts.swift -> contacts), the calendar's birthdays.
+// the Contacts reader (src/main/contacts.swift -> contacts), the calendar's birthdays, and what keeps
+// an eye break off a call or a film (src/main/busy.swift -> busy).
 // electron-builder's afterPack (scripts/after-pack.cjs) runs this and puts them in the app's
 // Resources, where they are signed with the app; `npm run dev` on a Mac finds them in build/mac
 // (node scripts/mac-watch.mjs). Each is built again only when its source or this script is newer
@@ -16,6 +17,7 @@ const out = join(root, 'build', 'mac')
 export const MAC_HELPERS = [
   { src: join(root, 'src', 'main', 'ai-watch.swift'), bin: join(out, 'ai-watch') },
   { src: join(root, 'src', 'main', 'contacts.swift'), bin: join(out, 'contacts') },
+  { src: join(root, 'src', 'main', 'busy.swift'), bin: join(out, 'busy') },
 ]
 export const MAC_WATCH = MAC_HELPERS[0].bin
 

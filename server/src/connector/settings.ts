@@ -59,6 +59,9 @@ export const settingsShape = {
     }).optional().describe('How each moment hits the screen.'),
     tips: z.strictObject({ on, force: on, echo: on }).optional(),
     auto_switch: z.strictObject({ aiPrompt: on, streamDeath: on, streamAd: on, streamOpen: on, streamMute: on, leaguePlay: on, bg3Loading: on }).optional().describe('The rules that move the desk on their own.'),
+    eye_break: z.strictObject({
+      on, when: z.enum(['focus', 'always']).optional().describe('focus: the 20 minutes count in focus blocks that computer runs. always: whenever someone is at it, rests and the couch aside.'), every_screen: on,
+    }).optional().describe('The 20-20-20 eye break: every 20 minutes that computer\'s screen goes black for 20 seconds, never in a call, a game or a full screen film. Off unless asked for.'),
     hotkeys: z.strictObject(Object.fromEntries(HOTKEY_NAMES.map((k) => [k, accel.optional()]))).optional().describe('Global shortcuts, such as {"capture": "Alt+N"}; "" turns one off. On a Mac Alt is Option.'),
   }).optional().describe('Settings each computer keeps to itself.'),
   apply_computer_to: z.enum(['active_computer', 'every_computer']).default('active_computer').describe('Where the computer settings go: the one that last ran the desk, or all of them and the phone.'),
@@ -99,7 +102,8 @@ export function settingsView(s: MayorlyState) {
     hidden_market_ideas: x.marketHidden,
     computer: {
       sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
-      alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch, hotkeys: x.hotkeys,
+      alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
+      eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen }, hotkeys: x.hotkeys,
     },
   }
 }
@@ -158,6 +162,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
         alarms: c.alarms && clean({ work: c.alarms.work && { tone: c.alarms.work }, rest: c.alarms.rest && { tone: c.alarms.rest } }),
         impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),
         tips: c.tips, autoSwitch: c.auto_switch, hotkeys: c.hotkeys,
+        eyes: c.eye_break && clean({ on: c.eye_break.on, when: c.eye_break.when, everyScreen: c.eye_break.every_screen }),
       }) as DeepPartial<Settings>
       const active = p.apply_computer_to === 'active_computer' ? d.s.desk.device : null
       if (p.apply_computer_to === 'active_computer' && !active) throw new ToolError('No computer has run the desk yet, so there is no active one. Use apply_computer_to="every_computer".')

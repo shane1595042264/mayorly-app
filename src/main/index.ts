@@ -19,11 +19,14 @@ import { birthdayReader, contactsBin } from './birthdays'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
+import { busyWatch } from './busywatch'
+import { eyeRule } from './eyes'
+import { EyeScreens } from './eyescreens'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
 import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { leagueHolds } from '../shared/leagueplay'
-import { loadHolds } from '../shared/gameload'
+import { loadHolds, onBg3 } from '../shared/gameload'
 import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact } from '../shared/impact'
 import { sealedClerkStore } from './ai/store'
 import { signInWithGoogle } from './auth'
@@ -310,6 +313,24 @@ function boot() {
   // A Baldur's Gate 3 loading screen while the desk is on its task is Alt+Q (Windows; gamewatch.ts).
   const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto })
   ipcMain.handle(IPC.streamGet, () => stream.status())
+  // The 20-20-20 eye break: every 20 minutes this computer's screens go black for 20 seconds (eyes.ts).
+  const covers = new EyeScreens(() => overlay.display(), (on) => overlay.setDark(on), () => eyes.skip())
+  const eyes = eyeRule({
+    engine,
+    device: device.id,
+    say,
+    hold: () => (engine.state.settings.gaming ? 'gaming mode' : league.playing() ? 'a League match' : onBg3(engine.state) ? "Baldur's Gate 3" : null),
+    open: () => overlay.inUse() || dialogOpen,
+    idle: () => powerMonitor.getSystemIdleTime() * 1000,
+    busy: busyWatch(),
+    covers,
+  })
+  ipcMain.handle(IPC.eyesGet, (e) => covers.shows(e.sender))
+  ipcMain.on(IPC.eyesNow, () => eyes.now())
+  ipcMain.on(IPC.eyesSkip, () => eyes.skip())
+  ipcMain.handle(IPC.eyesSays, () => eyes.says())
+  powerMonitor.on('lock-screen', () => eyes.locked(true))
+  powerMonitor.on('unlock-screen', () => eyes.locked(false))
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
   // The trial that sets the level for starting a ledger goes to the log, line by line.
   clerk.onTuned = (lines) => {
@@ -622,8 +643,8 @@ function boot() {
     // the style chosen for that moment, from the tomato, on every screen when asked (shared/impact.ts).
     const hit = impactFor(events, seen, state, device.id)
     seen = deskSeen(state)
-    // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs.
-    if (hit && !quitting && !state.settings.gaming && ownLeagueMatchNow() !== true) overlay.impact(hit, state.settings.impact.words)
+    // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs. Nor over the black of an eye break.
+    if (hit && !quitting && !state.settings.gaming && ownLeagueMatchNow() !== true && !eyes.up()) overlay.impact(hit, state.settings.impact.words)
     showChore(state)
   })
   // The chore a rest asks for, beside the pet of the computer that runs the desk, and never over a game.
@@ -1137,7 +1158,7 @@ function boot() {
   let offered: string | null = null
   const offerUpdate = async () => {
     const version = updates.ready()
-    if (!version || version === offered || dialogOpen || quitting || away.size) return
+    if (!version || version === offered || dialogOpen || quitting || away.size || eyes.up()) return
     const { status, block } = engine.state.desk
     if (status === 'running' && block?.kind === 'focus') return
     if (overlay.mode !== 'field') return
@@ -1176,6 +1197,7 @@ function boot() {
   engine.start()
   stream.start()
   bg3.start()
+  eyes.start()
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
@@ -1224,6 +1246,7 @@ function boot() {
     league.stop()
     stream.stop()
     bg3.stop()
+    eyes.stop()
     if (engine.state.desk.status === 'running') engine.dispatch({ type: 'desk/pause', at: Date.now() })
   }
   app.on('before-quit', (e) => {

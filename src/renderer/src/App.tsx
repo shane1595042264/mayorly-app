@@ -12,6 +12,7 @@ import { Switcher } from './hud/Switcher'
 import { ClerkAsk } from './deck/ClerkAsk'
 import { Deck } from './deck/Deck'
 import { Drawer } from './hud/Drawer'
+import { EyeCover } from './hud/EyeCover'
 import { Immersive } from './hud/Immersive'
 import { actionFor, recordUse } from './lib/keymap'
 import { takeOrigin } from './lib/origin'
@@ -21,7 +22,7 @@ import { ImpactLayer } from './hud/Impact'
 import { Tips } from './hud/Tips'
 import { KeyCast } from './hud/KeyCast'
 import { lastImpact, withEffect } from '../../shared/impact'
-import type { ImpactEffect } from '../../shared/bridge'
+import type { EyeShow, ImpactEffect } from '../../shared/bridge'
 import { shownCoins } from './lib/coinView'
 import { Feed } from './hud/Feed'
 import { Objectives } from './hud/Objectives'
@@ -58,6 +59,9 @@ export function App() {
   const [shown, setShown] = useState<UiMode>('field')
   // The browser build's immersive mode: the page itself is the screen. The desktops give it a window of its own.
   const [immersive, setImmersive] = useState(false)
+  // The browser build's eye break, on the page; the desktops black out every screen in windows of their own.
+  const [eyes, setEyes] = useState<EyeShow | null>(null)
+  useEffect(() => (bridge.kind === 'web' ? bridge.eyes?.onShow(setEyes) : undefined), [])
   const [petAway, setPetAway] = useState(false)
   const modeRef = useRef<UiMode>('field')
   // Browsing the Plus menu is temporary. Only its final choice reaches the engine on close.
@@ -717,7 +721,8 @@ export function App() {
 
       {shown !== 'field' && shown !== 'switcher' && shown !== 'switchLog' && <ClerkAsk />}
       {cashIn && <CashIn key={cashIn.seq} amount={cashIn.amount} balance={cashIn.balance} from={cashIn.from} out={cashIn.out} anchor={cashIn.anchor} ceiling={cashIn.ceiling} startAt={cashIn.startAt} onDone={() => { const mine = cashIn.seq; setCashIn((c) => (c?.seq === mine ? null : c)) }} />}
-
+      {/* The browser build's eye break: over everything, as its windows are on a desktop. */}
+      {eyes && <EyeCover until={eyes.until} onSkip={() => bridge.eyes?.skip()} hint="Esc" />}
     </main>
   )
 }

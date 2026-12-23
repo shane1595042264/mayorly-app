@@ -8,6 +8,7 @@ import { SwitchLogApp } from './hud/SwitchLog'
 import { ChoreApp } from './hud/Chore'
 import { ImmersiveApp } from './hud/Immersive'
 import { EffectsApp } from './hud/Effects'
+import { EyesApp } from './hud/Eyes'
 import { ErrorBoundary } from './lib/ErrorBoundary'
 import './styles/base.css'
 import './styles/hud.css'
@@ -15,7 +16,8 @@ import './styles/plus.css'
 import './styles/deck.css'
 
 // ?caption is the macOS caption window, ?effects its effects window, ?drawer its quick drawer
-// ?switchlog its switch log, ?chore the chore a rest asks for, and ?immersive the full screen timer on either desktop: the same bundle, one job each, nothing else.
+// ?switchlog its switch log, ?chore the chore a rest asks for, ?immersive the full screen timer on either desktop and ?eyes
+// a black screen of the eye break: the same bundle, one job each, nothing else.
 const params = new URLSearchParams(location.search)
 const caption = params.has('caption')
 const effects = params.has('effects')
@@ -23,6 +25,7 @@ const drawer = params.has('drawer')
 const switchlog = params.has('switchlog')
 const chore = params.has('chore')
 const immersive = params.has('immersive')
+const eyes = params.has('eyes')
 if (caption) document.body.classList.add('caption')
 if (effects) document.body.classList.add('effects')
 if (drawer) document.body.classList.add('drawer-page')
@@ -35,7 +38,7 @@ const Bench = import.meta.env.DEV && !window.mayorly && params.has('art') ? lazy
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      <ErrorBoundary>{Bench ? <Suspense fallback={null}><Bench /></Suspense> : caption ? <CaptionApp /> : effects ? <EffectsApp /> : drawer ? <DrawerApp /> : switchlog ? <SwitchLogApp /> : chore ? <ChoreApp /> : immersive ? <ImmersiveApp /> : <App />}</ErrorBoundary>
+      <ErrorBoundary>{Bench ? <Suspense fallback={null}><Bench /></Suspense> : caption ? <CaptionApp /> : effects ? <EffectsApp /> : drawer ? <DrawerApp /> : switchlog ? <SwitchLogApp /> : chore ? <ChoreApp /> : immersive ? <ImmersiveApp /> : eyes ? <EyesApp /> : <App />}</ErrorBoundary>
     </MotionConfig>
   </StrictMode>,
 )

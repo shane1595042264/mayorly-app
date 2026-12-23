@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
+import { ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
 import { agoLabel } from '../../../shared/ago'
 import { choreRefused, choresFrom, isList } from '../../../shared/chores'
 import { isEnter } from '../../../shared/ime'
@@ -142,6 +142,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
               </div>
             </Row>
             <ChoresRow s={s} set={(chores) => set({ chores })} />
+            <EyesRow eyes={st.eyes} set={(eyes) => set({ eyes })} />
           </Area>
 
           {kind === 'electron' && (
@@ -1147,6 +1148,37 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
         ))}
       </div>
     </div>
+  )
+}
+
+function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => void }) {
+  const [says, setSays] = useState('')
+  useEffect(() => {
+    if (!eyes.on) return setSays('')
+    const ask = () => void bridge.eyes?.says().then(setSays)
+    ask()
+    const id = setInterval(ask, 2000)
+    return () => clearInterval(id)
+  }, [eyes])
+  return (
+    <Row
+      title="Eye break"
+      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The timer runs on. It waits until you stop typing, and never comes in a call, a game or a full screen film. A rest starts the 20 minutes over. Esc or Skip ends it. On this computer only.${IS_MAC ? ' Showing slides from a browser on a second screen? Turn on gaming mode first.' : ''}`}
+      setting="eye break, eyes, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes"
+    >
+      <div className="checks">
+        <Check label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />
+      </div>
+      {says && <p className="field-help">{says}</p>}
+      <div className="rules chore-how">
+        <Seg label="When" value={eyes.when} options={[{ id: 'focus', label: 'In focus' }, { id: 'always', label: 'Any time' }]} onChange={(when) => set({ ...eyes, when })} />
+        <Seg label="Screens" value={eyes.everyScreen ? 'every' : 'one'} options={[{ id: 'every', label: 'Every screen' }, { id: 'one', label: "The tomato's" }]} onChange={(v) => set({ ...eyes, everyScreen: v === 'every' })} />
+        <div className="field">
+          <span className="field-label caps">See it</span>
+          <div className="btn-row"><button type="button" className="btn" onClick={() => bridge.eyes?.now()}><Play size={14} /> Try</button></div>
+        </div>
+      </div>
+    </Row>
   )
 }
 

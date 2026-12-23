@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { reduce, SLEEP_GAP_MS, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { ownSettings, reduce, SLEEP_GAP_MS, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { switchRecord, type SwitchRecord, type SwitchWhy } from '../shared/switchlog'
 import type { Store } from './store'
 
@@ -30,7 +30,7 @@ export class Engine {
 
   constructor(private store: Store, private device: Device) {
     const saved = store.load(randomUUID)
-    this.state = saved.state
+    this.state = ownSettings(saved.state, device.id)
     this.fresh = !!saved.fresh
     this.restoredFrom = saved.restoredFrom ?? null
     this.lastBeat = Date.now()

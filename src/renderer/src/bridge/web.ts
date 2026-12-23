@@ -2,7 +2,8 @@ import {
   askedChore, choreShows, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
-import type { Bridge, Command, Effect, Layout, UiMode } from '../../../shared/bridge'
+import type { Bridge, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
+import { eyeClock, eyeDesk, eyeNow, eyeSays, eyeStep, type EyeClock } from '../../../shared/eyes'
 import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
 import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
@@ -12,6 +13,7 @@ import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from 
 import { makeVoice } from '../../../shared/voice'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { physicalKey } from '../lib/keys'
+import { sfx } from '../lib/sfx'
 import { demoState } from './demo'
 
 // The same engine the main process runs, inside the page. Lets the HUD run in a
@@ -146,6 +148,32 @@ export function createWebBridge(): Bridge {
     })
     ;(window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: (text: string) => voice.hear(text), switches: () => switches }
   }
+
+  // The eye break, on the page: the desktop's clock (shared/eyes.ts) with what a tab can see of you.
+  let eyes: EyeClock = eyeClock(Date.now())
+  let touchedAt = Date.now()
+  const eyeSubs = new Set<(e: EyeShow | null) => void>()
+  const eyeShow = (): EyeShow | null => (eyes.phase === 'black' ? { until: eyes.until, sound: state.settings.sound } : null)
+  const eyesTell = () => eyeSubs.forEach((f) => f(eyeShow()))
+  const eyesSkip = () => {
+    eyes = eyeClock(Date.now())
+    eyesTell()
+  }
+  for (const type of ['keydown', 'pointermove', 'pointerdown', 'wheel'] as const) window.addEventListener(type, () => (touchedAt = Date.now()), { capture: true, passive: true })
+  window.addEventListener('keydown', (e) => {
+    if (eyes.phase !== 'black' || e.key !== 'Escape') return
+    e.stopImmediatePropagation()
+    eyesSkip()
+  }, true)
+  setInterval(() => {
+    const now = Date.now()
+    const [next, did] = eyeStep(eyes, { now, on: state.settings.eyes.on, idleMs: now - touchedAt, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') })
+    const sounds = eyeShow()?.sound
+    eyes = next
+    if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', text: 'Eye break at your next pause', at: now }))
+    else if (did) eyesTell()
+    if (did === 'end' && sounds) sfx.eyes()
+  }, 1000)
 
   // Browsers have no global hotkeys, so the same combos work while the tab has focus; not while
   // Settings listens for a new one (`holdHotkeys`).
@@ -392,6 +420,16 @@ export function createWebBridge(): Bridge {
     setPetHeld: () => {},
     onEffect: (fn) => sub(effectSubs, fn),
     effectDone: () => {},
+    eyes: {
+      get: async () => eyeShow(),
+      onShow: (fn) => sub(eyeSubs, fn),
+      now: () => {
+        eyes = eyeNow(Date.now())
+        eyesTell()
+      },
+      skip: eyesSkip,
+      says: async () => eyeSays(eyes, { on: state.settings.eyes.on, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, Date.now(), 'web') }, state.settings.eyes.when),
+    },
     previewImpact: (moment, style) => {
       if (style !== 'off') playImpact(previewImpact(moment, style, state))
     },
