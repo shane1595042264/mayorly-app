@@ -265,7 +265,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
       }
     },
     capture: o.capture,
-    pickTask: (text, options) => o.pickTask(text, options),
+    // The clerk is an AI as well: a name is looked for by one only where one may be asked at all.
+    pickTask: async (text, options) => (v().any && !(await calling()) ? o.pickTask(text, options) : null),
     // Only the one whose turn it is says so: another that finds nothing has nothing to say.
     looking: (text) => void (turns.before().length || put(boardOf(engine.state, Date.now(), 'line', `Looking for ${text}`, [], 12 * SEC))),
     options: () => ({ askBeforeClear: v().askBeforeClear, sure: v().sure, phrase: v().phrase, ...(reads() ? { reads: (text, names, righting) => ((p) => (p >= (crowded() ? CROWDED : righting ? 0 : LINE) ? p : null))(forUs(text, names)) } : {}) }),

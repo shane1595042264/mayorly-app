@@ -766,12 +766,12 @@ describe('any wording, read by an AI of theirs', () => {
     r.w.ear!({ type: 'soon', text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, who: ME, ms: 900 })
     await pass(SEC)
     expect([r.w.rooms.length, r.title(), r.service.light().thinking, r.service.status().recent[0].did]).toEqual([0, 'Report', false, 'Said in a call'])
-    // A name the book cannot find is looked for by the clerk, as where voice has no such AI: what was said is not sent.
+    // Nor does the clerk, which is an AI too, look for a name the book cannot find.
     let looked = 0
     r.w.pick = async () => (looked++, null)
     await r.hear('switch to the soapy water thing')
     await pass(SEC)
-    expect([r.w.rooms.length, looked]).toEqual([0, 1])
+    expect([r.w.rooms.length, looked]).toEqual([0, 0])
     // A switch by the book is a switch in a call as well, and a name nothing has is answered.
     await r.hear('switch to the wizard thing')
     await pass(SEC)
@@ -784,6 +784,27 @@ describe('any wording, read by an AI of theirs', () => {
     await r.hear("I'm gonna go do the dishes now")
     await pass(SEC)
     expect([r.title(), r.service.status().blindToCalls]).toEqual(['Dishes', false])
+  })
+
+  it('looks for a name with an AI only while one may be asked: not with it turned off, nor in a call', async () => {
+    const r = minded()
+    const looked: string[] = []
+    r.w.pick = async () => (looked.push(r.w.calls?.join() || 'here'), 1)
+    // No key reads just now, so the clerk is asked, as it is for a line to file.
+    r.w.reader = null
+    r.service.look()
+    r.w.calls = ['zoom.us']
+    await r.hear('switch to the soapy water thing')
+    await pass(SEC)
+    r.w.calls = []
+    r.set({ any: false })
+    await r.hear('switch to the soapy water thing')
+    await pass(SEC)
+    expect([looked, r.title()]).toEqual([[], 'Report'])
+    r.set({ any: true })
+    await r.hear('switch to the soapy water thing')
+    await pass(SEC)
+    expect(looked).toEqual(['here'])
   })
 
   it('gives what knows of a call the seconds Windows takes to start it, and says nothing of it meanwhile', async () => {
