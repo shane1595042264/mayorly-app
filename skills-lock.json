@@ -24,6 +24,14 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "app-intents": {
+      "commit": "0f7263c13e8617e9d07bb63887c214120320e8d4",
+      "computedHash": "67964ecbc716b62239f35d57db0b77112e6ae5cc758ed1cf10dc2bb238db6f48",
+      "installMode": "copy",
+      "skillPath": "skills/app-intents/SKILL.md",
+      "source": "dpearson2699/swift-ios-skills",
+      "sourceType": "github"
+    },
     "apple-design": {
       "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "computedHash": "163ba8b42c7d9d5ccb08674266d4727c9ec610b9d876c906b1f29ce5e0d933da",
