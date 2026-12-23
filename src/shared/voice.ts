@@ -81,6 +81,8 @@ export interface Said {
   text: string
   plain: string
   strain: number
+  /** How sure the recognizer is of `text`, 0 to 1. */
+  sure?: number
 }
 
 /**
@@ -93,6 +95,19 @@ const STRAIN: Record<VoiceSettings['sure'], { act: number; clear: number }> = {
   steady: { act: 0.6, clear: 0.3 },
   careful: { act: 0.15, clear: 0.1 },
 }
+/**
+ * The most for "switch" by itself, at any level. A recognizer writes that word without leaning, near and across a
+ * kitchen: of twenty times it was said, 0.31 was the most it took, and 0.5 for "switch back". Bent further it was
+ * something else, and it would move the desk.
+ */
+const SWITCH_STRAIN = 0.6
+/**
+ * Bent further than this and less sure than that of what came of it, it was something else: the end of somebody's word,
+ * a cough. Of 299 commands without a name, near and across a kitchen, one was, and so were four of the ten things that
+ * four hours of other talk did wrong.
+ */
+const BENT = 0.6
+const UNSURE = 0.2
 
 export type VoiceReply = {
   /** For the computer that heard it alone, where several in the room did: an answer to what it asked, or its own sleep. */
@@ -122,6 +137,8 @@ interface Turn {
   answers?: boolean
   /** It takes a task off, which wants more to be sure of than anything else. */
   clears?: boolean
+  /** The most strain it is believed with, where the level would believe more. */
+  most?: number
 }
 
 const NONE: VoiceReply = { kind: 'none' }
@@ -1058,9 +1075,10 @@ function weighed(v: VoiceState, said: Said, s: MayorlyState, now: number, opts: 
     return line ? adding(leaning.v, line, now, said.plain) : plain
   }
   if (leaning.reply.kind === 'none' || leaning.reply.kind === 'clerk') return plain
+  if (said.strain > BENT && (said.sure ?? 1) < UNSURE && !leaning.answers) return plain
   // An answer to a question is expected more than anything is, and so is what follows the wake phrase: for as long as it is waited for.
   const awaited = leaning.answers || (v.window?.kind === 'called' && now <= v.window.until)
-  return said.strain <= (leaning.clears ? most.clear : awaited ? most.act * 1.7 : most.act) ? leaning : plain
+  return said.strain <= (leaning.clears ? most.clear : awaited ? most.act * 1.7 : Math.min(most.act, leaning.most ?? most.act)) ? leaning : plain
 }
 
 /**
@@ -1114,7 +1132,7 @@ function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: V
     const a = quickSwitch(s)
     if (!a) return { v: closed, reply: { kind: 'say', says: 'Nowhere to switch to' } }
     const target = switchTarget(s, a)
-    return act(closed, s, a, target ? `On ${target}` : null, 'Back', heard, now, now)
+    return { ...act(closed, s, a, target ? `On ${target}` : null, 'Back', heard, now, now), ...(t.split(' ').length < 3 ? { most: SWITCH_STRAIN } : {}) }
   }
   if (ours && PAUSE.test(t)) {
     if (s.desk.status === 'running') return act(closed, s, { type: 'desk/pause' }, 'Paused', 'Going again', heard, now)

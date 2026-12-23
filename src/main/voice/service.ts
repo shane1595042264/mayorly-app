@@ -94,6 +94,8 @@ const STRANGE = 0.25
 /** Fewer than this many say too little about a voice. */
 const ENOUGH = 4
 
+/** What a reply does, for the log: never a word of what was said. */
+const deed = (r: VoiceReply) => (r.kind === 'act' ? r.actions.map((a) => a.type).join(', ') : r.kind)
 const words = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function voiceService(o: VoiceDeps): VoiceService {
@@ -274,13 +276,17 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** `at`: when the words came in here, which may be a while ago where what was said before took its time. */
   async function take(h: Heard, mine: number, at: number) {
     if (mine !== turn || phase !== 'on') return
-    const words = { text: h.text, plain: h.plain, strain: h.strain }
+    const words = { text: h.text, plain: h.plain, strain: h.strain, sure: h.sure }
     const { kind, own } = voice.would(words)
     const measures = `${h.ms} ms said, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}`
     if (kind === 'none') {
-      // Counted, with nothing of what it was; one that nearly was a command says how nearly.
+      // Counted, with nothing of what it was; one that nearly was a command says which and how nearly, or nobody could
+      // tell from the log whether what is let go is a room's talk or the person not being heard.
       talk.n++
-      if (h.strain > 0 && h.text !== h.plain) log.info('[voice]', `let go: ${measures}`)
+      if (h.strain > 0 && h.text !== h.plain) {
+        const nearly = voice.would(h.text)
+        log.info('[voice]', `let go${nearly.kind === 'none' ? '' : `, nearly ${deed(nearly)}`}: ${measures}`)
+      }
       // Half of one, "switch to the", waits for the rest; after "Hey Siri" what follows is hers.
       void voice.hear(words)
       remember(h, voice.state.theirs === undefined ? 'No command' : 'Said to another assistant')
@@ -318,7 +324,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     const others = turns.others()
     if (others) sayEar()
     const doing = voice.hear(words).then((r) => {
-      log.info('[voice]', `${r.kind === 'act' ? r.actions.map((a) => a.type).join(', ') : r.kind === 'none' ? 'let go, something else was said meanwhile' : r.kind}: ${measures}${whose}`)
+      log.info('[voice]', `${r.kind === 'none' ? 'let go, something else was said meanwhile' : deed(r)}: ${measures}${whose}`)
       remember(h, r.kind === 'none' ? 'Let go' : 'says' in r && r.says ? r.says : 'Done')
       // What surely was theirs teaches it the room, and how they sound from across it.
       if (print && h.who && (r.kind === 'act' || r.kind === 'choose')) {

@@ -401,6 +401,16 @@ describe('what it does with what it hears', () => {
     expect(r.w.logged.join('\n')).not.toMatch(/dishes|other thing/i)
     expect(r.w.logged.join('\n')).toMatch(/desk\/select: 900 ms said, 340 ms ago, sure 0\.95, strain 0\.00/)
   })
+  it('says in the log which command something nearly was, and never the words', async () => {
+    const r = listening()
+    start(r, 'Report')
+    await r.hear('Switch.', { plain: 'It is.', strain: 1.39, sure: 0.12 })
+    await r.hear('Switch to that thing', { plain: 'which of that thing', strain: 0.4 })
+    expect(r.title()).toBe('Report')
+    const letGo = r.w.logged.filter((x) => x.includes('let go'))
+    expect(letGo[0]).toMatch(/let go, nearly (desk\/|say)[^:]*: 900 ms said, 340 ms ago, sure 0\.12, strain 1\.39/)
+    expect(letGo.join('\n')).not.toMatch(/it is|that thing/i)
+  })
 
   it('several of one name come up numbered; the second one is it, and they go by themselves', async () => {
     const r = listening()

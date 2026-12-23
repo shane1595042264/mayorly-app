@@ -505,6 +505,32 @@ describe('voice: two readings of one sound', () => {
     expect(kind(w.s, heard('switched or palders gave three', "Switch to Baldur's Gate three", 0.3))).toMatchObject({ says: "On Baldur's Gate 3" })
   })
 
+  it('takes "switch" by itself only when it was nearly written so: bent further it was something else', () => {
+    const w = world()
+    w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id })
+    const on = { kind: 'act', says: 'On Review lease renewal' }
+    expect(kind(w.s, heard('Swedge.', 'Switch.', 0.31))).toMatchObject(on)
+    expect(kind(w.s, heard('switched back.', 'Switched bag.', 0.5))).toMatchObject(on)
+    expect(kind(w.s, heard('It is.', 'Switch.', 1.39))).toEqual({ kind: 'none' })
+    expect(kind(w.s, heard('which bag', 'Switch bag.', 0.95))).toEqual({ kind: 'none' })
+    // More words say more: these are as before.
+    expect(kind(w.s, heard('which to the last task', 'Switch to the last task.', 0.95))).toMatchObject(on)
+    expect(kind(w.s, heard('switch to valuers day three.', "Switch to Baldur's Gate three.", 0.95))).toMatchObject({ says: "On Baldur's Gate 3" })
+    // Said right after the wake phrase it was surely for Mayorly.
+    const phrase = { ...EAGER, phrase: 'tomato' }
+    expect(kind(w.s, heard('It is.', 'Switch.', 1.39), phrase, hear(VOICE_START, 'Tomato', w.s, T0 - 1_000, phrase).v)).toMatchObject(on)
+  })
+
+  it('lets go of what was bent far when it is not sure of what came of it, unless it asked', () => {
+    const w = world()
+    const unsure = (plain: string, text: string, strain: number, sure: number): Said => ({ plain, text, strain, sure })
+    expect(kind(w.s, unsure('Goes or plans.', 'Go to sleep.', 1.41, 0.12))).toEqual({ kind: 'none' })
+    expect(kind(w.s, unsure('Good as we.', 'Go to sleep.', 1.41, 0.44))).toMatchObject({ says: 'Asleep: say wake up' })
+    expect(kind(w.s, unsure('Cars.', 'Pause.', 0.5, 0.12))).toMatchObject({ says: 'Paused' })
+    const asked = hear(VOICE_START, "switch to Baldur's Gate", w.s, T0 - 1_000, EAGER).v
+    expect(kind(w.s, unsure('So.', 'Two.', 1.88, 0.15), EAGER, asked)).toMatchObject({ kind: 'act' })
+  })
+
   it('wants more for clearing a task than for the rest, and more of everything when it is to be careful', () => {
     const w = world()
     expect(kind(w.s, heard('Go.', 'Done.', 1.3))).toEqual({ kind: 'none' })
