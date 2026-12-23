@@ -15,6 +15,7 @@ import { deskTitle } from './impact'
 import type { Room, Step } from './meaning'
 import { samePhrase, soundingLike, soundsApart, soundsLike } from './sounds'
 import { deskEnd, type SwitchWhy } from './switchlog'
+import { startOfDayIn } from './windows'
 
 /** How long a list of choices, or a "Clear it?", waits for its answer. */
 export const WINDOW_MS = 8_000
@@ -49,7 +50,7 @@ export interface VoiceState {
 }
 
 /** What "undo" takes back: the last act's opposite, when it has one. */
-interface Done {
+export interface Done {
   /** When it was. */
   at: number
   /** What puts back what is not the desk's; null for a line that is still with the clerk, which is taken back as it lands. */
@@ -90,6 +91,12 @@ export interface VoiceOptions {
    * not null: from the words, those that tell the open tasks, and whether voice did something a moment ago (`righting`).
    */
   reads?: (words: string, names: string[], righting: boolean) => number | null
+  /** Said to Mayorly and to nobody else, through Siri: what an AI makes of it is done, and not asked about. */
+  direct?: boolean
+  /** The AI alone is to read this one, though a command by the book would take all of it: there are two things in it. */
+  aiOnly?: boolean
+  /** The zone the person's day goes by, where this runs somewhere else (the server, for Siri); else this computer's. */
+  tz?: string
 }
 
 /**
@@ -369,11 +376,18 @@ const ADD_THAT = /^(?:it|its|them|that|this|these|those|to|up|on|in|so|you|me|hi
 /** Said over a pan: "add some salt", "add two eggs", "add the milk". Only a list named, a task called one or a time makes it a line. */
 const ADD_SOME = /^(?:some|more|another|extra|a|an|the|any|half|\d+|one|two|three|four|five|six|ten|your|his|our|their)\b/
 const ADD_TIME = new RegExp(`\\b(?:${LATER}|\\d+ ?(?:am|pm))(?= |$)`)
+/** When, and not what: "remind me tomorrow". */
+export const ONLY_WHEN = new RegExp(`^(?:(?:for|by) )?(?:later(?: on)?|soon|${LATER}|\\d+(?::\\d+)? ?(?:am|pm))$|^(?:when|once|after|before) (?:the|my|this) (?:timer|clock|block|rest|break|session)\\b`)
 /** What has a time, said or not. */
 const ON_CALENDAR = /\b(?:appointment|meeting|interview|reservation|deadline)$|^(?:an? |the )?(?:appointment|meeting|interview|reservation|deadline)\b/
 const TO_LIST = /[\s,]+(?:to|on|in) (?:(?:my|the|our) )?(?:lists?|to-?do(?: list|s)?|to do(?: list)?|tasks?(?: list)?|inbox|tray|mayorly|calendar)$/i
 /** What is put on a list of things to buy is something to buy. */
 const TO_BUY = /[\s,]+(?:to|on) (?:(?:my|the|our) )?(?:(?:shopping|grocery|groceries) list|groceries|shopping)$/i
+/** A line in the words that were said, without the list it was to go on: "milk on the shopping list" is to buy milk. */
+const listed = (text: string): string => {
+  const line = text.replace(TO_LIST, '').replace(TO_BUY, '').trim()
+  return !line ? text : TO_BUY.test(text) && !TO_DO.test(foldSearch(line)) ? `buy ${line}` : line
+}
 /** Said with a line and no part of it. */
 const POLITE = /^(.*?)([\s,.!?]+)(please|thanks|thank you|in (?:mayorly|merely|mayor ?lee|tomato))[\s,.!?]*$/is
 /** And thanks that are somebody else's: "send Dana thanks", "write a thank you", "say please". */
@@ -391,7 +405,7 @@ export function unthanked(line: string): string {
 const CALLED = /^(?:to|called|named)\s+(?=\S)/i
 const A_TASK = /^(?:a |an )?(?:new )?(?:task|entry|note|reminder|to-?do|to do)(?: (?:to|called|for|named))?[\s,:]+(?=\S)/i
 /** What a thing to do begins with. */
-const TO_DO = /^(?:apply|arrange|ask|attend|back up|backup|bake|begin|book|bring|build|buy|call|cancel|change|charge|check|clean|clear|collect|complete|confirm|contact|cook|copy|create|cut|debug|decide|deposit|design|do|donate|download|draft|draw|drop|edit|email|enroll|exercise|feed|figure|file|fill|find|finish|fix|fold|follow|get|give|go|grab|hang|help|install|invite|iron|join|learn|look|mail|make|meet|merge|message|mop|move|mow|order|organi[sz]e|pack|paint|pay|pick|plan|play|post|practi[cs]e|prep|prepare|print|publish|put|read|refill|register|renew|repair|replace|reply|research|reschedule|reserve|respond|return|review|run|schedule|sell|send|set|ship|shop|sign|sort|start|study|submit|sweep|take|talk|tell|test|text|thank|think|throw|tidy|transfer|translate|try|turn|update|upload|vacuum|visit|vote|walk|wash|watch|water|wipe|work|wrap|write)(?= \S)/
+export const TO_DO = /^(?:apply|arrange|ask|attend|back up|backup|bake|begin|book|bring|build|buy|call|cancel|change|charge|check|clean|clear|collect|complete|confirm|contact|cook|copy|create|cut|debug|decide|deposit|design|do|donate|download|draft|draw|drop|edit|email|enroll|exercise|feed|figure|file|fill|find|finish|fix|fold|follow|get|give|go|grab|hang|help|install|invite|iron|join|learn|look|mail|make|meet|merge|message|mop|move|mow|order|organi[sz]e|pack|paint|pay|pick|plan|play|post|practi[cs]e|prep|prepare|print|publish|put|read|refill|register|renew|repair|replace|reply|research|reschedule|reserve|respond|return|review|run|schedule|sell|send|set|ship|shop|sign|sort|start|study|submit|sweep|take|talk|tell|test|text|thank|think|throw|tidy|transfer|translate|try|turn|update|upload|vacuum|visit|vote|walk|wash|watch|water|wipe|work|wrap|write)(?= \S)/
 /** What goes in a pan or a bowl. */
 const FOOD = /\b(?:salt|pepper|garlic|onions?|oil|butter|water(?! (?:the|my|our) (?:plants?|flowers?|garden|lawn|grass|trees?|cactus)\b)|milk|sugar|flour|eggs?|cheese|sauce|vinegar|lemons?|limes?|rice|pasta|noodles?|chicken|beef|pork|bacon|sausages?|fish|salmon|shrimps?|tofu|spices?|herbs?|basil|cilantro|parsley|oregano|thyme|rosemary|ginger|chil[il]i?(?:es|s)?|cream|yogh?urt|broth|stock|wine|yeast|baking (?:soda|powder)|vanilla|honey|syrup|ice|seasoning|paprika|cumin|turmeric|curry|cinnamon|veggies|vegetables?|carrots?|celery|potato(?:es)?|tomato(?:es)?|mushrooms?|spinach|lettuce|cabbage|broccoli|peppers|corn|beans?|peas|lentils|nuts?|chocolate|mayo|mayonnaise|ketchup|mustard|breadcrumbs|bread|dressing|toppings?|fruit|berries|apples?|bananas?|heat|scallions?|sesame|starch|cornstarch|msg|soy)\b/
 /** What people add to a page, a program, a post or a game. */
@@ -507,11 +521,15 @@ export type Named = { kind: 'one'; task: FoundTask } | { kind: 'already'; task: 
 export function taskNamed(s: MayorlyState, name: string): Named {
   const words = foldSearch(name)
   if (!words) return { kind: 'none' }
-  const desk = onDeskId(s)
   const found = matchesFor(s, words)
   // Whole words beat a part of one and a slip of a letter: "the report" is Quarterly report, and never Repot the plants.
   const held = found.filter((f) => titled(titleOf(f), words, homeOf(s, f)))
-  const all = held.length ? held : found
+  return meantBy(s, words, held.length ? held : found)
+}
+
+/** Of the tasks a name fits, the one it means. */
+function meantBy(s: MayorlyState, words: string, all: FoundTask[]): Named {
+  const desk = onDeskId(s)
   const exact = all.filter((f) => isTitle(titleOf(f), words))
   if (exact.length === 1 && idOf(exact[0]) === desk) return { kind: 'already', task: exact[0] }
   const others = all.filter((f) => idOf(f) !== desk)
@@ -705,8 +723,8 @@ function wayBack(s: MayorlyState, a: Action, now: number): Done['desk'] | null {
   const { status, block, plan } = s.desk
   const after = tried(s, [a], now).s
   const to = onDeskId(s)
-  // A break taken early goes back to the task it left.
-  if (a.type === 'desk/skip') return { at: deskAt(after), back: [{ type: 'desk/skipRest' }, ...stood(s)] }
+  // A break taken early goes back to the task it left, and to the block as it was.
+  if (a.type === 'desk/skip') return { at: deskAt(after), back: [{ type: 'desk/skipRest', ...(block ? { cut: { durationMs: block.durationMs, spentMs: blockElapsed(s, now) } } : {}) }, ...stood(s)] }
   if (a.type === 'desk/pause' || a.type === 'desk/resume') return { at: deskAt(after), back: [{ type: a.type === 'desk/pause' ? 'desk/resume' : 'desk/pause' }] }
   const resting = block?.kind === 'rest'
   const rest: Action[] = resting && (plan?.mode === 'pomodoro' || plan?.mode === 'couch') ? [{ type: 'desk/rest', block, spentMs: blockElapsed(s, now) }] : []
@@ -757,16 +775,74 @@ function bySound(s: MayorlyState, words: string, most = 1, whole = false): Found
   return near.filter((x) => x.d < near[0].d + AHEAD).map((x) => x.f)
 }
 
+const initials = (words: string) => words.split(' ').map((w) => (/^\d/.test(w) ? w : w[0])).join('')
+
 /** The tasks a name is the first letters of, or the other way round: "BG three" for Baldur's Gate 3, "grand theft auto six" for GTA VI. */
 function byInitials(s: MayorlyState, name: string): FoundTask[] {
-  const first = (words: string) => words.split(' ').map((w) => (/^\d/.test(w) ? w : w[0])).join('')
   const said = key(name)
   const letters = said.replace(/ /g, '')
   const long = said.match(/^((?:[^\d ]\S* ){2,}[^\d ]\S*)( \d+)?$/)
   return findTasks(s, '', 500).filter((f) => {
     const title = key(titleOf(f))
-    return (/^\p{L}{2,4}\d*$/u.test(letters) && first(title).startsWith(letters)) || (!!long && title.startsWith(first(long[1]) + (long[2] ?? '')))
+    return (/^\p{L}{2,4}\d*$/u.test(letters) && initials(title).startsWith(letters)) || (!!long && title.startsWith(initials(long[1]) + (long[2] ?? '')))
   })
+}
+
+/** Before a name said by itself: "let's do the dishes", "I need to work on the resume", "back to the report". */
+const TOWARD = /^(?:(?:now|and|then|next|lets|let (?:us|me)|i (?:need|want|have|would like) to|id like to|(?:im |i am )?(?:going to|about to|gonna)|im|i am|ill|i will|(?:its )?time (?:to|for)|(?:move|change|switch)(?: (?:on|back|over|(?:the |my )?task))? to|(?:go|get)(?: back)? to|back to|on to|onto|to|put me(?: back)? on|(?:start|set) (?:a |the |my )?(?:timer|clock|desk) (?:for|on|to)|get started (?:on|with)|start|begin|continue|resume|do|doing|work on|working on|focus on|track|time|play|playing|watch|watching|open|(?:the |my )?task) )+(?=\S)/
+/** Being at something. Of any other word in -ing nobody knows: "skipping the dishes", "bring the laptop". */
+const AT_IT = /^(?:begin|build|clean|cod|continu|cook|debugg|design|do|draft|draw|edit|finish|fix|learn|mak|plann|practi[cs]|prepar|read|resum|review|start|study|tackl|test|wash|work|writ)ing$/
+/** Asked, and not said to be done: "do I have to do the dishes". */
+const WONDERS = /^(?:am|are|did|do|does|had|has|have|is|must|should|was|were|will|would) (?:he|i|it|she|they|we|you)\b/
+/** After one: "the dishes I guess", and what is left of "the dishes for now". */
+const AFTER = /(?: (?:i guess|i think|for|today))+$/
+
+/**
+ * The tasks a name means that somebody says by itself, on purpose (siri.ts), with the words that were the name: titles
+ * that hold every word of it, a ledger's tasks by its name, titles by their first letters ("BG3") or that sound like it from
+ * end to end. "Pause Baldur's Gate 3" is no name: no title has the "pause", and nobody would see what was made of it.
+ */
+export function tasksCalled(s: MayorlyState, said: string): { name: string; tasks: FoundTask[] } {
+  const t = tidy(said)
+  if (WONDERS.test(t)) return { name: t, tasks: [] }
+  const to = t.replace(TOWARD, '').replace(AFTER, '')
+  // "Finishing the report" is the report, and "reading chapter 5" Read chapter 5.
+  const [, at, it] = to.match(/^(\p{L}+ing) (\S.*)$/u) ?? []
+  const names = [...new Set([...namesIn(t), ...namesIn(to), ...(it ? [it] : [])])]
+  const isAt = (name: string) => (f: FoundTask) => name !== it || AT_IT.test(at) || ((verb) => verb.length > 2 && at.startsWith(verb))(key(titleOf(f)).split(' ')[0].replace(/e$/, ''))
+  // "One on one" is a title with 1:1 in it.
+  const nothing = (x: string) => x.split(' ').every((w) => NOTHING.has(w)) && !/\d[/:]\d/.test(ways(x).join(' '))
+  for (const name of names) {
+    const found = matchesFor(s, name).filter(isAt(name))
+    // By its name alone: "the car" is not the ledger with the code CAR.
+    const its = s.ledgers.find((l) => foldSearch(l.name) === name)
+    const tasks = found.filter((f) => isTitle(titleOf(f), name)
+      || (its ? f.kind === 'entry' && f.entry.ledgerId === its.id
+        // One word of a title as long as a sentence says nothing of it, but for "the deck".
+        : !nothing(name) && titled(titleOf(f), name, homeOf(s, f)) && (telling(key(titleOf(f))).length <= 6 || told(f, name).n > 1 || /^(?:the|my) /.test(name))))
+    if (tasks.length) return { name, tasks }
+  }
+  const name = namesIn(to).at(-1)!
+  // "I emailed the landlord" tells of it, however much it sounds like Email the landlord.
+  if (nothing(name) || /^(?:i|we|you|he|she|they) /.test(to)) return { name, tasks: [] }
+  const letters = key(name).replace(/ /g, '')
+  const short = byInitials(s, name).filter((f) => /\d/.test(letters) || (letters.length > 2 && initials(key(titleOf(f))) === letters))
+  if (short.length) return { name, tasks: short.filter(isAt(name)) }
+  const all = bySound(s, name, 0.12, true)
+  return { name, tasks: (all.length ? all : findTasks(s, '', 500).filter((f) => halfBySound(titleOf(f), name))).filter(isAt(name)) }
+}
+
+/** Whether a name sounds like a good half of a title that says which it is: "boulders gate" for Baldur's Gate 3, but never "log off" for the "League of" in one. */
+function halfBySound(title: string, name: string): boolean {
+  const words = key(title).split(' ')
+  const n = name.split(' ').length
+  const its = telling(key(title))
+  if (n < 2) return false
+  return [n - 1, n, n + 1].some((size) => size > 1 && words.some((_, i) => {
+    const part = words.slice(i, i + size)
+    const tells = part.filter((w) => its.includes(w)).length
+    return part.length === size && tells > 1 && tells * 2 >= its.length && (soundsLike(asSaid(name), asSaid(part.join(' ')), true) ?? 1) <= 0.12
+  }))
 }
 
 /** The choice between several, or the one. */
@@ -869,11 +945,22 @@ function anothers(s: MayorlyState, f: FoundTask, name: string): boolean {
   return !its.every((x) => said.some((w) => sameWord(w, x) || x.startsWith(w) || soundsLike(w, x, true) !== null))
 }
 
+/** Of "the laundry and then the kitchen" the laundry, unless a title says all of it. */
+function nowOf(s: MayorlyState, name: string): string {
+  const first = name.replace(/ (?:and )?(?:then|after that) (?=\S).*$/, '')
+  return first === name || findTasks(s, '', 500).some((f) => isTitle(titleOf(f), name)) ? name : first
+}
+
+/** Of two places to go to in one breath, the second is for later where one of these was said. */
+const THEN = /\b(?:then|after (?:that|this|it)|afterwards)\b/
+const GOES = new Set<Deed['do']>(['go', 'pick', 'next', 'back', 'rest'])
+
 /**
  * "Switch to X": settled, a list to choose from, or the clerk's turn when nothing matched. `how` far it may go to find
  * it: only a task's own words (`sure`), by its `sound`, or by the `clerk`.
  */
-function switchTo(v: VoiceState, s: MayorlyState, said: string, heard: string, now: number, how: 'sure' | 'sound' | 'clerk'): Turn {
+function switchTo(v: VoiceState, s: MayorlyState, all: string, heard: string, now: number, how: 'sure' | 'sound' | 'clerk'): Turn {
+  const said = nowOf(s, all)
   const names = namesIn(said)
   const none: Turn = { v, reply: NONE }
   const name = names.at(-1)!
@@ -1015,8 +1102,8 @@ function status(s: MayorlyState, now: number): string {
 
 const long = (ms: number): string => ((m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`))(Math.round(ms / 60_000))
 /** "How much did I do today?" in a line, or how long it was for one task. */
-function today(s: MayorlyState, now: number, id?: Id): string {
-  const from = startOfDay(now)
+function today(s: MayorlyState, now: number, id?: Id, tz?: string): string {
+  const from = tz ? startOfDayIn(now, tz) : startOfDay(now)
   const f = id ? foundById(s, id) : null
   if (f) {
     const ms = s.segments.reduce((sum, x) => sum + (x.entryId === id || x.leisureId === id ? Math.max(0, (x.end ?? now) - Math.max(x.start, from)) : 0), 0)
@@ -1086,6 +1173,8 @@ function lineOf(heard: string, t: string, sure: VoiceSettings['sure'], toSomebod
   const [, later, words] = heard.match(ADD_LINE) ?? []
   const alone = (line: string) => (/^(?:add|put|remind)/.test(verb) ? line : line.replace(CALLED, ''))
   const [rest, said] = [alone(after), alone(unthanked((words ?? '').trim()) || after)]
+  // "Put the timer on hold and put milk on the shopping list" is no thing to buy.
+  if (verb === 'put' && new RegExp(`^${CLOCK}\\b`).test(rest)) return null
   const buys = TO_BUY.test(said)
   // Nothing to do begins with "by", and "to morrow" is how one recognizer writes it.
   const line = joined(said.replace(TO_LIST, '').replace(TO_BUY, '').replace(A_TASK, '').trim().replace(/^by(?= \S)/i, (by) => (by[0] === 'B' ? 'Buy' : 'buy')).replace(/\bto (morrow|night)\b/gi, 'to$1'))
@@ -1122,7 +1211,7 @@ function lineHeard(said: Said, most: number, sure: VoiceSettings['sure']): strin
 }
 
 /** Mayorly rings for no line, and whoever says "remind me in ten minutes" with a pan on the stove counts on it. */
-const rings = (line: string, heard: string): string => (/\bremind me\b/.test(foldSearch(heard)) && ADD_TIME.test(foldSearch(line)) ? '. It will not ring' : '')
+const rings = (line: string, heard: string): string => (/\b(?:remind|reminders?|remember|dont forget)\b/.test(foldSearch(heard)) && ADD_TIME.test(foldSearch(line)) ? '. It will not ring' : '')
 /** Until it lands, how to take it back is not known (makeVoice). */
 const adding = (v: VoiceState, line: string, now: number, heard = ''): Turn => ({ v: { ...v, window: null, last: { at: now, undo: null, says: `Took back: ${line}`, did: `Added ${line}` } }, reply: { kind: 'capture', line, says: `Added: ${line}${rings(line, heard)}` } })
 
@@ -1161,7 +1250,7 @@ export function hear(state: VoiceState, heard: string | Said, there: MayorlyStat
     if (callsAnother(said.plain, asking) || (callsAnother(said.text, asking) && read(v, said.plain, s, now, opts).reply.kind === 'none')) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
     if (theirs !== undefined && now <= theirs) return { v: v0, reply: NONE }
   }
-  const r = allowed(v, weighed(v, said, s, now, opts), s, now)
+  const r: Turn = opts.aiOnly ? { v, reply: NONE } : allowed(v, weighed(v, said, s, now, opts), s, now)
   // "Alexa, stop" with a question on the screen: her name alone may be an answer to it, and this was none.
   if (r.reply.kind === 'none' && callsAnother(said.plain, false)) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
   return (opts.reads && wondered(v, r, said, s, now, opts, opts.reads)) || r
@@ -1262,15 +1351,25 @@ function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: num
   const did = v0.last?.did && now - v0.last.at < DID_MS ? `${v0.last.did}, ${Math.max(1, Math.round((now - v0.last.at) / 1000))} seconds ago` : null
   const room: Room = {
     words, or: foldSearch(or) !== foldSearch(words) && said.strain <= STRAIN.eager.act ? or : null,
-    now: new Date(now).toLocaleString('en-US', { weekday: 'long', month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+    now: dayAndTime(now, opts.tz),
     desk: deskWords(s, now, at), did,
     asking: open && { says: open.kind === 'confirm' ? `Clear ${open.clear.title}?` : open.kind === 'maybe' ? open.says : options.length === 1 ? `Did you mean ${options[0].title}?` : 'Which one?', options, yes: open.kind !== 'choose' || options.length === 1 },
-    tasks,
+    tasks, ...(opts.direct ? { told: true as const } : {}),
   }
   const name = r.reply.kind === 'clerk' ? r.reply.words : null
   // It is looked for while the screen says so, and "never mind" puts an end to that; else what was waited for still is.
   const window: VoiceState['window'] = name === null ? r.v.window : { kind: 'looking', until: now + SEEK_MS }
   return { v: { ...r.v, window }, reply: { kind: 'ask', room, ids: { tasks: tasks.map((t) => t.id), options: options.map((o) => o.id) }, name, unsure, ...(r.reply.kind === 'clerk' ? { clerk: r.reply.options } : {}) } }
+}
+
+/** "Wednesday, 12/23/2026, 10:47 AM", as the person's clock has it; an unknown zone is this computer's. */
+function dayAndTime(now: number, tz?: string): string {
+  const how = { weekday: 'long', month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' } as const
+  try {
+    return new Date(now).toLocaleString('en-US', { ...how, timeZone: tz })
+  } catch {
+    return new Date(now).toLocaleString('en-US', how)
+  }
 }
 
 /** The words that tell the open tasks: what is said of one of them has one, or sounds like it. */
@@ -1358,9 +1457,9 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
     case 'work': return s.desk.block?.kind === 'rest' ? working(v, s, heard, now) : resuming(v, s, heard, now)
     case 'undo': return undone(v, s, heard, now)
     case 'what': return saying(v, status(s, now), true)
-    case 'today': return saying(v, today(s, now, d.ids[0]), true)
+    case 'today': return saying(v, today(s, now, d.ids[0], opts.tz), true)
     case 'sleep': return sleeping(v, opts)
-    case 'add': return adding(v, d.text, now, heard)
+    case 'add': return adding(v, listed(d.text), now, heard)
     case 'next': return ((f) => (f ? goTo(v, s, f, heard, now) : saying(v, 'Nothing else is open')))(nextTask(s, now))
     case 'rest': {
       if (s.desk.status === 'idle') return saying(v, 'Nothing on the desk')
@@ -1386,7 +1485,7 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
       if (!f) return saying(v, 'That one is gone')
       const c: Clearing = f.kind === 'entry' ? { what: 'entry', action: { type: 'entry/complete', id: id! }, undo: { type: 'entry/reopen', id: id! }, title: titleOf(f) } : { what: 'couch', action: { type: 'leisure/clear', id: id! }, undo: { type: 'leisure/restore', id: id! }, title: titleOf(f) }
       // Not the one they look at: asked, unless its own name was said, and no other fits it as well.
-      return opts.askBeforeClear || d.maybe || d.ids.length > 1 || (id !== desk && told(f, foldSearch(heard)).n === 0) ? unsureOf(v, c, now) : clear(v, s, c, heard, now)
+      return opts.askBeforeClear || (!opts.direct && (d.maybe || d.ids.length > 1 || (id !== desk && told(f, foldSearch(heard)).n === 0))) ? unsureOf(v, c, now) : clear(v, s, c, heard, now)
     }
     case 'new': {
       const says = doubt(s, d, now)!
@@ -1592,9 +1691,9 @@ function started(from: MayorlyState, s: MayorlyState, undo: Action[], now: numbe
   return deskAt(tried(s, back, now).s) === deskAt(from) ? { at: deskAt(s), back, to: onDeskId(from) } : null
 }
 
-/** Voice for one platform: hand it each utterance as it ends. */
-export function makeVoice(shell: VoiceShell) {
-  let v = VOICE_START
+/** Voice for one platform: hand it each utterance as it ends. `from`: the conversation so far, where it is kept elsewhere (siri.ts). */
+export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
+  let v = from
   /** Lines taken back while they were still with the clerk. */
   const unwanted = new WeakSet<object>()
   /** Everything said has its number: the last, and the last that came to something or was "never mind". What an AI made of anything before that one is let go. */
@@ -1649,13 +1748,17 @@ export function makeVoice(shell: VoiceShell) {
    */
   function carry(deeds: Deed[], heard: string, asked: VoiceState['window'], n: number): VoiceReply {
     let reply: VoiceReply = NONE
+    let went = false
     for (const [i, deed] of deeds.entries()) {
+      // "The laundry and then the kitchen": the laundry now, and the kitchen when they say so.
+      if (went && GOES.has(deed.do) && THEN.test(foldSearch(heard))) continue
       const first = reply.kind === 'none' ? null : v.last
       const before = v.last
       const r = meant({ ...v, window: asked }, deed, heard, shell.state(), shell.now(), shell.options())
       if (r.reply.kind === 'none') continue
       if (first && r.v.last !== first) r.v = { ...r.v, last: r.v.last ? { ...r.v.last, first } : first }
       reply = perform(r, heard, before, n)
+      went ||= GOES.has(deed.do)
       asked = null
       if (reply.kind === 'choose' || reply.kind === 'confirm') {
         owed = { window: v.window, deeds: deeds.slice(i + 1) }
@@ -1664,6 +1767,8 @@ export function makeVoice(shell: VoiceShell) {
     }
     return reply
   }
+  /** What was settled some other way than by hearing it, carried out. */
+  const outright = (r: Turn, heard: string): VoiceReply => perform(r, heard, v.last, ++said)
 
   return {
     get state() {
@@ -1683,6 +1788,17 @@ export function makeVoice(shell: VoiceShell) {
     },
     /** What this would come to, with nothing done. */
     would: (words: string | Said): VoiceReply => hear(v, words, shell.state(), shell.now(), shell.options()).reply,
+    /** Switched to one task that somebody else made out of what was said: Siri, which knows the titles. */
+    pick: (id: Id, title: string): VoiceReply => outright(picked(v, id, title, `switch to ${title}`, shell.state(), shell.now()), `switch to ${title}`),
+    /** A task by a name said on purpose, and by nothing else that was said (tasksCalled). */
+    name(words: string): VoiceReply {
+      const s = standing(shell.state(), shell.now())
+      const { name, tasks } = tasksCalled(s, words)
+      const n = meantBy(s, foldSearch(name), tasks)
+      return n.kind === 'none' ? NONE : outright(allowed(v, between(v, s, n.kind === 'many' ? n.tasks : [n.task], words, shell.now()), s, shell.now()), words)
+    },
+    /** A line said to be added, whatever is in it. `heard`: all that was said. */
+    add: (line: string, heard = `add ${line}`): VoiceReply => outright(adding(v, line, shell.now(), heard), heard),
     /**
      * What was said takes effect. `how`, for a platform with more to it: `read` asks the AI in place of `understand`,
      * and `before`, once it is known that something is to be done, says whether this computer is the one to do it.
@@ -1714,10 +1830,10 @@ export function makeVoice(shell: VoiceShell) {
         const steps = await (how.read ?? shell.understand ?? (async () => null))(reply.room, reply.ids, reply.name).catch(() => null)
         const { unsure, room } = reply
         const at = standing(was, since)
-        deeds = (steps ? deedsOf(steps, reply.ids) : []).map((d, i, all) => ({
-          ...finished(at, d, all.slice(0, i), foldSearch(heard), since),
-          // Nothing of Mayorly's to take back lately: "undo it, undo it" was said of something else.
-          ...(unsure || (d.do === 'undo' && !room.did) ? { maybe: true as const } : {}),
+        deeds = (steps ? deedsOf(steps, reply.ids) : []).map((d, i, all) => finished(at, d, all.slice(0, i), foldSearch(heard), since)).map((d) => ({
+          ...d,
+          // Nothing of Mayorly's to take back lately: "undo it, undo it" was said of something else. Said to it on purpose, nothing is in doubt.
+          maybe: !shell.options().direct && (d.maybe || unsure || (d.do === 'undo' && !room.did)) ? true : undefined,
         }))
         if (deeds.some((d) => d.do === 'yes' || d.do === 'pick')) deeds.push(...more)
         const goes = (deeds.length || name !== null) && how.before ? await how.before() : true

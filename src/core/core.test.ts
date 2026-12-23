@@ -2340,6 +2340,27 @@ describe('skip rest shortcut', () => {
     still()
   })
 
+  it('that is taken back leaves the block it cut short as it was, and the long rest where it was due', () => {
+    const w = world((s) => { s.settings.autoStartRest = s.settings.autoStartFocus = true })
+    w.do({ type: 'entry/capture', text: 'legal: a' })
+    for (const deploy of [{ mode: 'pomodoro', entryId: w.entry('a').id }, { mode: 'superset', supersetId: w.s.supersets[0].id }] as const) {
+      w.do({ type: 'desk/deploy', ...deploy })
+      w.wait(10 * MIN)
+      const { block, plan } = structuredClone(w.s.desk)
+      const left = blockView(w.s, w.now)!.remainingMs!
+      w.do({ type: 'desk/skip' })
+      w.wait(MIN)
+      expect(w.s.desk).toMatchObject({ block: { kind: 'rest' }, plan: { focusCount: 1 } })
+      w.do({ type: 'desk/skipRest', cut: { durationMs: block!.durationMs, spentMs: 10 * MIN } })
+      expect(w.s.desk).toMatchObject({ status: 'running', block: { kind: 'focus', entryId: block!.entryId, round: block!.round }, plan: { focusCount: plan!.focusCount } })
+      expect(blockView(w.s, w.now)?.remainingMs).toBe(left)
+      w.wait(left)
+      expect(w.s.desk).toMatchObject({ block: { kind: 'rest' }, plan: { focusCount: 1 } })
+      w.do({ type: 'desk/standDown' })
+      w.do({ type: 'desk/standDown' })
+    }
+  })
+
   it('does nothing when idle or during held work', () => {
     const w = world()
     const idle = w.s

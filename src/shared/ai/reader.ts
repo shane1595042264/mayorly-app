@@ -26,8 +26,8 @@ export interface ReadOptions<K> {
   failed?: (k: K, model: string, err: unknown, last: boolean) => boolean
 }
 
-/** The model is none this key may use, or none that takes such a question: another of the key's models may. */
-export const notThatModel = (err: unknown): boolean => err instanceof ProviderError && (err.kind === 'model' || err.status === 400)
+/** The model is none this key may use, or none that takes such a question: another of the key's models may. A key that is refused, or has nothing left to pay with, may answer 400 too. */
+export const notThatModel = (err: unknown): boolean => err instanceof ProviderError && (err.kind === 'model' || (err.kind === 'other' && err.status === 400))
 
 /**
  * What something said means for the timer (meaning.ts), by whichever key answers first with something that can be read:

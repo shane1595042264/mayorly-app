@@ -239,40 +239,58 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   // filing. The capture window, a mayorly:// link and anything else that captures come through here.
   // Captured and started (Cmd+Enter): the line lands by prefix and goes on the desk at once; the
   // clerk reads it afterwards and, if it names another ledger, the entry and the desk move there.
-  const fileLater = async (e: Entry, text: string) => {
-    say({ phase: 'working', text: `Clerk is filing '${short(e.title)}'` })
-    let filing: Awaited<ReturnType<typeof clerk.fileEntry>> = null
+  // One said to Siri lands the same way when the clerk is slow, and is moved when it answers.
+  const fileLater = async (e: Entry, asked: ReturnType<typeof file>) => {
+    let filing: Awaited<typeof asked>
+    const now = () => engine.state.entries.find((x) => x.id === e.id && x.doneAt === null)
     try {
-      filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text]))
-      if (filing) filing = await settle(filing, filing.title)
+      filing = await asked
     } catch (err) {
       console.warn('[clerk] could not file:', err instanceof Error ? err.message : String(err))
       // A line started from the tray waits there for the clerk's next try, like a captured one.
-      const tray = engine.state.entries.find((x) => x.id === e.id)?.ledgerId === null
+      const tray = now()?.ledgerId === null
       say({ phase: 'done', text: `The clerk could not reach its model. '${short(e.title)}' stays where it is${tray ? '; it will try again' : ''}.` })
       if (tray) missedCall(e.id)
       return
     }
+    if (!now()) return say({ phase: 'done', text: `'${short(e.title)}' is off the list already` })
+    const started = engine.state.desk?.block?.entryId === e.id
     if (filing?.leisure) {
-      engine.dispatch({ type: 'entry/toLeisure', id: e.id, log: filing.log, start: true })
-      say({ phase: 'done', text: `'${short(e.title)}' is entertainment: on the couch` })
+      engine.dispatch({ type: 'entry/toLeisure', id: e.id, log: filing.log, start: started })
+      say({ phase: 'done', text: `'${short(e.title)}' is entertainment: on the couch${started ? '' : ' list'}` })
       return
     }
-    // Something at a set time, but started already: the desk's time stays with a task.
-    if (filing?.event || filing?.eventAsk) {
-      const when = filing.event ? `, ${whenLabel(filing.event.start, tz())}` : filing.eventAsk ? ` on ${dayLabel(filing.eventAsk.day, tz())}` : ''
-      say({ phase: 'done', text: `'${short(e.title)}' reads as something for the calendar${when}. You started it, so it stays a task` })
+    if (filing?.event) {
+      // The reducer keeps as a task one somebody started: the desk's time stays with a task.
+      engine.dispatch({ type: 'entry/toEvent', id: e.id, start: filing.event.start, end: filing.event.end, title: filing.title, log: filing.log })
+      const when = whenLabel(filing.event.start, tz())
+      say({ phase: 'done', text: now() ? `'${short(e.title)}' reads as something for the calendar, ${when}. You started it, so it stays a task` : `'${short(filing.title)}' is on the calendar, ${when}` })
       return
     }
-    if (filing && filing.ledgerId && filing.ledgerId !== e.ledgerId) {
+    if (filing?.eventAsk) {
+      const day = dayLabel(filing.eventAsk.day, tz())
+      say({ phase: 'done', text: started ? `'${short(e.title)}' reads as something for the calendar on ${day}. You started it, so it stays a task` : noTime(filing.title, day, now()) })
+      return
+    }
+    // Not one that somebody filed by hand meanwhile.
+    if (filing?.ledgerId && filing.ledgerId !== e.ledgerId && now()?.ledgerId === e.ledgerId) {
       engine.dispatch({ type: 'entry/file', id: e.id, ledgerId: filing.ledgerId, estimateMin: filing.estimateMin, log: filing.log, model: filing.model, confidence: filing.confidence, sessionMin: filing.sessionMin })
     }
-    const now = engine.state.entries.find((x) => x.id === e.id)
-    const ledger = engine.state.ledgers.find((l) => l.id === now?.ledgerId)
+    const ledger = engine.state.ledgers.find((l) => l.id === now()?.ledgerId)
     say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${short(e.title)}' stays in the tray` })
   }
-  /** `landed`: told how to take the line back once it is in, as an entry, a couch item or an event. */
-  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void) => {
+  /** The clerk's answer for a line, any ledger it proposed started. */
+  const file = async (text: string) => {
+    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text]))
+    return filing && settle(filing, filing.title)
+  }
+  const noTime = (title: string, day: string, e: Entry | undefined) => `'${short(title)}' is for the calendar on ${day}, with no time said: it waits ${e?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.`
+  /**
+   * `landed`: told how to take the line back once it is in, as an entry, a couch item or an event. `within`: for a line
+   * that was said to Siri. Nobody is at a sheet that could ask for a time, and she waits only so long: then the line is
+   * in, by its prefix, and the clerk moves it when it answers.
+   */
+  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number) => {
     const action: Action = { type: 'entry/capture', text, start }
     const lands = (a: Action) => {
       const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id }))]
@@ -287,14 +305,25 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const before = new Set(engine.state.entries.map((x) => x.id))
       const r = lands(action)
       const added = engine.state.entries.find((x) => !before.has(x.id))
-      if (added) void fileLater(added, text)
+      if (added) {
+        say({ phase: 'working', text: `Clerk is filing '${short(added.title)}'` })
+        void fileLater(added, file(text))
+      }
       return r
     }
     say({ phase: 'working', text: `Clerk is filing '${short(text.trim())}'` })
-    let filing: Awaited<ReturnType<typeof clerk.fileEntry>> = null
+    const asked = file(text)
+    let filing: Awaited<typeof asked> = null
     try {
-      filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text]))
-      if (filing) filing = await settle(filing, filing.title)
+      const answer = await (within === undefined ? asked : Promise.race([asked, new Promise<'late'>((yes) => setTimeout(() => yes('late'), within))]))
+      if (answer === 'late') {
+        const before = new Set(engine.state.entries.map((x) => x.id))
+        const r = lands(action)
+        const added = engine.state.entries.find((x) => !before.has(x.id))
+        if (added) void fileLater(added, asked)
+        return r
+      }
+      filing = answer
     } catch (err) {
       // The free uses ran out on another device meanwhile: the line lands by its prefix, and the
       // person is told how to keep the clerk.
@@ -314,7 +343,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     // For the calendar, with no time said: asked where the platform can ask, else it waits in the tray.
     if (filing?.eventAsk) {
       const day = dayLabel(filing.eventAsk.day, tz())
-      if (hooks.askTime) {
+      if (hooks.askTime && within === undefined) {
         hooks.askTime({ text: text.trim(), title: filing.title, ...filing.eventAsk })
         say({ phase: 'done', text: `'${short(filing.title)}' goes on the calendar on ${day}: what time?` })
         return
@@ -322,7 +351,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const before = new Set(engine.state.entries.map((x) => x.id))
       const r = lands(action)
       const added = engine.state.entries.find((x) => !before.has(x.id))
-      say({ phase: 'done', text: `'${short(filing.title)}' is for the calendar on ${day}, with no time said: it waits ${added?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.` })
+      say({ phase: 'done', text: noTime(filing.title, day, added) })
       return r
     }
     const before = new Set(engine.state.entries.map((x) => x.id))

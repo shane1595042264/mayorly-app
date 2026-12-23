@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { reduce, sampleState, type Action, type MayorlyState } from '../core/index'
+import { blockView, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
 import { stepsOf, type Room } from './meaning'
 import { asSaid, digitsOf, expected, hear, makeVoice, pauseAfter, picked, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
 
@@ -1044,6 +1044,22 @@ describe('voice: any wording, read by an AI', () => {
     expect(w.s.desk.status).toBe('paused')
   })
 
+  it('of two places in one breath goes to the first, where the second is for later', async () => {
+    const w = world()
+    const v = shell(w)
+    // By the book, and nobody is asked.
+    await v.voice.hear('switch to the dishes and then footwork')
+    expect([v.title(), v.rooms.length]).toEqual(['Do the dishes', 0])
+    await v.says('footwork for now, after that the lease', 'go {Footwork drills}\ngo {Review lease renewal}')
+    expect(v.title()).toBe('Footwork drills')
+    // Said to be put right, the last one is the one.
+    await v.says('the dishes, no, wait, the lease', 'go {Do the dishes}\ngo {Review lease renewal}')
+    expect(v.title()).toBe('Review lease renewal')
+    // Any other two things are both done.
+    await v.says('hold it there and then put eggs on the list', 'pause\nadd eggs')
+    expect([w.s.desk.status, v.captured.at(-1)?.[0]]).toEqual(['paused', 'eggs'])
+  })
+
   it('acts at once on a command by the book, and asks nobody', async () => {
     const w = world()
     const v = shell(w)
@@ -1578,10 +1594,14 @@ describe('voice: any wording, read by an AI', () => {
   it('takes a break early, ends the session, and gives either back', async () => {
     const w = world()
     const v = shell(w)
+    v.at.now += 9 * 60_000
+    const left = blockView(w.s, v.at.now)?.remainingMs
     await v.says('I need five', 'rest')
     expect(w.s.desk.block?.kind).toBe('rest')
+    v.at.now += 20_000
     await v.voice.hear('undo')
-    expect([w.s.desk.block?.kind, v.title()]).toEqual(['focus', 'Review lease renewal'])
+    // Where it was, not a new block.
+    expect([w.s.desk.block?.kind, v.title(), blockView(w.s, v.at.now)?.remainingMs]).toEqual(['focus', 'Review lease renewal', left])
     await v.says('that is it for today', 'stop')
     expect(w.s.desk.status).toBe('idle')
     await v.voice.hear('undo')

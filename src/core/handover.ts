@@ -109,6 +109,15 @@ export function wordsOf(s: MayorlyState): Word[] {
 /** Somebody was at that device, and it is a word whoever had heard what. */
 export const inPerson = (w: Word | undefined, device: Id): boolean => w?.by === device && !w.asked && (!w.kind || w.kind === 'used')
 
+/** When somebody last did anything at that device, as far as this copy has heard. */
+export const lastAt = (s: MayorlyState, device: Id): number | null => wordsOf(s).filter((w) => inPerson(w, device)).at(-1)?.at ?? null
+
+/** Whether this copy has heard what somebody did at that device at `at`. Of a time its words no longer reach back to, it is taken to have. */
+export function heardOf(s: MayorlyState, device: Id, at: number): boolean {
+  const words = wordsOf(s)
+  return words.some((w) => inPerson(w, device) && w.at >= at) || (words.length >= WORD_CAP && words[0].at > at)
+}
+
 function give(s: MayorlyState, before: Word[], w: Word) {
   const [first, last] = before.slice(-2)
   // Of a device used again and again: the first time after anybody else, or after something it did by itself, and the last.

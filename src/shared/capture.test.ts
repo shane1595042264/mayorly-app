@@ -162,6 +162,68 @@ describe('saying where a captured line went', () => {
     expect(said.at(-1)).toBe("The clerk left the tray as it is. Waiting for a time: 'add a haircut to the calendar thurs…' on Thu, Dec 24")
   })
 
+  describe('of a line said to Siri', () => {
+    const start = Date.UTC(2026, 11, 22, 21, 0)
+    const of = (f: object) => ({ title: 'Dentist', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', ...f })
+    /** Said, with a clerk that takes so long: what is on the lists when Siri answers, how to take it back, and all that is said. */
+    async function said(line: string, filing: (e: ReturnType<typeof real>) => object | Error, takes: number, meanwhile?: (e: ReturnType<typeof real>, undo: Action[]) => void) {
+      vi.useFakeTimers()
+      const engine = real()
+      const asked: unknown[] = []
+      const words: string[] = []
+      const undo: Action[][] = []
+      const answer = filing(engine)
+      const fileEntry = vi.fn(() => new Promise((yes, no) => setTimeout(() => (answer instanceof Error ? no(answer) : yes(answer)), takes)))
+      const clerk = { ...clerkFiling({}), fileEntry } as unknown as AiClerk
+      const { captureLine } = makeCapture(engine, clerk, (n) => words.push(n.text), { askTime: (a) => asked.push(a) })
+      const going = captureLine(line, false, (u) => undo.push(u), 5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await going
+      const there = (title: string) => engine.state.entries.find((e) => e.title === title)
+      const then = { entry: there(line), undo: undo[0] }
+      meanwhile?.(engine, undo[0])
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect([fileEntry.mock.calls.length, undo.length, asked]).toEqual([1, 1, []])
+      return { engine, then, there, words }
+    }
+
+    it('is in after five seconds, however slow the clerk is, and is moved when it answers', async () => {
+      const { engine, then, there, words } = await said('call the notary', (e) => of({ title: 'call the notary', ledgerId: ledger(e, 'LGL').id }), 6_500)
+      expect(then.entry?.ledgerId).toBeNull()
+      expect(then.undo).toEqual([{ type: 'entry/delete', id: then.entry!.id }])
+      expect(there('call the notary')?.ledgerId).toBe(ledger(engine, 'LGL').id)
+      expect(words.at(-1)).toBe(`'call the notary' went to ${ledger(engine, 'LGL').name}`)
+    })
+
+    it('goes on to the calendar or the couch list, and starts nothing', async () => {
+      const event = await said('dentist tomorrow at 3', () => of({ event: { start, end: start + 3_600_000 } }), 9_000)
+      expect(event.then.entry).toBeDefined()
+      expect([event.there('dentist tomorrow at 3'), event.engine.state.calendar.events.map((x) => x.title), event.words.at(-1)]).toEqual([undefined, ['Dentist'], "'Dentist' is on the calendar, Tue, Dec 22, 3:00 PM"])
+      const game = await said('play Tetris', () => of({ title: 'play Tetris', leisure: true }), 9_000)
+      expect([game.there('play Tetris'), game.engine.state.leisure.some((x) => x.title === 'play Tetris'), game.engine.state.desk.status, game.words.at(-1)]).toEqual([undefined, true, 'idle', "'play Tetris' is entertainment: on the couch list"])
+    })
+
+    it('asks nobody for a time: without one it is a task, quick clerk or slow', async () => {
+      for (const takes of [1_500, 6_500]) {
+        const { then, there, engine, words } = await said('dentist on Tuesday', () => of({ eventAsk: { day: '2026-12-22', minutes: 60 } }), takes)
+        expect([then.entry?.id, engine.state.calendar.events]).toEqual([there('dentist on Tuesday')!.id, []])
+        expect(words.at(-1)).toBe("'Dentist' is for the calendar on Tue, Dec 22, with no time said: it waits in the tray. Capture it again with a time to put it on the calendar.")
+      }
+    })
+
+    it('stays taken back, and where a hand put it', async () => {
+      const back = await said('buy milk', (e) => of({ title: 'buy milk', ledgerId: ledger(e, 'LGL').id }), 6_500, (e, undo) => e.act(undo[0]))
+      expect([back.there('buy milk'), back.words.at(-1)]).toEqual([undefined, "'buy milk' is off the list already"])
+      const moved = await said('buy milk', (e) => of({ title: 'buy milk', ledgerId: ledger(e, 'LGL').id }), 6_500, (e, undo) => e.act({ type: 'entry/update', id: (undo[0] as { id: string }).id, patch: { ledgerId: ledger(e, 'CAR').id } }))
+      expect(moved.there('buy milk')?.ledgerId).toBe(ledger(moved.engine, 'CAR').id)
+    })
+
+    it('waits in the tray for another try when the clerk fails late', async () => {
+      const { there, words } = await said('buy milk', () => new Error('busy'), 6_500)
+      expect([there('buy milk')?.ledgerId, words.at(-1)]).toEqual([null, "The clerk could not reach its model. 'buy milk' stays where it is; it will try again."])
+    })
+  })
+
   it('sorting the tray says where each one went, the calendar included', async () => {
     const engine = real((s) => {
       s.entries.push({ ...s.entries[0], id: 't1', title: 'physio tue 9:30', ledgerId: null, doneAt: null, order: 98 })

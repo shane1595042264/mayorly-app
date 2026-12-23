@@ -100,7 +100,8 @@ async function viaSdk<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function listModels(provider: AiProvider, key: string): Promise<string[]> {
+/** `once`: not asked a second time by itself, where somebody is waiting. */
+export async function listModels(provider: AiProvider, key: string, once = false): Promise<string[]> {
   switch (provider) {
     case 'openai': {
       const b = (await call('https://api.openai.com/v1/models', { headers: bearer(key) })) as { data?: { id: string }[] }
@@ -113,7 +114,7 @@ export async function listModels(provider: AiProvider, key: string): Promise<str
     case 'anthropic':
       return viaSdk(async () => {
         const ids: string[] = []
-        for await (const m of anthropic(key).models.list({ limit: 100 })) ids.push(m.id)
+        for await (const m of anthropic(key, once).models.list({ limit: 100 })) ids.push(m.id)
         return ids
       })
     case 'gemini': {

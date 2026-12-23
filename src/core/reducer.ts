@@ -156,7 +156,8 @@ export type Action =
   | { type: 'desk/resume' }
   | { type: 'desk/skip' }
   /** Leave only a rest, returning to its task with a fresh running block. */
-  | { type: 'desk/skipRest' }
+  /** Out of a rest, back to its task. `cut`: a rest that is taken back: the block it cut short goes on, this long and with so much of it spent. */
+  | { type: 'desk/skipRest'; cut?: { durationMs: number | null; spentMs: number } }
   /** A rest that was left by mistake goes on, `spentMs` into it, before the task on the desk now (undo, by voice). */
   | { type: 'desk/rest'; block: Block; spentMs: number }
   | { type: 'desk/standDown' }
@@ -1059,7 +1060,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
     case 'desk/skipRest':
-      leaveRest(s, ctx, ev, true)
+      leaveRest(s, ctx, ev, true, action.cut)
       break
     case 'desk/rest': {
       const d = s.desk
@@ -1882,12 +1883,19 @@ export function restSession(s: MayorlyState): HeldSession | null {
   return taskSession(s, { sittingId: d.sittingId, plan: d.plan, block: d.block, bankMs: 0, restTask: d.restTask })
 }
 
-function leaveRest(s: MayorlyState, ctx: Ctx, ev: HudEvent[], run: boolean) {
+function leaveRest(s: MayorlyState, ctx: Ctx, ev: HudEvent[], run: boolean, cut?: { durationMs: number | null; spentMs: number }) {
   const held = restSession(s)
   if (!held) return
   if (held.block.kind === 'leisure' && balanceOf(s) < COUCH_COINS_PER_TOMATO) {
     ev.push({ type: 'notice', at: ctx.now, text: 'No coins: a tomato at the desk buys a tomato on the couch' })
     return
+  }
+  if (cut) {
+    // That rest never was, so its block counts toward a long one only once it is over.
+    held.plan.focusCount = Math.max(0, held.plan.focusCount - 1)
+    if (held.plan.mode === 'pomodoro' || held.plan.mode === 'couch') held.block.round = held.plan.focusCount + 1
+    held.block.durationMs = cut.durationMs
+    held.bankMs = Math.max(0, cut.spentMs)
   }
   if (s.desk.status === 'running') closeSegment(s, ctx.now)
   restore(s, ctx, held, ctx.now, run)

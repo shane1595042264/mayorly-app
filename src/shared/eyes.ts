@@ -35,6 +35,8 @@ export const EYE = {
   probeMs: 45_000,
   /** The phone: a sheet open when a break comes is something being typed or chosen, and the break waits this long for it. */
   sheetMs: 2 * 60_000,
+  /** The phone: how far ahead a block with no end of its own has breaks, so one nobody picks up again goes quiet. */
+  openMs: 2 * 3_600_000,
 } as const
 
 /** How much faster a rest fills the eye than looking at the screen drains it: the whole of it in one break. */
@@ -220,6 +222,14 @@ export function eyeRun(s: MayorlyState, ahead: Stretch[]): Stretch[] {
   return [...out, ...ahead.slice(1)]
 }
 
+/** The run up to now, with the block on the desk to its end: what a phone's ring is counted from. */
+export function eyeRunNow(s: MayorlyState): Stretch[] {
+  const { status, heldAt, block, runStartedAt } = s.desk
+  if (status !== 'running' || heldAt !== null || !block) return eyeRun(s, [])
+  const start = s.segments.findLast((x) => x.end === null)?.start ?? runStartedAt
+  return eyeRun(s, start === null ? [] : [{ kind: block.kind, start, end: blockEndsAt(s) }])
+}
+
 /** The break the count goes on from: one before this run says nothing of it. */
 const lastOf = (run: Stretch[], last: number | null) => (last !== null && run.length > 0 && last >= run[0].start ? last : -Infinity)
 
@@ -279,4 +289,38 @@ export function eyeRingOf(run: Stretch[], last: number | null, now: number): Eye
   // Its 20 seconds to look away: the eye fills, whether the screen is black or the phone lies locked.
   if (kind === 'focus' && since < EYE.restMs) return { at: now, full: since / EYE.restMs, rate: 1 / EYE.restMs }
   return { at: now, full: 1 - Math.min(seen, EYE.everyMs) / EYE.everyMs, rate: kind === 'rest' ? 1 / EYE.restMs : kind === 'focus' ? -1 / EYE.everyMs : 0 }
+}
+
+/**
+ * The ring from now on as moments, for a lock screen, which draws it with no app running. It is as full as the
+ * fullest of these, and they stay the same for as long as the desk goes on as it does.
+ */
+export interface EyeCourse {
+  /** It stands at this much: paused, or on the couch. */
+  still: number
+  /** It fills in 20 seconds from here on: a rest, or the three minutes away that count as one. */
+  fills: number | null
+  /** It drains over 20 minutes from each of these, soonest first. From the second on it is a break's: it fills in its 20 seconds, from empty. */
+  drains: number[]
+}
+
+/** Each break more is five more arcs for iOS to draw. An hour and forty minutes of one block with nobody looking at Mayorly is past them, and the ring stays empty. */
+const COURSE_MAX = 5
+
+/** The count of the ring (eyeRingOf), on to the end of the block. */
+export function eyeCourse(run: Stretch[], last: number | null, now: number): EyeCourse {
+  const x = run.findLast((r) => r.start <= now)
+  if (!x) return { still: 1, fills: null, drains: [] }
+  const end = x.end ?? Infinity
+  if (x.kind === 'focus' && now < end) {
+    const breaks = eyeBreaks(run, last, now - EYE.restMs, Math.min(end, now + EYE.openMs), COURSE_MAX)
+    // In a break's 20 seconds, the 20 minutes before it have run out.
+    const up = breaks.find((t) => t <= now)
+    return { still: 0, fills: null, drains: [up === undefined ? now - eyeCount(run, last, now).seen : up - EYE.everyMs, ...breaks] }
+  }
+  const from = now < end ? x.start : end
+  const { full } = eyeRingOf(run, last, from)
+  if (x.kind === 'rest' && now < end) return { still: 0, fills: Math.round(from - full * EYE.restMs), drains: [] }
+  const focus = run.findLast((r) => r.kind === 'focus' && r.start <= now)
+  return { still: full, fills: full < 1 && focus?.end ? focus.end + EYE.awayMs : null, drains: [] }
 }

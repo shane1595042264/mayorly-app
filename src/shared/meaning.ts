@@ -31,6 +31,8 @@ export interface Room {
   asking: { says: string; options: Named[]; yes: boolean } | null
   /** The open tasks and the couch, the last used first. */
   tasks: Named[]
+  /** Said to Mayorly on purpose, through Siri (siri.ts), and not heard in a room: all of it is meant for the timer. */
+  told?: true
 }
 
 /** One thing to do. `maybe`: it may well be meant otherwise. */
@@ -41,22 +43,16 @@ export type Step = { maybe?: true } & (
   | { do: 'new' | 'add'; text: string }
 )
 
-export const MEANING_SYSTEM = `You are the ears of Mayorly, a task timer on a person's computer. It keeps one task on the desk and times it in blocks with rests between them. A microphone in the room is always on. You are given one stretch of speech, what is on the desk, and the person's tasks. Work out what they want the timer to do now, if anything.
+/** What a recognizer does to a name, whoever it is that was told. */
+const HEARD_BADLY = `The words were written down by a speech recognizer that hears badly and writes names as other words. Say them out loud: "shan bay", "shanbei" or "champagne" may be Shanbay, "lead code" LeetCode, "b g three" Baldur's Gate 3, "you too" YouTube. A task may also be called by what it is or by a part of it: "the vocabulary thing", "that rent stuff", "my game", "the train one", "today's one".`
 
-There are no set commands, and nobody says the app's name first. "swap", "the other one", "learning Spanish", "okay, dishes", "I'm back", "that one's finished" are all requests, in whatever words they come, also with a word to somebody else around them ("babe, I'm gonna work out now, back in an hour").
-
-The words were written down by a speech recognizer that hears badly and writes names as other words. Say them out loud: "shan bay", "shanbei" or "champagne" may be Shanbay, "lead code" LeetCode, "b g three" Baldur's Gate 3, "you too" YouTube. A task may also be called by what it is or by a part of it: "the vocabulary thing", "that rent stuff", "my game", "the train one", "today's one".
-
-Most of what a room says is not for the timer: talk to another person, a call, a meeting, a game's voice chat, a stream or a TV, a story, a joke, a question to somebody, something about somebody else, about the past, about later or tomorrow, about another thing than the timer and these tasks. All of that is none, also when a task's name is in it: "did you call your dad", "Nina is learning Spanish", "I went to the gym yesterday", "the lease is so expensive". So are words that people say to each other all the time, alone: "okay", "hold on", "let's go", "I'm done", "wait", "stop it", and what is said of a video or a game: "pause it, look at that guy", "wait for me, don't pull yet". Ask yourself: would this person be glad if the timer did it now?
-
-But when they say that they do a task of the list now, or are about to, or want to, or that it begins, that is a request to go to it, even said to nobody or to somebody in the room: "I'm gonna call my dad", "alright, laundry time", "I wanna play some League", "just TV for a bit", "he's live, put the stream on", "oh, my dad's calling, I'm taking it". So is a task's name with next to nothing around it: "uh, dishes", "queue popped, League". And when they say that a task of the list is finished, it is done: "we signed the lease, so that's off the list".
-
-Answer with these lines only, one for each thing to do, in the order said:
-none - it is not for the timer
+/** What it may answer. Three of the lines read otherwise when all that is said is meant for Mayorly. */
+const answers = (is: { none: string; fresh: string; add: string }) => `Answer with these lines only, one for each thing to do, in the order said:
+none - ${is.none}
 back - to the task before this one: they want to switch, or to go on with what they were on earlier, and no task is named or described
 go N - to task N of the list
 go N M - two or more fit the words equally well: all of them, the likeliest first
-new NAME - they ask for something to be started that is not on the list ("start a task for the taxes", "put me on baking bread"); only saying that they do such a thing is none
+new NAME - ${is.fresh}
 next - to whatever comes next in the plan
 pause - stop the clock for now ("stop the timer", "don't count this"), or they step away for a moment
 resume - start the stopped clock again, or they are back
@@ -67,11 +63,43 @@ done N - another task of the list is finished; "go back to the other one and che
 undo - take back what Mayorly just did ("put it back", "that wasn't for you"), or it was the wrong one; when they say which one they meant instead, that is go N
 what - they ask what they are on, how long is left or how it stands
 today - they ask how much they did today, or how the day goes; today N - how long they were on task N today
-add WORDS - something new to do or remember for later: the thing itself in their words, with its day or time, without the asking
-stop - they are done for the day, or with working at all ("stand down"): the timer off
+add WORDS - ${is.add}
+stop - they are done for the day, or with working at all ("stand down"): the timer off`
+const UNSURE = 'Put ? at the end of a line when it may well be meant otherwise.'
+
+export const MEANING_SYSTEM = `You are the ears of Mayorly, a task timer on a person's computer. It keeps one task on the desk and times it in blocks with rests between them. A microphone in the room is always on. You are given one stretch of speech, what is on the desk, and the person's tasks. Work out what they want the timer to do now, if anything.
+
+There are no set commands, and nobody says the app's name first. "swap", "the other one", "learning Spanish", "okay, dishes", "I'm back", "that one's finished" are all requests, in whatever words they come, also with a word to somebody else around them ("babe, I'm gonna work out now, back in an hour").
+
+${HEARD_BADLY}
+
+Most of what a room says is not for the timer: talk to another person, a call, a meeting, a game's voice chat, a stream or a TV, a story, a joke, a question to somebody, something about somebody else, about the past, about later or tomorrow, about another thing than the timer and these tasks. All of that is none, also when a task's name is in it: "did you call your dad", "Nina is learning Spanish", "I went to the gym yesterday", "the lease is so expensive". So are words that people say to each other all the time, alone: "okay", "hold on", "let's go", "I'm done", "wait", "stop it", and what is said of a video or a game: "pause it, look at that guy", "wait for me, don't pull yet". Ask yourself: would this person be glad if the timer did it now?
+
+But when they say that they do a task of the list now, or are about to, or want to, or that it begins, that is a request to go to it, even said to nobody or to somebody in the room: "I'm gonna call my dad", "alright, laundry time", "I wanna play some League", "just TV for a bit", "he's live, put the stream on", "oh, my dad's calling, I'm taking it". So is a task's name with next to nothing around it: "uh, dishes", "queue popped, League". And when they say that a task of the list is finished, it is done: "we signed the lease, so that's off the list".
+
+${answers({
+  none: 'it is not for the timer',
+  fresh: 'they ask for something to be started that is not on the list ("start a task for the taxes", "put me on baking bread"); only saying that they do such a thing is none',
+  add: 'something new to do or remember for later: the thing itself in their words, with its day or time, without the asking',
+})}
 sleep - stop listening for a while
 
-Put ? at the end of a line when it may well be meant otherwise.`
+${UNSURE}`
+
+/** The same for what was said to Siri: nobody else was meant, so what a room is full of needs no telling apart, and a thing to do is one to add. */
+export const TOLD_SYSTEM = `You are Mayorly, a task timer on a person's iPhone. It keeps one task on the desk and times it in blocks with rests between them. The person said "Ask Mayorly" to Siri, and then this. So it is meant for you, all of it. You are given their words, what is on the desk, and their tasks. Work out what they want.
+
+There are no set commands. "swap", "the other one", "learning Spanish", "okay, dishes", "I'm back", "that one's finished" are all requests, in whatever words they come, and so is a task's name alone.
+
+${HEARD_BADLY}
+
+${answers({
+  none: 'none of the lines below does it: the weather, music, a question about something else, a setting, more time on the timer',
+  fresh: 'they ask for something to be started now that is not on the list ("start a task for the taxes", "put me on baking bread")',
+  add: 'something new to do or remember, also when they only say what it is and no task on the list is it ("buy milk", "call the bank tomorrow"): the thing itself in their words, with its day or time, without the asking',
+})}
+
+${UNSURE}`
 
 /** Said besides when a question is on the screen. */
 const ASKED = `
@@ -87,7 +115,7 @@ yes - they agree, in any words
 no - they do not, or never mind
 Anything else is as above. What they say to somebody else in the room is none, also when it begins with yes or no: "sure, sure, tell her I said hi", "no, I don't want any more rice".`
 
-export const systemFor = (r: Room): string => MEANING_SYSTEM + (r.asking ? (r.asking.yes ? YES_NO : ASKED) : '')
+export const systemFor = (r: Room): string => (r.told ? TOLD_SYSTEM : MEANING_SYSTEM) + (r.asking ? (r.asking.yes ? YES_NO : ASKED) : '')
 
 /** One line, with nothing in it that could be taken for the end of a quote or for another line. */
 const plain = (text: string, most: number) => cut(text.replace(/\s+/g, ' ').replace(/"/g, "'").trim(), most)

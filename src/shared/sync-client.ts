@@ -108,6 +108,8 @@ export interface SyncPlatform {
   saveMark(mark: SyncMark): void | Promise<void>
   /** A fresh server-side name for this device, such as `ios-1a2b3c4d`. */
   newDevice(): string
+  /** What else a push is signed with, beside its own id: a command of Siri's done on this phone (src/phone/siri.ts). */
+  signs?(): Record<string, string>
   /** Hear of other devices' writes as they happen, over a request held open. For a computer: a phone is put to sleep with its connections. */
   live?: boolean
 }
@@ -214,6 +216,12 @@ export class SyncClient {
     if (this.request && Date.now() - this.request.at > STALE_MS) this.request.stop.abort()
     void this.settled().then(() => this.pull()).then(() => this.push(false))
     void this.listen()
+  }
+
+  /** What the server has by now, waited for this long at most: before an act asked from outside, about a desk that may have moved since the last poll. */
+  async fresh(ms: number): Promise<void> {
+    if (!this.token) return
+    await Promise.race([this.settled().then(() => this.pull()), new Promise<void>((r) => setTimeout(r, ms))])
   }
 
   /** Once nothing is on the wire. */
@@ -475,7 +483,7 @@ export class SyncClient {
       const res = await this.ask<{ revision: number; state?: unknown; device?: string | null }>(`${this.apiUrl}/sync/state`, {
         method: 'PUT',
         // A desk held here is running somewhere else, and goes out as it runs there.
-        body: JSON.stringify({ baseRevision: this.mark.revision, state: { ...accountCopy(unheld(state)), pushes: { ...state.pushes, [this.mark.device]: id } }, device: this.mark.device, schema: state.schema }),
+        body: JSON.stringify({ baseRevision: this.mark.revision, state: { ...accountCopy(unheld(state)), pushes: { ...state.pushes, ...this.platform.signs?.(), [this.mark.device]: id } }, device: this.mark.device, schema: state.schema }),
       }, PUT_MS)
       if (!res) return
       if (res.status === 401) return this.signedOut()
