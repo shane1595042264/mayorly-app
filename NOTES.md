@@ -10,6 +10,7 @@ The top section is what the app shows once per build, the first time that build 
 - It uses the AI key you gave Mayorly, with the smallest model it has, so a reading costs a small part of a cent. Words that may be meant for Mayorly are sent as text, with the titles of your open tasks and couch items, never the sound. A filter on your computer keeps back most of what a room says, and in a call only the short ones work.
 - Teach it your voice in Settings, Voice, on each computer, and what anybody else says, or a stream, is neither done nor sent. "In your own words" there turns the AI off, and "How sure" makes it ask first.
 - New here? Turn it on in Settings, Voice, on each computer. It listens all the time with no button and no wake word, fetches 163 MB once, and leaves the light on that says the microphone is in use. Say "go to sleep" to stop it and "wake up" after.
+- Also new, on a Mac: with the AI prompt rule on, a prompt to ChatGPT, Claude or Gemini switches your task in Safari, Firefox, Edge and other browsers too, with nothing to install. It needs Accessibility, as the desktop apps do; Settings, Auto switch, says whether it has it. In Chrome the Mayorly extension does it, where you have it.
 
 ## The same everywhere, or only here
 
