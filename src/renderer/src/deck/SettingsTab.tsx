@@ -695,8 +695,8 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
         </div>
         {busy === 'add' && <span className="field-help">Listing the key's models, then one tiny request to the cheapest.</span>}
         {error && <span className="field-error">{error}</span>}
-        {ai.usage.calls > 0 && (
-          <span className="field-help">Last {ai.usage.days} days: {ai.usage.calls} filed by the clerk, about {dollars(ai.usage.costMicroUsd)}.</span>
+        {ai.usage.calls + ai.usage.heard > 0 && (
+          <span className="field-help">Last {ai.usage.days} days: {[ai.usage.calls > 0 && `${ai.usage.calls} filed by the clerk`, ai.usage.heard > 0 && `${ai.usage.heard} said and read for voice`].filter(Boolean).join(', ')}, about {dollars(ai.usage.costMicroUsd)}.</span>
         )}
       </Row>
       <KeySyncRow sync={ai.sync} />

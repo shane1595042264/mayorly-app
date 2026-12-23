@@ -19,6 +19,7 @@ export const PAUSE_MS = 160
 /** What is taken before the detector's start and after its end: it misses the "s" of "switch". */
 const LEAD_MS = 250
 const TAIL_MS = 120
+export const AROUND_WORDS_MS = LEAD_MS + TAIL_MS
 /** Longer than any command: talk, a film. Not turned into words at all. */
 export const LONG_MS = 9_000
 /** Quiet that ends one of those. */

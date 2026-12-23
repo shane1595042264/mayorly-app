@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountCopy, reduce, sampleState, unheld, type Action, type MayorlyState, type VoiceSettings } from '@core/index'
 import type { VoiceBoard, VoiceLight, VoiceStatus } from '../../shared/bridge'
+import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
+import { stepsOf, type Room as Told, type Step } from '../../shared/meaning'
 import { Engine } from '../engine'
 import type { Store } from '../store'
 import { voiceService, type VoiceDeps } from './service'
@@ -47,6 +49,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     idle: 0, battery: false, calls: null as string[] | null, callsWanted: false, awake: false, online: true,
     said: [] as string[], boards: [] as (VoiceBoard | null)[], lights: [] as VoiceLight[], spoke: [] as (string | null)[], captured: [] as string[],
     pick: async (): Promise<number | null> => null, none: false,
+    reader: null as string | null, rooms: [] as Told[], read: async (_r: Told): Promise<{ steps: Step[]; model: string; ms: number } | null> => null,
     logged: [] as string[], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
@@ -90,6 +93,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       else lands()
     },
     pickTask: () => w.pick(),
+    reader: () => w.reader, understand: async (r) => (w.rooms.push(r), w.read(r)),
     grace: () => w.grace, online: () => w.online, flush: () => (w.flushes++, w.sent()), poke: () => (w.pokes++, w.asked()),
     ownSoundFree: false,
     say: (t) => void w.said.push(t), board: (b) => void w.boards.push(b), light: (l) => void w.lights.push(l), speak: (t) => void w.spoke.push(t), status: (x) => void (w.status = x),
@@ -642,6 +646,161 @@ describe('whose voice it is', () => {
   })
 })
 
+/** A line the filter finds so likely to be meant for Mayorly: which one that is goes with what it was last taught. */
+const lineOf = (from: number, to: number) => {
+  const lines = ['so what were we on', 'let me see where I was with that', 'I think that is about it for the day', 'maybe we go back to the first one', 'and the other thing is what we were at', 'the other one was better I think', 'that is the end of that one', 'okay so back to what I was saying', 'right, where were we', 'take me back to whatever I had going before this']
+  const found = lines.find((l) => forUs(l) >= from && forUs(l) < to)
+  if (!found) throw new Error(`none of the lines is between ${from} and ${to}: ${lines.map((l) => forUs(l).toFixed(3)).join(' ')}`)
+  return found
+}
+
+describe('any wording, read by an AI of theirs', () => {
+  const ASKS = 'okay so footwork is over, now the report please'
+  /** A room where an AI is there to ask: it takes `ms` and answers what it is told, a task by its name in braces. */
+  function minded(o: Parameters<typeof room>[0] = {}, ms = 600) {
+    const r = listening(o)
+    const at = { answer: 'go {Dishes}' as string | null }
+    r.w.reader = 'Claude'
+    r.w.read = async (told) => {
+      await new Promise((done) => setTimeout(done, ms))
+      if (at.answer === null) return null
+      const text = at.answer.replace(/\{([^}]+)\}/g, (_, t) => String(told.tasks.findIndex((x) => x.title === t) + 1))
+      return { steps: stepsOf(text, told)!, model: 'claude-haiku', ms }
+    }
+    r.service.look()
+    start(r, 'Report')
+    return { ...r, at }
+  }
+
+  it('does what it meant, thinks where it can be seen, and writes no word of it in the log', async () => {
+    const r = minded()
+    await r.hear("I'm gonna go do the dishes now")
+    expect(r.w.rooms).toHaveLength(1)
+    expect(r.w.rooms[0].tasks.map((t) => t.title)).toContain('Dishes')
+    expect(r.service.light().thinking).toBe(true)
+    expect(r.title()).toBe('Report')
+    await pass(600)
+    expect([r.title(), r.service.light().thinking]).toEqual(['Dishes', false])
+    expect(r.w.logged.at(-1)).toMatch(/^\[voice\] desk\/s\w+: 900 ms said at -40 dB, .*, read by claude-haiku in 600 ms$/)
+    expect(r.w.logged.join('\n')).not.toMatch(/dishes|Dishes|gonna/)
+  })
+
+  it('is begun on while it waits whether more comes, and asked once', async () => {
+    const r = minded()
+    const words = { text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, who: ME, ms: 900 }
+    r.w.ear!({ type: 'soon', ...words })
+    await pass(350)
+    expect([r.w.rooms.length, r.service.light().thinking]).toEqual([1, true])
+    await r.hear(words.text)
+    expect(r.title()).toBe('Report')
+    await pass(250)
+    expect([r.w.rooms.length, r.title()]).toEqual([1, 'Dishes'])
+  })
+
+  it('more words after a breath are another question: the first answer is nobody\'s', async () => {
+    const r = minded()
+    r.w.ear!({ type: 'soon', text: 'I need to do the dishes', plain: 'I need to do the dishes', sure: 0.9, strain: 0, who: ME, ms: 900 })
+    await pass(300)
+    r.at.answer = 'none'
+    await r.hear('I need to do the dishes, my mother always says')
+    await pass(MIN)
+    expect([r.w.rooms.length, r.title()]).toEqual([2, 'Report'])
+  })
+
+  it('never reads what is said in a call, what another voice says, or anything with it off or no key', async () => {
+    const line = "I'm gonna go do the dishes now"
+    const call = minded()
+    call.w.calls = ['zoom.us']
+    await call.hear(line)
+    call.w.calls = []
+    const taught = minded({ print: voiceprint([ME, ME, ME, ME]) })
+    await taught.hear(line, { who: TV })
+    taught.w.ear!({ type: 'soon', text: line, plain: line, sure: 0.9, strain: 0, who: TV, ms: 900 })
+    const off = minded({ voice: { any: false } })
+    await off.hear(line)
+    const keyless = minded()
+    keyless.w.reader = null
+    keyless.service.look()
+    await keyless.hear(line)
+    await pass(MIN)
+    for (const r of [call, taught, off, keyless]) expect([r.w.rooms.length, r.title()]).toEqual([0, 'Report'])
+    // Yours it reads, and out of the call.
+    await taught.hear(line)
+    await call.hear(line)
+    await pass(MIN)
+    expect([taught.title(), call.title()]).toEqual(['Dishes', 'Dishes'])
+    // To know of a call it has to look for one, with one to read or to stop in; else it does not.
+    expect([call.w.callsWanted, off.w.callsWanted]).toEqual([true, false])
+  })
+
+  it('never reads what plainly is talk: it goes nowhere', async () => {
+    const r = minded()
+    for (const line of ['did you see the game last night', 'she said the rent went up again', 'mom says hi by the way', 'where did you put the scissors']) await r.hear(line)
+    await pass(MIN)
+    expect([r.w.rooms, r.w.boards.length, r.title()]).toEqual([[], 0, 'Report'])
+  })
+
+  it('wants more of a line while people talk, and always reads what surely is for it', async () => {
+    const r = minded()
+    r.at.answer = 'none'
+    const PERHAPS = lineOf(LINE, CROWDED)
+    await r.hear(PERHAPS)
+    await pass(SEC)
+    expect(r.w.rooms).toHaveLength(1)
+    for (const line of ['did you see the game last night', 'mom says hi by the way', 'where did you put the scissors']) (await r.hear(line), await pass(2 * SEC))
+    await r.hear(PERHAPS)
+    await pass(SEC)
+    expect(r.w.rooms).toHaveLength(1)
+    r.at.answer = 'go {Dishes}'
+    await r.hear("I'm gonna go do the dishes now")
+    await pass(SEC)
+    expect(r.title()).toBe('Dishes')
+    // Half a minute of quiet, and it is one voice in a room again.
+    await pass(31 * SEC)
+    r.at.answer = 'none'
+    await r.hear(PERHAPS)
+    await pass(SEC)
+    expect(r.w.rooms).toHaveLength(3)
+  })
+
+  it('reads only so much of what most likely is talk in an hour', async () => {
+    const r = minded()
+    r.at.answer = 'none'
+    r.service.watch(true)
+    const PERHAPS = lineOf(LINE, LIKELY)
+    for (let i = 0; i < 200; i++) (await r.hear(PERHAPS), await pass(12 * SEC))
+    expect(r.w.rooms).toHaveLength(150)
+    expect(r.service.status().recent[0].did).toBe('Talk, by the look of it')
+    r.at.answer = 'go {Dishes}'
+    await r.hear("I'm gonna go do the dishes now")
+    await pass(SEC)
+    expect(r.title()).toBe('Dishes')
+  })
+
+  it('hears what is said while it thinks, which counts', async () => {
+    const r = minded({}, 2_000)
+    await r.hear("I'm gonna go do the dishes now")
+    await pass(500)
+    await r.hear('pause')
+    expect(r.engine.state.desk.status).toBe('paused')
+    await pass(3_000)
+    expect([r.title(), r.engine.state.desk.status]).toEqual(['Report', 'paused'])
+  })
+
+  it('shows Settings what became of it', async () => {
+    const r = minded()
+    r.service.watch(true)
+    expect(r.service.status().reader).toBe('Claude')
+    r.at.answer = 'none'
+    await r.hear(ASKS)
+    await pass(MIN)
+    r.at.answer = null
+    await r.hear(ASKS)
+    await pass(MIN)
+    expect(r.service.status().recent.map((x) => x.did)).toEqual(['The AI did not answer', 'Not for Mayorly'])
+  })
+})
+
 describe('two computers in one room', () => {
   type Opts = Parameters<typeof room>[0]
   /** A Mac and a PC on one account, `net` ms from each other: what one sends is taken in by the other. The Mac runs the desk: Dishes, Report before it. */
@@ -734,6 +893,59 @@ describe('two computers in one room', () => {
     await pass(SEC)
     expect(x.runs()).toBe('mac')
     expect(x.both((r) => r.title())).not.toBe('Dishes')
+  })
+
+  /** Both have an AI to ask, each as quick as said, and it answers this. */
+  const minds = (x: Awaited<ReturnType<typeof pair>>, answer: string, mac: number, pc: number) => {
+    for (const [r, ms] of [[x.mac, mac], [x.pc, pc]] as const) {
+      r.w.reader = 'Claude'
+      r.w.read = async (told) => (await new Promise((done) => setTimeout(done, ms)), { steps: stepsOf(answer, told)!, model: 'claude-haiku', ms })
+      r.service.look()
+    }
+  }
+  // One that surely is for Mayorly, and one that may well be talk: of that one nobody says that it is being read.
+  const SURE = lineOf(LIKELY, 1.01)
+  const PERHAPS = lineOf(0.06, LIKELY)
+  it.each([20, 300])('what an AI has to read is done once too, whichever of the two is told first, %i ms from each other', async (net) => {
+    for (const line of [SURE, PERHAPS]) for (const [answer, title] of [['back', 'Report'], ['add buy eggs', 'Dishes'], ['done', null], ['none', 'Dishes']] as const) {
+      for (const [m, p] of [[600, 600], [600, 300], [1500, 300], [2000, 300], [300, 2000], [4000, 300]]) {
+        const at = `${line} (${answer}), the Mac's AI ${m} ms, the PC's ${p}`
+        const x = await pair({ net })
+        minds(x, answer, m, p)
+        x.say(line)
+        await pass(12 * SEC)
+        // What was done goes out with the sync's own push.
+        for (const r of [x.mac, x.pc]) (r.w.sent(), await pass(SEC))
+        expect(x.both(x.cleared), at).toEqual(answer === 'done' ? ['Dishes'] : [])
+        expect(x.both((r) => r.engine.state.entries.filter((e) => e.title === 'buy eggs').length), at).toBe(answer === 'add buy eggs' ? 1 : 0)
+        if (title) expect(x.both((r) => r.title()), at).toBe(title)
+        // What surely was meant for it is done where the desk is, however long its AI takes.
+        if (line === SURE) expect(x.runs(), at).toBe('mac')
+        for (const r of [x.mac, x.pc]) (r.service.stop(), r.engine.stop())
+      }
+    }
+  })
+
+  it('talk that an AI reads and lets go is nobody else\'s to hear of', async () => {
+    const x = await pair()
+    minds(x, 'none', 600, 600)
+    const said = () => [x.mac, x.pc].map((r) => r.w.flushes)
+    const before = said()
+    x.say(PERHAPS)
+    await pass(8 * SEC)
+    expect([x.mac.w.rooms.length, x.pc.w.rooms.length, said()]).toEqual([1, 1, before])
+  })
+
+  it('one that has no AI to ask leaves it to the other', async () => {
+    const x = await pair()
+    minds(x, 'back', 600, 600)
+    x.mac.w.reader = null
+    x.mac.service.look()
+    x.say(SURE)
+    await pass(8 * SEC)
+    x.pc.w.sent()
+    await pass(SEC)
+    expect([x.both((r) => r.title()), x.runs()]).toEqual(['Report', 'pc'])
   })
 
   it('also where word of the other comes only when it is asked for', async () => {

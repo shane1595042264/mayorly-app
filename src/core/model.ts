@@ -688,6 +688,9 @@ export interface VoiceSettings {
   gaming: boolean
   /** How sure it has to be before it acts. */
   sure: 'eager' | 'steady' | 'careful'
+  /** Any wording: what is no command by the book, but may be meant for it, is read by an AI of the person's own; and in a call as well. */
+  any: boolean
+  anyInCalls: boolean
   /** Acts on the voices it was taught only, once it was taught one. */
   mine: boolean
   /** A command counts only after this phrase; empty, none is needed. */

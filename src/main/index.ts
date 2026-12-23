@@ -387,8 +387,10 @@ function boot() {
     board: (b) => overlay.voice(b),
     speak: (text) => overlay.win.webContents.send(IPC.voiceSpeak, text),
     changed: () => trayAgain(),
-    capture: (line, landed) => void captureLine(line, false, landed),
+    capture: (line, landed, start) => void captureLine(line, start, landed),
     pickTask: (words, options) => clerk.pickTask(words, options),
+    reader: () => clerk.reader(),
+    understand: (room) => clerk.understand(room),
     // You saw the streamer die too and said switch a beat after the rule had: one switch.
     grace: (a) => {
       const g = stream.grace(a)

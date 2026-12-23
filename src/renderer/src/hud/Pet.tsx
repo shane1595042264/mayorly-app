@@ -57,7 +57,7 @@ interface Props {
   panel?: Rect | null
   /** That panel is the chore card, which stays for the whole rest: a notice goes on top of it rather than nowhere. */
   card?: boolean
-  /** Voice: a hop and a ring for each thing it did, a microphone with a slash while it does not hear. */
+  /** Voice: a hop and a ring for each thing it did, the ring breathing and the tomato bobbing while an AI reads what was said, a microphone with a slash while it does not hear. */
   voice?: VoiceLight | null
 }
 
@@ -66,6 +66,8 @@ const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
 const DRAG_PX = 4
 /** The hover hop, up 6 px and back, carrying whichever drawing the pet is showing. */
 const HOP_S = 0.32
+/** While it thinks it bobs by one of the drawing's own pixels, in time with its ring. */
+const THINK_PX = 3
 /** The founder's digits in the sign: 12x16 a glyph, inside the 80 px plate's 66 px of text. A clock of
  * an hour or more (seven cells, 84 px) does not fit and shows the plain text. */
 const SIGN_SCALE = 2
@@ -350,12 +352,14 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
             animate={
               reduce || dragging ? { y: 0, scale: 1 }
                 : hop ? { y: [0, -15, 0, -6, 0], scale: 1 }
+                : voice?.thinking ? { y: [0, -THINK_PX, 0], scale: 1 }
                 : hover ? { y: [0, -6, 0], scale: 1 }
                   : breathing ? { y: 0, scale: [1, 1.04, 1] }
                     : { y: 0, scale: 1 }
             }
             transition={
               hop ? { duration: HOP_S * 1.7, times: [0, 0.3, 0.62, 0.8, 1], ease: 'easeOut' }
+                : voice?.thinking ? { duration: 0.84, repeat: Infinity, ease: 'easeInOut' }
                 : hover ? { duration: HOP_S, ease: 'easeOut' }
                 : breathing ? { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
                   : { duration: 0.2 }
@@ -370,7 +374,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
             {moving && <span className="pet-resize" title="Drag to resize" aria-hidden {...handle} />}
           </motion.div>
           {/* Beside the tomato, so neither moves with it. */}
-          {hop > 0 && <i key={hop} className="pet-ring" aria-hidden />}
+          {hop > 0 ? <i key={hop} className="pet-ring" aria-hidden /> : voice?.thinking && <i className="pet-ring is-thinking" aria-hidden />}
           {voice?.deaf && (
             <span className="pet-deaf" style={{ '--hud': scale } as CSSProperties} title={voice.deaf} aria-label={voice.deaf}>
               <MicrophoneSlash weight="bold" aria-hidden />

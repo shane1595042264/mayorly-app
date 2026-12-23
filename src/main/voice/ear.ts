@@ -2,10 +2,11 @@
 // Apart from the shell so that a slow moment here never holds up the desk, and so that the models' memory is
 // given back whole when voice is turned off. It writes nothing and opens no connection.
 import type { MessagePortMain } from 'electron'
+import { forUs, LIKELY, LINE } from '../../shared/gate'
 import { pauseAfter, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
 import { Lift, loudest } from './lift'
-import { Listener, RATE, type Words } from './listener'
+import { AROUND_WORDS_MS, Listener, RATE, type Words } from './listener'
 import { sameVoice } from './speaker'
 import type { FromEar, Sound, ToEar } from './wire'
 
@@ -16,7 +17,7 @@ const why = (err: unknown) => (err instanceof Error ? err.message : String(err))
 let engine: VoiceEngine | null = null
 let port: MessagePortMain | null = null
 /** What it was told last, which is before its models are in as often as not. */
-let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: [], choosing: false, phrase: '', called: false }
+let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: [], choosing: false, phrase: '', called: false, names: null, waits: false }
 let teaching = false
 let deaf = false
 let loud = 0
@@ -33,13 +34,21 @@ const listener = () =>
   new Listener({
     engine: {
       speaking: (w) => !quiet && engine!.speaking(lift.take(w, most)),
-      // Words that may be a command are looked at twice while the pause goes on: without the hints, and for whose voice it is.
+      // Words that may be a command, by the book or in the person's own words, are looked at twice while the pause goes on:
+      // without the hints, and for whose voice it is.
       async words(samples): Promise<Studied> {
         const words = await engine!.words(samples)
-        if (!words.text || (!teaching && !shaped(words.text, expected.choosing, expected.phrase, expected.called))) return { ...words, plain: words.text, strain: 0, who: null }
+        const known = teaching || shaped(words.text, expected.choosing, expected.phrase, expected.called)
+        const likely = known || !expected.names ? 0 : forUs(words.text, expected.names)
+        if (!words.text || (!known && likely < LINE && !(expected.names && expected.waits))) return { ...words, plain: words.text, strain: 0, who: null }
         const plain = await engine!.words(samples, true)
-        const who = engine!.voice(samples)
-        return { ...words, plain: plain.text, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: who && [...who] }
+        const voice = engine!.voice(samples)
+        const studied: Studied = { ...words, plain: plain.text, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: voice && [...voice] }
+        if (expected.names && !teaching && (known || expected.waits || likely >= LIKELY)) {
+          const { text, sure, strain, who } = studied
+          say({ type: 'soon', text, plain: studied.plain, sure, strain, who, ms: Math.max(0, Math.round((samples.length * 1000) / RATE) - AROUND_WORDS_MS) })
+        }
+        return studied
       },
     },
     wait: (text) => pauseAfter(text, expected.choosing, expected.phrase),
@@ -85,7 +94,7 @@ shell.on('message', (e) => {
     makeEngine(m.root, m.models).then(
       (made) => {
         engine = made
-        engine.expect(expected.phrases)
+        engine.expect(expected.phrases, expected.names ?? [])
         say({ type: 'ready', ms: Date.now() - t })
       },
       (err) => say({ type: 'broken', why: why(err) }),
@@ -101,7 +110,7 @@ shell.on('message', (e) => {
     port?.start()
   } else if (m.type === 'expect') {
     expected = m
-    engine?.expect(m.phrases)
+    engine?.expect(m.phrases, m.names ?? [])
   } else if (m.type === 'teach') {
     teaching = m.on
   } else if (m.type === 'deaf') {

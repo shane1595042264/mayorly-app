@@ -20,6 +20,14 @@ describe('what the recognizer is told to expect', () => {
     expect(spell(['thé'])).toBe(spell(['the']))
   })
 
+  it('gives a rare word of a task as a hint by itself, and none that the model has nearly whole', () => {
+    // "otich" takes four pieces, "switch" one inside a sentence, "to" one.
+    expect(spell(['pause'], ['otich', 'switch', 'to', '写周报', ''])).toBe('▁P ause/▁p ause/▁ o t i ch')
+    expect(spell([], ['otich'])).toBe(spell(['otich']))
+    // A phrase that is said is one whatever it is made of.
+    expect(spell(['to'])).not.toBe('')
+  })
+
   it('says a phrase once, and stops at the most there may be', () => {
     expect(spell(['pause', 'Pause', 'pause '])).toBe('▁P ause/▁p ause')
     const many = Array.from({ length: 700 }, (_, i) => [...String(i)].map((c) => 'thesauciwpo'[Number(c)]).join(''))

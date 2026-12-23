@@ -1,13 +1,15 @@
 import { findTasks, isDeviceOnly, type Action, type Ear, type Id } from '@core/index'
 import type { VoiceBoard, VoiceLight, VoicePhase, VoiceStatus } from '../../shared/bridge'
 import { soundsApart } from '../../shared/sounds'
-import { asSaid, expected, makeVoice, wakeWords, WINDOW_MS, type Choice, type VoiceReply } from '../../shared/voice'
+import type { Room, Step } from '../../shared/meaning'
+import { asSaid, expected, makeVoice, namesOf, waits, wakeWords, WINDOW_MS, type Choice, type VoiceReply, type VoiceState } from '../../shared/voice'
+import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { boardOf, showing } from '../../shared/voiceboard'
 import type { BusyWatch } from '../busywatch'
 import type { Engine } from '../engine'
 import { isMine, learned, likeness, voiceprint, type Voiceprint } from './speaker'
 import { makeTurns, TURN_MS } from './turns'
-import type { FromEar, FromMic, Heard, MicWant, ToEar } from './wire'
+import type { FromEar, FromMic, Heard, MicWant, Soon, ToEar } from './wire'
 
 // Voice on a computer (MAYOR-82, docs/voice.md): when it listens and why not, whose voice counts, and what is shown
 // for what was heard. What the words mean is shared/voice.ts; the sound never comes here, only words and measures do
@@ -43,8 +45,12 @@ export interface VoiceDeps {
   calls: BusyWatch
   /** Keep the screen on, so that the computer does not lock itself and stop hearing. */
   awake(on: boolean): void
-  capture(line: string, landed: (undo: Action[]) => void): void
+  capture(line: string, landed: (undo: Action[]) => void, start: boolean): void
   pickTask(words: string, options: Choice[]): Promise<number | null>
+  /** Whose AI, by a key of the person's own, is there to read what is no command by the book; null without one. */
+  reader(): string | null
+  /** What it makes of something said, which model it was and how long it took; null when none answered in time. */
+  understand(room: Room): Promise<{ steps: Step[]; model: string; ms: number } | null>
   /** A switch of your own right after a rule switched for you: words when it is let go. */
   grace(a: Action): string | null
   /** The account is in reach, so what another computer does is heard of. */
@@ -89,6 +95,11 @@ const LOAD_MS = 2 * MIN
 /** The screen is kept on for this long after anybody was here. */
 const AWAKE_MS = 60 * MIN
 const RECENT = 8
+/** So many things said in so long that were talk, and there is talk in the room. */
+const CROWD = 4
+const CROWD_MS = 30 * SEC
+/** So much of what most likely is talk is read in an hour, and no more. */
+const DOUBTFUL_HOUR = 150
 /** Sayings of somebody's that are this unlike the rest are somebody else's. */
 const STRANGE = 0.25
 /** Fewer than this many say too little about a voice. */
@@ -132,7 +143,15 @@ export function voiceService(o: VoiceDeps): VoiceService {
   let commandAt = 0
   let watching = false
   let recent: VoiceStatus['recent'] = []
-  let talk = { n: 0, since: Date.now() }
+  let talk = { n: 0, read: 0, since: Date.now() }
+  /** What an AI was asked while the pause after the words still went on: when they are all that was said, its answer is on the way. */
+  let early: { words: string; state: VoiceState; answer: ReturnType<VoiceDeps['understand']> } | null = null
+  /** How many readings are waited for that were most likely meant for Mayorly. */
+  let thinking = 0
+  /** When what most likely was talk was read all the same, in the last hour. */
+  let doubtful: number[] = []
+  /** When something was said that was talk, lately. */
+  let passing: number[] = []
   let lit = ''
   let said = ''
   let slept = false
@@ -151,7 +170,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
   // ---- what it shows ----
 
   const status = (): VoiceStatus => ({
-    phase, why, part, mic, mics, asleep: voice.state.asleep, knows: print?.n ?? 0, models: o.models.have() ? 'all' : o.models.some() ? 'some' : 'none', recent, taught,
+    phase, why, part, mic, mics, asleep: voice.state.asleep, knows: print?.n ?? 0, models: o.models.have() ? 'all' : o.models.some() ? 'some' : 'none', recent, taught, reader: o.reader(),
     teaching: teaching && { step: teaching.at, of: teaching.phrases.length, phrase: teaching.phrases[teaching.at].text, far: teaching.phrases[teaching.at].far, heard: teaching.heard, loud: teaching.loud },
   })
   const deaf = (): string | null => {
@@ -163,7 +182,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (phase === 'unable') return `Voice cannot listen here: ${why}`
     return phase === 'fetching' ? 'Voice is not listening yet: its models are coming down' : null
   }
-  const light = (): VoiceLight => ({ deaf: deaf(), heardAt })
+  const light = (): VoiceLight => ({ deaf: deaf(), heardAt, thinking: thinking > 0 })
   const hears = () => phase === 'on' && !voice.state.asleep
   /** Said to the other computers in the room: that this one listens, is being taught, or heard a command. */
   const sayEar = (as?: Ear['as']) => engine.dispatch({ type: 'voice/ear', on: hears(), as: teaching ? 'learning' : as })
@@ -210,6 +229,9 @@ export function voiceService(o: VoiceDeps): VoiceService {
 
   // ---- what it does with words ----
 
+  const reads = () => v().any && o.reader() !== null
+  /** People are talking, or a film is on: then a line is one more of theirs sooner than something for Mayorly. */
+  const crowded = () => (passing = passing.filter((t) => Date.now() - t < CROWD_MS)).length >= CROWD
   const voice = makeVoice({
     state: () => engine.state,
     now: () => Date.now(),
@@ -223,8 +245,9 @@ export function voiceService(o: VoiceDeps): VoiceService {
     },
     capture: o.capture,
     pickTask: (text, options) => o.pickTask(text, options),
+    understand: async (room) => (await o.understand(room))?.steps ?? null,
     looking: (text) => put(boardOf(engine.state, Date.now(), 'line', `Looking for ${text}`, [], 12 * SEC)),
-    options: () => ({ askBeforeClear: v().askBeforeClear, sure: v().sure, phrase: v().phrase }),
+    options: () => ({ askBeforeClear: v().askBeforeClear, sure: v().sure, phrase: v().phrase, ...(reads() ? { reads: (text, names, righting) => ((p) => (p >= (crowded() ? CROWDED : righting ? 0 : LINE) ? p : null))(forUs(text, names)) } : {}) }),
     show: (r) => show(r),
   })
 
@@ -261,7 +284,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (phase !== 'on' && phase !== 'starting') return
     const phrases = teaching ? teaching.phrases.map((p) => p.text) : expected(voice.state, engine.state, v().phrase)
     const w = voice.state.window
-    const m: ToEar = { type: 'expect', phrases, choosing: !teaching && !!w && w.kind !== 'called' && Date.now() <= w.until, phrase: v().phrase, called: w?.kind === 'called' && Date.now() <= w.until }
+    const m: ToEar = { type: 'expect', phrases, choosing: !teaching && !!w && w.kind !== 'called' && Date.now() <= w.until, phrase: v().phrase, called: w?.kind === 'called' && Date.now() <= w.until, names: !teaching && reads() && !voice.state.asleep ? namesOf(engine.state) : null, waits: !teaching && waits(voice.state, Date.now()) }
     if (JSON.stringify(m) === told) return
     told = JSON.stringify(m)
     ears.post(m)
@@ -273,16 +296,48 @@ export function voiceService(o: VoiceDeps): VoiceService {
     tell()
   }
 
+  const alike = (h: Heard | Soon) => (print && h.who ? likeness(print, h.who) : null)
+  const isTheirs = (like: number | null, h: Heard | Soon) => like !== null && isMine(like, h.ms, v().sure)
+  /** Why something said goes to no AI: nothing yet says that it was a command, so what another voice says, or what is said in a call, is nobody's to read. */
+  const unread = (yours: boolean): string | null => (print && v().mine && !yours ? 'Not your voice' : !v().anyInCalls && o.calls.calls()?.length ? 'Said in a call' : null)
+  /** Most likely meant for Mayorly: a switch to a name it does not know, an answer, or what the filter is sure of. */
+  const likely = (room: Room, name: string | null) => name !== null || room.asking !== null || forUs(room.words, namesOf(engine.state)) >= LIKELY
+  /** A TV that is on all evening is not worth an AI's time, nor the limit of a key the clerk needs as well. */
+  const enough = () => {
+    doubtful = doubtful.filter((t) => Date.now() - t < 60 * MIN)
+    return doubtful.length >= DOUBTFUL_HOUR
+  }
+  function reading(room: Room, name: string | null) {
+    const answer = o.understand(room).catch((err) => (trouble(err), null))
+    if (likely(room, name)) {
+      thinking++
+      tell()
+      void answer.then(() => (thinking--, tell()))
+    } else doubtful.push(Date.now())
+    return answer
+  }
+  /** The words so far, while it waits whether more comes: an AI begins on them. */
+  function begin(h: Soon) {
+    if (phase !== 'on' || teaching) return
+    const would = voice.would({ text: h.text, plain: h.plain, strain: h.strain, sure: h.sure })
+    if (would.kind !== 'ask' || unread(isTheirs(alike(h), h)) || turns.learning(Date.now()) || (!likely(would.room, would.name) && enough())) return
+    early = { words: `${would.room.words}\n${would.room.or}`, state: voice.state, answer: reading(would.room, would.name) }
+  }
+
   /** `at`: when the words came in here, which may be a while ago where what was said before took its time. */
   async function take(h: Heard, mine: number, at: number) {
     if (mine !== turn || phase !== 'on') return
     const words = { text: h.text, plain: h.plain, strain: h.strain, sure: h.sure }
-    const { kind, own } = voice.would(words)
+    const would = voice.would(words)
+    const { kind } = would
+    // What answers a question of this computer's own is no other's to do.
+    const own = would.own || (would.kind === 'ask' && would.room.asking !== null)
     const measures = `${h.ms} ms said at ${h.loud} dB, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}`
     if (kind === 'none') {
       // Counted, with nothing of what it was; one that nearly was a command says which and how nearly, or nobody could
       // tell from the log whether what is let go is a room's talk or the person not being heard.
       talk.n++
+      passing.push(Date.now())
       if (h.strain > 0 && h.text !== h.plain) {
         const nearly = voice.would(h.text)
         log.info('[voice]', `let go${nearly.kind === 'none' ? '' : `, nearly ${deed(nearly)}`}: ${measures}`)
@@ -293,7 +348,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       expect()
       return
     }
-    const like = print && h.who ? likeness(print, h.who) : null
+    const like = alike(h)
     const whose = like === null ? '' : `, like you ${like.toFixed(2)}`
     const left = (why: string, did: string) => {
       log.info('[voice]', `${kind} ${why}: ${measures}${whose}`)
@@ -301,30 +356,76 @@ export function voiceService(o: VoiceDeps): VoiceService {
     }
     const ended = at - h.lag
     if (turns.learning(ended)) return left('let go, another computer is learning a voice', 'For the computer that learns your voice')
-    const yours = like !== null && isMine(like, h.ms, v().sure)
+    const yours = isTheirs(like, h)
+    const surely = would.kind !== 'ask' || likely(would.room, would.name)
+    const begun = would.kind === 'ask' && early?.words === `${would.room.words}\n${would.room.or}`
+    const no = kind === 'ask' ? (unread(yours) ?? (!surely && !begun && enough() ? 'Talk, by the look of it' : null)) : null
     if (print && v().mine && !yours) {
       // The others are told, or one that knows no voice would do for anybody what this one does not.
-      if (turns.others()) {
+      if (surely && turns.others()) {
         sayEar('stranger')
         o.flush()
       }
-      return left('let go, not your voice', 'Not your voice')
+      if (!no) return left('let go, not your voice', 'Not your voice')
     }
-    const first = own ? [] : turns.before()
-    const theirs = first.length ? await turns.heard(first, ended, at + first.length * TURN_MS) : null
-    // Not a voice that one knows, or too far from it to tell; this one knows it.
-    if (theirs === 'took' || (theirs === 'stranger' && !(print && yours))) {
-      voice.close()
-      put(null)
-      expect()
-      return left('left to the other computer', 'Left to the other computer')
+    if (no) {
+      talk.n++
+      return remember(h, no)
     }
-    if (mine !== turn) return
-    // Said with what comes of it at once, and before what the clerk takes seconds over, or what is only a question.
+    /** Whether it is this computer that does it, when several in the room heard it. */
+    const ours = async () => {
+      const first = own ? [] : turns.before()
+      const theirs = first.length ? await turns.heard(first, ended, at + first.length * TURN_MS) : null
+      // Not a voice that one knows, or too far from it to tell; this one knows it.
+      if (theirs === 'took' || (theirs === 'stranger' && !(print && yours))) {
+        voice.close()
+        put(null)
+        expect()
+        left('left to the other computer', 'Left to the other computer')
+        return false
+      }
+      return mine === turn
+    }
+    /** The others hear that this one does it: with what comes of it, and before what the clerk takes seconds over, or what is only a question. */
+    let read: { model: string; ms: number } | null = null
+    let silent = false
+    if (kind !== 'ask') {
+      if (!(await ours())) return
+    } else talk.read++
     const others = turns.others()
-    if (others) sayEar()
-    const doing = voice.hear(words).then((r) => {
-      log.info('[voice]', `${r.kind === 'none' ? 'let go, something else was said meanwhile' : deed(r)}: ${measures}${whose}`)
+    // An AI may take longer than the others wait: whose turn it is says at once that it is at it.
+    const says = others && (kind !== 'ask' || (surely && (own || !turns.before().length)))
+    if (says) sayEar()
+    const asked = voice.state
+    const doing = voice.hear(words, {
+      read: async (room, _ids, name) => {
+        const begun = early?.words === `${room.words}\n${room.or}` && early.state === asked ? early.answer : null
+        early = null
+        const answer = await (begun ?? reading(room, name))
+        read = answer
+        silent = !answer
+        return answer?.steps ?? null
+      },
+      before: async () => {
+        if (!(await ours())) return !(silent = true)
+        if (!says && turns.others()) {
+          sayEar()
+          o.flush()
+        }
+        return true
+      },
+    }).then((r) => {
+      const by = read ? `, read by ${read.model} in ${read.ms} ms` : ''
+      if (kind === 'ask' && r.kind === 'none') {
+        // Talk after all, as most of what is read is.
+        talk.n++
+        if (!surely && !silent) passing.push(Date.now())
+        if (!silent) remember(h, 'Not for Mayorly')
+        else if (!read) remember(h, 'The AI did not answer')
+        expect()
+        return
+      }
+      log.info('[voice]', `${r.kind === 'none' ? 'let go, something else was said meanwhile' : deed(r)}: ${measures}${whose}${by}`)
       remember(h, r.kind === 'none' ? 'Let go' : 'says' in r && r.says ? r.says : 'Done')
       // What surely was theirs teaches it the room, and how they sound from across it.
       if (print && h.who && (r.kind === 'act' || r.kind === 'choose')) {
@@ -334,9 +435,9 @@ export function voiceService(o: VoiceDeps): VoiceService {
         if (printNew && Date.now() - printSaved > 10 * MIN) keepPrint()
       }
     })
-    if (others) o.flush()
-    // The clerk takes seconds over a name: what is said meanwhile is heard, and puts an end to it.
-    if (kind !== 'clerk') await doing
+    if (says) o.flush()
+    // An AI takes a second, or more over a name: what is said meanwhile is heard, and puts an end to it.
+    if (kind !== 'clerk' && kind !== 'ask') await doing
     else doing.catch(trouble)
   }
   const trouble = (err: unknown) => log.warn('[voice]', err instanceof Error ? err.message : String(err))
@@ -411,7 +512,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (engine.away) return 'the screen is locked'
     if (v().offOnBattery && o.battery()) return 'this computer runs on its battery'
     if (!v().gaming && engine.state.settings.gaming) return 'gaming mode'
-    o.calls.want(v().offInCalls)
+    // What is said in a call is nobody else's to read either.
+    o.calls.want(v().offInCalls || (reads() && !v().anyInCalls))
     if (v().offInCalls && o.calls.calls()?.length) return 'you are in a call'
     return null
   }
@@ -474,7 +576,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
       if (!teaching) return
       teaching.loud = m.loud
       tell()
-    } else if (m.type === 'heard') {
+    } else if (m.type === 'soon') begin(m)
+    else if (m.type === 'heard') {
       if (teaching) return learn(m)
       const [mine, at] = [turn, Date.now()]
       line = line.then(() => take(m, mine, at)).catch(trouble)
@@ -506,7 +609,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       if (phase !== 'on') log.info('[voice]', `listening on ${words(mics.length || 1, 'microphone')} here, the ${want().mic ? 'one picked' : "system's own"}`)
       set('on')
       expect()
-      if (greets) o.say(v().phrase ? `Voice listens: say ${v().phrase}, then switch` : 'Voice listens: say switch, or switch to a task')
+      if (greets) o.say(`Voice listens: say ${v().phrase ? `${v().phrase}, then ` : ''}${reads() ? 'what you want, in your own words' : v().phrase ? 'switch' : 'switch, or switch to a task'}`)
       greets = false
       return
     }
@@ -567,6 +670,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (running) {
       if (other || (phase === 'failed' && !opening && Date.now() >= retryAt)) join()
       expect()
+      // A key was added, or the last one stopped working.
+      tell()
     } else if (phase === 'resting' || Date.now() >= retryAt) {
       // After a rest at once, whatever failed before it: a new failure says its own why.
       running = true
@@ -636,8 +741,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
         look()
         keepAwake()
         if (Date.now() - talk.since < 60 * MIN) return
-        if (talk.n) log.info('[voice]', `${talk.n} other things said in an hour`)
-        talk = { n: 0, since: Date.now() }
+        if (talk.n) log.info('[voice]', `${talk.n} other things said in an hour${talk.read ? `, ${talk.read} read by the AI` : ''}`)
+        talk = { n: 0, read: 0, since: Date.now() }
       }, LOOK_MS)
       look()
     },

@@ -29,7 +29,7 @@ function readSeen(): string | null {
     return null
   }
 }
-const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
+const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, heard: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
 
 /** ?demo&clerk: a stand-in key, so the capture box sends instructions to the clerk's demo reading. */
 const DEMO_KEY = { id: 'demo', provider: 'gemini' as const, keyHint: 'demo', models: ['demo'], defaultModel: 'demo', preferredModel: null, status: 'ok' as const, lastError: null, lastCheckedAt: 0, createdAt: 0 }
@@ -138,7 +138,7 @@ export function createWebBridge(): Bridge {
   const voice = scratch
     ? demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say: (text) => clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now(), immersive: true })) })
     : undefined
-  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceStands: voice.set, switches: () => switches }
+  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, switches: () => switches }
 
   // The eye break, on the page: the desktop's clock (shared/eyes.ts) with what a tab can see of you.
   let eyes: EyeClock = eyeClock(Date.now())

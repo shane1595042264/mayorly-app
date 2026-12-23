@@ -4,11 +4,17 @@
 /** The most phrases at once: every command and the tasks most likely to be named. */
 export const MOST = 240
 
+/** So many pieces make a word that the model has to spell. */
+const RARE = 3
+
 /**
  * Makes the speller for a model's pieces (its tokens.txt: a piece and its number on each line). A phrase
- * with a word the pieces cannot spell is left out: one such word would drop the whole list.
+ * with a word the pieces cannot spell is left out: one such word would drop the whole list. `alone`: words
+ * that tell a task, each a hint by itself when it is a rare one ("Shanbay", in whatever is said around it). One the
+ * model has nearly whole it hears without a hint, and as one would bend other words into it, "lead code" into
+ * "League code".
  */
-export function hotwords(tokens: string): (phrases: string[], score?: number) => string {
+export function hotwords(tokens: string): (phrases: string[], alone?: string[], score?: number) => string {
   const ids = new Map<string, number>()
   for (const line of tokens.split('\n')) {
     const i = line.lastIndexOf(' ')
@@ -41,9 +47,9 @@ export function hotwords(tokens: string): (phrases: string[], score?: number) =>
     }
     return out.join(' ')
   }
-  return (phrases, score) => {
+  return (phrases, alone = [], score) => {
     const all = new Set<string>()
-    for (const raw of phrases) {
+    for (const raw of [...phrases, ...alone.filter((w) => (word(w)?.length ?? 0) >= RARE)]) {
       // Letters, digits and apostrophes: a slash, a colon, a hash or an at sign would be read as the list's own marks.
       const phrase = raw.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").replace(/[^A-Za-z0-9']+/g, ' ').trim()
       if (!phrase) continue

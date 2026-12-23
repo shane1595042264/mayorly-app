@@ -15,24 +15,27 @@ type Voice = NonNullable<Bridge['voice']>
 
 const SYSTEM = IS_MAC ? 'macOS' : 'Windows'
 
-/** What can be said, as it is said. `key`: the one that switches back, as it is bound here. */
-const sayings = (key: string): [string, string][] => [
-  ['Switch', `back to the task before${key ? `, as ${key} does` : ''}`],
-  ['Switch to the dishes', 'any open task or couch item, by its name or a part of it'],
-  ['The second one', 'when several fit, numbered on the screen'],
-  ['Pause, Resume, Skip the rest', 'the timer'],
-  ['Done', 'clears what is on the desk'],
-  ['Add buy eggs', 'a line, as in Capture'],
-  ["What's on", 'the task and how it stands'],
-  ['Undo', 'takes back the last thing it did'],
-  ['Go to sleep, Wake up', 'it stops hearing commands, and hears them again'],
+/** What can be said, as it is said, what it does, and the same in other words. `key`: the one that switches back, as it is bound here. */
+const sayings = (key: string): [string, string, string][] => [
+  ['Switch', `back to the task before${key ? `, as ${key} does` : ''}`, 'swap the task, the other one, take me back'],
+  ['Switch to the dishes', 'any open task or couch item, by its name or a part of it', "okay, dishes; I'm gonna wash up now"],
+  ['The second one', 'when several fit, numbered on the screen', 'oh go to that, the one for work'],
+  ['Pause, Resume, Skip the rest', 'the timer', "one sec, someone's at the door; I'm back"],
+  ['Done', 'clears what is on the desk', "that one's finished, check it off"],
+  ['Add buy eggs', 'a line, as in Capture', 'I need to buy eggs, note to self'],
+  ["What's on", 'the task and how it stands', 'how long do I have, what was I doing'],
+  ['Undo', 'takes back the last thing it did', 'oh no, not that one'],
+  ['Go to sleep, Wake up', 'it stops hearing commands, and hears them again', 'stop listening for a while'],
 ]
 
 const SURE: { id: VoiceSettings['sure']; label: string; says: string }[] = [
   { id: 'eager', label: 'Eager', says: 'Hears nearly everything you say to it. Now and then it takes a few words of talk for a command: say undo.' },
   { id: 'steady', label: 'Steady', says: 'Lets go of what it is less sure of, so from another room it may need to hear you twice.' },
-  { id: 'careful', label: 'Careful', says: 'Acts only on what it heard clearly.' },
+  { id: 'careful', label: 'Careful', says: 'Acts only on what it heard clearly, and asks before it does what your AI made of other words.' },
 ]
+
+/** What it says of something it heard and did nothing with (service.ts). */
+const NOT_DONE = new Set(['No command', 'Said to another assistant', 'Said in a call', 'Not your voice', 'Not for Mayorly', 'The AI did not answer'])
 
 export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; open: boolean }) {
   const v = s.settings.voice
@@ -54,7 +57,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
     <>
       <Row
         title="Listen"
-        desc={`It hears you all the time it is on, so the light that says the microphone is in use stays on, and it takes about half a gigabyte of memory. What it hears stays on this computer: no sound is kept or sent. Only a line you add, or a task's name it cannot find (with the titles of the tasks used lately), goes to the clerk, as if you had typed it.`}
+        desc={`It hears you all the time it is on, so the light that says the microphone is in use stays on, and it takes about half a gigabyte of memory. No sound is kept or sent: it is turned into words on this computer, and what is not for Mayorly is dropped at once. A line you add goes to the clerk, as if you had typed it.`}
         setting="voice, speech, microphone, listen, talk, say, commands, hands free, speak, privacy"
       >
         <div className="checks">
@@ -69,12 +72,33 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         )}
       </Row>
 
-      <Row title="What you can say" desc="As short as this. It acts when you stop, and only when a command is all you said, so talk about a switch does nothing." setting="voice commands, switch, pause, resume, undo, done, what can I say">
+      <Row
+        title="In your own words"
+        desc="No commands to learn. Say it as you would to somebody who sees your desk and your list: an AI of yours works out what you mean, in about a second."
+        setting="any wording, ai, claude, gemini, chatgpt, semantic, natural, understand, meaning, privacy, sent"
+      >
+        <div className="checks">
+          <Check label="Let my AI work out what I mean" value={v.any} onChange={(any) => set({ any })} />
+          {v.any && <Check label="Also while I am in a call" value={v.anyInCalls} onChange={(anyInCalls) => set({ anyInCalls })} />}
+        </div>
+        <p className="field-help">
+          {!v.any
+            ? 'Off, it knows only the short ones below, with any task by its name. A name it cannot find still goes to the clerk, with the titles of the tasks used lately.'
+            : st.reader
+              ? `${st.reader} reads it, with your key. What may be meant for Mayorly is sent as text, with the titles of your open tasks and what is on the desk. Never the sound${v.anyInCalls ? '' : ', never what is said in a call'}, and once it knows your voice, never what anybody else says. Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
+              : 'It needs an AI key of yours that works: under Clerk, AI keys. Until then it knows only the short ones below, with any task by its name.'}
+        </p>
+      </Row>
+
+      <Row title="What you can say" desc="These act at once, on this computer, with no AI and no internet. Anything else that means the same is for your AI. Talk about a switch does nothing." setting="voice commands, switch, pause, resume, undo, done, what can I say">
         <dl className="sayings">
-          {sayings(hotkeyLabel(s.settings.hotkeys.switch)).map(([say, does]) => (
+          {sayings(hotkeyLabel(s.settings.hotkeys.switch)).map(([say, does, or]) => (
             <div key={say}>
               <dt>{say}</dt>
-              <dd>{does}</dd>
+              <dd>
+                {does}
+                {v.any && st.reader && <span className="sayings-or">or: {or}</span>}
+              </dd>
             </div>
           ))}
         </dl>
@@ -127,7 +151,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
               <li key={`${r.at}${r.heard}`}>
                 <span className="mono">{new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
                 <span className="heard-words">{r.heard}</span>
-                <span className={r.did === 'No command' || r.did === 'Said to another assistant' ? 'heard-none' : ''}>{r.did}</span>
+                <span className={NOT_DONE.has(r.did) ? 'heard-none' : ''}>{r.did}</span>
               </li>
             ))}
           </ul>

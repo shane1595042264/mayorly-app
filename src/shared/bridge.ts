@@ -164,6 +164,8 @@ export interface VoiceBoard {
 export interface VoiceLight {
   deaf: string | null
   heardAt: number
+  /** An AI reads what was said, and it was most likely meant for Mayorly: the pet shows that it is at it. */
+  thinking?: boolean
 }
 
 /** off, or why it does not listen: it cannot here, nobody was asked for the microphone yet, refused, its models are coming, it starts, it rests for a while, something failed. on: it listens. */
@@ -185,6 +187,8 @@ export interface VoiceStatus {
   knows: number
   /** Whether the models are on this disk, all or some of them. */
   models: 'all' | 'some' | 'none'
+  /** Whose AI reads what is no command by the book, by its name; null without a key of the person's own that works. */
+  reader: string | null
   /** Learning the voice: which phrase to say, what came instead, how loud it is. */
   teaching: { step: number; of: number; phrase: string; far: boolean; heard: string | null; loud: number } | null
   /** How the last lesson ended, until its page is left. */
@@ -266,7 +270,8 @@ export interface AiPublic {
   keys: AiKeyPublic[]
   preferredProvider: AiProvider | null
   providers: Record<AiProvider, string>
-  usage: { days: number; calls: number; costMicroUsd: number }
+  /** What the last days came to: lines filed, things said that were read for voice, and what both cost. */
+  usage: { days: number; calls: number; heard: number; costMicroUsd: number }
   sync: AiKeySync
   /** The free uses on Mayorly's own key, counted on the signed-in account. */
   free?: { used: number; limit: number; available: boolean; signedIn: boolean; unlimited?: boolean; admin?: boolean }

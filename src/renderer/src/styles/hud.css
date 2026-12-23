@@ -738,6 +738,9 @@ body.effects { background: transparent; }
 .pet-right .pet-ring { right: 0; }
 .pet-left .pet-ring { left: 0; }
 @keyframes pet-ring { from { opacity: 0.95; transform: scale(0.6); } to { opacity: 0; transform: scale(1.9); } }
+/* It heard you, and an AI works out what you meant: the ring waits under the tomato, breathing, until it spreads or goes. */
+.pet-ring.is-thinking { animation: pet-think 0.42s ease-in-out infinite alternate; }
+@keyframes pet-think { from { opacity: 0.35; transform: scale(0.45); } to { opacity: 0.95; transform: scale(0.85); } }
 /* It does not hear: put to sleep, or resting (service.ts). In the strip the sign's margin leaves under it, and 4 px of
    the screen past the tomato's foot whatever the HUD's scale (--hud, Pet.tsx): a notice begins 5 px under the tomato
    and a Mac's window ends 12 px under it (shared/pet.ts). So it stands clear of his drawing, the sign and the caption,
@@ -749,6 +752,7 @@ body.effects { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .voice-left { animation: none; }
   .pet-ring { animation: none; opacity: 0; }
+  .pet-ring.is-thinking { animation: none; opacity: 0.8; }
 }
 
 /* ------------------------------------------------------------ tips (hud/Tips.tsx) */

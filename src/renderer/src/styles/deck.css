@@ -660,6 +660,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .sayings > div:first-child { padding-top: 0; border-top: 0; }
 .sayings dt { font-size: 16px; font-weight: 500; color: var(--ink); }
 .sayings dd { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+.sayings-or { display: block; color: var(--ink-3); }
 .voice-taught { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink); }
 .teach { display: grid; gap: 12px; }
 .teach-phrase { margin: 0; font-size: 34px; font-weight: 600; line-height: 1.1; color: var(--ink); overflow-wrap: anywhere; }

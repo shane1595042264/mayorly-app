@@ -1,0 +1,141 @@
+/**
+ * Any wording (MAYOR-82, docs/voice.md): what an AI is told of something said in the room, and its answer as steps.
+ * There is no list of commands to learn: the exact ones (voice.ts) act at once, and what is none of them but may be meant
+ * for Mayorly is read here, by meaning, with the desk, the tasks and the question on the screen in view: "learning
+ * Shanbei", "swap the task", "oh go to that one". Pure: voice.ts makes the room and does the steps, the clerk
+ * (ai/service.ts) asks.
+ *
+ * The answer is a few short words a line, not JSON: any model writes them right, and in a third of the time.
+ */
+
+/** A task or a choice as the AI sees it. */
+export interface Named {
+  title: string
+  where: string
+}
+
+/** What it is told. */
+export interface Room {
+  /** The words with no lean toward what was expected, and leaning, where that made a difference. */
+  words: string
+  or: string | null
+  /** The day and the time, as the person's clock shows them. */
+  now: string
+  /** The desk in words, its tasks by their number in the list. */
+  desk: string
+  /** What Mayorly did last because of something said, when that was a moment ago. */
+  did: string | null
+  /** The question on the screen: which of these, or yes or no. */
+  asking: { says: string; options: Named[]; yes: boolean } | null
+  /** The open tasks and the couch, the last used first. */
+  tasks: Named[]
+}
+
+/** One thing to do. `maybe`: it may well be meant otherwise. */
+export type Step = { maybe?: true } & (
+  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'yes' | 'no' }
+  /** By their numbers from 1: of the tasks, and of the choices for `pick`. None for the task on the desk (`done`), or for the whole day (`today`). */
+  | { do: 'go' | 'done' | 'pick' | 'today'; n: number[] }
+  | { do: 'new' | 'add'; text: string }
+)
+
+export const MEANING_SYSTEM = `You are the ears of Mayorly, a task timer on a person's computer. It keeps one task on the desk and times it in blocks with rests between them. A microphone in the room is always on. You are given one stretch of speech, what is on the desk, and the person's tasks. Work out what they want the timer to do now, if anything.
+
+There are no set commands, and nobody says the app's name first. "swap", "the other one", "learning Spanish", "okay, dishes", "I'm back", "that one's finished" are all requests, in whatever words they come, also with a word to somebody else around them ("babe, I'm gonna work out now, back in an hour").
+
+The words were written down by a speech recognizer that hears badly and writes names as other words. Say them out loud: "shan bay", "shanbei" or "champagne" may be Shanbay, "lead code" LeetCode, "b g three" Baldur's Gate 3, "you too" YouTube. A task may also be called by what it is or by a part of it: "the vocabulary thing", "that rent stuff", "my game", "the train one", "today's one".
+
+Most of what a room says is not for the timer: talk to another person, a call, a meeting, a game's voice chat, a stream or a TV, a story, a joke, a question to somebody, something about somebody else, about the past, about later or tomorrow, about another thing than the timer and these tasks. All of that is none, also when a task's name is in it: "did you call your dad", "Nina is learning Spanish", "I went to the gym yesterday", "the lease is so expensive". So are words that people say to each other all the time, alone: "okay", "hold on", "let's go", "I'm done", "wait", "stop it", and what is said of a video or a game: "pause it, look at that guy", "wait for me, don't pull yet". Ask yourself: would this person be glad if the timer did it now?
+
+But when they say that they do a task of the list now, or are about to, or want to, or that it begins, that is a request to go to it, even said to nobody or to somebody in the room: "I'm gonna call my dad", "alright, laundry time", "I wanna play some League", "just TV for a bit", "he's live, put the stream on", "oh, my dad's calling, I'm taking it". So is a task's name with next to nothing around it: "uh, dishes", "queue popped, League". And when they say that a task of the list is finished, it is done: "we signed the lease, so that's off the list".
+
+Answer with these lines only, one for each thing to do, in the order said:
+none - it is not for the timer
+back - to the task before this one: they want to switch, or to go on with what they were on earlier, and no task is named or described
+go N - to task N of the list
+go N M - two or more fit the words equally well: all of them, the likeliest first
+new NAME - they ask for something to be started that is not on the list ("start a task for the taxes", "put me on baking bread"); only saying that they do such a thing is none
+next - to whatever comes next in the plan
+pause - stop the clock for now ("stop the timer", "don't count this"), or they step away for a moment
+resume - start the stopped clock again, or they are back
+work - end the rest and get on with the work
+rest - a break now
+done - the task on the desk is finished
+done N - another task of the list is finished
+undo - take back what Mayorly just did ("put it back", "that wasn't for you"), or it was the wrong one; when they say which one they meant instead, that is go N
+what - they ask what they are on, how long is left or how it stands
+today - they ask how much they did today, or how the day goes; today N - how long they were on task N today
+add WORDS - something new to do or remember for later: the thing itself in their words, with its day or time, without the asking
+stop - they are done for the day, or with working at all ("stand down"): the timer off
+sleep - stop listening for a while
+
+Put ? at the end of a line when it may well be meant otherwise.`
+
+/** Said besides when a question is on the screen. */
+const ASKED = `
+
+Mayorly has just asked something, and they are looking at it on the screen, so what is said now is most likely the answer. Two more lines:
+pick N - choice N of those on the screen, meant by its number, its place ("the top one", "the last"), its name, a part of it or what it is, or by pointing ("oh go to that" is the first)
+no - none of them, never mind, not now
+What names another task of the list is go N. Talk that answers nothing is none, and so is what they say to somebody else in the room, also when it begins with yes or no.`
+const YES_NO = `
+
+Mayorly has just asked a yes or no question on the screen, so what is said now is most likely the answer. Two more lines:
+yes - they agree, in any words
+no - they do not, or never mind
+Anything else is as above. What they say to somebody else in the room is none, also when it begins with yes or no: "sure, sure, tell her I said hi", "no, I don't want any more rice".`
+
+export const systemFor = (r: Room): string => MEANING_SYSTEM + (r.asking ? (r.asking.yes ? YES_NO : ASKED) : '')
+
+/** One line, with nothing in it that could be taken for the end of a quote or for another line. */
+const plain = (text: string, most: number) => text.replace(/\s+/g, ' ').replace(/"/g, "'").trim().slice(0, most)
+
+export function promptFor(r: Room): string {
+  const list = (items: Named[]) => items.map((t, i) => `${i + 1}. ${plain(t.title, 80)} (${plain(t.where, 30)})`).join('\n')
+  return [
+    `Tasks, the last used first:\n${list(r.tasks) || 'none'}`,
+    `\nNow: ${r.now}. ${r.desk}`,
+    ...(r.did ? [`Mayorly just did: ${plain(r.did, 160)}`] : []),
+    ...(r.asking ? [`On the screen: ${plain(r.asking.says, 160)}${r.asking.yes ? '' : `\n${r.asking.options.map((o, i) => `choice ${i + 1}: ${plain(o.title, 80)} (${plain(o.where, 30)})`).join('\n')}`}`] : []),
+    `Heard: "${plain(r.words, 300)}"${r.or ? `\nOr, as it may have been: "${plain(r.or, 300)}"` : ''}`,
+  ].join('\n')
+}
+
+const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo', 'what', 'stop', 'sleep', 'yes', 'no'])
+/** More than this at once was not asked for. */
+const MOST_STEPS = 3
+
+/**
+ * The answer as steps: none when it is not for the timer, null when it is no answer at all. A number that stands for
+ * nothing on the list is dropped, and a line that is none of the words is no step.
+ */
+export function stepsOf(text: string, r: Pick<Room, 'tasks' | 'asking'>): Step[] | null {
+  const out: Step[] = []
+  let understood = false
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/^[\s>*`"'\-–•\d.)]*(?=[a-z])/i, '').replace(/[\s`"'.]+$/, '')
+    const [, word, rest] = line.match(/^([a-z]+)\b[\s:]*(.*)$/i) ?? []
+    if (!word) continue
+    const what = word.toLowerCase()
+    if (what === 'none') {
+      understood = true
+      continue
+    }
+    const maybe = /\?$/.test(line) ? { maybe: true as const } : {}
+    const said = rest.replace(/\s*\?$/, '').trim()
+    if (ALONE.has(what)) out.push({ do: what, ...maybe } as Step)
+    else if (what === 'go' || what === 'done' || what === 'pick' || what === 'today') {
+      // "go 12 (Write IEM report)" is task 12, whatever numbers are in its name.
+      const most = what === 'pick' ? (r.asking?.options.length ?? 0) : r.tasks.length
+      const n = [...new Set((said.match(/^[\s\d,]+/)?.[0].match(/\d+/g) ?? []).map(Number))].filter((x) => x >= 1 && x <= most)
+      if (n.length || ((what === 'done' || what === 'today') && !/^\d/.test(said))) out.push({ do: what, n, ...maybe })
+      else continue
+    } else if (what === 'new' || what === 'add') {
+      const name = said.replace(/^["']|["']$/g, '').trim()
+      if (!name) continue
+      out.push({ do: what, text: name.slice(0, 200), ...maybe })
+    } else continue
+    understood = true
+  }
+  return understood ? out.slice(0, MOST_STEPS) : null
+}

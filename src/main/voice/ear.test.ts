@@ -28,7 +28,7 @@ beforeEach(async () => {
   made.engine = {
     speaking: (w: Float32Array) => (windows.push(w[0]), (loud = w[0] !== 0)),
     words: async (_s: Float32Array, free?: boolean) => ({ text: next, sure: 0.9, pieces: 2, score: free ? -1 : -2 }),
-    expect: (p: string[]) => void told.push(p),
+    expect: (p: string[], alone: string[] = []) => void told.push([...p, ...alone.map((w) => `(${w})`)]),
     voice: (s) => voice(s),
   } satisfies VoiceEngine
   let on: (e: { data: ToEar; ports: unknown[] }) => void = () => {}
@@ -38,7 +38,7 @@ beforeEach(async () => {
   post({ type: 'start', root: '/', models: '/' })
   expect(loud).toBe(false)
 })
-const expects = (m: Partial<Extract<ToEar, { type: 'expect' }>>): ToEar => ({ type: 'expect', phrases: [], choosing: false, phrase: '', called: false, ...m })
+const expects = (m: Partial<Extract<ToEar, { type: 'expect' }>>): ToEar => ({ type: 'expect', phrases: [], choosing: false, phrase: '', called: false, names: null, waits: false, ...m })
 const ready = async () => {
   made.land()
   await tick()
@@ -55,6 +55,31 @@ async function say(text: string) {
   return said.filter((m) => m.type === 'heard').at(-1)
 }
 
+describe('what an AI may have to read', () => {
+  const NAMES = ['dishes', 'report']
+  it('is told while the pause goes on, with whose voice it is, when it surely is a request or anything said may be one', async () => {
+    await ready()
+    const soon = () => said.filter((m) => m.type === 'soon').length
+    // With no AI to ask, it is talk like any other.
+    expect(await say('take me back to whatever I had going before this')).toMatchObject({ who: null })
+    post(expects({ names: NAMES }))
+    expect(await say('take me back to whatever I had going before this')).toMatchObject({ who: [1, 0] })
+    expect(soon()).toBe(1)
+    expect(await say('she said the rent went up again')).toMatchObject({ who: null })
+    // It asked something, or did something a moment ago.
+    post(expects({ names: NAMES, waits: true }))
+    expect(await say('she said the rent went up again')).toMatchObject({ who: [1, 0] })
+    expect(soon()).toBe(2)
+  })
+
+  it('is told too when it is a command by the book, which may have a name nothing matches', async () => {
+    await ready()
+    post(expects({ names: NAMES }))
+    await say('switch to the moon landing')
+    expect(said.filter((m) => m.type === 'soon')).toHaveLength(1)
+  })
+})
+
 describe('the voice process', () => {
   it('leans toward what it was told before its models were in', async () => {
     post(expects({ phrases: ['switch', 'pause'] }))
@@ -65,6 +90,9 @@ describe('the voice process', () => {
     expect(told).toEqual([['switch', 'pause', 'the dishes']])
     post(expects({ phrases: ['yes', 'no'] }))
     expect(told.at(-1)).toEqual(['yes', 'no'])
+    // The words that tell a task, where what is said in one's own words counts too.
+    post(expects({ phrases: ['yes', 'no'], names: ['shanbay'] }))
+    expect(told.at(-1)).toEqual(['yes', 'no', '(shanbay)'])
   })
 
   it('takes a voice print of what is shaped like a command: with a wake phrase, only after it, however long ago it was said', async () => {

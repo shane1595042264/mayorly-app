@@ -6,6 +6,7 @@ import { costMicroUsd, rankModels } from './catalog'
 import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider } from './detect'
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
 import type { VaultSecret } from './keysync'
+import { promptFor, stepsOf, systemFor, type Room, type Step } from '../meaning'
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 
@@ -25,10 +26,12 @@ interface UsageEvent {
   at: number
   provider: AiProvider
   model: string
-  feature: 'validate' | 'file'
+  /** `voice`: what was said in a room and read, summed over a day for each model, since there are hundreds a day: `n` of them. */
+  feature: 'validate' | 'file' | 'voice'
   inputTokens: number
   outputTokens: number
   costMicroUsd: number
+  n?: number
 }
 
 interface Saved {
@@ -55,6 +58,11 @@ const TUNING_VERSION = 2
 const BRIEF = /quota|exceeded|rate.?limit|resource.?exhausted|too many requests|overloaded|high demand/i
 const BRIEF_REST_MS = 10 * 60_000
 const DAY_REST_MS = 24 * 3_600_000
+
+/** Something said is understood within this, or let go; what an answer usually takes, and when a second key is asked too. */
+const UNDERSTAND_MS = 5_000
+const UNDERSTAND_USUAL_MS = 900
+const UNDERSTAND_HEDGE_MS = 1_500
 
 /** When a failing key is tried again on its own. */
 export function retryAt(k: { lastError: string | null; lastCheckedAt: number }): number {
@@ -148,6 +156,7 @@ const REMOVED_KEEP = 50
 
 const MAX_PROBES = 4
 const USAGE_KEEP = 500
+const HEARD_SAVE_MS = 5 * 60_000
 const FILE_TIMEOUT_MS = 9_000
 /** What a person sees when the free uses are gone. */
 export const FREE_USED_UP = 'The 10 free AI uses are used up. Add your own AI key in Settings to keep the clerk filing.'
@@ -283,6 +292,7 @@ export class AiClerk {
       usage: {
         days: 30,
         calls: recent.filter((u) => u.feature === 'file').length,
+        heard: recent.reduce((n, u) => n + (u.feature === 'voice' ? (u.n ?? 1) : 0), 0),
         costMicroUsd: recent.reduce((n, u) => n + u.costMicroUsd, 0),
       },
     }
@@ -789,6 +799,73 @@ export class AiClerk {
     }
   }
 
+  /** Whose AI reads what the person says in words of their own (`understand`): by a key of theirs, or null without one that works. */
+  reader(): string | null {
+    const k = this.readers()[0]
+    return k ? PROVIDER_LABEL[k.provider] : null
+  }
+  private readers(): KeyRecord[] {
+    const first = this.pick()
+    const took = (k: KeyRecord) => this.tookLately.get(k.id) ?? (k === first ? UNDERSTAND_USUAL_MS : UNDERSTAND_USUAL_MS + 1)
+    return this.data.keys.filter((k) => k.status === 'ok').sort((a, b) => took(a) - took(b))
+  }
+
+  /**
+   * What something said in the room means for the timer (meaning.ts, voice): soon, or not at all, since an act seconds
+   * late comes as a surprise. The key that has answered soonest lately goes first; when it takes longer than most
+   * answers do, the next is asked as well, and the first that can be read counts. Never on a free use: those are for a
+   * line somebody typed, and a room says a hundred things a day.
+   */
+  async understand(room: Room): Promise<{ steps: Step[]; model: string; ms: number } | null> {
+    const keys = this.readers()
+    const input = { system: systemFor(room), prompt: promptFor(room), maxTokens: 60 }
+    const started = Date.now()
+    return new Promise((resolve) => {
+      let [next, waiting, over] = [0, 0, false]
+      const timers: ReturnType<typeof setTimeout>[] = []
+      const give = (answer: { steps: Step[]; model: string; ms: number } | null) => {
+        if (over) return
+        over = true
+        for (const t of timers) clearTimeout(t)
+        resolve(answer)
+      }
+      const ask = async () => {
+        const k = keys[next]
+        if (over || !k) return
+        next++
+        waiting++
+        const model = k.preferredModel ?? k.defaultModel
+        const at = Date.now()
+        timers.push(setTimeout(() => void ask(), UNDERSTAND_HEDGE_MS))
+        try {
+          const r = await generate(k.provider, k.key, model, input)
+          this.recordHeard(k.provider, model, r)
+          const steps = stepsOf(r.text, room)
+          if (!steps) throw new ProviderError('other', 200, `${model} answered something that is none of the steps`)
+          this.tookLately.set(k.id, Math.round(0.7 * (this.tookLately.get(k.id) ?? Date.now() - at) + 0.3 * (Date.now() - at)))
+          give({ steps, model, ms: Date.now() - started })
+        } catch (err) {
+          // Behind the others until it has done better: the next time another goes first.
+          this.tookLately.set(k.id, UNDERSTAND_MS)
+          console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
+          if (err instanceof ProviderError && (err.kind === 'auth' || err.kind === 'quota')) {
+            Object.assign(k, { status: 'failing', lastError: err.message, lastCheckedAt: Date.now() })
+            this.save()
+          }
+        }
+        waiting--
+        if (over) return
+        if (next < keys.length) void ask()
+        else if (!waiting) give(null)
+      }
+      if (!keys.length) return give(null)
+      timers.push(setTimeout(() => give(null), UNDERSTAND_MS))
+      void ask()
+    })
+  }
+  /** How long each key's answers to `understand` have taken lately, in ms. */
+  private readonly tookLately = new Map<string, number>()
+
   // ---- internals ----
 
   /**
@@ -886,6 +963,18 @@ export class AiClerk {
     throw new KeyCheckError('no_models', `None of the cheapest models answered${last ? `: ${last.message}` : '.'}`)
   }
 
+  /** One sum a day for each model, and saved every few minutes: each save seals the keys anew. */
+  private recordHeard(provider: AiProvider, model: string, r: { inputTokens: number; outputTokens: number }) {
+    const now = Date.now()
+    const cost = costMicroUsd(provider, model, r.inputTokens, r.outputTokens)
+    const day = this.data.usage.find((u) => u.feature === 'voice' && u.provider === provider && u.model === model && now - u.at < DAY_REST_MS)
+    if (day) Object.assign(day, { n: (day.n ?? 1) + 1, inputTokens: day.inputTokens + r.inputTokens, outputTokens: day.outputTokens + r.outputTokens, costMicroUsd: day.costMicroUsd + cost })
+    else this.data.usage = [...this.data.usage.slice(-(USAGE_KEEP - 1)), { at: now, provider, model, feature: 'voice', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: cost, n: 1 }]
+    if (now - this.heardSaved < HEARD_SAVE_MS) return
+    this.heardSaved = now
+    this.save()
+  }
+  private heardSaved = 0
   private record(u: UsageEvent) {
     this.data.usage = [...this.data.usage.slice(-(USAGE_KEEP - 1)), u]
     this.save()

@@ -18,7 +18,7 @@ export function boardOf(s: MayorlyState, now: number, kind: VoiceBoard['kind'], 
  * desk has shown it already; choices come up big all the same, or nobody could choose.
  */
 export function showing(r: VoiceReply, s: MayorlyState, now: number, small: boolean): { board: VoiceBoard | null; caption: string | null; aloud: string } | null {
-  if (r.kind === 'none' || r.kind === 'clerk') return null
+  if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask') return null
   // Of one alone: Did you mean 1:1 with Mike?
   if (r.kind === 'choose' && r.options.length === 1) return { board: boardOf(s, now, 'confirm', r.says), caption: null, aloud: r.says.replace(r.options[0].title, () => asSaid(r.options[0].title)) }
   if (r.kind === 'choose') return { board: boardOf(s, now, 'choose', r.says, r.options), caption: null, aloud: `${r.says} ${r.options.map((c, i) => `${i + 1}, ${asSaid(c.title)}.`).join(' ')}` }

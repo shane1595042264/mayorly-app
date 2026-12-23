@@ -1,24 +1,30 @@
 import type { Action, MayorlyState } from '@core/index'
 import type { Bridge, Effect, VoiceLight, VoiceStatus } from '../../../shared/bridge'
 import type { SwitchWhy } from '../../../shared/switchlog'
+import { promptFor, stepsOf, systemFor } from '../../../shared/meaning'
 import { makeVoice, wakeWords } from '../../../shared/voice'
 import { boardOf, showing } from '../../../shared/voiceboard'
 
 // Voice in ?demo and ?fresh of the browser build: no microphone and no models, only what a line said would do.
 // `__mayorly.voice('switch to the dishes')` hears one as a computer's microphone would hand it over, with the board,
 // the pet's hop and Settings, Voice as they are in the app. A line to add goes in as Capture's would, by its prefix.
+// `__mayorly.voice('learning shan bay', 'go 3')` plays the AI as well, which answers after a second what the second says;
+// `__mayorly.voiceAsks('learning shan bay')` is what it would be told.
 
 export function demoVoice(o: {
   state: () => MayorlyState
   dispatch: (a: Action, why?: SwitchWhy) => void
   effect: (e: Effect) => void
   say: (text: string) => void
-}): { bridge: NonNullable<Bridge['voice']>; hear: (text: string) => Promise<unknown>; set: (s: Partial<VoiceStatus>) => void } {
+}): { bridge: NonNullable<Bridge['voice']>; hear: (text: string, answer?: string) => Promise<unknown>; asks: (text: string) => { system: string; prompt: string } | null; set: (s: Partial<VoiceStatus>) => void } {
   const lights = new Set<(l: VoiceLight) => void>()
   const statuses = new Set<(s: VoiceStatus) => void>()
   let heardAt = 0
-  let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, recent: [] }
-  const light = (): VoiceLight => ({ deaf: now.asleep ? `Voice is asleep: say ${wakeWords(o.state().settings.voice.phrase)}` : null, heardAt })
+  let thinking = false
+  /** The AI's answer, for the one line it is given with. */
+  let mind: string | null = null
+  let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, reader: 'Claude', recent: [] }
+  const light = (): VoiceLight => ({ deaf: now.asleep ? `Voice is asleep: say ${wakeWords(o.state().settings.voice.phrase)}` : null, heardAt, thinking })
   const status = (): VoiceStatus => (o.state().settings.voice.on || now.phase === 'unable' ? now : { ...now, phase: 'off', mic: null, mics: [], recent: [], teaching: null })
   const tell = () => {
     lights.forEach((f) => f(light()))
@@ -32,13 +38,22 @@ export function demoVoice(o: {
     state: o.state,
     now: () => Date.now(),
     act: (actions, why) => actions.forEach((a) => o.dispatch(a, why)),
-    capture: (line, landed) => {
-      o.dispatch({ type: 'entry/capture', text: line })
+    capture: (line, landed, start) => {
+      o.dispatch({ type: 'entry/capture', text: line, start })
       const made = o.state().entries.at(-1)
       if (made) landed([{ type: 'entry/delete', id: made.id }])
     },
     looking: (words) => o.effect({ kind: 'voice', board: boardOf(o.state(), Date.now(), 'line', `Looking for ${words}`) }),
-    options: () => o.state().settings.voice,
+    options: () => ({ ...o.state().settings.voice, ...(mind !== null && o.state().settings.voice.any ? { reads: () => 1 } : {}) }),
+    understand: async (room) => {
+      const said = mind ?? ''
+      thinking = true
+      tell()
+      await new Promise((r) => setTimeout(r, 1000))
+      thinking = false
+      tell()
+      return stepsOf(said, room)
+    },
     show: (r) => {
       const shown = showing(r, o.state(), Date.now(), o.state().settings.gaming)
       if (!shown) return
@@ -51,8 +66,17 @@ export function demoVoice(o: {
   const broken = () => (now.knows ? 'The lesson was broken off: voice knows you as before' : 'The lesson was broken off before voice knew you')
   const lesson = (step: number): VoiceStatus['teaching'] => (step < phrases.length ? { step, of: phrases.length, phrase: phrases[step], far: step > 5, heard: null, loud: 0.09 } : null)
   return {
-    hear: async (text) => {
+    asks: (text) => {
+      const was = mind
+      mind = ''
+      const r = voice.would(text)
+      mind = was
+      return r.kind === 'ask' ? { system: systemFor(r.room), prompt: promptFor(r.room) } : null
+    },
+    hear: async (text, answer) => {
+      mind = answer ?? null
       const r = await voice.hear(text)
+      mind = null
       set({ asleep: voice.state.asleep, recent: [{ at: Date.now(), heard: text, did: 'says' in r && r.says ? r.says : r.kind === 'none' ? 'No command' : 'Done' }, ...now.recent].slice(0, 8) })
       return r
     },

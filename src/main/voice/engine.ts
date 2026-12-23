@@ -34,8 +34,8 @@ export const FILES = {
 } as const
 
 export interface VoiceEngine extends Engine {
-  /** What is likely to be said: the commands, the open tasks, the choices on screen. The recognizer leans toward them. */
-  expect(phrases: string[]): void
+  /** What is likely to be said: the commands, the open tasks, the choices on screen, and the words that tell a task by themselves. The recognizer leans toward them. */
+  expect(phrases: string[], alone?: string[]): void
   /** The voice in this sound, as numbers to compare (speaker.ts); null when there is too little of it. */
   voice(samples: Float32Array): Float32Array | null
 }
@@ -81,8 +81,8 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
       const score = probs.reduce((a, b) => a + b, 0)
       return { text, sure: probs.length ? Math.exp(score / probs.length) : 0, pieces: probs.length, score }
     },
-    expect(phrases) {
-      leaning = spell(phrases) || undefined
+    expect(phrases, alone) {
+      leaning = spell(phrases, alone) || undefined
     },
     voice(samples) {
       const stream = speaker.createStream()

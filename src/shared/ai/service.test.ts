@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Seal } from '../../main/seal'
 import { sealedClerkStore } from '../../main/ai/store'
+import type { Room } from '../meaning'
 import { AiClerk } from './service'
 
 vi.mock('electron', () => ({ safeStorage: {} }))
@@ -206,5 +207,89 @@ describe('a spoken name nothing matched', () => {
   it('is none when the clerk says none fits or names one not on the list', async () => {
     expect(await (await answering('0')).clerk.pickTask('the dishes', tasks)).toBeNull()
     expect(await (await answering('7')).clerk.pickTask('the dishes', tasks)).toBeNull()
+  })
+})
+
+describe('understanding what was said', () => {
+  const room: Room = { words: 'learning shan bay', or: null, now: 'Wednesday, 10:47 AM', desk: 'On the desk: task 1, running.', did: null, asking: null, tasks: [{ title: 'Write the report', where: 'Work' }, { title: 'Shanbay vocab', where: 'Learn' }] }
+  /** Two keys of the person's own; what each answers, and after how long. */
+  async function setup(answers: Record<'gemini' | 'openai', () => Promise<Response>>) {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+    let checking = true
+    const asked: string[] = []
+    const bodies: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string }) => {
+      const who = url.includes('openai') ? 'openai' : 'gemini'
+      if (!init?.body) return Response.json(who === 'openai' ? { data: [{ id: 'gpt-5-nano' }] } : { models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] })
+      if (checking) return says(who, 'ok')
+      asked.push(who)
+      bodies.push(init.body)
+      return answers[who]()
+    }))
+    expect(clerk.reader()).toBeNull()
+    await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
+    await clerk.addKey(`sk-proj-${'dummy'.repeat(10)}`)
+    checking = false
+    return { clerk, asked, bodies }
+  }
+  const says = (who: string, text: string) => Response.json(who === 'openai' ? { choices: [{ message: { content: text } }] } : { candidates: [{ content: { parts: [{ text }] } }] })
+  const after = (ms: number, r: () => Response) => () => new Promise<Response>((yes) => setTimeout(() => yes(r()), ms))
+  afterEach(() => vi.useRealTimers())
+
+  it('sends the words, the desk and the titles, and reads the answer', async () => {
+    const { clerk, asked, bodies } = await setup({ gemini: async () => says('gemini', 'go 2'), openai: async () => says('openai', 'go 1') })
+    expect(clerk.reader()).not.toBeNull()
+    expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'go', n: [2] }], model: 'gemini-3.5-flash-lite' })
+    expect(asked).toEqual(['gemini'])
+    expect(bodies[0]).toContain('learning shan bay')
+    expect(bodies[0]).toContain('2. Shanbay vocab (Learn)')
+  })
+
+  it('asks the next key when one is slow, takes the first answer, and goes to that one first from then on', async () => {
+    const { clerk, asked } = await setup({ gemini: after(4_000, () => says('gemini', 'go 1')), openai: after(400, () => says('openai', 'go 2')) })
+    vi.useFakeTimers()
+    const answer = clerk.understand(room)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await answer).toMatchObject({ steps: [{ do: 'go', n: [2] }], ms: 1_900 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(asked).toEqual(['gemini', 'openai'])
+    void clerk.understand(room)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(asked.at(-1)).toBe('openai')
+  })
+
+  it('goes on to the next key at once when one refuses or answers no step', async () => {
+    const { clerk, asked } = await setup({ gemini: async () => Response.json({ error: { code: 503, message: 'busy' } }, { status: 503 }), openai: async () => says('openai', 'pause') })
+    expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'pause' }] })
+    expect(asked).toEqual(['gemini', 'openai'])
+    const odd = await setup({ gemini: async () => says('gemini', 'The person wants to study.'), openai: async () => says('openai', 'none') })
+    expect(await odd.clerk.understand(room)).toMatchObject({ steps: [] })
+  })
+
+  it('counts what it read apart from what was filed, as one sum a day, and what it cost', async () => {
+    const used = { usageMetadata: { promptTokenCount: 1_800, candidatesTokenCount: 10 } }
+    const { clerk } = await setup({ gemini: async () => Response.json({ candidates: [{ content: { parts: [{ text: 'none' }] } }], ...used }), openai: async () => says('openai', 'none') })
+    const before = clerk.public().usage
+    for (let i = 0; i < 30; i++) await clerk.understand(room)
+    const after30 = clerk.public().usage
+    expect(after30).toMatchObject({ calls: before.calls, heard: 30 })
+    expect(after30.costMicroUsd).toBeGreaterThan(before.costMicroUsd)
+    // Hundreds a day are one line in what is kept, or they would push out what was filed.
+    expect((clerk as unknown as { data: { usage: unknown[] } }).data.usage.length).toBeLessThan(6)
+    vi.useFakeTimers({ now: Date.now() + 25 * 3_600_000 })
+    await clerk.understand(room)
+    expect(clerk.public().usage.heard).toBe(31)
+    expect((clerk as unknown as { data: { usage: unknown[] } }).data.usage.length).toBeLessThan(7)
+  })
+
+  it('lets it go when nobody answers in time', async () => {
+    const never = () => new Promise<Response>(() => {})
+    const { clerk } = await setup({ gemini: never, openai: never })
+    vi.useFakeTimers()
+    const answer = clerk.understand(room)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await answer).toBeNull()
   })
 })
