@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Hardened runtime for the Developer ID build. What Electron needs, and Contacts for the calendar's birthdays (src/main/birthdays.ts). -->
+<!-- Hardened runtime for the Developer ID build. What Electron needs, Contacts for the calendar's birthdays (src/main/birthdays.ts), and the microphone for voice (src/main/voice). -->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.cs.allow-jit</key>
@@ -10,6 +10,8 @@
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
   <key>com.apple.security.personal-information.addressbook</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
   <true/>
 </dict>
 </plist>

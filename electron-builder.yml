@@ -4,13 +4,19 @@ copyright: © 2026 Shane Li
 directories:
   output: dist
   buildResources: build
-# Everything the app runs is bundled into out/ by electron-vite, so no node_modules ship.
+# Everything the app runs is bundled into out/ by electron-vite, so no node_modules ship, but for voice's engine
+# below: native code, found beside the app as it lies in its packages (src/main/voice/ears.ts, engineRoot).
 files:
   - out/**
   - package.json
 asar: true
+extraResources:
+  - from: node_modules/sherpa-onnx-node
+    to: voice-engine/node_modules/sherpa-onnx-node
+    filter: ['*.js', package.json]
 # A Mac build carries the app watcher (src/main/ai-watch.swift): built and put in the app's Resources
-# before signing, so it is signed with the app; not in the App Store build, which never runs it.
+# before signing, so it is signed with the app; not in the App Store build, which never runs it. And no build
+# goes out without voice's engine.
 afterPack: ./scripts/after-pack.cjs
 # mayorly://capture?text=..., mayorly://deck and friends, for Shortcuts, Raycast and browsers.
 protocols:
@@ -18,6 +24,10 @@ protocols:
     schemes: [mayorly]
 win:
   icon: build/icon.ico
+  extraResources:
+    - from: node_modules/sherpa-onnx-win-${arch}
+      to: voice-engine/node_modules/sherpa-onnx-win-${arch}
+      filter: ['*.node', '*.dll', package.json]
   target:
     - target: nsis
       arch: [x64]
@@ -41,6 +51,11 @@ mac:
   hardenedRuntime: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # In CI the other Mac's comes from scripts/voice-engine.mjs: npm fetches only the one it runs on.
+  extraResources:
+    - from: node_modules/sherpa-onnx-darwin-${arch}
+      to: voice-engine/node_modules/sherpa-onnx-darwin-${arch}
+      filter: ['*.node', '*.dylib', package.json]
   extendInfo:
     # Menu bar app: no Dock icon, no app switcher entry. Same idea as skipTaskbar on Windows.
     LSUIElement: true
@@ -50,6 +65,10 @@ mac:
     NSDesktopFolderUsageDescription: Mayorly looks for a screenshot you take while its deck is open, to offer it with your feedback.
     # The calendar's birthdays, read from Contacts by the helper in Resources (src/main/birthdays.ts); macOS asks in Mayorly's name with these words.
     NSContactsUsageDescription: Mayorly shows your contacts' birthdays on its calendar. It reads only their names and birthdays.
+    # Voice (src/main/voice), asked when it is turned on and never at launch.
+    NSMicrophoneUsageDescription: Mayorly listens for your spoken commands. The sound never leaves this Mac and is never kept.
+    # Only with Do not hear what this computer plays, in Settings, Voice.
+    NSAudioCaptureUsageDescription: Mayorly leaves out what this Mac plays, so that a stream cannot give it commands. It is never kept.
   target:
     - target: dmg
       arch: [arm64, x64]

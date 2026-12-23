@@ -75,6 +75,38 @@ jobs:
         with:
           name: e2e-stream
           path: e2e-stream.json
+  # Somebody says it and the desk does it: scripts/e2e-voice.ps1, on the packaged app with its voice engine and models.
+  voice:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --win dir --x64 --publish never
+      # The models are a release of their own (voice-models.yml), made by the same push the first time.
+      - name: The models are out
+        shell: bash
+        run: |
+          url=$(grep -oE "https://[^']+/voice-models-[0-9]+" src/main/voice/models.ts)
+          for i in $(seq 60); do curl -sfIL -o /dev/null "$url/speaker.onnx" && exit 0; sleep 10; done
+          echo "Nothing at $url"; exit 1
+      - name: Say it
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-voice.ps1 -Out e2e-voice.json
+          $code = $LASTEXITCODE
+          Get-Content e2e-voice.json
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-voice
+          path: e2e-voice.json
   server:
     runs-on: ubuntu-latest
     defaults:

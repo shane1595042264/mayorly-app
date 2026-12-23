@@ -3,16 +3,26 @@
 // so they are signed with it: the app watcher, which sees a prompt sent in Claude's or Gemini's
 // desktop app (src/main/macwatch.ts), and the Contacts reader, the calendar's birthdays
 // (src/main/birthdays.ts). Not in the App Store build, which runs neither.
+//
+// And on both desktops it stops a build without voice's engine (electron-builder.yml, extraResources): a package that is
+// not there is only a warning to electron-builder, and the app would go out unable to listen.
 const { execFileSync } = require('node:child_process')
-const { chmodSync, copyFileSync } = require('node:fs')
+const { chmodSync, copyFileSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
+const { Arch } = require('electron-builder')
 
 const HELPERS = ['ai-watch', 'contacts', 'busy']
 
 exports.default = async function afterPack(context) {
-  if (context.electronPlatformName !== 'darwin') return
+  const platform = context.electronPlatformName
+  const mac = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
+  const resources = platform === 'win32' ? join(context.appOutDir, 'resources') : mac
+  if (platform !== 'mas') {
+    const engine = join(resources, 'voice-engine', 'node_modules', `sherpa-onnx-${platform === 'win32' ? 'win' : platform}-${Arch[context.arch]}`, 'sherpa-onnx.node')
+    if (!existsSync(engine)) throw new Error(`No voice engine for this build: ${engine} (npm ci, and scripts/voice-engine.mjs for the other Mac)`)
+  }
+  if (platform !== 'darwin') return
   execFileSync(process.execPath, [join(__dirname, 'mac-watch.mjs')], { stdio: 'inherit' })
-  const resources = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
   for (const name of HELPERS) {
     const to = join(resources, name)
     copyFileSync(join(__dirname, '..', 'build', 'mac', name), to)
