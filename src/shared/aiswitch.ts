@@ -10,8 +10,8 @@ import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, t
  * Where a prompt came from. claude, gemini, codex: the command-line tools' hooks. *-app: the desktop
  * apps and *-web: their sites, both seen by the Windows watcher (ai-watch.ps1), which also names
  * `browser` for an AI in a browser's side panel; on a Mac the app watcher (ai-watch.swift) sees
- * claude-app (Claude's chat), gemini-app and claude-duet (Claude Duet, a Mac app of its own); the
- * Chrome extension reports chatgpt-web, claude-web and gemini-web.
+ * claude-app (Claude's chat), gemini-app, claude-duet (Claude Duet, a Mac app of its own), chatgpt-app
+ * (ChatGPT Classic) and, in a browser, the three sites; the Chrome extension reports the same sites.
  */
 export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'browser'
 

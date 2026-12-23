@@ -302,11 +302,11 @@ export interface ClaudeHookStatus {
   /** Codex's hook, which is how ChatGPT's desktop app tells Mayorly of a prompt; null when neither has run on this computer. */
   codex?: CodexHookStatus | null
   /**
-   * A Mac's app watcher, which sees a prompt in Claude's, Claude Duet's or Gemini's app: whether macOS lets
-   * Mayorly read them (Accessibility), and which are installed. null where there is none: not a Mac,
-   * the rule off, or none of those apps here.
+   * A Mac's app watcher, which sees a prompt in Claude's, Claude Duet's, Gemini's or the classic ChatGPT app, and
+   * on ChatGPT's, Claude's or Gemini's page in a browser: whether macOS lets Mayorly read them (Accessibility),
+   * and which of the apps and browsers are installed. null where there is none: not a Mac, or the rule off.
    */
-  screen?: { trusted: boolean; installed: AgentApp[] } | null
+  screen?: { trusted: boolean; installed: AgentApp[]; browsers: string[] } | null
 }
 
 export interface CodexHookStatus {

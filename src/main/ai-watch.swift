@@ -1,5 +1,6 @@
 // Mayorly's watcher on a Mac: a prompt you send an AI in a desktop app that tells no hook of it
-// (Claude's chat, Gemini), seen the way a person sees it: the app shows a Stop button while it
+// (Claude's chat, Gemini), or on ChatGPT's, Claude's or Gemini's page in a browser without the Mayorly
+// extension, seen the way a person sees it: the app shows a Stop button while it
 // answers. This is only the eye. Every reading goes to Mayorly as a line of JSON, and Mayorly decides
 // what a prompt is (src/shared/screenwatch.ts, as ai-watch.ps1 does on Windows). Reads the app in
 // front, and only the apps it is given, through the Accessibility API, never what you type: in an app
@@ -36,13 +37,29 @@
 // {"t":ms,"menu":name,"pid":n,"part":part,"on":bool|null,"page":hash|null,"fresh":bool,"hand":ms|null}.
 // page is the window's title for an item that is about the page in front, null for one that is about the
 // whole app; hand: milliseconds since a key or the mouse was last pressed, in any app.
+//
+// "browsers" names the browsers, and "sites" the AIs' pages looked for in them:
+//   {"browsers":{"com.apple.Safari":"Safari"},"sites":[{"name":"claude-web","hosts":["claude.ai"],"title":"Claude","find":["Stop"],"stop":["Stop response"],"fresh":["^/new/?$"]}]}
+// Of a browser in front its window is asked for the address of the page in front (Chrome's kin give it
+// with the window, Safari in its address field), or where there is none for its title (Firefox). Any page
+// that is no such site's reads as any other app, and nothing more is asked; but where the window gives no
+// address and an AI's page has been in front since this started, the page itself is asked for its own: in
+// Firefox at every reading from then on, in Safari while its address field has the cursor.
+// On a site's page the line is the same as for an app whose Stop button is on its page, with "hand" as
+// well, and "tab": a number for the tab the page is in, the same while its address turns. What counts is
+// a Stop button of the page itself that can be pressed, never one in a frame on it (something an AI
+// made); and no Stop button says that nothing is being answered only while the page shows a box to type
+// in, no dialog's. Of two pages in one window (a split view) it is the one at the window's address, else
+// the one with the cursor. A browser whose pages cannot be read until something asks (Chrome's kin,
+// Firefox) is asked only with such a page in front. A tab behind another is in no window's tree, so it
+// is never read. The hello names those installed: "browsers":[names].
 
 import AppKit
 import ApplicationServices
 
 struct Watched {
   let name: String
-  /// The Stop button's labels as given, for a search of the page.
+  /// What the page is searched for: the Stop button's labels as given, or a word they all have.
   let labels: [String]
   /// The same, lowercased, for matching a label read.
   let stop: Set<String>
@@ -72,6 +89,22 @@ for (bundle, value) in (config["apps"] as? [String: Any]) ?? [:] {
   apps[bundle] = Watched(
     name: name, labels: labels, stop: Set(labels.map { $0.lowercased() }),
     inPage: (o["page"] as? Bool) ?? false, fresh: ((o["fresh"] as? [String]) ?? []).filter { $0.hasPrefix("/") })
+}
+
+/// An AI's page in a browser.
+struct Site {
+  let on: Watched
+  let hosts: [String]
+  /// What a window's title says of it, for a browser that does not give the address.
+  let title: String
+  /// Paths of its pages for a new chat, as patterns.
+  let fresh: [String]
+}
+let browsers = (config["browsers"] as? [String: String]) ?? [:]
+let sites: [Site] = ((config["sites"] as? [[String: Any]]) ?? []).compactMap { o in
+  guard let name = o["name"] as? String, let hosts = o["hosts"] as? [String], let stop = o["stop"] as? [String] else { return nil }
+  let on = Watched(name: name, labels: (o["find"] as? [String]) ?? stop, stop: Set(stop.map { $0.lowercased() }), inPage: true, fresh: [])
+  return Site(on: on, hosts: hosts, title: (o["title"] as? String) ?? "", fresh: (o["fresh"] as? [String]) ?? [])
 }
 
 /// An app that says in its own menu bar whether it is answering.
@@ -143,9 +176,14 @@ func parentOf(_ e: AXUIElement) -> (AXUIElement?, Bool) {
   return (nil, err == .noValue || err == .attributeUnsupported)
 }
 
+/// The app's window in front.
+func windowOf(_ app: AXUIElement) -> AXUIElement? {
+  element(attribute(app, kAXFocusedWindowAttribute)) ?? element(attribute(app, kAXMainWindowAttribute))
+}
+
 /// The first web page in the app's window in front, a few containers down at most.
 func pageIn(_ app: AXUIElement, by deadline: Date) -> AXUIElement? {
-  guard let window = element(attribute(app, kAXFocusedWindowAttribute)) ?? element(attribute(app, kAXMainWindowAttribute)) else { return nil }
+  guard let window = windowOf(app) else { return nil }
   var queue = [window]
   var i = 0
   while i < queue.count, i < 200, Date() < deadline {
@@ -163,10 +201,15 @@ func pageIn(_ app: AXUIElement, by deadline: Date) -> AXUIElement? {
 /// And whether it is a page for a new chat.
 func describe(_ page: AXUIElement, _ w: Watched) -> (String?, Bool) {
   guard let url = attribute(page, kAXURLAttribute) as? URL else { return (nil, false) }
+  return (numberOf(url), isFresh(url.path, w.fresh))
+}
+
+/// An address, without its query, as a number.
+func numberOf(_ url: URL) -> String {
   var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
   parts?.query = nil
   parts?.fragment = nil
-  return (hash(parts?.string ?? url.absoluteString), isFresh(url.path, w.fresh))
+  return hash(parts?.string ?? url.absoluteString)
 }
 
 /// Words made into a number that says only whether they are the same words again.
@@ -190,21 +233,36 @@ func says(_ button: AXUIElement, _ w: Watched) -> Bool? {
   return said.contains { v in (v as? String).map { w.stop.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) } ?? false }
 }
 
+/// Whether a button can be pressed and is this page's own: something an AI made may run in a frame on the
+/// chat's page (a timer, a game) with a Stop button of its own. nil when that could not be read.
+func isOwn(_ button: AXUIElement, of page: AXUIElement, by deadline: Date) -> Bool? {
+  if (attribute(button, kAXEnabledAttribute) as? Bool) == false { return false }
+  var e: AXUIElement? = button
+  while let at = e {
+    guard Date() < deadline, let v = read(at, around) else { return nil }
+    if (v[0] as? String) == "AXWebArea" { return CFEqual(at, page) }
+    e = element(v[2])
+  }
+  return nil
+}
+
 /// The page searched whole for a button on screen with one of the Stop labels, as VoiceOver's rotor
 /// searches it: one round trip, which Chromium answers in a few milliseconds whatever the page's size.
-/// nil without a page, when the app does not answer, or past the deadline.
-func searchPage(_ page: AXUIElement?, _ w: Watched, by deadline: Date) -> Bool? {
+/// nil without a page, when the app does not answer, or past the deadline. `own`: only the page's own
+/// buttons count, not those in its frames.
+func searchPage(_ page: AXUIElement?, _ w: Watched, own: Bool = false, by deadline: Date) -> Bool? {
   guard let page = page else { return nil }
   var unread = false
   for label in w.labels {
     guard Date() < deadline else { return nil }
-    let query: [String: Any] = ["AXSearchKey": "AXButtonSearchKey", "AXSearchText": label, "AXDirection": "AXDirectionNext", "AXResultsLimit": 10, "AXVisibleOnly": true]
+    let query: [String: Any] = ["AXSearchKey": "AXButtonSearchKey", "AXSearchText": label, "AXDirection": "AXDirectionNext", "AXResultsLimit": 20, "AXVisibleOnly": true]
     var out: CFTypeRef?
     guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, query as CFDictionary, &out) == .success else { return nil }
     // The search matches part of a label; only the whole label counts.
     for found in (out as? [AXUIElement]) ?? [] {
       guard Date() < deadline else { return nil }
-      switch says(found, w) {
+      let stop = says(found, w)
+      switch stop == true && own ? isOwn(found, of: page, by: deadline) : stop {
       case true?: return true
       case nil: unread = true
       default: break
@@ -214,11 +272,11 @@ func searchPage(_ page: AXUIElement?, _ w: Watched, by deadline: Date) -> Bool? 
   return unread ? nil : false
 }
 
-/// Whether the focus is in a menu or dialog open on the page. Such a popup hides the rest of the page
-/// from Accessibility while it is open (aria-hidden), the Stop button with it, so a search that finds
+/// Whether the focus, or this element, is in a menu or dialog open on the page. Such a popup hides the rest of
+/// the page from Accessibility while it is open (aria-hidden), the Stop button with it, so a search that finds
 /// no Stop button then says nothing about the answer. False when that cannot be told.
-func inPopup(_ app: AXUIElement, by deadline: Date) -> Bool {
-  var e = element(attribute(app, kAXFocusedUIElementAttribute))
+func inPopup(_ app: AXUIElement, from: AXUIElement? = nil, by deadline: Date) -> Bool {
+  var e = from ?? element(attribute(app, kAXFocusedUIElementAttribute))
   var depth = 0
   while let at = e, depth < 40, Date() < deadline {
     guard let v = read(at, around) else { return false }
@@ -307,6 +365,193 @@ func look(_ pid: pid_t, _ w: Watched) -> (Bool?, String?, Bool) {
   }
   guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return (nil, nil, false) }
   return (nearFocus(focused, w, by: deadline), nil, false)
+}
+
+/// Which site's page an address is; nil for any other.
+func siteOf(_ url: URL?) -> Site? {
+  guard isWeb(url), let host = url?.host?.lowercased() else { return nil }
+  return sites.first { s in s.hosts.contains { host == $0 || host.hasSuffix("." + $0) } }
+}
+
+func isWeb(_ url: URL?) -> Bool { url?.scheme == "https" || url?.scheme == "http" }
+
+/// What of a browser's own window holds no page: not looked into, or one with a hundred tabs would be
+/// gone through tab by tab.
+let noPage: Set<String> = [
+  kAXToolbarRole, kAXRadioButtonRole, kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole, kAXCheckBoxRole,
+  kAXTextFieldRole, kAXStaticTextRole, kAXImageRole, kAXMenuBarRole, kAXMenuRole, kAXScrollBarRole,
+]
+
+/// What was found in a browser's window, as the way to it from the window: a child's place at each step.
+/// Tried first at the next reading, so the window is not walked at every one.
+func along(_ way: [Int]?, from window: AXUIElement, by deadline: Date) -> AXUIElement? {
+  guard let way = way else { return nil }
+  var e: AXUIElement? = window
+  for i in way {
+    guard Date() < deadline else { return nil }
+    let children = e.flatMap { attribute($0, kAXChildrenAttribute) as? [AXUIElement] } ?? []
+    e = children.indices.contains(i) ? children[i] : nil
+  }
+  return e
+}
+
+/// The way to Safari's address field, and to each browser's page in front.
+var wayToField: [pid_t: [Int]] = [:]
+var wayTo: [pid_t: [Int]] = [:]
+
+/// Safari's address field, a few containers down in its toolbar.
+func addressField(_ window: AXUIElement, _ pid: pid_t, by deadline: Date) -> AXUIElement? {
+  func isIt(_ e: AXUIElement) -> Bool { (attribute(e, kAXIdentifierAttribute) as? String) == "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" }
+  if let e = along(wayToField[pid], from: window, by: deadline), isIt(e) { return e }
+  guard Date() < deadline else { return nil }
+  wayToField[pid] = nil
+  var queue: [(AXUIElement, [Int])] = []
+  for (k, e) in ((attribute(window, kAXChildrenAttribute) as? [AXUIElement]) ?? []).enumerated() where Date() < deadline && (attribute(e, kAXRoleAttribute) as? String) == kAXToolbarRole { queue.append((e, [k])) }
+  var i = 0
+  while i < queue.count, i < 60, Date() < deadline {
+    let (e, way) = queue[i]
+    i += 1
+    if isIt(e) {
+      wayToField[pid] = way
+      return e
+    }
+    for (k, child) in ((attribute(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).enumerated() { queue.append((child, way + [k])) }
+  }
+  return nil
+}
+
+/// The address of the page in front as the browser's window gives it, with nothing asked of the page:
+/// Chrome's kin with the window itself, Safari in its address field (left alone while it has the
+/// cursor, when it holds what you type). nil where the window does not say.
+func addressOf(_ window: AXUIElement, _ pid: pid_t, safari: Bool, by deadline: Date) -> URL? {
+  if let url = (attribute(window, kAXDocumentAttribute) as? String).flatMap({ URL(string: $0) }), isWeb(url) { return url }
+  guard safari, let field = addressField(window, pid, by: deadline), (attribute(field, kAXFocusedAttribute) as? Bool) != true,
+    let said = attribute(field, kAXValueAttribute) as? String, !said.isEmpty
+  else { return nil }
+  return URL(string: said.contains("://") ? said : "https://" + said)
+}
+
+/// Browsers with an AI's page in front since this started: their pages are asked for from then on.
+var asked = Set<pid_t>()
+
+/// Whether a window's title says a site: its name is all of the title or one of the parts between dashes, so an
+/// article on Claude Monet is none.
+func title(_ title: String, says name: String) -> Bool {
+  guard !name.isEmpty, title.contains(name) else { return false }
+  let parts = title.replacingOccurrences(of: "[–—|]", with: "-", options: .regularExpression).components(separatedBy: " - ")
+  return parts.contains { p in
+    // A count of what is new may stand before it.
+    let words = p.replacingOccurrences(of: "^\\s*\\([0-9]+\\)", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    return words == name || words == "Google " + name
+  }
+}
+
+/// The page in front in a browser's window. `of` and `at`: whose page it is and its address, where the window
+/// says so. A window may hold several (two tabs side by side, a panel at its side): then it is the one at that
+/// address, or in Firefox the one the window has its title from, and where that settles nothing the one with the
+/// cursor, which in Firefox may be in no list of the window's at all. Chrome's kin turn a page's own address only
+/// with the next change on the page and the window's at once, so a page of that site which is there alone is it,
+/// whatever address it still gives.
+func pageInFront(_ window: AXUIElement, _ pid: pid_t, of site: Site?, at address: URL?, by deadline: Date) -> AXUIElement? {
+  let title = address == nil ? attribute(window, kAXTitleAttribute) as? String ?? "" : ""
+  /// Whether it may be the page in front, and whether it surely is.
+  func fits(_ e: AXUIElement) -> (may: Bool, sure: Bool) {
+    // The browser's own pages (a bar, a panel, a dialog of its own) are web pages too, and none of these.
+    guard let url = attribute(e, kAXURLAttribute) as? URL, isWeb(url) else { return (false, false) }
+    guard let site = site, let address = address else {
+      let its = attribute(e, kAXTitleAttribute) as? String ?? ""
+      return (true, !its.isEmpty && title.hasPrefix(its))
+    }
+    // Safari may show no more of an address than its site.
+    return (siteOf(url)?.on.name == site.on.name, address.path.isEmpty || address.path == (url.path.isEmpty ? "/" : url.path))
+  }
+  if let e = along(wayTo[pid], from: window, by: deadline), (attribute(e, kAXRoleAttribute) as? String) == "AXWebArea", fits(e) == (true, true) { return e }
+  wayTo[pid] = nil
+  var found: [(page: AXUIElement, way: [Int], sure: Bool)] = []
+  var queue: [(AXUIElement, [Int])] = [(window, [])]
+  /// The browser's own pages: looked into only when there is no other, since one may be drawn by such a page, with
+  /// the page in front inside it.
+  var own: [(AXUIElement, [Int])] = []
+  var i = 0
+  while i < 4000 {
+    if i == queue.count {
+      guard found.isEmpty, !own.isEmpty else { break }
+      queue += own
+      own = []
+    }
+    guard Date() < deadline else { return nil }
+    let (e, way) = queue[i]
+    i += 1
+    guard let v = read(e, shape) else { continue }
+    let role = v[0] as? String ?? ""
+    let children = ((v[1] as? [AXUIElement]) ?? []).enumerated().map { ($0.element, way + [$0.offset]) }
+    if role == "AXWebArea" {
+      let (may, sure) = fits(e)
+      if may { found.append((e, way, sure)) } else if !isWeb(attribute(e, kAXURLAttribute) as? URL) { own += children }
+      continue
+    }
+    if !noPage.contains(role) { queue += children }
+  }
+  let sure = found.filter { $0.sure }
+  if sure.count == 1 || (sure.isEmpty && found.count == 1 && address != nil) {
+    let it = sure.first ?? found[0]
+    wayTo[pid] = it.way
+    return it.page
+  }
+  // The one with the cursor: the outermost page around it, a frame's being inside another.
+  var inUse: AXUIElement?
+  var e = element(attribute(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute))
+  while let at = e {
+    guard Date() < deadline, let v = read(at, around) else { return nil }
+    if (v[0] as? String) == "AXWebArea" { inUse = at }
+    e = element(v[2])
+  }
+  if let page = inUse, fits(page).may, sure.isEmpty || sure.contains(where: { CFEqual($0.page, page) }) { return page }
+  return sure.isEmpty && found.count == 1 ? found[0].page : nil
+}
+
+/// The first box to type in on the page, which a chat always shows: not while the page is still loading, nor
+/// while a dialog hides the rest of it, wherever the focus is. A dialog may have one of its own.
+func boxOn(_ page: AXUIElement) -> AXUIElement? {
+  let query: [String: Any] = ["AXSearchKey": "AXTextFieldSearchKey", "AXDirection": "AXDirectionNext", "AXResultsLimit": 1, "AXVisibleOnly": true]
+  var out: CFTypeRef?
+  guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, query as CFDictionary, &out) == .success else { return nil }
+  return ((out as? [AXUIElement]) ?? []).first
+}
+
+/// The same for a browser in front: which AI's page it is on, and is an answer being written there; nil
+/// on any other page. `tab`: a number for the tab it is in, whose page keeps its element while the address in
+/// it turns.
+func lookIn(_ pid: pid_t, _ bundle: String) -> (site: Site, busy: Bool?, page: String?, fresh: Bool, tab: String?)? {
+  let deadline = Date().addingTimeInterval(0.5)
+  let app = AXUIElementCreateApplication(pid)
+  guard let window = windowOf(app) else { return nil }
+  let safari = bundle.hasPrefix("com.apple.Safari")
+  let address = addressOf(window, pid, safari: safari, by: deadline)
+  let named = siteOf(address)
+  if address != nil && named == nil || Date() >= deadline { return nil }
+  if address == nil && !asked.contains(pid) {
+    // No address: its title has to name an AI first.
+    let said = attribute(window, kAXTitleAttribute) as? String ?? ""
+    guard sites.contains(where: { title(said, says: $0.title) }) else { return nil }
+  }
+  // Its role is what a browser waits to be asked before its pages can be read; they can a moment later.
+  if asked.insert(pid).inserted { _ = attribute(app, kAXRoleAttribute) }
+  guard let page = pageInFront(window, pid, of: named, at: address, by: deadline), let own = attribute(page, kAXURLAttribute) as? URL else {
+    return named.map { ($0, nil, nil, false, nil) }
+  }
+  let url = safari ? own : address ?? own
+  guard let site = siteOf(url) else { return nil }
+  let path = url.path.isEmpty ? "/" : url.path
+  var busy = searchPage(page, site.on, own: true, by: deadline)
+  if busy == false {
+    // No Stop button says that nothing is being answered only on a page that is all there.
+    let box = boxOn(page)
+    if box == nil || inPopup(app, from: box, by: deadline) || inPopup(app, by: deadline) { busy = nil }
+  }
+  // It went on to another page while it was looked at: what was found may be of either.
+  guard (attribute(page, kAXURLAttribute) as? URL) == own, safari || addressOf(window, pid, safari: false, by: deadline) == address else { return (site, nil, nil, false, nil) }
+  return (site, busy, numberOf(url), site.fresh.contains { path.range(of: $0, options: .regularExpression) != nil }, String(CFHash(page), radix: 16))
 }
 
 /// Milliseconds since a key was last pressed, as macOS keeps it for every app (no permission of its
@@ -418,6 +663,15 @@ func reading() -> [String: Any] {
     // Read by its menu bar (menuReadings): here only that it is the one in front.
     return ["t": now(), "trusted": trusted, "app": m.name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
   }
+  if let front = front, let id = front.bundleIdentifier, browsers[id] != nil {
+    // Any other page than an AI's is as any other app.
+    let pid = front.processIdentifier
+    guard trusted, let on = lookIn(pid, id) else { return ["t": now(), "trusted": trusted, "app": NSNull()] }
+    return [
+      "t": now(), "trusted": trusted, "app": on.site.on.name, "pid": Int(pid), "busy": on.busy ?? NSNull() as Any,
+      "page": on.page ?? NSNull() as Any, "fresh": on.fresh, "tab": on.tab ?? NSNull() as Any, "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any,
+    ]
+  }
   guard let front = front, let id = front.bundleIdentifier, let watched = apps[id] else {
     return ["t": now(), "trusted": trusted, "app": NSNull()]
   }
@@ -458,8 +712,11 @@ if once {
   exit(0)
 }
 let named = apps.mapValues { $0.name }.merging(menued.mapValues { $0.name }) { a, _ in a }
-let installed = named.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.key) != nil }.map { $0.value }.sorted()
-say(["hello": 1, "trusted": AXIsProcessTrusted(), "installed": installed])
+func isHere(_ bundle: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil }
+say([
+  "hello": 1, "trusted": AXIsProcessTrusted(), "installed": named.filter { isHere($0.key) }.map { $0.value }.sorted(),
+  "browsers": Set(browsers.filter { isHere($0.key) }.map { $0.value }).sorted(),
+])
 while true {
   let next = Date().addingTimeInterval(every)
   while Date() < next {

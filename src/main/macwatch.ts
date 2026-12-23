@@ -3,10 +3,11 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, MAC_MENU_APPS, SCREEN_EVERY_MS, menuStep, menuWatch, screenLine, screenStep, screenWatch } from '../shared/screenwatch'
+import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
 import { log } from './log'
 
-// macOS: the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, so
+// macOS: the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, and
+// neither does an AI's page in a browser without the Mayorly extension, so
 // a small helper (ai-watch.swift, built into the app's Resources by scripts/mac-watch.mjs) reads the app
 // in front for its Stop button, or Claude Duet's menu bar for its Stop items, and reports each reading;
 // the rule that makes a reading a prompt is shared/screenwatch.ts. It reads other apps through the
@@ -25,11 +26,13 @@ export interface MacWatch {
   trusted(): boolean | null
   /** Which of its apps are on this computer; null before it has said. */
   installed(): AgentApp[] | null
+  /** And which of the browsers it looks at, by the names people know. */
+  browsers(): string[]
 }
 
 export interface MacWatchEvents {
   /** The helper started: its apps on this computer, and whether it may read them. */
-  hello?: (installed: AgentApp[], trusted: boolean) => void
+  hello?: (installed: AgentApp[], trusted: boolean, browsers: string[]) => void
   /** Accessibility was turned on or off for Mayorly while it ran. */
   trust?: (trusted: boolean) => void
   /**
@@ -39,8 +42,8 @@ export interface MacWatchEvents {
   untrusted?: (app: AgentApp) => void
 }
 
-/** Starts the helper; null when this build has none. */
-export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEvents = {}, bin = macWatchBin()): MacWatch | null {
+/** Starts the helper, with the browsers it is to look at; null when this build has none. */
+export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEvents = {}, bin = macWatchBin(), browsers = MAC_BROWSERS): MacWatch | null {
   if (!existsSync(bin)) {
     console.warn('[agents] no app watcher in this build:', bin)
     return null
@@ -50,11 +53,12 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
   let restarts = 0
   let trusted: boolean | null = null
   let installed: AgentApp[] | null = null
+  let there: string[] = []
   const watch = screenWatch()
   const menus = menuWatch()
   // The watched app in front at the last reading (null: another app); undefined before the first.
   let front: AgentApp | null | undefined
-  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS })
+  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers, sites: MAC_SITES })
   const hear = (line: string) => {
     const r = screenLine(line)
     if (!r) return
@@ -66,15 +70,18 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     }
     if ('hello' in r) {
       installed = r.installed
+      there = r.browsers
       trusted = r.trusted
-      on.hello?.(r.installed, r.trusted)
+      on.hello?.(r.installed, r.trusted, r.browsers)
       return
     }
     if (trusted !== null && r.trusted !== trusted) on.trust?.(r.trusted)
     trusted = r.trusted
     if (r.app && !r.trusted && front !== undefined && front !== r.app) on.untrusted?.(r.app)
     front = r.app
-    if (r.app && r.busy !== null && screenStep(watch, r.pid, r.busy, r.t, r.page, r.fresh, r.key)) onPrompt({ at: r.t, app: r.app, manual: true })
+    const started = readingStep(watch, r)
+    if (started === 'typed') onPrompt({ at: r.t, app: r.app!, manual: true })
+    else if (started) log.info('[agents]', `${r.app} started by itself: nothing pressed for ${Math.round((r.hand ?? 0) / 1000)} s`)
   }
   const run = () => {
     if (stopped) return
@@ -104,7 +111,14 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     c.on('error', (err) => console.warn('[agents] the app watcher did not start:', err.message))
     c.on('exit', (code, signal) => {
       if (child === c) child = null
-      if (stopped || restarts >= 5) return
+      if (stopped) return
+      if (restarts >= 5) {
+        // Nothing reads any more, and Settings must not say that something does.
+        console.warn(`[agents] the app watcher stopped (${code ?? signal}) once too often: not started again`)
+        installed = []
+        there = []
+        return
+      }
       restarts++
       console.warn(`[agents] the app watcher stopped (${code ?? signal}); starting it again`)
       setTimeout(run, 30_000)
@@ -119,5 +133,6 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     },
     trusted: () => trusted,
     installed: () => installed,
+    browsers: () => there,
   }
 }

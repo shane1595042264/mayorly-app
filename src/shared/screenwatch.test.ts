@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_APPS, HOOK_OF } from './aiswitch'
-import { MAC_APPS, MAC_MENU_APPS, REST_MS, SCREEN_EVERY_MS, STEADY_MS, TYPED_MS, menuStep, menuWatch, screenLine, screenStep, screenWatch, type MenuReading } from './screenwatch'
+import { EXTENSION_ALIVE_MS, MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_SITES, REST_MS, SCREEN_EVERY_MS, SENT_MS, STEADY_MS, TYPED_MS, browsersToRead, menuStep, menuWatch, readingStep, screenLine, screenStep, screenWatch, type MenuReading, type ScreenReading } from './screenwatch'
 
 /** Reads every 800 ms: B busy, . idle, - not in front (not read). How many prompts fire. */
 function prompts(reads: string, id = 7, w = screenWatch(), start = 1_000_000): number {
@@ -163,20 +163,22 @@ describe('the prompt rule on the pages of an app', () => {
 
 describe('the Mac watcher lines', () => {
   it('reads a reading', () => {
-    expect(screenLine('{"t":1797700000000,"trusted":true,"app":"claude-app","pid":812,"busy":true,"page":"ab01678d7c7d5cd3","fresh":true,"key":1250}')).toEqual({ t: 1797700000000, trusted: true, app: 'claude-app', pid: 812, busy: true, page: 'ab01678d7c7d5cd3', fresh: true, key: 1250 })
-    expect(screenLine('{"busy":null,"app":"gemini-app","t":5,"trusted":true,"pid":9,"page":null,"fresh":true,"key":-3}')).toEqual({ t: 5, trusted: true, app: 'gemini-app', pid: 9, busy: null, page: null, fresh: false, key: null })
+    expect(screenLine('{"t":1797700000000,"trusted":true,"app":"claude-app","pid":812,"busy":true,"page":"ab01678d7c7d5cd3","fresh":true,"key":1250}')).toEqual({ t: 1797700000000, trusted: true, app: 'claude-app', pid: 812, busy: true, page: 'ab01678d7c7d5cd3', fresh: true, tab: null, key: 1250, hand: null })
+    expect(screenLine('{"hand":90,"busy":false,"page":"ab","t":6,"trusted":true,"app":"claude-web","pid":31,"fresh":false,"tab":"63707a22","key":4000}')).toEqual({ t: 6, trusted: true, app: 'claude-web', pid: 31, busy: false, page: 'ab', fresh: false, tab: '63707a22', key: 4000, hand: 90 })
+    expect(screenLine('{"busy":null,"app":"gemini-app","t":5,"trusted":true,"pid":9,"page":null,"fresh":true,"key":-3}')).toEqual({ t: 5, trusted: true, app: 'gemini-app', pid: 9, busy: null, page: null, fresh: false, tab: null, key: null, hand: null })
     // A page is a hash, never an address.
     expect(screenLine('{"t":5,"trusted":true,"app":"claude-app","pid":9,"busy":false,"page":"https://claude.ai/chat/1"}')).toMatchObject({ app: 'claude-app', page: null })
   })
   it('reads any other app in front as none', () => {
-    expect(screenLine('{"t":5,"trusted":true,"app":null}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false, key: null })
-    expect(screenLine('{"t":5,"trusted":false,"app":"notepad","pid":3,"busy":true,"page":"ab","key":10}')).toEqual({ t: 5, trusted: false, app: null, pid: 3, busy: null, page: null, fresh: false, key: null })
+    expect(screenLine('{"t":5,"trusted":true,"app":null}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false, tab: null, key: null, hand: null })
+    expect(screenLine('{"t":5,"trusted":false,"app":"notepad","pid":3,"busy":true,"page":"ab","key":10}')).toEqual({ t: 5, trusted: false, app: null, pid: 3, busy: null, page: null, fresh: false, tab: null, key: null, hand: null })
     // An app with no process id cannot be told apart from another, so it is not read.
-    expect(screenLine('{"t":5,"trusted":true,"app":"claude-app","busy":true}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false, key: null })
+    expect(screenLine('{"t":5,"trusted":true,"app":"claude-app","busy":true}')).toEqual({ t: 5, trusted: true, app: null, pid: 0, busy: null, page: null, fresh: false, tab: null, key: null, hand: null })
   })
   it('reads the hello', () => {
-    expect(screenLine('{"hello":1,"trusted":false,"installed":["claude-app","gemini-app","other"]}')).toEqual({ hello: true, trusted: false, installed: ['claude-app', 'gemini-app'] })
-    expect(screenLine('{"hello":1,"trusted":true}')).toEqual({ hello: true, trusted: true, installed: [] })
+    expect(screenLine('{"hello":1,"trusted":false,"installed":["claude-app","gemini-app","other"]}')).toEqual({ hello: true, trusted: false, installed: ['claude-app', 'gemini-app'], browsers: [] })
+    expect(screenLine('{"hello":1,"trusted":true}')).toEqual({ hello: true, trusted: true, installed: [], browsers: [] })
+    expect(screenLine('{"hello":1,"trusted":true,"browsers":["Firefox","Safari","Netscape",7]}')).toEqual({ hello: true, trusted: true, installed: [], browsers: ['Firefox', 'Safari'] })
   })
   it('refuses anything else', () => {
     for (const bad of ['', 'usage: ai-watch', '[]', 'null', '{"t":5}', '{"t":"5","trusted":true}', '{"trusted":true}', '{"t":1e999,"trusted":true}']) expect(screenLine(bad)).toBeNull()
@@ -203,8 +205,147 @@ describe('the Mac apps', () => {
     expect(MAC_APPS['com.anthropic.claudefordesktop']).toMatchObject({ page: true, fresh: ['/new', '/project/'] })
     expect(MAC_APPS['com.google.GeminiMacOS'].page).toBeFalsy()
   })
-  it("never reads ChatGPT's desktop app, which tells Mayorly through Codex's hook", () => {
+  it("never reads ChatGPT's desktop app, which tells Mayorly through Codex's hook, but its older one, which tells no hook", () => {
     expect(Object.keys(MAC_APPS)).not.toContain('com.openai.codex')
+    expect(MAC_APPS['com.openai.chat']).toMatchObject({ name: 'chatgpt-app', stop: ['Stop generating'] })
+  })
+})
+
+describe("an AI's page in a browser", () => {
+  /** Whether a path is one of a site's pages for a new chat, as the watcher asks it (ai-watch.swift). */
+  const fresh = (name: string, path: string) => MAC_SITES.find((s) => s.name === name)!.fresh.some((p) => new RegExp(p).test(path))
+
+  it('names each site as an app Mayorly knows, and searches its page for a word every label has', () => {
+    for (const s of MAC_SITES) {
+      expect(AGENT_APPS).toContain(s.name)
+      expect(s.hosts.length).toBeGreaterThan(0)
+      expect(s.title).toMatch(/^[A-Z]/)
+      for (const l of s.stop) expect(s.find.some((f) => l.toLowerCase().includes(f.toLowerCase())), l).toBe(true)
+    }
+    // Every AI the extension watches in Chrome is watched here.
+    expect(MAC_SITES.map((s) => s.name).sort()).toEqual(['chatgpt-web', 'claude-web', 'gemini-web'])
+  })
+
+  it('knows a page for a new chat from a chat', () => {
+    for (const [name, path] of [['chatgpt-web', '/'], ['chatgpt-web', '/g/g-abc123-writer'], ['chatgpt-web', '/g/g-p-0f/project'], ['claude-web', '/new'], ['claude-web', '/project/0f-1'], ['gemini-web', '/app'], ['gemini-web', '/u/1/app'], ['gemini-web', '/gem/coach'], ['gemini-web', '/app/']]) expect(fresh(name, path), path).toBe(true)
+    // claude.ai/code is the way to the sessions at work there, so a click on one is no first message.
+    for (const [name, path] of [['chatgpt-web', '/c/0f-1'], ['chatgpt-web', '/g/g-abc123-writer/c/0f-1'], ['chatgpt-web', '/library'], ['claude-web', '/chat/0f-1'], ['claude-web', '/recents'], ['claude-web', '/code'], ['claude-web', '/code/session_01'], ['gemini-web', '/app/0f1'], ['gemini-web', '/u/1/app/0f1'], ['gemini-web', '/gem/coach/0f1']]) expect(fresh(name, path), path).toBe(false)
+  })
+
+  /** A page in front for 3.2 s, then its Stop button: what comes of it, given how long ago anything was pressed. */
+  const start = (app: ScreenReading['app'], hand: number | null) => {
+    const w = screenWatch()
+    const r = (t: number, busy: boolean): ScreenReading => ({ t, trusted: true, app, pid: 5, busy, page: 'ab', fresh: false, tab: null, key: null, hand })
+    for (let t = 0; t <= 3200; t += SCREEN_EVERY_MS) expect(readingStep(w, r(t, false))).toBeNull()
+    return readingStep(w, r(4000, true))
+  }
+  it('is a prompt when you had just pressed a key or the mouse, and not when the site started by itself', () => {
+    expect(start('chatgpt-web', 300)).toBe('typed')
+    expect(start('claude-web', SENT_MS - 1)).toBe('typed')
+    // A scheduled task of the site's with nobody at the keys, or one that starts while you read, a click a while ago.
+    expect(start('chatgpt-web', SENT_MS)).toBe('alone')
+    expect(start('gemini-web', 60_000)).toBe('alone')
+    // macOS that does not say how long ago: as an app.
+    expect(start('claude-web', null)).toBe('typed')
+  })
+  it('asks that of a page only, never of a desktop app', () => {
+    expect(start('claude-app', 60_000)).toBe('typed')
+    expect(start('gemini-app', 60_000)).toBe('typed')
+  })
+  it('makes nothing of a reading that cannot tell, or of another app in front', () => {
+    const w = screenWatch()
+    const r = (t: number, busy: boolean | null, app: ScreenReading['app'] = 'claude-web'): ScreenReading => ({ t, trusted: true, app, pid: 5, busy, page: 'ab', fresh: false, tab: null, key: 100, hand: 100 })
+    // Answering, a dialog open over it for 4 s, the dialog closed: the same answer.
+    for (let t = 0; t <= 3200; t += SCREEN_EVERY_MS) readingStep(w, r(t, false))
+    expect(readingStep(w, r(4000, true))).toBe('typed')
+    for (let t = 4800; t <= 8800; t += SCREEN_EVERY_MS) expect(readingStep(w, r(t, null))).toBeNull()
+    expect(readingStep(w, r(9600, true))).toBeNull()
+    expect(readingStep(w, r(10400, null, null))).toBeNull()
+  })
+
+  /** Pages read one after another, 800 ms apart, with a key and the mouse pressed just before unless said otherwise. */
+  const day = () => {
+    const w = screenWatch()
+    let t = 1_000_000
+    const r = (page: string, busy: boolean | null, o: Partial<ScreenReading> = {}) => readingStep(w, { t: (t += SCREEN_EVERY_MS), trusted: true, app: 'claude-web', pid: 7, busy, page, fresh: false, tab: null, key: 300, hand: 300, ...o })
+    const idle = (page: string, n: number, o?: Partial<ScreenReading>) => { for (let i = 0; i < n; i++) expect(r(page, false, o)).toBeNull() }
+    return { r, idle }
+  }
+  it('takes a chat still answering, picked with a click from a new one, for no prompt', () => {
+    const { r, idle } = day()
+    idle('new', 4, { fresh: true, key: 60_000, hand: 60_000 })
+    expect(r('b', true, { key: 63_000, hand: 300 })).toBeNull()
+  })
+  it('hears one prompt in a chat that keeps the address of a new one, however often you come back to it', () => {
+    const { r, idle } = day()
+    idle('new', 4, { fresh: true })
+    expect(r('new', true, { fresh: true })).toBe('typed')
+    for (let i = 0; i < 2; i++) {
+      idle('a', 4)
+      expect(r('new', true, { fresh: true })).toBeNull()
+    }
+  })
+  it('keeps two tabs apart, also when both are at the address of a new chat', () => {
+    const { r, idle } = day()
+    idle('new', 4, { fresh: true, tab: '1' })
+    expect(r('new', true, { fresh: true, tab: '2' })).toBeNull()
+    expect(r('b', true, { tab: '3' })).toBeNull()
+    idle('new', 4, { fresh: true, tab: '1' })
+    // Its own first message turns the page it is in.
+    expect(r('c', true, { tab: '1' })).toBe('typed')
+    // The next new chat in that tab, while the last one's answer had moved on with its page.
+    idle('new', 4, { fresh: true, tab: '1' })
+    expect(r('d', true, { tab: '1' })).toBe('typed')
+  })
+  it('hears one prompt in a chat open in two tabs, whichever you look at while it answers', () => {
+    const { r, idle } = day()
+    idle('a', 4, { tab: '1' })
+    expect(r('a', true, { tab: '1' })).toBe('typed')
+    // The other tab does not show the answer, or shows it too; and the first one again.
+    idle('a', 5, { tab: '2' })
+    expect(r('a', true, { tab: '1' })).toBeNull()
+    idle('new', 4, { fresh: true, tab: '3' })
+    expect(r('a', true, { tab: '3' })).toBeNull()
+    expect(r('a', true, { tab: '1' })).toBeNull()
+    // A prompt sent from the second one is heard there.
+    idle('a', 5, { tab: '2' })
+    expect(r('a', true, { tab: '2' })).toBe('typed')
+  })
+  it('hears a prompt sent the moment a menu closes, and none in an answer that was going on under it', () => {
+    const { r, idle } = day()
+    idle('a', 5)
+    for (let i = 0; i < 12; i++) expect(r('a', null)).toBeNull()
+    expect(r('a', true)).toBe('typed')
+    for (let i = 0; i < 12; i++) expect(r('a', null)).toBeNull()
+    expect(r('a', true)).toBeNull()
+    // One opened before the page had sat idle for long, over a chat you just went to: as it was.
+    idle('b', 1)
+    for (let i = 0; i < 12; i++) expect(r('b', null)).toBeNull()
+    expect(r('b', true)).toBeNull()
+  })
+
+  it('knows the three sites by their addresses, and the labels of their Stop button', () => {
+    // As the eye does: the host whole or as the end of one.
+    const at = (address: string) => MAC_SITES.find((s) => s.hosts.some((h) => `.${new URL(address).host}`.endsWith(`.${h}`)))?.name ?? null
+    expect(['https://chatgpt.com/c/1', 'https://chat.openai.com/', 'https://claude.ai/new', 'https://gemini.google.com/u/1/app'].map(at)).toEqual(['chatgpt-web', 'chatgpt-web', 'claude-web', 'gemini-web'])
+    for (const other of ['https://google.com/', 'https://mail.google.com/', 'https://notchatgpt.com/', 'https://claude.ai.example.com/new', 'https://console.anthropic.com/']) expect(at(other)).toBeNull()
+    // A browser that does not give the address says the site in its title.
+    expect(MAC_SITES.map((s) => s.title)).toEqual(['ChatGPT', 'Claude', 'Gemini'])
+    for (const s of MAC_SITES) {
+      expect(s.find).toEqual(['Stop'])
+      expect(s.stop).toEqual(expect.arrayContaining(['Stop', 'Stop response', 'Stop generating', 'Stop streaming', 'Stop answering']))
+    }
+    expect(Object.values(MAC_APPS).map((a) => [a.name, a.stop[0]])).toEqual([['claude-app', 'Stop response'], ['gemini-app', 'Stop response'], ['chatgpt-app', 'Stop generating']])
+  })
+
+  it('leaves Chrome to the extension while it is heard from, and never the others', () => {
+    const now = 1_800_000_000_000
+    const all = Object.keys(MAC_BROWSERS)
+    expect(Object.keys(browsersToRead(null, now))).toEqual(all)
+    expect(Object.keys(browsersToRead(now - EXTENSION_ALIVE_MS, now))).toEqual(all)
+    const rest = Object.keys(browsersToRead(now - 60_000, now))
+    expect(all.filter((id) => !rest.includes(id))).toEqual(['com.google.Chrome', 'com.google.Chrome.beta', 'com.google.Chrome.dev', 'com.google.Chrome.canary'])
+    for (const id of ['com.apple.Safari', 'org.mozilla.firefox', 'com.microsoft.edgemac']) expect(rest).toContain(id)
   })
 })
 

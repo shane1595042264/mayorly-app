@@ -16,6 +16,7 @@ import { STORE_URL, chromeStatus, copiesOf, copyName, heardFrom, type ChromeCopy
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { codexHookStatus, connectCodexHook } from './codexhook'
 import { startMacWatch, type MacWatch } from './macwatch'
+import { browsersToRead } from '../shared/screenwatch'
 import { birthdayReader, contactsBin } from './birthdays'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
@@ -988,11 +989,13 @@ function boot() {
   } catch {
     // Never heard from on this computer.
   }
-  // The desktop apps that tell no hook of a prompt, on a Mac (Claude's chat, Claude Duet, Gemini's app):
+  // The desktop apps that tell no hook of a prompt, on a Mac (Claude's chat, Claude Duet, Gemini's app), and an
+  // AI's page in a browser without the extension:
   // a small helper reads the one in front for its Stop button while the rule is on (macwatch.ts). It needs
   // Accessibility, which macOS asks the person for, once a computer, by itself: the first time one of
   // those apps is in front and Mayorly may not read it yet. Not at launch, where macOS's prompt would
-  // take the focus from the deck (What changed) and so close it.
+  // take the focus from the deck (What changed) and so close it. Nor for a browser: whether an AI's page is in
+  // front is what it cannot tell before; Settings says so.
   let macWatch: MacWatch | null = null
   const macNames = (apps: AgentApp[]) => [...new Set(apps.map((a) => AGENT_NAME[a]))].join(' and ')
   const accessFile = join(dataDir, 'accessibility.json')
@@ -1015,7 +1018,7 @@ function boot() {
     systemPreferences.isTrustedAccessibilityClient(true)
   }
   const screenStatus = (): ClaudeHookStatus['screen'] =>
-    macWatch && process.platform === 'darwin' ? { trusted: macWatch.trusted() ?? systemPreferences.isTrustedAccessibilityClient(false), installed: macWatch.installed() ?? [] } : null
+    macWatch && process.platform === 'darwin' ? { trusted: macWatch.trusted() ?? systemPreferences.isTrustedAccessibilityClient(false), installed: macWatch.installed() ?? [], browsers: macWatch.browsers() } : null
   // Why the last try by itself could not add a hook, when the files do not say (no Node.js, a file it
   // could not write): Settings shows it with Try again, and nothing tries by itself again until the
   // next launch or the rule is turned on, so opening Settings never waits on a try that failed.
@@ -1125,6 +1128,11 @@ function boot() {
       chromeCopies = heardFrom(chromeCopies, id, said, now)
       const { version } = chromeCopies[0]
       const changed = !before || before.version !== version
+      // Chrome was read for want of a word from it (a launch before Chrome's, an extension just added): it is there after all.
+      if (readsChrome) {
+        macWatchOn(false)
+        macWatchOn(true)
+      }
       if (changed) log.info('[agents]', `Chrome extension ${version || 'of no named version (older than 1.10.0, or its hello was missed)'} is running, ${copyName(id)}`)
       if (!changed && now - chromeWritten < 60_000) return
       chromeWritten = now
@@ -1148,33 +1156,32 @@ function boot() {
   // Turned on from another device (the rule is universal, core/scope.ts), macOS asks nobody for Accessibility there
   // and then: Settings says it is missing, with Open Accessibility, and the next launch asks as ever.
   let aiRuleHeard = false
+  let readsChrome = false
   const macWatchOn = (on: boolean) => {
     if (process.platform !== 'darwin' || process.mas) return
     if (!on) {
+      readsChrome = false
       macWatch?.stop()
       macWatch = null
       return
     }
     if (macWatch) return
+    // Chrome is left to the extension where it speaks.
+    const browsers = browsersToRead(chromeCopies[0]?.at ?? null, Date.now())
     const w: MacWatch | null = startMacWatch((e) => hearPrompt(e, false), {
-      hello: (installed, trusted) => {
+      hello: (installed, trusted, browsers) => {
         if (macWatch !== w) return
-        if (!installed.length) {
-          // Read again at the next launch, after one of them is installed.
-          log.info('[agents]', 'the app watcher: none of Claude, Claude Duet and Gemini has a desktop app on this computer')
-          w?.stop()
-          macWatch = null
-          return
-        }
-        log.info('[agents]', `the app watcher: ${macNames(installed)}'s desktop app${installed.length > 1 ? 's' : ''}, Accessibility ${trusted ? 'allowed' : 'not allowed yet'}`)
+        const apps = installed.length ? `${macNames(installed)}'s desktop app${installed.length > 1 ? 's' : ''}` : ''
+        log.info('[agents]', `the app watcher: ${[apps, browsers.length ? `an AI's page in ${browsers.join(', ')}` : ''].filter(Boolean).join('; ')}, Accessibility ${trusted ? 'allowed' : 'not allowed yet'}`)
       },
       // One of the apps in front, and Mayorly may not read it: macOS asks, once a computer.
       untrusted: (a) => {
         if (macWatch === w && !askedAccess && !aiRuleHeard) askForAccess(a)
       },
-      trust: (trusted) => log.info('[agents]', trusted ? 'Accessibility allowed: a prompt in the desktop apps switches now' : 'Accessibility turned off for Mayorly: a prompt in the desktop apps is not seen'),
-    })
+      trust: (trusted) => log.info('[agents]', trusted ? 'Accessibility allowed: a prompt in the desktop apps and the browsers switches now' : 'Accessibility turned off for Mayorly: a prompt in the desktop apps and the browsers is not seen'),
+    }, undefined, browsers)
     macWatch = w
+    readsChrome = !!w && Object.values(browsers).includes('Chrome')
   }
   // The rule turned on reads the apps and connects the hooks; turned off, the watcher stops.
   let aiRule = engine.state.settings.autoSwitch.aiPrompt

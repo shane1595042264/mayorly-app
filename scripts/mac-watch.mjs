@@ -1,5 +1,5 @@
 // Builds the Mac helpers into build/mac/, one file each for both Mac processors: the app watcher
-// (src/main/ai-watch.swift -> ai-watch), which sees a prompt sent in Claude's or Gemini's desktop app,
+// (src/main/ai-watch.swift -> ai-watch), which sees a prompt sent in an AI's desktop app or its page in a browser,
 // the Contacts reader (src/main/contacts.swift -> contacts), the calendar's birthdays, and what keeps
 // an eye break off a call or a film (src/main/busy.swift -> busy).
 // electron-builder's afterPack (scripts/after-pack.cjs) runs this and puts them in the app's

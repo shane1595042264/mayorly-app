@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, MAC_MENU_APPS } from '../shared/screenwatch'
+import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_SITES } from '../shared/screenwatch'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' } }))
 const { startMacWatch } = await import('./macwatch')
@@ -41,7 +41,7 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     const t0 = 1_797_700_000_000
     const reading = (i: number, busy: boolean, extra = '') => `{"t":${t0 + i * 800},"trusted":true,"app":"claude-app","pid":812,"busy":${busy}${extra}}`
     const h = helper([
-      '{"hello":1,"trusted":true,"installed":["claude-app"]}',
+      '{"hello":1,"trusted":true,"installed":["claude-app"],"browsers":["Firefox","Safari"]}',
       ...[0, 1, 2, 3, 4].map((i) => reading(i, false)),
       reading(5, true),
       reading(6, true),
@@ -49,15 +49,58 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     ])
     const prompts: AgentPrompt[] = []
     const hello: unknown[] = []
-    const w = startMacWatch((e) => prompts.push(e), { hello: (installed, trusted) => hello.push({ installed, trusted }) }, h.bin)
+    const w = startMacWatch((e) => prompts.push(e), { hello: (installed, trusted, browsers) => hello.push({ installed, trusted, browsers }) }, h.bin)
     await until(() => prompts.length > 0)
     w?.stop()
-    expect(hello).toEqual([{ installed: ['claude-app'], trusted: true }])
+    expect(hello).toEqual([{ installed: ['claude-app'], trusted: true, browsers: ['Firefox', 'Safari'] }])
     expect(prompts).toEqual([{ at: t0 + 5 * 800, app: 'claude-app', manual: true }])
     expect(w?.installed()).toEqual(['claude-app'])
+    expect(w?.browsers()).toEqual(['Firefox', 'Safari'])
     expect(w?.trusted()).toBe(true)
-    // It was told its apps and Mayorly's process, so it quits when Mayorly does.
-    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS })
+    // It was told its apps, the browsers and sites, and Mayorly's process, so it quits when Mayorly does.
+    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers: MAC_BROWSERS, sites: MAC_SITES })
+  })
+
+  it("makes a prompt of an AI's page in a browser, in the browsers it was given, and none of an answer that started by itself", async () => {
+    const r = (t: number, busy: boolean, hand: number) => `{"t":${t},"trusted":true,"app":"chatgpt-web","pid":77,"busy":${busy},"page":"c1","fresh":false,"key":${hand},"hand":${hand}}`
+    const h = helper([
+      '{"hello":1,"trusted":true,"installed":[],"browsers":["Safari"]}',
+      ...[0, 800, 1600, 2400, 3200].map((t) => r(t, false, 200)),
+      r(4000, true, 700),
+      // Done, idle, and answering again with nothing pressed for a minute: a task of the site's own.
+      ...[4800, 5600, 6400, 7200, 8000].map((t) => r(t, false, 60_000)),
+      r(8800, true, 60_800),
+      // And once more, typed.
+      ...[9600, 10400, 11200, 12000, 12800].map((t) => r(t, false, 500)),
+      r(13600, true, 900),
+    ])
+    const prompts: AgentPrompt[] = []
+    const w = startMacWatch((e) => prompts.push(e), {}, h.bin, { 'com.apple.Safari': 'Safari' })
+    await until(() => prompts.length > 1)
+    w?.stop()
+    expect(prompts).toEqual([{ at: 4000, app: 'chatgpt-web', manual: true }, { at: 13600, app: 'chatgpt-web', manual: true }])
+    // Those browsers and no others: Chrome is left out where the extension speaks.
+    expect((h.config() as { browsers: unknown }).browsers).toEqual({ 'com.apple.Safari': 'Safari' })
+  })
+
+  it('says it reads nothing once the helper has fallen over too often to be started again', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-macwatch-'))
+    dirs.push(dir)
+    const bin = join(dir, 'ai-watch')
+    writeFileSync(bin, `#!/bin/sh\nprintf x >> "${join(dir, 'runs')}"\nprintf '%s\\n' '{"hello":1,"trusted":true,"installed":["claude-app"],"browsers":["Safari"]}'\nexit 3\n`)
+    chmodSync(bin, 0o755)
+    const runs = () => { try { return readFileSync(join(dir, 'runs'), 'utf8').length } catch { return 0 } }
+    const wait = globalThis.setTimeout
+    // Half a minute between two starts, made short.
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void, ms?: number) => wait(f, ms === 30_000 ? 5 : ms)) as typeof setTimeout)
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const w = startMacWatch(() => {}, {}, bin, { 'com.apple.Safari': 'Safari' })
+    await until(() => runs() === 6 && w?.browsers().length === 0 && w?.installed()?.length === 0)
+    timers.mockRestore()
+    warned.mockRestore()
+    expect(runs()).toBe(6)
+    expect([w?.installed(), w?.browsers()]).toEqual([[], []])
+    w?.stop()
   })
 
   it('makes a prompt of a new chat\'s first message, which turns its page into the chat\'s', async () => {
