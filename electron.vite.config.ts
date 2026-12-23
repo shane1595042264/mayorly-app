@@ -19,13 +19,14 @@ export default defineConfig({
   main: {
     resolve: { alias },
     define,
-    build: { rollupOptions: { input: { index: resolve('src/main/index.ts') } } },
+    // ear: the voice process, started by the shell (src/main/voice).
+    build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), ear: resolve('src/main/voice/ear.ts') } } },
   },
   preload: {
     resolve: { alias },
     build: {
       rollupOptions: {
-        input: { index: resolve('src/preload/index.ts') },
+        input: { index: resolve('src/preload/index.ts'), mic: resolve('src/preload/mic.ts') },
         // Sandboxed preloads are plain scripts, so keep this one CommonJS.
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
@@ -36,6 +37,6 @@ export default defineConfig({
     resolve: { alias },
     define,
     plugins: [react(), devCsp()],
-    build: { minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html') } } },
+    build: { minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), mic: resolve('src/renderer/mic.html') } } },
   },
 })

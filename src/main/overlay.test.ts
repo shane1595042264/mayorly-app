@@ -120,3 +120,63 @@ describe.each(['win32', 'darwin'] as const)("the chore's card on %s", (platform)
     expect(card()).not.toEqual(before)
   })
 })
+
+describe("voice's board", () => {
+  const board = (until: number) => ({ kind: 'choose' as const, says: 'Which one?', options: [{ title: 'Report', where: 'LEG', color: '#fff' }], until, ms: 8000 })
+  const heard = (w: any) => w.webContents.sent.filter((x: any) => x[0] === 'mayorly:effect').map((x: any) => x[1].board?.says ?? null)
+
+  it('is drawn by the overlay on Windows, and by a window of its own on a Mac, which stays for as long as there is time to answer', async () => {
+    const pc = await overlay('win32')
+    pc.o.voice(board(Date.now() + 8000))
+    pc.o.voice(null)
+    expect([heard(pc.win), h.wins.filter((w) => w.opts.title === 'Mayorly effects').length]).toEqual([['Which one?', null], 0])
+
+    const mac = await overlay('darwin')
+    // Nothing up, nothing to end: no window is made for that.
+    mac.o.voice(null)
+    expect(h.wins.some((w) => w.opts.title === 'Mayorly effects')).toBe(false)
+    mac.o.voice(board(Date.now() + 8000))
+    const fx = h.wins.find((w) => w.opts.title === 'Mayorly effects')
+    expect([heard(mac.win), heard(fx), fx.opts.focusable]).toEqual([[], [], false])
+    fx.webContents.emit('did-finish-load')
+    expect([heard(fx), fx.visible]).toEqual([['Which one?'], true])
+    vi.advanceTimersByTime(7000)
+    expect(fx.visible).toBe(true)
+    // Answered in time, or not: it goes.
+    mac.o.voice(null)
+    expect(heard(fx)).toEqual(['Which one?', null])
+    vi.advanceTimersByTime(8000)
+    expect(fx.visible).toBe(false)
+  })
+
+  it('comes up in a window of its own on Windows too while the HUD is hidden, and is never up in both', async () => {
+    const { o, win } = await overlay('win32')
+    const fx = () => h.wins.find((w) => w.opts.title === 'Mayorly effects')
+    o.toggleVisible()
+    o.voice(board(Date.now() + 8000))
+    expect([heard(win), fx().opts.focusable]).toEqual([[null], false])
+    fx().webContents.emit('did-finish-load')
+    expect([heard(fx()), fx().visible, win.visible]).toEqual([['Which one?'], true, false])
+    // The HUD is shown again with the question still up: the next one is the overlay's, and the window's is over.
+    o.toggleVisible()
+    o.voice({ ...board(Date.now() + 8000), says: 'Clear Report?' })
+    expect([heard(win).at(-1), heard(fx()).at(-1)]).toEqual(['Clear Report?', null])
+    // And the other way round. Answered, it is over in both.
+    o.toggleVisible()
+    o.voice(board(Date.now() + 8000))
+    expect([heard(win).at(-1), heard(fx()).at(-1)]).toEqual([null, 'Which one?'])
+    o.voice(null)
+    expect([heard(win).at(-1), heard(fx()).at(-1)]).toEqual([null, null])
+  })
+
+  it('never comes up when it was over before its window had loaded', async () => {
+    const { o } = await overlay('darwin')
+    o.voice(board(Date.now() + 8000))
+    o.voice(null)
+    const fx = h.wins.find((w) => w.opts.title === 'Mayorly effects')
+    fx.webContents.emit('did-finish-load')
+    expect([heard(fx), fx.visible]).toEqual([[], false])
+    o.voice(board(Date.now() + 8000))
+    expect([heard(fx), fx.visible]).toEqual([['Which one?'], true])
+  })
+})

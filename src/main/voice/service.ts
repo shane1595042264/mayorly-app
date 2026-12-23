@@ -1,0 +1,692 @@
+import { findTasks, isDeviceOnly, type Action, type Ear, type Id } from '@core/index'
+import type { VoiceBoard, VoiceLight, VoicePhase, VoiceStatus } from '../../shared/bridge'
+import { soundsApart } from '../../shared/sounds'
+import { asSaid, expected, makeVoice, wakeWords, WINDOW_MS, type Choice, type VoiceReply } from '../../shared/voice'
+import { boardOf, showing } from '../../shared/voiceboard'
+import type { BusyWatch } from '../busywatch'
+import type { Engine } from '../engine'
+import { isMine, learned, likeness, voiceprint, type Voiceprint } from './speaker'
+import { makeTurns, TURN_MS } from './turns'
+import type { FromEar, FromMic, Heard, MicWant, ToEar } from './wire'
+
+// Voice on a computer (MAYOR-82, docs/voice.md): when it listens and why not, whose voice counts, and what is shown
+// for what was heard. What the words mean is shared/voice.ts; the sound never comes here, only words and measures do
+// (wire.ts). Nothing heard is written down: the log gets scores and times of commands, and a count of the rest.
+//
+// The process and the page behind it are ears.ts, the system's part index.ts, so this runs in a test as it is.
+
+export interface Ears {
+  /** The voice process, with its models. */
+  start(on: (m: FromEar | { type: 'gone'; why: string }) => void): void
+  post(m: ToEar): void
+  /** The microphone's page, joined to the process; again, for another microphone. */
+  open(want: MicWant, on: (m: FromMic) => void): void
+  /** Both of them. */
+  stop(): void
+}
+
+export interface VoiceDeps {
+  engine: Engine
+  ears: Ears
+  /** Why it cannot listen on this computer at all; null when it can. */
+  unable(): string | null
+  /** What the system says of the microphone. */
+  access: { now(): 'granted' | 'unasked' | 'refused'; ask(): Promise<boolean>; open(): void }
+  models: { have(): boolean; /** Some of them at least. */ some(): boolean; fetch(progress: (part: number) => void, signal: AbortSignal): Promise<void>; /** Takes away those damaged since they came; how many. */ check(): Promise<number>; drop(): void }
+  /** This person's voice, kept sealed on this computer. */
+  print: { load(): Voiceprint | null; save(p: Voiceprint | null): void }
+  /** That it was put to sleep, for the next launch: an update in the middle of a call is no "wake up". */
+  asleep: { load(): boolean; save(on: boolean): void }
+  /** Since the last key or mouse move, in ms. */
+  idle(): number
+  battery(): boolean
+  calls: BusyWatch
+  /** Keep the screen on, so that the computer does not lock itself and stop hearing. */
+  awake(on: boolean): void
+  capture(line: string, landed: (undo: Action[]) => void): void
+  pickTask(words: string, options: Choice[]): Promise<number | null>
+  /** A switch of your own right after a rule switched for you: words when it is let go. */
+  grace(a: Action): string | null
+  /** The account is in reach, so what another computer does is heard of. */
+  online(): boolean
+  flush(): void
+  /** Ask the server for what is new, now. */
+  poke(): void
+  /** Taking out what this computer plays asks the person nothing. */
+  ownSoundFree: boolean
+  say(text: string): void
+  board(b: VoiceBoard | null): void
+  light(l: VoiceLight): void
+  speak(text: string | null): void
+  status(s: VoiceStatus): void
+  log: { info(...a: unknown[]): void; warn(...a: unknown[]): void }
+}
+
+export interface VoiceService {
+  start(): void
+  stop(): void
+  /** Something it goes by changed: the lock, the battery, a setting. */
+  look(): void
+  status(): VoiceStatus
+  light(): VoiceLight
+  watch(on: boolean): void
+  retry(): void
+  teach(on: boolean): void
+  skip(): void
+  forget(what: 'voice' | 'models'): void
+  spoken(): void
+  /** By its key or the tray: asleep, or awake. */
+  toggle(): void
+}
+
+const SEC = 1000
+const MIN = 60 * SEC
+const LOOK_MS = 5 * SEC
+/** The microphone's page says it is open within this, or something holds the sound system up. */
+const OPEN_MS = 15 * SEC
+/** The models load in under a second on a fast computer, and never in more than this. */
+const LOAD_MS = 2 * MIN
+/** The screen is kept on for this long after anybody was here. */
+const AWAKE_MS = 60 * MIN
+const RECENT = 8
+/** Sayings of somebody's that are this unlike the rest are somebody else's. */
+const STRANGE = 0.25
+/** Fewer than this many say too little about a voice. */
+const ENOUGH = 4
+
+const words = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+export function voiceService(o: VoiceDeps): VoiceService {
+  const { engine, ears, log } = o
+  const v = () => engine.state.settings.voice
+
+  let timer: NodeJS.Timeout | null = null
+  let phase: VoicePhase = 'off'
+  let why: string | null = null
+  let part = 0
+  let fetching: AbortController | null = null
+  /** How often a model came through damaged. */
+  let damaged = 0
+  let asking = false
+  /** The process and the microphone's page are up, whatever the phase: they stay while a microphone is waited for. */
+  let running = false
+  /** What is waited for now, the models or the microphone, is given up after this. */
+  let opening: NodeJS.Timeout | null = null
+  /** After a failure: not before then, unless somebody asks for it. */
+  let retryAt = 0
+  let falls: number[] = []
+  let misses = 0
+  /** Turned on a moment ago: it says so once it listens, which may be minutes later. */
+  let greets = false
+  let mic: string | null = null
+  let mics: string[] = []
+  /** What the microphone's page was asked to open. */
+  let opened = ''
+  let told = ''
+  let print: Voiceprint | null = null
+  let printSaved = 0
+  let printNew = false
+  let heardAt = 0
+  let commandAt = 0
+  let watching = false
+  let recent: VoiceStatus['recent'] = []
+  let talk = { n: 0, since: Date.now() }
+  let lit = ''
+  let said = ''
+  let slept = false
+  let teaching: { at: number; tries: number; phrases: { text: string; far: boolean }[]; sayings: number[][]; heard: string | null; loud: number } | null = null
+  /** How the last lesson ended, for the page it was given on. */
+  let taught: string | null = null
+  let speaking: NodeJS.Timeout | null = null
+  let board: VoiceBoard | null = null
+  let closing: NodeJS.Timeout | null = null
+  let line: Promise<unknown> = Promise.resolve()
+  /** Turned off and on again meanwhile: what was heard before counts for nothing. */
+  let turn = 0
+  /** Other computers in the room, which hear the same. */
+  const turns = makeTurns({ id: engine.deviceId, state: () => engine.state, online: o.online, ask: o.poke })
+
+  // ---- what it shows ----
+
+  const status = (): VoiceStatus => ({
+    phase, why, part, mic, mics, asleep: voice.state.asleep, knows: print?.n ?? 0, models: o.models.have() ? 'all' : o.models.some() ? 'some' : 'none', recent, taught,
+    teaching: teaching && { step: teaching.at, of: teaching.phrases.length, phrase: teaching.phrases[teaching.at].text, far: teaching.phrases[teaching.at].far, heard: teaching.heard, loud: teaching.loud },
+  })
+  const deaf = (): string | null => {
+    if (phase === 'on') return voice.state.asleep ? `Voice is asleep: say ${wakeWords(v().phrase)}` : null
+    if (phase === 'resting' && !engine.away) return `Voice is not listening: ${why}`
+    if (phase === 'failed' || phase === 'refused') return `Voice is not listening: ${why}`
+    // Found on at a launch and never answered: its question comes only when somebody asks for it.
+    if (phase === 'unasked' && !asking) return 'Voice is not listening: macOS has not been asked for the microphone'
+    if (phase === 'unable') return `Voice cannot listen here: ${why}`
+    return phase === 'fetching' ? 'Voice is not listening yet: its models are coming down' : null
+  }
+  const light = (): VoiceLight => ({ deaf: deaf(), heardAt })
+  const hears = () => phase === 'on' && !voice.state.asleep
+  /** Said to the other computers in the room: that this one listens, is being taught, or heard a command. */
+  const sayEar = (as?: Ear['as']) => engine.dispatch({ type: 'voice/ear', on: hears(), as: teaching ? 'learning' : as })
+  function tell() {
+    if (voice.state.asleep !== slept) o.asleep.save((slept = voice.state.asleep))
+    const ear = engine.state.ears?.[engine.deviceId]
+    if (!!ear?.on !== hears() || (ear?.as === 'learning') !== !!teaching) {
+      sayEar()
+      // At once: until they know, a command said a moment later is done here and there.
+      o.flush()
+    }
+    const l = light()
+    if (JSON.stringify(l) !== lit) {
+      lit = JSON.stringify(l)
+      o.light(l)
+    }
+    const s = status()
+    if (JSON.stringify(s) !== said) {
+      said = JSON.stringify(s)
+      o.status(s)
+    }
+  }
+  function set(p: VoicePhase, because: string | null = null) {
+    if (p !== phase || because !== why) {
+      if (p !== phase || p !== 'resting') log[p === 'failed' ? 'warn' : 'info']('[voice]', `${p}${because ? `: ${because}` : ''}`)
+      phase = p
+      why = because
+    }
+    tell()
+  }
+
+  function put(b: VoiceBoard | null) {
+    if (closing) clearTimeout(closing)
+    closing = null
+    if (!b && !board) return
+    board = b
+    o.board(b)
+    // Its question is over with it, so what is expected to be said next is something else.
+    if (b) closing = setTimeout(() => {
+      board = null
+      expect()
+    }, Math.max(0, b.until - Date.now()))
+  }
+
+  // ---- what it does with words ----
+
+  const voice = makeVoice({
+    state: () => engine.state,
+    now: () => Date.now(),
+    act: (actions, because) => {
+      const instead = actions.length ? o.grace(actions[0]) : null
+      if (instead) return instead
+      for (const a of actions) {
+        if (isDeviceOnly(a, engine.state)) engine.dispatch(a, because)
+        else engine.act(a, because)
+      }
+    },
+    capture: o.capture,
+    pickTask: (text, options) => o.pickTask(text, options),
+    looking: (text) => put(boardOf(engine.state, Date.now(), 'line', `Looking for ${text}`, [], 12 * SEC)),
+    options: () => ({ askBeforeClear: v().askBeforeClear, sure: v().sure, phrase: v().phrase }),
+    show: (r) => show(r),
+  })
+
+  function show(r: VoiceReply) {
+    const shown = showing(r, engine.state, Date.now(), engine.state.settings.gaming)
+    if (!shown) return
+    heardAt = commandAt = Date.now()
+    put(shown.board)
+    if (shown.caption) o.say(shown.caption)
+    speak(shown.aloud)
+    expect()
+    tell()
+  }
+
+  /** Out loud, if it is to. It hears nothing meanwhile, and the time for an answer begins after it. */
+  function speak(text: string) {
+    if (!v().speak || !text) return
+    if (speaking) clearTimeout(speaking)
+    ears.post({ type: 'deaf', on: true })
+    o.speak(text)
+    speaking = setTimeout(spoken, 3 * SEC + 110 * text.length)
+  }
+  function spoken() {
+    if (!speaking) return
+    clearTimeout(speaking)
+    speaking = null
+    ears.post({ type: 'deaf', on: false })
+    voice.asked()
+    if (board && board.kind !== 'line') put({ ...board, until: Date.now() + WINDOW_MS, ms: WINDOW_MS })
+  }
+
+  /** What is likely to be said next, told to the recognizer when it has changed. */
+  function expect() {
+    if (phase !== 'on' && phase !== 'starting') return
+    const phrases = teaching ? teaching.phrases.map((p) => p.text) : expected(voice.state, engine.state, v().phrase)
+    const w = voice.state.window
+    const m: ToEar = { type: 'expect', phrases, choosing: !teaching && !!w && w.kind !== 'called' && Date.now() <= w.until, phrase: v().phrase, called: w?.kind === 'called' && Date.now() <= w.until }
+    if (JSON.stringify(m) === told) return
+    told = JSON.stringify(m)
+    ears.post(m)
+  }
+
+  function remember(h: Heard, did: string) {
+    if (!watching) return
+    recent = [{ at: Date.now(), heard: h.plain || h.text, did }, ...recent].slice(0, RECENT)
+    tell()
+  }
+
+  /** `at`: when the words came in here, which may be a while ago where what was said before took its time. */
+  async function take(h: Heard, mine: number, at: number) {
+    if (mine !== turn || phase !== 'on') return
+    const words = { text: h.text, plain: h.plain, strain: h.strain }
+    const { kind, own } = voice.would(words)
+    const measures = `${h.ms} ms said, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}`
+    if (kind === 'none') {
+      // Counted, with nothing of what it was; one that nearly was a command says how nearly.
+      talk.n++
+      if (h.strain > 0 && h.text !== h.plain) log.info('[voice]', `let go: ${measures}`)
+      // Half of one, "switch to the", waits for the rest; after "Hey Siri" what follows is hers.
+      void voice.hear(words)
+      remember(h, voice.state.theirs === undefined ? 'No command' : 'Said to another assistant')
+      expect()
+      return
+    }
+    const like = print && h.who ? likeness(print, h.who) : null
+    const whose = like === null ? '' : `, like you ${like.toFixed(2)}`
+    const left = (why: string, did: string) => {
+      log.info('[voice]', `${kind} ${why}: ${measures}${whose}`)
+      remember(h, did)
+    }
+    const ended = at - h.lag
+    if (turns.learning(ended)) return left('let go, another computer is learning a voice', 'For the computer that learns your voice')
+    const yours = like !== null && isMine(like, h.ms, v().sure)
+    if (print && v().mine && !yours) {
+      // The others are told, or one that knows no voice would do for anybody what this one does not.
+      if (turns.others()) {
+        sayEar('stranger')
+        o.flush()
+      }
+      return left('let go, not your voice', 'Not your voice')
+    }
+    const first = own ? [] : turns.before()
+    const theirs = first.length ? await turns.heard(first, ended, at + first.length * TURN_MS) : null
+    // Not a voice that one knows, or too far from it to tell; this one knows it.
+    if (theirs === 'took' || (theirs === 'stranger' && !(print && yours))) {
+      voice.close()
+      put(null)
+      expect()
+      return left('left to the other computer', 'Left to the other computer')
+    }
+    if (mine !== turn) return
+    // Said with what comes of it at once, and before what the clerk takes seconds over, or what is only a question.
+    const others = turns.others()
+    if (others) sayEar()
+    const doing = voice.hear(words).then((r) => {
+      log.info('[voice]', `${r.kind === 'act' ? r.actions.map((a) => a.type).join(', ') : r.kind === 'none' ? 'let go, something else was said meanwhile' : r.kind}: ${measures}${whose}`)
+      remember(h, r.kind === 'none' ? 'Let go' : 'says' in r && r.says ? r.says : 'Done')
+      // What surely was theirs teaches it the room, and how they sound from across it.
+      if (print && h.who && (r.kind === 'act' || r.kind === 'choose')) {
+        const next = learned(print, h.who)
+        printNew ||= next !== print
+        print = next
+        if (printNew && Date.now() - printSaved > 10 * MIN) keepPrint()
+      }
+    })
+    if (others) o.flush()
+    // The clerk takes seconds over a name: what is said meanwhile is heard, and puts an end to it.
+    if (kind !== 'clerk') await doing
+    else doing.catch(trouble)
+  }
+  const trouble = (err: unknown) => log.warn('[voice]', err instanceof Error ? err.message : String(err))
+  function keepPrint() {
+    if (!printNew) return
+    printNew = false
+    printSaved = Date.now()
+    o.print.save(print)
+  }
+
+  // ---- learning a voice ----
+
+  function lesson() {
+    const task = findTasks(engine.state, '', 1)[0]
+    const name = task ? asSaid(task.kind === 'entry' ? task.entry.title : task.item.title).split(' ').slice(0, 4).join(' ') : 'the dishes'
+    const near = [`Switch to ${name}`, 'Pause the timer', 'What am I on', 'Take the second one', 'Go back to the last task', 'Skip the rest'].map((text) => ({ text, far: false }))
+    return [...near, { text: `Switch to ${name}`, far: true }, { text: 'Pause the timer', far: true }]
+  }
+  function learn(h: Heard) {
+    const t = teaching!
+    const { text } = t.phrases[t.at]
+    const alike = h.who && t.sayings.length > 1 ? likeness(voiceprint(t.sayings), h.who) : 1
+    // The words only show that it is the person reading, not a TV; the third time anything they say will do.
+    const fits = Math.min(soundsApart(h.text, text), soundsApart(h.plain, text)) <= 0.4
+    if (!h.who || h.ms < 350 || alike < STRANGE || (!fits && t.tries < 2)) {
+      t.tries++
+      t.heard = h.plain || h.text
+      return tell()
+    }
+    t.sayings.push(h.who)
+    next()
+  }
+  function next() {
+    const t = teaching!
+    t.heard = null
+    t.tries = 0
+    if (++t.at < t.phrases.length) return tell()
+    teach(false)
+  }
+  function teach(on: boolean) {
+    if (on ? phase !== 'on' || teaching : !teaching) return
+    if (on) {
+      teaching = { at: 0, tries: 0, phrases: lesson(), sayings: [], heard: null, loud: 0 }
+      taught = null
+    } else learnedNow()
+    voice.close()
+    put(null)
+    ears.post({ type: 'teach', on })
+    expect()
+    tell()
+  }
+  /** The lesson is over, to its end or broken off. What was said is kept when it is enough to know a voice by, but not over a voice it knows already unless all of it was said. */
+  function learnedNow() {
+    if (!teaching) return
+    const { at, phrases, sayings: all } = teaching
+    teaching = null
+    const whole = at >= phrases.length
+    const sayings = all.length < ENOUGH ? [] : all.filter((x, i) => likeness(voiceprint(all.filter((_, j) => j !== i)), x) >= STRANGE)
+    if (sayings.length >= ENOUGH && (whole || !print)) {
+      print = voiceprint(sayings)
+      printNew = true
+      keepPrint()
+      log.info('[voice]', `knows a voice from ${words(sayings.length, 'saying')}`)
+      taught = 'Voice knows you now'
+    } else taught = whole ? 'Too little to know your voice by: once more, a bit louder' : print ? 'The lesson was broken off: voice knows you as before' : 'The lesson was broken off before voice knew you'
+    o.say(taught)
+  }
+
+  // ---- when it listens ----
+
+  function resting(): string | null {
+    if (engine.away) return 'the screen is locked'
+    if (v().offOnBattery && o.battery()) return 'this computer runs on its battery'
+    if (!v().gaming && engine.state.settings.gaming) return 'gaming mode'
+    o.calls.want(v().offInCalls)
+    if (v().offInCalls && o.calls.calls()?.length) return 'you are in a call'
+    return null
+  }
+  const want = (): MicWant => ({ mic: v().mic, ownSound: v().ownSound ?? o.ownSoundFree })
+
+  /** Whatever was going on is over: a question, a lesson, an answer being said out loud. */
+  function hush() {
+    turn++
+    if (opening) clearTimeout(opening)
+    if (speaking) clearTimeout(speaking)
+    opening = speaking = null
+    if (teaching) ears.post({ type: 'teach', on: false })
+    learnedNow()
+    keepPrint()
+    voice.close()
+    put(null)
+    o.speak(null)
+    mic = null
+  }
+  function halt(p: VoicePhase, because: string | null = null) {
+    if (running) {
+      hush()
+      ears.stop()
+      running = false
+      opened = told = ''
+    }
+    if (p !== 'fetching') {
+      fetching?.abort(new Error('not wanted any more'))
+      fetching = null
+    }
+    if (p === 'off' || p === 'refused' || p === 'unable') o.calls.want(false)
+    set(p, because)
+  }
+
+  function fail(because: string, waits: number) {
+    retryAt = Date.now() + waits
+    halt('failed', because)
+  }
+
+  function fromEar(m: FromEar | { type: 'gone'; why: string }) {
+    if (m.type === 'ready') {
+      log.info('[voice]', `its models are in after ${m.ms} ms`)
+      join()
+    } else if (m.type === 'broken') {
+      log.warn('[voice]', `its models did not load: ${m.why.replace(/\s+/g, ' ').slice(0, 300)}`)
+      fail('its models did not load', 30 * MIN)
+      void o.models.check().then((wrong) => {
+        if (!wrong || phase !== 'failed') return
+        log.warn('[voice]', `${words(wrong, 'model')} damaged on the disk, fetched again`)
+        retryAt = 0
+        look()
+      }, trouble)
+    }
+    else if (m.type === 'gone') {
+      const now = Date.now()
+      falls = [...falls.filter((t) => now - t < 10 * MIN), now]
+      fail(`it stopped (${m.why})`, falls.length > 3 ? 30 * MIN : 2 * SEC)
+    } else if (m.type === 'trouble') log.warn('[voice]', `something heard was lost: ${m.why}`)
+    else if (m.type === 'level') {
+      if (!teaching) return
+      teaching.loud = m.loud
+      tell()
+    } else if (m.type === 'heard') {
+      if (teaching) return learn(m)
+      const [mine, at] = [turn, Date.now()]
+      line = line.then(() => take(m, mine, at)).catch(trouble)
+    }
+  }
+
+  function giveUpAfter(ms: number, because: string, waits: number) {
+    if (opening) clearTimeout(opening)
+    opening = setTimeout(() => fail(because, waits), ms)
+  }
+  /** The microphone, opened and joined to the process that listens. */
+  function join() {
+    opened = JSON.stringify(want())
+    // A question of the system's that is up holds every sound on a Mac, Mayorly's own too: given up rather than waited for.
+    giveUpAfter(OPEN_MS, 'the microphone did not open', MIN)
+    ears.open(want(), fromMic)
+  }
+  function fromMic(m: FromMic) {
+    if (!running) return
+    if (m.type === 'mics') {
+      mics = m.mics
+      return tell()
+    }
+    if (opening) clearTimeout(opening)
+    opening = null
+    if (m.type === 'open') {
+      mic = m.mic
+      misses = 0
+      if (phase !== 'on') log.info('[voice]', `listening on ${words(mics.length || 1, 'microphone')} here, the ${want().mic ? 'one picked' : "system's own"}`)
+      set('on')
+      expect()
+      if (greets) o.say(v().phrase ? `Voice listens: say ${v().phrase}, then switch` : 'Voice listens: say switch, or switch to a task')
+      greets = false
+      return
+    }
+    mic = null
+    // Unplugged: its page opens the next one by itself, and says so.
+    if (m.type === 'lost') {
+      giveUpAfter(OPEN_MS, 'the microphone did not open', MIN)
+      return tell()
+    }
+    // Its page stays, and opens the next one plugged in at once; nothing is loaded again for it.
+    const because = m.name === 'NotFoundError' ? 'there is no microphone' : m.name === 'NotAllowedError' ? 'the system does not let it use the microphone' : m.name === 'NotReadableError' ? 'the microphone did not open: another program may hold it' : `the microphone did not open (${m.name}: ${m.why})`
+    hush()
+    retryAt = Date.now() + (misses++ < 5 ? 30 * SEC : 5 * MIN)
+    set('failed', because)
+  }
+
+  function getModels() {
+    if (fetching) return
+    const mine = (fetching = new AbortController())
+    part = 0
+    set('fetching')
+    let shown = 0
+    o.models.fetch((p) => {
+      part = p
+      if (p - shown < 0.01 && p < 1) return
+      shown = p
+      tell()
+    }, mine.signal).then(
+      () => {
+        if (fetching !== mine) return
+        fetching = null
+        log.info('[voice]', 'its models are here')
+        look()
+      },
+      (err: unknown) => {
+        if (fetching !== mine) return
+        fetching = null
+        const because = err instanceof Error ? err.message : String(err)
+        // Damaged twice, it is another file than this Mayorly was made for: 163 MB every five minutes would not change it.
+        fail(`its models did not come down (${because})`, /damaged/.test(because) && damaged++ ? 24 * 60 * MIN : 5 * MIN)
+      },
+    )
+  }
+
+  function look() {
+    const s = v()
+    if (!s.on) return halt('off')
+    const unable = o.unable()
+    if (unable) return halt('unable', unable)
+    const access = o.access.now()
+    if (access !== 'granted') return asking ? undefined : access === 'refused' ? halt('refused', 'the system does not let it use the microphone') : halt('unasked')
+    // One that listens has them loaded, whatever became of the files.
+    if (!running && !o.models.have()) return Date.now() < retryAt ? undefined : getModels()
+    const rest = resting()
+    if (rest) return halt('resting', rest)
+    // Another microphone was picked, or taking out the computer's own sound turned on or off.
+    const other = !!opened && opened !== JSON.stringify(want())
+    if (running) {
+      if (other || (phase === 'failed' && !opening && Date.now() >= retryAt)) join()
+      expect()
+    } else if (phase === 'resting' || Date.now() >= retryAt) {
+      // After a rest at once, whatever failed before it: a new failure says its own why.
+      running = true
+      set('starting')
+      giveUpAfter(LOAD_MS, 'its models did not load in two minutes', 5 * MIN)
+      ears.start(fromEar)
+    }
+  }
+
+  function keepAwake() {
+    const here = Math.min(o.idle(), Date.now() - commandAt)
+    o.awake(phase === 'on' && v().awake && !o.battery() && here < AWAKE_MS)
+  }
+
+  /** Somebody turned it on, here: only then is the system's question asked, so that it never comes out of nothing. */
+  async function ask() {
+    if (asking || o.unable() || o.access.now() !== 'unasked') return look()
+    asking = true
+    set('unasked')
+    const yes = await o.access.ask().catch(() => false)
+    asking = false
+    log.info('[voice]', `the microphone: ${yes ? 'allowed' : 'refused'}`)
+    look()
+  }
+
+  let on = false
+  let runs: Id | null = null
+  let voiceWas = ''
+  let soon: NodeJS.Timeout | null = null
+  const offs: (() => void)[] = []
+
+  return {
+    start() {
+      print = o.print.load()
+      on = v().on
+      voice.sleep((slept = on && o.asleep.load()))
+      turns.look()
+      runs = engine.state.desk.device?.id ?? null
+      offs.push(
+        engine.onAction((action) => {
+          const now = JSON.stringify([v(), engine.state.settings.gaming, engine.away])
+          if (now === voiceWas) return
+          voiceWas = now
+          const was = on
+          on = v().on
+          if (on && !was) {
+            retryAt = damaged = 0
+            falls = []
+            greets = true
+            voice.sleep(false)
+            // The setting is this computer's own, so only somebody here turns it on, but a save put back may.
+            if (!action.type.startsWith('sync/')) return void ask()
+          }
+          look()
+        }),
+        // The names it knows follow the lists, a moment behind: a sync changes them many times in a row.
+        engine.on(() => {
+          turns.look()
+          // Taken over from one that listens: it is told at once, or a command said this second is done by both.
+          const at = engine.state.desk.device?.id ?? null
+          if (at !== runs && at === engine.deviceId && runs && engine.state.ears?.[runs]?.on) o.flush()
+          runs = at
+          if (phase === 'on') soon ??= setTimeout(() => (soon = null, expect()), SEC)
+        }),
+      )
+      timer = setInterval(() => {
+        look()
+        keepAwake()
+        if (Date.now() - talk.since < 60 * MIN) return
+        if (talk.n) log.info('[voice]', `${talk.n} other things said in an hour`)
+        talk = { n: 0, since: Date.now() }
+      }, LOOK_MS)
+      look()
+    },
+    stop() {
+      if (timer) clearInterval(timer)
+      if (soon) clearTimeout(soon)
+      timer = soon = null
+      for (const off of offs.splice(0)) off()
+      halt('off')
+      o.awake(false)
+      o.calls.stop()
+    },
+    look,
+    status,
+    light,
+    watch(want) {
+      watching = want
+      recent = []
+      if (!want) {
+        taught = null
+        teach(false)
+      }
+      // Allowed in System Settings meanwhile, or taken back.
+      look()
+      tell()
+    },
+    retry() {
+      retryAt = damaged = 0
+      falls = []
+      if (phase === 'refused') o.access.open()
+      else void ask()
+    },
+    teach,
+    skip() {
+      if (teaching) next()
+    },
+    forget(what) {
+      if (what === 'voice') {
+        print = null
+        printNew = false
+        taught = null
+        o.print.save(null)
+      } else if (!v().on) o.models.drop()
+      tell()
+    },
+    spoken,
+    toggle() {
+      // Its key is somebody here who wants it, so the system may be asked.
+      if (phase === 'unasked') return void ask()
+      if (phase !== 'on') return o.say(phase === 'off' ? 'Voice is off: turn it on in Settings' : (deaf() ?? 'Voice is getting ready'))
+      voice.sleep(!voice.state.asleep)
+      put(null)
+      o.say(voice.state.asleep ? 'Voice is asleep' : 'Voice listens')
+      expect()
+      tell()
+    },
+  }
+}

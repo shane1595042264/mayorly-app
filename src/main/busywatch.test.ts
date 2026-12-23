@@ -11,10 +11,10 @@ beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => vi.useRealTimers())
 
 /** A reader stood in for, and what it says from now on. */
-function reader() {
+function reader(ours = () => false) {
   const out = new PassThrough()
   const child = Object.assign(new EventEmitter(), { stdout: out, stderr: new PassThrough(), kill: () => {} })
-  const watch = busyWatch(() => child as never)
+  const watch = busyWatch(() => child as never, undefined, ours)
   watch.want(true)
   const say = async (line: string, secs = 1) => {
     out.write(`${line}\n`)
@@ -25,6 +25,21 @@ function reader() {
 }
 const clear = '{"mic":[],"on":false,"full":false,"awake":false}'
 const failed = '{"mic":null,"on":false,"full":false,"awake":null,"err":"access denied"}'
+
+describe('a Mac that cannot say whose the microphone is', () => {
+  it('says nothing of a call while voice has it, and what it knows when voice has not', async () => {
+    let ours = true
+    const { watch, say } = reader(() => ours)
+    await say('{"mic":null,"on":true,"full":false,"awake":false}')
+    // Nobody can say, so the pet says it is time, and nothing goes black over a call.
+    expect([watch.why(), watch.blind()]).toEqual([null, true])
+    ours = false
+    expect([watch.why(), watch.blind()]).toEqual(['a microphone, or a headset that has one, is in use', false])
+    ours = true
+    await say('{"mic":["us.zoom.xos","app.mayorly"],"on":true,"full":false,"awake":false}')
+    expect([watch.why(), watch.blind()]).toEqual(['a call (us.zoom.xos is listening)', false])
+  })
+})
 
 describe('a reader whose readings fail', () => {
   it('never says that nobody is on a call, from the start or after good ones', async () => {

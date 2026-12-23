@@ -119,6 +119,19 @@ const bridge: Bridge = {
     skip: () => ipcRenderer.send(IPC.eyesSkip),
     says: () => ipcRenderer.invoke(IPC.eyesSays),
   },
+  voice: {
+    get: () => ipcRenderer.invoke(IPC.voiceGet),
+    onStatus: (fn) => sub(IPC.voiceStatus, fn),
+    watch: (on) => ipcRenderer.send(IPC.voiceWatch, on),
+    retry: () => ipcRenderer.send(IPC.voiceRetry),
+    teach: (on) => ipcRenderer.send(IPC.voiceTeach, on),
+    skip: () => ipcRenderer.send(IPC.voiceSkip),
+    forget: (what) => ipcRenderer.send(IPC.voiceForget, what),
+    getLight: () => ipcRenderer.invoke(IPC.voiceLightGet),
+    onLight: (fn) => sub(IPC.voiceLight, fn),
+    onSpeak: (fn) => sub(IPC.voiceSpeak, fn),
+    spoken: () => ipcRenderer.send(IPC.voiceSpoken),
+  },
 }
 
 contextBridge.exposeInMainWorld('mayorly', bridge)

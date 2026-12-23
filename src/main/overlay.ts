@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
-import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode } from '../shared/bridge'
+import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode, type VoiceBoard } from '../shared/bridge'
 import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, captionBox, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, nearPet, overlaps, panelBox, petBox, sideOf, type PanelWhere, type Side } from '../shared/pet'
 import { reachOf, sweepOf, wallsOf, type Impact } from '../shared/impact'
 
@@ -303,6 +303,21 @@ export class Overlay {
       if (!mac && d.id === own.id) this.win.webContents.send(IPC.effect, e)
       else this.effectsOn(d).play(e)
     }
+  }
+
+  /**
+   * Voice's board in the middle of the tomato's screen: choices, a question, an answer in a line; null: it is over.
+   * The overlay draws it itself on Windows, an effects window on a Mac and on Windows while the HUD is hidden, and
+   * neither takes a click for it. Everywhere else hears that it is over: the HUD may have been hidden, shown or moved
+   * to another screen since the last one.
+   */
+  voice(board: VoiceBoard | null) {
+    if (this.win.isDestroyed()) return
+    const here = !mac && this.win.isVisible()
+    const there = board && !here ? this.effectsOn(this.display()) : null
+    const e = (up: boolean): Effect => ({ kind: 'voice', board: up ? board : null })
+    if (!mac) this.win.webContents.send(IPC.effect, e(here))
+    for (const w of this.effects.values()) w.play(e(w === there))
   }
 
   /**
@@ -1170,6 +1185,8 @@ class EffectsWindow {
   private queue: Effect[] = []
   private hideTimer: NodeJS.Timeout | null = null
   private closeTimer: NodeJS.Timeout | null = null
+  /** Until when what it shows may take. */
+  private stays = 0
 
   constructor(
     private readonly displayId: number,
@@ -1189,6 +1206,11 @@ class EffectsWindow {
   }
 
   play(e: Effect) {
+    // Nothing is up that this could end, and one that waits for the page to load need not come up any more.
+    if (e.kind === 'voice' && !e.board && !(this.ready && this.win?.isVisible())) {
+      this.queue = this.queue.filter((x) => x.kind !== 'voice')
+      return
+    }
     this.make()
     if (this.ready) this.send(e)
     else this.queue.push(e)
@@ -1250,12 +1272,14 @@ class EffectsWindow {
     if (this.closeTimer) clearTimeout(this.closeTimer)
     this.closeTimer = null
     win.setBounds(area)
-    debug('effect', e.kind, e.kind === 'cashin' ? `${e.amount} from ${e.from.x},${e.from.y}` : `${e.impact.style} on display ${this.displayId}`)
+    debug('effect', e.kind, e.kind === 'cashin' ? `${e.amount} from ${e.from.x},${e.from.y}` : e.kind === 'impact' ? `${e.impact.style} on display ${this.displayId}` : '')
     win.webContents.send(IPC.effect, e)
     if (!win.isVisible()) win.showInactive()
-    // Whatever happens in the page, the window does not stay.
+    // Whatever happens in the page, the window does not stay, but a question of voice's does until its time is up.
+    const now = Date.now()
+    this.stays = Math.max(now + 6000, e.kind === 'voice' ? (e.board?.until ?? 0) + 1500 : this.stays)
     if (this.hideTimer) clearTimeout(this.hideTimer)
-    this.hideTimer = setTimeout(() => this.done(), 6000)
+    this.hideTimer = setTimeout(() => this.done(), this.stays - now)
   }
 
   /** Its page has finished: hide, and close a minute later unless it is kept warm. */

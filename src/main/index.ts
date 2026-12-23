@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { acceleratorHere } from '../shared/accelerator'
@@ -22,6 +22,7 @@ import { streamRule } from './streamwatch'
 import { bg3Rule } from './gamewatch'
 import { busyWatch } from './busywatch'
 import { eyeRule } from './eyes'
+import { makeVoiceService } from './voice'
 import { EyeScreens } from './eyescreens'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
@@ -100,6 +101,8 @@ function boot() {
     // The HUD has one dark theme. Native popups (the deck's selects) follow this.
     nativeTheme.themeSource = 'dark'
   }
+  // No page of ours opens a microphone or a camera but voice's own, which has a session to itself (voice/ears.ts).
+  pages.defaultSession.setPermissionRequestHandler((_page, permission, done) => done(permission !== 'media'))
   const dataDir = app.getPath('userData')
   installLog(dataDir)
   const store = new Store(dataDir)
@@ -329,7 +332,8 @@ function boot() {
   const switches = new SwitchLog(join(dataDir, 'switches.jsonl'), (r) => send(IPC.switchLog, r))
   engine.onSwitch((r) => {
     switches.add(r)
-    log.info('[switch]', `${endLabel(r.from)} -> ${endLabel(r.to)}: ${r.via}${r.detail ? ` (${r.detail})` : ''}`)
+    // Never the words somebody said: those stay in the switch log, on this computer.
+    log.info('[switch]', `${endLabel(r.from)} -> ${endLabel(r.to)}: ${r.cause === 'voice' ? 'by voice' : r.via}${r.detail ? ` (${r.detail})` : ''}`)
     // Asked of an AI agent ("switch to Baldur's Gate 3"), which did it through the connector.
     if (r.asked && r.to) say({ phase: 'done', text: `${r.asked}: ${r.status === 'running' ? 'on' : 'paused on'} ${short(r.to.title)}` })
   })
@@ -357,7 +361,7 @@ function boot() {
     hold: () => (engine.state.settings.gaming ? 'gaming mode' : league.playing() ? 'a League match' : onBg3(engine.state) ? "Baldur's Gate 3" : null),
     open: () => overlay.inUse() || dialogOpen,
     idle: () => powerMonitor.getSystemIdleTime() * 1000,
-    busy: busyWatch(),
+    busy: busyWatch(undefined, undefined, () => voice.status().phase === 'on'),
     covers,
   })
   ipcMain.handle(IPC.eyesGet, (e) => covers.shows(e.sender))
@@ -367,6 +371,37 @@ function boot() {
   powerMonitor.on('lock-screen', () => eyes.locked(true))
   powerMonitor.on('unlock-screen', () => eyes.locked(false))
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
+  // Commands said out loud (voice/service.ts, shared/voice.ts). Off until it is turned on in Settings.
+  let trayAgain = () => {}
+  const voice = makeVoiceService({
+    engine, dataDir, seal, send,
+    asking: async (fn) => {
+      dialogOpen = true
+      try {
+        return await underMacDialog(fn)
+      } finally {
+        dialogOpen = false
+      }
+    },
+    say: (text) => say({ phase: 'done', text, immersive: true }),
+    board: (b) => overlay.voice(b),
+    speak: (text) => overlay.win.webContents.send(IPC.voiceSpeak, text),
+    changed: () => trayAgain(),
+    capture: (line, landed) => void captureLine(line, false, landed),
+    pickTask: (words, options) => clerk.pickTask(words, options),
+    // You saw the streamer die too and said switch a beat after the rule had: one switch.
+    grace: (a) => {
+      const g = stream.grace(a)
+      if (!g.drop) return null
+      const what = g.by === 'ad' ? 'an ad break' : 'a death'
+      log.info('[stream]', g.why)
+      kept({ cause: 'voice', via: `Your switch let go: ${what} had just switched you` })
+      return g.by === 'ad' ? 'Switched already: an ad break' : 'Switched already: the streamer died'
+    },
+    online: () => sync.current().phase === 'idle' || sync.current().phase === 'syncing',
+    flush: () => void sync.flush(),
+    poke: () => sync.poke(),
+  })
   // The trial that sets the level for starting a ledger goes to the log, line by line.
   clerk.onTuned = (lines) => {
     for (const line of lines) log.info('[clerk]', line)
@@ -861,6 +896,7 @@ function boot() {
         gaming: toggleGaming,
         tipsForce: () => toggleTips('force'),
         tips: () => toggleTips('on'),
+        voice: () => voice.toggle(),
         ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
       if (failed.length) {
@@ -1228,7 +1264,8 @@ function boot() {
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())
   engine.on(() => void offerUpdate())
-  const tray = createTray(engine, overlay, { command, togglePause, dataDir, updates })
+  const tray = createTray(engine, overlay, { command, togglePause, dataDir, updates, voice })
+  trayAgain = tray.again
   // A right click on the tomato: the tray's menu, Quit included, where the pointer is.
   ipcMain.on(IPC.petMenu, () => tray.popup(overlay.win))
   overlay.load()
@@ -1253,6 +1290,8 @@ function boot() {
   stream.start()
   bg3.start()
   eyes.start()
+  // After the page is up and the launch is over with: its models take a second and a third of a gigabyte.
+  setTimeout(() => voice.start(), 5000)
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
@@ -1302,6 +1341,7 @@ function boot() {
     stream.stop()
     bg3.stop()
     eyes.stop()
+    voice.stop()
     // Closed with the timer left going, it says so itself: its block runs to its end, and no further.
     if (engine.state.desk.status === 'running' && awaySince(engine.state.desk) === null) engine.dispatch({ type: 'desk/pause', at: Date.now() })
   }

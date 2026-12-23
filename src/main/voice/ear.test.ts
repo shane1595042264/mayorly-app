@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { VoiceEngine } from './engine'
+import type { FromEar, ToEar } from './wire'
+
+// The voice process by its messages, with a stand-in for its models: what it is told counts whenever it comes, and what
+// has the shape of a command is looked at twice.
+
+const made = vi.hoisted(() => ({ engine: null as unknown, land: () => {} }))
+vi.mock('./engine', () => ({ makeEngine: () => new Promise((yes) => (made.land = () => yes(made.engine))) }))
+
+let told: string[][] = []
+let next = 'pause'
+let voice: (s: Float32Array) => Float32Array
+let said: FromEar[] = []
+let post: (m: ToEar, ports?: unknown[]) => void
+let sound: (d: Float32Array) => void
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+beforeEach(async () => {
+  vi.resetModules()
+  told = []
+  said = []
+  voice = () => Float32Array.of(1, 0)
+  let loud = false
+  made.engine = {
+    speaking: (w: Float32Array) => (loud = w[0] !== 0),
+    words: async (_s: Float32Array, free?: boolean) => ({ text: next, sure: 0.9, pieces: 2, score: free ? -1 : -2 }),
+    expect: (p: string[]) => void told.push(p),
+    voice: (s) => voice(s),
+  } satisfies VoiceEngine
+  let on: (e: { data: ToEar; ports: unknown[] }) => void = () => {}
+  Object.defineProperty(process, 'parentPort', { configurable: true, value: { on: (_: string, fn: typeof on) => (on = fn), postMessage: (m: FromEar) => said.push(m) } })
+  await import('./ear')
+  post = (data, ports = []) => on({ data, ports })
+  post({ type: 'start', root: '/', models: '/' })
+  expect(loud).toBe(false)
+})
+const expects = (m: Partial<Extract<ToEar, { type: 'expect' }>>): ToEar => ({ type: 'expect', phrases: [], choosing: false, phrase: '', called: false, ...m })
+const ready = async () => {
+  made.land()
+  await tick()
+  post({ type: 'sound' }, [{ on: (_: string, fn: (x: { data: Float32Array }) => void) => (sound = (data) => fn({ data })), start: () => {}, close: () => {} }])
+}
+/** Says this, then is quiet. */
+async function say(text: string) {
+  next = text
+  for (let i = 0; i < 30; i++) sound(new Float32Array(512).fill(0.5))
+  for (let i = 0; i < 60; i++) {
+    sound(new Float32Array(512))
+    if (i % 5 === 0) await tick()
+  }
+  return said.filter((m) => m.type === 'heard').at(-1)
+}
+
+describe('the voice process', () => {
+  it('leans toward what it was told before its models were in', async () => {
+    post(expects({ phrases: ['switch', 'pause'] }))
+    post(expects({ phrases: ['switch', 'pause', 'the dishes'] }))
+    expect(told).toEqual([])
+    await ready()
+    expect(said).toMatchObject([{ type: 'ready' }])
+    expect(told).toEqual([['switch', 'pause', 'the dishes']])
+    post(expects({ phrases: ['yes', 'no'] }))
+    expect(told.at(-1)).toEqual(['yes', 'no'])
+  })
+
+  it('takes a voice print of what is shaped like a command: with a wake phrase, only after it, however long ago it was said', async () => {
+    await ready()
+    expect(await say('pause')).toMatchObject({ text: 'pause', who: [1, 0], strain: 0.5 })
+    expect(await say('what a game that was')).toMatchObject({ who: null, strain: 0 })
+    post(expects({ phrase: 'hey tomato' }))
+    expect(await say('pause')).toMatchObject({ who: null })
+    expect(await say('hey tomato pause')).toMatchObject({ who: [1, 0] })
+    // "Hey tomato", a pause, then the command.
+    post(expects({ phrase: 'hey tomato', called: true }))
+    expect(await say('pause')).toMatchObject({ who: [1, 0] })
+  })
+
+  it('hears a command over a quieter voice that talks on when it is in another voice, and not when one stressed a word oneself', async () => {
+    await ready()
+    const over = async () => {
+      said = []
+      for (const [windows, level] of [[60, 0.05], [15, 0.5], [30, 0.05]]) for (let i = 0; i < windows; i++) {
+        sound(new Float32Array(512).fill(level))
+        await tick()
+      }
+      return said.filter((m) => m.type === 'heard').map((m) => m.text)
+    }
+    next = 'pause'
+    expect(await over()).toEqual([])
+    // Whoever is loud is somebody else.
+    voice = (s) => (s.some((x) => x > 0.1) ? Float32Array.of(1, 0) : Float32Array.of(0, 1))
+    expect(await over()).toEqual(['pause'])
+    next = 'what a game that was'
+    expect(await over()).toEqual([])
+  })
+})

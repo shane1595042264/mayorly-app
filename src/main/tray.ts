@@ -5,12 +5,14 @@ import tray2x from '../../build/tray.png?asset'
 import type { Engine } from './engine'
 import type { Overlay } from './overlay'
 import type { Updates } from './updates'
+import type { VoiceService } from './voice/service'
 
 export interface TrayActions {
   command: (cmd: 'plus' | 'capture' | 'deck' | 'feedback') => void
   togglePause: () => void
   dataDir: string
   updates: Updates
+  voice: Pick<VoiceService, 'toggle' | 'status'>
 }
 
 /**
@@ -26,8 +28,8 @@ function trayImage(): NativeImage {
   return img
 }
 
-/** The tray icon, and `popup`: the same menu at the pointer, for a right click on the tomato. */
-export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): { tray: Tray; popup: (win: BrowserWindow) => void } {
+/** The tray icon, `popup`: the same menu at the pointer, for a right click on the tomato, and `again`: something it shows changed. */
+export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): { tray: Tray; popup: (win: BrowserWindow) => void; again: () => void } {
   const tray = new Tray(trayImage())
   tray.setToolTip('Mayorly')
   // On macOS a click opens the menu itself (and would fire this as well); Deck is in the menu.
@@ -41,6 +43,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
 
   const items = (s: MayorlyState, status: string): MenuItemConstructorOptions[] => {
     const hk = s.settings.hotkeys
+    const voice = act.voice.status()
     return [
       { label: status, enabled: false },
       { type: 'separator' },
@@ -58,6 +61,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
       { label: overlay.win.isVisible() ? 'Hide HUD' : 'Show HUD', accelerator: hk.hide, click: () => { overlay.toggleVisible(); rebuild(engine.state) } },
       { label: s.desk.holster ? `Switch to ${s.desk.holster.block.label}` : 'Switch session', accelerator: hk.switch, enabled: !!s.desk.holster, click: () => engine.act({ type: 'desk/switch' }, { cause: 'you', via: 'The tray menu: Switch' }) },
       { label: 'Clear entry', accelerator: hk.clear, enabled: !!s.desk.block?.entryId, click: () => { const id = engine.state.desk.block?.entryId; if (id) engine.act({ type: 'entry/complete', id }) } },
+      ...(voice.phase === 'on' ? [{ label: voice.asleep ? 'Wake voice' : 'Put voice to sleep', accelerator: hk.voice || undefined, click: () => act.voice.toggle() }] : []),
       { type: 'separator' },
       {
         label: 'Display',
@@ -119,5 +123,5 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
     overlay.menuOpen = true
     Menu.buildFromTemplate(items(s, statusOf(s))).popup({ window: win, callback: () => { overlay.menuOpen = false } })
   }
-  return { tray, popup }
+  return { tray, popup, again: () => rebuild(engine.state) }
 }

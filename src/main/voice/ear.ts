@@ -1,0 +1,103 @@
+// The voice process (Electron's utilityProcess, started by index.ts): the sound comes in on a port, words go out.
+// Apart from the shell so that a slow moment here never holds up the desk, and so that the models' memory is
+// given back whole when voice is turned off. It writes nothing and opens no connection.
+import type { MessagePortMain } from 'electron'
+import { pauseAfter, shaped } from '../../shared/voice'
+import { makeEngine, type VoiceEngine } from './engine'
+import { Listener, RATE, type Words } from './listener'
+import { sameVoice } from './speaker'
+import type { FromEar, ToEar } from './wire'
+
+const shell = process.parentPort
+const say = (m: FromEar) => shell.postMessage(m)
+const why = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+let engine: VoiceEngine | null = null
+let port: MessagePortMain | null = null
+/** What it was told last, which is before its models are in as often as not. */
+let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: [], choosing: false, phrase: '', called: false }
+let teaching = false
+let deaf = false
+let loud = 0
+let frames = 0
+
+type Studied = Words & { plain: string; strain: number; who: number[] | null }
+
+const listener = () =>
+  new Listener({
+    engine: {
+      speaking: (w) => engine!.speaking(w),
+      // Words that may be a command are looked at twice while the pause goes on: without the hints, and for whose voice it is.
+      async words(samples): Promise<Studied> {
+        const words = await engine!.words(samples)
+        if (!words.text || (!teaching && !shaped(words.text, expected.choosing, expected.phrase, expected.called))) return { ...words, plain: words.text, strain: 0, who: null }
+        const plain = await engine!.words(samples, true)
+        const who = engine!.voice(samples)
+        return { ...words, plain: plain.text, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: who && [...who] }
+      },
+    },
+    wait: (text) => pauseAfter(text, expected.choosing, expected.phrase),
+    // Only what has the shape of a command, and only in another voice than the talk it was louder than: one stresses words in one's own.
+    apart(words, around) {
+      const { text, who } = words as Studied
+      if (!text || !who || !shaped(text, expected.choosing, expected.phrase, expected.called)) return false
+      const talk = engine!.voice(around)
+      return !!talk && !sameVoice(who, talk)
+    },
+    heard: (u) => {
+      const { text, plain, sure, strain, who } = u as typeof u & Studied
+      say({ type: 'heard', text, plain, sure, strain, who, ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag) })
+    },
+    failed: (err) => say({ type: 'trouble', why: why(err) }),
+  })
+
+let ears: Listener | null = null
+function sound(samples: Float32Array) {
+  if (!engine || deaf) return
+  ears ??= listener()
+  try {
+    ears.feed(samples)
+  } catch (err) {
+    // A bad moment in the detector: what was being said is lost, and it listens on.
+    ears = null
+    say({ type: 'trouble', why: why(err) })
+  }
+  if (!teaching) return
+  for (const v of samples) loud = Math.max(loud, Math.abs(v))
+  if (++frames % 3) return
+  say({ type: 'level', loud })
+  loud = 0
+}
+
+shell.on('message', (e) => {
+  const m = e.data as ToEar
+  if (m.type === 'start') {
+    const t = Date.now()
+    makeEngine(m.root, m.models).then(
+      (made) => {
+        engine = made
+        engine.expect(expected.phrases)
+        say({ type: 'ready', ms: Date.now() - t })
+      },
+      (err) => say({ type: 'broken', why: why(err) }),
+    )
+  } else if (m.type === 'sound') {
+    port?.close()
+    port = e.ports[0] ?? null
+    ears = null
+    port?.on('message', (x) => {
+      const data = x.data as Float32Array
+      if (data instanceof Float32Array && data.length <= RATE) sound(data)
+    })
+    port?.start()
+  } else if (m.type === 'expect') {
+    expected = m
+    engine?.expect(m.phrases)
+  } else if (m.type === 'teach') {
+    teaching = m.on
+  } else if (m.type === 'deaf') {
+    deaf = m.on
+    // What was being said as it began is not gone on with after it.
+    ears = null
+  }
+})

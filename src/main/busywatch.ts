@@ -3,13 +3,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app } from 'electron'
-import { busyLine, busyWhy, type BusyReading } from '../shared/busy'
+import { busyLine, busyWhy, callers, type BusyReading } from '../shared/busy'
 import { AGENT_DIR } from './agents'
 import { log } from './log'
 import SCRIPT from './busy-watch.ps1?raw'
 
 // Whether you are in a call or behind something full screen, for the eye break (eyes.ts), which must
-// never land on either. A small reader says so once a second, and only while a break is near: busy.swift
+// never land on either, and for voice, which may stop listening during a call (voice/service.ts, a reader of its own,
+// slower). A small reader says so once a second, and only while a break is near: busy.swift
 // on a Mac (built into the app's Resources by scripts/mac-watch.mjs), one hidden PowerShell on Windows
 // (busy-watch.ps1, written beside the AI watcher in ~/.mayorly). shared/busy.ts makes a reason of it.
 
@@ -18,14 +19,16 @@ export interface BusyWatch {
   want(on: boolean): void
   /** Why a break waits: a call, something full screen, or 'checking' until a fresh reading is in; null when nothing is in the way. */
   why(): string | null
+  /** The apps in a call now; null until a fresh reading is in. */
+  calls(): string[] | null
   /** No reading can be had here, so nobody can say it is safe to black the screen out. */
   blind(): boolean
   stop(): void
 }
 
 const EVERY_MS = 1000
-/** A reading older than this says nothing about now. */
-const STALE_MS = 6000
+/** A reading this much later than the next was due says nothing about now. */
+const STALE_MS = 5000
 /** Wanted this long without a reading, or since the last good one: there will be none. Windows takes a few seconds to start the reader. */
 const BLIND_MS = 25_000
 const RESTARTS = 3
@@ -35,19 +38,22 @@ const macBin = () => (app.isPackaged ? join(process.resourcesPath, 'busy') : joi
 const WINDOWS_SCRIPT = join(AGENT_DIR, 'busy-watch.ps1')
 
 /** The reader for this system, or null when this build has none. */
-function start(): ChildProcess | null {
+function start(every: number): ChildProcess | null {
   if (process.platform === 'darwin') {
     const bin = macBin()
     if (!existsSync(bin)) return null
-    return spawn(bin, ['--every', String(EVERY_MS), '--parent', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    return spawn(bin, ['--every', String(every), '--parent', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'] })
   }
   if (process.platform !== 'win32') return null
   const text = SCRIPT.replace(/\r?\n/g, '\r\n')
   if (!existsSync(WINDOWS_SCRIPT) || readFileSync(WINDOWS_SCRIPT, 'utf8') !== text) writeFileSync(WINDOWS_SCRIPT, text)
-  return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WINDOWS_SCRIPT, '-Parent', String(process.pid), '-Every', String(EVERY_MS)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WINDOWS_SCRIPT, '-Parent', String(process.pid), '-Every', String(every)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-export function busyWatch(spawnReader: () => ChildProcess | null = start): BusyWatch {
+/** `ours`: Mayorly's own voice has the microphone, so that a Mac which cannot say whose it is says nothing of a call. */
+export function busyWatch(spawnReader: (every: number) => ChildProcess | null = start, every = EVERY_MS, ours: () => boolean = () => false): BusyWatch {
+  const tag = every === EVERY_MS ? '[eyes]' : '[voice]'
+  const fresh = () => !!last && Date.now() - last.at < every + STALE_MS
   let child: ChildProcess | null = null
   let wantedAt: number | null = null
   let last: { at: number; reading: BusyReading } | null = null
@@ -63,14 +69,14 @@ export function busyWatch(spawnReader: () => ChildProcess | null = start): BusyW
   const run = () => {
     let c: ChildProcess | null
     try {
-      c = spawnReader()
+      c = spawnReader(every)
     } catch (err) {
       // A file that is there but cannot be run will not run better the next time.
-      log.warn('[eyes]', `the reader cannot run: ${err instanceof Error ? err.message : String(err)}`)
+      log.warn(tag, `the reader cannot run: ${err instanceof Error ? err.message : String(err)}`)
       c = null
     }
     if (!c) {
-      if (!none) log.warn('[eyes]', 'nothing here can say whether you are in a call, so no break blacks out the screen')
+      if (!none) log.warn(tag, `nothing here can say whether you are in a call${every === EVERY_MS ? ', so no break blacks out the screen' : ''}`)
       none = true
       return
     }
@@ -81,13 +87,13 @@ export function busyWatch(spawnReader: () => ChildProcess | null = start): BusyW
       if (!reading) return
       last = { at: Date.now(), reading }
       falls = 0
-      const why = busyWhy(reading)
-      if (why !== was) log.info('[eyes]', why ? `a break waits: ${why}` : 'no call and nothing full screen')
+      const why = busyWhy(reading, ours())
+      if (why !== was && every === EVERY_MS) log.info(tag, why ? `a break waits: ${why}` : 'no call and nothing full screen')
       was = why
     })
     c.stderr!.on('data', (d: Buffer) => (errors = (errors + d.toString()).slice(-400)))
     c.on('error', (err) => {
-      log.warn('[eyes]', `the reader did not start: ${err.message}`)
+      log.warn(tag, `the reader did not start: ${err.message}`)
       if (child === c) child = null
       falls++
     })
@@ -95,7 +101,7 @@ export function busyWatch(spawnReader: () => ChildProcess | null = start): BusyW
       if (child !== c) return
       child = null
       falls++
-      log.warn('[eyes]', `the reader stopped (${code ?? signal})${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}`)
+      log.warn(tag, `the reader stopped (${code ?? signal})${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}`)
     })
   }
 
@@ -113,8 +119,9 @@ export function busyWatch(spawnReader: () => ChildProcess | null = start): BusyW
       wantedAt ??= Date.now()
       if (!child && !none && falls <= RESTARTS) run()
     },
-    why: () => (last && Date.now() - last.at < STALE_MS ? busyWhy(last.reading) : 'checking'),
-    blind: () => none || falls > RESTARTS || (wantedAt !== null && Date.now() - Math.max(wantedAt, last?.at ?? 0) > BLIND_MS),
+    why: () => (fresh() ? busyWhy(last!.reading, ours()) : 'checking'),
+    calls: () => (fresh() ? callers(last!.reading) : null),
+    blind: () => none || falls > RESTARTS || (last?.reading.mic === null && last.reading.on && ours()) || (wantedAt !== null && Date.now() - Math.max(wantedAt, last?.at ?? 0) > BLIND_MS),
     stop() {
       wantedAt = null
       halt()
