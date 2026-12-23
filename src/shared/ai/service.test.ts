@@ -228,7 +228,7 @@ describe('understanding what was said', () => {
       bodies.push(init.body)
       return answers[who]()
     }))
-    expect(clerk.reader()).toBeNull()
+    expect(clerk.readers()).toEqual({ names: [], limited: false })
     await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
     await clerk.addKey(`sk-proj-${'dummy'.repeat(10)}`)
     checking = false
@@ -240,7 +240,8 @@ describe('understanding what was said', () => {
 
   it('sends the words, the desk and the titles, and reads the answer', async () => {
     const { clerk, asked, bodies } = await setup({ gemini: async () => says('gemini', 'go 2'), openai: async () => says('openai', 'go 1') })
-    expect(clerk.reader()).not.toBeNull()
+    // Everybody who may be asked is named, not only who is asked first.
+    expect(clerk.readers()).toEqual({ names: ['gemini-3.5-flash-lite (Google Gemini)', 'gpt-5-nano (OpenAI)'], limited: false })
     expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'go', n: [2] }], model: 'gemini-3.5-flash-lite' })
     expect(asked).toEqual(['gemini'])
     expect(bodies[0]).toContain('learning shan bay')
@@ -282,6 +283,120 @@ describe('understanding what was said', () => {
     await clerk.understand(room)
     expect(clerk.public().usage.heard).toBe(31)
     expect((clerk as unknown as { data: { usage: unknown[] } }).data.usage.length).toBeLessThan(7)
+  })
+
+  /** A Claude key that files with the model the person picked, whose list has grown since; `answer` by model. */
+  async function claude(answer: (model: string) => Response) {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+    let list = ['claude-sonnet-5', 'claude-haiku-4-5-20251001']
+    let checking = true
+    const [asked, listed]: string[][] = [[], []]
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: { body?: string }) => {
+      if (!init?.body) {
+        listed.push(String(url))
+        return Response.json({ data: list.map((id) => ({ id, type: 'model', display_name: id, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: null, last_id: null })
+      }
+      const { model } = JSON.parse(init.body) as { model: string }
+      if (checking) return said(model, 'ok')
+      asked.push(model)
+      return answer(model)
+    }))
+    await clerk.addKey(`sk-ant-api03-${'dummy'.repeat(18)}AA`)
+    await clerk.setPreferredModel(clerk.public().keys[0].id, 'claude-sonnet-5')
+    checking = false
+    listed.length = 0
+    return { clerk, asked, listed, grow: (id: string) => void (list = [...list, id]) }
+  }
+  const said = (model: string, text: string) => Response.json({ id: 'm', type: 'message', role: 'assistant', model, stop_reason: 'end_turn', content: [{ type: 'text', text }], usage: { input_tokens: 1_900, output_tokens: 6 } })
+
+  it('reads with the newest small model of the key, not the one it files with, and hears of a newer one within a day', async () => {
+    const { clerk, asked, listed, grow } = await claude((model) => said(model, 'go 2'))
+    expect(clerk.readers().names).toEqual(['claude-haiku-4-5-20251001 (Anthropic Claude)'])
+    grow('claude-haiku-5-5')
+    expect(await clerk.understand(room)).toMatchObject({ model: 'claude-haiku-4-5-20251001' })
+    await vi.waitFor(() => expect(clerk.readers().names).toEqual(['claude-haiku-5-5 (Anthropic Claude)']))
+    expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'go', n: [2] }], model: 'claude-haiku-5-5' })
+    expect(asked).toEqual(['claude-haiku-4-5-20251001', 'claude-haiku-5-5'])
+    // Listed once, and the model picked for filing is still that.
+    expect(listed).toHaveLength(1)
+    expect(clerk.public().keys[0]).toMatchObject({ preferredModel: 'claude-sonnet-5', models: ['claude-haiku-5-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-5'] })
+  })
+
+  it('goes on to another model of the key at once when one is not for it, and does not ask that one again', async () => {
+    const { clerk, asked } = await claude((model) => (model === 'claude-sonnet-5' ? said(model, 'pause') : Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'thinking.type.disabled is not supported for this model' } }, { status: 400 })))
+    expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'pause' }], model: 'claude-sonnet-5' })
+    expect(await clerk.understand(room)).toMatchObject({ model: 'claude-sonnet-5' })
+    expect(asked).toEqual(['claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-sonnet-5'])
+    expect(clerk.public().keys[0].status).toBe('ok')
+    const none = await claude(() => Response.json({ type: 'error', error: { type: 'not_found_error', message: 'model not found' } }, { status: 404 }))
+    expect(await none.clerk.understand(room)).toBeNull()
+    expect(none.asked).toEqual(['claude-haiku-4-5-20251001', 'claude-sonnet-5'])
+  })
+
+  it('sends each thing said once: the provider is not asked again behind its back', async () => {
+    const { clerk, asked } = await claude(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 }))
+    expect(await clerk.understand(room)).toBeNull()
+    // Each of its models once: the small one, then the other, as nobody else is there to ask.
+    expect(asked).toEqual(['claude-haiku-4-5-20251001', 'claude-sonnet-5'])
+    expect(clerk.public().keys[0].status).toBe('ok')
+  })
+
+  it('goes on to the next small model of the only key when the first is busy, and back to the first the next time', async () => {
+    let busy = true
+    const { clerk, asked } = await claude((model) => (busy && model.includes('haiku') ? Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 }) : said(model, 'pause')))
+    expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'pause' }], model: 'claude-sonnet-5' })
+    busy = false
+    expect(await clerk.understand(room)).toMatchObject({ model: 'claude-haiku-4-5-20251001' })
+    expect(asked).toEqual(['claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-haiku-4-5-20251001'])
+  })
+
+  it('leaves a key at its limit be for a while, without a mark on it that would stop the clerk', async () => {
+    const limit = () => Response.json({ error: { code: 429, message: 'Resource has been exhausted' } }, { status: 429 })
+    const { clerk, asked } = await setup({ gemini: async () => limit(), openai: async () => says('openai', 'pause') })
+    vi.useFakeTimers({ now: Date.now() })
+    expect(await clerk.understand(room)).toMatchObject({ steps: [{ do: 'pause' }], model: 'gpt-5-nano' })
+    expect(clerk.public().keys.map((k) => k.status)).toEqual(['ok', 'ok'])
+    expect(clerk.readers()).toEqual({ names: ['gpt-5-nano (OpenAI)'], limited: false })
+    expect(await clerk.understand(room)).toMatchObject({ model: 'gpt-5-nano' })
+    expect(asked).toEqual(['gemini', 'openai', 'openai'])
+    vi.setSystemTime(Date.now() + 61_000)
+    expect(clerk.readers().names).toHaveLength(2)
+    const all = await setup({ gemini: async () => limit(), openai: async () => limit() })
+    expect(await all.clerk.understand(room)).toBeNull()
+    expect(all.clerk.readers()).toEqual({ names: [], limited: true })
+  })
+
+  it('asks the provider picked in Settings first, however quick another is, and forgets a failure after ten minutes', async () => {
+    let down = false
+    const { clerk, asked } = await setup({ gemini: async () => says('gemini', 'pause'), openai: async () => (down ? Response.json({ error: { message: 'busy' } }, { status: 503 }) : says('openai', 'pause')) })
+    await clerk.setPreferredProvider('openai')
+    vi.useFakeTimers({ now: Date.now() })
+    await clerk.understand(room)
+    down = true
+    await clerk.understand(room)
+    await clerk.understand(room)
+    expect(asked).toEqual(['openai', 'openai', 'gemini', 'gemini'])
+    down = false
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await clerk.understand(room)
+    expect(asked.at(-1)).toBe('openai')
+  })
+
+  it('counts an answer that came too late, which is paid for all the same, and what Gemini thinks', async () => {
+    const used = { usageMetadata: { promptTokenCount: 1_800, candidatesTokenCount: 4, thoughtsTokenCount: 50 } }
+    const { clerk } = await setup({ gemini: after(8_000, () => Response.json({ candidates: [{ content: { parts: [{ text: 'pause' }] } }], ...used })), openai: () => new Promise(() => {}) })
+    const before = clerk.public().usage
+    vi.useFakeTimers()
+    const answer = clerk.understand(room)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await answer).toBeNull()
+    await vi.advanceTimersByTimeAsync(5_000)
+    const now = clerk.public().usage
+    expect(now.heard).toBe(before.heard + 1)
+    // 1,800 in at 0.10 and 54 out at 0.40 a million, or whatever the catalogue says of it: more than the four alone.
+    expect(now.costMicroUsd - before.costMicroUsd).toBeGreaterThan(0)
   })
 
   it('lets it go when nobody answers in time', async () => {

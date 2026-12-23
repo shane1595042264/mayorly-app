@@ -21,6 +21,8 @@ export interface GenerateInput {
   system: string
   prompt: string
   maxTokens: number
+  /** Not sent a second time by itself when the provider is busy: the caller goes on to another. */
+  once?: boolean
 }
 
 export interface GenerateResult {
@@ -69,18 +71,18 @@ const bearer = (key: string) => ({ Authorization: `Bearer ${key}`, 'Content-Type
 const geminiHeaders = (key: string) => ({ 'x-goog-api-key': key, 'Content-Type': 'application/json' })
 // On the phone the clerk runs in the app's web view, which the SDK treats as a browser. The key
 // is the user's own and never leaves their device except to call Anthropic, so it is allowed there.
-const anthropic = (key: string) => new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: 1, dangerouslyAllowBrowser: typeof window !== 'undefined' })
+const anthropic = (key: string, once = false) => new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: once ? 0 : 1, dangerouslyAllowBrowser: 'window' in globalThis })
 
 /**
  * The clerk's calls are short JSON answers, so thinking is turned off where the model allows it.
  * Claude Sonnet 5.5 refuses `disabled` and takes `between_tools` (no tools here, so no thinking);
- * Claude Opus 5.5, Fable and Mythos always think, so they get low effort and room to think in
- * before the answer. Every other model takes `disabled`. Until 2026-12-07 the call sent nothing,
+ * Claude Opus 5.5 and 5.6, Sonnet 5.6, Fable and Mythos always think, so they get low effort and room
+ * to think in before the answer. Every other model takes `disabled`. Until 2026-12-07 the call sent nothing,
  * and Claude Sonnet 5's default thinking used up the 160-token budget: the answer was empty and
  * the line stayed in the tray.
  */
 export function anthropicThinking(model: string): { thinking?: Anthropic.ThinkingConfigParam; effort?: 'low'; headroom: number } {
-  if (/^claude-(opus-5-5|fable|mythos)/.test(model)) return { effort: 'low', headroom: 4096 }
+  if (/^claude-(opus-5-[5-9]|sonnet-5-[6-9]|fable|mythos)/.test(model)) return { effort: 'low', headroom: 4096 }
   if (/^claude-sonnet-5-5/.test(model)) return { thinking: { type: 'between_tools' }, headroom: 1024 }
   return { thinking: { type: 'disabled' }, headroom: 0 }
 }
@@ -161,7 +163,7 @@ export async function generate(provider: AiProvider, key: string, model: string,
     case 'anthropic':
       return viaSdk(async () => {
         const t = anthropicThinking(model)
-        const r = await anthropic(key).messages.create({
+        const r = await anthropic(key, input.once).messages.create({
           model,
           max_tokens: input.maxTokens + t.headroom,
           system: input.system,
@@ -184,11 +186,12 @@ export async function generate(provider: AiProvider, key: string, model: string,
           contents: [{ role: 'user', parts: [{ text: input.prompt }] }],
           generationConfig: { maxOutputTokens: input.maxTokens + 1024, thinkingConfig: geminiThinking(model) },
         }),
-      })) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } }
+      })) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number } }
       return {
         text: (b.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join(''),
         inputTokens: b.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: b.usageMetadata?.candidatesTokenCount ?? 0,
+        // What it thinks before it answers is paid for as well.
+        outputTokens: (b.usageMetadata?.candidatesTokenCount ?? 0) + (b.usageMetadata?.thoughtsTokenCount ?? 0),
       }
     }
   }

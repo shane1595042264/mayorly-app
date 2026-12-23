@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { costMicroUsd, priceOf, quickModel, rankModels } from './catalog'
+
+describe('the model that reads a room for voice', () => {
+  const claude = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5', 'claude-haiku-5-5', 'claude-haiku-4-5-20251001', 'claude-3-5-haiku-20241022']
+
+  it('is the newest of the small ones, whatever the order they come in', () => {
+    expect(quickModel('anthropic', claude)).toBe('claude-haiku-5-5')
+    expect(quickModel('anthropic', [...claude].reverse())).toBe('claude-haiku-5-5')
+    // A key whose list is from before the newest came out.
+    expect(quickModel('anthropic', claude.filter((m) => m !== 'claude-haiku-5-5'))).toBe('claude-haiku-4-5-20251001')
+    expect(quickModel('openai', ['gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-5-nano', 'gpt-4.1-nano', 'gpt-4o-mini'])).toBe('gpt-5.4-nano')
+    expect(quickModel('xai', ['grok-4', 'grok-4-1-fast-reasoning', 'grok-4-1-fast-non-reasoning', 'grok-3-mini'])).toBe('grok-4-1-fast-non-reasoning')
+  })
+
+  it("is one of Gemini's lite ones, not a newer one that thinks, and one still on trial only when there is no other", () => {
+    expect(quickModel('gemini', ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-4-flash-lite-preview', 'gemini-flash-lite-latest'])).toBe('gemini-3.5-flash-lite')
+    expect(quickModel('gemini', ['gemini-3.1-pro-preview', 'gemini-3.1-flash-lite-preview'])).toBe('gemini-3.1-flash-lite-preview')
+  })
+
+  it('is the cheapest where none is small, and none where there is none', () => {
+    expect(quickModel('anthropic', ['claude-opus-5-6', 'claude-sonnet-5-6'])).toBe('claude-sonnet-5-6')
+    expect(quickModel('gemini', ['gemini-3.8-flash', 'gemini-3.1-pro'])).toBe('gemini-3.8-flash')
+    expect(quickModel('anthropic', [])).toBeNull()
+  })
+})
+
+describe('what a model costs', () => {
+  it('goes by the model and not by one whose name it begins with', () => {
+    expect(priceOf('openai', 'gpt-5')).toMatchObject({ input: 1.25, known: true })
+    expect(priceOf('openai', 'gpt-5.4-nano')).toMatchObject({ input: 0.05, known: false })
+    expect(priceOf('openai', 'gpt-5-nano-2025-08-07')).toMatchObject({ input: 0.05, known: true })
+    expect(priceOf('anthropic', 'claude-opus-5-6')).toMatchObject({ input: 4, output: 20 })
+    expect(priceOf('anthropic', 'claude-opus-5')).toMatchObject({ input: 5, output: 25 })
+  })
+
+  it('is about a fiftieth of a cent for a reading with the small one', () => {
+    expect(costMicroUsd('anthropic', 'claude-haiku-5-5', 1_900, 8)).toBeLessThan(210)
+    expect(rankModels('anthropic', ['claude-sonnet-5', 'claude-haiku-5-5'])[0]).toBe('claude-haiku-5-5')
+  })
+})

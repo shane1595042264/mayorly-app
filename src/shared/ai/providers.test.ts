@@ -79,6 +79,8 @@ describe('Anthropic filing calls', () => {
     ['claude-haiku-4-5', { type: 'disabled' }, undefined],
     ['claude-sonnet-5-5', { type: 'between_tools' }, undefined],
     ['claude-opus-5-5', undefined, { effort: 'low' }],
+    ['claude-opus-5-6', undefined, { effort: 'low' }],
+    ['claude-sonnet-5-6', undefined, { effort: 'low' }],
     ['claude-fable-5-2', undefined, { effort: 'low' }],
   ] as const)('keeps thinking out of the answer budget for %s', async (model, thinking, output_config) => {
     const fetch = vi.fn(async (_url: string, init: RequestInit) => {

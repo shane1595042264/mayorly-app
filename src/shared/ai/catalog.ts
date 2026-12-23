@@ -34,7 +34,7 @@ const KNOWN: Record<AiProvider, [prefix: string, input: number, output: number][
   anthropic: [
     ['claude-haiku-5-5', 0.1, 0.5], ['claude-haiku-4-5', 1, 5], ['claude-3-5-haiku', 0.8, 4], ['claude-3-haiku', 0.25, 1.25],
     ['claude-sonnet-5-5', 2, 10], ['claude-sonnet-5', 2, 10], ['claude-sonnet-4-6', 3, 15], ['claude-sonnet-4', 3, 15],
-    ['claude-opus-5-5', 4, 20], ['claude-opus-5', 5, 25], ['claude-opus-4', 5, 25], ['claude-fable-5', 10, 50],
+    ['claude-opus-5-6', 4, 20], ['claude-opus-5-5', 4, 20], ['claude-opus-5', 5, 25], ['claude-opus-4', 5, 25], ['claude-fable-5-2', 8, 40], ['claude-fable-5', 10, 50],
   ],
   gemini: [
     ['gemini-2.0-flash-lite', 0.075, 0.3], ['gemini-2.0-flash', 0.1, 0.4], ['gemini-2.5-flash-lite', 0.1, 0.4],
@@ -57,7 +57,8 @@ function tierPrice(provider: AiProvider, id: string): [number, number] {
 
 export function priceOf(provider: AiProvider, id: string): Price {
   let best: [string, number, number] | undefined
-  for (const row of KNOWN[provider]) if (id.startsWith(row[0]) && (!best || row[0].length > best[0].length)) best = row
+  // "gpt-5" says nothing of "gpt-5.4-nano".
+  for (const row of KNOWN[provider]) if (id.startsWith(row[0]) && !/^[.\d]/.test(id.slice(row[0].length)) && (!best || row[0].length > best[0].length)) best = row
   if (best) return { input: best[1], output: best[2], known: true }
   const [input, output] = tierPrice(provider, id)
   return { input, output, known: false }
@@ -83,4 +84,20 @@ export function rankModels(provider: AiProvider, ids: string[]): string[] {
     .map((id) => ({ id, cost: blended(priceOf(provider, id)), unstable: UNSTABLE.test(id), version: versionOf(id) }))
     .sort((a, b) => a.cost - b.cost || Number(a.unstable) - Number(b.unstable) || b.version - a.version || a.id.localeCompare(b.id))
     .map((m) => m.id)
+}
+
+/** What each provider calls its small models. */
+const SMALL = /haiku|flash-lite|nano|mini|fast/i
+
+/**
+ * What reads a room for voice: hundreds of short questions a day, each wanted at once. So the newest of the small models
+ * (one still on trial only when there is no other), the cheapest where two are as new; without a small one, the cheapest.
+ */
+export function quickModel(provider: AiProvider, ids: string[]): string | null {
+  const ranked = rankModels(provider, ids)
+  const small = ranked.filter((id) => SMALL.test(id.replace(/^gemini/, '')))
+  const settled = small.filter((id) => !UNSTABLE.test(id))
+  const from = settled.length ? settled : small
+  const newest = Math.max(...from.map(versionOf))
+  return from.find((id) => versionOf(id) === newest) ?? ranked[0] ?? null
 }

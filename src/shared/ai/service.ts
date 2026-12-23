@@ -2,11 +2,12 @@ import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
 import { brief, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
-import { costMicroUsd, rankModels } from './catalog'
+import { costMicroUsd, quickModel, rankModels } from './catalog'
 import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider } from './detect'
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
 import type { VaultSecret } from './keysync'
-import { promptFor, stepsOf, systemFor, type Room, type Step } from '../meaning'
+import type { Room } from '../meaning'
+import { notThatModel, readRoom, type Reading } from './reader'
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 
@@ -59,10 +60,10 @@ const BRIEF = /quota|exceeded|rate.?limit|resource.?exhausted|too many requests|
 const BRIEF_REST_MS = 10 * 60_000
 const DAY_REST_MS = 24 * 3_600_000
 
-/** Something said is understood within this, or let go; what an answer usually takes, and when a second key is asked too. */
-const UNDERSTAND_MS = 5_000
+/** What an answer to `understand` usually takes, for a key that has given none yet. */
 const UNDERSTAND_USUAL_MS = 900
-const UNDERSTAND_HEDGE_MS = 1_500
+/** So many times one thing said is asked again of a key that failed on it, at most: each takes its time, and may cost more than the one before. */
+const MOST_READERS = 3
 
 /** When a failing key is tried again on its own. */
 export function retryAt(k: { lastError: string | null; lastCheckedAt: number }): number {
@@ -799,72 +800,96 @@ export class AiClerk {
     }
   }
 
-  /** Whose AI reads what the person says in words of their own (`understand`): by a key of theirs, or null without one that works. */
-  reader(): string | null {
-    const k = this.readers()[0]
-    return k ? PROVIDER_LABEL[k.provider] : null
+  /** What may read the person's own words (`understand`), by keys of theirs: each model and whose it is, the first to be asked in front. `limited`: every key that works is at its limit for now. */
+  readers(): { names: string[]; limited: boolean } {
+    const keys = this.ears()
+    const names = keys.flatMap((k) => ((m) => (m ? [`${m} (${PROVIDER_LABEL[k.provider]})`] : []))(this.quick(k)))
+    return { names: [...new Set(names)], limited: !keys.length && this.data.keys.some((k) => k.status === 'ok') }
   }
-  private readers(): KeyRecord[] {
-    const first = this.pick()
-    const took = (k: KeyRecord) => this.tookLately.get(k.id) ?? (k === first ? UNDERSTAND_USUAL_MS : UNDERSTAND_USUAL_MS + 1)
-    return this.data.keys.filter((k) => k.status === 'ok').sort((a, b) => took(a) - took(b))
+  /** The keys that may be asked, in this order: the provider picked in Settings, then the quickest lately; what failed a moment ago comes last. */
+  private ears(): KeyRecord[] {
+    const now = Date.now()
+    const late = (k: KeyRecord) => Number(now - (this.stumbled.get(k.id) ?? -Infinity) < BRIEF_REST_MS)
+    const picked = (k: KeyRecord) => Number(k.provider === this.data.preferredProvider)
+    const took = (k: KeyRecord) => this.took(k) ?? UNDERSTAND_USUAL_MS
+    return this.data.keys.filter((k) => k.status === 'ok' && now >= (this.limits.get(k.id)?.till ?? 0)).sort((a, b) => late(a) - late(b) || picked(b) - picked(a) || took(a) - took(b))
+  }
+  /** Forgotten after ten minutes, or one slow quarter of an hour would keep the quicker key last until the next launch. */
+  private took(k: KeyRecord): number | null {
+    const t = this.tookLately.get(k.id)
+    return t && Date.now() - t.at < BRIEF_REST_MS ? t.ms : null
   }
 
   /**
    * What something said in the room means for the timer (meaning.ts, voice): soon, or not at all, since an act seconds
-   * late comes as a surprise. The key that has answered soonest lately goes first; when it takes longer than most
-   * answers do, the next is asked as well, and the first that can be read counts. Never on a free use: those are for a
-   * line somebody typed, and a room says a hundred things a day.
+   * late comes as a surprise. One key is asked first (`ears`); when it takes longer than most answers do, the next is
+   * asked as well, and the first that can be read counts. Never on a free use: those are for a line somebody typed, and
+   * a room says a hundred things a day. Nor at the cost of a key the clerk files with: at its limit, voice alone leaves
+   * it be for a while.
    */
-  async understand(room: Room): Promise<{ steps: Step[]; model: string; ms: number } | null> {
-    const keys = this.readers()
-    const input = { system: systemFor(room), prompt: promptFor(room), maxTokens: 60 }
-    const started = Date.now()
-    return new Promise((resolve) => {
-      let [next, waiting, over] = [0, 0, false]
-      const timers: ReturnType<typeof setTimeout>[] = []
-      const give = (answer: { steps: Step[]; model: string; ms: number } | null) => {
-        if (over) return
-        over = true
-        for (const t of timers) clearTimeout(t)
-        resolve(answer)
-      }
-      const ask = async () => {
-        const k = keys[next]
-        if (over || !k) return
-        next++
-        waiting++
-        const model = k.preferredModel ?? k.defaultModel
-        const at = Date.now()
-        timers.push(setTimeout(() => void ask(), UNDERSTAND_HEDGE_MS))
-        try {
-          const r = await generate(k.provider, k.key, model, input)
-          this.recordHeard(k.provider, model, r)
-          const steps = stepsOf(r.text, room)
-          if (!steps) throw new ProviderError('other', 200, `${model} answered something that is none of the steps`)
-          this.tookLately.set(k.id, Math.round(0.7 * (this.tookLately.get(k.id) ?? Date.now() - at) + 0.3 * (Date.now() - at)))
-          give({ steps, model, ms: Date.now() - started })
-        } catch (err) {
-          // Behind the others until it has done better: the next time another goes first.
-          this.tookLately.set(k.id, UNDERSTAND_MS)
-          console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
-          if (err instanceof ProviderError && (err.kind === 'auth' || err.kind === 'quota')) {
-            Object.assign(k, { status: 'failing', lastError: err.message, lastCheckedAt: Date.now() })
-            this.save()
-          }
+  async understand(room: Room): Promise<Reading | null> {
+    const keys = this.ears()
+    const tried = new Set<string>()
+    let tries = 0
+    for (const k of keys) void this.listAnew(k)
+    return readRoom(room, keys, {
+      model: (k) => this.quick(k, tried),
+      paid: (k, model, r) => this.recordHeard(k.provider, model, r),
+      read: (k, ms) => {
+        this.stumbled.delete(k.id)
+        this.limits.delete(k.id)
+        this.tookLately.set(k.id, { ms: Math.round(0.7 * (this.took(k) ?? ms) + 0.3 * ms), at: Date.now() })
+      },
+      failed: (k, model, err, last) => {
+        console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
+        const kind = err instanceof ProviderError ? err.kind : 'other'
+        if (kind === 'auth') {
+          Object.assign(k, { status: 'failing', lastError: (err as Error).message, lastCheckedAt: Date.now() })
+          this.save()
+          return false
         }
-        waiting--
-        if (over) return
-        if (next < keys.length) void ask()
-        else if (!waiting) give(null)
-      }
-      if (!keys.length) return give(null)
-      timers.push(setTimeout(() => give(null), UNDERSTAND_MS))
-      void ask()
+        if (kind === 'quota' || kind === 'rate') {
+          // A minute, and twice as long each time it is met again.
+          const ms = Math.min(BRIEF_REST_MS, 2 * (this.limits.get(k.id)?.ms ?? 30_000))
+          this.limits.set(k.id, { till: Date.now() + ms, ms })
+          return false
+        }
+        const never = notThatModel(err)
+        if (never) this.refused.add(`${k.id} ${model}`)
+        else this.stumbled.set(k.id, Date.now())
+        // Another of its models at once where this one is none for it, and where it is busy with nobody else to ask;
+        // the same once more where the key has no other.
+        const own = !never && last && k.models.length < 2
+        if (!own) tried.add(`${k.id} ${model}`)
+        return (never || last) && ++tries < MOST_READERS && this.quick(k, tried) !== null
+      },
     })
   }
-  /** How long each key's answers to `understand` have taken lately, in ms. */
-  private readonly tookLately = new Map<string, number>()
+
+  /** What a key reads with: not what it files with, which may cost twenty times as much and take twice as long. Null when all of its models were `tried`; when all have refused before, it may have been the question, and they are asked again. */
+  private quick(k: KeyRecord, tried?: Set<string>): string | null {
+    const own = (k.models.length ? k.models : [k.defaultModel]).filter((m) => !tried?.has(`${k.id} ${m}`))
+    return quickModel(k.provider, own.filter((m) => !this.refused.has(`${k.id} ${m}`))) ?? quickModel(k.provider, own)
+  }
+  /** A key's models that would not answer `understand`: another is asked for the day. */
+  private readonly refused = new Set<string>()
+  /** A key's models are listed once, as it is added; a small one that came out since is worth knowing of. Once a day, and free. */
+  private async listAnew(k: KeyRecord) {
+    if (Date.now() - (this.listed.get(k.id) ?? 0) < DAY_REST_MS) return
+    this.listed.set(k.id, Date.now())
+    for (const m of k.models) this.refused.delete(`${k.id} ${m}`)
+    const models = rankModels(k.provider, await listModels(k.provider, k.key).catch(() => []))
+    if (!models.length || models.join() === k.models.join() || !this.data.keys.includes(k)) return
+    k.models = models
+    this.save()
+    this.onChange(this.public())
+  }
+  private readonly listed = new Map<string, number>()
+  /** How long each key's answers to `understand` have taken lately, in ms, and when one last failed. */
+  private readonly tookLately = new Map<string, { ms: number; at: number }>()
+  private readonly stumbled = new Map<string, number>()
+  /** Until when voice leaves a key alone that was at its limit, and for how long that is. */
+  private readonly limits = new Map<string, { till: number; ms: number }>()
 
   // ---- internals ----
 
@@ -893,7 +918,8 @@ export class AiClerk {
     const started = Date.now()
     let last: unknown = new ProviderError('other', 0, 'No working AI key')
     const refused = new Set<KeyRecord>()
-    for (const { k, model } of tries.slice(0, MAX_FILE_TRIES)) {
+    const some = tries.slice(0, MAX_FILE_TRIES)
+    for (const [i, { k, model }] of some.entries()) {
       if (refused.has(k)) continue
       if (Date.now() - started > budgetMs) break
       try {
@@ -908,6 +934,8 @@ export class AiClerk {
       } catch (err) {
         last = err
         console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
+        // A limit may be the model's own, as Gemini's are: another of the key's still files the line.
+        if (err instanceof ProviderError && err.status === 429 && some[i + 1]?.k === k) continue
         if (err instanceof ProviderError && (err.kind === 'auth' || err.kind === 'quota')) {
           Object.assign(k, { status: 'failing', lastError: err.message, lastCheckedAt: Date.now() })
           this.save()
