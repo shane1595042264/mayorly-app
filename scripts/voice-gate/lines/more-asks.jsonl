@@ -1,0 +1,2072 @@
+{"s": "okay [organic chem problem set] time", "w": "go"}
+{"s": "ugh fine put me on the [lab report]", "w": "go"}
+{"s": "i gotta start [reading chapter nine] now", "w": "go"}
+{"s": "let's knock out some [flashcards]", "w": "go"}
+{"s": "switch me over to [the history essay]", "w": "go"}
+{"s": "hang on my roommate is talking to me", "w": "pause"}
+{"s": "can we do [laundry] before i run out of socks", "w": "go"}
+{"s": "alright [statistics homework] lets suffer", "w": "go"}
+{"s": "brain is soup give me five", "w": "rest"}
+{"s": "i'm gonna [email my professor] real quick", "w": "go"}
+{"s": "start the clock on [thesis outline]", "w": "go"}
+{"s": "how much longer on this thing", "w": "what"}
+{"s": "yo put [spanish vocab] on", "w": "go"}
+{"s": "okay i'm back go", "w": "resume"}
+{"s": "time to [clean my desk] i guess", "w": "go"}
+{"s": "wait go back to what i had before", "w": "back"}
+{"s": "i should probably [apply for that internship]", "w": "go"}
+{"s": "finally done with that one cross it off", "w": "done"}
+{"s": "do [the group project slides] next to nothing else", "w": "go"}
+{"s": "begin [calculus practice exam]", "w": "go"}
+{"s": "remind me to [return the library books]", "w": "add"}
+{"s": "okay okay [wash the dishes] then", "w": "go"}
+{"s": "lemme [fill out the financial aid form]", "w": "go"}
+{"s": "stop stop stop my mom's calling", "w": "pause"}
+{"s": "now i'm doing [anki]", "w": "go"}
+{"s": "what's next just give me that", "w": "next"}
+{"s": "switching to [the econ reading] because i have to", "w": "go"}
+{"s": "i'm going to [take out the recycling]", "w": "go"}
+{"s": "alright i'm calling it for tonight", "w": "stop"}
+{"s": "gimme [physics homework] please", "w": "go"}
+{"s": "could you start [annotating the poem]", "w": "go"}
+{"s": "break's over back to it", "w": "work"}
+{"s": "it's [meal prep] o clock", "w": "go"}
+{"s": "quit listening for a bit", "w": "sleep"}
+{"s": "right [update my resume] is happening", "w": "go"}
+{"s": "no no undo that", "w": "undo"}
+{"s": "hey can you time me while i [practice the presentation]", "w": "go"}
+{"s": "put me down for [sociology discussion post]", "w": "go"}
+{"s": "i'll [book the dentist] now before i forget", "w": "go"}
+{"s": "what am i even working on rn", "w": "what"}
+{"s": "let's get [the bibliography] over with", "w": "go"}
+{"s": "screw it [stardew valley] for a while", "w": "go"}
+{"s": "other one", "w": "back"}
+{"s": "i'm doing [the capstone code] now", "w": "go"}
+{"s": "pause pause pizza is here", "w": "pause"}
+{"s": "kick off [debugging my assignment]", "w": "go"}
+{"s": "note to self [buy a new highlighter]", "w": "add"}
+{"s": "alright study group [exam review] go", "w": "go"}
+{"s": "unpause it", "w": "resume"}
+{"s": "i wanna [water the plants] quickly", "w": "go"}
+{"s": "boom the worksheet's submitted", "w": "done"}
+{"s": "start [sorting my lecture notes]", "w": "go"}
+{"s": "okay enough scrolling lets work", "w": "work"}
+{"s": "get me going on [the linear algebra proofs]", "w": "go"}
+{"s": "move on to whatever's after", "w": "next"}
+{"s": "do the [citation fixing] thing", "w": "go"}
+{"s": "that wasn't me take it back", "w": "undo"}
+{"s": "time for [a shower]", "w": "go"}
+{"s": "how many tomatoes did i get today", "w": "what"}
+{"s": "my [french oral prep] please", "w": "go"}
+{"s": "i am start now [the biology summary]", "w": "go"}
+{"s": "i'm done for today seriously", "w": "stop"}
+{"s": "lets watch [severance] i earned it", "w": "go"}
+{"s": "one sec somebody at the door", "w": "pause"}
+{"s": "want to [reply to the group chat about the project]", "w": "go"}
+{"s": "alright carry on", "w": "resume"}
+{"s": "throw [quiz corrections] on the timer", "w": "go"}
+{"s": "can i take my break now", "w": "rest"}
+{"s": "stop listening to me please", "w": "sleep"}
+{"s": "now [fold the clothes]", "w": "go"}
+{"s": "i'm moving on to [the case study]", "w": "go"}
+{"s": "back to the thing from a minute ago", "w": "back"}
+{"s": "focus on [midterm cheat sheet]", "w": "go"}
+{"s": "don't let me forget [the parking ticket]", "w": "add"}
+{"s": "gonna [run to the printer] and print the draft", "w": "go"}
+{"s": "that's finished", "w": "done"}
+{"s": "hit start on [psych experiment writeup]", "w": "go"}
+{"s": "next one", "w": "next"}
+{"s": "okay [walk to the gym] begins", "w": "go"}
+{"s": "right back into [coding homework three]", "w": "go"}
+{"s": "nah no more break", "w": "work"}
+{"s": "[japanese kanji practice] time baby", "w": "go"}
+{"s": "freeze the timer i need to pee", "w": "pause"}
+{"s": "please begin my [scholarship essay]", "w": "go"}
+{"s": "oops reverse that", "w": "undo"}
+{"s": "let's [pay rent] before the landlord kills me", "w": "go"}
+{"s": "ok continue", "w": "resume"}
+{"s": "i choose [the reading response]", "w": "go"}
+{"s": "break please my eyes hurt", "w": "rest"}
+{"s": "pull up [microeconomics graphs]", "w": "go"}
+{"s": "shut it down for the night", "w": "stop"}
+{"s": "ima [make ramen] real fast", "w": "go"}
+{"s": "what's on the clock", "w": "what"}
+{"s": "start me on [the art history slides]", "w": "go"}
+{"s": "mark it complete", "w": "done"}
+{"s": "work on [that dumb peer review]", "w": "go"}
+{"s": "swap back", "w": "back"}
+{"s": "i need to [study for the driving theory test]", "w": "go"}
+{"s": "what comes after this one", "w": "next"}
+{"s": "can i switch to [vacuuming the dorm]", "w": "go"}
+{"s": "add [ask about office hours] for later", "w": "add"}
+{"s": "let me do [the quantum worksheet] before dinner", "w": "go"}
+{"s": "mic off now", "w": "sleep"}
+{"s": "alright time to [call grandma]", "w": "go"}
+{"s": "wait wait hold it", "w": "pause"}
+{"s": "doing [chapter summaries] now", "w": "go"}
+{"s": "rest is done put me back on", "w": "work"}
+{"s": "bring up [philosophy paper] i have feelings about it", "w": "go"}
+{"s": "i'm here again keep going", "w": "resume"}
+{"s": "switch to [the mandarin homework] yeah", "w": "go"}
+{"s": "tick that one off the list", "w": "done"}
+{"s": "set me up with [the budget spreadsheet]", "w": "go"}
+{"s": "i want a short one a few minutes", "w": "rest"}
+{"s": "get the [lab goggles return] thing going", "w": "go"}
+{"s": "undo the last thing", "w": "undo"}
+{"s": "now we [transcribe the interview]", "w": "go"}
+{"s": "did i do anything useful today", "w": "what"}
+{"s": "i'll [do yoga] for a bit", "w": "go"}
+{"s": "no more today i'm cooked", "w": "stop"}
+{"s": "start [the poster design] ugh", "w": "go"}
+{"s": "alright hit me with the next", "w": "next"}
+{"s": "it's time i [registered for spring classes]", "w": "go"}
+{"s": "pause it my laptop is updating", "w": "pause"}
+{"s": "i'm on [the reflection journal] now", "w": "go"}
+{"s": "return to the previous one", "w": "back"}
+{"s": "just put [tetris] on for a sec", "w": "go"}
+{"s": "remember i need [more coffee filters]", "w": "add"}
+{"s": "begin the [data cleaning]", "w": "go"}
+{"s": "go go go resume", "w": "resume"}
+{"s": "could we please do [the music theory worksheet]", "w": "go"}
+{"s": "alright break finito", "w": "work"}
+{"s": "moving to [emailing the landlord back]", "w": "go"}
+{"s": "nailed it that's done", "w": "done"}
+{"s": "and now [revising paragraph two]", "w": "go"}
+{"s": "let's tackle [the engineering drawing]", "w": "go"}
+{"s": "go to sleep now", "w": "sleep"}
+{"s": "i'd like to start [the grant budget for the club]", "w": "go"}
+{"s": "gimme a breather before i cry", "w": "rest"}
+{"s": "start [reheating leftovers]", "w": "go"}
+{"s": "never mind put it how it was", "w": "undo"}
+{"s": "okay professor wants it [the abstract] now", "w": "go"}
+{"s": "day off finally let's [wash my scrubs]", "w": "go"}
+{"s": "i'm going to [repot the monstera]", "w": "go"}
+{"s": "put me on [grocery run]", "w": "go"}
+{"s": "my feet are killing me i'm sitting down", "w": "rest"}
+{"s": "alright [renew my nursing license] no more putting it off", "w": "go"}
+{"s": "can you start [the bathroom deep clean]", "w": "go"}
+{"s": "hold on the kettle's screaming", "w": "pause"}
+{"s": "i think i'll [bake banana bread]", "w": "go"}
+{"s": "how long till i can sit", "w": "what"}
+{"s": "switch to [continuing education module] please hon", "w": "go"}
+{"s": "that's sorted", "w": "done"}
+{"s": "i'm gonna [walk the dog] now", "w": "go"}
+{"s": "lets do [the closet purge]", "w": "go"}
+{"s": "go back to whatever i was doing before the phone rang", "w": "back"}
+{"s": "time for [a long bath]", "w": "go"}
+{"s": "okay lovely carry on", "w": "resume"}
+{"s": "start [ironing] while the show's on", "w": "go"}
+{"s": "remind me [the cat needs flea drops]", "w": "add"}
+{"s": "now [great british bake off] thank you", "w": "go"}
+{"s": "i'm off the clock in every sense", "w": "stop"}
+{"s": "could you put on [paying the electric bill]", "w": "go"}
+{"s": "right what's next on the agenda", "w": "next"}
+{"s": "i'll just [strip the bed]", "w": "go"}
+{"s": "lazy time over up i get", "w": "work"}
+{"s": "get [the car inspection booking] going", "w": "go"}
+{"s": "stop the timer a sec my sister's ringing", "w": "pause"}
+{"s": "i want to [knit the baby blanket] for a bit", "w": "go"}
+{"s": "oh no i didn't mean that", "w": "undo"}
+{"s": "begin [cleaning out the fridge]", "w": "go"}
+{"s": "ten minutes with my eyes shut", "w": "rest"}
+{"s": "okay [mop the kitchen floor]", "w": "go"}
+{"s": "which one is running", "w": "what"}
+{"s": "do [my stretches] with me", "w": "go"}
+{"s": "stop listening i'm about to gossip", "w": "sleep"}
+{"s": "switch over to [the taxes] god help me", "w": "go"}
+{"s": "done and dusted", "w": "done"}
+{"s": "i fancy a bit of [animal crossing]", "w": "go"}
+{"s": "nah the other thing", "w": "back"}
+{"s": "put [schedule my own flu shot] on", "w": "go"}
+{"s": "right where were we start it again", "w": "resume"}
+{"s": "starting [the meal plan for my night shifts]", "w": "go"}
+{"s": "jot down [ask charge nurse about swapping friday]", "w": "add"}
+{"s": "let's [weed the flower bed]", "w": "go"}
+{"s": "wait someone's knocking", "w": "pause"}
+{"s": "now i will [sew the button back on my coat]", "w": "go"}
+{"s": "break's done back on", "w": "work"}
+{"s": "can we do [the thank you cards] instead", "w": "go"}
+{"s": "whatever's after this", "w": "next"}
+{"s": "mm [meditation] please", "w": "go"}
+{"s": "what have i actually done today apart from nothing", "w": "what"}
+{"s": "time to [scrub the oven] yuck", "w": "go"}
+{"s": "that's me finished love", "w": "stop"}
+{"s": "okay i'm on [sorting the mail]", "w": "go"}
+{"s": "break now before my back goes", "w": "rest"}
+{"s": "kick off [the yoga video]", "w": "go"}
+{"s": "take that back would you", "w": "undo"}
+{"s": "start timing [chicken soup]", "w": "go"}
+{"s": "yep the laundry's put away", "w": "done"}
+{"s": "i'd better [call the pharmacy about mum's prescription]", "w": "go"}
+{"s": "freeze it i hear the delivery man", "w": "pause"}
+{"s": "moving on to [descaling the coffee machine]", "w": "go"}
+{"s": "and we're back", "w": "resume"}
+{"s": "go with [watering the herbs]", "w": "go"}
+{"s": "swap me back", "w": "back"}
+{"s": "switch me to [reading my thriller]", "w": "go"}
+{"s": "don't forget [new compression socks]", "w": "add"}
+{"s": "lets get into [the budget for italy]", "w": "go"}
+{"s": "enough tea let's crack on", "w": "work"}
+{"s": "put the clock on [hoovering the stairs]", "w": "go"}
+{"s": "how much time left love", "w": "what"}
+{"s": "i'm doing [my nails] now don't judge", "w": "go"}
+{"s": "you can stop listening now", "w": "sleep"}
+{"s": "start [clearing out the junk drawer]", "w": "go"}
+{"s": "on to the next then", "w": "next"}
+{"s": "alright [wash the car] it is", "w": "go"}
+{"s": "five minute cuppa break", "w": "rest"}
+{"s": "i need to [fill in the insurance claim]", "w": "go"}
+{"s": "one moment the neighbor's here", "w": "pause"}
+{"s": "do the [vet appointment booking]", "w": "go"}
+{"s": "the bills are paid check it", "w": "done"}
+{"s": "now [jigsaw puzzle] my favorite", "w": "go"}
+{"s": "whoops that was wrong undo", "w": "undo"}
+{"s": "lemme [return the parcel]", "w": "go"}
+{"s": "start the clock again please", "w": "resume"}
+{"s": "okay [brisk walk around the park]", "w": "go"}
+{"s": "i'm clocking out for the day", "w": "stop"}
+{"s": "can you switch me to [making lasagne]", "w": "go"}
+{"s": "remind me what i'm timing", "w": "what"}
+{"s": "i'm going to [dye my roots]", "w": "go"}
+{"s": "the one before this please", "w": "back"}
+{"s": "begin [the photo album]", "w": "go"}
+{"s": "note that i need to [text preethi about brunch]", "w": "add"}
+{"s": "time for [the cpr recertification reading]", "w": "go"}
+{"s": "alright back to work such as it is", "w": "work"}
+{"s": "i'll start [wiping the windows]", "w": "go"}
+{"s": "i'm shattered give me a rest", "w": "rest"}
+{"s": "shall we [change the cat litter]", "w": "go"}
+{"s": "finished that lot", "w": "done"}
+{"s": "put me on [the crossword]", "w": "go"}
+{"s": "hang about i've spilled something", "w": "pause"}
+{"s": "now [organise the spice rack]", "w": "go"}
+{"s": "give us the next job", "w": "next"}
+{"s": "get going on [planning dad's birthday]", "w": "go"}
+{"s": "right i'm back from the door", "w": "resume"}
+{"s": "let me [hang the new curtains]", "w": "go"}
+{"s": "did i earn any coins yet", "w": "what"}
+{"s": "now for [a nap]", "w": "go"}
+{"s": "put that back how it was", "w": "undo"}
+{"s": "okay [scrolling for recipes] counts as a task", "w": "go"}
+{"s": "mute yourself", "w": "sleep"}
+{"s": "i really must [deal with my student loan letter]", "w": "go"}
+{"s": "no more chores today i mean it", "w": "stop"}
+{"s": "switch to [the sourdough feed]", "w": "go"}
+{"s": "sit down time", "w": "rest"}
+{"s": "hit it [kitchen dance cleanup]", "w": "go"}
+{"s": "cross it off darling", "w": "done"}
+{"s": "starting [my friend's wedding speech]", "w": "go"}
+{"s": "flip back", "w": "back"}
+{"s": "i could do [the recycling sort]", "w": "go"}
+{"s": "shush the timer for a second i'm on the phone", "w": "pause"}
+{"s": "next up for me [refill the bird feeder]", "w": "go"}
+{"s": "no more lounging", "w": "work"}
+{"s": "can you set [packing a lunch for tomorrow]", "w": "go"}
+{"s": "later i have to [book the train to see mum]", "w": "add"}
+{"s": "right [dust the bookshelves]", "w": "go"}
+{"s": "am i still on the fridge", "w": "what"}
+{"s": "i'm ready for [the pottery sketches]", "w": "go"}
+{"s": "continue if you please", "w": "resume"}
+{"s": "begin [sorting my old uniforms]", "w": "go"}
+{"s": "that job's a good one tick it", "w": "done"}
+{"s": "let's [repaint the hallway trim]", "w": "go"}
+{"s": "give me a little pause for myself a proper break", "w": "rest"}
+{"s": "switch me onto [the sims]", "w": "go"}
+{"s": "ugh wrong one take it back", "w": "undo"}
+{"s": "do me a favor and start [the pantry inventory]", "w": "go"}
+{"s": "skip along to the next", "w": "next"}
+{"s": "guess i'll [clean the shoes]", "w": "go"}
+{"s": "day's done goodnight", "w": "stop"}
+{"s": "now it's [face mask and podcast] time", "w": "go"}
+{"s": "can you hold it i need to let the dog in", "w": "pause"}
+{"s": "right then [the tomato plants] want seeing to", "w": "go"}
+{"s": "i shall now [oil the gate hinges]", "w": "go"}
+{"s": "put me down for [sharpening the mower blades]", "w": "go"}
+{"s": "hold your horses the postman's here", "w": "pause"}
+{"s": "i want to do [the family tree research]", "w": "go"}
+{"s": "time for my [chess puzzles]", "w": "go"}
+{"s": "now what was i doing", "w": "what"}
+{"s": "let us begin [varnishing the bench]", "w": "go"}
+{"s": "alright computer start [sorting the slides from 1974]", "w": "go"}
+{"s": "i need to put my feet up", "w": "rest"}
+{"s": "i'm off to [the allotment]", "w": "go"}
+{"s": "carry on then", "w": "resume"}
+{"s": "do the [pension paperwork] would you", "w": "go"}
+{"s": "there we are that's finished", "w": "done"}
+{"s": "switch to [bleeding the radiators]", "w": "go"}
+{"s": "go back to the previous job", "w": "back"}
+{"s": "i'm going to have a go at [the model railway]", "w": "go"}
+{"s": "make a note [milk of magnesia]", "w": "add"}
+{"s": "kindly start [my physio exercises]", "w": "go"}
+{"s": "i'm packing it in for the day", "w": "stop"}
+{"s": "now then [clearing the gutters]", "w": "go"}
+{"s": "and after that what's next", "w": "next"}
+{"s": "i think [writing to my brother] is in order", "w": "go"}
+{"s": "no that's not right undo it", "w": "undo"}
+{"s": "let's have [the snooker] on", "w": "go"}
+{"s": "that's enough sitting about", "w": "work"}
+{"s": "put the clock on [the sudoku]", "w": "go"}
+{"s": "stop a minute i've lost my glasses", "w": "pause"}
+{"s": "i'd like to work on [the birdhouse]", "w": "go"}
+{"s": "that'll do stop listening", "w": "sleep"}
+{"s": "get me started on [polishing the brass]", "w": "go"}
+{"s": "how long have i got left on this", "w": "what"}
+{"s": "right [hoover the car]", "w": "go"}
+{"s": "time for a cup of tea and a biscuit", "w": "rest"}
+{"s": "i'll do [the accounts for the bowling club]", "w": "go"}
+{"s": "right i'm back where was i get going", "w": "resume"}
+{"s": "now for [filleting the fish]", "w": "go"}
+{"s": "job done", "w": "done"}
+{"s": "start me off on [restoring grandad's clock]", "w": "go"}
+{"s": "no the one i was on a moment ago", "w": "back"}
+{"s": "i must [take my blood pressure]", "w": "go"}
+{"s": "remember [the bins go out wednesday]", "w": "add"}
+{"s": "switching to [the war memoir reading]", "w": "go"}
+{"s": "wife wants me hold the thing", "w": "pause"}
+{"s": "begin [painting the shed]", "w": "go"}
+{"s": "what have we got next then", "w": "next"}
+{"s": "i'm going to [feed the goldfish]", "w": "go"}
+{"s": "belay that", "w": "undo"}
+{"s": "could you time [the stew] for me", "w": "go"}
+{"s": "back to the grindstone", "w": "work"}
+{"s": "let me [fix the dripping tap]", "w": "go"}
+{"s": "tell me what i've done today", "w": "what"}
+{"s": "i'm taking up [watercolors] this afternoon", "w": "go"}
+{"s": "that's my lot", "w": "stop"}
+{"s": "well [mowing the lawn] won't do itself", "w": "go"}
+{"s": "me knees say have a break", "w": "rest"}
+{"s": "onto [the stamp collection]", "w": "go"}
+{"s": "you can strike that one", "w": "done"}
+{"s": "start the [seed order for spring]", "w": "go"}
+{"s": "let her rip again", "w": "resume"}
+{"s": "i fancy [an episode of morse]", "w": "go"}
+{"s": "one moment young man there's the telephone", "w": "pause"}
+{"s": "switch me to [the woodturning]", "w": "go"}
+{"s": "swap them over again", "w": "back"}
+{"s": "do [the recipe cards for my daughter]", "w": "go"}
+{"s": "i mustn't forget [the chimney sweep]", "w": "add"}
+{"s": "now let's [check the tyre pressures]", "w": "go"}
+{"s": "you may go to sleep", "w": "sleep"}
+{"s": "okay [digitizing the cassettes]", "w": "go"}
+{"s": "what's the time remaining", "w": "what"}
+{"s": "alright [rake the leaves]", "w": "go"}
+{"s": "move along to the next item", "w": "next"}
+{"s": "i should like to [practise the harmonica]", "w": "go"}
+{"s": "enough tea", "w": "work"}
+{"s": "have me on [repairing the fence panel]", "w": "go"}
+{"s": "undo what you just did there please", "w": "undo"}
+{"s": "right i'm [ringing the council about the pothole]", "w": "go"}
+{"s": "i'm having a sit down", "w": "rest"}
+{"s": "set me on [the weekly shop list]", "w": "go"}
+{"s": "finished with the sanding", "w": "done"}
+{"s": "put [the bridge problems] on", "w": "go"}
+{"s": "we're done here switch off for today", "w": "stop"}
+{"s": "let's start [descaling the shower head]", "w": "go"}
+{"s": "wait there's someone at the gate", "w": "pause"}
+{"s": "i'm now doing [the history society newsletter]", "w": "go"}
+{"s": "proceed", "w": "resume"}
+{"s": "fire up [flight simulator]", "w": "go"}
+{"s": "back to my other business", "w": "back"}
+{"s": "i want to [plant the daffodil bulbs]", "w": "go"}
+{"s": "which job am i on", "w": "what"}
+{"s": "begin [wrapping the grandkids presents]", "w": "go"}
+{"s": "note down [ask the doctor about the hip]", "w": "add"}
+{"s": "can you start [the car wax]", "w": "go"}
+{"s": "no more dawdling start me up", "w": "work"}
+{"s": "i'm going to [tidy the garage] heaven help me", "w": "go"}
+{"s": "my mistake revert it", "w": "undo"}
+{"s": "time to [prune the roses]", "w": "go"}
+{"s": "a short rest if you would", "w": "rest"}
+{"s": "right [filing the warranty cards]", "w": "go"}
+{"s": "give me the following one", "w": "next"}
+{"s": "now i'll [read the paper]", "w": "go"}
+{"s": "that's another one in the bag", "w": "done"}
+{"s": "let's get [the boat engine] going", "w": "go"}
+{"s": "pause it my hearing aid's gone funny", "w": "pause"}
+{"s": "start on [framing the photographs]", "w": "go"}
+{"s": "stop your ears now", "w": "sleep"}
+{"s": "shift me to [the compost bin]", "w": "go"}
+{"s": "i've returned continue", "w": "resume"}
+{"s": "it's [golf practice] out back", "w": "go"}
+{"s": "finished for the day thank you", "w": "stop"}
+{"s": "put on [the veterans' group minutes]", "w": "go"}
+{"s": "the last one again", "w": "back"}
+{"s": "i'm doing [the big clean of the barbecue]", "w": "go"}
+{"s": "have i done an hour yet", "w": "what"}
+{"s": "i'd best [sort my pill organiser]", "w": "go"}
+{"s": "mark it done there's a good chap", "w": "done"}
+{"s": "switch over to [learning italian]", "w": "go"}
+{"s": "break time young fella", "w": "rest"}
+{"s": "go on then [soldering the lamp]", "w": "go"}
+{"s": "don't let me forget [bert's funeral on friday]", "w": "add"}
+{"s": "now start [sweeping the path]", "w": "go"}
+{"s": "get us back working", "w": "work"}
+{"s": "i'm having a crack at [the jigsaw of venice]", "w": "go"}
+{"s": "what's after", "w": "next"}
+{"s": "lets do [emailing the grandson] slowly", "w": "go"}
+{"s": "hang on i need my reading glasses", "w": "pause"}
+{"s": "begin the [wood stacking]", "w": "go"}
+{"s": "i take that back", "w": "undo"}
+{"s": "put me on [the bread machine manual]", "w": "go"}
+{"s": "on we go", "w": "resume"}
+{"s": "right ho [defrost the chest freezer]", "w": "go"}
+{"s": "bruh fine [clean my room]", "w": "go"}
+{"s": "ok [minecraft] time lets gooo", "w": "go"}
+{"s": "put me on [valorant]", "w": "go"}
+{"s": "bro pause it mom's yelling", "w": "pause"}
+{"s": "ugh do i have to start [algebra worksheet]", "w": "go"}
+{"s": "lemme grind [elden ring]", "w": "go"}
+{"s": "im so done give me a break", "w": "rest"}
+{"s": "aight doing [the dumb book report]", "w": "go"}
+{"s": "how much time i got left", "w": "what"}
+{"s": "switch to [guitar] rn", "w": "go"}
+{"s": "nah go back", "w": "back"}
+{"s": "gotta [feed the lizard]", "w": "go"}
+{"s": "start [zelda]", "w": "go"}
+{"s": "ok im back unfreeze", "w": "resume"}
+{"s": "yo im boutta [practice free throws]", "w": "go"}
+{"s": "ez finished", "w": "done"}
+{"s": "time to [skin care] dont laugh", "w": "go"}
+{"s": "remind me [permission slip is due]", "w": "add"}
+{"s": "can i do [drawing] instead", "w": "go"}
+{"s": "im going to bed later", "w": "stop"}
+{"s": "throw on [one piece]", "w": "go"}
+{"s": "wait what no undo", "w": "undo"}
+{"s": "i have to [take the trash out] apparently", "w": "go"}
+{"s": "ughh break over i guess", "w": "work"}
+{"s": "[chemistry lab prep] go", "w": "go"}
+{"s": "skip to the next thing", "w": "next"}
+{"s": "im doing [skateboarding] outside", "w": "go"}
+{"s": "hold up hold up", "w": "pause"}
+{"s": "lets do [fortnite] with the boys", "w": "go"}
+{"s": "stop creeping on me stop listening", "w": "sleep"}
+{"s": "ok ok [driver's ed videos]", "w": "go"}
+{"s": "break. now.", "w": "rest"}
+{"s": "now im on [editing my tiktok]", "w": "go"}
+{"s": "wait what am i on", "w": "what"}
+{"s": "start the [duolingo] thing before the owl gets me", "w": "go"}
+{"s": "did it delete it", "w": "done"}
+{"s": "im gonna [shower] stop yelling", "w": "go"}
+{"s": "the thing before this", "w": "back"}
+{"s": "put [drum practice] on", "w": "go"}
+{"s": "k resume", "w": "resume"}
+{"s": "begin [sat vocab] kill me", "w": "go"}
+{"s": "dont let me forget [charging my calculator]", "w": "add"}
+{"s": "moving to [mario kart]", "w": "go"}
+{"s": "brb freeze the clock", "w": "pause"}
+{"s": "i wanna [make a milkshake]", "w": "go"}
+{"s": "fine ill work", "w": "work"}
+{"s": "gimme [english discussion questions]", "w": "go"}
+{"s": "next lol", "w": "next"}
+{"s": "its [walking the neighbor's dog] time i get paid for it", "w": "go"}
+{"s": "nvm take that back", "w": "undo"}
+{"s": "okay switching to [hollow knight]", "w": "go"}
+{"s": "5 min break pls", "w": "rest"}
+{"s": "lets go [the volcano model]", "w": "go"}
+{"s": "i gotta [rehearse my lines for the play]", "w": "go"}
+{"s": "thats all for today peace", "w": "stop"}
+{"s": "do [geometry] ig", "w": "go"}
+{"s": "yup its done", "w": "done"}
+{"s": "start [organizing my pokemon cards]", "w": "go"}
+{"s": "alright go again", "w": "resume"}
+{"s": "switch me to [stranger things]", "w": "go"}
+{"s": "my friend is facetiming pause", "w": "pause"}
+{"s": "finna [do my chores]", "w": "go"}
+{"s": "open up [the college essay] ugh my dad wants me to", "w": "go"}
+{"s": "note [ask coach about saturday]", "w": "add"}
+{"s": "okay [dance practice] now", "w": "go"}
+{"s": "bet back to work", "w": "work"}
+{"s": "time for [league]", "w": "go"}
+{"s": "am i winning at productivity today", "w": "what"}
+{"s": "can we pleeease do [roblox]", "w": "go"}
+{"s": "ok stop listening weirdo", "w": "sleep"}
+{"s": "doing [my physics thing] the pendulum one", "w": "go"}
+{"s": "what else is there", "w": "next"}
+{"s": "mkay [wash my jersey]", "w": "go"}
+{"s": "check it off chief", "w": "done"}
+{"s": "lets start [world history notes]", "w": "go"}
+{"s": "that was my little brother undo it", "w": "undo"}
+{"s": "imma [clean out my backpack]", "w": "go"}
+{"s": "i need a snack break", "w": "rest"}
+{"s": "put me on [beat saber]", "w": "go"}
+{"s": "unfreeze", "w": "resume"}
+{"s": "gotta [study bio] test tomorrow help", "w": "go"}
+{"s": "stop the time someone rang the bell", "w": "pause"}
+{"s": "i'm just gonna [redecorate my minecraft base]", "w": "go"}
+{"s": "im out for the night", "w": "stop"}
+{"s": "start [piano] mom says", "w": "go"}
+{"s": "go back go back", "w": "back"}
+{"s": "yo switch to [the spanish project video]", "w": "go"}
+{"s": "whats left", "w": "what"}
+{"s": "im bored lets [learn a card trick]", "w": "go"}
+{"s": "aight [apply for the summer job at the pool]", "w": "go"}
+{"s": "save this [return jake's hoodie]", "w": "add"}
+{"s": "do [swim practice log]", "w": "go"}
+{"s": "finished that trash", "w": "done"}
+{"s": "put [spider man] on the timer", "w": "go"}
+{"s": "move on", "w": "next"}
+{"s": "ok now [volunteer hours form]", "w": "go"}
+{"s": "lemme chill for a sec", "w": "rest"}
+{"s": "switching over to [baking cookies]", "w": "go"}
+{"s": "bruh undo", "w": "undo"}
+{"s": "start me on [coding my discord bot]", "w": "go"}
+{"s": "wait wait mom's in the room", "w": "pause"}
+{"s": "now we [sketch the comic]", "w": "go"}
+{"s": "we good keep it going", "w": "resume"}
+{"s": "just [charge my stuff and pack for practice]", "w": "go"}
+{"s": "bye stop hearing me", "w": "sleep"}
+{"s": "can i start [animal jam] its nostalgic", "w": "go"}
+{"s": "wait did the timer even start", "w": "what"}
+{"s": "mowing time [cut the grass] for twenty bucks", "w": "go"}
+{"s": "other thing", "w": "back"}
+{"s": "its [makeup practice] hour", "w": "go"}
+{"s": "boom done", "w": "done"}
+{"s": "lets crank through [the reading log]", "w": "go"}
+{"s": "k im done done", "w": "stop"}
+{"s": "ugh [orthodontist elastics and floss] ok", "w": "go"}
+{"s": "alr no more break", "w": "work"}
+{"s": "switch to [the robotics build]", "w": "go"}
+{"s": "put [text grandma happy birthday] on there for later", "w": "add"}
+{"s": "i choose [genshin dailies]", "w": "go"}
+{"s": "break or i riot", "w": "rest"}
+{"s": "begin [the thank you note to aunt linda]", "w": "go"}
+{"s": "pause its an emergency i need chips", "w": "pause"}
+{"s": "ok do [my history poster]", "w": "go"}
+{"s": "gimme the next one already", "w": "next"}
+{"s": "right now im [babysitting prep] making snacks", "w": "go"}
+{"s": "no go back on that", "w": "undo"}
+{"s": "[vlog editing] lets cook", "w": "go"}
+{"s": "to the page then [chapter twelve] awaits", "w": "go"}
+{"s": "i suppose i ought to [revise the prologue]", "w": "go"}
+{"s": "begin the [agent query letter]", "w": "go"}
+{"s": "the well is dry i need to step away", "w": "rest"}
+{"s": "return me to the manuscript i mean [the draft]", "w": "go"}
+{"s": "a moment the muse and also the doorbell", "w": "pause"}
+{"s": "today i will finally [outline book two]", "w": "go"}
+{"s": "let's [kill off the uncle] in chapter thirty", "w": "go"}
+{"s": "how long have i been staring at this", "w": "what"}
+{"s": "switch to [copyedits] god give me strength", "w": "go"}
+{"s": "it is finished cross it out", "w": "done"}
+{"s": "i'm going to [read galleys] in the armchair", "w": "go"}
+{"s": "right the interruption has passed proceed", "w": "resume"}
+{"s": "start [research on victorian lighthouses]", "w": "go"}
+{"s": "take me back to where i was before that detour", "w": "back"}
+{"s": "now [answer fan mail]", "w": "go"}
+{"s": "remember [the villain needs a limp]", "w": "add"}
+{"s": "i want to [fix the dialogue in the diner scene]", "w": "go"}
+{"s": "enough words for one day", "w": "stop"}
+{"s": "put me on [the newsletter] i've been avoiding it", "w": "go"}
+{"s": "strike that reverse it", "w": "undo"}
+{"s": "time to [walk and think about the ending]", "w": "go"}
+{"s": "sufficient dithering back to work", "w": "work"}
+{"s": "open [the synopsis] against my will", "w": "go"}
+{"s": "what delight comes next", "w": "next"}
+{"s": "i'm doing [morning pages]", "w": "go"}
+{"s": "you needn't listen any longer", "w": "sleep"}
+{"s": "shall we attempt [the sex scene] heaven help me", "w": "go"}
+{"s": "a brief intermission", "w": "rest"}
+{"s": "set the clock for [line editing]", "w": "go"}
+{"s": "stop the clock the cat is on the keyboard", "w": "pause"}
+{"s": "i must [invoice the magazine]", "w": "go"}
+{"s": "remind me which project this is", "w": "what"}
+{"s": "proceed to [the short story for the anthology]", "w": "go"}
+{"s": "there the sonnet is complete", "w": "done"}
+{"s": "i'd like to [transcribe my voice notes]", "w": "go"}
+{"s": "no the previous one", "w": "back"}
+{"s": "now for [the royalty statements]", "w": "go"}
+{"s": "where the clock left off please", "w": "resume"}
+{"s": "begin [timeline spreadsheet for the flashbacks]", "w": "go"}
+{"s": "before i lose it note [rename the sister to odile]", "w": "add"}
+{"s": "it's [critique group feedback] o clock", "w": "go"}
+{"s": "that was an error undo it", "w": "undo"}
+{"s": "let me [rewrite that ghastly first line]", "w": "go"}
+{"s": "recess is over", "w": "work"}
+{"s": "i shall [draft the acknowledgments]", "w": "go"}
+{"s": "onward to the next", "w": "next"}
+{"s": "can we [read for pleasure] just this once", "w": "go"}
+{"s": "i surrender for today", "w": "stop"}
+{"s": "switch me to [the screenplay adaptation]", "w": "go"}
+{"s": "i need to lie on the floor for a bit", "w": "rest"}
+{"s": "attend to [the publisher's marketing questionnaire]", "w": "go"}
+{"s": "what's my total for the day", "w": "what"}
+{"s": "and now [make more coffee] ritualistically", "w": "go"}
+{"s": "hold that thought and hold that timer", "w": "pause"}
+{"s": "i'm starting [the map of the invented city]", "w": "go"}
+{"s": "done and i never want to see it again", "w": "done"}
+{"s": "move me onto [worldbuilding the magic system]", "w": "go"}
+{"s": "onward", "w": "resume"}
+{"s": "let's [prepare the reading for thursday]", "w": "go"}
+{"s": "swap back to the other", "w": "back"}
+{"s": "i will [organise the rejection letters] with dignity", "w": "go"}
+{"s": "close your ears", "w": "sleep"}
+{"s": "start [a game of patience] while i think", "w": "go"}
+{"s": "jot this [ferries don't run in winter check that]", "w": "add"}
+{"s": "time to [untangle chapter seven]", "w": "go"}
+{"s": "i regret that take it back", "w": "undo"}
+{"s": "commence [the grant application for the residency]", "w": "go"}
+{"s": "grant me ten minutes of nothing", "w": "rest"}
+{"s": "switch to [proofreading]", "w": "go"}
+{"s": "the next task if you please", "w": "next"}
+{"s": "i'm off to [water the sad ferns]", "w": "go"}
+{"s": "alright no more procrastinating", "w": "work"}
+{"s": "pivot to [the poetry submissions]", "w": "go"}
+{"s": "how much remains", "w": "what"}
+{"s": "i'd better [sort the taxes for freelance income]", "w": "go"}
+{"s": "the day is done put down the pen", "w": "stop"}
+{"s": "okay [character interviews] let's hear from mabel", "w": "go"}
+{"s": "wait my editor is calling", "w": "pause"}
+{"s": "let us [prune the adverbs]", "w": "go"}
+{"s": "check that off before i change my mind", "w": "done"}
+{"s": "now i'm [updating the author website]", "w": "go"}
+{"s": "she's off the phone go on", "w": "resume"}
+{"s": "try [writing the courtroom scene] again", "w": "go"}
+{"s": "back to the thing before lunch", "w": "back"}
+{"s": "fine [exercise] because the doctor says so", "w": "go"}
+{"s": "remember to [thank the librarian]", "w": "add"}
+{"s": "begin [index cards on the corkboard]", "w": "go"}
+{"s": "unsay that", "w": "undo"}
+{"s": "i must now [watch the crown] for research", "w": "go"}
+{"s": "my wrists ache break", "w": "rest"}
+{"s": "put me to [work on the epilogue]", "w": "go"}
+{"s": "advance", "w": "next"}
+{"s": "start the [interview prep for the podcast]", "w": "go"}
+{"s": "am i on the letter or the chapter", "w": "what"}
+{"s": "i'm going to [bake scones] to avoid chapter four", "w": "go"}
+{"s": "back to the desk self", "w": "work"}
+{"s": "do the [read through aloud]", "w": "go"}
+{"s": "no more tonight my brain has left", "w": "stop"}
+{"s": "may i start [sketching the cover idea]", "w": "go"}
+{"s": "freeze everything i've had a thought let me write it on paper", "w": "pause"}
+{"s": "resume work on [the trilogy bible]", "w": "go"}
+{"s": "and that's the end of that one", "w": "done"}
+{"s": "take me to [the contract review]", "w": "go"}
+{"s": "hush now stop listening", "w": "sleep"}
+{"s": "alright [beta reader comments]", "w": "go"}
+{"s": "other one again please", "w": "back"}
+{"s": "i'll [research poisons] purely for fiction", "w": "go"}
+{"s": "intermission for tea", "w": "rest"}
+{"s": "switch to [the lecture on craft i agreed to give]", "w": "go"}
+{"s": "please reverse whatever that was", "w": "undo"}
+{"s": "now is the hour of [the dreaded synopsis redo]", "w": "go"}
+{"s": "put down [buy printer ink] somewhere", "w": "add"}
+{"s": "i'm ready to [delete ten thousand words]", "w": "go"}
+{"s": "restart the clock if you would", "w": "resume"}
+{"s": "let's [sort the research books]", "w": "go"}
+{"s": "did yesterday's scene count or today's what have i done", "w": "what"}
+{"s": "set me on [naming the minor characters]", "w": "go"}
+{"s": "hold it there's a parcel", "w": "pause"}
+{"s": "may as well [do the dishes and brood]", "w": "go"}
+{"s": "whatever's queued bring it", "w": "next"}
+{"s": "start [the travel booking for the festival]", "w": "go"}
+{"s": "the break has gone on long enough", "w": "work"}
+{"s": "begin [crosschecking the dates in part three]", "w": "go"}
+{"s": "that's the chapter done at last", "w": "done"}
+{"s": "to [the blurb] we go", "w": "go"}
+{"s": "she's asleep quick [sterilize the bottles]", "w": "go"}
+{"s": "okay [folding the tiny onesies]", "w": "go"}
+{"s": "nap window start [remote work emails]", "w": "go"}
+{"s": "the baby's crying stop it stop it", "w": "pause"}
+{"s": "i'm gonna [pump] now", "w": "go"}
+{"s": "put on [the daycare application]", "w": "go"}
+{"s": "i just need to sit down for two seconds", "w": "rest"}
+{"s": "while she's out let's [clear the kitchen]", "w": "go"}
+{"s": "how long was that nap", "w": "what"}
+{"s": "switch to [diaper restock order]", "w": "go"}
+{"s": "she's down again go", "w": "resume"}
+{"s": "time to [make purees]", "w": "go"}
+{"s": "go back to the thing i was doing before she woke", "w": "back"}
+{"s": "start [tummy time] with her", "w": "go"}
+{"s": "bottles done next please no just mark them done", "w": "done"}
+{"s": "quick [shower] while dad has her", "w": "go"}
+{"s": "remember [pediatrician said vitamin d drops]", "w": "add"}
+{"s": "now [thank you notes for the baby shower]", "w": "go"}
+{"s": "hold on hold on spit up everywhere", "w": "pause"}
+{"s": "can we do [the stroller assembly]", "w": "go"}
+{"s": "i'm so tired i'm done for today", "w": "stop"}
+{"s": "let me [wash the burp cloths]", "w": "go"}
+{"s": "oh that's wrong sorry undo", "w": "undo"}
+{"s": "i have to [call the insurance about the hospital bill]", "w": "go"}
+{"s": "break's over unfortunately", "w": "work"}
+{"s": "get [the bath] going for her", "w": "go"}
+{"s": "what's next before she wakes up", "w": "next"}
+{"s": "i'm doing [dinner] one handed", "w": "go"}
+{"s": "shh stop listening the baby's here", "w": "sleep"}
+{"s": "switch me to [the birth certificate paperwork]", "w": "go"}
+{"s": "five minutes of doing nothing please", "w": "rest"}
+{"s": "okay [rock her to sleep]", "w": "go"}
+{"s": "i'll [vacuum quietly] is that possible", "w": "go"}
+{"s": "okay crisis over keep going", "w": "resume"}
+{"s": "start [installing the car seat]", "w": "go"}
+{"s": "finally done check it", "w": "done"}
+{"s": "put me down for [baby proofing the outlets]", "w": "go"}
+{"s": "other one other one", "w": "back"}
+{"s": "lets [order formula]", "w": "go"}
+{"s": "pause pause the dog woke the baby", "w": "pause"}
+{"s": "i want to [watch love island] while she feeds", "w": "go"}
+{"s": "don't let me forget [the pharmacy closes at six]", "w": "add"}
+{"s": "now i'm [prepping the diaper bag]", "w": "go"}
+{"s": "up we get", "w": "work"}
+{"s": "begin [reading her the caterpillar book]", "w": "go"}
+{"s": "take it back quick", "w": "undo"}
+{"s": "can you time [her nap]", "w": "go"}
+{"s": "i'm going to close my eyes break", "w": "rest"}
+{"s": "starting [the nursery painting]", "w": "go"}
+{"s": "okay what else", "w": "next"}
+{"s": "time for [a walk with the stroller]", "w": "go"}
+{"s": "that's it i'm clocking out of parenting admin", "w": "stop"}
+{"s": "do the [monthly budget] with the new daycare number", "w": "go"}
+{"s": "alright she's happy resume", "w": "resume"}
+{"s": "i'm on [laundry load number three]", "w": "go"}
+{"s": "did i do anything today besides diapers", "w": "what"}
+{"s": "switch over to [freezing the breast milk bags]", "w": "go"}
+{"s": "wait she's doing a thing", "w": "pause"}
+{"s": "get me started on [sorting the hand me downs]", "w": "go"}
+{"s": "that's handled", "w": "done"}
+{"s": "let's [book the two month checkup]", "w": "go"}
+{"s": "flip to the last one", "w": "back"}
+{"s": "ok [eat something] actually", "w": "go"}
+{"s": "add [new nipple size for bottles] to the list", "w": "add"}
+{"s": "i'd like to [update my maternity leave form]", "w": "go"}
+{"s": "alright back on the clock", "w": "work"}
+{"s": "now [swaddle practice]", "w": "go"}
+{"s": "mute please mute", "w": "sleep"}
+{"s": "put [the humidifier cleaning] on", "w": "go"}
+{"s": "break before i fall over", "w": "rest"}
+{"s": "start [sending photos to the grandparents]", "w": "go"}
+{"s": "nope reverse", "w": "undo"}
+{"s": "switching to [wiping down the high chair]", "w": "go"}
+{"s": "just the next one whatever", "w": "next"}
+{"s": "i gotta [empty the diaper pail]", "w": "go"}
+{"s": "how long on this one", "w": "what"}
+{"s": "let's [meal prep for the week] while he naps", "w": "go"}
+{"s": "hold the clock feeding time", "w": "pause"}
+{"s": "now doing [my pelvic floor exercises]", "w": "go"}
+{"s": "ok burped him carry on", "w": "resume"}
+{"s": "open up [work slack] ugh", "w": "go"}
+{"s": "done. bed. now.", "w": "stop"}
+{"s": "quickly [restock the changing table]", "w": "go"}
+{"s": "yay done", "w": "done"}
+{"s": "i'm going to [assemble the crib mobile]", "w": "go"}
+{"s": "swap back fast", "w": "back"}
+{"s": "try [a little journaling]", "w": "go"}
+{"s": "note [ask mom about thursday babysitting]", "w": "add"}
+{"s": "do [the dishwasher unload]", "w": "go"}
+{"s": "no more rest apparently", "w": "work"}
+{"s": "it's [sleep training reading] time", "w": "go"}
+{"s": "gimme a sec to breathe", "w": "rest"}
+{"s": "begin [washing the pacifiers]", "w": "go"}
+{"s": "i didn't say that undo it", "w": "undo"}
+{"s": "switch me onto [the tax thing] dependent stuff", "w": "go"}
+{"s": "and then", "w": "next"}
+{"s": "okay [play peekaboo] counts right time it", "w": "go"}
+{"s": "freeze he just rolled off the blanket", "w": "pause"}
+{"s": "i'm [trimming his nails] very carefully", "w": "go"}
+{"s": "are we still timing the laundry", "w": "what"}
+{"s": "move to [replying to my boss]", "w": "go"}
+{"s": "carry on she was just dreaming", "w": "resume"}
+{"s": "now [hang the blackout curtains]", "w": "go"}
+{"s": "email sent done", "w": "done"}
+{"s": "start a [frozen pizza]", "w": "go"}
+{"s": "stop listening the health visitor's here", "w": "sleep"}
+{"s": "i wanna [play wordle] for one minute", "w": "go"}
+{"s": "we're done today little man says so", "w": "stop"}
+{"s": "put me on [the baby book milestones]", "w": "go"}
+{"s": "what i had before the meltdown", "w": "back"}
+{"s": "let's do [returning the duplicate gifts]", "w": "go"}
+{"s": "i'm crying a bit break time", "w": "rest"}
+{"s": "ok [brush the dog hair off everything]", "w": "go"}
+{"s": "remind me later [buy gripe water]", "w": "add"}
+{"s": "switch to [the will and guardian paperwork]", "w": "go"}
+{"s": "right back to it", "w": "work"}
+{"s": "can we start [the grocery delivery order]", "w": "go"}
+{"s": "one hand's busy just pause", "w": "pause"}
+{"s": "now [calm bath for me]", "w": "go"}
+{"s": "whats on deck", "w": "next"}
+{"s": "i need to [find the other tiny sock]", "w": "go"}
+{"s": "that's sorted tick it", "w": "done"}
+{"s": "time to [sanitize the pump parts]", "w": "go"}
+{"s": "please i want begin [the english homework]", "w": "go"}
+{"s": "for now i make [the visa application]", "w": "go"}
+{"s": "hurry hurry [iron my shirt] bus in ten", "w": "go"}
+{"s": "please to stop the time one minute", "w": "pause"}
+{"s": "start me the [tax return] you useless thing", "w": "go"}
+{"s": "now is time for [cooking the rice]", "w": "go"}
+{"s": "how many minutes is stay", "w": "what"}
+{"s": "i am doing [the driving lesson notes] now", "w": "go"}
+{"s": "okay is finish", "w": "done"}
+{"s": "return to before task", "w": "back"}
+{"s": "i am very tired make pause for me", "w": "rest"}
+{"s": "quick quick [pack the suitcase]", "w": "go"}
+{"s": "can you be so kind and start [cleaning the aquarium]", "w": "go"}
+{"s": "i come back now continue", "w": "resume"}
+{"s": "shut up and put me on [overwatch]", "w": "go"}
+{"s": "which is the after one", "w": "next"}
+{"s": "change to [telephone my landlord]", "w": "go"}
+{"s": "not forget [the passport photos]", "w": "add"}
+{"s": "yawn okay [make the bed]", "w": "go"}
+{"s": "today is enough for me", "w": "stop"}
+{"s": "rest is finish i work again", "w": "work"}
+{"s": "sorry my mistake please cancel last thing", "w": "undo"}
+{"s": "i would like to do now the [thai cooking practice]", "w": "go"}
+{"s": "please do not listen now", "w": "sleep"}
+{"s": "argh stop the damn timer", "w": "pause"}
+{"s": "mate get [the bike chain] going", "w": "go"}
+{"s": "tell me what i'm on would you", "w": "what"}
+{"s": "honestly i should [delete old photos]", "w": "go"}
+{"s": "we doing [the pub quiz prep] yeah", "w": "go"}
+{"s": "cheeky five minute break", "w": "rest"}
+{"s": "sorted innit", "w": "done"}
+{"s": "switch us to [assembling the bookshelf]", "w": "go"}
+{"s": "nah the one before mate", "w": "back"}
+{"s": "i'm knackered but [washing up] let's go", "w": "go"}
+{"s": "right crack on", "w": "resume"}
+{"s": "y'all put me on [mending the screen door]", "w": "go"}
+{"s": "alright what else we got", "w": "next"}
+{"s": "i'm fixin to [bathe the hound]", "w": "go"}
+{"s": "quit lollygagging and start the work back up", "w": "work"}
+{"s": "i'm finna head into [sorting my sneaker collection]", "w": "go"}
+{"s": "hold up real quick", "w": "pause"}
+{"s": "hella need to [renew my passport]", "w": "go"}
+{"s": "imma call it a night", "w": "stop"}
+{"s": "would you mind terribly starting [the choir sheet music]", "w": "go"}
+{"s": "do excuse me could you revert that", "w": "undo"}
+{"s": "if it's not too much trouble how long is left", "w": "what"}
+{"s": "when you have a second remember [candles for dad's cake]", "w": "add"}
+{"s": "move it [spreadsheet for the wedding seating] now", "w": "go"}
+{"s": "i said break are you deaf", "w": "rest"}
+{"s": "you stupid machine i said [reading]", "w": "go"}
+{"s": "no you idiot the other one", "w": "back"}
+{"s": "finished it shut up", "w": "done"}
+{"s": "quiet and freeze", "w": "pause"}
+{"s": "dude [beyond good and evil] tonight", "w": "go"}
+{"s": "whatever just [floss]", "w": "go"}
+{"s": "fine start it again", "w": "resume"}
+{"s": "i'm beggin ya start [the garden fence quote]", "w": "go"}
+{"s": "give me the next before i change my mind", "w": "next"}
+{"s": "sooo sleepy but [practice the violin]", "w": "go"}
+{"s": "eh might as well [clip the dog's nails]", "w": "go"}
+{"s": "right now immediately [submit the timesheet]", "w": "go"}
+{"s": "quick before it goes [library card expires]", "w": "add"}
+{"s": "um what was this one again", "w": "what"}
+{"s": "uh can you like start [the movie list]", "w": "go"}
+{"s": "uh wait no", "w": "undo"}
+{"s": "ugh just rest", "w": "rest"}
+{"s": "let's [plan the camping trip]", "w": "go"}
+{"s": "mm [breathing exercises] then", "w": "go"}
+{"s": "finito for the day", "w": "stop"}
+{"s": "gonna get [a haircut] booked", "w": "go"}
+{"s": "go back into working mode", "w": "work"}
+{"s": "the [quarterly receipts] need me", "w": "go"}
+{"s": "that task is complete", "w": "done"}
+{"s": "onward to [degreasing the stove hood]", "w": "go"}
+{"s": "can we halt it briefly", "w": "pause"}
+{"s": "i want to play [baldur's gate three]", "w": "go"}
+{"s": "switch back", "w": "back"}
+{"s": "let's binge [the bear]", "w": "go"}
+{"s": "a little [civ six] won't hurt", "w": "go"}
+{"s": "do some [crochet] with me", "w": "go"}
+{"s": "it's [lego botanical set] time", "w": "go"}
+{"s": "start up [satisfactory] my factory needs me", "w": "go"}
+{"s": "fancy [watching the football]", "w": "go"}
+{"s": "hit me with [duolingo portuguese]", "w": "go"}
+{"s": "listening off", "w": "sleep"}
+{"s": "i'm going [birdwatching] on the balcony", "w": "go"}
+{"s": "clock on again", "w": "resume"}
+{"s": "getting to [the leaky sink]", "w": "go"}
+{"s": "pausing for a break proper one", "w": "rest"}
+{"s": "switch to [hades two]", "w": "go"}
+{"s": "proceed to the next task", "w": "next"}
+{"s": "begin [polishing my boots]", "w": "go"}
+{"s": "recap my day", "w": "what"}
+{"s": "gotta [cancel the gym membership]", "w": "go"}
+{"s": "done yes done", "w": "done"}
+{"s": "let's [alphabetize the records]", "w": "go"}
+{"s": "make me remember [the neighbour's key]", "w": "add"}
+{"s": "ok [descale the iron] weird chore but go", "w": "go"}
+{"s": "put [sorting coins into jars] on", "w": "go"}
+{"s": "recess over boss", "w": "work"}
+{"s": "now [sketching hands] practice", "w": "go"}
+{"s": "gimme a sec don't count this", "w": "pause"}
+{"s": "into [marathon training run]", "w": "go"}
+{"s": "to whatever i had on", "w": "back"}
+{"s": "do [the dmv stuff] ugh", "w": "go"}
+{"s": "that's a wrap on today", "w": "stop"}
+{"s": "i'd like [the sourdough shaping] timed", "w": "go"}
+{"s": "can i please have a break now", "w": "rest"}
+{"s": "moving on [scrub the bathtub]", "w": "go"}
+{"s": "from where we stopped please go", "w": "resume"}
+{"s": "start the [charity run fundraising page]", "w": "go"}
+{"s": "hop to the next one", "w": "next"}
+{"s": "lets [rearrange the living room]", "w": "go"}
+{"s": "complete it that's all of it", "w": "done"}
+{"s": "can i be on [writing the cover letter]", "w": "go"}
+{"s": "what's my current thing and how long", "w": "what"}
+{"s": "just start [disney dreamlight valley]", "w": "go"}
+{"s": "eek undo undo", "w": "undo"}
+{"s": "i'm doing [cleaning the keyboard] for real", "w": "go"}
+{"s": "stop counting i got distracted", "w": "pause"}
+{"s": "back to nature lets [turn the soil]", "w": "go"}
+{"s": "stick [dentist on the fourth] in there somewhere", "w": "add"}
+{"s": "i'll have a bit of [solitaire]", "w": "go"}
+{"s": "enough eavesdropping", "w": "sleep"}
+{"s": "switch to [pricing stuff for the yard sale]", "w": "go"}
+{"s": "break's done let's move", "w": "work"}
+{"s": "time for [the crossbar challenge in fifa]", "w": "go"}
+{"s": "need a timeout", "w": "rest"}
+{"s": "night shift tomorrow so first [pack my work bag]", "w": "go"}
+{"s": "grandpa style we shall now [wind the clocks]", "w": "go"}
+{"s": "low key wanna [journal] rn", "w": "go"}
+{"s": "baby's with nana lets [watch the last of us]", "w": "go"}
+{"s": "chapter can wait i'm [weeding the driveway]", "w": "go"}
+{"s": "two ticks someone's on the doorstep", "w": "pause"}
+{"s": "for homework i begin [the german listening exercise]", "w": "go"}
+{"s": "go back one", "w": "back"}
+{"s": "put the timer onto [sharpening pencils and sorting pens]", "w": "go"}
+{"s": "my back is complaining pause for a break", "w": "rest"}
+{"s": "okay [kombucha bottling] day", "w": "go"}
+{"s": "is it nearly break time", "w": "what"}
+{"s": "i'm going in on [the flat pack wardrobe]", "w": "go"}
+{"s": "wardrobe's up mark it", "w": "done"}
+{"s": "start [the eulogy] quietly please", "w": "go"}
+{"s": "where was i oh yes go on", "w": "resume"}
+{"s": "lets hit [the climbing gym]", "w": "go"}
+{"s": "remind future me [new batteries for the smoke alarm]", "w": "add"}
+{"s": "switch to [age of empires] young man", "w": "go"}
+{"s": "i misspoke reverse that", "w": "undo"}
+{"s": "time to [chop vegetables for the week]", "w": "go"}
+{"s": "lights out timer we're finished", "w": "stop"}
+{"s": "i shall attend to [the hearing aid batteries]", "w": "go"}
+{"s": "and the next one is", "w": "next"}
+{"s": "can we do [mock exam paper two]", "w": "go"}
+{"s": "nap's over back at it", "w": "work"}
+{"s": "quick [wipe down the counters]", "w": "go"}
+{"s": "stall the timer i've got a nosebleed", "w": "pause"}
+{"s": "putting my time into [the dungeons and dragons campaign notes]", "w": "go"}
+{"s": "no more listening thank you", "w": "sleep"}
+{"s": "right [sorting medication for mum] next", "w": "go"}
+{"s": "stretch break please", "w": "rest"}
+{"s": "begin [the sunday phone call with my sister]", "w": "go"}
+{"s": "swap to the earlier one", "w": "back"}
+{"s": "i wanna [build the lego castle]", "w": "go"}
+{"s": "how many minutes did i put in today", "w": "what"}
+{"s": "let's get [the car insurance renewal] done", "w": "go"}
+{"s": "quote accepted tick it", "w": "done"}
+{"s": "now [learning to juggle]", "w": "go"}
+{"s": "ok the doorbell's dealt with", "w": "resume"}
+{"s": "put me on [the knitting pattern math]", "w": "go"}
+{"s": "bung [cling film] on the shopping", "w": "add"}
+{"s": "am gonna [shave] finally", "w": "go"}
+{"s": "chuck me the next one", "w": "next"}
+{"s": "switch to [the garden journal]", "w": "go"}
+{"s": "cancel what you just did", "w": "undo"}
+{"s": "please commence [the choir newsletter]", "w": "go"}
+{"s": "stop resting start working", "w": "work"}
+{"s": "i need to get through [anatomy revision]", "w": "go"}
+{"s": "freeze it i've got a cramp", "w": "pause"}
+{"s": "start [watching planet earth]", "w": "go"}
+{"s": "wrap it up for today", "w": "stop"}
+{"s": "okay [the skin care routine] mom", "w": "go"}
+{"s": "which task is this again", "w": "what"}
+{"s": "i'm doing [the blood pressure log]", "w": "go"}
+{"s": "i need a time out from this nonsense", "w": "rest"}
+{"s": "now onto [greasing the bicycle]", "w": "go"}
+{"s": "wheel spins fine that's done", "w": "done"}
+{"s": "we are going to [bake dinosaur cookies]", "w": "go"}
+{"s": "um the other one i had", "w": "back"}
+{"s": "could you put [filing my nails] on", "w": "go"}
+{"s": "and resume", "w": "resume"}
+{"s": "start [flossing the grout] with the old toothbrush", "w": "go"}
+{"s": "for later [email the landlord about mold]", "w": "add"}
+{"s": "i'd better [return mum's casserole dish]", "w": "go"}
+{"s": "onwards what's next", "w": "next"}
+{"s": "lets [film a recipe video]", "w": "go"}
+{"s": "oh dear that was the wrong one undo", "w": "undo"}
+{"s": "i'm up for [a game of cribbage]", "w": "go"}
+{"s": "do [the maths tutoring prep]", "w": "go"}
+{"s": "hang fire a minute", "w": "pause"}
+{"s": "please switch me to [emptying the gutter guard]", "w": "go"}
+{"s": "back to the salt mines", "w": "work"}
+{"s": "time to [soak the lentils]", "w": "go"}
+{"s": "how much did i get done this morning", "w": "what"}
+{"s": "get [the christmas cards] underway", "w": "go"}
+{"s": "short pause for tea and sympathy", "w": "rest"}
+{"s": "i'm on [beta testing my friend's app]", "w": "go"}
+{"s": "i'm finished with this cross it out", "w": "done"}
+{"s": "[organizing the medicine cabinet] go go", "w": "go"}
+{"s": "switch back to before", "w": "back"}
+{"s": "begin [polishing the silverware]", "w": "go"}
+{"s": "closing up shop for today", "w": "stop"}
+{"s": "wanna start [mixing a playlist]", "w": "go"}
+{"s": "ready again start the time", "w": "resume"}
+{"s": "let's [check on the chickens]", "w": "go"}
+{"s": "save me a note [water meter reading friday]", "w": "add"}
+{"s": "switch to [reading the lease]", "w": "go"}
+{"s": "bring on the next", "w": "next"}
+{"s": "i'm [picking blackberries] now", "w": "go"}
+{"s": "go back and undo that please", "w": "undo"}
+{"s": "it's [kendo practice]", "w": "go"}
+{"s": "my nose is running hold on", "w": "pause"}
+{"s": "open [the sewing machine manual]", "w": "go"}
+{"s": "how's my timer looking", "w": "what"}
+{"s": "set [defragging the old pc] going", "w": "go"}
+{"s": "couch time over work time", "w": "work"}
+{"s": "i might [walk to the post box]", "w": "go"}
+{"s": "posted it's done", "w": "done"}
+{"s": "i'll take on [the ironing mountain]", "w": "go"}
+{"s": "i'm due a breather aren't i", "w": "rest"}
+{"s": "start [dnd session prep]", "w": "go"}
+{"s": "switch your ears off", "w": "sleep"}
+{"s": "now [the lawn edging]", "w": "go"}
+{"s": "rewind to my last thing", "w": "back"}
+{"s": "go with [a quick tidy of the hallway]", "w": "go"}
+{"s": "alright unpause please", "w": "resume"}
+{"s": "me now [practicing the citizenship test]", "w": "go"}
+{"s": "all finished no more", "w": "stop"}
+{"s": "load up [the witcher three]", "w": "go"}
+{"s": "also [birthday present for nia]", "w": "add"}
+{"s": "let's [mend the kite]", "w": "go"}
+{"s": "right the following one", "w": "next"}
+{"s": "switch me to [the night sky log]", "w": "go"}
+{"s": "wrong task you numpty undo", "w": "undo"}
+{"s": "i gotta [microwave the baby's sweet potato]", "w": "go"}
+{"s": "stop it a tick the oven's beeping", "w": "pause"}
+{"s": "begin [the volunteer rota]", "w": "go"}
+{"s": "what am i supposed to be doing", "w": "what"}
+{"s": "now [calligraphy practice]", "w": "go"}
+{"s": "alright the break is done", "w": "work"}
+{"s": "could i start [sorting the button tin]", "w": "go"}
+{"s": "all buttons sorted done", "w": "done"}
+{"s": "i'm going to [email the reading group]", "w": "go"}
+{"s": "put me on [washing the windows outside]", "w": "go"}
+{"s": "continue the countdown", "w": "resume"}
+{"s": "start [the kids' halloween costume]", "w": "go"}
+{"s": "remember this [shoes need resoling]", "w": "add"}
+{"s": "we're [defrosting dinner]", "w": "go"}
+{"s": "previous task please", "w": "back"}
+{"s": "go to [the flashcards for pharmacology]", "w": "go"}
+{"s": "let's see the next one", "w": "next"}
+{"s": "now i'd like [some sketching in the park]", "w": "go"}
+{"s": "day over sign me off", "w": "stop"}
+{"s": "gonna [beat that boss in sekiro]", "w": "go"}
+{"s": "put it on ice for a moment", "w": "pause"}
+{"s": "alright [shred the old bank statements]", "w": "go"}
+{"s": "that one was a mistake take it back", "w": "undo"}
+{"s": "switch to [hemming the school trousers]", "w": "go"}
+{"s": "give me the total for today", "w": "what"}
+{"s": "i'm starting [the blog post about hiking]", "w": "go"}
+{"s": "don't listen till i say", "w": "sleep"}
+{"s": "lets [set up the tent in the yard]", "w": "go"}
+{"s": "tent's up that's done", "w": "done"}
+{"s": "kick off [yo yo practice]", "w": "go"}
+{"s": "i've rested enough crack on", "w": "work"}
+{"s": "time to [do the roster swap form]", "w": "go"}
+{"s": "eyes need a holiday", "w": "rest"}
+{"s": "begin [the orchid repotting]", "w": "go"}
+{"s": "okay [the login bug]", "w": "go"}
+{"s": "alright diving into [code review] now", "w": "go"}
+{"s": "put me on the [flaky test]", "w": "go"}
+{"s": "hang on the build's yelling at me", "w": "pause"}
+{"s": "i guess it's time for [the database migration]", "w": "go"}
+{"s": "lemme poke at [that memory leak]", "w": "go"}
+{"s": "switch over to [writing docs] would you", "w": "go"}
+{"s": "that pull request is merged so tick it off", "w": "done"}
+{"s": "ugh fine [refactoring the payment module]", "w": "go"}
+{"s": "remind me later to bump the node version", "w": "add"}
+{"s": "start [standup notes]", "w": "go"}
+{"s": "nah go back to what i had before", "w": "back"}
+{"s": "i'm gonna squash [the css thing] real quick", "w": "go"}
+{"s": "right where were we start the clock again", "w": "resume"}
+{"s": "can we do [the api design] instead", "w": "go"}
+{"s": "what's after this just put that on", "w": "next"}
+{"s": "clock me in on [dependency updates]", "w": "go"}
+{"s": "freeze everything my manager's calling", "w": "pause"}
+{"s": "[deploy checklist] time", "w": "go"}
+{"s": "no no i didn't mean that reverse it", "w": "undo"}
+{"s": "jumping onto [the oncall ticket] it's urgent", "w": "go"}
+{"s": "bug's fixed baby", "w": "done"}
+{"s": "set me up for [the sprint planning prep]", "w": "go"}
+{"s": "i'm shipping it and going to bed", "w": "stop"}
+{"s": "need to tackle [unit tests] before lunch", "w": "go"}
+{"s": "stop listening i'm about to rant", "w": "sleep"}
+{"s": "back to hacking on [my side project]", "w": "go"}
+{"s": "remind me what am i supposed to be doing", "w": "what"}
+{"s": "open [the typescript upgrade]", "w": "go"}
+{"s": "yeah i'm taking a breather", "w": "rest"}
+{"s": "take me to [email]", "w": "go"}
+{"s": "note to self rotate the api keys on friday", "w": "add"}
+{"s": "i wanna mess with [the shader code] for a bit", "w": "go"}
+{"s": "begin [interview prep]", "w": "go"}
+{"s": "break's over let's ship", "w": "work"}
+{"s": "now let's [review the logs]", "w": "go"}
+{"s": "fire up [the kubernetes mess]", "w": "go"}
+{"s": "finished and i never want to see it again", "w": "done"}
+{"s": "gotta do [expense report] sorry", "w": "go"}
+{"s": "how much time did i burn today", "w": "what"}
+{"s": "start the thing where i [rename all the variables]", "w": "go"}
+{"s": "flip me back", "w": "back"}
+{"s": "let's knock out [the release notes]", "w": "go"}
+{"s": "skip ahead to the following one", "w": "next"}
+{"s": "work on [onboarding doc] please", "w": "go"}
+{"s": "hold it someone's asking me a question in person", "w": "pause"}
+{"s": "i should really [answer those github issues]", "w": "go"}
+{"s": "that wasn't what i wanted put it how it was", "w": "undo"}
+{"s": "switch me to [the search indexing]", "w": "go"}
+{"s": "i need coffee stop the work and start the break", "w": "rest"}
+{"s": "debugging time put [the websocket disconnect] up", "w": "go"}
+{"s": "don't let me forget to email the vendor about the license", "w": "add"}
+{"s": "yo [pair programming with sam]", "w": "go"}
+{"s": "that's me done for today log off", "w": "stop"}
+{"s": "gonna grind [leetcode] for a while", "w": "go"}
+{"s": "mark that one complete", "w": "done"}
+{"s": "hop onto [the ci pipeline]", "w": "go"}
+{"s": "okay i'm back at my desk", "w": "resume"}
+{"s": "please could you start [security audit]", "w": "go"}
+{"s": "which task is running right now", "w": "what"}
+{"s": "i'll handle [the invoice export feature] next", "w": "go"}
+{"s": "bathroom stop the timer", "w": "pause"}
+{"s": "continue with [accessibility fixes]", "w": "go"}
+{"s": "enough lounging back to it", "w": "work"}
+{"s": "let us begin [the architecture diagram]", "w": "go"}
+{"s": "previous one again", "w": "back"}
+{"s": "just put [code cleanup] on", "w": "go"}
+{"s": "whatever's next i don't care", "w": "next"}
+{"s": "[stack overflow rabbit hole] let's be honest", "w": "go"}
+{"s": "short break please my eyes hurt", "w": "rest"}
+{"s": "kick off [the load test]", "w": "go"}
+{"s": "later i need to water the office plant", "w": "add"}
+{"s": "right so [triage] is happening", "w": "go"}
+{"s": "that's wrapped up nice", "w": "done"}
+{"s": "transfer me to [mentoring call notes]", "w": "go"}
+{"s": "oops take that back", "w": "undo"}
+{"s": "start counting for [regex wrestling]", "w": "go"}
+{"s": "am i over time yet", "w": "what"}
+{"s": "i'm doing [the config cleanup] don't judge", "w": "go"}
+{"s": "timer off for a moment the dog is barking", "w": "pause"}
+{"s": "get me going on [the mobile layout bug]", "w": "go"}
+{"s": "alright clock on", "w": "resume"}
+{"s": "put down that i'm on [schema review] now", "w": "go"}
+{"s": "wrap the day up", "w": "stop"}
+{"s": "can you move me to [the demo script]", "w": "go"}
+{"s": "mute yourself for a while", "w": "sleep"}
+{"s": "let's have a look at [the crash report]", "w": "go"}
+{"s": "gonna stretch my legs", "w": "rest"}
+{"s": "okay next i want [the caching layer]", "w": "go"}
+{"s": "cross it out it's done", "w": "done"}
+{"s": "time to [clean my inbox] finally", "w": "go"}
+{"s": "jot down that the staging cert expires soon", "w": "add"}
+{"s": "starting [benchmarking] in three two one", "w": "go"}
+{"s": "read me today's total", "w": "what"}
+{"s": "gimme [the sql query optimization]", "w": "go"}
+{"s": "do [timesheet] now before i forget", "w": "go"}
+{"s": "switching gears to [design review with the pm]", "w": "go"}
+{"s": "wait wait hold the clock", "w": "pause"}
+{"s": "i need to [update the changelog] quick", "w": "go"}
+{"s": "undo that", "w": "undo"}
+{"s": "[reading the rfc] for the next bit", "w": "go"}
+{"s": "rest is done put me to work", "w": "work"}
+{"s": "alright let's fix [the date picker] once and for all", "w": "go"}
+{"s": "carry on", "w": "resume"}
+{"s": "sitting down with [the legacy code] wish me luck", "w": "go"}
+{"s": "five minutes off thanks", "w": "rest"}
+{"s": "start the [bug bash]", "w": "go"}
+{"s": "change to [writing the postmortem]", "w": "go"}
+{"s": "what's on the desk", "w": "what"}
+{"s": "yeah i'm on [the auth tokens] now", "w": "go"}
+{"s": "no more work tonight", "w": "stop"}
+{"s": "please track [customer support tickets]", "w": "go"}
+{"s": "remember that i owe priya a code walkthrough", "w": "add"}
+{"s": "load up [the docker compose setup]", "w": "go"}
+{"s": "return to the one from a minute ago", "w": "back"}
+{"s": "i'd like to do [the prototype spike] now", "w": "go"}
+{"s": "stop the time my phone's ringing", "w": "pause"}
+{"s": "begin the [linting errors] cleanup", "w": "go"}
+{"s": "nailed it next please", "w": "done"}
+{"s": "let me at [that race condition]", "w": "go"}
+{"s": "how many minutes left in this block", "w": "what"}
+{"s": "put [lunch order for the team] on the timer", "w": "go"}
+{"s": "gimme the next thing on the list", "w": "next"}
+{"s": "okay reluctantly [documentation site]", "w": "go"}
+{"s": "break time now not later", "w": "rest"}
+{"s": "go to [the oauth flow]", "w": "go"}
+{"s": "reverse whatever you just did", "w": "undo"}
+{"s": "spin up work on [the analytics dashboard]", "w": "go"}
+{"s": "we're back on", "w": "resume"}
+{"s": "ready for [the retro] start it", "w": "go"}
+{"s": "just a moment", "w": "pause"}
+{"s": "do me a favor and start [package publishing]", "w": "go"}
+{"s": "ooh let's do [the logo sketches]", "w": "go"}
+{"s": "time for [moodboarding] i'm so ready", "w": "go"}
+{"s": "hold that thought and the timer too", "w": "pause"}
+{"s": "i'm going to push pixels on [the landing page mockup]", "w": "go"}
+{"s": "my wrist is dying break please", "w": "rest"}
+{"s": "could we jump to [icon set] for a sec", "w": "go"}
+{"s": "how long was i on that poster", "w": "what"}
+{"s": "switch to [client revisions] sigh", "w": "go"}
+{"s": "client signed off hallelujah", "w": "done"}
+{"s": "let's play with [color palette]", "w": "go"}
+{"s": "actually the thing before this one was better", "w": "back"}
+{"s": "start [type pairing] exploration", "w": "go"}
+{"s": "stick a reminder to order more sketch pens", "w": "add"}
+{"s": "working on [the packaging dieline]", "w": "go"}
+{"s": "whoa i did not say that put it back", "w": "undo"}
+{"s": "pull up [figma cleanup]", "w": "go"}
+{"s": "okay my cat moved you can go again", "w": "resume"}
+{"s": "i gotta finish [the pitch deck slides]", "w": "go"}
+{"s": "alright what's up after this one do it", "w": "next"}
+{"s": "now [wireframes for checkout]", "w": "go"}
+{"s": "stop counting i'm just scrolling honestly", "w": "pause"}
+{"s": "moving on to [user interview synthesis]", "w": "go"}
+{"s": "that illustration is finito", "w": "done"}
+{"s": "can you start [portfolio update]", "w": "go"}
+{"s": "pause over back to the artboards", "w": "work"}
+{"s": "let me noodle on [the mascot]", "w": "go"}
+{"s": "i'm staring at nothing let's rest", "w": "rest"}
+{"s": "open up [the brand guidelines]", "w": "go"}
+{"s": "saving my files and calling it a day", "w": "stop"}
+{"s": "the [onboarding animations] please and thank you", "w": "go"}
+{"s": "whats the current task called again", "w": "what"}
+{"s": "i want to start [exporting assets]", "w": "go"}
+{"s": "don't let me forget the printer needs cmyk", "w": "add"}
+{"s": "do the [newsletter header]", "w": "go"}
+{"s": "freeze it", "w": "pause"}
+{"s": "gonna revisit [the accessibility contrast check]", "w": "go"}
+{"s": "get cracking on [storyboard]", "w": "go"}
+{"s": "unfreeze it", "w": "resume"}
+{"s": "right [invoice the client] before i chicken out", "w": "go"}
+{"s": "no undo that please", "w": "undo"}
+{"s": "set the timer going for [photo retouching]", "w": "go"}
+{"s": "ok that's approved close it out", "w": "done"}
+{"s": "time to wrestle [the grid system]", "w": "go"}
+{"s": "next up", "w": "next"}
+{"s": "i fancy doing [some life drawing]", "w": "go"}
+{"s": "quick breather yeah", "w": "rest"}
+{"s": "put me on [t shirt design]", "w": "go"}
+{"s": "ears off please", "w": "sleep"}
+{"s": "begin [the style tile]", "w": "go"}
+{"s": "how much have i done since this morning", "w": "what"}
+{"s": "let's hit [social media graphics]", "w": "go"}
+{"s": "someone's at the door hold the timer", "w": "pause"}
+{"s": "back into [the app redesign]", "w": "go"}
+{"s": "finally that button looks right mark it finished", "w": "done"}
+{"s": "take the [font licensing research]", "w": "go"}
+{"s": "remember to back up the hard drive this weekend", "w": "add"}
+{"s": "uh [motion test] i think", "w": "go"}
+{"s": "i can't see straight we're finished for the day", "w": "stop"}
+{"s": "please switch my timer to [design system tokens]", "w": "go"}
+{"s": "no more snacking let's design", "w": "work"}
+{"s": "start me on [the infographic]", "w": "go"}
+{"s": "go to the other thing", "w": "back"}
+{"s": "i'm in the mood for [lettering practice]", "w": "go"}
+{"s": "call it a break", "w": "rest"}
+{"s": "moving over to [proofing the brochure]", "w": "go"}
+{"s": "continue please", "w": "resume"}
+{"s": "[print prep] go", "w": "go"}
+{"s": "am i on break right now", "w": "what"}
+{"s": "how about [the menu redesign for the cafe] now", "w": "go"}
+{"s": "that was a mistake roll it back", "w": "undo"}
+{"s": "gonna [sort my layers] like a responsible adult", "w": "go"}
+{"s": "ticked that's the last banner", "w": "done"}
+{"s": "start the [competitor audit]", "w": "go"}
+{"s": "brb", "w": "pause"}
+{"s": "hey let's work on [the signage concept]", "w": "go"}
+{"s": "just go to whatever comes after", "w": "next"}
+{"s": "i should be doing [the case study write up]", "w": "go"}
+{"s": "put away for later buy a better monitor stand", "w": "add"}
+{"s": "track [feedback call with marco] starting now", "w": "go"}
+{"s": "eyes need a rest", "w": "rest"}
+{"s": "jump to [the sticker sheet]", "w": "go"}
+{"s": "that's all folks no more today", "w": "stop"}
+{"s": "focus on [empty state illustrations]", "w": "go"}
+{"s": "remaining time please", "w": "what"}
+{"s": "alright [thumbnail sketches] let's go", "w": "go"}
+{"s": "the one i was doing earlier", "w": "back"}
+{"s": "can i get [the annual report layout]", "w": "go"}
+{"s": "completed the hero image", "w": "done"}
+{"s": "lemme start [3d render tweaks]", "w": "go"}
+{"s": "can you stop the clock for a minute", "w": "pause"}
+{"s": "work time put [the dashboard visuals] on", "w": "go"}
+{"s": "i'm here again resume", "w": "resume"}
+{"s": "switch task to [ux copy]", "w": "go"}
+{"s": "cut the break short i'm inspired", "w": "work"}
+{"s": "i need [the wedding invite] done today start it", "w": "go"}
+{"s": "scrap that last thing", "w": "undo"}
+{"s": "make me do [cleaning the desktop folder]", "w": "go"}
+{"s": "let me chill a few", "w": "rest"}
+{"s": "doing [the map illustration] now", "w": "go"}
+{"s": "don't listen for a bit i'm on a call", "w": "sleep"}
+{"s": "um can you start [gif making]", "w": "go"}
+{"s": "tell me which thing the clock is counting", "w": "what"}
+{"s": "begin working on [the hover states]", "w": "go"}
+{"s": "i'm calling this comp finished", "w": "done"}
+{"s": "switch over to the [gallery submission]", "w": "go"}
+{"s": "remind me about the dentist appointment thing", "w": "add"}
+{"s": "hit start on [the spacing audit]", "w": "go"}
+{"s": "bring up the next job", "w": "next"}
+{"s": "i'd better [reply to the recruiter]", "w": "go"}
+{"s": "hold on a tick", "w": "pause"}
+{"s": "let's knock the [vector cleanup] out", "w": "go"}
+{"s": "undo the switch go to the last one", "w": "back"}
+{"s": "starting [the calendar illustrations] december was due ages ago", "w": "go"}
+{"s": "break me", "w": "rest"}
+{"s": "okay [usability test notes]", "w": "go"}
+{"s": "shutting down for the evening", "w": "stop"}
+{"s": "put the [zine layout] on", "w": "go"}
+{"s": "start ticking again", "w": "resume"}
+{"s": "fine fine [fix the kerning]", "w": "go"}
+{"s": "and that's a wrap on the flyer", "w": "done"}
+{"s": "could you please start [the web banner variants]", "w": "go"}
+{"s": "how did i do today", "w": "what"}
+{"s": "time to do my [daily doodle]", "w": "go"}
+{"s": "gimme a sec my coffee spilled", "w": "pause"}
+{"s": "yes [rebrand workshop prep] now", "w": "go"}
+{"s": "note that the client prefers teal", "w": "add"}
+{"s": "lets do the [icon hover animation]", "w": "go"}
+{"s": "ugh wrong go back how it was", "w": "undo"}
+{"s": "get me into [ceramic glaze research]", "w": "go"}
+{"s": "i've earned a sit down", "w": "rest"}
+{"s": "chef mode [chop the onions]", "w": "go"}
+{"s": "right [stock] goes on now", "w": "go"}
+{"s": "i'm doing [prep] move it", "w": "go"}
+{"s": "wait the pan's on fire", "w": "pause"}
+{"s": "start [kneading the dough]", "w": "go"}
+{"s": "sauce is done take it off", "w": "done"}
+{"s": "get me on [butchering the chickens]", "w": "go"}
+{"s": "my feet are killing me sit break", "w": "rest"}
+{"s": "now the [risotto]", "w": "go"}
+{"s": "how long on the bread", "w": "what"}
+{"s": "put [deveining shrimp] up", "w": "go"}
+{"s": "we're low on butter write it down", "w": "add"}
+{"s": "time to [scrub the flat top]", "w": "go"}
+{"s": "hands are clean start it again", "w": "resume"}
+{"s": "quick [inventory] before service", "w": "go"}
+{"s": "next thing on the prep list chef", "w": "next"}
+{"s": "i'll take [the dessert plating]", "w": "go"}
+{"s": "delivery guy is here stop it", "w": "pause"}
+{"s": "gotta [label the containers]", "w": "go"}
+{"s": "no the thing before back to that", "w": "back"}
+{"s": "[mise en place] let's move", "w": "go"}
+{"s": "brunoise finished", "w": "done"}
+{"s": "switch to [pickling the radishes]", "w": "go"}
+{"s": "kitchen's closed we are done", "w": "stop"}
+{"s": "work on the [new tasting menu]", "w": "go"}
+{"s": "hands were wet that wasn't me take it back", "w": "undo"}
+{"s": "okay [blanch the beans]", "w": "go"}
+{"s": "smoke break's over", "w": "work"}
+{"s": "begin [sharpening knives]", "w": "go"}
+{"s": "ten seconds to breathe please a break", "w": "rest"}
+{"s": "doing [the ordering] with the supplier now", "w": "go"}
+{"s": "what am i timing", "w": "what"}
+{"s": "let's [temper the chocolate]", "w": "go"}
+{"s": "stop listening it's too loud in here", "w": "sleep"}
+{"s": "i need to do [the health inspection checklist]", "w": "go"}
+{"s": "don't forget to call the fish guy before six", "w": "add"}
+{"s": "[peeling potatoes] again lord help me", "w": "go"}
+{"s": "hold hold hold", "w": "pause"}
+{"s": "jump on the [dishes]", "w": "go"}
+{"s": "that's all portioned cross it off", "w": "done"}
+{"s": "start the [braise]", "w": "go"}
+{"s": "would you kindly start [the staff meal]", "w": "go"}
+{"s": "hmm [recipe costing] i suppose", "w": "go"}
+{"s": "put me on [fermenting the kimchi]", "w": "go"}
+{"s": "i sit now yes", "w": "rest"}
+{"s": "begin the [deep clean of the walk in]", "w": "go"}
+{"s": "how much time remain", "w": "what"}
+{"s": "now i make [the pasta by hand]", "w": "go"}
+{"s": "stop the time please the phone", "w": "pause"}
+{"s": "fold the [dumplings] with me", "w": "go"}
+{"s": "i finish the soup", "w": "done"}
+{"s": "start timer for [proofing the brioche]", "w": "go"}
+{"s": "enough for today my back is gone", "w": "stop"}
+{"s": "gonna [whip the cream]", "w": "go"}
+{"s": "no chef meant the other thing reverse it", "w": "undo"}
+{"s": "let's [roast the bones]", "w": "go"}
+{"s": "remember the allergy note for table nine", "w": "add"}
+{"s": "switching to [fish filleting]", "w": "go"}
+{"s": "up up up back to work", "w": "work"}
+{"s": "can i start [the schedule for next week's staff]", "w": "go"}
+{"s": "what i was on before do that", "w": "back"}
+{"s": "time for [grocery run]", "w": "go"}
+{"s": "one moment somebody cut their finger", "w": "pause"}
+{"s": "do [zest the lemons]", "w": "go"}
+{"s": "lemons zested", "w": "done"}
+{"s": "get going on [the vinaigrette]", "w": "go"}
+{"s": "five out back", "w": "rest"}
+{"s": "i'm starting [meal prep sunday]", "w": "go"}
+{"s": "did the timer even start what's it on", "w": "what"}
+{"s": "move me to [descaling the espresso machine]", "w": "go"}
+{"s": "and after that just start it", "w": "next"}
+{"s": "yes chef [shelling peas]", "w": "go"}
+{"s": "right hand's free carry on counting", "w": "resume"}
+{"s": "i will [wash the floor] now", "w": "go"}
+{"s": "later need to replace the thermometer battery", "w": "add"}
+{"s": "start on the [wedding catering quote]", "w": "go"}
+{"s": "pause pause pause", "w": "pause"}
+{"s": "alright [rolling sushi]", "w": "go"}
+{"s": "finished all forty rolls", "w": "done"}
+{"s": "throw me on [skimming the broth]", "w": "go"}
+{"s": "we out clock off", "w": "stop"}
+{"s": "now [marinate the lamb]", "w": "go"}
+{"s": "undo undo", "w": "undo"}
+{"s": "pie crust time [the pie crust]", "w": "go"}
+{"s": "taking a load off", "w": "rest"}
+{"s": "check the [wine order] next", "w": "go"}
+{"s": "total for today what is it", "w": "what"}
+{"s": "let me [organize the spice drawer]", "w": "go"}
+{"s": "start [caramelizing] and don't let me walk away", "w": "go"}
+{"s": "rested enough fire it up", "w": "work"}
+{"s": "prep the [salad station]", "w": "go"}
+{"s": "i'm on [bread scoring]", "w": "go"}
+{"s": "clear that task please it's plated", "w": "done"}
+{"s": "sorry can you put [the food blog photos] on", "w": "go"}
+{"s": "stop it a sec i need to taste something", "w": "pause"}
+{"s": "begin [making stock labels]", "w": "go"}
+{"s": "let's get [the sourdough feeding] done", "w": "go"}
+{"s": "we good again keep going", "w": "resume"}
+{"s": "put the [menu translation] on the clock", "w": "go"}
+{"s": "save this for later try miso in the caramel", "w": "add"}
+{"s": "gonna [defrost the freezer]", "w": "go"}
+{"s": "i'm wrecked break", "w": "rest"}
+{"s": "[pastry lamination] now please", "w": "go"}
+{"s": "how many minutes till i'm done", "w": "what"}
+{"s": "switch me onto [cleaning the hood vents]", "w": "go"}
+{"s": "grill's spotless mark it", "w": "done"}
+{"s": "do the [cash drawer count]", "w": "go"}
+{"s": "that's not right cancel that", "w": "undo"}
+{"s": "start the [catering invoices]", "w": "go"}
+{"s": "last ticket's out that's me", "w": "stop"}
+{"s": "tell it i'm [stuffing the peppers]", "w": "go"}
+{"s": "return me to the previous task", "w": "back"}
+{"s": "i should [test the new ramen broth]", "w": "go"}
+{"s": "hang on hang on", "w": "pause"}
+{"s": "up next [smoking the brisket]", "w": "go"}
+{"s": "no more rest", "w": "work"}
+{"s": "i am going to [bake the birthday cake]", "w": "go"}
+{"s": "remind me we need parchment paper", "w": "add"}
+{"s": "start [grinding the sausage]", "w": "go"}
+{"s": "gimme a breather", "w": "rest"}
+{"s": "focus on [hulling strawberries]", "w": "go"}
+{"s": "all the berries done finally", "w": "done"}
+{"s": "shift to [writing the specials board]", "w": "go"}
+{"s": "remind me which station i said", "w": "what"}
+{"s": "please begin [sweeping out back]", "w": "go"}
+{"s": "timer back on please", "w": "resume"}
+{"s": "[scales] here we go", "w": "go"}
+{"s": "let me run [the bach partita]", "w": "go"}
+{"s": "hold on a string just snapped", "w": "pause"}
+{"s": "time to work on [sight reading]", "w": "go"}
+{"s": "got through the whole etude check it off", "w": "done"}
+{"s": "i wanna write [that bridge]", "w": "go"}
+{"s": "fingertips are sore break", "w": "rest"}
+{"s": "start [mixing the demo]", "w": "go"}
+{"s": "how long did i practice today", "w": "what"}
+{"s": "gonna lay down [vocal takes]", "w": "go"}
+{"s": "mm go back to the last thing", "w": "back"}
+{"s": "put on [ear training]", "w": "go"}
+{"s": "tuned up again keep counting", "w": "resume"}
+{"s": "[drum rudiments] please", "w": "go"}
+{"s": "remember to get new reeds", "w": "add"}
+{"s": "switch me to [transcribing that solo]", "w": "go"}
+{"s": "what's next in the routine let's have it", "w": "next"}
+{"s": "okay [warm ups] first", "w": "go"}
+{"s": "i was just singing that wasn't a command undo it", "w": "undo"}
+{"s": "can we do [the chorus harmonies]", "w": "go"}
+{"s": "the neighbor's knocking stop it", "w": "pause"}
+{"s": "i'm jumping into [the set list]", "w": "go"}
+{"s": "amps off we're done for the night", "w": "stop"}
+{"s": "begin [arpeggios]", "w": "go"}
+{"s": "enough noodling on my phone back to practice", "w": "work"}
+{"s": "practice [the fugue] slowly", "w": "go"}
+{"s": "that song is finished i swear", "w": "done"}
+{"s": "now [answer booking emails]", "w": "go"}
+{"s": "don't listen i'm recording", "w": "sleep"}
+{"s": "switch to [restringing the guitar]", "w": "go"}
+{"s": "which piece is on the clock", "w": "what"}
+{"s": "i need [lyric writing] time", "w": "go"}
+{"s": "let my voice rest a bit", "w": "rest"}
+{"s": "start working on [the synth patch]", "w": "go"}
+{"s": "stop stop i'm recording a take", "w": "pause"}
+{"s": "let's tackle [the difficult bar sixty four]", "w": "go"}
+{"s": "right that take was trash resume", "w": "resume"}
+{"s": "put me on [lesson planning for my students]", "w": "go"}
+{"s": "on to the next tune", "w": "next"}
+{"s": "gotta [upload the track]", "w": "go"}
+{"s": "back to the groove i had before", "w": "back"}
+{"s": "do [metronome work]", "w": "go"}
+{"s": "note down invoice the venue for last gig", "w": "add"}
+{"s": "i feel like [improvising] today", "w": "go"}
+{"s": "mark the arrangement as done", "w": "done"}
+{"s": "alright [cleaning the trumpet]", "w": "go"}
+{"s": "break between sets", "w": "rest"}
+{"s": "pull up [the film score cue]", "w": "go"}
+{"s": "nope revert that", "w": "undo"}
+{"s": "let's [rehearse the duet]", "w": "go"}
+{"s": "how long left till break", "w": "what"}
+{"s": "start [mastering] on the ep", "w": "go"}
+{"s": "i'm hoarse and finished for today", "w": "stop"}
+{"s": "try [the new fingering]", "w": "go"}
+{"s": "sec", "w": "pause"}
+{"s": "[chord charts] for sunday", "w": "go"}
+{"s": "okay the pizza's eaten back at it", "w": "work"}
+{"s": "sing through [the aria]", "w": "go"}
+{"s": "finally memorized it tick", "w": "done"}
+{"s": "i'd like to do [music theory homework]", "w": "go"}
+{"s": "the other one please", "w": "back"}
+{"s": "run me on [sample digging]", "w": "go"}
+{"s": "later remind me to charge the in ear monitors", "w": "add"}
+{"s": "begin [cable untangling] god help me", "w": "go"}
+{"s": "i'm seated again", "w": "resume"}
+{"s": "work on [the album artwork notes]", "w": "go"}
+{"s": "skip on to whatever follows", "w": "next"}
+{"s": "okay the [left hand exercises]", "w": "go"}
+{"s": "rest my shoulders", "w": "rest"}
+{"s": "starting [the podcast intro jingle]", "w": "go"}
+{"s": "what you got me doing", "w": "what"}
+{"s": "move to [quantizing the drums]", "w": "go"}
+{"s": "freeze my kid woke up", "w": "pause"}
+{"s": "gonna [film the cover video]", "w": "go"}
+{"s": "upload's done that's that", "w": "done"}
+{"s": "i want [long tones]", "w": "go"}
+{"s": "take that one back would you", "w": "undo"}
+{"s": "practise [the waltz] now", "w": "go"}
+{"s": "close up shop", "w": "stop"}
+{"s": "okay [apply for the festival]", "w": "go"}
+{"s": "kill the clock for a second", "w": "pause"}
+{"s": "put [piano tuning call] on", "w": "go"}
+{"s": "i need water and a sit", "w": "rest"}
+{"s": "start on [remixing the single]", "w": "go"}
+{"s": "switch me back to before", "w": "back"}
+{"s": "drill the [pentatonic patterns]", "w": "go"}
+{"s": "give me the time remaining", "w": "what"}
+{"s": "i shall now attend to [the royalty paperwork]", "w": "go"}
+{"s": "don't let me forget rosin", "w": "add"}
+{"s": "now the [second movement]", "w": "go"}
+{"s": "clock go", "w": "resume"}
+{"s": "lemme [build a beat]", "w": "go"}
+{"s": "beat's finished", "w": "done"}
+{"s": "switch over to [arranging for strings]", "w": "go"}
+{"s": "go to sleep", "w": "sleep"}
+{"s": "time for my [breathing exercises]", "w": "go"}
+{"s": "start [learning the bass line]", "w": "go"}
+{"s": "break done hit it", "w": "work"}
+{"s": "doing [the pedal board rewire]", "w": "go"}
+{"s": "phone phone pause it", "w": "pause"}
+{"s": "let's go [open mic prep]", "w": "go"}
+{"s": "gimme five my lips are shot", "w": "rest"}
+{"s": "can you switch to [the harmonica thing]", "w": "go"}
+{"s": "that switch was wrong fix it", "w": "undo"}
+{"s": "i'm gonna do [the finger independence stuff]", "w": "go"}
+{"s": "i'm happy with the outro complete it", "w": "done"}
+{"s": "begin [songwriting] session", "w": "go"}
+{"s": "did i hit two hours yet", "w": "what"}
+{"s": "put the timer on [the orchestra parts]", "w": "go"}
+{"s": "that's enough music for one day", "w": "stop"}
+{"s": "hey [update the band website]", "w": "go"}
+{"s": "jot down that the chorus wants to be in d", "w": "add"}
+{"s": "ugh [tax stuff for gigs]", "w": "go"}
+{"s": "bounce back", "w": "back"}
+{"s": "now i [memorize the lyrics]", "w": "go"}
+{"s": "open [the mixing notes from jo]", "w": "go"}
+{"s": "gimme a moment to find my pick", "w": "pause"}
+{"s": "rehearse [the encore]", "w": "go"}
+{"s": "short rest", "w": "rest"}
+{"s": "i'm on [conducting practice]", "w": "go"}
+{"s": "the next one along", "w": "next"}
+{"s": "start [polishing the cymbals]", "w": "go"}
+{"s": "i've rested plenty", "w": "work"}
+{"s": "lessons with [theo at four] start it", "w": "go"}
+{"s": "lesson over mark it done", "w": "done"}
+{"s": "record [the voiceover demo]", "w": "go"}
+{"s": "what have i finished today", "w": "what"}
+{"s": "queue me up for [elden ring]", "w": "go"}
+{"s": "[stardew] time baby", "w": "go"}
+{"s": "hop on [ranked valorant]", "w": "go"}
+{"s": "yo pause mom's yelling", "w": "pause"}
+{"s": "switch to [minecraft building]", "w": "go"}
+{"s": "gg i need a break", "w": "rest"}
+{"s": "gonna grind [daily quests]", "w": "go"}
+{"s": "how long we been playing", "w": "what"}
+{"s": "let's run [the raid]", "w": "go"}
+{"s": "nah back to what we were doing", "w": "back"}
+{"s": "boot up [hollow knight]", "w": "go"}
+{"s": "boss is dead check it off", "w": "done"}
+{"s": "i'm doing [the chemistry homework] before mom kills me", "w": "go"}
+{"s": "break's cooked lock in", "w": "work"}
+{"s": "load [civ] just one more turn", "w": "go"}
+{"s": "aight i'm logging off for the night", "w": "stop"}
+{"s": "ok back unpause", "w": "resume"}
+{"s": "put me on [aim training]", "w": "go"}
+{"s": "remind me to buy a new mouse pad", "w": "add"}
+{"s": "couch time with [the last of us show]", "w": "go"}
+{"s": "what's next just send it", "w": "next"}
+{"s": "can we watch [one piece]", "w": "go"}
+{"s": "bro i didn't say that undo", "w": "undo"}
+{"s": "starting [the lego set]", "w": "go"}
+{"s": "afk", "w": "pause"}
+{"s": "yeah [tekken] rematch time", "w": "go"}
+{"s": "stop listening chat is loud", "w": "sleep"}
+{"s": "i should [clean my room] lowkey", "w": "go"}
+{"s": "touch grass break", "w": "rest"}
+{"s": "switch it to [the stream vod editing]", "w": "go"}
+{"s": "finished the whole season mark that", "w": "done"}
+{"s": "run [balatro]", "w": "go"}
+{"s": "what am i on rn", "w": "what"}
+{"s": "hit me with [factorio]", "w": "go"}
+{"s": "alt tab me back", "w": "back"}
+{"s": "let me do [thumbnail for the video]", "w": "go"}
+{"s": "hold up pizza's here", "w": "pause"}
+{"s": "we playing [mario kart] now", "w": "go"}
+{"s": "aight go", "w": "resume"}
+{"s": "time for [the dnd session prep]", "w": "go"}
+{"s": "no more games today i mean it", "w": "stop"}
+{"s": "do [laundry] i have no socks", "w": "go"}
+{"s": "jot that the gpu driver needs updating", "w": "add"}
+{"s": "i'm booting [cyberpunk]", "w": "go"}
+{"s": "next one let's go", "w": "next"}
+{"s": "gimme some [rocket league]", "w": "go"}
+{"s": "got the platinum trophy that's done", "w": "done"}
+{"s": "take out [the trash] real fast", "w": "go"}
+{"s": "wrists need five", "w": "rest"}
+{"s": "back into [the witcher]", "w": "go"}
+{"s": "wait nah put it back", "w": "undo"}
+{"s": "[speedrun practice] let's get it", "w": "go"}
+{"s": "how much couch time did i get today", "w": "what"}
+{"s": "put on [that anime with the robots]", "w": "go"}
+{"s": "ok chill over grind time", "w": "work"}
+{"s": "i gotta [feed the fish]", "w": "go"}
+{"s": "lag spike stop the timer", "w": "pause"}
+{"s": "let's [mod skyrim]", "w": "go"}
+{"s": "quick swap", "w": "back"}
+{"s": "start the [cozy farming game]", "w": "go"}
+{"s": "i'm in unpause it", "w": "resume"}
+{"s": "doing [math revision] ugh", "w": "go"}
+{"s": "homework done clear it", "w": "done"}
+{"s": "queue [apex]", "w": "go"}
+{"s": "don't let me forget the guild meeting thursday", "w": "add"}
+{"s": "wanna [watch the finals]", "w": "go"}
+{"s": "brain fried break time", "w": "rest"}
+{"s": "fire up [the flight sim]", "w": "go"}
+{"s": "gn everyone i'm done", "w": "stop"}
+{"s": "switching to [dark souls] i hate myself", "w": "go"}
+{"s": "bio break", "w": "pause"}
+{"s": "now [sort my steam library]", "w": "go"}
+{"s": "skip", "w": "next"}
+{"s": "let's [paint the miniatures]", "w": "go"}
+{"s": "time left on this one", "w": "what"}
+{"s": "ok [walk the dog] then game", "w": "go"}
+{"s": "that was my friend talking revert it", "w": "undo"}
+{"s": "jump into [overwatch]", "w": "go"}
+{"s": "we're so back", "w": "resume"}
+{"s": "time to [vacuum] apparently", "w": "go"}
+{"s": "that quest line is complete", "w": "done"}
+{"s": "start [chess puzzles]", "w": "go"}
+{"s": "mute the mic stuff for now", "w": "sleep"}
+{"s": "i'm gonna [reorganize my inventory] in the mmo", "w": "go"}
+{"s": "enough afk back to it", "w": "work"}
+{"s": "put [movie night] on the clock", "w": "go"}
+{"s": "gimme a sec to stretch call it a break", "w": "rest"}
+{"s": "load me into [terraria]", "w": "go"}
+{"s": "go to the last one bro", "w": "back"}
+{"s": "gonna [update my discord server]", "w": "go"}
+{"s": "stop stop someone rang the bell", "w": "pause"}
+{"s": "can i get [a round of hades]", "w": "go"}
+{"s": "note buy batteries for the controller", "w": "add"}
+{"s": "lock in on [the essay]", "w": "go"}
+{"s": "am i cooked how much did i study", "w": "what"}
+{"s": "start [building the pc]", "w": "go"}
+{"s": "pc posted it's done", "w": "done"}
+{"s": "alright [fortnite] with the cousins", "w": "go"}
+{"s": "that's a wrap for me", "w": "stop"}
+{"s": "ight [dishes]", "w": "go"}
+{"s": "gimme whatever's lined up", "w": "next"}
+{"s": "switch my thing to [guitar hero]", "w": "go"}
+{"s": "start it back up", "w": "resume"}
+{"s": "yo begin [the puzzle game]", "w": "go"}
+{"s": "rest round", "w": "rest"}
+{"s": "i'll do [the driving theory test practice]", "w": "go"}
+{"s": "go back that was wrong", "w": "undo"}
+{"s": "let's watch [that cooking competition]", "w": "go"}
+{"s": "wait lemme read this text", "w": "pause"}
+{"s": "[skin care] before bed", "w": "go"}
+{"s": "which game did i say", "w": "what"}
+{"s": "put on [pokemon] shiny hunting", "w": "go"}
+{"s": "no more scrolling work", "w": "work"}
+{"s": "aight [shower] time", "w": "go"}
+{"s": "done showered tick it", "w": "done"}
+{"s": "get me on [the fantasy football lineup]", "w": "go"}
+{"s": "remember jake owes me ten bucks", "w": "add"}
+{"s": "we do [co op portal] now", "w": "go"}
+{"s": "what were we on flip back", "w": "back"}
+{"s": "start [sim city]", "w": "go"}
+{"s": "timer on again dude", "w": "resume"}
+{"s": "run the [hero academy episodes]", "w": "go"}
+{"s": "i'm tilted need a breather", "w": "rest"}
+{"s": "ok [stretching] because my back", "w": "go"}
+{"s": "shut it down for tonight", "w": "stop"}
+{"s": "gotta [finish the group project slides]", "w": "go"}
+{"s": "pause it real quick", "w": "pause"}
+{"s": "now playing [sea of thieves]", "w": "go"}
+{"s": "i want to study [japanese flashcards]", "w": "go"}
+{"s": "now begin [spanish grammar] please", "w": "go"}
+{"s": "it is time of [french listening]", "w": "go"}
+{"s": "please to stop the clock a little", "w": "pause"}
+{"s": "i make [korean homework] now", "w": "go"}
+{"s": "i have finished the lesson", "w": "done"}
+{"s": "let us do [italian vocabulary]", "w": "go"}
+{"s": "i am returned continue", "w": "resume"}
+{"s": "start [kanji writing]", "w": "go"}
+{"s": "i want take a rest", "w": "rest"}
+{"s": "can i practice [mandarin tones]", "w": "go"}
+{"s": "how many time is remaining", "w": "what"}
+{"s": "change to [german podcast]", "w": "go"}
+{"s": "return to before please", "w": "back"}
+{"s": "open the [shadowing exercise]", "w": "go"}
+{"s": "remember me to buy a dictionary", "w": "add"}
+{"s": "i will read [the portuguese novel]", "w": "go"}
+{"s": "what comes after please begin it", "w": "next"}
+{"s": "speaking practice with [my tutor]", "w": "go"}
+{"s": "wait my flatmate is talking to me", "w": "pause"}
+{"s": "i go to [cook dinner] now", "w": "go"}
+{"s": "today is finished for me", "w": "stop"}
+{"s": "switch to [verb conjugation]", "w": "go"}
+{"s": "sorry my mistake cancel it", "w": "undo"}
+{"s": "make the timer for [writing my diary in french]", "w": "go"}
+{"s": "the rest is over i study again", "w": "work"}
+{"s": "now [watching the telenovela]", "w": "go"}
+{"s": "this one is completed", "w": "done"}
+{"s": "i should review [yesterday's words]", "w": "go"}
+{"s": "again start please", "w": "resume"}
+{"s": "begin the [dictation exercise]", "w": "go"}
+{"s": "what thing i am doing now", "w": "what"}
+{"s": "time for [hiragana]", "w": "go"}
+{"s": "we do [the duolingo streak]", "w": "go"}
+{"s": "little break for my head", "w": "rest"}
+{"s": "i am going to [water the plants]", "w": "go"}
+{"s": "later i must send the visa documents", "w": "add"}
+{"s": "practise [pronunciation] with me", "w": "go"}
+{"s": "the other one please again", "w": "back"}
+{"s": "switch my study to [arabic script]", "w": "go"}
+{"s": "one little moment", "w": "pause"}
+{"s": "do [the exam mock test]", "w": "go"}
+{"s": "go to following task", "w": "next"}
+{"s": "i start [translating the song]", "w": "go"}
+{"s": "i go sleep end the day", "w": "stop"}
+{"s": "please put [reading comprehension]", "w": "go"}
+{"s": "i did it all of the chapter", "w": "done"}
+{"s": "let's learn [sign language]", "w": "go"}
+{"s": "no i said wrong make it like before", "w": "undo"}
+{"s": "i need do [the visa application]", "w": "go"}
+{"s": "now i relax five minutes", "w": "rest"}
+{"s": "go on [greek alphabet]", "w": "go"}
+{"s": "how much i studied today", "w": "what"}
+{"s": "now is [language exchange call] with yuki", "w": "go"}
+{"s": "continue the counting", "w": "resume"}
+{"s": "open [swedish news reading]", "w": "go"}
+{"s": "enough pause let's go study", "w": "work"}
+{"s": "i try [writing an essay in german]", "w": "go"}
+{"s": "stop time somebody knocks", "w": "pause"}
+{"s": "change into [memorizing phrases]", "w": "go"}
+{"s": "don't allow me to forget the library book", "w": "add"}
+{"s": "begin [russian cases] unfortunately", "w": "go"}
+{"s": "i prefer go back what i did before", "w": "back"}
+{"s": "set for [hindi listening]", "w": "go"}
+{"s": "mark as finished please", "w": "done"}
+{"s": "now i iron [the shirts]", "w": "go"}
+{"s": "i am very tired pause for break", "w": "rest"}
+{"s": "start [watching the drama without subtitles]", "w": "go"}
+{"s": "after this one please", "w": "next"}
+{"s": "i want do [tongue twisters]", "w": "go"}
+{"s": "tell me the remaining minutes", "w": "what"}
+{"s": "let me [organize my notebook]", "w": "go"}
+{"s": "undo the last action please", "w": "undo"}
+{"s": "it's [polish class] time", "w": "go"}
+{"s": "we are finish for today", "w": "stop"}
+{"s": "take me to the [grammar workbook]", "w": "go"}
+{"s": "i am ready again", "w": "resume"}
+{"s": "do [cloze exercises]", "w": "go"}
+{"s": "hold please", "w": "pause"}
+{"s": "switch now to [the history reading for citizenship]", "w": "go"}
+{"s": "i have to [call the landlord]", "w": "go"}
+{"s": "write for later ask teacher about subjunctive", "w": "add"}
+{"s": "lets start [dutch for beginners]", "w": "go"}
+{"s": "a pause for tea", "w": "rest"}
+{"s": "now [listen to french radio]", "w": "go"}
+{"s": "finished this one bravo me", "w": "done"}
+{"s": "begin [repeating after the video]", "w": "go"}
+{"s": "i would like [thai reading] now", "w": "go"}
+{"s": "swap to the previous", "w": "back"}
+{"s": "please begin [jogging] with the korean audio", "w": "go"}
+{"s": "break finished now work", "w": "work"}
+{"s": "do the [turkish suffixes]", "w": "go"}
+{"s": "next one please", "w": "next"}
+{"s": "i am starting [anki reviews]", "w": "go"}
+{"s": "stop a minute i answer the door", "w": "pause"}
+{"s": "put [the cover letter in english] on", "w": "go"}
+{"s": "that is not what i meant go back", "w": "undo"}
+{"s": "we continue with [the pottery class notes]", "w": "go"}
+{"s": "go go timer", "w": "resume"}
+{"s": "i practise [job interview answers]", "w": "go"}
+{"s": "homework is complete", "w": "done"}
+{"s": "change activity to [yoga]", "w": "go"}
+{"s": "please note the word serendipity to learn later", "w": "add"}
+{"s": "now [sweeping the apartment] and listening", "w": "go"}
+{"s": "i need the break now thank you", "w": "rest"}
+{"s": "time to [meditate]", "w": "go"}
+{"s": "good night finish everything", "w": "stop"}
+{"s": "start the [norwegian lesson]", "w": "go"}
+{"s": "am i in a break or working", "w": "what"}
+{"s": "i want to [email my grandmother in vietnamese]", "w": "go"}
+{"s": "please freeze", "w": "pause"}
+{"s": "let me [label things in spanish]", "w": "go"}
+{"s": "begin [subtitle practice]", "w": "go"}
+{"s": "i rested already start working", "w": "work"}
+{"s": "do me [the pronunciation recording]", "w": "go"}
+{"s": "i am ready for the next", "w": "next"}
+{"s": "start [conversation club prep]", "w": "go"}
+{"s": "all the flashcards are done", "w": "done"}
+{"s": "switch to [hebrew reading]", "w": "go"}
+{"s": "okay again", "w": "resume"}
+{"s": "i like to start [baking bread] while listening", "w": "go"}
+{"s": "break please my friend", "w": "rest"}
+{"s": "okay shop's open [restock the shelves]", "w": "go"}
+{"s": "i need to do [payroll] today no excuses", "w": "go"}
+{"s": "switch to [bookkeeping]", "w": "go"}
+{"s": "customer just walked in", "w": "pause"}
+{"s": "let's get [the etsy orders] packed", "w": "go"}
+{"s": "all shipped tick it off", "w": "done"}
+{"s": "start [answering reviews]", "w": "go"}
+{"s": "i've been on my feet all day break", "w": "rest"}
+{"s": "time to [price the new candles]", "w": "go"}
+{"s": "how long did the books take me", "w": "what"}
+{"s": "[window display] now", "w": "go"}
+{"s": "right back to what i was doing before she came in", "w": "back"}
+{"s": "gotta chase [unpaid invoices]", "w": "go"}
+{"s": "remember we're nearly out of bubble wrap", "w": "add"}
+{"s": "put me on [the supplier call]", "w": "go"}
+{"s": "they've gone start the clock again", "w": "resume"}
+{"s": "do the [quarterly taxes]", "w": "go"}
+{"s": "no scratch that undo", "w": "undo"}
+{"s": "i'm going to [update the website prices]", "w": "go"}
+{"s": "what's next on my plate start it", "w": "next"}
+{"s": "print [shipping labels]", "w": "go"}
+{"s": "flipping the sign we're closed", "w": "stop"}
+{"s": "can you start [the marketing plan]", "w": "go"}
+{"s": "hold the timer the card machine's acting up", "w": "pause"}
+{"s": "work on [hiring ad]", "w": "go"}
+{"s": "candles are all poured done", "w": "done"}
+{"s": "now [the flower arrangements for saturday]", "w": "go"}
+{"s": "lunch is over back to business", "w": "work"}
+{"s": "sit me down with [the loan application]", "w": "go"}
+{"s": "what was i in the middle of", "w": "what"}
+{"s": "i wanna [plan the christmas sale]", "w": "go"}
+{"s": "quick cuppa", "w": "rest"}
+{"s": "begin [sweeping the shop floor]", "w": "go"}
+{"s": "don't let me forget mrs okafor's custom order", "w": "add"}
+{"s": "jump over to [instagram posts]", "w": "go"}
+{"s": "alright [the till reconciliation]", "w": "go"}
+{"s": "stop listening there's customers here", "w": "sleep"}
+{"s": "sort out [the return requests]", "w": "go"}
+{"s": "okay i'm free again", "w": "resume"}
+{"s": "[dog grooming] for biscuit starts now", "w": "go"}
+{"s": "biscuit is fluffy and done", "w": "done"}
+{"s": "start the clock on [the client consultation]", "w": "go"}
+{"s": "wait i need to sign for this parcel", "w": "pause"}
+{"s": "do [the schedule for the part timers]", "w": "go"}
+{"s": "i'm done the business can wait till tomorrow", "w": "stop"}
+{"s": "ugh [insurance renewal]", "w": "go"}
+{"s": "give me the next job", "w": "next"}
+{"s": "crack on with [stocktake]", "w": "go"}
+{"s": "need to sit before i fall over", "w": "rest"}
+{"s": "let's [photograph the new soaps]", "w": "go"}
+{"s": "how many minutes on this so far", "w": "what"}
+{"s": "i'll do [the newsletter to customers] now", "w": "go"}
+{"s": "you got that wrong revert", "w": "undo"}
+{"s": "move to [fixing the leaky tap in the back]", "w": "go"}
+{"s": "right that's enough sitting", "w": "work"}
+{"s": "please start [bank run]", "w": "go"}
+{"s": "later order more receipt rolls", "w": "add"}
+{"s": "get going on [the craft fair application]", "w": "go"}
+{"s": "phone's going hang on", "w": "pause"}
+{"s": "tackle [the spreadsheet of costs]", "w": "go"}
+{"s": "that's sorted bin it from the list", "w": "done"}
+{"s": "i should [ring the accountant]", "w": "go"}
+{"s": "back on it", "w": "resume"}
+{"s": "moving to [soap making]", "w": "go"}
+{"s": "the one from before the interruption", "w": "back"}
+{"s": "now do [lawn mowing quotes]", "w": "go"}
+{"s": "break o clock", "w": "rest"}
+{"s": "switch timer to [van maintenance]", "w": "go"}
+{"s": "read back today's work please", "w": "what"}
+{"s": "start [sewing the alterations]", "w": "go"}
+{"s": "whoops undo that last one", "w": "undo"}
+{"s": "focus time [business plan rewrite]", "w": "go"}
+{"s": "move to the next", "w": "next"}
+{"s": "i'm [wrapping gift boxes]", "w": "go"}
+{"s": "till's counted door's locked that's it", "w": "stop"}
+{"s": "put [google ads] on", "w": "go"}
+{"s": "stop the timer a customer's got a question", "w": "pause"}
+{"s": "gonna [fix the broken chair]", "w": "go"}
+{"s": "invoices all sent mark it", "w": "done"}
+{"s": "lets [label the jars]", "w": "go"}
+{"s": "ignore me for a while", "w": "sleep"}
+{"s": "right [design the loyalty card]", "w": "go"}
+{"s": "i'm knackered give me a few", "w": "rest"}
+{"s": "do the [coffee bean roasting]", "w": "go"}
+{"s": "remind me the lease is up in march", "w": "add"}
+{"s": "start on [cleaning the fitting rooms]", "w": "go"}
+{"s": "am i meant to be doing something", "w": "what"}
+{"s": "get the [market stall packing] going", "w": "go"}
+{"s": "timer go", "w": "resume"}
+{"s": "let's do [vendor comparisons]", "w": "go"}
+{"s": "break over boss that's me", "w": "work"}
+{"s": "i'm off to [deliver the cakes]", "w": "go"}
+{"s": "better [renew the domain name]", "w": "go"}
+{"s": "gimme a minute", "w": "pause"}
+{"s": "working on [the upholstery job]", "w": "go"}
+{"s": "sofa's finished hallelujah", "w": "done"}
+{"s": "start [bike repair for mr dale]", "w": "go"}
+{"s": "i didn't ask for that put it back", "w": "undo"}
+{"s": "can i switch to [ordering supplies]", "w": "go"}
+{"s": "and the next one is go", "w": "next"}
+{"s": "throw [the tattoo sketches] on", "w": "go"}
+{"s": "smoke break not that i smoke just break", "w": "rest"}
+{"s": "begin [knitting the commission]", "w": "go"}
+{"s": "call it quits for today", "w": "stop"}
+{"s": "ok [meal for myself] before i faint", "w": "go"}
+{"s": "total hours so far", "w": "what"}
+{"s": "now [cutting the vinyl decals]", "w": "go"}
+{"s": "make a note call the electrician", "w": "add"}
+{"s": "start [the refund for that angry guy]", "w": "go"}
+{"s": "clock back on", "w": "resume"}
+{"s": "i'll [mop before closing]", "w": "go"}
+{"s": "freeze the clock delivery at the back", "w": "pause"}
+{"s": "pivot to [grant paperwork]", "w": "go"}
+{"s": "grant's submitted check it off", "w": "done"}
+{"s": "do [the honey bottling]", "w": "go"}
+{"s": "hop to [the booking calendar tidy up]", "w": "go"}
+{"s": "no rest for the self employed back to work", "w": "work"}
+{"s": "please put me on [framing that painting]", "w": "go"}
+{"s": "so tired but [fold the laundry]", "w": "go"}
+{"s": "quick quick [pack the kids lunches]", "w": "go"}
+{"s": "baby's crying stop stop", "w": "pause"}
+{"s": "i suppose [cleaning the bathroom] can't wait", "w": "go"}
+{"s": "i literally cannot lie down break", "w": "rest"}
+{"s": "going to [read my book] now", "w": "go"}
+{"s": "ugh how much longer", "w": "what"}
+{"s": "let's [repot the succulents]", "w": "go"}
+{"s": "bed's made cross it off", "w": "done"}
+{"s": "morning start me on [journaling]", "w": "go"}
+{"s": "next please before i change my mind", "w": "next"}
+{"s": "if you'd be so kind start [the thank you cards]", "w": "go"}
+{"s": "no go back you silly thing", "w": "back"}
+{"s": "just bloody start [the tax return]", "w": "go"}
+{"s": "shut up a sec and stop the timer", "w": "pause"}
+{"s": "time to [assemble the bookshelf]", "w": "go"}
+{"s": "baby's asleep again resume", "w": "resume"}
+{"s": "i'm heading out to [wash the car]", "w": "go"}
+{"s": "before i forget mum's birthday on the ninth", "w": "add"}
+{"s": "start [couch to five k]", "w": "go"}
+{"s": "enough i'm done being productive", "w": "stop"}
+{"s": "gonna [knit] for a bit", "w": "go"}
+{"s": "that's wrong you daft machine undo", "w": "undo"}
+{"s": "work on [the family photo album]", "w": "go"}
+{"s": "nap's over up we go", "w": "work"}
+{"s": "now the [recycling]", "w": "go"}
+{"s": "whats left in this block", "w": "what"}
+{"s": "switch to [practising my parallel parking video]", "w": "go"}
+{"s": "i'm spent give me a break", "w": "rest"}
+{"s": "can we please do [meal planning]", "w": "go"}
+{"s": "yep cat litter's done", "w": "done"}
+{"s": "put on [the nature documentary]", "w": "go"}
+{"s": "hush now", "w": "sleep"}
+{"s": "i've gotta [shovel the driveway]", "w": "go"}
+{"s": "hang about kettle's boiling", "w": "pause"}
+{"s": "start the [garage clear out]", "w": "go"}
+{"s": "uh the other thing", "w": "back"}
+{"s": "i'm ready to [do my nails]", "w": "go"}
+{"s": "take me to [that baking show]", "w": "go"}
+{"s": "note the car needs an mot in june", "w": "add"}
+{"s": "right [change the bed sheets]", "w": "go"}
+{"s": "okay pick it back up", "w": "resume"}
+{"s": "begin [the crossword]", "w": "go"}
+{"s": "bedtime turn everything off", "w": "stop"}
+{"s": "alright alright [exercise bike]", "w": "go"}
+{"s": "lets get [the christmas shopping list] sorted", "w": "go"}
+{"s": "rewind that", "w": "undo"}
+{"s": "i'm [feeding the chickens]", "w": "go"}
+{"s": "five more minutes of nothing please", "w": "rest"}
+{"s": "start working on [my wedding speech]", "w": "go"}
+{"s": "speech is written oh my god", "w": "done"}
+{"s": "time for [physio exercises]", "w": "go"}
+{"s": "sorry hang on a second", "w": "pause"}
+{"s": "go [clean the oven] i guess", "w": "go"}
+{"s": "okay okay i'll work", "w": "work"}
+{"s": "put me down for [sorting old clothes]", "w": "go"}
+{"s": "get me back to what i was doing", "w": "back"}
+{"s": "we should [bathe the dog]", "w": "go"}
+{"s": "don't forget we promised the neighbors eggs", "w": "add"}
+{"s": "doing [the school forms]", "w": "go"}
+{"s": "just go on to the next one already", "w": "next"}
+{"s": "switch to [watching the detective series]", "w": "go"}
+{"s": "which chore is this", "w": "what"}
+{"s": "now i'll [descale the kettle]", "w": "go"}
+{"s": "tea break love", "w": "rest"}
+{"s": "start [weeding the garden]", "w": "go"}
+{"s": "timer again pretty please", "w": "resume"}
+{"s": "gonna sit and do [budgeting]", "w": "go"}
+{"s": "ack no not that one reverse", "w": "undo"}
+{"s": "please set [violin lesson run for the kid]", "w": "go"}
+{"s": "that'll do for today pig", "w": "stop"}
+{"s": "[window cleaning] let's get it over with", "w": "go"}
+{"s": "stop it stop it the smoke alarm", "w": "pause"}
+{"s": "moving on to [sorting the mail]", "w": "go"}
+{"s": "that's the gutters finished", "w": "done"}
+{"s": "i might as well [sew that button]", "w": "go"}
+{"s": "no more listening thanks", "w": "sleep"}
+{"s": "start [learning to juggle]", "w": "go"}
+{"s": "what was i even doing", "w": "what"}
+{"s": "put the clock on [fixing the wifi]", "w": "go"}
+{"s": "break's done sadly", "w": "work"}
+{"s": "i need a go at [the jigsaw]", "w": "go"}
+{"s": "remember to thank dave for the ladder", "w": "add"}
+{"s": "on to [packing for the trip]", "w": "go"}
+{"s": "and back", "w": "back"}
+{"s": "could you switch me over to [birdwatching log]", "w": "go"}
+{"s": "time out", "w": "rest"}
+{"s": "begin [polishing the shoes]", "w": "go"}
+{"s": "finished finished finished", "w": "done"}
+{"s": "i wanna do [some watercolor]", "w": "go"}
+{"s": "i'm back i'm back", "w": "resume"}
+{"s": "chuck [grocery delivery order] on", "w": "go"}
+{"s": "line up the next one", "w": "next"}
+{"s": "oh go on then [hoovering the stairs]", "w": "go"}
+{"s": "doorbell", "w": "pause"}
+{"s": "start [reading the kids a story]", "w": "go"}
+{"s": "i'm clocking out of life for today", "w": "stop"}
+{"s": "let me [water the lawn]", "w": "go"}
+{"s": "how's my day looking so far in minutes", "w": "what"}
+{"s": "switching to [tidying the shed]", "w": "go"}
+{"s": "can you unswitch that", "w": "undo"}
+{"s": "now [sorting the pantry]", "w": "go"}
+{"s": "i want a little lie down", "w": "rest"}
+{"s": "do the [bicycle tune up]", "w": "go"}
+{"s": "right back to the grind", "w": "work"}
+{"s": "let's [plan the camping weekend]", "w": "go"}
+{"s": "mark the fridge clean as done", "w": "done"}
+{"s": "i'm doing [my evening walk]", "w": "go"}
+{"s": "save for later look up that soup recipe", "w": "add"}
+{"s": "begin [decluttering the desk]", "w": "go"}
+{"s": "swap them", "w": "back"}
+{"s": "gimme [the sudoku]", "w": "go"}
+{"s": "not now timer hold on", "w": "pause"}
+{"s": "quick [wipe the counters]", "w": "go"}
+{"s": "on to the following", "w": "next"}
+{"s": "set the thing to [scrapbooking]", "w": "go"}
+{"s": "restart the count", "w": "resume"}
+{"s": "mm [afternoon tea with grandma] starting", "w": "go"}
+{"s": "is the clock running or not", "w": "what"}
+{"s": "[sharpen the pencils] because why not", "w": "go"}
+{"s": "finish up the day for me", "w": "stop"}
+{"s": "now do [the insurance claim]", "w": "go"}
+{"s": "pop me on break", "w": "rest"}
+{"s": "i'd like to begin [whittling]", "w": "go"}
+{"s": "spoon's carved it's finished", "w": "done"}

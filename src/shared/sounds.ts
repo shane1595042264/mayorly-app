@@ -44,6 +44,25 @@ const pair = (a: string, b: string) => PAIRS.get(a + b) ?? 1
 /** How differently two names sound: 0 the same, 1 nothing alike. */
 export const soundsApart = (a: string, b: string): number => apart(soundOf(a), soundOf(b), pair, drop)
 
+/** How far apart two names of that many sounds may be and still be one: the fewer there are, the closer. */
+const near = (sounds: number) => (sounds < 3 ? 0 : sounds < 5 ? 0.15 : 0.28)
+
+/** The words of a line that are one of these words, or sound like one, two or three of them together too: "lead code" for LeetCode. */
+export function soundingLike(line: string, names: Iterable<string>): Set<string> {
+  const all = new Set(names)
+  const words = line.split(' ').filter(Boolean)
+  const out = new Set(words.filter((w) => all.has(w)))
+  // A name of two sounds is like a word in every other sentence.
+  const sounds = [...new Set([...all].map(soundOf))].filter((x) => x.length > 2)
+  for (let size = 1; size <= 3; size++) {
+    for (let i = 0; i + size <= words.length; i++) {
+      const x = soundOf(words.slice(i, i + size).join(' '))
+      if (x.length > 2 && sounds.some((y) => y[0] === x[0] && Math.abs(y.length - x.length) < 3 && apart(x, y, pair, drop) <= near(x.length))) for (const w of words.slice(i, i + size)) out.add(w)
+    }
+  }
+  return out
+}
+
 /** How much of a title is what people call it by: one as long as a paragraph has a word like any other in it. */
 const CALLED_BY = 8
 const JOINS = /^(?:(?:the|my|a|an|and|or|of|for|to|in|on|at|with|by|from)(?: |$))+$/
@@ -61,7 +80,7 @@ const SMALL = /^(?:(?:the|my|a|an) )+(?=\S)/
 export function soundsLike(said: string, title: string, whole = false): number | null {
   const [q, t] = [said, title].map((x) => x.trim().toLowerCase().replace(SMALL, ''))
   const sound = soundOf(q)
-  const most = sound.length < 3 ? 0 : sound.length < 5 ? 0.15 : 0.28
+  const most = near(sound.length)
   const [words, n] = [t.split(/\s+/).filter(Boolean), q.split(/\s+/).filter(Boolean).length]
   let best: number | null = null
   const compare = (name: string, dearer: number) => {

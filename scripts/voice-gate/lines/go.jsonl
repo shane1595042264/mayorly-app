@@ -1,0 +1,901 @@
+{"s":"ugh okay, [chapter three], let's suffer","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"I can't look at this anymore, gimme the [bio cards]","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"it's due at midnight so I guess [math four oh one] it is","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"lemme write that [email to Professor Lin] real quick before he leaves his office","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"brain's fried, [stardew]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"one episode of [one piece] and then bed, I swear","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"kinda want to just sit and [journal] for a bit","w":"go","st":"rest","n":"journal"}
+{"s":"[gym] before it closes","w":"go","st":"focus","n":"gym"}
+{"s":"can't sleep, might as well get into the [thesis]","w":"go","st":"idle","n":"thesis chapter 3"}
+{"s":"quiz is tomorrow so [biology]","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"yeah so the [login bug], I'm on it","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"pulling up [Priya's PR] now","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"gonna bang out the [standup notes] before ten","w":"go","st":"focus","n":"standup notes"}
+{"s":"context switch, [auth bug]","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"alright today's [leetcode], hit it","w":"go","st":"idle","n":"leetcode daily"}
+{"s":"jumping on the [onboarding docs]","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"let me unblock Priya first, her [pull request]","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"clock me in on [rust]","w":"go","st":"idle","n":"learn Rust"}
+{"s":"swap this out for the [budget deck]","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"new guy starts Monday so I'm writing the [docs for him]","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"I've got to get [dinner] going, everyone's starving","w":"go","st":"focus","n":"cook dinner"}
+{"s":"my hands are wet already so let's just do the [dishes]","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"washer just beeped, [laundry]","w":"go","st":"focus","n":"laundry"}
+{"s":"okay, out the door with the [dog]","w":"go","st":"focus","n":"walk the dog"}
+{"s":"running the [vacuum] round the living room now","w":"go","st":"rest","n":"vacuum the living room"}
+{"s":"oh those poor [plants], I'm giving them some water right now","w":"go","st":"focus","n":"water the plants"}
+{"s":"guests are coming at six, I need to get that [bathroom] scrubbed, starting now","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"I'm off to get [groceries]","w":"go","st":"focus","n":"groceries"}
+{"s":"chopping onions as we speak, so set it to [dinner]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"nobody's gonna wash those [plates] for me, am I right, okay going","w":"go","st":"rest","n":"wash the dishes"}
+{"s":"screw it, [baldur's gate]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"queue popped, [league]","w":"go","st":"focus","n":"League of Legends"}
+{"s":"put me in [GTA]","w":"go","st":"focus","n":"GTA VI"}
+{"s":"time to die forty times in [elden ring]","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"Hyrule is calling, [zelda]","w":"go","st":"focus","n":"Zelda"}
+{"s":"throw on some [twitch]","w":"go","st":"focus","n":"Twitch"}
+{"s":"couple of [chess puzzles] while I eat","w":"go","st":"rest","n":"chess puzzles"}
+{"s":"one ranked game, just one, [league of legends]","w":"go","st":"focus","n":"League of Legends"}
+{"s":"felix is live, [XQC]","w":"go","st":"focus","n":"xQc stream"}
+{"s":"back to stealing cars, [GTA six]","w":"go","st":"focus","n":"GTA VI"}
+{"s":"would you kindly move me over to the [insurance claim]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"if it's not too much trouble, I'd like to do my [physio] now","w":"go","st":"focus","n":"physio exercises"}
+{"s":"could I have the [newsletter], please","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"thank you, and now the [dentist] one if you would","w":"go","st":"focus","n":"book the dentist"}
+{"s":"may we begin the [customer interviews]","w":"go","st":"idle","n":"customer interviews"}
+{"s":"fuck me, the [electric bill], doing it right now","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"goddamn [taxes], fine, start it","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"this shit is boring, give me [guitar]","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"holy crap the [passport], okay, that one, now","w":"go","st":"focus","n":"renew passport"}
+{"s":"damn it I still haven't [called my mom], okay, dialing","w":"go","st":"focus","n":"call mom"}
+{"s":"now I do the [spanish on duolingo]","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"please to start my [piano practice]","w":"go","st":"idle","n":"piano practice"}
+{"s":"I want make the [laundry] now","w":"go","st":"focus","n":"laundry"}
+{"s":"we go with the [wedding video], yes","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"me, I will write the [IEM report] now","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"now is good moment for [swim]","w":"go","st":"focus","n":"swim"}
+{"s":"please open for me the [mandarin]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"[gym]","w":"go","st":"focus","n":"gym"}
+{"s":"[passport thing]","w":"go","st":"focus","n":"renew passport"}
+{"s":"uh, [crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"[resume] time, the one for jobs","w":"go","st":"focus","n":"update my resume"}
+{"s":"[novel], go","w":"go","st":"idle","n":"novel draft"}
+{"s":"[meditation], please","w":"go","st":"rest","n":"meditate"}
+{"s":"[leg day] baby","w":"go","st":"idle","n":"leg day"}
+{"s":"[dune], the audio one","w":"go","st":"focus","n":"Dune audiobook"}
+{"s":"let's play some [boulder's gate three]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"do that [lead code] thing","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"planning the [key auto] trip now","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"let me get back to my [texas]","w":"go","st":"rest","n":"taxes 2026"}
+{"s":"open up the [port folio site]","w":"go","st":"focus","n":"portfolio website"}
+{"s":"I'm about to [met a tate]","w":"go","st":"focus","n":"meditate"}
+{"s":"on the [pre as PR] right now","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"hitting the [Jim]","w":"go","st":"focus","n":"gym"}
+{"s":"I wanna go back to [old and ring]","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"fifteen minutes of [mandarin with hanky]","w":"go","st":"idle","n":"Mandarin with Anki"}
+{"s":"get the [I am report] up on the desk","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"prepping for my [google on sight]","w":"go","st":"idle","n":"prep for the Google onsite"}
+{"s":"wanna watch [the beer]","w":"go","st":"focus","n":"watch The Bear"}
+{"s":"lemme go see what [ex QC] is up to","w":"go","st":"rest","n":"xQc stream"}
+{"s":"set me to [higher a designer]","w":"go","st":"focus","n":"hire a designer"}
+{"s":"driving over for the [car infection]","w":"go","st":"focus","n":"car inspection"}
+{"s":"put some [you tube] on, I'm eating","w":"go","st":"rest","n":"YouTube"}
+{"s":"oh and I finished the [dishes] earlier, check that off","w":"done-n","st":"focus","n":"wash the dishes"}
+{"s":"[laundry]'s folded and put away, you can mark it","w":"done-n","st":"focus","n":"laundry"}
+{"s":"by the way the [electricity bill] is paid","w":"done-n","st":"focus","n":"pay the electricity bill"}
+{"s":"cross [groceries] off, the fridge is full","w":"done-n","st":"focus","n":"groceries"}
+{"s":"I already [emailed Professor Lynn], take it off the list","w":"done-n","st":"focus","n":"email Professor Lin"}
+{"s":"the [standup notes] are done too","w":"done-n","st":"focus","n":"standup notes"}
+{"s":"got the [dentist] booked, tick it","w":"done-n","st":"rest","n":"book the dentist"}
+{"s":"[walked the dog] already, that one's finished","w":"done-n","st":"focus","n":"walk the dog"}
+{"s":"mark the [lease] as signed","w":"done-n","st":"focus","n":"Sign the lease"}
+{"s":"my landlord keeps texting, let me do the [lease] and get it over with","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"interview's on Friday, get me on the [google prep]","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"squat rack's free so [legs], now","w":"go","st":"rest","n":"leg day"}
+{"s":"so that show with the angry chef, [the bear], put it on","w":"go","st":"focus","n":"watch The Bear"}
+{"s":"gotta fix up my [CV], recruiter wants it in an hour","w":"go","st":"focus","n":"update my resume"}
+{"s":"I kinda feel like reading, the [habits book]","w":"go","st":"focus","n":"read Atomic Habits"}
+{"s":"ten pages of [atomic habits] and a coffee","w":"go","st":"idle","n":"read Atomic Habits"}
+{"s":"toilet brush in hand, so [bathroom]","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"premiere is open, doing the [wedding edit]","w":"go","st":"idle","n":"edit the wedding video"}
+{"s":"Dana's waiting, joining the [one on one]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"hop on my thing with [Dana]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"twenty minutes on the [keys], then we'll see","w":"go","st":"focus","n":"piano practice"}
+{"s":"the green owl is mad at me again, [spanish]","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"ringing my [mum] now","w":"go","st":"rest","n":"call mom"}
+{"s":"get my [p set] going","w":"go","st":"idle","n":"MATH 401 problem set"}
+{"s":"watering can's full, do the [plants]","w":"go","st":"focus","n":"water the plants"}
+{"s":"gonna [hoover the lounge]","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"that Beatles tune, [blackbird], I want to get the intro down tonight, starting now","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"couple hours of [job applications], here we go","w":"go","st":"idle","n":"job applications"}
+{"s":"apply, apply, apply, okay, the [job stuff]","w":"go","st":"focus","n":"job applications"}
+{"s":"work on my [website] for a while","w":"go","st":"focus","n":"portfolio website"}
+{"s":"my parsnips need me, [farming game]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"let's watch the [pirate anime]","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"honestly I'd just like to watch a bit of [youtube] now","w":"go","st":"focus","n":"YouTube"}
+{"s":"what about that [Japan itinerary], let's look at that now","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"I owe my [grandma] a call so I'm doing that now","w":"go","st":"focus","n":"call grandma"}
+{"s":"got [grandma] on the line, start that one","w":"go","st":"focus","n":"call grandma"}
+{"s":"dear diary, haha, [journal] time","w":"go","st":"focus","n":"journal"}
+{"s":"I'm gonna go fight the borrow checker, [learn rust]","w":"go","st":"focus","n":"learn Rust"}
+{"s":"finance wants the [slides] by three, going","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"first customer's on the line, [interviews]","w":"go","st":"focus","n":"customer interviews"}
+{"s":"right, [hiring a designer], let's find someone","w":"go","st":"focus","n":"hire a designer"}
+{"s":"I'm feeling inspired, quick, my [book]","w":"go","st":"rest","n":"novel draft"}
+{"s":"[issue forty two] isn't going to write itself","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"got my goggles, heading to the [pool]","w":"go","st":"focus","n":"swim"}
+{"s":"knee's stiff, doing the [exercises]","w":"go","st":"rest","n":"physio exercises"}
+{"s":"grab the wrench, we're fixing the [bike]","w":"go","st":"focus","n":"fix the bike"}
+{"s":"the tire's flat again, so [bike]","w":"go","st":"focus","n":"fix the bike"}
+{"s":"baby's due in two weeks, start the [crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"switch to the switch, [zelda]","w":"go","st":"focus","n":"Zelda"}
+{"s":"press play on the [sandworm book]","w":"go","st":"rest","n":"Dune audiobook"}
+{"s":"I just want to lie down with [twitch] on","w":"go","st":"focus","n":"Twitch"}
+{"s":"mate in three, let's go, [chess]","w":"go","st":"focus","n":"chess puzzles"}
+{"s":"ok that [insurance paperwork], might as well be now","w":"go","st":"focus","n":"insurance claim"}
+{"s":"car needs its [inspection] today, leaving now","w":"go","st":"focus","n":"car inspection"}
+{"s":"so I'm standing at the sink anyway, count this as [dishes]","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"can you put me on [dish] duty","w":"go","st":"rest","n":"wash the dishes"}
+{"s":"boss just pinged about the [IEM thing], so yeah, that","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"what I should really be doing is the [IEM write-up], put that on","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"how about one [leetcode] before lunch","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"Today's [lee code], a medium I think, starting.","w":"go","st":"idle","n":"leetcode daily"}
+{"s":"vamos, [español]","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"I'm on the [dual lingo] for the next ten minutes","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"oh [mom]'s calling me back, I'm taking it","w":"go","st":"focus","n":"call mom"}
+{"s":"I think I'll give my [mother] a ring now","w":"go","st":"rest","n":"call mom"}
+{"s":"can we get that [apartment contract] out of the way","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"sitting down with the [least], sixteen pages, wish me luck","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"there's a mountain of [clothes] on my bed, dealing with it","w":"go","st":"focus","n":"laundry"}
+{"s":"down to the basement with the [washing]","w":"go","st":"focus","n":"laundry"}
+{"s":"users can't sign in, I have to drop everything, [login thing]","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"reproducing the [logging bug], clock it","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"shall we do some [Google prep]? yeah, let's","w":"go","st":"idle","n":"prep for the Google onsite"}
+{"s":"rehearsing for my [onsite] in front of the mirror, start that","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"it is Thursday which means [legs], sadly","w":"go","st":"idle","n":"leg day"}
+{"s":"starting [lake day]","w":"go","st":"focus","n":"leg day"}
+{"s":"I deserve some [BG3]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"where did we leave Astarion, [baldurs gate], load it up","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"you know what, [grand theft auto]","w":"go","st":"focus","n":"GTA VI"}
+{"s":"controller's charged, [G T A six]","w":"go","st":"rest","n":"GTA VI"}
+{"s":"the boys are online, I'm getting on [league]","w":"go","st":"focus","n":"League of Legends"}
+{"s":"one [legal legends] match and then back to work","w":"go","st":"focus","n":"League of Legends"}
+{"s":"my girlfriend wants to watch [the bear] so we're watching that now","w":"go","st":"focus","n":"watch The Bear"}
+{"s":"yes chef, [the bare], play","w":"go","st":"focus","n":"watch The Bear"}
+{"s":"is he on? he's on, [xqc]","w":"go","st":"focus","n":"xQc stream"}
+{"s":"switching over to the [ex cue see stream]","w":"go","st":"rest","n":"xQc stream"}
+{"s":"now would be the time to polish that [resume], so do that one","w":"go","st":"focus","n":"update my resume"}
+{"s":"updating my [rez you may]","w":"go","st":"focus","n":"update my resume"}
+{"s":"the [James Clear one], I've got a chapter left","w":"go","st":"focus","n":"read Atomic Habits"}
+{"s":"curling up with [a Tomic habits] for a while","w":"go","st":"rest","n":"read Atomic Habits"}
+{"s":"it stinks in there, I'm doing the [bathroom]","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"scrub, scrub, [toilet], let's go","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"Sarah keeps asking about her [wedding film], okay, I'm working on it","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"cutting the [weeding video] down to ten minutes, that's what I'm on","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"my [one to one] just started","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"zoom's open, it's [Dana]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"they're gonna cut us off, let me pay the [power bill]","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"the [electric city bill], two minutes","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"I'm itching to play some [piano]","w":"go","st":"focus","n":"piano practice"}
+{"s":"scales first, then the sonata, [piano practice]","w":"go","st":"idle","n":"piano practice"}
+{"s":"my advisor wants a draft on Monday so give me that [big scary document]","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"opening up [this is chapter three]","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"mitochondria, powerhouse, whatever, [flashcards]","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"run me through the [biology flesh cards]","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"I'm on problem two of the [math homework], track it","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"back into [math for oh one]","w":"go","st":"rest","n":"MATH 401 problem set"}
+{"s":"gotta answer [Professor Lin], he wrote twice already, opening my mail","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"composing the [mail to my professor] as we speak","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"we're out of milk and eggs and basically everything, so [store run]","w":"go","st":"focus","n":"groceries"}
+{"s":"walking to the supermarket, that's the [grosseries]","w":"go","st":"focus","n":"groceries"}
+{"s":"the monstera looks half dead, [watering] it and the rest","w":"go","st":"rest","n":"water the plants"}
+{"s":"I go and [water the plans]","w":"go","st":"focus","n":"water the plants"}
+{"s":"there's dog hair all over the carpet, [vacuuming]","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"I'll [back you the living room] before they get here, starting right now","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"bag's packed, off I go to the [gym]","w":"go","st":"focus","n":"gym"}
+{"s":"I'm off to lift, put the [workout] on","w":"go","st":"focus","n":"gym"}
+{"s":"too much in my head, I need to sit, [meditate]","w":"go","st":"focus","n":"meditate"}
+{"s":"ten breaths, eyes closed, [mindfulness thing]","w":"go","st":"rest","n":"meditate"}
+{"s":"where's my capo, [guitar] time","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"practise [black bird] a bit","w":"go","st":"idle","n":"guitar: Blackbird"}
+{"s":"I hate this but let's apply for some [jobs]","w":"go","st":"idle","n":"job applications"}
+{"s":"three [jaw applications] before dinner, first one now","w":"go","st":"focus","n":"job applications"}
+{"s":"the hero section still looks like crap, [portfolio]","w":"go","st":"focus","n":"portfolio website"}
+{"s":"hop on my [personal site] and fix that nav","w":"go","st":"focus","n":"portfolio website"}
+{"s":"Malenia can kiss my ass, one more try, [elden]","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"load up the [souls game]","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"cozy night, [stardew valley], tea, blanket","w":"go","st":"idle","n":"Stardew Valley"}
+{"s":"I feel like [star dew]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"what episode was I on, eight hundred something, [one piece] anyway","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"[one peace], next episode","w":"go","st":"rest","n":"watch One Piece"}
+{"s":"there's a new Veritasium, going on [youtube]","w":"go","st":"focus","n":"YouTube"}
+{"s":"couch, snacks, [videos]","w":"go","st":"rest","n":"YouTube"}
+{"s":"looking up hotels in [Kyoto], start","w":"go","st":"idle","n":"plan the trip to Kyoto"}
+{"s":"help me get going on the [trip planning]","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"mine expires in March so I'm filling in the [passport form] now","w":"go","st":"focus","n":"renew passport"}
+{"s":"the [run new passport] one","w":"go","st":"focus","n":"renew passport"}
+{"s":"well the [tax return] won't file itself","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"deep breath, [taxis]","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"it's Sunday, [grandma] likes it when I ring on Sundays, so I'm calling","w":"go","st":"focus","n":"call grandma"}
+{"s":"[nana] time","w":"go","st":"focus","n":"call grandma"}
+{"s":"let me jot down how today went, [journal]","w":"go","st":"focus","n":"journal"}
+{"s":"opening my [journey], ten minutes, no phone","w":"go","st":"rest","n":"journal"}
+{"s":"chapter ten of the [rust book], lifetimes, god help me","w":"go","st":"focus","n":"learn Rust"}
+{"s":"I'd like to be back at [learn trust], please","w":"go","st":"focus","n":"learn Rust"}
+{"s":"still missing the Q3 numbers in the [budget deck], I'm going in","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"[quarterly bucket deck], finish the charts","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"Priya's been waiting since yesterday, I'll do her [review] now","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"[code review]","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"what did I even do yesterday, let me write it down for the [daily]","w":"go","st":"idle","n":"standup notes"}
+{"s":"[stand up nose] first","w":"go","st":"idle","n":"standup notes"}
+{"s":"calling customers all morning, so [customer interviews]","w":"go","st":"idle","n":"customer interviews"}
+{"s":"on with the [user interviews]","w":"go","st":"rest","n":"customer interviews"}
+{"s":"docs, docs, docs, the [onboarding] ones","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"start the [on boarding ducks]","w":"go","st":"idle","n":"onboarding docs"}
+{"s":"going through dribbble to [find a designer]","w":"go","st":"focus","n":"hire a designer"}
+{"s":"the [designer hunt] continues","w":"go","st":"rest","n":"hire a designer"}
+{"s":"five hundred words on the [novel], no excuses","w":"go","st":"focus","n":"novel draft"}
+{"s":"my characters miss me, the [noble draft]","w":"go","st":"focus","n":"novel draft"}
+{"s":"it goes out tomorrow morning, [newsletter], chop chop","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"writing the intro for [news letter forty two]","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"wo yao xuexi, [mandarin]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"hundred and forty cards due in [an key], ouch, okay go","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"forty laps, [swimming], start it now","w":"go","st":"focus","n":"swim"}
+{"s":"going for a [slim]","w":"go","st":"focus","n":"swim"}
+{"s":"the physiotherapist is going to kill me, [physio exercises]","w":"go","st":"focus","n":"physio exercises"}
+{"s":"lying on the floor doing my [back stretches], count it","w":"go","st":"rest","n":"physio exercises"}
+{"s":"in the garage with the [bicycle], chain's off","w":"go","st":"focus","n":"fix the bike"}
+{"s":"I'm going to [fix the bite]","w":"go","st":"focus","n":"fix the bike"}
+{"s":"where are the instructions, ok, step one, the [crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"allen key, check, [assemble the crab]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"I'm in the kitchen doing [dinner]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"what's for supper, no idea, but I'm [cooking] it","w":"go","st":"focus","n":"cook dinner"}
+{"s":"he's scratching at the door, I'm taking the [dog] out","w":"go","st":"focus","n":"walk the dog"}
+{"s":"quickly gonna [walk the dock]","w":"go","st":"rest","n":"walk the dog"}
+{"s":"I was so close to that shrine, [zelda]","w":"go","st":"focus","n":"Zelda"}
+{"s":"a little [tears of the kingdom] never hurt anyone","w":"go","st":"focus","n":"Zelda"}
+{"s":"headphones on, [audiobook]","w":"go","st":"rest","n":"Dune audiobook"}
+{"s":"continue the [june audiobook]","w":"go","st":"focus","n":"Dune audiobook"}
+{"s":"who's streaming, let's see, [twitch]","w":"go","st":"focus","n":"Twitch"}
+{"s":"vegging out on [twitch] for half an hour","w":"go","st":"idle","n":"Twitch"}
+{"s":"warm up the brain, [chess tactics]","w":"go","st":"idle","n":"chess puzzles"}
+{"s":"[chest puzzles] for me please","w":"go","st":"focus","n":"chess puzzles"}
+{"s":"hail damage, photos, forms, the [claim], okay go","w":"go","st":"focus","n":"insurance claim"}
+{"s":"I'm on hold with those people so I guess I'm doing the [insurance claim]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"tooth hurts like hell, I'm calling the [dentist]","w":"go","st":"focus","n":"book the dentist"}
+{"s":"I'll [book the dentist] while the kettle boils","w":"go","st":"focus","n":"book the dentist"}
+{"s":"sticker's expired, taking the [car] in","w":"go","st":"focus","n":"car inspection"}
+{"s":"pull up that [inspection thing] for the car","w":"go","st":"focus","n":"car inspection"}
+{"s":"you can tick off [call grandma], we talked for an hour","w":"done-n","st":"focus","n":"call grandma"}
+{"s":"[chapter three] is sent to my advisor, that's off my plate","w":"done-n","st":"focus","n":"thesis chapter 3"}
+{"s":"I took care of the [car inspection] this morning, mark it off","w":"done-n","st":"focus","n":"car inspection"}
+{"s":"the [crib] is standing, finally, take it off","w":"done-n","st":"focus","n":"assemble the crib"}
+{"s":"also done with the [resume], put a check on that","w":"done-n","st":"focus","n":"update my resume"}
+{"s":"the [insurance claim] went out, so that one's complete","w":"done-n","st":"focus","n":"insurance claim"}
+{"s":"[passport]'s in the mail, scratch it","w":"done-n","st":"focus","n":"renew passport"}
+{"s":"I watered the [plants] before I sat down, so check them off","w":"done-n","st":"focus","n":"water the plants"}
+{"s":"we had our [one on one] already, close it","w":"done-n","st":"focus","n":"1:1 with Dana"}
+{"s":"okay I'm back, let's do the [dishes]","w":"go","st":"paused","n":"wash the dishes"}
+{"s":"go to [laundry]","w":"go","st":"focus","n":"laundry"}
+{"s":"jump to [math]","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"not the budget thing, the [standup notes]","w":"go","st":"focus","n":"standup notes"}
+{"s":"right, so, um, the thing with the apartment, the [lease], yeah, can we do that one now please","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"switch me to [leg day]","w":"go","st":"focus","n":"leg day"}
+{"s":"my wife's at her sister's, the house is quiet, there is nothing stopping me from playing some [elden ring] right now","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"resume the [budget deck]","w":"go","st":"paused","n":"quarterly budget deck"}
+{"s":"Kindly start the [IEM report].","w":"go","st":"idle","n":"Write IEM report"}
+{"s":"flip to the [newsletter]","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"the meeting ended early so I'll use it for [leetcode]","w":"go","st":"paused","n":"leetcode daily"}
+{"s":"go to my [coding problem]","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"back to the [thesis]","w":"go","st":"rest","n":"thesis chapter 3"}
+{"s":"no no, I meant [guitar], not piano","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"fixing to start [supper]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"begin [spanish]","w":"go","st":"idle","n":"Spanish on Duolingo"}
+{"s":"go do my [do a lingo]","w":"go","st":"rest","n":"Spanish on Duolingo"}
+{"s":"I have to call to my [mother], I do it now","w":"go","st":"focus","n":"call mom"}
+{"s":"I'd rather use this break to [call my mom]","w":"go","st":"rest","n":"call mom"}
+{"s":"swap to [sign the leash]","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"la la la, [laundry] time","w":"go","st":"idle","n":"laundry"}
+{"s":"Laundry can wait, [login bug] first.","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"over to the [log in back] now","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"practice for the [google inside]","w":"go","st":"idle","n":"prep for the Google onsite"}
+{"s":"three days left, I'm doing [interview prep] and nothing else","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"quads are fresh, let's get [legs] done","w":"go","st":"idle","n":"leg day"}
+{"s":"return to [baldur's gate]","w":"go","st":"rest","n":"Baldur's Gate 3"}
+{"s":"hop back into [balder's gate]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"give [GTA], please","w":"go","st":"focus","n":"GTA VI"}
+{"s":"power's back, [grand theft]","w":"go","st":"paused","n":"GTA VI"}
+{"s":"don't need the rest, straight into [league]","w":"go","st":"rest","n":"League of Legends"}
+{"s":"I'm playing [leak of legends] now","w":"go","st":"focus","n":"League of Legends"}
+{"s":"carry on with [the bear]","w":"go","st":"rest","n":"watch The Bear"}
+{"s":"I'm starting my evening with [the bear], two episodes","w":"go","st":"idle","n":"watch The Bear"}
+{"s":"go to [XQC]","w":"go","st":"focus","n":"xQc stream"}
+{"s":"I'd like [that guy from Quebec who yells at videos] please","w":"go","st":"focus","n":"xQc stream"}
+{"s":"put me on [resume], the job document","w":"go","st":"focus","n":"update my resume"}
+{"s":"baby's down, okay, [CV]","w":"go","st":"paused","n":"update my resume"}
+{"s":"reading [atomic habits]","w":"go","st":"idle","n":"read Atomic Habits"}
+{"s":"couple pages of [atomic rabbits] please","w":"go","st":"rest","n":"read Atomic Habits"}
+{"s":"I was going to do the dishes but honestly the [bathroom] is worse, so that one first","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"swap in [bathroom] please","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"change it to the [wedding video]","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"the bride wants it by the weekend, back to the [video]","w":"go","st":"rest","n":"edit the wedding video"}
+{"s":"so Dana moved our thing up to eleven, which is now, so I'm in the [one on one]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"my sync with [Dayna], right now","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"hmm what was I supposed to do today, oh yeah, that bill, the [electricity] one, let me just pay it","w":"go","st":"idle","n":"pay the electricity bill"}
+{"s":"move it to [electricity]","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"switch to [piano]","w":"go","st":"focus","n":"piano practice"}
+{"s":"euh, I would like to pass to the [piano]","w":"go","st":"focus","n":"piano practice"}
+{"s":"reckon I'll smash out the [washing up]","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"select the [eye em] one","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"fresh coffee, fresh start, [thesis]","w":"go","st":"idle","n":"thesis chapter 3"}
+{"s":"next I will do [flashcard]","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"five minutes is plenty, [biology] again","w":"go","st":"rest","n":"biology flashcards"}
+{"s":"delivery guy's gone, now the [proofs]","w":"go","st":"paused","n":"MATH 401 problem set"}
+{"s":"do the [e-mail professor link] one","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"my prof is online, I'll [write him] now","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"set it to [groceries]","w":"go","st":"focus","n":"groceries"}
+{"s":"leave the thesis, I'm hungry, [groceries]","w":"go","st":"focus","n":"groceries"}
+{"s":"first thing today, [water the plants]","w":"go","st":"idle","n":"water the plants"}
+{"s":"while I'm resting I'll [water the flowers]","w":"go","st":"rest","n":"water the plants"}
+{"s":"make it [vacuuming]","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"roomba died so I'm [vacuuming the living room] like a caveman","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"let's go [gym]","w":"go","st":"focus","n":"gym"}
+{"s":"go to the [gem]","w":"go","st":"focus","n":"gym"}
+{"s":"good morning, let's open with [meditation]","w":"go","st":"idle","n":"meditate"}
+{"s":"time my [meditation]","w":"go","st":"focus","n":"meditate"}
+{"s":"practicing [guitar]","w":"go","st":"rest","n":"guitar: Blackbird"}
+{"s":"continue with the [job applications]","w":"go","st":"paused","n":"job applications"}
+{"s":"linkedin, indeed, all of it, [applying]","w":"go","st":"focus","n":"job applications"}
+{"s":"can we go to the [portfolio]","w":"go","st":"focus","n":"portfolio website"}
+{"s":"the [poor folio] needs a contact page, I'm on it","w":"go","st":"focus","n":"portfolio website"}
+{"s":"[eldon ring] it is","w":"go","st":"rest","n":"Elden Ring"}
+{"s":"can I play [stardew] now please please","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"anything but Rust right now, give me [star due valley]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"flip the channel to [one piece]","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"watch [Luffy] and the gang","w":"go","st":"rest","n":"watch One Piece"}
+{"s":"head over to [youtube]","w":"go","st":"focus","n":"YouTube"}
+{"s":"gonna watch a few [videos], time me","w":"go","st":"rest","n":"YouTube"}
+{"s":"take me to the [kyoto planning]","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"you know when you have a hundred tabs open about Japan, well I'm finally going to [plan this trip]","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"I believe it is time I saw to the [passport renewal]","w":"go","st":"focus","n":"renew passport"}
+{"s":"put up the [passport]","w":"go","st":"focus","n":"renew passport"}
+{"s":"okay so I've been putting this off all week and if I don't do it today I never will, so, [taxes]","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"open [taxes]","w":"go","st":"idle","n":"taxes 2026"}
+{"s":"go call my [grandma]","w":"go","st":"focus","n":"call grandma"}
+{"s":"she's eighty eight, you don't keep her waiting, [call grandmaw]","w":"go","st":"focus","n":"call grandma"}
+{"s":"flip over to [journaling]","w":"go","st":"rest","n":"journal"}
+{"s":"writing in my [general] now","w":"go","st":"focus","n":"journal"}
+{"s":"now I am going to study [rust], open it","w":"go","st":"focus","n":"learn Rust"}
+{"s":"learning [rust]","w":"go","st":"idle","n":"learn Rust"}
+{"s":"the CFO moved the meeting so now I actually have to finish this [deck]","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"forget the deck, Priya needs her [review]","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"phone call's over, put me on the [Prius PR]","w":"go","st":"paused","n":"review Priya's PR"}
+{"s":"kicking off the day with [standup]","w":"go","st":"idle","n":"standup notes"}
+{"s":"back from lunch, start me on the [customer interviews]","w":"go","st":"paused","n":"customer interviews"}
+{"s":"the [costumer interviews] next, right away","w":"go","st":"focus","n":"customer interviews"}
+{"s":"pick the [onboarding docs] back up","w":"go","st":"rest","n":"onboarding docs"}
+{"s":"the [on boring docs], sigh","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"[hire the signer], that one","w":"go","st":"focus","n":"hire a designer"}
+{"s":"I'm reading through designers' portfolios, so put me on the [hiring] one","w":"go","st":"focus","n":"hire a designer"}
+{"s":"keep going with my [novel]","w":"go","st":"paused","n":"novel draft"}
+{"s":"ooh I just figured out the ending, get my [manuscript] up","w":"go","st":"focus","n":"novel draft"}
+{"s":"so I've got like forty minutes till the kid wakes up, that's enough for the [newsletter]","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"jump over to [anki]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"I was speaking Chinese so badly today, okay, [mandarin] cards, now","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"instead of writing I'm gonna go [swim]","w":"go","st":"focus","n":"swim"}
+{"s":"change to [swim]","w":"go","st":"focus","n":"swim"}
+{"s":"I told him I'd do these every day and I've done them exactly once, so okay, [knee exercises], let's start","w":"go","st":"focus","n":"physio exercises"}
+{"s":"the [fizzy oh exercises], now","w":"go","st":"rest","n":"physio exercises"}
+{"s":"it's sunny, I want to ride tomorrow, so I'm [fixing the bike]","w":"go","st":"focus","n":"fix the bike"}
+{"s":"gotta [patch that tire], doing it","w":"go","st":"focus","n":"fix the bike"}
+{"s":"move on to the [crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"right, time we [a symbol the crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"apron on, let's [cook diner]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"right, away to walk the [dog]","w":"go","st":"focus","n":"walk the dog"}
+{"s":"I'll just go [work the dog] before it rains","w":"go","st":"rest","n":"walk the dog"}
+{"s":"lowkey wanna run some [zelda] right now","w":"go","st":"focus","n":"Zelda"}
+{"s":"get me [sell da]","w":"go","st":"focus","n":"Zelda"}
+{"s":"choose [dune]","w":"go","st":"focus","n":"Dune audiobook"}
+{"s":"I'm gonna walk around the block and listen to [dune]","w":"go","st":"rest","n":"Dune audiobook"}
+{"s":"watch some random [stream]","w":"go","st":"rest","n":"Twitch"}
+{"s":"nothing on TV so [twitch] I guess","w":"go","st":"idle","n":"Twitch"}
+{"s":"less scrolling, more [chess]","w":"go","st":"focus","n":"chess puzzles"}
+{"s":"a few [checkmate puzzles] while the break lasts","w":"go","st":"rest","n":"chess puzzles"}
+{"s":"I was gonna play Zelda but no, [insurance claim]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"adjuster's calling at two and I have nothing ready, the [claim], quick","w":"go","st":"focus","n":"insurance claim"}
+{"s":"nothing's running, right? so run the [dentist] one","w":"go","st":"idle","n":"book the dentist"}
+{"s":"oh dear, the [dentist], I'd better ring them this minute","w":"go","st":"focus","n":"book the dentist"}
+{"s":"bring up the [car inspection]","w":"go","st":"focus","n":"car inspection"}
+{"s":"I'm in line at the garage for the [inspection]","w":"go","st":"focus","n":"car inspection"}
+{"s":"hey I [called my mom] on the way home, you can remove that one","w":"done-n","st":"focus","n":"call mom"}
+{"s":"I did [leg day] at lunch, count it done","w":"done-n","st":"focus","n":"leg day"}
+{"s":"somebody else already fixed the [login bug] so you can bin that one","w":"done-n","st":"focus","n":"fix the login bug"}
+{"s":"I submitted [math four oh one], you can close that","w":"done-n","st":"focus","n":"MATH 401 problem set"}
+{"s":"we [hired a designer], take that off the board","w":"done-n","st":"focus","n":"hire a designer"}
+{"s":"[newsletter] went out at nine, tick","w":"done-n","st":"focus","n":"newsletter #42"}
+{"s":"fyi the [bike] is fixed","w":"done-n","st":"idle","n":"fix the bike"}
+{"s":"you can drop the [taxes], they're filed","w":"done-n","st":"rest","n":"taxes 2026"}
+{"s":"the [bathroom]'s clean as well, strike it","w":"done-n","st":"focus","n":"clean the bathroom"}
+{"s":"that disaster in the sink is staring at me, fine, [dishes], you win","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"I'll do the [pots from last night] while the rice cooks","w":"go","st":"rest","n":"wash the dishes"}
+{"s":"take me to that [report for work]","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"I'm going back to the [IEM] stuff I was writing this morning","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"binary trees again, ugh, [elite code]","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"quick [algorithm question] to wake up","w":"go","st":"idle","n":"leetcode daily"}
+{"s":"mi español es terrible, so [duolingo]","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"do you mind if I do my [language lesson] now","w":"go","st":"rest","n":"Spanish on Duolingo"}
+{"s":"she left me three voicemails, [call mum], now","w":"go","st":"focus","n":"call mom"}
+{"s":"lemme just [cole mom]","w":"go","st":"focus","n":"call mom"}
+{"s":"docusign's open, the [rental agreement], let me read it properly","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"the [lease]","w":"go","st":"idle","n":"Sign the lease"}
+{"s":"I'm literally out of socks, [laundry] right now","w":"go","st":"focus","n":"laundry"}
+{"s":"hit start on the [londry]","w":"go","st":"focus","n":"laundry"}
+{"s":"QA reopened it, so back on that [sign-in issue]","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"okay fire drill was nothing, I'm [fixing that login] now","w":"go","st":"paused","n":"fix the login bug"}
+{"s":"whiteboard's ready, marker's ready, [Google onsite] prep","w":"go","st":"idle","n":"prep for the Google onsite"}
+{"s":"let me grind some system design for [Google]","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"knee sleeves on, time to [squat]","w":"go","st":"focus","n":"leg day"}
+{"s":"it's [lag day], let's move","w":"go","st":"idle","n":"leg day"}
+{"s":"my party's waiting at camp, [baldur's] please","w":"go","st":"rest","n":"Baldur's Gate 3"}
+{"s":"fire up the [D and D game]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"cruise around [Vice City] for a bit","w":"go","st":"rest","n":"GTA VI"}
+{"s":"yo start [gee tee a six]","w":"go","st":"focus","n":"GTA VI"}
+{"s":"I've got time for exactly one [aram]","w":"go","st":"rest","n":"League of Legends"}
+{"s":"let's climb out of silver, [solo queue], go","w":"go","st":"focus","n":"League of Legends"}
+{"s":"we're on the couch already, so, [the bear]","w":"go","st":"idle","n":"watch The Bear"}
+{"s":"can we put the [chef show] on","w":"go","st":"focus","n":"watch The Bear"}
+{"s":"he's reacting to something dumb again, I gotta see, [XQC]","w":"go","st":"focus","n":"xQc stream"}
+{"s":"[X cuse stream], whatever he's watching","w":"go","st":"rest","n":"xQc stream"}
+{"s":"applying tomorrow, which means the [resume] has to be ready tonight, which means now","w":"go","st":"focus","n":"update my resume"}
+{"s":"I'd like to work on my [curriculum vitae]","w":"go","st":"idle","n":"update my resume"}
+{"s":"it's bedtime reading, the [book about habits]","w":"go","st":"idle","n":"read Atomic Habits"}
+{"s":"chapter seven of the [habits] thing, reading it now","w":"go","st":"focus","n":"read Atomic Habits"}
+{"s":"gloves on, bleach out, [bathroom]","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"my turn to do the [loo], might as well be quick about it","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"color grading the [wedding] now","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"back on the [wetting video]","w":"go","st":"paused","n":"edit the wedding video"}
+{"s":"it's three o'clock so I'm in my [weekly catch-up with the boss]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"[one and one with Dana], start","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"found the envelope, it's the [utility bill], paying it now","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"mayorly, the [electric]","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"nobody's home so I can finally be loud, [piano]","w":"go","st":"idle","n":"piano practice"}
+{"s":"I shall practise the [piano] for half an hour","w":"go","st":"idle","n":"piano practice"}
+{"s":"I swear to god if I open twitter one more time, [thesis], go","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"the [third chapter] isn't gonna finish itself","w":"go","st":"rest","n":"thesis chapter 3"}
+{"s":"pull out the [cards with the cell organelles] and time me","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"quiz me, I mean, run the [flashcards]","w":"go","st":"idle","n":"biology flashcards"}
+{"s":"the TA's gone, I still don't get question three, [problem set] again","w":"go","st":"paused","n":"MATH 401 problem set"}
+{"s":"wait, it's Tuesday? [math 401], now, now, now","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"I've been avoiding it for a week, the [email to Lin], just do it","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"gonna write [professor lean] back","w":"go","st":"rest","n":"email Professor Lin"}
+{"s":"got my list and my bags, heading out for [groceries]","w":"go","st":"focus","n":"groceries"}
+{"s":"Trader Joe's closes at nine, [shopping], move","w":"go","st":"focus","n":"groceries"}
+{"s":"the basil's drooping so let me [water the pants]","w":"go","st":"focus","n":"water the plants"}
+{"s":"[watering], quickly","w":"go","st":"rest","n":"water the plants"}
+{"s":"crumbs everywhere, I'm getting the [hoover] out","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"how about we do the [living room floor]","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"trainer's expecting me, [gym] it is then","w":"go","st":"focus","n":"gym"}
+{"s":"I gotta move my body, [workout]","w":"go","st":"rest","n":"gym"}
+{"s":"I'm stressed out of my mind so let me [meditate]","w":"go","st":"focus","n":"meditate"}
+{"s":"ten minutes of [meditating], no talking","w":"go","st":"focus","n":"meditate"}
+{"s":"my fingers hurt but one more go at [blackbird]","w":"go","st":"rest","n":"guitar: Blackbird"}
+{"s":"I'm picking up the [guitar] for a sec, same song as always","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"cover letters, yay, [job applications]","w":"go","st":"idle","n":"job applications"}
+{"s":"unemployment's running out, let's get on the [job hunt]","w":"go","st":"idle","n":"job applications"}
+{"s":"deploying my [site], start the clock","w":"go","st":"focus","n":"portfolio website"}
+{"s":"I'd love to get back to my [port for leo]","w":"go","st":"focus","n":"portfolio website"}
+{"s":"I'm gonna go get my ass kicked in [elder ring] for a while","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"the [FromSoft one], and don't judge me","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"I just want to go [pet my cows]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"go tend to my [farm]","w":"go","st":"rest","n":"Stardew Valley"}
+{"s":"Luffy just got to the island, I can't stop now, [one piece]","w":"go","st":"rest","n":"watch One Piece"}
+{"s":"could you throw the [straw hat show] on for me","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"he uploaded, he uploaded, [youtube]","w":"go","st":"focus","n":"YouTube"}
+{"s":"let's see what's in my [subscriptions]","w":"go","st":"rest","n":"YouTube"}
+{"s":"flights are cheap today, the [Japan trip], go go go","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"we land on the fourth and then what, let me [plan Kyoto]","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"got the photos done, so now the [passport application]","w":"go","st":"focus","n":"renew passport"}
+{"s":"can I squeeze the [passport renewal] in right now","w":"go","st":"focus","n":"renew passport"}
+{"s":"where did I put my W two, ah, here, ok, [taxes]","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"that [boring tax stuff]","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"it's her birthday, I'm calling my [grandmother]","w":"go","st":"focus","n":"call grandma"}
+{"s":"[call grammar]","w":"go","st":"rest","n":"call grandma"}
+{"s":"got feelings, need [journal]","w":"go","st":"focus","n":"journal"}
+{"s":"before I sleep let me write in my [diary] for a minute","w":"go","st":"focus","n":"journal"}
+{"s":"enough tutorials about tutorials, [rust] for real","w":"go","st":"idle","n":"learn Rust"}
+{"s":"go back to [learning rushed]","w":"go","st":"focus","n":"learn Rust"}
+{"s":"Excel is open, coffee's hot, [quarterly budget]","w":"go","st":"idle","n":"quarterly budget deck"}
+{"s":"get me on those [finance slides]","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"it's only twelve files, let me do [Priya's one] before lunch","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"look at the [pull request], start","w":"go","st":"paused","n":"review Priya's PR"}
+{"s":"scrum's in ten minutes and I've got nothing, [standup notes]","w":"go","st":"focus","n":"standup notes"}
+{"s":"jotting the [standard notes] for this morning","w":"go","st":"idle","n":"standup notes"}
+{"s":"customer number four just joined, [interview]","w":"go","st":"rest","n":"customer interviews"}
+{"s":"it's time I talked to some actual [customers], put that up","w":"go","st":"idle","n":"customer interviews"}
+{"s":"the [new hire guide], let me write some of it","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"[onboarding]","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"we really need someone who can draw a button, so [hire a designer]","w":"go","st":"focus","n":"hire a designer"}
+{"s":"posting the job for the [designer] now","w":"go","st":"focus","n":"hire a designer"}
+{"s":"the muse is here, hurry, [novel]","w":"go","st":"focus","n":"novel draft"}
+{"s":"I'd like to go write my [navel draft]","w":"go","st":"focus","n":"novel draft"}
+{"s":"subscribers are waiting, [newsletter]","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"working on the [substack] this hour","w":"go","st":"idle","n":"newsletter #42"}
+{"s":"my teacher will be so disappointed, [chinese], quick","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"[mandarin with Auntie], go on","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"I'm at the pool, start [swim]","w":"go","st":"focus","n":"swim"}
+{"s":"towel, cap, goggles, off for a [swim]","w":"go","st":"focus","n":"swim"}
+{"s":"my shoulder's killing me, let me do the [rubber band things]","w":"go","st":"rest","n":"physio exercises"}
+{"s":"do my [visio exercises] now","w":"go","st":"rest","n":"physio exercises"}
+{"s":"brakes are squeaking like crazy, [bike repair]","w":"go","st":"focus","n":"fix the bike"}
+{"s":"upside down on the floor it goes, [fix the bike]","w":"go","st":"focus","n":"fix the bike"}
+{"s":"my wife is giving me the look, okay okay, the [crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"putting together the [baby bed]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"water's boiling, put [dinner] on the clock","w":"go","st":"focus","n":"cook dinner"}
+{"s":"it's my night to make the [food], starting","w":"go","st":"focus","n":"cook dinner"}
+{"s":"come on boy, leash, we're going on our [walk]","w":"go","st":"focus","n":"walk the dog"}
+{"s":"raining or not, the [dog] needs out","w":"go","st":"focus","n":"walk the dog"}
+{"s":"I've been thinking about [zelda] all day, okay, let me in","w":"go","st":"focus","n":"Zelda"}
+{"s":"boot up [selda]","w":"go","st":"rest","n":"Zelda"}
+{"s":"what happened to Paul, I need to know, [dune]","w":"go","st":"rest","n":"Dune audiobook"}
+{"s":"play the [doom audio book]","w":"go","st":"focus","n":"Dune audiobook"}
+{"s":"my favorite streamer just went live, [twitch]","w":"go","st":"focus","n":"Twitch"}
+{"s":"[twitched], please, for half an hour","w":"go","st":"focus","n":"Twitch"}
+{"s":"white to move, [chess puzzles]","w":"go","st":"idle","n":"chess puzzles"}
+{"s":"can you hit me with some [cheese puzzles]","w":"go","st":"focus","n":"chess puzzles"}
+{"s":"they want it in by five, the [claim form]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"let's tackle the [in shore ants claim]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"I haven't had my [teeth] looked at in three years, embarrassing, calling them now","w":"go","st":"focus","n":"book the dentist"}
+{"s":"[book the dennis]","w":"go","st":"focus","n":"book the dentist"}
+{"s":"the [car thing], the yearly check, I'm taking it there now","w":"go","st":"focus","n":"car inspection"}
+{"s":"the garage can take me now, so [car in section]","w":"go","st":"focus","n":"car inspection"}
+{"s":"[job applications], sent all five, you can tick those","w":"done-n","st":"focus","n":"job applications"}
+{"s":"[chess puzzles] I did on the train, so that's finished","w":"done-n","st":"focus","n":"chess puzzles"}
+{"s":"the [wedding video] is exported and delivered, that's complete","w":"done-n","st":"focus","n":"edit the wedding video"}
+{"s":"please mark the [onboarding docs] complete","w":"done-n","st":"focus","n":"onboarding docs"}
+{"s":"[water the plants] is done, my roommate did it","w":"done-n","st":"rest","n":"water the plants"}
+{"s":"oh, the [trip to Kyoto] is all booked, cross that one out","w":"done-n","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"I read the last page of [atomic habits] last night so take it off","w":"done-n","st":"focus","n":"read Atomic Habits"}
+{"s":"we can close [Priya's PR], it's merged","w":"done-n","st":"focus","n":"review Priya's PR"}
+{"s":"[physio exercises] are out of the way, did them in bed","w":"done-n","st":"idle","n":"physio exercises"}
+{"s":"okay the dishwasher's broken so I'm doing the [dishes] by hand, start the clock","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"um can you like put the [wash the dish is] one on","w":"go","st":"paused","n":"wash the dishes"}
+{"s":"is it okay if I do the [IEM report] first","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"I'll be writing that [aim report] until lunch","w":"go","st":"idle","n":"Write IEM report"}
+{"s":"I've started the [leetcode] already so put it on","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"one easy [leetcode] and then I'll stretch","w":"go","st":"rest","n":"leetcode daily"}
+{"s":"[Spanish] for me, just fifteen minutes","w":"go","st":"rest","n":"Spanish on Duolingo"}
+{"s":"let's keep the streak alive with some [duolingo]","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"would now be a good time to call my [mother], I think so, put it up","w":"go","st":"focus","n":"call mom"}
+{"s":"I'm calling my [mom] from the car now","w":"go","st":"focus","n":"call mom"}
+{"s":"let me get the [lease] signed before he gives the place to somebody else","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"bring me the [lease]","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"I'm moving the [wet stuff] to the dryer now, time it","w":"go","st":"focus","n":"laundry"}
+{"s":"swap over to [lawn dry]","w":"go","st":"focus","n":"laundry"}
+{"s":"I can finally reproduce that [login] crash so let's get on it","w":"go","st":"rest","n":"fix the login bug"}
+{"s":"customer success is yelling, back to the [lock in bug]","w":"go","st":"paused","n":"fix the login bug"}
+{"s":"would it be possible to do the [Google] one now","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"I'm going over my stories for the [Google] interview now","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"[legs] today, so let's roll","w":"go","st":"idle","n":"leg day"}
+{"s":"I'm doing my [leg workout] before I shower, go ahead and start it","w":"go","st":"rest","n":"leg day"}
+{"s":"babe I'm gonna play [baldur's gate] for an hour, okay","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"continue my [baldur's gate] save","w":"go","st":"rest","n":"Baldur's Gate 3"}
+{"s":"I could really go for some [GTA six] right about now","w":"go","st":"focus","n":"GTA VI"}
+{"s":"let's rob a bank in [GTA sticks]","w":"go","st":"focus","n":"GTA VI"}
+{"s":"swapping to [league], my friends are in the lobby","w":"go","st":"focus","n":"League of Legends"}
+{"s":"can you get [league] going","w":"go","st":"paused","n":"League of Legends"}
+{"s":"I'm in the mood for [the bear], let's put it on","w":"go","st":"focus","n":"watch The Bear"}
+{"s":"next episode of [the bear] please","w":"go","st":"rest","n":"watch The Bear"}
+{"s":"chuck on the [juicer's stream] while I have my lunch","w":"go","st":"rest","n":"xQc stream"}
+{"s":"okay let's see what [eggs QC] is doing","w":"go","st":"focus","n":"xQc stream"}
+{"s":"my [resume] needs one more pass, let me do that now","w":"go","st":"focus","n":"update my resume"}
+{"s":"time to redo [that page recruiters look at for six seconds]","w":"go","st":"idle","n":"update my resume"}
+{"s":"trade this for [atomic habits]","w":"go","st":"focus","n":"read Atomic Habits"}
+{"s":"I'm on the train with [automatic habits], track it","w":"go","st":"idle","n":"read Atomic Habits"}
+{"s":"the [bathroom] is disgusting and I'm fixing that right now","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"I am starting to [cling the bathroom]","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"I promised them the [wedding video] by Friday so let me get into that","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"I'm syncing the audio for the [wedding video] so switch me","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"jumping into the meeting with [Dana], see you in thirty","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"put the [one on one with data] on","w":"go","st":"rest","n":"1:1 with Dana"}
+{"s":"why don't I just pay the [electricity] right now and be a grown up","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"I might as well go pay that [power company thing] while I'm up","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"I'll sit at the [piano] for a little while now","w":"go","st":"rest","n":"piano practice"}
+{"s":"some [pee a no] please","w":"go","st":"focus","n":"piano practice"}
+{"s":"so yeah I should stop pretending and write [chapter three]","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"[thesis chapter free], reopen it","w":"go","st":"paused","n":"thesis chapter 3"}
+{"s":"could you run the [biology] cards, I have an exam in two hours","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"I'll flip through my [bio cards] on the couch","w":"go","st":"rest","n":"biology flashcards"}
+{"s":"I'm stuck but let me take another stab at the [problem set]","w":"go","st":"rest","n":"MATH 401 problem set"}
+{"s":"swap me onto [math 401]","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"I'll quickly answer that [email from Professor Lin]","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"open a draft to [Professor Lin] and start timing","w":"go","st":"idle","n":"email Professor Lin"}
+{"s":"let's go buy some [food], the timer can come along","w":"go","st":"focus","n":"groceries"}
+{"s":"we're doing [grow series] now","w":"go","st":"focus","n":"groceries"}
+{"s":"I need two minutes to [water my plants]","w":"go","st":"focus","n":"water the plants"}
+{"s":"I'm going to go [water everything on the balcony]","w":"go","st":"focus","n":"water the plants"}
+{"s":"the [carpets] have to get done before the baby naps so it's now","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"I'll quickly [vacuum the leaving room] in this break","w":"go","st":"rest","n":"vacuum the living room"}
+{"s":"time to throw some [weights] around","w":"go","st":"focus","n":"gym"}
+{"s":"I'm walking into the [gym] right this second","w":"go","st":"paused","n":"gym"}
+{"s":"I just need to [sit and breathe] for a few minutes, start it","w":"go","st":"focus","n":"meditate"}
+{"s":"[medicate], the breathing one","w":"go","st":"rest","n":"meditate"}
+{"s":"I could use some [guitar] after that mess","w":"go","st":"rest","n":"guitar: Blackbird"}
+{"s":"practice that [blackboard] song","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"the [applications] aren't going to send themselves so let's roll","w":"go","st":"focus","n":"job applications"}
+{"s":"continue on [job up locations]","w":"go","st":"paused","n":"job applications"}
+{"s":"my [portfolio] looks like it's from 2009, I'm redoing it as of now","w":"go","st":"idle","n":"portfolio website"}
+{"s":"swing over to my [site with all the projects on it]","w":"go","st":"focus","n":"portfolio website"}
+{"s":"I've been craving some [elden ring], let me at it","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"[elden ring]","w":"go","st":"rest","n":"Elden Ring"}
+{"s":"wind down with [stardew]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"I'd like to plant some blueberries in [start you valley]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"the [anime], the one with the pirates, yeah, play that","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"we're watching [juan piece] now","w":"go","st":"idle","n":"watch One Piece"}
+{"s":"I'm too tired to think so I'm just gonna watch [youtube]","w":"go","st":"focus","n":"YouTube"}
+{"s":"go on [U2] for a bit","w":"go","st":"focus","n":"YouTube"}
+{"s":"get the [kyoto] thing open, I found a really nice ryokan","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"researching [key oh toe] now","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"the [passport] first because that one actually has a deadline","w":"go","st":"focus","n":"renew passport"}
+{"s":"I gotta do that [passed port] renewal, here goes","w":"go","st":"focus","n":"renew passport"}
+{"s":"I'm sitting here with all my receipts so let's do the [taxes]","w":"go","st":"idle","n":"taxes 2026"}
+{"s":"pop open [Texas twenty twenty six]","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"I'm gonna ring [gran] before she goes to bed","w":"go","st":"focus","n":"call grandma"}
+{"s":"time to [call gramma]","w":"go","st":"paused","n":"call grandma"}
+{"s":"the [journal], I've got a lot to unpack today","w":"go","st":"focus","n":"journal"}
+{"s":"gonna get some of this out of my head and into the [journal]","w":"go","st":"focus","n":"journal"}
+{"s":"show the compiler who's boss, [rust], start it","w":"go","st":"focus","n":"learn Rust"}
+{"s":"some [rust] before bed","w":"go","st":"focus","n":"learn Rust"}
+{"s":"I need the [budget] up, finance is breathing down my neck","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"update the [quarterly budget duck]","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"leave me alone everybody, I'm [reviewing Priya's code]","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"Priya, I'm looking at your [PR] now","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"typing up my [notes for standup]","w":"go","st":"focus","n":"standup notes"}
+{"s":"go with [standup] first, I have to talk in a minute","w":"go","st":"idle","n":"standup notes"}
+{"s":"hopping on a call with a [customer], start that one","w":"go","st":"paused","n":"customer interviews"}
+{"s":"begin the [customer in reviews]","w":"go","st":"idle","n":"customer interviews"}
+{"s":"I'll get back into writing the [onboarding] stuff","w":"go","st":"rest","n":"onboarding docs"}
+{"s":"I'm back at writing the [on boarding dogs]","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"screening [designers] for the next hour","w":"go","st":"idle","n":"hire a designer"}
+{"s":"reference calls for the [designer], first one's ringing","w":"go","st":"focus","n":"hire a designer"}
+{"s":"let me crank out some [novel] before the kids are up","w":"go","st":"idle","n":"novel draft"}
+{"s":"don't stop me, I'm in the zone, back to the [novel]","w":"go","st":"rest","n":"novel draft"}
+{"s":"the [weekly email] please, I finally know what to write about","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"proofreading the [new sweater forty two]","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"I'm going to review my [Chinese characters] on the sofa","w":"go","st":"rest","n":"Mandarin with Anki"}
+{"s":"please put the [chinese vocabulary]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"I'm changing into my trunks, [swim] is on","w":"go","st":"focus","n":"swim"}
+{"s":"off to [swing] some laps","w":"go","st":"focus","n":"swim"}
+{"s":"it's time for me to do my [PT]","w":"go","st":"paused","n":"physio exercises"}
+{"s":"set the timer on my [physio], ten reps each side","w":"go","st":"focus","n":"physio exercises"}
+{"s":"I'm out back working on the [bike]","w":"go","st":"paused","n":"fix the bike"}
+{"s":"go and [fix the back], the bicycle","w":"go","st":"focus","n":"fix the bike"}
+{"s":"the manual is in Swedish but whatever, starting the [crib]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"I'm half done with the [crib] so I'm not resting, put it on","w":"go","st":"rest","n":"assemble the crib"}
+{"s":"honey I'm starting [dinner]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"onions, garlic, let's [cooked inner]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"alright who needs to pee, both of us, [dog] first","w":"go","st":"focus","n":"walk the dog"}
+{"s":"popping out with my [four legged friend] for a bit","w":"go","st":"focus","n":"walk the dog"}
+{"s":"I was promised one hour of [zelda] and I'm taking it","w":"go","st":"focus","n":"Zelda"}
+{"s":"I just wanna play my [game] for a bit","w":"go","st":"rest","n":"Zelda"}
+{"s":"put my [audiobook] on, the one with the worms","w":"go","st":"focus","n":"Dune audiobook"}
+{"s":"I'll close my eyes and listen to the [desert planet book]","w":"go","st":"rest","n":"Dune audiobook"}
+{"s":"can I just watch [twitch] for a minute","w":"go","st":"rest","n":"Twitch"}
+{"s":"hop on the [witch] and see who's live","w":"go","st":"focus","n":"Twitch"}
+{"s":"I've got ten minutes to kill so [chess puzzles]","w":"go","st":"rest","n":"chess puzzles"}
+{"s":"solving a few of those [mate in twos], start","w":"go","st":"focus","n":"chess puzzles"}
+{"s":"let's get the money back for that dent, [insurance]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"take up the [insurance climb]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"sorting out my [dentist appointment] before they close","w":"go","st":"focus","n":"book the dentist"}
+{"s":"would you open the [buck the dentist]","w":"go","st":"focus","n":"book the dentist"}
+{"s":"I'm bringing the [car] to get inspected, clock's on","w":"go","st":"focus","n":"car inspection"}
+{"s":"next thing, the [car inspection], I'm pulling in","w":"go","st":"focus","n":"car inspection"}
+{"s":"yeah the [laundry] is done as well","w":"done-n","st":"focus","n":"laundry"}
+{"s":"I did my [Spanish] on the bus, so that's sorted","w":"done-n","st":"focus","n":"Spanish on Duolingo"}
+{"s":"I've been to the [gym] today, that counts, check it","w":"done-n","st":"focus","n":"gym"}
+{"s":"you know the [Google prep]? finished, remove it","w":"done-n","st":"focus","n":"prep for the Google onsite"}
+{"s":"so [dinner]'s on the table, mark it cooked","w":"done-n","st":"focus","n":"cook dinner"}
+{"s":"get rid of [sign the lease], that was done on Monday","w":"done-n","st":"focus","n":"Sign the lease"}
+{"s":"the [IEM report] I handed in, so that's off","w":"done-n","st":"focus","n":"Write IEM report"}
+{"s":"don't need [vacuum the living room] anymore, it's spotless, clear it","w":"done-n","st":"rest","n":"vacuum the living room"}
+{"s":"switch over to the, uh, the [dishes]","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"change my task to the [IEM report]","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"I need to write that [report for IEM] like right now","w":"go","st":"paused","n":"Write IEM report"}
+{"s":"yo let's get on that [leetcode] bro","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"different task, the [lead coat daily]","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"my flight to Madrid is in June so I'd better get on with the [Spanish], shall we","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"pivot to [spinach on duolingo]","w":"go","st":"focus","n":"Spanish on Duolingo"}
+{"s":"if I don't call my [mother] this minute she's gonna send the police","w":"go","st":"focus","n":"call mom"}
+{"s":"the moving truck is booked and I still haven't signed a thing, so let's look at that [paperwork for the flat]","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"put me back on the [laundry], the dryer stopped","w":"go","st":"focus","n":"laundry"}
+{"s":"hey mayorly put the [login bug] up","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"turn to that [thing where people get logged out]","w":"go","st":"focus","n":"fix the login bug"}
+{"s":"there's this thing called the STAR method and I need to practice it for [Google], starting right about now","w":"go","st":"idle","n":"prep for the Google onsite"}
+{"s":"jump into [leg day]","w":"go","st":"idle","n":"leg day"}
+{"s":"skip over to [ballers gate three]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"I ate my vegetables, now let me have my [mind flayer game]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"new task, [GTA six], don't tell my boss","w":"go","st":"focus","n":"GTA VI"}
+{"s":"one more game of [league] and I'm out, I mean it this time","w":"go","st":"focus","n":"League of Legends"}
+{"s":"I go into [league of legend] with my cousin now","w":"go","st":"rest","n":"League of Legends"}
+{"s":"we stopped halfway last night, the [show with all the yelling in the kitchen], let's go from there","w":"go","st":"idle","n":"watch The Bear"}
+{"s":"mayor lee, [xqc]","w":"go","st":"focus","n":"xQc stream"}
+{"s":"I'm gonna have [x q c] on in the background for a while","w":"go","st":"focus","n":"xQc stream"}
+{"s":"getting my [resume] down to one page, that's the job, start it","w":"go","st":"focus","n":"update my resume"}
+{"s":"let me have a quiet half hour with my book, [atomic habits]","w":"go","st":"idle","n":"read Atomic Habits"}
+{"s":"since nobody else in this house will ever do it, I'm cleaning the [toilet]","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"get me back to the [wedding video]","w":"go","st":"rest","n":"edit the wedding video"}
+{"s":"oh crap I'm late for [Dana]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"paying the [electricity build] now","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"my recital's in nine days and I can't play bar twelve to save my life, so [piano], from the top","w":"go","st":"focus","n":"piano practice"}
+{"s":"bring me back to [chapter 3]","w":"go","st":"paused","n":"thesis chapter 3"}
+{"s":"I could cry, or I could write my [dissertation], so let's do that","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"go over the [by ology cards] once more","w":"go","st":"focus","n":"biology flashcards"}
+{"s":"shuffle the [bio deck] and go","w":"go","st":"idle","n":"biology flashcards"}
+{"s":"let me suffer through the [math 4 oh 1 problem said]","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"switch to, um, those [homework problems], the math ones","w":"go","st":"focus","n":"MATH 401 problem set"}
+{"s":"answering the [professor] before I chicken out","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"I'm pushing a cart around the store so it's [groceries] now","w":"go","st":"idle","n":"groceries"}
+{"s":"take five to [water the ferns]","w":"go","st":"rest","n":"water the plants"}
+{"s":"move me onto the [vacuuming]","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"Netflix or working out, Netflix or working out, ugh, [gym]","w":"go","st":"focus","n":"gym"}
+{"s":"getting centered for a bit, [meditation]","w":"go","st":"paused","n":"meditate"}
+{"s":"fingerpicking time, that [McCartney one]","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"grab the [qatar] and practice","w":"go","st":"focus","n":"guitar: Blackbird"}
+{"s":"going through [job openings] till noon","w":"go","st":"idle","n":"job applications"}
+{"s":"that position closes tonight so put me on the [application]","w":"go","st":"focus","n":"job applications"}
+{"s":"shift me over to the [website]","w":"go","st":"focus","n":"portfolio website"}
+{"s":"let's polish my [portfolio] a little more","w":"go","st":"rest","n":"portfolio website"}
+{"s":"sweaty palms and all, [L den ring], let's have it","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"summon me into [elden ring]","w":"go","st":"rest","n":"Elden Ring"}
+{"s":"it's spring on my [farm], I have to plant everything, so go","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"play [one piece] now","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"I'm three episodes behind on [one piece], catching up as we speak","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"just letting some [videos] play while I lie here","w":"go","st":"rest","n":"YouTube"}
+{"s":"she gave me all these tips so I'm sorting out the [coyote trip] while I still remember them","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"temples, trains, where to eat, that whole [vacation], let's work on it","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"I'm on the government site right now to [renew my passport], track it","w":"go","st":"focus","n":"renew passport"}
+{"s":"Somebody has to do the [taxes] and it looks like it's me.","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"I'm video calling my [grandma] in a second, so that","w":"go","st":"focus","n":"call grandma"}
+{"s":"leave me alone with my [journal] for a quarter of an hour","w":"go","st":"focus","n":"journal"}
+{"s":"time to get yelled at by the compiler again, [rust]","w":"go","st":"focus","n":"learn Rust"}
+{"s":"exchange this one for the [budget presentation]","w":"go","st":"focus","n":"quarterly budget deck"}
+{"s":"the [quarterly deck], that's me for the next hour","w":"go","st":"idle","n":"quarterly budget deck"}
+{"s":"skip to [Priya's pull request]","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"what was it, oh, the [standup notes], yes, that","w":"go","st":"idle","n":"standup notes"}
+{"s":"I'm about to ask a stranger why they cancelled on us, so [customer interviews]","w":"go","st":"focus","n":"customer interviews"}
+{"s":"go onto the [onboarding guide]","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"I'm documenting the laptop setup for the [onboarding] page","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"I'm writing the [job post for the design person]","w":"go","st":"focus","n":"hire a designer"}
+{"s":"let me go live in my imaginary world for an hour, the [book]","w":"go","st":"idle","n":"novel draft"}
+{"s":"change tasks, [newsletter]","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"get cracking on the [news ladder 42]","w":"go","st":"rest","n":"newsletter #42"}
+{"s":"substitute this with my [Chinese flashcards]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"[mandarin cards]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"got lane four till five, so I'm [swimming]","w":"go","st":"paused","n":"swim"}
+{"s":"the doctor said twice a day, so here's round two of the [exercises]","w":"go","st":"rest","n":"physio exercises"}
+{"s":"ugh, the [stretches], I have to, start","w":"go","st":"focus","n":"physio exercises"}
+{"s":"mayorly could you start the [bicycle thing], I've got grease on my hands","w":"go","st":"focus","n":"fix the bike"}
+{"s":"switch it up, I'm going to build the [thing the baby's gonna sleep in]","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"peeling potatoes already, put me on [cooking]","w":"go","st":"focus","n":"cook dinner"}
+{"s":"hey team I'm dropping off, gotta [walk the dog]","w":"go","st":"focus","n":"walk the dog"}
+{"s":"go get that last [shrine in Hyrule]","w":"go","st":"focus","n":"Zelda"}
+{"s":"swap the work for some [zelda]","w":"go","st":"focus","n":"Zelda"}
+{"s":"I'm driving for two hours so give me [dune]","w":"go","st":"idle","n":"Dune audiobook"}
+{"s":"resume [dune]","w":"go","st":"paused","n":"Dune audiobook"}
+{"s":"flip on [twitch], I need noise","w":"go","st":"focus","n":"Twitch"}
+{"s":"doing a few [tactics] on lichess","w":"go","st":"rest","n":"chess puzzles"}
+{"s":"set me up with [chess]","w":"go","st":"focus","n":"chess puzzles"}
+{"s":"I've got the photos of the damage so let's file that [claim]","w":"go","st":"focus","n":"insurance claim"}
+{"s":"I'm gonna fight with my [insurance company] now, wish me luck","w":"go","st":"focus","n":"insurance claim"}
+{"s":"call and book the, the [tooth doctor], right now","w":"go","st":"focus","n":"book the dentist"}
+{"s":"I'm at the test center with the [car], so run that","w":"go","st":"paused","n":"car inspection"}
+{"s":"go to [Karen spection]","w":"go","st":"idle","n":"car inspection"}
+{"s":"also, [piano practice], did that before breakfast","w":"done-n","st":"focus","n":"piano practice"}
+{"s":"I beat [elden ring], I actually beat it, that can go","w":"done-n","st":"focus","n":"Elden Ring"}
+{"s":"check off [meditate], I did it on the train","w":"done-n","st":"focus","n":"meditate"}
+{"s":"the [portfolio] is live, count that one as finished","w":"done-n","st":"focus","n":"portfolio website"}
+{"s":"I sent the [budget deck] off, put it in the done pile","w":"done-n","st":"rest","n":"quarterly budget deck"}
+{"s":"all my [flashcards] are done, remove them please","w":"done-n","st":"focus","n":"biology flashcards"}
+{"s":"we watched the finale of [the bear] so clear it","w":"done-n","st":"focus","n":"watch The Bear"}
+{"s":"went for my [swim] at six this morning, mark that down","w":"done-n","st":"idle","n":"swim"}
+{"s":"I didn't buy that game to look at the box, so, [GTA]","w":"go","st":"focus","n":"GTA VI"}
+{"s":"the [new Rockstar game], just one mission","w":"go","st":"rest","n":"GTA VI"}
+{"s":"I'm gonna go give Abigail an amethyst in [stardew]","w":"go","st":"focus","n":"Stardew Valley"}
+{"s":"my wife's waiting for me on the [farm], co-op night","w":"go","st":"paused","n":"Stardew Valley"}
+{"s":"the [speedrunning stream] is on, put me there","w":"go","st":"focus","n":"Twitch"}
+{"s":"okay so I said I wouldn't but there's a marathon on and I'm gonna watch [twitch] until it's over","w":"go","st":"focus","n":"Twitch"}
+{"s":"there's a [forty minute video about elevators] and I need to see all of it now","w":"go","st":"focus","n":"YouTube"}
+{"s":"I'd rather watch a [YouTube video] than stare at the wall, so do that","w":"go","st":"rest","n":"YouTube"}
+{"s":"the lady at the [dentist] only picks up before noon so I'm calling her now","w":"go","st":"focus","n":"book the dentist"}
+{"s":"make the call for my [teeth cleaning]","w":"go","st":"idle","n":"book the dentist"}
+{"s":"yesterday's [customer calls], I'm going through the recordings, start it","w":"go","st":"focus","n":"customer interviews"}
+{"s":"she's in the waiting room already, so [custom interviews]","w":"go","st":"paused","n":"customer interviews"}
+{"s":"how do you even start one of these, dear professor, whatever, the one to [Professor Lin], let's write it","w":"go","st":"focus","n":"email Professor Lin"}
+{"s":"[he mail professor Lin] now","w":"go","st":"rest","n":"email Professor Lin"}
+{"s":"can you start the [groceries], I'm already in the parking lot","w":"go","st":"idle","n":"groceries"}
+{"s":"nothing to eat in this house so I'm going [food shopping]","w":"go","st":"focus","n":"groceries"}
+{"s":"three pages in the [notebook] before anything else","w":"go","st":"idle","n":"journal"}
+{"s":"merely, open my [jernal]","w":"go","st":"focus","n":"journal"}
+{"s":"why is everything a result type, okay, [rust], one more chapter","w":"go","st":"focus","n":"learn Rust"}
+{"s":"me and the [crab language], one hour","w":"go","st":"idle","n":"learn Rust"}
+{"s":"I've had this scene in my head all day and I have to get it down, so [novel]","w":"go","st":"focus","n":"novel draft"}
+{"s":"one page of the [novel], just one, that's all I ask of myself","w":"go","st":"paused","n":"novel draft"}
+{"s":"put me down for the [electricity], I've got the card in my hand","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"turns out they never got my payment, so the [light bill], now, before I forget again","w":"go","st":"focus","n":"pay the electricity bill"}
+{"s":"get my [updates for the team] written down, start","w":"go","st":"idle","n":"standup notes"}
+{"s":"I'm just gonna type three bullets for [standup]","w":"go","st":"focus","n":"standup notes"}
+{"s":"he's eating my shoe so I guess it's [dog walk] time","w":"go","st":"focus","n":"walk the dog"}
+{"s":"leash, treats, poop bags, [dog], okay we're off","w":"go","st":"paused","n":"walk the dog"}
+{"s":"open the [one for Dana]","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"my manager's here, the [weekly with Dana], go ahead","w":"go","st":"focus","n":"1:1 with Dana"}
+{"s":"I wonder what happens if I romance the vampire, only one way to find out, [baldur's gate]","w":"go","st":"focus","n":"Baldur's Gate 3"}
+{"s":"I want the [audiobook] going in the car","w":"go","st":"paused","n":"Dune audiobook"}
+{"s":"next chapter of [dune], I'm all ears","w":"go","st":"rest","n":"Dune audiobook"}
+{"s":"he's flaming me on discord because I'm late, okay okay, [league]","w":"go","st":"focus","n":"League of Legends"}
+{"s":"[leg of legends], ranked","w":"go","st":"rest","n":"League of Legends"}
+{"s":"the tones are killing me but here I go, [mandarin]","w":"go","st":"focus","n":"Mandarin with Anki"}
+{"s":"[Chinese], twenty new words","w":"go","st":"idle","n":"Mandarin with Anki"}
+{"s":"read it and [sign the lisa], that's for now","w":"go","st":"focus","n":"Sign the lease"}
+{"s":"the agent's standing right here so the [lease], please","w":"go","st":"paused","n":"Sign the lease"}
+{"s":"I've earned it, the [one with the little green guy], no one talk to me","w":"go","st":"focus","n":"Zelda"}
+{"s":"me, the sofa and [breath of the wild], starting now","w":"go","st":"rest","n":"Zelda"}
+{"s":"hand me the screwdriver, we're doing the [crib], and put the timer on","w":"go","st":"focus","n":"assemble the crib"}
+{"s":"I swear this thing has ninety screws, anyway, back to the [crib]","w":"go","st":"paused","n":"assemble the crib"}
+{"s":"[cold grandma] now please","w":"go","st":"focus","n":"call grandma"}
+{"s":"she's probably awake by now, so I'll phone my [abuela]","w":"go","st":"idle","n":"call grandma"}
+{"s":"talked to dad, now it's [mom]'s turn","w":"go","st":"focus","n":"call mom"}
+{"s":"someone's gotta clean the [shower], it's gonna be me, it's gonna be now","w":"go","st":"focus","n":"clean the bathroom"}
+{"s":"the [curry] needs an hour so I'm starting it this second","w":"go","st":"focus","n":"cook dinner"}
+{"s":"okay team, [dinner], chop chop, literally","w":"go","st":"paused","n":"cook dinner"}
+{"s":"sync, cut, export, cry, the [wedding]","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"I'm at it again with that [July wedding]","w":"go","st":"focus","n":"edit the wedding video"}
+{"s":"I wanna put the new tires on my [bike] before it gets dark","w":"go","st":"focus","n":"fix the bike"}
+{"s":"I'm tuning up, so it's [blackbird]","w":"go","st":"idle","n":"guitar: Blackbird"}
+{"s":"just strumming the [guitar] a little, count that","w":"go","st":"rest","n":"guitar: Blackbird"}
+{"s":"we've got forty applicants for the [design job], I'm gonna start reading","w":"go","st":"focus","n":"hire a designer"}
+{"s":"one medium a day, that's the deal, so [leetcode]","w":"go","st":"idle","n":"leetcode daily"}
+{"s":"swap in my [daily challenge]","w":"go","st":"focus","n":"leetcode daily"}
+{"s":"let's get [leg day] over with","w":"go","st":"focus","n":"leg day"}
+{"s":"I'm on the cushion, so [meditate]","w":"go","st":"paused","n":"meditate"}
+{"s":"my therapist would be proud, I'm going to [meditate] for ten minutes","w":"go","st":"focus","n":"meditate"}
+{"s":"the [Fiona practice] now, please","w":"go","st":"focus","n":"piano practice"}
+{"s":"[Für Elise] again, I know, I know","w":"go","st":"rest","n":"piano practice"}
+{"s":"they said expect two coding rounds and a behavioral, so I'm [prepping for the big interview]","w":"go","st":"focus","n":"prep for the Google onsite"}
+{"s":"I'm on the porch with my [habits book]","w":"go","st":"rest","n":"read Atomic Habits"}
+{"s":"I'm at page ninety of that [self-help book], reading it now","w":"go","st":"idle","n":"read Atomic Habits"}
+{"s":"I just found out I can't fly without it so the [passport] is my whole afternoon, starting this minute","w":"go","st":"focus","n":"renew passport"}
+{"s":"the [passport] website wants a photo and a signature, here we go","w":"go","st":"focus","n":"renew passport"}
+{"s":"mayorly, I'm getting in the water, [swim]","w":"go","st":"focus","n":"swim"}
+{"s":"half an hour in the [pool], then coffee","w":"go","st":"idle","n":"swim"}
+{"s":"April's closer than you think, [taxes], off we go","w":"go","st":"idle","n":"taxes 2026"}
+{"s":"I've got my accountant on the phone so I'm on the [taxes] now","w":"go","st":"focus","n":"taxes 2026"}
+{"s":"add the new job to my [resin may]","w":"go","st":"focus","n":"update my resume"}
+{"s":"everyone feet up, I'm [vacuuming]","w":"go","st":"focus","n":"vacuum the living room"}
+{"s":"she cooked so I [do the dishes], that's the rule, start it","w":"go","st":"focus","n":"wash the dishes"}
+{"s":"don't spoil it, I'm watching [one piece] right now","w":"go","st":"focus","n":"watch One Piece"}
+{"s":"fine, you win, we're watching [the bear]","w":"go","st":"rest","n":"watch The Bear"}
+{"s":"hit up [xqc], he's doing a marathon","w":"go","st":"focus","n":"xQc stream"}
+{"s":"I know I said never again but [elden ring], I'm going back in","w":"go","st":"focus","n":"Elden Ring"}
+{"s":"Let's move to [MATH 401], please.","w":"go","st":"paused","n":"MATH 401 problem set"}
+{"s":"it's the [IEM report] I should be on","w":"go","st":"focus","n":"Write IEM report"}
+{"s":"I'll walk around the room and do my [flashcards]","w":"go","st":"rest","n":"biology flashcards"}
+{"s":"they squeezed me in for the [inspection], so I'm driving there now","w":"go","st":"focus","n":"car inspection"}
+{"s":"I think it's the cookie, let me get back into the [login one] and check","w":"go","st":"rest","n":"fix the login bug"}
+{"s":"too many donuts, I'm going to [sweat it off on the treadmill]","w":"go","st":"focus","n":"gym"}
+{"s":"okay, who do I have to yell at, the [insurance], right, let's go","w":"go","st":"focus","n":"insurance claim"}
+{"s":"find me a [new job], I mean, let me go apply","w":"go","st":"focus","n":"job applications"}
+{"s":"I'm so behind on the [newsletter], put me on it","w":"go","st":"focus","n":"newsletter #42"}
+{"s":"the [onboarding] doc has three typos, I can't unsee them, on it","w":"go","st":"focus","n":"onboarding docs"}
+{"s":"what day do we do the temples, hang on, get me into the [Kyoto trip]","w":"go","st":"focus","n":"plan the trip to Kyoto"}
+{"s":"a recruiter is looking at my [portfolio] today so I'm fixing it this second","w":"go","st":"focus","n":"portfolio website"}
+{"s":"one more slide on the [budget], put me back there","w":"go","st":"rest","n":"quarterly budget deck"}
+{"s":"[Priya's P R], she's pinging me","w":"go","st":"focus","n":"review Priya's PR"}
+{"s":"my committee meets in a month, I'm writing my [thesis] now, no more excuses","w":"go","st":"focus","n":"thesis chapter 3"}
+{"s":"it's boiling out, those [tomatoes] need water, I'm on it","w":"go","st":"focus","n":"water the plants"}
+{"s":"[journal]'s written, tick it off as well","w":"done-n","st":"focus","n":"journal"}
+{"s":"the [customer interviews], all six, are finished, check","w":"done-n","st":"focus","n":"customer interviews"}
+{"s":"I went through all my [mandarin] cards at lunch, so that one's done","w":"done-n","st":"focus","n":"Mandarin with Anki"}
+{"s":"finished [one piece], all caught up, clear that","w":"done-n","st":"focus","n":"watch One Piece"}
+{"s":"you can take [zelda] off, I got the ending last night","w":"done-n","st":"focus","n":"Zelda"}
+{"s":"the [novel] is finished, oh my god, get it off my list","w":"done-n","st":"focus","n":"novel draft"}
+{"s":"I also did [guitar] already, mark it","w":"done-n","st":"rest","n":"guitar: Blackbird"}
+{"s":"[dune] is over, great book, you can take it down","w":"done-n","st":"focus","n":"Dune audiobook"}
