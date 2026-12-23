@@ -54,6 +54,41 @@ describe('the first sync of a device that never synced', () => {
     expect(Object.keys(local.state.birthdays).sort()).toEqual(['mac', 'phone'])
     expect(Object.keys(pushed[pushed.length - 1].birthdays).sort()).toEqual(['mac', 'phone'])
   })
+  it('keeps what was written here before signing in to an account that has things of its own', async () => {
+    let n = 0
+    const write = (e: ReturnType<typeof engine>, names: Record<string, string>) => {
+      e.dispatch({ type: 'chore/add', title: names.chore })
+      e.dispatch({ type: 'leisure/add', title: names.couch })
+      e.dispatch({ type: 'market/add', title: names.market, price: 5 })
+      e.dispatch({ type: 'rule/add', text: names.rule })
+      e.dispatch({ type: 'calendar/event-add', title: names.event, start: T0, end: T0 + 3_600_000 })
+    }
+    const one = { chore: 'Dishes', couch: 'Arcane', market: 'Sushi', rule: 'Visas go to Legal', event: 'Dentist' }
+    // Each kind of thing by itself is reason enough.
+    for (const kind of ['all', 'chore', 'couch', 'market', 'rule', 'event'] as const) {
+      const local = engine('phone', firstRunState(T0, () => `l${++n}`))
+      if (kind === 'all') write(local, one)
+      else local.dispatch(({ chore: { type: 'chore/add', title: one.chore }, couch: { type: 'leisure/add', title: one.couch }, market: { type: 'market/add', title: one.market, price: 5 }, rule: { type: 'rule/add', text: one.rule }, event: { type: 'calendar/event-add', title: one.event, start: T0, end: T0 + 3_600_000 } } as const)[kind])
+      const account = engine('mac', firstRunState(T0, () => `s${++n}`))
+      write(account, { chore: 'dishes', couch: 'Hades', market: 'Socks', rule: 'Rent goes to Home', event: 'Haircut' })
+      account.dispatch({ type: 'chore/add', title: 'Mop' })
+      const pushed: MayorlyState[] = []
+      vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { method?: string; body?: string }) => {
+        if (!init?.method || init.method === 'GET') return new Response(JSON.stringify({ revision: 5, state: account.state }), { status: 200 })
+        pushed.push((JSON.parse(init.body ?? '{}') as { state: MayorlyState }).state)
+        return new Response(JSON.stringify({ revision: 6 }), { status: 200 })
+      }))
+      const client = new SyncClient(local, 'http://api.test', platform, () => {})
+      clients.push(client)
+      client.setSession('token')
+      await vi.waitFor(() => expect(local.state.leisure.map((x) => x.title)).toContain('Hades'))
+      const s = local.state
+      const has = { chore: s.chores.map((x) => x.title.toLowerCase()), couch: s.leisure.map((x) => x.title), market: s.market.map((x) => x.title), rule: s.houseRules.map((x) => x.text), event: s.calendar.events.map((x) => x.title) }
+      for (const k of kind === 'all' ? (Object.keys(one) as (keyof typeof one)[]) : [kind]) expect(has[k], kind).toContain(k === 'chore' ? 'dishes' : one[k])
+      // The same chore on both is one.
+      expect(has.chore.sort(), kind).toEqual(['dishes', 'mop'])
+    }
+  })
   it("still takes the server's copy whole when this device has nothing of its own", async () => {
     let n = 0
     const local = engine('pc', firstRunState(T0, () => `l${++n}`))
