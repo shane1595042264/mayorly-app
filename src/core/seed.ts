@@ -1,7 +1,7 @@
 import type { Calendar, HoursWindow } from './model'
 import type { AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
-import { focusFromLog, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
+import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
 import { cleanBooks } from './birthdays'
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
@@ -189,7 +189,7 @@ export function migrate(raw: unknown): MayorlyState | null {
   const x = raw as Partial<MayorlyState>
   if (x.schema !== 1) return null
   const base = emptyState()
-  return focusFromLog(reconcileTomatoes(settleCouch(untangle(settleLegacyCoins({
+  return focusFromLog(reconcileTomatoes(settleCouch(untangle(settleLegacyCoins(housed({
     ...base,
     ...x,
     desk: { ...base.desk, ...x.desk },
@@ -202,5 +202,6 @@ export function migrate(raw: unknown): MayorlyState | null {
     deviceOrders: Array.isArray(x.deviceOrders) ? x.deviceOrders : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),
     birthdays: cleanBooks(x.birthdays),
-  } as MayorlyState)))))
+    ...(x.words === undefined ? {} : { words: (Array.isArray(x.words) ? x.words : []).filter((w) => w && Number.isFinite(w.at) && typeof w.by === 'string') }),
+  } as MayorlyState))))))
 }

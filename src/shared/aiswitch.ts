@@ -1,4 +1,4 @@
-import { switchBack, switchSession, type Action, type MayorlyState } from '../core/index'
+import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, type MayorlyState } from '../core/index'
 
 // An AI prompt is a switch. You type Claude, Gemini, Codex or ChatGPT a prompt, and the desk
 // does what Alt+Q does: onto your recent task, so the wait goes to something else. Nothing is
@@ -89,5 +89,54 @@ export function promptStep(s: MayorlyState, e: AgentPrompt, sinceSwitchMs = Infi
   if (s.desk.status === 'idle' || !s.desk.block) return { act: null, why: 'the desk is idle' }
   if (s.desk.block.kind === 'rest') return { act: null, why: 'resting' }
   if (!switchBack(s) && !switchSession(s)) return { act: null, why: 'no recent task to switch to' }
-  return { act: { type: 'desk/switch' }, why: 'switched' }
+  return { act: { type: 'desk/switch', prompt: e.app }, why: 'switched' }
+}
+
+/** An agent asked to act on the desk does so within this of the prompt; a slow model takes most of a minute to its first call. */
+export const PROMPT_BACK_MS = 2 * 60_000
+
+/** Whose AI that is, by one of our app names or by the name an agent signed in with ("ChatGPT", "Claude Code"); null when it does not say. */
+function maker(name: string | null | undefined): string | null {
+  if (!name) return null
+  return /claude/i.test(name) ? 'claude' : /chatgpt|openai|codex/i.test(name) ? 'openai' : /gemini|google/i.test(name) ? 'google' : null
+}
+
+type Place = Pick<Block, 'entryId' | 'ledgerId' | 'leisureId'>
+/** The task a block is on, or ledger time as its ledger, so two can be compared. */
+const placeOf = (x: Place) => x.leisureId ?? x.entryId ?? `ledger ${x.ledgerId}`
+
+/** The prompts an agent may be answering, oldest first: the late ones that went to that AI (`agent`, by its name), while the desk is where the last prompt of all left it. */
+function sentTo(s: MayorlyState, now: number, agent?: string | null) {
+  const p = s.desk.prompted
+  if (!p || s.desk.status !== 'running' || !s.segments.some((x) => x.id === p.segmentId && x.end === null)) return []
+  const by = maker(agent)
+  return p.sent.filter((x) => Math.abs(now - x.at) <= PROMPT_BACK_MS && (!by || (maker(x.app) ?? by) === by))
+}
+
+/**
+ * The desk as it was when you sent the prompt an AI agent is answering, or null when it is there already or no
+ * prompt moved it. Enter itself switched you to the other task, and "pause my timer", "clear this" or "switch to
+ * Hades" was said of the one you were on: the agent's act starts from there, or it would stop, clear or remember
+ * as your last task one you were not working on. By the latest of its prompts, since an agent turns to the desk
+ * seconds after it was asked: two in a row were typed on two tasks, and leaving the desk where the second put it
+ * would be to take it for the first (alsoPrompted says there was another).
+ */
+export function beforePrompt(s: MayorlyState, ctx: Ctx, agent?: string | null): MayorlyState | null {
+  const last = sentTo(s, ctx.now, agent).at(-1)
+  if (!last) return null
+  const there = (x: MayorlyState) => !!x.desk.block && placeOf(x.desk.block) === placeOf(last.on)
+  const back = reduce(s, { type: 'desk/switch' }, ctx).state
+  // A later prompt, to another AI, brought it back already; or it was cleared or deleted since, and is no place to go back to.
+  if (!there(back)) return null
+  return last.running ? back : reduce(back, { type: 'desk/pause' }, ctx).state
+}
+
+/** The other tasks its late prompts were typed on, when the desk is taken for the latest one's: which of them an agent answers is a guess. */
+export function alsoPrompted(s: MayorlyState, ctx: Ctx, agent?: string | null): Place[] {
+  const its = sentTo(s, ctx.now, agent)
+  const last = its.at(-1)
+  const others = last ? its.filter((x, i) => placeOf(x.on) !== placeOf(last.on) && its.findIndex((y) => placeOf(y.on) === placeOf(x.on)) === i) : []
+  if (!last || !others.length) return []
+  const block = (beforePrompt(s, ctx, agent) ?? s).desk.block
+  return block && placeOf(block) === placeOf(last.on) ? others.map((x) => x.on) : []
 }

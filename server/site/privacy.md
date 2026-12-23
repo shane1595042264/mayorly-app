@@ -31,9 +31,9 @@ The iPhone app keeps the same things in the same way, in one file in the app's o
 Signing in is optional. It exists so the same ledgers follow you between computers. When you sign in with Google, Mayorly's server (mayorly-api, hosted on Railway) stores:
 
 - your Google account id, email address, name and picture, to know which document is yours;
-- your Mayorly document: the same ledgers, entries, desk time and settings that are in the file on your computer, except settings that belong to one machine (hotkeys, HUD placement, open at login). If a Mac or iPhone of yours reads birthdays from Contacts, the document also holds each birthday it found (a name and a day, never the year) and that device's name, so the calendars on your other devices show them.
+- your Mayorly document: the same ledgers, entries, desk time and settings that are in the file on your computer, except settings that belong to one machine (hotkeys, HUD placement, open at login). If a Mac or iPhone of yours reads birthdays from Contacts, the document also holds each birthday it found (a name and a day, never the year) and that device's name, so the calendars on your other devices show them. It also holds the last two hundred times the desk timer was told something, each with when, which of your devices it was (a random id) and whether an AI assistant did it, so devices that were offline can agree on what the timer did.
 
-The server keeps the latest copy and a revision number, nothing else. It does not read the document, index it, or share it. Traffic is over HTTPS.
+The server keeps the latest copy, its revision number, when it was written, and by which of your devices (under a random name) or which assistant (by its name). It keeps no older copies. It does not read the document, index it, or share it. While Mayorly is open on a computer, that computer keeps a request open so it can hear of changes at once; the server knows it is there, and what time its clock says, for as long as that lasts and writes none of it down. Traffic is over HTTPS.
 
 **Deleting your account** is in Settings. It removes your account and your document from the server at once. The copy on your computer stays yours.
 

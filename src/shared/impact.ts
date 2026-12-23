@@ -106,7 +106,11 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
     return { moment: 'stop', color: QUIET_COLOR, kicker: end.tomatoes > 0 ? `${end.tomatoes} ${end.tomatoes === 1 ? 'tomato' : 'tomatoes'} this sitting` : 'Sitting over', title }
   }
   if (before.status === 'running' && s.desk.status === 'paused') return { moment: 'pause', color: QUIET_COLOR, kicker: 'Paused', title: deskTitle(s) }
-  if ((before.status === 'paused' || before.status === 'ready') && s.desk.status === 'running') return { moment: 'resume', color: pulseColor(s), kicker: 'Resumed', title: deskTitle(s) }
+  if ((before.status === 'paused' || before.status === 'ready') && s.desk.status === 'running') {
+    // On another task than the one that stood here: an agent's start, heard of later (the Mac was asleep).
+    if (before.id !== onDeskId(s)) return { moment: 'switch', color: pulseColor(s), kicker: 'Switched to', title: deskTitle(s) }
+    return { moment: 'resume', color: pulseColor(s), kicker: 'Resumed', title: deskTitle(s) }
+  }
   const tomato = events.find((e): e is Extract<HudEvent, { type: 'tomato' }> => e.type === 'tomato')
   if (tomato) {
     const entry = tomato.entryId ? s.entries.find((x) => x.id === tomato.entryId) : undefined

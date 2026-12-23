@@ -279,9 +279,9 @@ const ourResource = (r: string | undefined) => !r || [MCP_URL, `${MCP_URL}/`, PU
 /** An access token's account, as the MCP endpoint's gate asks (requireBearerAuth). */
 export async function verifyAccessToken(token: string): Promise<AuthInfo> {
   if (!token.startsWith('mya_') || token.length > 200) throw new OAuthError(OAuthErrorCode.InvalidToken, 'Unknown token')
-  const { rows } = await pool.query<{ expires_at: Date; user_id: string; client_id: string; scope: string; token_version: number; current: number }>(
-    `SELECT t.expires_at, g.user_id, g.client_id, g.scope, g.token_version, u.token_version AS current
-     FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id
+  const { rows } = await pool.query<{ expires_at: Date; user_id: string; client_id: string; scope: string; token_version: number; current: number; agent: string }>(
+    `SELECT t.expires_at, g.user_id, g.client_id, g.scope, g.token_version, u.token_version AS current, c.name AS agent
+     FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id JOIN oauth_clients c ON c.id = g.client_id
      WHERE t.hash = $1 AND t.kind = 'access' AND g.revoked_at IS NULL`,
     [sha(token)],
   )
@@ -294,7 +294,7 @@ export async function verifyAccessToken(token: string): Promise<AuthInfo> {
     scopes: row.scope.split(' '),
     expiresAt: Math.floor(row.expires_at.getTime() / 1000),
     resource: new URL(MCP_URL),
-    extra: { userId: row.user_id },
+    extra: { userId: row.user_id, agent: row.agent },
   }
 }
 

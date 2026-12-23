@@ -1,6 +1,6 @@
 import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
-import type { Filing, Ledger } from '@core/index'
+import { brief, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
 import { costMicroUsd, rankModels } from './catalog'
 import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider } from './detect'
@@ -451,7 +451,7 @@ export class AiClerk {
       if (!parsed) return null
       const sessionMin = sessionOf(parsed.sessionMin, opts)
       const title = parsed.title.trim() || text.trim()
-      const quoted = `'${title.length > 40 ? title.slice(0, 39) + '…' : title}'`
+      const quoted = `'${brief(title)}'`
       if (parsed.ledgerCode?.toUpperCase() === 'LEISURE') {
         return { title, ledgerId: null, estimateMin: parsed.estimateMin, log: `couch ${quoted}: entertainment (clerk, ${model})`, model, confidence: confidenceOf(parsed.confidence), leisure: true }
       }
@@ -535,12 +535,12 @@ export class AiClerk {
         if (!entry) continue
         const code = typeof row.ledgerCode === 'string' ? row.ledgerCode : null
         if (code?.toUpperCase() === 'LEISURE') {
-          out.set(entry.id, { ledgerId: null, estimateMin: null, log: `couch '${entry.title.length > 40 ? entry.title.slice(0, 39) + '…' : entry.title}': entertainment (clerk, ${model}, from the tray)`, model, confidence: 'sure', leisure: true })
+          out.set(entry.id, { ledgerId: null, estimateMin: null, log: `couch '${brief(entry.title)}': entertainment (clerk, ${model}, from the tray)`, model, confidence: 'sure', leisure: true })
           continue
         }
         const when = code?.toUpperCase() === 'CALENDAR' && opts.calendar ? eventOf(row.event, opts.calendar.tz) : null
         if (when) {
-          const quoted = `'${entry.title.length > 40 ? entry.title.slice(0, 39) + '…' : entry.title}'`
+          const quoted = `'${brief(entry.title)}'`
           out.set(entry.id, 'event' in when
             ? { ledgerId: null, estimateMin: null, log: `calendar ${quoted} at ${eventStamp(when.event.start, opts.calendar!.tz)} for ${Math.round((when.event.end - when.event.start) / 60_000)}m (clerk, ${model}, from the tray)`, model, confidence: confidenceOf(row.confidence), event: when.event, title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 160) : undefined }
             : { ledgerId: null, estimateMin: null, log: `calendar ${quoted} on ${when.ask.day}, no time said (clerk, ${model}, from the tray)`, model, confidence: confidenceOf(row.confidence), eventAsk: when.ask })
@@ -550,7 +550,7 @@ export class AiClerk {
         if (proposal) {
           const fb = typeof row.fallbackCode === 'string' ? row.fallbackCode.toLowerCase() : ''
           const fallback = ledgers.find((l) => l.code.toLowerCase() === fb) ?? bestGuess(entry.title, ledgers)
-          const quoted = `'${entry.title.length > 40 ? entry.title.slice(0, 39) + '…' : entry.title}'`
+          const quoted = `'${brief(entry.title)}'`
           out.set(entry.id, { ledgerId: fallback?.id ?? null, estimateMin: null, log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, from the tray, unsure; proposes ledger ${proposal.name})`, model, confidence: 'unsure', newLedger: proposal, sessionMin: sessionOf(row.sessionMin, opts) })
           continue
         }
@@ -559,7 +559,7 @@ export class AiClerk {
         if (!ledger) continue
         const est = typeof row.estimateMin === 'number' && row.estimateMin > 0 ? Math.round(row.estimateMin) : null
         const confidence = named ? confidenceOf(row.confidence) : 'unsure'
-        const quoted = `'${entry.title.length > 40 ? entry.title.slice(0, 39) + '…' : entry.title}'`
+        const quoted = `'${brief(entry.title)}'`
         out.set(entry.id, { ledgerId: ledger.id, estimateMin: est, log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, from the tray${confidence === 'unsure' ? ', unsure' : ''})${est ? ` est ${est}m` : ''}`, model, confidence, sessionMin: sessionOf(row.sessionMin, opts) })
       }
       return out

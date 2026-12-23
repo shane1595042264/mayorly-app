@@ -16,7 +16,8 @@ import { settingsShape, settingsView, updateSettings } from './settings.js'
 type Data = Record<string, unknown>
 export interface Doors {
   user: () => string
-  read: (view: (s: MayorlyState, now: number) => Data) => Promise<Data>
+  /** `at`: the time by the clock the desk runs on. */
+  read: (view: (s: MayorlyState, at: number) => Data) => Promise<Data>
   write: <T>(fn: (raw: unknown, now: number) => Written<T>) => Promise<T>
   guarded: (name: string, fn: () => Promise<Data>) => Promise<any>
 }
@@ -124,7 +125,7 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
     description: 'Focus minutes by day and by ledger, and couch minutes by day, for the last days up to today.',
     inputSchema: z.strictObject({ days: z.number().int().min(1).max(366).default(7) }),
     annotations: READ,
-  }, async ({ days }) => guarded('mayorly_get_record', () => read((s, now) => recordView(s, days, now))))
+  }, async ({ days }) => guarded('mayorly_get_record', () => read((s, at) => recordView(s, days, at))))
 
   // ---- Ledgers ----
 
@@ -216,7 +217,7 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
     description: 'The market: things the person sells themself for coins, at their own prices, with the latest purchases and what was taken off.',
     inputSchema: z.strictObject({}),
     annotations: READ,
-  }, async () => guarded('mayorly_list_market', () => read((s, now) => marketView(s, now))))
+  }, async () => guarded('mayorly_list_market', () => read((s, at) => marketView(s, at))))
 
   server.registerTool('mayorly_market', {
     title: 'Change or buy from the market',

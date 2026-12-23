@@ -48,6 +48,17 @@ export function switchToAction(s: MayorlyState, f: FoundTask): Action | null {
 }
 
 /**
+ * What starting a task means: going to it, or, when the desk is on it already, starting its clock if that
+ * is stopped and ending a rest it waits behind. Null when the desk is running it.
+ */
+export function startAction(s: MayorlyState, f: FoundTask): Action | null {
+  const go = switchToAction(s, f)
+  if (go) return go
+  if (s.desk.block?.kind === 'rest') return { type: 'desk/skipRest' }
+  return s.desk.status === 'paused' || s.desk.status === 'ready' ? { type: 'desk/resume' } : null
+}
+
+/**
  * What letting go of the task switcher does: exactly the row it shows, so a tap goes to the task
  * worked on last, as Alt+Tab goes to the last window. The desk's own swap-back can point
  * elsewhere (an entry cleared since, whose ledger it falls back to; nothing at all after a parked
@@ -79,19 +90,28 @@ export function quickSwitch(s: MayorlyState): Action | null {
   return switcherAction(s, rows, start, start)
 }
 
+/** Chinese characters and kana, written with no space between words: any of them may begin a word. */
+const UNSPACED = '[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}]'
+const unspaced = new RegExp(UNSPACED, 'u')
+/** Where such a word meets another kind of letter or a digit, spaced by some people and not by others. */
+const SEAM = new RegExp(`(?<=${UNSPACED})(?=(?!${UNSPACED})[\\p{L}\\p{N}])|(?<=(?!${UNSPACED})[\\p{L}\\p{N}])(?=${UNSPACED})`, 'gu')
+
 /**
  * Lower case, with punctuation folded away, so "follow-up" is found by "followup" and "follow up".
  * Digits joined by a slash, a colon or a dot stay one word ("11/20", "7:30", "1.5"): a date is a
- * date, and "11/20" is not "11" and "20".
+ * date, and "11/20" is not "11" and "20". Full-width letters and digits are the plain ones, and
+ * "博德之门3" is the same as "博德之门 3".
  */
 export function foldSearch(text: string): string {
-  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const folded = text.replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
     // Letters with dots between them are one word: "n.d.a." is "nda".
     .replace(/(?<![\p{L}\p{N}])((?:\p{L}\.){2,}\p{L}?)/gu, (m) => m.replace(/\./g, ''))
     .toLowerCase().replace(/[\u2018\u2019'\-]/g, '')
     .replace(/(\p{N})([/:.])(?=\p{N})/gu, (_m, d: string, sep: string) => `${d}${JOIN[sep as keyof typeof JOIN]}`)
     .replace(/[^\p{L}\p{N}\s\u0001-\u0003]/gu, ' ').replace(/\s+/g, ' ').trim()
     .replace(/[\u0001-\u0003]/g, (c) => UNJOIN[c])
+  return unspaced.test(folded) ? folded.replace(SEAM, ' ') : folded
 }
 
 const JOIN = { '/': '\u0001', ':': '\u0002', '.': '\u0003' } as const
@@ -120,6 +140,25 @@ function nearWord(text: string, w: string): boolean {
   return text.split(' ').some((t) => oneEdit(w, t) || (t.length > w.length && (oneEdit(w, t.slice(0, w.length)) || oneEdit(w, t.slice(0, w.length + 1)))))
 }
 
+const STOP = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'my', 'on', 'in', 'at', 'with'])
+
+/**
+ * The words of a folded search that say which task. Small words ("the", "a") are left out, since a title
+ * that lacks them is no less the one: "review the lease" finds "Review lease renewal". Small words
+ * alone are all there is to go by, and stay.
+ */
+export function searchWords(folded: string): string[] {
+  const all = folded.split(' ')
+  const big = all.filter((w) => !STOP.has(w))
+  return big.length ? big : all
+}
+
+/** Whether some word of the text starts with this. */
+function startsWord(text: string, w: string): boolean {
+  if (text.startsWith(w) || text.includes(` ${w}`)) return true
+  return unspaced.test(w[0]) && text.includes(w)
+}
+
 /**
  * Open tasks for a search, best first: the flow, then the couch list. Every word has to appear in
  * the title or in the name of what the task belongs to, its ledger, the tray or the couch.
@@ -129,8 +168,6 @@ function nearWord(text: string, w: string): boolean {
  * then matches on the group alone, then titles one typo away; most recently used first within each.
  * No search: what was used last, then the top of the list.
  */
-const STOP = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'my', 'on', 'in', 'at', 'with'])
-
 export function findTasks(s: MayorlyState, query: string, limit = 8): FoundTask[] {
   const recent = new Map(recentTasks(s).map((f, i) => [idOf(f), i]))
   const soonest = (f: FoundTask) => recent.get(idOf(f)) ?? recent.size
@@ -156,12 +193,7 @@ export function findTasks(s: MayorlyState, query: string, limit = 8): FoundTask[
   // estimate, only marks) is not a search for everything: it finds nothing, unless a filing
   // ("legal:") chose a ledger to list.
   if (!q) return query.trim() && only === undefined ? [] : all.slice(0, limit).map((x) => x.found)
-  // Small words ("the", "a") that the title does not hold do not keep it out: "review the lease"
-  // finds "Review lease renewal". A search of only small words still needs them.
-  const allWords = q.split(' ')
-  const big = allWords.filter((w) => !STOP.has(w))
-  const words = big.length ? big : allWords
-  const startsWord = (text: string, w: string) => text.startsWith(w) || text.includes(` ${w}`)
+  const words = searchWords(q)
   return all
     .flatMap((x) => {
       // One letter, or two typed alone, count only where a word starts, so "e" or "le" does not
@@ -399,7 +431,8 @@ export function leisureSpentMs(s: MayorlyState, leisureId: Id, now: number): Ms 
   let ms = 0
   for (const seg of s.segments) {
     if (seg.kind !== 'leisure' || seg.leisureId !== leisureId) continue
-    ms += (seg.end ?? now) - seg.start
+    // Begun by a clock that runs ahead of this one, it has not run yet.
+    ms += Math.max(0, (seg.end ?? now) - seg.start)
   }
   return ms
 }

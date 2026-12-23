@@ -2,7 +2,7 @@ import { appleCredential } from './apple'
 import { useSyncExternalStore } from 'react'
 import type { Account, SyncStatus } from '../shared/bridge'
 import { SyncClient, type SyncMark } from '../shared/sync-client'
-import type { PhoneEngine } from './engine'
+import { MARK, type PhoneEngine } from './engine'
 import { googleIdToken } from './google'
 import { API_URL, hash, platformName, readJson, removeFile, writeJson } from './platform'
 
@@ -11,7 +11,6 @@ import { API_URL, hash, platformName, readJson, removeFile, writeJson } from './
 // Library folder, which iOS encrypts while the phone is locked; there is nothing else secret here.
 
 const SESSION = 'session.json'
-const MARK = 'sync.json'
 
 interface Session {
   token: string
@@ -53,8 +52,10 @@ export async function startAccount(engine: PhoneEngine): Promise<void> {
   session = await readJson<Session>(SESSION)
   client = new SyncClient(engine, API_URL, {
     hash,
-    loadMark: () => mark,
-    saveMark: (m) => void writeJson(MARK, m).catch(() => {}),
+    // Nothing was there to read, or nothing that could be: the mark is another save's.
+    loadMark: () => (engine.fresh ? null : mark),
+    loadSave: () => engine.takeSave(),
+    saveMark: (m) => engine.keep(m),
     newDevice: () => `${platformName}-${crypto.randomUUID().slice(0, 8)}`,
   }, (sync) => set({ sync }))
   client.onExpired = () => void signOut()

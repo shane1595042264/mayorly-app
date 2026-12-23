@@ -416,6 +416,38 @@ export interface Desk {
    * Taking over carries the clock on from here as if it never stopped. Null on the active device.
    */
   heldAt: Epoch | null
+  /**
+   * Where the AI prompt rule put the desk: the interval its last switch began, and the prompts that led there,
+   * the latest last, nothing else having moved the desk in between. An agent answering one of them is asked about
+   * the task it was typed on (beforePrompt). That interval still being the open one says the desk has not moved since.
+   */
+  prompted?: { segmentId: Id; sent: Prompted[] }
+}
+
+/** A prompt that switched the desk: when, the AI it went to, the task it was typed on, and whether the clock was running. */
+export interface Prompted {
+  at: Epoch
+  app: string
+  on: { entryId: Id | null; ledgerId: Id | null; leisureId: Id | null }
+  running: boolean
+}
+
+/**
+ * A word the desk was given, when and on which device. Without a `kind` somebody told it something: a
+ * task picked, a pause, a clear. `used`: somebody did something else there, which gives that device the desk
+ * as it stands. `self`: a rule there moved it (a stream's death). `away`: the device went, or found that it
+ * had been gone, and its clock stopped. `still`: another device that had been given it was gone again, or was
+ * given it by mistake, and it had been running on this one all along. `asked`: an AI agent told it, for that device.
+ */
+export interface Word {
+  at: Epoch
+  by: Id
+  kind?: 'used' | 'self' | 'away' | 'still'
+  asked?: true
+  /** Of `used`: the computer it ran on was taken to be gone since then, nothing having been heard of it. */
+  gone?: Epoch
+  /** Read off the claim of an app from before there were words, which keeps its last one only: what it had heard until then it cannot say. */
+  bare?: true
 }
 
 export interface DeskDevice {
@@ -424,6 +456,8 @@ export interface DeskDevice {
   name: string
   /** The last thing a person did there. */
   at: Epoch
+  /** It was an AI agent, asked to act for this computer (the connector), and nobody has done anything there since. */
+  asked?: true
 }
 
 export interface TokenTx {
@@ -471,6 +505,8 @@ export interface LeisureItem {
   title: string
   createdAt: Epoch
   archivedAt: Epoch | null
+  /** Finished (leisure/clear), and not only taken off the list. */
+  doneAt?: Epoch
   /** The quick drawer, as on an entry. */
   notes?: string
   subtasks?: Subtask[]
@@ -623,6 +659,10 @@ export interface MayorlyState {
   recipes: Recipe[]
   /** Changes to one computer's own settings asked for from outside it (the connector). Each computer carries one out once, as it arrives. */
   deviceOrders: DeviceOrder[]
+  /** The words the desk was given, oldest first, the last WORD_CAP. Two copies tell by them which has the desk as it is, and for how long each one's clock was timing it (handover.ts). */
+  words?: Word[]
+  /** The last push of each device that is in this document, by the name it syncs under: how a push whose answer was lost is known to have arrived (sync-client.ts). */
+  pushes?: Record<string, string>
   /** Birthdays from Contacts: each Mac's or iPhone's own list, by its device id (`core/birthdays.ts`). Syncs. */
   birthdays: Record<string, BirthdayBook>
 }

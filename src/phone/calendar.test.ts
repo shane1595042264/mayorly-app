@@ -3,7 +3,7 @@ import { birthdayIndex, firstRunState, reduce, type Action, type CalBlock, type 
 import { replanAction, startOfDayIn, wallClock, zonedEpoch } from '../shared/windows'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
-  minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, rangeLabel, runningOn, startAction, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
+  minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, rangeLabel, runningOn, startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
   wallTimeLabel, weekDays, weekStart, whenLabel, zoneAt, zoneName, type Placed,
 } from './calendar'
 
@@ -416,8 +416,10 @@ describe('Start now', () => {
   it('picks the entry from an idle desk', () => {
     const w = world(at(2026, 12, 19, 9))
     const id = w.s.entries[0].id
-    expect(startAction(w.s, id)).toEqual({ type: 'desk/select', entryId: id, ledgerId: w.s.ledgers[0].id })
-    expect(startAction(w.s, 'nobody')).toBeNull()
+    expect(startEntry(w.s, id)).toEqual({ type: 'desk/select', entryId: id, ledgerId: w.s.ledgers[0].id })
+    expect(startEntry(w.s, 'nobody')).toBeNull()
+    w.run({ type: 'entry/complete', id })
+    expect(startEntry(w.s, id)).toBeNull()
   })
 
   it('does nothing on a desk already running it, starts it when paused, and ends a rest before it', () => {
@@ -426,15 +428,20 @@ describe('Start now', () => {
     const id = w.s.entries[0].id
     w.run({ type: 'desk/select', entryId: id, ledgerId: w.s.ledgers[0].id })
     expect(runningOn(w.s, id)).toBe(true)
-    expect(startAction(w.s, id)).toBeNull()
+    expect(startEntry(w.s, id)).toBeNull()
     w.run({ type: 'desk/pause' })
-    expect(startAction(w.s, id)).toEqual({ type: 'desk/resume' })
+    expect(startEntry(w.s, id)).toEqual({ type: 'desk/resume' })
     w.run({ type: 'desk/resume' })
     // Past the end of focus: a rest, with the entry behind it.
     w.run({ type: 'desk/tick' }, now + 26 * MIN)
     expect(w.s.desk.block?.kind).toBe('rest')
     expect(runningOn(w.s, id)).toBe(false)
-    expect(startAction(w.s, id)).toEqual({ type: 'desk/skipRest' })
+    expect(startEntry(w.s, id)).toEqual({ type: 'desk/skipRest' })
+    // Its next block waiting for somebody.
+    w.run({ type: 'settings/update', patch: { autoStartFocus: false } })
+    w.run({ type: 'desk/tick' }, now + 31 * MIN)
+    expect(w.s.desk).toMatchObject({ status: 'ready', block: { kind: 'focus' } })
+    expect(startEntry(w.s, id)).toEqual({ type: 'desk/resume' })
   })
 
   it('switches back to a parked session rather than starting the entry afresh', () => {
@@ -442,7 +449,7 @@ describe('Start now', () => {
     const [a, b] = w.s.entries
     w.run({ type: 'desk/select', entryId: a.id, ledgerId: a.ledgerId })
     w.run({ type: 'desk/select', entryId: b.id, ledgerId: b.ledgerId })
-    expect(startAction(w.s, a.id)).toEqual({ type: 'desk/switch' })
+    expect(startEntry(w.s, a.id)).toEqual({ type: 'desk/switch' })
   })
 })
 

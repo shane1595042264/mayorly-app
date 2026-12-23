@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { firstRunState, migrate, type MayorlyState } from '@core/index'
 
@@ -12,6 +12,8 @@ import { firstRunState, migrate, type MayorlyState } from '@core/index'
 interface Saved {
   lastBeat: number | null
   state: MayorlyState
+  /** What the sync last matched the server on (sync.ts), in the one file, so a save and a backup each have their own. */
+  mark?: unknown
   /** Set when the save could not be read and this came from a backup. */
   restoredFrom?: string
   /** No save existed: the first launch on this machine. */
@@ -26,6 +28,10 @@ export class Store {
   readonly backups: string
   private timer: NodeJS.Timeout | null = null
   private pending: Saved | null = null
+  /** The mark of the save that was read. Undefined when an app from before it was kept there wrote it; null when it stands for nothing. */
+  mark: unknown = null
+  /** The save as it was written and as it was read, for the sync to go by (Engine.takeSave). */
+  opened: { raw: unknown; state: MayorlyState } | null = null
 
   constructor(readonly dir: string) {
     mkdirSync(dir, { recursive: true })
@@ -37,6 +43,7 @@ export class Store {
     if (!existsSync(this.file)) return { lastBeat: null, state: firstRunState(Date.now(), newId), fresh: true }
     try {
       const saved = this.read(this.file)
+      this.mark = saved.mark
       this.daily()
       return saved
     } catch (err) {
@@ -52,6 +59,7 @@ export class Store {
         try {
           const saved = this.read(join(this.backups, name))
           console.warn(`[store] restored from backup ${name}`)
+          this.mark = saved.mark ?? null
           return { ...saved, restoredFrom: name }
         } catch {
           // Try the next one.
@@ -65,19 +73,21 @@ export class Store {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<Saved>
     const state = migrate(raw.state)
     if (!state) throw new Error('unrecognised schema')
-    return { lastBeat: raw.lastBeat ?? null, state }
+    this.opened = { raw: raw.state, state }
+    return { lastBeat: raw.lastBeat ?? null, state, mark: raw.mark }
   }
 
   save(state: MayorlyState, lastBeat: number | null) {
-    this.pending = { state, lastBeat }
+    this.pending = { state, lastBeat, mark: this.mark }
     if (this.timer) return
     this.timer = setTimeout(() => this.flush(), 400)
   }
 
-  flush() {
+  /** Whether what there was to write is written. */
+  flush(): boolean {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if (!this.pending) return
+    if (!this.pending) return true
     const tmp = `${this.file}.tmp`
     try {
       writeFileSync(tmp, JSON.stringify(this.pending))
@@ -85,9 +95,10 @@ export class Store {
       this.pending = null
     } catch (err) {
       console.error('[store] could not save:', err)
-      return
+      return false
     }
     this.daily()
+    return true
   }
 
   /** A copy of the save as it is now, before something replaces the whole state. */
@@ -99,10 +110,12 @@ export class Store {
     this.prune(`mayorly-${reason}-`, EVENT_KEEP)
   }
 
-  /** Backups, newest first. */
+  /** Backups, newest first: by when each was made, since a day's and one before a sync are named apart. */
   list(): string[] {
     try {
-      return readdirSync(this.backups).filter((n) => n.startsWith('mayorly-') && n.endsWith('.json')).sort().reverse()
+      const made = (n: string) => statSync(join(this.backups, n)).mtimeMs
+      return readdirSync(this.backups).filter((n) => n.startsWith('mayorly-') && n.endsWith('.json'))
+        .map((n) => ({ n, at: made(n) })).sort((a, b) => b.at - a.at || (a.n < b.n ? 1 : -1)).map((x) => x.n)
     } catch {
       return []
     }

@@ -23,3 +23,9 @@ export function span(ms: number): string {
   if (h === 0) return `${m}m`
   return m === 0 ? `${h}h` : `${h}h ${m}m`
 }
+
+/** Text cut to a length, and never through the middle of an emoji: the server's database refuses a document with half of one. */
+export const cut = <T extends string | undefined>(text: T, max: number): T => text?.slice(0, max).replace(/[\ud800-\udbff]$/, '') as T
+
+/** A title as a log line names it: "Call the bank about the car lo…". */
+export const brief = (title: string, max = 40): string => (title.length > max ? `${cut(title, max - 1)}…` : title)

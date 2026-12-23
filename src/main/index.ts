@@ -216,11 +216,24 @@ function boot() {
   }
   // A locked screen or a sleeping machine is not a desk. The rule that time the app could not
   // see is not desk time, applied the moment it starts; the user resumes when they are back.
-  const hold = () => {
-    if (engine.state.desk.status === 'running') engine.dispatch({ type: 'desk/pause', at: Date.now() })
+  // Sent at once, since the computer is about to be gone: an AI agent asked something meanwhile acts on
+  // the desk as the server has it.
+  const away = new Set<'asleep' | 'locked'>()
+  const left = (how: 'asleep' | 'locked') => () => {
+    away.add(how)
+    if (engine.state.desk.status !== 'running') return
+    engine.dispatch({ type: 'desk/pause', at: Date.now() })
+    void sync.flush()
   }
-  powerMonitor.on('suspend', hold)
-  powerMonitor.on('lock-screen', hold)
+  // Each ends on its own word: a lid opened on a locked screen is still nobody there.
+  const back = (how: 'asleep' | 'locked') => () => {
+    away.delete(how)
+    onFieldMode?.()
+  }
+  powerMonitor.on('suspend', left('asleep'))
+  powerMonitor.on('lock-screen', left('locked'))
+  powerMonitor.on('resume', back('asleep'))
+  powerMonitor.on('unlock-screen', back('locked'))
 
   // The AI clerk: a captured line goes to the user's own model first, when there is
   // one, and arrives at the reducer with its filing. Any failure files by prefix.
@@ -279,6 +292,8 @@ function boot() {
   engine.onSwitch((r) => {
     switches.add(r)
     log.info('[switch]', `${endLabel(r.from)} -> ${endLabel(r.to)}: ${r.via}${r.detail ? ` (${r.detail})` : ''}`)
+    // Asked of an AI agent ("switch to Baldur's Gate 3"), which did it through the connector.
+    if (r.asked && r.to) say({ phase: 'done', text: `${r.asked}: ${r.status === 'running' ? 'on' : 'paused on'} ${short(r.to.title)}` })
   })
   ipcMain.handle(IPC.switchLogGet, () => switches.list())
   /** A switch that was let go, kept in the log so you can see why nothing moved. */
@@ -454,6 +469,8 @@ function boot() {
     sync.setSession(session.token)
     keySync.setSession(session.token)
   }
+  // What the other devices and the agents did while this one slept, without waiting for the poll.
+  powerMonitor.on('resume', () => sync.poke())
   overlay.win.webContents.on('did-finish-load', () => {
     send(IPC.account, session?.user ?? null)
     send(IPC.sync, sync.current())
@@ -578,6 +595,7 @@ function boot() {
     }
   })
 
+  let quitting = false
   // What the desk looked like before each step, for the moments only a change shows (a pause, a rest ending).
   let seen = deskSeen(engine.state)
   engine.on((state, events) => {
@@ -598,7 +616,7 @@ function boot() {
     const hit = impactFor(events, seen, state, device.id)
     seen = deskSeen(state)
     // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs.
-    if (hit && !state.settings.gaming && ownLeagueMatchNow() !== true) overlay.impact(hit, state.settings.impact.words)
+    if (hit && !quitting && !state.settings.gaming && ownLeagueMatchNow() !== true) overlay.impact(hit, state.settings.impact.words)
   })
   ipcMain.on(IPC.effectDone, (e) => overlay.effectDone(e.sender))
   ipcMain.on(IPC.impactPreview, (_e, moment: ImpactMoment, style: ImpactStyle) => {
@@ -1072,6 +1090,7 @@ function boot() {
   let flushed = false
   const updates = installUpdates(dataDir)
   updates.beforeInstall = async () => {
+    stopWork()
     engine.stop()
     await sync.flush()
     flushed = true
@@ -1089,11 +1108,12 @@ function boot() {
   // changed card, or the Plus menu) to close. On a Mac the prompt is app-modal and the overlay
   // floats above everything, so a prompt shown under an open deck froze both; while it is up the
   // overlay also yields, so a panel opened meanwhile (a hotkey) still sits under it. Later leaves
-  // it for the next launch.
+  // it for the next launch. Never while quitting, whose own pause stops the block, nor with the
+  // screen locked or the computer going to sleep, when nobody is there to answer.
   let offered: string | null = null
   const offerUpdate = async () => {
     const version = updates.ready()
-    if (!version || version === offered || dialogOpen) return
+    if (!version || version === offered || dialogOpen || quitting || away.size) return
     const { status, block } = engine.state.desk
     if (status === 'running' && block?.kind === 'focus') return
     if (overlay.mode !== 'field') return
@@ -1171,11 +1191,20 @@ function boot() {
   })
   // macOS: opening the app again from Finder or Launchpad arrives here, not as a second instance.
   app.on('activate', () => command('deck'))
-  app.on('before-quit', (e) => {
-    engine.stop()
-    stream.stop()
+  // The next launch pauses a desk left running anyway. Paused as the app goes, the server is told: an AI
+  // agent asked for something overnight would otherwise find the clock still running, and count the night.
+  const stopWork = () => {
+    if (quitting) return
+    quitting = true
+    // First, so League's own note of a running task, which a restart mid-match reads, stays as it was.
     league.stop()
+    stream.stop()
     bg3.stop()
+    if (engine.state.desk.status === 'running') engine.dispatch({ type: 'desk/pause', at: Date.now() })
+  }
+  app.on('before-quit', (e) => {
+    stopWork()
+    engine.stop()
     stopAgents()
     macWatchOn(false)
     if (flushed || sync.current().phase === 'off') return
@@ -1185,8 +1214,19 @@ function boot() {
     void sync.flush().finally(() => app.quit())
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())
-  // Windows: the user logs out or shuts down; the save is flushed like a quit.
-  ;(app as unknown as NodeJS.EventEmitter).on('session-end', () => engine.stop())
+  // Windows: the person logs out or shuts down. A window is told, not the app, and nothing quits. Asked first,
+  // which can still be called off: what there is goes to disk and to the server. Then told: as at a quit.
+  if (process.platform === 'win32') {
+    overlay.win.on('query-session-end', () => {
+      engine.save()
+      void sync.flush()
+    })
+    overlay.win.on('session-end', () => {
+      stopWork()
+      engine.stop()
+      void sync.flush()
+    })
+  }
   // The HUD lives in the tray; closing its window is not quitting.
   app.on('window-all-closed', () => {})
 }

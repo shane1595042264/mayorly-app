@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '../core/index'
-import { digitsOf, hear, makeVoice, picked, tidy, VOICE_START, WINDOW_MS, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
+import { digitsOf, hear, makeVoice, picked, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
 
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
 const EAGER: VoiceOptions = { askBeforeClear: false }
@@ -241,5 +241,154 @@ describe('voice: running it', () => {
     await voice.hear('and then we went to the beach')
     expect(captured).toEqual(['buy eggs'])
     expect(shown.map((r) => r.kind)).toEqual(['capture'])
+  })
+})
+
+describe('a task by the name an agent was given', () => {
+  function tasks(lines: string[], couch: string[] = [], onDesk?: string) {
+    let n = 0
+    let s: MayorlyState = { ...sampleState(T0, () => `t${++n}`), entries: [], leisure: [] }
+    const run = (a: Action) => (s = reduce(s, a, { now: T0, newId: () => `t${++n}`, random: () => 0.5, device: 'here' }).state)
+    for (const text of lines) run({ type: 'entry/capture', text })
+    for (const title of couch) run({ type: 'leisure/add', title })
+    if (onDesk) run({ type: 'desk/select', entryId: s.entries.find((e) => e.title === onDesk)!.id })
+    return s
+  }
+  const titles = (a: Asked) => {
+    const of = (f: { kind: string; entry?: { title: string }; item?: { title: string } }) => f.entry?.title ?? f.item!.title
+    return [a.kind, ...('task' in a ? [of(a.task)] : 'tasks' in a ? a.tasks.map(of).sort() : [])]
+  }
+
+  it('starts only a title that holds the whole name', () => {
+    const s = tasks(['Chapter 2', 'Email Mike about the lease', 'Restaurant booking', 'Book flights to Rome'], ["Baldur's Gate 3", "Baldur's Gate stream"])
+    expect(titles(taskAsked(s, 'Baldur\u2019s Gate three'))).toEqual(['one', "Baldur's Gate 3"])
+    expect(titles(taskAsked(s, 'the lease email to Mike'))).toEqual(['one', 'Email Mike about the lease'])
+    expect(titles(taskAsked(s, 'booking the restaurant'))).toEqual(['one', 'Restaurant booking'])
+    // Not one letter, one word or one number away from what was asked for: those are offered, and nothing starts.
+    expect(titles(taskAsked(s, 'Chapter 3'))[0]).not.toBe('one')
+    expect(titles(taskAsked(s, 'Email Sarah'))[0]).not.toBe('one')
+    expect(titles(taskAsked(s, 'rest'))[0]).not.toBe('one')
+    expect(titles(taskAsked(s, "Baldur's Gate"))).toEqual(['many', "Baldur's Gate 3", "Baldur's Gate stream"])
+    expect(titles(taskAsked(s, 'the moon landing'))).toEqual(['none'])
+    expect(titles(taskAsked(s, '  '))).toEqual(['none'])
+  })
+
+  it('prefers the title that is the name to those that only begin with it, and asks between two alike', () => {
+    expect(titles(taskAsked(tasks(['Report', 'Report for Ann']), 'report'))).toEqual(['one', 'Report'])
+    expect(titles(taskAsked(tasks(['Report for Ann', 'Write the report']), 'report'))).toEqual(['one', 'Report for Ann'])
+    expect(titles(taskAsked(tasks(['legal: Report', 'dance: Report', 'Report for Ann']), 'report'))).toEqual(['many', 'Report', 'Report'])
+    // Beginning with a word that begins alike is not beginning with it.
+    expect(titles(taskAsked(tasks(['Dishes for Ann', 'Buy a dish']), 'dish'))).toEqual(['many', 'Buy a dish', 'Dishes for Ann'])
+  })
+
+  it('counts the one on the desk like any other, and says when it is there already', () => {
+    const s = tasks(['Write the report', 'Send the report'], [], 'Send the report')
+    // To a person at the desk there is one other report to switch to; an agent asks which.
+    expect(taskNamed(s, 'report')).toMatchObject({ kind: 'one', task: { entry: { title: 'Write the report' } } })
+    expect(titles(taskAsked(s, 'report'))).toEqual(['many', 'Send the report', 'Write the report'])
+    expect(titles(taskAsked(s, 'send the report'))).toEqual(['already', 'Send the report'])
+    expect(taskNamed(s, 'send the report')).toMatchObject({ kind: 'already' })
+  })
+
+  it('reads Chinese, which has no spaces, full-width letters and accents', () => {
+    const s = tasks(['给妈妈打电话', '写周报', '周一开会', 'Caf\u00e9 r\u00e9sum\u00e9'], ['博德之门3'])
+    expect(titles(taskAsked(s, '打电话'))).toEqual(['one', '给妈妈打电话'])
+    expect(titles(taskAsked(s, '周报'))).toEqual(['one', '写周报'])
+    expect(titles(taskAsked(s, '博德之门 3'))).toEqual(['one', '博德之门3'])
+    expect(titles(taskAsked(s, '周二开会'))[0]).not.toBe('one')
+    // Japanese marks a letter as another: not an accent to fold away.
+    expect([titled('カレンダー', 'カレンダー'), titled('カレンダー', 'ガレンダー')]).toEqual([true, false])
+    expect(titles(taskAsked(s, 'cafe resume'))).toEqual(['one', 'Caf\u00e9 r\u00e9sum\u00e9'])
+    expect(titles(taskAsked(s, 'ＣＡＦＥ'))).toEqual(['one', 'Caf\u00e9 r\u00e9sum\u00e9'])
+  })
+
+  it('reads a number however it is written, a Roman one too, on either side', () => {
+    const s = tasks(['Part II of the essay', 'Read chapter 12'], ['GTA VI', 'Hades II', "Baldur's Gate 3", 'Final Fantasy X'])
+    for (const [name, title] of [
+      ['GTA 6', 'GTA VI'], ['gta six', 'GTA VI'], ['gta6', 'GTA VI'], ['Hades two', 'Hades II'], ['Baldurs Gate III', "Baldur's Gate 3"],
+      ['final fantasy ten', 'Final Fantasy X'], ['part 2 of the essay', 'Part II of the essay'], ['chapter twelve', 'Read chapter 12'],
+    ]) expect(titles(taskAsked(s, name)), name).toEqual(['one', title])
+    expect(taskNamed(s, 'gta six')).toMatchObject({ kind: 'one', task: { item: { title: 'GTA VI' } } })
+    expect(titles(taskAsked(s, 'GTA 5'))).toEqual(['near', 'GTA VI'])
+    // I is a word, and one letter is a numeral only where a sequel's is.
+    expect(['i mix x and v', 'x', 'season x'].map(digitsOf)).toEqual(['i mix x and 5', 'x', 'season 10'])
+  })
+
+  it('takes a number or a mark that says another thing for another name', () => {
+    const s = tasks(['C++ homework', 'Day 2 of 3', 'Pack 3 boxes for room 2', 'Form 1040 for 2026'])
+    for (const name of ['the C# homework', 'the C homework', 'Day 3', 'Day 3 of 2', 'pack 2 boxes for room 3']) expect(titles(taskAsked(s, name))[0], name).toBe('near')
+    for (const [name, title] of [['homework', 'C++ homework'], ['day 2', 'Day 2 of 3'], ['boxes for room 2', 'Pack 3 boxes for room 2'], ['the 2026 form', 'Form 1040 for 2026'], ['form 1040', 'Form 1040 for 2026']]) expect(titles(taskAsked(s, name)), name).toEqual(['one', title])
+    expect(taskNamed(s, 'day three').kind).toBe('none')
+    // Both open: the very title is the one.
+    expect(titles(taskAsked(tasks(['C++ homework', 'C# homework']), 'C# homework'))).toEqual(['one', 'C# homework'])
+  })
+
+  it('offers what is somewhat like it when no title holds the name, the most alike first', () => {
+    const s = tasks(['Resume', 'Tax return', 'Grocery run', 'Fix the box', 'Call Mom', 'IEM 12/8', 'Email Mom the photos', '简历', '买菜'], ["Baldur's Gate 3", 'League of Legends'])
+    for (const [name, ...near] of [
+      ['the resume task', 'Resume'], ['updating my resume', 'Resume'], ['taxes', 'Tax return'], ['groceries', 'Grocery run'], ['the boxes', 'Fix the box'], ['IEM 12/08', 'IEM 12/8'],
+      ['我的简历', '简历'], ['去买菜', '买菜'], ['BG3', "Baldur's Gate 3"], ['LoL', 'League of Legends'], ['calling mom', 'Call Mom', 'Email Mom the photos'],
+    ]) expect(titles(taskAsked(s, name)), name).toEqual(['near', ...near])
+    const first = (a: Asked) => (a as { tasks: { entry: { title: string } }[] }).tasks[0].entry.title
+    expect(first(taskAsked(s, 'emailing mom photos'))).toBe('Email Mom the photos')
+    expect(first(taskAsked(tasks(['Grocery list', 'Grocery run for the party']), 'groceries partying run'))).toBe('Grocery run for the party')
+    expect(titles(taskAsked(s, 'the moon landing'))).toEqual(['none'])
+    // A word said about any task, one of two letters, or a number that only begins like another is no likeness.
+    const other = tasks(['Task board cleanup', 'Golf lesson', '1000 words of the essay'])
+    for (const name of ['the budget task', 'go home', '100 squats']) expect(titles(taskAsked(other, name)), name).toEqual(['none'])
+  })
+
+  it('starts nothing when a small word, a ledger\'s name or a word that looks like a plural is all that makes it fit', () => {
+    for (const [name, title] of [
+      ['Part A', 'Part B'], ['plan A', 'Plan B for the launch'], ['plan a trip', 'Plan B trip'], ['check in', 'Check out the new CRM'], ['turn on the heater', 'Turn off the heater'], ['sign in for the race', 'Sign up for the race'],
+      ['work out', 'WRK: Figure out the budget'], ['health insurance', 'HLT: Insurance for the car'], ['work on the page', 'WRK: Fix the login page'], ['the news', 'New lease'], ['plan', 'Book planes'],
+    ]) {
+      const s = tasks([], [])
+      const ledger = /^(\w{3}): (.*)$/.exec(title)
+      const id = ledger ? 'led' : null
+      const at = { ...s, ledgers: ledger ? [{ ...s.ledgers[0], id: 'led', name: ledger[1] === 'WRK' ? 'Work' : 'Health', code: ledger[1] }] : s.ledgers }
+      const one = reduce(at, { type: 'entry/add', title: ledger?.[2] ?? title, ledgerId: id, estimateMin: null } as Action, { now: T0, newId: () => 'e', random: () => 0.5, device: 'here' }).state
+      expect(titles(taskAsked(one, name)), name).toEqual(['near', ledger?.[2] ?? title])
+    }
+    // An article goes without saying, and so does where it lives, at the end or before its whole title.
+    for (const [name, title, home] of [['write a letter', 'Write letter to Bob', ''], ['a letter to Bob', 'Letter to Bob', ''], ['the email to Ann', 'Email Ann', ''], ['the report in work', 'Quarterly report', 'work wrk'], ['work report', 'Report', 'work wrk'], ['gym legs', 'Legs', 'gym gym'], ['legs at the gym', 'Legs', 'gym gym'], ['log in', 'Fix the log in page', ''], ['the bug', 'Fix 3 bugs', ''], ['box', 'Buy boxes', '']]) {
+      expect(titled(title, name, home), name).toBe(true)
+    }
+    expect(titled('Work', 'work', 'work wrk')).toBe(true)
+  })
+
+  it('finds no Chinese name across two other words or inside a longer number, and asks where the cut is anybody\'s guess', () => {
+    for (const [title, name] of [['安排明日语音会议', '日语'], ['去北京大学', '京大'], ['作业三十', '作业三'], ['第二十一集', '第二十集'], ['B组会议', 'A组会议']]) expect(titled(title, name), name).toBe(false)
+    for (const [title, name] of [['写日语作业', '日语'], ['A组会议', 'A组会议'], ['第二集', '第二集'], ['买花生日用', '花生']]) expect(titled(title, name), name).toBe(true)
+    // Nothing starts for want of the other: 写作业 may be cut as 写作 and 业.
+    expect(titles(taskAsked(tasks(['写作业', '做作业本']), '作业'))).toEqual(['many', '做作业本', '写作业'].sort((a, b) => Number(b === 'many') - Number(a === 'many') || (a < b ? -1 : 1)))
+    expect(titles(taskAsked(tasks(['作业三', '作业三十']), '作业三'))).toEqual(['one', '作业三'])
+  })
+
+  it('names the others when only one begins with the name', () => {
+    const s = tasks([], ['League of Legends', 'Watch league stream'])
+    const a = taskAsked(s, 'league')
+    expect(titles(a)).toEqual(['one', 'League of Legends'])
+    expect('also' in a && a.also?.map((f) => (f.kind === 'leisure' ? f.item.title : ''))).toEqual(['Watch league stream'])
+    expect(taskAsked(s, 'League of Legends')).not.toHaveProperty('also')
+  })
+
+  it('knows a ledger by its name or its code, unless a task has that very name', () => {
+    const s = tasks(['dance: Footwork', 'legal: Dance contract'])
+    for (const name of ['Dance', 'the dance ledger', 'my dance ledger', 'DNC', 'back to dance', 'ledger time in Dance']) expect(titles(taskAsked(s, name)), name).toEqual(['ledger', 'Footwork'])
+    expect(titles(taskAsked(tasks(['legal: Dance']), 'dance'))).toEqual(['one', 'Dance'])
+    expect(titles(taskAsked(s, 'the dance contract'))).toEqual(['one', 'Dance contract'])
+  })
+
+  it('holds a name as a person would say it: plurals, hyphens and words run together', () => {
+    expect(titled('Follow-up with Ann', 'follow up')).toBe(true)
+    expect(titled('Do the dishes', 'dish')).toBe(true)
+    expect(titled('Pay invoices', 'invoice')).toBe(true)
+    expect(titled('Stream watch', 'streamwatch')).toBe(true)
+    expect(titled('Restaurant booking', 'rest')).toBe(false)
+    for (const [title, name] of [['Day 2 of 3', 'day 3'], ['Learn C++', 'learn C'], ['Learn C', 'learn C++']]) expect(titled(title, name), name).toBe(false)
+    // Where it lives counts beside a word of the title, never alone.
+    expect(titled('Quarterly report', 'the report in work', 'work wrk')).toBe(true)
+    expect(titled('Quarterly report', 'work', 'work wrk')).toBe(false)
   })
 })

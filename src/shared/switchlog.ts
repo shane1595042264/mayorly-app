@@ -13,6 +13,8 @@ export interface SwitchWhy {
   cause: SwitchCause
   via: string
   detail?: string
+  /** The AI agent you asked, when it moved the desk through the connector: the pet names it. */
+  asked?: string
 }
 
 /** One end of a switch: the task as it was named then (it may be renamed or deleted later). */
@@ -60,8 +62,14 @@ export function deskEnd(s: MayorlyState): SwitchEnd | null {
   return null
 }
 
+/** A sync brought an act an AI agent made for the computer running the desk: a claim of its own that was not here before. */
+export function askedNow(before: MayorlyState, after: MayorlyState): boolean {
+  const [was, is] = [before.desk.device, after.desk.device]
+  return !!is?.asked && (was?.id !== is.id || was.at !== is.at)
+}
+
 /** What moved the desk when the call site did not say: read from the step itself. */
-export function switchCause(action: Action, after: MayorlyState, events: HudEvent[]): SwitchWhy {
+export function switchCause(action: Action, before: MayorlyState, after: MayorlyState, events: HudEvent[]): SwitchWhy {
   const notice = (start: string) => events.some((e) => e.type === 'notice' && e.text.startsWith(start))
   switch (action.type) {
     case 'desk/tick': {
@@ -72,8 +80,14 @@ export function switchCause(action: Action, after: MayorlyState, events: HudEven
       return { cause: 'timer', via: 'The block ended' }
     }
     case 'sync/merge':
-    case 'sync/replace':
+    case 'sync/replace': {
+      const who = action.agent ?? 'an AI agent'
+      // The reducer says something of a sync only when an agent acted for this computer just now
+      // (actedFor), and then the pet does too. One made for another computer, or while this one slept, is only logged.
+      if (events.length) return { cause: 'ai', via: `Asked ${who}`, detail: 'through the Mayorly connector', asked: who }
+      if (askedNow(before, after)) return { cause: 'ai', via: `Asked ${who}`, detail: `on ${after.desk.device?.name ?? 'another computer'}, through the Mayorly connector` }
       return { cause: 'sync', via: `From ${after.desk.device?.name ?? 'another computer'}` }
+    }
     case 'entry/toLeisure':
       return { cause: 'clerk', via: 'The clerk moved it to the couch list' }
     case 'desk/switch':
@@ -115,7 +129,9 @@ export function switchRecord(before: MayorlyState, after: MayorlyState, action: 
   const from = deskEnd(before)
   const to = deskEnd(after)
   if ((from?.key ?? null) === (to?.key ?? null)) return null
-  return { id, at, from, to, status: after.desk.status, ...(why ?? switchCause(action, after, events)) }
+  // Nor does one done elsewhere, when a sync brings it.
+  if (action.type.startsWith('sync/') && from?.kind === 'ledger' && to?.kind === 'ledger' && from.key !== 'l:tray' && !after.ledgers.some((l) => `l:${l.id}` === from.key)) return null
+  return { id, at, from, to, status: after.desk.status, ...(why ?? switchCause(action, before, after, events)) }
 }
 
 /** A record checked as it comes back from the file; null when it is not one. */

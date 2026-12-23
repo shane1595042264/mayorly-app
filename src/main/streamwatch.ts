@@ -38,6 +38,7 @@ import {
   type WordMemory,
   type WordTick,
 } from '../shared/streamdeath'
+import { askedNow } from '../shared/switchlog'
 import type { Engine } from './engine'
 import { ownLeagueMatch, ownLeagueMatchNow } from './leaguewatch'
 import { log } from './log'
@@ -470,7 +471,8 @@ export function streamRule(o: {
     if (desk !== lastDesk) {
       const left = lastDesk
       lastDesk = desk
-      const byHand = !firing && now - o.auto.at > 1500 && (action.type === 'desk/switch' || action.type === 'desk/select' || action.type === 'desk/deploy' || (action.type === 'entry/capture' && !!action.start))
+      // Asked of an AI agent is as good as picked here.
+      const byHand = !firing && now - o.auto.at > 1500 && (askedNow(before, engine.state) || action.type === 'desk/switch' || action.type === 'desk/select' || action.type === 'desk/deploy' || (action.type === 'entry/capture' && !!action.start))
       arrived = { taskId: desk, at: now, byHand: byHand || opening }
       // A task you picked yourself drops a wait for an ad's end: you chose where to be.
       if (byHand) for (const t of tabs.values()) t.openAfterAd = null

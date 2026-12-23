@@ -1,5 +1,5 @@
 import { App as CapApp } from '@capacitor/app'
-import { deskEntry, firstRunState, migrate, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { deskEntry, firstRunState, migrate, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
@@ -17,6 +17,8 @@ type Listener = (state: MayorlyState) => void
 type EventListener = (events: HudEvent[]) => void
 
 const STATE = 'state.json'
+/** What the sync last matched the server on (account.ts). */
+export const MARK = 'sync.json'
 const DEVICE = 'device.json'
 const SAVE_DEBOUNCE_MS = 400
 /** Actions after which the plan is worth working out again, as the desktop's replanner does. */
@@ -26,9 +28,11 @@ export class PhoneEngine implements SyncEngine {
   private listeners = new Set<Listener>()
   private eventListeners = new Set<EventListener>()
   private saveTimer: ReturnType<typeof setTimeout> | null = null
+  private writing: Promise<void> = Promise.resolve()
   private replanTimer: ReturnType<typeof setTimeout> | null = null
   /** Called when the app goes to the background or comes back. */
   onForeground: ((front: boolean) => void) | null = null
+  private opened: { raw: unknown; state: MayorlyState } | null = null
 
   private constructor(
     public state: MayorlyState,
@@ -46,11 +50,21 @@ export class PhoneEngine implements SyncEngine {
     if (scratch) return new PhoneEngine(demo ? demoState(Date.now(), newId) : firstRunState(Date.now(), newId), 'phone-demo', true, !demo)
     let device = (await readJson<{ id?: string }>(DEVICE))?.id
     if (typeof device !== 'string' || !device) {
-      device = `phone-${newId()}`
+      device = PHONE_ID + newId()
       await writeJson(DEVICE, { id: device })
     }
-    const saved = migrate(await readJson(STATE))
-    return new PhoneEngine(saved ?? firstRunState(Date.now(), newId), device, false, !saved)
+    const raw = await readJson(STATE)
+    const saved = migrate(raw)
+    const engine = new PhoneEngine(saved ?? firstRunState(Date.now(), newId), device, false, !saved)
+    if (saved) engine.opened = { raw, state: saved }
+    return engine
+  }
+
+  /** The save this run started from, once: as it was before the first tick or anything else here. */
+  takeSave() {
+    const save = this.opened
+    this.opened = null
+    return save
   }
 
   on(fn: Listener): () => void {
@@ -95,9 +109,16 @@ export class PhoneEngine implements SyncEngine {
 
   /** Write the state now: going to the background, where the app may be ended without notice. */
   saveNow() {
+    void this.keep().catch((err) => console.error('[engine] could not save:', err))
+  }
+
+  /** The state on the phone's disk, and after it the sync's mark, which may not get ahead of the save it speaks of. */
+  keep(mark?: unknown): Promise<void> {
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
-    if (!this.scratch) void writeJson(STATE, this.state).catch((err) => console.error('[engine] could not save:', err))
+    if (this.scratch) return Promise.resolve()
+    // One after another: each goes by way of the same temporary file.
+    return (this.writing = this.writing.catch(() => {}).then(() => writeJson(STATE, this.state)).then(() => (mark === undefined ? undefined : writeJson(MARK, mark))))
   }
 
   private tick() {

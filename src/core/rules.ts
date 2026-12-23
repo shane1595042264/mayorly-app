@@ -17,6 +17,10 @@ export const COUCH_COINS_PER_TOMATO = 1
 export const CLERK_LOG_CAP = 200
 /** A heartbeat gap longer than this means the machine slept; the desk pauses at the last beat. */
 export const SLEEP_GAP_MS = 2 * 60_000
+/** How many of the words the desk was given are remembered: a busy day or two. */
+export const WORD_CAP = 200
+/** AI prompts in a row that each switched the desk, remembered so an agent finds the task its own was typed on. */
+export const PROMPTS_KEPT = 6
 
 /** Coins paid for the n-th tomato of a sitting (1-based). Every tomato pays the same. */
 export function tokensForTomato(_n: number): number {

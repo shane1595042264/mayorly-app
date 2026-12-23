@@ -13,7 +13,7 @@ import { nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm } fro
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
-  startAction, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, weekDays, weekStart, whenLabel, zoneAt, zoneName,
+  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, weekDays, weekStart, whenLabel, zoneAt, zoneName,
   type CalItem, type Placed, type Trouble,
 } from '../calendar'
 
@@ -494,7 +494,7 @@ function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyS
 
 /** Start now, from a block or a pin: as a pick anywhere else, and the timer comes to the front. */
 function startFromCalendar(entryId: string) {
-  const a = startAction(current(), entryId)
+  const a = startEntry(current(), entryId)
   if (!a) return
   act(a)
   // A resume or the end of a rest is not a pick, so it says start itself: the timer comes forward.

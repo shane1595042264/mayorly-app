@@ -45,13 +45,15 @@ function setup() {
   }
   const title = (id: Id | null) => engine.state.entries.find((e) => e.id === id)?.title ?? engine.state.leisure.find((l) => l.id === id)?.title ?? 'nothing'
   const notices: string[] = []
+  /** When a rule of the shell's last moved the desk by itself, as index.ts keeps it. */
+  const auto = { at: 0 }
   const rule = streamRule({
     engine: engine as unknown as Engine,
     say: (x) => notices.push(x.text),
     send: () => {},
     statusChannel: 'status',
     title,
-    auto: { at: 0 },
+    auto,
     traceFile: null,
     leagueHeld: () => false,
   })
@@ -69,7 +71,7 @@ function setup() {
     return out
   }
   const on = () => title(onDeskId(engine.state))
-  return { engine, rule, post, posts, on, notices, stream, alpha, pick: (a: Action) => engine.act(a) }
+  return { engine, rule, post, posts, on, notices, stream, alpha, auto, pick: (a: Action) => engine.act(a) }
 }
 
 const ad = { ad: true, adBy: 'label' }
@@ -150,5 +152,37 @@ describe('an ad on the stream being watched', () => {
     d.posts(5000)
     expect(said.log).toContain('[stream] ad over on twitch')
     expect(d.notices).toContain('Twitch: the ad break is over')
+  })
+
+  /** An act on the server's copy of this computer's desk, taken here by the next sync. */
+  const synced = (d: ReturnType<typeof setup>, action: Action, asked: boolean, device = 'here') => {
+    let n = 0
+    const at = { now: Date.now(), newId: () => `far${++n}`, random: () => 0.5, device }
+    const doc = [{ type: 'desk/claim', name: device, ...(asked ? { asked } : {}) }, { type: 'desk/tick' }, action].reduce((s, a) => reduce(s, a as Action, at).state, d.engine.state)
+    d.engine.dispatch({ type: 'sync/merge', state: JSON.parse(JSON.stringify(doc)), syncedAt: T0, base: null, agent: asked ? 'Claude' : undefined, computer: true } as Action)
+  }
+
+  it('lets you back mid-break when you ask an AI agent for it, as when you pick it yourself', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.posts(10_000)
+    d.posts(6000, ad)
+    expect(d.on()).toBe('alpha')
+    synced(d, { type: 'desk/select', leisureId: d.stream }, true)
+    expect(d.on()).toBe('Stream watch')
+    d.posts(8000, ad)
+    expect(d.on()).toBe('Stream watch')
+  })
+
+  it('and sends you off again when only a prompt had brought it back', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream })
+    d.posts(10_000)
+    d.posts(6000, ad)
+    d.auto.at = Date.now()
+    d.engine.dispatch({ type: 'desk/switch', prompt: 'claude' })
+    expect(d.on()).toBe('Stream watch')
+    d.posts(3000, ad)
+    expect(d.on()).toBe('alpha')
   })
 })

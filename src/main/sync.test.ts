@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Action } from '@core/index'
+import { reduce, type Action, type MayorlyState } from '@core/index'
 import { horizonEndFor, windowsFor } from '../shared/windows'
 import { Engine } from './engine'
 import { Store } from './store'
@@ -33,8 +33,7 @@ async function api(url: string, init?: RequestInit): Promise<Response> {
   return answer(200, { revision })
 }
 
-function computer(name: string) {
-  const dir = mkdtempSync(join(tmpdir(), `mayorly-sync-${name}-`))
+function computer(name: string, dir = mkdtempSync(join(tmpdir(), `mayorly-sync-${name}-`))) {
   dirs.push(dir)
   const engine = new Engine(new Store(dir), { id: name, name })
   const replan = () => {
@@ -50,7 +49,7 @@ function computer(name: string) {
   const sync = new Sync(engine, 'http://api.test', dir, () => {})
   engine.start()
   sync.setSession(name)
-  return { engine, sync, sitting: () => engine.state.sittings.at(-1)!, act: (a: Action) => engine.act(a) }
+  return { dir, engine, sync, sitting: () => engine.state.sittings.at(-1)!, act: (a: Action) => engine.act(a) }
 }
 
 /** The focus time the interval log adds up to, the open interval left out. */
@@ -147,6 +146,62 @@ describe('two computers, one account', { timeout: 60_000 }, () => {
     expect(count('pc')).toBe(0)
     expect(writes.length).toBeLessThanOrEqual(4)
     expect(pc.engine.state.desk.status).toBe('idle')
+  })
+
+  it('leaves what an agent started on it while it was off, or asleep, running once it is back', async () => {
+    for (const off of ['quit', 'asleep']) {
+      const { mac } = await twoComputers()
+      mac.act({ type: 'entry/capture', text: 'call the bank' })
+      const id = (title: string) => mac.engine.state.entries.find((e) => e.title === title)!.id
+      const [report, bank] = [id('write the report'), id('call the bank')]
+      const time = (s: MayorlyState, entryId: string) => s.segments.filter((x) => x.entryId === entryId).reduce((ms, x) => ms + (x.end ?? Date.now()) - x.start, 0)
+      mac.act({ type: 'desk/select', entryId: bank })
+      await after(10 * MIN)
+      if (off === 'quit') {
+        mac.engine.dispatch({ type: 'desk/pause', at: Date.now() })
+        mac.engine.stop()
+        await mac.sync.flush()
+        await after(100)
+      }
+      vi.clearAllTimers()
+      const left = Date.now()
+      // Hours on, an agent starts the report there; the computer is opened five minutes after that.
+      vi.setSystemTime(left + 10 * 60 * MIN)
+      const ctx = { now: Date.now(), newId: () => `agent-${off}`, random: () => 0.5, device: 'mac' }
+      let s = JSON.parse(JSON.stringify(doc)) as MayorlyState
+      if (s.desk.status === 'running') s = reduce(s, { type: 'desk/pause', at: left }, { ...ctx, device: 'connector' }).state
+      for (const a of [{ type: 'desk/claim', name: 'mac', asked: true }, { type: 'desk/select', entryId: report }, { type: 'desk/resume' }] as Action[]) s = reduce(s, a, ctx).state
+      doc = s
+      revision++
+      vi.setSystemTime(Date.now() + 5 * MIN)
+      // Woken, its overdue heartbeat and the server's answer come in whatever order; started again, the answer is first.
+      const back = off === 'quit' ? computer('mac', mac.dir) : mac
+      if (off === 'asleep') {
+        back.engine.start()
+        back.sync.setSession('mac')
+      }
+      await after(5_000)
+      expect(back.engine.state.desk, off).toMatchObject({ status: 'running', block: { entryId: report } })
+      expect(Math.round(time(back.engine.state, report) / MIN), off).toBe(5)
+      expect(Math.round(time(back.engine.state, bank) / MIN), off).toBe(10)
+      vi.clearAllTimers()
+      doc = null
+      revision = 0
+    }
+  })
+
+  it('counts nothing of a sleep, though a key is pressed before the first heartbeat after it', async () => {
+    const { mac } = await twoComputers()
+    mac.act({ type: 'entry/capture', text: 'call the bank' })
+    const [report, bank] = ['write the report', 'call the bank'].map((x) => mac.engine.state.entries.find((e) => e.title === x)!.id)
+    mac.act({ type: 'desk/select', entryId: report })
+    await after(10 * MIN)
+    // No word of the sleep from the system, and hours of it.
+    vi.setSystemTime(Date.now() + 5 * 60 * MIN)
+    mac.act({ type: 'desk/select', entryId: bank })
+    expect(mac.engine.state.desk).toMatchObject({ status: 'running', block: { entryId: bank } })
+    await after(MIN)
+    expect(Math.round(logged(mac) / MIN)).toBe(10)
   })
 
   it('an edit still reaches the other computer within a poll', async () => {

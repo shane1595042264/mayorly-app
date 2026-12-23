@@ -8,6 +8,7 @@ const { app } = await import('../app.js')
 const { BASE, makeUser, signedIn } = await import('../test/flow.js')
 const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
 const { emptyState, reduce } = await import('./core.js')
+const { hold } = await import('../live.js')
 const vault = await import('../../../src/shared/ai/vault')
 const { issueToken } = await import('../auth.js')
 import type { Action } from './core.js'
@@ -22,7 +23,7 @@ type MayorlyState = ReturnType<typeof emptyState>
  */
 const REACHED: Record<Action['type'], string | { not: string }> = {
   'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
-  'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': { not: 'checklist rewrites the list' },
+  'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': 'mayorly_update_entry',
   'entry/cue-add': 'mayorly_update_entry', 'entry/cue-delete': 'mayorly_update_entry', 'entry/cue-edit': { not: 'switch_rules rewrites the list' }, 'entry/watch': 'mayorly_update_entry', 'entry/move': 'mayorly_update_entry',
   'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch', 'entry/toEvent': { not: 'the clerk reads a tray line as an event; mayorly_add_event adds one' },
   'entry/file': { not: "the clerk's own filing" }, 'entry/confirm': { not: 'setting the same ledger settles it' }, 'rule/explain': { not: 'an answer to the clerk; mayorly_house_rule says the rule' },
@@ -114,6 +115,28 @@ describe('what an agent can reach', () => {
   })
 })
 
+describe('a computer whose clock is off', () => {
+  it('has its running block counted by that clock, in the lists, the couch and the record as on the desk, and after a write', async () => {
+    for (const ahead of [6 * 60 * 60_000, -10 * 60_000]) {
+      // Twenty minutes into Hades, by a clock that is hours ahead or minutes behind.
+      const started = { ...ctx('pc-1'), now: T0 + ahead }
+      const steps: Action[] = [{ type: 'desk/standDown' }, { type: 'desk/claim', name: 'PC' }, { type: 'desk/select', leisureId: mac.leisure[0].id }]
+      const s = steps.reduce((x, a) => reduce(x, a, started).state, { ...mac, desk: { ...mac.desk, device: { id: 'pc-1', name: 'PC', at: 0 } }, words: [] } as MayorlyState)
+      await pool.query('UPDATE states SET state = $2, revision = 1 WHERE user_id = $1', [user, JSON.stringify(s)])
+      now = T0 + 20 * 60_000
+      vi.setSystemTime(now)
+      const held = hold(user, 'pc', { computer: 'pc-1', clock: now + ahead })!
+      const on = (await ok('mayorly_get_desk')).elapsed_min
+      const couch = (await ok('mayorly_list_couch')).items[0]
+      const full = JSON.parse((await call('fetch', { id: `couch:${s.leisure[0].id}` })).text).metadata.details
+      const record = await ok('mayorly_get_record', { days: 1 })
+      const said = (await ok('mayorly_update_couch_item', { item_id: s.leisure[0].id, notes: 'Second run' })).item
+      expect([on, couch.minutes, full.minutes, record.by_day[0].couch_min, said.minutes]).toEqual([20, 20, 20, 20, 20])
+      held.end()
+    }
+  })
+})
+
 describe('entries', () => {
   it('edits a title, ledger, estimate, notes, checklist, due and place, and the running desk stays the Mac\'s', async () => {
     const before = await doc()
@@ -149,6 +172,24 @@ describe('entries', () => {
     expect(cleared.entry).toMatchObject({ notes: '', estimate_min: null })
   })
 
+  it('gives a checklist whole again without losing which item is which, so a tick made meanwhile lands on it', async () => {
+    const entry_id = idOf('fix the sink')
+    await ok('mayorly_update_entry', { entry_id, checklist: [{ text: 'Buy a washer' }, { text: 'Turn off the water' }, { text: 'Fit it' }] })
+    const ids = (await entry('fix the sink')).subtasks!.map((x) => x.id)
+    // On the Mac, which has that list, the water is turned off; the agent, before it hears, adds one and corrects another.
+    const base = await onMac()
+    const ticked = reduce(base, { type: 'entry/subtask-toggle', id: entry_id, subId: ids[1] }, ctx()).state
+    const r = await ok('mayorly_update_entry', { entry_id, checklist: [{ text: 'Buy a Washer' }, { text: 'Turn off the water' }, { text: ' ' }, { text: 'Fit it' }, { text: 'Test it' }] })
+    expect(r.entry.checklist).toMatchObject([{ id: ids[0], text: 'Buy a Washer' }, { id: ids[1] }, { id: ids[2] }, { text: 'Test it', done: false }])
+    const merged = reduce(ticked, { type: 'sync/merge', state: (await doc()).state, syncedAt: now, base }, ctx()).state
+    expect(merged.entries.find((e) => e.id === entry_id)!.subtasks!.map((x) => [x.text, x.done])).toEqual([['Buy a Washer', false], ['Turn off the water', true], ['Fit it', false], ['Test it', false]])
+    // One put in the middle is made with those after it, in the order given; each keeps its tick.
+    await ok('mayorly_update_entry', { entry_id, check: ['Fit it'] })
+    const again = await ok('mayorly_update_entry', { entry_id, checklist: [{ text: 'Buy a washer' }, { text: 'Find the valve' }, { text: 'Fit it' }] })
+    expect(again.entry.checklist.map((x: any) => [x.text, x.done])).toEqual([['Buy a washer', false], ['Find the valve', false], ['Fit it', true]])
+    expect(again.entry.checklist[0].id).toBe(ids[0])
+  })
+
   it('refuses what it cannot do, and then changes nothing', async () => {
     const entry_id = idOf('fix the sink')
     for (const [args, says] of [
@@ -162,13 +203,31 @@ describe('entries', () => {
     expect((await doc()).revision).toBe(1)
   })
 
-  it('moving the entry on the desk moves the desk with it, on the Mac too', async () => {
+  it('moving the entry on the desk moves the desk with it, on the Mac too, and tells the desk nothing', async () => {
     await ok('mayorly_update_entry', { entry_id: idOf('write the report'), ledger: 'HOM', title: 'Write it' })
     const after = await doc()
     expect(after.state.desk.block).toMatchObject({ ledgerId: 'L-home', label: 'Home' })
-    expect(after.state.desk.device).toMatchObject({ id: MAC, at: now })
-    const m = await onMac()
-    expect(m.desk).toMatchObject({ status: 'running', heldAt: null, block: { ledgerId: 'L-home' } })
+    expect([after.state.desk.device, after.state.words]).toEqual([mac.desk.device, mac.words])
+    // The Mac has been on it all along, through a block or two, and its clock counts.
+    const on = reduce(mac, { type: 'desk/tick' }, { ...ctx(), now: now + 60_000 }).state
+    const m = reduce(on, { type: 'sync/merge', state: after.state, syncedAt: T0, computer: true }, { ...ctx(), now: now + 60_000 }).state
+    expect(m.desk).toMatchObject({ status: 'running', heldAt: null, block: { ledgerId: 'L-home', label: 'Home' } })
+    expect(m.segments).toEqual(on.segments)
+  })
+
+  it('a couch item renamed as it is played, and a ledger as its time runs, are the same desk', async () => {
+    const [at, item_id] = [mac, mac.leisure[0].id]
+    for (const [on, tool, args, label] of [
+      [{ type: 'desk/select', leisureId: item_id }, 'mayorly_update_couch_item', { item_id, title: 'Hades II' }, 'Hades II'],
+      [{ type: 'desk/select', ledgerId: 'L-home', entryId: null }, 'mayorly_update_ledger', { ledger: 'HOM', name: 'House' }, 'House'],
+    ] as const) {
+      mac = [{ type: 'desk/claim', name: 'MacBook' } as Action, on as Action].reduce((s, a) => reduce(s, a, ctx()).state, at)
+      await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify(mac)])
+      await ok(tool, args)
+      const after = (await doc()).state
+      expect(after.desk).toEqual({ ...mac.desk, block: { ...mac.desk.block, label } })
+      expect(after.words).toEqual(mac.words)
+    }
   })
 
   it('creates with details, deletes to the trash, restores, clears and opens again', async () => {

@@ -1,16 +1,16 @@
+import { randomUUID } from 'node:crypto'
 import {
-  balance, DEFAULT_HOTKEYS, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction,
+  balance, DEFAULT_HOTKEYS, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onDeskId, openFlow, purchases, reduce, relabelled, restSession, switchBack, switchSession, switchToAction,
   type Action, type Ctx, type HudEvent, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
 } from './core.js'
 import { GLYPH_NAMES } from '../../../src/shared/glyph-names'
 import { dayKey, startOfDayIn, zonedEpoch } from '../../../src/shared/windows'
-import { asOwner, couchFull, ctxAt, deskStep, deskView, done, entryFull, findLedger, ledgerOf, load, local, minutes, noDesk, ToolError, when, zoneOf } from './account.js'
+import { asOwner, couchFull, ctxAt, deskStep, deskView, done, entryFull, findLedger, ledgerOf, load, local, minutes, noDesk, taskTitle, ToolError, when, zoneOf } from './account.js'
 
 // Changing what is already in Mayorly, through the connector: entries, ledgers, the couch, the
 // market, supersets, the calendar, house rules and recipes. Like account.ts, all of it is reduce()
 // on the account's document with the actions the app itself dispatches. The reducer skips what it
 // will not do without saying so; here that is an error the agent can read.
-
 
 /** A draft the actions run against, one after another. */
 class Draft {
@@ -23,22 +23,44 @@ class Draft {
 }
 
 /**
- * A change made of actions. Most touch nothing the desk holds and are the connector's own edits.
- * One that does (renaming what is being worked on, deleting it) is run again from the start as the
- * computer that runs the desk, so its desk is the one that changes (account.ts, asOwner).
+ * A change made of actions, on the account as it is now: what is said, and what is refused, is by that (a couch on a
+ * locked phone has taken coins since the document came). Most leave the desk where it is, and are written as the
+ * connector's own edits, which claim nothing: renaming what is being worked on, or filing it elsewhere, too. One that
+ * moves it (deleting that) is made as the computer that runs the desk (account.ts, asOwner), as it stands; one that
+ * puts another task there, or `finishes` the one the agent's prompt was typed on, from where the desk was then.
  */
-export function change<T>(raw: unknown, now: number, fn: (d: Draft) => T) {
+export function change<T>(raw: unknown, now: number, fn: (d: Draft) => T, finishes?: string) {
   const before = load(raw)
-  let d = new Draft(before, ctxAt(now))
-  let result = fn(d)
-  if (JSON.stringify(d.s.desk) !== JSON.stringify(before.desk)) {
-    const owner = asOwner(before, now)
-    if (owner) {
-      d = new Draft(owner.s, owner.ctx)
-      result = fn(d)
+  // Made twice, a new thing has the same id both times.
+  const ids: string[] = []
+  const make = (s: MayorlyState, ctx: Ctx) => {
+    let i = 0
+    const d = new Draft(s, { ...ctx, newId: () => (ids[i++] ??= randomUUID()) })
+    const said = fn(d)
+    return { from: s, to: d.s, said }
+  }
+  const on = (s: MayorlyState) => `${s.desk.sittingId} ${onDeskId(s)}`
+  // Which ledger a sitting goes on in is not where the desk is: one folded into another takes that along.
+  const stands = (desk: MayorlyState['desk']) => JSON.stringify(desk, (key, v) => (key === 'anchorLedgerId' ? null : key === 'previous' && v ? { ...v, ledgerId: null } : v))
+  const leaves = (x: { from: MayorlyState; to: MayorlyState }) => stands(relabelled({ ...x.to, desk: x.from.desk }).desk) === stands(relabelled(x.to).desk)
+
+  const [here, asked] = [asOwner(before, now, false), asOwner(before, now)]
+  if (!here || !asked) {
+    const { to, said } = make(before, ctxAt(now))
+    return done(raw, before, to, now, said)
+  }
+  let made = make(here.s, here.ctx)
+  if (on(made.from) !== on(made.to) || (finishes && onDeskId(asked.s) === finishes)) made = make(asked.s, asked.ctx)
+  if (leaves(made)) {
+    try {
+      const own = make(before, ctxAt(now))
+      if (leaves(own)) return done(raw, before, own.to, now, made.said)
+    } catch (err) {
+      // Refused by the account as it was last sent, which has moved on.
+      if (!(err instanceof ToolError)) throw err
     }
   }
-  return done(raw, before, d.s, now, result)
+  return done(raw, before, made.to, now, made.said)
 }
 
 // ---- What the agent names ----
@@ -134,14 +156,21 @@ function editDrawer(d: Draft, id: string, p: DrawerEdit) {
     return hit
   }
   if (p.checklist) {
-    // The whole list, in this order; an item that stays keeps its tick unless one is given.
-    const was = subs()
-    for (const t of was) d.do({ type: 'entry/subtask-delete', id, subId: t.id })
-    for (const t of p.checklist) {
-      d.do({ type: 'entry/subtask-add', id, text: t.text })
-      const tick = t.done ?? was.find((x) => same(x.text, t.text))?.done ?? false
-      if (tick) d.do({ type: 'entry/subtask-toggle', id, subId: subs().at(-1)!.id })
+    // The whole list, in this order. An item that stays keeps its tick, unless one is given, and its id, or a tick made on
+    // a computer meanwhile would have nothing to land on; from the first new one on they are made again, to stand after it.
+    const [was, want] = [subs(), p.checklist.filter((t) => t.text.trim())]
+    const stay: typeof was = []
+    for (const t of want) {
+      const hit = was.slice(was.indexOf(stay.at(-1)!) + 1).find((x) => same(x.text, t.text))
+      if (!hit) break
+      stay.push(hit)
     }
+    for (const t of was) if (!stay.includes(t)) d.do({ type: 'entry/subtask-delete', id, subId: t.id })
+    want.forEach((t, i) => {
+      if (i >= stay.length) d.do({ type: 'entry/subtask-add', id, text: t.text })
+      else if (stay[i].text !== t.text.trim()) d.do({ type: 'entry/subtask-edit', id, subId: stay[i].id, text: t.text })
+      if (subs()[i].done !== (t.done ?? was.find((x) => same(x.text, t.text))?.done ?? false)) d.do({ type: 'entry/subtask-toggle', id, subId: subs()[i].id })
+    })
   }
   for (const text of p.add_checklist ?? []) d.do({ type: 'entry/subtask-add', id, text })
   for (const ref of p.check ?? []) if (!subOr(ref).done) d.do({ type: 'entry/subtask-toggle', id, subId: subOr(ref).id })
@@ -204,7 +233,7 @@ export function updateEntry(raw: unknown, id: string, p: EntryEdit, now: number)
     editEntry(d, id, p)
     const e = openOr(d.s, id)
     const moved = was.ledgerId !== e.ledgerId ? ` It is now in ${ledgerOf(d.s, e.ledgerId)?.name ?? 'the tray'}.` : ''
-    return { summary: `Updated "${e.title}".${moved}`, entry: entryFull(d.s, e, now), ...overwritten(was.notes, p) }
+    return { summary: `Updated "${e.title}".${moved}`, entry: entryFull(d.s, e, d.ctx.now), ...overwritten(was.notes, p) }
   })
 }
 
@@ -223,7 +252,7 @@ export function createEntry(raw: unknown, p: EntryEdit & { title: string }, star
     }
     const e = openOr(d.s, id)
     const desk = start ? deskView(d.s, now) : null
-    return { summary: `Filed "${e.title}" to ${ledgerOf(d.s, e.ledgerId)?.name ?? 'the tray'}.${desk ? ` ${desk.summary}` : ''}`, entry: entryFull(d.s, e, now), ...(desk ? { desk } : {}) }
+    return { summary: `Filed "${e.title}" to ${ledgerOf(d.s, e.ledgerId)?.name ?? 'the tray'}.${desk ? ` ${desk.summary}` : ''}`, entry: entryFull(d.s, e, d.ctx.now), ...(desk ? { desk } : {}) }
   })
 }
 
@@ -240,11 +269,11 @@ export function restoreEntry(raw: unknown, idIn: string, now: number) {
   return change(raw, now, (d) => {
     const id = idIn.replace(/^entry:/, '')
     const live = d.s.entries.find((e) => e.id === id)
-    if (live && live.doneAt === null) return { summary: `"${live.title}" is already open.`, entry: entryFull(d.s, live, now) }
+    if (live && live.doneAt === null) return { summary: `"${live.title}" is already open.`, entry: entryFull(d.s, live, d.ctx.now) }
     if (!live && !d.s.trash.some((e) => e.id === id)) throw new ToolError(`No cleared or deleted entry has the id ${idIn}. mayorly_list_history gives ids.`)
     d.do(live ? { type: 'entry/reopen', id } : { type: 'entry/restore', id })
     const e = openOr(d.s, id)
-    return { summary: `"${e.title}" is ${live ? 'open again' : 'back from the trash'}, at the end of the flow.`, entry: entryFull(d.s, e, now) }
+    return { summary: `"${e.title}" is ${live ? 'open again' : 'back from the trash'}, at the end of the flow.`, entry: entryFull(d.s, e, d.ctx.now) }
   })
 }
 
@@ -268,7 +297,7 @@ export function moveToCouch(raw: unknown, id: string, now: number) {
     if (e.doneAt !== null) throw new ToolError(`"${e.title}" is cleared. Restore it first.`)
     d.do({ type: 'entry/toLeisure', id: e.id })
     const x = d.s.leisure.find((i) => i.archivedAt === null && same(i.title, e.title))!
-    return { summary: `"${e.title}" is now on the couch list and out of the flow.`, item: couchFull(d.s, x, now) }
+    return { summary: `"${e.title}" is now on the couch list and out of the flow.`, item: couchFull(d.s, x, d.ctx.now) }
   })
 }
 
@@ -329,7 +358,7 @@ export function updateCouchItem(raw: unknown, id: string, p: DrawerEdit & { titl
     if (p.title !== undefined) d.do({ type: 'leisure/update', id: was.id, patch: { title: p.title } })
     editDrawer(d, was.id, p)
     const x = couchOr(d.s, id)
-    return { summary: `Updated "${x.title}" on the couch list.`, item: couchFull(d.s, x, now), ...overwritten(was.notes, p) }
+    return { summary: `Updated "${x.title}" on the couch list.`, item: couchFull(d.s, x, d.ctx.now), ...overwritten(was.notes, p) }
   })
 }
 
@@ -339,7 +368,7 @@ export function removeCouchItem(raw: unknown, id: string, finished: boolean, now
     if (x.archivedAt !== null) return { summary: `"${x.title}" was already off the couch list.` }
     d.do({ type: finished ? 'leisure/clear' : 'leisure/delete', id: x.id })
     return { summary: `"${x.title}" is ${finished ? 'done and ' : ''}off the couch list. The time and coins it took are kept.` }
-  })
+  }, finished ? id.replace(/^couch:/, '') : undefined)
 }
 
 // ---- Ledgers ----
@@ -425,7 +454,9 @@ export function controlDesk(raw: unknown, what: 'skip' | 'skip_rest' | 'switch_b
       if (s.desk.block?.kind !== 'rest') throw new ToolError('The desk is not on a rest.')
       return { type: 'desk/skipRest' }
     }
-    if (!switchBack(s) && !switchSession(s) && !restSession(s)) throw new ToolError('There is nothing to switch back to.')
+    const back = switchBack(s) ?? switchSession(s)?.block
+    if (!back && !restSession(s)) throw new ToolError('There is nothing to switch back to.')
+    if (back?.leisureId && balance(s) < 1) throw new ToolError(`Switching back would be to "${taskTitle(s, back.leisureId)}" on the couch, and there are no coins to spend. Clear entries or focus to earn some.`)
     return { type: 'desk/switch' }
   }, () => {})
 }
@@ -693,7 +724,7 @@ export function recipe(raw: unknown, p: RecipeEdit, now: number) {
       d.do({ type: 'recipe/run', id: old!.id, day, start: p.start ?? false })
       const e = d.s.entries.find((x) => x.id === `recipe:${old!.id}:${day}`)
       if (!e) throw new ToolError(`"${old!.name}" made nothing: today's entry was deleted, or its line has no title.`)
-      return { summary: `Today's "${e.title}" is ${e.doneAt === null ? 'in the flow' : 'already cleared'}.`, entry: entryFull(d.s, e, now) }
+      return { summary: `Today's "${e.title}" is ${e.doneAt === null ? 'in the flow' : 'already cleared'}.`, entry: entryFull(d.s, e, d.ctx.now) }
     }
     if (p.daily && p.key) throw new ToolError('A recipe runs daily or on a key, not both.')
     const at = p.daily ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(p.daily.at) : null

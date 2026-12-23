@@ -33,12 +33,10 @@ export class Engine {
     this.state = saved.state
     this.fresh = !!saved.fresh
     this.restoredFrom = saved.restoredFrom ?? null
-    this.lastBeat = saved.lastBeat
+    this.lastBeat = Date.now()
     // The app was closed or crashed mid-block. Pause where the last heartbeat
     // landed: time the app could not see is not desk time.
-    if (this.state.desk.status === 'running') {
-      this.dispatch({ type: 'desk/pause', at: this.lastBeat ?? Date.now() })
-    }
+    if (this.state.desk.status === 'running') this.dispatch({ type: 'desk/pause', at: saved.lastBeat ?? Date.now() })
   }
 
   /** This computer's id, the one desk.device names. */
@@ -52,8 +50,31 @@ export class Engine {
 
   stop() {
     if (this.beat) clearInterval(this.beat)
+    this.save()
+  }
+
+  /** The state as it is, on disk now; false when it could not be written. */
+  save(): boolean {
     this.store.save(this.state, this.lastBeat)
-    this.store.flush()
+    return this.store.flush()
+  }
+
+  /** What the sync last matched the server on, as the save had it (Store.mark). */
+  get mark(): unknown {
+    return this.store.mark
+  }
+
+  /** The save this run started from, once: before the pause below, or anything else, changed it. */
+  takeSave() {
+    const save = this.store.opened
+    this.store.opened = null
+    return save
+  }
+
+  /** The sync's mark and the state it speaks of, in one write. */
+  keep(mark: unknown) {
+    this.store.mark = mark
+    if (!this.save()) throw new Error('the save could not be written')
   }
 
   /** A backup of the save as it is, named for why: before a sync or an import replaces the state. */
@@ -96,6 +117,7 @@ export class Engine {
   }
 
   private run(actions: Action[], action: Action, why?: SwitchWhy) {
+    this.caughtUp()
     const ctx = { now: Date.now(), newId: randomUUID, random: Math.random, device: this.device.id }
     const before = this.state
     const events: HudEvent[] = []
@@ -114,12 +136,22 @@ export class Engine {
     for (const fn of this.actionListeners) fn(action, changed)
   }
 
-  private heartbeat() {
+  /**
+   * A gap in the heartbeats: the machine slept, and the desk stops at the last one, so sleep never mints tomatoes.
+   * Settled before anything else that happens, or a key pressed first would count the sleep as work, and what an AI
+   * agent started for this computer meanwhile, heard of first, would be stopped in its place.
+   */
+  private caughtUp() {
     const now = Date.now()
-    // A long gap means the machine slept. Pause at the last beat so sleep never mints tomatoes.
-    if (this.lastBeat !== null && now - this.lastBeat > SLEEP_GAP_MS && this.state.desk.status === 'running') {
-      this.dispatch({ type: 'desk/pause', at: this.lastBeat })
-    }
+    const last = this.lastBeat
+    if (last === null || now - last <= SLEEP_GAP_MS) return
+    this.lastBeat = now
+    if (this.state.desk.status === 'running') this.dispatch({ type: 'desk/pause', at: last })
+  }
+
+  private heartbeat() {
+    this.caughtUp()
+    const now = Date.now()
     this.lastBeat = now
     this.dispatch({ type: 'desk/tick' })
     if (now - this.lastPersistedBeat > 15_000 && this.state.desk.status === 'running') {

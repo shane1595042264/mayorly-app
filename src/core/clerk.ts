@@ -1,3 +1,4 @@
+import { brief } from './format'
 import type { Epoch, Id, Ledger } from './model'
 
 // The clerk is mute. It files and tags; it never asks. Its only voice is the log.
@@ -117,7 +118,7 @@ export const prefixClerk: Clerk = {
     title = tidy(title)
     // A line of nothing but marks ("#", "--") is not a task.
     if (!/[\p{L}\p{N}]/u.test(title)) title = ''
-    const quoted = `'${title.length > 40 ? title.slice(0, 39) + '…' : title}'`
+    const quoted = `'${brief(title)}'`
     const est = minutes ? ` est ${minutes}m` : ''
     if (leisure) return { title, ledgerId: null, estimateMin: minutes, log: `couch ${quoted}: named`, leisure: true }
     const log = ledger

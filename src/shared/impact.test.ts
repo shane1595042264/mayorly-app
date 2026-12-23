@@ -50,6 +50,18 @@ describe('what hits the screen', () => {
     expect(d.s.desk.block?.entryId).toBe(d.s.entries.find((e) => e.title === 'alpha')!.id)
   })
 
+  it('a desk that stood on one task and runs on another was switched, whatever the step says of it', () => {
+    const d = desk()
+    d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
+    d.act({ type: 'entry/capture', text: 'legal: beta' })
+    d.act({ type: 'desk/pause' })
+    const [alpha, beta] = ['alpha', 'beta'].map((t) => d.s.entries.find((e) => e.title === t)!.id)
+    // An agent's start, heard of minutes later when the Mac woke: no events come with it.
+    const on = (id: string): MayorlyState => ({ ...d.s, desk: { ...d.s.desk, status: 'running', heldAt: null, runStartedAt: now, block: { ...d.s.desk.block!, entryId: id } } })
+    expect(momentOf([], deskSeen(d.s), on(beta), 'here')).toMatchObject({ moment: 'switch', kicker: 'Switched to', title: 'beta' })
+    expect(momentOf([], deskSeen(d.s), on(alpha), 'here')).toMatchObject({ moment: 'resume', kicker: 'Resumed', title: 'alpha' })
+  })
+
   it('focus ending is a rest, and the rest ending is back to work, in cool and warm colours', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })

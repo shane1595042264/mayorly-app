@@ -1,3 +1,4 @@
+import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState } from '../core/index'
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
@@ -62,13 +63,7 @@ export interface Account {
   avatarUrl: string | null
 }
 
-export interface SyncStatus {
-  /** off: not signed in. idle: in step as of `at`. */
-  phase: 'off' | 'idle' | 'syncing' | 'error'
-  at: number | null
-  revision: number
-  message?: string
-}
+export type { SyncStatus } from './sync-client'
 
 /** Bring-your-own-key AI for the clerk. The key itself never crosses the bridge, only its last four. */
 export type AiProvider = 'gemini' | 'openai' | 'anthropic' | 'xai'

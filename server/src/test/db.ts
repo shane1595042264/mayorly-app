@@ -2,8 +2,8 @@ import { PGlite } from '@electric-sql/pglite'
 import { SCHEMA } from '../schema.js'
 
 // Postgres in the test process (PGlite, the real server compiled to WebAssembly) behind the few
-// calls of pg's Pool the server makes, so the tests run the server's own SQL. One session: the
-// tests run one request at a time, so transactions never interleave.
+// calls of pg's Pool the server makes, so the tests run the server's own SQL. One session, so a
+// transaction has it to itself from BEGIN to COMMIT or ROLLBACK, and everything else waits meanwhile.
 
 const db = new PGlite()
 await db.exec(SCHEMA)
@@ -16,6 +16,47 @@ async function query(sql: string, params?: unknown[]) {
   return db.query(sql, params)
 }
 
-export const pool = { query, connect: async () => ({ query, release() {} }) }
+let last: Promise<unknown> = Promise.resolve()
+/** The session's turn: what to call when done with it. */
+async function turn(): Promise<() => void> {
+  const before = last
+  let done!: () => void
+  last = new Promise<void>((r) => (done = r))
+  await before
+  return done
+}
+
+async function alone(sql: string, params?: unknown[]) {
+  const done = await turn()
+  try {
+    return await query(sql, params)
+  } finally {
+    done()
+  }
+}
+
+export const pool = {
+  query: alone,
+  async connect() {
+    /** Held while this connection has a transaction open. */
+    let done: (() => void) | null = null
+    const end = () => {
+      done?.()
+      done = null
+    }
+    return {
+      async query(sql: string, params?: unknown[]) {
+        if (!done && !/^\s*BEGIN/i.test(sql)) return alone(sql, params)
+        done ??= await turn()
+        try {
+          return await query(sql, params)
+        } finally {
+          if (/^\s*(COMMIT|ROLLBACK)/i.test(sql)) end()
+        }
+      },
+      release: end,
+    }
+  },
+}
 export async function migrate() {}
 export async function migrateWithRetry() {}

@@ -3,16 +3,19 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { DEFAULT_SETTINGS } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Settings, Superset,
+  Birthday, Block, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx,
 } from './model'
 import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
-import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, tokensForTomato } from './rules'
+import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
 import { migrate } from './seed'
-import { deskWinner, mergeStates, replaceState } from './merge'
+import { deskWinner, mergeStates, replaceState, yielded, type SyncBase } from './merge'
+import { giveClaim, giveWord, heldRun, isPhone, knownEnd, leftAt, meet, overlaps, toldOf, unheld, without, wordsOf } from './handover'
 import { sanitiseAlarms } from './alarms'
-import { couchCharges, couchCoin, ledgerKey, ledgerTomatoes, unharvestedTomatoes, wholeTomatoes } from './accounting'
+import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
 import { readBirthdays } from './birthdays'
+import { brief, cut } from './format'
+import { sameValue } from './same'
 
 /** Settings that belong to the machine, not the account: a sync never overwrites them. */
 export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays'] as const
@@ -111,8 +114,11 @@ export type Action =
   | { type: 'market/buy'; id: Id }
   /** Undo a purchase made in the last MARKET_UNDO_MS: a refund record, since the coin log only grows. */
   | { type: 'market/undo'; txId?: Id; txIds?: Id[] }
-  /** The quick switch: park the current session with its clock where it is and pick up the parked one where it was. */
-  | { type: 'desk/switch' }
+  /**
+   * The quick switch: park the current session with its clock where it is and pick up the parked one where it was.
+   * `prompt`: made by the AI prompt rule, as you sent this AI a prompt (shared/aiswitch.ts).
+   */
+  | { type: 'desk/switch'; prompt?: string }
   /** The clerk says a tray entry is entertainment: it becomes a couch item and leaves the flow. */
   | { type: 'entry/toLeisure'; id: Id; log?: string; start?: boolean }
   /** The clerk read a tray entry as something at a set time: it becomes an event of yours, and the entry waits in the trash. */
@@ -127,14 +133,22 @@ export type Action =
   /** A final Plus menu choice, applied once when the menu closes against the current desk. */
   | { type: 'desk/select'; entryId?: Id | null; ledgerId?: Id | null; leisureId?: Id | null; mode?: Mode; supersetId?: Id | null }
   | { type: 'desk/tick' }
-  /** A person did something on this computer: it becomes the active device. Sent ahead of every user action. */
-  | { type: 'desk/claim'; name: string }
+  /**
+   * A person did something on this computer: it becomes the active device. Sent ahead of every user action.
+   * `asked`: an AI agent did, for this computer.
+   */
+  | { type: 'desk/claim'; name: string; asked?: boolean }
   | { type: 'settings/update'; patch: Partial<Settings> }
   /** From outside the computer (the connector): its own settings, changed at its next sync. `device` null is every computer. */
   | { type: 'settings/order'; device: Id | null; patch: DeepPartial<Settings> }
-  /** The account's state arrived from the sync server and replaces this copy. */
-  | { type: 'sync/replace'; state: unknown }
-  | { type: 'sync/merge'; state: unknown; syncedAt: number | null }
+  /**
+   * The account's state arrived from the sync server and replaces this copy, or is merged with it.
+   * `agent`: the name of the AI agent that wrote it last, through the connector. `computer`: this device
+   * is one, so a desk an agent left running here while it was off or asleep stops at the end of its
+   * block; a phone, locked through most of every block, runs on. `base`: the document the two last matched on.
+   */
+  | { type: 'sync/replace'; state: unknown; agent?: string; computer?: boolean }
+  | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 export interface Result {
   state: MayorlyState
@@ -157,35 +171,209 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
   return incoming
 }
 
+/**
+ * What an act made for this computer elsewhere did to its desk: its task cleared and paid, a switch, a
+ * start, a block begun or a sitting ended, in the events the act would have made here, so it looks and
+ * sounds the same. A pause or a resume shows in the desk's status alone, as it does here.
+ */
+function actedFor(before: MayorlyState, after: MayorlyState, at: number): HudEvent[] {
+  // The task behind a rest is the desk's too; ledger time is its ledger.
+  const task = (s: MayorlyState) => restSession(s)?.block ?? s.desk.block
+  const on = (s: MayorlyState) => { const b = task(s); return b?.leisureId ?? b?.entryId ?? b?.ledgerId ?? null }
+  const was = task(before)
+  const ev: HudEvent[] = []
+
+  // "Clear this", typed here to an agent, is about the task Enter itself just switched away from (beforePrompt).
+  const p = before.desk.prompted
+  const left = p && before.segments.some((x) => x.id === p.segmentId && x.end === null) ? p.sent.at(-1)?.on : null
+
+  const entry = [was?.entryId, left?.entryId].flatMap((id) => (before.entries.some((e) => e.id === id && e.doneAt === null) ? after.entries.filter((e) => e.id === id && e.doneAt !== null) : []))[0]
+  if (entry) {
+    ev.push({ type: 'cleared', at, entryId: entry.id, title: entry.title })
+    const paid = after.tokens.filter((t) => t.reason === 'harvest' && t.entryId === entry.id && !before.tokens.some((x) => x.id === t.id))
+    const sum = (n: (t: TokenTx) => number) => paid.reduce((total, t) => total + n(t), 0)
+    if (paid.length) ev.push({ type: 'harvest', at, entryId: entry.id, title: entry.title, tomatoes: sum((t) => t.tomatoes ?? 0), tokens: sum((t) => t.amount) })
+  }
+  // Finished, not only taken off the list.
+  const item = [was?.leisureId, left?.leisureId].flatMap((id) => (before.leisure.some((x) => x.id === id && x.archivedAt === null) ? after.leisure.filter((x) => x.id === id && x.archivedAt !== null && x.doneAt !== undefined) : []))[0]
+  if (item) ev.push({ type: 'cleared', at, entryId: null, leisureId: item.id, title: item.title })
+
+  const block = after.desk.block
+  const started = after.desk.status === 'running'
+  const over = before.desk.sittingId ? after.sittings.find((x) => x.id === before.desk.sittingId && x.endedAt !== null) : undefined
+  // The sitting ended, and what is there now is nothing, or the session parked before it, waiting.
+  if (over && !started) {
+    ev.push({ type: 'sitting-end', at, reason: 'stood', focusMs: over.focusMs, tomatoes: over.tomatoes, tokens: over.tokens })
+    return ev
+  }
+  if (!block) return ev
+  // Ledger time whose ledger was merged into another, or deleted: the same time under another name.
+  const renamed = !!was && !was.entryId && !was.leisureId && !!was.ledgerId && !after.ledgers.some((l) => l.id === was.ledgerId) && !block.entryId && !block.leisureId
+  const moved = on(before) !== on(after) && !renamed
+  // Into a rest, or out of one, a block begins: focus is done, or it is back to work.
+  const rested = (before.desk.block?.kind === 'rest') !== (block.kind === 'rest')
+  // A sitting just begun (a superset asked for) starts a block; one that was parked and is back is a switch.
+  const fresh = !before.sittings.some((x) => x.id === after.desk.sittingId)
+  const same = before.desk.block?.kind === block.kind && before.desk.sittingId === after.desk.sittingId
+  // It waited for somebody, and still does: no block begins. A task cleared has said enough, and a rest stays a rest.
+  const waits = same && before.desk.status === 'ready' && after.desk.status === 'ready'
+  // The same block let go at its very start: it was waiting, or paused before a second of it ran.
+  const goes = same && !moved && started && before.desk.status !== 'running' && before.desk.bankMs === 0
+  if (waits ? moved && block.kind !== 'rest' && !ev.length : started && was && moved && !over && !rested && !fresh) ev.push({ type: 'switch', at, label: block.label, parked: after.desk.holster?.block.label ?? null })
+  else if (!waits && (goes || ((started || after.desk.status === 'ready') && (!same || moved)))) ev.push({ type: 'block', at, block, started })
+  return ev
+}
+
+/**
+ * A running desk stopped at `at`, when the computer running it went away (leftAt). At the end of a block the
+ * next one waits at its start: to stop in a block that is over would end whatever is started next at once.
+ */
+export function leave(state: MayorlyState, at: number, ctx: Ctx, clerk: Clerk = prefixClerk): MayorlyState {
+  // What is worked out about a device is no word of its own.
+  const then = { ...ctx, now: at, device: '' }
+  const end = blockEndsAt(state)
+  const s = end !== null && at >= end ? reduce(state, { type: 'desk/tick' }, then, clerk).state : state
+  return reduce(s, { type: 'desk/pause', at }, then, clerk).state
+}
+
+/** The blocks the desk holds: on it, parked, and behind a rest of either. */
+const heldBlocks = (d: MayorlyState['desk']) => [d.block, d.holster?.block, d.restTask?.block, d.holster?.restTask?.block].filter((b): b is Block => !!b)
+
+/** The plans the desk holds: the one it runs, the parked one's, and those behind a rest of either. */
+const heldPlans = (d: MayorlyState['desk']) => [d.plan, d.holster?.plan, d.restTask?.plan, d.holster?.restTask?.plan].filter((p): p is Plan => !!p)
+
+/** What the desk holds under the names its things have now, and in the ledgers they are filed in: renamed or moved elsewhere, the desk stays where it is. */
+export function relabelled(state: MayorlyState): MayorlyState {
+  const named = (b: Block): Pick<Block, 'label' | 'ledgerId'> => {
+    const item = b.leisureId && state.leisure.find((x) => x.id === b.leisureId)
+    if (item) return { label: item.title, ledgerId: b.ledgerId }
+    const e = b.entryId && state.entries.find((x) => x.id === b.entryId)
+    const ledgerId = e ? e.ledgerId : b.ledgerId
+    // Time in a ledger that is gone stays that ledger's.
+    if (b.kind !== 'focus' || (ledgerId && !validLedger(state, ledgerId))) return b
+    return { label: ledgerLabel(state, ledgerId), ledgerId }
+  }
+  // The ledger a sitting goes on in, and the one Alt+Q goes back to, when that is gone: where its entry is now, if anywhere.
+  const still = (entryId: Id | null | undefined, ledgerId: Id | null) =>
+    !ledgerId || validLedger(state, ledgerId) ? ledgerId : state.entries.find((x) => x.id === entryId)?.ledgerId ?? null
+  const desk = structuredClone(state.desk)
+  for (const b of heldBlocks(desk)) Object.assign(b, { label: named(b).label, ledgerId: named(b).ledgerId })
+  for (const p of heldPlans(desk)) p.anchorLedgerId = still(p.anchorEntryId, p.anchorLedgerId)
+  if (desk.previous?.entryId) desk.previous.ledgerId = still(desk.previous.entryId, desk.previous.ledgerId)
+  return sameValue(desk, state.desk) ? state : { ...state, desk }
+}
+
+/** A desk that ran elsewhere as it stands at `at`, nothing having been heard of it since: a phone's blocks went on turning over, a computer may have gone. */
+function ranOn(on: MayorlyState, at: number, ctx: Ctx, clerk: Clerk): MayorlyState {
+  const stop = isPhone(on.desk.device?.id) ? null : leftAt(on, at, null)
+  return stop === null ? reduce(on, { type: 'desk/tick' }, { ...ctx, now: at }, clerk).state : leave(on, stop, ctx, clerk)
+}
+
 export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Clerk = prefixClerk): Result {
-  if (action.type === 'desk/skipRest' && state.desk.block?.kind !== 'rest') return { state, events: [] }
+  // Outside a rest there is nothing to skip. Pressed by somebody, it is their word on the desk all the same.
+  if (action.type === 'desk/skipRest' && state.desk.block?.kind !== 'rest' && state.words?.at(-1)?.kind !== 'used') return { state, events: [] }
   // The heartbeat runs every second; only pay for a copy when something is due.
   if (action.type === 'desk/tick' && !tickDue(state, ctx.now)) return { state, events: [] }
 
   // The server's document: taken whole (nothing changed here since the last sync) or merged.
-  // Either way the desk is the active device's, the computer a person used last (deskWinner).
+  // Either way the desk is the copy's that has the last word it was given (deskWinner).
   if (action.type === 'sync/merge' || action.type === 'sync/replace') {
-    const incoming = migrateSync(action.state, state)
+    let incoming = migrateSync(action.state, state)
     if (!incoming) return { state, events: [] }
+    // An app from before this may send on its own view of a desk it holds.
+    incoming = unheld(incoming)
     const winner = deskWinner(state, incoming, ctx.device)
-    const taker = incoming.desk.device
-    // Someone used another computer since: this one's run ends the moment that one took over.
-    const local = winner === 'incoming' && taker !== null && taker.id !== ctx.device && state.desk.status === 'running'
-      ? reduce(state, { type: 'desk/pause', at: taker.at }, ctx, clerk).state
-      : state
-    const next = action.type === 'sync/merge' ? mergeStates(local, incoming, action.syncedAt, ctx.device) : replaceState(local, incoming, ctx.device)
+    const taker = winner === 'incoming' ? incoming.desk.device : null
+    const { words, mine, theirs } = meet(state, incoming, ctx.device)
+    // Each clock counts for as long as its copy had heard what the desk was told last. This device's own may not
+    // have caught up with the time it slept through; of another's, what it sent is all there is.
+    let local = state
+    // What is held here is a view of a run elsewhere: a copy of that run says more, and news without it says it never was.
+    const view = heldRun(state)
+    const seen = view && incoming.segments.filter((x) => x.id === view.id)
+    if (seen?.length || (seen && winner === 'incoming' && view!.end === Math.max(view!.start, state.desk.heldAt!))) local = { ...state, segments: state.segments.flatMap((x) => (x === view ? seen : [x])) }
+    if (mine.since !== null && state.desk.heldAt === null && (state.desk.device?.id ?? ctx.device) === ctx.device) {
+      const until = mine.off.find(([, to]) => to === Infinity)?.[0] ?? ctx.now
+      local = reduce(state, { type: 'desk/tick' }, { ...ctx, now: Math.min(until, ctx.now) }, clerk).state
+    }
+    if (theirs.since !== null && incoming.desk.status === 'running') {
+      const run = incoming.segments.find((x) => x.end === null)
+      // A run both have was ended here, knowing more: unless somebody had it since on a device this one had not heard of.
+      if (run && state.segments.some((x) => x.id === run.id) && ![...mine.off, ...mine.twice].some(([, to]) => to > run.start)) incoming = { ...incoming, segments: incoming.segments.filter((x) => x !== run) }
+      else {
+        // The desk went on elsewhere: this run of it ended there and then, or as far as it is known to have gone.
+        const at = Math.min(theirs.since, ctx.now)
+        const then = ranOn(incoming, at, ctx, clerk)
+        incoming = { ...then, segments: then.segments.map((x) => (x.end === null ? { ...x, end: Math.max(x.start, at, Math.min(knownEnd(then, x), ctx.now)) } : x)) }
+      }
+    }
+    local = without(local, incoming, mine.off, ctx.now)
+    incoming = without(incoming, state, theirs.off, ctx.now)
+    // Where one desk ran on two devices, each not hearing of the other, it is counted once, as the one that had it did.
+    local = without(local, incoming, overlaps(mine.twice, local, incoming, { one: ctx.device }), ctx.now)
+    incoming = without(incoming, local, overlaps(theirs.twice, incoming, local, { other: ctx.device }), ctx.now)
+    const [less, fewer] = yielded(local, incoming, winner, action.type === 'sync/replace', ctx.device)
+    local = without(local, incoming, less, ctx.now)
+    incoming = without(incoming, local, fewer, ctx.now)
+    // The desk is another device's from here on, and what ran here went as far as now.
+    if (winner === 'incoming' && state.desk.heldAt === null && state.desk.device?.id === ctx.device) local = { ...local, segments: local.segments.map((x) => (x.end === null ? { ...x, end: Math.max(x.start, ctx.now) } : x)) }
+    let next = action.type === 'sync/merge' ? mergeStates(local, incoming, action.syncedAt, ctx.device, action.base) : replaceState(local, incoming, ctx.device)
     next.settings = sanitiseSettings({ ...next.settings, ...Object.fromEntries(DEVICE_SETTINGS.map((k) => [k, state.settings[k]])) })
     next.settings = carryOut(next.settings, state.deviceOrders, incoming.deviceOrders, ctx)
-    if (winner === 'local' || next.desk.status !== 'running' || taker?.id === ctx.device) return { state: next, events: [] }
+    next.words = words
+    next = relabelled(next)
+    if (winner === 'local') {
+      // Somebody used another device that had not heard of this desk. An app from before there were words goes by claims alone: this one is made again.
+      const [d, used] = [state.desk.device, incoming.desk.device]
+      if (d && used && d.id === ctx.device && used.id !== d.id && used.at >= d.at) {
+        const at = Math.max(used.at, words.at(-1)?.at ?? 0) + 1
+        next.desk = { ...next.desk, device: { ...d, at } }
+        next.words = [...words, { at, by: d.id, kind: 'still' as const }].slice(-WORD_CAP)
+      }
+      return { state: offGone(next, ctx, clerk), events: [] }
+    }
+    if (taker?.id === ctx.device) {
+      // An agent acted for this computer, and it runs what was asked from here on, whoever sent it along.
+      next = unheld(next)
+      // It was running this very block itself until now, so it never went away: only one that had begun without it has an end it did not see.
+      const running = state.desk.status === 'running' && state.desk.heldAt === null && state.desk.device?.id === ctx.device
+      const ran = running && toldOf(state) === toldOf(next)
+      // Nor did it when it was on that very thing itself as it was asked for, and has been running since: cut off, it could not say so.
+      const [was, block] = [state.segments.find((x) => x.start <= taker.at && (x.end ?? Infinity) > taker.at), next.desk.block]
+      const onIt = running && !!taker.asked && !!was && was.kind !== 'rest' && was.kind === block?.kind && (was.leisureId ?? was.entryId ?? was.ledgerId) === (block.leisureId ?? block.entryId ?? block.ledgerId)
+      const stop = action.computer && !onIt ? leftAt(next, ctx.now, taker.asked ? (ran ? ctx.now : 0) : null) : null
+      if (stop !== null) next = leave(next, stop, ctx, clerk)
+      next = offGone(next, ctx, clerk)
+      // Said as the same act made here would be, unless this device was not there to hear of it in time.
+      const said = taker.asked && state.desk.device?.id === ctx.device && ctx.now - taker.at <= SLEEP_GAP_MS
+      return { state: next, events: said ? actedFor(state, next, ctx.now) : [] }
+    }
+    if (next.desk.status !== 'running') return { state: next, events: [] }
     // A desk running on the active device is held here, where it stands as it arrives: only that
     // computer runs the clock, mints and rings. Anything a person does here takes it over.
     const s = structuredClone(next)
-    closeSegment(s, ctx.now)
+    closeSegment(s, ctx.now, true)
     s.desk.bankMs += Math.max(0, ctx.now - (s.desk.runStartedAt ?? ctx.now))
     s.desk.runStartedAt = null
     s.desk.status = 'paused'
     s.desk.heldAt = ctx.now
     return { state: s, events: [] }
+  }
+
+  // A desk held here is taken over as it stands by now where it ran: the clock carries on, never past the
+  // end of the block, unless a phone ran it, whose blocks go on turning over. That device's own copy closes
+  // its run at this moment when it hears, so both come out the same.
+  let gone: number | null = null
+  if (action.type === 'desk/claim' && state.desk.heldAt !== null) {
+    const there = unheld(state)
+    gone = isPhone(there.desk.device?.id) ? null : leftAt(there, ctx.now, null)
+    state = ranOn(there, ctx.now, ctx, clerk)
+  }
+  // And off a task that is gone by now, before anything is done here. Alt+Q still goes where it showed it would.
+  if (action.type === 'desk/claim' && !action.asked && onGone(state)) {
+    const { previous } = state.desk
+    state = movedOff(state, ctx)
+    if (previous && state.desk.block) state = { ...state, desk: { ...state.desk, previous } }
   }
 
   // Contacts are read again and again and seldom change: copy only for a list that did, one due a fresh stamp,
@@ -214,7 +402,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!filing.title) break
       // Something at a set time: an event of yours on the calendar, never an entry in a ledger.
       if (filing.event) {
-        s.calendar.events.push({ id: ctx.newId(), title: filing.title.slice(0, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, seq: 0 })
+        s.calendar.events.push({ id: ctx.newId(), title: cut(filing.title, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, seq: 0 })
         log(s, now, filing.log)
         break
       }
@@ -252,21 +440,21 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/note': {
       const e = taskOf(s, action.id)
       if (!e) break
-      const text = action.text.trim().slice(0, 2000)
+      const text = cut(action.text.trim(), 2000)
       if (text) e.notes = text
       else delete e.notes
       break
     }
     case 'entry/subtask-add': {
       const e = taskOf(s, action.id)
-      const text = action.text.trim().slice(0, 160)
+      const text = cut(action.text.trim(), 160)
       if (!e || !text) break
       e.subtasks = [...(e.subtasks ?? []), { id: ctx.newId(), text, done: false }]
       break
     }
     case 'entry/subtask-edit': {
       const e = taskOf(s, action.id)
-      const text = action.text.trim().slice(0, 160)
+      const text = cut(action.text.trim(), 160)
       if (!e || !text) break
       e.subtasks = (e.subtasks ?? []).map((t) => (t.id === action.subId ? { ...t, text } : t))
       break
@@ -285,14 +473,14 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'entry/cue-add': {
       const it = taskOf(s, action.id)
-      const text = action.text.trim().slice(0, 160)
+      const text = cut(action.text.trim(), 160)
       if (!it || !text) break
       it.cues = [...(it.cues ?? []), text]
       break
     }
     case 'entry/cue-edit': {
       const it = taskOf(s, action.id)
-      const text = action.text.trim().slice(0, 160)
+      const text = cut(action.text.trim(), 160)
       if (!it || !text || !(it.cues ?? [])[action.index]) break
       it.cues = (it.cues ?? []).map((c, i) => (i === action.index ? text : c))
       break
@@ -337,30 +525,30 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
     case 'rule/explain': {
-      const text = action.text.trim().slice(0, 400)
+      const text = cut(action.text.trim(), 400)
       if (!text) break
       const rule = action.ruleId ? s.houseRules.find((r) => r.id === action.ruleId) : undefined
       if (rule) {
-        rule.text = `${rule.text} ${text}`.slice(0, 600)
+        rule.text = cut(`${rule.text} ${text}`, 600)
       } else {
         const e = s.entries.find((x) => x.id === action.entryId)
         if (!e) break
-        s.houseRules.push({ id: ctx.newId(), text: `"${e.title}" belongs in ${ledgerName(s, e.ledgerId)}: ${text}`.slice(0, 600), createdAt: now, learnedFrom: { title: e.title, fromLedgerId: e.ledgerId, toLedgerId: e.ledgerId } })
+        s.houseRules.push({ id: ctx.newId(), text: cut(`"${e.title}" belongs in ${ledgerName(s, e.ledgerId)}: ${text}`, 600), createdAt: now, learnedFrom: { title: e.title, fromLedgerId: e.ledgerId, toLedgerId: e.ledgerId } })
       }
-      log(s, now, `clerk told: ${text.length > 60 ? text.slice(0, 59) + '…' : text}`)
+      log(s, now, `clerk told: ${brief(text, 60)}`)
       break
     }
     case 'rule/add': {
       const text = action.text.trim()
       if (!text) break
-      s.houseRules.push({ id: ctx.newId(), text: text.slice(0, 300), createdAt: now })
+      s.houseRules.push({ id: ctx.newId(), text: cut(text, 300), createdAt: now })
       break
     }
     case 'rule/update': {
       const r = s.houseRules.find((x) => x.id === action.id)
       if (!r) break
       const text = action.text.trim()
-      if (text) r.text = text.slice(0, 300)
+      if (text) r.text = cut(text, 300)
       break
     }
     case 'rule/delete':
@@ -415,7 +603,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         // Moving an entry the clerk filed is a correction: it becomes a house rule.
         if (e.clerkFiled && to !== e.clerkFiled.ledgerId) {
           const ruleId = learnRule(s, ctx, e.title, e.clerkFiled.ledgerId, to)
-          log(s, now, `house rule learned: '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}' -> ${ledgerCode(s, to)}, not ${ledgerCode(s, e.clerkFiled.ledgerId)}`)
+          log(s, now, `house rule learned: '${brief(e.title)}' -> ${ledgerCode(s, to)}, not ${ledgerCode(s, e.clerkFiled.ledgerId)}`)
           ev.push({ type: 'clerk-wonders', at: now, entryId: e.id, ruleId, title: e.title, ledgerId: to, fromLedgerId: e.clerkFiled.ledgerId, reason: 'moved' })
         }
         delete e.clerkFiled
@@ -444,12 +632,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/delete': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e) break
-      if (s.desk.block?.entryId === e.id) {
-        const next = s.desk.plan?.mode === 'superset' || s.desk.plan?.mode === 'pomodoro'
-          ? firstOpenInLedger(s, e.ledgerId, e.id) ?? null
-          : null
-        swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? s.desk.block.ledgerId)
-      }
+      if (s.desk.block?.entryId === e.id) leaveDeleted(s, ctx, ev, e.id, e.ledgerId)
       s.entries = s.entries.filter((x) => x.id !== e.id)
       tidyCalendar(s, e.id)
       for (const ss of s.supersets) {
@@ -466,7 +649,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const { deletedAt: _gone, ...e } = t
       e.ledgerId = e.ledgerId !== null && s.ledgers.some((l) => l.id === e.ledgerId) ? e.ledgerId : null
       e.order = maxOrder(s) + 1
-      e.restoredAt = now
+      // After the deletion, whatever the clock of the device that made that says: a merge goes by the later.
+      e.restoredAt = Math.max(now, t.deletedAt + 1)
       e.tomatoes = unharvestedTomatoes(s, e.id, now)
       s.entries.push(e)
       break
@@ -523,12 +707,12 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       for (const t of s.trash) if (t.ledgerId === from.id) t.ledgerId = into.id
       for (const ss of s.supersets) for (const sl of ss.slots) if (sl.target.kind === 'ledger' && sl.target.ledgerId === from.id) sl.target.ledgerId = into.id
       const d = s.desk
-      for (const b of [d.block, d.holster?.block, d.restTask?.block, d.holster?.restTask?.block]) {
-        if (!b || b.ledgerId !== from.id) continue
+      for (const b of heldBlocks(d)) {
+        if (b.ledgerId !== from.id) continue
         b.ledgerId = into.id
         if (b.kind === 'focus') b.label = into.name
       }
-      for (const p of [d.plan, d.holster?.plan, d.restTask?.plan, d.holster?.restTask?.plan]) if (p && p.anchorLedgerId === from.id) p.anchorLedgerId = into.id
+      for (const p of heldPlans(d)) if (p.anchorLedgerId === from.id) p.anchorLedgerId = into.id
       if (d.previous?.ledgerId === from.id) d.previous.ledgerId = into.id
       s.ledgers = s.ledgers.filter((l) => l.id !== from.id)
       log(s, now, action.log?.trim() || `folded ${from.name} into ${into.name}`)
@@ -556,15 +740,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const id = action.id
       if (!s.ledgers.some((l) => l.id === id)) break
       s.ledgers = s.ledgers.filter((l) => l.id !== id)
-      // Nothing is lost: entries go back to the tray.
-      for (const e of s.entries) if (e.ledgerId === id) e.ledgerId = null
-      for (const ss of s.supersets) {
-        ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'ledger' && sl.target.ledgerId === id))
-      }
+      Object.assign(s, housed(s))
       if (s.desk.block?.ledgerId === id) {
         s.desk.block.ledgerId = null
         s.desk.block.label = ledgerLabel(s, null)
       }
+      // A sitting that stayed in it follows the flow from here.
+      for (const p of heldPlans(s.desk)) if (p.anchorLedgerId === id) p.anchorLedgerId = null
       break
     }
     case 'superset/save': {
@@ -592,23 +774,23 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       deploy(s, ctx, ev, { mode: action.mode, supersetId: action.supersetId, entryId: action.entryId, ledgerId: action.ledgerId, leisureId: action.leisureId })
       break
     case 'market/add': {
-      const title = action.title.trim().slice(0, 120)
+      const title = cut(action.title.trim(), 120)
       const price = clampPrice(action.price)
       if (!title || price === null) break
-      const note = action.note?.trim().slice(0, 200)
-      const idea = action.idea?.trim().slice(0, 120)
+      const note = cut(action.note?.trim(), 200)
+      const idea = cut(action.idea?.trim(), 120)
       s.market.push({ id: ctx.newId(), title, price, ...(note ? { note } : {}), ...(idea ? { idea } : {}), createdAt: now, archivedAt: null })
       break
     }
     case 'market/update': {
       const it = s.market.find((x) => x.id === action.id && x.archivedAt === null)
       if (!it) break
-      const title = action.patch.title?.trim().slice(0, 120)
+      const title = cut(action.patch.title?.trim(), 120)
       if (title) it.title = title
       const price = action.patch.price === undefined ? null : clampPrice(action.patch.price)
       if (price !== null) it.price = price
       if (action.patch.note !== undefined) {
-        const note = action.patch.note.trim().slice(0, 200)
+        const note = cut(action.patch.note.trim(), 200)
         if (note) it.note = note
         else delete it.note
       }
@@ -639,7 +821,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       for (const txId of action.txIds ?? (action.txId ? [action.txId] : [])) {
         const tx = s.tokens.find((t) => t.id === txId && t.reason === 'purchase')
         if (!tx || now - tx.at > MARKET_UNDO_MS || s.tokens.some((t) => t.refundOf === tx.id)) continue
-        s.tokens.push({ id: ctx.newId(), at: now, amount: -tx.amount, reason: 'refund', sittingId: tx.sittingId, marketId: tx.marketId, refundOf: tx.id })
+        // Undone on two devices that had not heard of each other, it is one refund.
+        s.tokens.push({ id: `refund:${tx.id}`, at: now, amount: -tx.amount, reason: 'refund', sittingId: tx.sittingId, marketId: tx.marketId, refundOf: tx.id })
         back += -tx.amount
         marketId = tx.marketId ?? null
       }
@@ -647,39 +830,24 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
     case 'leisure/add': {
-      const title = action.title.trim().slice(0, 120)
+      const title = cut(action.title.trim(), 120)
       if (!title) break
       s.leisure.push({ id: ctx.newId(), title, createdAt: now, archivedAt: null, cues: [] })
       break
     }
     case 'desk/switch': {
-      // The switch is between the last two places the desk was: the entry before the last swap
-      // first, like a primary and a secondary weapon, else the session parked by a redeploy.
-      // Swapping to a third entry drops the oldest, parked or not.
-      const back = switchBack(s)
-      if (back) {
-        leaveRest(s, ctx, ev, false)
-        if (back.leisureId || s.desk.block?.kind === 'leisure') swapAcross(s, ctx, ev, back)
-        else swapTo(s, ctx, ev, back.entryId, back.ledgerId, true)
-        ev.push({ type: 'switch', at: now, label: s.desk.block?.label ?? '', parked: null })
-        break
-      }
-      const held = switchSession(s)
-      if (held) {
-        bringBack(s, ctx, ev, held)
-        break
-      }
-      if (restSession(s)) {
-        leaveRest(s, ctx, ev, true)
-        break
-      }
-      ev.push({ type: 'notice', at: now, text: 'Nothing to switch back to' })
+      const { block: b, prompted: p } = s.desk
+      const led = p && s.segments.some((x) => x.id === p.segmentId && x.end === null) ? p.sent : []
+      const typed = action.prompt && b && { at: now, app: action.prompt, on: { entryId: b.entryId, ledgerId: b.ledgerId, leisureId: b.leisureId ?? null }, running: s.desk.status === 'running' }
+      quickSwitchDesk(s, ctx, ev)
+      const began = s.segments.find((x) => x.end === null && x.start === now)
+      if (typed && began) s.desk.prompted = { segmentId: began.id, sent: [...led, typed].slice(-PROMPTS_KEPT) }
       break
     }
     case 'leisure/update': {
       const it = s.leisure.find((x) => x.id === action.id)
       if (!it) break
-      if (action.patch.title?.trim()) it.title = action.patch.title.trim().slice(0, 120)
+      if (action.patch.title?.trim()) it.title = cut(action.patch.title.trim(), 120)
       if (s.desk.block?.leisureId === it.id) s.desk.block.label = it.title
       break
     }
@@ -705,7 +873,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         swapAcross(s, ctx, ev, { entryId: null, ledgerId: null, leisureId: item.id })
         s.desk.previous = keep
         dropForCouch(s, e, now)
-        log(s, now, action.log?.trim() || `couch '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': entertainment, not a ledger`)
+        log(s, now, action.log?.trim() || `couch '${brief(e.title)}': entertainment, not a ledger`)
         break
       }
       // Elsewhere (a superset, blitz): the desk goes back to what it was on, so that is what the couch parks.
@@ -713,7 +881,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (onDesk && action.start && !back) endSitting(s, now, ev, 'stood')
       else if (onDesk) swapTo(s, ctx, ev, back?.entryId ?? null, back?.ledgerId ?? s.desk.block?.ledgerId ?? null)
       dropForCouch(s, e, now)
-      log(s, now, action.log?.trim() || `couch '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': entertainment, not a ledger`)
+      log(s, now, action.log?.trim() || `couch '${brief(e.title)}': entertainment, not a ledger`)
       if (onDesk && action.start) deploy(s, ctx, ev, { mode: 'couch', supersetId: null, entryId: null, ledgerId: null, leisureId: item.id })
       break
     }
@@ -729,8 +897,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       }
       // In the trash, as a delete leaves it: a merge keeps it out, and Restore brings the task back.
       s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
-      s.calendar.events.push({ id: ctx.newId(), title: action.title?.trim().slice(0, 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, seq: 0 })
-      log(s, now, action.log?.trim() || `calendar '${e.title.length > 40 ? e.title.slice(0, 39) + '…' : e.title}': an event, not an entry`)
+      s.calendar.events.push({ id: ctx.newId(), title: cut(action.title?.trim(), 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, seq: 0 })
+      log(s, now, action.log?.trim() || `calendar '${brief(e.title)}': an event, not an entry`)
       break
     }
     case 'desk/pause': {
@@ -812,17 +980,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     case 'desk/claim': {
       const d = s.desk
-      // Held while the other computer ran it: the clock carries on here as if it never stopped,
-      // never past the end of the block. That computer's run closes at this moment when it hears.
-      if (d.heldAt !== null && d.status === 'paused' && d.block) {
-        const banked = d.bankMs + Math.max(0, now - d.heldAt)
-        d.bankMs = d.block.durationMs === null ? banked : Math.min(d.block.durationMs, banked)
-        d.status = 'running'
-        d.runStartedAt = now
-        openSegment(s, ctx, now)
-      }
       d.heldAt = null
-      d.device = { id: ctx.device, name: action.name, at: now }
+      // Always later than the claim it follows: a computer whose clock runs ahead would otherwise go on
+      // winning over everyone who acts after it.
+      const words = wordsOf(s)
+      const at = Math.max(now, (d.device?.at ?? 0) + 1, (words.at(-1)?.at ?? 0) + 1)
+      d.device = { id: ctx.device, name: action.name, at, ...(action.asked ? { asked: true as const } : {}) }
+      giveClaim(s, words, gone)
       break
     }
     case 'schedule/apply': {
@@ -834,17 +998,17 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         else refused++
       }
       if (applied === 0 && refused === 0) break
-      const line = action.log.trim().slice(0, 200) || `clerk arranged ${applied} ${applied === 1 ? 'thing' : 'things'}`
+      const line = cut(action.log.trim(), 200) || `clerk arranged ${applied} ${applied === 1 ? 'thing' : 'things'}`
       log(s, now, `${line}${refused ? `, ${refused} refused` : ''}`)
       break
     }
     case 'calendar/event-add': {
-      const title = action.title.trim().slice(0, 160)
+      const title = cut(action.title.trim(), 160)
       const entryId = action.entryId && s.entries.some((e) => e.id === action.entryId && e.doneAt === null) ? action.entryId : null
       const t = title || (entryId ? s.entries.find((e) => e.id === entryId)!.title : '')
       if (!t || !validSpan(action.start, action.end)) break
       if (entryId && action.end <= now) break
-      s.calendar.events.push({ id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: action.note?.trim().slice(0, 400) || undefined, seq: 0 })
+      s.calendar.events.push({ id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: cut(action.note?.trim(), 400) || undefined, seq: 0 })
       break
     }
     case 'calendar/event-update': {
@@ -856,8 +1020,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!validSpan(start, end)) break
       const was = JSON.stringify([e.entryId, e.title, e.note, e.start, e.end])
       if (p.entryId !== undefined) e.entryId = p.entryId && s.entries.some((x) => x.id === p.entryId && x.doneAt === null) ? p.entryId : null
-      if (p.title !== undefined && p.title.trim()) e.title = p.title.trim().slice(0, 160)
-      if (p.note !== undefined) e.note = p.note.trim().slice(0, 400) || undefined
+      if (p.title !== undefined && p.title.trim()) e.title = cut(p.title.trim(), 160)
+      if (p.note !== undefined) e.note = cut(p.note.trim(), 400) || undefined
       e.start = start
       e.end = end
       // Any change counts: a merge keeps the copy with the higher seq, and the feed's readers look again.
@@ -890,7 +1054,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
     case 'calendar/feed-add': {
-      const label = action.label.trim().slice(0, 60)
+      const label = cut(action.label.trim(), 60)
       if (!label || !action.id || s.calendar.feeds.some((f) => f.id === action.id) || s.calendar.feeds.length >= 8) break
       s.calendar.feeds.push({ id: action.id, label, titles: !!action.titles, createdAt: now, lastFetchedAt: null, error: null })
       break
@@ -898,7 +1062,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'calendar/feed-update': {
       const f = s.calendar.feeds.find((x) => x.id === action.id)
       if (!f) break
-      if (action.patch.label !== undefined && action.patch.label.trim()) f.label = action.patch.label.trim().slice(0, 60)
+      if (action.patch.label !== undefined && action.patch.label.trim()) f.label = cut(action.patch.label.trim(), 60)
       if (action.patch.titles !== undefined) {
         f.titles = !!action.patch.titles
         if (!f.titles) for (const x of s.calendar.external) if (x.feedId === f.id) x.title = 'Busy'
@@ -917,7 +1081,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const fresh = (Array.isArray(action.events) ? action.events : [])
         .filter((x) => x && typeof x.id === 'string' && x.id.startsWith(`${f.id}:`) && Number.isFinite(x.start) && Number.isFinite(x.end) && x.end > x.start && x.end > lo && x.start < hi)
         .slice(0, 500)
-        .map((x) => ({ id: x.id, feedId: f.id, title: f.titles ? String(x.title ?? 'Busy').slice(0, 120) : 'Busy', start: x.start, end: x.end, allDay: !!x.allDay, free: !!x.free }))
+        .map((x) => ({ id: x.id, feedId: f.id, title: f.titles ? cut(String(x.title ?? 'Busy'), 120) : 'Busy', start: x.start, end: x.end, allDay: !!x.allDay, free: !!x.free }))
       s.calendar.external = [...s.calendar.external.filter((x) => x.feedId !== f.id), ...fresh]
       f.lastFetchedAt = action.fetchedAt
       f.error = action.error
@@ -933,6 +1097,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
   }
+  if (action.type !== 'desk/claim' && action.type !== 'desk/tick') giveWord(state, s, ctx, action.type === 'desk/pause' ? Math.min(action.at ?? now, now) : now, action.type.startsWith('desk/'))
   return { state: s, events: ev }
 }
 
@@ -1008,14 +1173,15 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
   startBlock(s, ctx, ev, block, now, true)
 }
 
-function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at: number, force: boolean) {
+/** `force`: it starts whatever the settings say; `waits`: it does not, whatever they say. */
+function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at: number, force: boolean, waits = false) {
   if (block.kind === 'leisure' && (!s.desk.sittingId || balanceOf(s) < COUCH_COINS_PER_TOMATO)) {
     // A leisure block needs a coin in hand to start; each tomato of it is charged as it completes.
     ev.push({ type: 'notice', at, text: 'Out of coins: back to the desk' })
     endSitting(s, at, ev, 'complete')
     return
   }
-  const auto = force || (block.kind === 'rest' ? s.settings.autoStartRest : s.settings.autoStartFocus)
+  const auto = !waits && (force || (block.kind === 'rest' ? s.settings.autoStartRest : s.settings.autoStartFocus))
   s.desk.block = block
   if (block.kind !== 'rest') s.desk.restTask = null
   s.desk.bankMs = 0
@@ -1152,9 +1318,12 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   const now = ctx.now
   const e = s.entries.find((x) => x.id === id)
   if (!e || e.doneAt !== null) return
-  // Settle the last interval before marking the entry cleared or changing the desk.
-  if (s.desk.block?.entryId === id && s.desk.status === 'running') closeSegment(s, now)
-  mint(s, now, ev)
+  // Settle the last interval before marking the entry cleared or changing the desk. Off the desk it has none, and
+  // what the desk is on is settled by its own clock: the connector clears on a copy whose open run may be hours old.
+  if (s.desk.block?.entryId === id) {
+    if (s.desk.status === 'running') closeSegment(s, now)
+    mint(s, now, ev)
+  }
   e.tomatoes = unharvestedTomatoes(s, id, now)
   e.history = [...completionHistory(s, e), {
     id: ctx.newId(), at: now, kind: 'cleared',
@@ -1168,16 +1337,31 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
     // The ledger it is cleared from decides whether the crop pays.
     const amount = ledgerPays(s, e.ledgerId) ? grown * tokensForTomato(1) : 0
     const sittingId = s.desk.sittingId ?? e.id
-    s.tokens.push({ id: `${e.id}:harvest:${now}`, at: now, amount, reason: 'harvest', tomatoes: grown, sittingId, entryId: e.id })
+    // Named by the tomatoes it pays for, not by when: an entry cleared here and by an agent before
+    // either copy heard of the other is one harvest.
+    s.tokens.push({ id: `${e.id}:harvest:${harvestedTomatoes(s, e.id)}`, at: now, amount, reason: 'harvest', tomatoes: grown, sittingId, entryId: e.id })
     const sitting = s.sittings.find((x) => x.id === s.desk.sittingId)
     if (sitting) sitting.tokens += amount
     e.tomatoes = 0
     e.harvestedAt = now
     ev.push({ type: 'harvest', at: now, entryId: e.id, title: e.title, tomatoes: grown, tokens: amount })
   }
+  if (s.desk.block?.entryId === id) moveOn(s, ctx, ev)
+}
 
+/** The desk leaves an entry that is deleted, for the next in its ledger or that ledger's own time. */
+function leaveDeleted(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, ledgerId: Id | null) {
+  const { plan, block } = s.desk
+  const next = plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id) : null
+  swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? block?.ledgerId ?? null)
+}
+
+/** The desk leaves an entry that is cleared, for what its plan has next. */
+function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
+  const now = ctx.now
   const d = s.desk
-  if (!d.block || d.block.entryId !== id || !d.plan) return
+  if (!d.block?.entryId || !d.plan) return
+  const id = d.block.entryId
   const mode = d.plan.mode
 
   if (mode === 'blitz') {
@@ -1216,16 +1400,62 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
 function clearLeisure(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   const it = s.leisure.find((x) => x.id === id && x.archivedAt === null)
   if (!it) return
+  ev.push({ type: 'cleared', at: ctx.now, entryId: null, leisureId: id, title: it.title })
+  leaveCouch(s, ctx, ev, id)
+  it.archivedAt = ctx.now
+  it.doneAt = ctx.now
+}
+
+/** The desk leaves a couch item that is done with. */
+function leaveCouch(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   const d = s.desk
   const live = d.block?.kind === 'leisure' && d.block.leisureId === id
-  const resting = !live && restSession(s)?.block.leisureId === id
   const back = live ? switchBack(s) : null
-  ev.push({ type: 'cleared', at: ctx.now, entryId: null, leisureId: id, title: it.title })
   if (live && back && (back.entryId || back.ledgerId)) {
     swapAcross(s, ctx, ev, { entryId: back.entryId, ledgerId: back.ledgerId, leisureId: null })
     s.desk.previous = null
-  } else if (live || resting || (d.plan?.mode === 'couch' && d.plan.leisureId === id)) endSitting(s, ctx.now, ev, 'stood')
-  it.archivedAt = ctx.now
+  } else if (live || onCouch(s) === id) endSitting(s, ctx.now, ev, 'stood')
+}
+
+/**
+ * This device's desk after a sync, off a task that is no longer there to do: cleared or deleted on one device while
+ * another put it on the desk, before either had heard. It moves on as it does when that is done at the desk itself.
+ */
+function offGone(state: MayorlyState, ctx: Ctx, clerk: Clerk): MayorlyState {
+  const { device, heldAt } = state.desk
+  if (heldAt !== null || device?.id !== ctx.device || !onGone(state)) return state
+  // Its blocks up to now first: a phone's have gone on turning over unseen.
+  const ran = reduce(state, { type: 'desk/tick' }, ctx, clerk).state
+  if (!onGone(ran)) return ran
+  const s = movedOff(ran, ctx)
+  giveWord(ran, s, ctx, ctx.now, false)
+  return s
+}
+
+/** The desk on what comes after the task it is on, which is gone. One that stood still goes on standing. */
+function movedOff(state: MayorlyState, ctx: Ctx): MayorlyState {
+  const s = structuredClone(state)
+  const { entryId, ledgerId } = s.desk.block!
+  const leisureId = onCouch(s)
+  if (leisureId) leaveCouch(s, ctx, [], leisureId)
+  else if (s.entries.some((x) => x.id === entryId)) moveOn(s, ctx, [])
+  else leaveDeleted(s, ctx, [], entryId!, ledgerId)
+  if (state.desk.status !== 'running' && s.desk.status === 'running') {
+    s.segments = s.segments.filter((x) => x.end !== null)
+    s.desk = { ...s.desk, status: state.desk.status, runStartedAt: null }
+  }
+  return s
+}
+
+/** The couch item the desk is on, or goes back to after the rest it is in. */
+const onCouch = ({ desk: { block, restTask, plan } }: MayorlyState): Id | null | undefined =>
+  block?.kind === 'rest' ? (restTask ? restTask.block.leisureId : plan?.leisureId) : block?.leisureId
+
+/** The desk is on an entry that is cleared or gone, or a couch item off the list. A rest finds the next entry by itself. */
+function onGone(s: MayorlyState): boolean {
+  const [entryId, leisureId] = [s.desk.block?.entryId, onCouch(s)]
+  return (!!entryId && !s.entries.some((x) => x.id === entryId && x.doneAt === null))
+    || (!!leisureId && !s.leisure.some((x) => x.id === leisureId && x.archivedAt === null))
 }
 
 function endSitting(s: MayorlyState, at: number, ev: HudEvent[], reason: 'stood' | 'complete' | 'flow-clear') {
@@ -1241,12 +1471,6 @@ function endSitting(s: MayorlyState, at: number, ev: HudEvent[], reason: 'stood'
   s.desk = { status: 'idle', sittingId: null, plan: null, block: null, runStartedAt: null, bankMs: 0, holster: null, previous: null, device: s.desk.device, heldAt: null }
   // The parked session comes back, paused where it was.
   if (held) restore(s, null, held, at, false)
-}
-
-/** Whether desk time in this ledger mints coins; the tray and a missing ledger do. */
-export function ledgerPays(s: MayorlyState, ledgerId: Id | null): boolean {
-  const l = ledgerId ? s.ledgers.find((x) => x.id === ledgerId) : null
-  return !l || l.pays !== false
 }
 
 function validTheme(t: unknown): LedgerTheme {
@@ -1339,6 +1563,26 @@ function park(s: MayorlyState, at: number, ev: HudEvent[]): HeldSession | null {
   return held
 }
 
+/**
+ * The quick switch is between the last two places the desk was: the entry before the last swap first,
+ * like a primary and a secondary weapon, else the session parked by a redeploy. Swapping to a third
+ * entry drops the oldest, parked or not.
+ */
+function quickSwitchDesk(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
+  const back = switchBack(s)
+  if (back) {
+    leaveRest(s, ctx, ev, false)
+    if (back.leisureId || s.desk.block?.kind === 'leisure') swapAcross(s, ctx, ev, back)
+    else swapTo(s, ctx, ev, back.entryId, back.ledgerId, true)
+    ev.push({ type: 'switch', at: ctx.now, label: s.desk.block?.label ?? '', parked: null })
+    return
+  }
+  const held = switchSession(s)
+  if (held) return bringBack(s, ctx, ev, held)
+  if (restSession(s)) return leaveRest(s, ctx, ev, true)
+  ev.push({ type: 'notice', at: ctx.now, text: 'Nothing to switch back to' })
+}
+
 /** Brings a parked session back as the current one, running (the switch) or paused (after a stand down). */
 function restore(s: MayorlyState, ctx: Ctx | null, held: HeldSession, at: number, run: boolean) {
   const d = s.desk
@@ -1373,11 +1617,23 @@ function advanceDesk(s: MayorlyState, ctx: Ctx, at: number): Block | null {
   return next
 }
 
-/** Resolve a saved rest to its last actual task, with a fresh task clock. Pure, also used by labels. */
+/**
+ * Resolve a saved rest to its last actual task, with a fresh task clock; and one parked on a task that was cleared or
+ * deleted since to the next in its ledger, its clock as it was. Pure, also used by labels.
+ */
 function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
-  if (held.block.kind !== 'rest') return held
-  const plan = structuredClone(held.restTask?.plan ?? held.plan)
-  let block = held.restTask?.block ? structuredClone(held.restTask.block) : null
+  const rest = held.block.kind === 'rest'
+  if (!rest && (held.block.kind === 'leisure'
+    ? s.leisure.some(x => x.id === held.block.leisureId && x.archivedAt === null)
+    : !held.block.entryId || s.entries.some(e => e.id === held.block.entryId && e.doneAt === null))) return held
+  if (!rest && held.plan.mode === 'blitz') {
+    // A blitz times the entry itself, and goes on with the next of the flow, or is over.
+    const next = nextInFlow(s, held.block.entryId)
+    return next && { ...held, plan: { ...held.plan, anchorEntryId: next.id }, block: blitzBlock(s, next, s.segments.at(-1)?.start ?? 0), bankMs: 0 }
+  }
+  const plan = structuredClone((rest && held.restTask?.plan) || held.plan)
+  const task = rest ? held.restTask?.block : held.block
+  let block = task ? structuredClone(task) : null
   if (!block) {
     // Before restTask was saved, segments were the record of which task actually ran.
     const last = s.segments.findLast(x => x.sittingId === held.sittingId && x.kind !== 'rest')
@@ -1416,7 +1672,7 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
       plan.anchorLedgerId = block.ledgerId
     }
   }
-  return { sittingId: held.sittingId, plan, block, bankMs: 0 }
+  return { sittingId: held.sittingId, plan, block, bankMs: rest ? 0 : held.bankMs }
 }
 
 export function restSession(s: MayorlyState): HeldSession | null {
@@ -1460,19 +1716,31 @@ export function blockEndsAt(s: MayorlyState): number | null {
   return d.runStartedAt + (d.block.durationMs - d.bankMs)
 }
 
+/**
+ * Blocks one tick turns over at most: three weeks of 25 minutes and 5. A phone runs on in a pocket for a night or for days,
+ * and whatever comes in the same step, an act there or an agent's, is on the desk as it is by now: all of them are
+ * counted first. One nobody opened in all that time was left behind, and the next block waits for somebody.
+ */
+const TICK_BLOCKS = 2000
+
 function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
   const now = ctx.now
-  for (let guard = 0; guard < 64; guard++) {
+  for (let turned = 1; ; turned++) {
     const d = s.desk
     if (d.status !== 'running' || !d.block || !d.plan) return
     const end = blockEndsAt(s)
+    // The couch runs on a coin in hand: with none left for the next tomato, it is back to the desk. The last
+    // one going as the block ends is that block's, and its rest follows.
+    const broke = brokeAt(s, end === null ? now : Math.min(now, end))
+    if (broke !== null && (end === null || broke < end)) {
+      closeSegment(s, broke)
+      mint(s, broke, ev)
+      ev.push({ type: 'notice', at: broke, text: 'Out of coins: back to the desk' })
+      endSitting(s, broke, ev, 'complete')
+      return
+    }
     if (end === null || now < end) {
       mint(s, now, ev)
-      // The couch runs on a coin in hand: with none left for the next tomato, it is back to the desk.
-      if (d.block.kind === 'leisure' && balanceOf(s) < COUCH_COINS_PER_TOMATO) {
-        ev.push({ type: 'notice', at: now, text: 'Out of coins: back to the desk' })
-        endSitting(s, now, ev, 'complete')
-      }
       return
     }
     closeSegment(s, end)
@@ -1482,8 +1750,27 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       endSitting(s, end, ev, 'complete')
       return
     }
-    startBlock(s, { ...ctx, now: end }, ev, next, end, false)
+    // The clock's own block, not anybody's: every copy that replays this run gives it the same id, so a merge finds one.
+    const run = s.segments.findLast((x) => x.end === end)
+    startBlock(s, { ...ctx, now: end, newId: () => (run ? `${run.id.split(':')[0]}:${end}` : ctx.newId()) }, ev, next, end, false, turned >= TICK_BLOCKS)
   }
+}
+
+/**
+ * When the couch ran out by `at`, or null while there is a coin for the next tomato: as the last coin went.
+ * A phone is locked for hours of it, and an AI agent finds a desk nobody watched, so that can be long ago.
+ */
+function brokeAt(s: MayorlyState, at: number): number | null {
+  const { block, runStartedAt } = s.desk
+  if (block?.kind !== 'leisure' || runStartedAt === null) return null
+  let left = balanceOf(s)
+  // Spent on something else: at the market, or on another device.
+  if (left < COUCH_COINS_PER_TOMATO) return Math.min(at, Math.max(runStartedAt, ...s.tokens.map((t) => t.at)))
+  for (const c of block.leisureId ? couchCharges(s, block.leisureId, at) : []) {
+    left -= COUCH_COINS_PER_TOMATO
+    if (left < COUCH_COINS_PER_TOMATO) return Math.max(runStartedAt, c.at)
+  }
+  return null
 }
 
 const balanceOf = (s: MayorlyState) => s.tokens.reduce((n, t) => n + t.amount, 0)
@@ -1511,10 +1798,10 @@ function mint(s: MayorlyState, at: number, ev: HudEvent[]) {
   while ((paid[key] ?? 0) < due) {
     const n = paid[key] = (paid[key] ?? 0) + 1
     sitting.tomatoes++
-    const amount = ledgerPays(s, block.ledgerId) ? tokensForTomato(n) : 0
-    sitting.tokens += amount
-    s.tokens.push({ id: `${sitting.id}:ledger:${key}:${n}`, at, amount, reason: 'tomato', tomatoes: 1, sittingId: sitting.id })
-    ev.push({ type: 'tomato', at, n: sitting.tomatoes, tokens: amount, entryId: null })
+    const coin = ledgerCoin(s, sitting.id, block.ledgerId, n, at)
+    sitting.tokens += coin.amount
+    s.tokens.push(coin)
+    ev.push({ type: 'tomato', at, n: sitting.tomatoes, tokens: coin.amount, entryId: null })
   }
 }
 
@@ -1552,9 +1839,9 @@ const taskOf = (s: MayorlyState, id: Id) => s.entries.find((x) => x.id === id) ?
 
 /** The couch list's item with this title, made if there is none. */
 /**
- * An entry that became a couch item leaves the flow, its calendar and its superset slots. One with
- * time on it goes to the trash, so its intervals and tomatoes wait there as a deleted entry's do and
- * a move made by mistake can be undone; a line nobody worked on is simply gone.
+ * An entry that became a couch item leaves the flow, its calendar and its superset slots. It goes to the
+ * trash, so its intervals and tomatoes wait there as a deleted entry's do and a move made by mistake can be
+ * undone: those too of somebody who is on it at another computer, not having heard.
  */
 function dropForCouch(s: MayorlyState, e: Entry, now: number) {
   s.entries = s.entries.filter((x) => x.id !== e.id)
@@ -1562,9 +1849,7 @@ function dropForCouch(s: MayorlyState, e: Entry, now: number) {
   for (const ss of s.supersets) {
     ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
   }
-  if (s.segments.some((seg) => seg.entryId === e.id)) {
-    s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
-  }
+  s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
 }
 
 function couchItem(s: MayorlyState, ctx: Ctx, title: string, from?: Entry): LeisureItem {
@@ -1577,16 +1862,23 @@ function couchItem(s: MayorlyState, ctx: Ctx, title: string, from?: Entry): Leis
   return item
 }
 
-/** Ends the desk's run. Every open interval ends, not only the first: one left open kept counting through every switch after it. */
-function closeSegment(s: MayorlyState, at: number) {
-  for (const seg of s.segments) {
-    if (seg.end !== null) continue
+/**
+ * Ends the desk's run. Every open interval ends, not only the first: one left open kept counting through every switch
+ * after it. `view`: only seen to stand here, going on where it runs.
+ */
+function closeSegment(s: MayorlyState, at: number, view = false) {
+  const open = s.segments.filter((x) => x.end === null)
+  // On a task that was cleared elsewhere meanwhile, what it grew here is paid for as it ends: nobody clears it again.
+  const cleared = !view && open.some((x) => s.entries.some((e) => e.id === x.entryId && e.doneAt !== null))
+  const was = cleared ? { ...s, segments: s.segments.map((x) => ({ ...x })) } : null
+  for (const seg of open) {
     seg.end = Math.max(seg.start, at)
     if (seg.kind === 'focus') {
       const sitting = s.sittings.find((x) => x.id === seg.sittingId)
       if (sitting) sitting.focusMs += seg.end - seg.start
     }
   }
+  if (was) Object.assign(s, settleHarvests(s, was, was))
 }
 
 // ---------------------------------------------------------------- helpers
@@ -1830,7 +2122,7 @@ const RECIPE_CAP = 40
 /** A recipe as the reducer keeps it, every field checked; null when it cannot run. */
 function cleanRecipe(r: Partial<Recipe> | undefined, now: Epoch): Recipe | null {
   if (!r || typeof r.id !== 'string' || !r.id) return null
-  const line = String(r.line ?? '').trim().slice(0, 160)
+  const line = cut(String(r.line ?? '').trim(), 160)
   const w = r.when
   let when: RecipeWhen | null = null
   if (w?.kind === 'daily') {
@@ -1843,7 +2135,7 @@ function cleanRecipe(r: Partial<Recipe> | undefined, now: Epoch): Recipe | null 
   const est = Number(r.estimateMin)
   return {
     id: r.id,
-    name: String(r.name ?? '').trim().slice(0, 120) || line,
+    name: cut(String(r.name ?? '').trim(), 120) || line,
     when,
     line,
     estimateMin: Number.isFinite(est) && est > 0 ? Math.min(1440, Math.round(est)) : null,
@@ -1902,7 +2194,7 @@ function applyClerkCommand(s: MayorlyState, ctx: Ctx, c: ClerkCommand): boolean 
   const minutes = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n >= 5 && n <= 1440 ? Math.round(n / 5) * 5 : null)
   const future = (t: unknown) => (typeof t === 'number' && Number.isFinite(t) && t >= now - 60_000 && t <= horizon ? Math.round(t) : null)
   if (c.op === 'block') {
-    const title = String(c.title ?? '').trim().slice(0, 160)
+    const title = cut(String(c.title ?? '').trim(), 160)
     const start = future(c.start)
     const len = minutes(c.minutes)
     if (!title || start === null || len === null) return false

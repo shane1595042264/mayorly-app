@@ -1,4 +1,4 @@
-import { LEDGER_THEMES, type LedgerTheme } from '@core/index'
+import { LEDGER_THEMES, type LedgerTheme } from '../core/index'
 
 // The ledger colours as hex, and the pick that sets a new ledger apart. Pure, so the shelf
 // screens and the clerk (which starts ledgers on its own) choose the same way.

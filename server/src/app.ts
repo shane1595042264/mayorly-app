@@ -10,6 +10,10 @@ import { mountAi } from './ai.js'
 import { mountAdmin } from './admin.js'
 import { mountOAuth } from './connector/oauth.js'
 import { mountMcp } from './connector/mcp.js'
+import { hold, tell } from './live.js'
+import { stored } from './stored.js'
+import { withoutTwins } from '../../src/core/accounting'
+import type { Segment } from '../../src/core/model'
 import { issueToken, requireAuth, revokeAll, signInWithApple, signInWithGoogle, userById, type AuthVars } from './auth.js'
 
 // Routes. The server keeps no rules of the product: it stores one state document
@@ -153,6 +157,29 @@ app.get('/sync/state', requireAuth, async (c) => {
   return c.json({ revision: row.revision, state: row.state, updatedAt: row.updated_at, device: row.device })
 })
 
+/**
+ * Held open until another device or an AI agent writes a revision past `have` (live.ts), then answered
+ * with its number alone: the device pulls as it always does. `device` is the name it pushes under, so
+ * its own push never wakes it, and `desk` the id its desk is claimed with, so the connector knows whether
+ * the computer a desk runs on is there (lastHeard).
+ */
+app.get('/sync/wait', requireAuth, async (c) => {
+  const userId = c.get('userId')
+  const have = Number(c.req.query('have') ?? NaN)
+  if (!Number.isInteger(have) || have < 0) return c.json({ error: 'have required' }, 400)
+  const held = hold(userId, c.req.query('device')?.slice(0, 80) || null, { computer: c.req.query('desk')?.slice(0, 80) || null, clock: Number(c.req.query('now') ?? NaN) })
+  if (!held) return c.json({ error: 'Too many are waiting. Ask again later.' }, 503)
+  c.req.raw.signal.addEventListener('abort', held.end, { once: true })
+  try {
+    const { rows } = await pool.query<{ revision: number }>('SELECT revision FROM states WHERE user_id = $1', [userId])
+    const revision = rows[0]?.revision ?? 0
+    // Not `!==`: a device ahead of the server (a database put back from a copy) waits rather than asks without end.
+    return c.json({ revision: revision > have ? revision : (await held.news) ?? have })
+  } finally {
+    held.end()
+  }
+})
+
 app.put('/sync/state', requireAuth, bodyLimit({ maxSize: STATE_LIMIT }), async (c) => {
   const body = await c.req.json().catch(() => null) as { baseRevision?: unknown; state?: unknown; device?: unknown } | null
   if (!body || typeof body.baseRevision !== 'number' || !body.state || typeof body.state !== 'object') return c.json({ error: 'baseRevision and state required' }, 400)
@@ -180,12 +207,15 @@ app.put('/sync/state', requireAuth, bodyLimit({ maxSize: STATE_LIMIT }), async (
       return c.json({ error: 'stale', revision: curRev, state: cur?.state ?? null, updatedAt: cur?.updated_at ?? null, device: cur?.device ?? null }, 409)
     }
     const next = curRev + 1
+    const { segments } = body.state as { segments?: Segment[] }
     await client.query(
       `INSERT INTO states (user_id, revision, state, device, updated_at) VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (user_id) DO UPDATE SET revision = EXCLUDED.revision, state = EXCLUDED.state, device = EXCLUDED.device, updated_at = now()`,
-      [userId, next, JSON.stringify(body.state), device],
+      // An older app writes empty twins, and would give them the time on its next read.
+      [userId, next, stored(Array.isArray(segments) ? { ...body.state, segments: withoutTwins(segments) } : body.state), device],
     )
     await client.query('COMMIT')
+    tell(userId, next, device)
     return c.json({ revision: next, updatedAt: new Date().toISOString() })
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {})

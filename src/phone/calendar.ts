@@ -1,5 +1,5 @@
 import {
-  birthdaysOn, onDeskId, openFlow, span, switchToAction,
+  birthdaysOn, onDeskId, openFlow, span, startAction,
   type Action, type BirthdayIndex, type CalBlock, type CalEvent, type Entry, type ExternalEvent, type HoursWindow, type Id, type MayorlyState, type Overflow,
 } from '@core/index'
 import { startOfDayIn, wallClock, workOn, zonedEpoch } from '../shared/windows'
@@ -538,20 +538,10 @@ export function troubles(s: MayorlyState, now: number): { late: Trouble[]; waiti
 
 // ------------------------------------------------------------------ starting from the calendar
 
-/**
- * What Start now on a planned block or a pin sends: as picking the task anywhere else, the quick
- * switch when it is the session to come back to (its clock returns), otherwise a pick. Already on
- * the desk, its clock starts if it is stopped, and a rest it waits behind ends. Null when the desk
- * is already running it, or the entry is gone.
- */
-export function startAction(s: MayorlyState, entryId: Id): Action | null {
+/** What Start now on a planned block or a pin sends: as starting the task anywhere else. Null when the desk is already running it, or the entry is gone. */
+export function startEntry(s: MayorlyState, entryId: Id): Action | null {
   const entry = s.entries.find((e) => e.id === entryId && e.doneAt === null)
-  if (!entry) return null
-  const go = switchToAction(s, { kind: 'entry', entry })
-  if (go) return go
-  if (s.desk.block?.kind === 'rest') return { type: 'desk/skipRest' }
-  if (s.desk.status === 'paused' || s.desk.status === 'ready') return { type: 'desk/resume' }
-  return null
+  return entry ? startAction(s, { kind: 'entry', entry }) : null
 }
 
 /** The desk is running this entry now (not a rest before it, not paused). */

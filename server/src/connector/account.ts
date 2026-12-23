@@ -1,10 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
-  balance, blockView, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, leisureList, leisureSpentMs, migrate, onDeskId, openFlow, reduce,
-  restSession, switchBack, switchSession, switchToAction,
+  afterRest, balance, blockView, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openFlow, reduce,
+  SLEEP_GAP_MS, startAction, switchBack, switchSession, unheld, wordsOf,
   type Action, type Ctx, type Entry, type FoundTask, type Ledger, type LeisureItem, type MayorlyState,
 } from './core.js'
+import { alsoPrompted, beforePrompt } from '../../../src/shared/aiswitch'
+import { offered, taskAsked, titled, MAX_CHOICES, type Choice } from '../../../src/shared/voice'
 import { replanAction } from '../../../src/shared/windows'
+import { lastHeard } from '../live.js'
 
 // One account's Mayorly as the connector sees it: the rules are src/core's, untouched. Reads are
 // views of the document; every write is reduce() on it, with the time and ids passed in, and goes
@@ -13,10 +17,14 @@ import { replanAction } from '../../../src/shared/windows'
 // Two kinds of write. Filing and clearing an entry off the desk are a device's own edits: they claim
 // nothing, so the computer running the desk keeps its desk when it merges them. A desk action
 // (start, switch, pause, resume) is done as that computer, the active device: its claim is taken
-// again under its own id, the held clock carried on (`desk/claim`), the desk brought up to now
-// (`desk/tick`), then the action. The newer claim wins on every device, and on the active one it is
-// its own desk, so it runs on from there; the others hold it as they would any desk run elsewhere.
-// A second claim under a new device id would leave every computer holding a desk nobody runs.
+// again under its own id, the desk brought up to now (`desk/tick`), then the action. The newer claim wins
+// on every device, and on the active one it is its own desk, so it runs on from there; the others hold it
+// as they would any desk run elsewhere. A second claim under a new device id would leave every computer
+// holding a desk nobody runs.
+//
+// The document is a little behind that computer, or a lot. One that quit or fell asleep with the clock on
+// did no work since (`leftAt`), and an AI prompt typed there has itself just switched the desk, so an act is
+// on the task it was typed on (`beforePrompt`).
 
 /** The device id of the connector's own edits. Never the desk's owner. */
 export const CONNECTOR_DEVICE = 'mayorly-connector'
@@ -38,15 +46,61 @@ export function load(raw: unknown): MayorlyState {
   return s
 }
 
-/** The desk as the computer running it sees it now: a held copy carried on, ended blocks turned over. */
-export function asOwner(s: MayorlyState, now: number): { s: MayorlyState; ctx: Ctx } | null {
-  const dev = s.desk.device
-  if (!dev) return null
-  const ctx = ctxAt(now, dev.id)
-  let x = reduce(s, { type: 'desk/claim', name: dev.name }, ctx).state
-  x = reduce(x, { type: 'desk/tick' }, ctx).state
-  return { s: x, ctx }
+/**
+ * Whose account it is and which agent asks, by the name it signed in with, for as long as its call runs: only that
+ * account's computers are there (lastHeard), and only a prompt typed to that agent says where the desk was (beforePrompt).
+ */
+export const asking = new AsyncLocalStorage<{ user?: string; agent?: string }>()
+
+/** The desk as an act for the computer running it finds it. */
+export interface Owner {
+  s: MayorlyState
+  ctx: Ctx
+  /** It is not where the document left it: its computer went away with the clock on, or a prompt had moved it. */
+  moved: boolean
+  /** The task sending this prompt put on the desk, when it did: the one it is on until an act of the agent's. */
+  meanwhile: string | null
+  /** The other tasks prompts to this agent were typed on just before: nothing says for sure which of them it answers. */
+  others: string[]
+  /** Its computer is not connected: it takes up what is done here when Mayorly is next open on it. */
+  away: boolean
 }
+
+/** `toPrompt`: back on the task the agent's prompt was typed on, for an act on the desk. */
+export function asOwner(doc: MayorlyState, now: number, toPrompt = true): Owner | null {
+  const dev = doc.desk.device
+  if (!dev) return null
+  let s = unheld(doc)
+  // A phone is locked through most of a block and the person means it to run; a computer says so itself.
+  const phone = isPhone(dev.id)
+  const who = asking.getStore()
+  const said = lastHeard(who?.user ?? '', dev.id, now)
+  // Somebody used it long after it last asked for news: it has not gone. An older app runs there again, which never
+  // asks, or it was cut off and is only just back. A word stamped ahead of its clock says nothing of when.
+  const since = said && wordsOf(doc).some((w) => inPerson(w, dev.id) && w.at - said.ahead - said.at > SLEEP_GAP_MS && w.at - said.ahead <= now)
+  const heard = since ? null : said
+  // By the clock the desk runs on, which may be off, and never earlier than the run it goes on with. Not by when it was
+  // last claimed: that is stamped after the claim before it, by another computer's clock when that was ahead.
+  const there = now + (heard?.ahead ?? 0)
+  const ctx = ctxAt(Math.max(there, s.desk.runStartedAt ?? 0), dev.id)
+  // One not heard from since this server started may run an app that never says, nor how far off its clock is.
+  const left = phone ? null : heard ? leftAt(s, there, heard.at + heard.ahead) : leftAt(s, now, null, 5 * SLEEP_GAP_MS)
+  if (left !== null) s = leave(s, left, ctx)
+  s = reduce(s, { type: 'desk/claim', name: dev.name, asked: true }, ctx).state
+  s = reduce(s, { type: 'desk/tick' }, ctx).state
+  const back = toPrompt ? beforePrompt(s, ctx, who?.agent) : null
+  return {
+    s: back ?? s,
+    ctx,
+    moved: left !== null || back !== null,
+    meanwhile: back ? taskTitle(s, onDeskId(s)) ?? ledgerOf(s, s.desk.block?.ledgerId ?? null)?.name ?? null : null,
+    others: toPrompt ? alsoPrompted(s, ctx, who?.agent).map((x) => taskTitle(s, x.leisureId ?? x.entryId) ?? ledgerOf(s, x.ledgerId)?.name ?? 'no ledger') : [],
+    away: heard !== null && now - heard.at > SLEEP_GAP_MS,
+  }
+}
+
+/** The account as a tool that only reads shows it: the desk as it is now, not as it was last sent. */
+export const asNow = (doc: MayorlyState, now: number): MayorlyState => asOwner(doc, now)?.s ?? doc
 
 /** The document with only what the steps changed: everything else stays exactly as the devices wrote it. */
 export function writeBack(raw: unknown, before: MayorlyState, after: MayorlyState): Raw {
@@ -107,12 +161,14 @@ export function taskTitle(s: MayorlyState, id: string | null | undefined): strin
   return s.entries.find((e) => e.id === id)?.title ?? s.leisure.find((x) => x.id === id)?.title ?? null
 }
 
-export function deskView(raw: MayorlyState, now: number) {
-  const s = asOwner(raw, now)?.s ?? raw
+/** `owner`: the desk as it is now, when that is worked out already. */
+export function deskView(doc: MayorlyState, now: number, owner = asOwner(doc, now)) {
+  const s = owner?.s ?? doc
+  const at = owner?.ctx.now ?? now
   const tz = zoneOf(s)
   const d = s.desk
-  const v = blockView(s, now)
-  const behind = restSession(s)
+  const v = blockView(s, at)
+  const next = afterRest(s, at)
   const on = onDeskId(s)
   const couch = on ? s.leisure.find((x) => x.id === on) ?? null : null
   const entry = on && !couch ? s.entries.find((e) => e.id === on) ?? null : null
@@ -126,8 +182,11 @@ export function deskView(raw: MayorlyState, now: number) {
   const length = v?.block.durationMs ?? null
   const summary = d.status === 'idle' || !v
     ? 'The desk is idle: nothing is being timed.'
-    : `${state[0].toUpperCase()}${state.slice(1)}: ${kind === 'rest' ? `a rest${behind ? ` (then back to ${what})` : ''}` : kind === 'leisure' ? `the couch, on ${what}` : `focus on ${what}`}` +
-      `, ${minutes(v.elapsedMs)}${length === null ? '' : ` of ${minutes(length)}`} minutes${d.device ? `, on ${d.device.name}` : ''}.`
+    : `${state[0].toUpperCase()}${state.slice(1)}: ${kind === 'rest' ? `a rest (then ${next ? `"${next.title}"` : couch ? 'the desk stands down: no coin for the couch' : 'the sitting ends'})` : kind === 'leisure' ? `the couch, on ${what}` : `focus on ${what}`}` +
+      `, ${minutes(v.elapsedMs)}${length === null ? '' : ` of ${minutes(length)}`} minutes${d.device ? `, on ${d.device.name}` : ''}.` +
+      (owner?.away ? ` ${d.device?.name} is not connected: it takes this up when Mayorly is next open on it.` : '') +
+      (owner?.meanwhile ? ` That is where it was when this prompt was sent: sending it switched the desk to "${owner.meanwhile}" (the AI prompt rule), and an act on the desk starts from here.` : '') +
+      (owner?.others.length ? ` Prompts were sent to you from different tasks in the last two minutes, and this goes by the latest. If yours is an earlier one, "this" may mean ${owner.others.map((x) => `"${x}"`).join(' or ')}: ask when it is not plain.` : '')
   return {
     summary,
     status: d.status,
@@ -138,7 +197,8 @@ export function deskView(raw: MayorlyState, now: number) {
     elapsed_min: v ? minutes(v.elapsedMs) : null,
     remaining_min: v ? minutes(v.remainingMs) : null,
     block_min: minutes(length),
-    running_on: d.device ? { name: d.device.name, last_used: when(d.device.at, tz) } : null,
+    // By the document as it was sent: an act of the agent's own is not somebody at the computer.
+    running_on: d.device ? { name: d.device.name, last_used: when(wordsOf(doc).findLast((w) => inPerson(w, d.device!.id))?.at, tz) } : null,
     switch_back_to: back ? taskTitle(s, back.leisureId ?? back.entryId) ?? ledgerOf(s, back.ledgerId)?.name ?? null : null,
     parked: parked ? taskTitle(s, parked.block.leisureId ?? parked.block.entryId) : null,
     coins: balance(s),
@@ -410,21 +470,29 @@ export function capture(raw: unknown, text: string, start: boolean, now: number)
   })
 }
 
-export function clearEntry(raw: unknown, id: string, now: number) {
+/** An id as search gives it (entry:..., couch:...) or as a list does. */
+const bare = (id: string) => id.trim().replace(/^(?:entry|couch):/, '')
+
+export function clearEntry(raw: unknown, ref: string, now: number) {
   const before = load(raw)
+  const id = bare(ref)
   const e = before.entries.find((x) => x.id === id)
-  if (!e) throw new ToolError(`No entry has the id ${id}. mayorly_list_entries or search gives ids.`)
+  if (!e) throw new ToolError(`No entry has the id ${ref}. mayorly_list_entries or search gives ids.`)
   if (e.doneAt !== null) return { doc: null, result: { summary: `"${e.title}" was already cleared.`, coins_earned: 0, coins: balance(before) } }
-  // On the desk, clearing moves the desk on, so it is done as the desk's computer would.
-  const owner = deskIds(before).has(id) ? asOwner(before, now) : null
+  // On the desk, or on it until this prompt was sent, clearing moves the desk on, so it is done as the desk's computer
+  // would. One that is only parked stays off it: whoever is at work there has not been told anything.
+  const there = asOwner(before, now)
+  const on = (s: MayorlyState) => s.desk.block?.entryId === id || s.desk.restTask?.block.entryId === id
+  const owner = there && (on(before) || on(there.s)) ? there : null
   const base = owner?.s ?? before
   const after = reduce(base, { type: 'entry/complete', id }, owner?.ctx ?? ctxAt(now)).state
   const earned = balance(after) - balance(base)
+  const desk = owner ? deskView(after, now) : null
   return done(raw, before, after, now, {
-    summary: `Cleared "${e.title}"${earned > 0 ? `, ${earned} ${earned === 1 ? 'coin' : 'coins'} harvested` : ''}.${owner ? ` ${deskView(after, now).summary}` : ''}`,
+    summary: `Cleared "${e.title}"${earned > 0 ? `, ${earned} ${earned === 1 ? 'coin' : 'coins'} harvested` : ''}.${desk ? ` ${desk.summary}` : ''}`,
     coins_earned: earned,
     coins: balance(after),
-    ...(owner ? { desk: deskView(after, now) } : {}),
+    ...(desk ? { desk } : {}),
   })
 }
 
@@ -436,27 +504,91 @@ export function deskStep(raw: unknown, now: number, act: (s: MayorlyState) => Ac
   const after = action ? reduce(owner.s, action, owner.ctx).state : owner.s
   check(owner.s, after)
   const desk = deskView(after, now)
-  // Only an action that changed the desk is written: a look at the desk claims nothing.
-  if (!action || JSON.stringify(after.desk) === JSON.stringify(owner.s.desk)) return { doc: null, result: { summary: desk.summary, changed: false, desk } }
+  // Only what changed the desk is written: a look at it claims nothing. A desk already as asked, though
+  // the document had it elsewhere, is a change to it.
+  if (!owner.moved && JSON.stringify(after.desk) === JSON.stringify(owner.s.desk)) return { doc: null, result: { summary: desk.summary, changed: false, desk } }
   return done(raw, before, after, now, { summary: desk.summary, changed: true, desk })
 }
 
 /** Starts the desk on a task, or switches it there, as picking it in the app does. */
-export function startTask(raw: unknown, id: string, now: number) {
+export function startTask(raw: unknown, ref: string, now: number) {
+  const id = bare(ref)
   return deskStep(raw, now, (s) => {
     const entry = s.entries.find((e) => e.id === id)
     const item = s.leisure.find((x) => x.id === id)
     if (entry && entry.doneAt !== null) throw new ToolError(`"${entry.title}" is cleared. Put it back with mayorly_restore_entry to work on it.`)
     if (item && item.archivedAt !== null) throw new ToolError(`"${item.title}" was taken off the couch list.`)
     const f: FoundTask | null = entry ? { kind: 'entry', entry } : item ? { kind: 'leisure', item } : null
-    if (!f) throw new ToolError(`No open entry or couch item has the id ${id}. mayorly_list_entries, mayorly_list_couch or search gives ids.`)
+    if (!f) throw new ToolError(`No open entry or couch item has the id ${ref}. mayorly_list_entries, mayorly_list_couch or search gives ids.`)
     if (f.kind === 'leisure' && balance(s) < 1) throw new ToolError('No coins to spend on the couch. Clear entries or focus to earn some.')
-    const go = switchToAction(s, f)
-    // Already on it: start its clock if it is stopped.
-    return go ?? (s.desk.status === 'paused' || s.desk.status === 'ready' ? { type: 'desk/resume' } : null)
+    return startAction(s, f)
   }, (_b, after) => {
     if (onDeskId(after) !== id) throw new ToolError('Mayorly would not start that task. Try it in the app.')
   })
+}
+
+/** What became of a task nothing open has the name of: cleared, in the trash, or off the couch list. Null when there was none. */
+function gone(s: MayorlyState, name: string): string | null {
+  const tz = zoneOf(s)
+  const was = [
+    ...s.entries.flatMap((e) => (e.doneAt === null ? [] : [{ title: e.title, at: e.doneAt, how: `was cleared ${when(e.doneAt, tz)}: mayorly_restore_entry with entry_id ${e.id} opens it again, with its notes and time` }])),
+    ...s.trash.map((e) => ({ title: e.title, at: e.deletedAt, how: `was deleted ${when(e.deletedAt, tz)}: mayorly_restore_entry with entry_id ${e.id} brings it back` })),
+    ...s.leisure.flatMap((x) => (x.archivedAt === null ? [] : [{ title: x.title, at: x.archivedAt, how: `was taken off the couch list ${when(x.archivedAt, tz)}: mayorly_capture with "couch: ${x.title}" puts it on again` }])),
+  ].filter((x) => titled(x.title, name)).sort((a, b) => b.at - a.at)[0]
+  return was ? `"${was.title}" ${was.how}` : null
+}
+
+/** Tasks somewhat like a name, at most this many: an agent picks from them, or asks. */
+const NEAR_MOST = 8
+const numbered = (choices: Choice[]) => choices.map((c, i) => `${i + 1}. ${c.title} (${c.where})`).join(', ')
+const asChoice = (c: Choice) => ({ task_id: c.id, title: c.title, where: c.where })
+
+/**
+ * Starts the task a person named, in their words ("Baldur's Gate three"): in one step when a title holds
+ * the whole name, else with nothing changed and the tasks it could be.
+ */
+export function startNamed(raw: unknown, name: string, now: number) {
+  const s = load(raw)
+  const id = bare(name)
+  if (s.entries.some((e) => e.id === id) || s.leisure.some((x) => x.id === id)) return startTask(raw, id, now)
+  // By the desk as it is now: sending the prompt may have just moved it.
+  const named = taskAsked(asNow(s, now), name)
+  if (named.kind === 'ledger') {
+    const choices = named.tasks.slice(0, NEAR_MOST).map((f) => offered(s, f))
+    const more = named.tasks.length - choices.length
+    return {
+      doc: null,
+      result: {
+        summary: `"${named.ledger.name}" is a ledger, not a task, and nothing was changed. ${choices.length ? `Open in it: ${numbered(choices)}${more > 0 ? `, and ${more} more` : ''}. Ask which one, then call mayorly_start with its task_id; for` : 'Nothing is open in it. For'} time in the ledger itself, call mayorly_start_mode with mode "ledger" and ledger "${named.ledger.code}".`,
+        changed: false,
+        choices: choices.map(asChoice),
+      },
+    }
+  }
+  if (named.kind === 'none') {
+    const was = gone(s, name)
+    throw new ToolError(`No open entry or couch item is called "${name}". ${was ? `${was}. For a new one, ` : 'mayorly_list_entries and mayorly_list_couch list what there is; '}mayorly_capture with start true files a new entry and starts it.`)
+  }
+  if (named.kind === 'one' || named.kind === 'already') {
+    const { doc, result } = startTask(raw, named.task.kind === 'entry' ? named.task.entry.id : named.task.item.id, now)
+    const also = (named.also ?? []).slice(0, MAX_CHOICES).map((f) => offered(s, f))
+    if (!also.length) return { doc, result }
+    return { doc, result: { ...result, summary: `${result.summary} It is the one that begins with "${name}"; also open: ${numbered(also)}. If they meant one of those, call mayorly_start with its task_id.`, choices: also.map(asChoice) } }
+  }
+  const choices = named.tasks.slice(0, named.kind === 'near' ? NEAR_MOST : MAX_CHOICES).map((f) => offered(s, f))
+  const more = named.tasks.length - choices.length
+  const list = `${numbered(choices)}${more > 0 ? `, or ${more} more` : ''}`
+  const was = named.kind === 'near' ? gone(s, name) : null
+  return {
+    doc: null,
+    result: {
+      summary: named.kind === 'near'
+        ? `Nothing open is called "${name}", and nothing was changed.${was ? ` ${was}.` : ''} The nearest: ${list}. If one is plainly what they meant, call mayorly_start with its task_id; if not, ask, or for a new task call mayorly_capture with start true.`
+        : `"${name}" could be ${list}. Nothing was changed: ask which one, then call mayorly_start with its task_id.`,
+      changed: false,
+      choices: choices.map(asChoice),
+    },
+  }
 }
 
 export function pauseDesk(raw: unknown, now: number) {

@@ -2,10 +2,16 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## Claude Duet switches tasks
+## Tell Claude to switch
 
-- On your Mac, a message you send Claude Duet now does what Alt+Q does, in its chat, its quick entry and its Claude Code sessions, like the Claude app already did. It switches when Claude starts on it; when Claude starts by itself, nothing moves.
-- It uses the same switch as the other AI apps (Settings, Auto switch, or Option+Shift+Q) and the same Accessibility permission.
+- Say "switch to Baldur's Gate 3" to a Claude that has the Mayorly connector and your computer is on it about a second later, with the same sound and wave as a switch of your own. It used to take up to a minute. The pet and the switch log say Claude did it, and Alt+Q goes back.
+- The name you use is enough, said your way: "GTA six" is GTA VI. When it fits more than one task, Claude asks which one, and nothing moves until you say.
+- "Pause my timer" and "I'm done with this" arrive as fast, and what you do on one computer shows on your other one within a second or two. The iPhone still looks once a minute.
+- If sending Claude the prompt had itself switched your task (the AI prompt switch), Claude acts on the one you were on when you typed it.
+- Quit Mayorly, or let the computer sleep, with the timer running, and it stops there for Claude and your other devices too. Time away from a closed computer is no longer counted when you pick the desk up somewhere else.
+- Clear or delete the task your timer is on from another device, or through Claude, and the timer goes on to the next one, as when you clear it there. Alt+Q no longer brings back a task you had already cleared.
+- Changes on two devices are put together: a line captured, a note typed or a checklist ticked just before something arrived from another device could be lost, and so could anything typed without a connection before you quit. It is all kept now. Minutes and coins come out right when you go from one device to another, with or without a connection. Update your PC and your iPhone too: one still on an older version can miscount until it is updated.
+- On your Mac, a message you send Claude Duet now does what Alt+Q does, in its chat, its quick entry and its Claude Code sessions, like the Claude app already did. It switches when Claude starts on it; when Claude starts by itself, nothing moves. It uses the same switch as the other AI apps (Settings, Auto switch, or Option+Shift+Q) and the same Accessibility permission.
 
 ## The Chrome extension, from the store
 

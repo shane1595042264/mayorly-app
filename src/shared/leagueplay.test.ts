@@ -244,14 +244,14 @@ describe('a League match of yours', () => {
     expect(leagueHolds(d.s, false)).toBe(false)
     const typed = { at: now, app: 'claude' as const, manual: true }
     expect(promptStep(d.s, typed, Infinity, leagueHolds(d.s, true))).toEqual({ act: null, why: 'your League match is running' })
-    expect(promptStep(d.s, typed, Infinity, leagueHolds(d.s, false)).act).toEqual({ type: 'desk/switch' })
+    expect(promptStep(d.s, typed, Infinity, leagueHolds(d.s, false)).act).toEqual({ type: 'desk/switch', prompt: 'claude' })
     const page = { title: 'xQc - Twitch', live: true }
     expect(openStep(d.s, 'here', page, { sinceFireMs: Infinity, leagueHeld: true })).toEqual({ act: null, why: 'your League match is running' })
     expect(openStep(d.s, 'here', page, { sinceFireMs: Infinity, leagueHeld: false }).act).toEqual({ type: 'desk/select', leisureId: d.stream })
     // Moved off it by hand (Alt+Q), the desk is yours: the rules run as ever.
     d.act({ type: 'desk/switch' })
     expect(leagueHolds(d.s, true)).toBe(false)
-    expect(promptStep(d.s, typed, Infinity, leagueHolds(d.s, true)).act).toEqual({ type: 'desk/switch' })
+    expect(promptStep(d.s, typed, Infinity, leagueHolds(d.s, true)).act).toEqual({ type: 'desk/switch', prompt: 'claude' })
     // With the rule off there is no hold.
     play(d)
     d.act({ type: 'settings/update', patch: { autoSwitch: { ...d.s.settings.autoSwitch, leaguePlay: false } } })

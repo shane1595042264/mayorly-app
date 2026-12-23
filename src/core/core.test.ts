@@ -879,6 +879,115 @@ describe('the calendar', () => {
   })
 })
 
+describe('an act made for this computer elsewhere', () => {
+  let n = 0
+  /** One act on a copy of the state, at a time, by a computer: what the connector does to the server's. */
+  const at = (s: MayorlyState, a: Action, now: number, device: string) => reduce(s, a, { now, newId: () => `x${++n}`, random: () => 0.5, device })
+  const copy = (s: MayorlyState) => JSON.parse(JSON.stringify(s)) as MayorlyState
+  /** Somebody at `device`, at `now`: claimed first, then done. */
+  const by = (s: MayorlyState, device: string, now: number, a: Action) => at(at(copy(s), { type: 'desk/claim', name: device }, now, device).state, a, now, device).state
+  /** An agent acting for it: the claim says so. */
+  const as = (s: MayorlyState, device: string, now: number, a: Action) => at(at(copy(s), { type: 'desk/claim', name: device, asked: true }, now, device).state, a, now, device).state
+  /** The Mac, half an hour into alpha. */
+  function mac() {
+    const w = world(undefined, 'mac')
+    for (const text of ['legal: beta', 'legal: alpha']) w.do({ type: 'entry/capture', text })
+    w.do({ type: 'leisure/add', title: 'Hades' })
+    w.s.tokens.push({ id: 'gift', at: T0, amount: 5, reason: 'harvest', tomatoes: 5, sittingId: 'old' })
+    w.do({ type: 'desk/claim', name: 'mac' })
+    w.do({ type: 'desk/select', entryId: w.entry('alpha').id })
+    w.wait(20 * MIN)
+    return { w, beta: w.entry('beta').id, alpha: w.entry('alpha').id, hades: w.s.leisure.find((x) => x.title === 'Hades')!.id }
+  }
+  const types = (r: { events: HudEvent[] }) => r.events.map((e) => e.type)
+
+  it.each(['sync/replace', 'sync/merge'] as const)('says a switch as one made here, on %s', (type) => {
+    for (const to of ['beta', 'hades'] as const) {
+      const { w, beta, hades } = mac()
+      const doc = as(w.s, 'mac', w.now + 500, to === 'beta' ? { type: 'desk/select', entryId: beta } : { type: 'desk/select', leisureId: hades })
+      w.wait(1000)
+      const r = w.do(type === 'sync/replace' ? { type, state: doc, agent: 'Claude' } : { type, state: doc, syncedAt: 0, agent: 'Claude' })
+      expect(types(r)).toEqual(['switch'])
+      expect(r.state.desk).toMatchObject({ status: 'running', heldAt: null })
+      // The same copy again is no news.
+      expect(types(w.do({ type: 'sync/replace', state: doc, agent: 'Claude' }))).toEqual([])
+    }
+  })
+
+  it('says a clear with its ding, its coins and what came next', () => {
+    const { w, alpha } = mac()
+    // Into the second block, with a tomato grown on alpha.
+    w.wait(15 * MIN)
+    const r = w.do({ type: 'sync/replace', state: as(w.s, 'mac', w.now + 1, { type: 'entry/complete', id: alpha }) })
+    expect(types(r).slice(0, 2)).toEqual(['cleared', 'harvest'])
+    expect(r.events[1]).toMatchObject({ title: 'alpha', tomatoes: 1, tokens: 1 })
+    expect(types(r).length).toBe(3)
+  })
+
+  it('says a stand down, and a start from an idle desk', () => {
+    const { w, beta } = mac()
+    expect(w.do({ type: 'sync/replace', state: as(w.s, 'mac', w.now + 1, { type: 'desk/standDown' }) }).events).toMatchObject([{ type: 'sitting-end', reason: 'stood' }])
+    expect(w.s.desk.status).toBe('idle')
+    expect(w.do({ type: 'sync/replace', state: as(w.s, 'mac', w.now + 2, { type: 'desk/select', entryId: beta }) }).events).toMatchObject([{ type: 'block', started: true }])
+  })
+
+  it('says nothing of a pause or a resume, which the desk itself shows', () => {
+    const { w } = mac()
+    expect(types(w.do({ type: 'sync/replace', state: as(w.s, 'mac', w.now + 1, { type: 'desk/pause' }) }))).toEqual([])
+    expect(w.s.desk.status).toBe('paused')
+    expect(types(w.do({ type: 'sync/replace', state: as(w.s, 'mac', w.now + 2, { type: 'desk/resume' }) }))).toEqual([])
+    expect(w.s.desk.status).toBe('running')
+  })
+
+  it('rings no alarm again for a block that waits for you and still does, and rings it when that block is let go', () => {
+    const waiting = (patch: object, till: 'rest' | 'focus') => {
+      const m = mac()
+      m.w.do({ type: 'settings/update', patch })
+      while (m.w.s.desk.status !== 'ready') m.w.wait(MIN)
+      expect(m.w.s.desk.block!.kind).toBe(till)
+      return m
+    }
+    const heard = ({ w }: ReturnType<typeof mac>, a: Action) => types(w.do({ type: 'sync/replace', state: as(w.s, 'mac', w.now + 1, a), agent: 'Claude' }))
+    const rest = () => waiting({ autoStartRest: false }, 'rest')
+    const work = () => waiting({ autoStartRest: true, autoStartFocus: false }, 'focus')
+    let m = rest()
+    expect(heard(m, { type: 'entry/complete', id: m.alpha })).toEqual(['cleared', 'harvest'])
+    expect(m.w.s.desk).toMatchObject({ status: 'ready', block: { kind: 'rest' } })
+    m = rest()
+    expect(heard(m, { type: 'entry/delete', id: m.alpha })).toEqual([])
+    m = work()
+    expect(heard(m, { type: 'entry/complete', id: m.alpha })).toEqual(['cleared', 'harvest'])
+    m = work()
+    expect(heard(m, { type: 'entry/delete', id: m.alpha })).toEqual(['switch'])
+    expect(m.w.s.desk.status).toBe('ready')
+    // Started: as the press here says it, the rest's alarm or the work's.
+    for (const make of [rest, work]) {
+      m = make()
+      expect(heard(m, { type: 'desk/resume' })).toEqual(['block'])
+      expect(m.w.s.desk.status).toBe('running')
+    }
+    // Paused before a second of it ran, by a computer that was closed: the same. Paused later, it only goes on.
+    m = work()
+    m.w.do({ type: 'desk/resume' })
+    m.w.do({ type: 'desk/pause' })
+    expect(heard(m, { type: 'desk/resume' })).toEqual(['block'])
+    m.w.wait(MIN)
+    m.w.do({ type: 'desk/pause' })
+    expect(heard(m, { type: 'desk/resume' })).toEqual([])
+  })
+
+  it('says nothing of another computer taking the desk, nor of an act made for that one', () => {
+    const { w, alpha, beta } = mac()
+    const pc = by(w.s, 'pc', w.now + 1, { type: 'desk/select', entryId: beta })
+    expect(types(w.do({ type: 'sync/replace', state: pc, agent: 'Claude' }))).toEqual([])
+    expect(w.s.desk).toMatchObject({ status: 'paused', device: { id: 'pc' } })
+    expect(types(w.do({ type: 'sync/replace', state: as(pc, 'pc', w.now + 2, { type: 'desk/select', entryId: alpha }), agent: 'Claude' }))).toEqual([])
+    // Asked of an agent for this computer again, it is this one's desk that moves.
+    const back = as(w.s, 'mac', w.now + 3, { type: 'desk/select', entryId: beta })
+    expect(w.do({ type: 'sync/replace', state: back, agent: 'Claude' }).state.desk).toMatchObject({ status: 'running', heldAt: null, device: { id: 'mac' } })
+  })
+})
+
 describe('the clerk arranging', () => {
   it('applies the commands it may, refuses the rest, and cannot reach a user event', () => {
     const w = world()
@@ -1923,7 +2032,8 @@ describe('the trash', () => {
     expect(w.s.trash).toEqual([])
     const back = w.entry('draft the lease')
     expect(back.ledgerId).toBe(e.ledgerId)
-    expect(back.restoredAt).toBe(w.now)
+    // Later than the deletion whatever the clock says, since a merge goes by the later of the two.
+    expect(back.restoredAt).toBe(w.now + 1)
     expect(entryTomatoes(w.s, back.id, w.now)).toBeGreaterThanOrEqual(1)
   })
 
@@ -2262,7 +2372,8 @@ describe('the couch works like the flow', () => {
     w.do({ type: 'entry/capture', text: 'legal: never started' })
     const idle = w.entry('never started')
     w.do({ type: 'entry/toLeisure', id: idle.id })
-    expect(w.s.trash.some((x) => x.id === idle.id)).toBe(false)
+    // One nobody worked on too: somebody may have started it on another computer, not having heard.
+    expect(w.s.trash.some((x) => x.id === idle.id)).toBe(true)
   })
 
   it('takes notes and a checklist like an entry does', () => {

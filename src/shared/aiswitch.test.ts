@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { onDeskId, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
-import { hookSaidUntyped, pairedHook, promptStep, type AgentPrompt } from './aiswitch'
+import { onDeskId, reduce, sampleState, switchBack, type Action, type MayorlyState } from '../core/index'
+import { alsoPrompted, beforePrompt, hookSaidUntyped, pairedHook, promptStep, PROMPT_BACK_MS, type AgentPrompt } from './aiswitch'
 import { agentRoute, BACKGROUND, CONTENT, eventOf, HOOK, MANIFEST, pairRoute, routeAgentRequest, STREAM_MATCHES } from '../main/agents'
 import { AI_MATCHES, extensionFiles } from '../main/extension'
 import EYE from '../main/stream-eye.js?raw'
@@ -49,7 +49,7 @@ describe('an AI prompt', () => {
     expect(prompt(d, typed())).toMatchObject({ switched: true })
     const step = promptStep(d.s, typed(true, 'claude-app'), 1200)
     expect(step).toEqual({ act: null, why: 'the same prompt, seen twice' })
-    expect(promptStep(d.s, typed(true, 'chatgpt-app'), 6000).act).toEqual({ type: 'desk/switch' })
+    expect(promptStep(d.s, typed(true, 'chatgpt-app'), 6000).act).toEqual({ type: 'desk/switch', prompt: 'chatgpt-app' })
   })
 
   it('switches from wherever you went yourself, as Alt+Q would', () => {
@@ -74,6 +74,151 @@ describe('an AI prompt', () => {
     resting.act({ type: 'desk/skip' })
     expect(resting.s.desk.block?.kind).toBe('rest')
     expect(prompt(resting, typed())).toEqual({ switched: false, why: 'resting' })
+  })
+})
+
+describe('the desk as it was before the prompt', () => {
+  const MIN = 60_000
+  /** Beta on the desk for ten minutes, come from alpha; then a prompt, which goes to alpha. */
+  function sent(before: Action[] = []) {
+    let n = 0
+    const at = (t: number) => ({ now: now + t, newId: () => `p${++n}`, random: () => 0.5, device: 'here' })
+    const d = desk()
+    let s = d.s
+    const act = (a: Action, t: number) => (s = reduce(s, a, at(t)).state)
+    for (const a of before) act(a, 9 * MIN)
+    const step = promptStep(s, typed())
+    expect(step.act).toEqual({ type: 'desk/switch', prompt: 'claude' })
+    act(step.act!, 10 * MIN)
+    expect(onDeskId(s)).toBe(d.id('alpha'))
+    return { get s() { return s }, act, at, d }
+  }
+
+  it('is where the prompt was typed: an agent asked to pause, clear or switch means that task', () => {
+    const p = sent()
+    const back = beforePrompt(p.s, p.at(10 * MIN + 20_000))!
+    expect(onDeskId(back)).toBe(p.d.id('beta'))
+    expect(back.desk.status).toBe('running')
+    // Alt+Q from there goes to alpha again: the prompt's own detour is no task you came from.
+    expect(switchBack(back)?.entryId).toBe(p.d.id('alpha'))
+  })
+
+  it('is paused when the prompt itself had started a paused desk', () => {
+    const p = sent([{ type: 'desk/pause' }])
+    expect(p.s.desk.status).toBe('running')
+    const back = beforePrompt(p.s, p.at(10 * MIN + 20_000))!
+    expect(onDeskId(back)).toBe(p.d.id('beta'))
+    expect(back.desk.status).toBe('paused')
+  })
+
+  it('is no more once you did something yourself, a while went by, or no prompt moved it', () => {
+    const p = sent()
+    expect(beforePrompt(p.s, p.at(10 * MIN + PROMPT_BACK_MS + 1000))).toBeNull()
+    const paused = reduce(p.s, { type: 'desk/pause' }, p.at(10 * MIN + 5000)).state
+    expect(beforePrompt(paused, p.at(10 * MIN + 6000))).toBeNull()
+    // Alt+Q twice comes back to alpha, by hand this time.
+    let twice = reduce(p.s, { type: 'desk/switch' }, p.at(10 * MIN + 5000)).state
+    twice = reduce(twice, { type: 'desk/switch' }, p.at(10 * MIN + 6000)).state
+    expect(onDeskId(twice)).toBe(p.d.id('alpha'))
+    expect(beforePrompt(twice, p.at(10 * MIN + 7000))).toBeNull()
+    expect(beforePrompt(desk().s, p.at(0))).toBeNull()
+  })
+})
+
+describe('an agent answering one of several prompts', () => {
+  const MIN = 60_000
+  /** Beta on the desk, come from alpha; then a prompt to each of these, half a minute apart, each a switch. */
+  function sent(...apps: AgentPrompt['app'][]) {
+    let n = 0
+    const at = (t: number) => ({ now: now + t, newId: () => `q${++n}`, random: () => 0.5, device: 'here' })
+    const d = desk()
+    let s = d.s
+    const act = (a: Action, t: number) => (s = reduce(s, a, at(t)).state)
+    apps.forEach((app, i) => act(promptStep(s, { ...typed(), app }).act!, 10 * MIN + i * 30_000))
+    const last = 10 * MIN + (apps.length - 1) * 30_000
+    const asked = (agent?: string, t = last + 10_000) => {
+      const back = beforePrompt(s, at(t), agent)
+      return back ? (onDeskId(back) === d.id('beta') ? 'beta' : 'alpha') : null
+    }
+    /** The other tasks prompts of its own were typed on. */
+    const doubts = (agent?: string, t = last + 10_000) => alsoPrompted(s, at(t), agent).map((x) => (x.entryId === d.id('beta') ? 'beta' : 'alpha'))
+    return { get s() { return s }, act, at, d, last, asked, doubts }
+  }
+
+  it('finds the task its own prompt was typed on, whatever was sent to another AI since', () => {
+    // "Pause this" to Claude on beta, then one to ChatGPT from alpha: the desk is back on beta, where Claude was asked.
+    const p = sent('claude-app', 'chatgpt-web')
+    expect(onDeskId(p.s)).toBe(p.d.id('beta'))
+    expect(p.asked('Claude')).toBeNull()
+    expect(p.asked('ChatGPT')).toBe('alpha')
+    // And with a third, to Gemini, each still finds its own.
+    const three = sent('claude-app', 'chatgpt-web', 'gemini-app')
+    expect(onDeskId(three.s)).toBe(three.d.id('alpha'))
+    expect([three.asked('Claude'), three.asked('ChatGPT'), three.asked('Gemini')]).toEqual(['beta', null, 'beta'])
+  })
+
+  it('goes by the latest of its own prompts, and says where another was typed', () => {
+    // Two to Claude, one on each task: it turns to the desk seconds after the second. Leaving the desk where that put it would be to take it for the first.
+    const two = sent('claude-app', 'claude')
+    expect([two.asked('Claude'), two.doubts('Claude')]).toEqual(['alpha', ['beta']])
+    // And with no name to go by.
+    const any = sent('claude-app', 'chatgpt-web')
+    expect([any.asked(), any.doubts(), any.asked('ChatGPT'), any.doubts('ChatGPT'), any.doubts('Claude')]).toEqual(['alpha', ['beta'], 'alpha', [], []])
+    // Three of its own, each named once; one to another AI since has the desk where the latest of its own was typed already.
+    const three = sent('claude-app', 'claude', 'claude-app')
+    expect([three.asked('Claude'), three.doubts('Claude')]).toEqual(['beta', ['alpha']])
+    const since = sent('claude-app', 'claude', 'chatgpt-web')
+    expect([onDeskId(since.s), since.asked('Claude'), since.doubts('Claude')]).toEqual([since.d.id('alpha'), null, ['beta']])
+    // The latest was typed on a task that is gone since: the desk stays, and nothing is said of it.
+    const gone = sent('claude-app', 'claude')
+    gone.act({ type: 'entry/complete', id: gone.d.id('alpha') }, gone.last + 5000)
+    expect([gone.asked('Claude'), gone.doubts('Claude')]).toEqual([null, []])
+    // One long ago is no doubt.
+    expect(two.doubts('Claude', 10 * MIN + PROMPT_BACK_MS + 5000)).toEqual([])
+  })
+
+  it('leaves the desk alone when it was asked by other means', () => {
+    // Sent to another AI: this one was asked by other means.
+    expect(sent('chatgpt-web').asked('Claude')).toBeNull()
+    expect(['Codex', 'OpenAI', 'Google', 'Gemini CLI'].map((agent) => sent('claude-app').asked(agent))).toEqual([null, null, null, null])
+    expect([sent('codex').asked('ChatGPT'), sent('gemini').asked('Google')]).toEqual(['beta', 'beta'])
+    // A side panel or an agent of no known maker may be any of them.
+    expect([sent('browser').asked('Claude'), sent('claude-app').asked('My own agent')]).toEqual(['beta', 'beta'])
+  })
+
+  it('tells time in one ledger from time in another', () => {
+    // Nothing open in either: from the one to the other by hand, then a prompt to Claude typed on each.
+    const p = sent()
+    for (const [name, code] of [['Plants', 'PLT'], ['Fish', 'FSH']]) p.act({ type: 'ledger/create', name, code, criterion: name, glyph: 'plant' }, 10 * MIN)
+    const [a, b] = p.s.ledgers.slice(-2).map((l) => l.id)
+    p.act({ type: 'desk/select', ledgerId: a, entryId: null }, 10 * MIN)
+    p.act({ type: 'desk/select', ledgerId: b, entryId: null }, 11 * MIN)
+    p.act({ type: 'desk/switch', prompt: 'claude-app' }, 12 * MIN)
+    expect(beforePrompt(p.s, p.at(12 * MIN + 5000), 'Claude')?.desk.block).toMatchObject({ entryId: null, ledgerId: b })
+    p.act({ type: 'desk/switch', prompt: 'claude' }, 12 * MIN + 30_000)
+    expect(beforePrompt(p.s, p.at(12 * MIN + 35_000), 'Claude')?.desk.block).toMatchObject({ entryId: null, ledgerId: a })
+    expect(alsoPrompted(p.s, p.at(12 * MIN + 35_000), 'Claude').map((x) => x.ledgerId)).toEqual([b])
+  })
+
+  it('goes by the prompts of the last two minutes, and none from before you moved the desk yourself', () => {
+    const p = sent('claude-app', 'claude')
+    // Two to Claude, from different tasks; once the first is long ago, the second is the one.
+    expect(p.asked('Claude', 10 * MIN + PROMPT_BACK_MS + 5000)).toBe('alpha')
+    const q = sent('claude-app')
+    q.act({ type: 'desk/switch' }, 11 * MIN)
+    expect(onDeskId(q.s)).toBe(q.d.id('beta'))
+    q.act({ type: 'desk/switch', prompt: 'claude' }, 11 * MIN + 10_000)
+    expect(q.s.desk.prompted?.sent).toHaveLength(1)
+    expect(q.asked('Claude', 11 * MIN + 20_000)).toBe('beta')
+  })
+
+  it('stays where the desk is when the task it was typed on is gone', () => {
+    const p = sent('claude-app')
+    p.act({ type: 'entry/complete', id: p.d.id('beta') }, p.last + 5000)
+    expect(p.asked('Claude')).toBeNull()
+    const q = sent('claude-app')
+    q.act({ type: 'entry/delete', id: q.d.id('beta') }, q.last + 5000)
+    expect(q.asked('Claude')).toBeNull()
   })
 })
 

@@ -1,4 +1,4 @@
-import { LEDGER_CAP, prefixClerk, type Action, type Entry, type Filing, type MayorlyState } from '@core/index'
+import { brief, LEDGER_CAP, prefixClerk, type Action, type Entry, type Filing, type MayorlyState } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -115,7 +115,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const id = await adopt(f.newLedger, model)
     const ledger = id ? engine.state.ledgers.find((l) => l.id === id) : null
     if (!ledger) return f
-    const quoted = `'${title.length > 40 ? title.slice(0, 39) + '…' : title}'`
+    const quoted = `'${brief(title)}'`
     return { ...f, ledgerId: ledger.id, confidence: 'sure', log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, in the ledger it started)` }
   }
   // Everything still in the tray goes to the clerk in one call; what fits a ledger moves. Asked

@@ -137,7 +137,7 @@ describe('the tools', () => {
     expect(r.data.filed).toMatchObject({ kind: 'entry', title: 'call the plumber', ledger: { code: 'HOM' }, estimate_min: 15 })
     const after = await doc()
     expect(after.revision).toBe(before.revision + 1)
-    expect(after.device).toBe('connector')
+    expect(after.device).toBe('connector:Claude')
     // Only the entries and the clerk's log moved: the desk and its claim are the Mac's, untouched.
     expect(after.state.desk).toEqual(before.state.desk)
     expect(after.state.segments).toEqual(before.state.segments)
