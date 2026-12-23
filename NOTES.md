@@ -2,6 +2,15 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## An eye over the tomato
+
+- With the eye break on, a ring goes round the tomato, with an eye at its top: how rested your eyes are. It is full after a break and drains over your 20 minutes at the screen. No number to read.
+- In the last two minutes it turns amber. Empty, the eye breathes: the break is due, and waits for a pause in your typing or the end of a call. Point at the tomato and it says what for.
+- In the 20 black seconds you see it fill up again. Any rest fills it as fast, so five seconds of one already give five minutes back.
+- A break you skip still counts in full. You can have it count only for the seconds it had, so the next one comes sooner: Settings, Timer, Eye break.
+- Your iPhone has the ring too, round the tomato at the top of the Desk.
+- The eye break is off until you turn it on: Settings, Timer on a computer, Settings on your iPhone.
+
 ## Just say it, in your own words
 
 - There is no command to learn. "Swap", "okay, dishes", "I'm gonna learn some Spanish", "enough, coffee", "that one's finished": an AI works out what you mean, in about a second. The tomato bobs while it thinks.
