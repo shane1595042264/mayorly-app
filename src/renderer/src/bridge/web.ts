@@ -2,7 +2,7 @@ import {
   accountCopy, askedChore, choreShows, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
-import type { Bridge, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
+import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
 import { eyeClock, eyeDesk, eyeNow, eyeSays, eyeStep, type EyeClock } from '../../../shared/eyes'
 import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
 import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
@@ -11,7 +11,7 @@ import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
 import { lately } from '../../../shared/lately'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
-import { makeVoice } from '../../../shared/voice'
+import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
@@ -131,25 +131,14 @@ export function createWebBridge(): Bridge {
   }, 1000)
 
   // The clerk's words on the pet; here only voice speaks, through the same caption.
-  const clerkSubs = new Set<(n: { phase: 'working' | 'done'; text: string; at?: number }) => void>()
+  const clerkSubs = new Set<(n: ClerkNotice) => void>()
 
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
-  // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over
-  // (MAYOR-80); a line to add goes in as Capture's would, filed by its prefix.
-  if (scratch) {
-    const voice = makeVoice({
-      state: () => state,
-      now: () => Date.now(),
-      act: (actions, why) => actions.forEach((a) => dispatch(a, why)),
-      capture: (line) => dispatch({ type: 'entry/capture', text: line }),
-      options: () => ({ askBeforeClear: false }),
-      show: (r) => {
-        const text = 'says' in r ? r.says : null
-        if (text) clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now() }))
-      },
-    })
-    ;(window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: (text: string) => voice.hear(text), switches: () => switches }
-  }
+  // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
+  const voice = scratch
+    ? demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say: (text) => clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now(), immersive: true })) })
+    : undefined
+  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceStands: voice.set, switches: () => switches }
 
   // The eye break, on the page: the desktop's clock (shared/eyes.ts) with what a tab can see of you.
   let eyes: EyeClock = eyeClock(Date.now())
@@ -422,6 +411,7 @@ export function createWebBridge(): Bridge {
     setPetHeld: () => {},
     onEffect: (fn) => sub(effectSubs, fn),
     effectDone: () => {},
+    ...(voice ? { voice: voice.bridge } : {}),
     eyes: {
       get: async () => eyeShow(),
       onShow: (fn) => sub(eyeSubs, fn),

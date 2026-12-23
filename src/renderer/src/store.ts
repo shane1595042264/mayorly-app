@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Action, HudEvent, MayorlyState } from '@core/index'
-import type { Account, AiPublic, SyncStatus } from '../../shared/bridge'
+import type { Account, AiPublic, SyncStatus, VoiceLight } from '../../shared/bridge'
 import { bridge } from './bridge'
 
 let state: MayorlyState | null = null
@@ -62,6 +62,16 @@ export const useAi = () => useSyncExternalStore((f) => { aiSubs.add(f); return (
 /** True when a working key exists, so capture can say the clerk will file by AI. */
 export const aiOn = () => ai.keys.some((k) => k.status === 'ok')
 export const useSyncStatus = () => useSyncExternalStore(subAccount, () => sync)
+
+/** What the pet and Immersive show of voice; null before the shell has said, and where there is no voice. */
+export function useVoiceLight(): VoiceLight | null {
+  const [light, setLight] = useState<VoiceLight | null>(null)
+  useEffect(() => {
+    void bridge.voice?.getLight().then(setLight)
+    return bridge.voice?.onLight(setLight)
+  }, [])
+  return light
+}
 
 /** Wall clock, re-rendering at `ms` intervals aligned to the second. */
 export function useNow(ms = 250): number {

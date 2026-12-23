@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowRight } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ArrowRight, MicrophoneSlash } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
 import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
-import type { UiMode } from '../../../shared/bridge'
+import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
@@ -57,6 +57,8 @@ interface Props {
   panel?: Rect | null
   /** That panel is the chore card, which stays for the whole rest: a notice goes on top of it rather than nowhere. */
   card?: boolean
+  /** Voice: a hop and a ring for each thing it did, a microphone with a slash while it does not hear. */
+  voice?: VoiceLight | null
 }
 
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
@@ -86,13 +88,23 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice }: Props) {
   // Idle, the pet only counts today's tomatoes; a clock is what needs the quarter second.
   const now = useNow(s.desk.status === 'idle' ? 10_000 : 250)
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
   const v = blockView(s, now)
   const right = side === 'right'
+
+  // It heard you: one hop, seen from across the room, and a ring that spreads from under it.
+  const heardAt = voice?.heardAt ?? 0
+  const [hop, setHop] = useState(0)
+  useEffect(() => {
+    if (!heardAt || Date.now() - heardAt > 1500) return
+    setHop(heardAt)
+    const t = setTimeout(() => setHop(0), 900)
+    return () => clearTimeout(t)
+  }, [heardAt])
 
   // A drag ends hover: the pointer is wherever the window was dropped.
   useEffect(() => {
@@ -131,11 +143,15 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
   const next = !v ? nextBlock(s, now) : null
   const nextEntry = next && next.start - now < 2 * 3_600_000 ? s.entries.find((e) => e.id === next.entryId) : null
   const nextAt = next ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: s.settings.calendar.tz || undefined }).format(Math.max(next.start, now)) : ''
+  // How gaming mode is left and whose desk this is come before voice's not hearing, which has its mark as well.
   const hint = gaming
     ? `Gaming mode: shortcuts off. ${hotkeyLabel(s.settings.hotkeys.gaming)} turns them on.`
+    : v && s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here
+    ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
+    : voice?.deaf
+    ? `${voice.deaf}.`
     : !v
     ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.` : `Desk idle. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.`
-    : s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
     : back ? `${hotkeyLabel(s.settings.hotkeys.switch)}: back to ${back}` : ''
   const quiet = !moving && !notice && !!nudge && !(hover && !dragging)
   const text = moving ? MOVE_HINT : (notice ?? (quiet ? nudge! : hint))
@@ -333,12 +349,14 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
             transformTemplate={(t) => wholePixels(t, !drawn)}
             animate={
               reduce || dragging ? { y: 0, scale: 1 }
+                : hop ? { y: [0, -15, 0, -6, 0], scale: 1 }
                 : hover ? { y: [0, -6, 0], scale: 1 }
                   : breathing ? { y: 0, scale: [1, 1.04, 1] }
                     : { y: 0, scale: 1 }
             }
             transition={
-              hover ? { duration: HOP_S, ease: 'easeOut' }
+              hop ? { duration: HOP_S * 1.7, times: [0, 0.3, 0.62, 0.8, 1], ease: 'easeOut' }
+                : hover ? { duration: HOP_S, ease: 'easeOut' }
                 : breathing ? { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
                   : { duration: 0.2 }
             }
@@ -351,6 +369,13 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
             {drawn && <PetSprite state={drawn} still={dragging} />}
             {moving && <span className="pet-resize" title="Drag to resize" aria-hidden {...handle} />}
           </motion.div>
+          {/* Beside the tomato, so neither moves with it. */}
+          {hop > 0 && <i key={hop} className="pet-ring" aria-hidden />}
+          {voice?.deaf && (
+            <span className="pet-deaf" style={{ '--hud': scale } as CSSProperties} title={voice.deaf} aria-label={voice.deaf}>
+              <MicrophoneSlash weight="bold" aria-hidden />
+            </span>
+          )}
         </div>
         </PixelZoom.Provider>
       </motion.div>

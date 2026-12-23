@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
 import { alarmInstead, ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { agoLabel } from '../../../shared/ago'
 import { choreRefused, choresFrom, isList } from '../../../shared/chores'
@@ -24,10 +24,12 @@ import { SettingsSearch } from '../lib/settingsSearch'
 import { tip } from '../lib/tips'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
+import { Check, Row, Seg } from './SettingsParts'
+import { VoiceArea } from './VoiceArea'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
 
-type AreaId = 'timer' | 'switch' | 'sound' | 'pet' | 'calendar' | 'clerk' | 'keys' | 'account' | 'admin'
+type AreaId = 'timer' | 'switch' | 'voice' | 'sound' | 'pet' | 'calendar' | 'clerk' | 'keys' | 'account' | 'admin'
 
 /**
  * Settings is one view per area, picked from the rail, so a section is never lost in a long page.
@@ -36,6 +38,7 @@ type AreaId = 'timer' | 'switch' | 'sound' | 'pet' | 'calendar' | 'clerk' | 'key
 const AREAS: { id: AreaId; label: string; icon: Icon; art?: ArtId; electron?: boolean }[] = [
   { id: 'timer', label: 'Timer', icon: Timer, art: 'icon.tomato' },
   { id: 'switch', label: 'Auto switch', icon: ArrowsLeftRight, electron: true },
+  { id: 'voice', label: 'Voice', icon: Microphone },
   { id: 'sound', label: 'Sound and impact', icon: SpeakerHigh },
   { id: 'pet', label: 'Pet and text', icon: TextAa },
   { id: 'calendar', label: 'Calendar', icon: CalendarBlank },
@@ -61,7 +64,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
   const page = useRef<HTMLDivElement>(null)
   const ai = useAi()
   const admin = !!ai.free?.admin
-  const areas = AREAS.filter((a) => (a.id === 'admin' ? admin : kind === 'electron' || !a.electron))
+  const areas = AREAS.filter((a) => (a.id === 'admin' ? admin : a.id === 'voice' ? !!bridge.voice : kind === 'electron' || !a.electron))
   const [area, setArea] = useState<AreaId>(() => (areas.some((a) => a.id === lastArea) ? lastArea : 'timer'))
   useEffect(() => {
     lastArea = area
@@ -169,6 +172,12 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           {kind === 'electron' && (
             <Area id="switch" title="Auto switch" lede="Rules that change the task on the desk for you." open={area}>
               <AutoSwitchRows rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
+            </Area>
+          )}
+
+          {bridge.voice && (
+            <Area id="voice" title="Voice" lede="Say what you want done, from across the room, and it is done: nothing to press and no name to call. All of it is this computer's own." open={area}>
+              <VoiceArea s={s} voice={bridge.voice} open={area === 'voice'} />
             </Area>
           )}
 
@@ -312,25 +321,6 @@ function Area({ id, title, lede, open, children }: { id: AreaId; title: string; 
       {lede && <p className="settings-area-lede">{lede}</p>}
       {children}
     </div>
-  )
-}
-
-/**
- * One section: its title and what it is for on the left, its controls in a panel on the right (stacked
- * when the deck is narrow). `setting` is more words for the search to find it by. `scope`: the row is
- * one setting, with the word that says whose it is; a row of several has it beside each.
- */
-function Row({ title, desc, setting, scope, aside, children }: { title: string; desc?: ReactNode; setting?: string; scope?: ScopedKey; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="setting-row">
-      <div className="setting-label">
-        <h3 className="side-title" data-setting={setting ? `${title}, ${setting}` : undefined}>{title}</h3>
-        {desc && <p className="setting-desc">{desc}</p>}
-        {scope && <ScopeMark k={scope} what={title} />}
-        {aside}
-      </div>
-      <div className="setting-panel">{children}</div>
-    </section>
   )
 }
 
@@ -1186,26 +1176,6 @@ function KeySyncRow({ sync }: { sync: AiKeySync }) {
   )
 }
 
-/**
- * The clerk's standing instructions. Most are learned: move an entry the clerk
- * filed, and the correction is written here as a rule, with the ledger it chose
- * and the one you chose. Edit the wording, add your own, remove what no longer holds.
- */
-/** A choice of a few, side by side. */
-function Seg<T extends string>({ label, value, options, onChange, scope }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; scope?: ScopedKey }) {
-  const field = (
-    <div className="field">
-      <span className="field-label caps">{label}</span>
-      <div className="seg" role="radiogroup" aria-label={label}>
-        {options.map((o) => (
-          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}</button>
-        ))}
-      </div>
-    </div>
-  )
-  return scope ? <div className="scoped-field">{field}<ScopeMark k={scope} what={label} /></div> : field
-}
-
 function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => void }) {
   const [says, setSays] = useState('')
   useEffect(() => {
@@ -1332,6 +1302,11 @@ function ChoreRow({ chore, onName, onRemove }: { chore: Chore; onName: (title: s
   )
 }
 
+/**
+ * The clerk's standing instructions. Most are learned: move an entry the clerk
+ * filed, and the correction is written here as a rule, with the ledger it chose
+ * and the one you chose. Edit the wording, add your own, remove what no longer holds.
+ */
 function HouseRulesRow({ s }: { s: MayorlyState }) {
   const [draft, setDraft] = useState('')
   const add = () => {
@@ -1724,15 +1699,4 @@ function BirthdayRow({ s }: { s: MayorlyState }) {
       </p>
     </Row>
   )
-}
-
-function Check({ label, value, onChange, tip: tipAttrs, scope }: { label: string; value: boolean; onChange: (v: boolean) => void; tip?: Record<string, string>; scope?: ScopedKey }) {
-  const box = (
-    <label className="check" {...tipAttrs}>
-      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
-      <span className="check-box" aria-hidden />
-      <span>{label}</span>
-    </label>
-  )
-  return scope ? <div className="scoped">{box}<ScopeMark k={scope} what={label} /></div> : box
 }

@@ -73,6 +73,21 @@ html:has(.immersive) body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Voice does not hear: after the last word of the line, and no width of its own (the gap before it is taken back),
+   so nothing moves when it comes and goes. It ends within the 32px kept before the keys. */
+.imm-deaf {
+  position: relative;
+  width: 0;
+  margin-left: -1.1em;
+}
+.imm-deaf svg {
+  position: absolute;
+  left: 0.3em;
+  top: 0.25em;
+  width: 0.8em;
+  height: 0.8em;
+}
+
 .imm-keys {
   opacity: 0.5;
   white-space: pre;
@@ -85,6 +100,8 @@ html:has(.immersive) body {
   font-size: clamp(44px, min(8.4vw, 11vh), 172px);
   font-weight: 500;
   line-height: 0.96;
+  /* The feet of p and y, which the clamp cut off. */
+  padding-bottom: 0.14em;
   letter-spacing: -0.02em;
   display: -webkit-box;
   -webkit-box-orient: vertical;

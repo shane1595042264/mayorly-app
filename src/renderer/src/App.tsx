@@ -20,9 +20,10 @@ import { Callout } from './hud/Callout'
 import { CashIn } from './hud/CashIn'
 import { ImpactLayer } from './hud/Impact'
 import { Tips } from './hud/Tips'
+import { VoiceBoardLayer } from './hud/VoiceBoard'
 import { KeyCast } from './hud/KeyCast'
 import { lastImpact, withEffect } from '../../shared/impact'
-import type { EyeShow, ImpactEffect } from '../../shared/bridge'
+import type { EyeShow, ImpactEffect, VoiceBoard } from '../../shared/bridge'
 import { shownCoins } from './lib/coinView'
 import { Feed } from './hud/Feed'
 import { Objectives } from './hud/Objectives'
@@ -37,7 +38,7 @@ import { requestDeckTab } from './lib/deckTab'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { PlusMenu } from './plus/PlusMenu'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
-import { current, dispatch, useHudEvents, useMayorly } from './store'
+import { current, dispatch, useHudEvents, useMayorly, useVoiceLight } from './store'
 
 /** How long the swap hotkey must be held before releasing it closes the menu (hold to peek). */
 const PEEK_MS = 400
@@ -130,12 +131,34 @@ export function App() {
   // the tomato's screen's share, and in the browser the bridge sends the page its own. A Mac's pet
   // window is too small, so there the shell plays it in effects windows and nothing comes here.
   const [impacts, setImpacts] = useState<(ImpactEffect & { seq: number })[]>([])
+  // Voice's choices, its questions and its answers in a line, the same way.
+  const [board, setBoard] = useState<VoiceBoard | null>(null)
   useEffect(() => {
     let seq = 0
     return bridge.onEffect((e) => {
       if (e.kind === 'impact') setImpacts((list) => withEffect(list, { ...e, seq: ++seq }))
+      if (e.kind === 'voice') setBoard(e.board)
     })
   }, [])
+  // What the pet shows of voice: a hop for what it did, a microphone with a slash while it does not hear.
+  const voice = useVoiceLight()
+  // An answer said out loud, by the computer's own voice. Kept here meanwhile, or it may be thrown away unsaid.
+  const aloud = useRef<SpeechSynthesisUtterance | null>(null)
+  useEffect(
+    () =>
+      bridge.voice?.onSpeak((text) => {
+        const u = text ? new SpeechSynthesisUtterance(text) : null
+        aloud.current = u
+        speechSynthesis.cancel()
+        if (!u) return
+        u.lang = 'en-US'
+        u.onend = u.onerror = () => {
+          if (aloud.current === u) bridge.voice?.spoken()
+        }
+        speechSynthesis.speak(u)
+      }),
+    [],
+  )
   const speaks = lastImpact(impacts)
 
   // A card under the pointer glows where the pointer is and ticks as it comes on (lib/hoverJuice.ts).
@@ -701,6 +724,7 @@ export function App() {
         onScale={onScale}
         panel={panel}
         card={!!card}
+        voice={voice}
       />}
       <Feed />
       <Callout quiet={mode !== 'field'} />
@@ -722,6 +746,7 @@ export function App() {
 
       {shown !== 'field' && shown !== 'switcher' && shown !== 'switchLog' && <ClerkAsk />}
       {cashIn && <CashIn key={cashIn.seq} amount={cashIn.amount} balance={cashIn.balance} from={cashIn.from} out={cashIn.out} anchor={cashIn.anchor} ceiling={cashIn.ceiling} startAt={cashIn.startAt} onDone={() => { const mine = cashIn.seq; setCashIn((c) => (c?.seq === mine ? null : c)) }} />}
+      <VoiceBoardLayer board={board} over={() => setBoard(null)} />
       {/* The browser build's eye break: over everything, as its windows are on a desktop. */}
       {eyes && <EyeCover until={eyes.until} onSkip={() => bridge.eyes?.skip()} hint="Esc" />}
     </main>
