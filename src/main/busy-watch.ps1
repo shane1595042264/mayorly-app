@@ -1,5 +1,7 @@
 # Mayorly: whether you are in a call or behind something full screen, for the eye break, which must
-# never land on either. Every -Every ms one line on stdout, JSON:
+# never land on either, and for voice, which sends nothing that is said in a call. Every -Every ms one line on
+# stdout, JSON (with -Every 0 no timer runs); with -Ask, one more at once for each line on stdin, and the end of
+# those is the end of this:
 #   {"mic":["Zoom.exe"],"on":true,"full":false,"awake":null}
 # mic: the programs using a microphone or a camera now, as Windows keeps them for Settings, Privacy;
 # full: the window in front covers its whole screen and has no title bar (a game, a film, slides), so a
@@ -7,8 +9,8 @@
 # so awake is null. It opens no microphone and no camera, takes no picture and reads no window's name.
 # Quits when Mayorly does.
 #
-#   powershell -File busy-watch.ps1 -Parent <Mayorly's pid> [-Every 1000] [-Once]
-param([int]$Parent = 0, [int]$Every = 1000, [switch]$Once)
+#   powershell -InputFormat None -File busy-watch.ps1 -Parent <Mayorly's pid> [-Every 1000] [-Once] [-Ask]
+param([int]$Parent = 0, [int]$Every = 1000, [switch]$Once, [switch]$Ask)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -101,17 +103,31 @@ public static class BusyWatch {
     Console.Out.Flush();
   }
 
-  public static void Run(int parent, int every, bool once) {
+  /** One more for each line that comes in. A program, not PowerShell, waits for them, so it is there within a moment. */
+  static void Answer(int parent) {
+    var lines = new StreamReader(Console.OpenStandardInput());
+    while (lines.ReadLine() != null) Read(parent);
+    Environment.Exit(0);
+  }
+
+  public static void Run(int parent, int every, bool once, bool ask) {
     // The real pixels of every screen, whatever its scale: a window on a scaled one is not cut short.
     SetProcessDPIAware();
     IntPtr mayorly = parent > 0 ? OpenProcess(SYNCHRONIZE, false, parent) : IntPtr.Zero;
+    if (ask) {
+      var asks = new System.Threading.Thread(delegate() { Answer(parent); });
+      asks.IsBackground = true;
+      asks.Start();
+    }
     while (true) {
       Read(parent);
       if (once) return;
-      if (mayorly != IntPtr.Zero ? WaitForSingleObject(mayorly, (uint)every) == 0 : parent > 0) return;
-      if (mayorly == IntPtr.Zero) System.Threading.Thread.Sleep(every);
+      // Without a timer until Mayorly is gone, which this wait is over for as well.
+      uint wait = every > 0 ? (uint)every : 0xFFFFFFFF;
+      if (mayorly != IntPtr.Zero ? WaitForSingleObject(mayorly, wait) == 0 : parent > 0) return;
+      if (mayorly == IntPtr.Zero) System.Threading.Thread.Sleep(every > 0 ? every : System.Threading.Timeout.Infinite);
     }
   }
 }
 '@
-[BusyWatch]::Run($Parent, $Every, [bool]$Once)
+[BusyWatch]::Run($Parent, $Every, [bool]$Once, [bool]$Ask)

@@ -187,8 +187,11 @@ export interface VoiceStatus {
   knows: number
   /** Whether the models are on this disk, all or some of them. */
   models: 'all' | 'some' | 'none'
-  /** Whose AI reads what is no command by the book, by its name; null without a key of the person's own that works. */
-  reader: string | null
+  /** What may read what is no command by the book, the first to be asked in front: each model and whose it is; none without a key of the person's own that works, or while all are at their limit (`limited`). */
+  readers: string[]
+  limited: boolean
+  /** This computer does not say whether somebody is in a call, so nothing is read unless it may be in one, too. */
+  blindToCalls: boolean
   /** Learning the voice: which phrase to say, what came instead, how loud it is. */
   teaching: { step: number; of: number; phrase: string; far: boolean; heard: string | null; loud: number } | null
   /** How the last lesson ended, until its page is left. */

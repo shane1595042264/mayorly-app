@@ -35,7 +35,19 @@ const SURE: { id: VoiceSettings['sure']; label: string; says: string }[] = [
 ]
 
 /** What it says of something it heard and did nothing with (service.ts). */
-const NOT_DONE = new Set(['No command', 'Said to another assistant', 'Said in a call', 'Not your voice', 'Not for Mayorly', 'The AI did not answer'])
+const NOT_DONE = new Set(['No command', 'Said to another assistant', 'Said in a call', 'Not your voice', 'Not for Mayorly', 'The AI did not answer', 'Let go', 'Talk, by the look of it'])
+
+/** Whose AI reads what is said in other words, what is sent for it and what never is, as things stand. */
+function reads(v: VoiceSettings, st: VoiceStatus): string {
+  if (!v.any) return 'Off, it knows only the short ones below, with any task by its name. A name it cannot find still goes to the clerk, with the titles of the tasks used lately.'
+  const until = 'it knows only the short ones below, with any task by its name.'
+  if (st.limited) return `Your AI keys are at their limit for the moment. Until that is over ${until}`
+  if (!st.readers.length) return `It needs an AI key of yours that works: under Clerk, AI keys. Until then ${until}`
+  if (st.blindToCalls && !v.anyInCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so nothing is sent and ${until} Turn on "Also while I am in a call" to have it all the same.`
+  const [first, ...more] = st.readers
+  const others = !v.mine ? 'What others in the room say may be sent as well, since they may give it commands too.' : st.knows ? 'What anybody else says is never sent.' : 'Until it knows your voice, what others in the room say may be sent as well.'
+  return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, what is on the desk and any question on the screen. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}. ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
+}
 
 export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; open: boolean }) {
   const v = s.settings.voice
@@ -53,6 +65,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
   }, [open, voice])
   if (!st) return null
   const cannot = st.phase === 'unable'
+  const any = v.any && st.readers.length > 0 && (v.anyInCalls || !st.blindToCalls)
   return (
     <>
       <Row
@@ -81,23 +94,17 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
           <Check label="Let my AI work out what I mean" value={v.any} onChange={(any) => set({ any })} />
           {v.any && <Check label="Also while I am in a call" value={v.anyInCalls} onChange={(anyInCalls) => set({ anyInCalls })} />}
         </div>
-        <p className="field-help">
-          {!v.any
-            ? 'Off, it knows only the short ones below, with any task by its name. A name it cannot find still goes to the clerk, with the titles of the tasks used lately.'
-            : st.reader
-              ? `${st.reader} reads it, with your key. What may be meant for Mayorly is sent as text, with the titles of your open tasks and what is on the desk. Never the sound${v.anyInCalls ? '' : ', never what is said in a call'}, and once it knows your voice, never what anybody else says. Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
-              : 'It needs an AI key of yours that works: under Clerk, AI keys. Until then it knows only the short ones below, with any task by its name.'}
-        </p>
+        <p className="field-help">{reads(v, st)}</p>
       </Row>
 
-      <Row title="What you can say" desc="These act at once, on this computer, with no AI and no internet. Anything else that means the same is for your AI. Talk about a switch does nothing." setting="voice commands, switch, pause, resume, undo, done, what can I say">
+      <Row title="What you can say" desc={`These act at once, on this computer, with no AI and no internet; a line you add goes to the clerk, as if you had typed it.${any ? ' Anything else that means the same is for your AI.' : ''} Talk about a switch does nothing.`} setting="voice commands, switch, pause, resume, undo, done, what can I say">
         <dl className="sayings">
           {sayings(hotkeyLabel(s.settings.hotkeys.switch)).map(([say, does, or]) => (
             <div key={say}>
               <dt>{say}</dt>
               <dd>
                 {does}
-                {v.any && st.reader && <span className="sayings-or">or: {or}</span>}
+                {any && <span className="sayings-or">or: {or}</span>}
               </dd>
             </div>
           ))}

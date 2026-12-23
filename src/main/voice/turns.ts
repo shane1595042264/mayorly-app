@@ -9,7 +9,7 @@ import type { Ear, Id, MayorlyState } from '@core/index'
 /** How long each that goes first has, from when the words are in here. */
 export const TURN_MS = 2_500
 /** Nothing by now: the server is asked outright. News comes by itself, but not after ten times in a minute, nor where the request that brings it is cut off. */
-const ASK_MS = 1_200
+export const ASK_MS = 1_200
 /** Another computer that is being taught a voice, and never said that it was done. */
 const LEARNING_MS = 5 * 60_000
 
@@ -20,8 +20,12 @@ export interface Turns {
   others(): boolean
   /** Those whose turn comes before this one's. */
   before(): Id[]
-  /** What the first of these to answer made of what ended here at `since`; null when none has by `until`. */
-  heard(ids: Id[], since: number, until: number): Promise<'took' | 'stranger' | null>
+  /**
+   * What the first of these to answer made of what ended here at `since`; null when none has by `until`. `surely`: it
+   * was a command, so one that says nothing did not hear it, and is not waited for the next time. Of what an AI had to
+   * read each may think otherwise, and to say nothing is to say that it was talk.
+   */
+  heard(ids: Id[], since: number, until: number, surely: boolean): Promise<'took' | 'stranger' | null>
   /** Another computer was being taught a voice when these words ended, at `since`: they are for that one. */
   learning(since: number): boolean
 }
@@ -61,7 +65,7 @@ export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean;
       if (desk === o.id || !o.online()) return []
       return listening().filter((id) => (id === desk || id < o.id) && mute.get(id) !== news.get(id)!.at)
     },
-    heard: (ids, since, until) =>
+    heard: (ids, since, until, surely) =>
       new Promise((resolve) => {
         const end = (is: 'took' | 'stranger' | null) => {
           waiting.delete(check)
@@ -76,7 +80,7 @@ export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean;
           if (x || !those.length) end(x ? (x.as === 'stranger' ? 'stranger' : 'took') : null)
         }
         const late = setTimeout(() => {
-          for (const id of ids) mute.set(id, news.get(id)?.at ?? 0)
+          if (surely) for (const id of ids) mute.set(id, news.get(id)?.at ?? 0)
           end(null)
         }, Math.max(0, until - Date.now()))
         const asks = setTimeout(o.ask, Math.max(0, until - Date.now() - ids.length * TURN_MS + ASK_MS))

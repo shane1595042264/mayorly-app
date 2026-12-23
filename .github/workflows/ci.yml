@@ -76,6 +76,7 @@ jobs:
           name: e2e-stream
           path: e2e-stream.json
   # Somebody says it and the desk does it: scripts/e2e-voice.ps1, on the packaged app with its voice engine and models.
+  # First what says whether there is a call, which is asked before anything goes to an AI: Windows' own reader.
   voice:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -86,6 +87,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Is there a call
+        shell: bash
+        env:
+          E2E_CALLS: ${{ runner.temp }}
+        run: npx vitest run src/main/busywatch.test.ts --disable-console-intercept
       - run: npm run build
       - run: npx electron-builder --win dir --x64 --publish never
       # The models are a release of their own (voice-models.yml), made by the same push the first time.

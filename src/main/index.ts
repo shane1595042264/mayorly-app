@@ -389,7 +389,7 @@ function boot() {
     changed: () => trayAgain(),
     capture: (line, landed, start) => void captureLine(line, start, landed),
     pickTask: (words, options) => clerk.pickTask(words, options),
-    reader: () => clerk.reader(),
+    readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
     // You saw the streamer die too and said switch a beat after the rule had: one switch.
     grace: (a) => {

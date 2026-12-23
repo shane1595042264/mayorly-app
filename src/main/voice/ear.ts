@@ -2,7 +2,7 @@
 // Apart from the shell so that a slow moment here never holds up the desk, and so that the models' memory is
 // given back whole when voice is turned off. It writes nothing and opens no connection.
 import type { MessagePortMain } from 'electron'
-import { forUs, LIKELY, LINE } from '../../shared/gate'
+import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { pauseAfter, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
 import { Lift, loudest } from './lift'
@@ -18,6 +18,8 @@ let engine: VoiceEngine | null = null
 let port: MessagePortMain | null = null
 /** What it was told last, which is before its models are in as often as not. */
 let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: [], choosing: false, phrase: '', called: false, names: null, waits: false }
+/** Until when there is talk in the room. */
+let crowd = 0
 let teaching = false
 let deaf = false
 let loud = 0
@@ -40,7 +42,7 @@ const listener = () =>
         const words = await engine!.words(samples)
         const known = teaching || shaped(words.text, expected.choosing, expected.phrase, expected.called)
         const likely = known || !expected.names ? 0 : forUs(words.text, expected.names)
-        if (!words.text || (!known && likely < LINE && !(expected.names && expected.waits))) return { ...words, plain: words.text, strain: 0, who: null }
+        if (!words.text || (!known && likely < (Date.now() < crowd ? CROWDED : LINE) && !(expected.names && expected.waits))) return { ...words, plain: words.text, strain: 0, who: null }
         const plain = await engine!.words(samples, true)
         const voice = engine!.voice(samples)
         const studied: Studied = { ...words, plain: plain.text, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: voice && [...voice] }
@@ -52,10 +54,10 @@ const listener = () =>
       },
     },
     wait: (text) => pauseAfter(text, expected.choosing, expected.phrase),
-    // Only what has the shape of a command, and only in another voice than the talk it was louder than: one stresses words in one's own.
+    // Only what has the shape of a command or surely sounds like something for Mayorly, and only in another voice than the talk it was louder than: one stresses words in one's own.
     apart(words, around) {
       const { text, who } = words as Studied
-      if (!text || !who || !shaped(text, expected.choosing, expected.phrase, expected.called)) return false
+      if (!text || !who || !(shaped(text, expected.choosing, expected.phrase, expected.called) || (expected.names && forUs(text, expected.names) >= LIKELY))) return false
       const talk = engine!.voice(around)
       return !!talk && !sameVoice(who, talk)
     },
@@ -111,6 +113,8 @@ shell.on('message', (e) => {
   } else if (m.type === 'expect') {
     expected = m
     engine?.expect(m.phrases, m.names ?? [])
+  } else if (m.type === 'crowd') {
+    crowd = m.until
   } else if (m.type === 'teach') {
     teaching = m.on
   } else if (m.type === 'deaf') {

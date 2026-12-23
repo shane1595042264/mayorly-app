@@ -31,7 +31,7 @@ function setup(eyes: object = { on: true }, focusMin = 50) {
     hold: () => shell.hold,
     open: () => shell.open,
     idle: () => shell.idle,
-    busy: { want: (on) => (shell.wanted = on), why: () => shell.why, calls: () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
+    busy: { want: (on) => (shell.wanted = !!on), why: () => shell.why, calls: () => [], ask: async () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
     covers: {
       warm: () => screens.push([at(), 'warm']),
       show: (e, every) => screens.push([at(), `black ${Math.round((e.until - Date.now()) / 1000)}s${every ? ' everywhere' : ''}${e.sound ? ' with sound' : ''}`]),

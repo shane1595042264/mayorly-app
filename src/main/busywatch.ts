@@ -9,18 +9,20 @@ import { log } from './log'
 import SCRIPT from './busy-watch.ps1?raw'
 
 // Whether you are in a call or behind something full screen, for the eye break (eyes.ts), which must
-// never land on either, and for voice, which may stop listening during a call (voice/service.ts, a reader of its own,
-// slower). A small reader says so once a second, and only while a break is near: busy.swift
-// on a Mac (built into the app's Resources by scripts/mac-watch.mjs), one hidden PowerShell on Windows
+// never land on either, and for voice, which sends nothing that is said in a call and may stop listening during one
+// (voice/service.ts, a reader of its own). A small reader says so once a second, and only while a break is near, or
+// when it is asked (`ask`), with nothing to do in between: busy.swift on a Mac (built into the app's Resources by scripts/mac-watch.mjs), one hidden PowerShell on Windows
 // (busy-watch.ps1, written beside the AI watcher in ~/.mayorly). shared/busy.ts makes a reason of it.
 
 export interface BusyWatch {
-  /** Read while this is on, and not otherwise. */
-  want(on: boolean): void
+  /** Read while this is on, and not otherwise. `asked`: only when it is asked, with no timer. */
+  want(on: boolean | 'asked'): void
   /** Why a break waits: a call, something full screen, or 'checking' until a fresh reading is in; null when nothing is in the way. */
   why(): string | null
   /** The apps in a call now; null until a fresh reading is in. */
   calls(): string[] | null
+  /** The same by a reading taken for this question; null when nobody can tell, or not within this many ms. */
+  ask(within?: number): Promise<string[] | null>
   /** No reading can be had here, so nobody can say it is safe to black the screen out. */
   blind(): boolean
   stop(): void
@@ -32,22 +34,26 @@ const STALE_MS = 5000
 /** Wanted this long without a reading, or since the last good one: there will be none. Windows takes a few seconds to start the reader. */
 const BLIND_MS = 25_000
 const RESTARTS = 3
+/** A reading takes a few ms; this long after it was asked for there is none. */
+const ASKED_MS = 500
 
 /** The Mac's reader: inside the app, or built in the checkout for `npm run dev` (node scripts/mac-watch.mjs). */
 const macBin = () => (app.isPackaged ? join(process.resourcesPath, 'busy') : join(app.getAppPath(), 'build', 'mac', 'busy'))
 const WINDOWS_SCRIPT = join(AGENT_DIR, 'busy-watch.ps1')
 
-/** The reader for this system, or null when this build has none. */
+/** The reader for this system, or null when this build has none. It answers a line on its stdin, and is gone when that is closed. */
 function start(every: number): ChildProcess | null {
   if (process.platform === 'darwin') {
     const bin = macBin()
     if (!existsSync(bin)) return null
-    return spawn(bin, ['--every', String(every), '--parent', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    return spawn(bin, ['--every', String(every), '--ask', '--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'] })
   }
   if (process.platform !== 'win32') return null
   const text = SCRIPT.replace(/\r?\n/g, '\r\n')
   if (!existsSync(WINDOWS_SCRIPT) || readFileSync(WINDOWS_SCRIPT, 'utf8') !== text) writeFileSync(WINDOWS_SCRIPT, text)
-  return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WINDOWS_SCRIPT, '-Parent', String(process.pid), '-Every', String(every)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  // With an input that is no console PowerShell reads it itself, for $input, and would take every other question from
+  // the script: -InputFormat None has it leave that alone.
+  return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', WINDOWS_SCRIPT, '-Parent', String(process.pid), '-Every', String(every), '-Ask'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
 }
 
 /** `ours`: Mayorly's own voice has the microphone, so that a Mac which cannot say whose it is says nothing of a call. */
@@ -55,6 +61,9 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
   const tag = every === EVERY_MS ? '[eyes]' : '[voice]'
   const fresh = () => !!last && Date.now() - last.at < every + STALE_MS
   let child: ChildProcess | null = null
+  /** How often it reads by itself, in ms; 0 when only asked. */
+  let pace = every
+  const waiting = new Set<() => void>()
   let wantedAt: number | null = null
   let last: { at: number; reading: BusyReading } | null = null
   let falls = 0
@@ -69,7 +78,7 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
   const run = () => {
     let c: ChildProcess | null
     try {
-      c = spawnReader(every)
+      c = spawnReader(pace)
     } catch (err) {
       // A file that is there but cannot be run will not run better the next time.
       log.warn(tag, `the reader cannot run: ${err instanceof Error ? err.message : String(err)}`)
@@ -87,10 +96,13 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
       if (!reading) return
       last = { at: Date.now(), reading }
       falls = 0
+      for (const done of [...waiting]) done()
       const why = busyWhy(reading, ours())
       if (why !== was && every === EVERY_MS) log.info(tag, why ? `a break waits: ${why}` : 'no call and nothing full screen')
       was = why
     })
+    // Closed under a question, it says so on its way out.
+    c.stdin?.on('error', () => {})
     c.stderr!.on('data', (d: Buffer) => (errors = (errors + d.toString()).slice(-400)))
     c.on('error', (err) => {
       log.warn(tag, `the reader did not start: ${err.message}`)
@@ -107,6 +119,11 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
 
   return {
     want(on) {
+      const next = on === 'asked' ? 0 : every
+      if (on && next !== pace) {
+        pace = next
+        halt()
+      }
       if (!on) {
         if (wantedAt === null) return
         wantedAt = null
@@ -121,7 +138,21 @@ export function busyWatch(spawnReader: (every: number) => ChildProcess | null = 
     },
     why: () => (fresh() ? busyWhy(last!.reading, ours()) : 'checking'),
     calls: () => (fresh() ? callers(last!.reading) : null),
-    blind: () => none || falls > RESTARTS || (last?.reading.mic === null && last.reading.on && ours()) || (wantedAt !== null && Date.now() - Math.max(wantedAt, last?.at ?? 0) > BLIND_MS),
+    ask: (within = ASKED_MS) =>
+      new Promise((resolve) => {
+        const end = (is: string[] | null) => {
+          clearTimeout(late)
+          waiting.delete(answered)
+          resolve(is)
+        }
+        // Where the system does not say whose microphone is on, nobody can tell a call.
+        const answered = () => end(last!.reading.mic === null ? null : callers(last!.reading))
+        const late = setTimeout(() => end(null), within)
+        waiting.add(answered)
+        if (child?.stdin?.writable) child.stdin.write('\n')
+        else end(null)
+      }),
+    blind: () => none || falls > RESTARTS || (last?.reading.mic === null && last.reading.on && ours()) || (pace > 0 && wantedAt !== null && Date.now() - Math.max(wantedAt, last?.at ?? 0) > BLIND_MS),
     stop() {
       wantedAt = null
       halt()

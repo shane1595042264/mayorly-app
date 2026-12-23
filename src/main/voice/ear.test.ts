@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { CROWDED, forUs, LINE } from '../../shared/gate'
 import type { VoiceEngine } from './engine'
 import type { FromEar, Sound, ToEar } from './wire'
 
@@ -72,6 +73,18 @@ describe('what an AI may have to read', () => {
     expect(soon()).toBe(2)
   })
 
+  it('has to look more like a request while people talk, and is not looked at twice else', async () => {
+    await ready()
+    post(expects({ names: NAMES }))
+    const perhaps = ['so what were we on', 'let me see where I was with that', 'I think that is about it for the day', 'maybe we go back to the first one', 'right, where were we'].find((l) => forUs(l, NAMES) >= LINE && forUs(l, NAMES) < CROWDED)!
+    expect(await say(perhaps)).toMatchObject({ who: [1, 0] })
+    post({ type: 'crowd', until: Date.now() + 60_000 })
+    expect(await say(perhaps)).toMatchObject({ who: null })
+    expect(await say('take me back to whatever I had going before this')).toMatchObject({ who: [1, 0] })
+    post({ type: 'crowd', until: Date.now() - 1 })
+    expect(await say(perhaps)).toMatchObject({ who: [1, 0] })
+  })
+
   it('is told too when it is a command by the book, which may have a name nothing matches', async () => {
     await ready()
     post(expects({ names: NAMES }))
@@ -141,5 +154,10 @@ describe('the voice process', () => {
     expect(await over()).toEqual(['pause'])
     next = 'what a game that was'
     expect(await over()).toEqual([])
+    // In words of one's own too, once there is an AI to read them.
+    next = "I'm gonna go do the dishes now"
+    expect(await over()).toEqual([])
+    post(expects({ names: ['dishes', 'report'] }))
+    expect(await over()).toEqual([next])
   })
 })

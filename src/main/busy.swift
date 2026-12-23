@@ -1,5 +1,7 @@
 // Mayorly: whether you are in a call or behind something full screen, for the eye break (MAYOR-76),
-// which must never land on either. Every --every ms one line on stdout, JSON:
+// which must never land on either, and for voice, which sends nothing that is said in a call. Every --every ms
+// one line on stdout, JSON (with --every 0 no timer runs); with --ask, one more at once for each line on stdin,
+// and the end of those is the end of this:
 //   {"mic":["us.zoom.xos"],"on":true,"full":false,"awake":false}
 // mic: the bundle ids of the apps reading a microphone now (null before macOS 14.2, which does not say
 // whose), on: some microphone is on, full: the app in front covers a whole display, its menu bar too,
@@ -19,8 +21,9 @@ func argument(_ name: String) -> Int? {
   return Int(a[i + 1])
 }
 let parent = argument("--parent").map { pid_t($0) }
-let every = max(200, argument("--every") ?? 1000)
+let every = argument("--every").map { $0 == 0 ? 0 : max(200, $0) } ?? 1000
 let once = CommandLine.arguments.contains("--once")
+let ask = CommandLine.arguments.contains("--ask")
 
 func address(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
   AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain)
@@ -105,7 +108,7 @@ struct Reading: Encodable {
   enum Key: String, CodingKey { case mic, on, full, awake }
 }
 
-func read() {
+func tell() {
   autoreleasepool {
     let mic = listeners()
     let on = mic.map { !$0.isEmpty } ?? (objects(kAudioHardwarePropertyDevices) ?? []).filter(hasInput).contains { flag($0, kAudioDevicePropertyDeviceIsRunningSomewhere) }
@@ -116,14 +119,24 @@ func read() {
 }
 
 if once {
-  read()
+  tell()
   exit(0)
 }
-// The app in front is kept current by the run loop, so the readings come from a timer on it.
-let timer = Timer(timeInterval: Double(every) / 1000, repeats: true) { _ in
-  if let parent, getppid() != parent { exit(0) }
-  read()
+// The app in front is kept current by the run loop, so the readings come from it.
+if every > 0 {
+  RunLoop.main.add(Timer(timeInterval: Double(every) / 1000, repeats: true) { _ in
+    if let parent, getppid() != parent { exit(0) }
+    tell()
+  }, forMode: .common)
 }
-RunLoop.main.add(timer, forMode: .common)
-read()
+let asks = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
+if ask {
+  asks.setEventHandler {
+    var bytes = [UInt8](repeating: 0, count: 256)
+    if read(STDIN_FILENO, &bytes, bytes.count) <= 0 { exit(0) }
+    tell()
+  }
+  asks.resume()
+}
+tell()
 RunLoop.main.run()

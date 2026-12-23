@@ -31,7 +31,7 @@ const person = (seed: number) => Array.from({ length: 32 }, (_, i) => Math.sin(s
 const ME = person(1)
 const TV = person(2)
 
-function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked' | 'refused'; have?: boolean; unable?: string; print?: Voiceprint; asleep?: boolean; id?: string; from?: MayorlyState; clerk?: number; seed?: (run: (a: Action, device?: string) => void) => void } = {}) {
+function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked' | 'refused'; have?: boolean; unable?: string; print?: Voiceprint; asleep?: boolean; id?: string; from?: MayorlyState; clerk?: number; callsStart?: number; seed?: (run: (a: Action, device?: string) => void) => void } = {}) {
   let s: MayorlyState = o.from ?? { ...sampleState(T0 - 60 * MIN, () => `s${++n}`), entries: [], leisure: [], segments: [], sittings: [], supersets: [] }
   const run = (a: Action, device = o.id ?? 'mac') => (s = reduce(s, a, { now: T0 - 60 * MIN, newId: () => `n${++n}`, random: () => 0.5, device }).state)
   if (!o.from) for (const text of ['legal: Report', 'legal: Dishes', "legal: Baldur's Gate 3", "legal: Baldur's Gate stream"]) run({ type: 'entry/capture', text })
@@ -46,10 +46,10 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     have: o.have ?? true, fetches: 0, wrong: 0, land: null as null | ((err?: Error) => void), progress: null as null | ((p: number) => void),
     posted: [] as ToEar[], wanted: [] as MicWant[], runs: 0, stopped: 0,
     ear: null as null | ((m: FromEar | { type: 'gone'; why: string }) => void), mic: null as null | ((m: FromMic) => void),
-    idle: 0, battery: false, calls: null as string[] | null, callsWanted: false, awake: false, online: true,
+    idle: 0, battery: false, calls: [] as string[] | null, callsWanted: false as boolean | 'asked', callsFrom: Date.now() + (o.callsStart ?? 0), awake: false, online: true,
     said: [] as string[], boards: [] as (VoiceBoard | null)[], lights: [] as VoiceLight[], spoke: [] as (string | null)[], captured: [] as string[],
     pick: async (): Promise<number | null> => null, none: false,
-    reader: null as string | null, rooms: [] as Told[], read: async (_r: Told): Promise<{ steps: Step[]; model: string; ms: number } | null> => null,
+    reader: null as string | null, limited: false, rooms: [] as Told[], read: async (_r: Told): Promise<{ steps: Step[]; model: string; ms: number } | null> => null,
     logged: [] as string[], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
@@ -81,7 +81,15 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     print: { load: () => o.print ?? null, save: (p) => void (w.kept = p) },
     asleep: { load: () => !!o.asleep, save: (on) => void w.slept.push(on) },
     idle: () => w.idle, battery: () => w.battery,
-    calls: { want: (on) => void (w.callsWanted = on), why: () => null, calls: () => w.calls, blind: () => false, stop: () => {} },
+    calls: {
+      want: (on) => void (w.callsWanted = on), why: () => null, calls: () => w.calls, blind: () => false, stop: () => {},
+      // Once it is there it answers at once.
+      ask: async (within = 500) => {
+        const wait = w.callsFrom - Date.now()
+        if (wait > 0) await new Promise((done) => setTimeout(done, Math.min(wait, within)))
+        return wait > within ? null : w.calls
+      },
+    },
     awake: (on) => void (w.awake = on),
     capture: (line, landed) => {
       w.captured.push(line)
@@ -93,7 +101,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       else lands()
     },
     pickTask: () => w.pick(),
-    reader: () => w.reader, understand: async (r) => (w.rooms.push(r), w.read(r)),
+    readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), understand: async (r) => (w.rooms.push(r), w.read(r)),
     grace: () => w.grace, online: () => w.online, flush: () => (w.flushes++, w.sent()), poke: () => (w.pokes++, w.asked()),
     ownSoundFree: false,
     say: (t) => void w.said.push(t), board: (b) => void w.boards.push(b), light: (l) => void w.lights.push(l), speak: (t) => void w.spoke.push(t), status: (x) => void (w.status = x),
@@ -278,6 +286,26 @@ describe('when it listens', () => {
     expect(r.service.light().deaf).toContain('its models did not load')
   })
 
+  it('a download that broke off goes on after a quarter of a minute, then a minute, then every five', async () => {
+    const r = room({ have: false })
+    expect(r.w.fetches).toBe(1)
+    const breaks = async () => {
+      r.w.land!(new Error('fetch failed'))
+      await pass(0)
+      expect(r.service.status()).toMatchObject({ phase: 'failed', why: 'its models did not come down (fetch failed)' })
+    }
+    for (const [n, wait] of [[2, 15 * SEC], [3, MIN], [4, 5 * MIN], [5, 5 * MIN]]) {
+      await breaks()
+      await pass(wait - 6 * SEC)
+      expect(r.w.fetches).toBe(n - 1)
+      await pass(12 * SEC)
+      expect([r.w.fetches, r.service.status().phase]).toEqual([n, 'fetching'])
+    }
+    r.w.land!()
+    await pass(0)
+    expect(r.service.status().phase).toBe('starting')
+  })
+
   it('models damaged on the disk are fetched again at once, with no word of the engine shown', async () => {
     const r = room()
     r.w.wrong = 1
@@ -352,25 +380,18 @@ describe('when it listens', () => {
     expect(d.w.fetches).toBe(2)
   })
 
-  it('a download that fails is tried again later, and only then', async () => {
+  it('models that come through damaged are fetched once more, and not every five minutes for ever', async () => {
     const r = room({ have: false })
-    r.w.land!(new Error('no line'))
-    await pass(0)
-    expect(r.service.status()).toMatchObject({ phase: 'failed', why: expect.stringContaining('no line') })
-    await pass(4 * MIN)
-    expect(r.w.fetches).toBe(1)
-    await pass(2 * MIN)
-    expect(r.w.fetches).toBe(2)
-    // Damaged once it may have been the line; twice, it is not fetched whole every five minutes for ever.
+    // Damaged once it may have been the line.
     r.w.land!(new Error('encoder.int8.onnx came through damaged'))
-    await pass(6 * MIN)
-    expect(r.w.fetches).toBe(3)
+    await pass(MIN)
+    expect(r.w.fetches).toBe(2)
     r.w.land!(new Error('encoder.int8.onnx came through damaged'))
     await pass(5 * 60 * MIN)
-    expect(r.w.fetches).toBe(3)
+    expect(r.w.fetches).toBe(2)
     r.service.retry()
     await pass(0)
-    expect(r.w.fetches).toBe(4)
+    expect(r.w.fetches).toBe(3)
   })
 
   it('keeps the screen on while somebody was about, with nothing on the desk too, never on its battery', async () => {
@@ -729,8 +750,64 @@ describe('any wording, read by an AI of theirs', () => {
     await call.hear(line)
     await pass(MIN)
     expect([taught.title(), call.title()]).toEqual(['Dishes', 'Dishes'])
-    // To know of a call it has to look for one, with one to read or to stop in; else it does not.
-    expect([call.w.callsWanted, off.w.callsWanted]).toEqual([true, false])
+    // To know of a call it asks for a look just before something is sent, and looks by itself only to stop in one; else it does neither.
+    const stops = minded({ voice: { offInCalls: true } })
+    expect([call.w.callsWanted, off.w.callsWanted, stops.w.callsWanted]).toEqual(['asked', false, true])
+  })
+
+  it('sends nothing where the computer cannot tell of a call, says so in Settings, and still knows a name it is told by the book', async () => {
+    const r = minded()
+    await pass(0)
+    r.w.calls = null
+    r.service.watch(true)
+    await pass(0)
+    expect(r.service.status().blindToCalls).toBe(true)
+    await r.hear("I'm gonna go do the dishes now")
+    r.w.ear!({ type: 'soon', text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, who: ME, ms: 900 })
+    await pass(SEC)
+    expect([r.w.rooms.length, r.title(), r.service.light().thinking, r.service.status().recent[0].did]).toEqual([0, 'Report', false, 'Said in a call'])
+    // A name the book cannot find is looked for by the clerk, as where voice has no such AI: what was said is not sent.
+    let looked = 0
+    r.w.pick = async () => (looked++, null)
+    await r.hear('switch to the soapy water thing')
+    await pass(SEC)
+    expect([r.w.rooms.length, looked]).toEqual([0, 1])
+    // A switch by the book is a switch in a call as well, and a name nothing has is answered.
+    await r.hear('switch to the wizard thing')
+    await pass(SEC)
+    expect([r.w.rooms.length, r.w.boards.at(-1)]).toEqual([0, expect.objectContaining({ says: 'No task like "the wizard thing"' })])
+    await r.hear("switch to Baldur's Gate")
+    expect(r.w.boards.at(-1)).toMatchObject({ kind: 'choose' })
+    // Told to read in calls too, it need not know.
+    r.set({ anyInCalls: true })
+    await pass(MIN)
+    await r.hear("I'm gonna go do the dishes now")
+    await pass(SEC)
+    expect([r.title(), r.service.status().blindToCalls]).toEqual(['Dishes', false])
+  })
+
+  it('gives what knows of a call the seconds Windows takes to start it, and says nothing of it meanwhile', async () => {
+    const r = minded({ callsStart: 4 * SEC })
+    expect([r.service.status().phase, r.service.status().blindToCalls]).toEqual(['on', false])
+    await pass(3 * SEC)
+    expect(r.service.status().blindToCalls).toBe(false)
+    await pass(2 * SEC)
+    await r.hear("I'm gonna go do the dishes now")
+    await pass(SEC)
+    expect([r.w.rooms.length, r.title(), r.service.status().blindToCalls]).toEqual([1, 'Dishes', false])
+    // One that never comes: Settings says so in the end, and nothing is sent.
+    const none = minded({ callsStart: 60 * MIN })
+    await pass(20 * SEC)
+    expect(none.service.status().blindToCalls).toBe(true)
+  })
+
+  it('knows of a call that began a moment ago', async () => {
+    const r = minded()
+    await pass(MIN)
+    r.w.calls = ['us.zoom.xos']
+    await r.hear("I'm gonna go do the dishes now")
+    await pass(SEC)
+    expect([r.w.rooms.length, r.title()]).toEqual([0, 'Report'])
   })
 
   it('never reads what plainly is talk: it goes nowhere', async () => {
@@ -763,7 +840,17 @@ describe('any wording, read by an AI of theirs', () => {
     expect(r.w.rooms).toHaveLength(3)
   })
 
-  it('reads only so much of what most likely is talk in an hour', async () => {
+  it('tells the voice process that people are talking, and until when', async () => {
+    const r = minded()
+    const told = () => r.w.posted.filter((m) => m.type === 'crowd')
+    for (const line of ['did you see the game last night', 'mom says hi by the way', 'where did you put the scissors']) (await r.hear(line), await pass(2 * SEC))
+    expect(told()).toEqual([])
+    const first = Date.now() - 6 * SEC
+    await r.hear('she said the rent went up again')
+    expect(told()).toEqual([{ type: 'crowd', until: first + 30 * SEC }])
+  })
+
+  it('reads only so much of what most likely is talk in an hour, and in a day', async () => {
     const r = minded()
     r.at.answer = 'none'
     r.service.watch(true)
@@ -775,6 +862,69 @@ describe('any wording, read by an AI of theirs', () => {
     await r.hear("I'm gonna go do the dishes now")
     await pass(SEC)
     expect(r.title()).toBe('Dishes')
+    // The rest of a day of it: four hundred in all.
+    r.at.answer = 'none'
+    for (let hour = 0; hour < 3; hour++) {
+      vi.setSystemTime(Date.now() + 61 * MIN)
+      for (let i = 0; i < 155; i++) (await r.hear(PERHAPS), await pass(700), vi.setSystemTime(Date.now() + 12 * SEC))
+    }
+    expect(r.w.rooms).toHaveLength(401)
+    vi.setSystemTime(Date.now() + 24 * 60 * MIN)
+    await r.hear(PERHAPS)
+    await pass(SEC)
+    expect(r.w.rooms).toHaveLength(402)
+  })
+
+  it('goes by the book while every key is at its limit, and says so', async () => {
+    const r = minded()
+    r.w.reader = null
+    r.w.limited = true
+    await pass(6 * SEC)
+    expect(r.service.status()).toMatchObject({ readers: [], limited: true })
+    await r.hear("I'm gonna go do the dishes now")
+    await r.hear('switch to the dishes')
+    await pass(SEC)
+    expect([r.w.rooms.length, r.title()]).toEqual([0, 'Dishes'])
+  })
+
+  it('asks anew when the list changed while the pause after the words went on: a number is another task by then', async () => {
+    const r = minded()
+    const words = { text: "okay time to play baldur's gate", plain: "okay time to play baldur's gate", sure: 0.9, strain: 0, who: ME, ms: 1400 }
+    r.at.answer = "go {Baldur's Gate 3}"
+    r.w.ear!({ type: 'soon', ...words })
+    await pass(200)
+    r.engine.dispatch({ type: 'entry/complete', id: r.engine.state.entries.find((e) => e.title === 'Dishes')!.id })
+    await r.hear(words.text, { ms: 1400 })
+    await pass(SEC)
+    expect([r.w.rooms.length, r.title()]).toEqual([2, "Baldur's Gate 3"])
+  })
+
+  it('hears an answer that was begun while the choices were up', async () => {
+    const r = minded()
+    await r.hear("switch to Baldur's Gate")
+    await pass(8 * SEC + 700)
+    await r.hear('number two', { ms: 1200, lag: 400 })
+    expect(r.title()).toMatch(/^Baldur's Gate/)
+    const late = minded()
+    await late.hear("switch to Baldur's Gate")
+    await pass(12 * SEC)
+    late.at.answer = 'none'
+    await late.hear('number two', { ms: 700, lag: 400 })
+    await pass(SEC)
+    expect(late.title()).toBe('Report')
+  })
+
+  it('writes down that an AI found nothing, or did not answer, with no word of what was said', async () => {
+    const r = minded()
+    r.at.answer = 'none'
+    await r.hear(ASKS)
+    await pass(SEC)
+    r.at.answer = null
+    await r.hear(ASKS)
+    await pass(SEC)
+    const lines = r.w.logged.filter((l) => /AI|nothing/.test(l))
+    expect(lines).toEqual([expect.stringMatching(/^\[voice\] nothing for Mayorly: 900 ms said at -40 dB, .*, likely [01]\.\d\d, read by claude-haiku in 600 ms$/), expect.stringMatching(/^\[voice\] the AI did not answer: 900 ms said at -40 dB/)])
+    expect(r.w.logged.join('\n')).not.toMatch(/footwork|report/i)
   })
 
   it('hears what is said while it thinks, which counts', async () => {
@@ -790,7 +940,7 @@ describe('any wording, read by an AI of theirs', () => {
   it('shows Settings what became of it', async () => {
     const r = minded()
     r.service.watch(true)
-    expect(r.service.status().reader).toBe('Claude')
+    expect(r.service.status()).toMatchObject({ readers: ['Claude'], limited: false, blindToCalls: false })
     r.at.answer = 'none'
     await r.hear(ASKS)
     await pass(MIN)
@@ -924,6 +1074,67 @@ describe('two computers in one room', () => {
         for (const r of [x.mac, x.pc]) (r.service.stop(), r.engine.stop())
       }
     }
+  })
+
+  it('a line the first of them lets go in silence is no reason to go ahead of it the next time', async () => {
+    const x = await pair()
+    minds(x, 'none', 600, 600)
+    x.pc.w.read = async (told) => (await new Promise((done) => setTimeout(done, 600)), { steps: stepsOf('what', told)!, model: 'claude-haiku', ms: 600 })
+    x.say(PERHAPS)
+    await pass(10 * SEC)
+    x.say('add buy eggs')
+    await pass(8 * SEC)
+    expect([x.mac.w.captured, x.pc.w.captured]).toEqual([['buy eggs'], []])
+  })
+
+  it('an AI slower than the others wait is not asked in vain: once each, also where word has to be asked for', async () => {
+    for (const [line, mac, pc, held] of [[SURE, 1000, 2600, true], [PERHAPS, 2300, 600, false], [PERHAPS, 2500, 600, false], [PERHAPS, 2800, 600, false], [PERHAPS, 4500, 600, false]] as const) {
+      const x = await pair()
+      minds(x, 'add buy eggs', mac, pc)
+      x.line.held = held
+      x.say(line)
+      await pass(12 * SEC)
+      expect([...x.mac.w.captured, ...x.pc.w.captured], `${mac} and ${pc}`).toEqual(['buy eggs'])
+      for (const r of [x.mac, x.pc]) (r.service.stop(), r.engine.stop())
+    }
+  })
+
+  it('what the first of them let go without a word, the next asks about before it does it', async () => {
+    // The Mac's AI finds nothing in it, or it took it for another's voice; the PC's would clear the task on the desk.
+    const x = await pair()
+    minds(x, 'none', 600, 600)
+    x.pc.w.read = async (told) => (await new Promise((done) => setTimeout(done, 600)), { steps: stepsOf('done', told)!, model: 'claude-haiku', ms: 600 })
+    x.say(PERHAPS)
+    await pass(8 * SEC)
+    for (const r of [x.mac, x.pc]) (r.w.sent(), await pass(SEC))
+    expect([x.both(x.cleared), x.pc.w.boards.at(-1)]).toEqual([[], expect.objectContaining({ kind: 'confirm', says: 'Clear Dishes?' })])
+    x.say('yes')
+    await pass(8 * SEC)
+    for (const r of [x.mac, x.pc]) (r.w.sent(), await pass(SEC))
+    expect(x.both(x.cleared)).toEqual(['Dishes'])
+  })
+
+  it('one looks for a name and says that there is none; the other shows nothing of it', async () => {
+    const x = await pair()
+    minds(x, 'none', 600, 900)
+    x.say('switch to the wizard thing')
+    await pass(8 * SEC)
+    expect([x.mac.w.boards.filter(Boolean).map((b) => b!.says), x.pc.w.boards.filter(Boolean)]).toEqual([['Looking for the wizard thing', 'No task like "the wizard thing"'], []])
+  })
+
+  it('what follows "Hey Siri" is hers, also while something said before it waits for the other computer', async () => {
+    const x = await pair()
+    minds(x, 'back', 600, 600)
+    x.mac.service.stop()
+    const words = 'take me back to whatever I had going before this'
+    x.say('add buy eggs', { mac: null })
+    await pass(900)
+    x.say('Hey Siri', { mac: null })
+    await pass(900)
+    x.pc.w.ear!({ type: 'soon', text: words, plain: words, sure: 0.9, strain: 0, who: ME, ms: 2000 })
+    x.say(words, { mac: null })
+    await pass(8 * SEC)
+    expect(x.pc.w.rooms).toEqual([])
   })
 
   it('talk that an AI reads and lets go is nobody else\'s to hear of', async () => {
