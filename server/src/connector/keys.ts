@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { pool } from '../db.js'
 import { openEscrow, sealEscrow } from '../escrow.js'
-import { detectProvider, keyHint, PROVIDER_LABEL } from '../../../src/shared/ai/detect'
+import { detectProvider, keyHint, PROVIDER_LABEL, type AiProvider } from '../../../src/shared/ai/detect'
 import { checks, fromBase64, KDF, keyId, live, makeCheck, newSalt, openKey, sealKey, toBase64, type VaultKeys } from '../../../src/shared/ai/vault'
 import { ToolError } from './account.js'
 
@@ -50,6 +50,23 @@ async function liveKeys(userId: string, keys: VaultKeys) {
     if (k) out.push({ id: r.id, provider: PROVIDER_LABEL[k.provider], ends_with: keyHint(k.key), added: new Date(Number(r.added_at)).toISOString().slice(0, 10) })
   }
   return out
+}
+
+/** The keys themselves, the last added first, for one call to their providers in the person's name (reader.ts). None where the vault cannot be opened here. */
+export async function openKeys(userId: string): Promise<{ id: string; provider: AiProvider; key: string }[]> {
+  const keys = await vaultKeys(userId).catch((err) => {
+    if (err instanceof ToolError) return null
+    throw err
+  })
+  if (!keys) return []
+  const { rows } = await pool.query<ItemRow>('SELECT id, blob, added_at, deleted_at FROM vault_items WHERE user_id = $1', [userId])
+  const out: { id: string; provider: AiProvider; key: string; at: number }[] = []
+  for (const r of rows) {
+    if (!live({ addedAt: Number(r.added_at), deletedAt: r.deleted_at === null ? null : Number(r.deleted_at) })) continue
+    const k = await openKey(keys, r.blob)
+    if (k) out.push({ id: r.id, provider: k.provider, key: k.key, at: Number(r.added_at) })
+  }
+  return out.sort((a, b) => b.at - a.at).map(({ at: _, ...k }) => k)
 }
 
 export async function listKeys(userId: string) {

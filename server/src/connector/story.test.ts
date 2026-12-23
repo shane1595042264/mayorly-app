@@ -8,15 +8,17 @@ import { Engine } from '../../../src/main/engine'
 import type { Store } from '../../../src/main/store'
 import { promptStep } from '../../../src/shared/aiswitch'
 import { actOnPhone } from '../../../src/shared/away'
+import { siriFile, siriTasks, type SiriCommand } from '../../../src/shared/siri'
 import { SyncClient } from '../../../src/shared/sync-client'
 import { writtenBy } from '../../../src/shared/sync-writer'
+import { siri } from '../siri.js'
 
 // Random stories of one account: a Mac and a PC, a phone, and an AI agent asked to work the desk, over the
 // real reducer, sync loop, held requests and connector, and the computers' own engine, with a server of a few
 // lines and a made-up clock. Computers are closed, locked, start again behind the locked screen, crash, are cut off
 // from the network and come back, some with their timer left going; the phone is locked most of the time; answers get lost; some have timer settings of their own. People use whichever device is at hand, whether it has heard of the rest or not, and
-// type prompts to the agent. Whatever happened, once all have heard, the copies agree, and every minute and coin is there once.
-// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own.
+// type prompts to the agent, and on some days talk to Siri with the phone in a pocket, for which the server does it as that phone. Whatever happened, once all have heard, the copies agree, and every minute and coin is there once.
+// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own, SIRI=1 all with Siri.
 
 const T0 = Date.parse('2026-12-22T15:00:00Z')
 const SEC = 1000
@@ -25,6 +27,8 @@ const { SEED, FROM, STORIES } = process.env
 const [FIRST, COUNT] = SEED ? [Number(SEED), 1] : [Number(FROM ?? 1), Number(STORIES ?? 12)]
 /** Days that once went wrong, one for each rule they led to: always played, unless others are asked for. */
 const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 5917, 6360, 6835, 8592, 20398, 20572, 21100]
+/** And days that went wrong with Siri once: a pause of hers left the run it stopped counting on. */
+const HARD_TALK = SEED || FROM || STORIES ? [] : [257, 571, 877]
 
 /** One of a list, off dice of its own. */
 const roll_ = <T,>(next: () => number, list: readonly T[]) => list[Math.floor(next() * list.length)]
@@ -101,6 +105,7 @@ let ids = 0
 let asked = 0
 const newId = () => `i${++ids}`
 // The computers' engine and the connector name things by it too: a story told again is the same one.
+vi.mock('../db.js', () => ({ pool: {} }))
 vi.mock('node:crypto', async (crypto) => ({ ...(await crypto<typeof import('node:crypto')>()), randomUUID: () => newId() }))
 
 /** The phone's engine: a tick when it is looked at, and never a pause of its own. */
@@ -222,6 +227,8 @@ async function story(seed: number) {
   const net = dice(seed + 1e6).next
   // Added later, so on dice of its own: the days that once went wrong stay as they were.
   const again = dice(seed + 2e6).next
+  const hey = dice(seed + 3e6).next
+  const talks = !!process.env.SIRI || HARD_TALK.includes(seed) || (seed % 5 === 4 && !HARD.includes(seed))
   const mac = new Device(`mac-${seed}`, 'MacBook', server, net)
   const pc = new Device(`pc-${seed}`, 'Desktop', server, net)
   const phone = new Device(`phone-${seed}`, 'iPhone', server, net)
@@ -470,6 +477,55 @@ async function story(seed: number) {
     }
   }
 
+  /** "Hey Siri" with the phone in a pocket: no page runs there, so the server does it as that phone, and the page hears of it when it is next looked at. */
+  let talk: unknown = null
+  const heySiri = async () => {
+    if (phone.up || !phone.online) return
+    // Never in the very moment something else was done: no two people are that quick.
+    await pass(2 * SEC)
+    const now = Date.now()
+    const doc = server.doc
+    const s = JSON.parse(JSON.stringify(doc)) as MayorlyState
+    // What the page wrote down as it was last closed: the names she knows may be cleared by now.
+    const file = siriFile(phone.state, phone.deviceId, phone.name, '')
+    const line = `Said ${++asked}`
+    const words = (text: string): Omit<SiriCommand, 'id'> => ({ kind: 'say', text })
+    const command: SiriCommand = { id: `said-${asked}`, ...roll_(hey, [
+      ...siriTasks(phone.state).map((x) => ({ kind: 'switch' as const, taskId: x.id, text: x.title })),
+      words('switch'), words('switch'), words('pause'), words('resume'), words('skip the rest'), words('done'), words('undo'), words('undo'), words("what's on"),
+      { kind: 'add', text: line }, { kind: 'add', text: line },
+    ]) }
+    const { doc: wrote, result } = await siri(doc, { command, phone: JSON.parse(file.phone), talk }, now)
+    // Something done on the phone never got here: Mayorly would open and do it, which is a tap like any other.
+    if (!result) return say(`Siri: ${command.text} -> Mayorly has to open`)
+    talk = JSON.parse(result.talk)
+    if (!wrote) return say(`Siri: ${command.text} -> ${result.says}`)
+    server.write(wrote, 'ios-siri')
+    const after = JSON.parse(JSON.stringify(server.doc)) as MayorlyState
+    const changed = (to: Edit['to']) => {
+      const e: Edit = { at: now, to }
+      edits.push(e)
+      server.edits.add(e)
+    }
+    const [was, is] = [s, after].map((x) => new Map(x.entries.map((e) => [e.id, e])))
+    for (const [id, e] of is) {
+      const b = was.get(id)
+      if (!b) changed(written(after, e.title)!)
+      else if (b.doneAt === null && e.doneAt !== null) changed(away('entry/complete', id))
+      else if (b.doneAt !== null && e.doneAt === null) changed((c) => ({ ...c, entries: c.entries.map((x) => (x.id === id ? { ...x, doneAt: null, order: e.order } : x)) }))
+    }
+    for (const id of was.keys()) if (!is.has(id)) changed(away('entry/delete', id))
+    for (const x of after.leisure) {
+      const b = s.leisure.find((y) => y.id === x.id)!
+      if (b.archivedAt === null && x.archivedAt !== null) changed(away('leisure/clear', x.id))
+      else if (b.archivedAt !== null && x.archivedAt === null) changed((c) => ({ ...c, leisure: c.leisure.map((y) => (y.id === x.id ? { ...y, archivedAt: null } : y)) }))
+    }
+    if (command.kind === 'add') lines.add(line)
+    const same = after.desk.device!.at === s.desk.device!.at
+    say(`Siri: ${command.text} -> ${result.says}; ${same ? 'the desk as it was' : stands(after)}`)
+    if (!same) tell_(server, 'Siri', after)
+  }
+
   const sleep = async (d: Device, crash: boolean) => {
     if (!d.up) return
     await pass(25 * SEC)
@@ -550,7 +606,8 @@ async function story(seed: number) {
     if (d.online) return
     d.online = true
     // Up all the while, and on the very block an agent put there, or on that very thing as it did: it never went away.
-    const t = latest()
+    // By the last word it finds there: one a phone with no signal keeps to itself comes later.
+    const t = [...server.heard].reduce((a, b) => (b.at >= a.at ? b : a))
     const [was, block] = [d.state.segments.find((x) => x.start <= t.at && (x.end ?? Infinity) > t.at), t.state.desk.block]
     const onIt = !!was && was.kind !== 'rest' && was.kind === block?.kind && id(was) === id(block)
     const ran = toldOf(d.state) === toldOf(t.state) && Date.now() - (blockEndsAt(t.state) ?? Infinity) <= SLEEP_GAP_MS
@@ -590,6 +647,15 @@ async function story(seed: number) {
     for (const d of all) log.push(`   [${label}] ${d.name}${d.up ? '' : ' (away)'} r${d.sync.current().revision} ${stands(d.state)} claim ${clock(d.state.desk.device?.at ?? 0)}: ${runs(d.state)}`)
   }
   for (let step = 0; step < 14; step++) {
+    if (talks && hey() < 0.35) {
+      peek('before Siri')
+      await heySiri()
+      // Sometimes the next thing is said at once: undo, or another try.
+      if (hey() < 0.3) {
+        await pass(roll_(hey, [4 * SEC, 20 * SEC]))
+        await heySiri()
+      }
+    }
     peek('before')
     await pass(roll.of([2 * SEC, 9 * SEC, 40 * SEC, 4 * MIN, 11 * MIN, 27 * MIN, 45 * MIN, 45 * MIN, 5 * 60 * MIN]))
     const x = roll.next()
@@ -716,7 +782,8 @@ async function story(seed: number) {
     const { on: thought } = run(() => Infinity, true)
     before.push(...runs)
     for (const [k, ms] of ran) truth.set(k, (truth.get(k) ?? 0) + ms)
-    for (const x of s.leisure) loose(x.id, (ran.get(x.id) ?? 0) - (thought.get(x.id) ?? 0))
+    // Out of coins as it knew them, it got up, and what a superset would have gone on to never ran.
+    for (const k of new Set([...ran.keys(), ...thought.keys()])) loose(k, (ran.get(k) ?? 0) - (thought.get(k) ?? 0))
     if (t.beside) for (const [k, ms] of run(() => Infinity, false, false, t.beside).on) loose(k, Math.max(0, ms - (ran.get(k) ?? 0)))
     if (!edits.some((e) => e.at < until && !t.knew.has(e))) return
     before.splice(before.length - runs.length)
@@ -757,5 +824,5 @@ describe('stories of one desk, several devices and an agent', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
-  for (const seed of [...Array.from({ length: COUNT }, (_, i) => FIRST + i), ...HARD]) it(`story ${seed}`, () => story(seed), 30_000)
+  for (const seed of [...Array.from({ length: COUNT }, (_, i) => FIRST + i), ...HARD, ...HARD_TALK]) it(`story ${seed}`, () => story(seed), 30_000)
 })

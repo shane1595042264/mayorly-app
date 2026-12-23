@@ -1,0 +1,247 @@
+import type { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { actOnPhone } from '../../src/shared/away'
+import type { Room, Step } from '../../src/shared/meaning'
+import { askSiri, siriTasks, talkOf, whereIs, type SiriCommand, type SiriTask } from '../../src/shared/siri'
+import { VOICE_START, type Choice } from '../../src/shared/voice'
+import { alarmsOf, EYE_IDS, IDS } from '../../src/phone/alarms'
+import { glanceOf, type Glance } from '../../src/phone/glance'
+import { accountCopy, emptyState, heardOf, isPhone, migrate, reduce, unheld, type Action, type MayorlyState } from './connector/core.js'
+import { asRun, capture, ctxAt, done, load, ToolError } from './connector/account.js'
+import { requireAuth, type AuthVars } from './auth.js'
+import { understand } from './reader.js'
+import { writeNext, type Written } from './write.js'
+
+// "Hey Siri, switch to the dishes in Mayorly", with the phone locked on the counter (MAYOR-83). iOS runs the app's
+// native part for that and no page, and the rules are in the page. So the words come here, and the same step the app
+// runs (src/shared/siri.ts) is made on the account's document as that phone: its own settings and its own clock, the
+// document taken in as its sync would, then the act as a tap there (actOnPhone). The desk is the phone's from then on,
+// and each device hears of it as of anything done on the phone, the phone itself at its next sync. What it would have
+// set by itself goes back with the answer: what will ring, and what the lock screen shows.
+//
+// A line to add leaves the desk where it is, as one an agent files does.
+//
+// Words that are no command are read by an AI of the person's own (reader.ts), which takes a second. The account is not
+// held for that long: the command is tried first, and when it comes to a question for the AI, nothing is written; the
+// question is asked, and the command is done again with the answer, on the document as it is by then.
+
+/** Who writes, as the document keeps it: beside the phones' own names, `ios-1a2b3c4d`. */
+const WRITER = 'ios-siri'
+
+/** The phone, as its page wrote it down (src/phone/siri.ts): the id its desk is claimed with, its name, its settings and what it keeps to itself. */
+interface Phone {
+  id: string
+  name: string
+  settings: unknown
+  here?: unknown
+  /** The orders for its settings it has heard: each is carried out once. */
+  orders?: unknown
+  /** When somebody last did anything on it. */
+  told?: unknown
+  /** The zone it is in. */
+  tz?: unknown
+  /** The AI provider put first there. */
+  prefer?: unknown
+}
+
+export interface Asked {
+  command: SiriCommand
+  phone: Phone
+  /** The conversation so far, as it was last answered. */
+  talk: unknown
+}
+
+export interface Answered {
+  says: string
+  /** Kept on the phone as it is, for the next command. */
+  talk: string
+  /** Several fit: Siri asks which, and the one meant comes as a command of its own. */
+  options?: Choice[]
+  /** Set where the desk was moved: all of `clear` go, and these ring. */
+  ring?: { clear: number[]; alarms: { id: number; title: string; body: string; at: number; sound: string; thread?: string }[] }
+  /** Set where the desk was moved: what the lock screen shows, or null for nothing. */
+  glance?: Glance | null
+  /** The names Siri goes by next time. */
+  tasks: SiriTask[]
+}
+
+/** What the phone has to set by itself for the desk as it is: what will ring there, and what its lock screen shows. */
+const sets = (s: MayorlyState, now: number, phone: string): Pick<Answered, 'ring' | 'glance'> => ({
+  ring: {
+    clear: [...IDS, ...EYE_IDS],
+    alarms: alarmsOf(s, now, phone).notifications.map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })),
+  },
+  glance: glanceOf(s, now, phone)?.show ?? null,
+})
+
+/** An edit that is not the desk's: the line that was just added, taken back. */
+const leaves = (a: Action) => a.type === 'entry/delete' || a.type === 'leisure/delete' || a.type === 'calendar/event-delete'
+
+/** The account as this phone has it on hearing of it now, or null for a document from a newer Mayorly. */
+function takenIn(raw: unknown, phone: Phone, now: number): MayorlyState | null {
+  const heard = Array.isArray(phone.orders) ? phone.orders : []
+  const orders = (raw as Partial<MayorlyState> | null)?.deviceOrders
+  const mine = migrate({ ...emptyState(), settings: phone.settings, here: phone.here, deviceOrders: Array.isArray(orders) ? orders.filter((o) => heard.includes(o?.id)) : [] })
+  if (!mine || !raw) return null
+  const s = reduce(mine, { type: 'sync/replace', state: raw }, ctxAt(now, phone.id)).state
+  return s === mine ? null : s
+}
+
+/**
+ * One command, on the account's document. Null when the app has to do it: that cannot be read here, or it lacks what
+ * was done on the phone last. Locked before that was sent, the phone shows another desk than the account's, and what
+ * she is asked is said of that one; opened, Mayorly sends it first.
+ */
+export async function siri(raw: unknown, { command, phone, talk }: Asked, now: number, read?: (room: Room) => Promise<Step[] | null>): Promise<Written<Answered | null>> {
+  const start = takenIn(raw, phone, now)
+  if (!start) return { doc: null, result: null }
+  const ctx = ctxAt(now, phone.id)
+  // A phone's blocks turned over while it was locked.
+  const found = reduce(start, { type: 'desk/tick' }, ctx).state
+  let s = found
+  /** Something was done on the desk, or to the lists, as the phone. */
+  let moved = false
+  /** The document with the lines that were added, or taken back again: written by themselves, they leave the desk where it is. */
+  let doc: Record<string, unknown> | null = null
+  // Asked a second time, by a phone the first answer never reached. How to take it back went with that answer.
+  if ((raw as { pushes?: Record<string, unknown> }).pushes?.siri === command.id) return { doc: null, result: { says: 'Done', talk: JSON.stringify(VOICE_START), tasks: siriTasks(s), ...sets(s, now, phone.id) } }
+  if (typeof phone.told === 'number' && !heardOf(start, phone.id, phone.told)) return { doc: null, result: null }
+  const { says, options, talk: next } = await askSiri({
+    state: () => s,
+    now: () => now,
+    tz: typeof phone.tz === 'string' && phone.tz ? phone.tz : s.settings.calendar.tz || undefined,
+    understand: s.settings.voice.any ? read : undefined,
+    act: (actions) => {
+      for (const a of actions) {
+        if (leaves(a)) {
+          const before = load(doc ?? raw)
+          doc = done(doc ?? raw, before, reduce(asRun(before, now), a, ctxAt(now)).state, now, null).doc ?? doc
+          s = reduce(s, a, ctxAt(now)).state
+        } else {
+          s = actOnPhone(s, a, phone.name, ctx).state
+          moved = true
+        }
+      }
+    },
+    add: async (line) => {
+      try {
+        const r = capture(doc ?? raw, line, false, now)
+        doc = r.doc ?? doc
+        const { filed } = r.result
+        // On this phone's own copy too, under the same id: what else was asked for in the same breath is done with it there.
+        if (filed) s = reduce(s, { type: 'entry/capture', text: line }, { ...ctxAt(now), newId: () => filed.id }).state
+        const undo: Action[] = filed ? [{ type: filed.kind === 'couch' ? 'leisure/delete' : 'entry/delete', id: filed.id }] : []
+        return { undo, where: whereIs(load(doc ?? raw), undo) }
+      } catch (err) {
+        // It is on the couch list already.
+        if (err instanceof ToolError) return { undo: [], where: null }
+        throw err
+      }
+    },
+  }, talkOf(talk), command)
+  const answer: Answered = { says, talk: JSON.stringify(next), tasks: siriTasks(s), ...(options ? { options } : {}) }
+  if (moved) {
+    // What changed is told from the document itself, not from this phone's view of it: a desk that ran elsewhere is
+    // held there, its interval ended at this very moment, and a pause would look like no change. No setting did.
+    const before = load(doc ?? raw)
+    doc = done(doc ?? raw, before, { ...accountCopy(unheld(s)), settings: before.settings }, now, null).doc ?? doc
+    Object.assign(answer, sets(s, now, phone.id))
+  }
+  // Signed as a push is, so one asked for again is known.
+  return { doc: doc && { ...doc, pushes: { ...(doc.pushes as Record<string, string> | undefined), siri: command.id } }, result: answer }
+}
+
+const text = (x: unknown, most: number): x is string => typeof x === 'string' && x.length <= most
+/** The most of a conversation: its last act, and how to take that back. */
+const TALK = 16 * 1024
+
+/** What the phone sends, checked: `phone` and `talk` are JSON it keeps without reading. */
+function asked(body: unknown): Asked | null {
+  const b = body as Record<string, unknown> | null
+  if (!b || typeof b !== 'object' || !text(b.id, 80) || !b.id || !text(b.text, 500) || !['switch', 'say', 'add'].includes(b.kind as string) || (b.taskId !== undefined && !text(b.taskId, 80)) || typeof b.phone !== 'string') return null
+  try {
+    const phone = JSON.parse(b.phone) as Partial<Phone> | null
+    if (!phone || !text(phone.id, 80) || !isPhone(phone.id) || !phone.settings || typeof phone.settings !== 'object') return null
+    let talk: unknown = null
+    // The conversation is worth less than the command: one that cannot be read starts over.
+    try {
+      if (text(b.talk, TALK)) talk = JSON.parse(b.talk)
+    } catch {
+      talk = null
+    }
+    return {
+      command: { id: b.id, kind: b.kind as SiriCommand['kind'], text: b.text, ...(b.taskId ? { taskId: b.taskId as string } : {}) },
+      phone: { id: phone.id, name: text(phone.name, 60) && phone.name ? phone.name : 'iPhone', settings: phone.settings, here: phone.here, orders: phone.orders, told: phone.told, tz: text(phone.tz, 64) ? phone.tz : undefined, prefer: phone.prefer },
+      talk,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** A phone's clock is what its acts are stamped by. One that is plainly wrong stamps them itself, or they would lie days off for it. */
+const CLOCK_MS = 24 * 3_600_000
+
+/**
+ * Each account's last command and what came of it, for five minutes: a phone whose answer was lost, or slow, asks again
+ * at once under the same id, and hears what was done. In memory only, and one an account.
+ */
+const answers = new Map<string, { id: string; answer: Promise<Answered | null>; forget: ReturnType<typeof setTimeout> }>()
+const KEPT_MS = 5 * 60_000
+/** The phone waits five seconds, asks again and waits four; then Mayorly opens and does it itself. Done here later than that, it would be done twice. */
+const GIVEN_UP_MS = 8_500
+/** The most commands of one account in a minute. Nobody says more; a phone gone wrong would keep every other account waiting. */
+const MOST = 30
+const lately = new Map<string, number[]>()
+
+/** A command, tried and then done: what an AI is to be asked is asked in between, with the account let go. */
+async function carriedOut(userId: string, ask: Asked, clock: number): Promise<Answered | null> {
+  const until = Date.now() + GIVEN_UP_MS
+  let known: { of: string; steps: Step[] | null } | null = null
+  // Where the account moved on meanwhile it is asked about once more, and then done without: Siri is waiting.
+  for (let left = 2; ; left--) {
+    let open: Room | null = null
+    const read = async (room: Room) => {
+      if (known?.of === JSON.stringify(room)) return known.steps
+      if (left) open = room
+      return null
+    }
+    const r = await writeNext(userId, WRITER, async (raw, now) => {
+      // Never true of a clock that is no number.
+      if (now > until || !(Math.abs(clock - now) < CLOCK_MS)) return { doc: null, result: null }
+      const w = await siri(raw, ask, clock, read)
+      return open ? { doc: null, result: null } : w
+    })
+    if (!open) return r
+    known = { of: JSON.stringify(open), steps: await understand(userId, open, ask.phone.prefer).catch(() => null) }
+  }
+}
+
+export function mountSiri(app: Hono<{ Variables: AuthVars }>) {
+  app.post('/siri', requireAuth, bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+    const body = await c.req.json().catch(() => null)
+    const ask = asked(body)
+    if (!ask) return c.json({ error: 'A command and the phone are required' }, 400)
+    const userId = c.get('userId')
+    const clock = Number((body as { now?: unknown }).now)
+    let kept = answers.get(userId)
+    if (kept?.id !== ask.command.id) {
+      const minute = (lately.get(userId) ?? []).filter((at) => Date.now() - at < 60_000)
+      if (minute.length >= MOST) return c.json({ error: 'Too many at once' }, 429)
+      lately.set(userId, [...minute, Date.now()])
+      clearTimeout(kept?.forget)
+      const answer = carriedOut(userId, ask, clock)
+      const forget = setTimeout(() => answers.get(userId)?.answer === answer && answers.delete(userId), KEPT_MS)
+      forget.unref()
+      answers.set(userId, (kept = { id: ask.command.id, answer, forget }))
+    }
+    try {
+      const r = await kept.answer
+      return r ? c.json(r) : c.json({ error: 'Open Mayorly' }, 409)
+    } catch (err) {
+      if (answers.get(userId)?.answer === kept.answer) answers.delete(userId)
+      console.error('[siri]', err)
+      return c.json({ error: 'Try again shortly' }, 503)
+    }
+  })
+}

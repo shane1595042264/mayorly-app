@@ -9,6 +9,7 @@ import { alsoPrompted, beforePrompt } from '../../../src/shared/aiswitch'
 import { offered, taskAsked, titled, MAX_CHOICES, type Choice } from '../../../src/shared/voice'
 import { replanAction } from '../../../src/shared/windows'
 import { lastHeard } from '../live.js'
+import type { Written } from '../write.js'
 
 // One account's Mayorly as the connector sees it: the rules are src/core's, untouched. Reads are
 // views of the document; every write is reduce() on it, with the time and ids passed in, and goes
@@ -443,7 +444,7 @@ export function fetchItem(s: MayorlyState, id: string, now: number, url: (id: st
 
 // ---- Writes ----
 
-export interface Written<T> { doc: Raw | null; result: T }
+export type { Written }
 
 export const noDesk = 'No computer has run the desk on this account yet. Start something once in the Mayorly app, then the connector can work the desk.'
 

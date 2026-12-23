@@ -10,6 +10,7 @@ import { mountAi } from './ai.js'
 import { mountAdmin } from './admin.js'
 import { mountOAuth } from './connector/oauth.js'
 import { mountMcp } from './connector/mcp.js'
+import { mountSiri } from './siri.js'
 import { hold, tell } from './live.js'
 import { stored } from './stored.js'
 import { withoutTwins } from '../../src/core/accounting'
@@ -55,6 +56,7 @@ mountAi(app)
 mountAdmin(app)
 mountOAuth(app)
 mountMcp(app)
+mountSiri(app)
 
 app.get('/health', async (c) => {
   await pool.query('SELECT 1')

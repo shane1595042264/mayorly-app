@@ -5,13 +5,12 @@ import { pool } from '../db.js'
 import { esc, page } from '../site.js'
 import {
   asking, asOwner, capture, clearEntry, coinsView, couchView, deskView, entriesView, fetchItem, ledgersView, load, pauseDesk, planView, resumeDesk, search, startNamed, startTask, ToolError,
-  type Owner, type Written,
+  type Owner,
 } from './account.js'
 import { registerEditTools } from './tools.js'
 import { cors, MCP_URL, PUBLIC_URL, RESOURCE_METADATA_URL, SCOPE, verifyAccessToken } from './oauth.js'
 import { agentWriter, writtenBy } from '../../../src/shared/sync-writer'
-import { tell } from '../live.js'
-import { stored } from '../stored.js'
+import { writeNext, type Written } from '../write.js'
 
 // The MCP endpoint: Streamable HTTP at /mcp, one stateless server per request (createMcpHandler),
 // behind the connector's own OAuth (oauth.ts). Every tool acts on the signed-in person's own
@@ -32,38 +31,9 @@ async function readState(userId: string) {
   return rows[0] ?? null
 }
 
-/**
- * A write: the document read under the account's lock, the change made by `fn`, and the result
- * saved as the next revision, as a device's PUT does, under the agent's name. A device that pushes from
- * the revision before gets 409 and merges this one in, so nothing is lost either way. The devices
- * waiting for news of the account are told at once (live.ts).
- */
-async function writeState<T>(userId: string, agent: string, fn: (raw: unknown, now: number) => Written<T>): Promise<T> {
-  const db = await pool.connect()
-  try {
-    await db.query('BEGIN')
-    await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId])
-    const { rows } = await db.query<StateRow>('SELECT revision, state FROM states WHERE user_id = $1 FOR UPDATE', [userId])
-    const cur = rows[0]
-    const revision = (cur?.revision ?? 0) + 1
-    const { doc, result } = asking.run({ user: userId, agent }, () => fn(cur?.state ?? null, Date.now()))
-    if (doc) {
-      await db.query(
-        `INSERT INTO states (user_id, revision, state, device, updated_at) VALUES ($1, $2, $3, $4, now())
-         ON CONFLICT (user_id) DO UPDATE SET revision = EXCLUDED.revision, state = EXCLUDED.state, device = EXCLUDED.device, updated_at = now()`,
-        [userId, revision, stored(doc), writtenBy(agent)],
-      )
-    }
-    await db.query('COMMIT')
-    if (doc) tell(userId, revision, null)
-    return result
-  } catch (err) {
-    await db.query('ROLLBACK').catch(() => {})
-    throw err
-  } finally {
-    db.release()
-  }
-}
+/** A write made as `agent` asked for it: whose account it is and who asks are known to `fn` (asOwner). */
+const writeState = <T>(userId: string, agent: string, fn: (raw: unknown, now: number) => Written<T>) =>
+  writeNext(userId, writtenBy(agent), (raw, now) => asking.run({ user: userId, agent }, () => fn(raw, now)))
 
 function userOf(auth: AuthInfo | undefined): string {
   const id = auth?.extra?.userId
