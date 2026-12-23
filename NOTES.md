@@ -2,6 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Just say it
+
+- Your computer can listen for you. Turn it on in Settings, Voice, and say "switch", or "switch to the dishes", from across the room: no button and no wake word. "Pause", "resume", "skip the rest", "done", "undo", "what's on" and "add buy eggs" work too.
+- When several tasks fit, they come up big and numbered. Say "the second one", a word of its name, or "never mind".
+- It acts only when a command is all you said, so nearly all talk in the room does nothing. If it takes a few words for a command, say "undo". What you say to Siri or Alexa is left to them. Teach it your voice in Settings and it lets nearly every other voice go by, a stream's too.
+- No sound is ever kept or sent. Only a line you add, or a name none of your tasks has, goes to the clerk, as text and with your tasks' titles. It fetches 163 MB the first time, and the light that says the microphone is in use stays on while it listens.
+- Say "go to sleep" before a call and "wake up" after, or put that on a key. Asking before it clears a task, answers out loud, a wake phrase of your own and how sure it must be are all in Settings, Voice.
+
 ## The same everywhere, or only here
 
 - Settings now say whose they are. Universal is the same on all your devices. This device stays on the one where you set it. So rests can start on their own on your laptop and wait for you on your phone.
