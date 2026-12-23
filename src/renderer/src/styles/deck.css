@@ -12,6 +12,8 @@
 
 .deck {
   display: grid;
+  /* Never wider than the deck, or a page on a portrait display runs past its edge. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   width: min(1180px, 94vw);
   height: min(740px, 88vh);
@@ -26,6 +28,7 @@
 }
 
 .deck-head {
+  container: deck-head / inline-size;
   display: flex;
   align-items: center;
   gap: 22px;
@@ -66,6 +69,19 @@
   color: var(--ink-2);
 }
 .deck-close:hover { color: var(--ink); border-color: var(--line-2); }
+/* A portrait or a small display: the name goes first, then the words beside a sign that says it, so the tabs and the
+   way out always fit. */
+@container deck-head (max-width: 1080px) {
+  .deck-mark { display: none; }
+  .tabs { margin-left: -8px; }
+  .tab { padding: 0 11px; }
+  .tab-bar { left: 11px; right: 11px; }
+}
+@container deck-head (max-width: 930px) {
+  .deck-feedback .caps, .deck-balance .caps { display: none; }
+  .tab { padding: 0 8px; letter-spacing: 0.08em; }
+  .tab-bar { left: 8px; right: 8px; }
+}
 
 .deck-body {
   min-height: 0;
@@ -559,7 +575,29 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
    window, a big deck text size), the rows stack and then the rail goes across the top. */
 .settings { container: settings / inline-size; }
 .settings-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 36px; align-items: start; }
-.settings-rail { position: sticky; top: 0; display: grid; gap: 2px; }
+/* Stuck beside the area, and no taller than the page at any text size: past that it scrolls by itself. */
+.settings-side { position: sticky; top: 0; max-height: calc((min(740px, 88vh) - 66px) / var(--text-deck, 1) - 40px); overflow-y: auto; }
+.settings-side::-webkit-scrollbar { width: 6px; }
+.settings-side::-webkit-scrollbar-thumb { background: var(--line-2); }
+.settings-rail { display: grid; gap: 2px; }
+/* Whose a setting is (deck/ScopeMark.tsx): a word beside it, dim until somebody turned it, and what the two words mean under the search box. */
+.scope-mark {
+  display: inline-flex; align-items: center; gap: 5px; justify-self: start; height: 24px; margin-left: -8px; padding: 0 8px;
+  font-size: 12px; white-space: nowrap; color: rgb(237 240 241 / 0.5); border: 1px solid transparent; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.scope-mark svg { flex: none; }
+.scope-mark:hover { color: var(--ink); border-color: var(--line-2); }
+.scope-mark:focus-visible { outline: none; color: var(--ink); border-color: var(--accent); }
+.scope-mark.is-turned { color: var(--accent); }
+.scoped { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; }
+.scoped .scope-mark, .switch-rule-foot .scope-mark { margin: 0 -8px 0 0; }
+.scoped-field { display: grid; gap: 4px; align-content: start; min-width: 0; }
+/* Side by side, the words stand on one line whatever the help above them wraps to. */
+.rules .scoped-field { grid-template-rows: 1fr auto; align-content: stretch; }
+.scope-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; font-size: 12px; line-height: 1.4; color: rgb(237 240 241 / 0.5); }
+.scope-legend b { font-weight: 600; color: var(--ink-2); }
+.scope-legend svg { vertical-align: -3px; }
 .settings-rail-item { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 12px; font-size: 16px; color: var(--ink-2); text-align: left; transition: color 0.15s, background 0.15s; }
 .settings-rail-item:hover { color: var(--ink); background: var(--glass-3); }
 .settings-rail-item.on { color: var(--ink); background: rgb(237 240 241 / 0.08); box-shadow: inset 2px 0 0 var(--accent); }
@@ -608,6 +646,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .settings .rules .field:nth-last-child(-n + 2) { grid-column: auto; }
 .setting-panel .alarm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .alarm-row .field-label { flex: 0 0 96px; }
+.alarm-note { flex: 1 0 100%; padding-left: 106px; }
 .impact-list { display: grid; gap: 8px; }
 .setting-panel .impact-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .deck .alarm-row select { flex: 1 1 160px; width: auto; }
@@ -615,6 +654,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .switch-rule + .switch-rule { padding-top: 14px; border-top: 1px solid var(--line); }
 .switch-rule-help { margin: 0; padding-left: 26px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .switch-rule-help.open { display: block; }
+.switch-rule-foot { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .switch-rule-more { margin-left: 26px; font-size: 13px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .switch-rule-more:hover { color: var(--ink); }
 .switch-rule-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: 26px; font-size: 14px; color: var(--ink-2); }
@@ -640,7 +680,8 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 }
 @container settings (max-width: 620px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .settings-rail { position: static; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+  .settings-side { position: static; max-height: none; }
+  .settings-rail { display: flex; flex-wrap: wrap; gap: 2px 4px; }
   .settings-rail-item { height: 34px; font-size: 15px; }
 }
 
@@ -855,6 +896,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .keymap-list::-webkit-scrollbar-thumb { background: #3d4246; border: 2px solid var(--void); }
 .keymap-section-title { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 6px; font-size: 13px; letter-spacing: 0.14em; color: var(--accent); text-shadow: 1px 1px 0 #000; }
 .keymap-section-title .dim { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.keymap-section-title .scope-mark { align-self: center; margin: -4px 0 -4px auto; letter-spacing: 0; text-transform: none; font-weight: 400; text-shadow: none; }
 .keymap-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 150px 32px; gap: 10px; align-items: center; padding: 5px 8px; border: 2px solid transparent; cursor: default; }
 .keymap-row:hover { background: rgb(237 240 241 / 0.03); }
 .keymap-row.is-selected { border-color: var(--accent); background: rgb(240 174 60 / 0.08); }
@@ -889,6 +931,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .keycap.fixed:hover { background: #33373a; border-color: #0b0d0e; }
 .keymap-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 2px solid #26292c; }
 .keymap-foot .btn.primary { margin-left: auto; }
+.keymap-scope { display: inline-flex; align-items: center; gap: 10px; margin-left: 8px; font-size: 13px; color: var(--ink-3); }
 
 /* ------------------------------------------------------------ history and the trash */
 .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

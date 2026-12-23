@@ -2,6 +2,14 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## The same everywhere, or only here
+
+- Settings now say whose they are. Universal is the same on all your devices. This device stays on the one where you set it. So rests can start on their own on your laptop and wait for you on your phone.
+- Click the word beside a setting on your computer, or tap the setting on your iPhone, to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had.
+- Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, hotkeys and the auto switch rules, is This device.
+- Turn a setting back to Universal and it is what your other devices have; what you had here comes back if you turn it round again. Make one of a computer's own settings Universal and your other devices follow.
+- The calendar is one plan, so its settings stay the same on every device.
+
 ## Close the laptop, keep the timer going
 
 - A switch in Settings, Timer, Closed or locked: keep the timer going when this computer is closed or locked. The focus or couch block you are in runs to its end, and so does the rest after it if your rests start on their own. The next block waits until you are back.

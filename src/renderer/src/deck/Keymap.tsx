@@ -7,6 +7,7 @@ import { bridge } from '../bridge'
 import { conflictsOf, GLOBAL_ACTIONS, KEYS, keyLabel, keyOf, keysFor, SCOPES, setKeymapOpen, usesOf, type Scope } from '../lib/keymap'
 import { reveal } from '../lib/listkeys'
 import { dispatch } from '../store'
+import { ScopeMark, ScopeMarks } from './ScopeMark'
 import { ui9Frame } from './ui9'
 
 // The Keymap screen, after Minecraft's controls: sections of rows, each a thing you can do
@@ -189,6 +190,8 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
       }
       if (e.altKey || e.ctrlKey || e.metaKey) return
       const k = keyOf(e)
+      // A button reached with Tab keeps its own Enter.
+      if (k === 'Enter' && (e.target as HTMLElement).closest?.('.keymap-foot, .scope-mark')) return
       const i = visible.findIndex((r) => r.id === selRef.current)
       const row = visible[i]
       if (k === 'Escape') close()
@@ -238,6 +241,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
               <h3 className="keymap-section-title caps">
                 {sc.title}
                 {sc.blurb && <span className="dim">{sc.blurb}</span>}
+                {sc.rows[0].global && <ScopeMarks s={s} demo={bridge.kind === 'web'}><ScopeMark k="hotkeys" what="Global hotkeys" /></ScopeMarks>}
               </h3>
               {sc.rows.map((r) => (
                 <KeyRow key={r.id} r={r} selected={sel === r.id} waiting={waiting} onSelect={() => setSel(r.id)} onBind={(slot) => bind(r, slot)} onReset={() => reset(r)} />
@@ -248,6 +252,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
         </div>
         <footer className="keymap-foot">
           <span className="dim small">{changed === 0 ? 'Every key at its default' : `${changed} changed`}</span>
+          <ScopeMarks s={s} demo={bridge.kind === 'web'}><span className="keymap-scope">Keys in the app <ScopeMark k="keymap" what="Keys in the app" /></span></ScopeMarks>
           <button type="button" className={`btn ${confirmReset ? 'warn' : 'ghost'}`} onClick={resetAll} onBlur={() => setConfirmReset(false)}>
             {confirmReset ? 'Confirm: every key back to its default' : 'Reset all'}
           </button>

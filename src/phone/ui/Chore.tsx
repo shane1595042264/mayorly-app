@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowsClockwise, Broom, Check, ListBullets } from '@phosphor-icons/react'
-import { askedChore, choreShows, type AskedChore, type MayorlyState } from '@core/index'
+import { askedChore, choreShows, timersOf, type AskedChore, type MayorlyState } from '@core/index'
 import { act } from '../store'
 import { spring } from './motion'
 
@@ -35,7 +35,7 @@ export function Chore({ s, now }: { s: MayorlyState; now: number }) {
 
 function Asked({ s, asked: { chore, done, others } }: { s: MayorlyState; asked: AskedChore }) {
   const [all, setAll] = useState(false)
-  const choose = s.settings.chores.pick === 'choose'
+  const choose = timersOf(s).chores.pick === 'choose'
   const later = <button type="button" className="chore-later" onClick={() => act({ type: 'chore/later' })}>Not now</button>
   if (!chore) {
     const shown = all ? others : others.slice(0, FIRST)

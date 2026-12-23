@@ -1,5 +1,5 @@
 import type { MayorlyState } from './model'
-import { DEVICE_SETTINGS } from './reducer'
+import { accountCopy, DEVICE_SETTINGS } from './scope'
 import { heldRun } from './handover'
 import { canonical } from './same'
 
@@ -13,7 +13,8 @@ import { canonical } from './same'
  * computer made of them by holding them is a view, and the owner's copy is the record.
  * `before`: as 0.1.183 and older told it, whose marks go by that.
  */
-export function syncContent(s: MayorlyState, self: string, before = false): string {
+export function syncContent(state: MayorlyState, self: string, before = false): string {
+  const s = accountCopy(state)
   const mine = !s.desk.device || s.desk.device.id === self
   const run = mine ? undefined : before ? s.segments.filter((x) => x.sittingId === s.desk.sittingId).at(-1)?.id : heldRun(s)?.id
   const device: readonly string[] = DEVICE_SETTINGS

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  askedChore, balance, choreNamed, CHORES_CAP, choresOf, choreTitle, DEFAULT_HOTKEYS, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onDeskId, openFlow, purchases, reduce, relabelled, restSession, switchBack, switchSession, switchToAction,
+  askedChore, balance, choreNamed, CHORES_CAP, choresOf, choreTitle, DEFAULT_HOTKEYS, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onDeskId, openFlow, purchases, reduce, relabelled, restSession, switchBack, switchSession, switchToAction, timersOf,
   type Action, type Chore, type Ctx, type HudEvent, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
 } from './core.js'
 import { GLYPH_NAMES } from '../../../src/shared/glyph-names'
@@ -720,8 +720,11 @@ export function choresView(s: MayorlyState) {
   const list = choresOf(s)
   const asked = askedChore(s)
   const { on, pick, again } = s.settings.chores
+  // What the rests do is as the device that runs them has it.
+  const rests = timersOf(s).chores
+  const own = s.desk.device?.own?.chores ? ` ${s.desk.device.name}, which runs the desk, has that for itself.` : ''
   return {
-    summary: `${list.length === 1 ? '1 chore' : `${list.length} chores`}. ${!on ? 'Rests do not ask for one: chores are turned off in settings.' : list.length ? `Each rest asks for one, ${chorePick[pick]}.` : 'With chores on the list, each rest asks for one.'}`,
+    summary: `${list.length === 1 ? '1 chore' : `${list.length} chores`}. ${!rests.on ? 'Rests do not ask for one: chores are turned off in settings.' : list.length ? `Each rest asks for one, ${chorePick[rests.pick]}.` : 'With chores on the list, each rest asks for one.'}${own}`,
     asked_now: asked ? { title: asked.chore?.title ?? null, done: asked.done } : null,
     settings: { on, pick, again },
     chores: list.map((c) => choreOut(s, c)),
@@ -761,7 +764,7 @@ export function chore(raw: unknown, p: ChoreEdit, now: number) {
     d.do(p.action === 'delete' ? { type: 'chore/remove', id: c.id } : p.action === 'update' ? { type: 'chore/update', id: c.id, title: p.title! } : { type: 'chore/done', id: c.id, done: p.action === 'done' })
     const is = choresOf(d.s).find((x) => x.id === c.id)
     return {
-      summary: p.action === 'delete' ? `Took "${c.title}" off the chores.` : p.action === 'update' ? `The chore is now "${is!.title}".` : p.action === 'done' ? `"${c.title}" is done${d.s.settings.chores.again === 'day' ? ', and is not asked for again today' : ''}.` : `"${c.title}" is not done.`,
+      summary: p.action === 'delete' ? `Took "${c.title}" off the chores.` : p.action === 'update' ? `The chore is now "${is!.title}".` : p.action === 'done' ? `"${c.title}" is done${timersOf(d.s).chores.again === 'day' ? ', and is not asked for again today' : ''}.` : `"${c.title}" is not done.`,
       ...(is ? { chore: choreOut(d.s, is) } : {}),
     }
   })

@@ -1,5 +1,6 @@
 import type { Chore, Epoch, Id, MayorlyState } from './model'
 import { threeWay } from './same'
+import { timersOf } from './scope'
 
 /**
  * Chores (MAYOR-75): a plain list, and each rest asks for one of them. Which one is worked out from
@@ -35,7 +36,7 @@ export const choreNamed = (list: Chore[], title: string, but?: Id): Chore | unde
 
 /** Not done lately; a time far ahead, from a device whose clock was wrong, holds nothing back. */
 const due = (s: MayorlyState, c: Chore, at: Epoch) =>
-  s.settings.chores.again === 'turn' || c.doneAt === null || Math.abs(at - c.doneAt) >= CHORE_DAY_MS
+  timersOf(s).chores.again === 'turn' || c.doneAt === null || Math.abs(at - c.doneAt) >= CHORE_DAY_MS
 
 /** A number from the rest and the chore: the shuffle is the same wherever it is worked out. */
 function hash(text: string): number {
@@ -49,18 +50,18 @@ function hash(text: string): number {
 /** What a rest that began at `at` can ask for, the first one first: in turn (the one asked longest ago), or shuffled. */
 function line(s: MayorlyState, at: Epoch): Chore[] {
   const list = choresOf(s).filter((c) => due(s, c, at))
-  if (s.settings.chores.pick !== 'random') return list.map((c, i) => ({ c, i })).sort((a, b) => (a.c.askedAt ?? 0) - (b.c.askedAt ?? 0) || a.i - b.i).map((x) => x.c)
+  if (timersOf(s).chores.pick !== 'random') return list.map((c, i) => ({ c, i })).sort((a, b) => (a.c.askedAt ?? 0) - (b.c.askedAt ?? 0) || a.i - b.i).map((x) => x.c)
   return list.map((c) => ({ c, h: hash(`${at}:${c.id}`) })).sort((a, b) => a.h - b.h || (a.c.id < b.c.id ? -1 : 1)).map((x) => x.c)
 }
 
 /** The chore a rest that begins at `at` asks for; null when you are to choose one; undefined when there is nothing to ask. */
 export function choreFor(s: MayorlyState, at: Epoch): Chore | null | undefined {
-  if (!s.settings.chores.on) return undefined
+  if (!timersOf(s).chores.on) return undefined
   const l = line(s, at)
   if (l.length === 0) return undefined
-  if (s.settings.chores.pick === 'choose') return null
+  if (timersOf(s).chores.pick === 'choose') return null
   // Shuffled, never the one the last rest asked for while there is another.
-  const last = s.settings.chores.pick === 'random' ? Math.max(...choresOf(s).map((c) => c.askedAt ?? 0)) : 0
+  const last = timersOf(s).chores.pick === 'random' ? Math.max(...choresOf(s).map((c) => c.askedAt ?? 0)) : 0
   return (last > 0 && l.find((c) => c.askedAt !== last)) || l[0]
 }
 
@@ -75,16 +76,16 @@ export interface AskedChore {
   others: Chore[]
 }
 
-/** What the rest on the desk is asking for, for every screen: null outside a rest, once it was put off or taken off the list, and with the asking turned off. */
+/** What the rest on the desk is asking for, for every screen: null outside a rest, once it was put off or taken off the list, and with the asking turned off on the device whose rest it is. */
 export function askedChore(s: MayorlyState): AskedChore | null {
   const b = s.desk.block
-  if (!s.settings.chores.on || s.desk.status === 'idle' || b?.kind !== 'rest' || !b.chore) return null
+  if (!timersOf(s).chores.on || s.desk.status === 'idle' || b?.kind !== 'rest' || !b.chore) return null
   const { id, at } = b.chore
   const chore = id === null ? null : choresOf(s).find((c) => c.id === id) ?? null
   if (id !== null && !chore) return null
   const l = line(s, at)
   // Shuffled, the line goes round from where it is, so Another brings every one of them once.
-  const here = s.settings.chores.pick === 'random' ? l.findIndex((c) => c.id === id) + 1 : 0
+  const here = timersOf(s).chores.pick === 'random' ? l.findIndex((c) => c.id === id) + 1 : 0
   const others = [...l.slice(here), ...l.slice(0, here)].filter((c) => c.id !== id)
   if (!chore && others.length === 0) return null
   return { at, chore, done: !!chore && chore.doneAt !== null && chore.doneAt >= at, others }

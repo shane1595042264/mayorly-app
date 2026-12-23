@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Action, MayorlyState } from '@core/index'
+import { isDeviceOnly, type Action, type MayorlyState } from '@core/index'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
 
@@ -16,7 +16,7 @@ export function useMayorly(): MayorlyState {
   return useSyncExternalStore((f) => engine!.on(f), () => engine!.state)
 }
 
-/** A person did this, here: the phone runs the desk from now on. */
+/** A person did this, here: the phone runs the desk from now on, unless it is about this phone's own settings alone. */
 export function act(action: Action) {
   actAll([action])
 }
@@ -26,7 +26,10 @@ export function actAll(actions: Action[]) {
   if (!engine || actions.length === 0) return
   const before = engine.state
   beginAct()
-  for (const action of actions) engine.act(action)
+  for (const action of actions) {
+    if (isDeviceOnly(action, engine.state)) engine.dispatch(action)
+    else engine.act(action)
+  }
   afterAct(before, engine.state, actions[0].type)
 }
 

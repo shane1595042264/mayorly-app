@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_HOTKEYS, DEFAULT_SETTINGS, firstRunState, migrate, RULE_HOTKEY } from './seed'
-import { DEVICE_SETTINGS, isDeviceOnly, ownSettings, YOUNG_SETTINGS } from './reducer'
+import { ownSettings } from './reducer'
+import { DEVICE_SETTINGS, isDeviceOnly, YOUNG_SETTINGS } from './scope'
 import { clampScale, dragScale } from '../shared/pet'
 import {
   plannedMs,
@@ -2470,9 +2471,10 @@ describe('resizing the tomato', () => {
   })
 
   it('takes no claim on the desk, since the size belongs to this computer', () => {
-    expect(isDeviceOnly({ type: 'settings/update', patch: { hudScale: 1.2 } })).toBe(true)
-    expect(isDeviceOnly({ type: 'settings/update', patch: { hudScale: 1.2, focusMin: 30 } })).toBe(false)
-    expect(isDeviceOnly({ type: 'desk/pause' })).toBe(false)
+    const { s } = world()
+    expect(isDeviceOnly({ type: 'settings/update', patch: { hudScale: 1.2 } }, s)).toBe(true)
+    expect(isDeviceOnly({ type: 'settings/update', patch: { hudScale: 1.2, focusMin: 30 } }, s)).toBe(false)
+    expect(isDeviceOnly({ type: 'desk/pause' }, s)).toBe(false)
   })
 })
 
@@ -2480,7 +2482,7 @@ describe('auto switch rules', () => {
   it('are this computer\'s, on by default, and carry over what 0.1.66 to 0.1.68 kept', () => {
     const w = world()
     expect(w.s.settings.autoSwitch).toEqual({ aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true })
-    expect(isDeviceOnly({ type: 'settings/update', patch: { autoSwitch: { aiPrompt: false, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true } } })).toBe(true)
+    expect(isDeviceOnly({ type: 'settings/update', patch: { autoSwitch: { aiPrompt: false, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true } } }, w.s)).toBe(true)
     const save = (settings: Record<string, unknown>) => {
       const old = JSON.parse(JSON.stringify(w.s)) as { settings: Record<string, unknown> }
       delete old.settings.autoSwitch
@@ -2497,7 +2499,7 @@ describe('auto switch rules', () => {
     expect(w.s.settings.autoSwitch).toEqual({ aiPrompt: false, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true })
     // The stream rule is its own switch, off only when turned off.
     expect(save({ autoSwitch: { aiPrompt: true, streamDeath: false, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true } })).toEqual({ aiPrompt: true, streamDeath: false, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true })
-    expect(isDeviceOnly({ type: 'settings/update', patch: { autoSwitch: { aiPrompt: true, streamDeath: false, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true } } })).toBe(true)
+    expect(isDeviceOnly({ type: 'settings/update', patch: { autoSwitch: { aiPrompt: true, streamDeath: false, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true } } }, w.s)).toBe(true)
     w.do({ type: 'settings/update', patch: { autoSwitch: { aiPrompt: true, streamDeath: false, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true } } })
     expect(w.s.settings.autoSwitch).toEqual({ aiPrompt: true, streamDeath: false, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true })
     // The ad rule too: a save from before it has it on, and off stays off through a load and an update.
@@ -2519,7 +2521,7 @@ describe('gaming mode', () => {
     const w = world()
     expect(w.s.settings.gaming).toBe(false)
     expect(DEFAULT_HOTKEYS.gaming).toBe('Alt+Shift+G')
-    expect(isDeviceOnly({ type: 'settings/update', patch: { gaming: true } })).toBe(true)
+    expect(isDeviceOnly({ type: 'settings/update', patch: { gaming: true } }, w.s)).toBe(true)
     w.do({ type: 'settings/update', patch: { gaming: 'yes' as never } })
     expect(w.s.settings.gaming).toBe(false)
     w.do({ type: 'settings/update', patch: { gaming: true } })

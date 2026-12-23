@@ -5,6 +5,8 @@ import { ac, tone } from './sfx'
 export { setSoundEnabled, sfx } from './sfx'
 
 const customBuffers = new Map<string, Promise<AudioBuffer>>()
+/** No such file on this computer. */
+class Missing extends Error {}
 let playing: AudioBufferSourceNode | null = null
 
 export async function decodeAlarm(dataUrl: string): Promise<AudioBuffer> {
@@ -40,8 +42,14 @@ export async function playDataUrl(dataUrl: string, onEnd?: () => void): Promise<
   }
 }
 
-/** Preview is explicit and can be heard even when automatic sound cues are muted. */
-export async function playAlarm(choice: AlarmChoice, preview = false): Promise<void> {
+/** Whether a sound of one's own is a file on this computer: uploaded on another, only its name came here. */
+export const alarmIsHere = async (c: AlarmChoice): Promise<boolean> => c.tone !== 'custom' || !c.customId || (await bridge.alarms.read(c.customId)) !== null
+
+/**
+ * Preview is explicit and can be heard even when automatic sound cues are muted. `instead`: for a file that is on
+ * another computer (alarmInstead in core/alarms.ts).
+ */
+export async function playAlarm(choice: AlarmChoice, preview = false, instead?: AlarmChoice): Promise<void> {
   const a = ac(preview)
   if (!a || choice.tone === 'silent') return
   if (playing) { try { playing.stop() } catch { /* already ended */ } playing = null }
@@ -50,7 +58,7 @@ export async function playAlarm(choice: AlarmChoice, preview = false): Promise<v
       let decoded = customBuffers.get(choice.customId)
       if (!decoded) {
         decoded = bridge.alarms.read(choice.customId).then(data => {
-          if (!data) throw new Error('The custom sound is missing. Upload it again.')
+          if (!data) throw new Missing('The custom sound is missing. Upload it again.')
           return decodeAlarm(data)
         })
         customBuffers.set(choice.customId, decoded)
@@ -65,6 +73,7 @@ export async function playAlarm(choice: AlarmChoice, preview = false): Promise<v
       return
     } catch (e) {
       customBuffers.delete(choice.customId)
+      if (instead && e instanceof Missing) return playAlarm(instead, preview)
       if (preview) throw e
       // A removed file must not make a timer transition silent.
     }

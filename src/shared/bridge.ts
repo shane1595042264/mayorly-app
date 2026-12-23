@@ -154,6 +154,8 @@ export interface CashInEffect {
   from: { x: number; y: number }
   /** Coins taken, not paid: they fly from the counter to the tomato and the balance counts down. */
   out?: boolean
+  /** Sound cues are on: this window hears of no setting itself. */
+  sound: boolean
 }
 
 export interface AppInfo {

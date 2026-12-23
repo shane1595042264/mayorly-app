@@ -1,5 +1,6 @@
 import { globalShortcut } from 'electron'
 import type { HotkeyAction } from '@core/index'
+import { acceleratorHere } from '../shared/accelerator'
 
 // Modifier-combo global shortcuts. Registration fails quietly in Electron when
 // another app owns the combo, so failures are collected and shown on the HUD.
@@ -13,9 +14,11 @@ export function registerHotkeys(
   extra: { key: string; run: () => void }[] = [],
 ): string[] {
   globalShortcut.unregisterAll()
+  const mac = process.platform === 'darwin'
   const failed: string[] = []
-  const taken = new Set(extra.map((x) => x.key.toLowerCase()))
-  for (const x of extra) {
+  const recipes = extra.map((x) => ({ ...x, key: acceleratorHere(x.key, mac) }))
+  const taken = new Set(recipes.map((x) => x.key.toLowerCase()))
+  for (const x of recipes) {
     let ok = false
     try {
       ok = globalShortcut.register(x.key, x.run)
@@ -25,7 +28,7 @@ export function registerHotkeys(
     if (!ok) failed.push(x.key)
   }
   for (const action of Object.keys(handlers) as HotkeyAction[]) {
-    const accel = keys[action]
+    const accel = acceleratorHere(keys[action] ?? '', mac)
     if (!accel || taken.has(accel.toLowerCase())) continue
     let ok = false
     try {

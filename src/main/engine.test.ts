@@ -428,3 +428,16 @@ describe('closed with the timer left going', () => {
     expect(engine.state.desk).toMatchObject({ status: 'paused', device: { id: 'phone-1' } })
   })
 })
+
+it('a rule turned by its own key, away from Settings, and then kept to this computer leaves the others as they were', () => {
+  const { engine } = boot(new Disk(account()))
+  const rules = (on: boolean) => engine.act({ type: 'settings/update', patch: { autoSwitch: { ...engine.state.settings.autoSwitch, aiPrompt: on } } })
+  engine.dispatch({ type: 'settings/scope', key: 'autoSwitch.aiPrompt', scope: 'universal' })
+  const was = engine.state.common!['autoSwitch.aiPrompt']
+  awake(10 * MIN)
+  rules(!was)
+  expect(engine.state.common!['autoSwitch.aiPrompt']).toBe(!was)
+  awake(MIN)
+  engine.dispatch({ type: 'settings/scope', key: 'autoSwitch.aiPrompt', scope: 'device' })
+  expect([engine.state.settings.autoSwitch.aiPrompt, engine.state.common!['autoSwitch.aiPrompt']]).toEqual([!was, was])
+})

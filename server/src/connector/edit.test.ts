@@ -7,7 +7,7 @@ const { pool } = await import('../db.js')
 const { app } = await import('../app.js')
 const { BASE, makeUser, signedIn } = await import('../test/flow.js')
 const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
-const { emptyState, reduce } = await import('./core.js')
+const { accountCopy, emptyState, reduce } = await import('./core.js')
 const { hold } = await import('../live.js')
 const vault = await import('../../../src/shared/ai/vault')
 const { issueToken } = await import('../auth.js')
@@ -41,6 +41,7 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'desk/select': 'mayorly_start', 'desk/deploy': 'mayorly_start_mode', 'desk/swap': { not: 'mayorly_start' }, 'desk/switch': 'mayorly_control_desk', 'desk/skip': 'mayorly_control_desk', 'desk/skipRest': 'mayorly_control_desk', 'desk/standDown': 'mayorly_control_desk',
   'desk/pause': 'mayorly_pause', 'desk/resume': 'mayorly_resume', 'desk/tick': { not: 'the clock' }, 'desk/claim': { not: 'sent ahead of a desk action' }, 'desk/leave': { not: "the computer's own word that it closes or locks; run_when_closed is the setting" }, 'desk/back': { not: "the computer's own word that somebody is there again" },
   'settings/update': 'mayorly_update_settings', 'settings/order': 'mayorly_update_settings',
+  'settings/scope': { not: 'each device says for itself what it keeps to itself' },
   'schedule/replan': { not: 'the planner' }, 'schedule/apply': { not: "the clerk's proposals; the calendar tools do it directly" }, 'sync/replace': { not: 'sync' }, 'sync/merge': { not: 'sync' },
 }
 
@@ -406,6 +407,19 @@ describe('chores', () => {
     expect(more.summary).toContain('No room for 1 more')
     expect((await call('mayorly_chore', { action: 'add', title: 'One too many' })).error).toBe(true)
   })
+
+  it('go by the device whose rest it is: it may ask for one where the account does not', async () => {
+    const c = mac.settings.chores
+    const steps: Action[] = [
+      { type: 'chore/add', title: 'Dishes' }, { type: 'settings/update', patch: { chores: { ...c, on: false } } },
+      { type: 'settings/scope', key: 'chores', scope: 'device' }, { type: 'settings/update', patch: { chores: { ...c, on: true } } }, { type: 'desk/skip' },
+    ]
+    mac = steps.reduce((s, a) => reduce(s, a, ctx()).state, mac)
+    await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify(accountCopy(mac))])
+    const list = await ok('mayorly_list_chores')
+    expect(list).toMatchObject({ asked_now: { title: 'Dishes', done: false }, settings: { on: false } })
+    expect(list.summary).toBe('1 chore. Each rest asks for one, in turn. MacBook, which runs the desk, has that for itself.')
+  })
 })
 
 describe('settings', () => {
@@ -431,6 +445,47 @@ describe('settings', () => {
     expect(m.settings.hotkeys).toMatchObject({ capture: 'Alt+Shift+N', deck: 'Alt+M' })
     const pc = reduce(emptyState(), { type: 'sync/replace', state: (await doc()).state }, ctx('pc-1')).state
     expect(pc.settings.sound).toBe(true)
+  })
+
+  it('says which are the same on every device, which the desk\'s device keeps to itself, and what a change reaches', async () => {
+    // The Mac made Sound cues everyone's, off, and keeps to itself whether rests start on their own.
+    const own = !mac.settings.autoStartRest
+    const steps: Action[] = [{ type: 'settings/scope', key: 'sound', scope: 'universal' }, { type: 'settings/update', patch: { sound: false } }, { type: 'settings/scope', key: 'autoStartRest', scope: 'device' }, { type: 'settings/update', patch: { autoStartRest: own } }]
+    mac = steps.reduce((s, a) => reduce(s, a, ctx()).state, mac)
+    // Sent since by a PC that keeps its own sound: the account's is the one that stands.
+    const sent = accountCopy(mac)
+    await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify({ ...sent, settings: { ...sent.settings, sound: true } })])
+    expect(await ok('mayorly_get_settings')).toMatchObject({ computer: { sound: false }, same_on_every_device: ['sound'], timer: { auto_start_rest: !own }, kept_to_itself: { device: 'MacBook', timer: { auto_start_rest: own } } })
+
+    const r = await ok('mayorly_update_settings', { timer: { focus_min: 40, auto_start_rest: !own }, computer: { sound: true, tips: { on: false } } })
+    expect(r.summary).toContain('MacBook keeps auto_start_rest to itself')
+    expect(r.summary).toContain('changed for all of them at their next sync, but for one that keeps its own: sound.')
+    const m = await onMac()
+    expect(m.settings).toMatchObject({ focusMin: 40, autoStartRest: own, sound: true, tips: { on: false } })
+    // It is so on the PC too, from the account and not by way of the Mac, but for the tips, which are the Mac's alone.
+    for (const state of [(await doc()).state, accountCopy(m)]) {
+      const pc = reduce(emptyState(), { type: 'sync/replace', state }, ctx('pc-1')).state
+      expect(pc.settings).toMatchObject({ focusMin: 40, autoStartRest: !own, sound: true, tips: { on: true } })
+    }
+    // Only what is the same everywhere: nobody in particular is asked.
+    expect(await ok('mayorly_update_settings', { computer: { sound: false } })).toMatchObject({ asked_of: 'every device', summary: expect.not.stringContaining('Asked') })
+    expect((await doc()).state.common).toEqual({ sound: false })
+  })
+
+  it('asks the active computer alone for what it keeps to itself, though the others share it', async () => {
+    const steps: Action[] = [{ type: 'settings/scope', key: 'sound', scope: 'universal' }, { type: 'settings/scope', key: 'trayTimer', scope: 'universal' }, { type: 'settings/scope', key: 'sound', scope: 'device' }]
+    mac = steps.reduce((s, a) => reduce(s, a, ctx()).state, mac)
+    await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify(accountCopy(mac))])
+    expect((await ok('mayorly_get_settings')).kept_to_itself).toEqual({ device: 'MacBook', computer_settings: ['sound'] })
+    const tray = !mac.settings.trayTimer
+    const r = await ok('mayorly_update_settings', { computer: { sound: false, menu_bar_timer: tray } })
+    expect(r.asked_of).toBe('MacBook')
+    expect(r.summary).toMatch(/^Asked MacBook to change its own settings;.*for one that keeps its own: menu_bar_timer\.$/)
+    expect((await onMac()).settings).toMatchObject({ sound: false, trayTimer: tray })
+    expect(reduce(emptyState(), { type: 'sync/replace', state: (await doc()).state }, ctx('pc-1')).state.settings).toMatchObject({ sound: true, trayTimer: tray })
+    // Asked of all, it is for all.
+    await ok('mayorly_update_settings', { computer: { sound: false }, apply_computer_to: 'every_computer' })
+    expect((await doc()).state.common).toMatchObject({ sound: false })
   })
 })
 

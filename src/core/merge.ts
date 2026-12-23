@@ -5,6 +5,7 @@ import { mergeBirthdays } from './birthdays'
 import { knownEnd, meet, type Span } from './handover'
 import { mergeChore } from './chores'
 import { bothSettings, bothTask, sameValue, threeWay, type Both } from './same'
+import { accountSettings } from './scope'
 
 // Two copies of one account's state, this machine's and the server's, become one without
 // losing work. Sittings, segments and coins are append-only, so their union is the truth.
@@ -19,10 +20,13 @@ import { bothSettings, bothTask, sameValue, threeWay, type Both } from './same'
 type WithId = { id: Id }
 
 /** What a merge is made against: everything that can be edited and deleted, as two copies last had it in common. */
-export type SyncBase = Pick<MayorlyState, 'entries' | 'trash' | 'ledgers' | 'leisure' | 'market' | 'houseRules' | 'recipes' | 'supersets' | 'chores' | 'settings'> & { calendar: Pick<MayorlyState['calendar'], 'events' | 'feeds'> }
+export type SyncBase = Pick<MayorlyState, 'entries' | 'trash' | 'ledgers' | 'leisure' | 'market' | 'houseRules' | 'recipes' | 'supersets' | 'chores' | 'settings' | 'common'> & { calendar: Pick<MayorlyState['calendar'], 'events' | 'feeds'> }
 
-export const baseOf = ({ entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, chores, settings, calendar: { events, feeds } }: SyncBase): SyncBase =>
-  ({ entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, chores, settings, calendar: { events, feeds } })
+/** Of a copy, or of a base again. Its settings are the account's: what a device keeps to itself was never in common. */
+export const baseOf = (s: SyncBase): SyncBase => {
+  const { entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, chores, common, calendar: { events, feeds } } = s
+  return { entries, trash, ledgers, leisure, market, houseRules, recipes, supersets, chores, settings: accountSettings(s), ...(common ? { common } : {}), calendar: { events, feeds } }
+}
 
 function unionLogs<T extends WithId>(mine: T[], theirs: T[], prefer: (m: T, t: T) => T, at: (x: T) => number): T[] {
   const m = new Map(mine.map((x) => [x.id, x]))
@@ -287,7 +291,11 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
     .slice(-CLERK_LOG_CAP)
   // Birthdays: each device's own list, the later reading of it winning.
   const birthdays = mergeBirthdays(local.birthdays, incoming.birthdays)
-  const settings = base ? threeWay(base.settings, local.settings, incoming.settings, bothSettings) : incoming.settings
-  const both = goingOn(oneClock(housed({ ...incoming, settings, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, chores, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }), kept, other))
+  // The account's: what a device keeps to itself is put back after (settleHere).
+  const settings = base ? threeWay(accountSettings(base), accountSettings(local), incoming.settings, bothSettings) : incoming.settings
+  // One made universal and taken back at once is in neither, unless the other side changed it meanwhile.
+  const told = base ? threeWay(base.common ?? {}, local.common ?? {}, incoming.common ?? {}, (key, was, mine, theirs) => (theirs === undefined ? mine : bothSettings(key, was, mine, theirs))) : { ...local.common, ...incoming.common }
+  const common = Object.fromEntries(Object.entries(told).filter(([, v]) => v !== undefined))
+  const both = goingOn(oneClock(housed({ ...incoming, settings, common: Object.keys(common).length ? common : undefined, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, chores, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }), kept, other))
   return settled(both, local, incoming)
 }

@@ -1,6 +1,7 @@
 import { App as CapApp } from '@capacitor/app'
 import { deskEntry, firstRunState, migrate, ownSettings, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { actOnPhone } from '../shared/away'
+import { lately } from '../shared/lately'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
@@ -31,6 +32,8 @@ export class PhoneEngine implements SyncEngine {
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private writing: Promise<void> = Promise.resolve()
   private replanTimer: ReturnType<typeof setTimeout> | null = null
+  /** A setting changed here and then kept to this phone goes back to what it was on the others. */
+  private meant = lately()
   /** Called when the app goes to the background or comes back. */
   onForeground: ((front: boolean) => void) | null = null
   private opened: { raw: unknown; state: MayorlyState } | null = null
@@ -126,9 +129,10 @@ export class PhoneEngine implements SyncEngine {
     this.dispatch({ type: 'desk/tick' })
   }
 
-  private run(action: Action, person = false) {
+  private run(asked: Action, person = false) {
     const ctx = { now: Date.now(), newId: () => crypto.randomUUID(), random: Math.random, device: this.deviceId }
     const before = this.state
+    const action = this.meant(before, asked, ctx.now)
     const events: HudEvent[] = []
     const take = (r: { state: MayorlyState; events: HudEvent[] }) => {
       this.state = r.state

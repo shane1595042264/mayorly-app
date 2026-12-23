@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { awaySince, blockEndsAt, couchTomatoes, emptyState, entryTomatoes, onDeskId, reduce, restSession, SLEEP_GAP_MS, toldOf, unheld, type Action, type HudEvent, type MayorlyState } from './core.js'
+import { awaySince, blockEndsAt, couchTomatoes, emptyState, entryTomatoes, onDeskId, reduce, restSession, SLEEP_GAP_MS, timersOf, toldOf, unheld, type Action, type HudEvent, type MayorlyState, type ScopedKey, type Settings } from './core.js'
 import { controlDesk, createEntry, deleteEntry, moveToCouch, removeCouchItem, restoreEntry, startMode, updateCouchItem, updateEntry, updateLedger } from './edit.js'
 import { asking, capture, clearEntry, pauseDesk, resumeDesk, startNamed, startTask, ToolError, type Written } from './account.js'
 import { hold, tell } from '../live.js'
@@ -14,9 +14,9 @@ import { writtenBy } from '../../../src/shared/sync-writer'
 // Random stories of one account: a Mac and a PC, a phone, and an AI agent asked to work the desk, over the
 // real reducer, sync loop, held requests and connector, and the computers' own engine, with a server of a few
 // lines and a made-up clock. Computers are closed, locked, start again behind the locked screen, crash, are cut off
-// from the network and come back, some with their timer left going; the phone is locked most of the time; answers get lost. People use whichever device is at hand, whether it has heard of the rest or not, and
+// from the network and come back, some with their timer left going; the phone is locked most of the time; answers get lost; some have timer settings of their own. People use whichever device is at hand, whether it has heard of the rest or not, and
 // type prompts to the agent. Whatever happened, once all have heard, the copies agree, and every minute and coin is there once.
-// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw.
+// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own.
 
 const T0 = Date.parse('2026-12-22T15:00:00Z')
 const SEC = 1000
@@ -24,7 +24,7 @@ const MIN = 60 * SEC
 const { SEED, FROM, STORIES } = process.env
 const [FIRST, COUNT] = SEED ? [Number(SEED), 1] : [Number(FROM ?? 1), Number(STORIES ?? 12)]
 /** Days that once went wrong, one for each rule they led to: always played, unless others are asked for. */
-const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 6360, 6835, 8592, 20398, 20572, 21100]
+const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 5917, 6360, 6835, 8592, 20398, 20572, 21100]
 
 /** One of a list, off dice of its own. */
 const roll_ = <T,>(next: () => number, list: readonly T[]) => list[Math.floor(next() * list.length)]
@@ -49,6 +49,8 @@ interface Told {
   at: number; state: MayorlyState; by: string; on: string; bare: boolean; away: boolean; stop: number | null; woke: number | null; knew: Set<Edit>; not?: Device
   /** When nobody was at that computer any more with its timer left going, and when somebody was again. */
   gone: { at: number; a: Action }[]
+  /** A computer that ran it at that moment and had not heard: it goes on by its own timers, and no minute of that is taken back. */
+  beside?: MayorlyState
 }
 
 /** Something done to the lists, not to the desk. What a run turns to next depends on it, and on when whoever ran it heard. */
@@ -265,19 +267,31 @@ async function story(seed: number) {
   const tell_ = (k: Knower, by: string, state: MayorlyState, { bare = false, away = false, at = state.desk.device!.at, not = undefined as Device | undefined } = {}) => {
     // A line typed on a phone that has not heard that the desk was switched does not take it back.
     if (bare && unheard(k, false)) return false
-    const t: Told = { at, state, by, on: state.desk.device!.id, bare, away, stop: null, woke: null, knew: new Set(k.edits), not, gone: [] }
+    const beside = bare ? all.find((x) => x !== k && runs(x))?.state : undefined
+    const t: Told = { at, state, by, on: state.desk.device!.id, bare, away, stop: null, woke: null, knew: new Set(k.edits), not, gone: [], beside }
     told.push(t)
     k.heard.add(t)
     if (k instanceof Device) k.astray = false
     return true
   }
-  /** A computer that runs the desk itself and has not heard that another device was used since, only that. */
-  const runs = (o: Device) => o.computer && o.up && !o.astray && o.state.desk.status === 'running' && o.state.desk.heldAt === null && o.state.desk.device!.id === o.deviceId && !unheard(o, false)
+  /** Closed with its timer left going, and not at the end of that yet. */
+  const going = (o: Device) => awaySince(o.state.desk) !== null && reduce(o.state, { type: 'desk/tick' }, { now: Date.now(), newId: () => 'x', random: () => 0.5, device: o.deviceId }).state.desk.status === 'running'
+  /** A computer that runs the desk itself, closed or not, and has not heard that another device was used since, only that. */
+  const runs = (o: Device) => o.computer && (o.up || going(o)) && !o.astray && o.state.desk.status === 'running' && o.state.desk.heldAt === null && o.state.desk.device!.id === o.deviceId && !unheard(o, false)
   const latest = () => told.reduce((a, b) => (b.at >= a.at ? b : a))
   tell_(mac, mac.deviceId, mac.state)
   for (const d of all) {
     d.sync.setSession(d.deviceId)
     await pass(3 * SEC)
+  }
+  // Some keep timer settings to one device: rests wait on the phone, and the PC has short blocks that wait too.
+  const keep = (d: Device, patch: Partial<Settings>) => {
+    for (const key of Object.keys(patch) as ScopedKey[]) d.dispatch({ type: 'settings/scope', key, scope: 'device' })
+    d.dispatch({ type: 'settings/update', patch })
+  }
+  if (process.env.OWN || seed % 7 === 6) {
+    keep(phone, { autoStartRest: false })
+    keep(pc, { focusMin: 15, autoStartFocus: false })
   }
 
   const id = (x: { entryId: string | null; leisureId?: string | null; ledgerId: string | null }) => x.leisureId ?? x.entryId ?? x.ledgerId ?? 'none'
@@ -634,7 +648,7 @@ async function story(seed: number) {
   // Each coin once, and none for time that is not there.
   for (const x of s.leisure) expect(s.tokens.filter((t) => t.reason === 'leisure' && t.leisureId === x.id).length, `coins for ${x.title}, ${why()}`).toBe(Math.floor(couchTomatoes(s, x.id, now) + 1e-9))
   // A desk whose computer was gone, which nobody knew, may have been cleared as if it ran on, to the end of its block at most. What was paid stays paid.
-  const guessed = (id: string) => told.filter((t) => t.stop !== null && onDeskId(t.state) === id).length * (1 + SLEEP_GAP_MS / (25 * MIN))
+  const guessed = (id: string) => told.filter((t) => t.stop !== null && onDeskId(t.state) === id).length * (1 + SLEEP_GAP_MS / (timersOf(s).focusMin * MIN))
   for (const e of s.entries) {
     const paid = s.tokens.filter((t) => t.reason === 'harvest' && t.entryId === e.id).reduce((n, t) => n + (t.tomatoes ?? 0), 0)
     expect(paid, `harvests of ${e.title}, ${why()}`).toBeLessThanOrEqual(Math.floor(entryTomatoes(s, e.id, now) + guessed(e.id) + 1e-9))
@@ -665,16 +679,16 @@ async function story(seed: number) {
       // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it. A blitz has no end but its estimate's.
       const { runStartedAt, block, bankMs } = t.state.desk
       const left = (block!.durationMs ?? 0) - bankMs - (t.at - runStartedAt!)
-      const end = t.at + (left > 0 ? left : t.state.desk.plan!.mode === 'blitz' ? t.state.settings.focusMin * MIN : 0)
+      const end = t.at + (left > 0 ? left : t.state.desk.plan!.mode === 'blitz' ? timersOf(t.state).focusMin * MIN : 0)
       const over = Math.min(until, t.woke ?? until) - end
       if (over > SLEEP_GAP_MS) stop = Math.min(stop, end)
       // To the second of that long: whether it had gone is anybody's guess.
       if (Math.abs(over - SLEEP_GAP_MS) < 2 * SEC) loose(onDeskId(t.state) ?? '', SLEEP_GAP_MS)
     }
     /** What it was on, with each edit it had not heard of taken in when `heard` says. On the time as it was, and the coins that leaves, or `known`: those its device thought there were. */
-    const run = (heard: (e: Edit) => number, known = false, listed = false) => {
-      const going = t.state.segments.filter((x) => x.end === null).map((x) => ({ ...x, start: t.at }))
-      let c = known ? t.state : settleCouch({ ...t.state, segments: [...before, ...going], tokens: s.tokens.filter((x) => x.reason !== 'leisure' && x.at <= t.at) })
+    const run = (heard: (e: Edit) => number, known = false, listed = false, from = t.state) => {
+      const going = from.segments.filter((x) => x.end === null).map((x) => ({ ...x, start: t.at }))
+      let c = known ? from : settleCouch({ ...from, segments: [...before, ...going], tokens: s.tokens.filter((x) => x.reason !== 'leisure' && x.at <= t.at) })
       const news = edits.filter((e) => e.at < until && !t.knew.has(e)).map((e) => ({ at: Math.max(t.at, heard(e)), to: e.to })).filter((e) => e.at < stop)
       const gone = [...t.gone]
       for (let at = t.at; at < stop;) {
@@ -703,6 +717,7 @@ async function story(seed: number) {
     before.push(...runs)
     for (const [k, ms] of ran) truth.set(k, (truth.get(k) ?? 0) + ms)
     for (const x of s.leisure) loose(x.id, (ran.get(x.id) ?? 0) - (thought.get(x.id) ?? 0))
+    if (t.beside) for (const [k, ms] of run(() => Infinity, false, false, t.beside).on) loose(k, Math.max(0, ms - (ran.get(k) ?? 0)))
     if (!edits.some((e) => e.at < until && !t.knew.has(e))) return
     before.splice(before.length - runs.length)
     // As its device really heard of each, whenever that was; and as soon as it was done, before this began, and off the lists alone.

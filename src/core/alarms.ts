@@ -1,4 +1,4 @@
-import type { AlarmChoice, AlarmKind, AlarmTone } from './model'
+import type { AlarmChoice, AlarmKind, AlarmTone, MayorlyState } from './model'
 
 export const ALARM_TONES: { id: AlarmTone; label: string }[] = [
   { id: 'classic', label: 'Classic' }, { id: 'bell', label: 'Bell' },
@@ -15,4 +15,13 @@ export function sanitiseAlarms(raw: Partial<Record<AlarmKind, AlarmChoice>> | un
     return { tone, ...(customId ? { customId, customName: typeof c?.customName === 'string' ? c.customName.slice(0, 120) : 'Custom sound' } : {}) }
   }
   return { work: choice('work'), rest: choice('rest') }
+}
+
+/**
+ * What plays here where the chosen sound is a file on another computer (the alarms made the same on every device,
+ * scope.ts): what this one had before, whose file it does have. Never silence, since a sound was chosen.
+ */
+export function alarmInstead(s: MayorlyState, kind: AlarmKind): AlarmChoice {
+  const had = sanitiseAlarms(s.here?.own.alarms as Partial<Record<AlarmKind, AlarmChoice>> | undefined)[kind]
+  return had.tone === 'silent' ? DEFAULT_ALARMS[kind] : had
 }

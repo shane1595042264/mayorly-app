@@ -2,6 +2,8 @@
 // entries live in ledgers, work happens at the desk, desk time mints tomatoes,
 // tomatoes pay coins. Nothing here knows about Electron, the DOM, or pixels.
 
+import type { ScopedKey } from './scope'
+
 export type Id = string
 export type Ms = number
 export type Epoch = number
@@ -480,6 +482,8 @@ export interface Word {
   asked?: true
   /** Of `used`: the computer it ran on was taken to be gone since then, nothing having been heard of it. */
   gone?: Epoch
+  /** Of `used`: the computer the desk ran on had not heard of it, and its clock went on until then. That time counts, whatever the one that took the desk did meanwhile. */
+  until?: Epoch
   /** Read off the claim of an app from before there were words, which keeps its last one only: what it had heard until then it cannot say. */
   bare?: true
 }
@@ -492,6 +496,10 @@ export interface DeskDevice {
   at: Epoch
   /** It was an AI agent, asked to act for this computer (the connector), and nobody has done anything there since. */
   asked?: true
+  /** The timer settings that device keeps to itself (scope.ts): its blocks go by them, whoever works them out. */
+  own?: Partial<TimerSettings>
+  /** Which settings that were made the same on every device it keeps to itself all the same: one asked of it (`settings/order`) is changed there alone. */
+  keeps?: ScopedKey[]
 }
 
 export interface TokenTx {
@@ -631,6 +639,19 @@ export interface Settings {
   setOn?: Record<string, Id>
 }
 
+/** The settings a desk runs by. */
+export type TimerSettings = Pick<Settings, 'focusMin' | 'shortRestMin' | 'longRestMin' | 'longRestEvery' | 'autoStartFocus' | 'autoStartRest' | 'chores'>
+
+/** What a device keeps to itself about its settings (scope.ts). It never leaves the device. */
+export interface Here {
+  /** The settings that are this device's own by its person's choice. */
+  kept: ScopedKey[]
+  /** The account's value of each of those that is universal from the start: what this device sends of it. */
+  account: Partial<Record<ScopedKey, unknown>>
+  /** What this device had of its own of each it has from the account now, for the day it is its own again. */
+  own: Partial<Record<ScopedKey, unknown>>
+}
+
 /** The eye break (shared/eyes.ts): after 20 minutes at the screen it goes black for 20 seconds. */
 export interface EyeSettings {
   on: boolean
@@ -705,6 +726,10 @@ export interface MayorlyState {
   trash: TrashedEntry[]
   desk: Desk
   settings: Settings
+  /** The account's value of each setting that starts as a device's own and was made universal (scope.ts). Syncs. */
+  common?: Partial<Record<ScopedKey, unknown>>
+  /** What this device keeps to itself about its settings. Never sent (accountCopy). */
+  here?: Here
   calendar: Calendar
   /** Things the clerk does on its own, set up by asking it in plain words. Syncs. */
   recipes: Recipe[]

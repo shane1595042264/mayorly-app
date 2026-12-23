@@ -401,6 +401,13 @@ button.row:active, .menu button:active, .seg button:active { transform: scale(0.
 .clock .rolling-slot { height: 0.92em; vertical-align: top; }
 .rolling-char { display: block; line-height: inherit; }
 .row-sub.wrap { white-space: normal; text-overflow: clip; }
+/* Whose a setting is (ui/ScopedRow.tsx): a word under its name, and under a tapped row the two to choose from. */
+.scoped-row { flex-wrap: wrap; }
+.scoped-row > .row-main { text-align: left; }
+.scope-word { display: inline-flex; align-items: center; gap: 5px; padding-top: 2px; font-size: 13px; color: var(--meta); }
+.scope-word.is-turned { color: var(--accent); }
+.scope-choice { flex: 1 0 100%; padding: 4px 0 6px; animation: row-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.scope-choice .seg { background: var(--raised); }
 .primary { padding: 0 18px; }
 .task-title { text-wrap: balance; }
 .capture-note { min-height: 3.6em; }

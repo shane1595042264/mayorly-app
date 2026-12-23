@@ -27,7 +27,8 @@ import { shownCoins } from './lib/coinView'
 import { Feed } from './hud/Feed'
 import { Objectives } from './hud/Objectives'
 import { Pet } from './hud/Pet'
-import { MODIFIER_KEYS, hotkeyLabel, matchesAcceleratorKey, physicalKey } from './lib/keys'
+import { acceleratorHere } from '../../shared/accelerator'
+import { IS_MAC, MODIFIER_KEYS, hotkeyLabel, matchesAcceleratorKey, physicalKey } from './lib/keys'
 import { setSoundEnabled, sfx } from './lib/sound'
 import { useHoverJuice } from './lib/hoverJuice'
 import { onCalendarAsk } from './lib/calendarAsk'
@@ -412,7 +413,7 @@ export function App() {
   // Always listening, and gated on the ref: a tap's release can arrive before React has drawn the list.
   useEffect(() => {
     const NAMES: Record<string, string> = { alt: 'Alt', option: 'Alt', ctrl: 'Control', control: 'Control', shift: 'Shift', cmd: 'Meta', command: 'Meta', super: 'Meta', meta: 'Meta', commandorcontrol: 'Control', cmdorctrl: 'Control' }
-    const mods = () => (current()?.settings.hotkeys.switch ?? 'Alt+Q').split('+').slice(0, -1).map((m) => NAMES[m.toLowerCase()] ?? m)
+    const mods = () => acceleratorHere(current()?.settings.hotkeys.switch ?? 'Alt+Q', IS_MAC).split('+').slice(0, -1).map((m) => NAMES[m.toLowerCase()] ?? m)
     // The release. A mouse move catches one that happened before this window had the keyboard.
     const check = (e: KeyboardEvent | MouseEvent) => {
       if (!switcherRef.current) return

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { clock, span, type HudEvent } from '@core/index'
+import { alarmInstead, clock, span, type HudEvent } from '@core/index'
 import { playAlarm, sfx } from '../lib/sound'
 import { current, useHudEvents } from '../store'
 import { switchedIn } from '../../../shared/pulse'
@@ -46,7 +46,8 @@ export function Callout({ quiet }: { quiet: boolean }) {
                 detail: `${entry ? entry.title + '   ' : ''}${length}${e.started ? '' : '   ready'}`,
               })
             }
-            void playAlarm(s.settings.alarms[b.kind === 'rest' ? 'rest' : 'work'])
+            const alarm = b.kind === 'rest' ? 'rest' : 'work'
+            void playAlarm(s.settings.alarms[alarm], false, alarmInstead(s, alarm))
           } else if (e.type === 'sitting-end') {
             const title = e.reason === 'complete' ? 'Rotation complete' : e.reason === 'flow-clear' ? 'Flow clear' : 'Stood down'
             show({ kicker: 'Sitting', title, detail: `${span(e.focusMs)}   ${e.tomatoes} tomatoes   +${e.tokens} ${e.tokens === 1 ? 'coin' : 'coins'}` })

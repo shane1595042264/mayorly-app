@@ -540,6 +540,29 @@ describe('a desk nobody told anything', () => {
     expect(at.entries.find((e) => e.id === report)!.tomatoes).toBe(here.entries.find((e) => e.id === report)!.tomatoes)
   })
 
+  it('and counts what the computer cut off ran on after the one that had taken it went away, whichever of them is back first', () => {
+    const { s, report, dishes } = account()
+    const mac = act(s, 'mac', T0, { type: 'desk/select', entryId: report })
+    // The Mac has no connection from here on. A line on the PC takes the desk there, and the PC crashes ten minutes later, unheard.
+    const line = act(take(s, 'pc', T0 + 1000, mac).state, 'pc', T0 + MIN, { type: 'entry/capture', text: 'legal: Letter' })
+    const crashed = run(clock(line, 'pc', T0 + MIN, T0 + 11 * MIN), { type: 'desk/pause' }, T0 + 11 * MIN, 'pc').state
+    const shut = run(clock(mac, 'mac', T0, T0 + 100 * MIN), { type: 'desk/pause' }, T0 + 100 * MIN, 'mac').state
+    expect(minutes(shut, report, T0 + 100 * MIN)).toBe(85)
+    // Then an agent puts Dishes on, for the PC.
+    const now = T0 + 130 * MIN
+    const ctx = { now: T0 + 120 * MIN, newId: () => `n${++n}`, random: () => 0.5, device: 'pc' }
+    const server = act(leave(line, T0 + 2 * MIN, ctx), 'pc', T0 + 120 * MIN, { type: 'desk/select', entryId: dishes }, true)
+    for (const back of [[[shut, 'mac'], [crashed, 'pc']], [[crashed, 'pc'], [shut, 'mac']]] as [MayorlyState, string][][]) {
+      const doc = back.reduce((x, [its, device]) => unheld(take(its, device, now, x).state), server)
+      sound(doc, now)
+      expect([back[0][1], minutes(doc, report, now), minutes(doc, dishes, now)]).toEqual([back[0][1], 85, 10])
+      // And once more for both: nothing is left to say.
+      expect(minutes(unheld(take(shut, 'mac', now, doc).state), report, now)).toBe(85)
+    }
+    // Without the Mac, what the PC did not run counts for nothing.
+    expect(minutes(unheld(take(crashed, 'pc', now, server).state), report, now)).toBe(11)
+  })
+
   it('is not taken from a computer whose app is from before there were words', () => {
     const { s, report, dishes } = account()
     // The PC's old app says who claimed the desk last, and nothing of what it heard before that.

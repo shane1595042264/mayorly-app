@@ -17,7 +17,8 @@ import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { native } from '../platform'
 import { act, actAll, current, deviceId, useMayorly, useNow } from '../store'
-import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
+import { Seg, Stepper, Toggle, useArm } from './parts'
+import { ScopedRow, useScopes } from './ScopedRow'
 
 // The account (a code from a computer), the cadence, and what build this is.
 
@@ -27,6 +28,7 @@ const when = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short',
 export function Settings({ inSheet = false }: { inSheet?: boolean }) {
   const s = useMayorly()
   const set = (patch: Partial<S>) => act({ type: 'settings/update', patch })
+  const scopes = useScopes()
   const page = useRef<HTMLDivElement>(null)
   return (
     <div ref={page}>
@@ -35,17 +37,17 @@ export function Settings({ inSheet = false }: { inSheet?: boolean }) {
       <Account />
       <Clerk />
       <section>
-      <h2 className="section-title" data-setting="Timer, focus, rest, pomodoro, cadence, auto start, sound, mute">Timer</h2>
+      <h2 className="section-title" data-setting="Timer, focus, rest, pomodoro, cadence, auto start, sound, mute, universal, this device, sync">Timer</h2>
       <div className="list">
-        <SettingRow title="Focus"><Stepper label="focus minutes" value={s.settings.focusMin} min={5} max={120} step={5} unit="min" onChange={(n) => set({ focusMin: n })} /></SettingRow>
-        <SettingRow title="Short rest"><Stepper label="short rest minutes" value={s.settings.shortRestMin} min={1} max={30} unit="min" onChange={(n) => set({ shortRestMin: n })} /></SettingRow>
-        <SettingRow title="Long rest"><Stepper label="long rest minutes" value={s.settings.longRestMin} min={5} max={60} step={5} unit="min" onChange={(n) => set({ longRestMin: n })} /></SettingRow>
-        <SettingRow title="Long rest every"><Stepper label="focus blocks between long rests" value={s.settings.longRestEvery} min={2} max={8} unit="blocks" onChange={(n) => set({ longRestEvery: n })} /></SettingRow>
-        <SettingRow title="Start focus on its own" sub="After a rest ends"><Toggle label="Start focus on its own" on={s.settings.autoStartFocus} onChange={(on) => set({ autoStartFocus: on })} /></SettingRow>
-        <SettingRow title="Start rests on its own" sub="After a focus block ends"><Toggle label="Start rests on its own" on={s.settings.autoStartRest} onChange={(on) => set({ autoStartRest: on })} /></SettingRow>
-        <SettingRow title="Sound cues" sub="Start, pause, clear and ripe tomatoes, on this phone"><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></SettingRow>
+        <ScopedRow k="focusMin" title="Focus"><Stepper label="focus minutes" value={s.settings.focusMin} min={5} max={120} step={5} unit="min" onChange={(n) => set({ focusMin: n })} /></ScopedRow>
+        <ScopedRow k="shortRestMin" title="Short rest"><Stepper label="short rest minutes" value={s.settings.shortRestMin} min={1} max={30} unit="min" onChange={(n) => set({ shortRestMin: n })} /></ScopedRow>
+        <ScopedRow k="longRestMin" title="Long rest"><Stepper label="long rest minutes" value={s.settings.longRestMin} min={5} max={60} step={5} unit="min" onChange={(n) => set({ longRestMin: n })} /></ScopedRow>
+        <ScopedRow k="longRestEvery" title="Long rest every"><Stepper label="focus blocks between long rests" value={s.settings.longRestEvery} min={2} max={8} unit="blocks" onChange={(n) => set({ longRestEvery: n })} /></ScopedRow>
+        <ScopedRow k="autoStartFocus" title="Start focus on its own" sub="After a rest ends"><Toggle label="Start focus on its own" on={s.settings.autoStartFocus} onChange={(on) => set({ autoStartFocus: on })} /></ScopedRow>
+        <ScopedRow k="autoStartRest" title="Start rests on its own" sub="After a focus block ends"><Toggle label="Start rests on its own" on={s.settings.autoStartRest} onChange={(on) => set({ autoStartRest: on })} /></ScopedRow>
+        <ScopedRow k="sound" title="Sound cues" sub="Start, pause, clear and ripe tomatoes" also="On a computer it is every sound, its alarms too."><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></ScopedRow>
       </div>
-      <p className="help">These are the same settings as on your computers. The phone rings at the end of each block, also when locked.</p>
+      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it on this iPhone only. '}The phone rings at the end of each block, also when locked.</p>
       </section>
       <Chores />
       <EyeBreaks />
@@ -247,9 +249,9 @@ function EyeBreaks() {
     <section>
       <h2 className="section-title" data-setting="Eye break, eyes, 20-20-20, twenty, black screen, look away, eye strain">Eye break</h2>
       <div className="list">
-        <SettingRow title="Rest my eyes" sub="Every 20 minutes, 20 seconds to look 20 feet away"><Toggle label="Rest my eyes" on={s.settings.eyes.on} onChange={setEyesOn} /></SettingRow>
+        <ScopedRow k="eyes.on" title="Rest my eyes" sub="Every 20 minutes, 20 seconds to look 20 feet away"><Toggle label="Rest my eyes" on={s.settings.eyes.on} onChange={setEyesOn} /></ScopedRow>
       </div>
-      <p className="help">It counts in focus blocks this iPhone runs, and a rest starts the 20 minutes over. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back. This switch is for this iPhone only.</p>
+      <p className="help">It counts in focus blocks this iPhone runs, and a rest starts the 20 minutes over. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>
     </section>
   )
 }
@@ -279,7 +281,7 @@ function Chores() {
     <section>
       <h2 className="section-title" data-setting="Chores, chore list, housework, cleaning, dishes, rest, prompt">Chores</h2>
       <div className="list">
-        <SettingRow title="Ask for a chore on a rest" sub="One thing from the list when a rest starts"><Toggle label="Ask for a chore on a rest" on={c.on} onChange={(on) => set({ on })} /></SettingRow>
+        <ScopedRow k="chores" title="Ask for a chore on a rest" sub="One thing from the list when a rest starts" also="Which one and when it is asked again go with it; the list is always the same everywhere."><Toggle label="Ask for a chore on a rest" on={c.on} onChange={(on) => set({ on })} /></ScopedRow>
         {list.map((x) => (
           <ChoreRow
             key={x.id}
@@ -394,7 +396,7 @@ function Birthdays() {
     <section>
       <h2 className="section-title" data-setting="Birthdays, birthday, contacts, calendar">Birthdays</h2>
       <div className="list">
-        <SettingRow title="Read this iPhone's Contacts" sub="Names and birthdays only, without the year"><Toggle label="Read this iPhone's Contacts" on={on} onChange={setBirthdaysOn} /></SettingRow>
+        <ScopedRow k="birthdays" title="Read this iPhone's Contacts" sub="Names and birthdays only, without the year" also="On a Mac it is that Mac's Contacts."><Toggle label="Read this iPhone's Contacts" on={on} onChange={setBirthdaysOn} /></ScopedRow>
         {on && (
           <div className="row">
             <span className="row-main">
@@ -442,7 +444,7 @@ function About() {
         <div className="row" data-setting="feedback, bug, report, suggestion, help, contact">
           <span className="row-main">
             <span className="row-title">Send feedback</span>
-            <span className="row-sub">A bug, an idea, anything. A screenshot of the app offers itself too.</span>
+            <span className="row-sub wrap">A bug, an idea, anything. A screenshot of the app offers itself too.</span>
           </span>
           <button type="button" className="btn" style={{ height: 36 }} aria-label="Send feedback" onClick={() => openFeedback()}><ChatCircleText size={16} /></button>
         </div>

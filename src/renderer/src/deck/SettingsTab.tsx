@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, TEXT_MAX, TEXT_MIN, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { agoLabel } from '../../../shared/ago'
 import { choreRefused, choresFrom, isList } from '../../../shared/chores'
 import { isEnter } from '../../../shared/ime'
@@ -12,7 +12,7 @@ import { bridge } from '../bridge'
 import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
-import { decodeAlarm, playAlarm, sfx } from '../lib/sound'
+import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
 import { ArtIcon } from '../lib/Pixel'
@@ -23,6 +23,7 @@ import { dayKey } from '../../../shared/windows'
 import { SettingsSearch } from '../lib/settingsSearch'
 import { tip } from '../lib/tips'
 import { AdminPanel } from './AdminPanel'
+import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
 
@@ -48,7 +49,13 @@ const AREAS: { id: AreaId; label: string; icon: Icon; art?: ArtId; electron?: bo
 /** The area last open, kept while the app runs, so the deck comes back to it. */
 let lastArea: AreaId = 'timer'
 
-export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyState; kind: 'electron' | 'web'; openKeymap: () => void; openNotes: () => void }) {
+interface TabProps { s: MayorlyState; kind: 'electron' | 'web'; openKeymap: () => void; openNotes: () => void }
+
+export function SettingsTab(p: TabProps) {
+  return <ScopeMarks s={p.s} demo={p.kind === 'web'}><Page {...p} /></ScopeMarks>
+}
+
+function Page({ s, kind, openKeymap, openNotes }: TabProps) {
   const st = s.settings
   const set = (patch: Partial<Settings>) => dispatch({ type: 'settings/update', patch })
   const page = useRef<HTMLDivElement>(null)
@@ -106,49 +113,52 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
   return (
     <div className="settings" ref={page}>
       <div className="settings-layout">
-        <nav className="settings-rail" aria-label="Settings" onKeyDown={onRailKey}>
-          {areas.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              data-area-tab={a.id}
-              className={`settings-rail-item ${area === a.id ? 'on' : ''}`}
-              aria-current={area === a.id ? 'page' : undefined}
-              onClick={() => go(a.id)}
-              {...tip('list.down', 'step through the areas', 'j k')}
-            >
-              {a.art ? <ArtIcon id={a.art} size={16} fallback={<a.icon size={17} />} /> : <a.icon size={17} />}
-              <span>{a.id === 'account' && kind === 'web' ? 'Your data' : a.label}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="settings-side">
+          <nav className="settings-rail" aria-label="Settings" onKeyDown={onRailKey}>
+            {areas.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                data-area-tab={a.id}
+                className={`settings-rail-item ${area === a.id ? 'on' : ''}`}
+                aria-current={area === a.id ? 'page' : undefined}
+                onClick={() => go(a.id)}
+                {...tip('list.down', 'step through the areas', 'j k')}
+              >
+                {a.art ? <ArtIcon id={a.art} size={16} fallback={<a.icon size={17} />} /> : <a.icon size={17} />}
+                <span>{a.id === 'account' && kind === 'web' ? 'Your data' : a.label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
 
         <div className="settings-main">
           <SettingsSearch root={page} placeholder="Search settings, or press /" reveal={reveal} />
+          <ScopeLegend />
 
           <Area id="timer" title="Timer" open={area}>
-            <Row title="Lengths" desc="Minutes in each block, and how often the long rest comes." setting="focus, rest, long rest, pomodoro, minutes, tomato length">
+            <Row title="Lengths" desc="Minutes in each block, and how often the long rest comes." setting="focus, rest, long rest, pomodoro, minutes, tomato length, universal, this device, sync">
               <div className="rules rules-4">
-                <Num label="Focus" help="minutes, and the tomato length" value={st.focusMin} min={1} max={180} onChange={(focusMin) => set({ focusMin })} />
-                <Num label="Rest" help="minutes" value={st.shortRestMin} min={0} max={60} onChange={(shortRestMin) => set({ shortRestMin })} />
-                <Num label="Long rest" help="minutes" value={st.longRestMin} min={0} max={120} onChange={(longRestMin) => set({ longRestMin })} />
-                <Num label="Long rest every" help="focus blocks" value={st.longRestEvery} min={1} max={12} onChange={(longRestEvery) => set({ longRestEvery })} />
+                <Num scope="focusMin" label="Focus" help="minutes, and the tomato length" value={st.focusMin} min={1} max={180} onChange={(focusMin) => set({ focusMin })} />
+                <Num scope="shortRestMin" label="Rest" help="minutes" value={st.shortRestMin} min={0} max={60} onChange={(shortRestMin) => set({ shortRestMin })} />
+                <Num scope="longRestMin" label="Long rest" help="minutes" value={st.longRestMin} min={0} max={120} onChange={(longRestMin) => set({ longRestMin })} />
+                <Num scope="longRestEvery" label="Long rest every" help="focus blocks" value={st.longRestEvery} min={1} max={12} onChange={(longRestEvery) => set({ longRestEvery })} />
               </div>
             </Row>
-            <Row title="Starting on its own" desc="Off, a block that ends waits for you to start the next one." setting="auto start, autostart, next block, start rests">
+            <Row title="Starting on its own" desc="Off, a block that ends waits for you to start the next one." setting="auto start, autostart, next block, start rests, universal, this device, sync">
               <div className="checks">
-                <Check label="Start the next focus or couch block on its own" value={st.autoStartFocus} onChange={(autoStartFocus) => set({ autoStartFocus })} />
-                <Check label="Start rests on their own" value={st.autoStartRest} onChange={(autoStartRest) => set({ autoStartRest })} />
+                <Check scope="autoStartFocus" label="Start the next focus or couch block on its own" value={st.autoStartFocus} onChange={(autoStartFocus) => set({ autoStartFocus })} />
+                <Check scope="autoStartRest" label="Start rests on their own" value={st.autoStartRest} onChange={(autoStartRest) => set({ autoStartRest })} />
               </div>
             </Row>
             {kind === 'electron' && (
               <Row
                 title="Closed or locked"
-                desc="On, the block in progress runs to its end, and so does the rest after it if rests start on their own. The next block waits for you. Off, the timer pauses. Kept on this computer only."
+                desc="On, the block in progress runs to its end, and so does the rest after it if rests start on their own. The next block waits for you. Off, the timer pauses."
                 setting="close, lid, laptop, sleep, asleep, lock, screen lock, suspend, keep going, keep running, pause"
               >
                 <div className="checks">
-                  <Check label="Keep the timer going when this computer is closed or locked" value={st.runWhenClosed} onChange={(runWhenClosed) => set({ runWhenClosed })} />
+                  <Check scope="runWhenClosed" label="Keep the timer going when this computer is closed or locked" value={st.runWhenClosed} onChange={(runWhenClosed) => set({ runWhenClosed })} />
                 </div>
               </Row>
             )}
@@ -157,13 +167,13 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
           </Area>
 
           {kind === 'electron' && (
-            <Area id="switch" title="Auto switch" lede="Rules that change the task on the desk for you. Each one is kept on this computer only." open={area}>
+            <Area id="switch" title="Auto switch" lede="Rules that change the task on the desk for you." open={area}>
               <AutoSwitchRows rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
             </Area>
           )}
 
           <Area id="sound" title="Sound and impact" open={area}>
-            <Row title="Sound cues" desc="Every sound off or on, the alarms included: the switch's thud, a task's ding, a tomato." setting="sound, sound cues, switch sound, thud, mute, audio">
+            <Row scope="sound" title="Sound cues" desc="Every sound off or on, the alarms included: the switch's thud, a task's ding, a tomato." setting="sound, sound cues, switch sound, thud, mute, audio">
               <div className="checks">
                 <Check label="Sound cues" value={st.sound} onChange={(sound) => set({ sound })} />
               </div>
@@ -173,7 +183,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
           </Area>
 
           <Area id="pet" title="Pet and text" open={area}>
-            <Row title="Place and size" desc="The bottom corner the pet snaps to, and how big it is. Drag the tomato to put it anywhere else." setting="HUD, side, scale, pet, corner, size">
+            <Row title="Place and size" desc="The bottom corner the pet snaps to on this computer, and how big it is. Drag the tomato to put it anywhere else." setting="HUD, side, scale, pet, corner, size">
               <div className="rules">
                 <div className="field">
                   <span className="field-label caps">Side</span>
@@ -185,21 +195,24 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
                     ))}
                   </div>
                 </div>
-                <label className="field">
-                  <span className="field-label caps">Scale</span>
-                  <input type="range" min={0.7} max={1.6} step={0.05} value={st.hudScale} onChange={(e) => set({ hudScale: Number(e.target.value) })} />
-                  <span className="field-help mono num">{Math.round(st.hudScale * 100)}%</span>
-                </label>
+                <div className="scoped-field">
+                  <label className="field">
+                    <span className="field-label caps">Scale</span>
+                    <input type="range" min={0.7} max={1.6} step={0.05} value={st.hudScale} onChange={(e) => set({ hudScale: Number(e.target.value) })} />
+                    <span className="field-help mono num">{Math.round(st.hudScale * 100)}%</span>
+                  </label>
+                  <ScopeMark k="hudScale" what="Scale" />
+                </div>
               </div>
             </Row>
-            <Row title="Text size" desc="Per area, on this machine. The pet grows with its task line." setting="text size, font, zoom, bigger, smaller">
+            <Row scope="text" title="Text size" desc="Per area. The pet grows with its task line." setting="text size, font, zoom, bigger, smaller">
               <div className="rules rules-3">
                 <TextSize label="Pet" value={st.text.pet} onChange={(pet) => set({ text: { ...st.text, pet } })} />
                 <TextSize label="Deck" value={st.text.deck} onChange={(deck) => set({ text: { ...st.text, deck } })} />
                 <TextSize label="Swap menu" value={st.text.plus} onChange={(plus) => set({ text: { ...st.text, plus } })} />
               </div>
             </Row>
-            <Row title="Immersive" desc={`The screen becomes the timer${st.hotkeys.immersive ? ` (${hotkeyLabel(st.hotkeys.immersive)})` : ''}. How much its dark ground covers what is behind it, on this machine.`} setting="immersive, full screen, background, ground, transparent, opacity, dim">
+            <Row scope="immersive" title="Immersive" desc={`The screen becomes the timer${st.hotkeys.immersive ? ` (${hotkeyLabel(st.hotkeys.immersive)})` : ''}. How much its dark ground covers what is behind it.`} setting="immersive, full screen, background, ground, transparent, opacity, dim">
               <div className="rules">
                 <label className="field">
                   <span className="field-label caps">Ground</span>
@@ -209,16 +222,16 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
               </div>
             </Row>
             {kind === 'electron' && (
-              <Row title="This computer" desc="Kept on this machine only, never synced." setting="startup, login, launch, menu bar, tray">
+              <Row title={IS_MAC ? 'Startup and menu bar' : 'Startup'} desc={IS_MAC ? 'When Mayorly opens, and what stands in the menu bar.' : 'When Mayorly opens.'} setting="startup, login, launch, menu bar, tray, this computer">
                 <div className="checks">
-                  <Check label="Open at login" value={st.openAtLogin} onChange={(openAtLogin) => set({ openAtLogin })} />
-                  {IS_MAC && <Check label="Timer beside the menu bar tomato" value={st.trayTimer} onChange={(trayTimer) => set({ trayTimer })} />}
+                  <Check scope="openAtLogin" label="Open at login" value={st.openAtLogin} onChange={(openAtLogin) => set({ openAtLogin })} />
+                  {IS_MAC && <Check scope="trayTimer" label="Timer beside the menu bar tomato" value={st.trayTimer} onChange={(trayTimer) => set({ trayTimer })} />}
                 </div>
               </Row>
             )}
           </Area>
 
-          <Area id="calendar" title="Calendar" lede="The clerk plans open entries into these hours automatically, from now. What does not fit waits beyond the plan." open={area}>
+          <Area id="calendar" title="Calendar" lede="The clerk plans open entries into these hours automatically, from now. What does not fit waits beyond the plan. It is one plan, the same on all your devices." open={area}>
             <Row title="Work hours" desc={PLAN_HELP.work} setting="work schedule, work hours, job, holidays, day off, work ledgers">
               <WorkFields s={s} />
             </Row>
@@ -244,6 +257,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
 
           <Area id="keys" title="Hotkeys" open={area}>
             <Row
+              scope="tips"
               title="Tips"
               desc="Click something a key also does and that key shows, big, in the middle of the screen. In force mode the click does nothing until you press the key."
               setting="tips, force mode, mouse, learn the keys, shortcuts"
@@ -255,6 +269,7 @@ export function SettingsTab({ s, kind, openKeymap, openNotes }: { s: MayorlyStat
               </div>
             </Row>
             <Row
+              scope="hotkeys"
               title="Global hotkeys"
               desc={<>They work from any app. To change one, click its box and press the new keys, a combo such as {EXAMPLE} or Ctrl+Shift+Space; Esc keeps the old one, Backspace leaves it without a key. Each auto switch rule has a key of its own beside it, under Auto switch.{IS_MAC && ' Option combos replace the characters they would type while Mayorly runs.'}</>}
               setting="hotkeys, shortcuts, keys, global"
@@ -302,14 +317,16 @@ function Area({ id, title, lede, open, children }: { id: AreaId; title: string; 
 
 /**
  * One section: its title and what it is for on the left, its controls in a panel on the right (stacked
- * when the deck is narrow). `setting` is more words for the search to find it by.
+ * when the deck is narrow). `setting` is more words for the search to find it by. `scope`: the row is
+ * one setting, with the word that says whose it is; a row of several has it beside each.
  */
-function Row({ title, desc, setting, aside, children }: { title: string; desc?: ReactNode; setting?: string; aside?: ReactNode; children: ReactNode }) {
+function Row({ title, desc, setting, scope, aside, children }: { title: string; desc?: ReactNode; setting?: string; scope?: ScopedKey; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="setting-row">
       <div className="setting-label">
         <h3 className="side-title" data-setting={setting ? `${title}, ${setting}` : undefined}>{title}</h3>
         {desc && <p className="setting-desc">{desc}</p>}
+        {scope && <ScopeMark k={scope} what={title} />}
         {aside}
       </div>
       <div className="setting-panel">{children}</div>
@@ -329,6 +346,7 @@ function cueOf(moment: ImpactMoment) {
 function ImpactRow({ impact, set }: { impact: ImpactSettings; set: (i: ImpactSettings) => void }) {
   return (
     <Row
+      scope="impact"
       title="Impact"
       desc="How each moment hits the screen. A tsunami rolls out from the tomato, and with every screen on it runs on across your other monitors."
       setting="impact, animation, effect, ripple, tsunami, wave, shockwave, sweep, tide, glow, edges, flash, pulse, shake, words, every screen, monitors"
@@ -371,9 +389,10 @@ function AlarmRows({ s, kind }: { s: MayorlyState; kind: 'electron' | 'web' }) {
   }
   return (
     <>
-      <Row title="Alarms" desc="Work and break sounds on this machine. They play while Sound cues is on; Preview always plays." setting="alarm, sound, tone, bell, chime, audio, upload, work starts, break starts">
+      <Row scope="alarms" title="Alarms" desc="Work and break sounds. They play while Sound cues is on; Preview always plays." setting="alarm, sound, tone, bell, chime, audio, upload, work starts, break starts">
         {(['work', 'rest'] as const).map((alarm) => {
           const choice = s.settings.alarms[alarm]
+          const shared = scopeOf(s, 'alarms') === 'universal'
           const label = alarm === 'work' ? 'Work starts' : 'Break starts'
           return (
             <div className="field alarm-row" key={alarm}>
@@ -385,8 +404,9 @@ function AlarmRows({ s, kind }: { s: MayorlyState; kind: 'electron' | 'web' }) {
                 {ALARM_TONES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                 {choice.customId && <option value="custom">{choice.customName ?? 'Custom sound'}</option>}
               </select>
-              <button className="btn" type="button" disabled={choice.tone === 'silent'} aria-label={`Preview ${alarm === 'work' ? 'work' : 'break'} alarm`} onClick={() => { setError(null); void playAlarm(choice, true).catch((e) => setError(e instanceof Error ? e.message : String(e))) }}><Play size={14} /> Preview</button>
+              <button className="btn" type="button" disabled={choice.tone === 'silent'} aria-label={`Preview ${alarm === 'work' ? 'work' : 'break'} alarm`} onClick={() => { setError(null); void playAlarm(choice, true, shared ? alarmInstead(s, alarm) : undefined).catch((e) => setError(e instanceof Error ? e.message : String(e))) }}><Play size={14} /> Preview</button>
               <button className="btn" type="button" disabled={busy !== null || kind !== 'electron'} title={kind === 'web' ? 'Upload custom sounds in the desktop app' : 'A sound file of your own'} onClick={() => void upload(alarm)}><UploadSimple size={14} /> {busy === alarm ? 'Reading' : 'Upload'}</button>
+              {shared && <ElsewhereNote choice={choice} instead={alarmInstead(s, alarm)} />}
             </div>
           )
         })}
@@ -398,6 +418,22 @@ function AlarmRows({ s, kind }: { s: MayorlyState; kind: 'electron' | 'web' }) {
       </Row>
     </>
   )
+}
+
+/** A sound file stays on the computer it was uploaded to, also where the alarms are the same everywhere: says what plays here. */
+function ElsewhereNote({ choice, instead }: { choice: AlarmChoice; instead: AlarmChoice }) {
+  const [heard, setHeard] = useState(true)
+  const [plain, setPlain] = useState(false)
+  useEffect(() => {
+    let on = true
+    void Promise.all([alarmIsHere(choice), alarmIsHere(instead)]).then(([a, b]) => {
+      if (on) (setHeard(a), setPlain(!b))
+    }, () => {})
+    return () => void (on = false)
+  }, [choice.customId, choice.tone, instead.customId, instead.tone])
+  if (heard) return null
+  const name = plain ? 'Classic' : instead.tone === 'custom' ? instead.customName : ALARM_TONES.find((t) => t.id === instead.tone)?.label
+  return <p className="field-help alarm-note">{choice.customName} is a file on another computer. This one plays {name}.</p>
 }
 
 function AccountRow() {
@@ -713,16 +749,19 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
       setting="new ledger, create ledgers, consolidate, fold, merge ledgers, confidence, threshold, tune"
     >
       <div className="checks">
-        <Check label="Start a ledger when nothing fits" value={clerk.createLedgers} onChange={(createLedgers) => set({ createLedgers })} />
-        <Check label="Fold its own ledgers into ones that overlap" value={clerk.consolidate} onChange={(consolidate) => set({ consolidate })} />
+        <Check scope="clerk.createLedgers" label="Start a ledger when nothing fits" value={clerk.createLedgers} onChange={(createLedgers) => set({ createLedgers })} />
+        <Check scope="clerk.consolidate" label="Fold its own ledgers into ones that overlap" value={clerk.consolidate} onChange={(consolidate) => set({ consolidate })} />
       </div>
       {(clerk.createLedgers || clerk.consolidate) && (
         <>
-          <label className="field">
-            <span className="field-label caps">How sure</span>
-            <input type="range" min={0.5} max={0.99} step={0.01} value={level} onChange={(e) => set({ minConfidence: Number(e.target.value) })} />
-            <span className="field-help mono num">{pct(level)} {whose}</span>
-          </label>
+          <div className="scoped-field">
+            <label className="field">
+              <span className="field-label caps">How sure</span>
+              <input type="range" min={0.5} max={0.99} step={0.01} value={level} onChange={(e) => set({ minConfidence: Number(e.target.value) })} />
+              <span className="field-help mono num">{pct(level)} {whose}</span>
+            </label>
+            <ScopeMark k="clerk.minConfidence" what="How sure" />
+          </div>
           <p className="field-help">
             {running
               ? `Tuning: ${ai.tuningDone ?? 0} of ${TRIALS.length} sample lines filed, half that fit a ledger and half that need a new one. One every few seconds, to stay inside the provider's rate limit.`
@@ -869,7 +908,10 @@ function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
       {key.note && <div className="switch-rule-key-note">{key.note}</div>}
       <p className={`field-help switch-rule-help ${open ? 'open' : ''}`}>{help}</p>
       {rule === 'aiPrompt' && value && <ClaudeHookLink />}
-      <button type="button" className="switch-rule-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>
+      <div className="switch-rule-foot">
+        <button type="button" className="switch-rule-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>
+        <ScopeMark k={`autoSwitch.${rule}`} what={label} />
+      </div>
     </div>
   )
 }
@@ -1018,6 +1060,7 @@ function ClerkAllowance({ clerk, set }: { clerk: ClerkSettings; set: (p: Partial
   )
   return (
     <Row
+      scope="clerk.allow"
       title="Instructions"
       desc={<>Type an instruction into Capture, like "set work to weekdays 7am to 4pm" or "every workday add PRO: CWILL {'{date}'}". Start a line with ! to make sure it is read as one.</>}
       setting="permissions, instructions, auto approve, ask first, what the clerk may do"
@@ -1149,8 +1192,8 @@ function KeySyncRow({ sync }: { sync: AiKeySync }) {
  * and the one you chose. Edit the wording, add your own, remove what no longer holds.
  */
 /** A choice of a few, side by side. */
-function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
-  return (
+function Seg<T extends string>({ label, value, options, onChange, scope }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; scope?: ScopedKey }) {
+  const field = (
     <div className="field">
       <span className="field-label caps">{label}</span>
       <div className="seg" role="radiogroup" aria-label={label}>
@@ -1160,6 +1203,7 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
       </div>
     </div>
   )
+  return scope ? <div className="scoped-field">{field}<ScopeMark k={scope} what={label} /></div> : field
 }
 
 function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => void }) {
@@ -1174,16 +1218,16 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
   return (
     <Row
       title="Eye break"
-      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The timer runs on. It waits until you stop typing, and never comes in a call, a game or a full screen film. A rest starts the 20 minutes over. Esc or Skip ends it. On this computer only.${IS_MAC ? ' Showing slides from a browser on a second screen? Turn on gaming mode first.' : ''}`}
+      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The timer runs on. It waits until you stop typing, and never comes in a call, a game or a full screen film. A rest starts the 20 minutes over. Esc or Skip ends it.${IS_MAC ? ' Showing slides from a browser on a second screen? Turn on gaming mode first.' : ''}`}
       setting="eye break, eyes, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes"
     >
       <div className="checks">
-        <Check label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />
+        <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />
       </div>
       {says && <p className="field-help">{says}</p>}
       <div className="rules chore-how">
-        <Seg label="When" value={eyes.when} options={[{ id: 'focus', label: 'In focus' }, { id: 'always', label: 'Any time' }]} onChange={(when) => set({ ...eyes, when })} />
-        <Seg label="Screens" value={eyes.everyScreen ? 'every' : 'one'} options={[{ id: 'every', label: 'Every screen' }, { id: 'one', label: "The tomato's" }]} onChange={(v) => set({ ...eyes, everyScreen: v === 'every' })} />
+        <Seg scope="eyes.when" label="When" value={eyes.when} options={[{ id: 'focus', label: 'In focus' }, { id: 'always', label: 'Any time' }]} onChange={(when) => set({ ...eyes, when })} />
+        <Seg scope="eyes.everyScreen" label="Screens" value={eyes.everyScreen ? 'every' : 'one'} options={[{ id: 'every', label: 'Every screen' }, { id: 'one', label: "The tomato's" }]} onChange={(v) => set({ ...eyes, everyScreen: v === 'every' })} />
         <div className="field">
           <span className="field-label caps">See it</span>
           <div className="btn-row"><button type="button" className="btn" onClick={() => bridge.eyes?.now()}><Play size={14} /> Try</button></div>
@@ -1212,11 +1256,15 @@ function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) =
   return (
     <Row
       title="Chores"
-      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins, and nothing is counted. Claude and other assistants with the Mayorly connector can read and change the list too."
+      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins, and nothing is counted. The list is the same on all your devices. Claude and other assistants with the Mayorly connector can read and change it too."
       setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry"
     >
       <div className="checks">
-        <Check label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
+        <Check scope="chores" label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
+      </div>
+      <div className="rules chore-how">
+        <Seg label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
+        <Seg label="Once done, ask again" value={c.again} options={[{ id: 'day', label: 'The next day' }, { id: 'turn', label: 'At its turn' }]} onChange={(again) => set({ ...c, again })} />
       </div>
       {list.length === 0 ? (
         <p className="field-help">No chores yet, so rests ask for nothing. Write one below, or paste a list, one a line.</p>
@@ -1262,10 +1310,6 @@ function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) =
           {note.undo && <button type="button" className="btn ghost small" onClick={() => putBack(note.undo!)}>Put it back</button>}
         </p>
       )}
-      <div className="rules chore-how">
-        <Seg label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
-        <Seg label="Once done, ask again" value={c.again} options={[{ id: 'day', label: 'The next day' }, { id: 'turn', label: 'At its turn' }]} onChange={(again) => set({ ...c, again })} />
-      </div>
     </Row>
   )
 }
@@ -1588,36 +1632,36 @@ function TextSize({ label, value, onChange }: { label: string; value: number; on
   )
 }
 
-function Num({ label, help, value, min, max, step = 1, onChange }: { label: string; help: string; value: number; min: number; max: number; step?: number; onChange: (n: number) => void }) {
-  const [text, setText] = useState(String(value))
-  const [editing, setEditing] = useState(false)
+function Num({ label, help, value, min, max, step = 1, scope, onChange }: { label: string; help: string; value: number; min: number; max: number; step?: number; scope: ScopedKey; onChange: (n: number) => void }) {
+  // What was typed since the box was entered. Left with nothing typed, it keeps nothing: the value may be another
+  // device's change of a moment ago.
+  const [typed, setTyped] = useState<string | null>(null)
   const commit = () => {
-    setEditing(false)
-    const n = Math.min(max, Math.max(min, Math.round(Number(text) / step) * step || min))
-    setText(String(n))
+    setTyped(null)
+    if (typed === null) return
+    const n = Math.min(max, Math.max(min, Math.round(Number(typed) / step) * step || min))
     if (n !== value) onChange(n)
   }
   return (
-    <label className="field">
-      <span className="field-label caps">{label}</span>
-      <input
-        className="mono num"
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={editing ? text : String(value)}
-        onFocus={(e) => {
-          setText(String(value))
-          setEditing(true)
-          e.target.select()
-        }}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      />
-      <span className="field-help">{help}</span>
-    </label>
+    <div className="scoped-field">
+      <label className="field">
+        <span className="field-label caps">{label}</span>
+        <input
+          className="mono num"
+          type="number"
+          min={min}
+          max={max}
+          step={step}
+          value={typed ?? String(value)}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        <span className="field-help">{help}</span>
+      </label>
+      <ScopeMark k={scope} what={label} />
+    </div>
   )
 }
 
@@ -1644,6 +1688,7 @@ function BirthdayRow({ s }: { s: MayorlyState }) {
   const allow = () => void link?.ask().then(setSt)
   return (
     <Row
+      scope={reads ? 'birthdays' : undefined}
       title="Birthdays"
       desc="Birthdays saved in Contacts on your Mac or iPhone show on the calendar every year. Only each card's name and birthday are read; the year of birth stays out."
       setting="birthdays, contacts, birthday calendar, address book, anniversaries"
@@ -1681,12 +1726,13 @@ function BirthdayRow({ s }: { s: MayorlyState }) {
   )
 }
 
-function Check({ label, value, onChange, tip: tipAttrs }: { label: string; value: boolean; onChange: (v: boolean) => void; tip?: Record<string, string> }) {
-  return (
+function Check({ label, value, onChange, tip: tipAttrs, scope }: { label: string; value: boolean; onChange: (v: boolean) => void; tip?: Record<string, string>; scope?: ScopedKey }) {
+  const box = (
     <label className="check" {...tipAttrs}>
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
       <span className="check-box" aria-hidden />
       <span>{label}</span>
     </label>
   )
+  return scope ? <div className="scoped">{box}<ScopeMark k={scope} what={label} /></div> : box
 }

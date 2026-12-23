@@ -5,6 +5,8 @@
 // composes ('†' for Option+T) or 'Dead' (Option+N), so e.key alone can never match a
 // hotkey or a Plus menu key there. e.code still says which key it was.
 
+import { acceleratorHere } from '../../../shared/accelerator'
+
 export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** 't' for KeyT however it was modified, '3' for Digit3, otherwise the key name ('Escape', 'Enter'). */
@@ -91,7 +93,7 @@ const MAC_NAMES: Record<string, string> = {
 
 /** An accelerator as the keycaps read on this machine. Stored strings keep Electron's cross-platform spelling. */
 export function hotkeyLabel(accelerator: string): string {
-  if (!IS_MAC) return accelerator
+  if (!IS_MAC) return acceleratorHere(accelerator, false)
   return accelerator
     .split('+')
     .map((t) => MAC_NAMES[t.toLowerCase()] ?? t)

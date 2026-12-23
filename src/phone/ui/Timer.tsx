@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
-  balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel,
+  balance, blockView, switchSession, clock, dayStats, objectives, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
   type MayorlyState,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
@@ -187,7 +187,7 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
           <>
             <span className="ledger-line"><i className="dot rest-dot" aria-hidden />Rest, then</span>
             <span className={`task-title ${after ? '' : 'placeholder'}`}>{after ? after.title : afterLedger ? `${afterLedger.name}, ledger time` : 'Back to the desk'}</span>
-            <span className="crop num">{s.settings.autoStartFocus ? 'Starts on its own when the rest ends' : 'Starts when you tap Start'}</span>
+            <span className="crop num">{timersOf(s).autoStartFocus ? 'Starts on its own when the rest ends' : 'Starts when you tap Start'}</span>
           </>
         ) : (<>
         {!(idle && !nextUp) && <span className="ledger-line">

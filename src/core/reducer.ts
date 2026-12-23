@@ -1,6 +1,6 @@
 import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
-import { DEFAULT_SETTINGS } from './seed'
+import { DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
   Birthday, Block, ChoreSettings, Ctx, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx,
@@ -9,7 +9,8 @@ import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focus
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
 import { migrate } from './seed'
 import { deskWinner, mergeStates, replaceState, yielded, type SyncBase } from './merge'
-import { awaySince, giveClaim, giveWord, heldRun, isPhone, knownEnd, leftAt, meet, overlaps, stopsAt, toldOf, unheld, without, wordsOf } from './handover'
+import { accountCopy, commonSettings, DEVICE_SETTINGS, forgetOwn, groupOf, isGroup, joined, keptBy, ownPart, ownSays, patchWithout, rescoped, sayCommon, SCOPES, scopeOf, settingOf, settleHere, timersOf, withSetting, withOwn, YOUNG_SETTINGS, type Scope, type ScopedKey } from './scope'
+import { awaySince, giveClaim, giveStop, giveWord, heldRun, isPhone, knownEnd, leftAt, meet, overlaps, stopsAt, toldOf, unheld, without, wordsOf } from './handover'
 import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
@@ -18,30 +19,24 @@ import { brief, cut } from './format'
 import { sameValue } from './same'
 import { askedChore, CHORE_FORGET_MS, choreFor, choreId, choreNamed, CHORES_CAP, choresOf, choreTitle } from './chores'
 
-/** Settings that belong to the machine, not the account: a sync never overwrites them. */
-export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'runWhenClosed', 'setOn'] as const
-
-/**
- * A machine's own settings that are younger than some of the apps still in use. An app from before one does not
- * know whose it is: it takes another device's by sync, and its update would find it on. So each is kept with the
- * device it was set on (`setOn`), and what a launch finds of another device's goes back to how it starts.
- */
-export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed'] as const satisfies readonly (keyof Settings)[]
-
-export function ownSettings(s: MayorlyState, device: Id): MayorlyState {
-  const others = YOUNG_SETTINGS.filter((k) => s.settings.setOn?.[k] !== device && !sameValue(s.settings[k], DEFAULT_SETTINGS[k]))
-  return others.length ? { ...s, settings: { ...s.settings, ...Object.fromEntries(others.map((k) => [k, DEFAULT_SETTINGS[k]])) } } : s
-}
-
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
   const young = YOUNG_SETTINGS.filter((k) => k in patch)
   return young.length && device ? { ...settings, setOn: { ...settings.setOn, ...Object.fromEntries(young.map((k) => [k, device])) } } : settings
 }
 
-/** Only settings that belong to this computer: changing them says nothing about who is at the desk. */
-export const isDeviceOnly = (a: Action): boolean =>
-  a.type === 'settings/update' && Object.keys(a.patch).every((k) => (DEVICE_SETTINGS as readonly string[]).includes(k))
+/**
+ * A launch, after an app that did not know whose a setting is: one made universal elsewhere meanwhile holds here from
+ * now on, and what another device set of the young ones goes back to how it starts, but for one the account has for all.
+ */
+export function ownSettings(s: MayorlyState, device: Id): MayorlyState {
+  const now = joined(s)
+  const others = YOUNG_SETTINGS.filter((y) => s.settings.setOn?.[y] !== device)
+  const shared = (Object.keys(SCOPES) as ScopedKey[]).filter((k) => others.some((y) => y === groupOf(k)) && scopeOf(now, k) === 'universal')
+  const fresh = { ...now.settings, ...Object.fromEntries(others.map((y) => [y, DEFAULT_SETTINGS[y]])) }
+  const next = cleanSettings({ ...now, settings: shared.reduce((x, k) => withSetting(x, k, settingOf(now.settings, k)), fresh) })
+  return sameValue(next.settings, s.settings) ? s : next
+}
 
 export type Action =
   /**
@@ -178,6 +173,8 @@ export type Action =
    */
   | { type: 'desk/claim'; name: string; asked?: boolean }
   | { type: 'settings/update'; patch: Partial<Settings> }
+  /** A setting made Universal, or this device's own (scope.ts). `back`: what the account has again, for one changed here just now (rescoped). */
+  | { type: 'settings/scope'; key: ScopedKey; scope: Scope; back?: { to?: unknown } }
   /** From outside the computer (the connector): its own settings, changed at its next sync. `device` null is every computer. */
   | { type: 'settings/order'; device: Id | null; patch: DeepPartial<Settings> }
   /**
@@ -197,8 +194,10 @@ export interface Result {
 /** Older builds strip the new planner controls and clamp the day range. Keep our choices
  * when those fields are absent; documents from a current build still sync them normally. */
 function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
-  const incoming = migrate(raw)
-  if (!incoming) return null
+  const migrated = migrate(raw)
+  if (!migrated) return null
+  // A device's own choices are never another's: from a save somebody imports, the account's come, not what it kept.
+  const incoming = accountCopy(migrated)
   const calendar = (raw as Partial<MayorlyState>).settings?.calendar
   if (calendar?.mode === undefined) {
     incoming.settings.calendar.mode = local.settings.calendar.mode
@@ -341,7 +340,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     incoming = unheld(incoming)
     const winner = deskWinner(state, incoming, ctx.device)
     const taker = winner === 'incoming' ? incoming.desk.device : null
-    const { words, mine, theirs } = meet(state, incoming, ctx.device)
+    const { words: said, mine, theirs } = meet(state, incoming, ctx.device)
+    // One that is running still has got as far as now.
+    const words = said.map((w) => (w.until !== undefined && w.until > ctx.now ? { ...w, until: Math.max(w.at, ctx.now) } : w))
     // Each clock counts for as long as its copy had heard what the desk was told last. This device's own may not
     // have caught up with the time it slept through; of another's, what it sent is all there is.
     let local = state
@@ -375,8 +376,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     // The desk is another device's from here on, and what ran here went as far as now.
     if (winner === 'incoming' && state.desk.heldAt === null && state.desk.device?.id === ctx.device) local = { ...local, segments: local.segments.map((x) => (x.end === null ? { ...x, end: Math.max(x.start, ctx.now) } : x)) }
     let next = action.type === 'sync/merge' ? mergeStates(local, incoming, action.syncedAt, ctx.device, action.base) : replaceState(local, incoming, ctx.device)
-    next.settings = sanitiseSettings({ ...next.settings, ...Object.fromEntries(DEVICE_SETTINGS.map((k) => [k, state.settings[k]])) })
-    next.settings = carryOut(next.settings, state.deviceOrders, incoming.deviceOrders, ctx)
+    next = cleanSettings(settleHere(next, state))
+    next = withOwn({ ...next, settings: carryOut(next, state.deviceOrders, incoming.deviceOrders, ctx) }, ctx.device)
     next.words = words
     next = relabelled(next)
     if (winner === 'local') {
@@ -669,7 +670,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'chore/another': {
       const asked = askedChore(s)
       if (!asked || !s.desk.block) break
-      const next = action.id !== undefined ? choresOf(s).find((c) => c.id === action.id) : s.settings.chores.pick === 'choose' && asked.chore ? null : asked.others[0]
+      const next = action.id !== undefined ? choresOf(s).find((c) => c.id === action.id) : timersOf(s).chores.pick === 'choose' && asked.chore ? null : asked.others[0]
       if (next === undefined || next?.id === asked.chore?.id) break
       s.desk.block.chore = { id: next?.id ?? null, at: asked.at }
       if (next) next.askedAt = Math.max(now, asked.at)
@@ -1109,7 +1110,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       // winning over everyone who acts after it.
       const words = wordsOf(s)
       const at = Math.max(now, (d.device?.at ?? 0) + 1, (words.at(-1)?.at ?? 0) + 1)
-      d.device = { id: ctx.device, name: action.name, at, ...(action.asked ? { asked: true as const } : {}) }
+      // An agent acts by the settings that device last ran by; a person there, by what they are now.
+      const { own, keeps }: ReturnType<typeof ownSays> = !action.asked ? ownSays(s) : d.device?.id === ctx.device ? d.device : {}
+      d.device = { id: ctx.device, name: action.name, at, ...(action.asked ? { asked: true as const } : {}), ...(own ? { own } : {}), ...(keeps ? { keeps } : {}) }
       giveClaim(s, words, gone)
       break
     }
@@ -1211,13 +1214,27 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       f.error = action.error
       break
     }
-    case 'settings/update':
-      s.settings = sanitiseSettings(setHere({ ...s.settings, ...action.patch }, action.patch, ctx.device))
-      break
+    case 'settings/update': {
+      const was = s.settings
+      return { state: withOwn(forgetOwn(sayCommon({ ...s, settings: sanitiseSettings(setHere({ ...was, ...action.patch }, action.patch, ctx.device)) }, was), was), ctx.device), events: ev }
+    }
+    case 'settings/scope': {
+      let next = rescoped(s, action.key, action.scope, action.back)
+      // This device's own from now on, so what it is here stays through a launch.
+      if (next !== s && action.scope === 'device') next = { ...next, settings: setHere(next.settings, { [groupOf(action.key)]: true }, ctx.device) }
+      return { state: withOwn(cleanSettings(next), ctx.device), events: ev }
+    }
     case 'settings/order': {
       const patch = deviceOnly(action.patch)
       if (Object.keys(patch).length === 0) break
       s.deviceOrders = [...s.deviceOrders.filter((o) => now - o.at < ORDER_KEEP_MS), { id: ctx.newId(), at: now, device: action.device, patch }].slice(-ORDER_CAP)
+      // What the account has for all is changed here and now, once, and every device that follows it hears so: but for
+      // what the one device asked keeps to itself, which is changed there alone. The order is for that, and for an app
+      // from before there was a choice (carryOut).
+      const keeps = keptBy(s, action.device)
+      const was = sanitiseSettings(commonSettings(s))
+      const { common } = sayCommon({ ...s, settings: sanitiseSettings(mergeSettings(was, patchWithout(patch, (key) => keeps.includes(key)))) }, was)
+      if (common) s.common = common
       break
     }
   }
@@ -1261,7 +1278,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
     // The couch is its own sitting; whatever was running is parked for the quick switch.
     park(s, now, ev)
     const sittingId = ctx.newId()
-    s.sittings.push({ id: sittingId, startedAt: now, endedAt: null, tomatoMs: s.settings.focusMin * 60_000, focusMs: 0, tomatoes: 0, ledgerTomatoes: {}, tokens: 0 })
+    s.sittings.push({ id: sittingId, startedAt: now, endedAt: null, tomatoMs: timersOf(s).focusMin * 60_000, focusMs: 0, tomatoes: 0, ledgerTomatoes: {}, tokens: 0 })
     s.desk.sittingId = sittingId
     s.desk.plan = plan
     const block = firstBlock(s, plan, now)
@@ -1280,7 +1297,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
       id,
       startedAt: now,
       endedAt: null,
-      tomatoMs: s.settings.focusMin * 60_000,
+      tomatoMs: timersOf(s).focusMin * 60_000,
       focusMs: 0,
       tomatoes: 0,
       ledgerTomatoes: {},
@@ -1306,7 +1323,8 @@ function startBlock(s: MayorlyState, ctx: Ctx, ev: HudEvent[], block: Block, at:
     return
   }
   // With nobody at the computer a rest may run, and nothing after it: work and the couch wait for somebody to be there.
-  const auto = !waits && (force || (block.kind === 'rest' ? s.settings.autoStartRest : s.settings.autoStartFocus && awaySince(s.desk) === null))
+  const timers = timersOf(s)
+  const auto = !waits && (force || (block.kind === 'rest' ? timers.autoStartRest : timers.autoStartFocus && awaySince(s.desk) === null))
   s.desk.block = block
   if (block.kind !== 'rest') s.desk.restTask = null
   else askChore(s, block, at)
@@ -1791,6 +1809,8 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
     }
   }
   if (!block || block.kind === 'rest') return null
+  // A fresh block is as long as the one the clock would begin after the rest: the timers may have changed, or be another device's.
+  if (rest && (plan.mode === 'pomodoro' || plan.mode === 'couch')) block.durationMs = timersOf(s).focusMin * 60_000
   if (block.kind === 'leisure') {
     const item = s.leisure.find(x => x.id === block!.leisureId && x.archivedAt === null)
     if (!item) return null
@@ -1885,6 +1905,8 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       d.bankMs += Math.max(0, end - d.runStartedAt!)
       d.runStartedAt = null
       d.status = 'paused'
+      // Whoever had not heard that nobody was there took it to be going on.
+      giveStop(s, ctx.device, end)
       return
     }
     const next = advanceDesk(s, ctx, end)
@@ -2133,6 +2155,9 @@ function validFiling(s: MayorlyState, f: Filing): boolean {
   return true
 }
 
+/** What came in from elsewhere, or was put away here long ago, may be another version's. */
+const cleanSettings = (s: MayorlyState): MayorlyState => ({ ...s, settings: sanitiseSettings(s.settings) })
+
 export function sanitiseSettings(x: Settings): Settings {
   // 0.1.66 kept the Claude rule as `claudeSwitch`; `migrate` carried it into the auto switch rules, and it goes.
   // 0.1.97's one switch effect, `switchPulse`, became the switch's style in `impact`.
@@ -2145,6 +2170,7 @@ export function sanitiseSettings(x: Settings): Settings {
     longRestEvery: clampInt(x.longRestEvery, 1, 12, 4),
     hudScale: Math.min(1.6, Math.max(0.7, Number(x.hudScale) || 1)),
     hudSide: x.hudSide === 'left' ? 'left' : 'right',
+    hotkeys: hotkeysOf(x.hotkeys),
     text: { pet: textSize(x.text?.pet), deck: textSize(x.text?.deck), plus: textSize(x.text?.plus) },
     calendar: sanitiseCalendar(x.calendar),
     alarms: sanitiseAlarms(x.alarms),
@@ -2173,8 +2199,6 @@ const ORDER_CAP = 50
 const deviceOnly = (patch: DeepPartial<Settings>): DeepPartial<Settings> =>
   Object.fromEntries(Object.entries(patch ?? {}).filter(([k, v]) => v !== undefined && (DEVICE_SETTINGS as readonly string[]).includes(k)))
 
-const isGroup = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-
 /** `patch` over `base`, group by group, so changing one switch leaves its neighbours. */
 export function mergeSettings<T>(base: T, patch: DeepPartial<NoInfer<T>>): T {
   const out = { ...base } as Record<string, unknown>
@@ -2182,13 +2206,18 @@ export function mergeSettings<T>(base: T, patch: DeepPartial<NoInfer<T>>): T {
   return out as T
 }
 
-/** The orders this computer has not seen yet and that are for it, oldest first. Seen means they were in its copy before this sync. */
-function carryOut(settings: Settings, had: DeviceOrder[], incoming: DeviceOrder[], ctx: Ctx): Settings {
+/**
+ * The orders this computer has not seen yet and that are for it, oldest first, as far as they are about what it keeps
+ * to itself. Seen means they were in its copy before this sync. A setting it has from the account was changed in the
+ * document as the order was given: carried out here as well, an old one would undo what somebody has chosen since.
+ */
+function carryOut(s: MayorlyState, had: DeviceOrder[], incoming: DeviceOrder[], ctx: Ctx): Settings {
   const seen = new Set(had.map((o) => o.id))
   const mine = incoming
     .filter((o) => o && !seen.has(o.id) && (o.device === null || o.device === ctx.device) && ctx.now - o.at < ORDER_KEEP_MS && isGroup(o.patch))
     .sort((a, b) => a.at - b.at)
-  return mine.length ? sanitiseSettings(mine.reduce<Settings>((x, o) => setHere(mergeSettings(x, deviceOnly(o.patch)), o.patch, ctx.device), settings)) : settings
+  const patches = mine.map((o) => ownPart(s, deviceOnly(o.patch))).filter((p) => Object.keys(p).length > 0)
+  return patches.length ? sanitiseSettings(patches.reduce<Settings>((x, p) => setHere(mergeSettings(x, p), p, ctx.device), s.settings)) : s.settings
 }
 
 const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide']

@@ -875,6 +875,50 @@ describe('what a launch knows of the last match', () => {
     }
   })
 
+  it('a setting this device keeps to itself goes out as the account has it, and stays through a launch', async () => {
+    const w = wire()
+    await w.launch()
+    const rests = w.mac.state.settings.autoStartRest
+    w.mac.dispatch({ type: 'settings/scope', key: 'autoStartRest', scope: 'device' })
+    w.mac.dispatch({ type: 'settings/update', patch: { autoStartRest: !rests } })
+    const own = () => ({ rests: w.mac.state.settings.autoStartRest, focus: w.mac.state.settings.focusMin })
+    await vi.advanceTimersByTimeAsync(60_000)
+    // The desk it runs goes by it, and says so to whoever works out what it did; the account's setting is as it was.
+    expect(w.server.state.desk.device).toMatchObject({ id: 'mac', own: { autoStartRest: !rests } })
+    expect([w.server.state.settings.autoStartRest, 'here' in w.server.state]).toEqual([rests, false])
+    w.act({ type: 'entry/capture', text: 'three' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect([w.names(w.server.state), w.server.state.settings.autoStartRest, 'here' in w.server.state]).toEqual([['one', 'three', 'two'], rests, false])
+    // A launch later, with a line typed offline and the account's settings changed meanwhile: merged, each in its place.
+    w.quit()
+    w.write({ type: 'settings/update', patch: { autoStartRest: !rests, focusMin: 40 } })
+    w.write({ type: 'settings/update', patch: { autoStartRest: rests } })
+    w.server.get = 'hang'
+    await w.launch()
+    w.act({ type: 'entry/capture', text: 'four' })
+    w.server.get = 'ok'
+    w.hung.at(-1)!.go()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(kinds(w).at(-1)).toBe('sync/merge')
+    expect([own(), w.server.state.settings.autoStartRest, w.names(w.server.state)]).toEqual([{ rests: !rests, focus: 40 }, rests, ['four', 'one', 'three', 'two']])
+    // Turned back, it is the account's, for the desk too.
+    w.mac.dispatch({ type: 'settings/scope', key: 'autoStartRest', scope: 'universal' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect([own().rests, w.server.state.desk.device]).toEqual([rests, expect.not.objectContaining({ own: expect.anything() })])
+  })
+
+  it('and one made the same on every device goes to them all, and to what is typed on another', async () => {
+    const w = wire()
+    await w.launch()
+    const sound = w.mac.state.settings.sound
+    w.mac.dispatch({ type: 'settings/scope', key: 'sound', scope: 'universal' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(w.server.state.common).toEqual({ sound })
+    w.write({ type: 'settings/update', patch: { sound: !sound } })
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect([w.mac.state.settings.sound, w.server.state.common]).toEqual([!sound, { sound: !sound }])
+  })
+
   it('sends what was changed before there was a session, though the server has nothing new', async () => {
     const w = wire()
     await w.launch()

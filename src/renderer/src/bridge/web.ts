@@ -1,5 +1,5 @@
 import {
-  askedChore, choreShows, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, SLEEP_GAP_MS, switchToAction,
+  accountCopy, askedChore, choreShows, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
@@ -9,6 +9,7 @@ import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type P
 import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
+import { lately } from '../../../shared/lately'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { makeVoice } from '../../../shared/voice'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
@@ -76,9 +77,10 @@ export function createWebBridge(): Bridge {
   // The switch log, in-page: the same record main keeps, for the browser build and its checks.
   const switches: SwitchRecord[] = []
   const switchSubs = new Set<(r: SwitchRecord) => void>()
+  const meant = lately()
   function dispatch(action: Action, why?: SwitchWhy) {
     const now = Date.now()
-    const r = reduce(state, action, { now, newId, random: Math.random, device: 'web' })
+    const r = reduce(state, meant(state, action, now), { now, newId, random: Math.random, device: 'web' })
     const changed = r.state !== state
     const rec = changed ? switchRecord(state, r.state, action, r.events, why, now, newId()) : null
     const before = deskSeen(state)
@@ -341,7 +343,7 @@ export function createWebBridge(): Bridge {
     },
     exportState: async () => {
       // A browser can still hand the state over: as a download.
-      const blob = new Blob([JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), state }, null, 2)], { type: 'application/json' })
+      const blob = new Blob([JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), state: accountCopy(state) }, null, 2)], { type: 'application/json' })
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
       a.download = `Mayorly-${new Date().toISOString().slice(0, 10)}.json`

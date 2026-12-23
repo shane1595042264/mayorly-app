@@ -1,5 +1,6 @@
 import { segmentMs } from './accounting'
 import type { Block, Entry, Id, MayorlyState, Mode, Plan, Superset } from './model'
+import { timersOf } from './scope'
 
 // The planner decides what the desk does next. It never touches time or coins;
 // the reducer owns those. Every function here is pure.
@@ -123,7 +124,7 @@ export interface DeployOpts {
 /** A leisure block: the same length as a focus block, paid with one coin. */
 export function leisureBlock(s: MayorlyState, leisureId: Id, round: number): Block {
   const item = s.leisure.find((x) => x.id === leisureId)
-  return { kind: 'leisure', ledgerId: null, entryId: null, leisureId, durationMs: s.settings.focusMin * MIN, slotIndex: null, round, label: item?.title ?? 'Leisure' }
+  return { kind: 'leisure', ledgerId: null, entryId: null, leisureId, durationMs: timersOf(s).focusMin * MIN, slotIndex: null, round, label: item?.title ?? 'Leisure' }
 }
 
 export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => number): Plan | null {
@@ -165,7 +166,7 @@ export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => num
 }
 
 export function firstBlock(s: MayorlyState, plan: Plan, now: number): Block | null {
-  const minutes = s.settings.focusMin
+  const minutes = timersOf(s).focusMin
   if (plan.mode === 'couch') return plan.leisureId ? leisureBlock(s, plan.leisureId, 1) : null
   if (plan.mode === 'superset') {
     const ss = supersetOf(s, plan)
@@ -187,7 +188,7 @@ export function advance(
   now: number,
   random: () => number,
 ): Block | null {
-  const st = s.settings
+  const st = timersOf(s)
 
   // The couch runs on the pomodoro cadence: leisure, rest, leisure, a long rest every Nth, until you get up or run dry.
   if (plan.mode === 'couch') {

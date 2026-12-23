@@ -213,7 +213,7 @@ describe('birthdays across devices', () => {
   it("keeps this computer's own switch through another's copy", () => {
     const mac = device('mac')
     expect(mac.state.settings.birthdays).toBe(true)
-    expect(isDeviceOnly({ type: 'settings/update', patch: { birthdays: false } })).toBe(true)
+    expect(isDeviceOnly({ type: 'settings/update', patch: { birthdays: false } }, mac.state)).toBe(true)
     mac.do({ type: 'settings/update', patch: { birthdays: false } })
     const theirs = structuredClone(mac.state)
     theirs.settings.birthdays = true

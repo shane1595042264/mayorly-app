@@ -260,14 +260,21 @@ export function startBirthdays(engine: PhoneEngine): void {
   engine.on((s) => {
     if (s.settings.birthdays === on) return
     on = s.settings.birthdays
-    if (on) void reader?.ask('turned on in Settings')
-    else void reader?.refresh('turned off in Settings')
+    // The switch on this phone asks iOS again if it never answered. Turned on by another device (the setting is
+    // universal, core/scope.ts), it is as at launch: read, and iOS asked by the app itself only the first time.
+    if (on && turned) void reader?.ask('turned on in Settings')
+    else void reader?.refresh(on ? 'turned on from another device' : 'turned off in Settings')
   })
 }
 
-/** Settings' switch: this phone's own setting, the app's change, so it claims nothing. */
+/** The switch was turned on this phone just now, not by a sync. */
+let turned = false
+
+/** Settings' switch: the app's change, so it claims nothing. */
 export function setBirthdaysOn(on: boolean): void {
+  turned = true
   engineRef?.dispatch({ type: 'settings/update', patch: { birthdays: on } })
+  turned = false
 }
 
 /** Settings' Allow: iOS asks again if it never answered, else Contacts are read. */

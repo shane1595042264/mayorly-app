@@ -1,7 +1,9 @@
 import type { Block, Desk, Entry, Id, MayorlyState, Segment, TokenTx, Word } from './model'
 import { couchTomatoes, entryTomatoes, focusFromLog, harvestedTomatoes, ledgerKey, ledgerTomatoes, unharvestedTomatoes, wholeTomatoes } from './accounting'
+import { peekNext } from './planner'
 import { blockEndsAt, restSession } from './reducer'
 import { SLEEP_GAP_MS, WORD_CAP } from './rules'
+import { timersOf } from './scope'
 
 // One desk, several copies of it. The device that runs it moves its clock on by itself, the others hold it
 // and watch, and an AI agent acts for it on the server's copy. Each copy keeps the words the desk was given.
@@ -32,7 +34,7 @@ export function stopsAt(s: MayorlyState): number | null {
   const d = s.desk
   const away = awaySince(d)
   if (end !== null || away === null || !d.block || d.runStartedAt === null) return end
-  return Math.max(away, d.runStartedAt + Math.max(0, (d.block.durationMs ?? s.settings.focusMin * 60_000) - d.bankMs))
+  return Math.max(away, d.runStartedAt + Math.max(0, (d.block.durationMs ?? timersOf(s).focusMin * 60_000) - d.bankMs))
 }
 
 /** The run a held desk was in: its interval, which the hold ended here. */
@@ -64,16 +66,28 @@ export function unheld(s: MayorlyState): MayorlyState {
   return desk === s.desk ? s : focusFromLog({ ...s, desk, segments: s.segments.map((x) => (x === run ? { ...x, end: null } : x)) })
 }
 
+/** Whether a desk stands still by `now`, its block having ended at `end`: what comes next begins by itself only as the timers of the device running it say. */
+function waitsAfter(s: MayorlyState, end: number, now: number): boolean {
+  const { autoStartRest, autoStartFocus } = timersOf(s)
+  const next = peekNext(s, end)
+  if (next?.kind !== 'rest') return !next || !autoStartFocus
+  return !autoStartRest || (!autoStartFocus && now >= end + (next.durationMs ?? 0))
+}
+
 /**
  * The clock of a desk held here, where it runs: how long its block has gone, and whether it has ended there, though no
- * word of that has come. A blitz goes on past its estimate, unless nobody is at that computer, and a phone's next
- * block has begun by itself. Null when none is held.
+ * word of that has come. A blitz goes on past its estimate, unless nobody is at that computer, and a phone, locked in a
+ * pocket, goes on to its next block, unless that waits. Null when none is held.
  */
 export function thereNow(s: MayorlyState, now: number): { elapsedMs: number; over: boolean } | null {
   if (s.desk.heldAt === null) return null
   const desk = deskThere(s)
   const stops = stopsAt({ ...s, desk })
-  return { elapsedMs: desk.bankMs + Math.max(0, Math.min(now, stops ?? now) - (desk.runStartedAt ?? now)), over: stops !== null && now >= stops && (!isPhone(desk.device?.id) || awaySince(desk) !== null) }
+  const ended = stops !== null && now >= stops
+  return {
+    elapsedMs: desk.bankMs + Math.max(0, Math.min(now, stops ?? now) - (desk.runStartedAt ?? now)),
+    over: ended && (!isPhone(desk.device?.id) || awaySince(desk) !== null || waitsAfter({ ...s, desk }, stops, now)),
+  }
 }
 
 // ---- The words the desk was given ----
@@ -126,6 +140,13 @@ export function giveWord(was: MayorlyState, s: MayorlyState, ctx: { now: number;
   if ((claimed && last.asked) || (toldOf(was) === toldOf(s) && !(claimed && order))) return
   if (claimed && last.kind === 'used') s.words = [...words.slice(0, -1), { at: last.at, by: last.by }]
   else give(s, words, { at: Math.max(at, last.at + 1), by: ctx.device, kind: s.desk.status === 'running' ? 'self' : 'away' })
+}
+
+/** The desk stopped by itself at `at` on the computer running it, with nobody there (stopsAt): a word of that computer's own, as its going away is. */
+export function giveStop(s: MayorlyState, device: Id, at: number): void {
+  if (!device || s.desk.device?.id !== device) return
+  const words = wordsOf(s)
+  give(s, words, { at: Math.max(at, words.at(-1)!.at + 1), by: device, kind: 'away' })
 }
 
 // ---- Two copies ----
@@ -191,28 +212,35 @@ function side(copy: MayorlyState, self?: Id) {
     /** It went away itself, by the last word it has. */
     away: false,
     since: null as number | null,
-    /** The word it had not heard gave the desk to another device than the computer it ran on, which ran on. */
+    /** The first of them, and whether it gave the desk to another device than the computer it ran on, which ran on. */
+    first: null as Word | null,
     apart: false,
     told: null as number | null,
     astray: null as number | null,
     clock: { off: [], twice: [], since: null } as Clock,
+    /** The words that took the desk from it while it ran on, by how far it did. */
+    ranOn: new Map<string, number>(),
     ran,
     has: (w: Word) => has.has(key(w)),
     // An app from before there were words may have heard any until its last claim. And a desk that ran on on a
     // computer did so there, whether it has been told yet or not.
     knows: (w: Word) => has.has(key(w)) || w.at < start || between(w) || !!words.find((y) => y.at > w.at)?.bare ||
       (w.kind === 'still' && x.device === w.by && x.told === null && x.astray === null && ran(w.at)),
-    miss: (w: Word) => {
+    /** `from`: when what it counts from then on is no other device's. */
+    miss: (w: Word, from = w.at) => {
       // A phone in a pocket counts on whatever happens, and nobody sees it do so.
-      if (x.since === null) x.apart = x.device !== null && x.device !== w.by && !isPhone(x.device)
-      x.since ??= w.at
+      if (x.since === null) [x.first, x.apart] = [w, x.device !== null && x.device !== w.by && !isPhone(x.device)]
+      x.since ??= from
       if (!w.kind || w.kind === 'self') x.told ??= w.at
     },
     /** It has heard again, at that time. */
     back: (at: number) => {
       if (x.since === null) return
       const off = x.apart ? Math.min(at, x.told ?? at, x.astray ?? at) : x.since
-      if (x.since < off) x.clock.twice.push([x.since, off])
+      if (x.since < off) {
+        x.clock.twice.push([x.since, off])
+        x.ranOn.set(key(x.first!), Math.max(...s.segments.map((g) => (g.start < off ? Math.min(off, knownEnd(s, g, self)) : 0))))
+      }
       if (off < at) x.clock.off.push([off, at])
       x.since = x.told = x.astray = null
     },
@@ -230,10 +258,15 @@ function side(copy: MayorlyState, self?: Id) {
  */
 export function meet(mine: MayorlyState, theirs: MayorlyState, self?: Id): Meeting {
   const [a, b] = [side(mine, self), side(theirs)]
-  const all = [...new Map([...wordsOf(mine), ...wordsOf(theirs)].map((w) => [key(w), w])).values()]
+  /** The same word with the later of its two times (`until`). */
+  const further = (w: Word, until = 0): Word => (until > (w.until ?? w.at) ? { ...w, until } : w)
+  const all = [...[...wordsOf(mine), ...wordsOf(theirs)].reduce((list, w) => list.set(key(w), further(w, list.get(key(w))?.until)), new Map<string, Word>()).values()]
     .sort((x, y) => x.at - y.at || (key(x) < key(y) ? -1 : 1))
   let last: Meeting['last'] = null
+  // How far a computer is known to have run on that the desk was taken from: one that goes away then took no time from it.
+  let past = 0
   const words = all.flatMap((w): Word[] => {
+    past = Math.max(past, w.until ?? 0)
     const [on, off] = [[a, b].filter((x) => x.knows(w)), [a, b].filter((x) => !x.knows(w))]
     const [one, other] = [on[0], off[0]]
     const itself = w.kind === 'self' || w.kind === 'away'
@@ -256,7 +289,7 @@ export function meet(mine: MayorlyState, theirs: MayorlyState, self?: Id): Meeti
       x.device = w.by
       x.away = w.kind === 'away'
     }
-    other?.miss(w)
+    other?.miss(w, w.kind === 'away' ? Math.max(w.at, past) : w.at)
     last = !other ? null : one === a ? 'mine' : 'theirs'
     return [w]
   })
@@ -271,7 +304,8 @@ export function meet(mine: MayorlyState, theirs: MayorlyState, self?: Id): Meeti
     x.clock.since = x.since
     x.back(Infinity)
   }
-  return { words: [...new Map(words.map((w) => [key(w), w])).values()].slice(-WORD_CAP), mine: a.clock, theirs: b.clock, last }
+  const said = words.map((w) => further(w, Math.max(a.ranOn.get(key(w)) ?? 0, b.ranOn.get(key(w)) ?? 0)))
+  return { words: [...new Map(said.map((w) => [key(w), w])).values()].slice(-WORD_CAP), mine: a.clock, theirs: b.clock, last }
 }
 
 /** Where in those spans one copy counted the desk and the other did as well, in intervals that are not one and the same. `self`: the device whose own copy is one of them, by which one that is. */
@@ -376,7 +410,8 @@ function seenTo(s: MayorlyState): number {
  * when it went; one an agent started for it later runs to the end of the block that was asked for. With
  * nothing to say when it went, a block the clock ended long ago does, since a computer that is up tells of
  * that within a second: then all that is sure of its own run is that it began, or that somebody was there.
- * A blitz has no end of its own, but grows a tomato every so often, and a computer that is up tells of that too.
+ * A blitz has no end of its own, but grows a tomato every so often, as long as its sitting's are, and a computer that
+ * is up tells of that too.
  * One closed with the timer left going said so itself (awaySince), and its clock is caught up instead.
  * `patience`: how long past its end a block may go unheard of.
  */
@@ -395,10 +430,11 @@ export function leftAt(s: MayorlyState, now: number, last: number | null, patien
   if (end !== null) return now - end <= patience ? null : asked ? end : Math.min(end, known)
   if (last !== null && !gone) return null
   // Of a blitz, what is left of its estimate, or one focus block, is as long as an agent asked for, from when it did: a swap keeps the clock.
-  const tomato = s.settings.focusMin * 60_000
+  const tomato = timersOf(s).focusMin * 60_000
   const from = asked ? Math.max(d.runStartedAt, claimed) : d.runStartedAt
   const left = (d.block.durationMs ?? 0) - d.bankMs - (from - d.runStartedAt)
   const [until, seen] = [from + (left > 0 ? left : tomato), seenTo(s)]
-  if (now - Math.max(until, seen + tomato) <= patience) return null
+  const ripe = s.sittings.find((x) => x.id === d.sittingId)?.tomatoMs ?? tomato
+  if (now - Math.max(until, seen + ripe) <= patience) return null
   return Math.max(seen, asked ? until : known)
 }

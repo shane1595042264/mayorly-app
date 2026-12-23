@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { awaySince, ownSettings, reduce, SLEEP_GAP_MS, type Action, type HudEvent, type MayorlyState } from '../core/index'
 import { endedIn, endedSince, LATE_MS, type Missed } from '../shared/away'
+import { lately } from '../shared/lately'
 import { switchRecord, type SwitchRecord, type SwitchWhy } from '../shared/switchlog'
 import type { Store } from './store'
 
@@ -34,6 +35,8 @@ export class Engine {
   private lastPersistedBeat = 0
   private gone = new Set<Gone>()
   private missed: Missed[] = []
+  /** A setting changed here and then kept to this computer goes back to what it was on the others. */
+  private meant = lately()
 
   constructor(private store: Store, private device: Device) {
     const saved = store.load(randomUUID)
@@ -173,8 +176,9 @@ export class Engine {
     const ctx = { now: Date.now(), newId: randomUUID, random: Math.random, device: this.device.id }
     const before = this.state
     const events: HudEvent[] = []
+    const said = this.meant(before, action, ctx.now)
     for (const a of actions) {
-      const r = reduce(this.state, a, ctx)
+      const r = reduce(this.state, a === action ? said : a, ctx)
       this.state = r.state
       events.push(...r.events)
     }

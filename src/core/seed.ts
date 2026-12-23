@@ -4,6 +4,7 @@ import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
 import { cleanChores } from './chores'
 import { cleanBooks } from './birthdays'
+import { cleanHere, isGroup } from './scope'
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   plus: 'Alt+T',
@@ -209,6 +210,9 @@ export function migrate(raw: unknown): MayorlyState | null {
     deviceOrders: Array.isArray(x.deviceOrders) ? x.deviceOrders : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),
     birthdays: cleanBooks(x.birthdays),
+    ...cleanHere(x.here),
+    // Another version may know of settings this one does not: theirs stay as they came.
+    common: isGroup(x.common) ? x.common : undefined,
     ...(x.words === undefined ? {} : { words: (Array.isArray(x.words) ? x.words : []).filter((w) => w && Number.isFinite(w.at) && typeof w.by === 'string') }),
   } as MayorlyState))))))
 }

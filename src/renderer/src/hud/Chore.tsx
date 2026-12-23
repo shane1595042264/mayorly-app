@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowsClockwise, Broom, Check, ListBullets } from '@phosphor-icons/react'
-import { askedChore, choreShows, type MayorlyState } from '@core/index'
+import { askedChore, choreShows, timersOf, type MayorlyState } from '@core/index'
 import { REST_COLOR } from '../../../shared/impact'
 import type { Layout } from '../../../shared/bridge'
 import type { PanelWhere } from '../../../shared/pet'
@@ -41,7 +41,7 @@ export function ChoreCard({ s, style, where = 'above' }: { s: MayorlyState; styl
   if (!asked) return null
   const { chore, done, others } = asked
   const key = s.settings.hotkeys.clear
-  const choose = s.settings.chores.pick === 'choose'
+  const choose = timersOf(s).chores.pick === 'choose'
   const later = (
     <button
       type="button"

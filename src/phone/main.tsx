@@ -33,7 +33,9 @@ async function boot() {
   if (native) void StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
   engine.onEvents(afterEvents)
+  // Followed as it changes: another device may turn it, where it is the same on all of them (core/scope.ts).
   setSoundEnabled(engine.state.settings.sound)
+  engine.on((s) => setSoundEnabled(s.settings.sound))
   warmAudio()
   engine.on((s) => void showDesk(s, engine.deviceId))
   // ?demo and ?fresh in a browser: the console (and scripts/shot.cjs) can read and drive it, as on the desktop's web build.

@@ -1,5 +1,5 @@
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications'
-import { awaySince, unheld, type MayorlyState } from '@core/index'
+import { awaySince, ownTimers, timersOf, unheld, type MayorlyState } from '@core/index'
 import { EYE, eyeBreaks, eyeRun } from '../shared/eyes'
 import { ahead } from './endings'
 import type { PhoneEngine } from './engine'
@@ -39,7 +39,7 @@ export const NO_PLAN: Plan = { key: '', at: 0, open: false, breaks: [], last: nu
 export function courseOf(s: MayorlyState, device: string): string {
   const d = s.desk
   const here = !d.device || d.device.id === device
-  return JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, d.away, s.settings.autoStartFocus, s.settings.autoStartRest, s.settings.chores, s.chores, s.settings.eyes.on])
+  return JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, d.away, ownTimers(s), timersOf(s), s.chores, s.settings.eyes.on])
 }
 
 /** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, which takes a tenth of a second on a full save. */

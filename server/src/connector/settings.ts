@@ -1,4 +1,4 @@
-import { ALARM_TONES, mergeSettings, type CalendarSettings, type ClerkSettings, type DeepPartial, type HoursWindow, type MayorlyState, type Settings } from './core.js'
+import { ALARM_TONES, commonSettings, keptBy, mergeSettings, patchWithout, scopeOf, type CalendarSettings, type ClerkSettings, type DeepPartial, type HoursWindow, type MayorlyState, type ScopedKey, type Settings, type TimerSettings } from './core.js'
 import * as z from 'zod/v4'
 import { ToolError, findLedger, ledgerOf, zoneOf } from './account.js'
 import { change, HOTKEY_NAMES } from './edit.js'
@@ -6,7 +6,8 @@ import { change, HOTKEY_NAMES } from './edit.js'
 // Settings through the connector, in names and units an agent can write: hours as "09:00-17:00",
 // ledgers by code. The account's settings are written where they are and sync. A computer keeps some
 // to itself (DEVICE_SETTINGS: hotkeys, sound, the auto switch rules); those go as a settings/order,
-// which that computer carries out once when its next sync brings it.
+// which that computer carries out once when its next sync brings it. A person can make one of those the
+// same on every device, or keep an account's to one device (core/scope.ts); the answers say which.
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide'] as const
@@ -64,10 +65,12 @@ export const settingsShape = {
       on, when: z.enum(['focus', 'always']).optional().describe('focus: the 20 minutes count in focus blocks that computer runs. always: whenever someone is at it, rests and the couch aside.'), every_screen: on,
     }).optional().describe('The 20-20-20 eye break: every 20 minutes that computer\'s screen goes black for 20 seconds, never in a call, a game or a full screen film. Off unless asked for.'),
     hotkeys: z.strictObject(Object.fromEntries(HOTKEY_NAMES.map((k) => [k, accel.optional()]))).optional().describe('Global shortcuts, such as {"capture": "Alt+N"}; "" turns one off. On a Mac Alt is Option.'),
-  }).optional().describe('Settings each computer keeps to itself.'),
+  }).optional().describe('Settings each computer keeps to itself, but for those the person made the same on every device (same_on_every_device in mayorly_get_settings): changed on one, those change on all.'),
   apply_computer_to: z.enum(['active_computer', 'every_computer']).default('active_computer').describe('Where the computer settings go: the one that last ran the desk, or all of them and the phone.'),
 }
 export type SettingsEdit = z.infer<z.ZodObject<typeof settingsShape>>
+
+const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
 const two = (n: number) => String(n).padStart(2, '0')
 const hhmm = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`
@@ -85,13 +88,42 @@ function weekIn(base: HoursWindow[][], given: Partial<Record<(typeof DAYS)[numbe
   }) ?? base[i] ?? [])
 }
 
-export function settingsView(s: MayorlyState) {
-  const x = s.settings
-  const c = x.calendar
+const timerOut = (x: Partial<TimerSettings>) => ({ focus_min: x.focusMin, short_rest_min: x.shortRestMin, long_rest_min: x.longRestMin, long_rest_every: x.longRestEvery, auto_start_focus: x.autoStartFocus, auto_start_rest: x.autoStartRest })
+const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick, again: x.again })
+
+/** The names here of the computer settings a person can make the same on every device. */
+const NAMES: Partial<Record<ScopedKey, string>> = {
+  sound: 'sound', openAtLogin: 'open_at_login', runWhenClosed: 'run_when_closed', trayTimer: 'menu_bar_timer', hudScale: 'scale', text: 'text_size', immersive: 'immersive_ground', alarms: 'alarms', impact: 'impact',
+  tips: 'tips', 'eyes.on': 'eye_break.on', 'eyes.when': 'eye_break.when', 'eyes.everyScreen': 'eye_break.every_screen', hotkeys: 'hotkeys', 'autoSwitch.aiPrompt': 'auto_switch.aiPrompt', 'autoSwitch.streamDeath': 'auto_switch.streamDeath', 'autoSwitch.streamMute': 'auto_switch.streamMute',
+  'autoSwitch.streamOpen': 'auto_switch.streamOpen', 'autoSwitch.streamAd': 'auto_switch.streamAd', 'autoSwitch.leaguePlay': 'auto_switch.leaguePlay', 'autoSwitch.bg3Loading': 'auto_switch.bg3Loading',
+}
+
+/**
+ * What the device that runs the desk keeps to itself, as far as its claim says: its timer settings, which the account's
+ * do not reach, and which of those made the same on every device.
+ */
+function ownOf(s: MayorlyState) {
+  const { id = null, name, own } = s.desk.device ?? {}
+  const settings = keptBy(s, id).map((key) => NAMES[key]).filter((x): x is string => !!x)
+  if (!own && !settings.length) return null
+  const { chores, ...timers } = own ?? {}
+  const timer = clean(timerOut(timers))
   return {
-    summary: `Settings of the account, and the computer settings as ${s.desk.device?.name ?? 'the last computer'} or another computer last synced them.`,
-    timer: { focus_min: x.focusMin, short_rest_min: x.shortRestMin, long_rest_min: x.longRestMin, long_rest_every: x.longRestEvery, auto_start_focus: x.autoStartFocus, auto_start_rest: x.autoStartRest },
-    chores: { on: x.chores.on, pick: x.chores.pick, again: x.chores.again },
+    device: name ?? 'the device that ran the desk last',
+    ...(Object.keys(timer).length ? { timer } : {}), ...(chores ? { chores: choresOut(chores) } : {}), ...(settings.length ? { computer_settings: settings } : {}),
+  }
+}
+
+export function settingsView(s: MayorlyState) {
+  const x = commonSettings(s)
+  const c = x.calendar
+  const own = ownOf(s)
+  const shared = Object.entries(NAMES).filter(([key]) => s.common && key in s.common).map(([, name]) => name)
+  return {
+    summary: `Settings of the account, and the computer settings as ${s.desk.device?.name ?? 'the last computer'} or another computer last synced them.${own ? ` ${own.device}, which runs the desk, keeps some of them to itself (kept_to_itself).` : ''}`,
+    timer: timerOut(x),
+    chores: choresOut(x.chores),
+    ...(own ? { kept_to_itself: own } : {}),
     calendar: {
       time_zone: c.tz || zoneOf(s), your_hours: weekOut(c.hours), work_hours: weekOut(c.work.hours), work_ledgers: c.work.ledgerIds.map((id) => ledgerOf(s, id)?.code).filter((v): v is string => !!v),
       us_holidays_off: c.work.usHolidays, days_ahead: c.horizonDays, order: c.mode, plan_past_due: c.spill, session_min: c.sessionMin, session_max: c.sessionMax,
@@ -106,10 +138,9 @@ export function settingsView(s: MayorlyState) {
       alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
       eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen }, hotkeys: x.hotkeys,
     },
+    ...(shared.length ? { same_on_every_device: shared } : {}),
   }
 }
-
-const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
 export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
   return change(raw, now, (d) => {
@@ -154,7 +185,9 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
     const changed = Object.keys(patch).length > 0
     if (changed) d.do({ type: 'settings/update', patch })
 
+    /** Whose own settings are asked to change; those the person made the same on every device change for all of them. */
     let ordered: string | null = null
+    let shared: string[] = []
     if (p.computer && Object.keys(p.computer).length) {
       const c = p.computer
       const order = clean({
@@ -166,21 +199,30 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
         eyes: c.eye_break && clean({ on: c.eye_break.on, when: c.eye_break.when, everyScreen: c.eye_break.every_screen }),
       }) as DeepPartial<Settings>
       const active = p.apply_computer_to === 'active_computer' ? d.s.desk.device : null
+      const kept = keptBy(d.s, active?.id ?? null)
+      const forAll = (key: ScopedKey) => scopeOf(d.s, key) === 'universal' && !kept.includes(key)
+      shared = Object.entries(NAMES).filter(([key]) => {
+        const [group, field] = key.split('.') as [keyof Settings, string?]
+        return forAll(key as ScopedKey) && group in order && (!field || field in (order[group] as object))
+      }).map(([, name]) => name)
       if (p.apply_computer_to === 'active_computer' && !active) throw new ToolError('No computer has run the desk yet, so there is no active one. Use apply_computer_to="every_computer".')
       d.do({ type: 'settings/order', device: active?.id ?? null, patch: order })
-      ordered = active?.name ?? 'every computer and phone'
+      if (Object.keys(patchWithout(order, forAll)).length) ordered = active?.name ?? 'every computer and phone'
     }
-    if (!changed && !ordered) throw new ToolError('Nothing to change was given. Name at least one setting.')
+    if (!changed && !ordered && !shared.length) throw new ToolError('Nothing to change was given. Name at least one setting.')
     const now_ = settingsView(d.s)
+    // What was asked for and does not reach the desk: the device running it keeps its own.
+    const own = ownOf(d.s)
+    const missed = own ? [...Object.keys(own.timer ?? {}).filter((k) => (p.timer as Record<string, unknown> | undefined)?.[k] !== undefined), ...(own.chores && p.chores ? ['chores'] : [])] : []
     return {
-      summary: [changed ? 'Updated the account\'s settings.' : '', ordered ? `Asked ${ordered} to change its own settings; it does at its next sync, usually within a minute, if its Mayorly is up to date.` : ''].filter(Boolean).join(' '),
+      summary: [changed ? 'Updated the account\'s settings.' : '', missed.length ? `${own!.device} keeps ${missed.join(', ')} to itself, so nothing changes there. That is set in Mayorly's Settings on ${own!.device}.` : '', ordered ? `Asked ${ordered} to change its own settings; it does at its next sync, usually within a minute, if its Mayorly is up to date.` : '', shared.length ? `The same on every device, so changed for all of them at their next sync, but for one that keeps its own: ${shared.join(', ')}.` : ''].filter(Boolean).join(' '),
       ...(p.timer ? { timer: now_.timer } : {}),
       ...(p.chores ? { chores: now_.chores } : {}),
       ...(p.calendar ? { calendar: now_.calendar } : {}),
       ...(p.clerk ? { clerk: now_.clerk } : {}),
       ...(p.keymap ? { keymap: now_.keymap } : {}),
       ...(p.hidden_market_ideas ? { hidden_market_ideas: now_.hidden_market_ideas } : {}),
-      ...(ordered ? { asked_of: ordered, computer: p.computer } : {}),
+      ...(ordered || shared.length ? { asked_of: ordered ?? 'every device', computer: p.computer } : {}),
     }
   })
 }

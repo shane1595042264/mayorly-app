@@ -216,6 +216,21 @@ describe('the same desk from another device', () => {
     expect(awaySince(unheld(phone).desk)).toBe(T0 + 10 * MIN)
   })
 
+  it('a blitz that stopped on one nobody could hear from is no longer than that, though another computer went on from it later', () => {
+    const { s, report, dishes } = account()
+    const blitz = run(act(s, { type: 'desk/deploy', mode: 'blitz', entryId: report }, T0), { type: 'desk/tick' }, T0 + 26 * MIN)
+    const pc = act(run(s, { type: 'sync/replace', state: copy(blitz) }, T0 + 26 * MIN, 'pc'), { type: 'desk/select', entryId: dishes }, T0 + 40 * MIN, 'pc')
+    // It heard of the first tomato, the next is due at 50 minutes, and it took the laptop to be at it still.
+    expect(minutes(pc, report, T0 + 40 * MIN)).toBe(40)
+    const now = T0 + HOUR
+    const shut = run(run(blitz, { type: 'desk/leave', at: T0 + 28 * MIN }, T0 + 28 * MIN), { type: 'desk/back' }, now - MIN)
+    expect([shut.desk.status, minutes(shut, report, now), shut.words?.at(-1)]).toEqual(['paused', 28, { at: T0 + 28 * MIN, by: 'mac', kind: 'away' }])
+    for (const [one, other, device] of [[shut, pc, 'mac'], [pc, shut, 'pc']] as const) {
+      const x = run(one, { type: 'sync/merge', state: copy(other), syncedAt: T0, computer: true }, now, device)
+      expect([device, minutes(x, report, now), minutes(x, dishes, now), x.desk.device?.id]).toEqual([device, 28, 20, 'pc'])
+    }
+  })
+
   it('is not stopped by a line captured where nobody had heard that somebody was back at it', () => {
     const { doc, report } = closed()
     // The phone hears that it was closed, then has no signal. The Mac is opened again and worked on.

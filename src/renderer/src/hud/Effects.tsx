@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Effect } from '../../../shared/bridge'
 import { bridge } from '../bridge'
+import { setSoundEnabled } from '../lib/sound'
 import { CashIn } from './CashIn'
 import { ImpactLayer } from './Impact'
 import { lastImpact, withEffect } from '../../../shared/impact'
@@ -16,7 +17,10 @@ export function EffectsApp() {
   const had = useRef(false)
   useEffect(() => {
     let seq = 0
-    return bridge.onEffect((e) => setPlaying((list) => withEffect(list, { ...e, seq: ++seq })))
+    return bridge.onEffect((e) => {
+      if (e.kind === 'cashin') setSoundEnabled(e.sound)
+      setPlaying((list) => withEffect(list, { ...e, seq: ++seq }))
+    })
   }, [])
   useEffect(() => {
     if (playing.length) had.current = true

@@ -2,8 +2,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { askedChore, awaySince, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
+import { acceleratorHere } from '../shared/accelerator'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { makeCapture } from '../shared/capture'
@@ -154,7 +155,7 @@ function boot() {
   }
   const armsOn = () => {
     armsOff()
-    const mods = engine.state.settings.hotkeys.plus.split('+').slice(0, -1).join('+')
+    const mods = acceleratorHere(engine.state.settings.hotkeys.plus, process.platform === 'darwin').split('+').slice(0, -1).join('+')
     if (!mods) return
     for (const [dir, cmd] of Object.entries(ARM_COMMANDS)) {
       const accel = `${mods}+${dir}`
@@ -305,11 +306,14 @@ function boot() {
   ipcMain.on(IPC.birthdaysShown, () => birthdays.shown())
   powerMonitor.on('resume', () => void birthdays.refresh('after a sleep'))
   let birthdaysOn = engine.state.settings.birthdays
-  engine.on((state) => {
-    if (state.settings.birthdays === birthdaysOn) return
-    birthdaysOn = state.settings.birthdays
-    if (birthdaysOn) void birthdays.ask('turned on in Settings', true)
-    else void birthdays.refresh('turned off in Settings')
+  engine.onAction((action) => {
+    const on = engine.state.settings.birthdays
+    if (on === birthdaysOn) return
+    birthdaysOn = on
+    // Only somebody here is asked by macOS. Turned on by another device (the setting is universal, core/scope.ts), it
+    // reads if it may, and the Calendar tab's first opening asks.
+    if (on && !action.type.startsWith('sync/')) void birthdays.ask('turned on in Settings', true)
+    else void birthdays.refresh(on ? 'turned on from another device' : 'turned off in Settings')
   })
   const clerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => send(IPC.ai, pub))
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
@@ -394,7 +398,7 @@ function boot() {
       say({ phase: 'done', text: g.by === 'ad' ? 'Switched already: an ad break' : 'Switched already: the streamer died' })
       return
     }
-    return isDeviceOnly(action) ? engine.dispatch(action) : engine.act(action)
+    return isDeviceOnly(action, engine.state) ? engine.dispatch(action) : engine.act(action)
   })
   const aiCall = async (fn: () => Promise<unknown> | unknown) => {
     try {
@@ -629,7 +633,7 @@ function boot() {
     try {
       const r = await saveDialog({ title: 'Export Mayorly data', defaultPath: `Mayorly-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] })
       if (r.canceled || !r.filePath) return null
-      writeFileSync(r.filePath, JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), state: engine.state }, null, 2))
+      writeFileSync(r.filePath, JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), state: accountCopy(engine.state) }, null, 2))
       return r.filePath
     } finally {
       dialogOpen = false
@@ -668,10 +672,10 @@ function boot() {
       // The HUD is hidden: the desk still speaks, through the system.
       if ((ev.type === 'block' || ev.type === 'sitting-end') && !overlay.win.isVisible()) notify(ev)
       // macOS: the coins fly across the screen in the effects window; Windows draws them in the overlay.
-      if (ev.type === 'harvest' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0))
+      if (ev.type === 'harvest' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), state.settings.sound)
       // A couch block's coin, taken: the same counter, counting down.
-      if (ev.type === 'spend' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), true)
-      if (ev.type === 'refund' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0))
+      if (ev.type === 'spend' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), state.settings.sound, true)
+      if (ev.type === 'refund' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), state.settings.sound)
     }
     // Something happened on the desk (a switch, a task done, a rest ending...): it hits the screen in
     // the style chosen for that moment, from the tomato, on every screen when asked (shared/impact.ts).
@@ -711,7 +715,7 @@ function boot() {
   })
   // MAYORLY_DEBUG: `kill -USR2 <pid>` previews the cash-in without clearing anything.
   if (process.env.MAYORLY_DEBUG) {
-    process.on('SIGUSR2', () => overlay.cashIn(3, engine.state.tokens.reduce((n, t) => n + t.amount, 0)))
+    process.on('SIGUSR2', () => overlay.cashIn(3, engine.state.tokens.reduce((n, t) => n + t.amount, 0), engine.state.settings.sound))
     // `kill -USR1 <pid>` nudges the tomato 40 points right and shows a caption for a moment.
     process.on('SIGUSR1', () => {
       overlay.nudge(40, 0)
@@ -1103,6 +1107,9 @@ function boot() {
       return sent
     },
   })
+  // Turned on from another device (the rule is universal, core/scope.ts), macOS asks nobody for Accessibility there
+  // and then: Settings says it is missing, with Open Accessibility, and the next launch asks as ever.
+  let aiRuleHeard = false
   const macWatchOn = (on: boolean) => {
     if (process.platform !== 'darwin' || process.mas) return
     if (!on) {
@@ -1125,7 +1132,7 @@ function boot() {
       },
       // One of the apps in front, and Mayorly may not read it: macOS asks, once a computer.
       untrusted: (a) => {
-        if (macWatch === w && !askedAccess) askForAccess(a)
+        if (macWatch === w && !askedAccess && !aiRuleHeard) askForAccess(a)
       },
       trust: (trusted) => log.info('[agents]', trusted ? 'Accessibility allowed: a prompt in the desktop apps switches now' : 'Accessibility turned off for Mayorly: a prompt in the desktop apps is not seen'),
     })
@@ -1134,9 +1141,10 @@ function boot() {
   // The rule turned on reads the apps and connects the hooks; turned off, the watcher stops.
   let aiRule = engine.state.settings.autoSwitch.aiPrompt
   macWatchOn(aiRule)
-  engine.on((state) => {
-    if (state.settings.autoSwitch.aiPrompt === aiRule) return
-    aiRule = state.settings.autoSwitch.aiPrompt
+  engine.onAction((action) => {
+    if (engine.state.settings.autoSwitch.aiPrompt === aiRule) return
+    aiRule = !aiRule
+    aiRuleHeard = aiRule && action.type.startsWith('sync/')
     macWatchOn(aiRule)
     if (aiRule) void autoConnect('as the rule was turned on', true)
   })

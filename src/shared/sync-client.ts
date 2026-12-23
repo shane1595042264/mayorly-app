@@ -1,4 +1,4 @@
-import { baseOf, heldRun, migrate, onDeskId, planContent, syncContent, unheld, type Action, type MayorlyState, type SyncBase } from '../core/index'
+import { accountCopy, baseOf, heldRun, migrate, onDeskId, planContent, syncContent, unheld, type Action, type MayorlyState, type SyncBase } from '../core/index'
 import { agentWriter } from './sync-writer'
 
 // Keeps the account's document on mayorly-api and this device's state equal without losing
@@ -475,7 +475,7 @@ export class SyncClient {
       const res = await this.ask<{ revision: number; state?: unknown; device?: string | null }>(`${this.apiUrl}/sync/state`, {
         method: 'PUT',
         // A desk held here is running somewhere else, and goes out as it runs there.
-        body: JSON.stringify({ baseRevision: this.mark.revision, state: { ...unheld(state), pushes: { ...state.pushes, [this.mark.device]: id } }, device: this.mark.device, schema: state.schema }),
+        body: JSON.stringify({ baseRevision: this.mark.revision, state: { ...accountCopy(unheld(state)), pushes: { ...state.pushes, [this.mark.device]: id } }, device: this.mark.device, schema: state.schema }),
       }, PUT_MS)
       if (!res) return
       if (res.status === 401) return this.signedOut()
@@ -693,7 +693,8 @@ export class SyncClient {
         return now
       }
       const { base } = mark
-      const read = base && migrate({ ...(raw as MayorlyState), ...base, calendar: { ...(raw as MayorlyState).calendar, ...base.calendar } })
+      // Its settings are the account's already: what this device keeps to itself is no part of it.
+      const read = base && migrate({ ...(raw as MayorlyState), here: undefined, common: undefined, ...base, calendar: { ...(raw as MayorlyState).calendar, ...base.calendar } })
       return { ...mark, base: read ? baseOf(read) : null }
     } catch {
       // Nothing to go by: what is here is merged as work of its own.
