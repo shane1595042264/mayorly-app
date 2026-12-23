@@ -74,7 +74,7 @@ Three parts, none of which can stall the desk's heartbeat (`src/main/voice/`):
 
 1. **Voice activity** (Silero, 0.6 MB) runs on every 32 ms, all day (`listener.ts`). It misses the "s" of "switch", so a quarter of a second before its start is taken along. A stream that talks on leaves no pause around a command, however quiet it is, so sound is cut by loudness as well: what is 8 dB over the loudest talk of the last six seconds is a piece by itself. That one counts only when it has the shape of a command and is in another voice than that talk, or a word somebody stresses would.
 2. **At a pause of 160 ms** the recognizer (NVIDIA's Parakeet TDT, 110 million parameters, int8, offline, 136 MB) turns the whole utterance into words, leaning toward what is likely to be said (`hotwords.ts`: the commands, the open tasks by how lately they were used and, while choosing, the choices; 240 phrases at most, spelled in the model's own pieces). Going on after the pause starts it over.
-3. **Shaped like a command,** it is decoded a second time with no leaning. The **strain** is how much better the leaning made it score, by piece: talk bent into a command has a high one. What is no command is never decoded twice. A line to add takes the plain words, since hints bend free text.
+3. **Shaped like a command,** it is decoded a second time with no leaning. The **strain** is how much better the leaning made it score, by piece: talk bent into a command has a high one. "Switch" by itself is a word it writes without leaning even from across the kitchen, so for that one the most is 0.6 at every level, and whatever was bent further than that counts only when the recognizer is at least 0.2 sure of what came of it. What is no command is never decoded twice. A line to add takes the plain words, since hints bend free text.
 4. **How long the quiet must last** goes by what was said (`pauseAfter`): 320 ms for a whole command, 480 after "switch", which may go on "to the dishes", 650 for talk, 900 for a line to add, 1,200 for half a command. So a command acts 0.3 to 0.5 seconds after its last word.
 5. Anything longer than nine seconds is talk or a film, and is not turned into words at all.
 
@@ -138,7 +138,7 @@ On 2,744 recordings of synthetic voices, near and as from across a kitchen (made
 
 | How sure | Commands near: right, not heard, wrong | From across the kitchen | Talk that did something, of 1,904 |
 |---|---|---|---|
-| Eager | 403, 14, 3 | 363, 53, 4 | 27, mostly "go on" and the like while the clock was paused |
+| Eager | 403, 14, 3 | 362, 54, 4 | 26, mostly "go on" and the like while the clock was paused |
 | Steady | 379, 38, 3 | 336, 80, 4 | 1 |
 | Careful | 362, 57, 1 | 315, 104, 1 | 1 |
 
@@ -146,8 +146,8 @@ Over somebody who talks on, a stream or a film, a command is heard when you are 
 
 | The other voice is quieter by | 20 dB | 15 dB | 10 dB |
 |---|---|---|---|
-| You near the microphone | 71 heard | 66 | 51 |
-| You across the kitchen | 59 | 52 | 36 |
+| You near the microphone | 71 heard | 64 | 46 |
+| You across the kitchen | 54 | 50 | 35 |
 
 It acts as fast as ever then: half of them within 0.34 seconds of the last word, nine in ten within 0.5.
 
@@ -159,7 +159,7 @@ With the clock running, over four task lists of ten to fifteen everyday titles (
 - `npm run web`, `/?demo`: `__mayorly.voice('switch to the dishes')` hears a line, with the board and the pet; `__mayorly.voiceStands({ phase: 'refused' })` shows how Settings looks.
 - `scripts/e2e-voice.ps1` on CI's Windows runner (job `voice`): the packaged app with a recording for a microphone, its models from the release, and the desk.
 - **Never open a microphone from a script or a test on a Mac.** Chromium's fake device flags still open the real one there, and macOS asks in the name of whatever ran the script. Replace `navigator.mediaDevices.getUserMedia` in the page instead.
-- To tune it, read the `[voice]` lines of `mayorly.log`: each command with how long it took, how sure and strained it was and how like your voice.
+- To tune it, read the `[voice]` lines of `mayorly.log`: each command with how long it took, how sure and strained it was and how like your voice, and what was let go with the command it nearly was. The first half hour on the founder's MacBook, on 2026-12-23, had something 0.3 seconds long taken for "switch" at a strain of 1.39 and 0.12 sure, which is where the two rules above come from.
 
 ### Engines considered
 

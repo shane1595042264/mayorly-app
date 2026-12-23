@@ -232,7 +232,7 @@ describe('over a quieter voice that keeps talking', () => {
 
   it('a louder voice that talks for longer than any command is talk, and the stream after it is around again', async () => {
     const r = room()
-    await r.play([talk('so here we are', 3000), ['a long story', LONG_MS + 2000], talk('and now', 2000), ['pause', 400], talk('for the next one', 1500), 1500])
+    await r.play([talk('so here we are', 3000), ['a long story', LONG_MS + 2000], talk('and now', 3000), ['pause', 400], talk('for the next one', 1500), 1500])
     expect(texts(r)).toEqual(['pause'])
     expect(r.over).toEqual([['pause', 'and now']])
   })

@@ -24,9 +24,9 @@ export const LONG_MS = 9_000
 /** Quiet that ends one of those. */
 const LONG_PAUSE_MS = 600
 
-/** The talk around: what the detector heard in the last seconds. So many windows of it must be there to go by. */
+/** The talk around: what the detector heard in the last seconds. So many windows of it must be there to go by, a second and a half. */
 const AROUND_MS = 6_000
-const ENOUGH = 25
+const ENOUGH = 45
 /** A voice this much louder than the loudest of it, in dB, is one over it, and goes on for as long as it is this much louder. */
 const OVER_DB = 8
 const STILL_DB = 1

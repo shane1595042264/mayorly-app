@@ -34,8 +34,8 @@ export function isMine(like: number, ms: number, sure: VoiceSettings['sure']): b
   return like >= ALIKE.find(([most]) => ms < most)![1] + MORE[sure]
 }
 
-/** Two pieces of talk in one room, one of them two seconds long and the other a command: this alike, they are one person's. */
-const SAME = 0.35
+/** This alike, a command and two seconds of the talk around it are one person's. Of one's own louder words 93% are, of another's commands 2%. */
+const SAME = 0.3
 
 export const sameVoice = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => likeness(voiceprint([Array.from(a)]), Array.from(b)) >= SAME
 
