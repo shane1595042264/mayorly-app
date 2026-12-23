@@ -119,6 +119,8 @@ const bridge: Bridge = {
     now: () => ipcRenderer.send(IPC.eyesNow),
     skip: () => ipcRenderer.send(IPC.eyesSkip),
     says: () => ipcRenderer.invoke(IPC.eyesSays),
+    ring: () => ipcRenderer.invoke(IPC.eyesRingGet),
+    onRing: (fn) => sub(IPC.eyesRing, fn),
   },
   voice: {
     get: () => ipcRenderer.invoke(IPC.voiceGet),

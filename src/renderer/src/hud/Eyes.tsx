@@ -20,5 +20,5 @@ export function EyesApp() {
     void bridge.eyes?.get().then((e) => e && take(e))
     return off
   }, [])
-  return show && <EyeCover until={show.until} onSkip={() => bridge.eyes?.skip()} hint="Esc" />
+  return show && <EyeCover until={show.until} from={show.from} onSkip={() => bridge.eyes?.skip()} hint="Esc" />
 }

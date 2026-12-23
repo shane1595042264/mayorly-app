@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Action, HudEvent, MayorlyState } from '@core/index'
 import type { Account, AiPublic, SyncStatus, VoiceLight } from '../../shared/bridge'
+import type { EyeRing } from '../../shared/eyes'
 import { bridge } from './bridge'
 
 let state: MayorlyState | null = null
@@ -71,6 +72,16 @@ export function useVoiceLight(): VoiceLight | null {
     return bridge.voice?.onLight(setLight)
   }, [])
   return light
+}
+
+/** How full the eye is, for the ring round the tomato; null where there is no eye break. */
+export function useEyeRing(): EyeRing | null {
+  const [ring, setRing] = useState<EyeRing | null>(null)
+  useEffect(() => {
+    void bridge.eyes?.ring().then(setRing)
+    return bridge.eyes?.onRing(setRing)
+  }, [])
+  return ring
 }
 
 /** Wall clock, re-rendering at `ms` intervals aligned to the second. */

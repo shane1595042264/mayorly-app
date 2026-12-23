@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
-import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeNear, eyeNow, eyeRun, eyeStep, type EyeClock, type EyeDo, type EyeLook, type Stretch } from './eyes'
+import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
 
 const MIN = 60_000
 type See = Partial<Omit<EyeLook, 'now'>>
@@ -58,8 +58,8 @@ describe('the eye break: when it comes', () => {
 
 describe('the eye break: what starts the 20 minutes over', () => {
   const first = (see: (t: number) => See, sec = 2600) => run(sec, see).did[0]
-  it('20 seconds of rest or of a locked screen does, five do not', () => {
-    expect(first((t) => (t >= 600 && t < 605 ? { counts: false, rests: true } : {}))).toEqual([1205, 'lead'])
+  it('20 seconds of rest or of a locked screen does; five give five minutes back', () => {
+    expect(first((t) => (t >= 600 && t < 605 ? { counts: false, rests: true } : {}))).toEqual([1505, 'lead'])
     expect(first((t) => (t >= 600 && t < 630 ? { counts: false, rests: true } : {}))).toEqual([629 + 1200, 'lead'])
   })
   it('a pause of two minutes keeps the count, one of four does not', () => {
@@ -95,14 +95,14 @@ describe('the eye break: while the screen is black', () => {
     expect(look(black(), {}, 0)[0].until).toBe(EYE.restMs)
   })
   it('one you asked for runs its 20 seconds whatever is held or off, once', () => {
-    const r = run(25, () => ({ on: false, counts: false, rests: true, hold: 'Mayorly is open' }), eyeNow(0))
+    const r = run(25, () => ({ on: false, counts: false, rests: true, hold: 'Mayorly is open' }), eyeNow(eyeClock(0), 0))
     expect(r.did).toEqual([[20, 'end']])
     expect(r.clock).toMatchObject({ phase: 'count', seen: 0 })
     expect(r.clock.asked).toBeUndefined()
   })
 })
 
-it('whatever is seen, a break is 20 seconds at most, 20 minutes apart, never under a hold, in typing, or with the setting off', () => {
+it('whatever is seen, a break is 20 seconds at most, as far from the last as that one gave back, never under a hold, in typing, or with the setting off', () => {
   let seed = 7
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
   let starts = 0
@@ -111,6 +111,7 @@ it('whatever is seen, a break is 20 seconds at most, 20 minutes apart, never und
     let see: EyeLook = { now: 0, ...calm, idleMs: 0 }
     let up = -1
     let last = -Infinity
+    let got = 1
     for (let t = 1; t < 4 * 3600; t++) {
       if (rnd() < 0.004) {
         const r = rnd()
@@ -120,12 +121,13 @@ it('whatever is seen, a break is 20 seconds at most, 20 minutes apart, never und
       const [next, did] = eyeStep(c, see)
       if (did === 'black') {
         starts++
-        const fair = !see.hold && !see.soon && see.on && see.counts && see.idleMs >= EYE.pauseMs && t - last >= 1200
+        const fair = !see.hold && !see.soon && see.on && see.counts && see.idleMs >= EYE.pauseMs && t - last >= 1200 * got - 1
         if (!fair) expect({ g, t, see, since: t - last }).toBe('a fair start')
         up = t
       }
       if (did === 'end' || (did === 'cancel' && c.phase === 'black')) {
         last = t
+        got = Math.min(1, (t - up) / 20)
         up = -1
       }
       if ((next.phase === 'black' && see.hold) || (up >= 0 && t - up > 20)) expect({ g, t, see }).toBe('gone by now')
@@ -133,6 +135,105 @@ it('whatever is seen, a break is 20 seconds at most, 20 minutes apart, never und
     }
   }
   expect(starts).toBeGreaterThan(50)
+})
+
+describe('the eye as a meter, the ring round the tomato', () => {
+  const work = { counts: true, rests: false, hold: null, soon: false, idleMs: 3000 }
+  const rest = { ...work, counts: false, rests: true }
+  const full = (c: EyeClock, l: Parameters<typeof eyeRing>[1] = work) => Number(eyeRing(c, l).full.toFixed(3))
+
+  it('drains over 20 minutes and is empty as the break is due', () => {
+    expect([0, 300, 600, 1190].map((s) => full(run(s).clock))).toEqual([1, 0.75, 0.5, 0.008])
+    expect(eyeRing(run(1202).clock, work)).toEqual({ at: 1202_000, full: 0, rate: -1 / EYE.everyMs, waits: 'Eye break due at your next pause.' })
+  })
+  it('fills from wherever it stood, in a rest as on the black screen, all of it in 20 seconds', () => {
+    const rests = (sec: number) => run(sec, () => ({ counts: false, rests: true }), run(900).clock).clock
+    expect([0, 5, 15, 40].map((s) => full(rests(s), rest))).toEqual([0.25, 0.5, 1, 1])
+    // Past due it is empty and no emptier: the same 20 seconds.
+    const late = run(3000, () => ({ hold: 'a call' })).clock
+    expect([0, 10, 20].map((s) => full(run(s, () => ({ counts: false, rests: true }), late).clock, rest))).toEqual([0, 0.5, 1])
+    const black = run(1205).clock
+    expect([0, 10, 20].map((s) => ringAt(eyeRing(black), 1205_000 + s * 1000))).toEqual([0, 0.5, 1])
+  })
+  it('stands still in a pause and on the couch, and is full after three minutes of it', () => {
+    const off = (sec: number) => eyeRing(run(sec, () => ({ counts: false }), run(600).clock).clock, { ...work, counts: false })
+    expect(off(170)).toEqual({ at: 770_000, full: 0.5, rate: 0 })
+    expect(off(181).full).toBe(1)
+  })
+  it('a break cut short by a call keeps what it got; one you skip counts in full, or in part if you say so', () => {
+    const black = run(1210).clock
+    const [cut, did] = eyeStep(black, { now: 1210_000, ...calm, hold: 'a call' })
+    expect([did, full(cut)]).toEqual(['cancel', 0.25])
+    // The quarter of an hour that is missing comes back once the call is over, and half a minute of quiet.
+    expect(run(2000, (t) => ({ hold: t < 1500 ? 'a call' : null }), cut).did[0]).toEqual([1529, 'lead'])
+    expect(run(2000, () => ({}), eyeSkipped(black, 1210_000, 'part')).did[0]).toEqual([1210 + 300, 'lead'])
+    expect(run(2000, () => ({}), eyeSkipped(black, 1210_000, 'full')).did[0]).toEqual([1210 + 1200, 'lead'])
+  })
+  it('one you asked for is shown filling from empty, and skipped it never leaves less than there was', () => {
+    const asked = eyeNow(run(480).clock, 480_000)
+    expect(eyeFrom(asked)).toBe(0)
+    expect([480, 490, 500].map((s) => Number(ringAt(eyeRing(asked), s * 1000).toFixed(2)))).toEqual([0.6, 0.8, 1])
+    expect(full(eyeSkipped(asked, 481_000, 'part'))).toBe(0.62)
+    expect(eyeFrom(run(1205).clock)).toBe(0)
+  })
+  it('says why a due break does not come', () => {
+    const due = run(1300, () => ({ hold: 'a call (us.zoom.xos is listening)' })).clock
+    const says = (l: See) => eyeRing(due, { ...work, ...l }).waits
+    expect(says({ hold: 'a call (us.zoom.xos is listening)' })).toBe('Eye break due, and waiting: a call.')
+    expect(says({ soon: true })).toBe('Eye break due, but this block is about to end.')
+    expect(says({ counts: false })).toBe('Eye break due once the desk goes on.')
+    expect(says({ hold: 'checking' })).toBe('Eye break due at your next pause.')
+    expect(says({ counts: false, rests: true })).toBeUndefined()
+  })
+  it('is told of only when its course changes: the page works out the rest', () => {
+    let clock = eyeClock(0)
+    let told: EyeRing | null = null
+    const said: number[] = []
+    for (let t = 1; t <= 3600; t++) {
+      const x = t % 1800
+      const look = { now: t * 1000, ...calm, ...(x < 1500 ? { soon: 1500 - x < 120 } : { counts: false, rests: true }) }
+      clock = eyeStep(clock, look)[0]
+      const r = eyeRing(clock, look)
+      if (sameRing(told, r)) continue
+      told = r
+      said.push(t)
+    }
+    // Two pomodoros: the start, empty, black, over, the rest, focus again.
+    expect(said).toEqual([1, 1200, 1205, 1225, 1500, 1800, 2999, 3004, 3024, 3300, 3600])
+  })
+  it('with nobody there it stands full, and the page hears of it once and not every few seconds', () => {
+    let clock = eyeClock(0)
+    let told: EyeRing | null = null
+    const said: [number, number, number][] = []
+    for (let t = 1; t <= 3600; t++) {
+      const look = { now: t * 1000, ...calm, idleMs: t < 600 ? 3000 : (t - 600) * 1000 }
+      clock = eyeStep(clock, look)[0]
+      const r = eyeRing(clock, look)
+      if (!sameRing(told, r)) said.push([t, (told = r).full, r.rate])
+    }
+    expect(said).toEqual([[1, expect.closeTo(1, 2), -1 / EYE.everyMs], [780, 1, 0]])
+  })
+  it('a phone, which works it out from the desk alone, has the same ring', () => {
+    const f = (start: number, end: number | null): Stretch => ({ kind: 'focus', start: start * MIN, end: end === null ? null : end * MIN })
+    const r = (start: number, end: number): Stretch => ({ ...f(start, end), kind: 'rest' })
+    const at = (list: Stretch[], min: number, last: number | null = null) => {
+      const x = eyeRingOf(list, last === null ? null : last * MIN, min * MIN)
+      return [Number(x.full.toFixed(3)), x.rate > 0 ? 'fills' : x.rate < 0 ? 'drains' : 'stands']
+    }
+    const day = [f(0, 25), r(25, 30), f(30, 80)]
+    expect([0, 10, 19.9].map((t) => at(day, t))).toEqual([[1, 'drains'], [0.5, 'drains'], [0.005, 'drains']])
+    // Its 20 seconds, then the five minutes the block has left, then the rest.
+    expect([20, 20 + 1 / 6, 22, 25, 25.1, 27].map((t) => at(day, t))).toEqual([[0, 'fills'], [0.5, 'fills'], [0.9, 'drains'], [0.75, 'fills'], [1, 'fills'], [1, 'fills']])
+    expect(at(day, 55)).toEqual([0.75, 'drains'])
+    // Due in a block's last two minutes it waits, empty, for the next.
+    expect(at([f(0, 21), f(21, 42)], 20.5)).toEqual([0, 'drains'])
+    expect(at([f(0, 21), f(21, 42)], 21.2)).toEqual([0.6, 'fills'])
+    // A pause, and nothing at all.
+    expect([12, 16].map((t) => at([f(0, 10)], t))).toEqual([[0.5, 'stands'], [1, 'stands']])
+    expect(at([], 5)).toEqual([1, 'stands'])
+    // The break before is known.
+    expect(at([f(0, null)], 27, 21)).toEqual([0.7, 'drains'])
+  })
 })
 
 it('the shell looks for a call only when a break is near, up or due', () => {
@@ -180,7 +281,7 @@ describe('the eye break and the desk', () => {
 
   it('is off until asked for, and belongs to this computer', () => {
     const d = desk()
-    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true })
+    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full' })
   })
 })
 
@@ -189,9 +290,9 @@ describe('the eye breaks ahead, for a phone that sleeps', () => {
   const r = (start: number, end: number): Stretch => ({ ...f(start, end), kind: 'rest' })
   const breaks = (run: Stretch[], last: number | null = null, after = 0, until = 300) => eyeBreaks(run, last === null ? null : last * MIN, after * MIN, until * MIN).map((x) => x / MIN)
 
-  it('come every 20 minutes of focus; a rest starts them over, 15 seconds of one does not', () => {
+  it('come every 20 minutes of focus; a rest starts them over, a shorter one gives back a part', () => {
     expect(breaks([f(0, 25), r(25, 30), f(30, 55), r(55, 60), f(60, 125)])).toEqual([20, 50, 80, 100, 120])
-    expect(breaks([f(0, 12), r(12, 12.25), f(12.25, 50)])).toEqual([20.25, 40.25])
+    expect(breaks([f(0, 12), r(12, 12.1), f(12.1, 50)])).toEqual([26.1, 46.1])
   })
   it('go on from one block to the next, over a short pause and the couch, not over a long one', () => {
     expect(breaks([f(0, 12), f(12, 24), f(24, 36), f(36, null)], null, 0, 70)).toEqual([20, 40, 60])

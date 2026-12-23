@@ -38,7 +38,7 @@ import { requestDeckTab } from './lib/deckTab'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { PlusMenu } from './plus/PlusMenu'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
-import { current, dispatch, useHudEvents, useMayorly, useVoiceLight } from './store'
+import { current, dispatch, useEyeRing, useHudEvents, useMayorly, useVoiceLight } from './store'
 
 /** How long the swap hotkey must be held before releasing it closes the menu (hold to peek). */
 const PEEK_MS = 400
@@ -142,6 +142,7 @@ export function App() {
   }, [])
   // What the pet shows of voice: a hop for what it did, a microphone with a slash while it does not hear.
   const voice = useVoiceLight()
+  const eye = useEyeRing()
   // An answer said out loud, by the computer's own voice. Kept here meanwhile, or it may be thrown away unsaid.
   const aloud = useRef<SpeechSynthesisUtterance | null>(null)
   useEffect(
@@ -725,6 +726,7 @@ export function App() {
         panel={panel}
         card={!!card}
         voice={voice}
+        eye={eye}
       />}
       <Feed />
       <Callout quiet={mode !== 'field'} />
@@ -748,7 +750,7 @@ export function App() {
       {cashIn && <CashIn key={cashIn.seq} amount={cashIn.amount} balance={cashIn.balance} from={cashIn.from} out={cashIn.out} anchor={cashIn.anchor} ceiling={cashIn.ceiling} startAt={cashIn.startAt} onDone={() => { const mine = cashIn.seq; setCashIn((c) => (c?.seq === mine ? null : c)) }} />}
       <VoiceBoardLayer board={board} over={() => setBoard(null)} />
       {/* The browser build's eye break: over everything, as its windows are on a desktop. */}
-      {eyes && <EyeCover until={eyes.until} onSkip={() => bridge.eyes?.skip()} hint="Esc" />}
+      {eyes && <EyeCover until={eyes.until} from={eyes.from} onSkip={() => bridge.eyes?.skip()} hint="Esc" />}
     </main>
   )
 }

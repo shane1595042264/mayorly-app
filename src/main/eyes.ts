@@ -1,5 +1,5 @@
 import type { ClerkNotice } from '../shared/bridge'
-import { EYE, eyeClock, eyeDesk, eyeNear, eyeNow, eyeSays, eyeStep, type EyeLook } from '../shared/eyes'
+import { EYE, eyeClock, eyeDesk, eyeFrom, eyeNear, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeLook, type EyeRing } from '../shared/eyes'
 import type { BusyWatch } from './busywatch'
 import type { Engine } from './engine'
 import { log } from './log'
@@ -14,7 +14,7 @@ export interface EyeRule {
   stop(): void
   /** One now: Try in Settings. Nothing holds it. */
   now(): void
-  /** Ends the one that is up; the next is 20 minutes from here. */
+  /** Ends the one that is up. When the next comes is `settings.eyes.skipped`'s to say. */
   skip(): void
   /** The screen is black. */
   up(): boolean
@@ -22,12 +22,14 @@ export interface EyeRule {
   locked(on: boolean): void
   /** How it stands, in a line for Settings. */
   says(): string
+  /** How full the eye is, for the ring round the tomato; null while the break is off. */
+  ring(): EyeRing | null
 }
 
 /** The windows, as eyescreens.ts makes them. */
 export interface EyeCovers {
   warm(everyScreen: boolean): void
-  show(e: { until: number; sound: boolean }, everyScreen: boolean): void
+  show(e: { until: number; from: number; sound: boolean }, everyScreen: boolean): void
   hide(done: boolean): void
   escape(on: boolean): void
   close(): void
@@ -47,40 +49,55 @@ export function eyeRule(o: {
   idle: () => number
   busy: BusyWatch
   covers: EyeCovers
+  /** The ring round the tomato took another course: told once, and the page works out the rest of the way. */
+  ring: (r: EyeRing | null) => void
 }): EyeRule {
   let clock = eyeClock(Date.now())
   let timer: NodeJS.Timeout | null = null
   let last: NodeJS.Timeout | null = null
   let lock = false
   let seen: EyeLook | null = null
+  let told: EyeRing | null = null
+  /** The pet said to look far away, with nothing going black: those 20 seconds are the break. */
+  let lookAway = 0
 
   const eyes = () => o.engine.state.settings.eyes
   const mins = (ms: number) => Math.round(ms / 60_000)
 
+  const ring = () => (eyes().on ? eyeRing(clock, seen ?? undefined) : null)
+  const tell = () => {
+    const r = ring()
+    if (!sameRing(told, r)) o.ring((told = r))
+  }
+
   const black = () => {
-    o.covers.show({ until: clock.until, sound: o.engine.state.settings.sound }, eyes().everyScreen)
+    o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound }, eyes().everyScreen)
     // The break ends on its second, not on the next look.
     if (last) clearTimeout(last)
     last = setTimeout(look, clock.until - Date.now())
   }
 
   const look = () => {
+    step()
+    tell()
+  }
+
+  const step = () => {
     const now = Date.now()
     const s = o.engine.state
     const near = s.settings.eyes.on && eyeNear(clock)
     o.busy.want(near && !clock.asked)
     // Nobody can say it is safe to black the screen out, so the pet says it is time and that is all.
-    if (near && clock.phase === 'count' && clock.seen >= EYE.everyMs && o.busy.blind()) {
-      if (o.hold() === null && !o.open()) o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds' })
-      clock = eyeClock(now)
-      return
+    if (near && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy.blind() && o.hold() === null && !o.open()) {
+      o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds' })
+      lookAway = now + EYE.restMs
     }
     const desk = eyeDesk(s, now, o.device)
     const see: EyeLook = {
       now,
       on: s.settings.eyes.on,
       counts: desk.counts && !lock,
-      rests: desk.rests || lock,
+      rests: desk.rests || lock || now < lookAway,
       soon: desk.soon,
       idleMs: o.idle(),
       hold: o.hold() ?? (near ? o.busy.why() : null) ?? (o.open() ? 'Mayorly is open' : null),
@@ -110,8 +127,9 @@ export function eyeRule(o: {
   const skip = () => {
     if (clock.phase !== 'black') return
     log.info('[eyes]', 'skipped')
-    clock = eyeClock(Date.now())
+    clock = eyeSkipped(clock, Date.now(), eyes().skipped)
     o.covers.hide(false)
+    tell()
   }
 
   return {
@@ -129,12 +147,14 @@ export function eyeRule(o: {
     now() {
       if (clock.phase === 'black') return
       log.info('[eyes]', 'asked for: black for 20 s')
-      clock = eyeNow(Date.now())
+      clock = eyeNow(clock, Date.now())
       black()
+      tell()
     },
     skip,
     up: () => clock.phase === 'black',
     locked: (on) => void (lock = on),
     says: () => eyeSays(clock, { ...(seen ?? { counts: true, soon: false, hold: null }), on: eyes().on }, eyes().when),
+    ring,
   }
 }

@@ -3,7 +3,8 @@ import { ArrowRight, MicrophoneSlash } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
 import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
-import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
+import type { EyeRing } from '../../../shared/eyes'
+import { EYE_RING, INSET, anchorInBox, captionBox, dragScale, eyeRadius, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
@@ -11,6 +12,7 @@ import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
 import { useNow } from '../store'
+import { EyeMeter } from './EyeMeter'
 import { PetSprite, drawnPet, petStates, type PetTone } from './PetSprite'
 import { tip } from '../lib/tips'
 
@@ -59,6 +61,8 @@ interface Props {
   card?: boolean
   /** Voice: a hop and a ring for each thing it did, the ring breathing and the tomato bobbing while an AI reads what was said, a microphone with a slash while it does not hear. */
   voice?: VoiceLight | null
+  /** The eye break: how full the eye is, a ring round the tomato; null while the break is off. */
+  eye?: EyeRing | null
 }
 
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
@@ -90,7 +94,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
   // Idle, the pet only counts today's tomatoes; a clock is what needs the quarter second.
   const now = useNow(s.desk.status === 'idle' ? 10_000 : 250)
   const reduce = useReducedMotion()
@@ -152,6 +156,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
     ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
     : voice?.deaf
     ? `${voice.deaf}.`
+    : eye?.waits
+    ? eye.waits
     : !v
     ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.` : `Desk idle. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.`
     : back ? `${hotkeyLabel(s.settings.hotkeys.switch)}: back to ${back}` : ''
@@ -177,7 +183,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
     ? null
     : lineUp
       ? lineBox(tomatoAt, whole, side, scale, s.settings.text.pet, panel ?? null, card)
-      : captionBox(tomatoAt, whole, side, scale, 'above', s.settings.text.pet)
+      : captionBox(tomatoAt, whole, side, scale, 'above', s.settings.text.pet, !!eye)
   const placed = box
     ? right
       ? { right: area.width - (box.x + box.width - INSET.x), bottom: area.height - (box.y + box.height - INSET.y) }
@@ -370,6 +376,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
             <img className={`pet-sprite ${drawn ? 'is-drawn' : ''}`} src={art('icon.tomato')} alt="" draggable={false} />
             {/* The founder's drawing for this state (gaming mode's headset among them), centred on the
                 tomato at the same 3x on whole pixels; held still while carried. */}
+            {eye && <EyeMeter ring={eye} r={eyeRadius(scale)} bar={EYE_RING.bar} eye={EYE_RING.eye} />}
             {drawn && <PetSprite state={drawn} still={dragging} />}
             {moving && <span className="pet-resize" title="Drag to resize" aria-hidden {...handle} />}
           </motion.div>

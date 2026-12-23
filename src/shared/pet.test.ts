@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorInBox, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, LOG, nearPet, overlaps, panelBox, petBox, sideOf, type Point, type Rect } from './pet'
+import { anchorInBox, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, EYE_RING, eyeRadius, homeAnchor, lineBox, LOG, nearPet, overlaps, panelBox, petBox, sideOf, type Point, type Rect } from './pet'
 
 // The Mac pet window's geometry as overlay.ts computed it before it moved here, kept verbatim
 // so the shared functions are held to it: the Mac must not move by a pixel.
@@ -126,6 +126,27 @@ describe('pet geometry matches the Mac pet window', () => {
     const wa = { x: 0, y: 0, width: 1920, height: 1040 }
     expect(captionBox({ x: 1800, y: 1000 }, wa, 'right', 1).below).toBe(false)
     expect(captionBox({ x: 1800, y: 60 }, wa, 'right', 1).below).toBe(true)
+  })
+
+  it('keeps the eye break\'s ring inside the pet\'s window, off its sign and off the tomato, and a hover caption off its eye, at every scale', () => {
+    const wa = { x: 0, y: 0, width: 1920, height: 1040 }
+    for (let scale = 0.7; scale <= 1.6; scale += 0.05) {
+      const outer = eyeRadius(scale) + EYE_RING.bar / 2 + EYE_RING.band
+      const past = (outer - 24) * scale
+      expect(past, `${scale}`).toBeLessThanOrEqual(10.5)
+      // The bar leaves the tomato alone: its drawing is 21 px from the middle at its widest.
+      expect(eyeRadius(scale) - EYE_RING.bar / 2 - EYE_RING.band, `${scale}`).toBeGreaterThan(22)
+      const a = { x: 1700, y: 900 }
+      const box = petBox(a, wa, scale, 1)
+      expect(a.x + 24 * scale + past).toBeLessThanOrEqual(box.x + box.width)
+      expect(a.y + past).toBeLessThanOrEqual(box.y + box.height)
+      // Up with the highest hop, 15 px, the eye is still in the window.
+      const eyeTop = a.y - (24 + eyeRadius(scale) + EYE_RING.eye / 2 + 1 + 15) * scale
+      expect(eyeTop, `${scale}`).toBeGreaterThanOrEqual(box.y)
+      // The caption's line is 30 px in the middle of its box.
+      const cap = captionBox(a, wa, 'right', scale, 'above', 1, true)
+      expect(cap.y + 35, `${scale}`).toBeLessThanOrEqual(eyeTop + 15 * scale)
+    }
   })
 
   it('knows when the pointer is on or close to the pet, and not across the screen', () => {

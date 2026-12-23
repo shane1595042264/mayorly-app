@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 import { MicrophoneSlash } from '@phosphor-icons/react'
 import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
+import type { EyeRing } from '../../../shared/eyes'
 import { REST_COLOR } from '../../../shared/impact'
 import { bridge } from '../bridge'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
-import { dispatch, useMayorly, useNow, useVoiceLight } from '../store'
+import { dispatch, useEyeRing, useMayorly, useNow, useVoiceLight } from '../store'
+import { EyeMeter } from './EyeMeter'
 import '../styles/immersive.css'
 
 // Immersive: the whole screen is the timer. One very large thing, the time; one large thing, what
@@ -112,12 +114,14 @@ function Time({ time, tall }: { time: string; tall: boolean }) {
   )
 }
 
-/** `deaf`: why voice does not hear, which a microphone with a slash after the small line says. */
-function Layer({ f, keys, ink, code, tall, deaf }: { f: Face; keys: string; ink?: string; code?: string; tall: boolean; deaf: string | null }) {
+/** `deaf`: why voice does not hear, which a microphone with a slash after the small line says. `eye`: the eye break's ring, before it, the tomato it goes round being hidden. */
+function Layer({ f, keys, ink, code, tall, deaf, eye }: { f: Face; keys: string; ink?: string; code?: string; tall: boolean; deaf: string | null; eye: EyeRing | null }) {
   return (
     <div className="imm-face" style={ink ? ({ color: ink } as CSSProperties) : undefined}>
       <div className="imm-top">
         <p className="imm-state">
+          {/* A letter of no width gives it the line's baseline, which the keys at the other end stand on too. */}
+          {eye && <span className="imm-eye">{'\u200b'}<EyeMeter ring={eye} r={13} bar={2.5} eye={15} mini /></span>}
           {f.code && <span className="imm-code" style={{ color: code }}>{f.code}</span>}
           <span>{f.state}</span>
           {f.counts.map((c) => <span key={c} className="imm-count">{c}</span>)}
@@ -262,6 +266,7 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
   }, [s, close])
 
   const deaf = useVoiceLight()?.deaf ?? null
+  const eye = useEyeRing()
   const face = faceOf(s, now, here)
   const f = line === null ? face : { ...face, code: null, state: line, counts: [] }
   const hold = keysFor('immersive.hold', s.settings)[0]
@@ -280,12 +285,12 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
 
   return (
     <main className={`immersive${still ? ' is-still' : ''}${f.quiet ? ' is-quiet' : ''}`} style={{ '--ground': ground } as CSSProperties} aria-label="Immersive timer">
-      <Layer f={f} keys={keys} ink={ink} code={ink} tall={tall} deaf={deaf} />
+      <Layer f={f} keys={keys} ink={ink} code={ink} tall={tall} deaf={deaf} eye={eye} />
       <div ref={back} className="imm-tide" aria-hidden>
-        <Layer f={f} keys={keys} ink={mid} code={mid} tall={tall} deaf={deaf} />
+        <Layer f={f} keys={keys} ink={mid} code={mid} tall={tall} deaf={deaf} eye={eye} />
       </div>
       <div ref={front} className="imm-tide" aria-hidden>
-        <Layer f={f} keys={keys} ink={deep} code={deep} tall={tall} deaf={deaf} />
+        <Layer f={f} keys={keys} ink={deep} code={deep} tall={tall} deaf={deaf} eye={eye} />
       </div>
     </main>
   )

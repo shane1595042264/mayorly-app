@@ -30,6 +30,7 @@ export const ART = {
   'icon.market': ICON,
   'icon.stamp': ICON,
   'icon.letter': ICON,
+  'icon.eye': ICON,
   'icon.ledger.open': ICON,
   'icon.ledger.closed': ICON,
   'icon.ledger.locked': ICON,

@@ -243,11 +243,11 @@ describe('a setting that starts as a device\'s own', () => {
 
   it('of the eye break the phone turns only its switch: when it counts and which screens go black stay each computer\'s', () => {
     const { mac, phone } = pair()
-    const pc = set(mac, 'pc', { eyes: { on: true, when: 'always', everyScreen: false } })
+    const pc = set(mac, 'pc', { eyes: { on: true, when: 'always', everyScreen: false, skipped: 'part' } })
     const on = turn(set(phone, 'phone-1', { eyes: { ...phone.settings.eyes, on: true } }), 'phone-1', 'eyes.on', 'universal')
-    expect(hear(pc, 'pc', on).settings.eyes).toEqual({ on: true, when: 'always', everyScreen: false })
+    expect(hear(pc, 'pc', on).settings.eyes).toEqual({ on: true, when: 'always', everyScreen: false, skipped: 'part' })
     const off = set(on, 'phone-1', { eyes: { ...on.settings.eyes, on: false } })
-    expect(hear(pc, 'pc', off).settings.eyes).toEqual({ on: false, when: 'always', everyScreen: false })
+    expect(hear(pc, 'pc', off).settings.eyes).toEqual({ on: false, when: 'always', everyScreen: false, skipped: 'part' })
   })
 
   it('an alarm of one\'s own is a file on the computer it was given to: elsewhere what was there before plays, and never silence', () => {
@@ -340,6 +340,18 @@ describe('a device that updates from an app from before there was a choice', () 
     const { eyes: _e, runWhenClosed: _r, ...mine } = s.settings
     return { ...doc(sent), settings: { ...doc(sent).settings, ...Object.fromEntries(DEVICE_SETTINGS.filter((k) => k in mine).map((k) => [k, s.settings[k]])) } } as MayorlyState
   }
+
+  it('has the account\'s value of a part it did not know of yet, and shows it, though its own save has none', () => {
+    const { mac, phone } = pair()
+    const all = turn(set(mac, 'mac', { eyes: { ...mac.settings.eyes, skipped: 'part' } }), 'mac', 'eyes.skipped', 'universal')
+    // From before the eye break had it.
+    const old = before79(phone, all)
+    const known: Partial<MayorlyState['settings']['eyes']> = { ...phone.settings.eyes }
+    delete known.skipped
+    const saved = { ...old, settings: { ...old.settings, eyes: known } } as MayorlyState
+    const pc = ownSettings(migrate(JSON.parse(JSON.stringify(saved)))!, 'pc')
+    expect(pc.settings.eyes).toEqual({ ...phone.settings.eyes, skipped: 'part' })
+  })
 
   it('has what was made universal meanwhile from its first launch on, and remembers what it had', () => {
     const { mac, phone } = pair()

@@ -12,6 +12,8 @@ import { act, current, deviceId, useMayorly, useNow } from '../store'
 import { onFeel } from '../feel'
 import { showToast } from '../toast'
 import { openFeedback } from '../feedback'
+import { useEyeRing } from '../eyes'
+import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
 import { Chore } from './Chore'
 
@@ -85,6 +87,7 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
     ? peek.map((u) => s.entries.find((e) => e.id === u.entryId)).filter((e): e is NonNullable<typeof e> => !!e)
     : flow
   const today = dayStats(s, startOfDay(now), now)
+  const eye = useEyeRing()
 
   const shown = idle ? clock(s.settings.focusMin * 60_000) : remaining === null ? clock(elapsed, false) : clock(remaining)
   let sub = `${s.settings.focusMin} min focus, ${s.settings.shortRestMin} min rest`
@@ -150,7 +153,7 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
   return (
     <>
       <header className="top">
-        <Tomato scale={2} />
+        <span className={`top-tomato ${eye ? 'has-eye' : ''}`}><Tomato scale={2} />{eye && <EyeMeter ring={eye} r={20} bar={2.5} eye={12} />}</span>
         <span className="word">Mayorly</span>
         <span className="spacer" />
         {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}

@@ -30,16 +30,16 @@ export interface Plan {
   open: boolean
   /** The eye breaks, in the order of their ids: those to come, and one that came while it may still wait for a sheet. */
   breaks: number[]
-  /** The eye break before these; null while nobody knows (Mayorly just started). */
+  /** The eye break before these; null while nobody knows of one. */
   last: number | null
 }
 export const NO_PLAN: Plan = { key: '', at: 0, open: false, breaks: [], last: null }
 
-/** Everything what will ring hangs on: the same, and the alarms already set still stand. */
+/** Everything what will ring hangs on: the same, and the alarms already set still stand. A sync may bring focus done elsewhere, which the breaks count as well. */
 export function courseOf(s: MayorlyState, device: string): string {
   const d = s.desk
   const here = !d.device || d.device.id === device
-  return JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, d.away, ownTimers(s), timersOf(s), s.chores, s.settings.eyes.on])
+  return JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, d.away, ownTimers(s), timersOf(s), s.chores, s.settings.eyes.on && eyeRun(s, [])])
 }
 
 /** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, which takes a tenth of a second on a full save. */
@@ -92,6 +92,17 @@ export function alarmsOf(s: MayorlyState, now: number, device: string, last: num
   }
 }
 
+/** Where the breaks planned last are kept: a Mayorly opened again counts on from the last of them that has come. */
+const KEPT = 'mayorly.eyes'
+export const lastKept = (kept: string | null, now: number): number | null => {
+  try {
+    const all: unknown = JSON.parse(kept ?? '[]')
+    return Array.isArray(all) ? all.findLast((t): t is number => typeof t === 'number' && t <= now) ?? null : null
+  } catch {
+    return null
+  }
+}
+
 let plan = NO_PLAN
 /** The one being set: the desk may move again while iOS answers, and then only the last counts. */
 let turn = 0
@@ -99,9 +110,12 @@ let asked = false
 
 /** The eye breaks around now, soonest first, for the black screen (eyes.ts). */
 export const eyesAhead = (): number[] => plan.breaks
+/** The last of them that has come, which the ring counts on from; null while nobody knows of one. */
+export const lastEyes = (now: number): number | null => plan.breaks.findLast((t) => t <= now) ?? plan.last
 
 /** The alarms follow the desk. A block with no end of its own is looked at again every minute, and as Mayorly comes to the front. */
 export function startAlarms(engine: PhoneEngine): void {
+  plan = { ...NO_PLAN, last: lastKept(localStorage.getItem(KEPT), Date.now()) }
   const look = () => void scheduleAlarms(engine.state, engine.deviceId)
   engine.on(look)
   setInterval(look, 60_000)
@@ -114,6 +128,7 @@ async function scheduleAlarms(s: MayorlyState, device: string): Promise<void> {
   const next = planned(plan, s, Date.now(), device)
   if (!next) return
   plan = next
+  localStorage.setItem(KEPT, JSON.stringify([...(plan.last === null ? [] : [plan.last]), ...plan.breaks]))
   if (!native) return
   const mine = ++turn
   try {

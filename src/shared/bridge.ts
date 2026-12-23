@@ -2,6 +2,7 @@ import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState } from '../core/index'
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
+import type { EyeRing } from './eyes'
 import type { InstructionPlan } from './instruct'
 import type { KeyGuardStatus } from './keyguard'
 import type { StreamStatus } from './streamdeath'
@@ -243,9 +244,10 @@ export interface BuildInfo {
   notes: BuildNotes | null
 }
 
-/** What a black screen of an eye break shows: when it is over, and whether this screen makes the sound that says so. */
+/** What a black screen of an eye break shows: when it is over, how full the eye is as it begins (0 to 1), and whether this screen makes the sound that says so. */
 export interface EyeShow {
   until: number
+  from: number
   sound: boolean
 }
 
@@ -480,9 +482,18 @@ export interface Bridge {
   birthdays?: { get(): Promise<BirthdayStatus>; ask(): Promise<BirthdayStatus>; openSettings(): Promise<void>; shown(): void }
   /**
    * The eye break (shared/eyes.ts): what this page's black screen shows (null: it is over), one now
-   * (Try in Settings), the end of the one that is up, and how it stands in a line. The desktop app and the browser build.
+   * (Try in Settings), the end of the one that is up, how it stands in a line, and how full the eye is,
+   * for the ring round the tomato (null: no eye break on this computer). The desktop app and the browser build.
    */
-  eyes?: { get(): Promise<EyeShow | null>; onShow(fn: (e: EyeShow | null) => void): () => void; now(): void; skip(): void; says(): Promise<string> }
+  eyes?: {
+    get(): Promise<EyeShow | null>
+    onShow(fn: (e: EyeShow | null) => void): () => void
+    now(): void
+    skip(): void
+    says(): Promise<string>
+    ring(): Promise<EyeRing | null>
+    onRing(fn: (r: EyeRing | null) => void): () => void
+  }
   /** Voice (main/voice/service.ts). The desktop app only. */
   voice?: {
     get(): Promise<VoiceStatus>
@@ -617,6 +628,8 @@ export const IPC = {
   eyesNow: 'mayorly:eyes-now',
   eyesSkip: 'mayorly:eyes-skip',
   eyesSays: 'mayorly:eyes-says',
+  eyesRing: 'mayorly:eyes-ring',
+  eyesRingGet: 'mayorly:eyes-ring-get',
   voiceGet: 'mayorly:voice-get',
   voiceStatus: 'mayorly:voice-status',
   voiceWatch: 'mayorly:voice-watch',

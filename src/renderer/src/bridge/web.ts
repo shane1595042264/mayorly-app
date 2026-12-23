@@ -3,7 +3,7 @@ import {
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
-import { eyeClock, eyeDesk, eyeNow, eyeSays, eyeStep, type EyeClock } from '../../../shared/eyes'
+import { eyeClock, eyeDesk, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
 import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
@@ -144,11 +144,22 @@ export function createWebBridge(): Bridge {
   let eyes: EyeClock = eyeClock(Date.now())
   let touchedAt = Date.now()
   const eyeSubs = new Set<(e: EyeShow | null) => void>()
-  const eyeShow = (): EyeShow | null => (eyes.phase === 'black' ? { until: eyes.until, sound: state.settings.sound } : null)
+  const eyeShow = (): EyeShow | null => (eyes.phase === 'black' ? { until: eyes.until, from: eyeFrom(eyes), sound: state.settings.sound } : null)
   const eyesTell = () => eyeSubs.forEach((f) => f(eyeShow()))
+  let eyeSeen: EyeLook | null = null
+  let ringTold: EyeRing | null = null
+  const ringSubs = new Set<(r: EyeRing | null) => void>()
+  const ringNow = () => (state.settings.eyes.on ? eyeRing(eyes, eyeSeen ?? undefined) : null)
+  const ringTell = () => {
+    const r = ringNow()
+    if (sameRing(ringTold, r)) return
+    ringTold = r
+    ringSubs.forEach((f) => f(r))
+  }
   const eyesSkip = () => {
-    eyes = eyeClock(Date.now())
+    eyes = eyeSkipped(eyes, Date.now(), state.settings.eyes.skipped)
     eyesTell()
+    ringTell()
   }
   for (const type of ['keydown', 'pointermove', 'pointerdown', 'wheel'] as const) window.addEventListener(type, () => (touchedAt = Date.now()), { capture: true, passive: true })
   window.addEventListener('keydown', (e) => {
@@ -158,13 +169,17 @@ export function createWebBridge(): Bridge {
   }, true)
   setInterval(() => {
     const now = Date.now()
-    const [next, did] = eyeStep(eyes, { now, on: state.settings.eyes.on, idleMs: now - touchedAt, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') })
+    eyeSeen = { now, on: state.settings.eyes.on, idleMs: now - touchedAt, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') }
+    const [next, did] = eyeStep(eyes, eyeSeen)
     const sounds = eyeShow()?.sound
     eyes = next
     if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', text: 'Eye break at your next pause', at: now }))
     else if (did) eyesTell()
     if (did === 'end' && sounds) sfx.eyes()
+    ringTell()
   }, 1000)
+  // ?demo and ?fresh: as after so many minutes at the screen.
+  if (scratch) Object.assign((window as unknown as { __mayorly: object }).__mayorly, { eyes: (minutes: number) => { eyes = { ...eyes, seen: minutes * 60_000 }; ringTell() } })
 
   // Browsers have no global hotkeys, so the same combos work while the tab has focus; not while
   // Settings listens for a new one (`holdHotkeys`).
@@ -416,10 +431,13 @@ export function createWebBridge(): Bridge {
       get: async () => eyeShow(),
       onShow: (fn) => sub(eyeSubs, fn),
       now: () => {
-        eyes = eyeNow(Date.now())
+        eyes = eyeNow(eyes, Date.now())
         eyesTell()
+        ringTell()
       },
       skip: eyesSkip,
+      ring: async () => ringNow(),
+      onRing: (fn) => sub(ringSubs, fn),
       says: async () => eyeSays(eyes, { on: state.settings.eyes.on, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, Date.now(), 'web') }, state.settings.eyes.when),
     },
     previewImpact: (moment, style) => {

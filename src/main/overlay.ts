@@ -68,6 +68,7 @@ export class Overlay {
   private anchor: Anchor | null = null
   private scale = 1
   private text = 1
+  private eye = false
   private drawer: BrowserWindow | null = null
   /** macOS: the switch log's own window under the pet, like the drawer's. */
   private switchLog: BrowserWindow | null = null
@@ -375,7 +376,7 @@ export class Overlay {
     const lineUp = this.captionStyle === 'scheduled' || this.captionStyle === 'notice'
     const open = [this.drawer, this.switchLog].find((w) => w && !w.isDestroyed() && w.isVisible())?.getBounds() ?? null
     const card = open ? null : this.chorePlace()
-    const hover = captionBox(a, wa, side, this.scale, 'above', this.text)
+    const hover = captionBox(a, wa, side, this.scale, 'above', this.text, this.eye)
     const fit = lineUp ? lineBox(a, wa, side, this.scale, this.text, open ?? card, !!card) : open && overlaps(hover, open) ? null : hover
     if (!fit) {
       this.caption.hide()
@@ -462,6 +463,11 @@ export class Overlay {
     this.text = next
     if (!mac) this.sendLayout()
     else if (this.mode === 'field') this.fit()
+  }
+
+  /** The eye break's ring is round the tomato, its eye where a hover caption would lie. */
+  setEye(on: boolean) {
+    this.eye = on
   }
 
   /** Keyboard move: the pet window takes the keyboard while the user nudges it, and gives it back after. */

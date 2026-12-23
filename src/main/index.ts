@@ -393,8 +393,10 @@ function boot() {
     idle: () => powerMonitor.getSystemIdleTime() * 1000,
     busy: busyWatch(undefined, undefined, () => voice.status().phase === 'on'),
     covers,
+    ring: (r) => send(IPC.eyesRing, r),
   })
   ipcMain.handle(IPC.eyesGet, (e) => covers.shows(e.sender))
+  ipcMain.handle(IPC.eyesRingGet, () => eyes.ring())
   ipcMain.on(IPC.eyesNow, () => eyes.now())
   ipcMain.on(IPC.eyesSkip, () => eyes.skip())
   ipcMain.handle(IPC.eyesSays, () => eyes.says())
@@ -930,6 +932,7 @@ function boot() {
   const applySettings = (s: Settings) => {
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
+    overlay.setEye(s.eyes.on)
     overlay.setEveryScreen(s.impact.everyScreen && Object.values(s.impact.styles).some((v) => v !== 'off'))
     if (hotkeysHeld) return
     const recipes = JSON.stringify(recipeKeys(engine.state))

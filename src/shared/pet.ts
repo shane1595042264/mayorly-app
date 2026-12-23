@@ -48,6 +48,14 @@ export const CHORE = { width: 308, height: 148, head: 46, row: 36, rows: 5 }
 export const CAPTION = { width: 360, height: 40 }
 /** The tomato sprite at scale 1. */
 export const TOMATO = 48
+/**
+ * The eye break's ring round the tomato (hud/EyeMeter.tsx): how far past the tomato's box it reaches, on the screen and
+ * so the same at every HUD scale from 1 up, since a Mac's window ends 12 past it and the sign stands 10 beside it; and
+ * how far its eye stands over the tomato, at scale 1, where a hover caption would lie on it.
+ */
+export const EYE_RING = { past: 10, bar: 3, band: 2, eye: 15, crown: 14 }
+/** The middle of that ring's bar from the tomato's middle, in the pet's own pixels at this HUD scale. */
+export const eyeRadius = (scale: number): number => Math.round((TOMATO / 2 + EYE_RING.past / Math.max(1, scale) - EYE_RING.bar / 2 - EYE_RING.band) * 2) / 2
 /** Where a new pet sits: this far in from the right of the work area and up from its bottom. */
 const HOME = { right: 64, bottom: 28 }
 
@@ -134,12 +142,13 @@ export function anchorInBox(box: Rect, side: Side, scale: number): Point {
  * The caption: just above the tomato, from its outer edge over the sign's column; below it when
  * the top is in the way. `below` (the schedule's line and a notice) tries under the tomato first
  * and goes over the whole pet, task lines included, when there is no room; `over` goes over the
- * whole pet first, and under the tomato when the top is in the way.
+ * whole pet first, and under the tomato when the top is in the way. `eye`: the ring round the tomato
+ * is up, and a caption above keeps off the eye at its top.
  */
-export function captionBox(a: Point, area: Rect, side: Side, scale: number, prefer: 'above' | 'below' | 'over' = 'above', text = 1): Rect & { below: boolean } {
+export function captionBox(a: Point, area: Rect, side: Side, scale: number, prefer: 'above' | 'below' | 'over' = 'above', text = 1, eye = false): Rect & { below: boolean } {
   const box = 30
   const gap = 10
-  const top = a.y - TOMATO * scale
+  const top = a.y - (TOMATO + (eye ? EYE_RING.crown : 0)) * scale
   const x = side === 'left' ? a.x - half(scale) - 4 : a.x + half(scale) + 4 - CAPTION.width
   const belowY = a.y + gap - (CAPTION.height - box) / 2
   // A line that waits under the tomato and finds no room there goes over the whole pet, task lines

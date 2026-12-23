@@ -677,6 +677,8 @@ export interface EyeSettings {
   when: 'focus' | 'always'
   /** Every screen of this computer goes black, or only the tomato's. */
   everyScreen: boolean
+  /** One ended early with Skip: the next is 20 minutes away all the same (full), or as far as the seconds it had gave back (part). A phone counts it in full. */
+  skipped: 'full' | 'part'
 }
 
 /** Voice (shared/voice.ts, main/voice): the microphone is on, and a whole command said near it is carried out. */

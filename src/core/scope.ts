@@ -32,7 +32,7 @@ export const SCOPES = {
   focusMin: 'universal', shortRestMin: 'universal', longRestMin: 'universal', longRestEvery: 'universal',
   autoStartFocus: 'universal', autoStartRest: 'universal', chores: 'universal', keymap: 'universal',
   'clerk.allow': 'universal', 'clerk.createLedgers': 'universal', 'clerk.consolidate': 'universal', 'clerk.minConfidence': 'universal',
-  sound: 'device', impact: 'device', alarms: 'device', 'eyes.on': 'device', 'eyes.when': 'device', 'eyes.everyScreen': 'device', runWhenClosed: 'device',
+  sound: 'device', impact: 'device', alarms: 'device', 'eyes.on': 'device', 'eyes.when': 'device', 'eyes.everyScreen': 'device', 'eyes.skipped': 'device', runWhenClosed: 'device',
   'autoSwitch.aiPrompt': 'device', 'autoSwitch.streamDeath': 'device', 'autoSwitch.streamMute': 'device', 'autoSwitch.streamOpen': 'device',
   'autoSwitch.streamAd': 'device', 'autoSwitch.leaguePlay': 'device', 'autoSwitch.bg3Loading': 'device',
   hudScale: 'device', text: 'device', immersive: 'device', openAtLogin: 'device', trayTimer: 'device',

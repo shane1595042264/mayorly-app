@@ -73,6 +73,13 @@ html:has(.immersive) body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The eye break's ring, 29 px across, its middle on the words' (hud/EyeMeter.tsx). */
+.imm-eye {
+  position: relative;
+  width: 29px;
+  margin-right: -0.35em;
+}
+
 /* Voice does not hear: after the last word of the line, and no width of its own (the gap before it is taken back),
    so nothing moves when it comes and goes. It ends within the 32px kept before the keys. */
 .imm-deaf {

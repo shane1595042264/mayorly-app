@@ -1195,7 +1195,7 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
   return (
     <Row
       title="Eye break"
-      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The timer runs on. It waits until you stop typing, and never comes in a call, a game or a full screen film. A rest starts the 20 minutes over. Esc or Skip ends it.${IS_MAC ? ' Showing slides from a browser on a second screen? Turn on gaming mode first.' : ''}`}
+      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The ring round the tomato is how rested they are: it drains over the 20 minutes, and any rest fills it in 20 seconds. The timer runs on. The break waits until you stop typing, and never comes in a call, a game or a full screen film. Esc or Skip ends it.${IS_MAC ? ' Showing slides from a browser on a second screen? Turn on gaming mode first.' : ''}`}
       setting="eye break, eyes, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes"
     >
       <div className="checks">
@@ -1205,6 +1205,7 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
       <div className="rules chore-how">
         <Seg scope="eyes.when" label="When" value={eyes.when} options={[{ id: 'focus', label: 'In focus' }, { id: 'always', label: 'Any time' }]} onChange={(when) => set({ ...eyes, when })} />
         <Seg scope="eyes.everyScreen" label="Screens" value={eyes.everyScreen ? 'every' : 'one'} options={[{ id: 'every', label: 'Every screen' }, { id: 'one', label: "The tomato's" }]} onChange={(v) => set({ ...eyes, everyScreen: v === 'every' })} />
+        <Seg scope="eyes.skipped" label="A skipped break" value={eyes.skipped} options={[{ id: 'full', label: 'Counts in full' }, { id: 'part', label: 'Counts in part' }]} onChange={(skipped) => set({ ...eyes, skipped })} />
         <div className="field">
           <span className="field-label caps">See it</span>
           <div className="btn-row"><button type="button" className="btn" onClick={() => bridge.eyes?.now()}><Play size={14} /> Try</button></div>

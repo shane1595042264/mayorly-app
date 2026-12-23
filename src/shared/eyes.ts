@@ -4,7 +4,10 @@ import { blockEndsAt, type MayorlyState } from '../core/index'
  * The 20-20-20 eye break (MAYOR-76 on the computers, MAYOR-78 on the iPhone): after 20 minutes at the
  * screen it goes black for 20 seconds, so the eyes rest on something 20 feet away. Pure: the shell
  * passes the time and what it sees, once a second, and does what comes back. The break has a clock of
- * its own, never the desk's: nothing is paused, earned or counted, and any rest starts it over.
+ * its own, never the desk's: nothing is paused, earned or counted.
+ *
+ * It is a meter (MAYOR-84): the eye drains over 20 minutes at the screen, and any rest fills it sixty
+ * times as fast, all of it in 20 seconds. The ring round the tomato shows how full it is (eyeRing).
  *
  * Never on top of a game, a call or a film, and never while you type: a break waits for a pause of two
  * seconds, and for as long as something holds it. It is always 20 seconds, with a way out.
@@ -34,10 +37,13 @@ export const EYE = {
   sheetMs: 2 * 60_000,
 } as const
 
+/** How much faster a rest fills the eye than looking at the screen drains it: the whole of it in one break. */
+const FILL = EYE.everyMs / EYE.restMs
+
 export interface EyeClock {
   /** The last look. */
   at: number
-  /** Time at the screen since the last break or rest. */
+  /** How much of the 20 minutes is used up: time at the screen, less what a rest since gave back. While black, as it was before. */
   seen: number
   /** How long it has not counted. */
   off: number
@@ -56,7 +62,7 @@ export interface EyeLook {
   on: boolean
   /** Eyes on this screen now, by the setting: a focus block here, or you at the computer. */
   counts: boolean
-  /** A rest here, or the screen locked: 20 seconds of it is a break. */
+  /** A rest here, or the screen locked: it fills the eye, all of it in 20 seconds. */
   rests: boolean
   /** Since the last key or mouse move. */
   idleMs: number
@@ -75,16 +81,17 @@ export function eyeStep(c: EyeClock, l: EyeLook): [EyeClock, EyeDo] {
   // A clock set back counts nothing, and never makes the black longer.
   const dt = Math.max(0, l.now - c.at)
   const stop = (did: EyeDo): [EyeClock, EyeDo] => [eyeClock(l.now), did]
+  // What cuts a break short leaves the eye as full as it got.
   const asked = c.phase === 'black' && !!c.asked
   if (!asked && (!l.on || dt > EYE.gapMs)) return stop(c.phase === 'count' ? null : 'cancel')
   if (c.phase === 'black') {
-    if (!asked && (l.rests || l.hold)) return stop('cancel')
+    if (!asked && (l.rests || l.hold)) return [eyeCut(c, l.now), 'cancel']
     const until = Math.min(c.until, l.now + EYE.restMs)
     return l.now >= until ? stop('end') : [{ ...c, at: l.now, until }, null]
   }
   const off = l.counts ? 0 : c.off + dt
-  const rested = off >= (l.rests ? EYE.restMs : EYE.awayMs) || l.idleMs >= EYE.awayMs
-  const next: EyeClock = { ...c, at: l.now, off, seen: rested ? 0 : c.seen + (l.counts ? dt : 0), free: l.hold ? 0 : c.free + dt }
+  const rested = off >= EYE.awayMs || l.idleMs >= EYE.awayMs
+  const next: EyeClock = { ...c, at: l.now, off, seen: rested ? 0 : l.rests ? filled(c.seen, dt) : c.seen + (l.counts ? dt : 0), free: l.hold ? 0 : c.free + dt }
   const may = l.counts && !l.hold && !l.soon && next.seen >= EYE.everyMs
   if (c.phase === 'lead') {
     if (!may) return [{ ...next, phase: 'count', until: 0 }, 'cancel']
@@ -95,8 +102,54 @@ export function eyeStep(c: EyeClock, l: EyeLook): [EyeClock, EyeDo] {
   return [next, null]
 }
 
+/** What is used up of the 20 minutes after so long a rest. */
+const filled = (seen: number, ms: number) => Math.max(0, Math.min(seen, EYE.everyMs) - ms * FILL)
+
 /** A break now, asked for: it runs whatever is held. */
-export const eyeNow = (now: number): EyeClock => ({ ...eyeClock(now), phase: 'black', until: now + EYE.restMs, asked: true })
+export const eyeNow = (c: EyeClock, now: number): EyeClock => ({ ...eyeClock(now), seen: Math.min(c.seen, EYE.everyMs), phase: 'black', until: now + EYE.restMs, asked: true })
+
+/** A break ended before its time: the eye is as full as it got by now. */
+const eyeCut = (c: EyeClock, now: number): EyeClock => ({ ...eyeClock(now), seen: Math.round((1 - ringAt(eyeRing(c), now)) * EYE.everyMs) })
+
+/** One you skipped: it counts in full, so the next is 20 minutes away, or for the seconds it had. */
+export const eyeSkipped = (c: EyeClock, now: number, as: 'full' | 'part'): EyeClock => (as === 'part' ? eyeCut(c, now) : eyeClock(now))
+
+/** How full the eye is as the screen goes black. One you asked for is shown from empty, since what you want to see is it filling. */
+export const eyeFrom = (c: EyeClock): number => (c.asked ? 0 : eyeRing(c).full)
+
+/** How full the eye is at one moment, and how it goes on from there by itself: what the ring round the tomato shows. */
+export interface EyeRing {
+  at: number
+  /** 1: rested. 0: a break is due. */
+  full: number
+  /** In a millisecond: less while the time counts, more in a rest and while the screen is black, and nothing while neither. */
+  rate: number
+  /** It is empty: what the break waits for, in a sentence for the pet. */
+  waits?: string
+}
+
+/** How full it is by now. */
+export const ringAt = (r: EyeRing, now: number): number => Math.min(1, Math.max(0, r.full + r.rate * Math.max(0, now - r.at)))
+
+/** Why a break that is due does not come. A hold that is wrong would otherwise look like one that never does. */
+function dueSays(l: Pick<EyeLook, 'counts' | 'hold' | 'soon'>): string {
+  if (!l.counts) return 'Eye break due once the desk goes on.'
+  if (l.hold && l.hold !== 'checking') return `Eye break due, and waiting: ${l.hold.replace(/ \(.*\)$/, '')}.`
+  return l.soon ? 'Eye break due, but this block is about to end.' : 'Eye break due at your next pause.'
+}
+
+/** The ring by the clock and the look that made it. While black it is full as the screen comes back, wherever it began. */
+export function eyeRing(c: EyeClock, l?: Pick<EyeLook, 'counts' | 'rests' | 'hold' | 'soon' | 'idleMs'>): EyeRing {
+  const full = 1 - Math.min(c.seen, EYE.everyMs) / EYE.everyMs
+  if (c.phase === 'black') return { at: c.until - EYE.restMs, full, rate: (1 - full) / EYE.restMs }
+  if (!l) return { at: c.at, full, rate: 0 }
+  const due = full <= 0 && !l.rests
+  return { at: c.at, full, rate: l.rests ? 1 / EYE.restMs : l.counts && l.idleMs < EYE.awayMs ? -1 / EYE.everyMs : 0, ...(due ? { waits: dueSays(l) } : {}) }
+}
+
+/** Whether a ring that was told of still says what this one does, so it need not be told again: the page works out the rest. */
+export const sameRing = (a: EyeRing | null, b: EyeRing | null): boolean =>
+  a === b || (!!a && !!b && a.rate === b.rate && a.waits === b.waits && b.at >= a.at && Math.abs(ringAt(a, b.at) - b.full) < 0.004)
 
 /** A break is near enough to look for a call or a full screen, or one is up. */
 export const eyeNear = (c: EyeClock): boolean => c.phase !== 'count' || c.seen >= EYE.everyMs - EYE.probeMs
@@ -158,11 +211,50 @@ export function eyeRun(s: MayorlyState, ahead: Stretch[]): Stretch[] {
     if (x.kind === 'rest' && end - x.start >= EYE.restMs) break
     if (x.kind !== 'focus') off += end - x.start
     if (off >= EYE.awayMs) break
+    // A rest of a few seconds filled a part of it.
+    if (x.kind === 'rest' && end > x.start) out.unshift({ kind: 'rest', start: x.start, end })
     if (x.kind !== 'focus') continue
     off = 0
     add({ kind: 'focus', start: x.start, end })
   }
   return [...out, ...ahead.slice(1)]
+}
+
+/** The break the count goes on from: one before this run says nothing of it. */
+const lastOf = (run: Stretch[], last: number | null) => (last !== null && run.length > 0 && last >= run[0].start ? last : -Infinity)
+
+/** The 20 minutes over a run of the desk, up to `until`: the breaks in it (`max` at most), and what is used up at its end. */
+function eyeCount(run: Stretch[], last: number | null, until: number, max = Infinity): { breaks: number[]; seen: number } {
+  const breaks: number[] = []
+  const from = lastOf(run, last)
+  let seen = 0
+  let off = 0
+  let at = run[0]?.start ?? until
+  for (const x of run) {
+    if (x.start > until) break
+    const end = x.end ?? Infinity
+    const to = Math.min(end, until)
+    off += Math.max(0, x.start - at)
+    at = to
+    if (x.kind !== 'focus') {
+      off += to - x.start
+      if (x.kind === 'rest') seen = filled(seen, to - x.start)
+      continue
+    }
+    if (off >= EYE.awayMs) seen = 0
+    off = 0
+    if (end <= from) continue
+    let t = Math.max(x.start, from)
+    for (;;) {
+      const due = t + Math.max(0, EYE.everyMs - seen)
+      if (end - due < EYE.tailMs || due > until || breaks.length >= max) break
+      breaks.push(due)
+      t = due
+      seen = 0
+    }
+    seen += Math.max(0, to - t)
+  }
+  return { breaks, seen: off + until - at >= EYE.awayMs ? 0 : seen }
 }
 
 /**
@@ -175,34 +267,16 @@ export function eyeRun(s: MayorlyState, ahead: Stretch[]): Stretch[] {
  * then each is taken to have come at its time. Those from `after` to `until`, soonest first, `last` too.
  */
 export function eyeBreaks(run: Stretch[], last: number | null, after: number, until: number, max = 20): number[] {
-  const out: number[] = []
-  const from = last !== null && run.length > 0 && last >= run[0].start ? last : -Infinity
-  if (from >= after) out.push(from)
-  let seen = 0
-  let off = 0
-  let at = run[0]?.start ?? 0
-  for (const x of run) {
-    const end = x.end ?? Infinity
-    off += Math.max(0, x.start - at)
-    at = end
-    if (x.kind !== 'focus') {
-      off += end - x.start
-      if (x.kind === 'rest' && end - x.start >= EYE.restMs) seen = 0
-      continue
-    }
-    if (off >= EYE.awayMs) seen = 0
-    off = 0
-    if (end <= from) continue
-    let t = Math.max(x.start, from)
-    for (;;) {
-      const due = t + Math.max(0, EYE.everyMs - seen)
-      if (end - due < EYE.tailMs) break
-      if (due > until || out.length >= max) return out
-      if (due > after) out.push(due)
-      t = due
-      seen = 0
-    }
-    seen += end - t
-  }
-  return out
+  const from = lastOf(run, last)
+  return [...(from >= after ? [from] : []), ...eyeCount(run, last, until).breaks.filter((t) => t > after)].slice(0, max)
+}
+
+/** The ring at `now`, by the same count: what a phone shows, which has no clock that ticks. */
+export function eyeRingOf(run: Stretch[], last: number | null, now: number): EyeRing {
+  const { breaks, seen } = eyeCount(run, last, now)
+  const kind = run.find((x) => x.start <= now && now < (x.end ?? Infinity))?.kind
+  const since = now - (breaks.at(-1) ?? lastOf(run, last))
+  // Its 20 seconds to look away: the eye fills, whether the screen is black or the phone lies locked.
+  if (kind === 'focus' && since < EYE.restMs) return { at: now, full: since / EYE.restMs, rate: 1 / EYE.restMs }
+  return { at: now, full: 1 - Math.min(seen, EYE.everyMs) / EYE.everyMs, rate: kind === 'rest' ? 1 / EYE.restMs : kind === 'focus' ? -1 / EYE.everyMs : 0 }
 }

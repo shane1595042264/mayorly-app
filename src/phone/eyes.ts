@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { EYE } from '../shared/eyes'
+import { blockEndsAt, type MayorlyState } from '@core/index'
+import { EYE, eyeRingOf, eyeRun, sameRing, type EyeRing } from '../shared/eyes'
 import type { PhoneEngine } from './engine'
 import { eyesBack, tap } from './feel'
-import { eyesAhead, quietEyes } from './notify'
+import { eyesAhead, lastEyes, quietEyes } from './notify'
 import { anySheet } from './sheets'
 
 // The 20-20-20 eye break on the iPhone (MAYOR-78): every 20 minutes of the focus blocks that run here, 20
@@ -51,7 +52,20 @@ export function eyesLeft(e: PhoneEyes, now: number): [PhoneEyes, unseen: number 
   return [{ ...e, front: null, done: unseen ?? e.done }, unseen]
 }
 
+/** A break that has come and waits for an open sheet: the eye is empty until it is shown, as on a computer. */
+export const eyesWait = (e: PhoneEyes, now: number): boolean => !e.up && e.front !== null && come(e, now) !== undefined
+
+/** How full the eye is, for the ring by the timer's tomato; null while the break is off here, or another device runs the desk. */
+export function phoneRing(s: MayorlyState, now: number, device: string, last: number | null): EyeRing | null {
+  const d = s.desk
+  if (!s.settings.eyes.on || (d.device && d.device.id !== device)) return null
+  const open = d.status === 'running' && d.heldAt === null && d.block ? s.segments.findLast((x) => x.end === null)?.start ?? d.runStartedAt : null
+  return eyeRingOf(eyeRun(s, open === null || !d.block ? [] : [{ kind: d.block.kind, start: open, end: blockEndsAt(s) }]), last, now)
+}
+
 let eyes: PhoneEyes = { times: [], up: null, done: 0, front: null }
+let ring: EyeRing | null = null
+const ringSubs = new Set<() => void>()
 let engineRef: PhoneEngine | null = null
 const subs = new Set<() => void>()
 const put = (next: PhoneEyes) => {
@@ -69,7 +83,13 @@ export function startEyes(engine: PhoneEngine): void {
     put(next)
     if (did === 'end') eyesBack(engine.state.settings.sound)
     else if (did === 'show') tap()
+    const now = Date.now()
+    const r = eyesWait({ ...eyes, times: eyesAhead() }, now) ? { at: now, full: 0, rate: 0 } : phoneRing(engine.state, now, engine.deviceId, lastEyes(now))
+    if (sameRing(ring, r)) return
+    ring = r
+    ringSubs.forEach((f) => f())
   }
+  engine.on(look)
   put({ ...eyes, front: inFront() ? Date.now() : null })
   document.addEventListener('visibilitychange', () => {
     if (inFront()) put({ ...eyes, front: Date.now() })
@@ -86,6 +106,11 @@ export function startEyes(engine: PhoneEngine): void {
 /** The break on the screen now, if one is. */
 export function useEyes(): PhoneEyes['up'] {
   return useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => eyes.up)
+}
+
+/** The ring by the timer's tomato. */
+export function useEyeRing(): EyeRing | null {
+  return useSyncExternalStore((f) => (ringSubs.add(f), () => void ringSubs.delete(f)), () => ring)
 }
 
 /** Skip: this one is done with, its look-back notification too. The next comes when it would have. */

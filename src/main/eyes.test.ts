@@ -16,7 +16,7 @@ function setup(eyes: object = { on: true }, focusMin = 50) {
   const newId = () => `id${++n}`
   let state: MayorlyState = sampleState(Date.now(), newId)
   const act = (a: Action) => (state = reduce(state, a, { now: Date.now(), newId, random: () => 0.5, device: 'here' }).state)
-  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, ...eyes } } })
+  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', ...eyes } } })
   act({ type: 'desk/claim', name: 'Here' })
   act({ type: 'entry/capture', text: 'LGL a long read', start: true })
   const at0 = Date.now()
@@ -24,6 +24,7 @@ function setup(eyes: object = { on: true }, focusMin = 50) {
   const shell = { open: false, hold: null as string | null, why: null as string | null, blind: false, idle: 3000, wanted: false }
   const screens: [number, string][] = []
   const notices: string[] = []
+  const rings: [number, number, string][] = []
   const rule = eyeRule({
     engine: { get state() { return state } } as unknown as Engine,
     device: 'here',
@@ -32,6 +33,7 @@ function setup(eyes: object = { on: true }, focusMin = 50) {
     open: () => shell.open,
     idle: () => shell.idle,
     busy: { want: (on) => (shell.wanted = !!on), why: () => shell.why, calls: () => [], ask: async () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
+    ring: (r) => rings.push([at(), r ? Math.round(r.full * 100) : -1, !r ? 'off' : r.rate > 0 ? 'fills' : r.rate < 0 ? 'drains' : 'stands']),
     covers: {
       warm: () => screens.push([at(), 'warm']),
       show: (e, every) => screens.push([at(), `black ${Math.round((e.until - Date.now()) / 1000)}s${every ? ' everywhere' : ''}${e.sound ? ' with sound' : ''}`]),
@@ -41,7 +43,7 @@ function setup(eyes: object = { on: true }, focusMin = 50) {
     },
   })
   rule.start()
-  return { rule, act, shell, screens, notices, at }
+  return { rule, act, shell, screens, notices, rings, at }
 }
 
 beforeEach(() => {
@@ -92,6 +94,27 @@ describe('the eye break on a computer', () => {
     expect(w.notices).toEqual(['Eye break: look far away for 20 seconds', 'Eye break: look far away for 20 seconds'])
   })
 
+  it('there the ring fills while you look away, and with a hold on it stays empty and nothing is said', () => {
+    const w = setup()
+    w.shell.why = 'checking'
+    w.shell.blind = true
+    const full = () => Math.round(w.rule.ring()!.full * 100)
+    vi.advanceTimersByTime(20 * MIN)
+    const seen = [full()]
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(5000)
+      seen.push(full())
+    }
+    expect([seen, w.notices.length]).toEqual([[0, 25, 50, 75, 100], 1])
+    // The next is 20 minutes from there, but in gaming mode.
+    w.shell.hold = 'gaming mode'
+    vi.advanceTimersByTime(25 * MIN)
+    expect([full(), w.notices.length]).toEqual([0, 1])
+    w.shell.hold = null
+    vi.advanceTimersByTime(10_000)
+    expect([full(), w.notices.length, w.screens]).toEqual([50, 2, []])
+  })
+
   it('Skip ends it, and the next is 20 minutes from there', () => {
     const w = setup()
     vi.advanceTimersByTime(1210_000)
@@ -103,6 +126,28 @@ describe('the eye break on a computer', () => {
     expect(w.screens).toHaveLength(3)
     vi.advanceTimersByTime(2 * MIN)
     expect(w.screens.slice(3).map(([, d]) => d)).toEqual(['warm', 'black 20s everywhere with sound', 'over'])
+  })
+
+  it('skipped may count in part: the next comes as much sooner as it was short', () => {
+    const w = setup({ on: true, skipped: 'part' })
+    vi.advanceTimersByTime(1210_000)
+    w.rule.skip()
+    expect(w.rings.at(-1)).toEqual([1210, 25, 'drains'])
+    vi.advanceTimersByTime(5 * MIN + 6000)
+    expect(w.screens.at(-1)).toEqual([1210 + 305, 'black 20s everywhere with sound'])
+  })
+
+  it('tells the ring round the tomato as its course changes, and takes it away with the setting', () => {
+    const w = setup()
+    vi.advanceTimersByTime(21 * MIN)
+    w.act({ type: 'desk/pause' })
+    vi.advanceTimersByTime(4 * MIN)
+    w.act({ type: 'desk/resume' })
+    vi.advanceTimersByTime(MIN)
+    expect(w.rings).toEqual([[1, 100, 'drains'], [1200, 0, 'drains'], [1205, 0, 'fills'], [1225, 100, 'drains'], [1261, 97, 'stands'], [1440, 100, 'stands'], [1501, 100, 'drains']])
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full' } } })
+    vi.advanceTimersByTime(1000)
+    expect([w.rings.at(-1)?.[2], w.rule.ring()]).toEqual(['off', null])
   })
 
   it('Try shows one with the setting off and the deck open, and only one', () => {
@@ -142,7 +187,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/pause' })
     vi.advanceTimersByTime(1000)
     expect(w.rule.says()).toBe('20 of 20 minutes. Not counting now: no focus block is running here.')
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full' } } })
     expect(w.rule.says()).toBe('')
     expect(w.screens).toEqual([])
   })
