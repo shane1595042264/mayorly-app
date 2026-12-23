@@ -2,13 +2,21 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
+## Hey Siri, switch to the dishes in Mayorly
+
+- Signed in, your iPhone does it with Mayorly closed and the screen locked. "Switch back in Mayorly", "Pause my task in Mayorly" and "What's on in Mayorly" work too.
+- Say "Ask Mayorly" and she asks what to do. Answer in any words: "I'm gonna cook now", "that one's finished", "add buy milk", or just a task's name. When several fit, she asks which one.
+- The words no command has are read by the AI key you gave Mayorly, as on your computers. Settings, Siri on your iPhone says what is sent and turns it off.
+- Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri on your iPhone has the list, and a button to Shortcuts. It needs iOS 17 or later.
+- Hold the Dynamic Island and the clock is whole again, with your task on a line of its own.
+
 ## An eye over the tomato
 
 - With the eye break on, a ring goes round the tomato, with an eye at its top: how rested your eyes are. It is full after a break and drains over your 20 minutes at the screen. No number to read.
 - In the last two minutes it turns amber. Empty, the eye breathes: the break is due, and waits for a pause in your typing or the end of a call. Point at the tomato and it says what for.
 - In the 20 black seconds you see it fill up again. Any rest fills it as fast, so five seconds of one already give five minutes back.
 - A break you skip still counts in full. You can have it count only for the seconds it had, so the next one comes sooner: Settings, Timer, Eye break.
-- Your iPhone has the ring too, round the tomato at the top of the Desk.
+- Your iPhone has the ring too: round the tomato at the top of the Desk, on the lock screen and in the Dynamic Island, where it goes on by itself while the phone is locked.
 - The eye break is off until you turn it on: Settings, Timer on a computer, Settings on your iPhone.
 
 ## Just say it, in your own words

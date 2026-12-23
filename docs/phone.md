@@ -11,8 +11,9 @@ native folder (below).
 | `src/phone/` | the app: React in a web view, the same `src/core` reducer as the desktop |
 | `src/phone/engine.ts` | state in a file in the app's Library folder, a heartbeat while on screen, the replanner |
 | `src/phone/account.ts` | sign-in by a code from a computer, and `src/shared/sync-client.ts`, the desktop's own sync loop |
-| `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward, with a chime (`src/phone/public/*.wav`, made by `scripts/phone-chimes.mjs`), time sensitive so they come through a Focus mode |
-| `src/phone/live.ts` | the desk as a Live Activity on the lock screen and in the Dynamic Island: `LiveActivity.swift` starts and updates it, the `DeskWidget` extension (`mobile/ios/App/DeskWidget`) draws it, `DeskAttributes.swift` is shared by both; iOS 16.2 and later |
+| `src/phone/alarms.ts`, `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward (pure; the server does it too, for Siri), with a chime (`src/phone/public/*.wav`, made by `scripts/phone-chimes.mjs`), time sensitive so they come through a Focus mode |
+| `src/phone/glance.ts`, `src/phone/live.ts` | the desk as a Live Activity on the lock screen and in the Dynamic Island: `LiveActivity.swift` (over `DeskActivity.swift`, which Siri's part uses too) starts and updates it, the `DeskWidget` extension (`mobile/ios/App/DeskWidget`) draws it, `DeskAttributes.swift` is shared by both; with the eye break on, its ring round the tomato goes on by itself from the moments in `eye` (`eyeCourse` in `src/shared/eyes.ts`); iOS 16.2 and later |
+| `src/phone/siri.ts`, `SiriIntents.swift`, `SiriDesk.swift`, `SiriPlugin.swift` | Siri: her phrases, who carries a command out, and the page's side of it; iOS 17 and later (docs/voice.md, section 3) |
 | `src/phone/updater.ts` | the web layer over the air from GitHub releases, tried before it is kept |
 | `src/phone/ui/` | four tabs (Desk, Ledgers, Calendar, Couch with the market as its other side), Settings as a sheet from the Desk's gear, and the picker sheet |
 | `src/phone/safearea.ts` | the room the clock and the home bar take, asked for again when WebKit loses it, and kept from last time until it comes |
