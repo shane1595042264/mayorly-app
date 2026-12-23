@@ -139,9 +139,9 @@ describe('the voice process', () => {
 
   it('hears a command over a quieter voice that talks on when it is in another voice, and not when one stressed a word oneself', async () => {
     await ready()
-    const over = async () => {
+    const over = async (long = 15) => {
       said = []
-      for (const [windows, level] of [[60, 0.05], [15, 0.5], [30, 0.05]]) for (let i = 0; i < windows; i++) {
+      for (const [windows, level] of [[60, 0.05], [long, 0.5], [30, 0.05]]) for (let i = 0; i < windows; i++) {
         sound(new Float32Array(512).fill(level))
         await tick()
       }
@@ -152,6 +152,9 @@ describe('the voice process', () => {
     // Whoever is loud is somebody else.
     voice = (s) => (s.some((x) => x > 0.1) ? Float32Array.of(1, 0) : Float32Array.of(0, 1))
     expect(await over()).toEqual(['pause'])
+    expect(said.at(-1)).toMatchObject({ type: 'heard', over: true })
+    // A quarter of a second of it, bent as far as this into a command, is a word with its end left off.
+    expect(await over(8)).toEqual([])
     next = 'what a game that was'
     expect(await over()).toEqual([])
     // In words of one's own too, once there is an AI to read them.

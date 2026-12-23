@@ -372,7 +372,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     const { kind } = would
     // What answers a question of this computer's own is no other's to do.
     const own = would.own || (would.kind === 'ask' && would.room.asking !== null)
-    const measures = `${h.ms} ms said at ${h.loud} dB, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}`
+    const measures = `${h.ms} ms said at ${h.loud} dB, ${h.lag} ms ago, sure ${h.sure.toFixed(2)}, strain ${h.strain.toFixed(2)}${h.over ? ', over other talk' : ''}`
     if (kind === 'none') {
       // Counted, with nothing of what it was; one that nearly was a command says which and how nearly, or nobody could
       // tell from the log whether what is let go is a room's talk or the person not being heard.

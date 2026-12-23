@@ -41,6 +41,8 @@ export interface Heard {
   who: number[] | null
   /** From the end of the last word to this message, in ms. */
   lag: number
+  /** It stood over somebody else's talk by its loudness, with no pause around it (listener.ts). */
+  over?: boolean
 }
 
 /** The same while the pause after the words still goes on: what may take an AI is begun on, and thrown away if more is said. */

@@ -32,6 +32,12 @@ const lift = new Lift()
 
 type Studied = Words & { plain: string; strain: number; who: number[] | null }
 
+/** Has the shape of a command, or surely sounds like something for Mayorly. */
+const meant = ({ text }: Words) => !!text && (shaped(text, expected.choosing, expected.phrase, expected.called) || (!!expected.names && forUs(text, expected.names) >= LIKELY))
+/** Shorter than any command but the shortest, and bent this far into one: "clear" with its end left off, heard as "Pause". */
+const SCRAP_MS = 300
+const SCRAP_STRAIN = 0.5
+
 const listener = () =>
   new Listener({
     engine: {
@@ -54,16 +60,17 @@ const listener = () =>
       },
     },
     wait: (text) => pauseAfter(text, expected.choosing, expected.phrase),
-    // Only what has the shape of a command or surely sounds like something for Mayorly, and only in another voice than the talk it was louder than: one stresses words in one's own.
-    apart(words, around) {
-      const { text, who } = words as Studied
-      if (!text || !who || !(shaped(text, expected.choosing, expected.phrase, expected.called) || (expected.names && forUs(text, expected.names) >= LIKELY))) return false
+    meant,
+    // Only such words, and only in another voice than the talk they were louder than: one stresses words in one's own.
+    apart(words, around, ms) {
+      const { who, strain } = words as Studied
+      if (!meant(words) || !who || (ms < SCRAP_MS && strain >= SCRAP_STRAIN)) return false
       const talk = engine!.voice(around)
       return !!talk && !sameVoice(who, talk)
     },
     heard: (u) => {
       const { text, plain, sure, strain, who } = u as typeof u & Studied
-      say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag) })
+      say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over })
     },
     failed: (err) => say({ type: 'trouble', why: why(err) }),
   })

@@ -56,6 +56,7 @@ function room(o: Room = {}) {
   const ears = new Listener({
     engine,
     wait: (t) => pauseAfter(t, false),
+    meant: (words) => shaped(words.text, false),
     apart(words, around) {
       over.push([words.text, read(around)])
       return (o.apart ?? ((t) => shaped(t, false)))(words.text)
@@ -200,6 +201,25 @@ describe('over a quieter voice that keeps talking', () => {
     const r = room()
     await r.play([talk('and that is the whole trick', 3000), ['add buy milk', 900], 1500])
     expect(texts(r)).toEqual(['add buy milk'])
+  })
+
+  it('once that voice has stopped, a command keeps its soft end, which loudness alone leaves off', async () => {
+    const r = room()
+    await r.play([talk('so that was it', 3000), 2000, ['add buy', 600], ['milk', 500, 0.08], 2500])
+    expect(texts(r)).toEqual(['so that was it', 'add buy milk'])
+    expect(r.heard.map((u) => u.over)).toEqual([false, false])
+    // Also where the words of the whole take the recognizer longer than those of the loud part.
+    const slow = room({ slow: 200 })
+    await slow.play([talk('so that was it', 3000), 2000, ['add buy', 600], ['milk', 500, 0.08], 2500])
+    expect(texts(slow)).toEqual(['so that was it', 'add buy milk'])
+  })
+
+  it('one that begins as that voice takes a breath waits for it no longer than a moment', async () => {
+    const r = room()
+    await r.play([talk('and that is the whole trick', 3000), 500, ['pause', 400], talk('is what they never tell you about it', 5000), 1500])
+    expect(texts(r)).toEqual(['pause'])
+    expect(r.heard[0].over).toBe(true)
+    expect(r.heard[0].lag).toBeLessThan(1300)
   })
 
   it('a word that may not stand alone, one stressed in one\'s own sentence, stays a part of it', async () => {

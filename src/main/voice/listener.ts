@@ -5,7 +5,8 @@
 // It is cut in two ways at once. By the detector, from one pause of the room to the next. And by loudness: a stream
 // or a film that talks on is speech to the detector however quiet it is, and leaves no pause around a command, so
 // what stands well over the talk around it is a piece by itself too. That one counts only if it may stand alone
-// (`apart`), or a word one stresses would; in a room where nobody else talks there is never one.
+// (`apart`), or a word one stresses would; in a room where nobody else talks there is never one. Of one saying that
+// both have cut the detector's is the better where nobody's talk ran into it, since loudness leaves off a soft end.
 //
 // The engine is behind an interface: sherpa-onnx in the app (engine.ts), a stand-in in the tests.
 
@@ -37,6 +38,10 @@ const ONSET = 5
 const SYLLABLE_MS = 180
 /** How much of the talk around is given to compare with, in windows: two seconds. */
 const COMPARED = 60
+/** The two cuts began on the same words when the detector's begins no earlier than this before the louder one. */
+const TOGETHER_MS = 500
+/** How long a louder voice waits for the detector's piece to end, which has its soft last sounds too. A stream that talks on after it never lets it. */
+const HEARD_OUT_MS = 1_200
 
 export interface Words {
   text: string
@@ -59,6 +64,8 @@ export interface Utterance extends Words {
   ms: number
   quiet: number
   lag: number
+  /** It stood over other talk, by its loudness. */
+  over: boolean
   samples: Float32Array
 }
 
@@ -66,8 +73,10 @@ export interface ListenerDeps {
   engine: Engine
   /** How long it stays quiet after these words before they are all that was said: "switch" may go on "to the dishes". */
   wait(text: string): number
-  /** Whether these words, louder than the talk around them, may stand without it. That talk comes as sound. */
-  apart(words: Words, around: Float32Array): boolean
+  /** Whether words are by themselves what is listened for. */
+  meant(words: Words): boolean
+  /** Whether these, louder than the talk around them for so many ms, may stand without it. That talk comes as sound. */
+  apart(words: Words, around: Float32Array, ms: number): boolean
   heard(u: Utterance): void
   /** The recognizer failed on something said. */
   failed?(err: unknown): void
@@ -190,7 +199,7 @@ export class Listener {
       .words(this.cut(said.from - inSamples(LEAD_MS), said.to + inSamples(TAIL_MS)))
       .then((words) => {
         if (c.said?.turn !== turn) return
-        said.apart = c === this.over && this.deps.apart(words, this.talk())
+        said.apart = c === this.over && this.deps.apart(words, this.talk(), ms)
         said.words = words
       })
       .catch((err) => {
@@ -202,7 +211,7 @@ export class Listener {
   /** Quiet: over, once it has lasted as long as what was said asks for. */
   private settle(c: Cut): void {
     const said = c.said
-    if (!said) return
+    if (!said || !this.better(c)) return
     const quiet = inMs(this.now - said.to)
     if (said.no) {
       if (quiet < LONG_PAUSE_MS) return
@@ -218,9 +227,20 @@ export class Listener {
     if (!said.words.text.trim() || (c === this.over && !said.apart)) return
     // One of the two hears it, never both.
     this.all.said = this.over.said = null
-    const u: Utterance = { ...said.words, ms: Math.round(inMs(said.to - said.from)), quiet: Math.round(inMs(said.from - this.last)), lag: quiet, samples: this.cut(said.from - inSamples(LEAD_MS), said.to + inSamples(TAIL_MS)) }
+    const u: Utterance = { ...said.words, ms: Math.round(inMs(said.to - said.from)), quiet: Math.round(inMs(said.from - this.last)), lag: quiet, over: c === this.over, samples: this.cut(said.from - inSamples(LEAD_MS), said.to + inSamples(TAIL_MS)) }
     this.last = said.to
     this.deps.heard(u)
+  }
+
+  /** Whether this is the cut to go by, or the other may yet turn out to have the same words, and all of them. */
+  private better(c: Cut): boolean {
+    const [all, over] = [this.all.said, this.over.said]
+    if (!all || !over || all.no) return true
+    if (this.all.on) return c === this.all || all.from <= over.from - inSamples(TOGETHER_MS) || this.now - over.to >= inSamples(HEARD_OUT_MS)
+    if (all.words && !this.deps.meant(all.words)) return true
+    // By itself a command, or not looked at yet.
+    if (all.words) over.apart = false
+    return c === this.all
   }
 
   /** The last of the talk around, one window after another. */
