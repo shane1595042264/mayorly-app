@@ -11,6 +11,10 @@
 		25DEAC75CB39ADAB2E965701 /* LiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A8390DDC7B11CEDE4F6C13 /* LiveActivity.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
+		ADD4387DA4C9CD2A10CFB814 /* DeskActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 558CC9EC348370E81A16E4DF /* DeskActivity.swift */; };
+		46D5E66F1E8C792CC0D350CA /* SiriDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE2224FD830D8F31118E514 /* SiriDesk.swift */; };
+		9369A50AB57CE3BFEB4C6C56 /* SiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C942C39C8860F919C2710D /* SiriIntents.swift */; };
+		D304BF99C6F780455DB187AE /* SiriPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41BAA1DAF557159E5BB1123 /* SiriPlugin.swift */; };
 		4E7B265334A965B048D2090D /* BirthdaysPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A79145522A982FD19E5519 /* BirthdaysPlugin.swift */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -60,6 +64,10 @@
 /* Begin PBXFileReference section */
 		0F44F7D7078CE3D2214D130F /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		0F48F8220DF0B28153D1B0BF /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		558CC9EC348370E81A16E4DF /* DeskActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskActivity.swift; sourceTree = "<group>"; };
+		7BE2224FD830D8F31118E514 /* SiriDesk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriDesk.swift; sourceTree = "<group>"; };
+		B7C942C39C8860F919C2710D /* SiriIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriIntents.swift; sourceTree = "<group>"; };
+		A41BAA1DAF557159E5BB1123 /* SiriPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriPlugin.swift; sourceTree = "<group>"; };
 		16A79145522A982FD19E5519 /* BirthdaysPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BirthdaysPlugin.swift; sourceTree = "<group>"; };
 		19689E21BE69CE5D2BA986B6 /* Screenshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Screenshot.swift; sourceTree = "<group>"; };
 		2FA5DD2EADC5E73F7DBB620B /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
@@ -150,6 +158,10 @@
 				19689E21BE69CE5D2BA986B6 /* Screenshot.swift */,
 				BB48E10BDC063C0A007C24A0 /* AppleSignIn.swift */,
 				16A79145522A982FD19E5519 /* BirthdaysPlugin.swift */,
+				A41BAA1DAF557159E5BB1123 /* SiriPlugin.swift */,
+				B7C942C39C8860F919C2710D /* SiriIntents.swift */,
+				7BE2224FD830D8F31118E514 /* SiriDesk.swift */,
+				558CC9EC348370E81A16E4DF /* DeskActivity.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -302,6 +314,10 @@
 				ADF6C2EF7361972C6A7BA479 /* Screenshot.swift in Sources */,
 				9DE2CCAA99363DD7B49D0AF2 /* AppleSignIn.swift in Sources */,
 				4E7B265334A965B048D2090D /* BirthdaysPlugin.swift in Sources */,
+				D304BF99C6F780455DB187AE /* SiriPlugin.swift in Sources */,
+				9369A50AB57CE3BFEB4C6C56 /* SiriIntents.swift in Sources */,
+				46D5E66F1E8C792CC0D350CA /* SiriDesk.swift in Sources */,
+				ADD4387DA4C9CD2A10CFB814 /* DeskActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

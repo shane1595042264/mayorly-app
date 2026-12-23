@@ -29,6 +29,70 @@ struct TomatoMark: View {
     }
 }
 
+/// The eye break's ring (MAYOR-84), as the pet has it on a computer: how rested the eyes are. iOS draws each arc from two
+/// moments, so it drains, and a break fills it, with Mayorly asleep and the phone locked. The fullest arc is what shows;
+/// one that drains from a break on shows through the one that fills in the break's 20 seconds. iOS draws each arc on a
+/// track of the same colour at two fifths, and tracks upon tracks are as bright as the arc: seen through itself an arc's
+/// track is a sixth, and through three of the filling arc nothing is left of one that has not begun.
+@available(iOS 16.2, *)
+struct EyeRing: View {
+    let eye: DeskAttributes.Eye
+    let size: CGFloat
+    static let every: TimeInterval = 20 * 60
+    static let rest: TimeInterval = 20
+
+    var body: some View {
+        ZStack {
+            if eye.still > 0 { standing.mask(standing) }
+            if let from = eye.fills { fills(from).mask(fills(from)) }
+            ForEach(Array(eye.drains.enumerated()), id: \.offset) { i, from in
+                if i == 0 {
+                    drains(from).mask(drains(from))
+                } else {
+                    drains(from).mask(drains(from)).mask(fills(from)).mask(fills(from)).mask(fills(from))
+                }
+            }
+        }
+        .tint(Color(red: 0.96, green: 0.93, blue: 0.86))
+        .frame(width: size, height: size)
+    }
+
+    private var standing: some View { ProgressView(value: min(1, eye.still)).progressViewStyle(.circular) }
+    private func drains(_ from: Date) -> some View { arc(from, Self.every, down: true) }
+    private func fills(_ from: Date) -> some View { arc(from, Self.rest, down: false) }
+    private func arc(_ from: Date, _ takes: TimeInterval, down: Bool) -> some View {
+        ProgressView(timerInterval: from...from.addingTimeInterval(takes), countsDown: down) { EmptyView() } currentValueLabel: { EmptyView() }
+            .progressViewStyle(.circular)
+    }
+}
+
+/// The tomato, in the eye's ring while the eye break is on. Not once the block is over: nobody knows then what the eyes do.
+@available(iOS 16.2, *)
+struct DeskMark: View {
+    let state: DeskAttributes.ContentState
+    let stale: Bool
+    let size: CGFloat
+
+    var body: some View {
+        if let eye = state.eye, !stale {
+            let ring = size == 16 ? 26.0 : 48.0
+            let mark = size == 16 ? 9.0 : 14.0
+            TomatoMark(size: size)
+                .frame(width: ring, height: ring)
+                .background(EyeRing(eye: eye, size: ring))
+                .overlay(alignment: .top) {
+                    Image("eye").resizable().frame(width: mark, height: mark)
+                        .foregroundColor(Color(red: 0.96, green: 0.93, blue: 0.86))
+                        .padding(.horizontal, 1.5)
+                        .background(Capsule().fill(.black))
+                        .offset(y: -mark / 2 + 1.5)
+                }
+        } else {
+            TomatoMark(size: size)
+        }
+    }
+}
+
 func clockText(_ seconds: Double) -> String {
     let t = max(0, Int(seconds.rounded()))
     let h = t / 3600, m = (t % 3600) / 60, s = t % 60
@@ -75,11 +139,12 @@ struct DeskBar: View {
 struct DeskLockScreen: View {
     let state: DeskAttributes.ContentState
     let stale: Bool
+    private var hours: Bool { state.paused ? state.left >= 3600 : state.end.map { $0.timeIntervalSince(state.start) >= 3600 } ?? true }
     var body: some View {
         let accent = Color(hex: state.color)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                TomatoMark(size: 32)
+                DeskMark(state: state, stale: stale, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stale ? "Block over" : state.kind)
                         .font(.system(size: 13, weight: .semibold))
@@ -87,14 +152,18 @@ struct DeskLockScreen: View {
                     Text(stale && !state.next.isEmpty ? state.next : state.title)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(.white)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 DeskClock(state: state, stale: stale)
                     .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundColor(stale ? .white.opacity(0.6) : accent)
                     .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 120, alignment: .trailing)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    // A clock that runs takes all it may have, so one that never shows an hour leaves the task more.
+                    .frame(maxWidth: hours ? 120 : 98, alignment: .trailing)
             }
             DeskBar(state: state, stale: stale)
         }
@@ -115,40 +184,46 @@ struct DeskLiveActivity: Widget {
             let accent = Color(hex: state.color)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    TomatoMark(size: 32).padding(.leading, 6).padding(.top, 4)
+                    DeskMark(state: state, stale: stale, size: 32).padding(.leading, 6).padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     DeskClock(state: state, stale: stale)
                         .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundColor(accent)
                         .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 110, alignment: .trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        // Wide enough for 24:59. With no width of its own it broke over two lines.
+                        .frame(width: 84, alignment: .trailing)
                         .padding(.trailing, 6)
                 }
-                DynamicIslandExpandedRegion(.center) {
+                // Under the camera, so the task has the island's whole width.
+                DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(stale ? "Block over" : state.kind)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.white.opacity(0.6))
                         Text(stale && !state.next.isEmpty ? state.next : state.title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .lineLimit(1)
+                        DeskBar(state: state, stale: stale).padding(.top, 7)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    DeskBar(state: state, stale: stale).padding(.horizontal, 6)
+                    .padding(.horizontal, 6)
                 }
             } compactLeading: {
-                TomatoMark(size: 16)
+                DeskMark(state: state, stale: stale, size: 16)
             } compactTrailing: {
                 DeskClock(state: state, stale: stale)
                     .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundColor(accent)
                     .multilineTextAlignment(.trailing)
+                    .lineLimit(1)
+                    // Past an hour it is 1:02:33.
+                    .minimumScaleFactor(0.7)
                     .frame(width: 52, alignment: .trailing)
             } minimal: {
-                TomatoMark(size: 16)
+                DeskMark(state: state, stale: stale, size: 16)
             }
             .keylineTint(accent)
         }

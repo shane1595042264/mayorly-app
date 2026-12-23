@@ -22,6 +22,23 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Merely</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Mayor Lee</string>
+			<key>INAlternativeAppNamePronunciationHint</key>
+			<string>mare lee</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Tomato</string>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -29,7 +46,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Mayorly opens the camera only when you choose Take Photo to add a picture to your feedback.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Mayorly saves your contacts' names and birthdays, without the year, to your Mayorly account so its calendar on your Mac or PC can show them. It reads nothing else from your contacts.</string>
+	<string>Mayorly saves your contacts' names and birthdays, without the year, to your Mayorly account so its calendar, here and on your Mac or PC, can show them. It reads nothing else from your contacts.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mayorly listens while you hold the microphone in Capture, so you can say a task instead of typing it.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
