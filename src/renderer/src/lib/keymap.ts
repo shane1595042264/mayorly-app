@@ -169,10 +169,10 @@ const SHIFTED: Record<string, string> = {
  * 'Ctrl+k'. Shift is in the character for printable keys and spelled out for the rest.
  * With Option held, macOS reports the composed character, so the key position is used.
  */
-export function keyOf(e: KeyboardEvent, opts?: { ignoreAlt?: boolean }): string | null {
+export function keyOf(e: KeyboardEvent, opts?: { ignoreAlt?: boolean; ignoreCtrl?: boolean }): string | null {
   if (MODIFIER_KEYS.has(e.key)) return null
   const mods: string[] = []
-  if (e.ctrlKey) mods.push('Ctrl')
+  if (e.ctrlKey && !opts?.ignoreCtrl) mods.push('Ctrl')
   // The swap menu: the swap key's Option may still be down, and must not change what the key is.
   if (e.altKey && !opts?.ignoreAlt) mods.push('Alt')
   if (e.metaKey) mods.push('Cmd')
@@ -218,15 +218,24 @@ export function keysFor(id: string, settings: Settings): string[] {
   return DEF.get(id)?.keys ?? []
 }
 
-/** The action in this scope that the event's key is bound to, or null. Ranges (tabs, corners) are the caller's. */
+/** On a Mac: Control down beside Option, as the twin of a shortcut leaves them while it is held (shared/accelerator.ts). */
+export const twinHeld = (e: KeyboardEvent) => IS_MAC && e.ctrlKey && e.altKey && !e.metaKey
+
+/**
+ * The action in this scope that the event's key is bound to, or null. Ranges (tabs, corners) are the caller's.
+ * `ignoreAlt`: the shortcut that opened this may still be held, on a Mac with Control added to it.
+ */
 export function actionFor(e: KeyboardEvent, scope: Scope, settings: Settings, opts?: { ignoreShift?: boolean; ignoreAlt?: boolean }): string | null {
-  const k = keyOf(e, opts)
-  if (!k) return null
-  const alt = opts?.ignoreShift ? unshift(k) : null
-  for (const d of KEYS) {
-    if (d.scope !== scope || d.range) continue
-    const keys = keysFor(d.id, settings)
-    if (keys.includes(k) || (alt !== null && keys.includes(alt))) return d.id
+  // A key of yours with Control in it comes first; then the key as if Control were only held with that shortcut.
+  for (const ignoreCtrl of opts?.ignoreAlt && twinHeld(e) ? [false, true] : [false]) {
+    const k = keyOf(e, { ...opts, ignoreCtrl })
+    if (!k) return null
+    const alt = opts?.ignoreShift ? unshift(k) : null
+    for (const d of KEYS) {
+      if (d.scope !== scope || d.range) continue
+      const keys = keysFor(d.id, settings)
+      if (keys.includes(k) || (alt !== null && keys.includes(alt))) return d.id
+    }
   }
   return null
 }

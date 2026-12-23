@@ -1,10 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
-import { acceleratorHere } from '../shared/accelerator'
+import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
+import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { makeCapture } from '../shared/capture'
@@ -47,7 +49,8 @@ import { feedbackHistory, sendFeedback, type FeedbackDraft } from '../shared/fee
 import { adminAdd, adminPeople, adminRemove } from '../shared/admin'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
-import { refusedAsOptionOnly, registerHotkeys } from './hotkeys'
+import { dropHotkeys, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
+import { keyGuard, type KeyGuard } from './keyguard'
 import { Overlay } from './overlay'
 import { Store } from './store'
 import { createTray } from './tray'
@@ -94,6 +97,9 @@ if (!primary) {
   void app.whenReady().then(boot)
 }
 
+/** A shortcut as this system's keyboard has it. */
+const keyName = (a: string) => (process.platform === 'darwin' ? a.replace('Ctrl', 'Control').replace('Alt', 'Option') : a)
+
 function boot() {
   if (process.platform === 'darwin') {
     // A menu bar app: no Dock icon, no app switcher entry, no menu bar of its own.
@@ -122,6 +128,17 @@ function boot() {
   }
   const device = { id: deviceId, name: hostname().replace(/\.local$/, '') || (process.platform === 'darwin' ? 'Mac' : 'PC') }
   const engine = new Engine(store, device)
+  // While macOS guards the keyboard (keyguard.ts) a shortcut pressed in a window of Mayorly's own goes to that window, as
+  // any key does, so it runs from there. With no guard macOS takes it first, and no window ever sees it.
+  if (process.platform === 'darwin') {
+    app.on('web-contents-created', (_e, page) => page.on('before-input-event', (e, input) => {
+      const key = input.type === 'keyDown' && input.alt ? acceleratorKey(input) : null
+      const run = key && shortcutFor([input.control && 'Ctrl', 'Alt', input.shift && 'Shift', input.meta && 'Cmd', key].filter(Boolean).join('+'), engine.state.settings.controlToo !== 'never')
+      if (!run) return
+      e.preventDefault()
+      if (!input.isAutoRepeat) run()
+    }))
+  }
   const overlay = new Overlay(dataDir)
   // The pet goes anywhere on both desktops. A first run on Windows starts it on the side the
   // settings name; after that, wherever it is decides `hudSide`, so Settings shows the truth.
@@ -140,6 +157,11 @@ function boot() {
     if (!overlay.win.isVisible()) overlay.toggleVisible()
     send(IPC.command, cmd)
   }
+  // Whether macOS holds back shortcuts made of Option now, beside a password box (keyguard.ts); a Mac only.
+  let guard: KeyGuard | null = null
+  const guardStatus = (): KeyGuardStatus => ({ on: guard?.on() ?? null, running: guard?.running() ?? [] })
+  /** The shortcuts that answer with Control added now (holdTwins). */
+  let twinned: string[] = []
   // While the Plus menu is open, the swap key's modifiers with an arrow point at an arm:
   // Option+T then Option+Left in the same breath. Taken as global shortcuts so the press
   // lands even before the window has the keyboard; registered as the menu opens, released
@@ -159,14 +181,21 @@ function boot() {
   }
   const armsOn = () => {
     armsOff()
-    const mods = acceleratorHere(engine.state.settings.hotkeys.plus, process.platform === 'darwin').split('+').slice(0, -1).join('+')
-    if (!mods) return
-    for (const [dir, cmd] of Object.entries(ARM_COMMANDS)) {
-      const accel = `${mods}+${dir}`
-      try {
-        if (globalShortcut.register(accel, () => send(IPC.command, cmd))) armAccels.push(accel)
-      } catch {
-        // Taken by another app: the arrow still works once the menu has the keyboard.
+    const mac = process.platform === 'darwin'
+    const plus = acceleratorHere(engine.state.settings.hotkeys.plus, mac)
+    // Opened with Control added (twinOf), Control may still be down.
+    const twin = twinned.includes(plus) ? twinOf(plus) : null
+    for (const opened of twin ? [plus, twin] : [plus]) {
+      const mods = opened.split('+').slice(0, -1).join('+')
+      if (!mods) return
+      for (const [dir, cmd] of Object.entries(ARM_COMMANDS)) {
+        const accel = `${mods}+${dir}`
+        if (opened === twin && takenBy(accel, guard?.running() ?? [])) continue
+        try {
+          if (globalShortcut.register(accel, () => send(IPC.command, cmd))) armAccels.push(accel)
+        } catch {
+          // Taken by another app: the arrow still works once the menu has the keyboard.
+        }
       }
     }
   }
@@ -804,11 +833,10 @@ function boot() {
   const notify = (ev: HudEvent) => {
     if (!Notification.isSupported()) return
     const hk = engine.state.settings.hotkeys
-    const key = (a: string) => (process.platform === 'darwin' ? a.replace('Alt', 'Option') : a)
     const chore = ev.type === 'block' && ev.block.kind === 'rest' ? askedChore(engine.state)?.chore?.title ?? null : null
     const body =
       ev.type === 'block'
-        ? `${ev.started ? `${ev.block.label} is on` : `${ev.block.label} is ready. ${key(hk.pause)} starts it.`}${chore ? `${ev.started ? '.' : ''} Chore: ${chore}.` : ''}`
+        ? `${ev.started ? `${ev.block.label} is on` : `${ev.block.label} is ready. ${keyName(hk.pause)} starts it.`}${chore ? `${ev.started ? '.' : ''} Chore: ${chore}.` : ''}`
         : ev.type === 'sitting-end' ? `Sitting over: ${ev.tomatoes} ${ev.tomatoes === 1 ? 'tomato' : 'tomatoes'}` : ''
     if (!body) return
     new Notification({ title: 'Mayorly', body, silent: true }).show()
@@ -832,19 +860,17 @@ function boot() {
   const toggleGaming = () => {
     const on = !engine.state.settings.gaming
     engine.dispatch({ type: 'settings/update', patch: { gaming: on } })
-    const key = (a: string) => (process.platform === 'darwin' ? a.replace('Alt', 'Option') : a)
-    say({ phase: 'done', text: on ? `Gaming mode: shortcuts off. ${key(engine.state.settings.hotkeys.gaming)} turns them on.` : 'Gaming mode off: shortcuts on' })
+    say({ phase: 'done', text: on ? `Gaming mode: shortcuts off. ${keyName(engine.state.settings.hotkeys.gaming)} turns them on.` : 'Gaming mode off: shortcuts on' })
   }
   // Tips and force mode, each on its own key, so a tip on screen can be turned off without the mouse.
   const toggleTips = (what: 'on' | 'force') => {
     const t = engine.state.settings.tips
     const next = what === 'on' ? { ...t, on: !t.on } : { ...t, force: !t.force }
     engine.dispatch({ type: 'settings/update', patch: { tips: next } })
-    const key = (a: string) => (process.platform === 'darwin' ? a.replace('Ctrl', 'Control').replace('Alt', 'Option') : a)
     const hk = engine.state.settings.hotkeys
     say({
       phase: 'done',
-      text: what === 'on' ? (next.on ? `Tips on. ${key(hk.tips)} turns them off.` : `Tips off. ${key(hk.tips)} turns them on.`) : next.force ? `Force mode on: a click a key does waits for the key. ${key(hk.tipsForce)} turns it off.` : `Force mode off: clicks work again. ${key(hk.tipsForce)} turns it on.`,
+      text: what === 'on' ? (next.on ? `Tips on. ${keyName(hk.tips)} turns them off.` : `Tips off. ${keyName(hk.tips)} turns them on.`) : next.force ? `Force mode on: a click a key does waits for the key. ${keyName(hk.tipsForce)} turns it off.` : `Force mode off: clicks work again. ${keyName(hk.tipsForce)} turns it on.`,
     })
   }
   // An auto switch rule on its own key: on or off from anywhere, and the pet says which, with the key to undo it.
@@ -852,10 +878,9 @@ function boot() {
     const rules = engine.state.settings.autoSwitch
     const on = !rules[rule]
     engine.dispatch({ type: 'settings/update', patch: { autoSwitch: { ...rules, [rule]: on } } })
-    const key = (a: string) => (process.platform === 'darwin' ? a.replace('Ctrl', 'Control').replace('Alt', 'Option') : a)
     const accel = engine.state.settings.hotkeys[RULE_HOTKEY[rule]]
     log.info('[rules]', `${rule} ${on ? 'on' : 'off'} by its key ${accel}`)
-    say({ phase: 'done', text: `${RULE_NAME[rule]}: ${on ? 'on' : 'off'}. ${key(accel)} turns it ${on ? 'off' : 'on'}.` })
+    say({ phase: 'done', text: `${RULE_NAME[rule]}: ${on ? 'on' : 'off'}. ${keyName(accel)} turns it ${on ? 'off' : 'on'}.` })
   }
   const ruleHandlers = Object.fromEntries((Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r) => [RULE_HOTKEY[r], () => toggleRule(r)])) as Record<(typeof RULE_HOTKEY)[keyof AutoSwitchRules], () => void>
   let applied: Settings | null = null
@@ -864,14 +889,53 @@ function boot() {
   // combo being pressed would run its command instead of reaching the page. Back after 30 s whatever
   // happens, so a page that went away mid-press never leaves the keys dead.
   let hotkeysHeld: ReturnType<typeof setTimeout> | null = null
+  // On a Mac the same shortcuts with Control added, while macOS guards the keyboard and holds the plain ones back, and for
+  // a while after: the rest of the time those are other programs' keys. Always, or never, as Settings has it.
+  let [guardFell, controlUsed]: (number | null)[] = [null, null]
+  let twinsOff: ReturnType<typeof setTimeout> | null = null
+  let saidTwins = ''
+  const guardFile = join(dataDir, 'keyguard.json')
+  /** What the pet has said of it here, and whether Control has been used since. */
+  let toldOfGuard = toldOf(null)
+  try {
+    if (existsSync(guardFile)) toldOfGuard = toldOf(JSON.parse(readFileSync(guardFile, 'utf8')))
+  } catch {
+    // A torn file: as if nothing had been said.
+  }
+  const keepTold = (t: typeof toldOfGuard) => {
+    toldOfGuard = t
+    void writeFile(guardFile, JSON.stringify(t)).catch((err) => log.warn('[keys]', `not kept: ${err instanceof Error ? err.message : String(err)}`))
+  }
+  const withControl = () => {
+    if (twinsOff) clearTimeout(twinsOff)
+    twinsOff = null
+    if (process.platform !== 'darwin' || hotkeysHeld) return
+    const { controlToo } = engine.state.settings
+    const left = controlToo === 'guarded' && !guard?.on() ? twinsUntil(guardFell, controlUsed) - Date.now() : 0
+    const all = controlToo === 'always' || (controlToo === 'guarded' && (guard?.on() === true || left > 0))
+    twinned = holdTwins(controlToo === 'never' ? null : {
+      all,
+      running: guard?.running() ?? null,
+      used: () => {
+        controlUsed = Date.now()
+        if (!toldOfGuard.knows) keepTold({ ...toldOfGuard, knows: true })
+        if (twinsOff) withControl()
+      },
+    })
+    if (left > 0) twinsOff = setTimeout(withControl, left)
+    const others = guardStatus().running.flatMap((id) => CONTROL_OPTION_APPS[id]?.name ?? [])
+    const said = `${twinned.length} shortcuts answer with Control added ${controlToo === 'always' ? 'at any time' : 'while macOS guards the keyboard'}${others.length ? `, none of them a key of ${others.join(' or ')}` : ''}`
+    if (all && said !== saidTwins) log.info('[keys]', (saidTwins = said))
+  }
   const applySettings = (s: Settings) => {
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
     overlay.setEveryScreen(s.impact.everyScreen && Object.values(s.impact.styles).some((v) => v !== 'off'))
     if (hotkeysHeld) return
     const recipes = JSON.stringify(recipeKeys(engine.state))
-    if (applied && JSON.stringify(applied.hotkeys) === JSON.stringify(s.hotkeys) && applied.openAtLogin === s.openAtLogin && applied.gaming === s.gaming && recipes === appliedRecipes) return
-    if (!applied || JSON.stringify(applied.hotkeys) !== JSON.stringify(s.hotkeys) || applied.gaming !== s.gaming || recipes !== appliedRecipes) {
+    const sameKeys = applied && JSON.stringify(applied.hotkeys) === JSON.stringify(s.hotkeys) && applied.controlToo === s.controlToo && applied.gaming === s.gaming && recipes === appliedRecipes
+    if (sameKeys && applied!.openAtLogin === s.openAtLogin) return
+    if (!sameKeys) {
       appliedRecipes = recipes
       // In gaming mode only the gaming key is held; every other combo goes to the game.
       const keys = s.gaming ? { ...Object.fromEntries(Object.keys(s.hotkeys).map((k) => [k, ''])), gaming: s.hotkeys.gaming } as Settings['hotkeys'] : s.hotkeys
@@ -902,6 +966,7 @@ function boot() {
         voice: () => voice.toggle(),
         ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
+      withControl()
       if (failed.length) {
         const failures = { keys: failed, reason: refusedAsOptionOnly(failed) ? ('option-only' as const) : undefined }
         overlay.win.webContents.once('did-finish-load', () => send(IPC.hotkeyFailures, failures))
@@ -923,7 +988,7 @@ function boot() {
     if (hotkeysHeld) clearTimeout(hotkeysHeld)
     hotkeysHeld = null
     if (on) {
-      globalShortcut.unregisterAll()
+      dropHotkeys()
       armAccels.length = 0
       hotkeysHeld = setTimeout(() => holdHotkeys(false), 30_000)
       return
@@ -932,6 +997,40 @@ function boot() {
     applySettings(engine.state.settings)
   }
   ipcMain.on(IPC.hotkeysHold, (_e, on: boolean) => holdHotkeys(!!on))
+
+  // Beside a password box macOS holds back every shortcut made of Option and a letter (MAYOR-87). The same with Control
+  // added still comes (withControl); Settings says how it stands, and the pet does when a press seems to have done nothing.
+  ipcMain.handle(IPC.keyGuardGet, guardStatus)
+  if (process.platform === 'darwin') {
+    let up = false
+    guard = keyGuard({
+      changed: () => {
+        const now = guard?.on() === true
+        if (up && !now) guardFell = Date.now()
+        up = now
+        send(IPC.keyGuard, guardStatus())
+        withControl()
+      },
+      running: () => {
+        send(IPC.keyGuard, guardStatus())
+        withControl()
+      },
+      held: () => {
+        const { hotkeys, controlToo, gaming } = engine.state.settings
+        // In a window of Mayorly's own it did what it does, or was writing; and nobody presses one at a black screen.
+        if (BrowserWindow.getFocusedWindow() || covers.up) return
+        // One to name: Alt+Q first, else any that answers with Control.
+        const all = [hotkeys.switch, hotkeys.plus, ...Object.values(hotkeys)].filter((a) => twinOf(a))
+        const accel = all.find((a) => twinned.includes(a)) ?? all[0]
+        // In gaming mode those keys are the game's.
+        if (!accel || gaming || !tellNow(toldOfGuard, Date.now())) return
+        keepTold({ ...toldOfGuard, at: Date.now(), times: toldOfGuard.times + 1 })
+        log.info('[keys]', 'something was pressed with Option while macOS guards the keyboard: the pet says why nothing came of it')
+        const instead = twinned.includes(accel) ? ` ${keyName(twinOf(accel)!)} works meanwhile.` : controlToo === 'never' ? ' Settings, Hotkeys, can add Control.' : ''
+        say({ phase: 'done', stay: 9000, immersive: true, text: `macOS holds ${keyName(accel)} back while some app guards typing, as for a password.${instead}` })
+      },
+    })
+  }
 
   // Daily recipes: each enabled one makes its entry once a day, from its time on, on the days
   // it names. Any computer may; the entry's id is the recipe and the day, so a merge keeps one.
@@ -1351,6 +1450,7 @@ function boot() {
     bg3.stop()
     eyes.stop()
     voice.stop()
+    guard?.stop()
     // Closed with the timer left going, it says so itself: its block runs to its end, and no further.
     if (engine.state.desk.status === 'running' && awaySince(engine.state.desk) === null) engine.dispatch({ type: 'desk/pause', at: Date.now() })
   }

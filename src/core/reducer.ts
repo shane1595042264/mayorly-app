@@ -2219,6 +2219,7 @@ export function sanitiseSettings(x: Settings): Settings {
     hudScale: Math.min(1.6, Math.max(0.7, Number(x.hudScale) || 1)),
     hudSide: x.hudSide === 'left' ? 'left' : 'right',
     hotkeys: hotkeysOf(x.hotkeys),
+    controlToo: x.controlToo === 'always' || x.controlToo === 'never' ? x.controlToo : 'guarded',
     text: { pet: textSize(x.text?.pet), deck: textSize(x.text?.deck), plus: textSize(x.text?.plus) },
     calendar: sanitiseCalendar(x.calendar),
     alarms: sanitiseAlarms(x.alarms),

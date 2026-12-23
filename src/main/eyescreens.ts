@@ -66,6 +66,11 @@ export class EyeScreens {
     this.covers = displays.map((d) => this.make(d.bounds, d.id === home.id))
   }
 
+  /** The screens are black now. */
+  get up(): boolean {
+    return this.showing !== null
+  }
+
   show(e: EyeShow, everyScreen: boolean) {
     this.warm(everyScreen)
     this.showing = e

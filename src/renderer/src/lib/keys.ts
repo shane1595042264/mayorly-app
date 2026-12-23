@@ -5,7 +5,7 @@
 // composes ('†' for Option+T) or 'Dead' (Option+N), so e.key alone can never match a
 // hotkey or a Plus menu key there. e.code still says which key it was.
 
-import { acceleratorHere } from '../../../shared/accelerator'
+import { acceleratorHere, acceleratorKey } from '../../../shared/accelerator'
 
 export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -29,12 +29,6 @@ export function matchesAcceleratorKey(e: KeyboardEvent, accelerator: string): bo
 
 export const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 
-/** Punctuation and numpad keys by position, as Electron spells them in an accelerator. */
-const PUNCTUATION: Record<string, string> = {
-  Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", Equal: '=', Minus: '-', BracketLeft: '[', BracketRight: ']', Backquote: '`', Backslash: '\\',
-  NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
-}
-
 /** The modifiers held in this event, in an accelerator's order and spelling ('Ctrl+Alt'). */
 export function modifiersOf(e: KeyboardEvent): string {
   const mods: string[] = []
@@ -44,18 +38,6 @@ export function modifiersOf(e: KeyboardEvent): string {
   // Electron spells the Windows key Super; Cmd is a Mac key and registers nowhere else.
   if (e.metaKey) mods.push(IS_MAC ? 'Cmd' : 'Super')
   return mods.join('+')
-}
-
-/** The key of a global hotkey, by its position, as Electron spells it; null for one it cannot register. */
-export function acceleratorKey(e: KeyboardEvent): string | null {
-  if (e.code.startsWith('Key') || e.code.startsWith('Digit')) return physicalKey(e).toUpperCase()
-  if (/^Numpad\d$/.test(e.code)) return `num${e.code.slice(6)}`
-  if (e.code === 'Space') return 'Space'
-  if (PUNCTUATION[e.code]) return PUNCTUATION[e.code]
-  if (/^F\d{1,2}$/.test(e.key)) return e.key
-  if (e.key.startsWith('Arrow')) return e.key.slice(5)
-  if (['Enter', 'Tab', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) return e.key
-  return null
 }
 
 /** Ctrl, Alt or the Windows key (Cmd on a Mac) is held: Shift alone does not make a global hotkey. */

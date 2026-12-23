@@ -4,6 +4,8 @@ import { alarmInstead, ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT
 import { agoLabel } from '../../../shared/ago'
 import { choreRefused, choresFrom, isList } from '../../../shared/chores'
 import { isEnter } from '../../../shared/ime'
+import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
+import type { KeyGuardStatus } from '../../../shared/keyguard'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
@@ -294,6 +296,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
                 ))}
               </div>
             </Row>
+            {bridge.keyGuard && <KeyGuardRow s={s} set={set} />}
           </Area>
 
           <Area id="account" title={kind === 'electron' ? 'Account and data' : 'Your data'} open={area}>
@@ -1461,6 +1464,43 @@ function useHotkeyCapture(action: HotkeyAction, hotkeys: Settings['hotkeys'], on
     <span className="field-help">{value ? `Esc keeps ${hotkeyLabel(value)}, Backspace leaves it without a key` : 'Esc leaves it without a key'}</span>
   ) : null
   return { value, listening, box, note }
+}
+
+/** A Mac beside a password box, where macOS holds back every shortcut made of Option and a letter: when the same with Control added answers, and whether that is so now. */
+function KeyGuardRow({ s, set }: { s: MayorlyState; set: (patch: Partial<Settings>) => void }) {
+  const st = s.settings
+  const [is, setIs] = useState<KeyGuardStatus | null>(null)
+  useEffect(() => {
+    void bridge.keyGuard?.get().then(setIs).catch(() => {})
+    return bridge.keyGuard?.onStatus(setIs)
+  }, [])
+  const all = [st.hotkeys.switch, ...Object.values(st.hotkeys)]
+  const held = all.find((a) => twinOf(a))
+  // Every one of yours has Control or Cmd in it already.
+  if (!held) return null
+  const running = is?.running ?? []
+  /** One to name, whose twin really answers. */
+  const one = answering(all, [...all, ...s.recipes.flatMap((r) => (r.enabled && r.when.kind === 'key' ? [r.when.key] : []))], running)
+  const twin = one && hotkeyLabel(twinOf(one)!)
+  const others = running.flatMap((id) => CONTROL_OPTION_APPS[id]?.name ?? [])
+  const says = {
+    guarded: `${twin} works while ${hotkeyLabel(one ?? held)} does not, and for half a minute after. The rest of the time that is another app's key.`,
+    always: `${twin} works at any time, and no other app hears it.`,
+    never: `${hotkeyLabel(held)} does nothing until that is over.`,
+  }[st.controlToo]
+  return (
+    <Row
+      scope="controlToo"
+      title="Beside a password box"
+      desc={`While any app guards what is typed, for a password box even in a browser without a window, or by Terminal's Secure Keyboard Entry, macOS keeps shortcuts made of Option and a letter from every other app: ${hotkeyLabel(held)} does nothing. With Control added they get through.`}
+      setting="shortcuts do nothing, not working, dead keys, password, secure input, control, option"
+    >
+      <Seg label="They answer with Control added" value={st.controlToo} options={[{ id: 'guarded', label: 'Only then' }, { id: 'always', label: 'Always' }, { id: 'never', label: 'Never' }]} onChange={(controlToo) => set({ controlToo })} />
+      <p className="field-help">{one || st.controlToo === 'never' ? says : `${others.join(' and ') || 'Something else'} uses Control and Option with these keys itself, so none is added while it runs.`}</p>
+      {is?.on !== undefined && is?.on !== null && <p className="field-help">{is.on ? 'macOS is holding them back right now.' : 'Nothing is held back right now.'}</p>}
+      {one && st.controlToo !== 'never' && others.length > 0 && <p className="field-help">{others.join(' and ')} {others.length > 1 ? 'use' : 'uses'} Control and Option too: keys of {others.length > 1 ? 'theirs' : 'its own'} stay with {others.length > 1 ? 'them' : 'it'}.</p>}
+    </Row>
+  )
 }
 
 /** A global hotkey in the Hotkeys area: its name, its box, and the way back to its default. */

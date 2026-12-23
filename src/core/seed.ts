@@ -107,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,
   hotkeys: DEFAULT_HOTKEYS,
+  controlToo: 'guarded',
   keymap: {},
   openAtLogin: false,
   gaming: false,

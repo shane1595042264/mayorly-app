@@ -3,6 +3,7 @@ import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlySta
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
 import type { InstructionPlan } from './instruct'
+import type { KeyGuardStatus } from './keyguard'
 import type { StreamStatus } from './streamdeath'
 import type { SwitchRecord } from './switchlog'
 import type { Impact, Walls } from './impact'
@@ -468,6 +469,8 @@ export interface Bridge {
    * desktop app) run them, and adding each. The desktop app only.
    */
   claudeHook?: { get(): Promise<ClaudeHookStatus>; connect(): Promise<ClaudeHookStatus>; connectCodex?(): Promise<ClaudeHookStatus>; openStore?(): Promise<void>; openAccessibility?(): Promise<void> }
+  /** Whether macOS holds back shortcuts made of Option right now, beside a password box, and each change. A Mac's desktop app only. */
+  keyGuard?: { get(): Promise<KeyGuardStatus>; onStatus(fn: (s: KeyGuardStatus) => void): () => void }
   /** The switch log: the recent switches of the desk, newest first, and each new one as it happens; close is the Mac window's. */
   switchLog?: { get(): Promise<SwitchRecord[]>; onAdd(fn: (r: SwitchRecord) => void): () => void; close(): void }
   /**
@@ -603,6 +606,8 @@ export const IPC = {
   immersiveToggle: 'mayorly:immersive-toggle',
   hotkeyFailures: 'mayorly:hotkey-failures',
   hotkeysHold: 'mayorly:hotkeys-hold',
+  keyGuard: 'mayorly:key-guard',
+  keyGuardGet: 'mayorly:key-guard-get',
   birthdaysGet: 'mayorly:birthdays-get',
   birthdaysAsk: 'mayorly:birthdays-ask',
   birthdaysOpen: 'mayorly:birthdays-open',

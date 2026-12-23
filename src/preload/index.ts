@@ -94,6 +94,7 @@ const bridge: Bridge = {
     get: () => ipcRenderer.invoke(IPC.streamGet),
     onStatus: (fn) => sub(IPC.streamStatus, fn),
   },
+  keyGuard: process.platform === 'darwin' ? { get: () => ipcRenderer.invoke(IPC.keyGuardGet), onStatus: (fn) => sub(IPC.keyGuard, fn) } : undefined,
   claudeHook: {
     get: () => ipcRenderer.invoke(IPC.claudeHookGet),
     connect: () => ipcRenderer.invoke(IPC.claudeHookConnect),

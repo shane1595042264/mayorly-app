@@ -13,14 +13,14 @@ import { sameValue } from './same'
 export type Scope = 'universal' | 'device'
 
 /** Settings that start as the machine's own: a sync never overwrites them, unless they were made universal. */
-export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'runWhenClosed', 'voice', 'setOn'] as const
+export const DEVICE_SETTINGS = ['hotkeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'runWhenClosed', 'voice', 'controlToo', 'setOn'] as const
 
 /**
  * Those of them that are younger than some of the apps still in use. An app from before one does not know whose it
  * is: it takes another device's by sync, and its update would find it on. So each is kept with the device it was set
  * on (`setOn`), and what a launch finds of another device's goes back to how it starts (ownSettings in the reducer).
  */
-export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed', 'voice'] as const satisfies readonly (keyof Settings)[]
+export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed', 'voice', 'controlToo'] as const satisfies readonly (keyof Settings)[]
 
 /**
  * Every setting that can be turned round, and what it is until somebody does; a dot reaches into a group. Not here,
@@ -36,7 +36,7 @@ export const SCOPES = {
   'autoSwitch.aiPrompt': 'device', 'autoSwitch.streamDeath': 'device', 'autoSwitch.streamMute': 'device', 'autoSwitch.streamOpen': 'device',
   'autoSwitch.streamAd': 'device', 'autoSwitch.leaguePlay': 'device', 'autoSwitch.bg3Loading': 'device',
   hudScale: 'device', text: 'device', immersive: 'device', openAtLogin: 'device', trayTimer: 'device',
-  tips: 'device', hotkeys: 'device', birthdays: 'device',
+  tips: 'device', hotkeys: 'device', controlToo: 'device', birthdays: 'device',
 } as const satisfies Record<string, Scope>
 export type ScopedKey = keyof typeof SCOPES
 const SCOPED = Object.keys(SCOPES) as ScopedKey[]

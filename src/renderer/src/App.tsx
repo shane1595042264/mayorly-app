@@ -14,7 +14,7 @@ import { Deck } from './deck/Deck'
 import { Drawer } from './hud/Drawer'
 import { EyeCover } from './hud/EyeCover'
 import { Immersive } from './hud/Immersive'
-import { actionFor, recordUse } from './lib/keymap'
+import { actionFor, recordUse, twinHeld } from './lib/keymap'
 import { takeOrigin } from './lib/origin'
 import { Callout } from './hud/Callout'
 import { CashIn } from './hud/CashIn'
@@ -553,7 +553,7 @@ export function App() {
   // An arrow in the same breath as the swap key can land before the menu has mounted; keep it as the hint it takes on mount.
   useEffect(() => {
     const early = (e: KeyboardEvent) => {
-      if (modeRef.current !== 'plus' || e.metaKey || e.ctrlKey || document.querySelector('.plus')) return
+      if (modeRef.current !== 'plus' || e.metaKey || (e.ctrlKey && !twinHeld(e)) || document.querySelector('.plus')) return
       const k = physicalKey(e)
       if (/^[0-9]$/.test(k)) {
         e.preventDefault()
@@ -628,7 +628,7 @@ export function App() {
         const names = keys.map(hotkeyLabel).join(', ')
         setWarning(
           reason === 'option-only'
-            ? `macOS 15.0 and 15.1 refuse Option-only combos such as ${names}. Add Control, like Ctrl+Alt+T, in Deck, Settings.`
+            ? `macOS 15.0 and 15.1 refuse Option-only combos such as ${names}. ${current()?.settings.controlToo !== 'never' ? 'Hold Control with them.' : 'Turn Control on for them in Deck, Settings, Hotkeys.'}`
             : `${names} ${keys.length === 1 ? 'is' : 'are'} held by another app. Pick another in Deck, Settings.`,
         )
         setTimeout(() => setWarning(null), 9000)

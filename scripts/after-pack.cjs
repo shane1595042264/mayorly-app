@@ -1,8 +1,9 @@
-// electron-builder's afterPack (electron-builder.yml): a Mac build carries two small helpers, built
+// electron-builder's afterPack (electron-builder.yml): a Mac build carries four small helpers, built
 // here (scripts/mac-watch.mjs) and put in the app's Resources before electron-builder signs the app,
 // so they are signed with it: the app watcher, which sees a prompt sent in an AI's desktop app or its
-// page in a browser (src/main/macwatch.ts), and the Contacts reader, the calendar's birthdays
-// (src/main/birthdays.ts). Not in the App Store build, which runs neither.
+// page in a browser (src/main/macwatch.ts), the Contacts reader, the calendar's birthdays
+// (src/main/birthdays.ts), what holds an eye break (src/main/busywatch.ts) and what knows of the
+// keyboard's guard (src/main/keyguard.ts). Not in the App Store build, which runs none of them.
 //
 // And on both desktops it stops a build without voice's engine (electron-builder.yml, extraResources): a package that is
 // not there is only a warning to electron-builder, and the app would go out unable to listen.
@@ -11,7 +12,7 @@ const { chmodSync, copyFileSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
 const { Arch } = require('electron-builder')
 
-const HELPERS = ['ai-watch', 'contacts', 'busy']
+const HELPERS = ['ai-watch', 'contacts', 'busy', 'keyguard']
 
 exports.default = async function afterPack(context) {
   const platform = context.electronPlatformName

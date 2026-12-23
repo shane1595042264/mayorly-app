@@ -9,7 +9,7 @@ import {
 import type { UiMode } from '../../../shared/bridge'
 import { Glyph } from '../lib/glyphs'
 import { hotkeyLabel, matchesAcceleratorKey, physicalKey } from '../lib/keys'
-import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
+import { actionFor, keyLabel, keysFor, recordUse, twinHeld } from '../lib/keymap'
 import { Scramble } from '../lib/Scramble'
 import { useLean } from '../lib/parallax'
 import { ArtIcon, PixelZoom } from '../lib/Pixel'
@@ -296,7 +296,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
     const onKey = (e: KeyboardEvent) => {
       // The swap hotkey itself (held to peek) is the shell's; app menu chords are not ours.
       if (e.altKey && matchesAcceleratorKey(e, s.settings.hotkeys.plus)) return
-      if (e.metaKey || e.ctrlKey) return
+      if (e.metaKey || (e.ctrlKey && !twinHeld(e))) return
       // The plus scope of the keymap, by key position and with Option ignored, so everything
       // works while the swap key is still held on a Mac.
       const a = actionFor(e, 'plus', s.settings, { ignoreShift: true, ignoreAlt: true })

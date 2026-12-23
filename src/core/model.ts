@@ -630,6 +630,8 @@ export interface Settings {
   /** macOS: the running block's clock beside the menu bar tomato. */
   trayTimer: boolean
   hotkeys: Record<HotkeyAction, string>
+  /** On a Mac, when a shortcut made of Option, or Option and Shift, answers with Control added as well: while macOS guards the keyboard and holds it back (shared/accelerator.ts), always, or never. */
+  controlToo: 'guarded' | 'always' | 'never'
   /** In-app keys the user changed, by action id, up to two keys each. Missing ids use the HUD's defaults; syncs with the account. */
   keymap: Record<string, string[]>
   openAtLogin: boolean
