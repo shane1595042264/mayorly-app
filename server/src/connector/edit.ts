@@ -5,7 +5,7 @@ import {
 } from './core.js'
 import { GLYPH_NAMES } from '../../../src/shared/glyph-names'
 import { dayKey, startOfDayIn, zonedEpoch } from '../../../src/shared/windows'
-import { asOwner, couchFull, ctxAt, deskStep, deskView, done, entryFull, findLedger, ledgerOf, load, local, minutes, noDesk, taskTitle, ToolError, when, zoneOf } from './account.js'
+import { asOwner, asRun, couchFull, ctxAt, deskStep, deskView, done, entryFull, findLedger, ledgerOf, load, local, minutes, noDesk, taskTitle, ToolError, when, zoneOf } from './account.js'
 
 // Changing what is already in Mayorly, through the connector: entries, ledgers, the couch, the
 // market, supersets, the calendar, house rules and recipes. Like account.ts, all of it is reduce()
@@ -53,8 +53,9 @@ export function change<T>(raw: unknown, now: number, fn: (d: Draft) => T, finish
   if (on(made.from) !== on(made.to) || (finishes && onDeskId(asked.s) === finishes)) made = make(asked.s, asked.ctx)
   if (leaves(made)) {
     try {
-      const own = make(before, ctxAt(now))
-      if (leaves(own)) return done(raw, before, own.to, now, made.said)
+      const own = make(asRun(before, now), ctxAt(now))
+      // One that changes nothing writes nothing, a phone's blocks run on or not.
+      if (leaves(own)) return done(raw, before, own.from !== before && JSON.stringify(own.to) === JSON.stringify(own.from) ? before : own.to, now, made.said)
     } catch (err) {
       // Refused by the account as it was last sent, which has moved on.
       if (!(err instanceof ToolError)) throw err

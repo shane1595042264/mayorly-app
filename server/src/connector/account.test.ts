@@ -442,9 +442,10 @@ describe('an account on a locked phone', () => {
     const s = as('phone-2', a.act(a.s, T0, a.pick('Hades')), T0, { type: 'market/add', title: 'Coffee', price: 2 })
     const coffee = { action: 'buy' as const, item_id: s.market[0].id }
     const soon = market(s, coffee, T0 + 30 * MIN)
-    // One tomato on the couch, and the coffee; written as an edit, the phone's desk untouched.
+    // One tomato on the couch, and the coffee; written as an edit, which tells the phone's desk nothing.
     expect(soon.result).toMatchObject({ coins: 3 })
-    expect(docOf(soon).desk).toEqual(s.desk)
+    expect(docOf(soon).desk).toEqual(as('phone-2', s, T0 + 30 * MIN, { type: 'desk/tick' }).desk)
+    expect(docOf(soon).words).toEqual(s.words)
     const now = T0 + 6 * 60 * MIN
     expect(coinsView(asNow(s, now)).coins).toBe(0)
     expect(refused(() => market(s, coffee, now))).toContain('0')
@@ -476,6 +477,38 @@ describe('an account on a locked phone', () => {
     const r = clearEntry(s, a.find('Write the report'), now)
     expect(r.result).toMatchObject({ coins_earned: 1, desk: { status: 'running', task: { title: 'Letter to Ann' } } })
     expect([minutes(docOf(r), a.find('Write the report'), now), minutes(docOf(r), a.find('Letter to Ann'), now)]).toEqual([25, 10])
+  })
+
+  it('has run its blocks on the lists as they were before an edit changes them, for whoever replays them later', () => {
+    // Two rounds of the superset: the letter is done and over by now, and cleared for the block it got.
+    const { a, s } = inTurn()
+    const cleared = clearEntry(s, a.find('Letter to Ann'), T0 + 70 * MIN)
+    expect(cleared.result).toMatchObject({ coins_earned: 1 })
+    expect(docOf(cleared).words).toEqual(s.words)
+    const [r, l] = ['Write the report', 'Letter to Ann'].map(a.find)
+    expect(onDeskId(docOf(cleared))).toBe(r)
+    expect([r, l].map((id) => minutes(docOf(cleared), id, T0 + 70 * MIN))).toEqual([35, 25])
+
+    // Time on a ledger with nothing in it, for two hours; then something is put there, which gets no minute of them.
+    let g = as('phone-3', a.s, T0, { type: 'ledger/create', name: 'Garden', criterion: 'Plants' } as Action)
+    const garden = g.ledgers.at(-1)!
+    g = a.act(g, T0, { type: 'desk/select', ledgerId: garden.id })
+    const now = T0 + 130 * MIN
+    const edits = {
+      filed: updateEntry(g, l, { ledger: 'Garden' }, now),
+      captured: capture(g, `${garden.code.toLowerCase()}: Water them`, false, now),
+      made: createEntry(g, { title: 'Water them', ledger: 'Garden' }, false, now),
+    }
+    for (const [how, x] of Object.entries(edits)) {
+      const doc = docOf(x)
+      const it = doc.entries.find((e) => e.ledgerId === garden.id)!
+      const later = as('phone-3', doc, now + 60 * MIN, { type: 'desk/tick' })
+      expect(minutes(later, it.id, now + 60 * MIN), how).toBeGreaterThan(20)
+      expect(Math.min(...later.segments.filter((y) => y.entryId === it.id).map((y) => y.start)), how).toBeGreaterThan(now)
+      expect(doc.words, how).toEqual(g.words)
+    }
+    // An edit that changes nothing writes nothing.
+    expect(updateEntry(g, l, { title: 'Letter to Ann' }, now).doc).toBeNull()
   })
 
   it('moves on from a task deleted or sent to the couch when a superset has come to it by now', () => {

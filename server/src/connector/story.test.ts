@@ -24,7 +24,7 @@ const MIN = 60 * SEC
 const { SEED, FROM, STORIES } = process.env
 const [FIRST, COUNT] = SEED ? [Number(SEED), 1] : [Number(FROM ?? 1), Number(STORIES ?? 12)]
 /** Days that once went wrong, one for each rule they led to: always played, unless others are asked for. */
-const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 6360, 6835, 8592]
+const HARD = SEED || FROM || STORIES ? [] : [19, 123, 141, 225, 369, 964, 969, 3507, 3664, 3929, 3992, 4295, 4751, 4790, 5674, 6360, 6835, 8592, 20398, 20572, 21100]
 
 /** One of a list, off dice of its own. */
 const roll_ = <T,>(next: () => number, list: readonly T[]) => list[Math.floor(next() * list.length)]
@@ -296,7 +296,11 @@ async function story(seed: number) {
   /** Nobody is at the computer that has the desk any more, its timer left going, or somebody is again. */
   const mark = (d: Device, a: Action) => {
     const t = latest()
-    if (t.on === d.deviceId && !unheard(d, true)) t.gone.push({ at: Date.now(), a })
+    if (t.on !== d.deviceId || unheard(d, true)) return
+    t.gone.push({ at: Date.now(), a })
+    // Another computer that has been running it as well has somebody at it, and goes on past the end of that block.
+    const o = a.type === 'desk/leave' && all.find((x) => x !== d && runs(x))
+    if (o) tell_(o, 'nobody', o.state, { bare: true, at: Date.now(), not: d })
   }
   const woke = (d: Device) => {
     const t = latest()

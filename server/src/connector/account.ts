@@ -99,6 +99,16 @@ export function asOwner(doc: MayorlyState, now: number, toPrompt = true): Owner 
   }
 }
 
+/**
+ * The account as an edit finds it that leaves the desk alone. A phone's blocks up to now are run first, on the lists as
+ * they were: each turns to what is next there, and whoever replays them once the lists have changed would put on the
+ * desk at one in the morning what was left at four.
+ */
+export function asRun(doc: MayorlyState, now: number): MayorlyState {
+  const dev = doc.desk.device
+  return dev && isPhone(dev.id) ? reduce(unheld(doc), { type: 'desk/tick' }, ctxAt(Math.max(now, doc.desk.runStartedAt ?? 0), dev.id)).state : doc
+}
+
 /** The account as a tool that only reads shows it: the desk as it is now, not as it was last sent. */
 export const asNow = (doc: MayorlyState, now: number): MayorlyState => asOwner(doc, now)?.s ?? doc
 
@@ -451,7 +461,7 @@ export function capture(raw: unknown, text: string, start: boolean, now: number)
   if (!line) throw new ToolError('The line is empty.')
   const owner = start ? asOwner(before, now) : null
   if (start && !owner) throw new ToolError(noDesk)
-  const base = owner?.s ?? before
+  const base = owner?.s ?? asRun(before, now)
   const after = reduce(base, { type: 'entry/capture', text: line, start }, owner?.ctx ?? ctxAt(now)).state
   const entry = after.entries.find((e) => !base.entries.some((b) => b.id === e.id))
   const item = after.leisure.find((x) => !base.leisure.some((b) => b.id === x.id))
@@ -484,7 +494,7 @@ export function clearEntry(raw: unknown, ref: string, now: number) {
   const there = asOwner(before, now)
   const on = (s: MayorlyState) => s.desk.block?.entryId === id || s.desk.restTask?.block.entryId === id
   const owner = there && (on(before) || on(there.s)) ? there : null
-  const base = owner?.s ?? before
+  const base = owner?.s ?? asRun(before, now)
   const after = reduce(base, { type: 'entry/complete', id }, owner?.ctx ?? ctxAt(now)).state
   const earned = balance(after) - balance(base)
   const desk = owner ? deskView(after, now) : null
