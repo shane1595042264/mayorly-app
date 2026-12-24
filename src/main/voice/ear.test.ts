@@ -230,6 +230,27 @@ describe('while Mayorly says something itself', () => {
     expect(await say('pause')).not.toHaveProperty('own')
   })
 
+  it('somebody it was never sure of, over again so soon: what they said is told when it is a short answer, also a yes or a no, and nothing else is', async () => {
+    const short = async (words: string, plain = words) => {
+      said = []
+      page = []
+      next = words
+      ;(made.engine as VoiceEngine).words = async (_, free) => ({ text: free ? plain : words, sure: 0.9, pieces: 2, score: free ? -1 : -2 })
+      await plays(plus(back, placed(speech(9, 0.1, -44), 1.5, 3), noise(3, 3, -66)))
+      await quiet(80)
+      expect(page).toEqual([{ softer: true }, { softer: false }])
+      return said.filter((m) => m.type === 'heard').map((m) => [(m as { text: string }).text, (m as { perhaps?: boolean }).perhaps])
+    }
+    await ready()
+    await quiet(20)
+    post(expects({ choosing: true }))
+    for (const words of ['Two.', 'the first one', 'yes', 'Yeah.', 'no', 'never mind', 'stop']) expect(await short(words), words).toEqual([[words, true]])
+    for (const words of ['what', 'switch to the dishes', '']) expect(await short(words), words).toEqual([])
+    // The two hearings of it do not agree.
+    expect(await short('yes', 'no')).toEqual([])
+    expect(await short('two', 'to')).toEqual([['two', true]])
+  })
+
   it('a noise that stops it is no words, and it is said when that is over', async () => {
     await ready()
     await quiet(20)

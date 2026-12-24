@@ -1422,6 +1422,166 @@ describe('out loud', () => {
     expect(r.title()).toBe("Baldur's Gate 3")
   })
 
+  it('a yes too short to be sure of anybody is asked about once, and said again it is the answer; with several to choose from it is said to somebody else', async () => {
+    const short = { own: 0, perhaps: true, ms: 400, lag: 0, sure: 0.7, who: null }
+    for (const [word, on] of [['yes', 'Dishes'], ['Yeah.', 'Dishes'], ['no', 'Report']] as const) {
+      const r = listening({ voice: { talk: true, sure: 'careful' } })
+      start(r, 'Report')
+      r.w.reader = 'Claude'
+      r.w.calls = []
+      r.w.read = async (room) => ({ steps: stepsOf(`go ${room.tasks.findIndex((t) => t.title === 'Dishes') + 1}`, room)!, model: 'haiku', ms: 300 })
+      await r.hear('i want to do the dishes one now')
+      await pass(SEC)
+      expect(board(r)).toMatchObject({ says: 'Did you mean Dishes?' })
+      r.says(0)
+      await pass(600)
+      await r.hear(word, short)
+      expect([r.title(), r.aloud().hushed, board(r)?.says], word).toEqual(['Report', true, 'Did you mean Dishes?'])
+      await pass(1100)
+      expect(r.aloud(), word).toMatchObject({ pieces: [0], hushed: false, times: 2 })
+      r.says(0)
+      await pass(600)
+      await r.hear(word, short)
+      expect([r.title(), r.aloud().hushed], word).toEqual([on, true])
+    }
+    const r = await asking()
+    r.says(0)
+    r.says(1)
+    await pass(600)
+    await r.hear('yes', short)
+    expect([r.title(), r.aloud().hushed]).toEqual(['Report', false])
+  })
+
+  it('"first" alone may be how "first of all" begins: held back it is asked about once as well', async () => {
+    const short = { own: 0, perhaps: true, ms: 400, lag: 0, sure: 0.7, who: null }
+    const r = await asking()
+    r.says(0)
+    r.says(1)
+    r.says(2)
+    await pass(600)
+    await r.hear('First,', short)
+    expect([r.title(), r.aloud().hushed]).toEqual(['Report', true])
+    await pass(1100)
+    r.says(0)
+    await pass(600)
+    await r.hear('First.', short)
+    expect(r.title()).toBe("Baldur's Gate 3")
+  })
+
+  // What is over when they begin takes nothing away from it (the review of MAYOR-94: "One." was refused for two seconds).
+  it.each([['One.', 0], ['One.', 1], ['first', 0], ['the second', 1], ['option two', 1], ["I'll take two", 1]] as const)('"%s" said as the last choice is over, or in the moment it leaves for an answer, is that one', async (words, at) => {
+    const wants = /one|first/i.test(words) ? "Baldur's Gate 3" : "Baldur's Gate stream"
+    const own = { own: 0.1, ms: 500, lag: 340, sure: 0.45 }
+    const r = await asking()
+    if (at) {
+      // Asked again, with three seconds of room after the question.
+      r.says(0)
+      r.says(1)
+      await pass(500)
+      await r.cuts()
+      await r.hear('and one', { ...own, lag: 100 })
+      r.w.ear!({ type: 'after' })
+      await pass(0)
+      expect(r.aloud().times).toBe(2)
+      r.says(0)
+      await pass(2000)
+    } else {
+      r.says(0)
+      r.says(1)
+      r.says(2)
+      await pass(1000)
+      await r.done()
+      await pass(1200)
+    }
+    await r.hear(words, own)
+    expect(r.title(), words).toBe(wants)
+  })
+
+  it('and what a recognizer makes of the "hey" before it is no line to add, a moment after the list', async () => {
+    const r = await asking()
+    r.says(0)
+    r.says(1)
+    r.says(2)
+    await pass(1000)
+    await r.done()
+    await pass(1200)
+    const n = r.engine.state.entries.length
+    await r.hear('Add the second one.', { own: 0.1, ms: 700, lag: 340, sure: 0.5 })
+    expect([r.title(), r.engine.state.entries.length]).toEqual(["Baldur's Gate stream", n])
+  })
+
+  it('and what it fell silent for was said into it, though its words are found only from there on', async () => {
+    const r = await asking()
+    r.says(0)
+    await pass(1400)
+    r.says(1)
+    await pass(600)
+    await r.cuts()
+    await pass(700)
+    // From 200 ms after it was silent: "the second one", of which that much is left.
+    await r.hear('one', { own: 0.1, ms: 400, lag: 100, sure: 0.8 })
+    expect(r.title()).toBe('Report')
+    await pass(200)
+    await r.hear('one', { own: 0.1, ms: 400, lag: 100, sure: 0.8 })
+    expect(r.title()).toBe("Baldur's Gate 3")
+  })
+
+  it('a name that shares words with the one it is reading is that name, not a number of what is left of it', async () => {
+    const IEM = ['IEM 12/8', 'IEM 12/7', 'IEM 12/6', 'IEM 12/5', 'IEM 12/4']
+    const seed: NonNullable<Parameters<typeof listening>[0]>['seed'] = (run) => IEM.forEach((t) => run({ type: 'entry/capture', text: `legal: ${t}` }))
+    for (const [words, wants] of [['IEM twelve five', 'IEM 12/5'], ['twelve five', 'IEM 12/5'], ['yes, IEM twelve four', 'IEM 12/4'], ['One, first one', 'IEM 12/8'], ['Two, please', 'IEM 12/7']] as const) {
+      const r = listening({ seed, voice: { talk: true } })
+      start(r, 'Report')
+      await r.hear('switch to IEM')
+      expect(board(r)!.options.map((o) => o.title)).toEqual(IEM)
+      const at = words.startsWith('Two') ? 2 : 1
+      for (let i = 0; i <= at; i++) {
+        r.says(i)
+        await pass(i < at ? 1400 : 900)
+      }
+      await r.cuts()
+      await r.hear(words, { own: 0.1, ms: 800, lag: 100, sure: 0.8 })
+      expect(r.title(), words).toBe(wants)
+    }
+  })
+
+  it('"switch to" and a name barely heard, said into it, moves nothing by a guess: it is asked about', async () => {
+    const r = await asking()
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    r.w.pick = async () => 1
+    r.w.read = async (room) => ({ steps: stepsOf(`go ${room.tasks.findIndex((t) => t.title === 'Dishes') + 1}`, room)!, model: 'haiku', ms: 300 })
+    r.says(0)
+    r.says(1)
+    await pass(1000)
+    await r.cuts()
+    await r.hear('switch to the wash up', { own: 0.1, ms: 700, lag: 100, sure: 0.3 })
+    await pass(SEC)
+    expect([r.title(), board(r)?.says]).toEqual(['Report', 'Did you mean Dishes?'])
+  })
+
+  it('no AI is begun on a scrap of what was said into it, and on more than that once, its own words in front or not', async () => {
+    const r = await asking()
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    r.w.read = async (room) => ({ steps: stepsOf(`go ${room.tasks.findIndex((t) => /stream/.test(t.title)) + 1}`, room)!, model: 'haiku', ms: 300 })
+    r.says(0)
+    r.says(1)
+    await pass(900)
+    await r.cuts()
+    const soon = (text: string, sure: number) => r.w.ear!({ type: 'soon', text, plain: text, sure, strain: 0, who: ME, ms: 800 })
+    soon("Hey, what's on you?", 0.41)
+    await pass(100)
+    expect(r.w.rooms).toEqual([])
+    const words = 'Baldurs could you take me to the streaming one'
+    soon(words, 0.8)
+    await pass(100)
+    await r.hear(words, { own: 0.1, ms: 900, lag: 100, sure: 0.8, who: ME })
+    await pass(SEC)
+    expect(r.w.rooms).toHaveLength(1)
+    expect(r.title()).toBe("Baldur's Gate stream")
+  })
+
   it('half of something said into it is no answer, and no AI is asked what it might have been', async () => {
     const r = await asking()
     r.w.reader = 'Claude'
@@ -1452,6 +1612,29 @@ describe('out loud', () => {
       'its own voice came back at -20 dB, not found in the microphone; 0 doubts, 0 at the most',
       'its own voice came back at -20 dB, taken out by the browser; 2 doubts, 14 at the most, somebody spoke',
     ])
+  })
+
+  it('says in the log that somebody spoke into it where no words came of that, or as it ended', async () => {
+    const r = await asking()
+    const log = () => r.w.logged.splice(0).map((l) => l.replace('[voice] ', '')).filter((l) => /spoke|no words/.test(l))
+    log()
+    r.says(1)
+    r.w.ear!({ type: 'over', ms: 900 })
+    r.w.ear!({ type: 'after' })
+    expect(log()).toEqual(['somebody spoke into it after 900 ms', 'no words in what was said into it'])
+    await pass(0)
+    r.says(1)
+    r.w.ear!({ type: 'over', ms: 700 })
+    await r.hear('and then she left', { own: 0.1 })
+    r.w.ear!({ type: 'after' })
+    expect(log()).toEqual(['somebody spoke into it after 700 ms'])
+    await pass(500)
+    await r.done()
+    expect(r.aloud().hushed).toBe(false)
+    r.w.ear!({ type: 'over', ms: 2100 })
+    r.w.ear!({ type: 'after' })
+    r.w.ear!({ type: 'after' })
+    expect(log()).toEqual(['somebody spoke as it ended', 'no words in what was said into it'])
   })
 
   it('what is learned of the room is kept with the microphone, and told to the next voice process that opens it', async () => {

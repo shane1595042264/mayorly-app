@@ -19,15 +19,21 @@ export const GAP_MS = 400
 export const PAUSE_MS = 3_000
 
 const wordsOf = (x: string) => foldSearch(x).split(' ').filter(Boolean)
-/** One of the things it says: from when, and for how long. Null when it was not said, or not yet. */
-export interface Spoken { text: string; at: number | null; ms: number }
-/** Of what it says, what it was saying between two moments, word by word and piece by piece, and what it was not. */
-export interface During { words: string[]; said: string[]; yet: string[] }
+/** One of the things it says: from when, and for how long. Null when it was not said, or not yet. `cut`: somebody spoke into it, and it fell silent. */
+export interface Spoken { text: string; at: number | null; ms: number; cut?: boolean }
+/**
+ * Of what it says, what it was saying between two moments, word by word and piece by piece, and what it was not. `into`:
+ * something of it was to be heard just then, and not only a moment before: "one", said as the last choice is over, has
+ * nothing over it.
+ */
+export interface During { words: string[]; said: string[]; yet: string[]; into: boolean }
 /** Each word is as long as the others of its piece, as far as can be told, so a little on either side counts too. */
 const AROUND_MS = 300
+/** What it fell silent for began under its voice, though the words may be found only from there on (99 in 100 within 30 ms, all but a lost "yes" within 220; what is said next began after 350 at the earliest). */
+const CUT_MS = 300
 
 export function during(pieces: Spoken[], from: number, to: number): During {
-  const out: During = { words: [], said: [], yet: [] }
+  const out: During = { words: [], said: [], yet: [], into: pieces.some(({ at, ms, cut }) => at !== null && at + ms + (cut ? CUT_MS : 0) > from && at < to) }
   const within = (at: number, ms: number) => at + ms + AROUND_MS > from && at - AROUND_MS < to
   for (const { text, at, ms } of pieces) {
     const words = wordsOf(text)
@@ -53,17 +59,22 @@ export function spokenBy({ said, yet }: During, heard: string): boolean {
   return near <= 0.35 && yet.every((p) => apart(p) >= near)
 }
 
+/** What it calls the choices, in front of their names. */
+const LABEL = /^(?:one|two|three|four|five)$/
+const NUMBER = /^(?:one|won|two|to|too|three|four|for|five|\d)$/
 /**
  * What was said into it, without the words it was saying itself just then, which get in front of theirs: "Two, first
- * one". Null when there is nothing else in it.
+ * one". Null when there is nothing else in it. A number after a word of a name stays with it: "twelve five", said into
+ * "One, IEM twelve eight", is the end of another name, and not the fifth.
  */
 export function withoutOwn(heard: string, own: string[]): string | null {
   const words = heard.split(/\s+/).filter((w) => wordsOf(w).length)
   const its = (w: string) => wordsOf(w).every((x) => own.includes(x))
   const from = words.findIndex((w) => !its(w))
   if (from < 0) return null
+  const rest = words.slice(from).join(' ')
   // Past three it was talk that has a word of its own in it.
-  return from > 3 ? heard : words.slice(from).join(' ')
+  return from > 3 || (NUMBER.test(wordsOf(rest).join(' ')) && !words.slice(0, from).every((w) => LABEL.test(wordsOf(w).join(' ')))) ? heard : rest
 }
 
 export interface AloudDeps {
@@ -90,6 +101,8 @@ export interface Aloud {
   cut(): void
   /** What it is saying just now. */
   now(): 'asks' | 'answers' | null
+  /** It is asking for the second time, after somebody spoke into it. */
+  again(): boolean
   /** A question was cut off, the room is quiet again, and it may go on. */
   waits(): boolean
   /** From where it was cut off. `unclear`: nobody knows what was said into it, which may have been the answer: it asks once more, and gives a moment for it before what is left of the choices. */
@@ -180,6 +193,7 @@ export function makeAloud(o: AloudDeps): Aloud {
   }
   function over(t: Talk, cut: boolean) {
     if (!end(t)) return
+    if (cut) t.spoken[t.at].cut = true
     left = cut && t.asks && t.again < AGAIN ? t : null
     o.over(t.asks, cut)
   }
@@ -213,13 +227,16 @@ export function makeAloud(o: AloudDeps): Aloud {
       over(t, true)
     },
     now: () => (now ? (now.asks ? 'asks' : 'answers') : null),
+    again: () => !!now?.again,
     waits: () => !!left?.quiet,
     goOn(unclear) {
       const t = left
       if (!t) return
-      const rest = t.pieces.map((_, i) => i).slice(t.at)
-      const pause = unclear && t.at > 0
-      start(talk(t.pieces, t.asks, t.answered, pause ? [0, ...rest] : rest, t.again + 1, pause))
+      // Cut off as it asked again, it asks that once more, and then goes on where it would have.
+      const asking = t.pause && !t.at
+      const rest = t.pieces.map((_, i) => i).slice(asking ? t.order[1] : t.at)
+      const pause = (unclear || asking) && t.pieces.length > 1
+      start(talk(t.pieces, t.asks, t.answered, pause ? [0, ...rest.filter((i) => i > 0)] : rest, t.again + 1, pause))
     },
     during: (from, to) => during(now?.spoken ?? last, from, to),
     fromPage(m) {
@@ -248,10 +265,12 @@ export function makeAloud(o: AloudDeps): Aloud {
         turn?.()
         turn = null
       } else if (m.type === 'over') {
-        // The page was told by the voice process itself, and has stopped by now.
-        if (!now) return
+        const t = now
+        if (!t) return o.log('somebody spoke as it ended')
         o.log(`somebody spoke into it after ${m.ms} ms`)
-        over(now, true)
+        // The page was told by the voice process itself, and has stopped by now, unless this one was still on its way there.
+        o.page({ type: 'hush', id: t.id })
+        over(t, true)
       } else if (m.type === 'after' && left) left.quiet = true
     },
   }

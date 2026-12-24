@@ -81,8 +81,42 @@ describe('voice: an answer said into its voice', () => {
     expect(into('two', 'two', 0.35)).toMatchObject(second)
     expect(into('two', 'two', 0.25).kind).toBe('none')
     expect(into('one', 'one', 0.9).kind).toBe('none')
-    // In the quiet it is as good as any.
+    // In the quiet it is as good as any, and so it is as soon as nothing is over it, when words a recognizer makes of "hey" may still stand in front.
+    const after = (text: string) => hear(open, { text, plain: text, sure: 0.25, strain: 0, ms: 700, into: 'after' }, w.s, T0 + 1_000, EAGER).reply
     expect(hear(open, 'one', w.s, T0 + 1_000, EAGER).reply).toMatchObject(first)
+    expect(after('one')).toMatchObject(first)
+    expect(after('Add the second one.')).toMatchObject(second)
+  })
+
+  it('and so does any other clear way to say which, without its "one"', () => {
+    for (const words of ['second', 'the second', 'the last', 'option two', "I'll take two", "it's two", 'um, the second', 'yes, the second']) expect(into(words, words, 0.6), words).toMatchObject(second)
+    // "First of all" begins like it: heard half, it is none.
+    for (const words of ['second', 'the last', 'no, first']) expect(into(words, words, 0.4).kind, words).toBe('none')
+    for (const words of ['yes, one', "it's one", 'the one', 'to', 'too', 'for']) expect(into(words, words, 0.9).kind, words).toBe('none')
+  })
+
+  it('a question, a refusal or something about somebody that ends in "the last one" is none', () => {
+    for (const words of ['who ate the last one', 'what was the second one', 'wait, what was the second one', "what's number two", 'she took the last one', "I didn't mean the first one", "that isn't the first one", "don't take the last one", 'undo the last one', 'repeat the first one', 'you had the last one', 'where is the second one', 'we got the first one', 'is that the last one', 'did you see the first one']) {
+      for (const sure of [0.35, 0.9]) expect(into(words, words, sure).kind, words).not.toBe('act')
+    }
+    // What asks for one of them is an answer.
+    for (const words of ['get the second one', 'can we do the second one', 'how about the second one', 'what about the second one', 'you know, the second one', 'could you take the second one']) expect(into(words, words, 0.35), words).toMatchObject(second)
+  })
+
+  it('the end of another name is no number: "five" may be what is left of "IEM twelve five"', () => {
+    const d = world()
+    for (const day of [8, 7, 6, 5, 4]) d.run({ type: 'entry/capture', text: `legal: IEM 12/${day}` })
+    const list = say(d.s, ['switch to IEM']).v
+    const says = (words: string, more = {}) => hear(list, { text: words, plain: words, sure: 0.8, strain: 0, ms: 700, ...more }, d.s, T0 + 1_000, EAGER).reply
+    for (const words of ['five', "that's five", 'four', 'yes, four']) expect(says(words, { into: true }).kind, words).toBe('none')
+    for (const [words, on] of [['number five', 'IEM 12/4'], ['option four', 'IEM 12/5'], ['the fifth one', 'IEM 12/4'], ['two', 'IEM 12/7'], ['twelve five', 'IEM 12/5']] as const) expect(says(words, { into: true }), words).toMatchObject({ kind: 'act', says: `On ${on}` })
+    // In the quiet nothing of it is lost, and they are numbered on the screen.
+    expect(says('five')).toMatchObject({ kind: 'act', says: 'On IEM 12/4' })
+  })
+
+  it('a name nothing matches, barely heard, is read by an AI and not left to the clerk; a command the plain hearing made out is that one', () => {
+    for (const sure of [0.2, 0.4, 0.8]) expect(into('switch to the plumbing', undefined, sure).kind).toBe('ask')
+    expect(into('switch to the dishes', 'switch to footwork drills', 0.6)).toMatchObject({ kind: 'act', says: 'On Footwork drills' })
   })
 
   it('half of something is no answer, and no AI is asked what the rest was', () => {
@@ -94,6 +128,54 @@ describe('voice: an answer said into its voice', () => {
   it('knows the short answers by themselves, each by what it is; a yes and a no are none', () => {
     expect(['first one', 'number one', 'one', 'Two.', 'the last one', 'stop', 'shut up', 'never mind', 'none of them'].map(plainly)).toEqual(['0', '0', '0', '1', 'last', 'hush', 'hush', 'never mind', 'never mind'])
     for (const words of ['yes', 'no', 'nothing', 'switch to the dishes', 'what', '']) expect(plainly(words), words).toBeNull()
+  })
+})
+
+// With a list on the screen, people go on talking (the review of MAYOR-94).
+describe('voice: said beside a list in the quiet', () => {
+  const w = world()
+  for (const side of ['left', 'right']) w.run({ type: 'entry/capture', text: `legal: Paint the ${side} wall` })
+  const open = say(w.s, ["switch to Baldur's Gate"]).v
+  const quiet = (v: VoiceState, text: string) => hear(v, text, w.s, T0 + 1_000, { ...EAGER, reads: () => 1 }).reply
+
+  it.each(['for sure', 'yeah, for sure', "that's for sure", "that's cool too", "it's okay too", 'look for one', 'to one', 'for one', 'no no, for sure'])('"%s" is no number', (words) => {
+    expect(quiet(open, words).kind).toBe('ask')
+  })
+
+  it('and what sounds like a number is one with little around it', () => {
+    for (const words of ['to', 'too', 'number to', 'go with to', 'the to']) expect(quiet(open, words), words).toMatchObject({ kind: 'act', says: "On Baldur's Gate stream" })
+    for (const words of ['won', 'one', 'yes, one', 'sure, one', 'one, dude', 'one is fine']) expect(quiet(open, words), words).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
+    // Which of the two?
+    expect(quiet(open, "that's the one").kind).toBe('ask')
+  })
+
+  it('"read chapter one" is that chapter, though most names that end with one do not mean a number', () => {
+    const d = world()
+    for (const n of [3, 2, 1]) d.run({ type: 'entry/capture', text: `legal: Read chapter ${n}` })
+    d.run({ type: 'entry/capture', text: 'legal: 1:1 with Dana' })
+    d.run({ type: 'entry/capture', text: 'legal: Call Dana' })
+    d.run({ type: 'entry/capture', text: 'legal: Lunch with Dana' })
+    const list = say(d.s, ['switch to read chapter']).v
+    expect(list.window).toMatchObject({ kind: 'choose' })
+    for (const words of ['read chapter one', 'chapter one', 'yes, chapter one', 'switch to chapter one']) expect(hear(list, words, d.s, T0 + 1_000, EAGER).reply, words).toMatchObject({ kind: 'act', says: 'On Read chapter 1' })
+    for (const day of [22, 21, 20]) d.run({ type: 'entry/capture', text: `legal: IEM 12/${day}` })
+    const days = say(d.s, ['switch to IEM']).v
+    for (const [words, on] of [['twelve twenty one', '12/21'], ['IEM twelve twenty one', '12/21'], ['the twelve twenty one', '12/21'], ['twelve twenty', '12/20'], ['the twelve twenty one one', '12/21']] as const) expect(hear(days, words, d.s, T0 + 1_000, EAGER).reply, words).toMatchObject({ kind: 'act', says: `On IEM ${on}` })
+    const dana = say(d.s, ['switch to Dana']).v
+    expect(dana.window).toMatchObject({ kind: 'choose' })
+    for (const words of ['the Dana one', 'Dana one']) expect(hear(dana, words, d.s, T0 + 1_000, { ...EAGER, reads: () => 1 }).reply.kind, words).not.toBe('act')
+    const m = world()
+    for (const n of [3, 2, 1]) m.run({ type: 'entry/capture', text: `legal: Mock exam ${n}` })
+    const mocks = say(m.s, ['switch to mock exam']).v
+    expect(hear(mocks, 'the mock exam one', m.s, T0 + 1_000, { ...EAGER, reads: () => 1 }).reply.kind).not.toBe('act')
+    expect(hear(mocks, 'mock exam one', m.s, T0 + 1_000, EAGER).reply).toMatchObject({ kind: 'act', says: 'On Mock exam 1' })
+  })
+
+  it('"the right one" is the right wall: of a name nothing is taken off that a name may begin with', () => {
+    const walls = say(w.s, ['switch to paint the']).v
+    expect(walls.window).toMatchObject({ kind: 'choose' })
+    expect(quiet(walls, 'the right one')).toMatchObject({ kind: 'act', says: 'On Paint the right wall' })
+    for (const words of ['yes, the left one', 'I meant the left one', 'hey, the left one']) expect(quiet(walls, words), words).toMatchObject({ kind: 'act', says: 'On Paint the left wall' })
   })
 })
 

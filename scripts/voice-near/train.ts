@@ -4,8 +4,8 @@
 //   npx esbuild scripts/voice-near/train.ts --bundle --platform=node --outfile=/tmp/near.cjs && node /tmp/near.cjs --write
 //
 // The Mac's voices say the lines into files (`say -o`; nothing is heard, and nothing recorded). They are played in rooms
-// made of numbers, through speakers that bend what is loud: one voice is Mayorly's, and others speak into it. About five
-// minutes; without --write it only says how good what it learned is, on voices it never heard. That is no proof: the
+// made of numbers, through speakers that bend what is loud: one voice is Mayorly's, and others speak into it. Five to
+// ten minutes; without --write it only says how good what it learned is, on voices it never heard. That is no proof: the
 // whole voice process in such rooms is measured apart (docs/voice.md, Its own voice), and then the log on a real desk.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

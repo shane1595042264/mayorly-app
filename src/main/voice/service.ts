@@ -2,7 +2,7 @@ import { findTasks, isDeviceOnly, type Action, type Ear, type Id } from '@core/i
 import type { VoiceBoard, VoiceLight, VoicePhase, VoiceStatus } from '../../shared/bridge'
 import { soundsApart } from '../../shared/sounds'
 import type { Room, Step } from '../../shared/meaning'
-import { asSaid, expected, makeVoice, namesOf, plainly, waits, wakeWords, WINDOW_MS, type Choice, type VoiceReply, type VoiceState } from '../../shared/voice'
+import { asSaid, expected, fragment, makeVoice, namesOf, nodded, plainly, waits, wakeWords, WINDOW_MS, type Choice, type VoiceReply, type VoiceState } from '../../shared/voice'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { boardOf, showing } from '../../shared/voiceboard'
 import type { BusyWatch } from '../busywatch'
@@ -368,6 +368,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
   }
   /** Somebody spoke into its question, and nobody knows what they said: it may well have been the answer. */
   let unclear = false
+  /** Somebody spoke into it, and no words of theirs have come yet. */
+  let wordless = false
   /** What was said into its question was nothing for it, and the room is quiet again: it goes on asking. */
   function goOn() {
     if (queued || deciding || !aloud.waits()) return
@@ -439,24 +441,39 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** The words so far, while it waits whether more comes: an AI begins on them. Not while something said before them waits, which may change whose they are. */
   function begin(h: Soon) {
     if (phase !== 'on' || teaching || queued) return
-    const would = voice.would({ text: h.text, plain: h.plain, strain: h.strain, sure: h.sure, ago: h.ms, ms: h.ms })
+    const { would } = weighed(h, aloud.during(Date.now() - h.ms, Date.now()), h.ms)
     if (would.kind !== 'ask' || (print && v().mine && !isTheirs(alike(h), h)) || turns.alone(Date.now()) || (chance(would.room, would.name) < LIKELY && enough())) return
     early = { of: question(would), state: voice.state, answer: reading(would.room, would.name) }
+  }
+
+  /**
+   * What was said, as it is taken, and what comes of it. Said into what Mayorly was saying, the whole of it counts first:
+   * "IEM twelve five" into "One, IEM twelve eight" is a name. Only where that says nothing are its own words of that
+   * moment no part of it. `nothing`: there is nothing else in it.
+   */
+  function weighed(h: Soon | Heard, its: During, ago: number) {
+    const short = 'perhaps' in h && !!h.perhaps
+    const whole = { text: h.text, plain: h.plain, strain: h.strain, sure: h.sure, ago, ms: h.ms, into: short || its.into || ('own' in h && h.own !== undefined ? ('after' as const) : false) }
+    const is = voice.would(whole)
+    if (!short && (!its.words.length || !['none', 'ask', 'clerk'].includes(is.kind))) return { said: whole, would: is, nothing: false }
+    const [text, plain] = [withoutOwn(h.text, its.words), withoutOwn(h.plain, its.words)]
+    const said = { ...whole, text: text ?? h.text, plain: plain ?? h.plain }
+    return { said, would: said.text === h.text && said.plain === h.plain ? is : voice.would(said), nothing: !text || !plain }
   }
 
   /** `at`: when the words came in here, which may be a while ago where what was said before took its time. */
   async function take(h: Heard, mine: number, at: number, nr: number): Promise<void | 'reads'> {
     if (mine !== turn || phase !== 'on') return
-    // Said into what it was saying: its own words of that moment are no part of it.
     const its = aloud.during(at - h.lag - h.ms, at - h.lag)
-    const [text, plain] = h.own === undefined ? [h.text, h.plain] : [withoutOwn(h.text, its.words), withoutOwn(h.plain, its.words)]
-    if (h.perhaps && (!text || !plain || aloud.now() !== 'asks' || !answers())) return
-    const said = { text: text ?? h.text, plain: plain ?? h.plain, strain: h.strain, sure: h.sure, ago: Date.now() - at + h.lag + h.ms, ms: h.ms, into: h.own !== undefined }
-    const would = voice.would(said)
+    const { said, would, nothing } = weighed(h, its, Date.now() - at + h.lag + h.ms)
+    const { window: open } = voice.state
+    // A yes or a no counts for a question that takes one: with several choices up it is said to somebody else.
+    const nods = h.perhaps && nodded(said.plain) && !(open?.kind === 'choose' && open.options.length > 1)
+    if (h.perhaps && (nothing || aloud.now() !== 'asks' || !answers() || !(plainly(said.plain) || nods))) return
+    if (h.perhaps) log.info('[voice]', 'somebody spoke into it, as the words tell')
     const { kind } = would
-    if (h.perhaps && (!would.own || kind === 'ask' || kind === 'none')) {
-      // "One" is how "the second one" ends, too. So somebody did speak: it stops, and asks once more.
-      if (!plainly(said.plain)) return
+    if (h.perhaps && (!would.own || kind === 'ask' || kind === 'none' || ((nods || fragment(said.plain)) && !aloud.again()))) {
+      // "One" is how "the second one" ends, too, and "yes" and "first" how much else begins. So somebody did speak: it stops, and asks once more. Said again, they are the answer.
       unclear = true
       aloud.cut()
       setTimeout(() => {
@@ -750,6 +767,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     } else if (m.type === 'soon') begin(m)
     else if (m.type === 'heard') {
       if (teaching) return learn(m)
+      wordless = false
       const [mine, at, nr] = [turn, Date.now(), ++nth]
       queued++
       unsettled.add(nr)
@@ -765,9 +783,13 @@ export function voiceService(o: VoiceDeps): VoiceService {
     } else if (m.type === 'room') {
       if (mic) o.rooms.save(mic, m)
     } else {
-      if (m.type === 'over') unclear = true
+      if (m.type === 'over') unclear = wordless = true
       aloud.fromEar(m)
-      if (m.type === 'after') goOn()
+      if (m.type !== 'after') return
+      // A cough, or an answer that was lost: from the log alone nobody could tell that somebody had spoken at all.
+      if (wordless) log.info('[voice]', 'no words in what was said into it')
+      wordless = false
+      goOn()
     }
   }
 

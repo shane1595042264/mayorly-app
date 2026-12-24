@@ -145,7 +145,9 @@ describe('with its voice still in the sound', () => {
     const all = [back(own, db), room(own.length / RATE, of + 40), ...(near ? [near] : [])]
     const mic = windowsOf(plus(...all))
     windowsOf(own).forEach((x, i) => f.take(mic[i], x, of, false))
-    for (const w of windowsOf(room(0.5, of + 80))) f.take(w, null)
+    let told: Returned | null = null
+    for (const w of windowsOf(room(0.5, of + 80))) told = f.take(w, null) ?? told
+    return told!
   }
   const talks = [spoken(1, 5, -14), spoken(3, 4, -14), spoken(5, 4, -14), spoken(2, 4, -14)]
 
@@ -156,6 +158,17 @@ describe('with its voice still in the sound', () => {
     for (const [i, db] of [0, 10, -6].entries()) says(f, talks[i + 1], i + 2, null, db)
     expect(over).toEqual([])
     expect(loudest(plus(...[fed.slice(n).filter((x) => x.nothing).map((x) => x.w)].flat()))).toBe(0)
+  })
+
+  it('tells how loud it came back and what was left of it, whoever spoke into it and however loud', () => {
+    const { over, floor: f } = floor()
+    talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
+    const alone = says(f, talks[3], 4)
+    const into = says(f, talks[3], 5, placed(spoken(9, 1.2, -6), 2, 4))
+    expect([over.length, into.near, alone.near]).toEqual([1, true, false])
+    expect(alone.left).toBeLessThan(alone.back - 10)
+    expect(Math.abs(into.back - alone.back)).toBeLessThan(2)
+    expect(into.left).toBeLessThan(into.back - 10)
   })
 
   it('nor when it comes back at another place from one moment to the next, as on a busy computer', () => {

@@ -3,7 +3,7 @@
 // given back whole when voice is turned off. It writes nothing and opens no connection.
 import type { MessagePortMain } from 'electron'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
-import { pauseAfter, plainly, shaped } from '../../shared/voice'
+import { nodded, pauseAfter, plainly, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
 import { Floor } from './floor'
 import { Lift, loudest, raised } from './lift'
@@ -104,8 +104,9 @@ const floor = new Floor({
     windows.forEach((w, i) => samples.set(w, i * WINDOW))
     void (async () => {
       const [words, plain] = [await engine!.words(samples), await engine!.words(samples, true)]
-      const is = plainly(words.text)
-      if (is === null || (plain.text ? is !== plainly(plain.text) : words.sure < SCRAP_SURE)) return
+      const short = (x: string) => plainly(x) ?? nodded(x)
+      const is = short(words.text)
+      if (is === null || (plain.text ? is !== short(plain.text) : words.sure < SCRAP_SURE)) return
       const voice = engine!.voice(samples)
       say({ type: 'heard', text: words.text, plain: plain.text || words.text, sure: words.sure, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: voice && [...voice], loud: Math.round(20 * Math.log10(loudest(samples) + 1e-6)), ms: Math.round((samples.length * 1000) / RATE), quiet: 0, lag: 0, own: 0, perhaps: true })
     })().catch((err) => say({ type: 'trouble', why: why(err) }))

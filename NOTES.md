@@ -7,7 +7,8 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 ## Say it while Mayorly is still talking
 
 - While it reads the choices out, just say "first one". It speaks softer the moment it notices you, stops, and takes your answer, even when your voice is much quieter than your speakers. Until now it often did not hear you beside a computer's own speakers.
-- "Yes, first one" and "hey, first one, dude" are as good. Only "one" by itself is not enough while it talks, since "the second one" ends the same way: then it asks again.
+- "Yes, first one" and "hey, first one, dude" are as good. Only "one" by itself is not enough while it talks, since "the second one" ends the same way: then it asks again. The moment it is quiet, "one" is enough.
+- Fixed since this morning's update: "one", said right after the list was read, was not taken for two seconds, and a task's name that shares words with the one being read could put a different task on the desk.
 - When it could not make out what you said, it asks "Which one?" once more and waits a moment, instead of reading on.
 - It learns how your speakers sound in your room and remembers it, on this computer. The very first question in a new room is the hardest for it.
 

@@ -66,7 +66,7 @@ export type FromEar =
   | { type: 'ready'; ms: number } | { type: 'broken'; why: string } | Heard | Soon | { type: 'level'; loud: number } | { type: 'trouble'; why: string }
   /** Nobody is speaking, or somebody does not stop: Mayorly may begin. */
   | { type: 'turn' }
-  /** Somebody spoke into what Mayorly was saying, after so many ms of it, and whether Chromium was taking it out of the sound by then; and it is quiet again, with nothing left that they said. */
+  /** Somebody spoke into what Mayorly was saying, after so many ms of it; and it is quiet again, with nothing left that they said. */
   | { type: 'over'; ms: number }
   | { type: 'after' }
   /** What it said is over: how that came back in the microphone (floor.ts), for the log. */

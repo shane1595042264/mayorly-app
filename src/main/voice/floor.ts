@@ -174,14 +174,15 @@ export class Floor {
     if (found) {
       t.found++
       t.by.take(left, back)
-      if (!t.near) t.told.left = Math.max(t.told.left, loud(left))
+      // What may be somebody is not its own voice, and would read as what is left of that.
+      if (!t.near && !t.by.since) t.told.left = Math.max(t.told.left, loud(left))
       left = t.by.held(left)
     }
     if (t.near) {
       this.o.feed(left, false)
       return over
     }
-    t.told.back = Math.max(t.told.back, loud(w))
+    if (!found || !t.by.since) t.told.back = Math.max(t.told.back, loud(w))
     const knows = t.by.knows && t.found > FITS
     const sure = found ? knows && t.by.sure : t.own.take(w, own, t.clean)
     const maybe = found ? knows && t.by.maybe : t.own.maybe
