@@ -14,15 +14,35 @@ const TURN_MS = 1_300
 /** The page did not say that it was over: a sound card that hangs. */
 const LOST_MS = 5_000
 const AGAIN = 2
-/** What was said counts as just said for so long. */
-const LATELY_MS = 2_500
+/** Between two pieces: a person who reads five choices to you leaves you room to say which, too. And after a question asked again, before what was left of the choices. */
+export const GAP_MS = 400
+export const PAUSE_MS = 3_000
 
 const wordsOf = (x: string) => foldSearch(x).split(' ').filter(Boolean)
-/** What it has said just now, and what it had still to say. */
-export interface Lately { said: string[]; yet: string[] }
+/** One of the things it says: from when, and for how long. Null when it was not said, or not yet. */
+export interface Spoken { text: string; at: number | null; ms: number }
+/** Of what it says, what it was saying between two moments, word by word and piece by piece, and what it was not. */
+export interface During { words: string[]; said: string[]; yet: string[] }
+/** Each word is as long as the others of its piece, as far as can be told, so a little on either side counts too. */
+const AROUND_MS = 300
 
-/** Whether these are words it was saying, or sound like them, "wash the dishes" of "One, wash the dishes.", and not more like a choice it had not come to yet. */
-export function spokenBy({ said, yet }: Lately, heard: string): boolean {
+export function during(pieces: Spoken[], from: number, to: number): During {
+  const out: During = { words: [], said: [], yet: [] }
+  const within = (at: number, ms: number) => at + ms + AROUND_MS > from && at - AROUND_MS < to
+  for (const { text, at, ms } of pieces) {
+    const words = wordsOf(text)
+    const each = ms / Math.max(1, words.length)
+    if (at === null || !within(at, ms)) out.yet.push(text)
+    else {
+      out.said.push(text)
+      out.words.push(...words.filter((_, i) => within(at + i * each, each)))
+    }
+  }
+  return out
+}
+
+/** Whether these are words it was saying then, or sound like them, "wash the dishes" of "One, wash the dishes.", and not more like another choice. */
+export function spokenBy({ said, yet }: During, heard: string): boolean {
   const words = wordsOf(heard)
   if (!words.length) return false
   const apart = (p: string) => {
@@ -31,6 +51,19 @@ export function spokenBy({ said, yet }: Lately, heard: string): boolean {
   }
   const near = Math.min(1, ...said.map(apart))
   return near <= 0.35 && yet.every((p) => apart(p) >= near)
+}
+
+/**
+ * What was said into it, without the words it was saying itself just then, which get in front of theirs: "Two, first
+ * one". Null when there is nothing else in it.
+ */
+export function withoutOwn(heard: string, own: string[]): string | null {
+  const words = heard.split(/\s+/).filter((w) => wordsOf(w).length)
+  const its = (w: string) => wordsOf(w).every((x) => own.includes(x))
+  const from = words.findIndex((w) => !its(w))
+  if (from < 0) return null
+  // Past three it was talk that has a word of its own in it.
+  return from > 3 ? heard : words.slice(from).join(' ')
 }
 
 export interface AloudDeps {
@@ -53,13 +86,16 @@ export interface Aloud {
   say(pieces: string[], asks: boolean, answered?: () => boolean): void
   /** Silent at once, and nothing of it goes on; `over` is not called for it. */
   stop(): void
+  /** Somebody spoke into it, as is known by their words. */
+  cut(): void
   /** What it is saying just now. */
   now(): 'asks' | 'answers' | null
   /** A question was cut off, the room is quiet again, and it may go on. */
   waits(): boolean
-  goOn(): void
-  /** What it is saying or just said. */
-  lately(): Lately
+  /** From where it was cut off. `unclear`: nobody knows what was said into it, which may have been the answer: it asks once more, and gives a moment for it before what is left of the choices. */
+  goOn(unclear: boolean): void
+  /** What it was saying between two moments, of what it says now or said last. */
+  during(from: number, to: number): During
   fromPage(m: FromMic): void
   fromEar(m: FromEar): void
 }
@@ -69,8 +105,11 @@ interface Talk {
   pieces: string[]
   asks: boolean
   answered: () => boolean
-  /** The piece it is at. */
+  /** Which of the pieces are still to be said, and which of them it is at. */
+  order: number[]
   at: number
+  /** It has asked again, and leaves a moment for the answer before the next piece. */
+  pause: boolean
   /** How often it went on after somebody spoke into it, and whether it is quiet again since. */
   again: number
   quiet: boolean
@@ -78,6 +117,7 @@ interface Talk {
   told: boolean
   heard: boolean
   begun: number
+  spoken: Spoken[]
   guard: ReturnType<typeof setTimeout> | null
 }
 
@@ -86,12 +126,12 @@ export function makeAloud(o: AloudDeps): Aloud {
   let now: Talk | null = null
   let left: Talk | null = null
   let turn: (() => void) | null = null
-  let last: Lately & { until: number } = { until: 0, said: [], yet: [] }
+  let last: Spoken[] = []
 
   const wait = <T>(ms: number, as: T) => new Promise<T>((yes) => setTimeout(() => yes(as), ms))
 
   async function run(t: Talk) {
-    const sounds = t.pieces.slice(t.at).map((p, k) => ({ i: t.at + k, sound: o.speaker.say(p).catch(() => null) }))
+    const sounds = t.order.map((i) => ({ i, sound: o.speaker.say(t.pieces[i]).catch(() => null) }))
     if (await o.inCall()) {
       if (now === t) o.log('not said out loud: there may be a call')
       return over(t, false)
@@ -114,8 +154,10 @@ export function makeAloud(o: AloudDeps): Aloud {
       const p = await sound
       if (now !== t) return
       if (!p) continue
-      ms += (p.sound.length * 1000) / p.rate + 220
-      o.page({ type: 'piece', id: t.id, i, rate: p.rate, sound: p.sound })
+      const gap = t.pause && i === t.order[1] ? PAUSE_MS : GAP_MS
+      t.spoken[i].ms = (p.sound.length * 1000) / p.rate
+      ms += t.spoken[i].ms + gap
+      o.page({ type: 'piece', id: t.id, i, rate: p.rate, sound: p.sound, gap })
     }
     o.page({ type: 'last', id: t.id })
     t.guard = setTimeout(() => {
@@ -124,13 +166,15 @@ export function makeAloud(o: AloudDeps): Aloud {
     }, ms + LOST_MS)
   }
 
-  const upTo = (t: Talk): Lately => ({ said: t.pieces.slice(0, t.at + 1), yet: t.pieces.slice(t.at + 1) })
   /** Done with it, for whatever reason; whether it was. */
   function end(t: Talk): boolean {
     if (now !== t) return false
     now = null
     if (t.guard) clearTimeout(t.guard)
-    last = { until: Date.now() + LATELY_MS, ...upTo(t) }
+    // The piece it was in goes no further.
+    const cut = t.spoken[t.at]
+    if (cut.at !== null) cut.ms = Math.min(cut.ms, Date.now() - cut.at)
+    last = t.spoken
     if (t.told) o.speaking(false)
     return true
   }
@@ -148,7 +192,7 @@ export function makeAloud(o: AloudDeps): Aloud {
       over(t, false)
     })
   }
-  const talk = (pieces: string[], asks: boolean, answered: Talk['answered'], at = 0, again = 0): Talk => ({ id: ++n, pieces, asks, answered, at, again, quiet: false, told: false, heard: false, begun: Date.now(), guard: null })
+  const talk = (pieces: string[], asks: boolean, answered: Talk['answered'], order = pieces.map((_, i) => i), again = 0, pause = false): Talk => ({ id: ++n, pieces, asks, answered, order, at: order[0], pause, again, quiet: false, told: false, heard: false, begun: Date.now(), spoken: pieces.map((text) => ({ text, at: null, ms: 0 })), guard: null })
 
   return {
     say(pieces, asks, answered = () => false) {
@@ -162,13 +206,22 @@ export function makeAloud(o: AloudDeps): Aloud {
       o.page({ type: 'hush', id: t.id })
       end(t)
     },
+    cut() {
+      const t = now
+      if (!t) return
+      o.page({ type: 'hush', id: t.id })
+      over(t, true)
+    },
     now: () => (now ? (now.asks ? 'asks' : 'answers') : null),
     waits: () => !!left?.quiet,
-    goOn() {
+    goOn(unclear) {
       const t = left
-      if (t) start(talk(t.pieces, t.asks, t.answered, t.at, t.again + 1))
+      if (!t) return
+      const rest = t.pieces.map((_, i) => i).slice(t.at)
+      const pause = unclear && t.at > 0
+      start(talk(t.pieces, t.asks, t.answered, pause ? [0, ...rest] : rest, t.again + 1, pause))
     },
-    lately: () => (now ? upTo(now) : Date.now() <= last.until ? last : { said: [], yet: [] }),
+    during: (from, to) => during(now?.spoken ?? last, from, to),
     fromPage(m) {
       if (m.type !== 'says' && m.type !== 'said') return
       const t = now
@@ -187,6 +240,7 @@ export function makeAloud(o: AloudDeps): Aloud {
       }, () => {})
       t.heard = true
       t.at = m.i
+      t.spoken[m.i].at = Date.now()
       o.says(m.i)
     },
     fromEar(m) {
@@ -196,7 +250,7 @@ export function makeAloud(o: AloudDeps): Aloud {
       } else if (m.type === 'over') {
         // The page was told by the voice process itself, and has stopped by now.
         if (!now) return
-        o.log(`somebody spoke into it after ${m.ms} ms${m.clean ? '' : ', with its own voice still in the microphone'}`)
+        o.log(`somebody spoke into it after ${m.ms} ms`)
         over(now, true)
       } else if (m.type === 'after' && left) left.quiet = true
     },

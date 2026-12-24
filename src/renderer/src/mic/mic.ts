@@ -14,7 +14,7 @@ declare global {
 const says = (m: FromMic) => window.mic.says(m)
 let want: MicWant = { mic: '', ownSound: false }
 let out: MessagePort | null = null
-let open: (OpenMic & { stream: MediaStream; label: string; choice: string }) | null = null
+let open: (OpenMic & { stream: MediaStream; source: AudioNode; label: string; choice: string }) | null = null
 /** Each opening gives way to a later one. */
 let turn = 0
 const talk = talker({ says, mic: () => open })
@@ -41,15 +41,15 @@ async function start() {
   shut()
   try {
     const choice = pickMic(await inputs(), want.mic)
-    /** `own`: what is to be taken out of it: nothing, all this computer plays, or what Mayorly does. */
-    const ask = (own: false | 'all' | 'ours') =>
+    /** `own`: whether all this computer plays is to be taken out of it. */
+    const ask = (own: boolean) =>
       navigator.mediaDevices.getUserMedia({
         audio: {
           ...(choice.id ? { deviceId: { exact: choice.id } } : {}),
           channelCount: 1,
           // "all" takes out what the whole computer plays. Not in TypeScript's list yet. Only when it is wanted: the
           // canceller is at work a hundred times a second, all day.
-          echoCancellation: (own === 'all' ? { exact: 'all' } : own === 'ours') as unknown as boolean,
+          echoCancellation: (own && { exact: 'all' }) as unknown as boolean,
           noiseSuppression: false,
           // Never: Chromium's moves the microphone's own volume, as every other app has it. The detector's sound is made louder instead (mic-tap.js).
           autoGainControl: false,
@@ -57,7 +57,7 @@ async function start() {
           latency: { ideal: 0.032 },
         } as MediaTrackConstraints,
       })
-    const stream = await ask(want.ownSound && 'all').catch((err: unknown) => {
+    const stream = await ask(want.ownSound).catch((err: unknown) => {
       // Refused, or a system too old for it: the microphone all the same.
       if (!want.ownSound) throw err
       return ask(false)
@@ -67,20 +67,18 @@ async function start() {
     // One window of the detector's at a time, or it would be at work 125 times a second for the same.
     const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
     await ctx.audioWorklet.addModule('./mic-tap.js')
-    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 3, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
     // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
     tap.port.onmessage = (e: MessageEvent<{ own?: Float32Array }>) => port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
-    const raw = ctx.createMediaStreamSource(stream)
-    raw.connect(tap, 0, 0)
-    // Always, and never read there: a source joined to nothing stands still, and would go on later with sound that is old.
-    raw.connect(tap, 0, 2)
+    const source = ctx.createMediaStreamSource(stream)
+    source.connect(tap, 0, 0)
     await ctx.resume()
     if (mine !== turn) {
       stream.getTracks().forEach((t) => t.stop())
       return void ctx.close()
     }
     const [track] = stream.getAudioTracks()
-    open = { ctx, tap, raw, stream, clean: cancels(stream), again: () => ask('ours'), label: track.label, choice: choice.name }
+    open = { ctx, tap, stream, source, clean: cancels(stream), label: track.label, choice: choice.name }
     track.onended = () => {
       says({ type: 'lost' })
       void start()
@@ -115,6 +113,6 @@ window.addEventListener('message', (e) => {
   out?.close()
   out = e.ports[0] ?? null
   // The voice process hears somebody speak into what is being said.
-  if (out) out.onmessage = (x: MessageEvent<ToPage>) => x.data.hush && talk.hush()
+  if (out) out.onmessage = (x: MessageEvent<ToPage>) => ('hush' in x.data ? talk.hush() : talk.softer(x.data.softer))
   void start()
 })

@@ -3,7 +3,7 @@
 // given back whole when voice is turned off. It writes nothing and opens no connection.
 import type { MessagePortMain } from 'electron'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
-import { pauseAfter, shaped } from '../../shared/voice'
+import { pauseAfter, plainly, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
 import { Floor } from './floor'
 import { Lift, loudest, raised } from './lift'
@@ -32,8 +32,6 @@ const lift = new Lift()
 /** Mayorly wants to say something, and waits for whoever is speaking: so many windows more. */
 let turn = 0
 const TURN = 31
-/** Whether what Mayorly says is taken out of what comes in now. */
-let clean = false
 /** Somebody spoke into it, and it has been quiet for so many windows since; null when nobody did. */
 let after: number | null = null
 /** How much of the last ten seconds or so somebody has been speaking, 0 to 1: a film or a stream never gives a second of quiet. */
@@ -48,6 +46,8 @@ const meant = ({ text }: Words) => !!text && (shaped(text, expected.choosing, ex
 /** Shorter than any command but the shortest, and bent this far into one: "clear" with its end left off, heard as "Pause". */
 const SCRAP_MS = 300
 const SCRAP_STRAIN = 0.5
+/** One word said into its own voice, which only the recognizer that leans toward the answers can make out: this surely, then. */
+const SCRAP_SURE = 0.4
 
 const listener = () =>
   new Listener({
@@ -98,21 +98,37 @@ const floor = new Floor({
     ears.feed(w, nothing)
   },
   voiced: (windows) => engine!.voiced(raised(windows, most)),
+  softer: (on) => port?.postMessage({ softer: on } satisfies ToPage),
+  perhaps(windows) {
+    const samples = new Float32Array(windows.length * WINDOW)
+    windows.forEach((w, i) => samples.set(w, i * WINDOW))
+    void (async () => {
+      const [words, plain] = [await engine!.words(samples), await engine!.words(samples, true)]
+      const is = plainly(words.text)
+      if (is === null || (plain.text ? is !== plainly(plain.text) : words.sure < SCRAP_SURE)) return
+      const voice = engine!.voice(samples)
+      say({ type: 'heard', text: words.text, plain: plain.text || words.text, sure: words.sure, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: voice && [...voice], loud: Math.round(20 * Math.log10(loudest(samples) + 1e-6)), ms: Math.round((samples.length * 1000) / RATE), quiet: 0, lag: 0, own: 0, perhaps: true })
+    })().catch((err) => say({ type: 'trouble', why: why(err) }))
+  },
   over(windows) {
     port?.postMessage({ hush: true } satisfies ToPage)
     after = 0
-    say({ type: 'over', ms: Math.round((windows * WINDOW * 1000) / RATE), clean })
+    say({ type: 'over', ms: Math.round((windows * WINDOW * 1000) / RATE) })
   },
 })
 function sound(s: Sound) {
   if (!engine) return
   const samples = s.sound
   most = s.lift
-  clean = !!s.clean
   try {
     for (let i = 0; i + WINDOW <= samples.length; i += WINDOW) {
       quiet = s.quiet
-      floor.take(samples.subarray(i, i + WINDOW), s.own?.subarray(i, i + WINDOW) ?? null, s.of, s.clean)
+      const returned = floor.take(samples.subarray(i, i + WINDOW), s.own?.subarray(i, i + WINDOW) ?? null, s.of, s.clean)
+      if (returned) {
+        say({ type: 'returned', ...returned })
+        const learned = returned.late === null ? null : floor.learned()
+        if (learned) say({ type: 'room', ...learned })
+      }
       if (!floor.mine) talked += ((ears?.busy ? 1 : 0) - talked) / 300
     }
   } catch (err) {
@@ -163,6 +179,8 @@ shell.on('message', (e) => {
   } else if (m.type === 'expect') {
     expected = m
     engine?.expect(m.phrases, m.names ?? [])
+  } else if (m.type === 'room') {
+    floor.knew(m)
   } else if (m.type === 'crowd') {
     crowd = m.until
   } else if (m.type === 'teach') {

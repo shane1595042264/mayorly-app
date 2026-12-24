@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { Floor } from './floor'
+import { Floor, type Returned } from './floor'
 import { RATE, WINDOW } from './listener'
-import { noise, placed, plus, returned, speech, windowsOf } from './speech.fixture'
+import { noise, placed, plus, returned, speech, spoken, windowsOf } from './speech.fixture'
 
 // Who has the floor while Mayorly speaks: what the listener is given of what comes in.
 
 function floor(voiced = true) {
   const fed: { w: Float32Array; nothing: boolean }[] = []
   const over: number[] = []
-  return { fed, over, floor: new Floor({ feed: (w, nothing) => void fed.push({ w, nothing }), voiced: () => voiced, over: (n) => void over.push(n) }) }
+  const softer: boolean[] = []
+  const perhaps: number[] = []
+  return { fed, over, softer, perhaps, floor: new Floor({ feed: (w, nothing) => void fed.push({ w, nothing }), voiced: () => voiced, softer: (on) => void softer.push(on), over: (n) => void over.push(n), perhaps: (w) => void perhaps.push(w.length) }) }
 }
 const SAID = speech(1, 3, -14)
 const room = (s: number, seed = 5) => noise(seed, s, -66)
@@ -121,7 +123,7 @@ describe('while Mayorly speaks', () => {
   it('keys and doors are loud enough, but no voice: it talks on, and hears who speaks after them', () => {
     const heard = { voice: false }
     const over: number[] = []
-    const f = new Floor({ feed: () => {}, voiced: () => heard.voice, over: (n) => void over.push(n) })
+    const f = new Floor({ feed: () => {}, voiced: () => heard.voice, softer: () => {}, over: (n) => void over.push(n), perhaps: () => {} })
     for (const w of windowsOf(room(1))) f.take(w, null)
     const mic = windowsOf(plus(returned(SAID, 40, gone), placed(speech(9, 1.6, -30), 1, 3), room(3)))
     windowsOf(SAID).forEach((own, i) => {
@@ -130,5 +132,71 @@ describe('while Mayorly speaks', () => {
     })
     expect(over).toHaveLength(1)
     expect(over[0]).toBeGreaterThan(62)
+  })
+})
+
+// The microphone as it is (MAYOR-94): its voice comes back from a laptop's own speakers louder than a person at it, and
+// bent, so that not all of it can be taken out.
+describe('with its voice still in the sound', () => {
+  const bent = (x: Float32Array) => x.map((v) => Math.tanh(0.7 * v + 0.1 * v * v) / 0.7)
+  const back = (x: Float32Array, db = 0) => returned(bent(x), 40, () => db, 0.1)
+  const says = (f: Floor, own: Float32Array, of: number, near: Float32Array | null = null, db = 0) => {
+    for (const w of windowsOf(room(1, of))) f.take(w, null)
+    const all = [back(own, db), room(own.length / RATE, of + 40), ...(near ? [near] : [])]
+    const mic = windowsOf(plus(...all))
+    windowsOf(own).forEach((x, i) => f.take(mic[i], x, of, false))
+    for (const w of windowsOf(room(0.5, of + 80))) f.take(w, null)
+  }
+  const talks = [spoken(1, 5, -14), spoken(3, 4, -14), spoken(5, 4, -14), spoken(2, 4, -14)]
+
+  it('it never stops for itself, turned up or down, and the listener hears nothing of it', () => {
+    const { fed, over, floor: f } = floor()
+    says(f, talks[0], 1)
+    const n = fed.length
+    for (const [i, db] of [0, 10, -6].entries()) says(f, talks[i + 1], i + 2, null, db)
+    expect(over).toEqual([])
+    expect(loudest(plus(...[fed.slice(n).filter((x) => x.nothing).map((x) => x.w)].flat()))).toBe(0)
+  })
+
+  it('nor when it comes back at another place from one moment to the next, as on a busy computer', () => {
+    const { over, floor: f } = floor()
+    talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
+    for (const by of [160, -160, 512, -512]) {
+      const own = talks[3]
+      const b = plus(back(own), room(4))
+      const mic = windowsOf(b.map((_, i) => b[i < 2 * RATE ? i : i - by] ?? 0))
+      let told: Returned | null = null
+      windowsOf(own).forEach((x, i) => f.take(mic[i], x, 10 + by, false))
+      for (const w of windowsOf(room(0.5))) told = f.take(w, null) ?? told
+      expect([by, told!.slips > 0, told!.near]).toEqual([by, true, false])
+    }
+    expect(over).toEqual([])
+  })
+
+  it('somebody much softer than it speaks into it: it is told to be softer, and then to stop, and their words are there', () => {
+    const { fed, over, softer, floor: f } = floor()
+    talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
+    const n = fed.length
+    says(f, talks[3], 4, placed(spoken(9, 1.2, -28), 2, 4))
+    expect(softer.at(-1)).toBe(true)
+    expect(over).toHaveLength(1)
+    const at = (over[0] * WINDOW) / RATE
+    expect(at).toBeGreaterThan(2)
+    expect(at).toBeLessThan(3)
+    const first = fed.slice(n + 31).findIndex((x) => !x.nothing)
+    expect((first * WINDOW) / RATE).toBeLessThan(2.1)
+  })
+
+  it('what it knows of the room is there for the next voice process', () => {
+    const one = floor()
+    talks.slice(0, 3).forEach((x, i) => says(one.floor, x, i + 1))
+    // Spoken into in its second second already.
+    const early = (f: ReturnType<typeof floor>) => (says(f.floor, talks[3], 1, placed(spoken(9, 1.2, -24), 1.5, 4)), f.over.map((n) => (n * WINDOW) / RATE))
+    expect(early(floor())).toEqual([])
+    const two = floor()
+    two.floor.knew(one.floor.learned()!)
+    expect(early(two)[0]).toBeLessThan(2.2)
+    two.floor.forget()
+    expect(two.floor.learned()).toBeNull()
   })
 })

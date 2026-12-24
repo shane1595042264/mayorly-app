@@ -1,5 +1,6 @@
 // What the shell and the voice process say to each other (index.ts and ear.ts). The sound itself never comes this way:
 // it goes from the microphone's page to the voice process over a port of their own, and stays there.
+import type { Learned, Returned } from './floor'
 
 /** The sound as the microphone's page sends it (mic-tap.js): some windows of it, or a whole second in which nothing was louder than the room. */
 export interface Sound {
@@ -13,8 +14,8 @@ export interface Sound {
   /** Which of the things it says that is. */
   of?: number
 }
-/** What the voice process says back on the same port: somebody speaks into what is being said, and it is to stop at once. */
-export type ToPage = { hush: true }
+/** What the voice process says back on the same port: somebody may be speaking into what is being said, or after all nobody is, and it is to be said softer meanwhile; or somebody is, and it is to stop at once. */
+export type ToPage = { softer: boolean } | { hush: true }
 
 export type ToEar =
   | { type: 'start'; root: string; models: string }
@@ -28,6 +29,8 @@ export type ToEar =
   | { type: 'teach'; on: boolean }
   /** Mayorly is about to say something out loud: it is told when nobody is speaking (`turn`). */
   | { type: 'turn' }
+  /** How this microphone's room gave its voice back the last time Mayorly ran. */
+  | ({ type: 'room' } & Learned)
 
 /** Something said, as words and measures. The sound it came from is dropped with it. */
 export interface Heard {
@@ -52,6 +55,8 @@ export interface Heard {
   over?: boolean
   /** Said into something Mayorly was saying, or right after it: how alike its voice is to the one Mayorly speaks with. */
   own?: number
+  /** Said into it and over before that could be told from what was left of its own voice: only a plain short answer counts then. */
+  perhaps?: boolean
 }
 
 /** The same while the pause after the words still goes on: what may take an AI is begun on, and thrown away if more is said. */
@@ -62,8 +67,12 @@ export type FromEar =
   /** Nobody is speaking, or somebody does not stop: Mayorly may begin. */
   | { type: 'turn' }
   /** Somebody spoke into what Mayorly was saying, after so many ms of it, and whether Chromium was taking it out of the sound by then; and it is quiet again, with nothing left that they said. */
-  | { type: 'over'; ms: number; clean: boolean }
+  | { type: 'over'; ms: number }
   | { type: 'after' }
+  /** What it said is over: how that came back in the microphone (floor.ts), for the log. */
+  | ({ type: 'returned' } & Returned)
+  /** And what is known of the room by now, to be kept. */
+  | ({ type: 'room' } & Learned)
 
 /** What the microphone's page tells the shell. */
 export type FromMic =
@@ -80,7 +89,8 @@ export interface MicWant { mic: string; ownSound: boolean }
  */
 export type ToMic =
   | { type: 'talk'; id: number }
-  | { type: 'piece'; id: number; i: number; rate: number; sound: Int16Array }
+  /** `gap`: so long after the one before, in ms. */
+  | { type: 'piece'; id: number; i: number; rate: number; sound: Int16Array; gap: number }
   /** Those were all of them. */
   | { type: 'last'; id: number }
   | { type: 'hush'; id: number }

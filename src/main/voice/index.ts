@@ -8,6 +8,7 @@ import type { Seal } from '../seal'
 import { speaker } from '../speak'
 import { engineRoot, realEars } from './ears'
 import { checkModels, fetchModels, haveModels } from './models'
+import { rooms } from './rooms'
 import { voiceService, type VoiceDeps, type VoiceService } from './service'
 import type { Voiceprint } from './speaker'
 
@@ -79,6 +80,7 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
         }
       },
     },
+    rooms: rooms(join(o.dataDir, 'voice-room.json'), (err) => log.warn('[voice]', 'what it knows of the room could not be kept:', err instanceof Error ? err.message : String(err))),
     asleep: {
       load: () => existsSync(sleeping),
       save(on) {

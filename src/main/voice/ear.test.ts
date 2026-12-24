@@ -191,7 +191,8 @@ describe('while Mayorly says something itself', () => {
       if (i % 5 === 0) await tick()
     }
   }
-  const kinds = () => said.map((m) => m.type)
+  // How its voice came back is told after everything it says, which is a test of its own.
+  const kinds = () => said.map((m) => m.type).filter((t) => t !== 'returned' && t !== 'room')
 
   it('none of it is heard as words, nor given to the detector', async () => {
     await ready()
@@ -214,7 +215,8 @@ describe('while Mayorly says something itself', () => {
     post(expects({ choosing: true }))
     const near = placed(speech(9, 0.9, -28), 1.5, 3)
     await plays(plus(back, near, noise(3, 3, -66)))
-    expect(page).toEqual([{ hush: true }])
+    // First softer, and then not at all.
+    expect(page).toEqual([{ softer: true }, { hush: true }])
     const over = said.find((m) => m.type === 'over')
     expect(over).toMatchObject({ ms: expect.any(Number) })
     expect((over as { ms: number }).ms).toBeGreaterThan(1500)

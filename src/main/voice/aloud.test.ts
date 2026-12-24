@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Piece } from '../speak'
-import { makeAloud, spokenBy } from './aloud'
+import { during, makeAloud, spokenBy, withoutOwn } from './aloud'
 import type { ToEar, ToMic } from './wire'
 
 // What is said out loud, from the words to the page that plays them: when it begins, what goes silent and what goes on.
@@ -61,16 +61,17 @@ describe('what is said out loud', () => {
     x.plays(0)
     x.plays(1)
     expect(x.says).toEqual([0, 1])
-    expect(x.a.lately()).toMatchObject({ said: THREE.slice(0, 2), yet: THREE.slice(2) })
+    expect(x.a.during(Date.now(), Date.now())).toMatchObject({ said: THREE.slice(0, 2), yet: THREE.slice(2) })
+    await pass(1400)
     x.plays(2)
     x.done()
     expect([x.over, x.speaking, x.a.now(), x.a.waits()]).toEqual([['asks'], [true, false], null, false])
     // How long the first sound took is a line in the log, and none of the words are.
     expect(x.logs).toEqual([expect.stringMatching(/^asks out loud, \d+ ms/), expect.stringMatching(/^said all of it, \d+ ms/)])
-    // What it said last is of interest for a moment.
-    expect(x.a.lately().said).toEqual(THREE)
+    // What it was saying at a moment is still known when that is over: words take a while to be heard.
+    expect(x.a.during(Date.now() - 1000, Date.now() - 900)).toMatchObject({ said: THREE.slice(0, 2), yet: THREE.slice(2) })
     await pass(3000)
-    expect(x.a.lately().said).toEqual([])
+    expect(x.a.during(Date.now(), Date.now()).said).toEqual([])
   })
 
   it('is not said in a call, nor by a computer that has no voice or a slow one, and then it is over at once', async () => {
@@ -119,29 +120,53 @@ describe('what is said out loud', () => {
     x.plays(0)
     x.plays(1)
     for (const round of [1, 2]) {
-      x.a.fromEar({ type: 'over', ms: 900, clean: true })
+      x.a.fromEar({ type: 'over', ms: 900 })
       // Its page stops by itself, and says so later.
       x.done(true)
       expect(x.over).toHaveLength(round)
       expect(x.a.waits()).toBe(false)
       x.a.fromEar({ type: 'after' })
       expect(x.a.waits()).toBe(true)
-      x.a.goOn()
+      x.a.goOn(false)
       await pass(0)
       expect(x.kinds().slice(-4)).toEqual(['talk', 'piece 1', 'piece 2', 'last'])
+      expect(x.page.flatMap((m) => (m.type === 'piece' ? [m.gap] : [])).slice(-2)).toEqual([400, 400])
       x.plays(1)
     }
-    x.a.fromEar({ type: 'over', ms: 900, clean: true })
+    x.a.fromEar({ type: 'over', ms: 900 })
     x.a.fromEar({ type: 'after' })
     expect([x.a.waits(), x.over]).toEqual([false, ['asks cut', 'asks cut', 'asks cut']])
     expect(x.speaking).toEqual([true, false, true, false, true, false])
+  })
+
+  it('where nobody knows what was said into it, it asks again and leaves a moment before what is left; in the question itself it begins again', async () => {
+    const x = setup()
+    x.a.say(THREE, true)
+    await pass(0)
+    x.plays(0)
+    x.a.cut()
+    expect([x.kinds().at(-1), x.over, x.a.now()]).toEqual(['hush', ['asks cut'], null])
+    x.a.fromEar({ type: 'after' })
+    x.a.goOn(true)
+    await pass(0)
+    expect(x.kinds().slice(-5)).toEqual(['talk', 'piece 0', 'piece 1', 'piece 2', 'last'])
+    expect(x.page.flatMap((m) => (m.type === 'piece' ? [m.gap] : [])).slice(-3)).toEqual([400, 400, 400])
+    x.plays(0)
+    x.plays(1)
+    x.plays(2)
+    x.a.fromEar({ type: 'over', ms: 900 })
+    x.a.fromEar({ type: 'after' })
+    x.a.goOn(true)
+    await pass(0)
+    expect(x.kinds().slice(-4)).toEqual(['talk', 'piece 0', 'piece 2', 'last'])
+    expect(x.page.flatMap((m) => (m.type === 'piece' ? [m.gap] : [])).slice(-2)).toEqual([400, 3000])
   })
 
   it('an answer that was cut off is not taken up again', async () => {
     const x = setup()
     x.a.say(['Report, 12 minutes'], false)
     await pass(0)
-    x.a.fromEar({ type: 'over', ms: 300, clean: false })
+    x.a.fromEar({ type: 'over', ms: 300 })
     x.a.fromEar({ type: 'after' })
     expect([x.a.waits(), x.over]).toEqual([false, ['answers cut']])
   })
@@ -169,7 +194,7 @@ describe('what is said out loud', () => {
     const x = setup()
     x.a.say(THREE, true)
     await pass(0)
-    await pass(3 * 1220 + 4900)
+    await pass(3 * 1400 + 4900)
     expect(x.over).toEqual([])
     await pass(200)
     expect([x.kinds().at(-1), x.over]).toEqual(['hush', ['asks']])
@@ -184,15 +209,36 @@ describe('what is said out loud', () => {
 })
 
 describe('the words it was saying', () => {
-  const at = (i: number) => ({ said: THREE.slice(0, i + 1), yet: THREE.slice(i + 1) })
+  const at = (i: number) => ({ words: [], said: THREE.slice(0, i + 1), yet: THREE.slice(i + 1) })
   it('are its own, as they stand or as they sound', () => {
     for (const heard of ['Wash the dishes.', 'wash the dishes', 'One wash the dishes', 'one', 'Which one?', 'watch the dishes']) expect(spokenBy(at(1), heard), heard).toBe(true)
   })
   it('and nobody else\'s are not: another command, or a choice it had not come to', () => {
     for (const heard of ['switch to the report', 'never mind', 'two', 'wash the car', '']) expect(spokenBy(at(1), heard), heard).toBe(false)
     expect(spokenBy(at(2), 'wash the car')).toBe(true)
-    expect(spokenBy({ said: [], yet: [] }, 'one')).toBe(false)
-    expect(spokenBy({ said: ['Which one?', "One, Baldur's Gate three."], yet: ["Two, Baldur's Gate stream."] }, "Baldur's Gate stream")).toBe(false)
+    expect(spokenBy({ words: [], said: [], yet: [] }, 'one')).toBe(false)
+    expect(spokenBy({ words: [], said: ['Which one?', "One, Baldur's Gate three."], yet: ["Two, Baldur's Gate stream."] }, "Baldur's Gate stream")).toBe(false)
+  })
+
+  it('are known by when they were said, word by word, a little on either side', () => {
+    // Four words in 1,600 ms from 1,000 on, and a piece it had not come to.
+    const says = [{ text: 'One, wash the dishes.', at: 1000, ms: 1600 }, { text: 'Two, wash the car.', at: 3000, ms: 1600 }, { text: 'Three, wash the windows.', at: null, ms: 1600 }]
+    expect(during(says, 1050, 1060)).toEqual({ words: ['one'], said: ['One, wash the dishes.'], yet: ['Two, wash the car.', 'Three, wash the windows.'] })
+    expect(during(says, 2200, 2500).words).toEqual(['the', 'dishes'])
+    expect(during(says, 2500, 3100)).toMatchObject({ words: ['dishes', 'two'], said: ['One, wash the dishes.', 'Two, wash the car.'] })
+    expect(during(says, 9000, 9500)).toMatchObject({ words: [], said: [] })
+  })
+
+  it('in front of theirs they are taken off, and nothing is left of what was all its own', () => {
+    const its = ['two', 'wash', 'the', 'car']
+    expect(withoutOwn('Two, first one.', its)).toBe('first one.')
+    expect(withoutOwn('Two wash the first one', its)).toBe('first one')
+    expect(withoutOwn('The second one.', its)).toBe('second one.')
+    expect(withoutOwn('Wash the car.', its)).toBeNull()
+    expect(withoutOwn('', its)).toBeNull()
+    // In the middle they are the person's, and so is a sentence that only begins like it.
+    expect(withoutOwn('Never wash the car', its)).toBe('Never wash the car')
+    expect(withoutOwn('wash the car two times today', its)).toBe('wash the car two times today')
   })
 
   it('waits while what somebody said is still made out, which may be the answer already, but not for long', async () => {

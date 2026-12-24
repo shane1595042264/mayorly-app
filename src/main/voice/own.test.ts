@@ -80,7 +80,7 @@ describe('its own voice', () => {
     for (const [first, then] of [[-120, -20], [-120, -8], [-20, -8], [-20, -2]]) for (let seed = 1; seed <= 4; seed++) {
       const over: number[] = []
       let now = 0
-      const f = new Floor({ feed: () => {}, voiced: () => true, over: () => void over.push(now) })
+      const f = new Floor({ feed: () => {}, voiced: () => true, softer: () => {}, over: () => void over.push(now), perhaps: () => {} })
       for (now = 1; now <= 4; now++) {
         for (const w of windowsOf(quiet())) f.take(w, null)
         const x = speech(seed + now, 2, -14)

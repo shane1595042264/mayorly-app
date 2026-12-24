@@ -3,7 +3,7 @@ import type { FromMic } from '../../../main/voice/wire'
 import { talker, type OpenMic } from './talk'
 
 // The microphone's page while Mayorly speaks, on stand-ins for Web Audio: what is joined to the tap's inputs (0 what is
-// heard, 1 what is played, 2 never read), and when a thing is to sound by each of the two clocks.
+// heard, 1 what is played), and when a thing is to sound, and how loud, by each of the two clocks.
 
 class Node {
   joined = new Set<string>()
@@ -27,6 +27,8 @@ class Source extends Node {
     setTimeout(() => this.onended?.(), 60)
   }
 }
+/** How loud it is to be from a moment on, by the clock of what it is said to. */
+let volumes: { on: Context; to: number; at: number }[]
 class Context {
   destination = new Node(this)
   outputLatency = latency
@@ -34,20 +36,17 @@ class Context {
   get currentTime() {
     return (Date.now() - this.from) / 1000
   }
-  createGain = () => Object.assign(new Node(this), { gain: { setTargetAtTime: () => {} } })
+  createGain = () => Object.assign(new Node(this), { gain: { setTargetAtTime: (to: number, at: number) => void volumes.push({ on: this, to, at }) } })
   createBufferSource = () => new Source(this)
-  createMediaStreamSource = () => (cleaned = new Node(this))
   resume = async () => {}
   close = async () => {}
 }
 let latency = 0.02
 let tap: Node
 let raw: Node
-let cleaned: Node | null
 let starts: { on: Context; at: number }[]
 let said: FromMic[]
 let talk: ReturnType<typeof talker>
-const stream = { getTracks: () => [{ stop: () => {} }], getAudioTracks: () => [{ getSettings: () => ({ echoCancellation: true }), onended: null }] }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -58,14 +57,13 @@ beforeEach(() => {
   latency = 0.02
   starts = []
   said = []
-  cleaned = null
+  volumes = []
   const ctx = new Context()
   tap = new Node(ctx)
   raw = new Node(ctx)
   // As mic.ts joins it.
   raw.connect(tap, 0, 0)
-  raw.connect(tap, 0, 2)
-  const mic = { ctx, tap, raw, clean: false, again: async () => stream } as unknown as OpenMic
+  const mic = { ctx, tap, clean: false } as unknown as OpenMic
   talk = talker({ says: (m) => void said.push(m), mic: () => mic })
 })
 afterEach(() => {
@@ -73,27 +71,53 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const piece = (id: number, i: number, gap = 400) => talk.take({ type: 'piece', id, i, rate: 16_000, sound: new Int16Array(16_000), gap })
 const says = async (id: number) => {
   talk.take({ type: 'talk', id })
-  talk.take({ type: 'piece', id, i: 0, rate: 16_000, sound: new Int16Array(16_000) })
+  piece(id, 0)
   talk.take({ type: 'last', id })
   await pass(0)
 }
 
 describe('the microphone while it speaks', () => {
-  it('goes through the canceller while it does and ten seconds after, and never stands still, or it would come back late with old sound', async () => {
+  it('is given as it is all the while, and never opened again with a canceller made for calls', async () => {
     await says(1)
-    expect([...raw.joined]).toEqual(['tap 2'])
-    expect([...cleaned!.joined]).toEqual(['tap 0'])
-    expect(talk.about().clean).toBe(true)
+    expect([...raw.joined]).toEqual(['tap 0'])
+    expect(talk.about().clean).toBe(false)
     await pass(1_100)
     expect(said).toEqual([{ type: 'says', id: 1, i: 0 }, { type: 'said', id: 1, cut: false }])
-    await pass(9_900)
-    expect([...raw.joined]).toEqual(['tap 2'])
-    await pass(200)
-    expect([...raw.joined].sort()).toEqual(['tap 0', 'tap 2'])
-    expect([...cleaned!.joined]).toEqual([])
-    expect(talk.about().clean).toBe(false)
+    expect([...raw.joined]).toEqual(['tap 0'])
+  })
+
+  it('leaves as much room between two pieces as it is told, and none before the first', async () => {
+    talk.take({ type: 'talk', id: 1 })
+    piece(1, 0)
+    piece(1, 1, 400)
+    piece(1, 2, 3000)
+    talk.take({ type: 'last', id: 1 })
+    await pass(0)
+    const at = starts.filter((s) => s.on !== tap.context).map((s) => s.at)
+    expect(at[0]).toBeCloseTo(0.05, 3)
+    expect(at[1] - at[0]).toBeCloseTo(1.4, 3)
+    expect(at[2] - at[1]).toBeCloseTo(4, 3)
+  })
+
+  it('softer while somebody may be speaking, in the speakers and in what it is held against at the same moment of the sound; and back', async () => {
+    latency = 1.15
+    await says(1)
+    await pass(300)
+    volumes = []
+    talk.softer(true)
+    talk.softer(false)
+    expect(volumes.map((v) => [v.on === tap.context ? 'beside' : 'speakers', v.to])).toEqual([['speakers', 0.18], ['beside', 0.18], ['speakers', 1], ['beside', 1]])
+    const [play, beside] = volumes
+    // A second behind, as the speakers are.
+    expect(beside.at + beside.on.from / 1000 - (play.at + play.on.from / 1000)).toBeCloseTo(1, 3)
+    // Nothing to be made softer once it is over.
+    await pass(3_000)
+    volumes = []
+    talk.softer(true)
+    expect(volumes).toEqual([])
   })
 
   it('the last of its sound goes by its own number, also when that arrives after it is over', async () => {

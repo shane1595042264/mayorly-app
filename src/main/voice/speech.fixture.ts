@@ -30,6 +30,31 @@ export function speech(seed: number, seconds: number, db: number): Float32Array 
   return level(out, db)
 }
 
+/** The same with a pitch that glides, as a voice's does, and a hiss where two syllables meet: a voice of one pitch goes together with itself at every one of its periods. */
+export function spoken(seed: number, seconds: number, db: number): Float32Array {
+  const next = random(seed * 6151 + 3)
+  const out = new Float32Array(Math.round(seconds * RATE))
+  const low = 100 + 20 * (seed % 6)
+  let phase = 0
+  let pitch = low
+  for (let at = 0; at < out.length;) {
+    const n = Math.round((0.12 + 0.14 * next()) * RATE)
+    const hiss = Math.round(0.05 * RATE)
+    const [a, b, to] = [300 + 500 * next(), 1100 + 1700 * next(), low * (0.8 + 0.7 * next())]
+    const from = pitch
+    for (let i = 0; i < n && at + i < out.length; i++) {
+      pitch = from + ((to - from) * i) / n
+      phase += (2 * Math.PI * pitch) / RATE
+      let v = 0
+      for (let h = 1; h * pitch < 3800; h++) v += (Math.exp(-(((h * pitch - a) / 160) ** 2)) + 0.6 * Math.exp(-(((h * pitch - b) / 260) ** 2)) + 0.02) * Math.sin(phase * h + h * h)
+      out[at + i] = v * Math.sin((Math.PI * i) / n)
+    }
+    for (let i = 0; i < hiss && at + n + i < out.length; i++) out[at + n + i] = (next() - 0.5) * 0.8 * Math.sin((Math.PI * i) / hiss)
+    at += n + hiss + (next() < 0.2 ? Math.round(0.12 * RATE) : 0)
+  }
+  return level(out, db)
+}
+
 /** Its loudest window made this loud. */
 export function level(x: Float32Array, db: number): Float32Array {
   let top = 0

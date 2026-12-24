@@ -29,9 +29,12 @@ export function likeness(p: Voiceprint, who: readonly number[]): number {
 /** How alike a command must sound to be this voice's: less of it says less about whose it is. From 2,700 recordings of ten voices, near and across a kitchen: 97% of one's own pass, and under 10% of another's. */
 const ALIKE: [ms: number, least: number][] = [[500, 0.33], [900, 0.38], [Infinity, 0.47]]
 const MORE: Record<VoiceSettings['sure'], number> = { eager: 0, steady: 0.05, careful: 0.1 }
+/** Said into what Mayorly was saying half of that is lost: by the above every other answer of one's own would pass. By this nine in ten do, and three in ten of another's, who hardly answers a question that is not theirs. */
+const INTO = 0.2
 
-export function isMine(like: number, ms: number, sure: VoiceSettings['sure']): boolean {
-  return like >= ALIKE.find(([most]) => ms < most)![1] + MORE[sure]
+/** `answers`: it answers a question Mayorly was asking out loud at that moment. */
+export function isMine(like: number, ms: number, sure: VoiceSettings['sure'], answers = false): boolean {
+  return like >= (answers ? INTO : ALIKE.find(([most]) => ms < most)![1]) + MORE[sure]
 }
 
 /** This alike, a command and two seconds of the talk around it are one person's. Of one's own louder words 93% are, of another's commands 2%. */

@@ -1,31 +1,28 @@
 // What Mayorly says out loud (MAYOR-88), played in the microphone's own page. Its voice comes out of the speakers and
-// back into the microphone, and somebody may answer before it is done. So Chromium's own echo canceller is at work for as
-// long as it talks, on a second opening of the same microphone (all day it would cost power for nothing), and the same
-// sound goes into the tap beside what is heard, at the same moment, for the voice process to compare (main/voice/own.ts).
+// back into the microphone, and somebody may answer before it is done. So the same sound goes into the tap beside what
+// is heard, at the same moment, and the voice process takes it out of that (main/voice/echo.ts). Not Chromium's own
+// canceller: that one lets nobody through who is not as loud as the speakers beside the microphone (MAYOR-94).
 import type { FromMic, ToMic } from '../../../main/voice/wire'
 
 /** The microphone as it is open now. */
 export interface OpenMic {
   ctx: AudioContext
   tap: AudioNode
-  /** Its sound, on the tap's first input. */
-  raw: AudioNode
   /** What this computer plays is taken out of it all the time already. */
   clean: boolean
-  /** The same microphone once more, with that taken out. */
-  again(): Promise<MediaStream>
 }
 
-/** Between two pieces, before the first, and how fast it goes silent, in seconds. */
-const GAP = 0.22
+/** Before the first piece, and how fast it goes silent. In seconds. */
 const LEAD = 0.05
 const FADE = 0.012
+/** While somebody may be speaking into it, it is this much softer, 15 dB; there at once, and back slowly enough that it is no jolt. */
+const SOFT = 0.18
+const DOWN = 0.008
+const UP = 0.06
 /** Speakers far behind (AirPlay is two seconds late) are waited for, but for this much, which the voice process looks back anyway: more than there is would put the sound before what it is held against. */
 const BEHIND = 0.15
 /** The room has let go of it after so long. */
 const RING = 0.5
-/** The canceller stays for so long after it: the answer comes, or it goes on. In ms. */
-const KEEP_MS = 10_000
 
 export const cancels = (stream: MediaStream) => {
   // "all" and "browser" are newer than TypeScript's list.
@@ -43,7 +40,7 @@ interface Talk {
   hold: ConstantSourceNode
   /** The tap's clock against the speakers', once it is running. */
   apart: number | null
-  /** The next piece begins no sooner. */
+  /** When the last piece ends. */
   at: number
   sources: AudioBufferSourceNode[]
   timers: number[]
@@ -57,37 +54,14 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
   let now: Talk | null = null
   /** Its number: the last of its sound is still on the way when it is over. */
   let last = 0
-  let clean: { mic: OpenMic; stream: MediaStream; source: MediaStreamAudioSourceNode } | null = null
-  let opening = 0
-  let keep = 0
 
-  /** Back to the microphone as it is. */
-  function dirty() {
-    opening++
-    window.clearTimeout(keep)
-    if (!clean) return
-    const { mic, stream, source } = clean
-    clean = null
-    source.disconnect()
-    for (const t of stream.getTracks()) t.stop()
-    if (mic === o.mic()) mic.raw.connect(mic.tap, 0, 0)
+  const behind = (t: Talk) => Math.max(0, (t.play.outputLatency || 0) - BEHIND)
+  /** As loud as this from now on: in the speakers, and in what the voice process holds against what is heard, at the same moment of the sound. */
+  function volume(t: Talk, to: number, over: number) {
+    const at = t.play.currentTime + 0.003
+    t.out.gain.setTargetAtTime(to, at, over)
+    t.shadow.gain.setTargetAtTime(to, at + (t.apart ?? t.mic.ctx.currentTime - t.play.currentTime) + behind(t), over)
   }
-  async function cleaned(mic: OpenMic) {
-    window.clearTimeout(keep)
-    if (mic.clean || clean?.mic === mic) return
-    dirty()
-    const mine = ++opening
-    // Refused or gone: it goes on with the sound as it is, and is slower to believe that somebody spoke.
-    const stream = await mic.again().catch(() => null)
-    if (!stream) return
-    if (mine !== opening || mic !== o.mic() || !cancels(stream)) return stream.getTracks().forEach((t) => t.stop())
-    const source = mic.ctx.createMediaStreamSource(stream)
-    source.connect(mic.tap, 0, 0)
-    mic.raw.disconnect(mic.tap, 0, 0)
-    clean = { mic, stream, source }
-    stream.getAudioTracks()[0].onended = dirty
-  }
-
   /** The sound of it is over: the speakers, the tap's second input. */
   function gone(t: Talk) {
     for (const x of t.timers) window.clearTimeout(x)
@@ -102,16 +76,13 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
     o.says({ type: 'said', id: t.id, cut })
     // What has been given to the speakers is still on its way out of them, and then rings on in the room.
     t.timers.push(window.setTimeout(() => gone(t), ((t.play.outputLatency || 0) + RING) * 1000))
-    window.clearTimeout(keep)
-    keep = window.setTimeout(dirty, KEEP_MS)
   }
   function hush() {
     const t = now
     if (!t || t.over) return
     for (const x of t.timers.splice(0)) window.clearTimeout(x)
-    t.out.gain.setTargetAtTime(0, t.play.currentTime, FADE)
-    t.shadow.gain.setTargetAtTime(0, t.mic.ctx.currentTime, FADE)
-    for (const s of t.sources) s.stop(s.context.currentTime + 6 * FADE)
+    volume(t, 0, FADE)
+    for (const s of t.sources) s.stop(s.context.currentTime + 6 * FADE + (s.context === t.play ? 0 : behind(t)))
     done(t, true)
   }
 
@@ -132,9 +103,8 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
     hold.connect(shadow)
     hold.start()
     now = { id, mic, play, out, shadow, hold, apart: null, at: 0, sources: [], timers: [], left: 0, all: false, over: false }
-    void cleaned(mic)
   }
-  async function piece(i: number, rate: number, sound: Int16Array) {
+  async function piece({ i, rate, sound, gap }: Extract<ToMic, { type: 'piece' }>) {
     const t = now
     if (!t || t.over) return
     t.left++
@@ -143,10 +113,9 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
     const buffer = new AudioBuffer({ length: Math.max(1, sound.length), sampleRate: rate, numberOfChannels: 1 })
     buffer.copyToChannel(Float32Array.from(sound, (x) => x / 32768), 0)
     t.apart ??= t.mic.ctx.currentTime - t.play.currentTime
-    const at = Math.max(t.at, t.play.currentTime + LEAD)
-    t.at = at + buffer.duration + GAP
-    const late = Math.max(0, (t.play.outputLatency || 0) - BEHIND)
-    for (const [ctx, to, when] of [[t.play, t.out, at], [t.mic.ctx, t.shadow, at + t.apart + late]] as const) {
+    const at = Math.max(t.at && t.at + gap / 1000, t.play.currentTime + LEAD)
+    t.at = at + buffer.duration
+    for (const [ctx, to, when] of [[t.play, t.out, at], [t.mic.ctx, t.shadow, at + t.apart + behind(t)]] as const) {
       const s = ctx.createBufferSource()
       s.buffer = buffer
       s.connect(to)
@@ -157,7 +126,7 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
         ended(t)
       }
     }
-    t.timers.push(window.setTimeout(() => o.says({ type: 'says', id: t.id, i }), (at - t.play.currentTime) * 1000))
+    t.timers.push(window.setTimeout(() => o.says({ type: 'says', id: t.id, i }), (at - t.play.currentTime + (t.play.outputLatency || 0)) * 1000))
   }
   const ended = (t: Talk) => {
     if (t.all && !t.left) done(t, false)
@@ -168,9 +137,13 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
       if (m.type === 'talk') return begin(m.id)
       if (now?.id !== m.id) return
       if (m.type === 'hush') return hush()
-      if (m.type === 'piece') return void piece(m.i, m.rate, m.sound)
+      if (m.type === 'piece') return void piece(m)
       now.all = true
       ended(now)
+    },
+    /** Somebody may be speaking into it, or after all nobody is. */
+    softer(on: boolean) {
+      if (now && !now.over) volume(now, on ? SOFT : 1, on ? DOWN : UP)
     },
     /** Somebody speaks into it. */
     hush,
@@ -179,11 +152,8 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
       const t = now
       hush()
       if (t) gone(t)
-      if (clean) clean = (clean.stream.getTracks().forEach((x) => x.stop()), null)
-      opening++
-      window.clearTimeout(keep)
     },
     /** What goes with a piece of the tap's sound. */
-    about: (): { clean: boolean; of: number } => ({ clean: !!clean || !!o.mic()?.clean, of: now?.id ?? last }),
+    about: (): { clean: boolean; of: number } => ({ clean: !!o.mic()?.clean, of: now?.id ?? last }),
   }
 }

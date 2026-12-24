@@ -1,7 +1,7 @@
 # End-to-end: Mayorly asks out loud, hears itself all the while, and stops for whoever speaks into it.
 #
-# What no unit test reaches: this computer's own voice (src/main/speak.ps1), what the hidden page plays, Chromium taking
-# it back out of the microphone, and the two of them at once. The computer needs a virtual cable for its speakers and its
+# What no unit test reaches: this computer's own voice (src/main/speak.ps1), what the hidden page plays, that taken back
+# out of the microphone (by Chromium, or by src/main/voice/echo.ts), and somebody else at the same time. The computer needs a virtual cable for its speakers and its
 # microphone (VB-CABLE): all that is played comes straight back as what is heard, louder than any room gives it back. So
 # Mayorly hears every word it says itself, and must take none of them for a command, an answer or somebody speaking.
 # The packaged app runs in a profile of its own with three tasks that "the call" fits. Windows' other voice speaks to it
@@ -14,6 +14,7 @@
 # while it talks. Then the other voice says:
 #   switch to the call / the second one            after it has asked all of it: the answer
 #   switch to the call / the second one            into it: it stops, and that is the answer
+#   switch to the call / hey, first one            into the first choice, as the founder said it (MAYOR-94): the same
 #   switch to the call / something about a soup    into it: it stops, and then goes on asking; / never mind
 #   switch to the call / shut up / the first one   into it: it stops for good, and the question can still be answered
 #   switch to the call / shut up forever           into it: the setting is off; / switch to the call: not a sound
@@ -175,8 +176,7 @@ function Ask-It([string]$name, [scriptblock]$then) {
   Start-Sleep -Milliseconds 1500
   $script:result.steps[$name] = Get-Step $from
 }
-# Said into it, a moment after it began. The canceller may swallow the first of the words while both speak as loud as here,
-# so what came to nothing is said once more, as anybody would; that is written down.
+# Said into it, a moment after it began. What came to nothing is said once more, as anybody would; that is written down.
 function Into([string]$line, [string]$sign, [int]$from) {
   Start-Sleep -Milliseconds 900
   Say $line
@@ -201,7 +201,7 @@ try {
   $result.somebody = $other[0]
   $speak.SelectVoice($other[0])
   $n = 0
-  foreach ($line in 'Switch to the call.', 'The second one.', 'The first one.', 'I think the soup needs a little more salt.', 'Never mind.', 'Shut up.', 'Shut up forever.', 'You can talk again.') {
+  foreach ($line in 'Switch to the call.', 'The second one.', 'The first one.', 'Hey, first one.', 'I think the soup needs a little more salt.', 'Never mind.', 'Shut up.', 'Shut up forever.', 'You can talk again.') {
     $said[$line] = Join-Path $tmp "said$((++$n)).wav"
     $speak.SetOutputToWaveFile($said[$line], (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)))
     $speak.Speak($line)
@@ -238,6 +238,10 @@ try {
     Ask-It 'answered into it' {
       param($from)
       Into 'The second one.' '\[switch\]' $from
+    }
+    Ask-It 'the first one into it' {
+      param($from)
+      Into 'Hey, first one.' '\[switch\]' $from
     }
     Ask-It 'something else into it' {
       param($from)
@@ -289,11 +293,11 @@ try {
   if ($OwnSound -eq 'off') {
     Expect 'answered after' 'it was cut off, and nobody had spoken' ((In-Step 'answered after' 'spoke into it') -eq 0)
     Expect 'answered after' 'it did not say all of it' ((In-Step 'answered after' 'said all of it') -eq 1)
-    foreach ($name in 'answered into it', 'something else into it', 'shut up', 'shut up forever') { Expect $name 'it was not stopped' ((In-Step $name 'spoke into it') -ge 1) }
-    foreach ($name in 'answered after', 'answered into it', 'shut up') { Expect $name 'the answer was not taken' ((In-Step $name '\[switch\]') -eq 1) }
+    foreach ($name in 'answered into it', 'the first one into it', 'something else into it', 'shut up', 'shut up forever') { Expect $name 'it was not stopped' ((In-Step $name 'spoke into it') -ge 1) }
+    foreach ($name in 'answered after', 'answered into it', 'the first one into it', 'shut up') { Expect $name 'the answer was not taken' ((In-Step $name '\[switch\]') -eq 1) }
     foreach ($name in 'something else into it', 'shut up forever', 'quiet from then on') { Expect $name 'something was switched to' ((In-Step $name '\[switch\]') -eq 0) }
-    foreach ($name in 'answered into it', 'shut up', 'shut up forever') { Expect $name 'it went on all the same' ((In-Step $name 'going on') -le $result.twice.Count) }
-    Expect 'answered into it' 'nothing said into it was understood the first time' ($result.twice.Count -lt 3)
+    foreach ($name in 'answered into it', 'the first one into it', 'shut up', 'shut up forever') { Expect $name 'it went on all the same' ((In-Step $name 'going on') -le $result.twice.Count) }
+    Expect 'answered into it' 'more than one thing had to be said into it twice' ($result.twice.Count -lt 2)
     Expect 'something else into it' 'it did not go on' ((In-Step 'something else into it' 'going on') -ge 1)
     Expect 'shut up forever' 'the setting is still on' ($result.talk -eq $false)
     Expect 'quiet from then on' 'it was not heard' ((In-Step 'quiet from then on' 'choose') -ge 1)

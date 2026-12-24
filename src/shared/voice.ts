@@ -115,7 +115,17 @@ export interface Said {
   ago?: number
   /** How long it took to say, in ms. */
   ms?: number
+  /** Said into something Mayorly was saying out loud. */
+  into?: boolean
 }
+/**
+ * Of what is said into its own voice, half may be lost under it: "to one" was "yes, first one", and "and one" "second
+ * one". So a word or two that are not clearly an answer are none then, nor are they an AI's to guess at: it asks again.
+ */
+const INTO_SURE = 0.3
+const INTO_READ = { sure: 0.5, words: 3 }
+/** An answer that only the hearing which leans toward them made out, less surely than this: one in five was another. */
+const INTO_LEANT = 0.2
 
 /**
  * How much strain is still believed, for a command and for one that takes a task off the desk. Measured on 2,700
@@ -454,11 +464,29 @@ const NO = /^(?:no|nope|nah|never ?mind|cancel(?: (?:it|that))?|none|neither|non
 /** The same with its "now" and all: "not now". */
 const refuses = (heard: string): boolean => NO.test(once(tidy(heard))) || NO.test(once(bare(heard)))
 /** What an answer may begin with: "yeah, the second one", "switch to number two", "I'll take the stream one". */
-const CHOSEN = '(?:(?:ye|yea|yeah|yep|yes|no|actually|wait|and|then|just|(?:switch|swap|go)(?: over| back)? to|play|open|start|do|lets (?:do|play|go with)|(?:i|ill) (?:want|mean|choose|pick|take|do|have|go with)|its|thats|make it|give me|the|number|option|choice|pick|take|go with) )*'
+const CHOSEN = '(?:(?:ye|yea|yeah|yep|yes|no|ok|okay|sure|right|cool|great|hey|yo|dude|bro|man|look|stop|i said|i meant|actually|wait|and|then|just|(?:switch|swap|go)(?: over| back)? to|play|open|start|do|lets (?:do|play|go with)|(?:i|ill) (?:want|mean|choose|pick|take|do|have|go with)|its|thats|make it|give me|the|number|option|choice|pick|take|go with) )*'
+/** And end with: "first one, dude", "the second one is fine". */
+const CHOSE = '(?: (?:dude|bro|man|buddy|mate|then|yes|yeah|yep|ok|okay|sure|stop|i guess|i think|i said|is (?:fine|good|it|great)|works|sounds good))*'
 /** An answer while choices are up, where "two" is as often written "to". */
-const ORDINAL = new RegExp(`^${CHOSEN}(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|won|two|to|too|three|four|for|five|1|2|3|4|5|middle|last|top|bottom)(?: (?:one|option|choice))?$`)
+const ORDINAL = new RegExp(`^${CHOSEN}(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|one|won|two|to|too|three|four|for|five|1|2|3|4|5|middle|last|top|bottom)(?: (?:one|option|choice))?${CHOSE}$`)
+/**
+ * The same said into what Mayorly was saying, whose own words get in front of it, or bend what stands there: "Add the
+ * second one" was "Hey, the second one", and "Two, first one" its own "Two" and an answer. All that is clearly one of
+ * them counts then, after three words at the most and none that turns it round.
+ */
+const INTO = new RegExp(`^(?:(?!(?:not|dont|nor|except|but|without|than|or|delete|remove|skip|forget|clear)\\b)\\S+ ){0,3}(?:the )?(?:(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|middle|last|top|bottom) (?:one|option|choice)|number (one|two|three|four|five|1|2|3|4|5))${CHOSE}$`)
+const ONE = /^(?:one|won|1)$/
+/** One word of them alone, into its voice. Never "one", which every other one ends with: what was "second" before it may have gone under. */
+const ALONE = /^(?:(?:yes|yeah|yep|ok|okay|hey|no|um|uh) )?(?:two|three|four|five|2|3|4|5)$/
 const BEFORE_NAME = new RegExp(`^${CHOSEN}`)
 const ORDINALS: Record<string, number> = { first: 0, '1st': 0, one: 0, won: 0, '1': 0, top: 0, second: 1, '2nd': 1, two: 1, to: 1, too: 1, '2': 1, third: 2, '3rd': 2, three: 2, '3': 2, fourth: 3, '4th': 3, four: 3, for: 3, '4': 3, fifth: 4, '5th': 4, five: 4, '5': 4 }
+/** Which of the short answers these words are, if they are one and nothing else: which choice, that it is to be quiet, or never mind. Never a yes, which may take a task off, nor a no, which "two" and "now" are half of. */
+export function plainly(heard: string): string | null {
+  const t = once(tidy(heard))
+  const word = t.match(ORDINAL)?.[1]
+  if (word !== undefined) return `${ORDINALS[word] ?? word}`
+  return HUSH.test(core(heard)) || STOPS.test(core(heard)) ? 'hush' : NO.test(t) && t.includes(' ') ? 'never mind' : null
+}
 
 // ---- tasks ----
 
@@ -1181,10 +1209,11 @@ function amongst(options: Choice[], name: string, sound: boolean): Choice[] {
 }
 
 /** An answer to the open window, or null when these words are not one (they may still be a command). */
-function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: number, opts: VoiceOptions): Turn | null {
+function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: number, opts: VoiceOptions, into?: number): Turn | null {
   // "Which one?", "switch to the", a breath, "second one".
   const w = v.window?.kind === 'half' && v.window.of ? { kind: 'choose' as const, options: v.window.of, until: v.window.until } : v.window
   if (!w || w.kind === 'called' || w.kind === 'half') return null
+  if (into !== undefined && !INTO.test(t) && t !== 'never mind' && (into < INTO_SURE || (ORDINAL.test(t) && !ALONE.test(t)))) return null
   if (NO.test(t) || refuses(heard)) return { v: { ...v, window: null }, reply: { kind: 'say', says: 'Never mind' } }
   if (w.kind === 'looking') return null
   if (w.kind === 'confirm') return YES.test(t) ? { ...clear(v, s, w.clear, heard, now), clears: false } : null
@@ -1195,7 +1224,7 @@ function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: n
   }
   if (w.options.length === 1 && (YES.test(t) || THAT_ONE.test(t))) return pick(w.options[0])
   const shown = Math.min(w.options.length, MAX_CHOICES)
-  const word = t.match(ORDINAL)?.[1]
+  const word = t.match(ORDINAL)?.[1] ?? (into === undefined ? undefined : t.match(INTO)?.slice(1).find(Boolean))
   const i = word === undefined ? -1 : word === 'last' || word === 'bottom' ? shown - 1 : word === 'middle' ? (shown % 2 ? (shown - 1) / 2 : -1) : ORDINALS[word]
   if (i >= 0 && i < shown) return pick(w.options[i])
   // A name, a word only one of them has, or where it lives: "Baldur's Gate stream", "the stream one", "the one for Dana".
@@ -1302,7 +1331,8 @@ export function hear(state: VoiceState, heard: string | Said, there: MayorlyStat
   const r: Turn = opts.aiOnly ? { v, reply: NONE } : allowed(v, weighed(v, said, s, now, opts), s, now)
   // "Alexa, stop" with a question on the screen: her name alone may be an answer to it, and this was none.
   if (r.reply.kind === 'none' && callsAnother(said.plain, false)) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
-  return (opts.reads && wondered(v, r, said, s, now, opts, opts.reads)) || r
+  const scrap = said.into && ((said.sure ?? 1) < INTO_READ.sure || tidy(said.plain).split(' ').length < INTO_READ.words)
+  return (opts.reads && !scrap && wondered(v, r, said, s, now, opts, opts.reads)) || r
 }
 
 // ---- any wording ----
@@ -1578,16 +1608,23 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
 }
 
 function weighed(v: VoiceState, said: Said, s: MayorlyState, now: number, opts: VoiceOptions): Turn {
-  const plain = read(v, said.plain, s, now, opts)
+  // What only the hearing that leans can make out is that much less sure.
+  const into = said.into ? (said.sure ?? 1) * (said.plain ? 1 : 0.75) : undefined
+  const plain = read(v, said.plain, s, now, opts, into)
   const kind = plain.reply.kind
-  if (said.text === said.plain || (kind !== 'none' && kind !== 'clerk' && kind !== 'choose')) return plain
-  const leaning = read(v, said.text, s, now, opts)
+  if (said.text === said.plain || (into === undefined && kind !== 'none' && kind !== 'clerk' && kind !== 'choose')) return plain
+  const leaning = read(v, said.text, s, now, opts, into)
+  // "First one" by one of them and "last one" by the other: half of it was lost, and nobody knows which it was. Nor where one of them heard "one" alone, unless the other was sure.
+  if (into !== undefined && into < INTO_READ.sure && ONE.test(once(tidy(said.plain)))) return { v, reply: NONE }
+  const does = ({ reply: r }: Turn) => `${r.kind} ${'says' in r ? r.says : ''}`
+  if (into !== undefined && leaning.answers && (plain.answers ? does(plain) !== does(leaning) : (said.sure ?? 1) < INTO_LEANT)) return { v, reply: NONE }
   const most = STRAIN[opts.sure ?? 'eager']
   if (leaning.reply.kind === 'capture') {
     const line = lineHeard(said, most.act, opts.sure ?? 'eager')
     return line ? adding(leaning.v, line, now, said.plain) : plain
   }
   if (leaning.reply.kind === 'none' || leaning.reply.kind === 'clerk') return plain
+  if (into !== undefined && plain.answers) return plain
   if (said.strain > BENT && (said.sure ?? 1) < UNSURE && !leaning.answers) return plain
   // An answer to a question is expected more than anything is, and so is what follows the wake phrase: for as long as it is waited for.
   const awaited = leaning.answers || (v.window?.kind === 'called' && now <= v.window.until)
@@ -1599,7 +1636,7 @@ function weighed(v: VoiceState, said: Said, s: MayorlyState, now: number, opts: 
  * before the commands, and a command closes any window. With a wake phrase set, everything needs it but an answer, what
  * is said right after it, "never mind" while the clerk looks for a name, and the rest of a switch.
  */
-function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: VoiceOptions): Turn {
+function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: VoiceOptions, into?: number): Turn {
   const v: VoiceState = v0.window && now > v0.window.until ? { ...v0, window: null } : v0
   let heard = raw
   const rest = opts.phrase ? called(raw, opts.phrase) : null
@@ -1618,7 +1655,7 @@ function read(v0: VoiceState, raw: string, s: MayorlyState, now: number, opts: V
   if (!t) return { v, reply: NONE }
   if (v.asleep) return WAKE.test(t) ? { v: { ...v, asleep: false, window: null }, reply: { kind: 'say', says: 'Listening', own: true } } : { v, reply: NONE }
 
-  const answered = answer(v, t, s, heard, now, opts)
+  const answered = answer(v, t, s, heard, now, opts, into)
   if (answered) return { ...answered, answers: true, reply: { ...answered.reply, own: true } }
   const closed: VoiceState = { ...v, window: null }
   // Said to somebody, "can you pause it", only what names something of ours is a command.

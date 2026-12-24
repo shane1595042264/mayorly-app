@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Say it while Mayorly is still talking
+
+- While it reads the choices out, just say "first one". It speaks softer the moment it notices you, stops, and takes your answer, even when your voice is much quieter than your speakers. Until now it often did not hear you beside a computer's own speakers.
+- "Yes, first one" and "hey, first one, dude" are as good. Only "one" by itself is not enough while it talks, since "the second one" ends the same way: then it asks again.
+- When it could not make out what you said, it asks "Which one?" once more and waits a moment, instead of reading on.
+- It learns how your speakers sound in your room and remembers it, on this computer. The very first question in a new room is the hardest for it.
+
 ## An eye over the tomato, and Mayorly asks out loud <!-- phone: An eye of its own, beside the tomato -->
 
 - With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc over the tomato, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. <!-- phone: With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc beside the tomato on the Desk, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. -->

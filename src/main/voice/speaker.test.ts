@@ -29,6 +29,10 @@ describe('whose voice it was', () => {
     expect([isMine(0.5, 1500, 'eager'), isMine(0.5, 1500, 'steady'), isMine(0.55, 1500, 'steady'), isMine(0.55, 1500, 'careful')]).toEqual([true, false, true, false])
   })
 
+  it('an answer said into what Mayorly was saying needs less, since half of what tells a voice is lost there', () => {
+    expect([isMine(0.25, 700, 'eager'), isMine(0.25, 700, 'eager', true), isMine(0.15, 700, 'eager', true), isMine(0.25, 700, 'careful', true)]).toEqual([false, true, false, false])
+  })
+
   it('learns the room from what was surely theirs, and nothing from what was not', () => {
     const far = voice(1, 0.6)
     let p = print

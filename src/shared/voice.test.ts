@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { blockView, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
 import { stepsOf, type Room } from './meaning'
-import { asSaid, digitsOf, expected, hear, makeVoice, pauseAfter, picked, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
+import { asSaid, digitsOf, expected, hear, makeVoice, pauseAfter, picked, plainly, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
 
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
 const EAGER: VoiceOptions = { askBeforeClear: false }
@@ -53,6 +53,47 @@ describe('voice: the words', () => {
   it('reads number words as digits', () => {
     expect(digitsOf('baldurs gate three')).toBe('baldurs gate 3')
     expect(digitsOf('part twenty')).toBe('part 20')
+  })
+})
+
+// The founder, 2026-12-24, into the choices being read out (MAYOR-94). Half of what is said into Mayorly's own voice may
+// be lost under it, and its own words get in front.
+describe('voice: an answer said into its voice', () => {
+  const w = world()
+  const open = say(w.s, ["switch to Baldur's Gate"]).v
+  const into = (text: string, plain = text, sure = 0.5) => hear(open, { text, plain, sure, strain: text === plain ? 0 : 0.5, ms: 700, into: true }, w.s, T0 + 1_000, { ...EAGER, reads: () => 1 }).reply
+  const first = { kind: 'act', says: "On Baldur's Gate 3" }
+  const second = { kind: 'act', says: "On Baldur's Gate stream" }
+
+  it.each(['first one', 'yes, first one', 'hey, first one', 'hey, first one, dude', 'yo first one bro', 'stop, first one', 'I said the first one', 'first one is fine', 'first one yes', 'the first one I guess', 'number one', 'okay number one'])('"%s" is the first, in the quiet after it as well', (words) => {
+    expect(into(words)).toMatchObject(first)
+    expect(hear(open, words, w.s, T0 + 1_000, EAGER).reply).toMatchObject(first)
+  })
+
+  it('its own words in front of it, or what it made of the first word, are no part of it; what turns it round is', () => {
+    for (const words of ['Add the second one', 'One, the second one', 'Kong Yes, the second one.', 'the the second one', 'One number two']) expect(into(words, words, 0.2), words).toMatchObject(second)
+    for (const words of ['not the second one', 'delete the second one', 'anything but the second one', 'he said that he took the second one']) expect(into(words, words, 0.2).kind, words).toBe('none')
+    // Said in the quiet, words nobody knows in front of it are somebody's.
+    expect(hear(open, 'Add the second one', w.s, T0 + 1_000, EAGER).reply).not.toMatchObject(second)
+  })
+
+  it('a word alone counts when it was heard well, but never "one", which the second one ends with too', () => {
+    expect(into('two', 'two', 0.35)).toMatchObject(second)
+    expect(into('two', 'two', 0.25).kind).toBe('none')
+    expect(into('one', 'one', 0.9).kind).toBe('none')
+    // In the quiet it is as good as any.
+    expect(hear(open, 'one', w.s, T0 + 1_000, EAGER).reply).toMatchObject(first)
+  })
+
+  it('half of something is no answer, and no AI is asked what the rest was', () => {
+    for (const [words, plain, sure] of [['and one', 'and one', 0.57], ['to one', 'to land', 0.25], ['Number two One.', 'one.', 0.2], ['no', 'oh', 0.29], ['first one', 'one', 0.29], ['first one', 'last one', 0.4], ['Number two.', 'Next one.', 0.19], ['Yes Number one.', '', 0.14], ['Dana', '', 0.33], ["Hey, what's on you", 'who is one Jew', 0.41]] as const) expect(into(words, plain, sure).kind, words).toBe('none')
+    // Enough of it is read as ever.
+    expect(into('could you take me to the streaming one', undefined, 0.8).kind).toBe('ask')
+  })
+
+  it('knows the short answers by themselves, each by what it is; a yes and a no are none', () => {
+    expect(['first one', 'number one', 'one', 'Two.', 'the last one', 'stop', 'shut up', 'never mind', 'none of them'].map(plainly)).toEqual(['0', '0', '0', '1', 'last', 'hush', 'hush', 'never mind', 'never mind'])
+    for (const words of ['yes', 'no', 'nothing', 'switch to the dishes', 'what', '']) expect(plainly(words), words).toBeNull()
   })
 })
 

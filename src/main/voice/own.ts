@@ -10,7 +10,6 @@ import { RATE, WINDOW } from './listener'
 /** The bands words are in, in Hz. */
 const EDGES = [250, 400, 600, 850, 1150, 1550, 2050, 2800, 3800]
 const BANDS = EDGES.length - 1
-const BIN = EDGES.map((hz) => Math.round((hz * WINDOW) / RATE))
 /** It comes back so many windows after it was played, at the most: half a second, a Bluetooth speaker's delay and all. */
 const LATEST = 15
 /** The shortest delay that fits this well, against the one that fits best. */
@@ -55,6 +54,7 @@ const ROOM = -72
 const HANN = Float64Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW))
 const db = (e: number) => 10 * Math.log10(e + 1e-12)
 
+/** In place, `re` and `im` as long as a window. */
 const REV = new Uint16Array(WINDOW)
 const COS = Float64Array.from({ length: WINDOW / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / WINDOW))
 const SIN = Float64Array.from({ length: WINDOW / 2 }, (_, i) => Math.sin((2 * Math.PI * i) / WINDOW))
@@ -63,7 +63,7 @@ for (let i = 0, bits = Math.log2(WINDOW); i < WINDOW; i++) for (let b = 0; b < b
 const re = new Float64Array(WINDOW)
 const im = new Float64Array(WINDOW)
 /** How loud each band of a window is, in dB under full. */
-export function bandsOf(w: Float32Array): Float64Array {
+export function bandsOf(w: Float32Array, edges = EDGES): Float64Array {
   for (let i = 0; i < WINDOW; i++) {
     re[REV[i]] = w[i] * HANN[i]
     im[i] = 0
@@ -80,13 +80,12 @@ export function bandsOf(w: Float32Array): Float64Array {
       im[i] += y
     }
   }
-  const out = new Float64Array(BANDS)
-  for (let b = 0; b < BANDS; b++) {
+  const bin = (hz: number) => Math.round((hz * WINDOW) / RATE)
+  return Float64Array.from({ length: edges.length - 1 }, (_, b) => {
     let e = 0
-    for (let k = BIN[b]; k < BIN[b + 1]; k++) e += re[k] * re[k] + im[k] * im[k]
-    out[b] = db((e * 16) / (3 * WINDOW * WINDOW))
-  }
-  return out
+    for (let k = bin(edges[b]); k < bin(edges[b + 1]); k++) e += re[k] * re[k] + im[k] * im[k]
+    return db((e * 16) / (3 * WINDOW * WINDOW))
+  })
 }
 
 export class Own {
@@ -101,6 +100,7 @@ export class Own {
   private heard: number[] = []
   private late = 2
   private readonly last: boolean[] = []
+  private by: typeof TAKEN_OUT = LEFT_IN
   private readonly room: Float64Array
   /** The most of each band that came back once Chromium took it out, while nobody else spoke. */
   readonly most = new Float64Array(BANDS).fill(-Infinity)
@@ -111,13 +111,14 @@ export class Own {
    * for its echo.
    */
   constructor(before: Float32Array[], private lately: Float64Array | null = null) {
-    const all = before.slice(0, Math.max(ENOUGH, before.length - JUST_SAID)).map(bandsOf)
+    const all = before.slice(0, Math.max(ENOUGH, before.length - JUST_SAID)).map((w) => bandsOf(w))
     this.room = Float64Array.from({ length: BANDS }, (_, b) => Math.max(ROOM, all.map((x) => x[b]).sort((x, y) => x - y)[Math.floor(all.length * LOUD_END)] ?? ROOM))
   }
 
   /** The next window heard, and what was played in it; `clean`: Chromium has taken that out of it. Whether somebody else speaks, by the last few of them. */
   take(heard: Float32Array, played: Float32Array, clean: boolean): boolean {
-    const by = clean ? TAKEN_OUT : LEFT_IN
+    this.by = clean ? TAKEN_OUT : LEFT_IN
+    const by = this.by
     if (clean && this.lately) {
       this.lately.forEach((x, b) => (this.back[b] = Math.min(this.back[b], x === -Infinity ? 0 : Math.max(AT_LEAST, x + AS_BEFORE))))
       this.lately = null
@@ -145,7 +146,12 @@ export class Own {
     }
     this.last.push(else_)
     if (this.last.length > LEFT_IN.of) this.last.shift()
-    return this.last.slice(-by.of).filter(Boolean).length >= by.voice
+    return this.count() >= by.voice
+  }
+  private count = () => this.last.slice(-this.by.of).filter(Boolean).length
+  /** Half as much as it takes: somebody may be about to. */
+  get maybe(): boolean {
+    return this.count() >= this.by.voice / 2
   }
 
   /** Whether this is louder than the room was before it began to talk, in as many bands as a voice is. */
