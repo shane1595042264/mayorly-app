@@ -11,7 +11,7 @@ import { PixelNumber } from '../lib/PixelNumber'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
-import { useNow } from '../store'
+import { useSecond } from '../store'
 import { EyeMeter } from './EyeMeter'
 import { PetSprite, drawnPet, petStates, type PetTone } from './PetSprite'
 import { tip } from '../lib/tips'
@@ -97,8 +97,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
 }
 
 export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
-  // Idle, the pet only counts today's tomatoes; a clock is what needs the quarter second.
-  const now = useNow(s.desk.status === 'idle' ? 10_000 : 250)
+  const now = useSecond(s)
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
   const v = blockView(s, now)

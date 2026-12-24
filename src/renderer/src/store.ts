@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Action, HudEvent, MayorlyState } from '@core/index'
+import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react'
+import { nextSecond, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import type { Account, AiPublic, SyncStatus, VoiceLight } from '../../shared/bridge'
 import type { EyeRing } from '../../shared/eyes'
 import { bridge } from './bridge'
@@ -82,6 +82,21 @@ export function useEyeRing(): EyeRing | null {
     return bridge.eyes?.onRing(setRing)
   }, [])
   return ring
+}
+
+/** While nothing on it moves, the pet still looks this often: idle, it counts the day's tomatoes. */
+const STILL_MS = 10_000
+
+/** The time for the desk's clock: again when that shows another second, and hardly ever while it stands. The pet is up all day. */
+export function useSecond(s: MayorlyState): number {
+  const [look, again] = useReducer((n: number) => n + 1, 0)
+  const now = useMemo(() => Date.now(), [s, look])
+  useEffect(() => {
+    // A little after it, or a timer that is early would find the same second and look again at once.
+    const id = setTimeout(again, (nextSecond(s, Date.now()) ?? STILL_MS) + 4)
+    return () => clearTimeout(id)
+  }, [s, look])
+  return now
 }
 
 /** Wall clock, re-rendering at `ms` intervals aligned to the second. */

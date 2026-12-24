@@ -6,6 +6,22 @@
 let ctx: AudioContext | null = null
 let enabled = true
 
+/** With nothing played for this long the sound rests: left running, it draws silence a hundred times a second for as long as Mayorly is open. Longer than any alarm, which ends after 15 s. */
+const REST_MS = 30_000
+let rest: ReturnType<typeof setTimeout> | null = null
+/** Told to rest: its state says so only a moment later, and a cue in between must wake it. */
+let resting = false
+
+function restLater() {
+  if (rest) clearTimeout(rest)
+  rest = setTimeout(() => {
+    rest = null
+    if (ctx?.state !== 'running') return
+    resting = true
+    void ctx.suspend().catch(() => {})
+  }, REST_MS)
+}
+
 export function setSoundEnabled(on: boolean) {
   enabled = on
 }
@@ -14,7 +30,9 @@ export function ac(preview = false): AudioContext | null {
   if (!enabled && !preview) return null
   try {
     ctx ??= new AudioContext()
-    if (ctx.state === 'suspended') void ctx.resume()
+    if (resting || ctx.state === 'suspended') void ctx.resume()
+    resting = false
+    restLater()
     return ctx
   } catch {
     return null
@@ -31,6 +49,7 @@ export function warmAudio() {
     if (!enabled || ctx) return
     try {
       ctx = new AudioContext()
+      restLater()
     } catch {
       // No sound here; ac() tries again when a cue asks.
     }

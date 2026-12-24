@@ -279,6 +279,15 @@ export function blockView(s: MayorlyState, now: number): BlockView | null {
 }
 
 
+/** How long until the block's clock shows another second, null while it stands: whatever shows it looks again then, and not before. */
+export function nextSecond(s: MayorlyState, now: number): Ms | null {
+  const v = blockView(s, now)
+  if (!v || blockElapsed(s, now + 1000) === v.elapsedMs) return null
+  // What is left is rounded up, what counts up is rounded down (clock).
+  if (v.remainingMs !== null && !v.overtimeMs) return v.remainingMs % 1000 || 1000
+  return 1000 - ((v.remainingMs === null ? v.elapsedMs : v.overtimeMs) % 1000)
+}
+
 /** Planned block time inside [from, to): what the plan still holds for today, say. */
 export function plannedMs(s: MayorlyState, from: number, to: number): Ms {
   let ms = 0

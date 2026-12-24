@@ -6,8 +6,8 @@ import { useNow } from '../store'
 
 /** Superset slots as conquest-style objectives across the top of the screen. */
 export function Objectives({ s, mode }: { s: MayorlyState; mode: UiMode }) {
-  const now = useNow(1000)
   const obj = objectives(s)
+  const now = useNow(obj ? 1000 : 60_000)
   const progress = blockView(s, now)?.progress ?? 0
   const show = obj && mode !== 'deck'
 

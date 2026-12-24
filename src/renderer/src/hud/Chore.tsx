@@ -19,7 +19,8 @@ import { dispatch, useMayorly, useNow } from '../store'
 /** The Mac's window: the whole page is the card, and it fades itself before the shell hides the window. */
 export function ChoreApp() {
   const s = useMayorly()
-  const now = useNow(500)
+  // Its window is kept, hidden, between rests.
+  const now = useNow(s && askedChore(s) ? 500 : 60_000)
   useEffect(() => setSoundEnabled(s?.settings.sound ?? true), [s?.settings.sound])
   useEffect(() => document.documentElement.style.setProperty('--text-pet', String(s?.settings.text.pet ?? 1)), [s?.settings.text.pet])
   // Which side of the pet the window stands on, as the shell placed it.

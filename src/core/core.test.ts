@@ -8,7 +8,7 @@ import {
   type Action, type HudEvent, type MayorlyState,
   balance, blockView, clock, dayStats, deriveCode, entryTomatoes, sampleState, formatSuperset, objectives, switchTarget,
   findTasks, afterRest, taskTomatoes, tomatoLabel, onDeskId, recentTasks, switchToAction, switcherAction, mergeStates, parseSuperset, prefixClerk, reduce, tokensForSitting, tokensForTomato,
-  scheduledNow, nextBlock, randomTask, marketList, marketBought, purchases, MARKET_UNDO_MS, couchTomatoes,
+  scheduledNow, nextBlock, nextSecond, randomTask, marketList, marketBought, purchases, MARKET_UNDO_MS, couchTomatoes,
 } from './index'
 
 const MIN = 60_000
@@ -196,6 +196,42 @@ describe('superset rotation', () => {
     expect(objectives(w.s)!.slots.map((o) => `${o.letter}${o.code}:${o.state}`)).toEqual([
       'ALGL:done', 'BDNC:active', 'CCAR:queued',
     ])
+  })
+})
+
+describe('when the desk\'s clock shows another second', () => {
+  /** The clock as the pet writes it. */
+  const label = (s: MayorlyState, now: number) => {
+    const v = blockView(s, now)!
+    return v.remainingMs === null ? clock(v.elapsedMs, false) : v.overtimeMs > 0 ? `+${clock(v.overtimeMs, false)}` : clock(v.remainingMs)
+  }
+
+  it('is told to the millisecond: down, past the end and counting up', () => {
+    // A block with a length, a task past its minute, and one without an estimate.
+    for (const [mode, estimateMin] of [['pomodoro', null], ['blitz', 1], ['blitz', null]] as const) {
+      const w = world()
+      w.do({ type: 'entry/add', title: 'Read', ledgerId: w.s.ledgers[0].id, estimateMin })
+      w.do({ type: 'desk/select', entryId: w.entry('Read').id, mode })
+      let now = w.now
+      let looks = 0
+      for (const until = now + 90_000; now < until; looks++) {
+        const ms = nextSecond(w.s, now)!
+        expect(ms).toBeGreaterThan(0)
+        expect(ms).toBeLessThanOrEqual(1000)
+        expect(label(w.s, now + ms - 1), `${mode} ${estimateMin} ${now - w.now}`).toBe(label(w.s, now))
+        expect(label(w.s, now + ms), `${mode} ${estimateMin} ${now - w.now}`).not.toBe(label(w.s, now))
+        now += ms + (looks % 3) * 137
+      }
+    }
+  })
+
+  it('is never while it stands: idle, paused, waiting', () => {
+    const w = world()
+    expect(nextSecond(w.s, w.now)).toBeNull()
+    w.do({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: w.s.ledgers[0].id })
+    expect(nextSecond(w.s, w.now)).toBe(1000)
+    w.do({ type: 'desk/pause' })
+    expect(nextSecond(w.s, w.now + 5000)).toBeNull()
   })
 })
 
