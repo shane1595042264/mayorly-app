@@ -677,8 +677,10 @@ export interface EyeSettings {
   when: 'focus' | 'always'
   /** Every screen of this computer goes black, or only the tomato's. */
   everyScreen: boolean
-  /** One ended early with Skip: the next is 20 minutes away all the same (full), or as far as the seconds it had gave back (part). A phone counts it in full. */
-  skipped: 'full' | 'part'
+  /** One ended early with Skip: the next is 20 minutes away all the same (full), or as far as the seconds it had gave back (part); or there is no Skip and nothing ends one early (never). A phone always has its Skip, and counts it in full. */
+  skipped: 'full' | 'part' | 'never'
+  /** Force mode, on a computer: 20 minutes by a clock of its own while the screen is on and unlocked, then black whatever you are doing, with the computer's sound off meanwhile. `when` says nothing then. */
+  force: boolean
 }
 
 /** Voice (shared/voice.ts, main/voice): the microphone is on, and a whole command said near it is carried out. */

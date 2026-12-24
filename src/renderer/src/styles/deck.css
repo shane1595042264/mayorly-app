@@ -625,6 +625,8 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .checks { display: grid; gap: 11px; margin-top: 18px; }
 .rules.rules-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rules.rules-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* The eye break's: room for three choices on one line. */
+.rules.eye-how { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 /* Inputs on one line across a row whatever their labels' wrapping. */
 .hotkeys { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: start; gap: 14px; margin-top: 12px; }
 /* A global hotkey's box: click it and press the new keys. It looks like a text box, and while it

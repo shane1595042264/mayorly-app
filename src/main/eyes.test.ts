@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
 import type { Engine } from './engine'
 
@@ -10,25 +13,31 @@ vi.mock('./log', () => ({ log: { info: (...a: unknown[]) => said.log.push(a.join
 
 const { eyeRule } = await import('./eyes')
 const MIN = 60_000
+const dir = mkdtempSync(join(tmpdir(), 'eyes-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+let files = 0
 
-function setup(eyes: object = { on: true }, focusMin = 50) {
+function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eyes${++files}.json`)) {
   let n = 0
   const newId = () => `id${++n}`
   let state: MayorlyState = sampleState(Date.now(), newId)
   const act = (a: Action) => (state = reduce(state, a, { now: Date.now(), newId, random: () => 0.5, device: 'here' }).state)
-  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', ...eyes } } })
+  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', force: false, ...eyes } } })
   act({ type: 'desk/claim', name: 'Here' })
   act({ type: 'entry/capture', text: 'LGL a long read', start: true })
   const at0 = Date.now()
   const at = () => Math.round((Date.now() - at0) / 1000)
-  const shell = { open: false, hold: null as string | null, why: null as string | null, blind: false, idle: 3000, wanted: false }
+  const shell = { open: false, hold: null as string | null, why: null as string | null, blind: false, idle: 3000, wanted: false, deaf: false, heard: [] as string[] }
   const screens: [number, string][] = []
   const notices: string[] = []
   const rings: [number, number, string][] = []
+  const sound: [number, string][] = []
+  let silent = false
   const rule = eyeRule({
     engine: { get state() { return state } } as unknown as Engine,
     device: 'here',
-    say: (x) => notices.push(x.text),
+    // Immersive hides the pet, so there it has to be said as well.
+    say: (x) => notices.push(x.immersive ? x.text : `${x.text}, not in Immersive`),
     hold: () => shell.hold,
     open: () => shell.open,
     idle: () => shell.idle,
@@ -36,14 +45,27 @@ function setup(eyes: object = { on: true }, focusMin = 50) {
     ring: (r) => rings.push([at(), r ? Math.round(r.full * 100) : -1, !r ? 'off' : r.rate > 0 ? 'fills' : r.rate < 0 ? 'drains' : 'stands']),
     covers: {
       warm: () => screens.push([at(), 'warm']),
-      show: (e, every) => screens.push([at(), `black ${Math.round((e.until - Date.now()) / 1000)}s${every ? ' everywhere' : ''}${e.sound ? ' with sound' : ''}`]),
+      show: (e, every) => screens.push([at(), `black ${Math.round((e.until - Date.now()) / 1000)}s${every ? ' everywhere' : ''}${e.sound ? ' with sound' : ''}${e.skip ? '' : ', no way out'}`]),
       hide: (done) => screens.push([at(), done ? 'over' : 'gone']),
       escape: () => {},
       close: () => screens.push([at(), 'closed']),
     },
+    // The helper is there from the first word to it, and takes a moment to say that the sound is back.
+    mute: {
+      warm: () => void (sound.at(-1)?.[1] !== 'ready' && !silent && sound.push([at(), 'ready'])),
+      on: () => void ((silent = true), sound.push([at(), 'off'])),
+      off(then) {
+        if (!silent) return then?.()
+        silent = false
+        setTimeout(() => (sound.push([at(), screens.at(-1)![1].startsWith('black') ? 'back, still black' : 'back']), then?.()), 10)
+      },
+      cannot: () => shell.deaf,
+    },
+    heard: () => shell.heard.push(`${at()} ${sound.at(-1)?.[1] ?? 'as ever'}`),
+    file,
   })
   rule.start()
-  return { rule, act, shell, screens, notices, rings, at }
+  return { rule, act, shell, screens, notices, rings, sound, at }
 }
 
 beforeEach(() => {
@@ -145,7 +167,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/resume' })
     vi.advanceTimersByTime(MIN)
     expect(w.rings).toEqual([[1, 100, 'drains'], [1200, 0, 'drains'], [1205, 0, 'fills'], [1225, 100, 'drains'], [1261, 97, 'stands'], [1440, 100, 'stands'], [1501, 100, 'drains']])
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full' } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } } })
     vi.advanceTimersByTime(1000)
     expect([w.rings.at(-1)?.[2], w.rule.ring()]).toEqual(['off', null])
   })
@@ -187,7 +209,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/pause' })
     vi.advanceTimersByTime(1000)
     expect(w.rule.says()).toBe('20 of 20 minutes. Not counting now: no focus block is running here.')
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full' } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } } })
     expect(w.rule.says()).toBe('')
     expect(w.screens).toEqual([])
   })
@@ -197,5 +219,167 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'settings/update', patch: { sound: false } })
     vi.advanceTimersByTime(1206_000)
     expect(w.screens.at(-1)?.[1]).toBe('black 20s everywhere')
+  })
+})
+
+describe('force mode', () => {
+  const force = { on: true, force: true }
+
+  it('goes black on its minute whatever is going on, with the sound off, and comes back before the chime', () => {
+    const w = setup(force)
+    // All there is that holds one in smart mode, at once: typing, a game, a call, the deck open, a desk with nothing on it.
+    Object.assign(w.shell, { idle: 0, hold: 'a League match', why: 'a call', blind: true, open: true })
+    w.act({ type: 'desk/standDown' })
+    vi.advanceTimersByTime(20 * MIN + 30_000)
+    expect(w.notices).toEqual(['Eye break in 5 seconds'])
+    expect(w.screens).toEqual([[1200, 'warm'], [1205, 'black 20s everywhere with sound'], [1225, 'over']])
+    expect(w.sound).toEqual([[1156, 'ready'], [1205, 'off'], [1225, 'back, still black']])
+    // Nobody was asked whether there is a call. What happened meanwhile is heard once there is a sound again.
+    expect([w.shell.wanted, w.shell.heard]).toEqual([false, ['1225 back, still black']])
+  })
+
+  it('has a clock of its own: blocks, rests and pauses are nothing to it, nor is an hour without a touch', () => {
+    const w = setup({ ...force, when: 'focus' }, 25)
+    vi.advanceTimersByTime(5 * MIN)
+    w.act({ type: 'desk/pause' })
+    vi.advanceTimersByTime(5 * MIN)
+    w.act({ type: 'desk/resume' })
+    w.act({ type: 'desk/skip' })
+    w.shell.idle = 3_600_000
+    vi.advanceTimersByTime(52 * MIN)
+    expect(w.screens.filter(([, d]) => d.startsWith('black')).map(([t]) => t)).toEqual([1205, 2430, 3655])
+  })
+
+  it('a locked screen, or one asleep that nobody has touched since, fills the eye; a break under way ends with it', () => {
+    const w = setup(force)
+    vi.advanceTimersByTime(15 * MIN)
+    w.rule.locked(true)
+    vi.advanceTimersByTime(MIN)
+    w.rule.locked(false)
+    vi.advanceTimersByTime(15 * MIN)
+    expect(w.screens).toEqual([])
+    w.rule.dark(true)
+    for (let i = 0; i < 60; i++) {
+      w.shell.idle += 1000
+      vi.advanceTimersByTime(1000)
+    }
+    expect(w.rule.ring()?.full).toBe(1)
+    // Woken by a key, whether or not the system says so.
+    w.shell.idle = 0
+    vi.advanceTimersByTime(20 * MIN + 7000)
+    expect([w.rule.up(), w.sound.at(-1)?.[1]]).toEqual([true, 'off'])
+    w.rule.locked(true)
+    vi.advanceTimersByTime(1010)
+    expect([w.rule.up(), w.screens.at(-1)?.[1], w.sound.at(-1)?.[1]]).toEqual([false, 'gone', 'back'])
+  })
+
+  it('ends for the night: nobody there for longer than a film is nobody to look away', () => {
+    const w = setup(force)
+    let blacks = 0
+    for (let h = 0; h < 8 * 60; h++) {
+      w.shell.idle += MIN
+      vi.advanceTimersByTime(MIN)
+      if (h === 200) blacks = w.screens.length
+    }
+    expect([blacks > 20, w.screens.length]).toEqual([true, blacks])
+    w.shell.idle = 0
+    vi.advanceTimersByTime(20 * MIN + 7000)
+    expect(w.rule.up()).toBe(true)
+  })
+
+  it('smart mode knows nothing of screens that sleep, as before', () => {
+    const [w, as] = [setup(), setup()]
+    for (const x of [w, as]) vi.advanceTimersByTime(15 * MIN), x.rule.says()
+    w.rule.dark(true)
+    vi.advanceTimersByTime(MIN)
+    expect(w.rule.says()).toBe(as.rule.says())
+    vi.advanceTimersByTime(20 * MIN)
+    expect(w.screens.map(([, d]) => d)).toEqual(as.screens.map(([, d]) => d))
+  })
+
+  it('goes on where it was when Mayorly is started again, as by an update; smart mode starts over', () => {
+    const file = join(dir, 'again.json')
+    for (const [eyes, left] of [[force, '15 of 20 minutes.'], [{ on: true }, '0 of 20 minutes.']] as const) {
+      const w = setup(eyes, 50, file)
+      vi.advanceTimersByTime(14 * MIN)
+      w.rule.stop()
+      vi.advanceTimersByTime(MIN)
+      const again = setup(eyes, 50, file)
+      vi.advanceTimersByTime(1000)
+      expect(again.rule.says()).toBe(left)
+      again.rule.stop()
+    }
+    // Quit for longer, or by a break: from the start.
+    const w = setup(force, 50, file)
+    vi.advanceTimersByTime(14 * MIN)
+    w.rule.stop()
+    vi.advanceTimersByTime(4 * MIN)
+    const late = setup(force, 50, file)
+    vi.advanceTimersByTime(1000)
+    expect(late.rule.says()).toBe('0 of 20 minutes.')
+    late.rule.now()
+    late.rule.stop()
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('Try in the moment the last one ends keeps the screen black', () => {
+    const w = setup(force)
+    vi.advanceTimersByTime(1225_000 + 5)
+    expect(w.rule.up()).toBe(false)
+    w.rule.now()
+    vi.advanceTimersByTime(100)
+    expect([w.rule.up(), w.rule.forced(), w.screens.at(-1)?.[1]]).toEqual([true, true, 'black 20s everywhere with sound'])
+  })
+
+  it('Skip ends it and gives the sound back at once', () => {
+    const w = setup(force)
+    vi.advanceTimersByTime(1207_000)
+    w.rule.skip()
+    expect(w.screens.at(-1)).toEqual([1207, 'gone'])
+    vi.advanceTimersByTime(10)
+    expect([w.sound.at(-1), w.shell.heard]).toEqual([[1207, 'back'], ['1207 back']])
+  })
+
+  it('with no skipping there is no way out but its end, or a screen that comes or goes', () => {
+    const w = setup({ ...force, skipped: 'never' })
+    vi.advanceTimersByTime(1207_000)
+    expect(w.screens.at(-1)?.[1]).toBe('black 20s everywhere with sound, no way out')
+    w.rule.skip()
+    expect(w.rule.up()).toBe(true)
+    w.rule.lost()
+    vi.advanceTimersByTime(10)
+    expect([w.rule.up(), w.screens.at(-1)?.[1], w.sound.at(-1)?.[1]]).toEqual([false, 'gone', 'back'])
+  })
+
+  it('quitting gives the sound back; Try has it too, and smart mode never touches it', () => {
+    const w = setup(force)
+    w.rule.now()
+    expect(w.sound.at(-1)?.[1]).toBe('off')
+    w.rule.stop()
+    vi.advanceTimersByTime(10)
+    expect([w.screens.at(-1)?.[1], w.sound.at(-1)?.[1]]).toEqual(['closed', 'back'])
+    const smart = setup()
+    smart.rule.now()
+    vi.advanceTimersByTime(21 * MIN)
+    expect([smart.screens.length > 3, smart.sound]).toEqual([true, []])
+  })
+
+  it('turned on while a break waits in smart mode, it comes within seconds', () => {
+    const w = setup()
+    w.shell.open = true
+    vi.advanceTimersByTime(25 * MIN)
+    expect(w.screens).toEqual([])
+    w.act({ type: 'settings/update', patch: { eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: true } } })
+    vi.advanceTimersByTime(7000)
+    expect(w.rule.up()).toBe(true)
+  })
+
+  it('says how it stands, and that the sound plays on where nothing can turn it off', () => {
+    const w = setup(force)
+    vi.advanceTimersByTime(7 * MIN + 5000)
+    w.act({ type: 'desk/pause' })
+    expect(w.rule.says()).toBe('7 of 20 minutes.')
+    w.shell.deaf = true
+    expect(w.rule.says()).toBe('7 of 20 minutes. The sound could not be turned off in the last break, so it played on.')
   })
 })

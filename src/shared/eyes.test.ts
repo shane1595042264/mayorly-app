@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
-import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
+import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
 
 const MIN = 60_000
 type See = Partial<Omit<EyeLook, 'now'>>
@@ -281,7 +281,7 @@ describe('the eye break and the desk', () => {
 
   it('is off until asked for, and belongs to this computer', () => {
     const d = desk()
-    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full' })
+    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false })
   })
 })
 
@@ -331,5 +331,31 @@ describe('the desk as the 20 minutes see it', () => {
     d.act({ type: 'desk/pause' }, 36 * MIN)
     d.act({ type: 'desk/resume' }, 40 * MIN)
     expect(eyeRun(d.s, [{ kind: 'focus', start: 40 * MIN, end: 57 * MIN }])).toEqual([{ kind: 'focus', start: 40 * MIN, end: 57 * MIN }])
+  })
+})
+
+describe('force mode', () => {
+  const forced = (gone: (t: number) => boolean = () => false) => (t: number) => eyeForced(t * 1000, true, gone(t))
+
+  it('is every 20 minutes for a whole day at the screen, each 20 seconds long', () => {
+    const { did } = run(8 * 3600, forced())
+    expect(did.slice(0, 6)).toEqual([[1200, 'lead'], [1205, 'black'], [1225, 'end'], [2425, 'lead'], [2430, 'black'], [2450, 'end']])
+    expect(did.filter(([, d]) => d === 'black')).toHaveLength(23)
+    expect(did.every(([, d]) => d !== 'cancel')).toBe(true)
+  })
+
+  it('a screen nobody can be looking at fills the eye, and a computer that slept starts over', () => {
+    // Locked for ten seconds: half of it is back.
+    const half = run(620, forced((t) => t > 600 && t <= 610)).clock
+    expect(half.seen).toBe(10_000)
+    const slept = eyeStep(run(900, forced()).clock, eyeForced(4_000_000, true, false))[0]
+    expect(slept.seen).toBe(0)
+  })
+
+  it('the ring drains by it, and says what is coming when it is empty', () => {
+    const { clock } = run(600, forced())
+    expect(eyeRing(clock, eyeForced(600_000, true, false))).toEqual({ at: 600_000, full: 0.5, rate: -1 / EYE.everyMs })
+    const due = run(1202, forced()).clock
+    expect(eyeRing(due, eyeForced(1202_000, true, false)).waits).toBe('Eye break in a moment.')
   })
 })

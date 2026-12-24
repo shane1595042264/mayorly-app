@@ -9,7 +9,7 @@ import { log } from './log'
 import SCRIPT from './busy-watch.ps1?raw'
 
 // Whether you are in a call or behind something full screen, for the eye break (eyes.ts), which must
-// never land on either, and for voice, which sends nothing that is said in a call and may stop listening during one
+// never land on either but in force mode, and for voice, which sends nothing that is said in a call and may stop listening during one
 // (voice/service.ts, a reader of its own). A small reader says so once a second, and only while a break is near, or
 // when it is asked (`ask`), with nothing to do in between: busy.swift on a Mac (built into the app's Resources by scripts/mac-watch.mjs), one hidden PowerShell on Windows
 // (busy-watch.ps1, written beside the AI watcher in ~/.mayorly). shared/busy.ts makes a reason of it.

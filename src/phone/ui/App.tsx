@@ -204,7 +204,7 @@ export function App() {
         )}
       </AnimatePresence>
       {/* The eye break, over everything. */}
-      {eyes && <EyeCover until={eyes.until} onSkip={() => { tap(); skipEyes() }} />}
+      {eyes && <EyeCover until={eyes.until} onSkip={current().settings.eyes.skipped === 'never' ? undefined : () => { tap(); skipEyes() }} />}
     </div>
   )
 }

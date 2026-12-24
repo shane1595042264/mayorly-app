@@ -1,8 +1,9 @@
 // Builds the Mac helpers into build/mac/, one file each for both Mac processors: the app watcher
 // (src/main/ai-watch.swift -> ai-watch), which sees a prompt sent in an AI's desktop app or its page in a browser,
 // the Contacts reader (src/main/contacts.swift -> contacts), the calendar's birthdays, what keeps
-// an eye break off a call or a film (src/main/busy.swift -> busy), and what knows when macOS holds
-// shortcuts back beside a password box (src/main/keyguard.swift -> keyguard).
+// an eye break off a call or a film (src/main/busy.swift -> busy), what knows when macOS holds
+// shortcuts back beside a password box (src/main/keyguard.swift -> keyguard), and what turns the sound
+// off for an eye break in force mode (src/main/mute.swift -> mute).
 // electron-builder's afterPack (scripts/after-pack.cjs) runs this and puts them in the app's
 // Resources, where they are signed with the app; `npm run dev` on a Mac finds them in build/mac
 // (node scripts/mac-watch.mjs). Each is built again only when its source or this script is newer
@@ -20,6 +21,7 @@ export const MAC_HELPERS = [
   { src: join(root, 'src', 'main', 'contacts.swift'), bin: join(out, 'contacts') },
   { src: join(root, 'src', 'main', 'busy.swift'), bin: join(out, 'busy') },
   { src: join(root, 'src', 'main', 'keyguard.swift'), bin: join(out, 'keyguard') },
+  { src: join(root, 'src', 'main', 'mute.swift'), bin: join(out, 'mute') },
 ]
 export const MAC_WATCH = MAC_HELPERS[0].bin
 

@@ -63,8 +63,9 @@ export const settingsShape = {
     auto_switch: z.strictObject({ aiPrompt: on, streamDeath: on, streamAd: on, streamOpen: on, streamMute: on, leaguePlay: on, bg3Loading: on }).optional().describe('The rules that move the desk on their own.'),
     eye_break: z.strictObject({
       on, when: z.enum(['focus', 'always']).optional().describe('focus: the 20 minutes count in focus blocks that computer runs. always: whenever someone is at it, rests and the couch aside.'), every_screen: on,
-      skipped: z.enum(['full', 'part']).optional().describe('A break ended early with Skip. full: the next is 20 minutes away all the same. part: sooner, by the seconds that were missing.'),
-    }).optional().describe('The 20-20-20 eye break: every 20 minutes that computer\'s screen goes black for 20 seconds, never in a call, a game or a full screen film. Off unless asked for.'),
+      skipped: z.enum(['full', 'part', 'never']).optional().describe('A break ended early with Skip. full: the next is 20 minutes away all the same. part: sooner, by the seconds that were missing. never: no Skip and no Esc.'),
+      force: on.describe('Force mode: the 20 minutes run by a clock of their own whenever that computer is on and unlocked, whatever its desk does, and the black comes in a call, a game or a film too, with the computer\'s sound off meanwhile. Off: a break waits for a pause in typing and never comes in those.'),
+    }).optional().describe('The 20-20-20 eye break: every 20 minutes that computer\'s screen goes black for 20 seconds, never in a call, a game or a full screen film unless force is on. Off unless asked for.'),
     hotkeys: z.strictObject(Object.fromEntries(HOTKEY_NAMES.map((k) => [k, accel.optional()]))).optional().describe('Global shortcuts, such as {"capture": "Alt+N"}; "" turns one off. On a Mac Alt is Option.'),
     hotkeys_with_control: z.enum(['guarded', 'always', 'never']).optional().describe('On a Mac macOS holds back each shortcut made of Option, or Option and Shift, while any program has the cursor in a password box. guarded: then, and for half a minute after, the same with Control added works. always: it works at any time, and no other program gets it. never: it does not.'),
   }).optional().describe('Settings each computer keeps to itself, but for those the person made the same on every device (same_on_every_device in mayorly_get_settings): changed on one, those change on all. Voice, which uses the microphone, is not here: it is turned on at the computer itself, in Settings, Voice.'),
@@ -96,7 +97,7 @@ const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick, again: x
 /** The names here of the computer settings a person can make the same on every device. */
 const NAMES: Partial<Record<ScopedKey, string>> = {
   sound: 'sound', openAtLogin: 'open_at_login', runWhenClosed: 'run_when_closed', trayTimer: 'menu_bar_timer', hudScale: 'scale', text: 'text_size', immersive: 'immersive_ground', alarms: 'alarms', impact: 'impact',
-  tips: 'tips', 'eyes.on': 'eye_break.on', 'eyes.when': 'eye_break.when', 'eyes.everyScreen': 'eye_break.every_screen', 'eyes.skipped': 'eye_break.skipped', hotkeys: 'hotkeys', controlToo: 'hotkeys_with_control', 'autoSwitch.aiPrompt': 'auto_switch.aiPrompt', 'autoSwitch.streamDeath': 'auto_switch.streamDeath', 'autoSwitch.streamMute': 'auto_switch.streamMute',
+  tips: 'tips', 'eyes.on': 'eye_break.on', 'eyes.when': 'eye_break.when', 'eyes.everyScreen': 'eye_break.every_screen', 'eyes.skipped': 'eye_break.skipped', 'eyes.force': 'eye_break.force', hotkeys: 'hotkeys', controlToo: 'hotkeys_with_control', 'autoSwitch.aiPrompt': 'auto_switch.aiPrompt', 'autoSwitch.streamDeath': 'auto_switch.streamDeath', 'autoSwitch.streamMute': 'auto_switch.streamMute',
   'autoSwitch.streamOpen': 'auto_switch.streamOpen', 'autoSwitch.streamAd': 'auto_switch.streamAd', 'autoSwitch.leaguePlay': 'auto_switch.leaguePlay', 'autoSwitch.bg3Loading': 'auto_switch.bg3Loading',
 }
 
@@ -138,7 +139,7 @@ export function settingsView(s: MayorlyState) {
     computer: {
       sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
       alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
-      eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
+      eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
     },
     ...(shared.length ? { same_on_every_device: shared } : {}),
   }
@@ -198,7 +199,8 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
         alarms: c.alarms && clean({ work: c.alarms.work && { tone: c.alarms.work }, rest: c.alarms.rest && { tone: c.alarms.rest } }),
         impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),
         tips: c.tips, autoSwitch: c.auto_switch, hotkeys: c.hotkeys, controlToo: c.hotkeys_with_control,
-        eyes: c.eye_break && clean({ on: c.eye_break.on, when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped }),
+        // Force mode with the break itself off would be nothing: asked for, it turns that on, as its box does.
+        eyes: c.eye_break && clean({ on: c.eye_break.on ?? (c.eye_break.force || undefined), when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped, force: c.eye_break.force }),
       }) as DeepPartial<Settings>
       const active = p.apply_computer_to === 'active_computer' ? d.s.desk.device : null
       const kept = keptBy(d.s, active?.id ?? null)

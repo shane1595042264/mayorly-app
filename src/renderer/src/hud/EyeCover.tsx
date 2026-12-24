@@ -11,7 +11,8 @@ import '../styles/eyes.css'
 // was round the tomato on the desk, which fills up again as the eyes rest (EyeMeter). The sound at the end is
 // what brings them back.
 
-export function EyeCover({ until, from = 0, onSkip, hint }: { until: number; from?: number; onSkip: () => void; hint?: string }) {
+/** `onSkip`: the way out; without one there is none. */
+export function EyeCover({ until, from = 0, onSkip, hint }: { until: number; from?: number; onSkip?: () => void; hint?: string }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 200)
@@ -29,7 +30,7 @@ export function EyeCover({ until, from = 0, onSkip, hint }: { until: number; fro
         <p className="eyes-say">Look at something 20 feet away</p>
         <p className="eyes-left" aria-label={`${left} seconds left`}>{left}</p>
       </div>
-      <button type="button" className="eyes-skip" onClick={onSkip}>Skip{hint && <kbd>{hint}</kbd>}</button>
+      {onSkip && <button type="button" className="eyes-skip" onClick={onSkip}>Skip{hint && <kbd>{hint}</kbd>}</button>}
     </section>
   )
 }

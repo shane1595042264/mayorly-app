@@ -147,7 +147,7 @@ Every choice is a setting, each computer's own (`settings.voice`, in `DEVICE_SET
 
 A key (Hotkeys, Voice asleep and awake) and the tray put it to sleep and wake it. An open Bluetooth headset plays as a phone call does, which is why it is passed over (`mic/pick.ts`).
 
-It rests while the screen is locked, and starts again by itself. Before macOS 14.2 a Mac does not say whose the microphone is, so there it cannot stop for a call, and the eye break, which must never land on one, only says it is time while voice listens. What it heard in the last minutes is shown on that page only, only while you look at it, to see what it makes of your words.
+It rests while the screen is locked, and starts again by itself. Before macOS 14.2 a Mac does not say whose the microphone is, so there it cannot stop for a call, and the eye break, which must never land on one unless its force mode is on, only says it is time while voice listens. What it heard in the last minutes is shown on that page only, only while you look at it, to see what it makes of your words.
 
 ### Models and engine
 

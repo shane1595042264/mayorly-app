@@ -452,6 +452,13 @@ describe('settings', () => {
     expect(pc.settings.sound).toBe(true)
   })
 
+  it('turns the eye break on with its force mode, which is nothing without it', async () => {
+    await ok('mayorly_update_settings', { computer: { eye_break: { force: true } } })
+    expect((await onMac()).settings.eyes).toMatchObject({ on: true, force: true })
+    await ok('mayorly_update_settings', { computer: { eye_break: { on: false, force: true } } })
+    expect((await onMac()).settings.eyes).toMatchObject({ on: false, force: true })
+  })
+
   it('says which are the same on every device, which the desk\'s device keeps to itself, and what a change reaches', async () => {
     // The Mac made Sound cues everyone's, off, and keeps to itself whether rests start on their own.
     const own = !mac.settings.autoStartRest

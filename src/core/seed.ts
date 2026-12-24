@@ -100,7 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
   text: { pet: 1, deck: 1, plus: 1 },
   immersive: { ground: 0.6 },
   // Off until asked for: a screen that goes black unasked reads as a crash.
-  eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full' },
+  eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false },
   // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
   voice: { on: false, askBeforeClear: false, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, awake: true, ownSound: null },
   ledgerView: 'list',

@@ -249,6 +249,8 @@ export interface EyeShow {
   until: number
   from: number
   sound: boolean
+  /** There is a way out of it: Skip on the screen, and Esc. */
+  skip: boolean
 }
 
 export interface ClerkNotice {

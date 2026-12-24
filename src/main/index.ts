@@ -27,6 +27,7 @@ import { busyWatch } from './busywatch'
 import { eyeRule } from './eyes'
 import { makeVoiceService } from './voice'
 import { EyeScreens } from './eyescreens'
+import { muter } from './mute'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
 import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
@@ -281,14 +282,13 @@ function boot() {
       const line = engine.state.desk.heldAt === null ? awayLine(missed, engine.state, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : null
       if (!line) return
       log.info('[away]', line)
-      if (overlay.win.isVisible()) say({ phase: 'done', text: line, stay: 12_000, immersive: true })
-      // The HUD is hidden: through the system, as a block's end is.
-      else if (Notification.isSupported()) new Notification({ title: 'Mayorly', body: line, silent: true }).show()
+      sayOut({ phase: 'done', text: line, stay: 12_000, immersive: true })
     }, ms)
   }
   const back = (how?: Gone) => {
     engine.back(how)
     if (engine.away) return
+    eyes.locked(false)
     backAt = Date.now()
     sayMissed()
     onFieldMode?.()
@@ -352,6 +352,11 @@ function boot() {
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
   const keySync = new KeySync(config.apiUrl, clerk)
   const say = (n: ClerkNotice) => send(IPC.clerk, n)
+  /** The same, through the system while the HUD is hidden, as a block's end is. */
+  const sayOut = (n: ClerkNotice) => {
+    if (overlay.win.isVisible()) say(n)
+    else if (Notification.isSupported()) new Notification({ title: 'Mayorly', body: n.text, silent: true }).show()
+  }
   const short = (t: string) => (t.length > 36 ? `${t.slice(0, 35)}…` : t)
   const deskTitle = (id: string | null) => (id ? (engine.state.entries.find((e) => e.id === id)?.title ?? engine.state.leisure.find((l) => l.id === id)?.title ?? '') : '')
   // When an automatic rule last switched the desk (an AI prompt, a streamer's death), so the stream
@@ -383,17 +388,26 @@ function boot() {
   const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto })
   ipcMain.handle(IPC.streamGet, () => stream.status())
   // The 20-20-20 eye break: every 20 minutes this computer's screens go black for 20 seconds (eyes.ts).
-  const covers = new EyeScreens(() => overlay.display(), (on) => overlay.setDark(on), () => eyes.skip())
+  const covers = new EyeScreens(() => overlay.display(), (on) => overlay.setDark(on), () => eyes.skip(), () => eyes.lost())
+  /** What happened while a break in force mode had the sound off. */
+  const unheard: HudEvent[] = []
   const eyes = eyeRule({
     engine,
     device: device.id,
-    say,
+    say: sayOut,
     hold: () => (engine.state.settings.gaming ? 'gaming mode' : league.playing() ? 'a League match' : onBg3(engine.state) ? "Baldur's Gate 3" : null),
     open: () => overlay.inUse() || dialogOpen,
     idle: () => powerMonitor.getSystemIdleTime() * 1000,
     busy: busyWatch(undefined, undefined, () => voice.status().phase === 'on'),
     covers,
+    mute: muter(join(dataDir, 'mute.txt')),
     ring: (r) => send(IPC.eyesRing, r),
+    // After the chime that says it is over.
+    heard: () => {
+      const events = unheard.splice(0)
+      if (events.length) setTimeout(() => hear(events), 1500)
+    },
+    file: join(dataDir, 'eyes.json'),
   })
   ipcMain.handle(IPC.eyesGet, (e) => covers.shows(e.sender))
   ipcMain.handle(IPC.eyesRingGet, () => eyes.ring())
@@ -402,6 +416,11 @@ function boot() {
   ipcMain.handle(IPC.eyesSays, () => eyes.says())
   powerMonitor.on('lock-screen', () => eyes.locked(true))
   powerMonitor.on('unlock-screen', () => eyes.locked(false))
+  // A Mac says when its screens sleep, which is not a lock on every one.
+  if (process.platform === 'darwin') {
+    systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidSleepNotification', () => eyes.dark(true))
+    systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidWakeNotification', () => eyes.dark(false))
+  }
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
   // Commands said out loud (voice/service.ts, shared/voice.ts). Off until it is turned on in Settings.
   let trayAgain = () => {}
@@ -727,6 +746,14 @@ function boot() {
     }
   })
 
+  const hear = (events: HudEvent[]) => {
+    send(IPC.events, events)
+    // macOS: the coins fly across the screen in the effects window; Windows draws them in the overlay. A couch block's
+    // coin, taken: the same counter, counting down.
+    if (process.platform !== 'darwin' || overlay.mode !== 'field') return
+    const { tokens, settings } = engine.state
+    for (const ev of events) if ((ev.type === 'harvest' || ev.type === 'spend' || ev.type === 'refund') && ev.tokens > 0) overlay.cashIn(ev.tokens, tokens.reduce((n, t) => n + t.amount, 0), settings.sound, ev.type === 'spend')
+  }
   let quitting = false
   // What the desk looked like before each step, for the moments only a change shows (a pause, a rest ending).
   let seen = deskSeen(engine.state)
@@ -735,16 +762,13 @@ function boot() {
     // A block that ended hours ago, while the computer slept, rings nothing now: it is said in a line instead.
     const events = all.filter((ev) => Date.now() - ev.at < LATE_MS)
     if (events.length < all.length) sayMissed()
-    if (events.length) send(IPC.events, events)
+    // Under the black of a forced eye break nobody hears or sees it: a moment later, then.
+    if (eyes.forced()) unheard.push(...events)
+    else if (events.length) hear(events)
     for (const ev of events) {
       if (ev.type === 'clerk-wonders') void ask(ev)
       // The HUD is hidden: the desk still speaks, through the system.
       if ((ev.type === 'block' || ev.type === 'sitting-end') && !overlay.win.isVisible()) notify(ev)
-      // macOS: the coins fly across the screen in the effects window; Windows draws them in the overlay.
-      if (ev.type === 'harvest' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), state.settings.sound)
-      // A couch block's coin, taken: the same counter, counting down.
-      if (ev.type === 'spend' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), state.settings.sound, true)
-      if (ev.type === 'refund' && ev.tokens > 0 && process.platform === 'darwin' && overlay.mode === 'field') overlay.cashIn(ev.tokens, state.tokens.reduce((n, t) => n + t.amount, 0), state.settings.sound)
     }
     // Something happened on the desk (a switch, a task done, a rest ending...): it hits the screen in
     // the style chosen for that moment, from the tomato, on every screen when asked (shared/impact.ts).
@@ -942,26 +966,28 @@ function boot() {
       appliedRecipes = recipes
       // In gaming mode only the gaming key is held; every other combo goes to the game.
       const keys = s.gaming ? { ...Object.fromEntries(Object.keys(s.hotkeys).map((k) => [k, ''])), gaming: s.hotkeys.gaming } as Settings['hotkeys'] : s.hotkeys
+      // Nothing opens under the black of a forced eye break, where it would have the keyboard unseen.
+      const opens = (run: () => void) => () => void (eyes.forced() || run())
       const failed = registerHotkeys(keys, {
-        plus: () => {
+        plus: opens(() => {
           command('plus')
           if (overlay.mode !== 'plus') armsOn()
-        },
-        capture: () => command('capture'),
-        find: () => command('find'),
-        deck: () => command('deck'),
+        }),
+        capture: opens(() => command('capture')),
+        find: opens(() => command('find')),
+        deck: opens(() => command('deck')),
         pause: togglePause,
         skipRest: () => engine.act({ type: 'desk/skipRest' }),
         hide: () => overlay.toggleVisible(),
-        switch: () => command('switcher'),
-        move: () => command('move'),
+        switch: opens(() => command('switcher')),
+        move: opens(() => command('move')),
         // macOS: the drawer is the shell's own window beside the pet. Elsewhere the overlay draws it.
-        drawer: () => (process.platform === 'darwin' ? overlay.toggleDrawer() : command('drawer')),
+        drawer: opens(() => (process.platform === 'darwin' ? overlay.toggleDrawer() : command('drawer'))),
         // The switch log, the same way: a window of its own under the pet on a Mac.
-        switchLog: () => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog')),
-        immersive: () => overlay.toggleImmersive(),
+        switchLog: opens(() => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog'))),
+        immersive: opens(() => overlay.toggleImmersive()),
         clear: clearDesk,
-        schedule: () => command('schedule'),
+        schedule: opens(() => command('schedule')),
         scheduled: goScheduled,
         gaming: toggleGaming,
         tipsForce: () => toggleTips('force'),

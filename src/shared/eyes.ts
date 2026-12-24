@@ -11,6 +11,10 @@ import { blockEndsAt, type MayorlyState } from '../core/index'
  *
  * Never on top of a game, a call or a film, and never while you type: a break waits for a pause of two
  * seconds, and for as long as something holds it. It is always 20 seconds, with a way out.
+ *
+ * In force mode (MAYOR-90) it waits for nothing. On its first day it brought the founder not one break: three
+ * minutes without a touch were a rest, a rest started it over, and what was left of a block was too short.
+ * So there the time counts as long as the computer is on and unlocked, and the black comes on its minute.
  */
 export const EYE = {
   /** Time at the screen before a break. */
@@ -37,6 +41,8 @@ export const EYE = {
   sheetMs: 2 * 60_000,
   /** The phone: how far ahead a block with no end of its own has breaks, so one nobody picks up again goes quiet. */
   openMs: 2 * 3_600_000,
+  /** Force mode: this long without a touch is longer than a film, and nobody is there. Windows says nothing of a screen that went to sleep. */
+  goneMs: 3 * 3_600_000,
 } as const
 
 /** How much faster a rest fills the eye than looking at the screen drains it: the whole of it in one break. */
@@ -72,11 +78,26 @@ export interface EyeLook {
   hold: string | null
   /** The block ends within two minutes, so none starts. */
   soon: boolean
+  /** Force mode: it waits for no pause, and nobody touching the computer is somebody reading. */
+  force?: boolean
 }
+
+/** What there is to see in force mode: whether the screen is on. The desk, a call, a game and your hands are nothing to it. */
+export const eyeForced = (now: number, on: boolean, gone: boolean): EyeLook => ({ now, on, counts: !gone, rests: gone, idleMs: 0, hold: null, soon: false, force: true })
 
 export type EyeDo = 'lead' | 'black' | 'end' | 'cancel' | null
 
 export const eyeClock = (now: number): EyeClock => ({ at: now, seen: 0, off: 0, free: 0, phase: 'count', until: 0 })
+
+/** What force mode's clock had as Mayorly closed. */
+export interface EyeKept {
+  at: number
+  seen: number
+}
+
+/** Mayorly was started again, as each update does: the screen was lit all the same. After longer nobody can say. */
+export const eyeAgain = (kept: EyeKept | null, now: number): EyeClock =>
+  kept && kept.seen >= 0 && now >= kept.at && now - kept.at < EYE.awayMs ? { ...eyeClock(now), seen: kept.seen + now - kept.at } : eyeClock(now)
 
 /** One look: the clock after it, and what the screen does. */
 export function eyeStep(c: EyeClock, l: EyeLook): [EyeClock, EyeDo] {
@@ -92,15 +113,15 @@ export function eyeStep(c: EyeClock, l: EyeLook): [EyeClock, EyeDo] {
     return l.now >= until ? stop('end') : [{ ...c, at: l.now, until }, null]
   }
   const off = l.counts ? 0 : c.off + dt
-  const rested = off >= EYE.awayMs || l.idleMs >= EYE.awayMs
+  const rested = off >= EYE.awayMs || (!l.force && l.idleMs >= EYE.awayMs)
   const next: EyeClock = { ...c, at: l.now, off, seen: rested ? 0 : l.rests ? filled(c.seen, dt) : c.seen + (l.counts ? dt : 0), free: l.hold ? 0 : c.free + dt }
   const may = l.counts && !l.hold && !l.soon && next.seen >= EYE.everyMs
   if (c.phase === 'lead') {
     if (!may) return [{ ...next, phase: 'count', until: 0 }, 'cancel']
-    if (l.now >= c.until && l.idleMs >= EYE.pauseMs) return [{ ...next, phase: 'black', until: l.now + EYE.restMs }, 'black']
+    if (l.now >= c.until && (l.force || l.idleMs >= EYE.pauseMs)) return [{ ...next, phase: 'black', until: l.now + EYE.restMs }, 'black']
     return [{ ...next, until: Math.min(c.until, l.now + EYE.leadMs) }, null]
   }
-  if (may && next.free >= EYE.freeMs && l.idleMs < EYE.stillMs) return [{ ...next, phase: 'lead', until: l.now + EYE.leadMs }, 'lead']
+  if (may && (l.force || (next.free >= EYE.freeMs && l.idleMs < EYE.stillMs))) return [{ ...next, phase: 'lead', until: l.now + EYE.leadMs }, 'lead']
   return [next, null]
 }
 
@@ -113,8 +134,8 @@ export const eyeNow = (c: EyeClock, now: number): EyeClock => ({ ...eyeClock(now
 /** A break ended before its time: the eye is as full as it got by now. */
 const eyeCut = (c: EyeClock, now: number): EyeClock => ({ ...eyeClock(now), seen: Math.round((1 - ringAt(eyeRing(c), now)) * EYE.everyMs) })
 
-/** One you skipped: it counts in full, so the next is 20 minutes away, or for the seconds it had. */
-export const eyeSkipped = (c: EyeClock, now: number, as: 'full' | 'part'): EyeClock => (as === 'part' ? eyeCut(c, now) : eyeClock(now))
+/** One that ended early: it counts in full, so the next is 20 minutes away, or for the seconds it had, as one does that only a lost screen can end. */
+export const eyeSkipped = (c: EyeClock, now: number, as: 'full' | 'part' | 'never'): EyeClock => (as === 'full' ? eyeClock(now) : eyeCut(c, now))
 
 /** How full the eye is as the screen goes black. One you asked for is shown from empty, since what you want to see is it filling. */
 export const eyeFrom = (c: EyeClock): number => (c.asked ? 0 : eyeRing(c).full)
@@ -134,14 +155,15 @@ export interface EyeRing {
 export const ringAt = (r: EyeRing, now: number): number => Math.min(1, Math.max(0, r.full + r.rate * Math.max(0, now - r.at)))
 
 /** Why a break that is due does not come. A hold that is wrong would otherwise look like one that never does. */
-function dueSays(l: Pick<EyeLook, 'counts' | 'hold' | 'soon'>): string {
+function dueSays(l: Pick<EyeLook, 'counts' | 'hold' | 'soon' | 'force'>): string {
+  if (l.force) return 'Eye break in a moment.'
   if (!l.counts) return 'Eye break due once the desk goes on.'
   if (l.hold && l.hold !== 'checking') return `Eye break due, and waiting: ${l.hold.replace(/ \(.*\)$/, '')}.`
   return l.soon ? 'Eye break due, but this block is about to end.' : 'Eye break due at your next pause.'
 }
 
 /** The ring by the clock and the look that made it. While black it is full as the screen comes back, wherever it began. */
-export function eyeRing(c: EyeClock, l?: Pick<EyeLook, 'counts' | 'rests' | 'hold' | 'soon' | 'idleMs'>): EyeRing {
+export function eyeRing(c: EyeClock, l?: Pick<EyeLook, 'counts' | 'rests' | 'hold' | 'soon' | 'idleMs' | 'force'>): EyeRing {
   const full = 1 - Math.min(c.seen, EYE.everyMs) / EYE.everyMs
   if (c.phase === 'black') return { at: c.until - EYE.restMs, full, rate: (1 - full) / EYE.restMs }
   if (!l) return { at: c.at, full, rate: 0 }
@@ -160,10 +182,11 @@ export const eyeNear = (c: EyeClock): boolean => c.phase !== 'count' || c.seen >
  * How it stands, for Settings: how far the 20 minutes are, and what a due break waits for. A hold that
  * is wrong (an app that listens all day) would otherwise look like a break that never comes.
  */
-export function eyeSays(c: EyeClock, l: Pick<EyeLook, 'on' | 'counts' | 'soon' | 'hold'>, when: 'focus' | 'always'): string {
+export function eyeSays(c: EyeClock, l: Pick<EyeLook, 'on' | 'counts' | 'soon' | 'hold' | 'force'>, when: 'focus' | 'always'): string {
   if (!l.on) return ''
   if (c.phase === 'black') return 'The screen is black now.'
   const mins = Math.min(20, Math.floor(c.seen / 60_000))
+  if (l.force) return c.seen < EYE.everyMs ? `${mins} of 20 minutes.` : 'Due now.'
   if (!l.counts) return `${mins} of 20 minutes. Not counting now: ${when === 'focus' ? 'no focus block is running here' : 'a rest or the couch'}.`
   if (c.seen < EYE.everyMs) return `${mins} of 20 minutes.`
   if (l.hold && l.hold !== 'checking') return `Due, and waiting: ${l.hold}.`

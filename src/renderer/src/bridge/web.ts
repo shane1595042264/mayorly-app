@@ -3,7 +3,7 @@ import {
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
-import { eyeClock, eyeDesk, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
+import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
 import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
@@ -144,7 +144,7 @@ export function createWebBridge(): Bridge {
   let eyes: EyeClock = eyeClock(Date.now())
   let touchedAt = Date.now()
   const eyeSubs = new Set<(e: EyeShow | null) => void>()
-  const eyeShow = (): EyeShow | null => (eyes.phase === 'black' ? { until: eyes.until, from: eyeFrom(eyes), sound: state.settings.sound } : null)
+  const eyeShow = (): EyeShow | null => (eyes.phase === 'black' ? { until: eyes.until, from: eyeFrom(eyes), sound: state.settings.sound, skip: state.settings.eyes.skipped !== 'never' } : null)
   const eyesTell = () => eyeSubs.forEach((f) => f(eyeShow()))
   let eyeSeen: EyeLook | null = null
   let ringTold: EyeRing | null = null
@@ -157,6 +157,7 @@ export function createWebBridge(): Bridge {
     ringSubs.forEach((f) => f(r))
   }
   const eyesSkip = () => {
+    if (state.settings.eyes.skipped === 'never') return
     eyes = eyeSkipped(eyes, Date.now(), state.settings.eyes.skipped)
     eyesTell()
     ringTell()
@@ -167,13 +168,18 @@ export function createWebBridge(): Bridge {
     e.stopImmediatePropagation()
     eyesSkip()
   }, true)
+  // A page in a tab cannot turn the computer's sound off; the rest of force mode is the same.
+  const eyeLook = (now: number): EyeLook => {
+    const { on, force } = state.settings.eyes
+    return force ? eyeForced(now, on, false) : { now, on, idleMs: now - touchedAt, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') }
+  }
   setInterval(() => {
     const now = Date.now()
-    eyeSeen = { now, on: state.settings.eyes.on, idleMs: now - touchedAt, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, now, 'web') }
+    eyeSeen = eyeLook(now)
     const [next, did] = eyeStep(eyes, eyeSeen)
     const sounds = eyeShow()?.sound
     eyes = next
-    if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', text: 'Eye break at your next pause', at: now }))
+    if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', text: eyeSeen?.force ? 'Eye break in 5 seconds' : 'Eye break at your next pause', at: now, immersive: true }))
     else if (did) eyesTell()
     if (did === 'end' && sounds) sfx.eyes()
     ringTell()
@@ -438,7 +444,7 @@ export function createWebBridge(): Bridge {
       skip: eyesSkip,
       ring: async () => ringNow(),
       onRing: (fn) => sub(ringSubs, fn),
-      says: async () => eyeSays(eyes, { on: state.settings.eyes.on, hold: state.settings.gaming ? 'gaming mode' : null, ...eyeDesk(state, Date.now(), 'web') }, state.settings.eyes.when),
+      says: async () => eyeSays(eyes, eyeLook(Date.now()), state.settings.eyes.when),
     },
     previewImpact: (moment, style) => {
       if (style !== 'off') playImpact(previewImpact(moment, style, state))

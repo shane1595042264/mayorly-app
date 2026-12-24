@@ -750,7 +750,7 @@ export function App() {
       {cashIn && <CashIn key={cashIn.seq} amount={cashIn.amount} balance={cashIn.balance} from={cashIn.from} out={cashIn.out} anchor={cashIn.anchor} ceiling={cashIn.ceiling} startAt={cashIn.startAt} onDone={() => { const mine = cashIn.seq; setCashIn((c) => (c?.seq === mine ? null : c)) }} />}
       <VoiceBoardLayer board={board} over={() => setBoard(null)} />
       {/* The browser build's eye break: over everything, as its windows are on a desktop. */}
-      {eyes && <EyeCover until={eyes.until} from={eyes.from} onSkip={() => bridge.eyes?.skip()} hint="Esc" />}
+      {eyes && <EyeCover until={eyes.until} from={eyes.from} onSkip={eyes.skip ? () => bridge.eyes?.skip() : undefined} hint="Esc" />}
     </main>
   )
 }

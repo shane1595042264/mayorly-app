@@ -1,25 +1,34 @@
-import type { ClerkNotice } from '../shared/bridge'
-import { EYE, eyeClock, eyeDesk, eyeFrom, eyeNear, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeLook, type EyeRing } from '../shared/eyes'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { ClerkNotice, EyeShow } from '../shared/bridge'
+import { EYE, eyeAgain, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeKept, type EyeLook, type EyeRing } from '../shared/eyes'
 import type { BusyWatch } from './busywatch'
 import type { Engine } from './engine'
 import { log } from './log'
+import type { Mute } from './mute'
 
 // The eye break on a computer (MAYOR-76): the clock is shared/eyes.ts, asked once a second with what the
 // shell sees; the black is eyescreens.ts; whether you are in a call or behind something full screen is
 // busywatch.ts, started only when a break is near. This computer's own setting (`settings.eyes`), and
-// only the desk it runs counts.
+// only the desk it runs counts. In force mode (MAYOR-90) none of that is asked: the screen being on is all
+// there is to see, and the computer's sound is off for as long as it is black (mute.ts).
 
 export interface EyeRule {
   start(): void
   stop(): void
   /** One now: Try in Settings. Nothing holds it. */
   now(): void
-  /** Ends the one that is up. When the next comes is `settings.eyes.skipped`'s to say. */
+  /** Skip, or Esc: ends the one that is up, unless `settings.eyes.skipped` says that nothing does. When the next comes is that setting's to say as well. */
   skip(): void
+  /** The one that is up cannot go on: a screen came or went under it, or its page fell over. */
+  lost(): void
   /** The screen is black. */
   up(): boolean
+  /** The screen is black whatever is going on: nothing opens now, and nothing can be heard. */
+  forced(): boolean
   /** The computer was locked or unlocked. */
   locked(on: boolean): void
+  /** The screens went to sleep, or woke. */
+  dark(on: boolean): void
   /** How it stands, in a line for Settings. */
   says(): string
   /** How full the eye is, for the ring round the tomato; null while the break is off. */
@@ -29,13 +38,21 @@ export interface EyeRule {
 /** The windows, as eyescreens.ts makes them. */
 export interface EyeCovers {
   warm(everyScreen: boolean): void
-  show(e: { until: number; from: number; sound: boolean }, everyScreen: boolean): void
+  show(e: EyeShow, everyScreen: boolean): void
   hide(done: boolean): void
   escape(on: boolean): void
   close(): void
 }
 
 const TICK_MS = 1000
+
+const keptIn = (file: string): EyeKept | null => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
 
 export function eyeRule(o: {
   engine: Engine
@@ -49,13 +66,19 @@ export function eyeRule(o: {
   idle: () => number
   busy: BusyWatch
   covers: EyeCovers
+  mute: Mute
   /** The ring round the tomato took another course: told once, and the page works out the rest of the way. */
   ring: (r: EyeRing | null) => void
+  /** A break in force mode is over, and its sound is back. */
+  heard: () => void
+  /** Where force mode's 20 minutes wait while Mayorly is started again, as each update does. */
+  file: string
 }): EyeRule {
-  let clock = eyeClock(Date.now())
+  let clock = o.engine.state.settings.eyes.force ? eyeAgain(keptIn(o.file), Date.now()) : eyeClock(Date.now())
   let timer: NodeJS.Timeout | null = null
   let last: NodeJS.Timeout | null = null
   let lock = false
+  let darkAt: number | null = null
   let seen: EyeLook | null = null
   let told: EyeRing | null = null
   /** The pet said to look far away, with nothing going black: those 20 seconds are the break. */
@@ -63,6 +86,8 @@ export function eyeRule(o: {
 
   const eyes = () => o.engine.state.settings.eyes
   const mins = (ms: number) => Math.round(ms / 60_000)
+  /** Force mode: nobody can be looking at it. Locked, nobody there for hours, or the screens are asleep and nobody has touched anything since, which would have woken them. */
+  const gone = () => lock || o.idle() > EYE.goneMs || (darkAt !== null && o.idle() > Date.now() - darkAt - 1000)
 
   const ring = () => (eyes().on ? eyeRing(clock, seen ?? undefined) : null)
   const tell = () => {
@@ -71,7 +96,8 @@ export function eyeRule(o: {
   }
 
   const black = () => {
-    o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound }, eyes().everyScreen)
+    o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound, skip: eyes().skipped !== 'never' }, eyes().everyScreen)
+    if (eyes().force) o.mute.on()
     // The break ends on its second, not on the next look.
     if (last) clearTimeout(last)
     last = setTimeout(look, clock.until - Date.now())
@@ -85,49 +111,62 @@ export function eyeRule(o: {
   const step = () => {
     const now = Date.now()
     const s = o.engine.state
-    const near = s.settings.eyes.on && eyeNear(clock)
-    o.busy.want(near && !clock.asked)
+    const { on, force, everyScreen } = s.settings.eyes
+    const near = on && eyeNear(clock)
+    o.busy.want(near && !clock.asked && !force)
+    if (near && force) o.mute.warm()
+    else if (clock.phase === 'count') o.mute.off()
     // Nobody can say it is safe to black the screen out, so the pet says it is time and that is all.
-    if (near && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy.blind() && o.hold() === null && !o.open()) {
-      o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds' })
+    if (near && !force && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy.blind() && o.hold() === null && !o.open()) {
+      o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds', immersive: true })
       lookAway = now + EYE.restMs
     }
     const desk = eyeDesk(s, now, o.device)
-    const see: EyeLook = {
-      now,
-      on: s.settings.eyes.on,
-      counts: desk.counts && !lock,
-      rests: desk.rests || lock || now < lookAway,
-      soon: desk.soon,
-      idleMs: o.idle(),
-      hold: o.hold() ?? (near ? o.busy.why() : null) ?? (o.open() ? 'Mayorly is open' : null),
-    }
+    const see: EyeLook = force
+      ? eyeForced(now, on, gone())
+      : {
+          now,
+          on,
+          counts: desk.counts && !lock,
+          rests: desk.rests || lock || now < lookAway,
+          soon: desk.soon,
+          idleMs: o.idle(),
+          hold: o.hold() ?? (near ? o.busy.why() : null) ?? (o.open() ? 'Mayorly is open' : null),
+        }
     seen = see
     const was = clock
     const [next, did] = eyeStep(clock, see)
     clock = next
-    if (clock.phase === 'black') o.covers.escape(true)
+    // Asked for again each second: a changed setting registers the shortcuts afresh.
+    if (was.phase === 'black' && clock.phase === 'black') o.covers.escape(eyes().skipped !== 'never')
     if (did === 'lead') {
-      log.info('[eyes]', `a break is due after ${mins(was.seen)} min; waiting for a pause`)
-      o.say({ phase: 'done', text: 'Eye break at your next pause' })
-      o.covers.warm(eyes().everyScreen)
+      log.info('[eyes]', force ? 'a break is due: black in 5 s, whatever is going on' : `a break is due after ${mins(was.seen)} min; waiting for a pause`)
+      o.say({ phase: 'done', text: force ? 'Eye break in 5 seconds' : 'Eye break at your next pause', immersive: true })
+      o.covers.warm(everyScreen)
     } else if (did === 'black') {
       log.info('[eyes]', 'black for 20 s')
       black()
     } else if (did === 'end') {
       log.info('[eyes]', 'over')
-      o.covers.hide(true)
+      // The sound first, or the chime that says so would not be heard. Unless another was asked for in that moment.
+      o.mute.off(() => {
+        if (clock.phase !== 'black') o.covers.hide(true)
+        o.heard()
+      })
     } else if (did === 'cancel') {
       log.info('[eyes]', `${was.phase === 'black' ? 'ended early' : 'put off'}: ${!see.on ? 'turned off' : (see.hold ?? (see.rests ? 'a rest' : see.soon ? 'the block is about to end' : 'the desk stopped'))}`)
-      if (was.phase === 'black') o.covers.hide(false)
-      else o.covers.close()
+      if (was.phase === 'black') {
+        o.mute.off(o.heard)
+        o.covers.hide(false)
+      } else o.covers.close()
     }
   }
 
-  const skip = () => {
+  const leave = (why: string) => {
     if (clock.phase !== 'black') return
-    log.info('[eyes]', 'skipped')
+    log.info('[eyes]', why)
     clock = eyeSkipped(clock, Date.now(), eyes().skipped)
+    o.mute.off(o.heard)
     o.covers.hide(false)
     tell()
   }
@@ -141,7 +180,11 @@ export function eyeRule(o: {
       if (last) clearTimeout(last)
       timer = null
       last = null
+      const { on, force } = eyes()
+      if (on && force && clock.phase !== 'black') writeFileSync(o.file, JSON.stringify({ at: clock.at, seen: clock.seen } satisfies EyeKept))
+      else rmSync(o.file, { force: true })
       o.busy.stop()
+      o.mute.off()
       o.covers.close()
     },
     now() {
@@ -151,10 +194,19 @@ export function eyeRule(o: {
       black()
       tell()
     },
-    skip,
+    skip() {
+      if (eyes().skipped !== 'never') leave('skipped')
+    },
+    lost: () => leave('ended early: the screens changed'),
     up: () => clock.phase === 'black',
+    forced: () => clock.phase === 'black' && eyes().force,
     locked: (on) => void (lock = on),
-    says: () => eyeSays(clock, { ...(seen ?? { counts: true, soon: false, hold: null }), on: eyes().on }, eyes().when),
+    dark: (on) => void (darkAt = on ? Date.now() : null),
+    says: () => {
+      const { on, force, when } = eyes()
+      const how = eyeSays(clock, { ...(seen ?? { counts: true, soon: false, hold: null }), on, force }, when)
+      return on && force && o.mute.cannot() ? `${how} The sound could not be turned off in the last break, so it played on.` : how
+    },
     ring,
   }
 }

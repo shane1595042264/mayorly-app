@@ -6,7 +6,7 @@ import { log } from './log'
 // The black of an eye break (eyes.ts): one window a screen, over everything, the menu bar, the taskbar
 // and full screen apps too. It never takes the keyboard, so what you were typing in keeps its cursor;
 // it takes the pointer, so no click lands on what you cannot see. Whatever happens in here or in its
-// page, it is gone a few seconds after the break should be.
+// page, it is gone a few seconds after the break should be, also where nothing may end it early.
 
 const mac = process.platform === 'darwin'
 /** How long the black takes to come, and to go. The window's own opacity moves, which costs the system nothing. */
@@ -30,17 +30,22 @@ export class EyeScreens {
   private hard: NodeJS.Timeout | null = null
   private esc = false
   private showing: EyeShow | null = null
+  /** It is all black, and no longer on its way there. */
+  private full = false
 
   constructor(
     /** The screen the tomato is on. */
     private readonly tomato: () => Display,
     /** The black came (the pet hides under it), or went. */
     private readonly dark: (on: boolean) => void,
+    /** Skip, or Esc. */
     private readonly skip: () => void,
+    /** It cannot go on: a screen came or went, or a page of ours fell over. */
+    private readonly lost: () => void,
   ) {
     // A screen came, went or moved: windows made for the old ones would leave one lit, or lie across two.
     const moved = () => {
-      if (this.showing) this.skip()
+      if (this.showing) this.lost()
       else if (this.covers.length) this.close()
     }
     screen.on('display-added', moved)
@@ -88,10 +93,17 @@ export class EyeScreens {
       else up()
     }
     this.dark(true)
-    this.escape(true)
+    // Not before it is all black: an Esc in the middle of something typed belongs to that.
+    this.full = false
+    setTimeout(() => {
+      if (this.showing !== e) return
+      this.full = true
+      this.escape(e.skip)
+    }, IN_MS)
     if (this.hard) clearTimeout(this.hard)
     this.hard = setTimeout(() => {
       log.warn('[eyes]', 'the black outlived its break; taking it down')
+      this.lost()
       this.close()
     }, HARD_MS)
   }
@@ -99,7 +111,7 @@ export class EyeScreens {
   /** Esc is a shortcut of ours only while the screen is black; asked again each second, since a changed setting registers the shortcuts afresh. */
   escape(on: boolean) {
     try {
-      if (on && !globalShortcut.isRegistered('Escape')) this.esc = globalShortcut.register('Escape', () => this.skip())
+      if (on && this.full && !globalShortcut.isRegistered('Escape')) this.esc = globalShortcut.register('Escape', () => this.skip())
       else if (!on && this.esc) {
         globalShortcut.unregister('Escape')
         this.esc = false
@@ -194,7 +206,7 @@ export class EyeScreens {
     win.setAlwaysOnTop(true, 'screen-saver')
     if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     win.setBounds(bounds)
-    win.webContents.on('render-process-gone', () => this.showing && this.skip())
+    win.webContents.on('render-process-gone', () => this.showing && this.lost())
     const page = process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}?eyes` : null
     if (page) void win.loadURL(page)
     else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { eyes: '1' } })
