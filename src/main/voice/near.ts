@@ -70,6 +70,8 @@ export class Near {
   most = 0
   /** For so many windows. */
   since = 0
+  /** How much was left of its voice in each window it was loud in, against that, in dB. */
+  private readonly parts: number[] = []
   /** The most that was left meanwhile, against its voice. */
   private readonly was: Shares = { same: new Float64Array(BANDS).fill(-Infinity), all: new Float64Array(BANDS).fill(-Infinity) }
   /** What may be left if it was nobody, and what speaks for somebody all the same. */
@@ -100,6 +102,14 @@ export class Near {
   get over(): boolean {
     return !this.sum && !this.supposed?.sum
   }
+  /** How much is left of its voice in the moments nobody else can be heard in, against it, in dB: in one window of five. For the log; null while there is too little of it to say. */
+  get least(): number | null {
+    return this.parts.length < ENOUGH ? null : this.parts.sort((x, y) => x - y)[Math.floor(this.parts.length / 5)]
+  }
+  /** How loud the room was before. */
+  get beside(): number {
+    return db(this.room.reduce((a, x) => a + power(x), 0))
+  }
   learned(): Left {
     return this.left
   }
@@ -109,11 +119,14 @@ export class Near {
     this.rest = bandsOf(rest, EDGES)
     const o = bandsOf(own, EDGES)
     let e = 0
+    let now = 0
     for (let b = 0; b < BANDS; b++) {
       this.own[b] = Math.max(this.own[b] - RINGS, o[b])
       e += power(this.own[b])
+      now += power(o[b])
     }
     this.loud = db(e)
+    if (db(now) > -60 && db(now) > this.loud - 1) this.parts.push(db(this.rest.reduce((a, x) => a + power(x), 0) / now))
     if (this.loud > -60) this.left.windows++
     if (!this.sum) {
       this.since = 0

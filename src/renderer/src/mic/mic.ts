@@ -1,7 +1,8 @@
 // The microphone, opened in a hidden page of its own (main/voice/index.ts). It opens it, passes the sound to the voice
 // process on the port it was given, and opens it again when it goes away. What Mayorly says out loud is played here
 // too (talk.ts). It keeps nothing.
-import type { FromMic, MicWant, ToMic, ToPage } from '../../../main/voice/wire'
+import type { FromMic, MicWant, Sound, ToMic, ToPage } from '../../../main/voice/wire'
+import { AGAIN, BEHIND, Behind, STILL } from './behind'
 import { pickMic, realMics } from './pick'
 import { cancels, talker, type OpenMic } from './talk'
 
@@ -14,7 +15,9 @@ declare global {
 const says = (m: FromMic) => window.mic.says(m)
 let want: MicWant = { mic: '', ownSound: false }
 let out: MessagePort | null = null
-let open: (OpenMic & { stream: MediaStream; source: AudioNode; label: string; choice: string }) | null = null
+/** What the sound is taken from the microphone by: without speakers, since an output held open all day would keep them, and the computer, awake. */
+interface Tapped { ctx: AudioContext; tap: AudioNode; source: AudioNode; behind: Behind; since: number }
+let open: (OpenMic & Tapped & { stream: MediaStream; port: MessagePort; label: string; choice: string }) | null = null
 /** Each opening gives way to a later one. */
 let turn = 0
 const talk = talker({ says, mic: () => open })
@@ -32,6 +35,50 @@ function shut() {
     t.stop()
   }
   void ctx.close().catch(() => {})
+}
+
+async function tapped(stream: MediaStream, port: MessagePort): Promise<Tapped> {
+  // One window of the detector's at a time, or it would be at work 125 times a second for the same.
+  const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
+  await ctx.audioWorklet.addModule('./mic-tap.js')
+  const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+  tap.port.onmessage = (e: MessageEvent<Sound>) => {
+    // Another one is at the microphone, or still is.
+    if (open?.ctx !== ctx) return
+    // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
+    port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
+    look(e.data.still ?? 0)
+  }
+  const source = ctx.createMediaStreamSource(stream)
+  source.connect(tap, 0, 0)
+  await ctx.resume()
+  return { ctx, tap, source, behind: new Behind(), since: performance.now() }
+}
+
+/** It falls behind the microphone each time the computer hiccups (behind.ts): once nobody speaks, another one begins at the same microphone, and what waits before this one goes with it. */
+let renewing = false
+function look(still: number) {
+  const o = open
+  if (!o) return
+  // Newer than TypeScript's list as well.
+  const { stats } = o.stream.getAudioTracks()[0] as MediaStreamTrack & { stats?: { deliveredFramesDuration?: number } }
+  const ms = o.behind.take(stats?.deliveredFramesDuration ?? performance.now(), o.ctx.currentTime * 1000)
+  if (ms >= BEHIND && still >= STILL && !renewing && !talk.busy() && performance.now() - o.since > AGAIN) void renew(o, ms)
+}
+async function renew(o: NonNullable<typeof open>, ms: number) {
+  renewing = true
+  try {
+    const next = await tapped(o.stream, o.port)
+    // The microphone is another one by now, or Mayorly has begun to speak: it stays as it was.
+    if (open !== o || talk.busy()) return void next.ctx.close().catch(() => {})
+    open = { ...o, ...next }
+    void o.ctx.close().catch(() => {})
+    says({ type: 'behind', ms: Math.round(ms) })
+  } catch {
+    // It goes on with the one it has.
+  } finally {
+    renewing = false
+  }
 }
 
 async function start() {
@@ -63,22 +110,13 @@ async function start() {
       return ask(false)
     })
     if (mine !== turn) return stream.getTracks().forEach((t) => t.stop())
-    // No speakers: an output held open all day would keep them, and the computer, awake.
-    // One window of the detector's at a time, or it would be at work 125 times a second for the same.
-    const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
-    await ctx.audioWorklet.addModule('./mic-tap.js')
-    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
-    // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
-    tap.port.onmessage = (e: MessageEvent<{ own?: Float32Array }>) => port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
-    const source = ctx.createMediaStreamSource(stream)
-    source.connect(tap, 0, 0)
-    await ctx.resume()
+    const end = await tapped(stream, port)
     if (mine !== turn) {
       stream.getTracks().forEach((t) => t.stop())
-      return void ctx.close()
+      return void end.ctx.close()
     }
     const [track] = stream.getAudioTracks()
-    open = { ctx, tap, stream, source, clean: cancels(stream), label: track.label, choice: choice.name }
+    open = { ...end, stream, port, clean: cancels(stream), label: track.label, choice: choice.name }
     track.onended = () => {
       says({ type: 'lost' })
       void start()

@@ -854,8 +854,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
       })
     } else if (m.type === 'returned') {
       const db = (x: number) => `${Math.round(x)} dB`
-      const how = m.clean ? ', taken out by the browser' : m.late === null ? ', not found in the microphone' : `, ${db(m.left)} once taken out, ${Math.round(m.late)} ms late${m.slips ? `, which changed ${words(m.slips, 'time')}` : ''}`
-      log.info('[voice]', `its own voice came back at ${db(m.back)}${how}; ${words(m.doubts, 'doubt')}, ${m.most} at the most${m.near ? ', somebody spoke' : ''}`)
+      const how = m.clean ? ', taken out by the browser' : m.late === null ? ', not found in the microphone' : `, ${Math.round(m.late)} ms late${m.slips ? `, which changed ${words(m.slips, 'time')}` : ''}${m.least === null ? '' : `, with ${db(m.least)} of it left at best`}`
+      log.info('[voice]', `its own voice came back at ${db(m.back)} in a room of ${db(m.room)}${how}; ${words(m.doubts, 'doubt')}, ${m.most} at the most${m.near ? ', somebody spoke' : ''}`)
     } else if (m.type === 'room') {
       if (mic) o.rooms.save(mic, m)
     } else {
@@ -887,6 +887,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       return tell()
     }
     if (m.type === 'says' || m.type === 'said') return aloud.fromPage(m)
+    if (m.type === 'behind') return log.info('[voice]', `everything came ${m.ms} ms late by now: caught up with the microphone`)
     if (opening) clearTimeout(opening)
     opening = null
     if (m.type === 'open') {

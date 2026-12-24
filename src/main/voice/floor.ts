@@ -43,11 +43,12 @@ export interface FloorDeps {
   perhaps(windows: Float32Array[]): void
 }
 
-/** How its voice came back while it said something, in dB, for the log: as it was heard, once taken out, and how late, in ms (null: it was not found, or Chromium had taken it out already). */
+/** How its voice came back while it said something, in dB, for the log: how loud it was heard at the most, in a room how loud, how much of it was left at best once it was taken out (near.ts, `least`), and how late it came, in ms (null: it was not found, or Chromium had taken it out already). */
 export interface Returned {
   windows: number
   back: number
-  left: number
+  room: number
+  least: number | null
   late: number | null
   clean: boolean
   /** How often it came back at another place or another loudness from one moment to the next: the computer was busy, or somebody turned the speakers. */
@@ -174,8 +175,6 @@ export class Floor {
     if (found) {
       t.found++
       t.by.take(left, back)
-      // What may be somebody is not its own voice, and would read as what is left of that.
-      if (!t.near && !t.by.since) t.told.left = Math.max(t.told.left, loud(left))
       left = t.by.held(left)
     }
     if (t.near) {
@@ -235,7 +234,7 @@ export class Floor {
       near: false,
       soft: null,
       from: null,
-      told: { windows: 0, back: -120, left: -120, late: null, clean, slips: 0, doubts: 0, most: 0, near: false },
+      told: { windows: 0, back: -120, room: -120, least: null, late: null, clean, slips: 0, doubts: 0, most: 0, near: false },
     }
   }
 
@@ -250,6 +249,6 @@ export class Floor {
     }
     if (t.soft !== null) this.o.softer(false)
     if (!t.near) for (const x of t.held) this.o.feed(x, false)
-    return { ...t.told, windows: t.windows, most: Math.round(t.by.most), late: t.echo.late === null ? null : (t.echo.late * 1000) / RATE }
+    return { ...t.told, windows: t.windows, room: t.by.beside, least: t.by.least, most: Math.round(t.by.most), late: t.echo.late === null ? null : (t.echo.late * 1000) / RATE }
   }
 }

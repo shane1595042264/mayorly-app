@@ -1928,18 +1928,27 @@ describe('out loud', () => {
     expect(r.aloud()).toMatchObject({ pieces: [0, 1, 2], times: 2 })
   })
 
+  it('says in the log how late everything came when its page had fallen behind the microphone, and goes on as it was', async () => {
+    const r = await asking()
+    r.w.mic!({ type: 'behind', ms: 213 })
+    expect(r.w.logged.at(-1)).toBe('[voice] everything came 213 ms late by now: caught up with the microphone')
+    expect([r.service.status().phase, board(r)!.kind]).toEqual(['on', 'choose'])
+  })
+
   it('says in the log how its voice came back, in numbers', async () => {
     const r = await asking()
-    const back = { type: 'returned', windows: 90, back: -19.6, left: -37.2, late: 118.4, clean: false, slips: 0, doubts: 1, most: 14, near: true } as const
+    const back = { type: 'returned', windows: 90, back: -19.6, room: -48.3, least: -14.2, late: 118.4, clean: false, slips: 0, doubts: 1, most: 14, near: true } as const
     r.w.ear!(back)
     r.w.ear!({ ...back, slips: 2, near: false })
-    r.w.ear!({ ...back, late: null, doubts: 0, most: 0, near: false })
+    r.w.ear!({ ...back, late: null, least: null, doubts: 0, most: 0, near: false })
+    r.w.ear!({ ...back, least: null, doubts: 0, most: 0, near: false })
     r.w.ear!({ ...back, clean: true, doubts: 2 })
     expect(r.w.logged.filter((l) => l.includes('its own voice came back')).map((l) => l.replace('[voice] ', ''))).toEqual([
-      'its own voice came back at -20 dB, -37 dB once taken out, 118 ms late; 1 doubt, 14 at the most, somebody spoke',
-      'its own voice came back at -20 dB, -37 dB once taken out, 118 ms late, which changed 2 times; 1 doubt, 14 at the most',
-      'its own voice came back at -20 dB, not found in the microphone; 0 doubts, 0 at the most',
-      'its own voice came back at -20 dB, taken out by the browser; 2 doubts, 14 at the most, somebody spoke',
+      'its own voice came back at -20 dB in a room of -48 dB, 118 ms late, with -14 dB of it left at best; 1 doubt, 14 at the most, somebody spoke',
+      'its own voice came back at -20 dB in a room of -48 dB, 118 ms late, which changed 2 times, with -14 dB of it left at best; 1 doubt, 14 at the most',
+      'its own voice came back at -20 dB in a room of -48 dB, not found in the microphone; 0 doubts, 0 at the most',
+      'its own voice came back at -20 dB in a room of -48 dB, 118 ms late; 0 doubts, 0 at the most',
+      'its own voice came back at -20 dB in a room of -48 dB, taken out by the browser; 2 doubts, 14 at the most, somebody spoke',
     ])
   })
 

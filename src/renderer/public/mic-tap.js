@@ -91,7 +91,7 @@ class Tap extends AudioWorkletProcessor {
     if (!quiet) this.live--
     else if (this.held < KEPT) return
     const n = this.held * WINDOW
-    this.port.postMessage({ sound: this.kept.slice(0, n), quiet, lift: Math.min(MOST, Math.max(1, Math.sqrt(ROOM / room))), ...(this.talks ? { own: this.own.slice(0, n) } : {}) })
+    this.port.postMessage({ sound: this.kept.slice(0, n), quiet, still: LIVE - 1 - this.live, lift: Math.min(MOST, Math.max(1, Math.sqrt(ROOM / room))), ...(this.talks ? { own: this.own.slice(0, n) } : {}) })
     this.held = 0
     this.talks = false
   }

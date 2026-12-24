@@ -160,15 +160,15 @@ describe('with its voice still in the sound', () => {
     expect(loudest(plus(...[fed.slice(n).filter((x) => x.nothing).map((x) => x.w)].flat()))).toBe(0)
   })
 
-  it('tells how loud it came back and what was left of it, whoever spoke into it and however loud', () => {
+  it('tells how loud it came back, in a room how loud, and what was left of it, whoever spoke into it and however loud', () => {
     const { over, floor: f } = floor()
     talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
     const alone = says(f, talks[3], 4)
     const into = says(f, talks[3], 5, placed(spoken(9, 1.2, -6), 2, 4))
     expect([over.length, into.near, alone.near]).toEqual([1, true, false])
-    expect(alone.left).toBeLessThan(alone.back - 10)
+    expect([alone.least! < -10, alone.room < alone.back - 20]).toEqual([true, true])
     expect(Math.abs(into.back - alone.back)).toBeLessThan(2)
-    expect(into.left).toBeLessThan(into.back - 10)
+    expect(into.least).toBeLessThan(-10)
   })
 
   it('nor when it comes back at another place from one moment to the next, as on a busy computer', () => {

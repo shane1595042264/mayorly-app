@@ -63,6 +63,16 @@ describe('while something is said out loud', () => {
 })
 
 describe('the microphone\'s tap', () => {
+  it('says for how long nothing has been louder than the room: not at all while anything is, two seconds at the most', () => {
+    const t = tap()
+    t.play(room(6, -70))
+    expect(t.play(plus(room(1, -70), tone(1, 500, -40))).at(-1)!.still).toBe(0)
+    const after = t.play(room(4, -70))
+    // The first of them still has the end of it.
+    expect(after.slice(1, 41).map((m) => m.still)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1))
+    expect(after.at(-1)).toMatchObject({ quiet: true, still: 62 })
+  })
+
   it('sends a quiet room a second at once, and says that it was quiet', () => {
     const t = tap()
     t.play(room(6, -70))

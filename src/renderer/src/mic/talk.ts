@@ -133,6 +133,8 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
   }
 
   return {
+    /** Something is being said, or the room has not let go of it. */
+    busy: () => !!now,
     take(m: ToMic) {
       if (m.type === 'talk') return begin(m.id)
       if (now?.id !== m.id) return

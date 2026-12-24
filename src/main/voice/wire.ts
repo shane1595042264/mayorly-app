@@ -6,6 +6,8 @@ import type { Learned, Returned } from './floor'
 export interface Sound {
   sound: Float32Array
   quiet: boolean
+  /** For so many windows nothing has been louder than the room: two seconds at the most. For the page itself. */
+  still?: number
   /** How much louder the detector is to be given it, so that a voice across a quiet room is loud enough for it. */
   lift: number
   /** While Mayorly says something, and until the room has let go of it: what was played meanwhile, sample by sample; and whether Chromium has taken it out of the sound. */
@@ -77,6 +79,8 @@ export type FromEar =
 /** What the microphone's page tells the shell. */
 export type FromMic =
   | { type: 'open'; mic: string } | { type: 'mics'; mics: string[] } | { type: 'failed'; name: string; why: string } | { type: 'lost' }
+  /** It had fallen behind the microphone, by so many ms, and began anew at it. */
+  | { type: 'behind'; ms: number }
   /** Of something said out loud: its next piece has begun; and it is over, or was cut off. */
   | { type: 'says'; id: number; i: number }
   | { type: 'said'; id: number; cut: boolean }
