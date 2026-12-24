@@ -467,8 +467,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
     const its = aloud.during(at - h.lag - h.ms, at - h.lag)
     const { said, would, nothing } = weighed(h, its, Date.now() - at + h.lag + h.ms)
     const { window: open } = voice.state
-    // A yes or a no counts for a question that takes one: with several choices up it is said to somebody else.
-    const nods = h.perhaps && nodded(said.plain) && !(open?.kind === 'choose' && open.options.length > 1)
+    // A yes or a no counts for a question that takes one: with several choices up it is said to somebody else. "Stop" and "never mind" are plain enough.
+    const nods = h.perhaps && !plainly(said.plain) && nodded(said.plain) && !(open?.kind === 'choose' && open.options.length > 1)
     if (h.perhaps && (nothing || aloud.now() !== 'asks' || !answers() || !(plainly(said.plain) || nods))) return
     if (h.perhaps) log.info('[voice]', 'somebody spoke into it, as the words tell')
     const { kind } = would

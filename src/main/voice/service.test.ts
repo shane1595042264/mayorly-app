@@ -1452,6 +1452,22 @@ describe('out loud', () => {
     expect([r.title(), r.aloud().hushed]).toEqual(['Report', false])
   })
 
+  it.each([['Stop.', 'Did you mean Dishes?'], ['stop it', 'Did you mean Dishes?'], ['Never mind.', 'Never mind']] as const)('"%s" into a question that takes a yes or a no makes it quiet, and it stays so', async (word, says) => {
+    const r = listening({ voice: { talk: true, sure: 'careful' } })
+    start(r, 'Report')
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    r.w.read = async (room) => ({ steps: stepsOf(`go ${room.tasks.findIndex((t) => t.title === 'Dishes') + 1}`, room)!, model: 'haiku', ms: 300 })
+    await r.hear('i want to do the dishes one now')
+    await pass(SEC)
+    r.says(0)
+    await pass(600)
+    await r.hear(word, { own: 0, perhaps: true, ms: 400, lag: 0, sure: 0.7, who: null })
+    expect([r.title(), r.aloud().hushed, board(r)?.says]).toEqual(['Report', true, says])
+    await pass(1500)
+    expect(r.aloud()).toMatchObject({ hushed: true, times: 1 })
+  })
+
   it('"first" alone may be how "first of all" begins: held back it is asked about once as well', async () => {
     const short = { own: 0, perhaps: true, ms: 400, lag: 0, sure: 0.7, who: null }
     const r = await asking()
