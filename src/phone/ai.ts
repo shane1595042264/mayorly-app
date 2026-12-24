@@ -139,6 +139,9 @@ export const pickTask = async (words: string, options: { title: string; where: s
 /** Reads what no command says (shared/meaning.ts), with a key of the person's own; undefined without one that works. */
 export const understand = () => (clerk?.readers().names.length ? async (room: Room) => (await clerk!.understand(room))?.steps ?? null : undefined)
 
+/** The same for a longer request (shared/more.ts), in so many ms. */
+export const longer = () => (clerk?.readers().names.length ? async <T>(q: { system: string; prompt: string }, read: (text: string) => T | null, ms: number) => (await clerk!.more(q, read, ms))?.answer ?? null : undefined)
+
 /** The AI provider put first on this phone, for the server, which asks one in its place behind the lock. */
 export const preferred = () => clerk?.public().preferredProvider ?? null
 

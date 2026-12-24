@@ -5,7 +5,7 @@ import UIKit
 // Siri's commands to the page, which runs the desk while Mayorly is open, and its words back (src/phone/siri.ts).
 //
 //   take            {commands, talk}: what waits, oldest first, and the conversation so far; one stays until it is done
-//   done            {id, says, talk, options?}: carried out, and what Siri says
+//   done            {id, says, talk, options?, asks?}: carried out, and what Siri says, or asks
 //   refresh         the page wrote the tasks' names anew: Siri reads them
 //   openShortcuts   the Shortcuts app
 //
@@ -40,7 +40,7 @@ public class SiriPlugin: CAPPlugin, CAPBridgedPlugin {
         Task {
             let (commands, talk) = await SiriDesk.shared.take()
             var answer: [String: Any] = ["commands": commands.map { c -> [String: Any] in
-                var o: [String: Any] = ["id": c.id, "kind": c.kind.rawValue, "text": c.text, "sent": c.sent, "at": c.at]
+                var o: [String: Any] = ["id": c.id, "kind": c.kind.rawValue, "text": c.text, "picked": c.picked, "sent": c.sent, "at": c.at]
                 if let id = c.taskId { o["taskId"] = id }
                 return o
             }]
@@ -58,7 +58,7 @@ public class SiriPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let id = o["id"] as? String, let title = o["title"] as? String else { return nil }
             return SiriAnswer.Choice(id: id, title: title, place: o["where"] as? String ?? "")
         }
-        let answer = SiriAnswer(says: says, talk: call.getString("talk"), options: options)
+        let answer = SiriAnswer(says: says, talk: call.getString("talk"), options: options, asks: call.getBool("asks"))
         Task {
             await SiriDesk.shared.done(id, answer)
             call.resolve()

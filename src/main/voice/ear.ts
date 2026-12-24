@@ -70,8 +70,10 @@ const listener = () =>
         return studied
       },
     },
-    wait: (text) => pauseAfter(text, expected.choosing, expected.phrase),
+    wait: (text) => pauseAfter(text, expected.choosing, expected.phrase, expected.open),
     meant,
+    // An answer to a question of its own, or what the filter surely takes for a request.
+    goesOn: ({ text }) => !!expected.names && (!!expected.open || forUs(text, expected.names) >= LIKELY),
     // Only such words, and only in another voice than the talk they were louder than: one stresses words in one's own.
     apart(words, around, ms) {
       const { who, strain } = words as Studied

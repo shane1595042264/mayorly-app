@@ -17,6 +17,11 @@ describe('any wording: what an AI is told', () => {
     expect(p).toMatch(/Heard: "learning shan bay"\nOr, as it may have been: "learning Shanbay"$/)
   })
 
+  it('sees the chores and what is on the calendar, where there are any', () => {
+    expect(promptFor(room({ chores: ['Dishes', 'Vacuum'], events: ['Lunch with Mike, tomorrow'] }))).toMatch(/\n\nChores: Dishes; Vacuum\n\nOn the calendar: Lunch with Mike, tomorrow\n\nNow: /)
+    expect(promptFor(room({ chores: [], events: [] }))).not.toMatch(/Chores|calendar/)
+  })
+
   it('sees the choices, or the question, and is told how each is answered', () => {
     expect(promptFor(room({ asking: choices }))).toContain('On the screen: Which one?\nchoice 1: IEM 12/22 (Work)\nchoice 2: IEM 12/21 (Work)')
     expect(systemFor(room({ asking: choices }))).toContain('pick N')
@@ -49,6 +54,15 @@ describe('any wording: what it answers', () => {
     expect(steps('add buy eggs')).toEqual([{ do: 'add', text: 'buy eggs' }])
     expect(steps('new Bake bread')).toEqual([{ do: 'new', text: 'Bake bread' }])
     expect(steps('pick 2', { asking: choices })).toEqual([{ do: 'pick', n: [2] }])
+  })
+
+  it('finds a longer request, alone or as a part of what was said', () => {
+    expect(systemFor(room())).toMatch(/^more - .*move the dentist to Friday/m)
+    expect(systemFor(room({ told: true }))).toMatch(/^more - .*move the dentist to Friday/m)
+    expect([steps('more'), steps('more?'), steps('More.')]).toEqual([[{ do: 'more', text: '' }], [{ do: 'more', text: '', maybe: true }], [{ do: 'more', text: '' }]])
+    expect(steps('go 2\nmore move the dentist to Friday')).toEqual([{ do: 'go', n: [2] }, { do: 'more', text: 'move the dentist to Friday' }])
+    // Its reasons are no other request.
+    expect(steps('more\n\nThey want the dentist moved.')).toEqual([{ do: 'more', text: '' }])
   })
 
   it('is told of the two ways about talking out loud, and reads them only where they stand alone', () => {

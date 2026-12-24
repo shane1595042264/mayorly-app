@@ -29,7 +29,8 @@ const UNSAID = /(?<!\S)(?:https?:\/\/|www\.|~?\.?\/|\.(?=\p{L}))\S+|(?<!\S)(?:[\
  * "twelve eight", 1:1 as "one on one", GTA VI as "GTA 6".
  */
 export const aloudOf = (line: string): string => {
-  const said = line.replace(/(?<=\p{L})#(?![\p{L}\p{N}])/gu, ' sharp').replace(/(?<=\S)@(?=\S)/g, ' at ')
+  // A comma or a period behind closing marks is a breath, and stays one without them.
+  const said = line.replace(/["“”»…]+(?=[.,:;!?])/g, '').replace(/;/g, ',').replace(/(?<=\p{L})#(?![\p{L}\p{N}])/gu, ' sharp').replace(/(?<=\S)@(?=\S)/g, ' at ')
   const words = said.replace(UNSAID, (x) => (/^[.!?]+$/.test(x) ? x : ' ')).split(/\s+/).filter((w) => /[\p{L}\p{N}&+]/u.test(w))
   return words.map((w, i) => {
     const [, word, end] = w.match(/^(.+?)([.,:!?]*)$/) ?? [w, w, '']
@@ -58,11 +59,17 @@ export function titlesAloud(titles: string[], least = FEW): string[] {
 const ABOUT = /^(Did you mean|Clear|Switch to|Add|Not on your list\. Start) (["“]?)(.+?)["”]?\?$/s
 /** What none of the commands begins with. */
 const ASKS = /^(?:Which|Did you|Not on|Ask)\b/
+/** What an AI asks back when a longer request leaves something open, as it is said; one that begins otherwise might be a command to another computer. */
+const OPEN = /^(?:Which|What|When|Where|Who|How|Should|Shall|Do|Does|Did|Is|Are)\b/i
+/** What it reads back before it goes to somebody is said whole; the marks around it are not. */
+const readBack = (says: string): string | null => ((x) => x && `${x[1]}: ${aloudOf(x[2])}`)(says.match(/^(Send this to [^:]+): "(.+)"\?$/s))
+/** The words of ours that a question about a change begins with; the rest are names, "IEM 12/8: due Fri", and days. */
+const OURS = /^(?:Pause|Start|Skip|Take|End|Stop|Ask|Undo|Switch|Add|Put|Clear|Open|Bring|Empty|Delete|Move|Work|Make|Sell|Buy|Give|Call|Turn|Do|Go|Send)\b/
 /** A question as it is said. "Pause?" is a command to another computer that listens in the room and hears it, word for word: "Did you mean, pause?" is none. */
 const question = (says: string): string => {
   const [, asks, , title] = says.match(ABOUT) ?? []
   const said = title === undefined ? says : `${asks} ${titlesAloud([title], ONE)[0] || 'that one'}?`
-  return ASKS.test(said) ? said : `Did you mean, ${said[0].toLowerCase()}${said.slice(1)}`
+  return ASKS.test(said) ? said : `Did you mean, ${OURS.test(said) ? said[0].toLowerCase() + said.slice(1) : said}`
 }
 
 /** Choices as they are said behind their numbers: where two sound the same, each with where it lives, and only the number where that is the same as well. */
@@ -80,6 +87,8 @@ export interface Shown {
   caption: string | null
   /** The same out loud, one piece after another: of choices the question first, then each with its number. */
   aloud: string[]
+  /** What is to be read before a question, which is an answer and no part of it. */
+  before?: string
 }
 
 /**
@@ -92,9 +101,12 @@ export function showing(r: VoiceReply, s: MayorlyState, now: number, small: bool
   if (r.kind === 'choose' && r.options.length === 1) return { board: boardOf(s, now, 'confirm', r.says), caption: null, aloud: [question(r.says)] }
   if (r.kind === 'choose') return { board: boardOf(s, now, 'choose', r.says, r.options), caption: null, aloud: [r.says, ...choicesAloud(r.options).map((t, i) => `${COUNT[i] ?? i + 1}${t ? `, ${t}` : ''}.`)] }
   const says = r.says ?? ''
-  if (r.kind === 'confirm') return { board: boardOf(s, now, 'confirm', says), caption: null, aloud: [question(says)] }
+  if (r.kind === 'confirm') return { board: boardOf(s, now, 'confirm', says, [], r.ms), caption: null, aloud: [readBack(says) ?? question(says)] }
+  if (r.kind === 'asks') return { board: boardOf(s, now, 'ask', [...(r.each ?? [r.shown]), says].filter(Boolean).join('\n'), [], r.ms), ...(r.shown ? { before: aloudOf(r.shown) } : {}), caption: null, aloud: [((x) => (OPEN.test(x) ? x : `Tell me: ${x}`))(aloudOf(says) || 'which one')] }
   const aloud = aloudOf(says)
-  // What was done hits the screen by itself (impact.ts).
-  if (r.kind === 'act' || small) return { board: null, caption: says || null, aloud: aloud ? [aloud] : [] }
-  return { board: boardOf(s, now, 'line', says, [], LINE_MS + 40 * says.length), caption: null, aloud: aloud ? [aloud] : [] }
+  // What was done to the desk hits the screen by itself (impact.ts); what a longer request changed only shows here. With a question up it stays beside the pet.
+  if ((r.kind === 'act' && !r.wide) || ('keeps' in r && r.keeps) || small) return { board: null, caption: says || null, aloud: aloud ? [aloud] : [] }
+  // All of it is seen: a name that was misheard behind "and 5 more" would be seen nowhere.
+  const all = r.kind === 'act' && r.each?.length ? r.each.join('\n') : says
+  return { board: boardOf(s, now, 'line', all, [], LINE_MS + 40 * all.length), caption: null, aloud: aloud ? [aloud] : [] }
 }

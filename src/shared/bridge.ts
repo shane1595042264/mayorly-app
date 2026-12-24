@@ -152,9 +152,9 @@ export interface VoiceEffect {
   board: VoiceBoard | null
 }
 
-/** Numbered choices waiting for "the second one", a question that wants a yes, or an answer in a line (shared/voice.ts). */
+/** Numbered choices waiting for "the second one", a question that wants a yes, one that is answered in any words, or an answer in a line (shared/voice.ts). */
 export interface VoiceBoard {
-  kind: 'choose' | 'confirm' | 'line'
+  kind: 'choose' | 'confirm' | 'ask' | 'line'
   says: string
   options: { title: string; where: string; color: string }[]
   /** When it goes by itself, and how long it was given. */
@@ -162,6 +162,8 @@ export interface VoiceBoard {
   ms: number
   /** It is asked out loud just now, and waits meanwhile: which of the options is being said, -1 for the question itself. */
   saying?: number
+  /** Something was said to it, and an AI reads whether that is an answer: its time waits. */
+  busy?: true
 }
 
 /** What the pet shows of voice: a small microphone with a slash while it does not hear, and why; a hop when it did what it heard. */

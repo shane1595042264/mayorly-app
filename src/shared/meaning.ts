@@ -27,10 +27,15 @@ export interface Room {
   desk: string
   /** What Mayorly did last because of something said, when that was a moment ago. */
   did: string | null
+  /** What was said last that it only answered, or could not do, and its words to that. */
+  answered?: { so: string; says: string } | null
   /** The question on the screen: which of these, or yes or no. */
   asking: { says: string; options: Named[]; yes: boolean; /** It is being said out loud, or somebody has just spoken into that. */ aloud?: true } | null
   /** The open tasks and the couch, the last used first. */
   tasks: Named[]
+  /** The names of the chores, and of what is on the calendar from today on, each with its day: "the dishes are done already", "Mike cancelled lunch". */
+  chores?: string[]
+  events?: string[]
   /** Said to Mayorly on purpose, through Siri (siri.ts), and not heard in a room: all of it is meant for the timer. */
   told?: true
 }
@@ -40,14 +45,15 @@ export type Step = { maybe?: true } & (
   | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'quiet' | 'talk' | 'hush' | 'yes' | 'no' }
   /** By their numbers from 1: of the tasks, and of the choices for `pick`. None for the task on the desk (`done`), or for the whole day (`today`). */
   | { do: 'go' | 'done' | 'pick' | 'today'; n: number[] }
-  | { do: 'new' | 'add'; text: string }
+  /** `more`: a change to what Mayorly keeps, or a question about it, which another reading takes on with all of that in view (more.ts); its words, where the rest of what was said is something else. */
+  | { do: 'new' | 'add' | 'more'; text: string }
 )
 
 /** What a recognizer does to a name, whoever it is that was told. */
 const HEARD_BADLY = `The words were written down by a speech recognizer that hears badly and writes names as other words. Say them out loud: "shan bay", "shanbei" or "champagne" may be Shanbay, "lead code" LeetCode, "b g three" Baldur's Gate 3, "you too" YouTube. A task may also be called by what it is or by a part of it: "the vocabulary thing", "that rent stuff", "my game", "the train one", "today's one".`
 
 /** What it may answer. Three of the lines read otherwise when all that is said is meant for Mayorly. */
-const answers = (is: { none: string; fresh: string; add: string }) => `Answer with these lines only, one for each thing to do, in the order said:
+const answers = (is: { none: string; fresh: string; add: string; more: string }) => `Answer with these lines only, one for each thing to do, in the order said:
 none - ${is.none}
 back - to the task before this one: they want to switch, or to go on with what they were on earlier, and no task is named or described
 go N - to task N of the list
@@ -60,11 +66,14 @@ work - end the rest and get on with the work
 rest - a break now, if only for a few minutes
 done - the task you are told is on the desk is finished
 done N - another task of the list is finished; "go back to the other one and check it off" is back, then done N
-undo - take back what Mayorly just did ("put it back", "that wasn't for you"), or it was the wrong one; when they say which one they meant instead, that is go N
+undo - take back what Mayorly just did ("put it back", "that wasn't for you"), or it was the wrong one. When they say which one they meant instead: go N where it had put a task on the desk; after any other change undo, then more WORDS with the one they meant
 what - they ask what they are on, how long is left or how it stands
-today - they ask how much they did today, or how the day goes; today N - how long they were on task N today
+today - they ask how much they did today; today N - how long they were on task N today. What is still to do is more
 add WORDS - ${is.add}
+more - ${is.more}. When they ask for something of the other lines in the same breath, more WORDS, with only the words that are for this
 stop - they are done for the day, or with working at all ("stand down"): the timer off`
+/** What Mayorly does besides timing, which the lines above have no word for. */
+const ALL_ELSE = `anything else Mayorly can do or be asked, which none of the other lines is. It keeps the tasks with their list (ledger), due day, length, notes and checklist; a couch list of games and shows; a calendar with events, days off and a plan; chores for the rests; coins and a small market to spend them in; tasks that repeat; and its settings: how long a block or a rest is, its sounds, shortcuts, gaming mode, eye breaks, the microphone, when it switches by itself, and the small tomato it shows at the edge of the screen, its side and size. So: to change, move, rename, delete or bring back any of that ("move the dentist to Friday", "put the eggs on the shopping checklist", "make the blocks 45 minutes", "gaming mode on"), to say how it is now ("the report is due tomorrow", "the lease only takes ten minutes"), a complaint about what Mayorly does, which asks for another setting ("no more black screens", "you keep listening to the TV", "you're in the way over there"), a chore they are given that is done already ("I did the dishes before lunch"), what became of something on their calendar ("Mike cancelled lunch", "we ran until two"), a question about it ("how many coins do I have", "what's left today", "is the lease done yet"), or a word to the people who make Mayorly`
 const UNSURE = 'Put ? at the end of a line when it may well be meant otherwise.'
 
 export const MEANING_SYSTEM = `You are the ears of Mayorly, a task timer on a person's computer. It keeps one task on the desk and times it in blocks with rests between them. A microphone in the room is always on. You are given one stretch of speech, what is on the desk, and the person's tasks. Work out what they want the timer to do now, if anything.
@@ -81,10 +90,11 @@ ${answers({
   none: 'it is not for the timer',
   fresh: 'they ask for something to be started that is not on the list ("start a task for the taxes", "put me on baking bread"); only saying that they do such a thing is none',
   add: 'something new to do or remember for later: the thing itself in their words, with its day or time, without the asking',
+  more: `${ALL_ELSE}. They tell or ask the app, not somebody in the room: "the dentist moved us to Friday" in a talk is none`,
 })}
 sleep - stop listening for a while
 quiet - Mayorly asks its questions out loud, and is never to do so again ("shut up forever", "I don't want to hear your voice any more"); telling a person, a dog or a video to be quiet is none
-talk - it may ask them out loud again
+talk - it may ask them out loud again (that it says its answers out loud as well is more)
 
 ${UNSURE}`
 
@@ -96,9 +106,10 @@ There are no set commands. "swap", "the other one", "learning Spanish", "okay, d
 ${HEARD_BADLY}
 
 ${answers({
-  none: 'none of the lines below does it: the weather, music, a question about something else, a setting, more time on the timer',
+  none: 'none of the lines below does it: the weather, music, a question about something else',
   fresh: 'they ask for something to be started now that is not on the list ("start a task for the taxes", "put me on baking bread")',
   add: 'something new to do or remember, also when they only say what it is and no task on the list is it ("buy milk", "call the bank tomorrow"): the thing itself in their words, with its day or time, without the asking',
+  more: ALL_ELSE,
 })}
 
 ${UNSURE}`
@@ -126,16 +137,19 @@ hush - it is to stop reading, and this is no answer yet: they read it themselves
 export const systemFor = (r: Room): string => (r.told ? TOLD_SYSTEM : MEANING_SYSTEM) + (r.asking ? (r.asking.yes ? YES_NO : ASKED) + (r.asking.aloud ? ALOUD : '') : '')
 
 /** One line, with nothing in it that could be taken for the end of a quote or for another line. */
-const plain = (text: string, most: number) => cut(text.replace(/\s+/g, ' ').replace(/"/g, "'").trim(), most)
+export const plain = (text: string, most: number): string => cut(text.replace(/[\s\p{Cc}]+/gu, ' ').replace(/"/g, "'").trim(), most)
 
 export function promptFor(r: Room): string {
   const list = (items: Named[]) => items.map((t, i) => `${i + 1}. ${plain(t.title, 80)} (${plain(t.where, 30)})`).join('\n')
   return [
     `Tasks, the last used first:\n${list(r.tasks) || 'none'}`,
+    ...(r.chores?.length ? [`\nChores: ${r.chores.map((x) => plain(x, 60)).join('; ')}`] : []),
+    ...(r.events?.length ? [`\nOn the calendar: ${r.events.map((x) => plain(x, 80)).join('; ')}`] : []),
     `\nNow: ${r.now}. ${r.desk}`,
     ...(r.did ? [`Mayorly just did: ${plain(r.did, 160)}`] : []),
+    ...(r.answered ? [`Before this they said: "${plain(r.answered.so, 160)}"\nMayorly answered: "${plain(r.answered.says, 300)}"`] : []),
     ...(r.asking ? [`On the screen: ${plain(r.asking.says, 160)}${r.asking.yes ? '' : `\n${r.asking.options.map((o, i) => `choice ${i + 1}: ${plain(o.title, 80)} (${plain(o.where, 30)})`).join('\n')}`}`] : []),
-    `Heard: "${plain(r.words, 300)}"${r.or ? `\nOr, as it may have been: "${plain(r.or, 300)}"` : ''}`,
+    `Heard: "${plain(r.words, 500)}"${r.or ? `\nOr, as it may have been: "${plain(r.or, 500)}"` : ''}`,
   ].join('\n')
 }
 
@@ -143,7 +157,7 @@ const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo'
 /** What may stand after a word, or after its numbers, on a line that is an answer: nothing, a doubt, or its reason set off. "Stop is said to the cat" is a sentence. */
 const ENDS = /^\s*(?:$|[?:(–—-])/
 /** A line that is a step and nothing else. */
-const ONLY = /^(?:(?:[a-z]+|[A-Z][a-z]+)(?:[\s,]+\d+)*|(?:new|add) .+?)\s*\??$/
+const ONLY = /^(?:(?:[a-z]+|[A-Z][a-z]+)(?:[\s,]+\d+)*|(?:new|add|more) .+?)\s*\??$/
 /** More than this at once was not asked for. */
 const MOST_STEPS = 3
 
@@ -176,10 +190,10 @@ export function stepsOf(text: string, r: Pick<Room, 'tasks' | 'asking'>): Step[]
       const n = [...new Set((list.match(/\d+/g) ?? []).map(Number))].filter((x) => x >= 1 && x <= most)
       if (!n.length && !((what === 'done' || what === 'today') && ENDS.test(bare))) continue
       out.push({ do: what, n, ...maybe })
-    } else if (what === 'new' || what === 'add') {
-      const name = said.replace(/^["']|["']$/g, '').trim()
-      if (!name) continue
-      out.push({ do: what, text: cut(name, 200), ...maybe })
+    } else if (what === 'new' || what === 'add' || what === 'more') {
+      const name = said.replace(/^(?:[-–—(]\s*)?["']?|["')]*$/g, '').trim()
+      if (!name && what !== 'more') continue
+      out.push({ do: what, text: cut(name, what === 'more' ? 500 : 200), ...maybe })
     } else continue
     understood = true
   }

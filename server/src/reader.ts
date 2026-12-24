@@ -1,18 +1,21 @@
 import { quickModel } from '../../src/shared/ai/catalog'
 import { ProviderError, listModels } from '../../src/shared/ai/providers'
-import { notThatModel, readRoom } from '../../src/shared/ai/reader'
+import { askAround, askOf, notThatModel, type Question } from '../../src/shared/ai/reader'
 import type { Room, Step } from '../../src/shared/meaning'
+import { MORE_TOKENS } from '../../src/shared/more'
 import { openKeys } from './connector/keys.js'
 
 // What was said to Siri behind a locked screen, in words no command has, is read by an AI of the person's own, as it is
 // with Mayorly open (src/shared/ai/reader.ts). No page runs there, so the server asks: it opens the account's key vault
 // for this one call, sends the words, the open tasks' titles and the desk to that provider, and keeps nothing of it. A
-// key is in memory for as long as the call lasts, and no log line has more of one than its provider.
+// key is in memory for as long as the call lasts, and no log line has more of one than its provider. A longer request
+// (more.ts) is asked about once more, with what is in the account beside it.
 
 /** Siri waits five seconds, twice; her answer still has to be made and come back. All of it: a list of models too. */
 const WITHIN_MS = 3_500
-/** A key has this long to itself before the next is asked as well: most answers take less. */
+/** A key has this long to itself before the next is asked as well: most answers take less. And for a longer request, whose answer has a few lines. */
 const HEDGE_MS = 1_200
+const MORE_HEDGE_MS = 3_500
 /** A key that was refused, is at its limit or would not list its models goes behind the others for this long. */
 const REST_MS = 5 * 60_000
 const DAY_MS = 24 * 3_600_000
@@ -52,8 +55,8 @@ async function list(k: Key): Promise<void> {
   if (!its.models.length) await asked
 }
 
-/** One key's reading. `alone`: there is no other to go on to. */
-async function ask(k: Key, room: Room, until: number, alone: boolean): Promise<Step[] | null> {
+/** One key's answer. `alone`: there is no other to go on to. */
+async function ask<T>(k: Key, q: Question<T>, until: number, alone: boolean): Promise<T | null> {
   await list(k)
   const its = of(k)
   const tried = new Set<string>()
@@ -61,7 +64,7 @@ async function ask(k: Key, room: Room, until: number, alone: boolean): Promise<S
   // When all of them have refused before, it may have been the question.
   const quick = () => quickModel(k.provider, left().filter((m) => !its.refused.has(m))) ?? quickModel(k.provider, left())
   let again = false
-  const read = await readRoom(room, [k], {
+  const r = await askAround(q, [k], {
     model: quick,
     hedgeMs: 0,
     withinMs: Math.max(0, until - Date.now()),
@@ -81,28 +84,28 @@ async function ask(k: Key, room: Room, until: number, alone: boolean): Promise<S
       return (again = true)
     },
   })
-  if (read) its.rests = 0
-  return read?.steps ?? null
+  if (r) its.rests = 0
+  return r?.answer ?? null
 }
 
-/** The first answer of those asked one after another: the next goes when the one before came to nothing, or takes longer than `HEDGE_MS`. */
-function oneByOne(asks: (() => Promise<Step[] | null>)[], until: number): Promise<Step[] | null> {
+/** The first answer of those asked one after another: the next goes when the one before came to nothing, or takes longer than `hedgeMs`. */
+function oneByOne<T>(asks: (() => Promise<T | null>)[], until: number, hedgeMs: number): Promise<T | null> {
   return new Promise((resolve) => {
     let [next, open] = [0, 0]
     const timers = [setTimeout(() => done(null), until - Date.now())]
-    const done = (steps: Step[] | null) => {
+    const done = (answer: T | null) => {
       next = asks.length
       for (const t of timers) clearTimeout(t)
-      resolve(steps)
+      resolve(answer)
     }
     const go = () => {
       if (next >= asks.length) return
       const mine = ++next
       open++
-      timers.push(setTimeout(() => void (next === mine && go()), HEDGE_MS))
-      void asks[mine - 1]().catch(() => null).then((steps) => {
+      timers.push(setTimeout(() => void (next === mine && go()), hedgeMs))
+      void asks[mine - 1]().catch(() => null).then((answer) => {
         open--
-        if (steps) return done(steps)
+        if (answer) return done(answer)
         if (next === mine) go()
         if (!open) done(null)
       })
@@ -112,9 +115,16 @@ function oneByOne(asks: (() => Promise<Step[] | null>)[], until: number): Promis
   })
 }
 
-/** The steps, or null: no key of the person's own that works, or no answer in time. `prefer`: the provider they put first on their phone. */
-export async function understand(userId: string, room: Room, prefer?: unknown): Promise<Step[] | null> {
-  const until = Date.now() + WITHIN_MS
+/** Null: no key of the person's own that works, or no answer in time. `prefer`: the provider they put first on their phone. */
+async function consult<T>(userId: string, q: Question<T>, prefer: unknown, withinMs: number, hedgeMs: number): Promise<T | null> {
+  const until = Date.now() + withinMs
   const keys = (await openKeys(userId)).sort((a, b) => Number(rests(a)) - Number(rests(b)) || Number(b.provider === prefer) - Number(a.provider === prefer))
-  return oneByOne(keys.map((k) => () => ask(k, room, until, keys.length === 1)), until)
+  return oneByOne(keys.map((k) => () => ask(k, q, until, keys.length === 1)), until, hedgeMs)
 }
+
+/** The steps the words come to. */
+export const understand = (userId: string, room: Room, prefer?: unknown): Promise<Step[] | null> => consult(userId, askOf(room), prefer, WITHIN_MS, HEDGE_MS)
+
+/** What a longer request comes to, as `read` makes it out. */
+export const askMore = <T>(userId: string, q: { system: string; prompt: string }, read: (text: string) => T | null, prefer: unknown, withinMs: number): Promise<T | null> =>
+  consult(userId, { ...q, maxTokens: MORE_TOKENS, read }, prefer, withinMs, MORE_HEDGE_MS)

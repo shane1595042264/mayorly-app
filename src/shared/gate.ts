@@ -63,8 +63,17 @@ export function kindsOf(text: string, names: Iterable<string> = [], by = (loaded
   return Object.fromEntries(m.kinds.map((kind, k) => [kind, parts[k] / all]))
 }
 
+/**
+ * What may be a longer request (`more`) is made of the words a home and an office are full of: days, lists, what is due and
+ * what is done. So that counts only from here on. Measured on lines it never saw (docs/voice.md): of longer requests two in
+ * a hundred more are held back for it, and of plain talk a sixth less goes out.
+ */
+const MORE = 0.03
 /** How likely a line is any request at all. */
-export const forUs = (text: string, names: Iterable<string> = []): number => 1 - (kindsOf(text, names).none ?? 0)
+export function forUs(text: string, names: Iterable<string> = [], by?: Parameters<typeof kindsOf>[2]): number {
+  const { none = 0, more = 0 } = kindsOf(text, names, by)
+  return 1 - none >= MORE ? 1 - none : 1 - none - more
+}
 
 /** From here on it is let through, and from here on it is nearly surely a request: the AI is asked at once, and the pet shows that it thinks. */
 export const LINE = 0.01

@@ -54,6 +54,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     talk: [] as ToMic[], made: [] as string[], speaks: null as { name: string; plain: boolean } | null, readied: [] as boolean[], sound: async (_t: string): Promise<Piece | null> => ({ rate: 16_000, sound: new Int16Array(16_000) }), free: true,
     pick: async (): Promise<number | null> => null, none: false,
     reader: null as string | null, limited: false, rooms: [] as Told[], read: async (_r: Told): Promise<{ steps: Step[]; model: string; ms: number } | null> => null,
+    /** What an AI answers to a longer request, and what it was asked; words for its makers, and why they did not go. */
+    longer: async (_prompt: string): Promise<string | null> => null, prompts: [] as string[], letters: [] as string[], letter: null as string | null, post: 0,
     logged: [] as string[], learned: [] as [string, number][], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
@@ -112,6 +114,17 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     },
     pickTask: () => w.pick(),
     readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), understand: async (r) => (w.rooms.push(r), w.read(r)),
+    more: async (q, read) => {
+      w.prompts.push(q.prompt)
+      const at = Date.now()
+      const text = await w.longer(q.prompt)
+      const answer = text === null ? null : read(text)
+      return answer === null ? null : { answer, model: 'claude-haiku-5-5', ms: Date.now() - at }
+    },
+    tellMakers: async (text) => {
+      if (w.post) await new Promise((done) => setTimeout(done, w.post))
+      return w.letter ?? (w.letters.push(text), null)
+    },
     grace: () => w.grace, online: () => w.online, flush: () => (w.flushes++, w.sent()), poke: () => (w.pokes++, w.asked()),
     ownSoundFree: false,
     speaker: { ready: (on) => void w.readied.push(on), say: (t) => (w.made.push(t), w.sound(t)), voice: () => w.speaks },
@@ -500,6 +513,21 @@ describe('what it does with what it hears', () => {
     expect(r.w.boards.at(-1)).toMatchObject({ kind: 'line', says: 'Added: buy eggs' })
     await r.hear('undo')
     expect(r.engine.state.entries.some((e) => e.title === 'buy eggs')).toBe(false)
+  })
+
+  it('takes its question off the screen where half a switch is said in place of an answer, but keeps the choices', async () => {
+    const r = listening({ voice: { askBeforeClear: true } })
+    start(r, 'Report')
+    await r.hear('done')
+    await r.hear('switch to the')
+    expect(r.w.boards.at(-1)).toBeNull()
+    await r.hear('dishes')
+    expect(r.title()).toBe('Dishes')
+    await r.hear("switch to Baldur's Gate")
+    await r.hear('switch to the')
+    expect(r.w.boards.at(-1)).toMatchObject({ kind: 'choose' })
+    await r.hear('second one')
+    expect(r.title()).toBe("Baldur's Gate stream")
   })
 
   it('in a game only choices come up big', async () => {
@@ -1035,6 +1063,291 @@ describe('any wording, read by an AI of theirs', () => {
     await r.hear(ASKS)
     await pass(MIN)
     expect(r.service.status().recent.map((x) => x.did)).toEqual(['The AI did not answer', 'Not for Mayorly'])
+  })
+})
+
+describe('a longer request', () => {
+  const VOICED = { any: true, anyInCalls: false } as const
+  /** The first reading says that it is one, the second what it comes to, each after a moment. */
+  const reads = (r: Room, then: object | null, o: { first?: string; ms?: number } = {}) => {
+    r.w.reader = 'claude-haiku-5-5 (Anthropic Claude)'
+    r.w.read = async (q) => ({ steps: stepsOf(o.first ?? `more ${q.words}`, q)!, model: 'claude-haiku-5-5', ms: 600 })
+    r.w.longer = async () => {
+      if (o.ms) await new Promise((done) => setTimeout(done, o.ms))
+      return then && JSON.stringify(then)
+    }
+  }
+  const board = (r: Room) => r.w.boards.at(-1) ?? null
+  const due = { do: [{ op: 'edit', id: 'e1', due: '2026-12-25' }] }
+
+  it('is worked on where it can be seen, done, shown in the middle, and written in the log with no word of it', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, due, { ms: 2500 })
+    await r.hear('the report has to be done by Friday')
+    await pass(300)
+    expect(r.service.light().thinking).toBe(true)
+    expect(board(r)).toBeNull()
+    await pass(700)
+    expect(board(r)).toMatchObject({ kind: 'line', says: 'Working on it' })
+    await pass(2000)
+    expect(board(r)).toMatchObject({ kind: 'line', says: 'Report: due Fri' })
+    // One after the other, with nothing in between.
+    expect(r.w.boards.filter((b) => b === null).length).toBeLessThan(2)
+    expect(r.service.light().thinking).toBe(false)
+    const line = r.w.logged.at(-1)!
+    expect(line).toMatch(/^\[voice\] edit e: .*read by claude-haiku-5-5 in 600 ms, then in 2500 ms$/)
+    expect(r.w.logged.join(' ')).not.toMatch(/report|Friday|Report/)
+  })
+
+  it('a quick answer needs no word that it is at it, and one that is nothing for Mayorly leaves nothing', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, { say: 'You have no coins yet.' }, { ms: 500 })
+    await r.hear('how many coins do I have')
+    await pass(600)
+    expect(r.w.boards.map((b) => b?.says)).toEqual(['You have no coins yet.'])
+    reads(r, {}, { ms: 2000 })
+    await r.hear('how many coins does she have')
+    await pass(3000)
+    expect(board(r)).toBeNull()
+    expect(r.w.logged.at(-1)).toMatch(/^\[voice\] let go: /)
+    expect(r.service.light().thinking).toBe(false)
+  })
+
+  it('in a game it is beside the pet, but for a question', async () => {
+    const r = listening({ voice: VOICED })
+    r.engine.dispatch({ type: 'settings/update', patch: { gaming: true } })
+    reads(r, due, { ms: 2000 })
+    await r.hear('the report has to be done by Friday')
+    await pass(2500)
+    expect([r.w.said, r.w.boards.filter(Boolean)]).toEqual([['Working on it', 'Report: due Fri'], []])
+    reads(r, { ask: 'Which day?' })
+    await r.hear('the report has a new day')
+    await pass(0)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'Which day?', ms: 15 * SEC })
+  })
+
+  it('asks back, out loud too, waits for the whole of the answer, and takes it in any words', async () => {
+    const r = listening({ voice: { ...VOICED, talk: true } })
+    reads(r, { ask: 'What time on Friday?' })
+    await r.hear('put lunch with Mike on Friday')
+    await pass(0)
+    expect(r.w.made).toEqual(['What time on Friday?'])
+    expect(board(r)).toMatchObject({ kind: 'ask', saying: -1 })
+    await r.done()
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?', ms: 15 * SEC, until: Date.now() + 15 * SEC })
+    expect(r.w.posted.filter((m) => m.type === 'expect').at(-1)).toMatchObject({ choosing: true, open: true, waits: true })
+    await pass(13 * SEC)
+    const asked = r.w.rooms.length
+    reads(r, { do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] }, { ms: 3000 })
+    r.w.ear!({ type: 'soon', text: 'oh around noon', plain: 'oh around noon', sure: 0.9, strain: 0, who: ME, ms: 900 })
+    await r.hear('oh, around noon')
+    // Its time is up while an AI reads the answer, and somebody else says something: it is still the answer.
+    await pass(2500)
+    r.w.reader = null
+    await r.hear('where did I put the keys')
+    await pass(1000)
+    expect(r.w.rooms.length).toBe(asked)
+    expect(board(r)).toMatchObject({ kind: 'line', says: 'On the calendar: Lunch with Mike, Fri, 12 PM to 1 PM' })
+    expect(r.w.posted.filter((m) => m.type === 'expect').at(-1)).toMatchObject({ choosing: false, open: false })
+  })
+
+  it('nothing of it is sent in a call, nor with any wording turned off', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, { ask: 'What time on Friday?' })
+    await r.hear('put lunch with Mike on Friday')
+    r.w.calls = ['Zoom']
+    const n = r.w.prompts.length
+    await r.hear('around noon')
+    expect(r.w.prompts.length).toBe(n)
+    r.w.calls = []
+    r.set({ any: false })
+    await pass(20 * SEC)
+    await r.hear('put lunch with Mike on Friday')
+    expect([r.w.prompts.length, r.w.rooms.length]).toEqual([n, 1])
+  })
+
+  it('never mind and undo stop it; turned off or into a lesson, it comes to nothing', async () => {
+    for (const how of ['never mind', 'undo', 'off', 'lesson'] as const) {
+      const r = listening({ voice: VOICED })
+      reads(r, due, { ms: 3000 })
+      await r.hear('the report has to be done by Friday')
+      await pass(1000)
+      if (how === 'off') r.set({ on: false })
+      else if (how === 'lesson') r.service.teach(true)
+      else await r.hear(how)
+      await pass(5000)
+      expect(r.engine.state.entries.find((e) => e.title === 'Report')!.due ?? null, how).toBeNull()
+      expect(r.service.light().thinking, how).toBe(false)
+      expect(r.w.boards.map((b) => b?.says).filter(Boolean), how).toEqual(how === 'off' || how === 'lesson' ? ['Working on it'] : ['Working on it', 'Never mind'])
+    }
+  })
+
+  it('sends words to its makers once they said yes to them, and says whether they went', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, { do: [{ op: 'feedback', text: 'The eye is too small.' }] })
+    await r.hear('tell the people who make you that the eye is too small')
+    expect(board(r)).toMatchObject({ kind: 'confirm', says: 'Send this to Mayorly\'s makers: "The eye is too small."?' })
+    // A "yes" that was begun before the question was there was said to somebody else.
+    await r.hear('yes')
+    await pass(0)
+    expect(r.w.letters).toEqual([])
+    await pass(1500)
+    await r.hear('yes')
+    await pass(0)
+    expect([r.w.letters, board(r)?.says]).toEqual([['The eye is too small.'], 'Sent. Thank you'])
+    expect(r.w.logged.join(' ')).not.toMatch(/eye/)
+    r.w.letter = 'the server answered 500'
+    await r.hear('tell the people who make you that the eye is too small')
+    await pass(1500)
+    await r.hear('yes')
+    await pass(0)
+    expect(board(r)?.says).toBe('Not sent: the server answered 500')
+  })
+
+  it('adds a line as it was said when nobody answers what is asked about it, but not over an answer that was begun in time', async () => {
+    const line = 'lunch with Mike on Friday'
+    const r = listening({ voice: VOICED })
+    reads(r, { ask: 'What time on Friday?' })
+    await r.hear(`add ${line}`)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?' })
+    await pass(15 * SEC + 200)
+    // It is off the screen, and an answer may still be on its way.
+    expect(r.w.captured).toEqual([])
+    await pass(5 * SEC)
+    expect(r.w.captured).toEqual([line])
+    expect(board(r)?.says).toBe(`Added: ${line}`)
+    const late = listening({ voice: VOICED })
+    reads(late, { ask: 'What time on Friday?' })
+    await late.hear(`add ${line}`)
+    await pass(17 * SEC)
+    reads(late, { do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] })
+    await late.hear('oh, around noon', { ms: 2200, lag: 400 })
+    await pass(20 * SEC)
+    expect([late.w.captured, late.engine.state.calendar.events.map((e) => e.title)]).toEqual([[], ['Lunch with Mike']])
+  })
+
+  it('the question says that it is at the answer, its time waiting, and goes on asking where that was none', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, { ask: 'What time on Friday?' })
+    await r.hear('put lunch with Mike on Friday')
+    await pass(3 * SEC)
+    const until = board(r)!.until
+    reads(r, {}, { ms: 4000 })
+    await r.hear('who left the door open')
+    await pass(500)
+    expect(board(r)).not.toHaveProperty('busy', true)
+    await pass(500)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?', busy: true })
+    expect(board(r)!.until).toBeGreaterThan(Date.now() + 10 * SEC)
+    await pass(3500)
+    // The four seconds that took are not taken from the person.
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?', until: until + 4 * SEC })
+    expect(board(r)!.busy).toBeUndefined()
+    // Said as its time ends.
+    await pass(board(r)!.until - Date.now() - 500)
+    reads(r, {}, { ms: 5000 })
+    await r.hear('is that the phone')
+    await pass(4 * SEC)
+    expect(board(r)).toMatchObject({ kind: 'ask', busy: true })
+    // Nor is there no time left to say it again.
+    await pass(1100)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?' })
+    expect(board(r)!.until - Date.now()).toBeGreaterThan(2500)
+    // A room that talks on keeps it up for twenty seconds more, and not for good.
+    const from = Date.now()
+    while ((board(r)?.until ?? 0) > Date.now() && Date.now() - from < 60 * SEC) {
+      await r.hear('and then she said that it was fine')
+      await pass(2500)
+    }
+    expect(Date.now() - from).toBeLessThan(25 * SEC)
+    expect(r.w.boards.filter((b) => b?.kind === 'line')).toEqual([])
+  })
+
+  it('stays on the screen for as long as it can be answered, also where that was read before anybody was told', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, { ask: 'What time on Friday?' })
+    await r.hear('put lunch with Mike on Friday')
+    await pass(3 * SEC)
+    const until = board(r)!.until
+    reads(r, {}, { ms: 600 })
+    await r.hear('who left the door open')
+    await pass(1000)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?', until: until + 600 })
+    expect(r.w.boards.some((b) => b?.busy)).toBe(false)
+  })
+
+  it('is asked to its end out loud while an AI reads what was said before it began, and waits after that', async () => {
+    const r = listening({ voice: { ...VOICED, talk: true } })
+    reads(r, { ask: 'What time on Friday?' })
+    await r.hear('put lunch with Mike on Friday')
+    await pass(0)
+    reads(r, {}, { ms: 4000 })
+    await r.hear('is that the phone')
+    await pass(1000)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?', saying: -1 })
+    expect(r.aloud()).toMatchObject({ hushed: false, times: 1 })
+    await r.done()
+    expect(board(r)).toMatchObject({ kind: 'ask', busy: true })
+    await pass(4 * SEC)
+    expect(board(r)).toMatchObject({ kind: 'ask', says: 'What time on Friday?', ms: 15 * SEC })
+    expect(board(r)!.busy).toBeUndefined()
+    expect(board(r)!.until - Date.now()).toBeGreaterThan(13 * SEC)
+  })
+
+  it("a stranger's no is no answer of theirs, and ends nothing it is at", async () => {
+    const r = listening({ voice: { ...VOICED, mine: true }, print: { mean: ME, n: 8 } })
+    reads(r, due, { ms: 3000 })
+    await r.hear('the report has to be done by Friday')
+    await pass(500)
+    for (const words of ['no', 'never mind', 'cancel that', 'undo']) await r.hear(words, { who: TV })
+    await pass(4000)
+    expect(r.engine.state.entries.find((e) => e.title === 'Report')!.due).not.toBeNull()
+  })
+
+  it('goes on listening while a message goes out', async () => {
+    const r = listening({ voice: VOICED })
+    start(r, 'Report')
+    reads(r, { do: [{ op: 'feedback', text: 'The eye is too small.' }] })
+    await r.hear('tell the people who make you that the eye is too small')
+    r.w.post = 6000
+    await pass(1500)
+    await r.hear('yes')
+    await pass(1000)
+    expect(r.service.light().thinking).toBe(true)
+    await r.hear('switch to the dishes')
+    expect(r.title()).toBe('Dishes')
+    await pass(6000)
+    expect([r.w.letters, board(r)?.says ?? r.w.said.at(-1)]).toEqual([['The eye is too small.'], 'Sent. Thank you'])
+  })
+
+  it('leaves a question up that came while it was at something, and says the rest beside the pet', async () => {
+    const r = listening({ voice: VOICED })
+    reads(r, due, { ms: 4000 })
+    await r.hear('the report has to be done by Friday')
+    await pass(1000)
+    await r.hear("switch to Baldur's Gate")
+    expect(board(r)).toMatchObject({ kind: 'choose' })
+    await pass(3500)
+    expect(board(r)).toMatchObject({ kind: 'choose' })
+    expect(r.w.said.at(-1)).toBe('Report: due Fri')
+    await r.hear('the second one')
+    expect(r.title()).toMatch(/^Baldur's Gate/)
+  })
+
+  it('counts as this person at this computer: it takes the desk as anything they do does, but for what is only this one\'s', async () => {
+    const r = listening({ voice: VOICED })
+    start(r, 'Report')
+    const at = r.engine.state.desk.device!.at
+    await pass(5000)
+    reads(r, { do: [{ op: 'settings', computer: { tips: { on: false } } }] })
+    await r.hear('no more tips please, I know the keys')
+    expect([r.engine.state.settings.tips.on, r.engine.state.desk.device!.at]).toEqual([false, at])
+    reads(r, due)
+    await r.hear('the report has to be done by Friday')
+    expect(r.engine.state.desk.device!.at).toBeGreaterThan(at)
+    await r.hear('undo')
+    await r.hear('undo')
+    expect(r.engine.state.entries.find((e) => e.title === 'Report')!.due ?? null).toBeNull()
   })
 })
 

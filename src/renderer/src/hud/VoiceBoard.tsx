@@ -6,10 +6,15 @@ import { boardFit } from './boardFit'
 
 // Voice's board (shared/voiceboard.ts): in the middle of the tomato's screen, set for somebody across the room.
 // Choices are numbered as they are picked, "the second one"; a bar runs down with the time there is to answer. Asked out
-// loud, that time waits, a speaker shows, and the choice being said is the lit one. It takes no click and no key, and
+// loud, that time waits, a speaker shows, and the choice being said is the lit one; it waits as well while an AI reads
+// what was said to it. It takes no click and no key, and
 // nothing under it moves. Only small things move here, by transform and opacity.
 
-const HINT = { choose: 'Say its number, or part of its name. Never mind closes it.', confirm: 'Say yes or no.', line: null }
+const HINT = { choose: 'Say its number, or part of its name. Never mind closes it.', confirm: 'Say yes or no.', ask: 'Say it in your own words, or never mind.', line: null }
+
+/** From so many letters on, words are set to be read; so are several things, each on a line of its own. */
+const LONG = 90
+const isLong = (says: string) => says.length > LONG || says.includes('\n')
 
 /** `onGone`: it has left the screen, by an answer or by its time. */
 export function VoiceBoardLayer({ board, over, onGone }: { board: VoiceBoard | null; over: () => void; onGone?: () => void }) {
@@ -32,6 +37,7 @@ function Card({ board }: { board: VoiceBoard }) {
   // Once for each end: worked out anew at every drawing, the bar would shorten its own time as it runs.
   const left = useMemo(() => Math.max(0, board.until - Date.now()), [board.until])
   const talks = board.saying !== undefined
+  const waits = talks || !!board.busy
   const box = useRef<HTMLElement>(null)
   // Too tall for its screen, everything in it shrinks by --k (hud.css). Its width stays, so no line wraps that did
   // not before, and what is measured once at its own size fits. The type measures otherwise once its font is in.
@@ -50,7 +56,7 @@ function Card({ board }: { board: VoiceBoard }) {
   return (
     <motion.section
       ref={box}
-      className={`voice-board is-${board.kind}`}
+      className={`voice-board is-${board.kind}${isLong(board.says) ? ' is-long' : ''}`}
       role="status"
       initial={{ opacity: 0, y: reduce ? 0 : 18 }}
       animate={{ opacity: 1, y: 0 }}
@@ -77,9 +83,9 @@ function Card({ board }: { board: VoiceBoard }) {
           ))}
         </ol>
       )}
-      {HINT[board.kind] && <p className="voice-hint">{HINT[board.kind]}</p>}
+      {HINT[board.kind] && <p className="voice-hint">{board.busy ? 'Working on it' : HINT[board.kind]}</p>}
       {/* Keyed by its end, so a question asked out loud starts its time when the words are over. */}
-      {board.kind !== 'line' && <i key={talks ? 'waits' : board.until} className={`voice-left${talks ? ' is-waiting' : ''}`} style={{ '--from': left / board.ms, animationDuration: `${left}ms` } as CSSProperties} aria-hidden />}
+      {board.kind !== 'line' && <i key={waits ? 'waits' : board.until} className={`voice-left${waits ? ' is-waiting' : ''}`} style={{ '--from': left / board.ms, animationDuration: `${left}ms` } as CSSProperties} aria-hidden />}
     </motion.section>
   )
 }

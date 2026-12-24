@@ -3,8 +3,9 @@ import type { Action } from '@core/index'
 import { askSiri, siriFile, talkOf, whereIs, type SiriAnswer, type SiriCommand, type SiriFile, type SiriShell } from '../shared/siri'
 import { VOICE_START, type Choice } from '../shared/voice'
 import { freshAccount, signSiri } from './account'
-import { addLine, pickTask, preferred, understand } from './ai'
+import { addLine, longer, pickTask, preferred, understand } from './ai'
 import type { PhoneEngine } from './engine'
+import { submitFeedback } from './feedback'
 import { showDesk } from './live'
 import { API_URL, deviceName, native, writeJson } from './platform'
 import { actAll, current } from './store'
@@ -23,8 +24,12 @@ const FRESH_MS = 1_500
 const SENT_MS = 5_000
 /** The clerk's time to file a line before Siri says it is added; it goes on, and moves the line when it is done. */
 const FILE_MS = 5_000
-/** Its time to say which task a name nothing matches may mean. Siri waits nine seconds for all of it (SiriDesk.swift). */
+/** Its time to say which task a name nothing matches may mean. */
 const PICK_MS = 6_000
+/** Siri waits so long for an answer once a command was taken (`answer` in SiriDesk.swift), less the way back. A longer request has what is left of it. */
+const ANSWER_MS = 13_000
+/** And with what an AI made of it there is still something to do. */
+const LAST_MS = 1_000
 /** Locked in the middle of a command, the page goes on with it when Mayorly is next opened. By then nobody wants the desk moved. */
 const LATE_MS = 60_000
 const LATE = 'That was a while ago. Ask again'
@@ -42,7 +47,7 @@ export interface Handed extends SiriCommand {
 export interface SiriPlugin {
   /** What waits, oldest first, and the conversation so far. A command stays until it is done, so a page that reloads loses none. */
   take(): Promise<{ commands: Handed[]; talk?: string }>
-  done(o: { id: string; says: string; talk: string; options?: Choice[] }): Promise<void>
+  done(o: { id: string; says: string; talk: string; options?: Choice[]; asks?: boolean }): Promise<void>
   /** The names changed: Siri reads the file again. */
   refresh(): Promise<void>
   openShortcuts(): Promise<void>
@@ -50,7 +55,11 @@ export interface SiriPlugin {
   addListener(event: 'command' | 'moved', fn: () => void): Promise<unknown>
 }
 
-export interface SiriDeps extends SiriShell {
+export interface SiriDeps extends Omit<SiriShell, 'more' | 'add'> {
+  /** A line in the lists; the clerk has so many ms to file it before that is said. */
+  add: (line: string, ms: number) => ReturnType<SiriShell['add']>
+  /** What a longer request comes to, in so many ms. */
+  more?: <T>(q: { system: string; prompt: string }, read: (text: string) => T | null, ms: number) => Promise<T | null>
   plugin: SiriPlugin
   /** The account as it is by now, waited for this long at most. */
   fresh(ms: number): Promise<unknown>
@@ -82,15 +91,18 @@ export function siriTaker(deps: SiriDeps): () => Promise<void> {
       act: () => {},
       pickTask: async () => null,
       understand: undefined,
+      more: undefined,
+      tellMakers: undefined,
       add: (line) => {
         added = true
-        return deps.add(line)
+        return deps.add(line, FILE_MS)
       },
     }, VOICE_START, c)
     return added ? r : { says: LATE, talk: VOICE_START }
   }
   const all = async () => {
     let { commands, talk } = await deps.plugin.take()
+    const until = deps.now() + ANSWER_MS
     for (const c of commands) {
       if (answered.includes(c.id)) continue
       answered = [...answered, c.id].slice(-KEPT)
@@ -100,20 +112,25 @@ export function siriTaker(deps: SiriDeps): () => Promise<void> {
       const late = () => c.at !== undefined && deps.now() - c.at > LATE_MS
       let missed = false
       /** What an AI said to it, unless the phone was locked in the meantime. */
-      const inTime = <A extends unknown[], R>(ask: ((...a: A) => Promise<R | null>) | undefined) => ask && (async (...a: A) => {
-        const r = await ask(...a)
-        missed ||= late()
-        return missed ? null : r
-      })
+      const timely = <R>(r: R | null): R | null => ((missed ||= late()) ? null : r)
+      const { pickTask, understand, more } = deps
+      const shell: SiriShell = {
+        ...deps,
+        pickTask: pickTask && (async (words, options) => timely(await pickTask(words, options))),
+        understand: understand && (async (room) => timely(await understand(room))),
+        more: more && (async (q, read) => timely(await more(q, read, Math.max(0, until - deps.now() - LAST_MS)))),
+        // The AI has had its time by then: the clerk files the line in what is left of it, and goes on by itself.
+        add: (line) => deps.add(line, Math.min(FILE_MS, Math.max(LAST_MS, until - deps.now()))),
+      }
       // Done there, and how to take it back was lost with the answer: "undo" must not take back the one before.
-      let r: SiriAnswer = there ? { says: 'Done', talk: VOICE_START } : late() ? await lateOne(c) : await askSiri({ ...deps, pickTask: inTime(deps.pickTask), understand: inTime(deps.understand) }, parsed(talk), c)
+      let r: SiriAnswer = there ? { says: 'Done', talk: VOICE_START } : late() ? await lateOne(c) : await askSiri(shell, parsed(talk), c)
       if (missed) r = { says: LATE, talk: VOICE_START }
       // Done is done, though the phone could not write it down.
       await deps.saved().catch(() => {})
       // The server may have done another meanwhile, with this page busy: that one is what "undo" takes back.
       const since = (await deps.plugin.take()).talk
       talk = since === talk ? JSON.stringify(r.talk) : since
-      await deps.plugin.done({ id: c.id, says: r.says, talk: talk ?? '', ...(r.options ? { options: r.options } : {}) })
+      await deps.plugin.done({ id: c.id, says: r.says, talk: talk ?? '', ...(r.options ? { options: r.options } : {}), ...(r.asks ? { asks: true } : {}) })
     }
   }
   return () => (queue = queue.then(all).catch((err) => console.warn('[siri]', err instanceof Error ? err.message : String(err))))
@@ -163,8 +180,8 @@ export function startSiri(engine: PhoneEngine): void {
     state: current,
     now: Date.now,
     act: (actions: Action[]) => actAll(actions),
-    add: async (line) => {
-      const undo = await addLine(line, FILE_MS)
+    add: async (line, ms) => {
+      const undo = await addLine(line, ms)
       return { undo, where: whereIs(current(), undo) }
     },
     // As it stands when she is asked: a key may come over from a computer, and the setting may be turned off. Then no
@@ -175,6 +192,10 @@ export function startSiri(engine: PhoneEngine): void {
     get understand() {
       return current().settings.voice.any ? understand() : undefined
     },
+    get more() {
+      return current().settings.voice.any ? longer() : undefined
+    },
+    tellMakers: (text) => submitFeedback(text, null).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err))),
     signed: signSiri,
     fresh: freshAccount,
     saved: () => engine.keep(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pauseAfter, shaped } from '../../shared/voice'
-import { Listener, LONG_MS, PAUSE_MS, RATE, SPEECH_MS, WINDOW, type Utterance, type Words } from './listener'
+import { Listener, LONG_MS, LONGEST_MS, PAUSE_MS, RATE, SPEECH_MS, WINDOW, type Utterance, type Words } from './listener'
 
 // The listener cuts sound into utterances. The detector here is a stand-in with the same habits as Silero's: it says
 // somebody speaks only once they have for SPEECH_MS, and that they stopped only after PAUSE_MS of quiet.
@@ -56,6 +56,7 @@ function room(o: Room = {}) {
   const ears = new Listener({
     engine,
     wait: (t) => pauseAfter(t, false),
+    goesOn: ({ text }) => text.startsWith('tell the makers'),
     meant: (words) => shaped(words.text, false),
     apart(words, around) {
       over.push([words.text, read(around)])
@@ -151,6 +152,18 @@ describe('what is no command', () => {
     await r.play([500, ['a long story', LONG_MS + 2000], 2000, ['pause', 400], 1000])
     expect(r.asked).toEqual(['pause'])
     expect(texts(r)).toEqual(['pause'])
+  })
+
+  it('but what so far is a longer request may take its time, whole, and never more than half a minute', async () => {
+    for (const slow of [0, 900]) {
+      const r = room({ slow })
+      await r.play([500, ['tell the makers', 3000], 400, ['the eye is lovely', 4000], 400, ['but far too small', 4000], 3000])
+      expect(r.heard.map((u) => u.text), `${slow}`).toEqual(['tell the makers the eye is lovely but far too small'])
+      expect(r.heard[0].ms).toBeGreaterThan(LONG_MS)
+    }
+    const r = room()
+    await r.play([500, ['tell the makers', 3000], 400, ['the eye is lovely', LONGEST_MS], 3000, ['pause', 400], 1000])
+    expect(r.heard.map((u) => u.text)).toEqual(['pause'])
   })
 
   it('a knock is too short, and one the recognizer finds no words in leaves the quiet around it', async () => {
@@ -261,7 +274,7 @@ describe('over a quieter voice that keeps talking', () => {
     // For longer than its sound is kept: nothing to compare with, and nothing made up.
     const late = room()
     await late.play([talk('so what I would do here', 4000)])
-    await late.play([25_000], WINDOW, true)
+    await late.play([LONGEST_MS + 15_000], WINDOW, true)
     await late.play([talk('is go', 300), ['pause', 400], talk('back to the start', 2000), 1500])
     expect(late.over.map(([, around]) => around)).toEqual([''])
   })

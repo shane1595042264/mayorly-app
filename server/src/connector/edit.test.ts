@@ -148,6 +148,7 @@ describe('entries', () => {
       checklist: [{ text: 'Total', done: true }, { text: 'Send' }], switch_rules: ['Pat calls'], up_next: true,
     })
     expect(r.entry).toMatchObject({ title: 'Send the December invoice', ledger: { code: 'HOM' }, estimate_min: 20, notes: 'To Pat.', due: '2026-12-15T17:00', position: 1, up_next: true, switch_rules: ['Pat calls'] })
+    expect(r.summary).toBe('Updated "Send the December invoice". It is now in Home.')
     expect(r.entry.checklist).toMatchObject([{ text: 'Total', done: true }, { text: 'Send', done: false }])
     const after = await doc()
     expect(after.state.desk).toEqual(before.state.desk)
@@ -253,7 +254,7 @@ describe('entries', () => {
   })
 
   it('turns an entry into a couch item, and counts the time', async () => {
-    await ok('mayorly_move_to_couch', { entry_id: idOf('fix the sink') })
+    expect((await ok('mayorly_move_to_couch', { entry_id: idOf('fix the sink') })).summary).toBe('"fix the sink" is now on the couch list and out of the flow.')
     expect((await doc()).state.leisure.some((x) => x.title === 'fix the sink')).toBe(true)
     expect(await ok('mayorly_get_record', { days: 2 })).toMatchObject({ by_day: [{ day: '2026-12-14', focus_min: 10 }], by_ledger: [{ ledger: 'Work', focus_min: 10 }] })
     // An interval over midnight is split between its days.
@@ -381,7 +382,7 @@ describe('chores', () => {
     expect(r.added.map((c: any) => c.title)).toEqual(['Dishes', 'Water the plants'])
     expect(r.summary).toContain('Already there: "dishes"')
     const [dishes, plants] = r.added
-    await ok('mayorly_chore', { action: 'update', chore_id: plants.id, title: 'Water the ferns' })
+    expect((await ok('mayorly_chore', { action: 'update', chore_id: plants.id, title: 'Water the ferns' })).summary).toBe('The chore is now "Water the ferns".')
     // Another's name is refused, and said, rather than answered as if it had worked.
     expect(await call('mayorly_chore', { action: 'update', chore_id: plants.id, title: 'DISHES' })).toMatchObject({ error: true })
     expect((await ok('mayorly_list_chores')).chores.map((c: any) => c.title)).toEqual(['Dishes', 'Water the ferns'])

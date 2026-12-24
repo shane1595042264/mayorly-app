@@ -21,12 +21,19 @@ export interface FeedbackSent {
 /** The longest edge a screenshot is sent at: enough to read the app, small enough to upload. */
 export const FEEDBACK_SHOT_PX = 1600
 
+/** The server files it in a second or two; with a picture it has to get there first. */
+const SEND_MS = 15_000
+const SHOT_MS = 90_000
+
 export async function sendFeedback(apiUrl: string, token: string | null, platform: string, version: string, d: FeedbackDraft): Promise<FeedbackSent> {
   if (!apiUrl) throw new Error('Feedback needs the internet build of Mayorly')
   const res = await fetch(`${apiUrl}/feedback`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ text: d.text, platform, version, screenshot: d.screenshot ?? undefined }),
+    signal: AbortSignal.timeout(d.screenshot ? SHOT_MS : SEND_MS),
+  }).catch((err: unknown) => {
+    throw new Error((err as { name?: string } | null)?.name === 'TimeoutError' ? 'No answer in time' : 'The server could not be reached')
   })
   const body = (await res.json().catch(() => ({}))) as { key?: string; error?: string }
   if (!res.ok || !body.key) throw new Error(body.error ?? `The server answered ${res.status}`)

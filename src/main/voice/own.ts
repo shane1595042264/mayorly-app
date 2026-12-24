@@ -30,7 +30,7 @@ const SILENT = -75
  * way did it take itself for somebody. With most of its voice taken out by Chromium it hears a voice beside it in 140 ms
  * and one from across a kitchen in 225; without that it is slow to believe one, and only a loud one stops it.
  */
-const TAKEN_OUT = { bands: 2, voice: 4, of: 6, first: 2, letsGo: 1 }
+const TAKEN_OUT = { bands: 2, voice: 4, of: 6, first: 2, letsGo: 1.5 }
 const LEFT_IN = { bands: 3, voice: 6, of: 9, first: 0.6, letsGo: 0.6 }
 
 /**

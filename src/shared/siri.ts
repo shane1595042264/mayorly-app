@@ -1,7 +1,7 @@
 import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
 import { deskEnd } from './switchlog'
-import { asSaid, digitsOf, makeVoice, offered, ONLY_WHEN, tasksCalled, tidy, TO_DO, unthanked, VOICE_START, type Choice, type Done, type VoiceReply, type VoiceShell, type VoiceState } from './voice'
+import { butFor, asSaid, covers, digitsOf, makeVoice, nothingOf, offered, saidAgain, soOf, ONLY_WHEN, tasksCalled, tidy, TO_DO, unthanked, VOICE_START, type Choice, type Done, type VoiceReply, type VoiceShell, type VoiceState } from './voice'
 
 /**
  * Siri on the iPhone (MAYOR-83, docs/voice.md): one command at a time, said to Mayorly on purpose. So unlike what a
@@ -18,15 +18,25 @@ export interface SiriCommand {
   taskId?: Id
   /** The task's title, the words or the line. */
   text: string
+  /** Of `switch`: it was picked from the tasks she had just asked about; false, it was named by itself. An app from before this does not say. */
+  picked?: boolean
+}
+
+/** The conversation as it is kept between two commands. */
+export interface SiriTalk extends VoiceState {
+  /** What takes a line out of the lists again that is in as it was said while she asks about it: nobody may answer. */
+  placed?: Action[]
 }
 
 export interface SiriAnswer {
   /** What Siri says back: always something. */
   says: string
   /** The conversation, kept on the phone for the next command: what "undo" takes back. */
-  talk: VoiceState
+  talk: SiriTalk
   /** Several tasks fit, and Siri asks which. */
   options?: Choice[]
+  /** What she says is a question, to be answered in any words: the next thing said to her is that. */
+  asks?: true
 }
 
 /** A line that was added: how to take it back, and where it went, where that is known by now. */
@@ -35,7 +45,7 @@ export interface Landed {
   where: string | null
 }
 
-export interface SiriShell extends Pick<VoiceShell, 'state' | 'now' | 'pickTask' | 'understand'> {
+export interface SiriShell extends Pick<VoiceShell, 'state' | 'now' | 'pickTask' | 'understand' | 'more' | 'tellMakers' | 'newId'> {
   /** Done as the person on this phone. */
   act: (actions: Action[]) => void
   add: (line: string) => Promise<Landed>
@@ -47,6 +57,9 @@ export interface SiriShell extends Pick<VoiceShell, 'state' | 'now' | 'pickTask'
 const CHOICES = 10
 const HELP = 'Not sure what to do with that. Try "switch to" and a task, "pause", or "what\'s on".'
 const NO_LINE = 'Nothing was added. Say "add" and the task'
+const NOTHING = 'Nothing done'
+/** Part of what they asked for was done before she asked about the rest. */
+const REST_LEFT = 'The rest is left out'
 const notThere = (name = 'that') => `No task like ${name}. To add it, say "add" and the task`
 /** Asked of Mayorly, or of the phone, and nothing to add. */
 const NOT_TO_DO = /^(?:cancel|change|clear|complete|do|drop|file|finish|go|look|move|play|run|set|start|talk|tell|thank|turn)\b/
@@ -84,6 +97,8 @@ const FOR_TODAY = / for(?: (?:now|today|tonight|the (?:day|night|evening|week|mo
 /** A command after a line to add, or a line after a command: two things, which only an AI takes apart. */
 const AND_THEN = /\S+ (?:(?:and|then)(?: then)? (?:switch|swap|pause|stop|resume|skip|undo|start|go (?:back )?to|get back to|clear|finish|take (?:a|five)|put|mark|add|remind me)\b|(?:and )?(?:then|after that) (?!(?:instead|again)\b)\S)/
 const NEVER = /^(?:switch to )?(?:no|nothing|never ?mind|cancel|forget it|(?:hold|hang) on|wait|(?:just )?(?:a|one) (?:second|sec|moment|minute))$/
+/** Said to a question, these ask for a moment. */
+const A_MOMENT = /^(?:(?:hold|hang) on|wait|(?:just )?(?:a|one) (?:second|sec|moment|minute))$/
 /** Said on the way to a command: "just pause", "I want to pause", "ask Mayorly to pause", "can we pause". */
 const ON_THE_WAY = /^(?:(?:just|now|and|then|actually|quickly|yes|yeah|so|to|lets|let me|i (?:want|need|have|would like) to|id like to|time to|(?:can|could|may) (?:we|i)|(?:tell|ask) (?:mayorly|merely|mayor ?lee|tomato|it|them)(?: to| that)?) )+(?=\S)/
 /** A pause for a while, which nothing ends by itself. */
@@ -109,11 +124,32 @@ const TO_MY_LIST = /^(?:to|on) (?:my|the|our) (?:(to-?do|to do|shopping|grocery|
 /** Whether there is a task in a line: "5 minutes" is a length, in words too, "tomorrow" a day, and "legal:" a ledger. */
 const says = (line: string, s: MayorlyState) => !NO_LINES.test(tidy(line)) && !ONLY_WHEN.test(tidy(line)) && [line, digitsOf(tidy(line))].every((x) => prefixClerk.file(x, s.ledgers).title !== '')
 
+/** A question of a longer request waits this long for the next thing said to her. */
+const ASKED_MS = 2 * 60_000
+type Asking = NonNullable<VoiceState['window']>
+/** What a longer request still has to be told: more of it, which one, or yes. */
+const isOpen = (w: VoiceState['window'] | undefined): w is Asking => w?.kind === 'more' || (w?.kind === 'maybe' && w.deed?.do === 'ops') || (w?.kind === 'choose' && !!w.ops)
+/** It is answered in words, and not by picking one. */
+const inWords = (w: VoiceState['window'] | undefined): boolean => isOpen(w) && w.kind !== 'choose'
+
+/** What of it is done by the time she asks. */
+const doneOf = (w: VoiceState['window'] | undefined): string => (isOpen(w) && 'done' in w && w.done) || ''
+
+/** What an act was, written down so that this version can take it back. */
+function whole(d: Done | undefined | null): boolean {
+  const both = (x: Done['settings']) => x === undefined || (!!x && typeof x.was === 'object' && typeof x.is === 'object')
+  return !!d && typeof d.at === 'number' && typeof d.says === 'string' && (Array.isArray(d.undo) || (d.undo === null && !!d.changed)) && (d.desk === undefined || Array.isArray(d.desk.back))
+    && both(d.settings) && (d.changed === undefined || (Array.isArray(d.changed?.things) && both(d.changed.settings))) && (d.first === undefined || whole(d.first))
+}
+
 /** The conversation as it was kept, or a new one when that says nothing: from another version, or none yet. */
-export function talkOf(raw: unknown): VoiceState {
-  const last = (raw as Partial<VoiceState> | null | undefined)?.last
-  const whole = !!last && typeof last.at === 'number' && typeof last.says === 'string' && Array.isArray(last.undo) && (last.desk === undefined || Array.isArray(last.desk.back))
-  return whole ? { ...VOICE_START, last } : VOICE_START
+export function talkOf(raw: unknown): SiriTalk {
+  const { last, window, placed, answered } = (raw ?? {}) as Partial<SiriTalk>
+  const open = isOpen(window) && typeof window.until === 'number' && (window.kind === 'more' ? typeof window.says === 'string' && typeof window.so === 'string'
+    : window.kind === 'maybe' ? typeof window.says === 'string' && window.deed.do === 'ops' && Array.isArray(window.deed.ops)
+    : window.kind === 'choose' && Array.isArray(window.options) && Array.isArray(window.ops?.list) && Array.isArray(window.ops.refs))
+  const told = typeof answered?.at === 'number' && typeof answered.so === 'string' && typeof answered.says === 'string'
+  return { ...VOICE_START, ...(whole(last) ? { last } : {}), ...(told ? { answered } : {}), ...(open ? { window, ...(Array.isArray(placed) ? { placed } : {}) } : {}) }
 }
 
 /** The most of a title that is read out. */
@@ -127,8 +163,16 @@ function spoken(words: string, s: MayorlyState): string {
 /** One act, however often what is kept of it was written down since. */
 const isDone = (a: Done | null, b: Done) => a?.at === b.at && a.says === b.says && a.did === b.did
 
+/** A line that is on the list as it was said, since nobody answered what she asked about it, and the way back from it; null when it is gone. */
+function asItWasSaid(s: MayorlyState, undo: Action[], at: number): Done | null {
+  const title = undo.map((a) => titleOf(s, [a])).filter(Boolean).join('. ')
+  return title ? { at, undo, says: `Took back: ${title}`, did: `Added ${title}` } : null
+}
+
 /** One command, carried out, and what Siri says. */
-export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand): Promise<SiriAnswer> {
+export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTalk, c: SiriCommand): Promise<SiriAnswer> {
+  // Nobody answered in time.
+  if (put && talk.window && shell.now() > talk.window.until) talk.last = asItWasSaid(shell.state(), put, talk.window.until) ?? talk.last
   const landing: Promise<Landed>[] = []
   /** What came of it so far, one thing after another, and what the desk was on then. Two things may be said in one breath. */
   let told: { reply: VoiceReply; on: ReturnType<typeof deskEnd>; runs: boolean }[] = []
@@ -146,10 +190,27 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
     },
     pickTask: shell.pickTask,
     understand: shell.understand,
+    // "Add Task" adds it: what an AI has a question about, or only something to say of, is a line as it is.
+    more: shell.more && (async (q, read) => {
+      const a = await shell.more!(q, read)
+      return c.kind === 'add' && a && typeof a === 'object' && 'ops' in a && ((a as { ask?: unknown }).ask || !(a as { ops: unknown[] }).ops.length) ? null : a
+    }),
+    tellMakers: shell.tellMakers,
+    newId: shell.newId,
     // Nothing is asked twice: "undo" is there for a slip.
     options: () => ({ askBeforeClear: false, sure: 'eager', direct: true, tz: shell.tz, aiOnly: reading === 'only', ...(shell.understand || reading ? { reads: () => (reading ? 1 : null) } : {}) }),
     show: (reply) => void told.push({ reply, on: deskEnd(shell.state()), runs: shell.state().desk.status === 'running' }),
-  }, { ...talk, asleep: false, window: null })
+  }, { ...talk, asleep: false, window: talk.window && shell.now() <= talk.window.until ? talk.window : null })
+  /** The line that is in as it was said, of the question that is still up; and what was said for that. */
+  let placed = voice.state.window && put ? put : null
+  const so = soOf(voice.state.window)
+  /** What "never mind" comes to: a part may be done. */
+  const refused = doneOf(voice.state.window) ? REST_LEFT : NOTHING
+  /** Something else was made of it, or nothing is to be. */
+  const unplaced = () => {
+    if (placed) shell.act(placed)
+    placed = null
+  }
   const before = deskEnd(shell.state())?.key
   const stopped = shell.state().desk.status === 'paused'
   const resting = () => shell.state().desk.block?.kind === 'rest'
@@ -158,6 +219,9 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
   const worded = async ({ reply: r, on, runs }: (typeof told)[number], nth: number, after: boolean): Promise<string> => {
     if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return ''
     const { window } = voice.state
+    // What was done, or that nothing could be made of the answer, comes before the question.
+    if (r.kind === 'asks') return [r.shown, r.says].filter(Boolean).join('. ')
+    if (r.kind === 'confirm' && inWords(window)) return r.says
     // "Start a task for the taxes", and there is none: one she would have to ask about again.
     if (r.kind === 'confirm') return notThere(window?.kind === 'maybe' && window.deed.do === 'new' ? window.deed.text : undefined)
     // Of one alone: "Did you mean 1:1 with Mike?"
@@ -168,18 +232,22 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
       return landed && !landed.undo.length ? `Already on the couch: ${prefixClerk.file(r.line, shell.state().ledgers).title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? []) ?? r.line}${r.says.slice(`Added: ${r.line}`.length)}`
     }
     // Sleep, and an answer to nothing: for a computer, which listens by itself.
-    if (r.kind === 'say') return r.own ? 'That is for a computer that listens' : after ? r.says.replace(/^Already on /, 'On ') : r.says
+    if (r.kind === 'say') return r.says === 'Never mind' ? refused : r.own ? 'That is for a computer that listens' : after ? r.says.replace(/^Already on /, 'On ') : r.says
     return r.says === 'Back' && runs && on && on.key !== before ? `Back on ${on.title}` : (r.says ?? 'Done')
   }
   /** What a reply comes to, with what was done before it in the same breath; null when it is none. */
   const said = async (r: VoiceReply): Promise<SiriAnswer | null> => {
     if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return null
-    const { window } = voice.state
+    // A question is open for as long as she asks it, and an "okay" said later is none to it. What was done or answered
+    // beside it leaves it where it was, and nobody sees that: she asks it again.
+    const again = 'keeps' in r && !!r.keeps && isOpen(voice.state.window)
+    const window = again || r.kind === 'asks' || r.kind === 'confirm' || r.kind === 'choose' ? voice.state.window : null
     const options = window?.kind === 'choose' ? window.options.slice(0, CHOICES) : undefined
     const each: string[] = []
     let lines = 0
     for (const x of told) each.push(await worded(x, x.reply.kind === 'capture' ? lines++ : 0, each.length > 0))
-    let words = each.filter(Boolean).join('. ')
+    // Two undos of one breath are one to them.
+    let words = [...new Set(each.filter(Boolean))].join('. ')
     const { desk } = shell.state()
     const now = deskEnd(shell.state())
     if (r.kind === 'act') {
@@ -188,16 +256,57 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
       // Behind a lock these words are all there is: a clock that runs on with something else says with what.
       else if (desk.status === 'running' && now && now.key !== before && !words.includes(now.title)) words += `. Now on ${now.title}`
     }
-    return { says: spoken(words, shell.state()), talk: { ...VOICE_START, last: voice.state.last }, ...(options ? { options } : {}) }
+    if (again) words = [words.replace(/[.\s]+$/, ''), window?.kind === 'choose' ? 'Which one?' : (window as { says: string }).says].filter(Boolean).join('. ')
+    /** What it is to be answered with next, without the line: that is in by then. */
+    const { line, ...asked } = isOpen(window) ? { line: undefined, ...window, until: shell.now() + ASKED_MS } : { line: undefined, kind: null }
+    const goesOn = (words: string) => so !== '' && words.startsWith(so)
+    const at = shell.state()
+    const did = goesOn(soOf(window)) ? doneOf(window) : ''
+    const made = told.flatMap(({ reply }) => (reply.kind === 'act' && reply.ops && goesOn(reply.ops.so) ? reply.ops.list : []))
+    const not = told.flatMap(({ reply }) => (reply.kind === 'act' && reply.ops?.not) || [])
+    const title = (undo: Action[]) => undo.map((a) => titleOf(at, [a])).filter(Boolean).join('. ')
+    /** She asks about it still, or that part could not be done: it stays as it was said. */
+    const waits = (a: Action) => (made.length ? !nothingOf(not, title([a]), at) && nothingOf(made, title([a]), at) : window?.kind === 'more' && goesOn(window.so) && !covers([did], title([a])))
+    // The question is over, and nothing came of it: said, and "undo" is of that.
+    const given = placed && !window && r.kind === 'say' ? r.says.match(/^(.*)\. Say it (?:again|another way)$/)?.[1] : undefined
+    const last = given === undefined ? voice.state.last : asItWasSaid(at, placed!, shell.now())
+    if (given !== undefined && last) words = `Added: ${title(placed!)}. ${given}`
+    const undid = !!talk.last && (voice.state.last?.at ?? 0) < talk.last.at
+    // The same again, or whole this time, is one line.
+    const adds = [line, ...told.map(({ reply }) => (reply.kind === 'capture' ? reply.line : undefined))].flatMap((x) => x?.split('\n') ?? [])
+    if (placed && placed.every((a) => adds.some((x) => saidAgain(title([a]), x)))) unplaced()
+    if (line !== undefined) {
+      placed = []
+      for (const x of (line as string).split('\n')) placed.push(...(await shell.add(x)).undo)
+    } else if (placed && (made.length || did || (undid && !window) || (r.kind === 'say' && r.says === 'Never mind'))) {
+      // Changed itself, it is what they wanted.
+      const its = placed.map((a) => ('id' in a ? a.id : null))
+      if (made.some((o) => o.of?.some((x) => its.includes(x.id)))) placed = null
+      else {
+        const stay: Action[] = placed.filter(waits)
+        placed = placed.filter((a) => !stay.includes(a))
+        unplaced()
+        if (stay.length) placed = stay
+      }
+    } else if (!goesOn(soOf(window))) placed = null
+    return { says: spoken(words, shell.state()), talk: { ...VOICE_START, last, ...(voice.state.answered ? { answered: voice.state.answered } : {}), ...(asked.kind ? { window: asked, ...(placed ? { placed } : {}) } : {}) }, ...(options ? { options } : {}), ...(inWords(window) ? { asks: true } : {}) }
   }
-  const only = (words: string): SiriAnswer => ({ says: spoken(words, shell.state()), talk })
+  const only = (words: string): SiriAnswer => ({ says: spoken(words, shell.state()), talk: { ...talk, window: null } })
   /** One thing said to the command layer, and what comes of it. */
   const take = async (go: () => VoiceReply | Promise<VoiceReply>): Promise<SiriAnswer | null> => {
     told = []
     let first = voice.state.last?.first
     let r = await go()
-    // What was done in one breath goes back in one: here nobody sees that there was more.
-    for (; r.kind === 'act' && first && isDone(voice.state.last, first); first = first.first) r = await voice.hear('undo')
+    // What was done in one breath goes back in one: here nobody sees that there was more. Nor does a part that was
+    // changed by hand since keep the rest from going back.
+    const undoing = told.length === 1 && (r.kind === 'act' || r.kind === 'say') && !!first && isDone(voice.state.last, first)
+    for (; undoing && first && isDone(voice.state.last, first); first = first.first) {
+      const next = await voice.hear('undo')
+      if (next.kind === 'act' || r.kind !== 'act') r = next
+    }
+    // All of it in one sentence, with what stays as it is.
+    const stays = told.flatMap(({ reply }) => ('stays' in reply && reply.stays) || [])
+    if (undoing && stays.length && r.kind === 'act') told = [{ ...told.at(-1)!, reply: { ...r, says: `Back, but for ${butFor(stays)}` } }]
     // In a rest "I'm back" can only mean the work.
     if (told.length === 1 && r.kind === 'say' && r.says === 'Already going' && resting()) {
       told = []
@@ -211,7 +320,8 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
     reading = only ? 'only' : true
     return take(() => voice.hear(words, steps && { read: async () => steps })).finally(() => { reading = false })
   }
-  const add = async (text: string, heard?: string) => {
+  /** `asks`: an AI may have a question about it. "Add Task" adds it, whatever that would be. */
+  const add = async (text: string, heard?: string, asks = true) => {
     const [to, which] = text.trim().match(TO_MY_LIST) ?? ['']
     const rest = unthanked(text.trim().slice(to.length))
     const line = /^(?:shopping|grocer)/i.test(which ?? '') && !TO_DO.test(foldSearch(rest)) ? `buy ${rest}` : rest
@@ -219,17 +329,49 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
     if (TIME.test(t)) return only(`Nothing was added. ${KEEPS}`)
     // "Remind me in five minutes", and not of what.
     if (TIME.test(t.replace(/^in /, ''))) return only(NO_LINE)
-    return line && says(line, shell.state()) ? ((await take(() => voice.add(line, heard))) ?? only(HELP)) : only(NO_LINE)
+    if (!line || !says(line, shell.state())) return only(NO_LINE)
+    const r = await take(async () => {
+      const r = await voice.add(line, heard)
+      if (asks || !voice.state.window) return r
+      told = []
+      voice.late(true)
+      return told.at(-1)?.reply ?? r
+    })
+    return r ?? only(HELP)
   }
-  if (c.kind === 'switch') return (await take(() => voice.pick(c.taskId ?? '', c.text))) ?? only(HELP)
+  if (c.kind === 'switch') {
+    // Which of them the change was meant for that she has just asked about. Named by itself it is where to go, whatever
+    // she asked: "Which one?" to be deleted, and "switch to the sink" deletes no sink.
+    // An app from before she had such questions does not say which of the two it was.
+    const one = c.picked === false || (c.picked === undefined && isOpen(voice.state.window)) ? null : await take(() => voice.choose(c.taskId ?? ''))
+    if (one) return one
+    voice.close()
+    return (await take(() => voice.pick(c.taskId ?? '', c.text))) ?? only(HELP)
+  }
   if (c.kind === 'add') {
+    voice.close()
     // "What should I add?" "Add buy milk to groceries."
-    const line = voice.would(c.text)
-    return add(line.kind === 'capture' ? line.line : c.text, line.kind === 'capture' ? c.text : undefined)
+    const would = voice.would(c.text)
+    const line = would.kind === 'capture' || would.kind === 'ask' ? would.line : undefined
+    return add(line ?? c.text, line === undefined ? undefined : c.text, false)
   }
   // "Can you pause it" is said to Mayorly here, and to nobody else.
   const text = c.text.trim().replace(/^(?:hey[\s,]+)?siri[\s,]+(?=\S)/i, '').replace(/^(?:(?:hey|ok|okay|please)[\s,]+)*(?:can|could|would|will) you (?:please )?/i, '')
   const short = tidy(text).replace(ON_THE_WAY, '')
+  if (voice.state.window) {
+    // The answer to what she asked, in any words. A command is still one, and whatever else is said ends the question.
+    // "Never mind" is an answer to nothing, and "no" one to what an AI asked back: should it repeat?
+    // "Hang on" asks for a moment, and is asked again; "one minute" may be the answer.
+    const moment = A_MOMENT.test(tidy(text))
+    if (NEVER.test(tidy(text)) && !moment && !(voice.state.window.kind === 'more' && /^(?:no|nothing)$/.test(tidy(text)))) {
+      unplaced()
+      return only(refused)
+    }
+    const answered = moment && !/minute$/.test(tidy(text)) ? null : await as(text)
+    if (answered) return answered
+    if (moment && isOpen(voice.state.window)) return (await said({ kind: 'say', says: '', keeps: true })) ?? only(HELP)
+    voice.close()
+  }
   /** Not done yet, or only for now. */
   const yet = YET.test(foldSearch(text)) || FOR_TODAY.test(foldSearch(text))
   /** What these words are as a command, or null. */
@@ -237,7 +379,10 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
     const t = tidy(words)
     const back = t.match(BACK)?.[1]
     if (back && !tasksCalled(shell.state(), back).tasks.length) return hear('switch')
-    if (NEVER.test(t)) return only('Nothing done')
+    if (NEVER.test(t)) {
+      unplaced()
+      return only(refused)
+    }
     if (ADD_WHAT.test(t)) return only(NO_LINE)
     const line = voice.would(words)
     if (line.kind === 'capture' && (!says(line.line, shell.state()) || TIME.test(digitsOf(tidy(line.line))))) return /remind/.test(t) ? only(NO_LINE) : add(line.line)

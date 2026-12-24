@@ -268,7 +268,7 @@ const SAYINGS: [string, string][] = [
   ["What's on in Mayorly", 'The task, and how long is left'],
 ]
 /** What to say once she listens for Mayorly: with an AI of theirs to read it, and without. */
-const ASKING = { any: "Then say it your own way: I'm gonna cook now, that one's finished, add buy milk", book: 'Then one of these: done, add buy milk, skip the rest, undo' }
+const ASKING = { any: "Then say it your own way: I'm gonna cook now, that one's finished, add buy milk, move the dentist to Friday, what's left today", book: 'Then one of these: done, add buy milk, skip the rest, undo' }
 
 // Siri (src/phone/siri.ts): she wants an app's name in what is said, unless a shortcut of your own has a name for it.
 function Siri() {
@@ -306,7 +306,7 @@ function Siri() {
       </p>
       {any && (reads || !!account) && (
         <p className="help">
-          What is no command goes as text to the provider of your AI key, with the titles of your open tasks and couch items and what is on the desk, and to a second one of yours only if the first is slow or refuses. {account ? "With Mayorly open the iPhone sends it. Closed or locked, Mayorly's server does, with the key your account keeps for your devices, and it keeps none of it." : 'The iPhone sends it itself.'}
+          What is no command goes as text to the provider of your AI key, with the titles of your open tasks and couch items, the names of your chores and of this week's events and what is on the desk, and when you ask for more than the timer, the rest of what is in Mayorly, such as your calendar, notes and settings. A second one of yours gets it only if the first is slow or refuses. {account ? "With Mayorly open the iPhone sends it. Closed or locked, Mayorly's server does, with the key your account keeps for your devices, and forgets it within five minutes." : 'The iPhone sends it itself.'}
         </p>
       )}
     </section>

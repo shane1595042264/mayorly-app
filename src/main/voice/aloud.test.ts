@@ -139,6 +139,18 @@ describe('what is said out loud', () => {
     expect(x.speaking).toEqual([true, false, true, false, true, false])
   })
 
+  it('tells the page as well when somebody speaks into it: the next thing to say may still be on its way there', async () => {
+    const x = setup()
+    x.a.say(['You have three coins.'], false)
+    await pass(0)
+    x.a.say(THREE, true)
+    await pass(0)
+    const [first, second] = x.page.flatMap((m) => (m.type === 'talk' ? [m.id] : []))
+    // Spoken into the end of the first, of which the voice process told the page.
+    x.a.fromEar({ type: 'over', ms: 900 })
+    expect(x.page.filter((m) => m.type === 'hush').map((m) => m.id)).toEqual([first, second])
+  })
+
   it('where nobody knows what was said into it, it asks again and leaves a moment before what is left, in the question itself as well', async () => {
     const x = setup()
     x.a.say(THREE, true)

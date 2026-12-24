@@ -75,6 +75,9 @@ struct TaskEntity: AppEntity {
     var command: SiriCommand {
         id.hasPrefix(Self.words) ? SiriCommand(kind: .say, text: "switch to \(title)") : SiriCommand(kind: .pick, taskId: id, text: title)
     }
+
+    /// The answer to "Which one?", for whatever she asked it.
+    var answer: SiriCommand { SiriCommand(kind: .pick, taskId: id, text: title, picked: true) }
 }
 
 @available(iOS 17.0, *)
@@ -134,26 +137,38 @@ struct SwitchTaskIntent: MayorlyIntent {
         let a = await ask(task.command)
         guard a.options?.isEmpty == false else { return said(a) }
         guard let one = try await $task.which(a) else { return said(.nothing) }
-        return said(await ask(one.command))
+        return said(await ask(one.answer))
     }
 }
 
 @available(iOS 17.0, *)
 struct AskIntent: MayorlyIntent {
     static let title: LocalizedStringResource = "Ask Mayorly"
-    static let description = IntentDescription("Say what to do: switch to the dishes, pause, done, what's on, add buy milk, undo. In a shortcut of your own, Siri runs it by the name you give it.")
+    static let description = IntentDescription("Say what to do in your own words: switch to the dishes, pause, done, what's on, add buy milk, move lunch to one, make my blocks 45 minutes, undo. In a shortcut of your own, Siri runs it by the name you give it.")
     @available(iOS 26.0, *) static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
     static var parameterSummary: some ParameterSummary { Summary("Ask Mayorly to \(\.$words)") }
 
     @Parameter(title: "What to do", requestValueDialog: "What should it do?") var words: String
     /// Which one, when several tasks fit.
     @Parameter(title: "Task") var one: TaskEntity?
+    /// Nobody is asked for ever.
+    private static let rounds = 4
 
+    /// What she still has to know is asked for at once: which task, a time, a yes. Left without an answer, the question
+    /// waits two minutes for the next "Ask Mayorly".
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let a = await ask(SiriCommand(kind: .say, text: words))
-        guard a.options?.isEmpty == false else { return said(a) }
-        guard let picked = try await $one.which(a) else { return said(.nothing) }
-        return said(await ask(picked.command))
+        var a = await ask(SiriCommand(kind: .say, text: words))
+        for _ in 0..<Self.rounds {
+            if a.options?.isEmpty == false {
+                guard let picked = try await $one.which(a) else { return said(.nothing) }
+                a = await ask(picked.answer)
+            } else if a.asks == true {
+                a = await ask(SiriCommand(kind: .say, text: try await $words.requestValue(IntentDialog(stringLiteral: a.says))))
+            } else {
+                break
+            }
+        }
+        return said(a)
     }
 }
 

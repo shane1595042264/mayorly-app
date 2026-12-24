@@ -441,6 +441,8 @@ function boot() {
     pickTask: (words, options) => clerk.pickTask(words, options),
     readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
+    more: (q, read) => clerk.more(q, read),
+    tellMakers: (text) => (session ? toMakers({ text, screenshot: null }).then(() => null, (err) => (err instanceof Error ? err.message : String(err))) : Promise.resolve('sign in first, in Settings')),
     // You saw the streamer die too and said switch a beat after the rule had: one switch.
     grace: (a) => {
       const g = stream.grace(a)
@@ -671,14 +673,13 @@ function boot() {
     await adminRemove(config.apiUrl, session?.token ?? null, String(email ?? ''))
     log.info('[admin] removed a member')
   })
-  ipcMain.handle(IPC.sendFeedback, async (_e, d: FeedbackDraft) => {
+  async function toMakers({ text, screenshot }: FeedbackDraft) {
     const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform
-    const text = String(d?.text ?? '').slice(0, 8000)
-    const screenshot = typeof d?.screenshot === 'string' ? d.screenshot : null
     const sent = await sendFeedback(config.apiUrl, session?.token ?? null, platform, `${app.getVersion()} (${BUILD.commit})`, { text, screenshot })
     log.info('[feedback] sent', sent.key)
     return sent
-  })
+  }
+  ipcMain.handle(IPC.sendFeedback, (_e, d: FeedbackDraft) => toMakers({ text: String(d?.text ?? '').slice(0, 8000), screenshot: typeof d?.screenshot === 'string' ? d.screenshot : null }))
   ipcMain.handle(IPC.feedbackHistory, async () => {
     const token = session?.token ?? null
     const r = await feedbackHistory(config.apiUrl, token)

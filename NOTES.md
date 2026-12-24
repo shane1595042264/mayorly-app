@@ -4,6 +4,17 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Ask for anything in Mayorly, out loud <!-- phone: Ask Siri for anything in Mayorly -->
+
+- Voice does nearly everything in Mayorly now, in your own words: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden", "make my blocks 45 minutes". Several things in one breath are fine. <!-- phone: Say "Ask Mayorly", then anything: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden". Several things in one breath are fine, and so is a locked iPhone. -->
+- Ask it, too: "what's left today", "how many coins do I have", "how long did I work this week". <!-- phone -->
+- When something is missing it asks, and you just answer. Or ask for something else first in your own words: it does that, and its question waits. A short command, such as "pause", drops the question. <!-- phone: When something is missing she asks, and you just answer. Undo takes back what can be taken back. -->
+- The screen shows every change it made, and "undo" takes them back; what you have changed by hand since stays. It asks first before what cannot be taken back, such as a deleted list or an emptied trash, and before it deletes or finishes more than three things at once.
+- "Add buy stamps tomorrow" has tomorrow as its due day now, and "never mind" stops whatever it is working on. <!-- phone: "Add buy stamps tomorrow" has tomorrow as its due day now. -->
+- "Increase my pet size" makes the tomato one step bigger, and again each time you say it; "make my pet smaller" goes the other way.
+- "Tell the people who make you that ..." sends feedback. It reads it back to you first, and it goes when you say yes. <!-- phone: "Tell the people who make you that ..." sends feedback. She reads it back to you first, and it goes when you say yes. -->
+- These take two to four seconds, since your AI reads them twice. For them it gets more of what is in Mayorly, such as your calendar and settings: Settings, Voice says what, and turns it off. <!-- phone: Your AI key reads them, and for them it gets more of what is in Mayorly, such as your calendar and settings: Settings, Siri says what, and turns it off. -->
+
 ## Say it while Mayorly is still talking
 
 - While it reads the choices out, just say "first one". It speaks softer the moment it notices you, stops, and takes your answer, even when your voice is much quieter than your speakers. Until now it often did not hear you beside a computer's own speakers.

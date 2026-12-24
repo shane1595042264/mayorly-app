@@ -16,6 +16,8 @@ struct SiriCommand: Codable, Sendable {
     let kind: Kind
     var taskId: String?
     let text: String
+    /// The task was picked from those she had just asked about, and not named by itself.
+    var picked = false
     /// The server was asked, twice, and did not answer: it may have done it.
     var sent = false
     /// When the page was handed it, in milliseconds: it moves no desk hours later.
@@ -79,6 +81,8 @@ struct SiriAnswer: Decodable, Sendable {
     var talk: String?
     /// Several tasks fit: Siri asks which.
     var options: [Choice]?
+    /// It is a question, and what is said next is the answer.
+    var asks: Bool?
     /// Set where the server moved the desk; `glance` then says what the lock screen shows, and nil is nothing.
     var ring: Ring?
     var glance: Glance?
@@ -103,11 +107,11 @@ actor SiriDesk {
     private static let page = 1.0
     /// Opened for it, the page has to load first.
     private static let opened = 12.0
-    /// Its answer, once taken: it asks the server for the account and the clerk for a name first (src/phone/siri.ts).
-    private static let answer = 12.0
+    /// Its answer, once taken: it asks the server for the account first, and an AI for what no command says (ANSWER_MS in src/phone/siri.ts).
+    private static let answer = 14.0
     private static let server = 5.0
-    /// Asked once more under the same id, the server says what it did, if it did.
-    private static let again = 4.0
+    /// Asked once more under the same id, the server says what it did, if it did, or goes on with it: a longer request takes an AI some seconds.
+    private static let again = 8.0
 
     /// What waits for the page, oldest first: it stays until it is done, so a page that reloads loses none.
     private var waiting: [SiriCommand] = []
@@ -196,7 +200,10 @@ actor SiriDesk {
         let kind: SiriCommand.Kind
         let taskId: String?
         let text: String
+        let picked: Bool
         let now: Double
+        /// How long an answer is waited for in all, in milliseconds: what the server does later than that, Mayorly has done itself.
+        let waits: Double
         let phone: String
         let talk: String?
     }
@@ -208,21 +215,21 @@ actor SiriDesk {
         defer {
             if next.isEmpty { asking = false } else { next.removeFirst().resume() }
         }
-        var a = await askServer(c, within: Self.server)
+        var a = await askServer(c, within: Self.server, of: Self.server + Self.again)
         // Refused by now or not, the first may have got through: only an answer settles that.
-        if case .lost = a, case .answered(let late) = await askServer(c, within: Self.again) { a = .answered(late) }
+        if case .lost = a, case .answered(let late) = await askServer(c, within: Self.again, of: Self.again) { a = .answered(late) }
         if case .answered(let answer) = a { await settle(answer) }
         return a
     }
 
-    private func askServer(_ c: SiriCommand, within seconds: Double) async -> Asked {
+    private func askServer(_ c: SiriCommand, within seconds: Double, of all: Double) async -> Asked {
         guard let file = Self.file(), let url = URL(string: file.url), url.scheme?.hasPrefix("http") == true, let token = Self.token() else { return .refused }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: seconds)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONEncoder().encode(Question(
-            id: c.id, kind: c.kind, taskId: c.taskId, text: c.text, now: (Date().timeIntervalSince1970 * 1000).rounded(), phone: file.phone,
+            id: c.id, kind: c.kind, taskId: c.taskId, text: c.text, picked: c.picked, now: (Date().timeIntervalSince1970 * 1000).rounded(), waits: all * 1000, phone: file.phone,
             talk: UserDefaults.standard.string(forKey: Self.talkKey)
         ))
         let settings = URLSessionConfiguration.ephemeral

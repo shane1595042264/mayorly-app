@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { blockView, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
-import { stepsOf, type Room } from './meaning'
+import { stepsOf, type Room, type Step } from './meaning'
 import { asSaid, digitsOf, expected, hear, makeVoice, pauseAfter, picked, plainly, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
 
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
@@ -369,6 +369,72 @@ describe('voice: the commands', () => {
     const { replies, v } = say(w.s, ['go to sleep', 'pause', 'switch', 'wake up', 'pause'])
     expect(replies.map((r) => r.kind)).toEqual(['say', 'none', 'none', 'say', 'act'])
     expect(v.asleep).toBe(false)
+  })
+})
+
+describe('voice: the pet a step bigger or smaller (MAYOR-93)', () => {
+  const w = world()
+  const sized = (r: VoiceReply) => (r.kind === 'act' && r.actions.length === 1 && r.actions[0].type === 'settings/update' ? r.actions[0].patch.hudScale : null)
+  /** Says these to a Mayorly that does what it answers, `gap` ms apart: the size after each, or the words where nothing changed. */
+  const talk = (from: number, lines: string[], gap = 4_000) => {
+    w.run({ type: 'settings/update', patch: { hudScale: from } })
+    let v = VOICE_START
+    return lines.map((line, i) => {
+      const r = hear(v, line, w.s, T0 + i * gap, EAGER)
+      v = r.v
+      if (r.reply.kind === 'act') r.reply.actions.forEach((a) => w.run(a))
+      return r.reply.kind === 'act' ? w.s.settings.hudScale : r.reply.kind === 'say' ? r.reply.says : r.reply.kind
+    })
+  }
+
+  it('takes the ways to say it, and what is heard for them', () => {
+    for (const line of [
+      'Increase my pet size', 'increase pet size', 'Increase the pet size please', "increase my pet's size", 'increase the size of my pet', 'increase the tomato size', 'make my pet bigger', 'make the pet a little bit bigger', 'make my pet bigger again', 'can you make the tomato bigger',
+      'okay Mayorly, make my pet larger', 'make Mayorly bigger', 'enlarge my pet', 'bigger pet', 'pet size up', 'i want my pet to be bigger', "increase my pet's eyes", 'increased my pet sides', 'increase my pet size by one step',
+      'Increase pit size.', 'Increase the size of my pack.', 'that increase my pet size', 'made the tomato bigger',
+    ]) expect([line, sized(one(w.s, line))]).toEqual([line, 1.1])
+    for (const line of ['decrease my pet size', 'reduce the pet size', 'make my pet smaller', 'make the tomato one step smaller', 'shrink my pet', 'smaller pet', 'pet size down', 'lower my pet size a bit', 'Could you make my pet a bit smaller?', 'Shrink my pad.', 'shink my pets'])
+      expect([line, sized(one(w.s, line))]).toEqual([line, 0.9])
+  })
+
+  it('goes a step at a time, says so, and says when that is all there is', () => {
+    expect(one(w.s, 'increase my pet size')).toMatchObject({ kind: 'act', says: 'Bigger: 110%' })
+    expect(one(w.s, 'make my pet smaller')).toMatchObject({ kind: 'act', says: 'Smaller: 90%' })
+    expect(talk(0.9, ['increase my pet size', 'increase my pet size', 'increase my pet size'])).toEqual([1, 1.1, 1.2])
+    expect(talk(1.55, ['make my pet bigger', 'make my pet bigger'])).toEqual([1.6, 'As big as it gets'])
+    expect(talk(0.8, ['make my pet smaller', 'make my pet smaller'])).toEqual([0.7, 'As small as it gets'])
+  })
+
+  it('goes on with it in a word right after, and not later', () => {
+    expect(talk(1, ['make my pet bigger', 'bigger', 'again', 'even bigger', 'a bit more', "that's too big", 'smaller', 'too much'])).toEqual([1.1, 1.2, 1.3, 1.4, 1.5, 1.4, 1.3, 1.4])
+    expect(talk(1, ['make my pet bigger', 'bigger'], 20_000)).toEqual([1.1, 'none'])
+    for (const line of ['bigger', 'again', 'more', 'too big', 'too much', 'even smaller', 'one more']) expect([line, one(w.s, line).kind]).toEqual([line, 'none'])
+  })
+
+  it('takes a step back with undo, whatever else was set since', () => {
+    w.run({ type: 'settings/update', patch: { hudScale: 1 } })
+    let r = hear(VOICE_START, 'make my pet bigger', w.s, T0, EAGER)
+    if (r.reply.kind === 'act') r.reply.actions.forEach((a) => w.run(a))
+    w.run({ type: 'settings/update', patch: { sound: false } })
+    r = hear(r.v, 'undo', w.s, T0 + 5_000, EAGER)
+    expect(r.reply).toMatchObject({ kind: 'act', says: 'Back to 100%', actions: [{ type: 'settings/update', patch: { hudScale: 1 } }] })
+    w.run({ type: 'settings/update', patch: { sound: true } })
+  })
+
+  it('leaves alone what is said of real pets and real tomatoes, and a phone, which has no pet', () => {
+    for (const line of [
+      'increase my pet insurance', 'my pet is getting bigger', 'I want a bigger pet', 'a bigger pet', 'we should get a bigger tomato', 'cut the tomatoes smaller', 'make the tomatoes smaller', 'grow the tomatoes', 'reduce the tomatoes', 'raise a pet', 'raise my pet', 'grow my pet', 'lower the tomato',
+      'make it bigger', 'make the pack bigger', 'make my bed bigger', 'shrink the pad', 'shrink the pack', 'increase the size of the pack', 'increase the pack size', 'reduce the pack size', 'increase the patch size', 'increase the pad size', 'increase the font size', 'make the text bigger', 'what size is your pet', 'the pet size is wrong', 'increase', 'size up',
+    ]) expect([line, one(w.s, line).kind]).toEqual([line, 'none'])
+    expect(one(w.s, 'increase my pet size', { ...EAGER, direct: true }).kind).toBe('none')
+  })
+
+  it('is short to wait for, and worth a second look', () => {
+    for (const line of ['increase my pet size', 'make my pet smaller']) {
+      expect(pauseAfter(line, false)).toBe(320)
+      expect(shaped(line, false)).toBe(true)
+    }
+    expect(expected(VOICE_START, w.s)).toContain('increase my pet size')
   })
 })
 
@@ -1274,6 +1340,21 @@ describe('voice: any wording, read by an AI', () => {
     expect(v.title()).toBe("Baldur's Gate 3")
   })
 
+  it('goes by the later of two answers that are read at once, whichever comes back first', async () => {
+    for (const first of [0, 1]) {
+      const v = shell(world())
+      await v.says('time for the gate', "go {Baldur's Gate 3} {Baldur's Gate stream}")
+      const [read, back] = [v.voice.state.window as { options: { id: string }[] }, [] as (() => void)[]]
+      const how = (n: number) => ({ read: () => new Promise<Step[]>((r) => back.push(() => r([{ do: 'pick', n: [n] }]))) })
+      expect(read.options).toHaveLength(2)
+      const one = v.voice.hear('oh go to the one I play myself', how(1))
+      const two = v.voice.hear('hm, let me rather watch somebody', how(2))
+      await new Promise((r) => setTimeout(r))
+      for (const i of [first, 1 - first]) (back[i](), await [one, two][i])
+      expect(v.title(), `${first}`).toBe("Baldur's Gate stream")
+    }
+  })
+
   it('leaves the choices up when what was said is none of an answer', async () => {
     const w = world()
     const v = shell(w)
@@ -1780,8 +1861,15 @@ describe('voice: any wording, read by an AI', () => {
     await v.voice.hear('go to sleep')
     await v.voice.hear('footwork, I guess')
     await v.voice.hear('wake up')
-    await v.voice.hear(`well ${'and then some more of it '.repeat(6)}`)
+    await v.voice.hear(`well ${'and then some more of it '.repeat(12)}`)
     expect(v.rooms).toEqual([])
+    // A few changes in one breath, or a word to its makers, may take many words: where the filter finds that likely.
+    const long = `well ${'and then some more of it '.repeat(6)}`
+    const half = shell(world(), { ...OPEN, reads: () => 0.4 })
+    await half.voice.hear(long)
+    expect(half.rooms).toEqual([])
+    await v.voice.hear(long)
+    expect(v.rooms.length).toBe(1)
     const called = shell(world(), { ...OPEN, phrase: 'hey tomato' })
     await called.voice.hear('footwork, I guess')
     expect(called.rooms).toEqual([])

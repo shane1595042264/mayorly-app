@@ -9,6 +9,7 @@ vi.mock('./platform', () => ({ native: false, API_URL: '', deviceName: 'iPhone',
 vi.mock('./account', () => ({ freshAccount: async () => {}, signSiri: () => {} }))
 vi.mock('./live', () => ({ showDesk: async () => {} }))
 vi.mock('./ai', () => ({ addLine: async () => [], pickTask: async () => null, preferred: () => null }))
+vi.mock('./feedback', () => ({ submitFeedback: async () => ({}) }))
 vi.mock('./store', () => ({ actAll: () => {}, current: () => emptyState() }))
 vi.mock('./feel', () => ({}))
 vi.mock('./updater', () => ({ updateWaitsFor: () => {} }))
@@ -17,7 +18,7 @@ const { siriNames, siriTaker } = await import('./siri')
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
 
 /** The page with the native part played: commands wait there until they are done. */
-function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[] }, ms: number) => void; saves?: () => void; reads?: (room: Room, w: { now: number; talk?: string }) => Step[] } = {}) {
+function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[] }, ms: number) => void; saves?: () => void; reads?: (room: Room, w: { now: number; talk?: string }) => Step[]; then?: (prompt: string, w: { now: number }) => object | null } = {}) {
   let n = 0
   const w = {
     s: sampleState(T0, () => `id${++n}`) as MayorlyState,
@@ -27,8 +28,12 @@ function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[]
     said: [] as string[],
     options: [] as SiriAnswer['options'][],
     order: [] as string[],
-    /** What an AI was given to read. */
+    /** What an AI was given to read, and how long it had for a longer request. */
     read: [] as string[],
+    had: [] as number[],
+    filed: [] as number[],
+    asked: [] as (boolean | undefined)[],
+    letters: [] as string[],
     signed: [] as string[],
     /** The native part does not answer. */
     fails: false,
@@ -45,7 +50,8 @@ function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[]
         if (w.fails) throw new Error('the bridge is gone')
         return { commands: [...w.waiting], talk: w.talk }
       },
-      done: async ({ id, says, talk, options }) => {
+      done: async ({ id, says, talk, options, asks }) => {
+        w.asked.push(asks)
         w.order.push('done')
         w.waiting = w.waiting.filter((c) => c.id !== id)
         w.talk = talk
@@ -62,7 +68,8 @@ function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[]
       w.order.push('act')
       actions.forEach(w.run)
     },
-    add: async (line) => {
+    add: async (line, ms) => {
+      w.filed.push(ms)
       w.run({ type: 'entry/capture', text: line })
       return { undo: [{ type: 'entry/delete', id: w.id(line) }], where: 'the tray' }
     },
@@ -79,6 +86,12 @@ function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[]
     get understand() {
       return o.reads && (async (room: Room) => (w.read.push(room.words), o.reads!(room, w)))
     },
+    more: o.then && (async (q, read, ms) => {
+      w.had.push(ms)
+      const answer = o.then!(q.prompt, w)
+      return answer && read(JSON.stringify(answer).replace(/\{([^{}"]+)\}/g, (_, t) => q.prompt.match(new RegExp(`^([a-z]\\d+) "${t}"`, 'm'))?.[1] ?? 'none'))
+    }),
+    tellMakers: async (text) => (w.letters.push(text), null),
   })
   return { ...w, w, take }
 }
@@ -214,6 +227,58 @@ describe('Siri with Mayorly in front', () => {
     w.waiting = [{ ...say('pause', 'c1'), sent: true }, say('resume', 'c2')]
     await take()
     expect([w.said, w.signed]).toEqual([['Paused', 'Going again'], ['c1']])
+  })
+
+  it('does a longer request in what is left of her time, asks back, and takes the answer', async () => {
+    const { w, take } = page({
+      fresh: (at) => { at.now += 1_000 },
+      reads: (_, at) => ((at.now += 2_000), [{ do: 'more', text: '' }]),
+      then: (prompt) => (/noon/.test(prompt) ? { do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] } : { ask: 'What time on Friday?' }),
+    })
+    w.waiting = [{ ...say('put lunch with Mike on Friday'), at: T0 }]
+    await take()
+    w.waiting = [{ ...say('oh, around noon', 'c2'), at: w.now }]
+    await take()
+    expect([w.said, w.asked]).toEqual([['What time on Friday?', 'On the calendar: Lunch with Mike, Fri, 12 PM to 1 PM'], [true, undefined]])
+    // Thirteen seconds in all, less what the account and the first reading took; an answer goes to the second one straight away.
+    // And a second is left for what is still to be done with it.
+    expect([w.had, w.read]).toEqual([[9_000, 11_000], ['put lunch with Mike on Friday']])
+    expect(w.s.calendar.events.map((e) => e.title)).toEqual(['Lunch with Mike'])
+    w.waiting = [say('undo', 'c3')]
+    await take()
+    expect(w.s.calendar.events).toEqual([])
+  })
+
+  it('files a line in what is left of her time, five seconds at most and one at least', async () => {
+    for (const [takes, ms] of [[0, 5_000], [9_000, 4_000], [12_500, 1_000]] as const) {
+      const { w, take } = page({ reads: () => [], then: (_, at) => ((at.now += takes), {}) })
+      w.waiting = [{ ...say('add buy stamps tomorrow'), at: T0 }]
+      await take()
+      expect([w.filed, w.said], String(takes)).toEqual([[ms], ['Added to the tray: buy stamps tomorrow']])
+    }
+  })
+
+  it('changes nothing by a longer request that came too late, before or while an AI read it', async () => {
+    const then = () => ({ do: [{ op: 'edit', id: '{do the dishes}', estimate_min: 45 }] })
+    const reads = (): Step[] => [{ do: 'more', text: '' }]
+    const before = page({ reads, then, fresh: (at) => { at.now += 5 * 60_000 } })
+    before.w.waiting = [{ ...say('the dishes are more like 45 minutes'), at: T0 }]
+    await before.take()
+    const during = page({ reads, then: (_, at) => ((at.now += 2 * 3_600_000), then()) })
+    during.w.waiting = [{ ...say('the dishes are more like 45 minutes'), at: T0 }]
+    await during.take()
+    for (const { w } of [before, during]) expect([w.said, w.s.entries.find((e) => e.title === 'do the dishes')!.estimateMin]).toEqual([['That was a while ago. Ask again'], null])
+    expect([before.w.had, during.w.had.length]).toEqual([[], 1])
+  })
+
+  it('sends a word for its makers once it was read back and a yes was said', async () => {
+    const { w, take } = page({ reads: () => [{ do: 'more', text: '' }], then: () => ({ do: [{ op: 'feedback', text: 'The eye is too small.' }] }) })
+    w.waiting = [say('tell your makers the eye is too small')]
+    await take()
+    expect([w.said, w.asked, w.letters]).toEqual([['Send this to Mayorly\'s makers: "The eye is too small."?'], [true], []])
+    w.waiting = [say('yes')]
+    await take()
+    expect([w.said.at(-1), w.letters]).toEqual(['Sent. Thank you', ['The eye is too small.']])
   })
 
   it('passes on what Siri has to ask', async () => {

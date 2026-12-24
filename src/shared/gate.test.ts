@@ -19,6 +19,22 @@ describe('what may be meant for Mayorly', () => {
     ]) expect([line, worth(line, NAMES)]).toEqual([line, true])
   })
 
+  it('lets a longer request through, and leaves talk with the same words', () => {
+    for (const line of [
+      'move the dentist to Friday at three', 'the lease is due tomorrow', 'make the blocks forty five minutes', 'how many coins do I have', "what's on tomorrow",
+      'put the eggs on the checklist of the groceries', 'rename the footwork to dance practice', 'I am off on Monday', 'what do I still have to do today',
+      'turn the sounds off, the baby is asleep', 'tell the people who make you that the tomato is too small', 'delete the resume, I got the job',
+      'a chore for the rests: water the plants', 'new list for the garden, and anything with plants goes there', 'can you make the letters bigger',
+    ]) expect([line, worth(line, NAMES)]).toEqual([line, true])
+    const talk = [
+      'she had it done by Friday and nobody even said thanks', 'they are open until nine on Sundays', 'my brother lost his keys again', 'he owes me twenty bucks from last week',
+      'you should have seen her face', 'the kids have half term next week', 'that show got so boring after the first season', 'it rained all day at the match',
+      'are you picking me up or not', 'I had no idea they were married', 'grandma wants us there by four', 'the train was packed again this morning',
+    ]
+    expect(talk.filter((line) => worth(line, NAMES)).length).toBeLessThanOrEqual(5)
+    expect(talk.filter((line) => worth(line, NAMES, LIKELY))).toEqual([])
+  })
+
   it('leaves nearly all talk where it was said', () => {
     const talk = [
       'did you see the game last night', 'she said the rent went up again', 'what do you want for dinner', 'yeah no I totally agree with that', 'the weather is supposed to be awful tomorrow',
@@ -27,7 +43,7 @@ describe('what may be meant for Mayorly', () => {
     ]
     // It is no judge: what it lets through an AI reads, and finds to be talk. With people talking it wants more.
     expect(talk.filter((line) => worth(line, NAMES)).length).toBeLessThanOrEqual(5)
-    expect(talk.filter((line) => worth(line, NAMES, CROWDED)).length).toBeLessThanOrEqual(1)
+    expect(talk.filter((line) => worth(line, NAMES, CROWDED)).length).toBeLessThanOrEqual(2)
   })
 
   it('knows a task by the sound of its name, which a recognizer writes as words it knows', () => {

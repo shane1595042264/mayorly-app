@@ -7,7 +7,8 @@ import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider 
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
 import type { VaultSecret } from './keysync'
 import type { Room } from '../meaning'
-import { notThatModel, readRoom, type Reading } from './reader'
+import { MORE_HEDGE_MS, MORE_MS, MORE_TOKENS } from '../more'
+import { askAround, notThatModel, readRoom, type Reading, type ReadOptions } from './reader'
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
 
@@ -829,16 +830,30 @@ export class AiClerk {
    */
   async understand(room: Room): Promise<Reading | null> {
     const keys = this.ears()
+    for (const k of keys) void this.listAnew(k)
+    return readRoom(room, keys, this.askingFor((k, ms) => this.tookLately.set(k.id, { ms: Math.round(0.7 * (this.took(k) ?? ms) + 0.3 * ms), at: Date.now() })))
+  }
+
+  /**
+   * And what a longer request comes to (more.ts), of which `understand` has said that it is one: all there is in Mayorly
+   * goes along, and the answer has a few lines, so it may take longer, unless Siri is waiting (`withinMs`). The same keys
+   * and the same small models.
+   */
+  async more<T>(q: { system: string; prompt: string }, read: (text: string) => T | null, withinMs = MORE_MS): Promise<{ answer: T; model: string; ms: number } | null> {
+    return askAround({ ...q, read, maxTokens: MORE_TOKENS }, this.ears(), { ...this.askingFor(), withinMs: Math.min(MORE_MS, withinMs), hedgeMs: MORE_HEDGE_MS })
+  }
+
+  /** How the keys are asked, and what each answer says of them. `took`: how long one needed. */
+  private askingFor(took?: (k: KeyRecord, ms: number) => void): ReadOptions<KeyRecord> {
     const tried = new Set<string>()
     let tries = 0
-    for (const k of keys) void this.listAnew(k)
-    return readRoom(room, keys, {
+    return {
       model: (k) => this.quick(k, tried),
       paid: (k, model, r) => this.recordHeard(k.provider, model, r),
       read: (k, ms) => {
         this.stumbled.delete(k.id)
         this.limits.delete(k.id)
-        this.tookLately.set(k.id, { ms: Math.round(0.7 * (this.took(k) ?? ms) + 0.3 * ms), at: Date.now() })
+        took?.(k, ms)
       },
       failed: (k, model, err, last) => {
         console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
@@ -863,7 +878,7 @@ export class AiClerk {
         if (!own) tried.add(`${k.id} ${model}`)
         return (never || last) && ++tries < MOST_READERS && this.quick(k, tried) !== null
       },
-    })
+    }
   }
 
   /** What a key reads with: not what it files with, which may cost twenty times as much and take twice as long. Null when all of its models were `tried`; when all have refused before, it may have been the question, and they are asked again. */

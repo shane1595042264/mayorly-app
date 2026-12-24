@@ -103,7 +103,7 @@ describe('the microphone while it speaks', () => {
   })
 
   it('softer while somebody may be speaking, in the speakers and in what it is held against at the same moment of the sound; and back', async () => {
-    latency = 1.15
+    latency = 1.25
     await says(1)
     await pass(300)
     volumes = []
@@ -130,7 +130,7 @@ describe('the microphone while it speaks', () => {
   })
 
   it('is held against what is heard as late as the speakers are, but never later than what comes back from them', async () => {
-    for (const [late, by] of [[0.02, 0], [0.15, 0], [2, 1.85]]) {
+    for (const [late, by] of [[0.02, 0], [0.25, 0], [2, 1.75]]) {
       starts = []
       latency = late
       await says(late * 1000)

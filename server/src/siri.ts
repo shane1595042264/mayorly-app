@@ -1,15 +1,19 @@
+import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { actOnPhone } from '../../src/shared/away'
 import type { Room, Step } from '../../src/shared/meaning'
+import { Elsewhere, settingsBefore } from '../../src/shared/more'
 import { askSiri, siriTasks, talkOf, whereIs, type SiriCommand, type SiriTask } from '../../src/shared/siri'
-import { VOICE_START, type Choice } from '../../src/shared/voice'
+import { VOICE_START, type Choice, type More } from '../../src/shared/voice'
 import { alarmsOf, EYE_IDS, IDS } from '../../src/phone/alarms'
 import { glanceOf, type Glance } from '../../src/phone/glance'
-import { accountCopy, emptyState, heardOf, isPhone, migrate, reduce, unheld, type Action, type MayorlyState } from './connector/core.js'
+import { accountCopy, DEVICE_SETTINGS, emptyState, heardOf, isPhone, mergeSettings, migrate, reduce, unheld, type Action, type Ctx, type DeepPartial, type MayorlyState, type Settings } from './connector/core.js'
 import { asRun, capture, ctxAt, done, load, ToolError } from './connector/account.js'
+import { deskStays } from './connector/edit.js'
 import { requireAuth, type AuthVars } from './auth.js'
-import { understand } from './reader.js'
+import { tellMakers } from './feedback.js'
+import { askMore, understand } from './reader.js'
 import { writeNext, type Written } from './write.js'
 
 // "Hey Siri, switch to the dishes in Mayorly", with the phone locked on the counter (MAYOR-83). iOS runs the app's
@@ -19,11 +23,12 @@ import { writeNext, type Written } from './write.js'
 // and each device hears of it as of anything done on the phone, the phone itself at its next sync. What it would have
 // set by itself goes back with the answer: what will ring, and what the lock screen shows.
 //
-// A line to add leaves the desk where it is, as one an agent files does.
+// What is not the desk's leaves the desk where it is, as an agent's edit does: a line to add, a task that is changed.
 //
-// Words that are no command are read by an AI of the person's own (reader.ts), which takes a second. The account is not
-// held for that long: the command is tried first, and when it comes to a question for the AI, nothing is written; the
-// question is asked, and the command is done again with the answer, on the document as it is by then.
+// Words that are no command are read by an AI of the person's own (reader.ts), which takes a second, and a longer request
+// (more.ts) by one more reading, which takes a few. The account is not held for that long: the command is tried first,
+// and when it comes to a question for the AI, nothing is written; the question is asked, and the command is done again
+// with the answer, on the document as it is by then. So it is with words for the people who make Mayorly.
 
 /** Who writes, as the document keeps it: beside the phones' own names, `ios-1a2b3c4d`. */
 const WRITER = 'ios-siri'
@@ -45,6 +50,8 @@ interface Phone {
 }
 
 export interface Asked {
+  /** How long the phone waits for the answer in all, in ms; an app from before this does not say. */
+  waits?: number
   command: SiriCommand
   phone: Phone
   /** The conversation so far, as it was last answered. */
@@ -57,6 +64,8 @@ export interface Answered {
   talk: string
   /** Several fit: Siri asks which, and the one meant comes as a command of its own. */
   options?: Choice[]
+  /** It is a question, and what is said next is the answer. */
+  asks?: true
   /** Set where the desk was moved: all of `clear` go, and these ring. */
   ring?: { clear: number[]; alarms: { id: number; title: string; body: string; at: number; sound: string; thread?: string }[] }
   /** Set where the desk was moved: what the lock screen shows, or null for nothing. */
@@ -74,8 +83,14 @@ const sets = (s: MayorlyState, now: number, phone: string): Pick<Answered, 'ring
   glance: glanceOf(s, now, phone)?.show ?? null,
 })
 
-/** An edit that is not the desk's: the line that was just added, taken back. */
-const leaves = (a: Action) => a.type === 'entry/delete' || a.type === 'leisure/delete' || a.type === 'calendar/event-delete'
+/** What a command needs from outside the account: an AI's readings, and somewhere to send words for Mayorly's makers. */
+export interface Outside {
+  read?: (room: Room) => Promise<Step[] | null>
+  more?: More
+  tell?: (text: string) => Promise<string | null>
+}
+
+const isOwn = (key: string) => (DEVICE_SETTINGS as readonly string[]).includes(key)
 
 /** The account as this phone has it on hearing of it now, or null for a document from a newer Mayorly. */
 function takenIn(raw: unknown, phone: Phone, now: number): MayorlyState | null {
@@ -92,7 +107,7 @@ function takenIn(raw: unknown, phone: Phone, now: number): MayorlyState | null {
  * was done on the phone last. Locked before that was sent, the phone shows another desk than the account's, and what
  * she is asked is said of that one; opened, Mayorly sends it first.
  */
-export async function siri(raw: unknown, { command, phone, talk }: Asked, now: number, read?: (room: Room) => Promise<Step[] | null>): Promise<Written<Answered | null>> {
+export async function siri(raw: unknown, { command, phone, talk }: Asked, now: number, { read, more, tell }: Outside = {}): Promise<Written<Answered | null>> {
   const start = takenIn(raw, phone, now)
   if (!start) return { doc: null, result: null }
   const ctx = ctxAt(now, phone.id)
@@ -106,18 +121,54 @@ export async function siri(raw: unknown, { command, phone, talk }: Asked, now: n
   // Asked a second time, by a phone the first answer never reached. How to take it back went with that answer.
   if ((raw as { pushes?: Record<string, unknown> }).pushes?.siri === command.id) return { doc: null, result: { says: 'Done', talk: JSON.stringify(VOICE_START), tasks: siriTasks(s), ...sets(s, now, phone.id) } }
   if (typeof phone.told === 'number' && !heardOf(start, phone.id, phone.told)) return { doc: null, result: null }
-  const { says, options, talk: next } = await askSiri({
+  /** The account's document with something done to it, as an edit of the connector's own; `on`, the phone's view of it with the same. */
+  const edit = (fn: (of: MayorlyState, ctx: Ctx) => MayorlyState, on: MayorlyState) => {
+    const before = load(doc ?? raw)
+    doc = done(doc ?? raw, before, fn(asRun(before, now), ctxAt(now)), now, null).doc ?? doc
+    s = on
+  }
+  /** One thing done to the lists, which leaves the desk where it is; false when it would not. */
+  const besides = (a: Action): boolean => {
+    // What is new has one id in both.
+    const ids: string[] = []
+    const again = (of: Ctx): Ctx => ((i) => ({ ...of, newId: () => (ids[i++] ??= randomUUID()) }))(0)
+    const next = reduce(s, a, again(ctxAt(now))).state
+    if (a.type.startsWith('desk/') || !deskStays(s, next)) return false
+    edit((of, own) => reduce(of, a, again(own)).state, next)
+    return true
+  }
+  /** The account's settings where they are, and this phone's own as an order to it, which it hears at its next sync. */
+  const settle = (a: Extract<Action, { type: 'settings/update' }>) => {
+    const next = reduce(s, a, ctx).state
+    const patch = (settingsBefore(next.settings, s.settings) ?? {}) as Record<string, unknown>
+    // One of the account's that it keeps to itself is in no document.
+    const kept = (next.here?.kept ?? []).some((key) => ((group, field) => group in patch && (!field || field in (patch[group] as object)))(...(key.split('.') as [string, string?])))
+    if (kept) throw new Elsewhere()
+    const part = (own: boolean) => Object.fromEntries(Object.entries(patch).filter(([k]) => isOwn(k) === own)) as DeepPartial<Settings>
+    const [account, mine] = [part(false), part(true)]
+    edit((of, own) => {
+      const whole = mergeSettings(of.settings, account)
+      const groups = Object.fromEntries(Object.keys(account).map((k) => [k, whole[k as keyof Settings]]))
+      const settled = Object.keys(groups).length ? reduce(of, { type: 'settings/update', patch: groups }, own).state : of
+      return Object.keys(mine).length ? reduce(settled, { type: 'settings/order', device: phone.id, patch: mine }, own).state : settled
+    }, next)
+  }
+  /** Words went out to somebody: done again, they would go twice. */
+  let went = false
+  const told = await askSiri({
     state: () => s,
     now: () => now,
     tz: typeof phone.tz === 'string' && phone.tz ? phone.tz : s.settings.calendar.tz || undefined,
-    understand: s.settings.voice.any ? read : undefined,
+    ...(s.settings.voice.any ? { understand: read, more } : {}),
+    tellMakers: tell && (async (text) => {
+      const no = await tell(text)
+      went ||= no === null
+      return no
+    }),
     act: (actions) => {
       for (const a of actions) {
-        if (leaves(a)) {
-          const before = load(doc ?? raw)
-          doc = done(doc ?? raw, before, reduce(asRun(before, now), a, ctxAt(now)).state, now, null).doc ?? doc
-          s = reduce(s, a, ctxAt(now)).state
-        } else {
+        if (a.type === 'settings/update') settle(a)
+        else if (!besides(a)) {
           s = actOnPhone(s, a, phone.name, ctx).state
           moved = true
         }
@@ -138,22 +189,33 @@ export async function siri(raw: unknown, { command, phone, talk }: Asked, now: n
         throw err
       }
     },
-  }, talkOf(talk), command)
-  const answer: Answered = { says, talk: JSON.stringify(next), tasks: siriTasks(s), ...(options ? { options } : {}) }
+  }, talkOf(talk), command).catch((err: unknown) => {
+    // Only the phone's own page can do it: Mayorly opens for it.
+    if (err instanceof Elsewhere) return null
+    throw err
+  })
+  if (!told) return { doc: null, result: null }
+  const { says, options, asks, talk: next } = told
+  const answer: Answered = { says, talk: JSON.stringify(next), tasks: siriTasks(s), ...(options ? { options } : {}), ...(asks ? { asks } : {}) }
   if (moved) {
     // What changed is told from the document itself, not from this phone's view of it: a desk that ran elsewhere is
     // held there, its interval ended at this very moment, and a pause would look like no change. No setting did.
     const before = load(doc ?? raw)
-    doc = done(doc ?? raw, before, { ...accountCopy(unheld(s)), settings: before.settings }, now, null).doc ?? doc
-    Object.assign(answer, sets(s, now, phone.id))
+    doc = done(doc ?? raw, before, { ...accountCopy(unheld(s)), settings: before.settings, common: before.common, deviceOrders: before.deviceOrders }, now, null).doc ?? doc
+  }
+  // A task called otherwise, longer blocks, the eye break turned on: what rings and shows there may be another by an edit too.
+  if (doc) {
+    const is = sets(s, now, phone.id)
+    if (moved || JSON.stringify(is) !== JSON.stringify(sets(found, now, phone.id))) Object.assign(answer, is)
   }
   // Signed as a push is, so one asked for again is known.
-  return { doc: doc && { ...doc, pushes: { ...(doc.pushes as Record<string, string> | undefined), siri: command.id } }, result: answer }
+  const out = doc ?? (went ? (raw as Record<string, unknown>) : null)
+  return { doc: out && { ...out, pushes: { ...(out.pushes as Record<string, string> | undefined), siri: command.id } }, result: answer }
 }
 
 const text = (x: unknown, most: number): x is string => typeof x === 'string' && x.length <= most
-/** The most of a conversation: its last act, and how to take that back. */
-const TALK = 16 * 1024
+/** The most of a conversation: its last act, how to take that back, and what she asked. */
+const TALK = 64 * 1024
 
 /** What the phone sends, checked: `phone` and `talk` are JSON it keeps without reading. */
 function asked(body: unknown): Asked | null {
@@ -170,7 +232,8 @@ function asked(body: unknown): Asked | null {
       talk = null
     }
     return {
-      command: { id: b.id, kind: b.kind as SiriCommand['kind'], text: b.text, ...(b.taskId ? { taskId: b.taskId as string } : {}) },
+      waits: Number(b.waits) > ON_THE_WAY_MS ? Number(b.waits) : undefined,
+      command: { id: b.id, kind: b.kind as SiriCommand['kind'], text: b.text, ...(b.taskId ? { taskId: b.taskId as string } : {}), ...(typeof b.picked === 'boolean' ? { picked: b.picked } : {}) },
       phone: { id: phone.id, name: text(phone.name, 60) && phone.name ? phone.name : 'iPhone', settings: phone.settings, here: phone.here, orders: phone.orders, told: phone.told, tz: text(phone.tz, 64) ? phone.tz : undefined, prefer: phone.prefer },
       talk,
     }
@@ -188,32 +251,60 @@ const CLOCK_MS = 24 * 3_600_000
  */
 const answers = new Map<string, { id: string; answer: Promise<Answered | null>; forget: ReturnType<typeof setTimeout> }>()
 const KEPT_MS = 5 * 60_000
-/** The phone waits five seconds, asks again and waits four; then Mayorly opens and does it itself. Done here later than that, it would be done twice. */
+/** The phone waits some seconds, asks again and waits once more; then Mayorly opens and does it itself. Done here later than that, it would be done twice. This is for one that does not say how long. */
 const GIVEN_UP_MS = 8_500
+const LONGEST_MS = 20_000
+/** Of what it waits, this is for the way there and back. */
+const ON_THE_WAY_MS = 500
+/** And of the rest, this for what is still to be done with what an AI made of it, and this at least for words that have to go somewhere. */
+const LAST_MS = 1_000
+const SENDS_MS = 3_000
 /** The most commands of one account in a minute. Nobody says more; a phone gone wrong would keep every other account waiting. */
 const MOST = 30
 const lately = new Map<string, number[]>()
 
-/** A command, tried and then done: what an AI is to be asked is asked in between, with the account let go. */
+/** A command, tried and then done: what is to be asked or sent outside is, in between, with the account let go. */
 async function carriedOut(userId: string, ask: Asked, clock: number): Promise<Answered | null> {
-  const until = Date.now() + GIVEN_UP_MS
+  const until = Date.now() + (ask.waits ? Math.min(LONGEST_MS, ask.waits - ON_THE_WAY_MS) : GIVEN_UP_MS)
   let known: { of: string; steps: Step[] | null } | null = null
-  // Where the account moved on meanwhile it is asked about once more, and then done without: Siri is waiting.
-  for (let left = 2; ; left--) {
-    let open: Room | null = null
-    const read = async (room: Room) => {
-      if (known?.of === JSON.stringify(room)) return known.steps
-      if (left) open = room
-      return null
-    }
+  let readings = 0
+  /** What a longer request came to. It names things by their ids, so it holds when the lists have changed since; the numbers in a reading would not. */
+  let came: { answer: unknown } | null = null
+  /** Words for Mayorly's makers, and what became of each. */
+  const sent = new Map<string, string | null>()
+  for (;;) {
+    let open: (() => Promise<void>) | null = null
+    const outside = (go: () => Promise<void>) => void (Date.now() < until && (open ??= go))
     const r = await writeNext(userId, WRITER, async (raw, now) => {
-      // Never true of a clock that is no number.
-      if (now > until || !(Math.abs(clock - now) < CLOCK_MS)) return { doc: null, result: null }
-      const w = await siri(raw, ask, clock, read)
+      // Never true of a clock that is no number. Words that went out are written down as sent, however late it is.
+      if ((now > until && !sent.size) || !(Math.abs(clock - now) < CLOCK_MS)) return { doc: null, result: null }
+      const w = await siri(raw, ask, clock, {
+        read: async (room) => {
+          const of = JSON.stringify(room)
+          if (known?.of === of) return known.steps
+          // Where the account moved on meanwhile it is asked about once more, and then done without: Siri is waiting.
+          if (readings < 2) outside(async () => void (readings++, known = { of, steps: await understand(userId, room, ask.phone.prefer).catch(() => null) }))
+          return null
+        },
+        more: async (q, read) => {
+          if (came) return came.answer as ReturnType<typeof read>
+          outside(async () => void (came = { answer: await askMore(userId, q, read, ask.phone.prefer, Math.max(0, until - Date.now() - LAST_MS)).catch(() => null) }))
+          return null
+        },
+        tell: async (text) => {
+          const no = sent.get(text)
+          if (no !== undefined) return no
+          if (until - Date.now() < SENDS_MS) return 'there was no time'
+          outside(async () => void sent.set(text, await tellMakers(userId, text).catch(() => 'the board could not be reached')))
+          return 'there was no time'
+        },
+      })
+      // What is not to be done here the page does, all of it: it sends the words as well.
+      if (!w.result) open = null
       return open ? { doc: null, result: null } : w
     })
     if (!open) return r
-    known = { of: JSON.stringify(open), steps: await understand(userId, open, ask.phone.prefer).catch(() => null) }
+    await (open as () => Promise<void>)()
   }
 }
 

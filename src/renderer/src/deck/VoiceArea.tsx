@@ -26,8 +26,19 @@ const sayings = (key: string): [string, string, string][] => [
   ['Add buy eggs', 'a line, as in Capture', 'I need to buy eggs, note to self'],
   ["What's on", 'the task and how it stands', 'how long do I have, what was I doing'],
   ['Undo', 'takes back the last thing it did', 'oh no, not that one'],
+  ['Increase my pet size', 'one step bigger each time; make my pet smaller goes the other way', "the tomato is tiny, I can't see it from here"],
   ['Shut up', 'it stops talking, and its question stays on the screen; shut up forever, and it never asks out loud again', "I don't want to hear you any more"],
   ['Go to sleep, Wake up', 'it stops hearing commands, and hears them again', 'stop listening for a while'],
+]
+
+/** What an AI of theirs has to read: an example of each kind, and what else is of it. */
+const REQUESTS: [string, string][] = [
+  ['Move the dentist to Friday at three', 'your events, days off, and what is planned'],
+  ['The report is due tomorrow, and it takes two hours', 'tasks and lists: their day, length, name, notes and checklist; new ones, finished ones, and back out of the trash'],
+  ['Make my blocks 45 minutes', 'most settings: not AI keys, new outside calendars, birthdays or which microphone it uses'],
+  ["What's left today?", 'an answer: your tasks, your week, your coins, your settings'],
+  ['Buy the sushi', 'the market, the couch list, chores, supersets, daily tasks and filing rules'],
+  ['Tell the people who make you that the tomato is too small', 'feedback; it reads it back and sends it when you say yes'],
 ]
 
 const SURE: { id: VoiceSettings['sure']; label: string; says: string }[] = [
@@ -41,14 +52,14 @@ const NOT_DONE = new Set(['Its own voice', 'For the computer that asked', 'No co
 
 /** Whose AI reads what is said in other words, what is sent for it and what never is, as things stand. */
 function reads(v: VoiceSettings, st: VoiceStatus): string {
-  if (!v.any) return 'Off, it knows only the short ones below, with any task by its name. A name it cannot find still goes to the clerk, with the titles of the tasks used lately.'
+  if (!v.any) return 'Off, it knows only the short ones below, with any task by its name, and nothing of what it hears goes to an AI but a line you add, as if you had typed it.'
   const until = 'it knows only the short ones below, with any task by its name.'
   if (st.limited) return `Your AI keys are at their limit for the moment. Until that is over ${until}`
   if (!st.readers.length) return `It needs an AI key of yours that works: under Clerk, AI keys. Until then ${until}`
   if (st.blindToCalls && !v.anyInCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so nothing is sent and ${until} Turn on "Also while I am in a call" to have it all the same.`
   const [first, ...more] = st.readers
   const others = !v.mine ? 'What others in the room say may be sent as well, since they may give it commands too.' : st.knows ? 'What anybody else says is never sent.' : 'Until it knows your voice, what others in the room say may be sent as well.'
-  return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, what is on the desk and any question on the screen. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}. ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
+  return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, the names of your chores and of this week's events, what is on the desk and any question on the screen; when you ask for more than the timer, the rest of what is in Mayorly goes along, such as your calendar, notes and settings. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}. ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
 }
 
 /** How it sounds when it asks, and where it never does. */
@@ -122,6 +133,19 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
           ))}
         </dl>
       </Row>
+
+      {any && (
+        <Row title="And everything else" desc="Change, add or ask, in whatever words come to you, several things at once too. Your AI reads these twice, so they take two to four seconds. The screen shows each change, and undo takes back what can be taken back." setting="longer requests, tasks, ledgers, calendar, settings by voice, feedback by voice, ask, questions">
+          <dl className="sayings">
+            {REQUESTS.map(([say, does]) => (
+              <div key={say}>
+                <dt>{say}</dt>
+                <dd>{does}</dd>
+              </div>
+            ))}
+          </dl>
+        </Row>
+      )}
 
       <Row title="Out loud" desc="When it does not know which one you mean it asks, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
         <div className="checks">

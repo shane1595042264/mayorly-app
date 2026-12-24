@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { foldSearch } from '../../src/core/index'
-import { kindsOf, open, place, runsOf, type GateModel } from '../../src/shared/gate'
+import { forUs, open, place, runsOf, type GateModel } from '../../src/shared/gate'
 import { soundingLike } from '../../src/shared/sounds'
 
 export interface Line { s: string; w: string; n?: string | string[] }
@@ -77,7 +77,7 @@ export function learn(lines: Line[], listed: string[] = []): GateModel {
 /** Of the requests, how many get through at each line drawn, and of the talk. */
 export function table(m: GateModel, lines: Line[], names: string[]) {
   const by = open(m)
-  const at = lines.map((l) => ({ l, p: 1 - kindsOf(l.s.replace(/[[\]]/g, ''), names, by).none }))
+  const at = lines.map((l) => ({ l, p: forUs(l.s.replace(/[[\]]/g, ''), names, by) }))
   const ask = at.filter((x) => x.l.w !== 'none')
   const talk = at.filter((x) => x.l.w === 'none')
   for (const t of [0.01, 0.02, 0.03, 0.04, 0.05, 0.08, 0.12, 0.2, 0.3, 0.5]) {

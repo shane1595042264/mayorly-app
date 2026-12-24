@@ -18,7 +18,7 @@ import { siri } from '../siri.js'
 // lines and a made-up clock. Computers are closed, locked, start again behind the locked screen, crash, are cut off
 // from the network and come back, some with their timer left going; the phone is locked most of the time; answers get lost; some have timer settings of their own. People use whichever device is at hand, whether it has heard of the rest or not, and
 // type prompts to the agent, and on some days talk to Siri with the phone in a pocket, for which the server does it as that phone. Whatever happened, once all have heard, the copies agree, and every minute and coin is there once.
-// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own, SIRI=1 all with Siri.
+// STORIES=400 runs more of them (FROM=401 the next ones), SEED=17 the one that failed, PEEK=1 with all it saw, OWN=1 all with timers of their own, SIRI=1 all with Siri, LONGER=1 all with longer requests to her.
 
 const T0 = Date.parse('2026-12-22T15:00:00Z')
 const SEC = 1000
@@ -228,7 +228,9 @@ async function story(seed: number) {
   // Added later, so on dice of its own: the days that once went wrong stay as they were.
   const again = dice(seed + 2e6).next
   const hey = dice(seed + 3e6).next
-  const talks = !!process.env.SIRI || HARD_TALK.includes(seed) || (seed % 5 === 4 && !HARD.includes(seed))
+  const long = dice(seed + 4e6).next
+  const longer = !!process.env.LONGER || (!process.env.SIRI && seed % 10 === 9 && !HARD.includes(seed) && !HARD_TALK.includes(seed))
+  const talks = !!process.env.SIRI || longer || HARD_TALK.includes(seed) || (seed % 5 === 4 && !HARD.includes(seed))
   const mac = new Device(`mac-${seed}`, 'MacBook', server, net)
   const pc = new Device(`pc-${seed}`, 'Desktop', server, net)
   const phone = new Device(`phone-${seed}`, 'iPhone', server, net)
@@ -495,7 +497,28 @@ async function story(seed: number) {
       words('switch'), words('switch'), words('pause'), words('resume'), words('skip the rest'), words('done'), words('undo'), words('undo'), words("what's on"),
       { kind: 'add', text: line }, { kind: 'add', text: line },
     ]) }
-    const { doc: wrote, result } = await siri(doc, { command, phone: JSON.parse(file.phone), talk }, now)
+    // On some days it is a longer request: an AI reads the words, and then all there is in the account, and says what to change.
+    let then: object | null = null
+    if (longer && long() < 0.6) {
+      Object.assign(command, words(`Longer ${asked}`))
+      const [e, x] = [roll_(long, [...open(s), null]), roll_(long, [...list(s), null])]
+      const last = open(s).length < 3 || list(s).length < 2
+      then = roll_(long, [
+        { do: [{ op: 'add', title: line, due: '2026-12-24' }] }, { do: [{ op: 'add', title: line, start: true }] }, { do: [{ op: 'pause' }] }, { do: [{ op: 'resume' }] },
+        ...['skip', 'skip_rest', 'switch_back', 'stand_down'].map((op) => ({ do: [{ op }] })),
+        { do: [{ op: 'add_chores', titles: ['Dust'] }, { op: 'add_event', title: 'Dentist', start: '2026-12-24T14:00' }] }, { do: [{ op: 'pause' }, { op: 'add', title: line }] }, { ask: 'Which one?' }, { say: 'Two coins.' },
+        ...(e ? [
+          { do: [{ op: 'start', id: `{${e.title}}` }] }, { do: [{ op: 'edit', id: `{${e.title}}`, append_notes: line }] }, { do: [{ op: 'edit', id: `{${e.title}}`, position: 'first' }] }, { do: [{ op: 'edit', id: `{${e.title}}`, ledger: 'Garden' }] },
+          ...(last ? [] : [{ do: [{ op: 'done', id: `{${e.title}}` }] }, { do: [{ op: 'delete', id: `{${e.title}}` }] }, { do: [{ op: 'to_couch', id: `{${e.title}}` }] }, { do: [{ op: 'done', id: `{${e.title}}` }, { op: 'add', title: line, start: true }] }]),
+        ] : []),
+        ...(x ? [{ do: [{ op: 'start', id: `{${x.title}}` }] }, ...(last ? [] : [{ do: [{ op: 'done', id: `{${x.title}}` }] }])] : []),
+      ])
+      command.text = `${command.text} ${JSON.stringify(then)}`
+    }
+    const { doc: wrote, result } = await siri(doc, { command, phone: JSON.parse(file.phone), talk }, now, {
+      read: async () => (then ? [{ do: 'more', text: '' }] : null),
+      more: async (q, read) => read(JSON.stringify(then).replace(/"\{([^{}"]+)\}"/g, (_, t) => JSON.stringify(q.prompt.match(new RegExp(`^([ecd]\\d+) "${t}"`, 'm'))?.[1] ?? 'none'))),
+    })
     // Something done on the phone never got here: Mayorly would open and do it, which is a tap like any other.
     if (!result) return say(`Siri: ${command.text} -> Mayorly has to open`)
     talk = JSON.parse(result.talk)
@@ -513,14 +536,16 @@ async function story(seed: number) {
       if (!b) changed(written(after, e.title)!)
       else if (b.doneAt === null && e.doneAt !== null) changed(away('entry/complete', id))
       else if (b.doneAt !== null && e.doneAt === null) changed((c) => ({ ...c, entries: c.entries.map((x) => (x.id === id ? { ...x, doneAt: null, order: e.order } : x)) }))
+      else if (b.order !== e.order || b.ledgerId !== e.ledgerId) changed((c) => ({ ...c, entries: c.entries.map((x) => (x.id === id ? { ...x, order: e.order, ledgerId: e.ledgerId } : x)) }))
     }
     for (const id of was.keys()) if (!is.has(id)) changed(away('entry/delete', id))
     for (const x of after.leisure) {
-      const b = s.leisure.find((y) => y.id === x.id)!
+      const b = s.leisure.find((y) => y.id === x.id)
+      if (!b) continue
       if (b.archivedAt === null && x.archivedAt !== null) changed(away('leisure/clear', x.id))
       else if (b.archivedAt !== null && x.archivedAt === null) changed((c) => ({ ...c, leisure: c.leisure.map((y) => (y.id === x.id ? { ...y, archivedAt: null } : y)) }))
     }
-    if (command.kind === 'add') lines.add(line)
+    if (after.entries.some((e) => e.title === line)) lines.add(line)
     const same = after.desk.device!.at === s.desk.device!.at
     say(`Siri: ${command.text} -> ${result.says}; ${same ? 'the desk as it was' : stands(after)}`)
     if (!same) tell_(server, 'Siri', after)

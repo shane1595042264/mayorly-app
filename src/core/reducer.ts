@@ -49,7 +49,7 @@ export type Action =
   | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
-  | { type: 'entry/subtask-add'; id: Id; text: string }
+  | { type: 'entry/subtask-add'; id: Id; text: string; done?: boolean }
   | { type: 'entry/subtask-edit'; id: Id; subId: Id; text: string }
   | { type: 'entry/subtask-toggle'; id: Id; subId: Id }
   | { type: 'entry/subtask-delete'; id: Id; subId: Id }
@@ -72,7 +72,8 @@ export type Action =
   /** One taken off by mistake is back where it was, with when it was last done. */
   | { type: 'chore/restore'; id: Id }
   /** Did it (`done` false: not after all). On the rest that asked for it, that is its answer. */
-  | { type: 'chore/done'; id: Id; done?: boolean }
+  /** `at`: when it had been done before somebody said by mistake that it was done now; that is no news. */
+  | { type: 'chore/done'; id: Id; done?: boolean; at?: Epoch }
   /** This rest asks for `id`, or for the next in line. */
   | { type: 'chore/another'; id?: Id }
   /** Not now: this rest asks for nothing more. */
@@ -120,8 +121,8 @@ export type Action =
   | { type: 'entry/delete'; id: Id }
   | { type: 'entry/move'; id: Id; toIndex: number }
   | { type: 'ledger/create'; name: string; code?: string; criterion: string; glyph: GlyphName; pays?: boolean; theme?: LedgerTheme; byClerk?: boolean; log?: string }
-  /** The clerk folds a ledger it started into another; everything on it moves there. */
-  | { type: 'ledger/merge'; from: Id; into: Id; log?: string }
+  /** The clerk folds a ledger it started into another; everything on it moves there. `asked`: the person said so, and it may be one of theirs. */
+  | { type: 'ledger/merge'; from: Id; into: Id; log?: string; asked?: boolean }
   | { type: 'ledger/update'; id: Id; patch: Partial<Pick<Ledger, 'name' | 'code' | 'criterion' | 'glyph' | 'pays' | 'theme'>> }
   | { type: 'ledger/delete'; id: Id }
   | { type: 'superset/save'; superset: Superset }
@@ -521,7 +522,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const e = taskOf(s, action.id)
       const text = cut(action.text.trim(), 160)
       if (!e || !text) break
-      e.subtasks = [...(e.subtasks ?? []), { id: ctx.newId(), text, done: false }]
+      e.subtasks = [...(e.subtasks ?? []), { id: ctx.newId(), text, done: action.done === true }]
       break
     }
     case 'entry/subtask-edit': {
@@ -669,6 +670,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (action.done === false) {
         if (c.doneAt === null) break
         c.doneAt = null
+      } else if (action.at !== undefined) {
+        c.doneAt = Math.min(now, action.at)
       } else {
         // A clock behind the one that began the rest still answers that rest.
         c.doneAt = Math.max(now, asked?.id === c.id ? asked.at : 0)
@@ -834,7 +837,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const from = s.ledgers.find((l) => l.id === action.from)
       const into = s.ledgers.find((l) => l.id === action.into)
       // The clerk may fold only a ledger it started: a hand-written one is the user's.
-      if (!from || !into || from.id === into.id || from.handWritten) break
+      if (!from || !into || from.id === into.id || (from.handWritten && !action.asked)) break
       for (const e of s.entries) {
         if (e.ledgerId === from.id) e.ledgerId = into.id
         if (e.clerkFiled?.ledgerId === from.id) e.clerkFiled.ledgerId = into.id

@@ -21,8 +21,8 @@ export type ToEar =
   | { type: 'start'; root: string; models: string }
   /** A port the sound comes in on goes with this. */
   | { type: 'sound' }
-  /** What is likely to be said next (shared/voice.ts, expected), whether a question is open, the wake phrase, if there is one, and whether it was said just now. */
-  | { type: 'expect'; phrases: string[]; choosing: boolean; phrase: string; called: boolean; /** The words that tell its tasks, while what is no command by the book may count too; and whether anything said now may. */ names: string[] | null; waits: boolean }
+  /** What is likely to be said next (shared/voice.ts, expected), whether a question is open, and one that is answered in any words; the wake phrase, if there is one, and whether it was said just now. */
+  | { type: 'expect'; phrases: string[]; choosing: boolean; open?: boolean; phrase: string; called: boolean; /** The words that tell its tasks, while what is no command by the book may count too; and whether anything said now may. */ names: string[] | null; waits: boolean }
   /** People are talking, or a film is on, until then as far as is known: what is no command by the book has to look more like one. */
   | { type: 'crowd'; until: number }
   /** Teaching it a voice: every utterance comes with its voice print, and the level is told. */

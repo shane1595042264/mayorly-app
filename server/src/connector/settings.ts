@@ -1,15 +1,15 @@
-import { ALARM_TONES, commonSettings, keptBy, mergeSettings, patchWithout, scopeOf, type CalendarSettings, type ClerkSettings, type DeepPartial, type HoursWindow, type MayorlyState, type ScopedKey, type Settings, type TimerSettings } from './core.js'
+import { ALARM_TONES, commonSettings, keptBy, patchWithout, scopeOf, type MayorlyState, type ScopedKey, type Settings } from './core.js'
 import * as z from 'zod/v4'
-import { ToolError, findLedger, ledgerOf, zoneOf } from './account.js'
-import { change, HOTKEY_NAMES } from './edit.js'
+import { ACCELERATOR, accountPatch, calendarOut, choresOut, clean, clerkOut, computerOut, computerPatch, DAYS, HOTKEY_NAMES, timerOut } from '../../../src/shared/settingsform'
+import { ToolError } from './account.js'
+import { change } from './edit.js'
 
-// Settings through the connector, in names and units an agent can write: hours as "09:00-17:00",
-// ledgers by code. The account's settings are written where they are and sync. A computer keeps some
-// to itself (DEVICE_SETTINGS: hotkeys, sound, the auto switch rules); those go as a settings/order,
-// which that computer carries out once when its next sync brings it. A person can make one of those the
-// same on every device, or keep an account's to one device (core/scope.ts); the answers say which.
+// Settings through the connector, in the names and units of src/shared/settingsform.ts: hours as "09:00-17:00", ledgers
+// by code. The account's settings are written where they are and sync. A computer keeps some to itself (DEVICE_SETTINGS:
+// hotkeys, sound, the auto switch rules); those go as a settings/order, which that computer carries out once when its
+// next sync brings it. A person can make one of those the same on every device, or keep an account's to one device
+// (core/scope.ts); the answers say which.
 
-const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide'] as const
 const TONES = ALARM_TONES.map((t) => t.id) as [string, ...string[]]
 
@@ -19,8 +19,7 @@ const min = (lo: number, hi: number) => z.number().int().min(lo).max(hi).optiona
 const on = z.boolean().optional()
 const allow = z.enum(['auto', 'ask', 'never']).optional()
 const size = z.number().min(0.8).max(1.6).optional()
-/** An Electron accelerator with at least one modifier; '' is no key. */
-const accel = z.string().regex(/^$|^((Ctrl|Alt|Shift|Super|Cmd|CmdOrCtrl)\+)+([A-Z0-9]|F\d{1,2}|[.,;'/\\[\]`=-]|Space|Tab|Up|Down|Left|Right)$/i)
+const accel = z.string().regex(ACCELERATOR)
 
 export const settingsShape = {
   timer: z.strictObject({
@@ -73,27 +72,6 @@ export const settingsShape = {
 }
 export type SettingsEdit = z.infer<z.ZodObject<typeof settingsShape>>
 
-const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
-
-const two = (n: number) => String(n).padStart(2, '0')
-const hhmm = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`
-const weekOut = (hours: HoursWindow[][]) => Object.fromEntries(DAYS.map((d, i) => [d, (hours[i] ?? []).map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`)]))
-
-function weekIn(base: HoursWindow[][], given: Partial<Record<(typeof DAYS)[number], string[]>>): HoursWindow[][] {
-  return DAYS.map((d, i) => given[d]?.map((w) => {
-    const [start, end] = w.split('-').map((t) => {
-      const [h, m] = t.split(':').map(Number)
-      if (m > 59 || h * 60 + m > 1440) throw new ToolError(`"${w}" is not a time range. Use 09:00-17:00.`)
-      return h * 60 + m
-    })
-    if (end <= start) throw new ToolError(`"${w}" ends before it starts. Split hours past midnight over two days.`)
-    return { start, end }
-  }) ?? base[i] ?? [])
-}
-
-const timerOut = (x: Partial<TimerSettings>) => ({ focus_min: x.focusMin, short_rest_min: x.shortRestMin, long_rest_min: x.longRestMin, long_rest_every: x.longRestEvery, auto_start_focus: x.autoStartFocus, auto_start_rest: x.autoStartRest })
-const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick, again: x.again })
-
 /** The names here of the computer settings a person can make the same on every device. */
 const NAMES: Partial<Record<ScopedKey, string>> = {
   sound: 'sound', openAtLogin: 'open_at_login', runWhenClosed: 'run_when_closed', trayTimer: 'menu_bar_timer', hudScale: 'scale', text: 'text_size', immersive: 'immersive_ground', alarms: 'alarms', impact: 'impact',
@@ -119,7 +97,6 @@ function ownOf(s: MayorlyState) {
 
 export function settingsView(s: MayorlyState) {
   const x = commonSettings(s)
-  const c = x.calendar
   const own = ownOf(s)
   const shared = Object.entries(NAMES).filter(([key]) => s.common && key in s.common).map(([, name]) => name)
   return {
@@ -127,64 +104,20 @@ export function settingsView(s: MayorlyState) {
     timer: timerOut(x),
     chores: choresOut(x.chores),
     ...(own ? { kept_to_itself: own } : {}),
-    calendar: {
-      time_zone: c.tz || zoneOf(s), your_hours: weekOut(c.hours), work_hours: weekOut(c.work.hours), work_ledgers: c.work.ledgerIds.map((id) => ledgerOf(s, id)?.code).filter((v): v is string => !!v),
-      us_holidays_off: c.work.usHolidays, days_ahead: c.horizonDays, order: c.mode, plan_past_due: c.spill, session_min: c.sessionMin, session_max: c.sessionMax,
-    },
+    calendar: calendarOut(s, x),
     days_changed_by_hand: (s.calendar.workMarks ?? []).slice(-20).map((m) => ({ day: m.day, off: m.off })),
     outside_calendars: s.calendar.feeds.map((f) => ({ id: f.id, label: f.label, keep_titles: f.titles, problem: f.error })),
-    clerk: { may_start_ledgers: x.clerk.createLedgers, may_fold_ledgers: x.clerk.consolidate, min_confidence: x.clerk.minConfidence, instructions_settings: x.clerk.allow.settings, instructions_recipes: x.clerk.allow.recipes },
+    clerk: clerkOut(x.clerk),
     keymap: x.keymap,
     hidden_market_ideas: x.marketHidden,
-    computer: {
-      sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
-      alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
-      eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
-    },
+    computer: computerOut(x),
     ...(shared.length ? { same_on_every_device: shared } : {}),
   }
 }
 
 export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
   return change(raw, now, (d) => {
-    const x = d.s.settings
-    const patch: Partial<Settings> = {}
-    if (p.timer) {
-      const t = p.timer
-      Object.assign(patch, clean({ focusMin: t.focus_min, shortRestMin: t.short_rest_min, longRestMin: t.long_rest_min, longRestEvery: t.long_rest_every, autoStartFocus: t.auto_start_focus, autoStartRest: t.auto_start_rest }))
-    }
-    if (p.chores && Object.keys(clean(p.chores)).length) patch.chores = { ...x.chores, ...clean(p.chores) }
-    if (p.calendar) {
-      const c = p.calendar
-      if (c.time_zone !== undefined) {
-        try {
-          new Intl.DateTimeFormat('en-US', { timeZone: c.time_zone || 'nowhere' })
-        } catch {
-          throw new ToolError(`"${c.time_zone}" is not a time zone. Use an IANA name, such as America/Chicago.`)
-        }
-      }
-      const next = mergeSettings<CalendarSettings>(x.calendar, clean({
-        tz: c.time_zone, horizonDays: c.days_ahead, mode: c.order, spill: c.plan_past_due, sessionMin: c.session_min, sessionMax: c.session_max,
-        hours: c.your_hours && weekIn(x.calendar.hours, c.your_hours),
-        work: clean({
-          hours: c.work_hours && weekIn(x.calendar.work.hours, c.work_hours),
-          usHolidays: c.us_holidays_off,
-          ledgerIds: c.work_ledgers?.map((name) => {
-            const l = findLedger(d.s, name)
-            if (!l || l === 'tray') throw new ToolError(`No ledger is called "${name}". mayorly_list_ledgers lists them.`)
-            return l.id
-          }),
-        }),
-      }) as DeepPartial<CalendarSettings>)
-      if (next.sessionMax < next.sessionMin) throw new ToolError(`session_max (${next.sessionMax}) is shorter than session_min (${next.sessionMin}).`)
-      patch.calendar = next
-    }
-    if (p.clerk) {
-      const c = p.clerk
-      patch.clerk = mergeSettings<ClerkSettings>(x.clerk, clean({ createLedgers: c.may_start_ledgers, consolidate: c.may_fold_ledgers, minConfidence: c.min_confidence, allow: clean({ settings: c.instructions_settings, recipes: c.instructions_recipes }) }) as DeepPartial<ClerkSettings>)
-    }
-    if (p.keymap) patch.keymap = Object.fromEntries(Object.entries({ ...x.keymap, ...p.keymap }).filter(([, keys]) => keys.length > 0))
-    if (p.hidden_market_ideas) patch.marketHidden = p.hidden_market_ideas
+    const patch = accountPatch(d.s, d.s.settings, p)
     const changed = Object.keys(patch).length > 0
     if (changed) d.do({ type: 'settings/update', patch })
 
@@ -192,16 +125,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
     let ordered: string | null = null
     let shared: string[] = []
     if (p.computer && Object.keys(p.computer).length) {
-      const c = p.computer
-      const order = clean({
-        sound: c.sound, gaming: c.gaming_mode, openAtLogin: c.open_at_login, runWhenClosed: c.run_when_closed, trayTimer: c.menu_bar_timer, hudSide: c.side, hudScale: c.scale, text: c.text_size,
-        immersive: c.immersive_ground === undefined ? undefined : { ground: c.immersive_ground },
-        alarms: c.alarms && clean({ work: c.alarms.work && { tone: c.alarms.work }, rest: c.alarms.rest && { tone: c.alarms.rest } }),
-        impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),
-        tips: c.tips, autoSwitch: c.auto_switch, hotkeys: c.hotkeys, controlToo: c.hotkeys_with_control,
-        // Force mode with the break itself off would be nothing: asked for, it turns that on, as its box does.
-        eyes: c.eye_break && clean({ on: c.eye_break.on ?? (c.eye_break.force || undefined), when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped, force: c.eye_break.force }),
-      }) as DeepPartial<Settings>
+      const order = computerPatch(p.computer)
       const active = p.apply_computer_to === 'active_computer' ? d.s.desk.device : null
       const kept = keptBy(d.s, active?.id ?? null)
       const forAll = (key: ScopedKey) => scopeOf(d.s, key) === 'universal' && !kept.includes(key)

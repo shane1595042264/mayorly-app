@@ -20,7 +20,7 @@ const SOFT = 0.18
 const DOWN = 0.008
 const UP = 0.06
 /** Speakers far behind (AirPlay is two seconds late) are waited for, but for this much, which the voice process looks back anyway: more than there is would put the sound before what it is held against. */
-const BEHIND = 0.15
+const BEHIND = 0.25
 /** The room has let go of it after so long. */
 const RING = 0.5
 

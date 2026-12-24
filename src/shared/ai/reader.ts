@@ -9,6 +9,9 @@ export const UNDERSTAND_HEDGE_MS = 1_500
 
 export interface Reading { steps: Step[]; model: string; ms: number }
 
+/** Something to ask, and how its answer is read: null for one that cannot be. */
+export interface Question<T> { system: string; prompt: string; maxTokens: number; read: (text: string) => T | null }
+
 /** One of the keys that may be asked; the caller keeps whatever else it wants with it. */
 export interface ReadingKey { provider: AiProvider; key: string }
 
@@ -29,20 +32,28 @@ export interface ReadOptions<K> {
 /** The model is none this key may use, or none that takes such a question: another of the key's models may. A key that is refused, or has nothing left to pay with, may answer 400 too. */
 export const notThatModel = (err: unknown): boolean => err instanceof ProviderError && (err.kind === 'model' || (err.kind === 'other' && err.status === 400))
 
+/** What something said means for the timer (meaning.ts), as a question. */
+export const askOf = (room: Room): Question<Step[]> => ({ system: systemFor(room), prompt: promptFor(room), maxTokens: 120, read: (text) => stepsOf(text, room) })
+/** Null when nobody said so in time. */
+export const readRoom = async <K extends ReadingKey>(room: Room, keys: readonly K[], o: ReadOptions<K>): Promise<Reading | null> => {
+  const r = await askAround(askOf(room), keys, o)
+  return r && { steps: r.answer, model: r.model, ms: r.ms }
+}
+
 /**
- * What something said means for the timer (meaning.ts), by whichever key answers first with something that can be read:
- * the first alone, the next when that one is slow or fails. Null when nobody did in time.
+ * One question to whichever key answers first with something that can be read: the first alone, the next when that one is
+ * slow or fails. Null when nobody did in time.
  */
-export function readRoom<K extends ReadingKey>(room: Room, keys: readonly K[], o: ReadOptions<K>): Promise<Reading | null> {
+export function askAround<T, K extends ReadingKey>(q: Question<T>, keys: readonly K[], o: ReadOptions<K>): Promise<{ answer: T; model: string; ms: number } | null> {
   // Sent once: a second try of the provider's own would go out long after this was let go.
-  const input = { system: systemFor(room), prompt: promptFor(room), maxTokens: 60, once: true }
+  const input = { system: q.system, prompt: q.prompt, maxTokens: q.maxTokens, once: true }
   const started = Date.now()
   const left = [...keys]
   const hedge = o.hedgeMs ?? UNDERSTAND_HEDGE_MS
   return new Promise((resolve) => {
     let [waiting, over] = [0, false]
     const timers: ReturnType<typeof setTimeout>[] = []
-    const give = (answer: Reading | null) => {
+    const give = (answer: { answer: T; model: string; ms: number } | null) => {
       if (over) return
       over = true
       for (const t of timers) clearTimeout(t)
@@ -59,10 +70,10 @@ export function readRoom<K extends ReadingKey>(room: Room, keys: readonly K[], o
       try {
         const r = await generate(k.provider, k.key, model, input)
         o.paid?.(k, model, r)
-        const steps = stepsOf(r.text, room)
-        if (!steps) throw new ProviderError('other', 200, `${model} answered something that is none of the steps`)
+        const answer = q.read(r.text)
+        if (answer === null) throw new ProviderError('other', 200, `${model} answered something that cannot be read`)
         o.read?.(k, Date.now() - at)
-        give({ steps, model, ms: Date.now() - started })
+        give({ answer, model, ms: Date.now() - started })
       } catch (err) {
         if (o.failed?.(k, model, err, !left.length && waiting === 1)) left.unshift(k)
       }

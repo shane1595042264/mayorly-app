@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Room, Step } from '../../src/shared/meaning'
 
 vi.mock('./db.js', () => import('./test/db.js'))
-const { understand } = vi.hoisted(() => ({ understand: vi.fn<(userId: string, room: Room) => Promise<Step[] | null>>() }))
-vi.mock('./reader.js', () => ({ understand }))
+type Reads = (userId: string, q: { system: string; prompt: string }, read: (text: string) => unknown, prefer: unknown, withinMs: number) => Promise<unknown>
+const { understand, askMore, tellMakers } = vi.hoisted(() => ({ understand: vi.fn<(userId: string, room: Room) => Promise<Step[] | null>>(), askMore: vi.fn<Reads>(), tellMakers: vi.fn<(userId: string, text: string) => Promise<string | null>>() }))
+vi.mock('./reader.js', () => ({ understand, askMore }))
+vi.mock('./feedback.js', async (real) => ({ ...(await real<typeof import('./feedback.js')>()), tellMakers }))
 
 const { app } = await import('./app.js')
 const { pool } = await import('./db.js')
@@ -62,6 +64,129 @@ async function say(w: ReturnType<typeof world>, lines: string[], from = T0 + 10 
   }
   return { doc, answer: answer!, wrote }
 }
+
+/** What an AI answers to a longer request: a thing by its title in braces is the id it was told. */
+const filled = (then: object, prompt: string) => JSON.stringify(then).replace(/\{([^{}"]+)\}/g, (_, t) => prompt.match(new RegExp(`^([a-z]\\d+) "${t}"`, 'm'))?.[1] ?? 'none')
+/** Says each line, a minute apart: `then`, what the second reading comes to; without it the line is a command, or an answer. */
+async function ask(w: ReturnType<typeof world>, lines: (string | [string, object, Step[]?])[], raw: unknown = sent(w.mac)) {
+  let doc = raw as MayorlyState
+  let answer: Answered | null = null
+  const [prompts, letters, says] = [[] as string[], [] as string[], [] as string[]]
+  const answers: (Answered | null)[] = []
+  for (const [i, x] of lines.entries()) {
+    const [line, then, first] = typeof x === 'string' ? [x] : x
+    const r = await siri(doc, { command: { id: randomUUID(), kind: 'say', text: line }, phone: copy(w.from), talk: answer && JSON.parse((answer as Answered).talk) }, T0 + (10 + i) * MIN, {
+      read: async () => first ?? (then ? [{ do: 'more', text: '' }] : []),
+      more: async (q, read) => (prompts.push(q.prompt), then ? read(filled(then, q.prompt)) : null),
+      tell: async (text) => (letters.push(text), null),
+    })
+    if (r.doc) doc = copy(r.doc) as unknown as MayorlyState
+    answers.push(answer = r.result)
+    says.push(answer?.says ?? '')
+  }
+  return { doc, answers, says, prompts, letters }
+}
+/** What a document says of the lists, the settings and whose the desk is; not of when. */
+const plainly = (s: MayorlyState) => ({
+  entries: s.entries.map(({ id, title, ledgerId, estimateMin, due, notes, doneAt, subtasks }) => ({ id, title, ledgerId, estimateMin, due, notes: notes ?? '', doneAt, subtasks: subtasks ?? [] })),
+  leisure: s.leisure.map(({ id, title, notes, archivedAt }) => ({ id, title, notes: notes ?? '', archivedAt })),
+  events: s.calendar.events.map(({ id, title, start, end }) => ({ id, title, start, end })),
+  settings: s.settings, chores: s.chores.filter((c) => !c.removedAt).map((c) => c.title), desk: [title(s), s.desk.status, s.desk.device?.id],
+})
+
+describe('Siri behind a locked screen: a longer request', () => {
+  const entry = (s: MayorlyState, t: string) => s.entries.find((e) => e.title === t)!
+
+  it('changes a task that is not on the desk, which stays where it is', async () => {
+    const w = world()
+    const { doc, answers, prompts } = await ask(w, [['the dishes are more like forty five minutes, and mind the glasses', { do: [{ op: 'edit', id: '{do the dishes}', estimate_min: 45, notes: 'Mind the glasses' }] }]])
+    expect(answers[0]!.says).toBe('do the dishes: 45 minutes, new notes "Mind the glasses"')
+    expect(entry(doc, 'do the dishes')).toMatchObject({ estimateMin: 45, notes: 'Mind the glasses' })
+    expect([title(doc), doc.desk.device?.id, doc.words]).toEqual(['write the report', 'mac-1', sent(w.mac).words])
+    // Nothing the phone rings or shows has changed by it.
+    expect([answers[0]!.ring, 'glance' in answers[0]!]).toEqual([undefined, false])
+    expect(prompts[0]).toMatch(/^phone: sound true, eye_breaks true/m)
+    // The Mac has it, and works on.
+    const mac = as(w.mac, { type: 'sync/replace', state: doc }, T0 + 11 * MIN, 'mac-1')
+    expect([title(mac), mac.desk.heldAt, entry(mac, 'do the dishes').estimateMin]).toEqual(['write the report', null, 45])
+  })
+
+  it('makes what is new with one id wherever it is, and one undo takes all of it back', async () => {
+    const w = world()
+    const was = sent(w.mac)
+    const all: [string, object] = ['a ledger for the garden, sweep the porch as a chore, and lunch with Mike on Friday at noon', { do: [
+      { op: 'add_ledger', name: 'Garden', criterion: 'Anything with plants' }, { op: 'add', title: 'Water the plants', ledger: 'Garden', estimate_min: 10 },
+      { op: 'add_chores', titles: ['Sweep the porch'] }, { op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }, { op: 'edit', id: '{IEM 12/22}', add_checklist: ['Print it', 'Sign it'] },
+    ] }]
+    const { doc, says } = await ask(w, [all])
+    const garden = doc.ledgers.find((l) => l.name === 'Garden')!
+    expect(entry(doc, 'Water the plants')).toMatchObject({ ledgerId: garden.id, estimateMin: 10 })
+    expect([doc.chores.map((c) => c.title), doc.calendar.events.map((e) => e.title), entry(doc, 'IEM 12/22').subtasks!.map((x) => x.text)]).toEqual([['Sweep the porch'], ['Lunch with Mike'], ['Print it', 'Sign it']])
+    expect(says[0]).toMatch(/Garden/)
+    const back = await ask(w, [all, 'undo'])
+    expect(back.says[1]).toBe('Back as it was')
+    expect(plainly(back.doc)).toEqual(plainly(was))
+  })
+
+  it("sets the account's settings there, the phone's own by an order it hears, and the computer's by one to that", async () => {
+    const w = world()
+    const all: [string, object] = ['45 minute blocks, no eye breaks on here, and no tips on my computer', { do: [{ op: 'settings', timer: { focus_min: 45 }, phone: { eye_breaks: false }, computer: { tips: { on: false } } }] }]
+    // With the desk on the phone its eye breaks ring there.
+    const { doc, answers } = await ask(w, ['switch to the dishes', all])
+    expect(answers[1]!.says).toBe('Focus: 45 minutes. Tips on your computer: off. Eye breaks on this iPhone: off')
+    expect([doc.settings.focusMin, doc.settings.eyes, doc.settings.tips]).toEqual([45, sent(w.mac).settings.eyes, sent(w.mac).settings.tips])
+    expect(doc.deviceOrders.map((o) => o.device).sort()).toEqual(['mac-1', PHONE])
+    const eyes = (a: Answered | null) => a!.ring!.alarms.filter((x) => /eyes/.test(x.sound)).length
+    expect([eyes(answers[0]) > 0, eyes(answers[1])]).toEqual([true, 0])
+    const phone = as(w.phone, { type: 'sync/replace', state: doc }, T0 + 11 * MIN, PHONE)
+    const mac = as(w.mac, { type: 'sync/replace', state: doc }, T0 + 11 * MIN, 'mac-1')
+    expect([phone.settings.focusMin, phone.settings.eyes.on, phone.settings.tips.on, phone.settings.shortRestMin]).toEqual([45, false, true, 9])
+    expect([mac.settings.focusMin, mac.settings.eyes.on, mac.settings.tips.on]).toEqual([45, w.mac.settings.eyes.on, false])
+    // And by the time the page is open, the undo of it has put all three back.
+    const back = await ask(w, [all, 'undo'])
+    const again = as(w.phone, { type: 'sync/replace', state: back.doc }, T0 + 12 * MIN, PHONE)
+    expect([again.settings.focusMin, again.settings.eyes.on]).toEqual([25, true])
+  })
+
+  it('leaves to the page what this phone keeps to itself, and writes nothing', async () => {
+    const w = world()
+    const { doc, answers } = await ask(w, [['make my short rests twelve minutes', { do: [{ op: 'settings', timer: { short_rest_min: 12 } }] }]])
+    expect([answers, doc]).toEqual([[null], sent(w.mac)])
+  })
+
+  it('takes the desk to the phone when it is what is on it that is done', async () => {
+    const w = world()
+    const { doc, answers } = await ask(w, [['the report is off my plate and the dishes are due tomorrow', { do: [{ op: 'done', id: '{write the report}' }, { op: 'edit', id: '{do the dishes}', due: '2026-12-22' }] }]])
+    expect(answers[0]!.says).toMatch(/^Cleared write the report/)
+    expect([entry(doc, 'write the report').doneAt !== null, entry(doc, 'do the dishes').due !== null, doc.desk.device?.id, doc.desk.status]).toEqual([true, true, PHONE, 'running'])
+    expect(answers[0]!.glance).not.toBeUndefined()
+    expect(doc.settings).toEqual(sent(w.mac).settings)
+  })
+
+  it('asks what is missing, and has the answer; asks before what is gone for good, and does it on a yes', async () => {
+    const w = world()
+    const { doc, answers, prompts } = await ask(w, [
+      ['put lunch with Mike on Friday', { ask: 'What time on Friday?' }],
+      ['oh, around noon', { do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] }],
+      ['toss the dishes', { do: [{ op: 'delete', id: '{do the dishes}' }] }],
+      ['and get rid of what is in the trash', { do: [{ op: 'empty_trash' }] }],
+      'yes',
+    ])
+    expect(answers.map((a) => [a!.says, a!.asks])).toEqual([
+      ['What time on Friday?', true], ['On the calendar: Lunch with Mike, Fri, 12 PM to 1 PM', undefined], [expect.stringMatching(/do the dishes/), undefined],
+      ['Empty the trash for good, with 1 task in it?', true], ['The trash is empty: 1 task is gone for good', undefined],
+    ])
+    expect(prompts[1]).toContain('Mayorly asked them: "What time on Friday?"')
+    expect([doc.trash, doc.calendar.events.map((e) => e.title)]).toEqual([[], ['Lunch with Mike']])
+  })
+
+  it('reads words for its makers back, and sends them on a yes', async () => {
+    const w = world()
+    const { answers, letters, doc } = await ask(w, [['tell your makers the eye is too small', { do: [{ op: 'feedback', text: 'The eye is too small.' }] }], 'yes'])
+    expect([answers.map((a) => a!.says), letters]).toEqual([['Send this to Mayorly\'s makers: "The eye is too small."?', 'Sent. Thank you'], ['The eye is too small.']])
+    expect(plainly(doc)).toEqual(plainly(sent(w.mac)))
+  })
+})
 
 describe('Siri behind a locked screen: the desk', () => {
   it('goes to the phone on the task she was told, and what the Mac did until then counts', async () => {
@@ -308,7 +433,7 @@ describe('POST /siri', () => {
     for (const off of [-2, 2]) expect((await post({ ...command('switch to the dishes'), now: T0 + off * 24 * 60 * MIN })).status).toBe(409)
     expect((await post({ ...command('switch to the dishes'), now: undefined })).status).toBe(409)
     expect((await row()).revision).toBe(7)
-    const last = { at: T0 + 9 * MIN, says: 'x'.repeat(20_000), undo: [{ type: 'desk/pause' }] }
+    const last = { at: T0 + 9 * MIN, says: 'x'.repeat(70_000), undo: [{ type: 'desk/pause' }] }
     expect((await post({ ...command('undo'), talk: JSON.stringify({ last }) })).body.says).toBe('Nothing to undo')
   })
 
@@ -400,6 +525,117 @@ describe('POST /siri', () => {
       understand.mockImplementation(async () => [{ do: 'add', text: 'buy milk' }, { do: 'add', text: 'buy eggs' }])
       await post(command("we're out of milk and out of eggs"))
       expect((await holds()).runs).toBe('mac-1')
+    })
+
+    describe('a longer request', () => {
+      const later = (then: object): Reads => async (_id, q, read) => read(filled(then, q.prompt))
+      beforeEach(() => {
+        askMore.mockReset()
+        tellMakers.mockReset()
+        understand.mockResolvedValue([{ do: 'more', text: '' }])
+      })
+
+      it('is read once more, with the account let go both times, and done on the account as it is by then', async () => {
+        askMore.mockImplementation(async (id, q, read, prefer, ms) => {
+          expect([id, prefer, ms > 4_000 && ms <= 8_500]).toEqual([user, w.from && undefined, true])
+          // Somebody clears the dishes at the Mac meanwhile, and makes a task that has their number now.
+          const { state: s } = await row()
+          const at = s.entries.findIndex((e) => e.title === 'do the dishes')
+          s.entries[at].doneAt = T0 + 9 * MIN
+          await pool.query('UPDATE states SET state = $2, revision = 8 WHERE user_id = $1', [user, JSON.stringify(s)])
+          return read(filled({ do: [{ op: 'edit', id: '{IEM 12/22}', estimate_min: 90 }] }, q.prompt))
+        })
+        const r = await post(command('the exam is more of a ninety minute thing'))
+        expect([r.status, r.body.says]).toEqual([200, 'IEM 12/22: 90 minutes'])
+        const now = await row()
+        expect([now.revision, now.state.entries.find((e) => e.title === 'IEM 12/22')!.estimateMin, now.state.entries.find((e) => e.title === 'do the dishes')!.doneAt]).toEqual([9, 90, T0 + 9 * MIN])
+        expect(askMore).toHaveBeenCalledTimes(1)
+      })
+
+      it('has as long for it as the phone waits', async () => {
+        const waited: number[] = []
+        askMore.mockImplementation(async (_id, _q, _read, _prefer, ms) => (waited.push(ms), null))
+        for (const waits of [13_000, 60_000, 8_000, undefined, 'soon', -5]) await post({ ...command('the exam is more of a ninety minute thing'), waits })
+        // Of it a second is for what is still to be done with the answer.
+        expect(waited).toEqual([11_500, 19_000, 6_500, 7_500, 7_500, 7_500])
+      })
+
+      it('does what an AI took all of its time to say', async () => {
+        askMore.mockImplementation(async (_id, q, read, _prefer, ms) => (vi.setSystemTime(Date.now() + ms), read(filled({ do: [{ op: 'edit', id: '{IEM 12/22}', estimate_min: 90 }] }, q.prompt))))
+        expect((await post({ ...command('the exam is more of a ninety minute thing'), waits: 13_000 })).body.says).toBe('IEM 12/22: 90 minutes')
+      })
+
+      it('sends words for its makers once, and says why when they do not go', async () => {
+        askMore.mockImplementation(later({ do: [{ op: 'feedback', text: 'The eye is too small.' }] }))
+        const asks = await post(command('tell your makers the eye is too small'))
+        expect([asks.body.says, asks.body.asks, tellMakers.mock.calls.length]).toEqual(['Send this to Mayorly\'s makers: "The eye is too small."?', true, 0])
+        const yes = { ...command('yes'), talk: asks.body.talk }
+        tellMakers.mockResolvedValue(null)
+        const [a, b] = await Promise.all([post(yes), post(yes)])
+        expect([a.body.says, b.body, tellMakers.mock.calls]).toEqual(['Sent. Thank you', a.body, [[user, 'The eye is too small.']]])
+        for (const why of [async () => 'that is a lot of feedback for one hour', async () => { throw new Error('down') }]) {
+          tellMakers.mockImplementation(why)
+          expect((await post({ ...command('yes'), talk: asks.body.talk })).body.says).toMatch(/^Not sent: (?:that is a lot of feedback for one hour|the board could not be reached)$/)
+        }
+        // That it went is written down, though nothing else has changed: Mayorly, opened after an answer that was lost, does not send it again.
+        const now = await row()
+        expect([now.revision, now.state.pushes?.siri, plainly(now.state)]).toEqual([8, yes.id, plainly(sent(w.mac))])
+      })
+
+      it('writes a message down as sent however late it went, and begins none that has no time left', async () => {
+        askMore.mockImplementation(later({ do: [{ op: 'feedback', text: 'The eye is too small.' }] }))
+        const asks = await post(command('tell your makers the eye is too small'))
+        tellMakers.mockImplementation(async () => (vi.setSystemTime(Date.now() + 30_000), null))
+        const yes = { ...command('yes'), talk: asks.body.talk, waits: 13_000 }
+        expect((await post(yes)).body.says).toBe('Sent. Thank you')
+        expect((await row()).state.pushes?.siri).toBe(yes.id)
+        tellMakers.mockClear()
+        expect((await post({ ...command('yes'), talk: asks.body.talk, waits: 3_000 })).body.says).toBe('Not sent: there was no time')
+        expect(tellMakers).not.toHaveBeenCalled()
+      })
+
+      it('sends nothing where the page has to do it, which sends it then', async () => {
+        askMore.mockImplementation(later({ do: [{ op: 'feedback', text: 'Longer rests, please.' }, { op: 'settings', timer: { short_rest_min: 12 } }] }))
+        const asks = await post(command('make my rests twelve minutes and tell the makers that they should be longer'))
+        expect(asks.body.says).toMatch(/^Send this to Mayorly's makers: "Longer rests, please\."/)
+        tellMakers.mockResolvedValue(null)
+        expect((await post({ ...command('yes'), talk: asks.body.talk })).status).toBe(409)
+        expect([tellMakers.mock.calls.length, (await row()).revision]).toEqual([0, 7])
+      })
+
+      it('goes to a task named by itself, though which one to delete was asked', async () => {
+        const { state: s } = await row()
+        const id = s.entries.find((e) => e.title === 'do the dishes')!.id
+        for (const picked of [true, false]) {
+          await pool.query('UPDATE states SET revision = 7, state = $2 WHERE user_id = $1', [user, JSON.stringify(sent(w.mac))])
+          askMore.mockImplementation(later({ do: [{ op: 'delete', id: ['{do the dishes}', '{IEM 12/22}'] }] }))
+          const asks = await post(command('get that kitchen thing off my list'))
+          expect(asks.body.options).toHaveLength(2)
+          await post({ ...command('do the dishes'), kind: 'switch', taskId: id, picked, talk: asks.body.talk })
+          const now = (await row()).state
+          expect([now.entries.some((e) => e.id === id), title(now)], String(picked)).toEqual(picked ? [false, 'write the report'] : [true, 'do the dishes'])
+        }
+      })
+
+      it('has the line in that it asks about, and takes it out once that is answered', async () => {
+        askMore.mockImplementation(later({ ask: 'What time on Friday?' }))
+        const asks = await post(command('add lunch with Mike on Friday'))
+        const holds = async () => ((s) => [s.entries.filter((e) => e.title === 'lunch with Mike on Friday').length, s.calendar.events.length])((await row()).state)
+        expect([asks.body.says, asks.body.asks, await holds()]).toEqual(['What time on Friday?', true, [1, 0]])
+        askMore.mockImplementation(later({ do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] }))
+        const done = await post({ ...command('noon'), talk: asks.body.talk })
+        expect([done.body.says, await holds(), (await row()).state.desk.device?.id]).toEqual(['On the calendar: Lunch with Mike, Fri, 12 PM to 1 PM', [0, 1], 'mac-1'])
+      })
+
+      it('opens Mayorly for what only its page can do, and says so when nobody answers', async () => {
+        askMore.mockImplementation(later({ do: [{ op: 'settings', timer: { short_rest_min: 12 } }] }))
+        expect((await post(command('make my short rests twelve minutes'))).status).toBe(409)
+        for (const no of [async () => null, async () => { throw new Error('down') }]) {
+          askMore.mockImplementation(no)
+          expect((await post(command('the exam is more of a ninety minute thing'))).body.says).toBe('No answer in time. Say it again')
+        }
+        expect((await row()).revision).toBe(7)
+      })
     })
 
     it('writes nothing once the phone has given up on the answer', async () => {

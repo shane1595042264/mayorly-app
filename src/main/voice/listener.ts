@@ -23,6 +23,8 @@ const TAIL_MS = 120
 export const AROUND_WORDS_MS = LEAD_MS + TAIL_MS
 /** Longer than any command: talk, a film. Not turned into words at all. */
 export const LONG_MS = 9_000
+/** But for what so far reads as a longer request, a question or a word to somebody: that may take this long. */
+export const LONGEST_MS = 30_000
 /** Quiet that ends one of those. */
 const LONG_PAUSE_MS = 600
 
@@ -75,6 +77,8 @@ export interface ListenerDeps {
   wait(text: string): number
   /** Whether words are by themselves what is listened for. */
   meant(words: Words): boolean
+  /** Whether what was said so far may go on for longer than a command does. */
+  goesOn?(words: Words): boolean
   /** Whether these, louder than the talk around them for so many ms, may stand without it. That talk comes as sound. */
   apart(words: Words, around: Float32Array, ms: number): boolean
   heard(u: Utterance): void
@@ -92,8 +96,9 @@ interface Cut {
   said: {
     from: number
     to: number
-    /** What it is so far, once worked out. */
+    /** What it is so far, once worked out; and what it was at the pause before, when more has been said since. */
     words: Words | null
+    before: Words | null
     turn: number
     /** Longer than any command, or shorter: thrown away. */
     no: boolean
@@ -107,7 +112,7 @@ export class Listener {
   private now = 0
   private listened = 0
   /** The last few seconds, by the sample's number. */
-  private readonly ring = new Float32Array(inSamples(LONG_MS + AROUND_MS + 3_000))
+  private readonly ring = new Float32Array(inSamples(LONGEST_MS + AROUND_MS + 3_000))
   private part = new Float32Array(WINDOW)
   private filled = 0
   /** By the detector, and by loudness. */
@@ -186,12 +191,13 @@ export class Listener {
   private starts(c: Cut): void {
     // Going on after a short pause: what was worked out so far is not all of it.
     if (c.said) {
+      c.said.before = c.said.words ?? c.said.before
       c.said.words = null
       c.said.apart = false
       c.said.turn = ++this.turn
       return
     }
-    c.said = { from: this.now - inSamples(SPEECH_MS), to: this.now, words: null, turn: ++this.turn, no: false, apart: false }
+    c.said = { from: this.now - inSamples(SPEECH_MS), to: this.now, words: null, before: null, turn: ++this.turn, no: false, apart: false }
   }
 
   private pauses(c: Cut): void {
@@ -199,12 +205,15 @@ export class Listener {
     if (!said) return
     said.to = this.now - inSamples(PAUSE_MS)
     const ms = inMs(said.to - said.from)
-    said.no = ms > LONG_MS || (c === this.over && ms < SYLLABLE_MS)
+    const most = said.before && this.deps.goesOn?.(said.before) ? LONGEST_MS : LONG_MS
+    said.no = ms > most || (c === this.over && ms < SYLLABLE_MS)
     if (said.no) return
     const turn = said.turn
     this.deps.engine
       .words(this.cut(said.from - inSamples(LEAD_MS), said.to + inSamples(TAIL_MS)))
       .then((words) => {
+        // Late, on a slow computer, it still says how it began.
+        if (c.said === said && said.turn !== turn) said.before = words
         if (c.said?.turn !== turn) return
         said.apart = c === this.over && this.deps.apart(words, this.talk(), ms)
         said.words = words

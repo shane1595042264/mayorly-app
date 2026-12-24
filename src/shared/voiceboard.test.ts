@@ -52,6 +52,42 @@ describe('what an answer to something said shows', () => {
     expect(showing({ kind: 'capture', line: 'milk', says: 'Added: milk' }, s, T0, false)!.board).toMatchObject({ kind: 'line', says: 'Added: milk' })
   })
 
+  it('of a longer request is a line in the middle, since nothing else shows what it changed, but beside the pet with a question up or in a game', () => {
+    const wide: VoiceReply = { ...act, says: 'Dentist: Fri, 3 PM to 4 PM', wide: true } as VoiceReply
+    expect(showing(wide, s, T0, false)).toMatchObject({ board: { kind: 'line', says: 'Dentist: Fri, 3 PM to 4 PM' }, caption: null, aloud: ['Dentist: Fri, 3 PM to 4 PM'] })
+    // All of what changed is on the screen, a line each; out loud the first of many.
+    const many = showing({ ...wide, says: 'One. Two. Three. And 2 more', each: ['One', 'Two', 'Three', 'Four', 'Five'] } as VoiceReply, s, T0, false)
+    expect(many).toMatchObject({ board: { kind: 'line', says: 'One\nTwo\nThree\nFour\nFive' }, aloud: ['One. Two. Three. And 2 more'] })
+    for (const r of [showing(wide, s, T0, true), showing({ ...wide, keeps: true } as VoiceReply, s, T0, false)]) expect(r).toMatchObject({ board: null, caption: 'Dentist: Fri, 3 PM to 4 PM' })
+  })
+
+  it('of a longer request that leaves something open is its question, for as long as one needs to think', () => {
+    for (const small of [false, true]) {
+      const r = showing({ kind: 'asks', says: 'What time on Friday?', ms: 15_000 }, s, T0, small)!
+      expect(r).toMatchObject({ board: { kind: 'ask', says: 'What time on Friday?', until: T0 + 15_000, ms: 15_000 }, caption: null, aloud: ['What time on Friday?'] })
+    }
+    expect(showing({ kind: 'asks', says: 'Pause the timer?', ms: 15_000 }, s, T0, false)!.aloud).toEqual(['Tell me: Pause the timer?'])
+  })
+
+  it('has what was done above its question, which is an answer and no part of it', () => {
+    const r = showing({ kind: 'asks', says: 'What time on Friday?', shown: 'Report: due tomorrow', ms: 15_000 }, s, T0, false)!
+    expect(r).toMatchObject({ board: { kind: 'ask', says: 'Report: due tomorrow\nWhat time on Friday?' }, before: 'Report: due tomorrow', aloud: ['What time on Friday?'] })
+    // All of it, though out loud there are only the first of many.
+    const many = showing({ kind: 'asks', says: 'What time on Friday?', shown: 'One. Two. And 2 more', each: ['One', 'Two', 'Three', 'Four'], ms: 15_000 }, s, T0, false)!
+    expect(many).toMatchObject({ board: { says: 'One\nTwo\nThree\nFour\nWhat time on Friday?' }, before: 'One. Two. And 2 more' })
+  })
+
+  it('is beside the pet, with whatever is on the screen left there, for what came of something said before', () => {
+    for (const r of [{ kind: 'say', says: 'You have 3 coins.', keeps: true }, { kind: 'capture', line: 'buy milk', says: 'Added: buy milk', keeps: true }] as VoiceReply[]) expect(showing(r, s, T0, false)).toMatchObject({ board: null, caption: (r as { says: string }).says })
+  })
+
+  it('reads all of a message back before it goes to anybody, and gives a long question its time', () => {
+    const says = 'Send this to Mayorly\'s makers: "The eye is lovely, but it is much too small on my second screen, and I cannot find where to make it bigger."?'
+    const r = showing({ kind: 'confirm', says, ms: 12_000 }, s, T0, false)!
+    expect(r.board).toMatchObject({ kind: 'confirm', says, ms: 12_000, until: T0 + 12_000 })
+    expect(r.aloud).toEqual(["Send this to Mayorly's makers: The eye is lovely, but it is much too small on my second screen, and I cannot find where to make it bigger."])
+  })
+
   it('is nothing for being told to be quiet', () => {
     expect(showing({ kind: 'hush' }, s, T0, false)).toBeNull()
   })
@@ -73,6 +109,9 @@ describe('out loud', () => {
     expect(aloudOf('Read https://example.com/a?b=1 tonight')).toBe('Read tonight')
     expect(aloudOf('Dinner \u{1F35D} with Zoë')).toBe('Dinner with Zoë')
     expect(aloudOf('看书')).toBe('')
+    // The breath behind closing marks stays.
+    expect(aloudOf('Report: noted "Ask Sam first", due Friday; the sink: "today".')).toBe('Report: noted Ask Sam first, due Friday, the sink: today.')
+    expect(aloudOf('Report: noted "Ask Sam for the sheet…", due Friday')).toBe('Report: noted Ask Sam for the sheet, due Friday')
     const r = showing({ kind: 'choose', options: [{ id: entry.id, title: '看书', where: 'LEG' }, { id: item.id, title: 'IEM 12/8', where: 'Couch' }] as Choice[], says: 'Which one?' }, s, T0, false)!
     expect(r.aloud).toEqual(['Which one?', 'One.', 'Two, IEM twelve eight.'])
     expect(r.board!.options[0].title).toBe('看书')
@@ -83,6 +122,12 @@ describe('out loud', () => {
     const said = lines.map((says) => showing({ kind: 'confirm', says }, s, T0, false)!.aloud[0])
     expect(said[0]).toBe('Did you mean, pause?')
     for (const x of said) expect(hear({ ...VOICE_START, last: { at: T0, undo: [{ type: 'desk/pause' }], says: 'Paused' } }, x, s, T0, { askBeforeClear: false }).reply, x).toEqual({ kind: 'none' })
+  })
+
+  it('of a question only a word of ours is written small, never a title or a day', () => {
+    const ask = (says: string) => showing({ kind: 'confirm', says }, s, T0, false)!.aloud[0]
+    for (const x of ['Delete Fix the sink', 'Put Lunch on the calendar, Fri, 12 PM to 1 PM', 'Empty the trash for good, with 1 task in it', 'Turn voice off, which only Settings turns on again', 'Move the ledger Garden into Legal for good']) expect(ask(`${x}?`)).toBe(`Did you mean, ${x[0].toLowerCase()}${x.slice(1)}?`)
+    for (const x of ['Mon to Fri, 9 AM to 5 PM', 'Fix the sink: due Fri', 'Focus: 45 min', 'Report: 2 h', 'Doctor: tomorrow, 3 PM to 4 PM']) expect(ask(`${x}?`)).toBe(`Did you mean, ${x}?`)
   })
 
   it('numbers stay as they are written, since a voice knows a unit, a time and a price only behind digits', () => {

@@ -2,27 +2,30 @@ import type { Action, MayorlyState } from '@core/index'
 import type { Bridge, Effect, VoiceBoard, VoiceLight, VoiceStatus } from '../../../shared/bridge'
 import type { SwitchWhy } from '../../../shared/switchlog'
 import { promptFor, stepsOf, systemFor } from '../../../shared/meaning'
-import { makeVoice, wakeWords, WINDOW_MS } from '../../../shared/voice'
+import { makeVoice, wakeWords } from '../../../shared/voice'
 import { boardOf, showing } from '../../../shared/voiceboard'
+import { IS_MAC } from '../lib/keys'
 
 // Voice in ?demo and ?fresh of the browser build: no microphone and no models, only what a line said would do.
 // `__mayorly.voice('switch to the dishes')` hears one as a computer's microphone would hand it over, with the board,
 // the pet's hop and Settings, Voice as they are in the app; what the app asks out loud is only marked there, in silence. A line to add goes in as Capture's would, by its prefix.
 // `__mayorly.voice('learning shan bay', 'go 3')` plays the AI as well, which answers after a second what the second says;
-// `__mayorly.voiceAsks('learning shan bay')` is what it would be told.
+// `__mayorly.voiceAsks('learning shan bay')` is what it would be told. A longer request has a second answer:
+// `__mayorly.voice('the dishes are half an hour', 'more', { do: [{ op: 'edit', id: '{Do the dishes}', estimate_min: 30 }] })`, a thing by its title in braces.
 
 export function demoVoice(o: {
   state: () => MayorlyState
   dispatch: (a: Action, why?: SwitchWhy) => void
   effect: (e: Effect) => void
   say: (text: string) => void
-}): { bridge: NonNullable<Bridge['voice']>; hear: (text: string, answer?: string) => Promise<unknown>; asks: (text: string) => { system: string; prompt: string } | null; set: (s: Partial<VoiceStatus>) => void } {
+}): { bridge: NonNullable<Bridge['voice']>; hear: (text: string, answer?: string, then?: object) => Promise<unknown>; asks: (text: string) => { system: string; prompt: string } | null; set: (s: Partial<VoiceStatus>) => void } {
   const lights = new Set<(l: VoiceLight) => void>()
   const statuses = new Set<(s: VoiceStatus) => void>()
   let heardAt = 0
   let thinking = false
   /** The AI's answer, for the one line it is given with. */
   let mind: string | null = null
+  let second: object | null = null
   let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, speaks: { name: 'Samantha', plain: true }, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, readers: ['claude-haiku-5-5 (Anthropic Claude)'], limited: false, blindToCalls: false, recent: [] }
   const light = (): VoiceLight => ({ deaf: now.asleep ? `Voice is asleep: say ${wakeWords(o.state().settings.voice.phrase)}` : null, heardAt, thinking })
   const status = (): VoiceStatus => (o.state().settings.voice.on || now.phase === 'unable' ? now : { ...now, phase: 'off', mic: null, mics: [], recent: [], teaching: null })
@@ -50,8 +53,17 @@ export function demoVoice(o: {
     clearTimeout(saying)
     if (!asking) return
     voice.speaks(false, cut)
-    o.effect({ kind: 'voice', board: { ...asking, until: Date.now() + WINDOW_MS, ms: WINDOW_MS } })
+    put({ ...asking, until: Date.now() + asking.ms })
     asking = null
+  }
+  let up: VoiceBoard | null = null
+  let ends: ReturnType<typeof setTimeout> | undefined
+  /** On the screen, and when its time is over that is said. */
+  const put = (board: VoiceBoard | null) => {
+    clearTimeout(ends)
+    up = board
+    o.effect({ kind: 'voice', board })
+    if (board && board.kind !== 'line') ends = setTimeout(() => ((up = null), voice.late()), board.until - Date.now() + 60)
   }
   const voice = makeVoice({
     state: o.state,
@@ -63,7 +75,7 @@ export function demoVoice(o: {
       if (made) landed([{ type: 'entry/delete', id: made.id }])
     },
     looking: (words) => o.effect({ kind: 'voice', board: boardOf(o.state(), Date.now(), 'line', `Looking for ${words}`) }),
-    options: () => ({ ...o.state().settings.voice, ...(mind !== null && o.state().settings.voice.any ? { reads: () => 1 } : {}) }),
+    options: () => ({ ...o.state().settings.voice, mac: IS_MAC, ...(mind !== null && o.state().settings.voice.any ? { reads: () => 1 } : {}) }),
     understand: async (room) => {
       const said = mind ?? ''
       thinking = true
@@ -73,9 +85,26 @@ export function demoVoice(o: {
       tell()
       return stepsOf(said, room)
     },
+    more: async (q, read) => {
+      const said = second
+      await new Promise((r) => setTimeout(r, 1800))
+      return said && read(JSON.stringify(said).replace(/\{([^{}"]+)\}/g, (_, t: string) => q.prompt.split('\n').find((l) => l.includes(` "${t}"`))?.split(' ')[0] ?? 'none'))
+    },
+    working: (on) => {
+      thinking = on
+      tell()
+      // The question says that its answer is being read; when nothing came of that, it waits on.
+      setTimeout(() => {
+        const until = voice.state.window?.until ?? 0
+        if (voice.reads && up) put({ ...up, busy: true, until })
+        else if (up?.busy) put(until > Date.now() ? { ...up, busy: undefined, until } : null)
+      })
+    },
+    tellMakers: async () => null,
     show: (r) => {
       if (r.kind === 'hush') return asked(true)
-      if (r.kind === 'act' && r.keeps) asked(true)
+      const keeps = 'keeps' in r && !!r.keeps
+      if (keeps) asked(true)
       clearTimeout(saying)
       asking = null
       const shown = showing(r, o.state(), Date.now(), o.state().settings.gaming)
@@ -83,7 +112,7 @@ export function demoVoice(o: {
       heardAt = Date.now()
       const { board } = shown
       if (board && board.kind !== 'line' && o.state().settings.voice.talk) ask(board, shown.aloud)
-      else if (r.kind !== 'act' || !r.keeps) o.effect({ kind: 'voice', board })
+      else if (!keeps) put(board)
       if (shown.caption) o.say(shown.caption)
     },
   })
@@ -98,8 +127,9 @@ export function demoVoice(o: {
       mind = was
       return r.kind === 'ask' ? { system: systemFor(r.room), prompt: promptFor(r.room) } : null
     },
-    hear: async (text, answer) => {
+    hear: async (text, answer, then) => {
       mind = answer ?? null
+      second = then ?? null
       const r = await voice.hear(text)
       mind = null
       set({ asleep: voice.state.asleep, recent: [{ at: Date.now(), heard: text, did: 'says' in r && r.says ? r.says : r.kind === 'none' ? 'No command' : r.kind === 'hush' ? 'Quiet for now' : 'Done' }, ...now.recent].slice(0, 8) })

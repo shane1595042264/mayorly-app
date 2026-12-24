@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { cut } from '../../src/core/format'
 import type { FeedbackHistory, FeedbackItem, FeedbackState } from '../../src/shared/feedback'
 import { standingOf } from './admin.js'
-import { requireAuth, userFromHeader, type AuthVars } from './auth.js'
+import { requireAuth, userById, userFromHeader, type AuthVars } from './auth.js'
 import { pool } from './db.js'
 
 // Feedback from any Mayorly (desktop, phone, signed in or not) becomes a ticket on the founder's
@@ -252,6 +252,46 @@ const titleOf = (text: string) => {
   return first.length > 120 ? cut(first, 117) + '...' : first
 }
 
+/** Words to the makers as a ticket on the board, kept with the account they came from: its key, or null when Jira would not take it. */
+/** Whoever waits for it waits fifteen seconds at most. */
+const JIRA_MS = 10_000
+
+async function fileIt(text: string, platform: string, version: string, user: { id: string; name: string | null; email: string } | null): Promise<string | null> {
+  const summary = `[feedback] ${titleOf(text)}`
+  const lines = [text, '', `From: ${user ? `${user.name ?? ''} <${user.email}>`.trim() : 'not signed in'}`, `Platform: ${platform}`, `Version: ${version}`]
+  const made = await fetch(`${BASE}/issue`, {
+    method: 'POST',
+    headers: { Authorization: auth(), 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ fields: { project: { key: PROJECT }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(lines.join('\n')), labels: [FROM_APP, platformLabel(platform)] } }),
+    signal: AbortSignal.timeout(JIRA_MS),
+  }).catch((err: unknown) => {
+    console.error('[feedback] Jira unreachable:', err)
+    return null
+  })
+  if (!made || !made.ok) {
+    if (made) console.error('[feedback] Jira refused the issue:', made.status, (await made.text()).slice(0, 500))
+    return null
+  }
+  const { key } = (await made.json()) as { key: string }
+  // Kept with the account, so its history can show it; the ticket is filed whether this works or not.
+  if (user) {
+    await pool.query('INSERT INTO feedback (key, user_id, text, platform, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING', [key, user.id, text, platform, new Date()])
+      .catch((err: unknown) => console.error('[feedback] filed', key, 'but not kept in the account:', err))
+  }
+  return key
+}
+
+/** The same said to Siri (siri.ts), with nobody's page to send it: why it did not go, or null when it did. */
+export async function tellMakers(userId: string, said: string): Promise<string | null> {
+  const text = str(said, TEXT_MAX).trim()
+  if (!SITE || !EMAIL || !TOKEN || !text) return 'feedback is not set up on this server'
+  if (tooMany(userId)) return 'that is a lot of feedback for one hour'
+  const user = await userById(userId)
+  const key = await fileIt(text, 'iphone', 'by Siri', user)
+  if (key) console.log('[feedback]', key, 'iphone', 'by Siri')
+  return key ? null : 'the board would not take it just now'
+}
+
 export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
   /** What this account sent and where it stands, and the board. */
   app.get('/feedback', requireAuth, async (c) => {
@@ -292,26 +332,8 @@ export function mountFeedback(app: Hono<{ Variables: AuthVars }>) {
     const version = line(body?.version, 80)
     const shot = str(body?.screenshot, LIMIT)
     const user = await userFromHeader(c.req.header('Authorization'))
-    const summary = `[feedback] ${titleOf(text)}`
-    const lines = [text, '', `From: ${user ? `${user.name ?? ''} <${user.email}>`.trim() : 'not signed in'}`, `Platform: ${platform}`, `Version: ${version}`]
-    const made = await fetch(`${BASE}/issue`, {
-      method: 'POST',
-      headers: { Authorization: auth(), 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ fields: { project: { key: PROJECT }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(lines.join('\n')), labels: [FROM_APP, platformLabel(platform)] } }),
-    }).catch((err: unknown) => {
-      console.error('[feedback] Jira unreachable:', err)
-      return null
-    })
-    if (!made || !made.ok) {
-      if (made) console.error('[feedback] Jira refused the issue:', made.status, (await made.text()).slice(0, 500))
-      return c.json({ error: 'Could not file it just now. Try again shortly.' }, 502)
-    }
-    const { key } = (await made.json()) as { key: string }
-    // Kept with the account, so its history can show it; the ticket is filed whether this works or not.
-    if (user) {
-      await pool.query('INSERT INTO feedback (key, user_id, text, platform, created_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING', [key, user.id, text, platform, new Date()])
-        .catch((err: unknown) => console.error('[feedback] filed', key, 'but not kept in the account:', err))
-    }
+    const key = await fileIt(text, platform, version, user)
+    if (!key) return c.json({ error: 'Could not file it just now. Try again shortly.' }, 502)
     const m = /^data:image\/(png|jpeg);base64,(.+)$/.exec(shot)
     if (m) {
       const form = new FormData()
