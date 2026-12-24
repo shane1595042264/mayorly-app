@@ -359,7 +359,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** The words so far, while it waits whether more comes: an AI begins on them. Not while something said before them waits, which may change whose they are. */
   function begin(h: Soon) {
     if (phase !== 'on' || teaching || queued) return
-    const would = voice.would({ text: h.text, plain: h.plain, strain: h.strain, sure: h.sure, ago: h.ms })
+    const would = voice.would({ text: h.text, plain: h.plain, strain: h.strain, sure: h.sure, ago: h.ms, ms: h.ms })
     if (would.kind !== 'ask' || (print && v().mine && !isTheirs(alike(h), h)) || turns.learning(Date.now()) || (chance(would.room, would.name) < LIKELY && enough())) return
     early = { of: question(would), state: voice.state, answer: reading(would.room, would.name) }
   }
@@ -367,7 +367,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** `at`: when the words came in here, which may be a while ago where what was said before took its time. */
   async function take(h: Heard, mine: number, at: number) {
     if (mine !== turn || phase !== 'on') return
-    const words = { text: h.text, plain: h.plain, strain: h.strain, sure: h.sure, ago: Date.now() - at + h.lag + h.ms }
+    const words = { text: h.text, plain: h.plain, strain: h.strain, sure: h.sure, ago: Date.now() - at + h.lag + h.ms, ms: h.ms }
     const would = voice.would(words)
     const { kind } = would
     // What answers a question of this computer's own is no other's to do.

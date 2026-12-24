@@ -1822,6 +1822,55 @@ describe('a task by the name an agent was given', () => {
   })
 })
 
+describe('voice: words barely heard', () => {
+  /** The app with a filter that finds this likely, and an AI that would switch to the dishes. */
+  function shell(likely: number) {
+    const w = world()
+    const shown: VoiceReply[] = []
+    const rooms: Room[] = []
+    const at = { now: T0 }
+    const voice = makeVoice({
+      state: () => w.s, now: () => at.now, options: () => ({ askBeforeClear: false, reads: () => likely }), show: (r) => shown.push(r), act: (actions) => actions.forEach((a) => w.run(a, at.now)),
+      capture: () => {},
+      understand: async (room) => (rooms.push(room), stepsOf(`go ${room.tasks.findIndex((t) => t.title === 'Do the dishes') + 1}`, room)),
+    })
+    return { w, voice, shown, rooms, at }
+  }
+  const said = (plain: string, sure: number, ms = 1500): Said => ({ plain, text: plain, strain: 0, sure, ms })
+
+  it('go to an AI only when they look like a request, more so the longer they took', async () => {
+    for (const [likely, sure, ms, read] of [[0.24, 0.3, 1500, 0], [0.26, 0.3, 1500, 1], [0.02, 0.36, 1500, 1], [0.4, 0.3, 4500, 0], [0.6, 0.3, 4500, 1], [0.02, 0.9, 6000, 1]] as const) {
+      const x = shell(likely)
+      await x.voice.hear(said('the tap was dripping over there', sure, ms))
+      expect(x.rooms.length, `${likely} ${sure} ${ms}`).toBe(read)
+    }
+  })
+
+  it('a switch to a name nobody has is looked for, but not one out of seconds of talk', async () => {
+    const x = shell(0.9)
+    await x.voice.hear(said('switch to the moon landing', 0.3, 1800))
+    expect(x.rooms).toHaveLength(1)
+    const y = shell(0.9)
+    await y.voice.hear(said('switch to the moon landing', 0.3, 6700))
+    expect([y.rooms, y.shown]).toEqual([[], []])
+    const z = shell(0.9)
+    await z.voice.hear(said('switch to the moon landing', 0.8, 6700))
+    expect(z.rooms).toHaveLength(1)
+  })
+
+  it('right after it did something, or with its question on the screen, they may be the answer', async () => {
+    const x = shell(0)
+    await x.voice.hear('switch to the drills')
+    x.at.now += 3000
+    await x.voice.hear(said('no the other thing in the sink', 0.2))
+    expect(x.rooms).toHaveLength(1)
+    const y = shell(0)
+    await y.voice.hear("switch to Baldur's Gate")
+    await y.voice.hear(said('the one you play', 0.2))
+    expect(y.rooms).toHaveLength(1)
+  })
+})
+
 // The save the Windows runner starts the packaged app with (scripts/e2e-voice.ps1): voice turned on on that computer,
 // Alpha on the desk and running, the dishes in the tray, built through the reducer like any save.
 it.runIf(!!process.env.E2E_VOICE_SEED)('writes the e2e seed', () => {

@@ -111,6 +111,8 @@ export interface Said {
   sure?: number
   /** How long ago the first of the words was said, in ms. */
   ago?: number
+  /** How long it took to say, in ms. */
+  ms?: number
 }
 
 /**
@@ -1301,6 +1303,12 @@ export const waits = (v: VoiceState, now: number): boolean => (!!v.window && now
 const UNLIKELY = { eager: 0.05, steady: 0.15, careful: 1 }
 /** Words the recognizer is less sure of than this were barely heard: of 392 requests in free wording, five of the half said near it and fifteen of the half from across a kitchen. */
 export const BLURRED = { eager: 0.35, steady: 0.5, careful: 1 }
+/**
+ * Of words barely heard an AI makes the best, whatever they are: on the evening of 2026-12-23 talk in another room put a
+ * question on the screen every other minute. So they go to one only when they look this much like a request, and more
+ * where they took longer than a request does. Of 420 recorded requests that lets three go, past anybody's reading.
+ */
+const FAINT = { sure: 0.35, likely: 0.25, ms: 4_000, long: 0.5 }
 
 /**
  * What an AI made of words that were barely heard. It makes the best of whatever they are: "foe work, foe work", from
@@ -1335,6 +1343,9 @@ function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: num
   const n = foldSearch(words) ? foldSearch(words).split(' ').length : 0
   if (!n || n > LONGEST) return null
   const open = w?.kind === 'choose' || w?.kind === 'confirm' || w?.kind === 'maybe' ? w : null
+  const [faint, long] = [(said.sure ?? 1) < FAINT.sure, (said.ms ?? 0) > FAINT.ms]
+  // A switch to a name nobody has, in the middle of somebody's talk: no AI is asked, nor the clerk.
+  if (kind === 'clerk' && faint && long) return { v: v0, reply: NONE }
   // With a question of its own on the screen the answer may be anything; else most of what a room says goes no further
   // than this computer, also while it looks for a name.
   let unsure = false
@@ -1342,7 +1353,7 @@ function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: num
     const names = namesOf(s)
     const righting = waits(v0, now) && w?.kind !== 'looking'
     const likely = Math.max(...[...new Set([words, or])].map((x) => reads(x, names, righting) ?? -1))
-    if (likely < 0) return null
+    if (likely < 0 || (faint && !righting && likely < (long ? FAINT.long : FAINT.likely))) return null
     unsure = !righting && likely < UNLIKELY[opts.sure ?? 'eager']
   }
   const tasks = toldOf(s, [words, or]).map((f) => choiceOf(s, f))
