@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
 import { useLeave } from '../../renderer/src/lib/useLeave'
-import { AppleLogo, ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, X } from '@phosphor-icons/react'
+import { AppleLogo, ArrowsClockwise, ChatCircleText, GoogleLogo, SignOut, Sparkle, X } from '@phosphor-icons/react'
 import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
@@ -15,6 +15,8 @@ import { BUILD } from '../../shared/build'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
+import { hasNews, openNews } from '../news'
+import { tap } from '../feel'
 import { native } from '../platform'
 import { openShortcuts, siriAvailable } from '../siri'
 import { act, actAll, current, deviceId, useMayorly, useNow } from '../store'
@@ -496,6 +498,15 @@ function About() {
             <button type="button" className="btn" style={{ height: 36 }} aria-label="Check for an update" disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void checkForUpdate()}><ArrowsClockwise size={16} /></button>
           ))}
         </div>
+        {hasNews && (
+          <div className="row" data-setting="what changed, what's new, notes, release notes, changelog">
+            <span className="row-main">
+              <span className="row-title">What changed</span>
+              <span className="row-sub wrap">Comes up by itself, once, after an update that brings something new.</span>
+            </span>
+            <button type="button" className="btn" style={{ height: 36 }} aria-label="What changed" onClick={() => { tap(); openNews() }}><Sparkle size={16} /></button>
+          </div>
+        )}
         <div className="row" data-setting="feedback, bug, report, suggestion, help, contact">
           <span className="row-main">
             <span className="row-title">Send feedback</span>

@@ -2,26 +2,30 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## Mayorly asks out loud, and an eye break that waits for nothing
+A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
-- When voice is not sure what you mean, it asks out loud now: "Which one? One, wash the dishes. Two, ..." The list is on the screen as before.
-- You need not wait for it. Start to speak and it stops and listens; what you say is the answer, or anything else you want done.
+## An eye over the tomato, and Mayorly asks out loud <!-- phone: An eye of its own, beside the tomato -->
+
+- With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc over the tomato, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. <!-- phone: With the eye break on, your eyes are a stat now, like a character's in a game: an eye in a black disc beside the tomato on the Desk, with a thick bar round it that runs out over your 20 minutes. The ring round the tomato is gone. -->
+- In the last two minutes its lid comes down and it turns amber. When a break is due, the eye has an X. Any rest fills it, in blue, in 20 seconds. <!-- phone -->
+- The black screen, Immersive and your iPhone have the same eye. It shows only while the eye break is on: Settings, Timer on a computer, Settings on your iPhone. <!-- phone: The lock screen and the Dynamic Island have the same eye, and it goes on by itself while the phone is locked. It shows only while the eye break is on: Settings, Eye break. -->
+- When voice is not sure what you mean, it asks out loud now: "Which one? One, wash the dishes. Two, ..." You need not wait for it. Start to speak and it stops and listens; what you say is the answer, or anything else you want done.
 - Say "shut up" and it is quiet this once. Say "shut up forever" and it never asks out loud again; it still listens. "You can talk again" brings it back, and so does the switch in Settings, Voice. Option+Shift+V (Alt+Shift+V on a PC) turns the talking off and on.
 - It keeps quiet in a call, and about anything it only half heard. Talk in another room no longer puts questions on the screen either.
 - It talks with your computer's own voice. On a Mac a nicer one is a download away: search System Settings for "System voice" and get an English voice marked Premium. Mayorly takes it by itself.
 - Also new, in Settings, Timer, Eye break: Force mode. Every 20 minutes the screen goes black for 20 seconds, whatever you are doing: typing, a call, a game, a film. The computer's sound is off meanwhile and comes back with the screen.
 - It has a clock of its own that runs as long as the computer is on and unlocked. Your blocks, rests and pauses change nothing, an update of Mayorly does not start it over, and the pet says it five seconds before. Esc or Skip still ends a break; to have no way out, choose No skipping there.
 - With Force mode off, the eye break is as it was: it waits for a pause in your typing and stays away from calls, games and films. If yours was on and never came: three minutes without touching the computer count as a rest and start the 20 minutes over.
-- Sound that was off stays off, and if you turn it on or off yourself meanwhile, that stands. A TV or a monitor often has no mute of its own; then the sound plays on, and Settings says so after the first break.
-- The pet costs your computer far less, with a timer running and without: the tomato moves without drawing the screen anew sixty times a second, the sound sleeps while nothing plays, and the clock is looked at once a second.
+- Your iPhone tells you what changed too now: a card like this one, once for each thing that is new there. <!-- phone: This card is new as well: it comes once for each thing that is new on your phone. Settings, This app brings it back. -->
+- The pet costs your computer far less, with a timer running and without.
 
 ## Hey Siri, switch to the dishes in Mayorly
 
-- Signed in, your iPhone does it with Mayorly closed and the screen locked. "Switch back in Mayorly", "Pause my task in Mayorly" and "What's on in Mayorly" work too.
-- Say "Ask Mayorly" and she asks what to do. Answer in any words: "I'm gonna cook now", "that one's finished", "add buy milk", or just a task's name. When several fit, she asks which one.
-- The words no command has are read by the AI key you gave Mayorly, as on your computers. Settings, Siri on your iPhone says what is sent and turns it off.
-- Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri on your iPhone has the list, and a button to Shortcuts. It needs iOS 17 or later.
-- Hold the Dynamic Island and the clock is whole again, with your task on a line of its own.
+- Signed in, your iPhone does it with Mayorly closed and the screen locked. "Switch back in Mayorly", "Pause my task in Mayorly" and "What's on in Mayorly" work too. <!-- phone -->
+- Say "Ask Mayorly" and she asks what to do. Answer in any words: "I'm gonna cook now", "that one's finished", "add buy milk", or just a task's name. When several fit, she asks which one. <!-- phone -->
+- The words no command has are read by the AI key you gave Mayorly, as on your computers. Settings, Siri on your iPhone says what is sent and turns it off. <!-- phone: The words no command has are read by the AI key you gave Mayorly. Settings, Siri says what is sent and turns it off. -->
+- Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri on your iPhone has the list, and a button to Shortcuts. It needs iOS 17 or later. <!-- phone: Shorter still: make a shortcut with Switch Task in it and call it Switch. Then "Hey Siri, switch" is enough. Settings, Siri has the list, and a button to Shortcuts. It needs iOS 17 or later. -->
+- Hold the Dynamic Island and the clock is whole again, with your task on a line of its own. <!-- phone -->
 
 ## An eye over the tomato
 
@@ -46,12 +50,12 @@ The top section is what the app shows once per build, the first time that build 
 
 ## The same everywhere, or only here
 
-- Settings now say whose they are. Universal is the same on all your devices. This device stays on the one where you set it. So rests can start on their own on your laptop and wait for you on your phone.
-- Click the word beside a setting on your computer, or tap the setting on your iPhone, to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had.
-- Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, hotkeys and the auto switch rules, is This device.
-- Turn a setting back to Universal and it is what your other devices have; what you had here comes back if you turn it round again. Make one of a computer's own settings Universal and your other devices follow.
+- Settings now say whose they are. Universal is the same on all your devices. This device stays on the one where you set it. So rests can start on their own on your laptop and wait for you on your phone. <!-- phone -->
+- Click the word beside a setting on your computer, or tap the setting on your iPhone, to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had. <!-- phone: Tap a setting to turn it round. Each device chooses for itself. Change your mind within five minutes and your other devices have back what they had. -->
+- Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, hotkeys and the auto switch rules, is This device. <!-- phone: Nothing changes until you do. What your devices shared is still Universal, and what each kept to itself, such as sounds, is This device. -->
+- Turn a setting back to Universal and it is what your other devices have; what you had here comes back if you turn it round again. Make one of a computer's own settings Universal and your other devices follow. <!-- phone -->
 - The calendar is one plan, so its settings stay the same on every device.
-- With a longer focus on one device than on another, each block you finish is one tomato, whichever device it was on.
+- With a longer focus on one device than on another, each block you finish is one tomato, whichever device it was on. <!-- phone -->
 - Update Mayorly on your other computers too. One that has not updated yet counts by the shared settings, also what your phone did.
 
 ## Close the laptop, keep the timer going
@@ -60,11 +64,11 @@ The top section is what the app shows once per build, the first time that build 
 - When you come back, a line by the pet says what ended and when, instead of an alarm hours late. Locked, the computer still rings when a block ends; closed, it is asleep and cannot. Open Mayorly on your iPhone once after you close it, and the iPhone rings instead. Capturing a line there does not start the next block.
 - It is off until you turn it on, and each computer has its own. Off, closing or locking pauses the timer, as before.
 
-## Rest your eyes, on your iPhone
+## Rest your eyes, on your iPhone <!-- phone: Rest your eyes -->
 
-- The eye break is on your iPhone too: 20 minutes into a focus block that runs on it, 20 seconds to look at something 20 feet away. Turn it on in Settings, Eye break. It is this iPhone's own switch, apart from your computers'.
-- With Mayorly open the screen goes black and counts down, with a sound and a tap in the hand when it is over. Locked, or in another app, one notification says to look away and the next that it is over.
-- It waits while you are typing or have a sheet open, and a rest starts the 20 minutes over. A timer you left running goes quiet with its last block, and does not ping through the night.
+- The eye break is on your iPhone too: 20 minutes into a focus block that runs on it, 20 seconds to look at something 20 feet away. Turn it on in Settings, Eye break. It is this iPhone's own switch, apart from your computers'. <!-- phone -->
+- With Mayorly open the screen goes black and counts down, with a sound and a tap in the hand when it is over. Locked, or in another app, one notification says to look away and the next that it is over. <!-- phone -->
+- It waits while you are typing or have a sheet open, and a rest starts the 20 minutes over. A timer you left running goes quiet with its last block, and does not ping through the night. <!-- phone -->
 - Your phone and your computer each count only the focus blocks they run. On Any time, your computer counts whenever you are at it.
 
 ## Rest your eyes
@@ -75,9 +79,9 @@ The top section is what the app shows once per build, the first time that build 
 
 ## A chore for your rest
 
-- Write a list of chores in Settings (Timer on your computers, Chores on your iPhone), or paste one, one a line. When a rest starts, Mayorly asks for one of them: a small card beside the pet, under the timer on your iPhone, and in the notification your iPhone shows when a focus block ends.
-- Press Done, or Option+C (Alt+C on Windows) as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn.
-- Two choices in Settings: which one it asks for (in turn, random, or you pick from the list) and when one you did is asked for again (the next day, or when its turn comes).
+- Write a list of chores in Settings (Timer on your computers, Chores on your iPhone), or paste one, one a line. When a rest starts, Mayorly asks for one of them: a small card beside the pet, under the timer on your iPhone, and in the notification your iPhone shows when a focus block ends. <!-- phone: Write a list of chores in Settings, Chores, or paste one, one a line. When a rest starts, Mayorly asks for one of them: in a card under the timer, and in the notification that says a focus block is over. -->
+- Press Done, or Option+C (Alt+C on Windows) as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn. <!-- phone: Press Done, as for a task. Another gives you a different one, Not now leaves you to rest. No coins, and nothing is counted: one you leave just waits its turn. -->
+- Two choices in Settings: which one it asks for (in turn, random, or you pick from the list) and when one you did is asked for again (the next day, or when its turn comes). <!-- phone -->
 - Claude and other assistants with the Mayorly connector can read the list, add to it, change it and mark a chore done.
 - With no chores written, nothing changes. A switch turns the asking off and keeps the list.
 - What you wrote on a new computer or iPhone before signing in (a couch item, something for sale, an event) now joins your account. It used to be replaced by it.
@@ -85,8 +89,8 @@ The top section is what the app shows once per build, the first time that build 
 
 ## See where your feedback stands
 
-- Feedback has a second side, History, on your computers and your iPhone: everything you sent and whether it is waiting, being worked on or done. What you sent before this update is there too.
-- It also lists what else is on Mayorly's to-do list and what was finished in the last month, so you can see what is coming. Choose Yours for only what you sent.
+- Feedback has a second side, History, on your computers and your iPhone: everything you sent and whether it is waiting, being worked on or done. What you sent before this update is there too. <!-- phone -->
+- It also lists what else is on Mayorly's to-do list and what was finished in the last month, so you can see what is coming. Choose Yours for only what you sent. <!-- phone -->
 - Other people do not see what you wrote, unless its ticket is made public; then they see its title. You need to be signed in: what you send signed out cannot be followed.
 
 ## Tell Claude to switch

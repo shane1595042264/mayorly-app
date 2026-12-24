@@ -8,6 +8,7 @@ import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
 import { startSiri } from './siri'
 import { startEyes } from './eyes'
+import { startNews } from './news'
 import { startAlarms } from './notify'
 import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
@@ -55,6 +56,7 @@ async function boot() {
       </MotionConfig>
     </StrictMode>,
   )
+  startNews(engine)
   await startAccount(engine)
   await startClerk(engine)
   // After the two: a command may need the account as it is by now, and the clerk.

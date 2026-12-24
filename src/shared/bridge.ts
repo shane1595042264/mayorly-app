@@ -246,6 +246,8 @@ export interface BuildInfo {
   /** Epoch ms of the build; 0 when unstamped. */
   builtAt: number
   notes: BuildNotes | null
+  /** On a phone in their place: the newest sections with something for a phone (notes.ts). */
+  news?: BuildNotes[]
 }
 
 /** What a black screen of an eye break shows: when it is over, how full the eye is as it begins (0 to 1), and whether this screen makes the sound that says so. */

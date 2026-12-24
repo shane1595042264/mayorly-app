@@ -16,6 +16,8 @@ import { Sheet, useOpen } from './parts'
 import { Timer } from './Timer'
 import { EyeCover } from '../../renderer/src/hud/EyeCover'
 import { skipEyes, useEyes } from '../eyes'
+import { closeNews, useNews } from '../news'
+import { WhatsNew } from './WhatsNew'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
 import { current, useMayorly, useNow } from '../store'
@@ -91,6 +93,7 @@ export function App() {
   const [capturing, openCapture, closeCapture] = useOpen<true>(new URLSearchParams(location.search).has('capture') ? true : null)
   const feedback = useFeedback()
   const eyes = useEyes()
+  const news = useNews()
   // Starting anything, from any sheet or tab, brings the timer to the front: you see it running.
   useEffect(() => onFeel((f) => {
     if (f !== 'start') return
@@ -203,6 +206,8 @@ export function App() {
           </Sheet>
         )}
       </AnimatePresence>
+      {/* Over any sheet, also the one it was asked for in. */}
+      <AnimatePresence>{news && <WhatsNew key={`news-${news.n}`} card={news} close={closeNews} />}</AnimatePresence>
       {/* The eye break, over everything. */}
       {eyes && <EyeCover until={eyes.until} onSkip={current().settings.eyes.skipped === 'never' ? undefined : () => { tap(); skipEyes() }} />}
     </div>

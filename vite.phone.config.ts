@@ -26,7 +26,7 @@ function shell(): string {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const build = buildInfo()
+  const build = buildInfo(true)
   const id = shell()
   return {
     root: resolve('src/phone'),
