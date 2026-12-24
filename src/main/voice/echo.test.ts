@@ -77,7 +77,8 @@ describe('its own voice in the microphone', () => {
     const next = spoken(3, 2, -14)
     let [a, b] = [0, 0]
     const hum = noise(11, 2, 0).map((v) => (b += 0.03 * ((a += 0.03 * (v - a)) - b)))
-    const loudHum = hum.map((v) => v * (10 ** (-34 / 20) / Math.sqrt(hum.reduce((s, x) => s + x * x, 0) / hum.length)))
+    const gain = 10 ** (-34 / 20) / Math.sqrt(hum.reduce((s, x) => s + x * x, 0) / hum.length)
+    const loudHum = hum.map((v) => v * gain)
     const same = through(plus(back(next), loudHum), next, room, loudEnd(windowsOf(loudHum))).e
     expect([same.fits! > 0.975, same.known]).toEqual([true, true])
     const other = back(next).map((_, i, x) => 0.5 * x[i] + 0.6 * (x[i - 7] ?? 0) - 0.5 * (x[i - 23] ?? 0) + 0.4 * (x[i - 61] ?? 0))
