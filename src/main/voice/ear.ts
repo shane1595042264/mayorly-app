@@ -5,10 +5,11 @@ import type { MessagePortMain } from 'electron'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { pauseAfter, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
-import { Lift, loudest } from './lift'
-import { AROUND_WORDS_MS, Listener, RATE, type Words } from './listener'
-import { sameVoice } from './speaker'
-import type { FromEar, Sound, ToEar } from './wire'
+import { Floor } from './floor'
+import { Lift, loudest, raised } from './lift'
+import { AROUND_WORDS_MS, Listener, RATE, WINDOW, type Words } from './listener'
+import { likeness, sameVoice, voiceprint } from './speaker'
+import type { FromEar, Sound, ToEar, ToPage } from './wire'
 
 const shell = process.parentPort
 const say = (m: FromEar) => shell.postMessage(m)
@@ -21,7 +22,6 @@ let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: []
 /** Until when there is talk in the room. */
 let crowd = 0
 let teaching = false
-let deaf = false
 let loud = 0
 let frames = 0
 /** The room has been quiet through what comes in now: nobody speaks in it. */
@@ -29,6 +29,17 @@ let quiet = false
 /** As much louder as the detector may be given it. */
 let most = 1
 const lift = new Lift()
+/** Mayorly wants to say something, and waits for whoever is speaking: so many windows more. */
+let turn = 0
+const TURN = 31
+/** Whether what Mayorly says is taken out of what comes in now. */
+let clean = false
+/** Somebody spoke into it, and it has been quiet for so many windows since; null when nobody did. */
+let after: number | null = null
+/** How much of the last ten seconds or so somebody has been speaking, 0 to 1: a film or a stream never gives a second of quiet. */
+let talked = 0
+/** A second: one breathes in, or says "um", and goes on. */
+const AFTER = 31
 
 type Studied = Words & { plain: string; strain: number; who: number[] | null }
 
@@ -70,24 +81,55 @@ const listener = () =>
     },
     heard: (u) => {
       const { text, plain, sure, strain, who } = u as typeof u & Studied
-      say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over })
+      // Whether it was Mayorly's own voice after all, which came through the canceller and past the floor.
+      if (meant(u)) floor.said(Math.ceil(((u.lag + u.ms) * RATE) / 1000 / WINDOW) + 8, Math.floor((u.lag * RATE) / 1000 / WINDOW) - 4)
+      const its = who && floor.voice()
+      const print = its ? engine!.voice(its) : null
+      say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over, ...(print ? { own: likeness(voiceprint([[...print]]), who!) } : {}) })
     },
     failed: (err) => say({ type: 'trouble', why: why(err) }),
   })
 
 let ears: Listener | null = null
+const floor = new Floor({
+  feed(w, nothing) {
+    quiet ||= nothing
+    ears ??= listener()
+    ears.feed(w, nothing)
+  },
+  voiced: (windows) => engine!.voiced(raised(windows, most)),
+  over(windows) {
+    port?.postMessage({ hush: true } satisfies ToPage)
+    after = 0
+    say({ type: 'over', ms: Math.round((windows * WINDOW * 1000) / RATE), clean })
+  },
+})
 function sound(s: Sound) {
-  if (!engine || deaf) return
+  if (!engine) return
   const samples = s.sound
-  quiet = s.quiet
   most = s.lift
-  ears ??= listener()
+  clean = !!s.clean
   try {
-    ears.feed(samples)
+    for (let i = 0; i + WINDOW <= samples.length; i += WINDOW) {
+      quiet = s.quiet
+      floor.take(samples.subarray(i, i + WINDOW), s.own?.subarray(i, i + WINDOW) ?? null, s.of, s.clean)
+      if (!floor.mine) talked += ((ears?.busy ? 1 : 0) - talked) / 300
+    }
   } catch (err) {
     // A bad moment in the detector: what was being said is lost, and it listens on.
     ears = null
     say({ type: 'trouble', why: why(err) })
+  }
+  if (turn > 0 && (!ears?.busy || !--turn)) {
+    turn = 0
+    say({ type: 'turn' })
+  }
+  if (after !== null) {
+    after = (ears?.busy && talked < 0.5) || floor.stirs(samples.subarray(-WINDOW)) ? 0 : after + 1
+    if (after >= AFTER) {
+      after = null
+      say({ type: 'after' })
+    }
   }
   if (!teaching) return
   for (const v of samples) loud = Math.max(loud, Math.abs(v) * most)
@@ -112,6 +154,7 @@ shell.on('message', (e) => {
     port?.close()
     port = e.ports[0] ?? null
     ears = null
+    floor.forget()
     port?.on('message', (x) => {
       const s = x.data as Sound
       if (s?.sound instanceof Float32Array && s.sound.length <= RATE) sound(s)
@@ -124,9 +167,9 @@ shell.on('message', (e) => {
     crowd = m.until
   } else if (m.type === 'teach') {
     teaching = m.on
-  } else if (m.type === 'deaf') {
-    deaf = m.on
-    // What was being said as it began is not gone on with after it.
-    ears = null
+  } else if (m.type === 'turn') {
+    // In a quiet room the sound comes a second at a time: the answer does not wait for it.
+    if (ears?.busy) turn = TURN
+    else say({ type: 'turn' })
   }
 })

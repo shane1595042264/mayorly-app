@@ -5,6 +5,7 @@ import { IPC } from '../../shared/bridge'
 import { busyWatch } from '../busywatch'
 import { log } from '../log'
 import type { Seal } from '../seal'
+import { speaker } from '../speak'
 import { engineRoot, realEars } from './ears'
 import { checkModels, fetchModels, haveModels } from './models'
 import { voiceService, type VoiceDeps, type VoiceService } from './service'
@@ -16,7 +17,7 @@ import type { Voiceprint } from './speaker'
 const mac = process.platform === 'darwin'
 
 /** What the shell does for it. */
-export interface VoiceParts extends Pick<VoiceDeps, 'engine' | 'capture' | 'pickTask' | 'readers' | 'understand' | 'grace' | 'online' | 'flush' | 'poke' | 'say' | 'board' | 'speak'> {
+export interface VoiceParts extends Pick<VoiceDeps, 'engine' | 'capture' | 'pickTask' | 'readers' | 'understand' | 'grace' | 'online' | 'flush' | 'poke' | 'say' | 'board'> {
   dataDir: string
   seal: Seal
   /** Around a question of the system's, which must neither close the deck nor hide behind it. */
@@ -37,6 +38,7 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
   const service = voiceService({
     ...o,
     ears: realEars(dir),
+    speaker: speaker(),
     unable: () =>
       process.mas ? 'the App Store does not let it' :
       // macOS would ask in the name of the terminal that started it, and keep the answer for that.
@@ -126,6 +128,5 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
   ipcMain.on(IPC.voiceForget, (_e, what: string) => {
     if (what === 'voice' || what === 'models') service.forget(what)
   })
-  ipcMain.on(IPC.voiceSpoken, () => service.spoken())
   return service
 }

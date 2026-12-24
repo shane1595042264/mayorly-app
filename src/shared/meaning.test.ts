@@ -51,6 +51,13 @@ describe('any wording: what it answers', () => {
     expect(steps('pick 2', { asking: choices })).toEqual([{ do: 'pick', n: [2] }])
   })
 
+  it('is told of the two ways about talking out loud, and reads them only where they stand alone', () => {
+    expect(systemFor(room())).toMatch(/^quiet - /m)
+    expect(systemFor(room())).toMatch(/^talk - /m)
+    expect([steps('quiet'), steps('talk'), steps('Quiet.'), steps('quiet?')]).toEqual([[{ do: 'quiet' }], [{ do: 'talk' }], [{ do: 'quiet' }], [{ do: 'quiet', maybe: true }]])
+    expect([steps('talk to Dana'), steps('quiet please, the baby sleeps')]).toEqual([null, null])
+  })
+
   it('forgives how a model writes it', () => {
     expect(steps('**go 2**')).toEqual([{ do: 'go', n: [2] }])
     expect(steps('- Pause.')).toEqual([{ do: 'pause' }])

@@ -156,6 +156,81 @@ jobs:
         with:
           name: e2e-voice
           path: e2e-voice.json
+  # Mayorly asks out loud, hears every word of it itself, and stops for whoever speaks into it: scripts/e2e-talk.ps1. What
+  # is played comes straight back as what is heard, through the sound card that is only software. Without it there is
+  # nothing to hear. First this system's own voice, which plays nothing.
+  talk:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Its own voice
+        shell: bash
+        env:
+          E2E_SPEAK: '1'
+          E2E_SPEAK_DIR: ${{ runner.temp }}
+        run: npx vitest run src/main/speak.test.ts --disable-console-intercept
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+        id: cable
+        timeout-minutes: 5
+        continue-on-error: true
+      - run: npm run build
+        if: steps.cable.outcome == 'success'
+      - run: npx electron-builder --win dir --x64 --publish never
+        if: steps.cable.outcome == 'success'
+      - name: The models are out
+        if: steps.cable.outcome == 'success'
+        shell: bash
+        run: |
+          url=$(grep -oE "https://[^']+/voice-models-[0-9]+" src/main/voice/models.ts)
+          for i in $(seq 60); do curl -sfIL -o /dev/null "$url/speaker.onnx" && exit 0; sleep 10; done
+          echo "Nothing at $url"; exit 1
+      - name: Desktop apps may use the microphone
+        if: steps.cable.outcome == 'success'
+        shell: powershell
+        run: |
+          foreach ($hive in 'HKLM', 'HKCU') {
+            $key = "${hive}:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+            foreach ($at in $key, "$key\NonPackaged") {
+              if (-not (Test-Path $at)) { New-Item -Path $at -Force | Out-Null }
+              $was = (Get-ItemProperty -Path $at -Name Value -ErrorAction SilentlyContinue).Value
+              "::notice title=microphone::$hive $(Split-Path $at -Leaf) was '$was'"
+              Set-ItemProperty -Path $at -Name Value -Value 'Allow'
+            }
+          }
+      - name: The cable goes round
+        if: steps.cable.outcome == 'success'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-cable.ps1
+      - name: Ask, and answer into it
+        if: steps.cable.outcome == 'success'
+        shell: powershell
+        run: |
+          # As it listens on Windows by itself, and as it does on a Mac.
+          $code = 0
+          foreach ($way in 'usual', 'off') {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-talk.ps1 -Out "e2e-talk-$way.json" -OwnSound $(if ($way -eq 'off') { 'off' } else { '""' })
+            if ($LASTEXITCODE) { $code = 1; $kind = 'error' } else { $kind = 'notice' }
+            $json = Get-Content "e2e-talk-$way.json" -Raw
+            $json
+            # A public repository's logs need a sign-in to read, its annotations do not.
+            for ($i = 0; $i -lt $json.Length -and $i -lt 10500; $i += 3500) {
+              "::$kind title=talk $way::" + $json.Substring($i, [Math]::Min(3500, $json.Length - $i)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            }
+          }
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-talk
+          path: e2e-talk-*.json
   server:
     runs-on: ubuntu-latest
     defaults:

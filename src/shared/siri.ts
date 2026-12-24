@@ -156,7 +156,7 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
   const rested = resting()
   /** The words for one thing that was done, answered or asked. `nth`: of the lines added. */
   const worded = async ({ reply: r, on, runs }: (typeof told)[number], nth: number, after: boolean): Promise<string> => {
-    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask') return ''
+    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return ''
     const { window } = voice.state
     // "Start a task for the taxes", and there is none: one she would have to ask about again.
     if (r.kind === 'confirm') return notThere(window?.kind === 'maybe' && window.deed.do === 'new' ? window.deed.text : undefined)
@@ -173,7 +173,7 @@ export async function askSiri(shell: SiriShell, talk: VoiceState, c: SiriCommand
   }
   /** What a reply comes to, with what was done before it in the same breath; null when it is none. */
   const said = async (r: VoiceReply): Promise<SiriAnswer | null> => {
-    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask') return null
+    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return null
     const { window } = voice.state
     const options = window?.kind === 'choose' ? window.options.slice(0, CHOICES) : undefined
     const each: string[] = []

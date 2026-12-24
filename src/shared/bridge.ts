@@ -160,6 +160,8 @@ export interface VoiceBoard {
   /** When it goes by itself, and how long it was given. */
   until: number
   ms: number
+  /** It is asked out loud just now, and waits meanwhile: which of the options is being said, -1 for the question itself. */
+  saying?: number
 }
 
 /** What the pet shows of voice: a small microphone with a slash while it does not hear, and why; a hop when it did what it heard. */
@@ -185,6 +187,8 @@ export interface VoiceStatus {
   /** The microphone that is open, and all there are. */
   mic: string | null
   mics: string[]
+  /** The voice it asks with, and whether it is one of the plain ones a computer comes with; null until that is known. */
+  speaks: { name: string; plain: boolean } | null
   /** How many sayings it knows this person's voice from; 0: not at all. */
   knows: number
   /** Whether the models are on this disk, all or some of them. */
@@ -514,9 +518,6 @@ export interface Bridge {
     forget(what: 'voice' | 'models'): void
     getLight(): Promise<VoiceLight>
     onLight(fn: (l: VoiceLight) => void): () => void
-    /** An answer to say out loud, null: say no more; and that it has been said. */
-    onSpeak(fn: (text: string | null) => void): () => void
-    spoken(): void
   }
 }
 
@@ -643,6 +644,4 @@ export const IPC = {
   voiceForget: 'mayorly:voice-forget',
   voiceLight: 'mayorly:voice-light',
   voiceLightGet: 'mayorly:voice-light-get',
-  voiceSpeak: 'mayorly:voice-speak',
-  voiceSpoken: 'mayorly:voice-spoken',
 } as const

@@ -132,11 +132,12 @@ export function createWebBridge(): Bridge {
 
   // The clerk's words on the pet; here only voice speaks, through the same caption.
   const clerkSubs = new Set<(n: ClerkNotice) => void>()
+  const say = (text: string) => clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now(), immersive: true }))
 
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
   // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
   const voice = scratch
-    ? demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say: (text) => clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now(), immersive: true })) })
+    ? demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say })
     : undefined
   if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, switches: () => switches }
 
@@ -208,9 +209,9 @@ export function createWebBridge(): Bridge {
     // By key position: with Option held, macOS reports the composed character, not the letter.
     const k = physicalKey(e)
     const combo = `Alt+${e.shiftKey ? 'Shift+' : ''}${k.length === 1 ? k.toUpperCase() : k}`
-    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'hide' | 'scheduled' | 'gaming'> = {
+    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk'> = {
       [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.hide]: 'hide',
-      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive',
+      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk',
     }
     const cmd = map[combo]
     if (!cmd) return
@@ -232,6 +233,10 @@ export function createWebBridge(): Bridge {
       const entry = at ? state.entries.find((x) => x.id === at.entryId) : randomTask(state, Math.random())
       const act = entry ? switchToAction(state, { kind: 'entry', entry }) : null
       if (act) dispatch(act)
+    } else if (cmd === 'voiceTalk') {
+      const v = state.settings.voice
+      if (v.on) dispatch({ type: 'settings/update', patch: { voice: { ...v, talk: !v.talk } } })
+      say(!v.on ? 'Voice is off: turn it on in Settings' : v.talk ? 'Voice asks without a sound' : 'Voice asks out loud')
     } else cmdSubs.forEach((f) => f(cmd))
   })
 

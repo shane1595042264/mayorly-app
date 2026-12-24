@@ -1,7 +1,9 @@
 // The microphone, opened in a hidden page of its own (main/voice/index.ts). It opens it, passes the sound to the voice
-// process on the port it was given, and opens it again when it goes away. It keeps nothing.
-import type { FromMic, MicWant } from '../../../main/voice/wire'
+// process on the port it was given, and opens it again when it goes away. What Mayorly says out loud is played here
+// too (talk.ts). It keeps nothing.
+import type { FromMic, MicWant, ToMic, ToPage } from '../../../main/voice/wire'
 import { pickMic, realMics } from './pick'
+import { cancels, talker, type OpenMic } from './talk'
 
 declare global {
   interface Window {
@@ -12,15 +14,17 @@ declare global {
 const says = (m: FromMic) => window.mic.says(m)
 let want: MicWant = { mic: '', ownSound: false }
 let out: MessagePort | null = null
-let open: { ctx: AudioContext; stream: MediaStream; label: string; choice: string } | null = null
+let open: (OpenMic & { stream: MediaStream; label: string; choice: string }) | null = null
 /** Each opening gives way to a later one. */
 let turn = 0
+const talk = talker({ says, mic: () => open })
 
 const inputs = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput')
 const names = (all: MediaDeviceInfo[]) => realMics(all).map((d) => d.label).filter(Boolean)
 
 function shut() {
   if (!open) return
+  talk.lost()
   const { ctx, stream } = open
   open = null
   for (const t of stream.getTracks()) {
@@ -37,14 +41,15 @@ async function start() {
   shut()
   try {
     const choice = pickMic(await inputs(), want.mic)
-    const ask = (own: boolean) =>
+    /** `own`: what is to be taken out of it: nothing, all this computer plays, or what Mayorly does. */
+    const ask = (own: false | 'all' | 'ours') =>
       navigator.mediaDevices.getUserMedia({
         audio: {
           ...(choice.id ? { deviceId: { exact: choice.id } } : {}),
           channelCount: 1,
           // "all" takes out what the whole computer plays. Not in TypeScript's list yet. Only when it is wanted: the
           // canceller is at work a hundred times a second, all day.
-          echoCancellation: (own ? { exact: 'all' } : false) as unknown as boolean,
+          echoCancellation: (own === 'all' ? { exact: 'all' } : own === 'ours') as unknown as boolean,
           noiseSuppression: false,
           // Never: Chromium's moves the microphone's own volume, as every other app has it. The detector's sound is made louder instead (mic-tap.js).
           autoGainControl: false,
@@ -52,7 +57,7 @@ async function start() {
           latency: { ideal: 0.032 },
         } as MediaTrackConstraints,
       })
-    const stream = await ask(want.ownSound).catch((err: unknown) => {
+    const stream = await ask(want.ownSound && 'all').catch((err: unknown) => {
       // Refused, or a system too old for it: the microphone all the same.
       if (!want.ownSound) throw err
       return ask(false)
@@ -62,17 +67,20 @@ async function start() {
     // One window of the detector's at a time, or it would be at work 125 times a second for the same.
     const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
     await ctx.audioWorklet.addModule('./mic-tap.js')
-    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 3, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
     // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
-    tap.port.onmessage = (e) => port.postMessage(e.data)
-    ctx.createMediaStreamSource(stream).connect(tap)
+    tap.port.onmessage = (e: MessageEvent<{ own?: Float32Array }>) => port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
+    const raw = ctx.createMediaStreamSource(stream)
+    raw.connect(tap, 0, 0)
+    // Always, and never read there: a source joined to nothing stands still, and would go on later with sound that is old.
+    raw.connect(tap, 0, 2)
     await ctx.resume()
     if (mine !== turn) {
       stream.getTracks().forEach((t) => t.stop())
       return void ctx.close()
     }
     const [track] = stream.getAudioTracks()
-    open = { ctx, stream, label: track.label, choice: choice.name }
+    open = { ctx, tap, raw, stream, clean: cancels(stream), again: () => ask('ours'), label: track.label, choice: choice.name }
     track.onended = () => {
       says({ type: 'lost' })
       void start()
@@ -99,9 +107,14 @@ navigator.mediaDevices.ondevicechange = () => {
 }
 
 window.addEventListener('message', (e) => {
-  if (e.source !== window || (e.data as { type?: string } | null)?.type !== 'mic-port') return
-  want = (e.data as { want: MicWant }).want
+  if (e.source !== window) return
+  const m = e.data as { type: 'mic-port'; want: MicWant } | { type: 'mic-talk'; talk: ToMic } | null
+  if (m?.type === 'mic-talk') return talk.take(m.talk)
+  if (m?.type !== 'mic-port') return
+  want = m.want
   out?.close()
   out = e.ports[0] ?? null
+  // The voice process hears somebody speak into what is being said.
+  if (out) out.onmessage = (x: MessageEvent<ToPage>) => x.data.hush && talk.hush()
   void start()
 })

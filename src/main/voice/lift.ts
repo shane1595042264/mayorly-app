@@ -37,6 +37,12 @@ export class Lift {
   }
 }
 
+/** Some windows at once, as loud as the detector wants a voice. */
+export function raised(windows: Float32Array[], most: number): Float32Array[] {
+  const by = Math.min(most, VOICE / Math.max(1e-6, ...windows.map(loudness)))
+  return windows.map((w) => fill(new Float32Array(w.length), w, by))
+}
+
 /** How loud something said was at its loudest. */
 export function loudest(samples: Float32Array): number {
   let top = 0

@@ -7,7 +7,14 @@ export interface Sound {
   quiet: boolean
   /** How much louder the detector is to be given it, so that a voice across a quiet room is loud enough for it. */
   lift: number
+  /** While Mayorly says something, and until the room has let go of it: what was played meanwhile, sample by sample; and whether Chromium has taken it out of the sound. */
+  own?: Float32Array
+  clean?: boolean
+  /** Which of the things it says that is. */
+  of?: number
 }
+/** What the voice process says back on the same port: somebody speaks into what is being said, and it is to stop at once. */
+export type ToPage = { hush: true }
 
 export type ToEar =
   | { type: 'start'; root: string; models: string }
@@ -19,8 +26,8 @@ export type ToEar =
   | { type: 'crowd'; until: number }
   /** Teaching it a voice: every utterance comes with its voice print, and the level is told. */
   | { type: 'teach'; on: boolean }
-  /** Mayorly is saying an answer out loud: nothing is heard meanwhile, its own words least of all. */
-  | { type: 'deaf'; on: boolean }
+  /** Mayorly is about to say something out loud: it is told when nobody is speaking (`turn`). */
+  | { type: 'turn' }
 
 /** Something said, as words and measures. The sound it came from is dropped with it. */
 export interface Heard {
@@ -43,17 +50,41 @@ export interface Heard {
   lag: number
   /** It stood over somebody else's talk by its loudness, with no pause around it (listener.ts). */
   over?: boolean
+  /** Said into something Mayorly was saying, or right after it: how alike its voice is to the one Mayorly speaks with. */
+  own?: number
 }
 
 /** The same while the pause after the words still goes on: what may take an AI is begun on, and thrown away if more is said. */
 export type Soon = Pick<Heard, 'text' | 'plain' | 'sure' | 'strain' | 'who' | 'ms'> & { type: 'soon' }
 
-export type FromEar = { type: 'ready'; ms: number } | { type: 'broken'; why: string } | Heard | Soon | { type: 'level'; loud: number } | { type: 'trouble'; why: string }
+export type FromEar =
+  | { type: 'ready'; ms: number } | { type: 'broken'; why: string } | Heard | Soon | { type: 'level'; loud: number } | { type: 'trouble'; why: string }
+  /** Nobody is speaking, or somebody does not stop: Mayorly may begin. */
+  | { type: 'turn' }
+  /** Somebody spoke into what Mayorly was saying, after so many ms of it, and whether Chromium was taking it out of the sound by then; and it is quiet again, with nothing left that they said. */
+  | { type: 'over'; ms: number; clean: boolean }
+  | { type: 'after' }
 
 /** What the microphone's page tells the shell. */
-export type FromMic = { type: 'open'; mic: string } | { type: 'mics'; mics: string[] } | { type: 'failed'; name: string; why: string } | { type: 'lost' }
+export type FromMic =
+  | { type: 'open'; mic: string } | { type: 'mics'; mics: string[] } | { type: 'failed'; name: string; why: string } | { type: 'lost' }
+  /** Of something said out loud: its next piece has begun; and it is over, or was cut off. */
+  | { type: 'says'; id: number; i: number }
+  | { type: 'said'; id: number; cut: boolean }
 /** What it is asked to open: the microphone by name, empty for the system's own, and whether to take out what the computer plays. */
 export interface MicWant { mic: string; ownSound: boolean }
 
+/**
+ * What the page is given to say out loud (MAYOR-88): that something is coming, its pieces one after another as they are
+ * made, and to stop. It is played there, beside the microphone, so that it is known what to take out of what is heard.
+ */
+export type ToMic =
+  | { type: 'talk'; id: number }
+  | { type: 'piece'; id: number; i: number; rate: number; sound: Int16Array }
+  /** Those were all of them. */
+  | { type: 'last'; id: number }
+  | { type: 'hush'; id: number }
+
+export const MIC_TALK = 'mayorly:mic-talk'
 export const MIC_PORT = 'mayorly:mic-port'
 export const MIC_SAYS = 'mayorly:mic-says'

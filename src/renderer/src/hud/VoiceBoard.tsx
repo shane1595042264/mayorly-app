@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { SpeakerHigh } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { VoiceBoard } from '../../../shared/bridge'
 import { boardFit } from './boardFit'
 
 // Voice's board (shared/voiceboard.ts): in the middle of the tomato's screen, set for somebody across the room.
-// Choices are numbered as they are picked, "the second one"; a bar runs down with the time there is to answer. It
-// takes no click and no key, and nothing under it moves. Only small things move here, by transform and opacity.
+// Choices are numbered as they are picked, "the second one"; a bar runs down with the time there is to answer. Asked out
+// loud, that time waits, a speaker shows, and the choice being said is the lit one. It takes no click and no key, and
+// nothing under it moves. Only small things move here, by transform and opacity.
 
 const HINT = { choose: 'Say its number, or part of its name. Never mind closes it.', confirm: 'Say yes or no.', line: null }
 
@@ -29,6 +31,7 @@ function Card({ board }: { board: VoiceBoard }) {
   const reduce = useReducedMotion()
   // Once for each end: worked out anew at every drawing, the bar would shorten its own time as it runs.
   const left = useMemo(() => Math.max(0, board.until - Date.now()), [board.until])
+  const talks = board.saying !== undefined
   const box = useRef<HTMLElement>(null)
   // Too tall for its screen, everything in it shrinks by --k (hud.css). Its width stays, so no line wraps that did
   // not before, and what is measured once at its own size fits. The type measures otherwise once its font is in.
@@ -54,12 +57,14 @@ function Card({ board }: { board: VoiceBoard }) {
       exit={{ opacity: 0, y: reduce ? 0 : -10, transition: { duration: 0.16 } }}
       transition={{ type: 'spring', stiffness: 520, damping: 26 }}
     >
+      <SpeakerHigh className={`voice-speaks${talks ? ' is-on' : ''}`} weight="fill" aria-hidden />
       <h2 className="voice-says">{board.says}</h2>
       {board.options.length > 0 && (
-        <ol className="voice-options">
+        <ol className={`voice-options${talks && board.saying! >= 0 ? ' is-read' : ''}`}>
           {board.options.map((o, i) => (
             <motion.li
               key={i}
+              className={board.saying === i ? 'is-said' : undefined}
               style={{ '--task': o.color } as CSSProperties}
               initial={reduce ? false : { opacity: 0, x: -24 }}
               animate={{ opacity: 1, x: 0 }}
@@ -73,8 +78,8 @@ function Card({ board }: { board: VoiceBoard }) {
         </ol>
       )}
       {HINT[board.kind] && <p className="voice-hint">{HINT[board.kind]}</p>}
-      {/* Keyed by its end, so a question asked out loud starts its time again when the words are over. */}
-      {board.kind !== 'line' && <i key={board.until} className="voice-left" style={{ '--from': left / board.ms, animationDuration: `${left}ms` } as CSSProperties} aria-hidden />}
+      {/* Keyed by its end, so a question asked out loud starts its time when the words are over. */}
+      {board.kind !== 'line' && <i key={talks ? 'waits' : board.until} className={`voice-left${talks ? ' is-waiting' : ''}`} style={{ '--from': left / board.ms, animationDuration: `${left}ms` } as CSSProperties} aria-hidden />}
     </motion.section>
   )
 }

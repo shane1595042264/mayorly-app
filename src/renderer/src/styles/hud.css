@@ -705,7 +705,7 @@ body.effects { background: transparent; }
 /* Every size in it but its width and its frame goes by --k, which makes it fit the screen (boardFit.ts). */
 .voice-board {
   --k: 1;
-  grid-area: 1 / 1; display: grid; gap: calc(22px * var(--k)); width: min(1040px, 90vw); padding: calc(34px * var(--k)) calc(44px * var(--k)) calc(30px * var(--k));
+  position: relative; grid-area: 1 / 1; display: grid; gap: calc(22px * var(--k)); width: min(1040px, 90vw); padding: calc(34px * var(--k)) calc(44px * var(--k)) calc(30px * var(--k));
   background: rgb(11 13 14 / 0.94); border: 1px solid var(--line-2); box-shadow: 0 24px 70px rgb(0 0 0 / 0.55);
   clip-path: polygon(var(--chamfer) 0, 100% 0, 100% calc(100% - var(--chamfer)), calc(100% - var(--chamfer)) 100%, 0 100%, 0 var(--chamfer));
 }
@@ -726,6 +726,13 @@ body.effects { background: transparent; }
 .voice-where { font-size: calc(20px * var(--k)); letter-spacing: 0.06em; color: var(--ink-2); white-space: nowrap; }
 .voice-hint { margin: 0; font-size: calc(21px * var(--k)); color: var(--ink-2); }
 .voice-left { display: block; width: 100%; height: calc(4px * var(--k)); background: var(--accent); transform-origin: 0 50%; animation: voice-left linear both; }
+/* Asked out loud (MAYOR-88): its time waits, and of the choices the one being said stands out. */
+.voice-left.is-waiting { animation: none; opacity: 0.45; }
+.voice-speaks { position: absolute; top: calc(16px * var(--k)); right: calc(18px * var(--k)); width: calc(28px * var(--k)); height: calc(28px * var(--k)); color: var(--accent); opacity: 0; transition: opacity 0.2s ease-out; }
+.voice-speaks.is-on { opacity: 1; }
+.voice-options li > * { transition: opacity 0.18s ease-out, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.voice-options.is-read li:not(.is-said) > * { opacity: 0.5; }
+.voice-options.is-read .is-said .voice-n { transform: scale(1.14); }
 @keyframes voice-left { from { transform: scaleX(var(--from, 1)); } to { transform: scaleX(0); } }
 /* A screen on its side, or a small window: the ledger goes under the title. */
 @media (max-width: 760px) {

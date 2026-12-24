@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CROWDED, forUs, LINE } from '../../shared/gate'
 import type { VoiceEngine } from './engine'
-import type { FromEar, Sound, ToEar } from './wire'
+import { WINDOW } from './listener'
+import { noise, placed, plus, returned, speech, windowsOf } from './speech.fixture'
+import type { FromEar, Sound, ToEar, ToPage } from './wire'
 
 // The voice process by its messages, with a stand-in for its models: what it is told counts whenever it comes, and what
 // has the shape of a command is looked at twice.
@@ -15,6 +17,8 @@ let voice: (s: Float32Array) => Float32Array
 let said: FromEar[] = []
 let post: (m: ToEar, ports?: unknown[]) => void
 let sound: (d: Float32Array, how?: Partial<Sound>) => void
+/** What the page was told on the same port. */
+let page: ToPage[] = []
 /** What the detector was given. */
 let windows: number[] = []
 const tick = () => new Promise((r) => setTimeout(r, 0))
@@ -23,6 +27,7 @@ beforeEach(async () => {
   vi.resetModules()
   told = []
   said = []
+  page = []
   windows = []
   voice = () => Float32Array.of(1, 0)
   let loud = false
@@ -31,6 +36,7 @@ beforeEach(async () => {
     words: async (_s: Float32Array, free?: boolean) => ({ text: next, sure: 0.9, pieces: 2, score: free ? -1 : -2 }),
     expect: (p: string[], alone: string[] = []) => void told.push([...p, ...alone.map((w) => `(${w})`)]),
     voice: (s) => voice(s),
+    voiced: () => true,
   } satisfies VoiceEngine
   let on: (e: { data: ToEar; ports: unknown[] }) => void = () => {}
   Object.defineProperty(process, 'parentPort', { configurable: true, value: { on: (_: string, fn: typeof on) => (on = fn), postMessage: (m: FromEar) => said.push(m) } })
@@ -43,7 +49,7 @@ const expects = (m: Partial<Extract<ToEar, { type: 'expect' }>>): ToEar => ({ ty
 const ready = async () => {
   made.land()
   await tick()
-  post({ type: 'sound' }, [{ on: (_: string, fn: (x: { data: Sound }) => void) => (sound = (s, how) => fn({ data: { sound: s, quiet: false, lift: 1, ...how } })), start: () => {}, close: () => {} }])
+  post({ type: 'sound' }, [{ on: (_: string, fn: (x: { data: Sound }) => void) => (sound = (s, how) => fn({ data: { sound: s, quiet: false, lift: 1, ...how } })), start: () => {}, close: () => {}, postMessage: (m: ToPage) => void page.push(m) }])
 }
 /** Says this, then is quiet. */
 async function say(text: string) {
@@ -162,5 +168,113 @@ describe('the voice process', () => {
     expect(await over()).toEqual([])
     post(expects({ names: ['dishes', 'report'] }))
     expect(await over()).toEqual([next])
+  })
+})
+
+describe('while Mayorly says something itself', () => {
+  // The room has half a second to let go of it: that goes with it too (talk.ts).
+  const SAID = placed(speech(1, 2.4, -14), 0, 3)
+  const back = returned(SAID, 40, (s) => -20 - (s < 0.4 ? 14 : 38))
+  /** A detector that hears what is louder than the room. */
+  beforeEach(() => void ((made.engine as VoiceEngine).speaking = (w) => (windows.push(w[0]), w.some((x) => Math.abs(x) > 0.02))))
+  /** What was heard, with what was played beside it. */
+  async function plays(mic: Float32Array, of = 1) {
+    const own = windowsOf(SAID)
+    for (const [i, w] of windowsOf(mic).entries()) {
+      sound(w, { own: own[i], clean: true, of })
+      if (i % 4 === 0) await tick()
+    }
+  }
+  const quiet = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      sound(new Float32Array(WINDOW))
+      if (i % 5 === 0) await tick()
+    }
+  }
+  const kinds = () => said.map((m) => m.type)
+
+  it('none of it is heard as words, nor given to the detector', async () => {
+    await ready()
+    await quiet(20)
+    const before = windows.length
+    await plays(plus(back, noise(3, 3, -66)))
+    await quiet(60)
+    expect(kinds()).toEqual(['ready'])
+    expect(page).toEqual([])
+    // Only what was held back as it ended, and the quiet after it.
+    expect(windows.length - before).toBeLessThanOrEqual(60 + 11)
+  })
+
+  it('somebody speaks into it: the page is told at once, their words come with how like its own voice they are, and then that it is quiet again', async () => {
+    // Its own voice, what was played, is one and theirs another.
+    voice = (s) => (s.some((x) => Math.abs(x) > 0.25) ? Float32Array.of(1, 0) : Float32Array.of(0.6, 0.8))
+    await ready()
+    await quiet(20)
+    next = 'the second one'
+    post(expects({ choosing: true }))
+    const near = placed(speech(9, 0.9, -28), 1.5, 3)
+    await plays(plus(back, near, noise(3, 3, -66)))
+    expect(page).toEqual([{ hush: true }])
+    const over = said.find((m) => m.type === 'over')
+    expect(over).toMatchObject({ ms: expect.any(Number) })
+    expect((over as { ms: number }).ms).toBeGreaterThan(1500)
+    expect((over as { ms: number }).ms).toBeLessThan(2000)
+    await quiet(60)
+    const heard = said.find((m) => m.type === 'heard')!
+    expect(heard).toMatchObject({ text: 'the second one', who: [expect.closeTo(0.6), expect.closeTo(0.8)], own: expect.closeTo(0.6) })
+    expect(kinds()).toEqual(['ready', 'over', 'heard', 'after'])
+    // Long after it, nothing is asked of whose voice it is.
+    await quiet(80)
+    expect(await say('pause')).not.toHaveProperty('own')
+  })
+
+  it('a noise that stops it is no words, and it is said when that is over', async () => {
+    await ready()
+    await quiet(20)
+    next = ''
+    await plays(plus(back, placed(speech(9, 0.5, -28), 1, 3), noise(3, 3, -66)))
+    await quiet(60)
+    expect(kinds()).toEqual(['ready', 'over', 'after'])
+  })
+
+  it('it may begin at once in a quiet room, and else when whoever is speaking is done', async () => {
+    await ready()
+    post({ type: 'turn' })
+    expect(kinds()).toEqual(['ready', 'turn'])
+    for (let i = 0; i < 20; i++) sound(new Float32Array(512).fill(0.5))
+    post({ type: 'turn' })
+    expect(kinds()).toEqual(['ready', 'turn'])
+    await quiet(60)
+    expect(kinds().filter((k) => k === 'turn')).toHaveLength(2)
+    // Somebody who does not stop is not waited for longer than a second.
+    for (let i = 0; i < 20; i++) sound(new Float32Array(512).fill(0.5))
+    post({ type: 'turn' })
+    for (let i = 0; i < 29; i++) sound(new Float32Array(512).fill(0.5))
+    expect(kinds().filter((k) => k === 'turn')).toHaveLength(2)
+    for (let i = 0; i < 3; i++) sound(new Float32Array(512).fill(0.5))
+    expect(kinds().filter((k) => k === 'turn')).toHaveLength(3)
+  })
+
+  it('in a room where a film talks on it does not wait for a second of quiet, which never comes', async () => {
+    const film = windowsOf(speech(21, 24, -40))
+    for (const talks of [false, true]) {
+      vi.resetModules()
+      said = []
+      await import('./ear')
+      post({ type: 'start', root: '/', models: '/' })
+      await ready()
+      next = ''
+      ;(made.engine as VoiceEngine).speaking = () => speaks
+      let speaks = talks
+      for (let i = 0; i < 400; i++) sound(film[i])
+      // From here on somebody speaks all the while, to its detector.
+      speaks = true
+      const near = windowsOf(plus(back, placed(speech(9, 0.6, -14), 1, 3)))
+      const own = windowsOf(SAID)
+      for (const [i, w] of near.entries()) sound(w.map((x, k) => x + film[400 + i][k]), { own: own[i], clean: true, of: 1 })
+      expect(kinds()).toContain('over')
+      for (let i = 0; i < 120; i++) sound(film[500 + i])
+      expect(kinds().includes('after')).toBe(talks)
+    }
   })
 })

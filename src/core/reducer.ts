@@ -2250,7 +2250,7 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
   // The recognizer writes English: a wake phrase it can never write would shut every command out.
   const written = (x: string) => (/[a-z0-9]/i.test(x) && !/[^\p{Script=Latin}\p{N}\p{P}\p{S}\p{M}\p{Cf}\s]/u.test(x) ? x : '')
   return {
-    on: v?.on === true, askBeforeClear: v?.askBeforeClear === true, speak: v?.speak === true, gaming: v?.gaming !== false,
+    on: v?.on === true, askBeforeClear: v?.askBeforeClear === true, talk: v?.talk !== false, speak: v?.speak === true, gaming: v?.gaming !== false,
     sure: v?.sure === 'steady' || v?.sure === 'careful' ? v.sure : 'eager',
     any: v?.any !== false, anyInCalls: v?.anyInCalls === true, mine: v?.mine !== false, phrase: written(line(v?.phrase, 40)), mic: line(v?.mic, 200),
     offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,

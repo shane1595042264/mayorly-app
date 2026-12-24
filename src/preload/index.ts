@@ -132,8 +132,6 @@ const bridge: Bridge = {
     forget: (what) => ipcRenderer.send(IPC.voiceForget, what),
     getLight: () => ipcRenderer.invoke(IPC.voiceLightGet),
     onLight: (fn) => sub(IPC.voiceLight, fn),
-    onSpeak: (fn) => sub(IPC.voiceSpeak, fn),
-    spoken: () => ipcRenderer.send(IPC.voiceSpoken),
   },
 }
 

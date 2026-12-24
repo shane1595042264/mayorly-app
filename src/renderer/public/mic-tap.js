@@ -5,6 +5,9 @@
 // Nothing makes the sound louder on its way (Chromium's gain control moves the microphone's own volume, for every
 // app), so it also says how far this room's quiet is under what the detector knows, for the detector alone.
 //
+// While Mayorly says something out loud (talk.ts) what it plays comes in beside it, on the second input, and goes out with
+// the same windows: the voice process has to know its voice from yours, window by window (src/main/voice/own.ts).
+//
 // A file of its own: a worklet's code cannot be part of a bundle. Held by src/main/voice/tap.test.ts.
 const WINDOW = 512
 /** So many windows are kept back in a quiet room: a second. */
@@ -32,6 +35,9 @@ class Tap extends AudioWorkletProcessor {
   constructor() {
     super()
     this.kept = new Float32Array(WINDOW * KEPT)
+    /** What was played meanwhile, and whether anything was joined to play it since the last piece went out. */
+    this.own = new Float32Array(WINDOW * KEPT)
+    this.talks = false
     /** Whole windows kept back, and samples in the one coming in. */
     this.held = 0
     this.n = 0
@@ -46,8 +52,12 @@ class Tap extends AudioWorkletProcessor {
   process(inputs) {
     const x = inputs[0] && inputs[0][0]
     if (!x) return true
+    const own = inputs[1] && inputs[1][0]
+    // From here on it is listened to live, whatever the room does.
+    if (own) this.talks = true
     let at = this.held * WINDOW + this.n
     for (let i = 0; i < x.length; i++) {
+      this.own[at] = own ? own[i] : 0
       const y = B0 * (x[i] - 2 * this.x1 + this.x2) - A1 * this.y1 - A2 * this.y2
       this.x2 = this.x1
       this.x1 = x[i]
@@ -76,12 +86,14 @@ class Tap extends AudioWorkletProcessor {
     if (second !== this.second) this.quietest[(this.second = second)] = Infinity
     this.quietest[second] = Math.min(this.quietest[second], this.last.reduce((a, e) => a + e, 0) / SMOOTH)
     const room = Math.min(...this.quietest)
-    if (energy > room * LOUDER) this.live = LIVE
+    if (energy > room * LOUDER || this.talks) this.live = LIVE
     const quiet = this.live === 0
     if (!quiet) this.live--
     else if (this.held < KEPT) return
-    this.port.postMessage({ sound: this.kept.slice(0, this.held * WINDOW), quiet, lift: Math.min(MOST, Math.max(1, Math.sqrt(ROOM / room))) })
+    const n = this.held * WINDOW
+    this.port.postMessage({ sound: this.kept.slice(0, n), quiet, lift: Math.min(MOST, Math.max(1, Math.sqrt(ROOM / room))), ...(this.talks ? { own: this.own.slice(0, n) } : {}) })
     this.held = 0
+    this.talks = false
   }
 }
 registerProcessor('tap', Tap)

@@ -35,6 +35,33 @@ const plus = (a: Float32Array, b: Float32Array) => a.map((v, i) => v + (b[i] ?? 
 const level = (x: Float32Array) => 10 * Math.log10(x.reduce((a, v) => a + v * v, 0) / x.length)
 const windows = (all: Sound[]) => all.reduce((a, m) => a + m.sound.length / WINDOW, 0)
 
+describe('while something is said out loud', () => {
+  /** What was heard and what was played, in its two inputs. */
+  const both = (t: ReturnType<typeof tap>, mic: Float32Array, own: Float32Array | null) => {
+    const from = t.out.length
+    for (let i = 0; i + 128 <= mic.length; i += 128) t.process([[mic.subarray(i, i + 128)], own ? [own.subarray(i, i + 128)] : []])
+    return t.out.slice(from)
+  }
+  it('what is played goes out with each window of what is heard, sample for sample, and the room is listened to as it comes', () => {
+    const t = tap()
+    expect(both(t, room(6, -70), null).every((m) => m.own === undefined)).toBe(true)
+    // A whole second may be kept back as it begins.
+    const [mic, own] = [room(3, -70), tone(3, 300, -20)]
+    const sent = both(t, mic, own)
+    expect(sent.slice(1).every((m) => !m.quiet && m.sound.length === WINDOW && m.own!.length === WINDOW)).toBe(true)
+    const all = Float32Array.from(sent.flatMap((m) => [...m.own!]))
+    const at = all.findIndex((x) => x !== 0)
+    expect(all.subarray(at, at + RATE)).toEqual(own.subarray(own.findIndex((x) => x !== 0)).subarray(0, RATE))
+    // What was kept back before it began has nothing of it.
+    expect(at / WINDOW).toBeLessThanOrEqual(31)
+    // Joined and silent, between two pieces, it is still said to be there; and with nothing joined it is not.
+    expect(both(t, room(0.5, -70), new Float32Array(RATE / 2)).every((m) => m.own)).toBe(true)
+    const after = both(t, room(4, -70), null)
+    expect(after.slice(1).every((m) => m.own === undefined)).toBe(true)
+    expect(after.at(-1)!.quiet).toBe(true)
+  })
+})
+
 describe('the microphone\'s tap', () => {
   it('sends a quiet room a second at once, and says that it was quiet', () => {
     const t = tap()

@@ -2,16 +2,18 @@
 
 The top section is what the app shows once per build, the first time that build launches on a machine. Keep it short and in plain words: what changed for the person using it, not how.
 
-## An eye break that waits for nothing
+## Mayorly asks out loud, and an eye break that waits for nothing
 
-- New in Settings, Timer, Eye break: Force mode. Every 20 minutes the screen goes black for 20 seconds, whatever you are doing: typing, a call, a game, a film. The computer's sound is off meanwhile and comes back with the screen.
-- It has a clock of its own that runs as long as the computer is on and unlocked. Your blocks, rests and pauses change nothing, an update of Mayorly does not start it over, and the pet says it five seconds before.
+- When voice is not sure what you mean, it asks out loud now: "Which one? One, wash the dishes. Two, ..." The list is on the screen as before.
+- You need not wait for it. Start to speak and it stops and listens; what you say is the answer, or anything else you want done.
+- Say "shut up" and it is quiet this once. Say "shut up forever" and it never asks out loud again; it still listens. "You can talk again" brings it back, and so does the switch in Settings, Voice. Option+Shift+V (Alt+Shift+V on a PC) turns the talking off and on.
+- It keeps quiet in a call, and about anything it only half heard. Talk in another room no longer puts questions on the screen either.
+- It talks with your computer's own voice. On a Mac a nicer one is a download away: search System Settings for "System voice" and get an English voice marked Premium. Mayorly takes it by itself.
+- Also new, in Settings, Timer, Eye break: Force mode. Every 20 minutes the screen goes black for 20 seconds, whatever you are doing: typing, a call, a game, a film. The computer's sound is off meanwhile and comes back with the screen.
+- It has a clock of its own that runs as long as the computer is on and unlocked. Your blocks, rests and pauses change nothing, an update of Mayorly does not start it over, and the pet says it five seconds before. Esc or Skip still ends a break; to have no way out, choose No skipping there.
+- With Force mode off, the eye break is as it was: it waits for a pause in your typing and stays away from calls, games and films. If yours was on and never came: three minutes without touching the computer count as a rest and start the 20 minutes over.
 - Sound that was off stays off, and if you turn it on or off yourself meanwhile, that stands. A TV or a monitor often has no mute of its own; then the sound plays on, and Settings says so after the first break.
-- Esc or Skip still ends a break. To have no way out, choose No skipping there.
-- The ring round the tomato reads better: what is used up is faint now, on a white page too, and it no longer jumps as it fills.
 - The pet costs your computer far less, with a timer running and without: the tomato moves without drawing the screen anew sixty times a second, the sound sleeps while nothing plays, and the clock is looked at once a second.
-- Voice: talk in another room no longer puts questions on the screen. What Mayorly barely heard has to look like a request before anything is made of it.
-- With Force mode off, the eye break is as it was: it waits for a pause in your typing and stays away from calls, games and films. If yours was on and never came: three minutes without touching the computer count as a rest and start the 20 minutes over, and so does an update.
 
 ## Hey Siri, switch to the dishes in Mayorly
 

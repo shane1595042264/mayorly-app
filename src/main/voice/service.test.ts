@@ -4,10 +4,11 @@ import type { VoiceBoard, VoiceLight, VoiceStatus } from '../../shared/bridge'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { stepsOf, type Room as Told, type Step } from '../../shared/meaning'
 import { Engine } from '../engine'
+import type { Piece } from '../speak'
 import type { Store } from '../store'
 import { voiceService, type VoiceDeps } from './service'
 import { voiceprint, type Voiceprint } from './speaker'
-import type { FromEar, FromMic, Heard, MicWant, ToEar } from './wire'
+import type { FromEar, FromMic, Heard, MicWant, ToEar, ToMic } from './wire'
 
 // Voice on a computer, with stand-ins for the microphone, the models and the system: when it listens and when it
 // does not, whose words count, and what is shown for them.
@@ -36,7 +37,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
   const run = (a: Action, device = o.id ?? 'mac') => (s = reduce(s, a, { now: T0 - 60 * MIN, newId: () => `n${++n}`, random: () => 0.5, device }).state)
   if (!o.from) for (const text of ['legal: Report', 'legal: Dishes', "legal: Baldur's Gate 3", "legal: Baldur's Gate stream"]) run({ type: 'entry/capture', text })
   o.seed?.(run)
-  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true, ...o.voice } } })
+  // Without a sound, as most of this is about what it hears.
+  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true, talk: false, ...o.voice } } })
   s = { ...s, settings: { ...s.settings, voice: { ...s.settings.voice, on: o.voice?.on ?? true } } }
   const store = { load: () => ({ state: s, lastBeat: null }), save: () => {}, flush: () => true, backup: () => {} } as unknown as Store
   const engine = new Engine(store, { id: o.id ?? 'mac', name: 'MacBook' })
@@ -47,7 +49,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     posted: [] as ToEar[], wanted: [] as MicWant[], runs: 0, stopped: 0,
     ear: null as null | ((m: FromEar | { type: 'gone'; why: string }) => void), mic: null as null | ((m: FromMic) => void),
     idle: 0, battery: false, calls: [] as string[] | null, callsWanted: false as boolean | 'asked', callsFrom: Date.now() + (o.callsStart ?? 0), awake: false, online: true,
-    said: [] as string[], boards: [] as (VoiceBoard | null)[], lights: [] as VoiceLight[], spoke: [] as (string | null)[], captured: [] as string[],
+    said: [] as string[], boards: [] as (VoiceBoard | null)[], lights: [] as VoiceLight[], captured: [] as string[],
+    talk: [] as ToMic[], made: [] as string[], speaks: null as { name: string; plain: boolean } | null, readied: [] as boolean[], sound: async (_t: string): Promise<Piece | null> => ({ rate: 16_000, sound: new Int16Array(16_000) }), free: true,
     pick: async (): Promise<number | null> => null, none: false,
     reader: null as string | null, limited: false, rooms: [] as Told[], read: async (_r: Told): Promise<{ steps: Step[]; model: string; ms: number } | null> => null,
     logged: [] as string[], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
@@ -56,7 +59,12 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     engine,
     ears: {
       start: (on) => void (w.runs++, (w.ear = on)),
-      post: (m) => void w.posted.push(m),
+      post: (m) => {
+        w.posted.push(m)
+        // Nobody is speaking: it may.
+        if (m.type === 'turn' && w.free) w.ear?.({ type: 'turn' })
+      },
+      talk: (m) => void w.talk.push(m),
       open: (want, on) => {
         w.wanted.push(want)
         w.mic = on
@@ -104,7 +112,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), understand: async (r) => (w.rooms.push(r), w.read(r)),
     grace: () => w.grace, online: () => w.online, flush: () => (w.flushes++, w.sent()), poke: () => (w.pokes++, w.asked()),
     ownSoundFree: false,
-    say: (t) => void w.said.push(t), board: (b) => void w.boards.push(b), light: (l) => void w.lights.push(l), speak: (t) => void w.spoke.push(t), status: (x) => void (w.status = x),
+    speaker: { ready: (on) => void w.readied.push(on), say: (t) => (w.made.push(t), w.sound(t)), voice: () => w.speaks },
+    say: (t) => void w.said.push(t), board: (b) => void w.boards.push(b), light: (l) => void w.lights.push(l), status: (x) => void (w.status = x),
     log: { info: (...a) => void w.logged.push(a.join(' ')), warn: (...a) => void w.logged.push(a.join(' ')) },
   }
   const service = voiceService(deps)
@@ -119,6 +128,24 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     up() {
       w.ear?.({ type: 'ready', ms: 900 })
       w.mic?.({ type: 'open', mic: 'MacBook Pro Microphone' })
+    },
+    /** Its page: the piece that begins, and that it is over. */
+    says: (i: number) => w.mic?.({ type: 'says', id: w.talk.at(-1)!.id, i }),
+    async done(cut = false) {
+      w.mic?.({ type: 'said', id: w.talk.at(-1)!.id, cut })
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    /** Somebody speaks into it, so many ms after it began. */
+    async cuts(ms = 900) {
+      w.ear?.({ type: 'over', ms, clean: true })
+      w.mic?.({ type: 'said', id: w.talk.at(-1)!.id, cut: true })
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    /** What it says out loud from its last beginning on, and which of the pieces that were to be said. */
+    aloud: () => {
+      const from = w.talk.findLastIndex((m) => m.type === 'talk')
+      const now = w.talk.slice(Math.max(0, from))
+      return { pieces: now.flatMap((m) => (m.type === 'piece' ? [m.i] : [])), all: now.some((m) => m.type === 'last'), hushed: now.some((m) => m.type === 'hush'), times: w.talk.filter((m) => m.type === 'talk').length }
     },
     async hear(text: string, more: Partial<Heard> = {}) {
       w.ear?.({ type: 'heard', text, plain: text, sure: 0.95, strain: 0, loud: -40, ms: 900, quiet: 4000, who: ME, lag: 340, ...more })
@@ -498,24 +525,6 @@ describe('what it does with what it hears', () => {
     expect(r.service.status().asleep).toBe(true)
     r.service.toggle()
     expect(r.service.status().asleep).toBe(false)
-  })
-
-  it('said out loud: deaf meanwhile, and the time to answer begins after it', async () => {
-    const r = listening({ voice: { speak: true } })
-    await r.hear("switch to Baldur's Gate")
-    expect(r.w.spoke.at(-1)).toMatch(/^Which one\? 1, .*\. 2, .*\.$/)
-    expect(r.w.posted.at(-2)).toEqual({ type: 'deaf', on: true })
-    await pass(5000)
-    r.service.spoken()
-    expect(r.w.posted).toContainEqual({ type: 'deaf', on: false })
-    expect(r.w.boards.at(-1)).toMatchObject({ until: Date.now() + 8000 })
-    await pass(7000)
-    await r.hear('the first one')
-    expect(r.title()).toMatch(/Baldur/)
-    // A page that never says it is done does not leave it deaf.
-    const deaf = r.w.posted.filter((m) => m.type === 'deaf').length
-    await pass(20 * SEC)
-    expect(r.w.posted.filter((m) => m.type === 'deaf')).toHaveLength(deaf + 1)
   })
 
   it('a switch a rule made a moment ago is not made again', async () => {
@@ -958,6 +967,61 @@ describe('any wording, read by an AI of theirs', () => {
     expect([r.title(), r.engine.state.desk.status]).toEqual(['Report', 'paused'])
   })
 
+  it('it stops asking once what was said is for Siri, or half a command, also where nobody was noticed to speak', async () => {
+    for (const words of ['hey Siri what is the weather', 'switch to the']) {
+      const r = minded({ voice: { talk: true } })
+      start(r, 'Report')
+      await r.hear("switch to Baldur's Gate")
+      r.says(0)
+      expect(r.aloud().hushed).toBe(false)
+      await r.hear(words, { own: 0.1 })
+      expect(r.aloud(), words).toMatchObject({ times: 1, hushed: true })
+      expect(r.w.boards.at(-1)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+      if (words === 'switch to the') {
+        await r.hear('dishes', { own: 0.1 })
+        expect(r.title()).toBe('Dishes')
+      }
+    }
+  })
+
+  it('told to be quiet while an AI reads the answer: that is still the answer', async () => {
+    const r = minded({ voice: { talk: true } }, 1_000)
+    start(r, 'Report')
+    await r.hear("switch to Baldur's Gate")
+    r.says(1)
+    await r.cuts()
+    r.at.answer = 'pick 2'
+    await r.hear('the thing with the video', { own: 0.1 })
+    await pass(300)
+    await r.hear('shut up', { own: 0.1 })
+    await pass(2_000)
+    expect(r.title()).toBe("Baldur's Gate stream")
+  })
+
+  it('"stop" while an AI reads a request puts an end to that, though it talks meanwhile', async () => {
+    const r = minded({ voice: { talk: true } }, 1_000)
+    start(r, 'Report')
+    await r.hear("switch to Baldur's Gate")
+    r.says(0)
+    r.at.answer = 'go {Dishes}'
+    await r.hear('okay time for the kitchen stuff', { own: 0.1 })
+    await pass(300)
+    await r.hear('stop', { own: 0.1 })
+    await pass(2_000)
+    expect(r.title()).toBe('Report')
+  })
+
+  it('a lesson begun while an AI reads: what that makes of it is none of the lesson', async () => {
+    const r = minded({ voice: { talk: true } }, 2_000)
+    r.service.watch(true)
+    r.at.answer = 'go 1 2'
+    await r.hear(ASKS)
+    r.service.teach(true)
+    const [boards, talks] = [r.w.boards.length, r.w.talk.length]
+    await pass(4_000)
+    expect([r.w.boards.length, r.w.talk.length]).toEqual([boards, talks])
+  })
+
   it('shows Settings what became of it', async () => {
     const r = minded()
     r.service.watch(true)
@@ -969,6 +1033,425 @@ describe('any wording, read by an AI of theirs', () => {
     await r.hear(ASKS)
     await pass(MIN)
     expect(r.service.status().recent.map((x) => x.did)).toEqual(['The AI did not answer', 'Not for Mayorly'])
+  })
+})
+
+describe('out loud', () => {
+  const GATE = ['Which one?', "One, Baldur's Gate 3.", "Two, Baldur's Gate stream."]
+  const asking = async (o: Parameters<typeof room>[0] = {}) => {
+    const r = listening({ ...o, voice: { talk: true, ...o.voice } })
+    start(r, 'Report')
+    await r.hear("switch to Baldur's Gate")
+    return r
+  }
+  const board = (r: Room) => r.w.boards.at(-1)
+
+  it('asks, and reads the choices: the one being said stands out, and the time to answer begins when it is done', async () => {
+    const r = await asking()
+    expect(r.w.made.slice(-3)).toEqual(GATE)
+    expect(r.aloud()).toEqual({ pieces: [0, 1, 2], all: true, hushed: false, times: 1 })
+    expect(board(r)).toMatchObject({ kind: 'choose', saying: -1 })
+    r.says(0)
+    r.says(1)
+    expect(board(r)).toMatchObject({ saying: 0 })
+    r.says(2)
+    expect(board(r)).toMatchObject({ saying: 1 })
+    // It takes longer over it than there would be to answer: the question is still open.
+    await pass(8500)
+    expect(board(r)).toMatchObject({ kind: 'choose', saying: 1 })
+    await r.done()
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000, ms: 8000 })
+    expect(board(r)).not.toHaveProperty('saying')
+    await pass(7000)
+    await r.hear('the second one')
+    expect(r.title()).toBe("Baldur's Gate stream")
+  })
+
+  it('nobody answers: it closes eight seconds after the last word', async () => {
+    const r = await asking()
+    r.says(2)
+    await r.done()
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+    // Begun in time counts, however long it takes.
+    await pass(10 * SEC)
+    await r.hear('the second one')
+    expect(r.title()).toBe('Report')
+  })
+
+  it('answered in the middle of it: it is silent, and does as it was told', async () => {
+    const r = await asking()
+    r.says(0)
+    r.says(1)
+    await r.cuts()
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+    await r.hear('the second one', { own: 0.1 })
+    expect(r.title()).toBe("Baldur's Gate stream")
+    r.w.ear!({ type: 'after' })
+    await pass(3 * SEC)
+    expect(r.aloud().times).toBe(1)
+  })
+
+  it('another command in the middle of it is done in its place', async () => {
+    const r = await asking()
+    r.says(1)
+    await r.cuts()
+    await r.hear('switch to the dishes', { own: 0.1 })
+    expect([r.title(), board(r)]).toEqual(['Dishes', null])
+    r.w.ear!({ type: 'after' })
+    await pass(0)
+    expect(r.aloud().times).toBe(1)
+  })
+
+  it('a noise in the middle of it: it goes on where it was, twice, and then leaves the question on the screen', async () => {
+    const r = await asking()
+    r.says(0)
+    r.says(1)
+    for (const times of [2, 3]) {
+      await r.cuts()
+      await pass(700)
+      r.w.ear!({ type: 'after' })
+      await pass(0)
+      expect(r.aloud()).toEqual({ pieces: [1, 2], all: true, hushed: false, times })
+      expect(board(r)).toMatchObject({ saying: -1 })
+      r.says(1)
+    }
+    await r.cuts()
+    r.w.ear!({ type: 'after' })
+    await pass(0)
+    expect(r.aloud().times).toBe(3)
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+  })
+
+  it('talk in the middle of it is let go, and it goes on; not while an AI still reads what was said', async () => {
+    const r = await asking()
+    r.says(1)
+    await r.cuts()
+    await r.hear('and then she said that it was fine', { own: 0.02 })
+    r.w.ear!({ type: 'after' })
+    await pass(0)
+    expect(r.aloud().times).toBe(2)
+    r.says(1)
+    // Now with a reader that takes its time.
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    let answer: (x: null) => void = () => {}
+    r.w.read = () => new Promise((yes) => (answer = yes))
+    await r.cuts()
+    void r.hear('could you maybe take me to the other one', { own: 0.05 })
+    await pass(10)
+    r.w.ear!({ type: 'after' })
+    await pass(400)
+    expect(r.w.rooms).toHaveLength(1)
+    expect(r.aloud().times).toBe(2)
+    answer(null)
+    await pass(10)
+    expect(r.aloud().times).toBe(3)
+  })
+
+  it('never into a call, nor where the computer cannot tell: the question shows, and its time runs', async () => {
+    for (const calls of [['zoom.us'], null]) {
+      const r = listening({ voice: { talk: true } })
+      r.w.calls = calls
+      await r.hear("switch to Baldur's Gate")
+      expect(r.w.talk).toEqual([])
+      expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+      await r.hear('the second one')
+      expect(r.title()).toBe("Baldur's Gate stream")
+    }
+  })
+
+  it('in a call that others may read, it still says nothing', async () => {
+    const r = listening({ voice: { talk: true, anyInCalls: true } })
+    r.w.calls = ['zoom.us']
+    await r.hear("switch to Baldur's Gate")
+    expect(r.w.talk).toEqual([])
+  })
+
+  it('waits for whoever is speaking, for a moment', async () => {
+    const r = listening({ voice: { talk: true } })
+    r.w.free = false
+    await r.hear("switch to Baldur's Gate")
+    await pass(500)
+    expect(r.w.posted.at(-1)).toEqual({ type: 'turn' })
+    expect(r.w.talk).toEqual([])
+    r.w.ear!({ type: 'turn' })
+    await pass(0)
+    expect(r.aloud().pieces).toEqual([0, 1, 2])
+  })
+
+  it('a computer with no voice asks as before', async () => {
+    const r = listening({ voice: { talk: true } })
+    r.w.sound = async () => null
+    await r.hear("switch to Baldur's Gate")
+    expect(r.w.talk).toEqual([])
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+    // One that takes too long as well.
+    const slow = listening({ voice: { talk: true } })
+    slow.w.sound = () => new Promise(() => {})
+    await slow.hear("switch to Baldur's Gate")
+    await pass(3100)
+    expect(slow.w.talk).toEqual([])
+    expect(board(slow)).toMatchObject({ kind: 'choose', until: Date.now() + 7900 })
+  })
+
+  it('a page that never says it is done does not leave the question open for ever', async () => {
+    const r = await asking()
+    r.says(0)
+    await pass(9 * SEC)
+    expect(r.aloud().hushed).toBe(true)
+    expect(board(r)!.until - Date.now()).toBeLessThan(8000)
+    await pass(10 * SEC)
+    await r.hear('the second one')
+    expect(r.title()).toBe('Report')
+  })
+
+  it('shut up: it is silent, the question stays, and at any other time it is said to somebody else', async () => {
+    const r = await asking()
+    r.says(1)
+    await r.cuts()
+    await r.hear('shut up', { own: 0.1 })
+    r.w.ear!({ type: 'after' })
+    await pass(100)
+    expect(r.aloud().times).toBe(1)
+    expect(board(r)).toMatchObject({ kind: 'choose' })
+    expect(r.engine.state.settings.voice.talk).toBe(true)
+    await r.hear('the first one')
+    expect(r.title()).toBe("Baldur's Gate 3")
+    const [title, rooms] = [r.title(), r.w.rooms.length]
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    await pass(MIN)
+    await r.hear('shut up')
+    expect([r.title(), r.w.rooms.length, r.engine.state.settings.voice.talk]).toEqual([title, rooms, true])
+  })
+
+  it('the microphone goes in the middle of its question: it goes on asking with the next one', async () => {
+    const r = await asking()
+    r.says(0)
+    r.says(1)
+    r.w.mic!({ type: 'lost' })
+    await r.done(true)
+    await pass(700)
+    expect(r.aloud().times).toBe(1)
+    r.w.mic!({ type: 'open', mic: 'Headset' })
+    await pass(100)
+    expect(r.aloud()).toMatchObject({ times: 2, pieces: [1, 2], all: true })
+    // One that is opened again later has nothing to go on with.
+    await r.done()
+    await pass(9_000)
+    r.w.mic!({ type: 'open', mic: 'MacBook Pro Microphone' })
+    await pass(100)
+    expect(r.aloud().times).toBe(2)
+  })
+
+  it('an answer said out loud is no part of a question on the screen: that keeps its own time', async () => {
+    const r = await asking({ voice: { talk: true, speak: true } })
+    r.says(0)
+    await r.done()
+    const until = board(r)!.until
+    expect(until).toBe(Date.now() + 8000)
+    // Something it answers without closing the question: nothing does by itself, but "talk again" would.
+    r.set({ talk: false })
+    await r.hear('you can talk again', { own: 0.1 })
+    expect(r.w.made.at(-1)).toBe('Asks out loud again')
+    r.says(0)
+    expect(board(r)).toMatchObject({ kind: 'choose', until })
+    await r.done()
+    expect(board(r)).toMatchObject({ kind: 'choose', until })
+    await pass(10 * SEC)
+    await r.hear('the second one')
+    expect(r.title()).toBe('Report')
+  })
+
+  it('looking for a name it says no more of the question before it, and looks for as long as it would', async () => {
+    const r = await asking()
+    r.w.pick = () => new Promise((yes) => setTimeout(() => yes(0), 9_500))
+    await r.hear('switch to the moon landing')
+    expect(board(r)).toMatchObject({ kind: 'line', says: 'Looking for the moon landing' })
+    expect(r.aloud().hushed).toBe(true)
+    await pass(10 * SEC)
+    expect(r.title()).not.toBe('Report')
+  })
+
+  it('"switch to the", said into it, waits for the name: it reads out nothing meanwhile', async () => {
+    const r = await asking()
+    r.says(1)
+    await r.cuts()
+    await r.hear('switch to the', { own: 0.1 })
+    r.w.ear!({ type: 'after' })
+    await pass(100)
+    expect(r.aloud().times).toBe(1)
+    await r.hear('dishes', { own: 0.1 })
+    expect(r.title()).toBe('Dishes')
+  })
+
+  it('an answer it says out loud is stopped as well, also before its first sound', async () => {
+    const r = listening({ voice: { talk: true, speak: true } })
+    start(r, 'Report')
+    await r.hear("what's on")
+    expect(r.aloud().times).toBe(1)
+    await r.hear('shut up', { own: 0.1 })
+    expect(r.aloud().hushed).toBe(true)
+    expect(r.engine.state.settings.voice.talk).toBe(true)
+  })
+
+  it('told so before its first sound, the question has its eight seconds and closes', async () => {
+    for (const line of ['shut up', 'stop', 'shut up forever']) {
+      const r = await asking()
+      r.service.watch(true)
+      await r.hear(line)
+      expect(board(r), line).toMatchObject({ kind: 'choose', until: Date.now() + 8000, ms: 8000 })
+      if (line !== 'shut up forever') expect(r.w.status!.recent[0]).toMatchObject({ did: 'Quiet for now' })
+      // An answer that began in time still counts, so a bit more than that.
+      await pass(10 * SEC)
+      const title = r.title()
+      await r.hear('the second one')
+      expect(r.title(), line).toBe(title)
+    }
+  })
+
+  it('shut up forever: it never asks out loud again, still shows and still listens; talk again brings it back', async () => {
+    const r = await asking()
+    r.says(1)
+    await r.cuts()
+    await r.hear('shut up forever', { own: 0.1 })
+    expect(r.engine.state.settings.voice.talk).toBe(false)
+    expect(board(r)).toMatchObject({ kind: 'choose' })
+    r.w.ear!({ type: 'after' })
+    await pass(100)
+    expect(r.aloud().times).toBe(1)
+    await r.hear('the first one')
+    expect(r.title()).toBe("Baldur's Gate 3")
+    start(r, 'Report')
+    await r.hear("switch to Baldur's Gate")
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+    expect(r.aloud().times).toBe(1)
+    await r.hear('talk again')
+    expect(r.engine.state.settings.voice.talk).toBe(true)
+    await r.hear('never mind')
+    await r.hear("switch to Baldur's Gate")
+    expect(r.aloud().times).toBe(2)
+  })
+
+  it('its key turns it off, in the middle of a question too, and on again', async () => {
+    const r = await asking()
+    r.says(1)
+    r.service.talks()
+    expect(r.w.said.at(-1)).toBe('Voice asks without a sound')
+    expect(r.aloud().hushed).toBe(true)
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() + 8000 })
+    expect(r.w.readied.at(-1)).toBe(false)
+    r.service.talks()
+    expect(r.w.said.at(-1)).toBe('Voice asks out loud')
+    expect(r.w.readied.at(-1)).toBe(true)
+    r.set({ on: false })
+    r.service.talks()
+    expect(r.w.said.at(-1)).toBe('Voice is off: turn it on in Settings')
+    expect(r.engine.state.settings.voice.talk).toBe(true)
+  })
+
+  it('its own voice is nobody: much alike, or somewhat and with the words it was saying', async () => {
+    const r = await asking()
+    r.service.watch(true)
+    r.says(1)
+    await r.hear('switch to the dishes', { own: 0.7 })
+    expect([r.title(), r.service.status().recent[0].did]).toEqual(['Report', 'Its own voice'])
+    await r.cuts()
+    // What it was reading out just then, and what it had not come to yet.
+    await r.hear("Baldur's Gate 3", { own: 0.45 })
+    expect(r.title()).toBe('Report')
+    await r.hear("Baldur's Gate stream", { own: 0.45 })
+    expect(r.title()).toBe("Baldur's Gate stream")
+  })
+
+  it('somebody whose voice is like its own is heard once it knows theirs', async () => {
+    const r = await asking({ print: voiceprint([ME]) })
+    r.says(1)
+    await r.cuts()
+    await r.hear("Baldur's Gate 3", { own: 0.7 })
+    expect(r.title()).toBe("Baldur's Gate 3")
+  })
+
+  it('at the level Careful it asks about all an AI read, and out loud', async () => {
+    const r = listening({ voice: { talk: true, sure: 'careful' } })
+    start(r, 'Report')
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    r.w.read = async (room) => ({ steps: stepsOf(`go ${room.tasks.findIndex((t) => t.title === 'Dishes') + 1}`, room)!, model: 'haiku', ms: 500 })
+    await r.hear('i want to do the dishes one now')
+    await pass(10)
+    expect(board(r)).toMatchObject({ says: 'Did you mean Dishes?' })
+    expect(r.w.made.at(-1)).toBe('Did you mean Dishes?')
+  })
+
+  it('Hey Siri said into its question is hers: it does not go on over her answer', async () => {
+    const r = await asking()
+    r.says(0)
+    await r.cuts()
+    await r.hear('hey siri')
+    r.w.ear!({ type: 'after' })
+    await pass(100)
+    expect(r.aloud().times).toBe(1)
+  })
+
+  it('what it only guesses at is shown and not said: nobody may have been speaking to it', async () => {
+    const r = listening({ voice: { talk: true } })
+    start(r, 'Report')
+    r.w.reader = 'Claude'
+    r.w.calls = []
+    r.w.read = async (room) => ({ steps: stepsOf('go 2, 3', room)!, model: 'haiku', ms: 500 })
+    await r.hear('switch to something with a gate', { sure: 0.3 })
+    await pass(10)
+    expect(board(r)).toMatchObject({ kind: 'choose', until: Date.now() - 10 + 8000 })
+    expect(r.w.talk).toEqual([])
+    await pass(20 * SEC)
+    await r.hear('switch to something with a gate')
+    await pass(10)
+    expect(r.aloud().times).toBe(1)
+  })
+
+  it('its answers are said only where that is turned on', async () => {
+    const r = listening({ voice: { talk: true } })
+    start(r, 'Report')
+    await r.hear("what's on")
+    expect(r.w.talk).toEqual([])
+    const s = listening({ voice: { talk: true, speak: true } })
+    start(s, 'Report')
+    await s.hear("what's on")
+    expect(s.aloud().pieces).toEqual([0])
+    // Told to be quiet for good, that goes for its answers as well.
+    await s.done()
+    await s.hear('shut up forever')
+    await s.hear("what's on")
+    expect(s.aloud().times).toBe(1)
+    await s.hear('talk again')
+    await s.done()
+    await s.hear("what's on")
+    expect(s.aloud().times).toBe(3)
+  })
+
+  it('goes silent with the listening, the question and the lesson', async () => {
+    for (const ends of [(r: Room) => r.set({ on: false }), (r: Room) => r.service.teach(true), (r: Room) => r.service.toggle()]) {
+      const r = await asking()
+      r.says(0)
+      ends(r)
+      await pass(0)
+      expect(r.w.talk.some((m) => m.type === 'hush')).toBe(true)
+    }
+  })
+
+  it('the helper runs while voice listens and may have to say something', async () => {
+    const r = listening({ voice: { talk: true } })
+    expect(r.w.readied.at(-1)).toBe(true)
+    r.set({ talk: false })
+    expect(r.w.readied.at(-1)).toBe(false)
+    // Its answers are part of its talking.
+    r.set({ speak: true })
+    expect(r.w.readied.at(-1)).toBe(false)
+    r.set({ talk: true })
+    expect(r.w.readied.at(-1)).toBe(true)
+    r.set({ on: false })
+    expect(r.w.readied.at(-1)).toBe(false)
   })
 })
 
@@ -1283,6 +1766,55 @@ describe('two computers in one room', () => {
     x.say('pause')
     await pass(4 * SEC)
     expect(x.both((r) => unheld(r.engine.state).desk.status)).toBe('paused')
+  })
+
+  it('what one asks out loud is heard by the other, which leaves it alone, and the answer with it', async () => {
+    const x = await pair({ mac: { voice: { talk: true } }, pc: { voice: { talk: true } } })
+    x.say("switch to Baldur's Gate")
+    await pass(3 * SEC)
+    // The one that runs the desk asks, and only that one.
+    expect([x.mac.aloud().times, x.pc.aloud().times]).toEqual([1, 0])
+    expect(x.pc.engine.state.ears!.mac).toMatchObject({ on: true, as: 'talking' })
+    // The PC hears the Mac read its choices, and then the answer to them.
+    x.mac.says(1)
+    x.say('switch to the report', { mac: null })
+    await pass(SEC)
+    expect(x.both((r) => r.title())).toBe('Dishes')
+    await x.mac.cuts()
+    x.say('the first one')
+    await pass(4 * SEC)
+    expect(x.both((r) => r.title())).toBe("Baldur's Gate 3")
+    expect(x.runs()).toBe('mac')
+    // It is done with it, and the PC obeys again.
+    expect(x.pc.engine.state.ears!.mac.as).toBeUndefined()
+    x.say('pause')
+    await pass(4 * SEC)
+    expect(x.both((r) => unheld(r.engine.state).desk.status)).toBe('paused')
+  })
+
+  it('its network gone as its question ends, it does not go on saying that it talks once that is back', async () => {
+    const x = await pair({ mac: { voice: { talk: true } } })
+    x.say("switch to Baldur's Gate")
+    await pass(3 * SEC)
+    expect(x.pc.engine.state.ears!.mac.as).toBe('talking')
+    x.line.cut = true
+    x.mac.w.online = false
+    await x.mac.done()
+    await pass(5 * MIN)
+    expect(x.mac.engine.state.ears!.mac.as).toBeUndefined()
+    x.line.cut = false
+    x.mac.w.online = true
+    x.mac.w.sent()
+    await pass(SEC)
+    expect(x.pc.engine.state.ears!.mac.as).toBeUndefined()
+  })
+
+  it('that it heard something and asks about it goes in one push', async () => {
+    const x = await pair({ mac: { voice: { talk: true } } })
+    const n = x.mac.w.flushes
+    x.say("switch to Baldur's Gate")
+    await pass(3 * SEC)
+    expect(x.mac.w.flushes - n).toBe(1)
   })
 
   it('both sleep and wake as they are told, and a switch said right after is one switch', async () => {

@@ -10,8 +10,10 @@ import type { Ear, Id, MayorlyState } from '@core/index'
 export const TURN_MS = 2_500
 /** Nothing by now: the server is asked outright. News comes by itself, but not after ten times in a minute, nor where the request that brings it is cut off. */
 export const ASK_MS = 1_200
-/** Another computer that is being taught a voice, and never said that it was done. */
-const LEARNING_MS = 5 * 60_000
+/** What another computer hears is for it alone while it does this, and for so long where it never says that it is done. */
+const ALONE_MS = { learning: 5 * 60_000, talking: 60_000 } as const
+type Alone = keyof typeof ALONE_MS
+const alone = (x: Ear | undefined): Alone | null => (x?.as === 'learning' || x?.as === 'talking' ? x.as : null)
 
 export interface Turns {
   /** Something changed: a word of another computer's may have come. */
@@ -26,8 +28,8 @@ export interface Turns {
    * read each may think otherwise, and to say nothing is to say that it was talk.
    */
   heard(ids: Id[], since: number, until: number, surely: boolean): Promise<'took' | 'stranger' | null>
-  /** Another computer was being taught a voice when these words ended, at `since`: they are for that one. */
-  learning(since: number): boolean
+  /** Another computer was being taught a voice when these words ended, at `since`, or was asking something out loud: they are for that one, or its own. */
+  alone(since: number): Alone | null
 }
 
 export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean; ask(): void }): Turns {
@@ -36,8 +38,8 @@ export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean;
   /** Those that gave no answer when it was their turn, and have said nothing since. */
   const mute = new Map<Id, number>()
   const waiting = new Set<() => void>()
-  /** When it was last heard here that one was done learning. */
-  let learned = 0
+  /** When it was last heard here that one was done with that. */
+  const done = { learning: 0, talking: 0 }
   let ears: MayorlyState['ears'] | null = null
 
   const look = () => {
@@ -50,7 +52,8 @@ export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean;
     for (const [id, x] of Object.entries(now ?? {})) {
       const was = news.get(id)
       if (id === o.id || was?.at === x.at) continue
-      if (was?.as === 'learning' && x.as !== 'learning') learned = here
+      const it = alone(was)
+      if (it && x.as !== it) done[it] = here
       news.set(id, { ...x, here })
     }
     for (const fn of [...waiting]) fn()
@@ -87,6 +90,9 @@ export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean;
         waiting.add(check)
         check()
       }),
-    learning: (since) => (look(), learned > since || [...news.values()].some((x) => x.as === 'learning' && Date.now() - x.here < LEARNING_MS)),
+    alone(since) {
+      look()
+      return (['learning', 'talking'] as const).find((it) => done[it] > since || [...news.values()].some((x) => x.as === it && Date.now() - x.here < ALONE_MS[it])) ?? null
+    },
   }
 }

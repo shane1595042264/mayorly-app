@@ -10,7 +10,7 @@ import { evened } from './lift'
 
 /** What is used of sherpa-onnx-node, which describes itself in comments only. */
 interface Sherpa {
-  Vad: new (config: object, seconds: number) => { acceptWaveform(samples: Float32Array): void; isDetected(): boolean; isEmpty(): boolean; pop(): void }
+  Vad: new (config: object, seconds: number) => { acceptWaveform(samples: Float32Array): void; isDetected(): boolean; isEmpty(): boolean; pop(): void; reset(): void }
   OfflineRecognizer: { createAsync(config: object): Promise<Recognizer> }
   SpeakerEmbeddingExtractor: new (config: object) => { createStream(): SpeakerStream; isReady(s: SpeakerStream): boolean; compute(s: SpeakerStream, external: boolean): Float32Array }
 }
@@ -38,6 +38,8 @@ export interface VoiceEngine extends Engine {
   expect(phrases: string[], alone?: string[]): void
   /** The voice in this sound, as numbers to compare (speaker.ts); null when there is too little of it. */
   voice(samples: Float32Array): Float32Array | null
+  /** Whether there is a voice at all in these windows, some tenths of a second. */
+  voiced(windows: Float32Array[]): boolean
 }
 
 /** @param root where `sherpa-onnx-node` is found from: a folder with a node_modules in it, ending in a slash */
@@ -52,10 +54,13 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
     throw err
   }
   const at = (f: keyof typeof FILES) => join(models, FILES[f])
-  const detector = new sherpa.Vad(
-    { sileroVad: { model: at('vad'), threshold: 0.5, minSpeechDuration: SPEECH_MS / 1000, minSilenceDuration: PAUSE_MS / 1000, maxSpeechDuration: 20, windowSize: WINDOW }, sampleRate: RATE, numThreads: 1, provider: 'cpu', debug: 0 },
-    30,
+  const detects = (speechMs: number, seconds: number) => new sherpa.Vad(
+    { sileroVad: { model: at('vad'), threshold: 0.5, minSpeechDuration: speechMs / 1000, minSilenceDuration: PAUSE_MS / 1000, maxSpeechDuration: 20, windowSize: WINDOW }, sampleRate: RATE, numThreads: 1, provider: 'cpu', debug: 0 },
+    seconds,
   )
+  const detector = detects(SPEECH_MS, 30)
+  /** For a few windows by themselves, whatever the other is in the middle of. */
+  const looker = detects(30, 5)
   const recognizer = await sherpa.OfflineRecognizer.createAsync({
     modelConfig: { transducer: { encoder: at('encoder'), decoder: at('decoder'), joiner: at('joiner') }, tokens: at('tokens'), modelType: 'nemo_transducer', numThreads: 2, provider: 'cpu', debug: 0 },
     decodingMethod: 'modified_beam_search',
@@ -73,6 +78,14 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
       // Its own segments are not used: they start too late, and would pile up.
       while (!detector.isEmpty()) detector.pop()
       return detector.isDetected()
+    },
+    voiced(windows) {
+      looker.reset()
+      return windows.some((w) => {
+        looker.acceptWaveform(w)
+        while (!looker.isEmpty()) looker.pop()
+        return looker.isDetected()
+      })
     },
     async words(samples, free = false): Promise<Words> {
       const stream = recognizer.createStream(free ? undefined : leaning)

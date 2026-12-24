@@ -143,23 +143,6 @@ export function App() {
   // What the pet shows of voice: a hop for what it did, a microphone with a slash while it does not hear.
   const voice = useVoiceLight()
   const eye = useEyeRing()
-  // An answer said out loud, by the computer's own voice. Kept here meanwhile, or it may be thrown away unsaid.
-  const aloud = useRef<SpeechSynthesisUtterance | null>(null)
-  useEffect(
-    () =>
-      bridge.voice?.onSpeak((text) => {
-        const u = text ? new SpeechSynthesisUtterance(text) : null
-        aloud.current = u
-        speechSynthesis.cancel()
-        if (!u) return
-        u.lang = 'en-US'
-        u.onend = u.onerror = () => {
-          if (aloud.current === u) bridge.voice?.spoken()
-        }
-        speechSynthesis.speak(u)
-      }),
-    [],
-  )
   const speaks = lastImpact(impacts)
 
   // A card under the pointer glows where the pointer is and ticks as it comes on (lib/hoverJuice.ts).
@@ -732,7 +715,7 @@ export function App() {
       <Feed />
       <Callout quiet={mode !== 'field'} />
       {/* Tips for the mouse, big in the middle; not in a Mac's pet-sized window, which has no middle. */}
-      {s && <Tips enabled={!layout.compact} tips={s.settings.tips} hotkeys={s.settings.hotkeys} rules={s.settings.autoSwitch} />}
+      {s && <Tips enabled={!layout.compact} tips={s.settings.tips} hotkeys={s.settings.hotkeys} rules={s.settings.autoSwitch} talk={s.settings.voice.talk} />}
       {/* The keys pressed in a panel, echoed, with a combo; the field hears no keys. */}
       <KeyCast enabled={!!s?.settings.tips.echo && shown !== 'field' && !layout.compact} />
 

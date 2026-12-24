@@ -4,6 +4,7 @@ import type { Bridge, VoiceStatus } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
 import { sayable, wakeWords } from '../../../shared/voice'
 import { hotkeyLabel, IS_MAC } from '../lib/keys'
+import { tip } from '../lib/tips'
 import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
 import { Check, Row, Seg } from './SettingsParts'
@@ -25,6 +26,7 @@ const sayings = (key: string): [string, string, string][] => [
   ['Add buy eggs', 'a line, as in Capture', 'I need to buy eggs, note to self'],
   ["What's on", 'the task and how it stands', 'how long do I have, what was I doing'],
   ['Undo', 'takes back the last thing it did', 'oh no, not that one'],
+  ['Shut up', 'it stops talking, and its question stays on the screen; shut up forever, and it never asks out loud again', "I don't want to hear you any more"],
   ['Go to sleep, Wake up', 'it stops hearing commands, and hears them again', 'stop listening for a while'],
 ]
 
@@ -35,7 +37,7 @@ const SURE: { id: VoiceSettings['sure']; label: string; says: string }[] = [
 ]
 
 /** What it says of something it heard and did nothing with (service.ts). */
-const NOT_DONE = new Set(['No command', 'Said to another assistant', 'Said in a call', 'Not your voice', 'Not for Mayorly', 'The AI did not answer', 'Let go', 'Talk, by the look of it'])
+const NOT_DONE = new Set(['Its own voice', 'For the computer that asked', 'No command', 'Said to another assistant', 'Said in a call', 'Not your voice', 'Not for Mayorly', 'The AI did not answer', 'Let go', 'Talk, by the look of it'])
 
 /** Whose AI reads what is said in other words, what is sent for it and what never is, as things stand. */
 function reads(v: VoiceSettings, st: VoiceStatus): string {
@@ -47,6 +49,16 @@ function reads(v: VoiceSettings, st: VoiceStatus): string {
   const [first, ...more] = st.readers
   const others = !v.mine ? 'What others in the room say may be sent as well, since they may give it commands too.' : st.knows ? 'What anybody else says is never sent.' : 'Until it knows your voice, what others in the room say may be sent as well.'
   return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, what is on the desk and any question on the screen. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}. ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
+}
+
+/** How it sounds when it asks, and where it never does. */
+function asks(v: VoiceSettings, st: VoiceStatus, key: string): string {
+  const again = `"${v.phrase ? `${v.phrase}, ` : ''}talk again"`
+  if (!v.talk) return `Off, it only shows what it has to say, and listens as before. ${key ? `${key} turns it on again, and so does ${again}` : `${again[0]}${again[1].toUpperCase()}${again.slice(2)} turns it on`}.`
+  if (st.blindToCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so it asks without a sound.`
+  if (!st.speaks && st.phase === 'on') return 'This computer has given Mayorly no voice so far, so it asks without a sound.'
+  const better = IS_MAC && st.speaks?.plain ? ' For a better one search System Settings for "System voice" and download an English voice marked Premium: it is taken by itself.' : ''
+  return `It speaks with ${st.speaks?.name ? `${st.speaks.name}, ` : ''}a voice made on this computer, and never into a call on it.${better} "Shut up" stops it for now, and "shut up forever"${key ? ` or ${key}` : ''} turns this off.`
 }
 
 export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; open: boolean }) {
@@ -111,14 +123,21 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         </dl>
       </Row>
 
+      <Row title="Out loud" desc="When it does not know which one you mean it asks, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
+        <div className="checks">
+          <Check label="Ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
+          {v.talk && <Check label="Say its answers out loud too" value={v.speak} onChange={(speak) => set({ speak })} />}
+        </div>
+        <p className="field-help">{asks(v, st, hotkeyLabel(s.settings.hotkeys.voiceTalk))}</p>
+      </Row>
+
       <Row title="Your voice" desc="Until it knows your voice, anybody in the room can give it commands, and so can a TV." setting="only my voice, speaker, voice print, recognise me, teach, learn">
         <YourVoice v={v} st={st} voice={voice} set={set} />
       </Row>
 
-      <Row title="How it acts" desc="As eager and as quiet as you want it." setting="ask before clearing, confirm, say answers out loud, speak, gaming mode, sensitivity, how sure, wake phrase, wake word">
+      <Row title="How it acts" desc="As eager and as quiet as you want it." setting="ask before clearing, confirm, gaming mode, sensitivity, how sure, wake phrase, wake word">
         <div className="checks">
           <Check label="Ask for a yes before it clears a task" value={v.askBeforeClear} onChange={(askBeforeClear) => set({ askBeforeClear })} />
-          <Check label="Say its answers out loud" value={v.speak} onChange={(speak) => set({ speak })} />
           <Check label="Listen in gaming mode too" value={v.gaming} onChange={(gaming) => set({ gaming })} />
         </div>
         <Seg label="How sure before it acts" value={v.sure} options={SURE} onChange={(sure) => set({ sure })} />
@@ -138,7 +157,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         <div className="checks">
           <Check label="Do not hear what this computer plays" value={v.ownSound ?? !IS_MAC} onChange={(ownSound) => set({ ownSound })} />
         </div>
-        <p className="field-help">With it on, a stream or music out of this {IS_MAC ? 'Mac' : 'computer'}'s own speakers is easier told from you.{IS_MAC && ' macOS asks once whether Mayorly may record system audio; it is used for this alone and never kept.'}</p>
+        <p className="field-help">With it on, a stream or music out of this {IS_MAC ? 'Mac' : 'computer'}'s own speakers is easier told from you.{IS_MAC && ' macOS asks once whether Mayorly may record system audio; it is used for this alone and never kept.'} What Mayorly says itself is taken out while it talks, whatever this says.</p>
       </Row>
 
       <Row title="When it rests" desc="It never listens while the screen is locked. To keep hearing you from the kitchen it can keep the screen on." setting="battery, call, meeting, zoom, screen, sleep, lock">

@@ -103,8 +103,9 @@ interface Cut {
 }
 
 export class Listener {
-  /** Samples taken in so far: the clock here. */
+  /** Samples taken in so far: the clock here. And those of them that were listened to. */
   private now = 0
+  private listened = 0
   /** The last few seconds, by the sample's number. */
   private readonly ring = new Float32Array(inSamples(LONG_MS + AROUND_MS + 3_000))
   private part = new Float32Array(WINDOW)
@@ -112,8 +113,8 @@ export class Listener {
   /** By the detector, and by loudness. */
   private readonly all: Cut = { on: false, said: null }
   private readonly over: Cut = { on: false, said: null }
-  /** The talk around, window by window, but for what was said over it: when each ended and how loud it was, and the loudest of them. */
-  private around: { at: number; level: number }[] = []
+  /** The talk around, window by window, but for what was said over it: when each ended, by both clocks, and how loud it was; and the loudest of them. */
+  private around: { at: number; by: number; level: number }[] = []
   private room = -Infinity
   /** The window before, and how many there were since the louder voice was last heard. */
   private level = -Infinity
@@ -124,8 +125,13 @@ export class Listener {
 
   constructor(private readonly deps: ListenerDeps) {}
 
-  /** Sound as it comes, in pieces of any length. */
-  feed(samples: Float32Array): void {
+  /** Somebody is speaking, or what they said is not worked out yet. */
+  get busy(): boolean {
+    return this.all.on || this.over.on || !!this.all.said || !!this.over.said
+  }
+
+  /** Sound as it comes, in pieces of any length. `deaf`: quiet given in its place, which says nothing of who talks in the room. */
+  feed(samples: Float32Array, deaf = false): void {
     for (let i = 0; i < samples.length;) {
       const n = Math.min(WINDOW - this.filled, samples.length - i)
       this.part.set(samples.subarray(i, i + n), this.filled)
@@ -133,16 +139,17 @@ export class Listener {
       i += n
       if (this.filled < WINDOW) return
       this.filled = 0
-      this.window(this.part)
+      this.window(this.part, deaf)
     }
   }
 
-  private window(w: Float32Array): void {
+  private window(w: Float32Array, deaf: boolean): void {
     const at = this.now % this.ring.length
     const head = Math.min(WINDOW, this.ring.length - at)
     this.ring.set(w.subarray(0, head), at)
     this.ring.set(w.subarray(head), 0)
     this.now += WINDOW
+    if (!deaf) this.listened += WINDOW
     const on = this.deps.engine.speaking(w)
     this.follow(this.all, on)
     this.follow(this.over, this.louder(on ? loudness(w) : -Infinity))
@@ -157,7 +164,7 @@ export class Listener {
       this.under = level > this.room + STILL_DB ? 0 : this.under + 1
       return this.under < (this.over.on ? inSamples(PAUSE_MS) / WINDOW : 1)
     }
-    while (this.around.length && this.around[0].at < this.now - inSamples(AROUND_MS)) this.around.shift()
+    while (this.around.length && this.around[0].by < this.listened - inSamples(AROUND_MS)) this.around.shift()
     const before = this.around.slice(0, -ONSET)
     this.room = before.reduce((a, x) => Math.max(a, x.level), -Infinity)
     if (before.length >= ENOUGH && level > this.room + OVER_DB) {
@@ -165,7 +172,7 @@ export class Listener {
       this.under = 0
       return true
     }
-    if (db > -Infinity) this.around.push({ at: this.now, level })
+    if (db > -Infinity) this.around.push({ at: this.now, by: this.listened, level })
     return false
   }
 
@@ -245,7 +252,7 @@ export class Listener {
 
   /** The last of the talk around, one window after another. */
   private talk(): Float32Array {
-    const last = this.around.slice(-COMPARED)
+    const last = this.around.slice(-COMPARED).filter((a) => a.at - WINDOW >= this.now - this.ring.length)
     const out = new Float32Array(last.length * WINDOW)
     last.forEach((a, i) => out.set(this.cut(a.at - WINDOW, a.at), i * WINDOW))
     return out

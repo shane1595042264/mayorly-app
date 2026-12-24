@@ -66,7 +66,8 @@ function room(o: Room = {}) {
   })
   return {
     heard, failed, asked, over,
-    async play(script: Script, piece = WINDOW) {
+    /** `deaf`: it is given quiet in place of what there is. */
+    async play(script: Script, piece = WINDOW, deaf = false) {
       const all: number[] = []
       for (const x of script) {
         const [text, ms, loud = 1] = typeof x === 'number' ? ['', x] : x
@@ -78,7 +79,7 @@ function room(o: Room = {}) {
         for (let i = 0; i < (ms * RATE) / 1000; i++) all.push(level)
       }
       for (let i = 0; i < all.length; i += piece) {
-        ears.feed(Float32Array.from(all.slice(i, i + piece)))
+        ears.feed(Float32Array.from(all.slice(i, i + piece)), deaf)
         windows = Math.floor((i + piece) / WINDOW)
         for (const w of waiting.splice(0)) if (w.at <= windows) w.done(); else waiting.push(w)
         await Promise.resolve()
@@ -248,6 +249,21 @@ describe('over a quieter voice that keeps talking', () => {
     const later = room()
     await later.play([talk('see you tomorrow', 3000), 7000, ['no', 600, 0.3], ['pause', 400], 1500])
     expect(later.over).toEqual([])
+  })
+
+  it('talk that went on while it was given quiet in its place is around as before, and what was heard of it is what is compared', async () => {
+    const r = room()
+    await r.play([talk('so what I would do here', 4000)])
+    await r.play([7000], WINDOW, true)
+    await r.play([talk('is go', 300), ['pause', 400], talk('back to the start', 2000), 1500])
+    expect(texts(r)).toEqual(['so what I would do here', 'pause'])
+    expect(r.over).toEqual([['pause', 'so what I would do here']])
+    // For longer than its sound is kept: nothing to compare with, and nothing made up.
+    const late = room()
+    await late.play([talk('so what I would do here', 4000)])
+    await late.play([25_000], WINDOW, true)
+    await late.play([talk('is go', 300), ['pause', 400], talk('back to the start', 2000), 1500])
+    expect(late.over.map(([, around]) => around)).toEqual([''])
   })
 
   it('a louder voice that talks for longer than any command is talk, and the stream after it is around again', async () => {

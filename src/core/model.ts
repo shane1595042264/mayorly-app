@@ -512,8 +512,11 @@ export interface Ear {
   at: Epoch
   /** It listens for commands. */
   on: boolean
-  /** `stranger`: the command it heard last was in a voice it does not know. `learning`: it is being taught one, and what is said is for it alone. */
-  as?: 'stranger' | 'learning'
+  /**
+   * `stranger`: the command it heard last was in a voice it does not know. `learning`: it is being taught one, and what is
+   * said is for it alone. `talking`: it is asking something out loud, and what is heard is its own voice or the answer.
+   */
+  as?: 'stranger' | 'learning' | 'talking'
 }
 
 export interface TokenTx {
@@ -587,7 +590,7 @@ export interface ClerkLine {
   text: string
 }
 
-export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | RuleHotkey
+export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | RuleHotkey
 
 /** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
 export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay' | 'ruleBg3Loading'
@@ -688,7 +691,9 @@ export interface VoiceSettings {
   on: boolean
   /** "Done" asks "Clear it?" and waits for a yes. */
   askBeforeClear: boolean
-  /** Says its answers out loud, in the system's voice. */
+  /** Says its questions and choices out loud, in the system's voice; answered over it, it stops and listens. */
+  talk: boolean
+  /** Says its answers out loud too. */
   speak: boolean
   /** Listens in gaming mode too. */
   gaming: boolean

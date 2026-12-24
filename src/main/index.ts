@@ -436,7 +436,6 @@ function boot() {
     },
     say: (text) => say({ phase: 'done', text, immersive: true }),
     board: (b) => overlay.voice(b),
-    speak: (text) => overlay.win.webContents.send(IPC.voiceSpeak, text),
     changed: () => trayAgain(),
     capture: (line, landed, start) => void captureLine(line, start, landed),
     pickTask: (words, options) => clerk.pickTask(words, options),
@@ -993,6 +992,7 @@ function boot() {
         tipsForce: () => toggleTips('force'),
         tips: () => toggleTips('on'),
         voice: () => voice.toggle(),
+        voiceTalk: () => voice.talks(),
         ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
       withControl()

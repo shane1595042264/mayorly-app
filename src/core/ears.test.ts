@@ -7,7 +7,7 @@ const T0 = Date.parse('2026-12-23T15:00:00Z')
 const MIN = 60_000
 let n = 0
 const run = (s: MayorlyState, a: Action, device: string, now: number) => reduce(s, a, { now, newId: () => `e${++n}`, random: () => 0.5, device }).state
-const ear = (s: MayorlyState, device: string, now: number, on: boolean, as?: 'stranger' | 'learning') => run(s, { type: 'voice/ear', on, as }, device, now)
+const ear = (s: MayorlyState, device: string, now: number, on: boolean, as?: 'stranger' | 'learning' | 'talking') => run(s, { type: 'voice/ear', on, as }, device, now)
 const start = () => sampleState(T0 - 60 * MIN, () => `s${++n}`)
 
 describe('what each computer says of its voice', () => {

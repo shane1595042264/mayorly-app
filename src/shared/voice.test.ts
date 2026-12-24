@@ -1431,6 +1431,21 @@ describe('voice: any wording, read by an AI', () => {
     expect([v.rooms.length, v.title()]).toEqual([0, 'Do the dishes'])
   })
 
+  it('"switch to the", a breath and "second one" answers what it asked, and a name of its own is one all the same', () => {
+    const w = world()
+    for (const [then, title] of [['the second one', "Baldur's Gate stream"], ['two', "Baldur's Gate stream"], ['stream', "Baldur's Gate stream"], ['dishes', 'Do the dishes']] as const) {
+      const asked = say(w.s, ["switch to Baldur's Gate"])
+      const options = asked.v.window?.kind === 'choose' ? asked.v.window.options.map((o) => o.title) : []
+      const half = hear(asked.v, 'switch to the', w.s, T0 + 2_000, EAGER)
+      expect([half.reply.kind, half.v.window?.kind]).toEqual(['none', 'half'])
+      const { reply } = hear(half.v, then, w.s, T0 + 4_000, EAGER)
+      expect(reply, then).toMatchObject({ kind: 'act', says: expect.stringContaining(title === 'Do the dishes' ? title : options[1]) })
+    }
+    // With nothing it asked there is no second one.
+    const half = hear(VOICE_START, 'switch to the', w.s, T0, EAGER)
+    expect(hear(half.v, 'second one', w.s, T0 + 2_000, EAGER).reply.kind).not.toBe('act')
+  })
+
   it('goes on looking for a name through what else is said, until "never mind"', async () => {
     const give: ((x: string) => void)[] = []
     const looking = async (between: string) => {
@@ -1822,6 +1837,239 @@ describe('a task by the name an agent was given', () => {
   })
 })
 
+describe('voice: what it says itself, and being told to be quiet', () => {
+  function shell(opts: VoiceOptions = { askBeforeClear: false, reads: () => 1 }, answer = 'none') {
+    const w = world()
+    const shown: VoiceReply[] = []
+    const rooms: Room[] = []
+    const at = { now: T0, answer }
+    const voice = makeVoice({
+      state: () => w.s, now: () => at.now, options: () => opts, show: (r) => shown.push(r), act: (actions) => actions.forEach((a) => w.run(a, at.now)),
+      capture: () => {},
+      understand: async (room) => (rooms.push(room), stepsOf(at.answer, room)),
+    })
+    return { w, voice, shown, rooms, at, talk: () => w.s.settings.voice.talk, last: () => shown.at(-1)! }
+  }
+  const QUIET = ['Shut up.', 'be quiet', 'Quiet!', 'stop talking', 'just shut up', 'hush', 'shhh', 'okay, stop', 'Stop.', 'enough', "that's enough", 'shut up, shut up', 'stop, stop, stop', 'quiet, quiet', 'just stop', 'that is enough', 'enough already', 'shut up already', 'stop reading', 'stop speaking', 'stop asking', 'keep quiet', 'quiet down', 'be quiet for a minute', 'oh my god, shut up', 'mute yourself', 'shut it', 'I get it', 'okay I got it', 'can you be quiet please', 'I can read, thanks', 'yeah yeah, I see them']
+
+  it('the words for it stop what it is saying, and nothing else: its question is still open', async () => {
+    for (const line of QUIET) {
+      const x = shell()
+      await x.voice.hear("switch to Baldur's Gate")
+      expect(x.last().kind).toBe('choose')
+      x.voice.speaks(true)
+      x.voice.speaks(false, true)
+      await x.voice.hear(line)
+      expect(x.last(), line).toMatchObject({ kind: 'hush' })
+      expect(x.voice.state.window, line).toMatchObject({ kind: 'choose', until: T0 + WINDOW_MS })
+      expect([x.talk(), x.rooms.length], line).toEqual([true, 0])
+      await x.voice.hear('the second one')
+      expect(x.last().kind).toBe('act')
+    }
+  })
+
+  it('not now, and no said more than once, are a no to its question', async () => {
+    for (const line of ['not now', 'okay not now', 'no no no', 'no, no', 'never mind, never mind']) {
+      const x = shell()
+      await x.voice.hear("switch to Baldur's Gate")
+      x.voice.speaks(true)
+      x.voice.speaks(false, true)
+      await x.voice.hear(line)
+      expect([x.last(), x.voice.state.window], line).toMatchObject([{ kind: 'say', says: 'Never mind' }, null])
+    }
+  })
+
+  it('in words of one\'s own an AI is told that it was reading out loud, and may say that it need not go on', async () => {
+    const x = shell(undefined, 'hush')
+    await x.voice.hear("switch to Baldur's Gate")
+    await x.voice.hear('I have eyes you know')
+    expect(x.rooms.at(-1)!.asking).not.toHaveProperty('aloud')
+    x.voice.speaks(true)
+    x.voice.speaks(false, true)
+    await x.voice.hear('I have eyes you know')
+    expect([x.rooms.at(-1)!.asking, x.last(), x.voice.state.window?.kind, x.talk()]).toMatchObject([{ aloud: true }, { kind: 'hush' }, 'choose', true])
+  })
+
+  it('they are meant for it while it speaks, for four seconds after somebody spoke into it, and hardly longer than that after it was done', async () => {
+    for (const [cut, ms, kind] of [[true, 3900, 'hush'], [true, 4100, 'none'], [false, 1100, 'hush'], [false, 1300, 'none']] as const) {
+      const x = shell({ askBeforeClear: false })
+      x.voice.speaks(true)
+      x.at.now += 30_000
+      expect(x.voice.would('shut up').kind).toBe('hush')
+      x.voice.speaks(false, cut)
+      x.at.now += ms
+      expect(x.voice.would('shut up').kind, `${cut} ${ms}`).toBe(kind)
+    }
+  })
+
+  it('said into its voice it is meant for it, whatever the recognizer made of its end; at any other time it is nothing', async () => {
+    const x = shell({ askBeforeClear: false })
+    const [quiet, hush] = [['shut off forever.', 'Shut up the river.', 'Shut up for Eva', 'Shut up for ever'], ['Shut up the fire', 'Shut up, Dave.', 'shut off now then', 'shut it down please']]
+    for (const line of [...quiet.slice(0, 3), ...hush]) expect(x.voice.would(line).kind, line).toBe('none')
+    x.voice.speaks(true)
+    for (const line of quiet) expect(x.voice.would(line), line).toMatchObject({ kind: 'act', says: 'Quiet from now on. To undo it, say talk again' })
+    for (const line of hush) expect(x.voice.would(line).kind, line).toBe('hush')
+    // More was asked for than that.
+    expect(x.voice.would('shut up and pause').kind).not.toBe('hush')
+  })
+
+  it('a question that ended some other way than by itself leaves nothing behind: "stop" is no word to its voice an hour later', async () => {
+    const x = shell()
+    await x.voice.hear("switch to Baldur's Gate")
+    x.voice.speaks(true)
+    // Answered before a sound of it was heard, slept through, or left to another computer.
+    await x.voice.hear('the second one')
+    expect(x.voice.state.spoke).toBeUndefined()
+    for (const end of [() => (x.voice.sleep(true), x.voice.sleep(false)), () => x.voice.close()]) {
+      x.voice.speaks(true)
+      expect(x.voice.would('stop').kind).toBe('hush')
+      end()
+      expect(x.voice.would('stop').kind).not.toBe('hush')
+    }
+  })
+
+  it('the recognizer leans toward what is said into its voice only then, and toward the way back only while it is off', () => {
+    const x = shell()
+    const told = () => expected(x.voice.state, x.w.s)
+    expect(told()).not.toContain('shut up forever')
+    expect(told()).not.toContain('talk again')
+    x.voice.speaks(true)
+    expect(told()).toContain('shut up forever')
+    x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, talk: false } } })
+    expect(told()).toContain('talk again')
+  })
+
+  it('what another computer in the room asks out loud goes to no AI, unless it may answer a question here', async () => {
+    const x = shell()
+    for (const line of ['Did you mean, take a rest?', 'did you mean end the session', "Which one? One, Baldur's Gate 3. Two, Dishes.", 'which one 1 dishes 2 gym']) expect(x.voice.would(line).kind, line).toBe('none')
+    await x.voice.hear("switch to Baldur's Gate")
+    expect(x.voice.would('did you mean the second').kind).toBe('ask')
+  })
+
+  it('at any other time they are said to somebody else, and no AI is asked about them', async () => {
+    const x = shell()
+    for (const line of QUIET.filter((l) => !/stop\W*$/i.test(l))) await x.voice.hear(line)
+    expect([x.rooms, x.talk(), x.w.s.desk.status]).toEqual([[], true, 'running'])
+  })
+
+  it('shut up forever: it asks nothing out loud any more, the other settings stay, and undo or talk again brings it back', async () => {
+    for (const line of ['Shut up forever.', 'just shut up for good', 'shut the fuck up forever', 'stay silent for ever and ever', 'mute yourself for good', 'be quiet forever', 'stop talking forever', 'no more talking out loud', "don't ask me out loud any more", 'stop asking out loud', 'Mayorly, shut up forever', 'can you shut up forever', 'oh, shut up forever', 'fine, shut up forever', 'shut up forever already', 'shut up forever, okay', 'shut up forever, will you', 'shut up, shut up forever', 'stop asking me questions out loud', 'stop reading out loud', 'be quiet from now on', 'turn off your voice', 'turn your voice off please']) {
+      const x = shell({ askBeforeClear: false })
+      x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, on: true, sure: 'steady' } } })
+      await x.voice.hear(line)
+      expect([x.talk(), x.last().kind], line).toEqual([false, 'act'])
+      expect(x.last(), line).toMatchObject({ says: 'Quiet from now on. To undo it, say talk again', keeps: true })
+      expect(x.w.s.settings.voice, line).toMatchObject({ on: true, sure: 'steady' })
+      await x.voice.hear('undo')
+      expect(x.talk(), line).toBe(true)
+    }
+    for (const line of ['talk again', 'you can talk again', 'you may speak again', 'start talking again', 'ask out loud', 'ask me out loud again', 'talk again now', 'just talk again', 'can you talk again', 'turn your voice back on', 'you can turn your voice on again']) {
+      const x = shell({ askBeforeClear: false })
+      x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, talk: false } } })
+      await x.voice.hear(line)
+      expect([x.talk(), x.last()], line).toMatchObject([true, { kind: 'act', says: 'Asks out loud again' }])
+      // Said once more it is nothing.
+      const n = x.shown.length
+      await x.voice.hear(line)
+      expect(x.shown.slice(n).every((r) => r.kind === 'none'), line).toBe(true)
+    }
+  })
+
+  it('what people say to each other in a quarrel means it only while it talks, or just after', async () => {
+    for (const line of ['never talk to me again', "don't ever speak to me again", "don't talk to me ever again", 'never talk again', "don't talk anymore", 'never ask me again', "I don't want to hear you any more"]) {
+      const x = shell({ askBeforeClear: false })
+      expect(x.voice.would(line).kind, line).toBe('none')
+      x.voice.speaks(true)
+      expect(x.voice.would(line), line).toMatchObject({ kind: 'act', says: 'Quiet from now on. To undo it, say talk again' })
+      x.voice.speaks(false)
+      x.at.now += 5000
+      expect(x.voice.would(line).kind, line).toBe('none')
+    }
+    const x = shell({ askBeforeClear: false })
+    x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, talk: false } } })
+    expect(x.voice.would('talk to me again').kind).toBe('none')
+  })
+
+  it('with a wake phrase it is heard with it and without, and the way back says it', async () => {
+    const x = shell({ askBeforeClear: false, phrase: 'hey tomato' })
+    x.voice.speaks(true)
+    for (const line of ['shut up', 'hey tomato, shut up', 'hey tomato stop']) expect(x.voice.would(line), line).toEqual({ kind: 'hush', own: true })
+    x.voice.speaks(false)
+    x.at.now += 5000
+    await x.voice.hear('hey tomato, shut up forever')
+    expect([x.last(), x.talk()]).toMatchObject([{ says: 'Quiet from now on. To undo it, say hey tomato, talk again' }, false])
+    await x.voice.hear('talk again')
+    expect(x.talk()).toBe(false)
+    await x.voice.hear('hey tomato, talk again')
+    expect(x.talk()).toBe(true)
+  })
+
+  it('it is said to people as well, and those lines do nothing', async () => {
+    const x = shell({ askBeforeClear: false })
+    for (const line of ['they never talk any more', 'we never talk', 'tell him to shut up forever', 'stop talking to the cat', "she won't shut up", 'I had to be quiet for an hour', 'we should talk again soon', 'nobody talks out loud in here']) expect(x.voice.would(line).kind, line).toBe('none')
+  })
+
+  it('undone, only the talking goes back, not what was set beside it since', async () => {
+    const x = shell({ askBeforeClear: false })
+    await x.voice.hear('shut up forever')
+    x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, sure: 'steady', askBeforeClear: true, speak: true } } })
+    await x.voice.hear('undo')
+    expect(x.w.s.settings.voice).toMatchObject({ talk: true, sure: 'steady', askBeforeClear: true, speak: true })
+  })
+
+  it('in the middle of a question it leaves the question open', async () => {
+    const x = shell()
+    await x.voice.hear("switch to Baldur's Gate")
+    x.voice.speaks(true)
+    x.voice.speaks(false, true)
+    await x.voice.hear('shut up forever')
+    expect([x.talk(), x.voice.state.window?.kind]).toEqual([false, 'choose'])
+    await x.voice.hear('the first one')
+    expect(x.last().kind).toBe('act')
+  })
+
+  it('in words of one\'s own an AI reads it, and asks first where it doubts', async () => {
+    const x = shell(undefined, 'quiet')
+    await x.voice.hear("I really don't want to hear that voice of yours any more")
+    expect(x.talk()).toBe(false)
+    const y = shell(undefined, 'quiet ?')
+    await y.voice.hear("I really don't want to hear that voice of yours any more")
+    expect([y.talk(), y.last()]).toMatchObject([true, { kind: 'confirm', says: 'Ask nothing out loud any more?' }])
+    await y.voice.hear('yes')
+    expect(y.talk()).toBe(false)
+    // It is answered with that: a no after it is no answer to anything.
+    expect(y.voice.state.window).toBeNull()
+    expect(y.last()).not.toHaveProperty('keeps')
+    y.at.answer = 'talk'
+    y.at.now += 60_000
+    await y.voice.hear('actually I would like you to speak to me once more')
+    expect(y.talk()).toBe(true)
+  })
+
+  it('what it asks waits as long as it speaks, and what else was asked for in the same breath still hangs on it', async () => {
+    const x = shell(undefined, `go 3 ?
+add buy milk`)
+    await x.voice.hear('I think I will do my drills and somebody has to buy milk')
+    expect(x.last()).toMatchObject({ kind: 'choose', says: 'Did you mean Footwork drills?' })
+    x.voice.speaks(true)
+    x.at.now += 60_000
+    expect(x.voice.state.window).toMatchObject({ until: Infinity })
+    x.voice.speaks(false)
+    expect(x.voice.state.window).toMatchObject({ until: x.at.now + WINDOW_MS })
+    x.at.now += 7000
+    await x.voice.hear('yes')
+    expect(x.w.s.desk.block?.entryId).toBe(x.w.entry('Footwork drills').id)
+    expect(x.last()).toMatchObject({ kind: 'capture', line: 'buy milk' })
+  })
+
+  it('Siri has a voice of her own, so none of it is for her', () => {
+    const w = world()
+    for (const line of ['shut up', 'shut up forever', 'talk again']) expect(hear(VOICE_START, line, w.s, T0, { askBeforeClear: false, direct: true } as VoiceOptions).reply.kind, line).toBe('none')
+    // What she hands over is all meant for Mayorly: "enough" may be read as a pause.
+    for (const line of ['enough', 'quiet', 'mute', 'stop talking']) expect(hear(VOICE_START, line, w.s, T0, { askBeforeClear: false, direct: true, reads: () => 1 } as VoiceOptions).reply.kind, line).toBe('ask')
+  })
+})
+
 describe('voice: words barely heard', () => {
   /** The app with a filter that finds this likely, and an AI that would switch to the dishes. */
   function shell(likely: number) {
@@ -1843,6 +2091,19 @@ describe('voice: words barely heard', () => {
       const x = shell(likely)
       await x.voice.hear(said('the tap was dripping over there', sure, ms))
       expect(x.rooms.length, `${likely} ${sure} ${ms}`).toBe(read)
+    }
+  })
+
+  it('and not because the hearing that leans toward commands was bent into one', async () => {
+    for (const [strain, sure, read] of [[1.4, 0.3, 0], [0.9, 0.3, 1], [1.4, 0.5, 1]] as const) {
+      const w = world()
+      const rooms: Room[] = []
+      const voice = makeVoice({
+        state: () => w.s, now: () => T0, options: () => ({ askBeforeClear: false, reads: (text) => (/dishes/.test(text) ? 0.9 : 0) }), show: () => {}, act: () => {}, capture: () => {},
+        understand: async (room) => (rooms.push(room), stepsOf('none', room)),
+      })
+      await voice.hear({ plain: 'the kissers in the drink', text: 'the dishes in the sink', strain, sure, ms: 1500 })
+      expect(rooms.length, `${strain} ${sure}`).toBe(read)
     }
   })
 
@@ -1869,6 +2130,22 @@ describe('voice: words barely heard', () => {
     await y.voice.hear(said('the one you play', 0.2))
     expect(y.rooms).toHaveLength(1)
   })
+
+  it('what comes of a guess is marked, so that it is not said into the room; what was heard well is not', async () => {
+    const x = shell(0.9)
+    await x.voice.hear(said('the plates I suppose', 0.3))
+    expect(x.shown.at(-1)).toMatchObject({ kind: 'choose', faint: true })
+    // Hardly likely to be meant for it, however well it was heard.
+    const y = shell(0.02)
+    await y.voice.hear(said('the plates I suppose', 0.9))
+    expect(y.shown.at(-1)).toMatchObject({ kind: 'choose', faint: true })
+    const z = shell(0.9)
+    await z.voice.hear(said('the plates I suppose', 0.9))
+    expect(z.shown.at(-1)).toMatchObject({ kind: 'act' })
+    expect(z.shown.at(-1)).not.toHaveProperty('faint')
+    await z.voice.hear("switch to Baldur's Gate")
+    expect(z.shown.at(-1)).not.toHaveProperty('faint')
+  })
 })
 
 // The save the Windows runner starts the packaged app with (scripts/e2e-voice.ps1): voice turned on on that computer,
@@ -1883,7 +2160,10 @@ it.runIf(!!process.env.E2E_VOICE_SEED)('writes the e2e seed', () => {
   }
   run({ type: 'entry/capture', text: 'LGL: Alpha' })
   run({ type: 'entry/capture', text: 'Wash the dishes' })
-  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true } } })
+  // For the check that it asks out loud (scripts/e2e-talk.ps1): several that one name fits, and which way it listens.
+  for (const text of process.env.E2E_VOICE_TASKS?.split('|') ?? []) run({ type: 'entry/capture', text })
+  const own = process.env.E2E_VOICE_OWN
+  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true, ...(own ? { ownSound: own === 'on' } : {}) } } })
   const alpha = s.entries.find((e) => e.title === 'Alpha')!
   run({ type: 'desk/claim', name: 'runner' })
   run({ type: 'desk/select', entryId: alpha.id, ledgerId: alpha.ledgerId })

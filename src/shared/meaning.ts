@@ -28,7 +28,7 @@ export interface Room {
   /** What Mayorly did last because of something said, when that was a moment ago. */
   did: string | null
   /** The question on the screen: which of these, or yes or no. */
-  asking: { says: string; options: Named[]; yes: boolean } | null
+  asking: { says: string; options: Named[]; yes: boolean; /** It is being said out loud, or somebody has just spoken into that. */ aloud?: true } | null
   /** The open tasks and the couch, the last used first. */
   tasks: Named[]
   /** Said to Mayorly on purpose, through Siri (siri.ts), and not heard in a room: all of it is meant for the timer. */
@@ -37,7 +37,7 @@ export interface Room {
 
 /** One thing to do. `maybe`: it may well be meant otherwise. */
 export type Step = { maybe?: true } & (
-  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'yes' | 'no' }
+  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'quiet' | 'talk' | 'hush' | 'yes' | 'no' }
   /** By their numbers from 1: of the tasks, and of the choices for `pick`. None for the task on the desk (`done`), or for the whole day (`today`). */
   | { do: 'go' | 'done' | 'pick' | 'today'; n: number[] }
   | { do: 'new' | 'add'; text: string }
@@ -83,6 +83,8 @@ ${answers({
   add: 'something new to do or remember for later: the thing itself in their words, with its day or time, without the asking',
 })}
 sleep - stop listening for a while
+quiet - Mayorly asks its questions out loud, and is never to do so again ("shut up forever", "I don't want to hear your voice any more"); telling a person, a dog or a video to be quiet is none
+talk - it may ask them out loud again
 
 ${UNSURE}`
 
@@ -115,7 +117,13 @@ yes - they agree, in any words
 no - they do not, or never mind
 Anything else is as above. What they say to somebody else in the room is none, also when it begins with yes or no: "sure, sure, tell her I said hi", "no, I don't want any more rice".`
 
-export const systemFor = (r: Room): string => (r.told ? TOLD_SYSTEM : MEANING_SYSTEM) + (r.asking ? (r.asking.yes ? YES_NO : ASKED) : '')
+/** And when it was asking that out loud. */
+const ALOUD = `
+
+They spoke while Mayorly was reading that out loud. One more line:
+hush - it is to stop reading, and this is no answer yet: they read it themselves ("I can read, thanks", "yeah yeah, I see them"), it is too loud or too long ("not so loud"), or they want a moment to think ("hold on", "let me think"). Only when they never want to hear it again is it quiet`
+
+export const systemFor = (r: Room): string => (r.told ? TOLD_SYSTEM : MEANING_SYSTEM) + (r.asking ? (r.asking.yes ? YES_NO : ASKED) + (r.asking.aloud ? ALOUD : '') : '')
 
 /** One line, with nothing in it that could be taken for the end of a quote or for another line. */
 const plain = (text: string, most: number) => cut(text.replace(/\s+/g, ' ').replace(/"/g, "'").trim(), most)
@@ -131,7 +139,7 @@ export function promptFor(r: Room): string {
   ].join('\n')
 }
 
-const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo', 'what', 'stop', 'sleep', 'yes', 'no'])
+const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo', 'what', 'stop', 'sleep', 'quiet', 'talk', 'hush', 'yes', 'no'])
 /** What may stand after a word, or after its numbers, on a line that is an answer: nothing, a doubt, or its reason set off. "Stop is said to the cat" is a sentence. */
 const ENDS = /^\s*(?:$|[?:(–—-])/
 /** A line that is a step and nothing else. */

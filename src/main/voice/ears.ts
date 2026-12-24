@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, MessageChannelMain, session, utilityProcess, type UtilityProcess } from 'electron'
 import type { Ears } from './service'
-import { MIC_PORT, MIC_SAYS, type FromEar, type FromMic, type MicWant } from './wire'
+import { MIC_PORT, MIC_SAYS, MIC_TALK, type FromEar, type FromMic, type MicWant } from './wire'
 
 // What voice hears with: a process of its own for the models (ear.ts) and a hidden page for the microphone
-// (renderer/src/mic). The sound goes from the one to the other over a port, never through here.
+// (renderer/src/mic), which also plays what Mayorly says out loud. What is heard goes from the one to the other over a
+// port, never through here.
 
 /** Where the engine is found: beside the packaged app's own files, as electron-builder.yml puts it there. */
 export const engineRoot = () => (app.isPackaged ? join(process.resourcesPath, 'voice-engine/') : join(app.getAppPath(), '/'))
@@ -40,7 +41,7 @@ export function realEars(models: string): Ears {
     ses.setPermissionCheckHandler((wc, permission, _from, d) => permission === 'media' && its(wc) && d.mediaType !== 'video')
     const w = new BrowserWindow({
       show: false, width: 200, height: 100, frame: false, focusable: false, skipTaskbar: true, title: 'Mayorly microphone',
-      webPreferences: { preload: join(import.meta.dirname, '../preload/mic.cjs'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
+      webPreferences: { preload: join(import.meta.dirname, '../preload/mic.cjs'), partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
     })
     win = w
     loaded = false
@@ -76,6 +77,9 @@ export function realEars(models: string): Ears {
       p.postMessage({ type: 'start', root: engineRoot(), models })
     },
     post: (m) => void ear?.postMessage(m),
+    talk(m) {
+      if (win && loaded && !win.isDestroyed()) win.webContents.send(MIC_TALK, m)
+    },
     open(want, on) {
       fromMic = on
       wanted = want

@@ -26,7 +26,8 @@ const telling = (text: string) => foldSearch(text).split(' ').filter((w) => w.le
 /** The words in a line's brackets, which tell a task as those of the person's own list will. */
 const namesIn = (s: string) => [...s.matchAll(/\[([^\]]+)\]/g)].flatMap((m) => telling(m[1]))
 const plain = (s: string) => foldSearch(s.replace(/[[\]]/g, ''))
-const kindOf = (l: Line) => (l.w === 'done-n' ? 'done' : l.w === 'two' ? 'go' : l.w)
+/** Its own voice, off or on, is with its hearing: few lines are of either, and every kind more is a weight more for each word. */
+const kindOf = (l: Line) => (l.w === 'done-n' ? 'done' : l.w === 'two' ? 'go' : l.w === 'quiet' || l.w === 'talk' ? 'sleep' : l.w)
 
 /** `listed`: the words of the task lists the lines were written over. Talk has some of them too, and words that sound like them. */
 export function learn(lines: Line[], listed: string[] = []): GateModel {
