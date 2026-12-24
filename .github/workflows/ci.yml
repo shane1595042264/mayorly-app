@@ -75,6 +75,29 @@ jobs:
         with:
           name: e2e-stream
           path: e2e-stream.json
+  # Windows' sound turned off for an eye break in force mode and given back, by the app's own helper, also when Mayorly is
+  # ended by force. The machine has no sound of its own, so it gets a card that is only software; by its commit, since a tag
+  # can be moved, and without one the test expects the helper to say that it cannot.
+  sound:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+        timeout-minutes: 5
+        continue-on-error: true
+      - name: Off, and back
+        shell: bash
+        env:
+          E2E_MUTE: ${{ runner.temp }}
+        run: npx vitest run src/main/mute.test.ts --disable-console-intercept
   # Somebody says it and the desk does it: scripts/e2e-voice.ps1, on the packaged app with its voice engine and models.
   # First what says whether there is a call, which is asked before anything goes to an AI: Windows' own reader.
   voice:

@@ -21,6 +21,8 @@ export interface PhoneEyes {
   done: number
   /** Since when Mayorly has been in front; null behind another app or a locked screen. */
   front: number | null
+  /** The last one that was skipped. */
+  skipped?: number
 }
 
 /** The break that has come and is neither shown nor let go yet. */
@@ -53,7 +55,14 @@ export function eyesLeft(e: PhoneEyes, now: number): [PhoneEyes, unseen: number 
 }
 
 /** A break that has come and waits for an open sheet: the eye is empty until it is shown, as on a computer. */
-export const eyesWait = (e: PhoneEyes, now: number): boolean => !e.up && e.front !== null && come(e, now) !== undefined
+export const eyesWait = (e: PhoneEyes, now: number): boolean => eyesLeft(e, now)[1] !== null
+
+/** The ring as it shows: one skipped counts in full, at once, and while one waits it is empty. */
+export function ringShown(e: PhoneEyes, r: EyeRing | null, now: number): EyeRing | null {
+  if (!r) return null
+  if (now < (e.skipped ?? 0) + EYE.restMs) return { at: now, full: 1, rate: 0 }
+  return eyesWait(e, now) ? { at: now, full: 0, rate: 0 } : r
+}
 
 /** How full the eye is, for the ring by the timer's tomato; null while the break is off here, or another device runs the desk. */
 export function phoneRing(s: MayorlyState, now: number, device: string, last: number | null): EyeRing | null {
@@ -66,6 +75,7 @@ let eyes: PhoneEyes = { times: [], up: null, done: 0, front: null }
 let ring: EyeRing | null = null
 const ringSubs = new Set<() => void>()
 let engineRef: PhoneEngine | null = null
+let look = () => {}
 const subs = new Set<() => void>()
 const put = (next: PhoneEyes) => {
   const was = eyes.up
@@ -76,19 +86,19 @@ const put = (next: PhoneEyes) => {
 export function startEyes(engine: PhoneEngine): void {
   engineRef = engine
   const inFront = () => document.visibilityState === 'visible'
-  const look = () => {
+  look = () => {
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
     const [next, did] = phoneEyes({ ...eyes, times: eyesAhead() }, Date.now(), anySheet() || typing)
     put(next)
     if (did === 'end') eyesBack(engine.state.settings.sound)
     else if (did === 'show') tap()
     const now = Date.now()
-    const r = eyesWait({ ...eyes, times: eyesAhead() }, now) ? { at: now, full: 0, rate: 0 } : phoneRing(engine.state, now, engine.deviceId, lastEyes(now))
+    const r = ringShown({ ...eyes, times: eyesAhead() }, phoneRing(engine.state, now, engine.deviceId, lastEyes(now)), now)
     if (sameRing(ring, r)) return
     ring = r
     ringSubs.forEach((f) => f())
   }
-  engine.on(look)
+  engine.on(() => look())
   put({ ...eyes, front: inFront() ? Date.now() : null })
   document.addEventListener('visibilitychange', () => {
     if (inFront()) put({ ...eyes, front: Date.now() })
@@ -99,7 +109,7 @@ export function startEyes(engine: PhoneEngine): void {
     }
     look()
   })
-  setInterval(look, 1000)
+  setInterval(() => look(), 1000)
 }
 
 /** The break on the screen now, if one is. */
@@ -116,7 +126,8 @@ export function useEyeRing(): EyeRing | null {
 export function skipEyes(): void {
   if (!eyes.up) return
   void quietEyes(eyes.up.at)
-  put({ ...eyes, up: null, done: eyes.up.at })
+  put({ ...eyes, up: null, done: eyes.up.at, skipped: eyes.up.at })
+  look()
 }
 
 /** Settings' switch: this iPhone's own setting, the app's change, so it takes the desk from nobody. */

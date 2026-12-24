@@ -1201,7 +1201,7 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
     <Row
       title="Eye break"
       desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The ring round the tomato is how rested they are, and drains over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping.`}
-      setting="eye break, eyes, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out"
+      setting="eye break, eyes, ring round the tomato, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out"
     >
       <div className="checks">
         <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />

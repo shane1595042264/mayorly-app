@@ -51,9 +51,10 @@ export const TOMATO = 48
 /**
  * The eye break's ring round the tomato (hud/EyeMeter.tsx): how far past the tomato's box it reaches, on the screen and
  * so the same at every HUD scale from 1 up, since a Mac's window ends 12 past it and the sign stands 10 beside it; and
- * how far its eye stands over the tomato, at scale 1, where a hover caption would lie on it.
+ * how far its eye stands over the tomato, at scale 1, where a hover caption would lie on it. `foot`: how much lower a
+ * line under the tomato begins for it.
  */
-export const EYE_RING = { past: 10, bar: 3, band: 2, eye: 15, crown: 14 }
+export const EYE_RING = { past: 10, bar: 3, band: 2, eye: 15, crown: 14, foot: 8 }
 /** The middle of that ring's bar from the tomato's middle, in the pet's own pixels at this HUD scale. */
 export const eyeRadius = (scale: number): number => Math.round((TOMATO / 2 + EYE_RING.past / Math.max(1, scale) - EYE_RING.bar / 2 - EYE_RING.band) * 2) / 2
 /** Where a new pet sits: this far in from the right of the work area and up from its bottom. */
@@ -143,14 +144,14 @@ export function anchorInBox(box: Rect, side: Side, scale: number): Point {
  * the top is in the way. `below` (the schedule's line and a notice) tries under the tomato first
  * and goes over the whole pet, task lines included, when there is no room; `over` goes over the
  * whole pet first, and under the tomato when the top is in the way. `eye`: the ring round the tomato
- * is up, and a caption above keeps off the eye at its top.
+ * is up, and a caption keeps off the eye at its top and off its foot.
  */
 export function captionBox(a: Point, area: Rect, side: Side, scale: number, prefer: 'above' | 'below' | 'over' = 'above', text = 1, eye = false): Rect & { below: boolean } {
   const box = 30
   const gap = 10
   const top = a.y - (TOMATO + (eye ? EYE_RING.crown : 0)) * scale
   const x = side === 'left' ? a.x - half(scale) - 4 : a.x + half(scale) + 4 - CAPTION.width
-  const belowY = a.y + gap - (CAPTION.height - box) / 2
+  const belowY = a.y + gap + (eye ? EYE_RING.foot : 0) - (CAPTION.height - box) / 2
   // A line that waits under the tomato and finds no room there goes over the whole pet, task lines
   // included, rather than over the tomato where those lines are; a hover caption hugs the tomato.
   const aboveY = prefer === 'above'
@@ -218,12 +219,12 @@ export function choreBox(pet: Rect, area: Rect, side: Side, choices: number, tex
 /**
  * Where a line about the desk goes (a notice, the schedule's): clear of the task's name, under the
  * tomato or over the whole pet, and clear of a panel open beside the pet. Over a card that stands on
- * the pet it goes on top of the card, since that one stays for the whole rest. Null: no room.
+ * the pet it goes on top of the card, since that one stays for the whole rest. Null: no room. `must`: then over the panel.
  */
-export function lineBox(a: Point, area: Rect, side: Side, scale: number, text: number, panel: Rect | null, card = false): (Rect & { below: boolean }) | null {
-  const tries = [captionBox(a, area, side, scale, 'below', text), captionBox(a, area, side, scale, 'over', text)]
+export function lineBox(a: Point, area: Rect, side: Side, scale: number, text: number, panel: Rect | null, card = false, eye = false, must = false): (Rect & { below: boolean }) | null {
+  const tries = [captionBox(a, area, side, scale, 'below', text, eye), captionBox(a, area, side, scale, 'over', text, eye)]
   if (card && panel && panel.y - CAPTION.height >= area.y) tries.push({ ...tries[1], y: Math.round(panel.y - CAPTION.height), below: false })
-  return tries.find((c) => !panel || !overlaps(c, panel)) ?? null
+  return tries.find((c) => !panel || !overlaps(c, panel)) ?? (must ? tries[1] : null)
 }
 
 /** Two boxes overlap. */

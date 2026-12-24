@@ -142,15 +142,19 @@ export function muter(note: string, spawnHelper: () => ChildProcess | null = () 
     warm: () => void ready(),
     on() {
       if (asked) return
+      // Until it says otherwise: one that falls over before it answers has turned nothing off.
+      cannot = true
       const h = ready()
-      if (!h) return void (cannot = true)
+      if (!h) return
       asked = true
       h.proc.stdin!.write('on\n')
     },
     off(then = () => {}) {
       const [h, was] = [helper, asked]
       asked = false
-      tries = falls = 0
+      tries = 0
+      // Said every second while no break is on: only the end of one lets it try as often again.
+      if (was) falls = 0
       if (!h || !was) {
         rest()
         return then()

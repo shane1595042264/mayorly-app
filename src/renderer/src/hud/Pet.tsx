@@ -51,6 +51,8 @@ interface Props {
   onScale: (scale: number) => void
   /** Something the shell needs to say (a hotkey that failed); shown in place of the caption. */
   notice: string | null
+  /** It has to be read: over an open panel where no place is clear of it. */
+  must?: boolean
   /** The schedule's quiet line after a switch off it: under the tomato when there is room, breathing. */
   nudge: string | null
   /** This computer's id, null until the shell says; the desk may be running on another one. */
@@ -94,7 +96,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
   // Idle, the pet only counts today's tomatoes; a clock is what needs the quarter second.
   const now = useNow(s.desk.status === 'idle' ? 10_000 : 250)
   const reduce = useReducedMotion()
@@ -149,15 +151,17 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
   const next = !v ? nextBlock(s, now) : null
   const nextEntry = next && next.start - now < 2 * 3_600_000 ? s.entries.find((e) => e.id === next.entryId) : null
   const nextAt = next ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: s.settings.calendar.tz || undefined }).format(Math.max(next.start, now)) : ''
-  // How gaming mode is left and whose desk this is come before voice's not hearing, which has its mark as well.
+  // How gaming mode is left and whose desk this is come first; voice's not hearing has its mark as well.
   const hint = gaming
-    ? `Gaming mode: shortcuts off. ${hotkeyLabel(s.settings.hotkeys.gaming)} turns them on.`
+    ? eye?.waits && !s.settings.eyes.force
+      ? `Gaming mode: the eye break waits. ${hotkeyLabel(s.settings.hotkeys.gaming)} ends it.`
+      : `Gaming mode: shortcuts off. ${hotkeyLabel(s.settings.hotkeys.gaming)} turns them on.`
     : v && s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here
     ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
-    : voice?.deaf
-    ? `${voice.deaf}.`
     : eye?.waits
     ? eye.waits
+    : voice?.deaf
+    ? `${voice.deaf}.`
     : !v
     ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.` : `Desk idle. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.`
     : back ? `${hotkeyLabel(s.settings.hotkeys.switch)}: back to ${back}` : ''
@@ -167,8 +171,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
 
   // macOS: the caption is the shell's window. Elsewhere it is drawn in the same box, in this window.
   useEffect(() => {
-    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? 'notice' : quiet ? 'scheduled' : undefined)
-  }, [compact, showCaption, text, quiet, notice, moving])
+    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (must ? 'must' : 'notice') : quiet ? 'scheduled' : undefined)
+  }, [compact, showCaption, text, quiet, notice, must, moving])
 
   // Windows: the pet's box and the caption's, from where the tomato is, as the Mac would hang its windows.
   const scale = s.settings.hudScale
@@ -176,13 +180,13 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
   const box = !compact && anchor ? petBox(anchor, whole, scale, s.settings.text.pet) : null
   const tomatoAt = box ? anchorInBox(box, side, scale) : null
   // A notice or the schedule's line: under the tomato, else over the whole pet, task lines and all,
-  // and never over an open drawer or switch log (then not at all; the panel has your eyes). A hover
-  // hint hugs the tomato.
+  // and never over an open drawer or switch log (then not at all, unless it must be read; the panel
+  // has your eyes). A hover hint hugs the tomato.
   const lineUp = !moving && (!!notice || quiet)
   const cap = !tomatoAt
     ? null
     : lineUp
-      ? lineBox(tomatoAt, whole, side, scale, s.settings.text.pet, panel ?? null, card)
+      ? lineBox(tomatoAt, whole, side, scale, s.settings.text.pet, panel ?? null, card, !!eye, must)
       : captionBox(tomatoAt, whole, side, scale, 'above', s.settings.text.pet, !!eye)
   const placed = box
     ? right
@@ -292,7 +296,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
         {showCaption && !compact && cap && (
           <motion.div
             key="caption"
-            className={`pet-caption-box side-${side} ${moving ? 'is-over' : ''} ${lineUp ? (cap.below ? 'is-below' : 'is-above') : ''}`}
+            className={`pet-caption-box side-${side} ${moving ? 'is-over' : ''} ${lineUp ? (cap.below ? 'is-below' : 'is-above') : ''} ${notice && must ? 'is-must' : ''}`}
             style={{ left: cap.x, top: cap.y, width: cap.width, height: cap.height }}
             initial={{ opacity: 0, y: cap.below ? -6 : 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -374,9 +378,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, nu
             {/* The plain tomato stays in place under a drawing, unseen, so the drag box and the hit
                 test are the same 48x48 whatever the pet is wearing. */}
             <img className={`pet-sprite ${drawn ? 'is-drawn' : ''}`} src={art('icon.tomato')} alt="" draggable={false} />
+            {eye && <EyeMeter ring={eye} r={eyeRadius(scale)} bar={EYE_RING.bar} eye={EYE_RING.eye} />}
             {/* The founder's drawing for this state (gaming mode's headset among them), centred on the
                 tomato at the same 3x on whole pixels; held still while carried. */}
-            {eye && <EyeMeter ring={eye} r={eyeRadius(scale)} bar={EYE_RING.bar} eye={EYE_RING.eye} />}
             {drawn && <PetSprite state={drawn} still={dragging} />}
             {moving && <span className="pet-resize" title="Drag to resize" aria-hidden {...handle} />}
           </motion.div>

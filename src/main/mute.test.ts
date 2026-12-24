@@ -195,9 +195,49 @@ describe('the sound, cut off from its way back', () => {
     await soon(20)
     expect(existsSync(note)).toBe(true)
   })
+
+  it('one that falls over each time is given up after a few, though every second asks for the sound to be on', () => {
+    vi.useFakeTimers()
+    try {
+      writeFileSync(note, 'mute::Speakers')
+      let started = 0
+      const mute = muter(note, () => {
+        started++
+        const proc = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => {} })
+        setTimeout(() => proc.emit('exit', 1, null), 50)
+        return proc as never
+      })
+      for (let s = 0; s < 120; s++) {
+        vi.advanceTimersByTime(1000)
+        mute.off()
+      }
+      expect(started).toBe(4)
+      expect(existsSync(note)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('no way to turn it off', () => {
+  it('a helper that falls over before it has answered turned nothing off, and that is said', async () => {
+    const proc = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => {} })
+    const mute = muter(note, () => proc as never)
+    mute.on()
+    proc.emit('exit', 1, null)
+    await soon()
+    mute.off()
+    expect(mute.cannot()).toBe(true)
+    // And one that did is no news any more.
+    const { start } = computer()
+    const next = muter(note, start)
+    next.on()
+    await soon()
+    expect(next.cannot()).toBe(false)
+    next.off()
+    await soon(20)
+  })
+
   it('an output with no mute, or a build with no helper: says so, and the break goes on without', async () => {
     const mute = muter(note, computer({ none: true }).start)
     mute.on()

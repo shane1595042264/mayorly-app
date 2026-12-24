@@ -37,7 +37,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
     engine: { get state() { return state } } as unknown as Engine,
     device: 'here',
     // Immersive hides the pet, so there it has to be said as well.
-    say: (x) => notices.push(x.immersive ? x.text : `${x.text}, not in Immersive`),
+    say: (x) => notices.push(x.immersive && x.must ? `${x.text}, whatever is open` : x.text),
     hold: () => shell.hold,
     open: () => shell.open,
     idle: () => shell.idle,
@@ -107,9 +107,10 @@ describe('the eye break on a computer', () => {
     expect(w.screens.map(([, d]) => d)).toEqual(['warm', 'black 20s everywhere with sound', 'over'])
   })
 
-  it('never blacks out the screen where nothing can say whether you are in a call: the pet says it is time', () => {
+  it.each(['checking', null])('never blacks out the screen where nothing can say whether you are in a call: the pet says it is time (%s)', (by) => {
     const w = setup()
-    w.shell.why = 'checking'
+    // Before a first reading, and as an older Mac has it while Mayorly itself listens: nothing speaks against it, and nobody can say.
+    w.shell.why = by
     w.shell.blind = true
     vi.advanceTimersByTime(41 * MIN)
     expect(w.screens).toEqual([])
@@ -121,7 +122,7 @@ describe('the eye break on a computer', () => {
     w.shell.why = 'checking'
     w.shell.blind = true
     const full = () => Math.round(w.rule.ring()!.full * 100)
-    vi.advanceTimersByTime(20 * MIN)
+    vi.advanceTimersByTime(20 * MIN + 1000)
     const seen = [full()]
     for (let i = 0; i < 4; i++) {
       vi.advanceTimersByTime(5000)
@@ -133,7 +134,7 @@ describe('the eye break on a computer', () => {
     vi.advanceTimersByTime(25 * MIN)
     expect([full(), w.notices.length]).toEqual([0, 1])
     w.shell.hold = null
-    vi.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(11_000)
     expect([full(), w.notices.length, w.screens]).toEqual([50, 2, []])
   })
 
@@ -231,7 +232,7 @@ describe('force mode', () => {
     Object.assign(w.shell, { idle: 0, hold: 'a League match', why: 'a call', blind: true, open: true })
     w.act({ type: 'desk/standDown' })
     vi.advanceTimersByTime(20 * MIN + 30_000)
-    expect(w.notices).toEqual(['Eye break in 5 seconds'])
+    expect(w.notices).toEqual(['Eye break in 5 seconds, whatever is open'])
     expect(w.screens).toEqual([[1200, 'warm'], [1205, 'black 20s everywhere with sound'], [1225, 'over']])
     expect(w.sound).toEqual([[1156, 'ready'], [1205, 'off'], [1225, 'back, still black']])
     // Nobody was asked whether there is a call. What happened meanwhile is heard once there is a sound again.
@@ -320,6 +321,13 @@ describe('force mode', () => {
     late.rule.now()
     late.rule.stop()
     expect(existsSync(file)).toBe(false)
+  })
+
+  it('no room to write that down costs these minutes and nothing else: the rest of the way out is gone', () => {
+    const w = setup({ on: true, force: true }, 50, join(dir, 'nowhere', 'eyes.json'))
+    vi.advanceTimersByTime(12 * MIN)
+    expect(() => w.rule.stop()).not.toThrow()
+    expect([w.screens.at(-1)![1], said.log.at(-1)!.includes('could not be kept')]).toEqual(['closed', true])
   })
 
   it('Try in the moment the last one ends keeps the screen black', () => {

@@ -373,11 +373,12 @@ export class Overlay {
     // A notice and the schedule's line sit clear of the task's name: under the tomato, or over the
     // whole pet; and clear of an open drawer or switch log window, or not at all while one is open.
     const side = this.layout().side
-    const lineUp = this.captionStyle === 'scheduled' || this.captionStyle === 'notice'
+    const must = this.captionStyle === 'must'
+    const lineUp = must || this.captionStyle === 'scheduled' || this.captionStyle === 'notice'
     const open = [this.drawer, this.switchLog].find((w) => w && !w.isDestroyed() && w.isVisible())?.getBounds() ?? null
     const card = open ? null : this.chorePlace()
     const hover = captionBox(a, wa, side, this.scale, 'above', this.text, this.eye)
-    const fit = lineUp ? lineBox(a, wa, side, this.scale, this.text, open ?? card, !!card) : open && overlaps(hover, open) ? null : hover
+    const fit = lineUp ? lineBox(a, wa, side, this.scale, this.text, open ?? card, !!card, this.eye, must) : open && overlaps(hover, open) ? null : hover
     if (!fit) {
       this.caption.hide()
       return

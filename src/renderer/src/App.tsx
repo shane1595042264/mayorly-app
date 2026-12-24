@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Action, FoundTask, HudEvent } from '@core/index'
-import type { Command, Layout, UiMode } from '../../shared/bridge'
+import type { ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
 import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
 import { ChoreCard } from './hud/Chore'
@@ -78,7 +78,7 @@ export function App() {
   const held = useRef<{ since: number } | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [layout, setLayout] = useState<Layout>({ compact: false, side: 'right', dragging: false })
-  const [clerk, setClerk] = useState<string | null>(null)
+  const [clerk, setClerk] = useState<ClerkNotice | null>(null)
   // Keyboard move: the pet takes the keys until Enter, Escape, a blur, or a key it does not know.
   const [moving, setMoving] = useState(false)
   useEffect(() => {
@@ -257,7 +257,7 @@ export function App() {
     let timer: ReturnType<typeof setTimeout> | null = null
     const off = bridge.onClerk((n) => {
       if (timer) clearTimeout(timer)
-      setClerk(n.text)
+      setClerk(n)
       if (n.phase === 'done') timer = setTimeout(() => setClerk(null), n.stay ?? 5000)
     })
     return () => {
@@ -715,7 +715,8 @@ export function App() {
         side={petSide}
         dragging={layout.dragging || dragAnchor !== null}
         compact={layout.compact}
-        notice={clerk ?? pop ?? warning}
+        notice={clerk?.text ?? pop ?? warning}
+        must={clerk?.must}
         nudge={nudge}
         anchor={anchor}
         area={area}

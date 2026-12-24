@@ -179,7 +179,7 @@ export function createWebBridge(): Bridge {
     const [next, did] = eyeStep(eyes, eyeSeen)
     const sounds = eyeShow()?.sound
     eyes = next
-    if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', text: eyeSeen?.force ? 'Eye break in 5 seconds' : 'Eye break at your next pause', at: now, immersive: true }))
+    if (did === 'lead') clerkSubs.forEach((f) => f({ phase: 'done', at: now, ...(eyeSeen?.force ? { text: 'Eye break in 5 seconds', immersive: true, must: true } : { text: 'Eye break at your next pause' }) }))
     else if (did) eyesTell()
     if (did === 'end' && sounds) sfx.eyes()
     ringTell()

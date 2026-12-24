@@ -25,7 +25,7 @@ describe('the eye break: when it comes', () => {
       const x = t % 1800
       return x < 1500 ? { soon: 1500 - x < 120 } : { counts: false, rests: true }
     }
-    expect(run(3600, pomodoro).did).toEqual([[1200, 'lead'], [1205, 'black'], [1225, 'end'], [2999, 'lead'], [3004, 'black'], [3024, 'end']])
+    expect(run(3600, pomodoro).did).toEqual([[1200, 'lead'], [1205, 'black'], [1225, 'end'], [3000, 'lead'], [3005, 'black'], [3025, 'end']])
   })
 
   it('comes twice in a block of 50', () => {
@@ -60,11 +60,11 @@ describe('the eye break: what starts the 20 minutes over', () => {
   const first = (see: (t: number) => See, sec = 2600) => run(sec, see).did[0]
   it('20 seconds of rest or of a locked screen does; five give five minutes back', () => {
     expect(first((t) => (t >= 600 && t < 605 ? { counts: false, rests: true } : {}))).toEqual([1505, 'lead'])
-    expect(first((t) => (t >= 600 && t < 630 ? { counts: false, rests: true } : {}))).toEqual([629 + 1200, 'lead'])
+    expect(first((t) => (t >= 600 && t < 630 ? { counts: false, rests: true } : {}))).toEqual([630 + 1200, 'lead'])
   })
   it('a pause of two minutes keeps the count, one of four does not', () => {
     expect(first((t) => (t >= 600 && t < 720 ? { counts: false } : {}))).toEqual([1320, 'lead'])
-    expect(first((t) => (t >= 600 && t < 840 ? { counts: false } : {}))).toEqual([839 + 1200, 'lead'])
+    expect(first((t) => (t >= 600 && t < 840 ? { counts: false } : {}))).toEqual([840 + 1200, 'lead'])
   })
   it('so does a sleep, and nothing comes the moment it wakes', () => {
     const { clock } = run(1190)
@@ -148,16 +148,16 @@ describe('the eye as a meter, the ring round the tomato', () => {
   })
   it('fills from wherever it stood, in a rest as on the black screen, all of it in 20 seconds', () => {
     const rests = (sec: number) => run(sec, () => ({ counts: false, rests: true }), run(900).clock).clock
-    expect([0, 5, 15, 40].map((s) => full(rests(s), rest))).toEqual([0.25, 0.5, 1, 1])
+    expect([1, 6, 16, 40].map((s) => full(rests(s), rest))).toEqual([0.249, 0.499, 0.999, 1])
     // Past due it is empty and no emptier: the same 20 seconds.
     const late = run(3000, () => ({ hold: 'a call' })).clock
-    expect([0, 10, 20].map((s) => full(run(s, () => ({ counts: false, rests: true }), late).clock, rest))).toEqual([0, 0.5, 1])
+    expect([1, 11, 21].map((s) => full(run(s, () => ({ counts: false, rests: true }), late).clock, rest))).toEqual([0, 0.5, 1])
     const black = run(1205).clock
     expect([0, 10, 20].map((s) => ringAt(eyeRing(black), 1205_000 + s * 1000))).toEqual([0, 0.5, 1])
   })
   it('stands still in a pause and on the couch, and is full after three minutes of it', () => {
     const off = (sec: number) => eyeRing(run(sec, () => ({ counts: false }), run(600).clock).clock, { ...work, counts: false })
-    expect(off(170)).toEqual({ at: 770_000, full: 0.5, rate: 0 })
+    expect(off(170)).toEqual({ at: 770_000, full: 1 - 601 / 1200, rate: 0 })
     expect(off(181).full).toBe(1)
   })
   it('a break cut short by a call keeps what it got; one you skip counts in full, or in part if you say so', () => {
@@ -181,7 +181,7 @@ describe('the eye as a meter, the ring round the tomato', () => {
     const says = (l: See) => eyeRing(due, { ...work, ...l }).waits
     expect(says({ hold: 'a call (us.zoom.xos is listening)' })).toBe('Eye break due, and waiting: a call.')
     expect(says({ soon: true })).toBe('Eye break due, but this block is about to end.')
-    expect(says({ counts: false })).toBe('Eye break due once the desk goes on.')
+    expect(says({ counts: false })).toBe('Eye break due once you are back at the desk.')
     expect(says({ hold: 'checking' })).toBe('Eye break due at your next pause.')
     expect(says({ counts: false, rests: true })).toBeUndefined()
   })
@@ -199,7 +199,25 @@ describe('the eye as a meter, the ring round the tomato', () => {
       said.push(t)
     }
     // Two pomodoros: the start, empty, black, over, the rest, focus again.
-    expect(said).toEqual([1, 1200, 1205, 1225, 1500, 1800, 2999, 3004, 3024, 3300, 3600])
+    expect(said).toEqual([1, 1200, 1205, 1225, 1500, 1800, 3000, 3005, 3025, 3300, 3600])
+  })
+  it('never steps back, whenever a rest begins or ends: the time up to a look goes by what the one before it saw', () => {
+    // The desk changes between two looks, as desks do; the page goes on by what it was told until the next.
+    for (const [from, to] of [[840.1, 846.2], [840.9, 845.3], [840.5, 850.5]]) {
+      let clock = eyeClock(0)
+      let told: EyeRing | null = null
+      let shown = 1
+      for (let t = 1; t <= 900; t++) {
+        const look = { now: t * 1000, ...calm, ...(t > from && t <= to ? { counts: false, rests: true } : {}) }
+        clock = eyeStep(clock, look)[0]
+        const r = eyeRing(clock, look)
+        const before: number = told ? ringAt(told, t * 1000) : 1
+        if (!sameRing(told, r)) told = r
+        expect(Math.abs(ringAt(told!, t * 1000) - before)).toBeLessThan(0.005)
+        shown = before
+      }
+      expect(shown).toBeGreaterThan(0.5)
+    }
   })
   it('with nobody there it stands full, and the page hears of it once and not every few seconds', () => {
     let clock = eyeClock(0)

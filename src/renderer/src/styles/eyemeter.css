@@ -1,7 +1,8 @@
 /*
   The eye's meter (hud/EyeMeter.tsx): cream as it drains, amber in its last two minutes and while a break
-  is due, the rest's blue while it fills. It runs in a dark band of its own, like the pet's sign: on a white
-  page a cream bar without one would vanish, and what is used up would be the part you see.
+  is due, the rest's blue while it fills. What is left has a dark band of its own, like the pet's sign, or a
+  cream bar would vanish on a white page; what is used up is a grey groove, faint on any ground, so that
+  the ring gets lighter as it runs out and empty never looks full.
   It takes no pointer. Voice's ring under the tomato is flat and in the task's colour.
 */
 .eye-meter {
@@ -25,21 +26,22 @@
 .eye-groove,
 .eye-arc { fill: none; }
 .eye-band { stroke: rgb(11 13 14 / 0.86); }
-.eye-groove { stroke: rgb(237 240 241 / 0.16); }
+.eye-groove { stroke: rgb(128 134 138 / 0.5); }
 .eye-arc { stroke: var(--eye); }
 .is-mini .eye-band { stroke: none; }
 .is-mini .eye-groove { stroke: color-mix(in srgb, currentColor 28%, transparent); }
-.eye-meter.is-due .eye-groove { stroke: color-mix(in srgb, var(--eye) 46%, transparent); }
 
 /* In front of whatever the founder drew the tomato wearing; the ring goes behind it. */
 .eye-mark { position: absolute; z-index: 1; display: block; line-height: 0; color: var(--eye); }
-.eye-mark::before { content: ''; position: absolute; inset: -1px -2px; border-radius: 45%; background: rgb(11 13 14 / 0.86); }
-.eye-mark svg { position: absolute; left: 0; top: 0; }
-.eye-mark > svg:not(.eye-level) { opacity: 0.6; }
+.eye-mark::before { content: ''; position: absolute; z-index: -1; inset: -1px -2px; border-radius: 45%; background: rgb(11 13 14 / 0.86); }
+/* The eye twice, dimmed and as far as it is full, in the middle of its box whatever its own size. */
+.eye-mark > span { position: absolute; inset: 0; display: grid; place-items: center; }
+.eye-lids { opacity: 0.6; }
 .eye-meter.is-mini .eye-mark::before { content: none; }
 
-.eye-meter.is-due .eye-mark { animation: eye-due 1.7s ease-in-out infinite; }
-.eye-meter.is-due .eye-mark > svg:not(.eye-level) { opacity: 1; }
+/* A few breaths and no more: a break may wait for as long as a game takes, and each frame of it would be drawn. */
+.eye-meter.is-due .eye-mark { animation: eye-due 1.7s ease-in-out 6; }
+.eye-meter.is-due .eye-lids { opacity: 1; }
 @keyframes eye-due {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.42; }

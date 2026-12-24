@@ -543,14 +543,16 @@ body.caption { background: transparent; }
 body.caption .pet-sign.is-caption { margin: 0; }
 .pet-caption-box.is-above { align-items: flex-end; }
 .pet-caption-box.is-over { z-index: calc(var(--z-hud) + 1); }
+.pet-caption-box.is-must { z-index: calc(var(--z-modal) + 6); }
 .pet-caption-box.side-right { justify-content: flex-end; }
 .pet-caption-box.side-left { justify-content: flex-start; }
 .pet-caption-box .pet-sign.is-caption { margin: 0; }
 
 /* The keyboard is moving the tomato: a dashed selection box, like an object picked up in an editor. */
-.pet-body.is-moving { outline: 2px dashed var(--accent); outline-offset: 3px; }
-/* On the corner toward the sign, where a Mac's window has room for it. */
 .pet-body { position: relative; }
+/* Over the eye's ring, which would hide it. */
+.pet-body.is-moving::after { content: ''; position: absolute; z-index: 2; inset: -5px; border: 2px dashed var(--accent); pointer-events: none; }
+/* On the corner toward the sign, where a Mac's window has room for it. */
 .pet-resize {
   position: absolute;
   top: -11px;

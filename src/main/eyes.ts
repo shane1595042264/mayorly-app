@@ -38,7 +38,7 @@ export interface EyeRule {
 /** The windows, as eyescreens.ts makes them. */
 export interface EyeCovers {
   warm(everyScreen: boolean): void
-  show(e: EyeShow, everyScreen: boolean): void
+  show(e: EyeShow, everyScreen: boolean, typing: boolean): void
   hide(done: boolean): void
   escape(on: boolean): void
   close(): void
@@ -96,7 +96,7 @@ export function eyeRule(o: {
   }
 
   const black = () => {
-    o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound, skip: eyes().skipped !== 'never' }, eyes().everyScreen)
+    o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound, skip: eyes().skipped !== 'never' }, eyes().everyScreen, eyes().force)
     if (eyes().force) o.mute.on()
     // The break ends on its second, not on the next look.
     if (last) clearTimeout(last)
@@ -118,8 +118,9 @@ export function eyeRule(o: {
     else if (clock.phase === 'count') o.mute.off()
     // Nobody can say it is safe to black the screen out, so the pet says it is time and that is all.
     if (near && !force && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy.blind() && o.hold() === null && !o.open()) {
-      o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds', immersive: true })
-      lookAway = now + EYE.restMs
+      o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds' })
+      // From the next look on.
+      lookAway = now + EYE.restMs + TICK_MS
     }
     const desk = eyeDesk(s, now, o.device)
     const see: EyeLook = force
@@ -131,7 +132,8 @@ export function eyeRule(o: {
           rests: desk.rests || lock || now < lookAway,
           soon: desk.soon,
           idleMs: o.idle(),
-          hold: o.hold() ?? (near ? o.busy.why() : null) ?? (o.open() ? 'Mayorly is open' : null),
+          // Nobody can say whether you are in a call: nothing goes black, and the pet only says it is time.
+          hold: o.hold() ?? (near ? (o.busy.why() ?? (o.busy.blind() ? 'checking' : null)) : null) ?? (o.open() ? 'Mayorly is open' : null),
         }
     seen = see
     const was = clock
@@ -141,7 +143,7 @@ export function eyeRule(o: {
     if (was.phase === 'black' && clock.phase === 'black') o.covers.escape(eyes().skipped !== 'never')
     if (did === 'lead') {
       log.info('[eyes]', force ? 'a break is due: black in 5 s, whatever is going on' : `a break is due after ${mins(was.seen)} min; waiting for a pause`)
-      o.say({ phase: 'done', text: force ? 'Eye break in 5 seconds' : 'Eye break at your next pause', immersive: true })
+      o.say({ phase: 'done', ...(force ? { text: 'Eye break in 5 seconds', immersive: true, must: true } : { text: 'Eye break at your next pause' }) })
       o.covers.warm(everyScreen)
     } else if (did === 'black') {
       log.info('[eyes]', 'black for 20 s')
@@ -181,8 +183,13 @@ export function eyeRule(o: {
       timer = null
       last = null
       const { on, force } = eyes()
-      if (on && force && clock.phase !== 'black') writeFileSync(o.file, JSON.stringify({ at: clock.at, seen: clock.seen } satisfies EyeKept))
-      else rmSync(o.file, { force: true })
+      try {
+        if (on && force && clock.phase !== 'black') writeFileSync(o.file, JSON.stringify({ at: clock.at, seen: clock.seen } satisfies EyeKept))
+        else rmSync(o.file, { force: true })
+      } catch (err) {
+        // A full disk costs these 20 minutes, never a clean way out.
+        log.warn('[eyes]', `how far the 20 minutes were could not be kept: ${err instanceof Error ? err.message : String(err)}`)
+      }
       o.busy.stop()
       o.mute.off()
       o.covers.close()

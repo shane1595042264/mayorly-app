@@ -249,11 +249,11 @@ function EyeBreaks() {
   const s = useMayorly()
   return (
     <section>
-      <h2 className="section-title" data-setting="Eye break, eyes, 20-20-20, twenty, black screen, look away, eye strain">Eye break</h2>
+      <h2 className="section-title" data-setting="Eye break, eyes, ring round the tomato, 20-20-20, twenty, black screen, look away, eye strain">Eye break</h2>
       <div className="list">
         <ScopedRow k="eyes.on" title="Rest my eyes" sub="Every 20 minutes, 20 seconds to look 20 feet away"><Toggle label="Rest my eyes" on={s.settings.eyes.on} onChange={setEyesOn} /></ScopedRow>
       </div>
-      <p className="help">It counts in focus blocks this iPhone runs, and a rest starts the 20 minutes over. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>
+      <p className="help">It counts in focus blocks this iPhone runs. The ring round the tomato is how rested your eyes are: it drains over the 20 minutes, and any rest fills it in 20 seconds. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>
     </section>
   )
 }

@@ -146,6 +146,14 @@ describe('pet geometry matches the Mac pet window', () => {
       // The caption's line is 30 px in the middle of its box.
       const cap = captionBox(a, wa, 'right', scale, 'above', 1, true)
       expect(cap.y + 35, `${scale}`).toBeLessThanOrEqual(eyeTop + 15 * scale)
+      // And a notice, in the middle of a screen where there is room under the tomato, off its foot.
+      const mid = { x: 1500, y: 600 }
+      const line = lineBox(mid, wa, 'right', scale, 1, null, false, true)!
+      expect([line.below, line.y > mid.y + past], `${scale}`).toEqual([true, true])
+      // Beside an open panel that leaves it no place it is left out, but for one that has to be read.
+      const over = { x: 0, y: 0, width: wa.width, height: wa.height }
+      expect(lineBox(mid, wa, 'right', scale, 1, over, false, true), `${scale}`).toBeNull()
+      expect(lineBox(mid, wa, 'right', scale, 1, over, false, true, true), `${scale}`).toEqual(captionBox(mid, wa, 'right', scale, 'over', 1, true))
     }
   })
 

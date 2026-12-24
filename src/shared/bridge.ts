@@ -25,8 +25,8 @@ export type PickCommand = `pick-${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
 /** arm-* and pick-*: Option+arrow or digit while the Plus menu is open, taken by the shell so they land even before the window has the keyboard. */
 export type Command = 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
 
-/** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name. */
-export type CaptionStyle = 'scheduled' | 'notice'
+/** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name, and one that must be read over an open panel too. */
+export type CaptionStyle = 'scheduled' | 'notice' | 'must'
 
 /** How the shell lays the HUD out. Compact: the window is only the pet and what it unfolds (macOS). */
 export interface Layout {
@@ -262,6 +262,8 @@ export interface ClerkNotice {
   stay?: number
   /** Immersive says it too, in its own line: the pet, which says the rest, is hidden there. */
   immersive?: boolean
+  /** What it tells of comes whatever is open: where no place is clear of a panel it goes over it, and is not left out. */
+  must?: boolean
 }
 
 /**

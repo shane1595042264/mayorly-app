@@ -30,20 +30,30 @@ export const lastEyes = (now: number): number | null => plan.breaks.findLast((t)
 
 /** The alarms follow the desk. A block with no end of its own is looked at again every minute, and as Mayorly comes to the front. */
 export function startAlarms(engine: PhoneEngine): void {
-  plan = { ...NO_PLAN, last: lastKept(localStorage.getItem(KEPT), Date.now()) }
-  const look = () => void scheduleAlarms(engine.state, engine.deviceId)
+  if (!engine.scratch) {
+    try {
+      plan = { ...NO_PLAN, last: lastKept(localStorage.getItem(KEPT), Date.now()) }
+    } catch {
+      // Storage refused: counted from the log alone.
+    }
+  }
+  const look = () => void scheduleAlarms(engine.state, engine.deviceId, !engine.scratch)
   engine.on(look)
   setInterval(look, 60_000)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && look())
   look()
 }
 
-/** Replace the scheduled alarms when the desk's course changed. Cheap to call on every state. */
-export async function scheduleAlarms(s: MayorlyState, device: string): Promise<void> {
+/** Replace the scheduled alarms when the desk's course changed. Cheap to call on every state. `keep`: a real save, not a demo. */
+async function scheduleAlarms(s: MayorlyState, device: string, keep: boolean): Promise<void> {
   const next = planned(plan, s, Date.now(), device)
   if (!next) return
   plan = next
-  localStorage.setItem(KEPT, JSON.stringify([...(plan.last === null ? [] : [plan.last]), ...plan.breaks]))
+  try {
+    if (keep) localStorage.setItem(KEPT, JSON.stringify([...(plan.last === null ? [] : [plan.last]), ...plan.breaks]))
+  } catch {
+    // Storage refused: the alarms are set all the same.
+  }
   if (!native) return
   const mine = ++turn
   try {

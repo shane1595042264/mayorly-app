@@ -6,7 +6,7 @@ import { glanceOf, type Glance } from './glance'
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {} }))
 vi.mock('./platform', () => ({ native: false }))
 vi.mock('@capacitor/haptics', () => ({ Haptics: {}, ImpactStyle: {}, NotificationType: {} }))
-const { eyesLeft, eyesWait, phoneEyes, phoneRing } = await import('./eyes')
+const { eyesLeft, eyesWait, phoneEyes, phoneRing, ringShown } = await import('./eyes')
 const { lastKept } = await import('./notify')
 const { EYE, eyeClock, eyeDesk, eyeRing, eyeStep, ringAt } = await import('../shared/eyes')
 type PhoneEyes = Parameters<typeof phoneEyes>[0]
@@ -45,6 +45,15 @@ describe('the eye break on the phone, Mayorly in front', () => {
     const { e } = run(base, 0, 20 * MIN + 3 * S)
     expect(e.up).toEqual({ at: 20 * MIN, until: 20 * MIN + 20 * S })
     expect(run({ ...e, up: null, done: 20 * MIN }, 20 * MIN + 4 * S, 41 * MIN).did).toEqual([[2400, 'show'], [2420, 'end']])
+  })
+  it('the ring by the tomato is full at once after a skip, empty while one waits, and else as it is', () => {
+    const ring = { at: 20 * MIN + 4 * S, full: 0.2, rate: 1 / EYE.restMs }
+    const full = (e: PhoneEyes, now: number) => ringShown(e, ring, now)!.full
+    const skipped = { ...base, done: 20 * MIN, skipped: 20 * MIN }
+    expect([4, 19, 21].map((s) => full(skipped, 20 * MIN + s * S))).toEqual([1, 1, 0.2])
+    expect(full(run(base, 0, 21 * MIN, () => true).e, 21 * MIN)).toBe(0)
+    expect(full(run(base, 0, 20 * MIN).e, 20 * MIN + S)).toBe(0.2)
+    expect(ringShown(skipped, null, 20 * MIN + 4 * S)).toBeNull()
   })
 })
 

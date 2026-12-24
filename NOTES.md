@@ -5,10 +5,12 @@ The top section is what the app shows once per build, the first time that build 
 ## An eye break that waits for nothing
 
 - New in Settings, Timer, Eye break: Force mode. Every 20 minutes the screen goes black for 20 seconds, whatever you are doing: typing, a call, a game, a film. The computer's sound is off meanwhile and comes back with the screen.
-- It has a clock of its own that runs as long as the computer is on and unlocked. Your blocks, rests and pauses change nothing, and the pet says it five seconds before.
+- It has a clock of its own that runs as long as the computer is on and unlocked. Your blocks, rests and pauses change nothing, an update of Mayorly does not start it over, and the pet says it five seconds before.
 - Sound that was off stays off, and if you turn it on or off yourself meanwhile, that stands. A TV or a monitor often has no mute of its own; then the sound plays on, and Settings says so after the first break.
 - Esc or Skip still ends a break. To have no way out, choose No skipping there.
-- Off, the eye break is as it was: it waits for a pause in your typing and stays away from calls, games and films. If yours was on and never came: three minutes without touching the computer count as a rest and start the 20 minutes over, and so does an update.
+- The ring round the tomato reads better: what is used up is faint now, on a white page too, and it no longer jumps as it fills.
+- The working tomato costs your computer far less while a timer runs: it moves as before, without drawing the screen anew sixty times a second.
+- With Force mode off, the eye break is as it was: it waits for a pause in your typing and stays away from calls, games and films. If yours was on and never came: three minutes without touching the computer count as a rest and start the 20 minutes over, and so does an update.
 
 ## Hey Siri, switch to the dishes in Mayorly
 

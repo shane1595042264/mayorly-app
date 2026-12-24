@@ -73,11 +73,15 @@ html:has(.immersive) body {
   font-variant-numeric: tabular-nums;
 }
 
-/* The eye break's ring, 29 px across, its middle on the words' (hud/EyeMeter.tsx). */
+/* The eye break's ring, 29 px across, its middle on the words' (hud/EyeMeter.tsx). Out of the row, or a line too long
+   for it would leave the ring on one of its own. */
+.imm-state { position: relative; }
+.imm-state:has(.imm-eye) { padding-left: calc(29px + 0.75em); }
 .imm-eye {
-  position: relative;
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 29px;
-  margin-right: -0.35em;
 }
 
 /* Voice does not hear: after the last word of the line, and no width of its own (the gap before it is taken back),

@@ -30,7 +30,7 @@ export class EyeScreens {
   private hard: NodeJS.Timeout | null = null
   private esc = false
   private showing: EyeShow | null = null
-  /** It is all black, and no longer on its way there. */
+  /** Esc counts from here on. */
   private full = false
 
   constructor(
@@ -76,7 +76,8 @@ export class EyeScreens {
     return this.showing !== null
   }
 
-  show(e: EyeShow, everyScreen: boolean) {
+  /** `typing`: it may come over somebody at the keys, as force mode does, and an Esc typed as it grows dark belongs to what they are typing. */
+  show(e: EyeShow, everyScreen: boolean, typing: boolean) {
     this.warm(everyScreen)
     this.showing = e
     for (const c of this.covers) {
@@ -93,13 +94,14 @@ export class EyeScreens {
       else up()
     }
     this.dark(true)
-    // Not before it is all black: an Esc in the middle of something typed belongs to that.
-    this.full = false
-    setTimeout(() => {
+    const full = () => {
       if (this.showing !== e) return
       this.full = true
       this.escape(e.skip)
-    }, IN_MS)
+    }
+    this.full = false
+    if (typing) setTimeout(full, IN_MS)
+    else full()
     if (this.hard) clearTimeout(this.hard)
     this.hard = setTimeout(() => {
       log.warn('[eyes]', 'the black outlived its break; taking it down')
