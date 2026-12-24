@@ -91,6 +91,8 @@ There is no staging: the founder runs the installed app, so a change is done whe
 
 Work through tickets one at a time. For each fix, check it, commit and push it, ship it (`ship:mac`, or `dist:win` and the installer), and verify the installed app is running before closing the ticket or starting the next one. The founder actively tests the installed app.
 
+Work only the founder can do (drawing art, recording his voice) goes in the MAYOR board's `My To Do` column, right after To Do, assigned to him. Claude may add tickets there when it needs something from him, such as a sprite: say what is needed and what it is for, with the slot id and canvas size for art. Those tickets are his: do not pick them up as work to do. A ticket's title can show in the app (Feedback, below), so keep private matters out of it.
+
 One codebase, two desktops. `main` is the branch both are built from; the Windows installer and the Mac disk image come out of the same tag (`.github/workflows/dist.yml`). Platform differences live behind `process.platform === 'darwin'` in the main process and `IS_MAC` in the renderer, nowhere else. The portable Windows exe never checks for updates and never registers `mayorly://`, since it unpacks to a fresh temp folder each run.
 
 To screenshot the browser preview at full resolution:
