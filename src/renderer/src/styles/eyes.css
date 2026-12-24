@@ -23,12 +23,14 @@
   padding: 0 24px;
 }
 
-/* The ring stands 48 px round the tomato's middle, its eye over that; the drawing is 72 across. */
+/* As on the desk: the eye over the tomato, on its own. */
 .eyes-pet {
-  position: relative;
-  margin-block: 28px 22px;
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  margin-bottom: 10px;
 }
-.eyes-pet .eye-meter { opacity: 0.72; }
+.eyes-pet .hud-stat { opacity: 0.8; }
 
 .eyes-say {
   margin: 0;

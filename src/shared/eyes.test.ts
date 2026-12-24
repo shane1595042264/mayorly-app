@@ -137,7 +137,7 @@ it('whatever is seen, a break is 20 seconds at most, as far from the last as tha
   expect(starts).toBeGreaterThan(50)
 })
 
-describe('the eye as a meter, the ring round the tomato', () => {
+describe('the eye as a meter', () => {
   const work = { counts: true, rests: false, hold: null, soon: false, idleMs: 3000 }
   const rest = { ...work, counts: false, rests: true }
   const full = (c: EyeClock, l: Parameters<typeof eyeRing>[1] = work) => Number(eyeRing(c, l).full.toFixed(3))

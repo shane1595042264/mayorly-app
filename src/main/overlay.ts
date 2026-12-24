@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode, type VoiceBoard } from '../shared/bridge'
-import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, captionBox, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, nearPet, overlaps, panelBox, petBox, sideOf, type PanelWhere, type Side } from '../shared/pet'
+import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, besideStats, captionBox, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, nearPet, overlaps, panelBox, petBox, sideOf, type PanelWhere, type Side } from '../shared/pet'
 import { reachOf, sweepOf, wallsOf, type Impact } from '../shared/impact'
 
 /** Windows: the panels drawn beside the pet in the click-through overlay, where only they and the pet take the pointer. */
@@ -68,7 +68,10 @@ export class Overlay {
   private anchor: Anchor | null = null
   private scale = 1
   private text = 1
+  /** The eye break is on: its stat stands over the tomato. */
   private eye = false
+  /** macOS: the pointer rests beside that stat, where the pet's window is empty, and is let through. */
+  private through = false
   private drawer: BrowserWindow | null = null
   /** macOS: the switch log's own window under the pet, like the drawer's. */
   private switchLog: BrowserWindow | null = null
@@ -466,9 +469,12 @@ export class Overlay {
     else if (this.mode === 'field') this.fit()
   }
 
-  /** The eye break's ring is round the tomato, its eye where a hover caption would lie. */
+  /** The eye break is on, and its stat stands over the tomato: the pet's box, a Mac's window with it, has room for it only then. */
   setEye(on: boolean) {
+    if (on === this.eye) return
     this.eye = on
+    if (!mac) this.sendLayout()
+    else if (this.mode === 'field') this.fit()
   }
 
   /** Keyboard move: the pet window takes the keyboard while the user nudges it, and gives it back after. */
@@ -673,7 +679,7 @@ export class Overlay {
   private fieldBounds(display: Display): Rectangle {
     const wa = display.workArea
     const a = this.anchor ?? (this.anchor = this.defaultAnchor(wa))
-    return petBox(a, wa, this.scale, this.text)
+    return petBox(a, wa, this.scale, this.text, this.eye)
   }
 
   layout(): Layout {
@@ -703,7 +709,7 @@ export class Overlay {
     if ([this.drawer, this.switchLog].some((w) => w && !w.isDestroyed() && w.isVisible())) return null
     const wa = this.display().workArea
     const a = this.anchor ?? this.defaultAnchor(wa)
-    return choreBox(petBox(a, wa, this.scale, this.text), wa, this.side(wa, a), this.choreAsks, this.text)
+    return choreBox(petBox(a, wa, this.scale, this.text, this.eye), wa, this.side(wa, a), this.choreAsks, this.text)
   }
 
   /**
@@ -789,7 +795,7 @@ export class Overlay {
   /** The pet's window in field mode takes the pointer only where the pet is, and nowhere while it hides. */
   private fieldMouse() {
     if (this.win.isDestroyed() || this.mode !== 'field') return
-    if (mac) this.win.setIgnoreMouseEvents(this.petHidden())
+    if (mac) this.win.setIgnoreMouseEvents(this.petHidden() || this.through)
     else this.win.setIgnoreMouseEvents(this.petHidden() || !this.hit, { forward: true })
   }
 
@@ -1082,6 +1088,7 @@ export class Overlay {
     this.hoverTimer = null
     this.cursor = { x: NaN, y: NaN, inside: false }
     this.over = false
+    this.through = false
   }
 
   /** Feeds the page the pointer; true when the pointer is near enough to keep polling fast. */
@@ -1091,7 +1098,14 @@ export class Overlay {
     const p = screen.getCursorScreenPoint()
     const b = this.win.getBounds()
     const near = this.pollChore(p) || (p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX)
-    if (p.x === this.cursor.x && p.y === this.cursor.y) return near
+    const rests = p.x === this.cursor.x && p.y === this.cursor.y
+    // Only once it rests there: on its way to the tomato, a press must not fall through to what is under it.
+    const through = rests && near && this.eye && !this.dragging && besideStats(p, b, sideOf(this.display().workArea, this.anchor ?? p), this.scale, this.text)
+    if (through !== this.through) {
+      this.through = through
+      this.fieldMouse()
+    }
+    if (rests) return near
     const x = p.x - b.x
     const y = p.y - b.y
     const inside = x >= 0 && y >= 0 && x < b.width && y < b.height
@@ -1172,8 +1186,8 @@ export class Overlay {
 
   /** The pointer is over the pet's box, or the open drawer's, switch log's or chore's, give or take `margin`. */
   private onPet(p: Anchor, a: Anchor, b: Rectangle, margin: number): boolean {
-    if (nearPet(p, a, b, this.scale, this.text, margin)) return true
-    const pet = petBox(a, b, this.scale, this.text)
+    if (nearPet(p, a, b, this.scale, this.text, margin, this.eye)) return true
+    const pet = petBox(a, b, this.scale, this.text, this.eye)
     const d = this.mode === 'drawer' ? drawerBox(pet, b, sideOf(b, a)) : besidePet(this.mode) ? panelBox(pet, b, sideOf(b, a), LOG) : this.chorePlace()
     if (!d) return false
     return p.x >= d.x - margin && p.x < d.x + d.width + margin && p.y >= d.y - margin && p.y < d.y + d.height + margin

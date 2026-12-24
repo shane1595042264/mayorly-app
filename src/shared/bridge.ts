@@ -490,8 +490,8 @@ export interface Bridge {
   birthdays?: { get(): Promise<BirthdayStatus>; ask(): Promise<BirthdayStatus>; openSettings(): Promise<void>; shown(): void }
   /**
    * The eye break (shared/eyes.ts): what this page's black screen shows (null: it is over), one now
-   * (Try in Settings), the end of the one that is up, how it stands in a line, and how full the eye is,
-   * for the ring round the tomato (null: no eye break on this computer). The desktop app and the browser build.
+   * (Try in Settings), the end of the one that is up, how it stands in a line, and how rested the
+   * eyes are, for their stat over the tomato (null: no eye break on this computer). The desktop app and the browser build.
    */
   eyes?: {
     get(): Promise<EyeShow | null>

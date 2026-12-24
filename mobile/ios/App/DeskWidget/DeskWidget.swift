@@ -29,11 +29,11 @@ struct TomatoMark: View {
     }
 }
 
-/// The eye break's ring (MAYOR-84), as the pet has it on a computer: how rested the eyes are. iOS draws each arc from two
-/// moments, so it drains, and a break fills it, with Mayorly asleep and the phone locked. The fullest arc is what shows;
-/// one that drains from a break on shows through the one that fills in the break's 20 seconds. iOS draws each arc on a
-/// track of the same colour at two fifths, and tracks upon tracks are as bright as the arc: seen through itself an arc's
-/// track is a sixth, and through three of the filling arc nothing is left of one that has not begun.
+/// The bar of the eye's stat (MAYOR-84, MAYOR-91), as the pet has it on a computer: how rested the eyes are. iOS draws each
+/// arc from two moments, so it drains, and a break fills it, with Mayorly asleep and the phone locked. The fullest arc is
+/// what shows; one that drains from a break on shows through the one that fills in the break's 20 seconds. iOS draws each
+/// arc on a track of the same colour at two fifths, and tracks upon tracks are as bright as the arc: seen through itself an
+/// arc's track is a sixth, and through three of the filling arc nothing is left of one that has not begun.
 @available(iOS 16.2, *)
 struct EyeRing: View {
     let eye: DeskAttributes.Eye
@@ -66,29 +66,47 @@ struct EyeRing: View {
     }
 }
 
-/// The tomato, in the eye's ring while the eye break is on. Not once the block is over: nobody knows then what the eyes do.
+/// How rested the eyes are, as a stat of yours beside the tomato and no part of it: the eye of the computers' pet
+/// (hud/eyeArt.ts), cut out, in the middle of its bar. Dimmed while the desk stands.
 @available(iOS 16.2, *)
-struct DeskMark: View {
-    let state: DeskAttributes.ContentState
-    let stale: Bool
+struct EyeStat: View {
+    let eye: DeskAttributes.Eye
+    let paused: Bool
     let size: CGFloat
 
     var body: some View {
+        ZStack {
+            EyeRing(eye: eye, size: size * 0.92)
+            Image("eye").resizable().frame(width: size, height: size).foregroundColor(Color(red: 0.96, green: 0.93, blue: 0.86))
+        }
+        .frame(width: size, height: size)
+        .opacity(paused ? 0.62 : 1)
+    }
+}
+
+/// The tomato, and the eye's stat while the eye break is on: over it where there is the height, beside it in the island,
+/// and in the island's smallest form, which has room for one, instead of it. Not once the block is over: nobody knows then
+/// what the eyes do.
+@available(iOS 16.2, *)
+struct DeskMark: View {
+    enum Place { case lock, island, compact, minimal }
+    let state: DeskAttributes.ContentState
+    let stale: Bool
+    let place: Place
+
+    var body: some View {
+        let small = place == .compact || place == .minimal
+        let tomato = TomatoMark(size: small ? 16 : 32)
         if let eye = state.eye, !stale {
-            let ring = size == 16 ? 26.0 : 48.0
-            let mark = size == 16 ? 9.0 : 14.0
-            TomatoMark(size: size)
-                .frame(width: ring, height: ring)
-                .background(EyeRing(eye: eye, size: ring))
-                .overlay(alignment: .top) {
-                    Image("eye").resizable().frame(width: mark, height: mark)
-                        .foregroundColor(Color(red: 0.96, green: 0.93, blue: 0.86))
-                        .padding(.horizontal, 1.5)
-                        .background(Capsule().fill(.black))
-                        .offset(y: -mark / 2 + 1.5)
-                }
+            let stat = EyeStat(eye: eye, paused: state.paused, size: small ? 24 : 36)
+            switch place {
+            case .lock: VStack(spacing: 5) { stat; tomato }
+            case .island: HStack(spacing: 7) { tomato; stat }
+            case .compact: HStack(spacing: 4) { tomato; stat }
+            case .minimal: stat
+            }
         } else {
-            TomatoMark(size: size)
+            tomato
         }
     }
 }
@@ -144,7 +162,7 @@ struct DeskLockScreen: View {
         let accent = Color(hex: state.color)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                DeskMark(state: state, stale: stale, size: 32)
+                DeskMark(state: state, stale: stale, place: .lock)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stale ? "Block over" : state.kind)
                         .font(.system(size: 13, weight: .semibold))
@@ -184,7 +202,7 @@ struct DeskLiveActivity: Widget {
             let accent = Color(hex: state.color)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    DeskMark(state: state, stale: stale, size: 32).padding(.leading, 6).padding(.top, 4)
+                    DeskMark(state: state, stale: stale, place: .island).padding(.leading, 6).padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     DeskClock(state: state, stale: stale)
@@ -212,7 +230,7 @@ struct DeskLiveActivity: Widget {
                     .padding(.horizontal, 6)
                 }
             } compactLeading: {
-                DeskMark(state: state, stale: stale, size: 16)
+                DeskMark(state: state, stale: stale, place: .compact)
             } compactTrailing: {
                 DeskClock(state: state, stale: stale)
                     .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
@@ -223,7 +241,7 @@ struct DeskLiveActivity: Widget {
                     .minimumScaleFactor(0.7)
                     .frame(width: 52, alignment: .trailing)
             } minimal: {
-                DeskMark(state: state, stale: stale, size: 16)
+                DeskMark(state: state, stale: stale, place: .minimal)
             }
             .keylineTint(accent)
         }

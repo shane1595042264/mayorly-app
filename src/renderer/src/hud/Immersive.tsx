@@ -114,14 +114,13 @@ function Time({ time, tall }: { time: string; tall: boolean }) {
   )
 }
 
-/** `deaf`: why voice does not hear, which a microphone with a slash after the small line says. `eye`: the eye break's ring, before it, the tomato it goes round being hidden. */
+/** `deaf`: why voice does not hear, which a microphone with a slash after the small line says. `eye`: how rested the eyes are, before it, the pet being hidden. */
 function Layer({ f, keys, ink, code, tall, deaf, eye }: { f: Face; keys: string; ink?: string; code?: string; tall: boolean; deaf: string | null; eye: EyeRing | null }) {
   return (
     <div className="imm-face" style={ink ? ({ color: ink } as CSSProperties) : undefined}>
       <div className="imm-top">
         <p className="imm-state">
-          {/* A letter of no width gives it the line's baseline, which the keys at the other end stand on too. */}
-          {eye && <span className="imm-eye">{'\u200b'}<EyeMeter ring={eye} r={13} bar={2.5} eye={15} mini /></span>}
+          {eye && <span className="imm-eye"><EyeMeter ring={eye} size={29} bare /></span>}
           {f.code && <span className="imm-code" style={{ color: code }}>{f.code}</span>}
           <span>{f.state}</span>
           {f.counts.map((c) => <span key={c} className="imm-count">{c}</span>)}

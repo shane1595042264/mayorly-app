@@ -7,8 +7,8 @@ import '../styles/eyes.css'
 
 // The 20-20-20 eye break's black screen (shared/eyes.ts): each screen of a computer in a window of its
 // own (Eyes.tsx), the page itself in the browser build, and the iPhone's whole screen. It is there to be
-// looked away from, so everything on it is small and dim and little moves: the seconds, and the ring that
-// was round the tomato on the desk, which fills up again as the eyes rest (EyeMeter). The sound at the end is
+// looked away from, so everything on it is small and dim and little moves: the seconds, and the eye that
+// stands over the tomato on the desk, which fills up again as the eyes rest (EyeMeter). The sound at the end is
 // what brings them back.
 
 /** `onSkip`: the way out; without one there is none. */
@@ -24,7 +24,7 @@ export function EyeCover({ until, from = 0, onSkip, hint }: { until: number; fro
     <section className="eyes" role="dialog" aria-label="Eye break">
       <div className="eyes-mid">
         <div className="eyes-pet" aria-hidden>
-          <EyeMeter ring={ring} r={46} bar={4} eye={22} />
+          <EyeMeter ring={ring} size={72} />
           {art('pet.tomato.rest') ? <Pixel id="pet.tomato.rest" scale={3} /> : <Pixel id="icon.tomato" scale={3} />}
         </div>
         <p className="eyes-say">Look at something 20 feet away</p>

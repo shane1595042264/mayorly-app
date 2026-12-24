@@ -111,7 +111,7 @@ export const GROUPS: BenchGroup[] = [
       { id: 'icon.market', where: 'The Market tab.', today: 'Phosphor Storefront.', stand: Storefront, views: [{ scale: 1 }, { scale: 2 }] },
       { id: 'icon.stamp', where: 'Clear in the Plus menu: the stamp on a finished entry.', today: 'Phosphor Check.', stand: Check, views: [{ scale: 1 }, { scale: 2 }] },
       { id: 'icon.letter', where: 'Capture\'s prompt, and an unfiled entry.', today: 'Phosphor CaretRight.', stand: CaretRight, views: [{ scale: 1 }, { scale: 2 }] },
-      { id: 'icon.eye', where: 'The top of the ring round the tomato, while the eye break is on, and its black screen.', today: 'Phosphor Eye.', stand: Eye, views: [{ scale: 1 }, { scale: 2 }] },
+      { id: 'icon.eye', where: 'The middle of the eye stat over the tomato, while the eye break is on, and on its black screen.', today: 'our own cut-out eye, open, half shut or crossed out (hud/eyeArt.ts).', stand: Eye, views: [{ scale: 1 }, { scale: 2 }] },
       { id: 'prop1x1.mailtray', where: 'Capture in the Plus menu, and on the desk in the shelf scene while the tray holds entries.', today: 'Phosphor Tray.', stand: Tray, views: [{ scale: 1 }, { scale: 2 }] },
       { id: 'icon.ledger.open', where: 'The phone\'s Ledgers tab while it is open.', today: 'Phosphor SquaresFour.', stand: SquaresFour, views: [{ scale: 1 }, { scale: 2 }] },
     ],

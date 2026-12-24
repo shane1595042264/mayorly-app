@@ -136,7 +136,7 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
   return (
     <>
       <header className="top">
-        <span className={`top-tomato ${eye ? 'has-eye' : ''}`}><Tomato scale={2} />{eye && <EyeMeter ring={eye} r={20} bar={2.5} eye={12} />}</span>
+        <span className="top-tomato"><Tomato scale={2} />{eye && <EyeMeter ring={eye} size={32} />}</span>
         <span className="word">Mayorly</span>
         <span className="spacer" />
         {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}

@@ -74,7 +74,7 @@ export function useVoiceLight(): VoiceLight | null {
   return light
 }
 
-/** How full the eye is, for the ring round the tomato; null where there is no eye break. */
+/** How rested the eyes are, for their stat over the tomato; null where there is no eye break. */
 export function useEyeRing(): EyeRing | null {
   const [ring, setRing] = useState<EyeRing | null>(null)
   useEffect(() => {

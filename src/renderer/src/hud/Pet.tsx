@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion, type TransformProperties } f
 import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
-import { EYE_RING, INSET, anchorInBox, captionBox, dragScale, eyeRadius, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
+import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
@@ -13,6 +13,7 @@ import { hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
 import { useSecond } from '../store'
 import { EyeMeter } from './EyeMeter'
+import { Stats } from './Stat'
 import { PetSprite, drawnPet, petStates, type PetTone } from './PetSprite'
 import { tip } from '../lib/tips'
 
@@ -63,7 +64,7 @@ interface Props {
   card?: boolean
   /** Voice: a hop and a ring for each thing it did, the ring breathing and the tomato bobbing while an AI reads what was said, a microphone with a slash while it does not hear. */
   voice?: VoiceLight | null
-  /** The eye break: how full the eye is, a ring round the tomato; null while the break is off. */
+  /** The eye break: how rested the eyes are, a stat over the tomato; null while the break is off. */
   eye?: EyeRing | null
 }
 
@@ -176,7 +177,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   // Windows: the pet's box and the caption's, from where the tomato is, as the Mac would hang its windows.
   const scale = s.settings.hudScale
   const whole = { x: 0, y: 0, ...area }
-  const box = !compact && anchor ? petBox(anchor, whole, scale, s.settings.text.pet) : null
+  const box = !compact && anchor ? petBox(anchor, whole, scale, s.settings.text.pet, !!eye) : null
   const tomatoAt = box ? anchorInBox(box, side, scale) : null
   // A notice or the schedule's line: under the tomato, else over the whole pet, task lines and all,
   // and never over an open drawer or switch log (then not at all, unless it must be read; the panel
@@ -377,12 +378,13 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             {/* The plain tomato stays in place under a drawing, unseen, so the drag box and the hit
                 test are the same 48x48 whatever the pet is wearing. */}
             <img className={`pet-sprite ${drawn ? 'is-drawn' : ''}`} src={art('icon.tomato')} alt="" draggable={false} />
-            {eye && <EyeMeter ring={eye} r={eyeRadius(scale)} bar={EYE_RING.bar} eye={EYE_RING.eye} />}
             {/* The founder's drawing for this state (gaming mode's headset among them), centred on the
                 tomato at the same 3x on whole pixels; held still while carried. */}
             {drawn && <PetSprite state={drawn} still={dragging} />}
             {moving && <span className="pet-resize" title="Drag to resize" aria-hidden {...handle} />}
           </motion.div>
+          {/* On its own over the tomato, which hops under it. */}
+          {eye && <Stats side={side}><EyeMeter ring={eye} /></Stats>}
           {/* Beside the tomato, so neither moves with it. */}
           {hop > 0 ? <i key={hop} className="pet-ring" aria-hidden /> : voice?.thinking && <i className="pet-ring is-thinking" aria-hidden />}
           {voice?.deaf && (

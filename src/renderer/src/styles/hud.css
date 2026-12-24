@@ -550,8 +550,7 @@ body.caption .pet-sign.is-caption { margin: 0; }
 
 /* The keyboard is moving the tomato: a dashed selection box, like an object picked up in an editor. */
 .pet-body { position: relative; }
-/* Over the eye's ring, which would hide it. */
-.pet-body.is-moving::after { content: ''; position: absolute; z-index: 2; inset: -5px; border: 2px dashed var(--accent); pointer-events: none; }
+.pet-body.is-moving::after { content: ''; position: absolute; inset: -5px; border: 2px dashed var(--accent); pointer-events: none; }
 /* On the corner toward the sign, where a Mac's window has room for it. */
 .pet-resize {
   position: absolute;

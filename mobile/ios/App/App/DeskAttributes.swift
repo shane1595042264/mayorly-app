@@ -24,12 +24,12 @@ struct DeskAttributes: ActivityAttributes {
         var color: String
         /** What comes after this block, said when it is over and the app has not been opened. */
         var next: String
-        /** The eye break's ring round the tomato, while the break is on; one put up by an older Mayorly has none. */
+        /** How rested the eyes are, for their stat beside the tomato, while the eye break is on; one put up by an older Mayorly has none. */
         var eye: Eye? = nil
     }
 
     /**
-     * How rested the eyes are, as moments (eyeCourse in src/shared/eyes.ts), so the ring goes on by itself with the
+     * How rested the eyes are, as moments (eyeCourse in src/shared/eyes.ts), so its bar goes on by itself with the
      * phone locked: it is as full as the fullest of these.
      */
     public struct Eye: Codable, Hashable {

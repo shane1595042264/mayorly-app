@@ -31,7 +31,7 @@ export interface EyeRule {
   dark(on: boolean): void
   /** How it stands, in a line for Settings. */
   says(): string
-  /** How full the eye is, for the ring round the tomato; null while the break is off. */
+  /** How rested the eyes are, for their stat over the tomato; null while the break is off. */
   ring(): EyeRing | null
 }
 
@@ -67,7 +67,7 @@ export function eyeRule(o: {
   busy: BusyWatch
   covers: EyeCovers
   mute: Mute
-  /** The ring round the tomato took another course: told once, and the page works out the rest of the way. */
+  /** That stat took another course: told once, and the page works out the rest of the way. */
   ring: (r: EyeRing | null) => void
   /** A break in force mode is over, and its sound is back. */
   heard: () => void

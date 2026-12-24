@@ -49,14 +49,11 @@ export const CAPTION = { width: 360, height: 40 }
 /** The tomato sprite at scale 1. */
 export const TOMATO = 48
 /**
- * The eye break's ring round the tomato (hud/EyeMeter.tsx): how far past the tomato's box it reaches, on the screen and
- * so the same at every HUD scale from 1 up, since a Mac's window ends 12 past it and the sign stands 10 beside it; and
- * how far its eye stands over the tomato, at scale 1, where a hover caption would lie on it. `foot`: how much lower a
- * line under the tomato begins for it.
+ * Stats of yours over the tomato, as a game shows a character's (hud/Stat.tsx; the eye break's is the only one so far):
+ * how big one is, how far over the tomato the row stands, clear of its hop (15) and of whatever the founder drew it
+ * wearing (12 past its box), what is between two, and over them to the top of the pet's box. All at HUD scale 1.
  */
-export const EYE_RING = { past: 10, bar: 3, band: 2, eye: 15, crown: 14, foot: 8 }
-/** The middle of that ring's bar from the tomato's middle, in the pet's own pixels at this HUD scale. */
-export const eyeRadius = (scale: number): number => Math.round((TOMATO / 2 + EYE_RING.past / Math.max(1, scale) - EYE_RING.bar / 2 - EYE_RING.band) * 2) / 2
+export const STAT = { size: 36, over: 16, gap: 4, top: 2 }
 /** Where a new pet sits: this far in from the right of the work area and up from its bottom. */
 const HOME = { right: 64, bottom: 28 }
 
@@ -103,24 +100,24 @@ export function clampAnchor(a: Point, area: Rect, scale: number): Point {
   }
 }
 
-/** The pet's height at this text size: two bigger task lines need the room. */
-export function petHeight(text: number): number {
-  return PET.height + Math.ceil(TASK_LINES * (text - 1))
+/** The pet's height at this text size: two bigger task lines need the room, and so does a row of stats over the tomato. */
+export function petHeight(text: number, stats = false): number {
+  return Math.max(PET.height + Math.ceil(TASK_LINES * (text - 1)), stats ? TOMATO + STAT.over + STAT.size + STAT.top : 0)
 }
 
 /**
  * Windows: whether the pointer is on or close to the pet, so the shell feeds the page its moves.
  * `margin` is how close is close: enough for the page to see the pointer arrive and leave.
  */
-export function nearPet(p: Point, a: Point, area: Rect, scale: number, text: number, margin: number): boolean {
-  const b = petBox(a, area, scale, text)
+export function nearPet(p: Point, a: Point, area: Rect, scale: number, text: number, margin: number, stats = false): boolean {
+  const b = petBox(a, area, scale, text, stats)
   return p.x >= b.x - margin && p.x < b.x + b.width + margin && p.y >= b.y - margin && p.y < b.y + b.height + margin
 }
 
 /** The pet's box (the Mac pet window), hung off the tomato on the side it favours, kept inside the area. */
-export function petBox(a: Point, area: Rect, scale: number, text: number): Rect {
+export function petBox(a: Point, area: Rect, scale: number, text: number, stats = false): Rect {
   const width = Math.ceil(PET.width * scale) + INSET.x * 2
-  const height = Math.ceil(petHeight(text) * scale) + INSET.y * 2
+  const height = Math.ceil(petHeight(text, stats) * scale) + INSET.y * 2
   const x = sideOf(area, a) === 'right' ? a.x + half(scale) + INSET.x - width : a.x - half(scale) - INSET.x
   const y = a.y + INSET.y - height
   return {
@@ -129,6 +126,17 @@ export function petBox(a: Point, area: Rect, scale: number, text: number): Rect 
     width,
     height,
   }
+}
+
+/**
+ * Beside the stats, which stand over the tomato alone: the pet's box with them is higher there than anything in it.
+ * On a Mac that box is a window, and what lies under this part of it is still to be clicked.
+ */
+export function besideStats(p: Point, box: Rect, side: Side, scale: number, text: number): boolean {
+  const top = box.y + box.height - Math.ceil(petHeight(text) * scale) - INSET.y * 2
+  const edge = INSET.x * 2 + TOMATO * scale
+  if (p.y < box.y || p.y >= top || p.x < box.x || p.x >= box.x + box.width) return false
+  return side === 'right' ? p.x < box.x + box.width - edge : p.x >= box.x + edge
 }
 
 /** The tomato as the pet's box actually holds it: the anchor after the box was kept inside the area. */
@@ -143,20 +151,20 @@ export function anchorInBox(box: Rect, side: Side, scale: number): Point {
  * The caption: just above the tomato, from its outer edge over the sign's column; below it when
  * the top is in the way. `below` (the schedule's line and a notice) tries under the tomato first
  * and goes over the whole pet, task lines included, when there is no room; `over` goes over the
- * whole pet first, and under the tomato when the top is in the way. `eye`: the ring round the tomato
- * is up, and a caption keeps off the eye at its top and off its foot.
+ * whole pet first, and under the tomato when the top is in the way. `stats`: there are some over the
+ * tomato, and a hover caption goes over them.
  */
-export function captionBox(a: Point, area: Rect, side: Side, scale: number, prefer: 'above' | 'below' | 'over' = 'above', text = 1, eye = false): Rect & { below: boolean } {
+export function captionBox(a: Point, area: Rect, side: Side, scale: number, prefer: 'above' | 'below' | 'over' = 'above', text = 1, stats = false): Rect & { below: boolean } {
   const box = 30
   const gap = 10
-  const top = a.y - (TOMATO + (eye ? EYE_RING.crown : 0)) * scale
+  const top = a.y - (TOMATO + (stats ? STAT.over + STAT.size : 0)) * scale
   const x = side === 'left' ? a.x - half(scale) - 4 : a.x + half(scale) + 4 - CAPTION.width
-  const belowY = a.y + gap + (eye ? EYE_RING.foot : 0) - (CAPTION.height - box) / 2
+  const belowY = a.y + gap - (CAPTION.height - box) / 2
   // A line that waits under the tomato and finds no room there goes over the whole pet, task lines
   // included, rather than over the tomato where those lines are; a hover caption hugs the tomato.
   const aboveY = prefer === 'above'
     ? top - gap - box - (CAPTION.height - box) / 2
-    : a.y - petHeight(text) * scale - INSET.y - 2 - (CAPTION.height + box) / 2
+    : a.y - petHeight(text, stats) * scale - INSET.y - 2 - (CAPTION.height + box) / 2
   const below = prefer === 'below' ? belowY + CAPTION.height <= area.y + area.height || aboveY < area.y : aboveY < area.y
   const y = below ? belowY : aboveY
   return {
@@ -221,8 +229,8 @@ export function choreBox(pet: Rect, area: Rect, side: Side, choices: number, tex
  * tomato or over the whole pet, and clear of a panel open beside the pet. Over a card that stands on
  * the pet it goes on top of the card, since that one stays for the whole rest. Null: no room. `must`: then over the panel.
  */
-export function lineBox(a: Point, area: Rect, side: Side, scale: number, text: number, panel: Rect | null, card = false, eye = false, must = false): (Rect & { below: boolean }) | null {
-  const tries = [captionBox(a, area, side, scale, 'below', text, eye), captionBox(a, area, side, scale, 'over', text, eye)]
+export function lineBox(a: Point, area: Rect, side: Side, scale: number, text: number, panel: Rect | null, card = false, stats = false, must = false): (Rect & { below: boolean }) | null {
+  const tries = [captionBox(a, area, side, scale, 'below', text, stats), captionBox(a, area, side, scale, 'over', text, stats)]
   if (card && panel && panel.y - CAPTION.height >= area.y) tries.push({ ...tries[1], y: Math.round(panel.y - CAPTION.height), below: false })
   return tries.find((c) => !panel || !overlaps(c, panel)) ?? (must ? tries[1] : null)
 }

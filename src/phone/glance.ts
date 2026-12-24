@@ -35,7 +35,7 @@ export interface Glance {
   left: number
   color: string
   next: string
-  /** The eye break's ring round the tomato (MAYOR-84), while the break is on here. */
+  /** How rested the eyes are (MAYOR-84), for their stat beside the tomato, while the eye break is on here. */
   eye?: EyeCourse
 }
 

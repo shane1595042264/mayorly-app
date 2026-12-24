@@ -1,25 +1,21 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Eye } from '@phosphor-icons/react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { ringAt, type EyeRing } from '../../../shared/eyes'
-import { REST_COLOR } from '../../../shared/impact'
-import { EYE_RING } from '../../../shared/pet'
+import { STAT } from '../../../shared/pet'
 import { ArtIcon } from '../lib/Pixel'
-import '../styles/eyemeter.css'
+import { EYE_DUE, EYE_LOW, EYE_OPEN } from './eyeArt'
+import { Stat } from './Stat'
 
-// How rested the eyes are (shared/eyes.ts, MAYOR-84): a bar bent into a ring round the tomato, with an eye at
-// its top. It drains over 20 minutes at the screen, and any rest fills it in 20 seconds, the black one of an
-// eye break among them. Empty, the eye breathes a few times: a break is due and waits for its moment. Never a number.
+// How rested the eyes are (shared/eyes.ts, MAYOR-84), as a stat of yours over the tomato (MAYOR-91): the bar runs out over
+// 20 minutes at the screen, and any rest fills it in 20 seconds, the black one of an eye break among them. In its last
+// two minutes the lid comes down; empty, the eye has an X for a pupil and breathes a few times: a break is due and
+// waits for its moment. Never a number.
 
 /** Looks again this often: while it fills, and while it drains, when half a pixel of it goes in three seconds. */
 const FILL_MS = 250
 const DRAIN_MS = 3000
-/** A step longer than this is no draining: three minutes away filled it, or a break. It sweeps there. */
-const JUMP = 0.03
 /** The last two minutes. */
 const LOW = 0.1
-/** What of its box an eye takes, top and bottom: where its level stands. */
-const LID = 24
 
 /** How full it is now, on steps the eye can tell apart, so nothing is drawn again for less. */
 const levelOf = (r: EyeRing) => Math.round(ringAt(r, Date.now()) * 400) / 400
@@ -40,43 +36,31 @@ function useLevel(r: EyeRing): number {
   return level
 }
 
-/**
- * Centred on the box it is in, which has a position of its own. `r`: the middle of the bar from there. `mini`: the eye in
- * the middle of a small ring, where there is no tomato.
- */
-export function EyeMeter({ ring, r, bar = 3, eye = 14, mini = false }: { ring: EyeRing; r: number; bar?: number; eye?: number; mini?: boolean }) {
+/** `size`: across. `bare`: in the colour of the words it stands among, with no disc. */
+export function EyeMeter({ ring, size = STAT.size, bare = false }: { ring: EyeRing; size?: number; bare?: boolean }) {
   const level = useLevel(ring)
-  const still = useReducedMotion()
-  const left = useRef<SVGGElement>(null)
-  const was = useRef(level)
-  useLayoutEffect(() => {
-    const from = was.current
-    was.current = level
-    const jump = Math.abs(level - from) > JUMP
-    if (still || from === level || !(jump || ring.rate > 0)) return
-    left.current?.animate([{ strokeDashoffset: 1 - from }, { strokeDashoffset: 1 - level }], jump ? { duration: 520, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' } : { duration: FILL_MS, easing: 'linear' })
-  }, [level, ring, still])
+  const fills = ring.rate > 0
+  const due = level <= 0 && !fills
+  const low = !due && !fills && level <= LOW
+  const how = due ? 'is-due' : fills && level < 1 ? 'is-filling' : low ? 'is-low' : ring.rate === 0 ? 'is-still' : ''
+  const shape = due ? EYE_DUE : low ? EYE_LOW : EYE_OPEN
 
-  // The bar leaves room for the eye at its top, and runs from its right side round to its left.
-  const gap = mini ? 0 : Math.asin(Math.min(1, (eye / 2 + 3) / r))
-  const x = Math.sin(gap) * r
-  const y = -Math.cos(gap) * r
-  const path = mini ? `M0 ${-r}A${r} ${r} 0 1 1 -0.01 ${-r}` : `M${x} ${y}A${r} ${r} 0 1 1 ${-x} ${y}`
-  const half = r + bar / 2 + EYE_RING.band
-  const how = level <= 0 && ring.rate <= 0 ? 'is-due' : ring.rate > 0 ? 'is-filling' : level <= LOW ? 'is-low' : ring.rate === 0 ? 'is-still' : ''
+  // It shuts for a moment as its look changes, and as it is full again. Once, and by itself: nothing goes on moving.
+  const eye = useRef<SVGSVGElement>(null)
+  const still = useReducedMotion()
+  const rested = fills && level >= 1
+  const was = useRef({ shape, rested })
+  useLayoutEffect(() => {
+    const before = was.current
+    was.current = { shape, rested }
+    if (still || (before.shape === shape && (before.rested || !rested))) return
+    eye.current?.animate([{ transform: 'scaleY(0.08)' }, { transform: 'scaleY(1.12)', offset: 0.6 }, { transform: 'scaleY(1)' }], { duration: 260, easing: 'ease-out' })
+  }, [shape, rested, still])
+
   return (
-    <span className={`eye-meter ${how} ${mini ? 'is-mini' : ''}`} style={{ '--eye-rest': REST_COLOR } as CSSProperties} aria-hidden>
-      <svg width={half * 2} height={half * 2} viewBox={`${-half} ${-half} ${half * 2} ${half * 2}`} style={{ left: -half, top: -half }}>
-        <path d={path} className="eye-groove" strokeWidth={bar} />
-        <g ref={left} strokeDasharray="1 1" strokeDashoffset={1 - level} style={level <= 0 ? { visibility: 'hidden' } : undefined}>
-          <path d={path} className="eye-band" strokeWidth={bar + 2 * EYE_RING.band} pathLength={1} />
-          <path d={path} className="eye-arc" strokeWidth={bar} pathLength={1} />
-        </g>
-      </svg>
-      <span className="eye-mark" style={{ width: eye, height: eye, left: -eye / 2, top: (mini ? 0 : -r) - eye / 2 }}>
-        <span className="eye-lids"><ArtIcon id="icon.eye" size={eye} fallback={<Eye size={eye} weight="bold" />} /></span>
-        <span className="eye-level" style={{ clipPath: `inset(${LID + (100 - 2 * LID) * (1 - level)}% 0 0 0)` }}><ArtIcon id="icon.eye" size={eye} fallback={<Eye size={eye} weight="fill" />} /></span>
-      </span>
-    </span>
+    <Stat level={level} glides={fills ? FILL_MS : 0} size={size} bare={bare} how={how} says={due ? 'Eyes: a break is due' : fills ? 'Eyes: resting' : low ? 'Eyes: a break is near' : 'Eyes: rested'}>
+      {/* His own drawing, once there is one, at the largest whole scale the disc has room for. */}
+      <ArtIcon id="icon.eye" size={16 * Math.max(1, Math.floor((size * 0.62) / 16))} fallback={<svg ref={eye} viewBox="-52 -52 104 104" width={size} height={size}><path d={shape} /></svg>} />
+    </Stat>
   )
 }

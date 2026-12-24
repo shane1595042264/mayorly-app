@@ -7,7 +7,7 @@ import type { UiMode } from '../shared/bridge'
 // The overlay's class on both platforms with Electron stood in for: windows that keep what was done to
 // them, and one display. What it tells the page is what a person sees on Windows, the window on a Mac.
 
-const h = vi.hoisted(() => ({ wins: [] as any[], display: { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1032 }, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, size: { width: 1920, height: 1080 } } }))
+const h = vi.hoisted(() => ({ wins: [] as any[], cursor: { x: 5, y: 5 }, display: { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1032 }, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, size: { width: 1920, height: 1080 } } }))
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   class Contents extends EventEmitter {
@@ -32,7 +32,8 @@ vi.mock('electron', async () => {
     hide() { this.visible = false }
     setBounds(b: any) { this.b = { ...b } }
     getBounds() { return this.b }
-    setIgnoreMouseEvents() {}
+    ignores = false
+    setIgnoreMouseEvents(on: boolean) { this.ignores = on }
     setAlwaysOnTop() {}
     moveTop() {}
     setVisibleOnAllWorkspaces() {}
@@ -43,13 +44,16 @@ vi.mock('electron', async () => {
     loadFile() { return Promise.resolve() }
     loadURL() { return Promise.resolve() }
   }
-  const screen = Object.assign(new EventEmitter(), { getAllDisplays: () => [h.display], getPrimaryDisplay: () => h.display, getDisplayNearestPoint: () => h.display, getCursorScreenPoint: () => ({ x: 5, y: 5 }) })
+  const screen = Object.assign(new EventEmitter(), { getAllDisplays: () => [h.display], getPrimaryDisplay: () => h.display, getDisplayNearestPoint: () => h.display, getCursorScreenPoint: () => ({ ...h.cursor }) })
   screen.setMaxListeners(0)
   return { app: {}, BrowserWindow, screen, powerSaveBlocker: { start: () => 1, stop: () => {} } }
 })
 
 const real = process.platform
-beforeEach(() => vi.useFakeTimers())
+beforeEach(() => {
+  vi.useFakeTimers()
+  h.cursor = { x: 5, y: 5 }
+})
 afterEach(() => {
   vi.useRealTimers()
   Object.defineProperty(process, 'platform', { value: real, configurable: true })
@@ -118,6 +122,59 @@ describe.each(['win32', 'darwin'] as const)("the chore's card on %s", (platform)
     o.setTextSize(1.6)
     expect(card().width).toBeGreaterThan(before.width)
     expect(card()).not.toEqual(before)
+  })
+})
+
+describe('the stats over the tomato', () => {
+  it('have room in a Mac\'s window while the eye break is on, and the tomato does not move for it', async () => {
+    const { o, win } = await overlay('darwin')
+    const before = win.getBounds()
+    o.setEye(true)
+    const with_ = win.getBounds()
+    expect(with_).toEqual({ ...before, y: before.y - 30, height: before.height + 30 })
+    // A bigger pet has bigger ones, and the room goes with them.
+    o.setScale(1.5)
+    expect(win.getBounds().height).toBe(Math.ceil(102 * 1.5) + 24)
+    o.setScale(1)
+    o.setEye(false)
+    expect(win.getBounds()).toEqual(before)
+  })
+
+  it('are told to the page on Windows at once, which has the room already', async () => {
+    const { o, win } = await overlay('win32')
+    const bounds = win.getBounds()
+    const told = win.webContents.sent.length
+    o.setEye(true)
+    expect(win.getBounds()).toEqual(bounds)
+    expect(win.webContents.sent.length).toBe(told + 1)
+    o.setEye(true)
+    expect(win.webContents.sent.length).toBe(told + 1)
+  })
+
+  it('leave what lies beside them on a Mac to be clicked, once the pointer rests there, and never the tomato', async () => {
+    const { o, win } = await overlay('darwin')
+    o.setEye(true)
+    const b = win.getBounds()
+    const rest = async (x: number, y: number) => {
+      h.cursor = { x, y }
+      await vi.advanceTimersByTimeAsync(400)
+      return win.ignores
+    }
+    // Over the sign's column, higher than anything in it.
+    expect(await rest(b.x + 40, b.y + 10)).toBe(true)
+    // On its way from there to the tomato the first look at it takes the pointer again.
+    h.cursor = { x: b.x + 60, y: b.y + 12 }
+    await vi.advanceTimersByTimeAsync(45)
+    expect(win.ignores).toBe(false)
+    // On the eye, the tomato, the sign, and off the pet.
+    expect(await rest(b.x + b.width - 36, b.y + 20)).toBe(false)
+    expect(await rest(b.x + b.width - 36, b.y + b.height - 30)).toBe(false)
+    expect(await rest(b.x + 60, b.y + b.height - 30)).toBe(false)
+    expect(await rest(300, 300)).toBe(false)
+    // Without the eye there is no such place.
+    o.setEye(false)
+    const plain = win.getBounds()
+    expect(await rest(plain.x + 40, plain.y + 10)).toBe(false)
   })
 })
 

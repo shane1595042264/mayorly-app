@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorInBox, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, EYE_RING, eyeRadius, homeAnchor, lineBox, LOG, nearPet, overlaps, panelBox, petBox, sideOf, type Point, type Rect } from './pet'
+import { anchorInBox, CAPTION, captionBox, CHORE, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, INSET, lineBox, LOG, nearPet, overlaps, panelBox, petBox, petHeight, sideOf, STAT, TOMATO, type Point, type Rect } from './pet'
 
 // The Mac pet window's geometry as overlay.ts computed it before it moved here, kept verbatim
 // so the shared functions are held to it: the Mac must not move by a pixel.
@@ -128,32 +128,47 @@ describe('pet geometry matches the Mac pet window', () => {
     expect(captionBox({ x: 1800, y: 60 }, wa, 'right', 1).below).toBe(true)
   })
 
-  it('keeps the eye break\'s ring inside the pet\'s window, off its sign and off the tomato, and a hover caption off its eye, at every scale', () => {
+  it('has room for the stats over the tomato only while there are some, and the tomato stays where it is', () => {
     const wa = { x: 0, y: 0, width: 1920, height: 1040 }
     for (let scale = 0.7; scale <= 1.6; scale += 0.05) {
-      const outer = eyeRadius(scale) + EYE_RING.bar / 2 + EYE_RING.band
-      const past = (outer - 24) * scale
-      expect(past, `${scale}`).toBeLessThanOrEqual(10.5)
-      // The bar leaves the tomato alone: its drawing is 21 px from the middle at its widest.
-      expect(eyeRadius(scale) - EYE_RING.bar / 2 - EYE_RING.band, `${scale}`).toBeGreaterThan(22)
+      for (const text of [0.8, 1, 1.3, 1.6]) {
+        for (const a of [{ x: 1700, y: 900 }, { x: 200, y: 1012 }]) {
+          const side = sideOf(wa, a)
+          const plain = petBox(a, wa, scale, text)
+          const box = petBox(a, wa, scale, text, true)
+          expect([box.x, box.width, box.y + box.height], `${scale} ${text}`).toEqual([plain.x, plain.width, plain.y + plain.height])
+          expect(anchorInBox(box, side, scale)).toEqual(anchorInBox(plain, side, scale))
+          // The row is in it whole, under the inset that is there on every side.
+          const top = a.y - (TOMATO + STAT.over + STAT.size) * scale
+          expect(box.y + INSET.y, `${scale} ${text}`).toBeLessThanOrEqual(top)
+        }
+      }
+    }
+    // Clear of the drawings, which reach 12 past the tomato, and of a hop of the plain one.
+    expect(STAT.over).toBeGreaterThan(15)
+    // Bigger task lines have their room as ever.
+    expect(petHeight(1.6, true)).toBeGreaterThanOrEqual(petHeight(1.6))
+  })
+
+  it('keeps a hover caption over the stats and a notice off them and the tomato, at every scale', () => {
+    const wa = { x: 0, y: 0, width: 1920, height: 1040 }
+    for (let scale = 0.7; scale <= 1.6; scale += 0.05) {
       const a = { x: 1700, y: 900 }
-      const box = petBox(a, wa, scale, 1)
-      expect(a.x + 24 * scale + past).toBeLessThanOrEqual(box.x + box.width)
-      expect(a.y + past).toBeLessThanOrEqual(box.y + box.height)
-      // Up with the highest hop, 15 px, the eye is still in the window.
-      const eyeTop = a.y - (24 + eyeRadius(scale) + EYE_RING.eye / 2 + 1 + 15) * scale
-      expect(eyeTop, `${scale}`).toBeGreaterThanOrEqual(box.y)
+      const top = a.y - (TOMATO + STAT.over + STAT.size) * scale
       // The caption's line is 30 px in the middle of its box.
       const cap = captionBox(a, wa, 'right', scale, 'above', 1, true)
-      expect(cap.y + 35, `${scale}`).toBeLessThanOrEqual(eyeTop + 15 * scale)
-      // And a notice, in the middle of a screen where there is room under the tomato, off its foot.
+      expect([cap.below, cap.y + 35 <= top], `${scale}`).toEqual([false, true])
       const mid = { x: 1500, y: 600 }
       const line = lineBox(mid, wa, 'right', scale, 1, null, false, true)!
-      expect([line.below, line.y > mid.y + past], `${scale}`).toEqual([true, true])
+      expect([line.below, line.y + 5 > mid.y], `${scale}`).toEqual([true, true])
+      // With no room under it, over the whole pet, the stats with it.
+      const low = { x: 1500, y: 1028 }
+      const over = lineBox(low, wa, 'right', scale, 1, null, false, true)!
+      expect([over.below, over.y + 35 <= low.y - (TOMATO + STAT.over + STAT.size) * scale], `${scale}`).toEqual([false, true])
       // Beside an open panel that leaves it no place it is left out, but for one that has to be read.
-      const over = { x: 0, y: 0, width: wa.width, height: wa.height }
-      expect(lineBox(mid, wa, 'right', scale, 1, over, false, true), `${scale}`).toBeNull()
-      expect(lineBox(mid, wa, 'right', scale, 1, over, false, true, true), `${scale}`).toEqual(captionBox(mid, wa, 'right', scale, 'over', 1, true))
+      const all = { x: 0, y: 0, width: wa.width, height: wa.height }
+      expect(lineBox(mid, wa, 'right', scale, 1, all, false, true), `${scale}`).toBeNull()
+      expect(lineBox(mid, wa, 'right', scale, 1, all, false, true, true), `${scale}`).toEqual(captionBox(mid, wa, 'right', scale, 'over', 1, true))
     }
   })
 
@@ -164,6 +179,9 @@ describe('pet geometry matches the Mac pet window', () => {
     expect(nearPet({ x: box.x + 5, y: box.y + 5 }, a, wa, 1, 1, 24)).toBe(true)
     expect(nearPet({ x: box.x - 20, y: box.y + 5 }, a, wa, 1, 1, 24)).toBe(true)
     expect(nearPet({ x: box.x - 30, y: box.y + 5 }, a, wa, 1, 1, 24)).toBe(false)
+    // The stats over it are part of it, while there are some.
+    const eye = { x: a.x, y: a.y - TOMATO - STAT.over - STAT.size + 2 }
+    expect([nearPet(eye, a, wa, 1, 1, 0), nearPet(eye, a, wa, 1, 1, 0, true)]).toEqual([false, true])
     expect(nearPet({ x: 200, y: 200 }, a, wa, 1, 1, 24)).toBe(false)
   })
 

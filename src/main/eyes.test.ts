@@ -160,7 +160,7 @@ describe('the eye break on a computer', () => {
     expect(w.screens.at(-1)).toEqual([1210 + 305, 'black 20s everywhere with sound'])
   })
 
-  it('tells the ring round the tomato as its course changes, and takes it away with the setting', () => {
+  it('tells the stat over the tomato as its course changes, and takes it away with the setting', () => {
     const w = setup()
     vi.advanceTimersByTime(21 * MIN)
     w.act({ type: 'desk/pause' })

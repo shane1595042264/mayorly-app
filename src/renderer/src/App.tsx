@@ -646,10 +646,10 @@ export function App() {
   if (!s) return null
   const close = () => setMode('field')
   // Windows: the drawer in the box the Mac gives its window, under the pet or over it.
-  const drawerRect = anchor ? drawerBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet), whole, petSide) : null
+  const drawerRect = anchor ? drawerBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, !!eye), whole, petSide) : null
   const drawerAt = drawerRect ? { left: drawerRect.x + 4, top: drawerRect.y + 4, right: 'auto', bottom: 'auto' } : undefined
   // The switch log: under the pet, over it or beside it, wherever it stays whole on this screen.
-  const logRect = anchor ? panelBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet), whole, petSide, LOG) : null
+  const logRect = anchor ? panelBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, !!eye), whole, petSide, LOG) : null
   const logAt = logRect ? { left: logRect.x + 4, top: logRect.y + 4, width: logRect.width - 8, height: logRect.height - 8 } : undefined
   // What a notice keeps clear of: the panel open beside the pet.
   // On a Mac the chore has a window of its own.

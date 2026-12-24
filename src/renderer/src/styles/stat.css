@@ -1,0 +1,38 @@
+/*
+  A stat of yours (hud/Stat.tsx), over the tomato on the desktops, in the head of the phone's desk, on the black screen
+  and in Immersive: cream as it runs down, amber in its last two minutes and while a break is due, the rest's blue while
+  it fills, dimmed while the desk stands. The black disc under it is what makes it read on a white page as on a dark one;
+  what is used up is all but black, and shows how long the bar was where the page is black itself.
+*/
+.hud-stats { position: absolute; display: flex; align-items: flex-end; }
+.hud-stat {
+  --stat: var(--ink, #edf0f1);
+  position: relative;
+  display: block;
+  flex: none;
+  line-height: 0;
+  color: var(--stat);
+}
+.hud-stat.is-still { --stat: rgb(237 240 241 / 0.62); }
+.hud-stat.is-low,
+.hud-stat.is-due { --stat: var(--accent, #f0ae3c); }
+.hud-stat.is-filling { --stat: var(--rest); }
+/* Among words, in their colour and on their ground. */
+.hud-stat.is-bare { color: inherit; }
+
+.hud-stat > svg { display: block; }
+.hud-stat-core { position: absolute; inset: 0; display: grid; place-items: center; }
+.hud-stat path { fill: currentColor; fill-rule: evenodd; }
+.hud-stat .hud-stat-disc { fill: #0b0d0e; }
+.hud-stat .hud-stat-track { opacity: 0.15; }
+.hud-stat.is-bare .hud-stat-track { opacity: 0.26; }
+
+/* A few breaths and no more: a break may wait for as long as a game takes, and each frame of it would be drawn. */
+.hud-stat.is-due .hud-stat-core { animation: stat-due 1.7s ease-in-out 6; }
+@keyframes stat-due {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-stat.is-due .hud-stat-core { animation: none; }
+}

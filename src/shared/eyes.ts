@@ -7,7 +7,8 @@ import { blockEndsAt, type MayorlyState } from '../core/index'
  * its own, never the desk's: nothing is paused, earned or counted.
  *
  * It is a meter (MAYOR-84): the eye drains over 20 minutes at the screen, and any rest fills it sixty
- * times as fast, all of it in 20 seconds. The ring round the tomato shows how full it is (eyeRing).
+ * times as fast, all of it in 20 seconds. A stat over the tomato shows how full it is (eyeRing,
+ * hud/EyeMeter.tsx).
  *
  * Never on top of a game, a call or a film, and never while you type: a break waits for a pause of two
  * seconds, and for as long as something holds it. It is always 20 seconds, with a way out
@@ -148,7 +149,7 @@ export const eyeSkipped = (c: EyeClock, now: number, as: 'full' | 'part' | 'neve
 /** How full the eye is as the screen goes black. One you asked for is shown from empty, since what you want to see is it filling. */
 export const eyeFrom = (c: EyeClock): number => (c.asked ? 0 : eyeRing(c).full)
 
-/** How full the eye is at one moment, and how it goes on from there by itself: what the ring round the tomato shows. */
+/** How full the eye is at one moment, and how it goes on from there by itself: what its stat over the tomato shows. */
 export interface EyeRing {
   at: number
   /** 1: rested. 0: a break is due. */

@@ -254,7 +254,7 @@ export function createWebBridge(): Bridge {
     const a = anchor ? clampAnchor(anchor, area(), state.settings.hudScale) : homeAnchor(area(), state.settings.hudScale, state.settings.hudSide)
     const side = sideOf(area(), a)
     const asked = choreShows(state, Date.now()) && !state.settings.gaming ? askedChore(state) : null
-    const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
+    const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, state.settings.eyes.on), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
     return { compact: false, side, dragging: false, pet: a, chore }
   }
   // The shell's part on a desktop: the card comes with the rest, and one you did goes after a moment.
