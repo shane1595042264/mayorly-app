@@ -1,8 +1,9 @@
 // Whose voice it is while Mayorly talks (MAYOR-88). It asks its questions out loud and the microphone stays open, so
 // that you may answer before it is done: what it says itself must neither be taken for an answer nor for somebody who
-// begins to speak. This is for where its voice is not found in the microphone, as with headphones, and where Chromium
-// takes out all that the computer plays (mic.ts, `ownSound`): how much of it that leaves differs by speaker, room and
-// moment, and in the first second it is little. Everywhere else echo.ts takes it out, and near.ts listens to the rest.
+// begins to speak. This is for where Chromium takes out all that the computer plays (mic.ts, `ownSound`): how much of it
+// that leaves differs by speaker, room and moment, and in the first second it is little. And for its first moments
+// anywhere, until it is known where its voice comes back. From then on echo.ts takes it out, and near.ts listens to the
+// rest; into headphones, where nothing comes back, near.ts listens to the sound as it is.
 //
 // What is played is known here, window by window. So this learns, band by band, how loud the room gives it back, and
 // calls somebody else what is louder than that can be, and louder than the room was before. Pure numbers.

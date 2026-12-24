@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Voice keeps up with you
+
+- Voice answers as quickly in the evening as in the morning. Each time this computer was very busy, it fell a little further behind what you said and never caught up. Now it catches up as soon as nobody is speaking.
+- With headphones on, it notices you nearly every time you speak into its question. Before, it missed about one in four.
+- It no longer stops for its own voice when the sound goes off in the middle of what it says, as the eye break's force mode does, or when you play through other speakers than before.
+- You can answer right after a long sentence of your own, and typing no longer makes it go quiet.
+
 ## Ask for anything in Mayorly, out loud <!-- phone: Ask Siri for anything in Mayorly -->
 
 - Voice does nearly everything in Mayorly now, in your own words: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden", "make my blocks 45 minutes". Several things in one breath are fine. <!-- phone: Say "Ask Mayorly", then anything: "move the dentist to Friday at three", "the report is due tomorrow and takes two hours", "a new list for the garden". Several things in one breath are fine, and so is a locked iPhone. -->

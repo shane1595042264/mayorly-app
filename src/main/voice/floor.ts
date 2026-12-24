@@ -6,9 +6,9 @@
 // it speak softer at once. Its own voice falls with that and a person's does not, so a moment later it is known which
 // it was: it stops, and the listener is given the sound from where they began, or it goes on as before. Pure but for
 // what it is given to call.
-import { Echo, type Room } from './echo'
+import { Echo, loudEnd, type Room } from './echo'
 import { RATE, WINDOW } from './listener'
-import { Near, type Left } from './near'
+import { Near, roomOf, type Left } from './near'
 import { Own } from './own'
 
 /** The windows before it began, which tell how loud the room is: twenty seconds of them, so that what somebody has just said is a small part. */
@@ -51,6 +51,8 @@ export interface Returned {
   least: number | null
   late: number | null
   clean: boolean
+  /** How well what was known of the room fitted, 0 to 1; null where nothing was. */
+  fits: number | null
   /** How often it came back at another place or another loudness from one moment to the next: the computer was busy, or somebody turned the speakers. */
   slips: number
   /** How often it thought that somebody might be speaking, how much spoke for somebody at the most, and whether somebody did. */
@@ -77,6 +79,9 @@ interface Talk {
   soft: number | null
   /** The window from which on there was a voice it was not sure of. */
   from: number | null
+  /** It goes by a room it knew, and which of those it was given. */
+  knew: boolean
+  given: number
   told: Returned
 }
 const loud = (w: Float32Array) => 10 * Math.log10(w.reduce((a, x) => a + x * x, 0) / w.length + 1e-12)
@@ -96,6 +101,9 @@ export class Floor {
   /** What it knows of the room and its speakers, and of what is left of its voice there. */
   private room: Room | null = null
   private left: Left | null = null
+  private given = 0
+  /** What was said lately, from after which window on and up to which. */
+  private sayings: [number, number][] = []
   private readonly nothing = new Float32Array(WINDOW)
 
   constructor(private readonly o: FloorDeps) {}
@@ -105,26 +113,31 @@ export class Floor {
     return !!this.talk && !this.talk.near
   }
 
-  /** The windows from so many ago to so many ago were said to Mayorly: whoever says that is no part of the room, and may well speak into the question it brings. */
-  said(from: number, to: number): void {
-    this.before = this.before.filter((x) => x.n <= this.n - from || x.n > this.n - to)
+  /** Somebody said something, from so many windows ago to so many ago. */
+  heard(from: number, to: number): void {
+    this.sayings = [...this.sayings.filter(([, end]) => end > this.n - BEFORE), [this.n - from, this.n - to]]
+  }
+  /**
+   * And that was said to Mayorly: whoever says so is no part of the room, and may well speak into the question it brings,
+   * as loud as they were. Nor is what they said before it; `theirs`: whether the windows of another saying are the same voice.
+   */
+  said(from: number, to: number, theirs: (windows: Float32Array[]) => boolean): void {
+    const of = ([a, b]: [number, number]) => this.before.filter((x) => x.n > a && x.n <= b)
+    const it: [number, number] = [this.n - from, this.n - to]
+    const out = new Set([it, ...this.sayings.filter((x) => x[1] <= it[0] && theirs(of(x).map((y) => y.w)))].flatMap(of))
+    this.before = this.before.filter((x) => !out.has(x))
   }
 
-  /** Another microphone, or other speakers: how its voice comes back is not known any more. */
-  forget(): void {
+  /** Another microphone, or other speakers: what is known of how its voice comes back there, which may be nothing. */
+  knew(known: Learned | null): void {
+    this.given++
     this.returned = null
-    this.room = null
-    this.left = null
+    this.room = known?.room ?? null
+    this.left = known?.left ?? null
   }
-
-  /** What it knows of them by now, and what was known the last time Mayorly ran. */
+  /** What it knows of them by now. */
   learned(): Learned | null {
     return this.room && this.left && { room: this.room, left: this.left }
-  }
-  knew({ room, left }: Learned): void {
-    if (this.room) return
-    this.room = room
-    this.left = left
   }
 
   /** Something is still louder than the room was before somebody spoke into it, whether or not the detector takes it for speech. */
@@ -162,9 +175,11 @@ export class Floor {
       this.voiced.push(own)
       if (this.voiced.length > VOICED) this.voiced.shift()
     }
-    let { left, own: back } = t.clean ? { left: w, own } : t.echo.take(w, own)
-    // Where it comes back is not known yet, or it does not: into headphones, or Chromium has taken it out.
+    let { left, own: back, there } = t.clean ? { left: w, own, there: true } : t.echo.take(w, own)
+    // Where it comes back is not known yet, or Chromium has taken it out.
     const found = !t.clean && t.echo.late !== null
+    // Or nowhere, as with headphones: whoever is heard is somebody, if they are louder than the room was.
+    const alone = !t.clean && t.echo.nowhere
     if (t.echo.slips > t.told.slips) {
       // What spoke for somebody was its own voice, from another place.
       t.told.slips = t.echo.slips
@@ -173,20 +188,26 @@ export class Floor {
       t.soft = null
     }
     if (found) {
+      if (t.knew && !t.echo.known) t.by.anew()
+      t.knew = t.echo.known
       t.found++
-      t.by.take(left, back)
-      left = t.by.held(left)
+      // The speakers were turned off in the middle of it: what was not in there says nothing of who speaks.
+      if (there) t.by.take(left, back)
+      left = t.by.held(left, there)
     }
+    if (alone) t.by.take(w, this.nothing)
     if (t.near) {
       this.o.feed(left, false)
       return over
     }
     if (!found || !t.by.since) t.told.back = Math.max(t.told.back, loud(w))
     const knows = t.by.knows && t.found > FITS
-    const sure = found ? knows && t.by.sure : t.own.take(w, own, t.clean)
-    const maybe = found ? knows && t.by.maybe : t.own.maybe
+    const quick = t.own.take(w, own, t.clean)
+    const sure = alone ? t.by.sure : found ? knows && t.by.sure : quick
+    const maybe = alone ? t.by.maybe : found ? knows && t.by.maybe : t.own.maybe
     t.held.push(left)
-    if (maybe && t.soft === null) {
+    // Keys are loud enough for somebody as well, ten times a question.
+    if (maybe && t.soft === null && this.o.voiced(t.held)) {
       t.soft = 0
       t.told.doubts++
       this.o.softer(true)
@@ -200,11 +221,11 @@ export class Floor {
       for (const x of t.held.splice(0)) this.o.feed(x, false)
       return over
     }
-    if (t.soft !== null && (t.soft >= SETTLES + DOUBTS || (t.soft > SETTLES + 2 && (found ? t.by.over : !maybe)))) {
+    if (t.soft !== null && (t.soft >= SETTLES + DOUBTS || (t.soft > SETTLES + 2 && (found || alone ? t.by.over : !maybe)))) {
       t.soft = null
       // Keys and doors say nothing of its own voice.
       const voice = this.o.voiced(t.held)
-      if (found) t.by.nobody(voice)
+      if (found || alone) t.by.nobody(voice)
       if (voice) {
         this.o.perhaps([...t.held])
         t.from ??= t.windows - t.held.length
@@ -212,7 +233,7 @@ export class Floor {
       this.o.softer(false)
     }
     if (t.from !== null && t.windows - t.from > AGAIN) t.from = null
-    for (const keep = Math.max(KEPT, found ? t.by.since + BEFORE_IT : 0, t.from === null ? 0 : t.windows - t.from); t.held.length > keep; ) {
+    for (const keep = Math.max(KEPT, found || alone ? t.by.since + BEFORE_IT : 0, t.from === null ? 0 : t.windows - t.from); t.held.length > keep; ) {
       t.held.shift()
       this.o.feed(this.nothing, true)
     }
@@ -221,20 +242,24 @@ export class Floor {
 
   private begins(of: number, clean: boolean): Talk {
     const before = this.before.map((x) => x.w)
+    const by = new Near(before, this.left)
+    const echo = new Echo(this.room, loudEnd(roomOf(before)))
     this.voiced = []
     return {
       of,
       clean,
       own: new Own(before, this.returned),
-      echo: new Echo(this.room),
-      by: new Near(before, this.left),
+      echo,
+      by,
       held: [],
       windows: 0,
       found: 0,
       near: false,
       soft: null,
       from: null,
-      told: { windows: 0, back: -120, room: -120, least: null, late: null, clean, slips: 0, doubts: 0, most: 0, near: false },
+      knew: echo.known,
+      given: this.given,
+      told: { windows: 0, back: -120, room: -120, least: null, late: null, clean, fits: null, slips: 0, doubts: 0, most: 0, near: false },
     }
   }
 
@@ -243,12 +268,12 @@ export class Floor {
     const t = this.talk!
     this.talk = null
     this.returned = t.near ? null : t.own.most
-    if (!t.clean && t.echo.late !== null) {
+    if (!t.clean && t.echo.late !== null && t.given === this.given) {
       this.room = t.echo.room()
       this.left = t.by.learned()
     }
     if (t.soft !== null) this.o.softer(false)
     if (!t.near) for (const x of t.held) this.o.feed(x, false)
-    return { ...t.told, windows: t.windows, room: t.by.beside, least: t.by.least, most: Math.round(t.by.most), late: t.echo.late === null ? null : (t.echo.late * 1000) / RATE }
+    return { ...t.told, windows: t.windows, room: t.by.beside, least: t.by.least, most: Math.round(t.by.most), late: t.echo.late === null ? null : (t.echo.late * 1000) / RATE, fits: t.echo.fits }
   }
 }

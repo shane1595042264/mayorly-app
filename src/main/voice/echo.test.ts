@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Echo, ROOM, type Room } from './echo'
+import { Echo, loudEnd, ROOM, type Room } from './echo'
 import { RATE } from './listener'
 import { noise, placed, plus, returned, spoken, windowsOf } from './speech.fixture'
 
@@ -10,8 +10,8 @@ const loud = (x: Float32Array) => 10 * Math.log10(x.reduce((a, v) => a + v * v, 
 const between = (x: Float32Array, from: number, to: number) => x.subarray(Math.round(from * RATE), Math.round(to * RATE))
 /** As much as comes back, 40 ms late: 14 dB under what is played, at -14. */
 const back = (x: Float32Array, db = -14) => returned(x, 40, () => db)
-function through(heard: Float32Array, played: Float32Array, room: Room | null = null) {
-  const e = new Echo(room)
+function through(heard: Float32Array, played: Float32Array, room: Room | null = null, beside = 0) {
+  const e = new Echo(room, beside)
   const p = windowsOf(played)
   const left = new Float32Array(heard.length)
   windowsOf(heard).forEach((w, i) => left.set(e.take(w, p[i]).left, i * w.length))
@@ -54,8 +54,49 @@ describe('its own voice in the microphone', () => {
   it('that does not come back, into headphones, is not looked for in what is said: nothing is changed', () => {
     const mic = plus(placed(spoken(9, 2, -30), 1, 6), QUIET)
     const { left, e } = through(mic, SAID)
-    expect([e.late, e.room()]).toEqual([null, null])
+    expect([e.late, e.room(), e.nowhere]).toEqual([null, null, true])
     expect(left.subarray(0, 4 * RATE)).toEqual(mic.subarray(0, 4 * RATE))
+  })
+
+  it('is not taken for found in the hiss of the room, before it is heard at all', () => {
+    // As late as this through a Bluetooth speaker. The room it knows would fit anything there.
+    const room = through(plus(back(SAID), QUIET), SAID).e.room()!
+    for (const seed of [6, 7, 8, 9]) {
+      const next = spoken(seed, 2, -14)
+      const mic = plus(returned(next, 340, () => -14), noise(seed, 2, -60))
+      const e = new Echo(room, loudEnd(windowsOf(noise(seed + 20, 2, -60))))
+      const places = windowsOf(mic).map((w, i) => (e.take(w, windowsOf(next)[i]), e.late))
+      expect(places.slice(0, 10)).toEqual(Array(10).fill(null))
+      expect(places.at(-1)! / RATE).toBeCloseTo(0.34, 2)
+      expect([e.fits! > 0.975, e.known, e.nowhere]).toEqual([true, true, false])
+    }
+  })
+
+  it('knows another room for one, and what a low rumble adds to what is heard for none', () => {
+    const room = through(plus(back(SAID), QUIET), SAID).e.room()!
+    const next = spoken(3, 2, -14)
+    let [a, b] = [0, 0]
+    const hum = noise(11, 2, 0).map((v) => (b += 0.03 * ((a += 0.03 * (v - a)) - b)))
+    const loudHum = hum.map((v) => v * (10 ** (-34 / 20) / Math.sqrt(hum.reduce((s, x) => s + x * x, 0) / hum.length)))
+    const same = through(plus(back(next), loudHum), next, room, loudEnd(windowsOf(loudHum))).e
+    expect([same.fits! > 0.975, same.known]).toEqual([true, true])
+    const other = back(next).map((_, i, x) => 0.5 * x[i] + 0.6 * (x[i - 7] ?? 0) - 0.5 * (x[i - 23] ?? 0) + 0.4 * (x[i - 61] ?? 0))
+    const e = through(plus(other, noise(6, 2, -70)), next, room).e
+    expect([e.fits! < 0.975, e.known]).toEqual([true, false])
+    // And learns that one from there on.
+    expect(e.room()).not.toBeNull()
+  })
+
+  it('is not taken out of a sound it is not in: what is heard stays as it is, and it says so', () => {
+    const mic = plus(back(SAID).map((v, i) => (i < 3 * RATE ? v : 0)), QUIET)
+    const e = new Echo(null)
+    const p = windowsOf(SAID)
+    const all = windowsOf(mic).map((w, i) => ({ w, ...e.take(w, p[i]) }))
+    const muted = all.slice(Math.ceil((3.2 * RATE) / 512))
+    expect(muted.filter((x) => !x.there).length / muted.length).toBeGreaterThan(0.7)
+    for (const x of muted) if (!x.there) expect(loud(x.left)).toBeLessThan(loud(x.w) + 1.8)
+    // While it was, only a syllable that dies away was not.
+    expect(all.slice(30, 90).filter((x) => !x.there).length).toBeLessThan(10)
   })
 
   // A buffer on the way runs dry or over on a busy computer, or somebody turns the speakers up while it talks.

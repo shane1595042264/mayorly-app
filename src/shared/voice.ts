@@ -540,6 +540,7 @@ const FOOD = /\b(?:salt|pepper|garlic|onions?|oil|butter|water(?! (?:the|my|our)
 const PIECES = /\b(?:comments?|notes?|tests?|reviewers?|friends?|people|members?|users?|buttons?|links?|columns?|rows?|fields?|features?|images?|photos?|pictures?|captions?|effects?|filters?|songs?|music|subtitles?|emojis?|hashtags?|tags?|labels?|props?|imports?|logs?|logging|spaces?|lines?|code|support|numbers?|names?|text|colou?rs?|borders?|padding|slides?|pages?|sections?|paragraphs?|weight|reps|friction|more|detail|details|context)\b/
 
 /** In any order and as often as they like: "yes, go ahead", "yeah, sure, send it". */
+const A_NO = /^(?:no|nope|nah)$/
 const YES = /^(?!please$)(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|do (?:it|that)|confirm|go ahead|(?:clear|send) it|done)(?: |$))+$/
 /** To "Did you mean this one?" */
 const THAT_ONE = /^(?:(?:yes|yeah) )?(?:(?:thats )?(?:that|this|the) one|thats (?:it|right)|right|correct|exactly)$/
@@ -1980,6 +1981,10 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
 function weighed(v: VoiceState, said: Said, s: MayorlyState, now: number, opts: VoiceOptions): Turn {
   // What only the hearing that leans can make out is that much less sure.
   const into = said.into === true ? (said.sure ?? 1) * (said.plain ? 1 : 0.75) : said.into || undefined
+  // A bare "no" there is what is left of "yes, the first one", "two" or "now" as often as not. It takes both hearings, and
+  // among several choices it is no answer at all: it is asked once more, and then it counts.
+  const nos = [said.plain, said.text].filter((x) => A_NO.test(once(tidy(x)))).length
+  if (into !== undefined && nos && (nos < 2 || (typeof into === 'number' && v.window?.kind === 'choose' && v.window.options.length > 1))) return { v, reply: NONE }
   const plain = read(v, said.plain, s, now, opts, into)
   const kind = plain.reply.kind
   const act = kind !== 'none' && kind !== 'clerk' && kind !== 'choose'

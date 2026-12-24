@@ -23,7 +23,8 @@ class Source extends Node {
     starts.push({ on: this.context, at })
     setTimeout(() => this.onended?.(), (at + this.buffer!.duration - this.context.currentTime) * 1000)
   }
-  stop() {
+  stop(at: number) {
+    stops.push({ on: this.context, at })
     setTimeout(() => this.onended?.(), 60)
   }
 }
@@ -45,6 +46,7 @@ let latency = 0.02
 let tap: Node
 let raw: Node
 let starts: { on: Context; at: number }[]
+let stops: { on: Context; at: number }[]
 let said: FromMic[]
 let talk: ReturnType<typeof talker>
 
@@ -56,6 +58,7 @@ beforeEach(() => {
   vi.stubGlobal('AudioBuffer', class { duration: number; constructor(o: { length: number; sampleRate: number }) { this.duration = o.length / o.sampleRate } copyToChannel() {} })
   latency = 0.02
   starts = []
+  stops = []
   said = []
   volumes = []
   const ctx = new Context()
@@ -118,6 +121,26 @@ describe('the microphone while it speaks', () => {
     volumes = []
     talk.softer(true)
     expect(volumes).toEqual([])
+  })
+
+  it('the speakers wait for the tap, which gives out 32 ms at a time: else they were softer than what they are held against', async () => {
+    await says(1)
+    await pass(300)
+    // The tap has given out 40 ms more than when it began, by its own clock.
+    const at = tap.context as { from: number }
+    at.from -= 40
+    volumes = []
+    talk.softer(true)
+    const [play, beside] = volumes
+    const now = (c: Context) => c.currentTime
+    expect(play.at - now(play.on)).toBeCloseTo(0.043, 3)
+    expect(beside.at - now(beside.on)).toBeCloseTo(0.003, 3)
+    // What it falls silent with goes by the same moment, on either clock.
+    volumes = []
+    talk.hush()
+    const [a, b] = [stops.find((s) => s.on === play.on)!, stops.find((s) => s.on === beside.on)!]
+    expect(a.at - volumes[0].at).toBeCloseTo(b.at - volumes[1].at, 3)
+    expect(b.at - a.at).toBeCloseTo(beside.at - play.at, 3)
   })
 
   it('the last of its sound goes by its own number, also when that arrives after it is over', async () => {

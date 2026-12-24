@@ -23,6 +23,8 @@ const LOUD_END = 0.9
 const ROOM = -72
 const JUST_SAID = 78
 const ENOUGH = 14
+/** The windows before it began to talk that tell how loud the room is. */
+export const roomOf = (before: Float32Array[]): Float32Array[] => before.slice(0, Math.max(ENOUGH, before.length - JUST_SAID))
 /** What is left at first of what it says in the same pitch, and of all of it, in dB: a bent speaker makes sounds of its own. */
 const AT_FIRST = { same: -4, all: -16 }
 /** What was learned is right nine times in ten: it goes up for more at once, and down slowly. In dB a window, for the first second and after. */
@@ -83,7 +85,7 @@ export class Near {
 
   /** `before`: the windows before it began to talk, some seconds of them, which tell how loud the room is. `left`: what was learned the last time. */
   constructor(before: Float32Array[], left: Left | null = null) {
-    const all = before.slice(0, Math.max(ENOUGH, before.length - JUST_SAID)).map((w) => bandsOf(w, EDGES))
+    const all = roomOf(before).map((w) => bandsOf(w, EDGES))
     this.room = Float64Array.from({ length: BANDS }, (_, b) => Math.max(ROOM, all.map((x) => x[b]).sort((x, y) => x - y)[Math.floor(all.length * LOUD_END)] ?? ROOM))
     this.left = left ? { same: left.same.slice(), all: left.all.slice(), windows: left.windows } : { same: new Float64Array(BANDS).fill(AT_FIRST.same), all: new Float64Array(BANDS).fill(AT_FIRST.all), windows: 0 }
   }
@@ -112,6 +114,13 @@ export class Near {
   }
   learned(): Left {
     return this.left
+  }
+  /** It is another room than the one what is left of its voice was learned in: that says nothing here. */
+  anew(): void {
+    this.left.same.fill(AT_FIRST.same)
+    this.left.all.fill(AT_FIRST.all)
+    this.left.windows = 0
+    this.nobody(false)
   }
 
   /** The next window without its own voice, and that voice as it was taken out. */
@@ -200,9 +209,9 @@ export class Near {
     this.sum = 0
   }
 
-  /** The window just taken with what may be left of its own voice held down in it, for the words to be read from: half a window later than it came. */
-  held(rest: Float32Array): Float32Array {
-    const gain = Float64Array.from({ length: BANDS }, (_, b) => Math.max(LEAST, Math.sqrt(Math.max(0, 1 - USUAL * power(this.may(this.left, b) - this.rest[b])))))
+  /** The window just taken with what may be left of its own voice held down in it, for the words to be read from: half a window later than it came. `there`: that voice is in there at all. */
+  held(rest: Float32Array, there = true): Float32Array {
+    const gain = Float64Array.from({ length: BANDS }, (_, b) => (there ? Math.max(LEAST, Math.sqrt(Math.max(0, 1 - USUAL * power(this.may(this.left, b) - this.rest[b])))) : 1))
     const out = new Float32Array(WINDOW)
     for (const at of [0, HALF]) {
       const re = new Float64Array(WINDOW)

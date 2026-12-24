@@ -22,7 +22,11 @@ beforeEach(() => {
   said.log.length = 0
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
-const soon = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+/** In steps: a helper takes a turn or two to answer, and where the timers are 16 ms apart (Windows) so is each of those. */
+const soon = async (ms = 5) => {
+  for (let i = 0; i < 5; i++) await tick(ms / 5)
+}
 
 /** The computer's sound, and helpers for it that do as mute.swift and mute.ps1 do. `away`: headphones that were put away. */
 function computer(o: { muted?: boolean; none?: boolean; hangs?: number } = {}) {
@@ -48,7 +52,7 @@ function computer(o: { muted?: boolean; none?: boolean; hangs?: number } = {}) {
     }
     const me = { stop: () => exit(null, 'SIGKILL'), look: () => void (holds && !c.away && off()) }
     c.running.push(me)
-    void soon(0).then(() => {
+    void tick().then(() => {
       if (n <= (o.hangs ?? 0)) return
       if (holds) off()
       stdin.on('data', (d: Buffer) => {

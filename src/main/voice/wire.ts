@@ -31,8 +31,8 @@ export type ToEar =
   | { type: 'teach'; on: boolean }
   /** Mayorly is about to say something out loud: it is told when nobody is speaking (`turn`). */
   | { type: 'turn' }
-  /** How this microphone's room gave its voice back the last time Mayorly ran. */
-  | ({ type: 'room' } & Learned)
+  /** How the speakers in use give its voice back to this microphone, as far as that is known from before. */
+  | { type: 'room'; known: Learned | null }
 
 /** Something said, as words and measures. The sound it came from is dropped with it. */
 export interface Heard {
@@ -78,7 +78,8 @@ export type FromEar =
 
 /** What the microphone's page tells the shell. */
 export type FromMic =
-  | { type: 'open'; mic: string } | { type: 'mics'; mics: string[] } | { type: 'failed'; name: string; why: string } | { type: 'lost' }
+  /** `out`: what this computer plays through, by the system's name for it; empty where it has none. */
+  | { type: 'open'; mic: string; out: string } | { type: 'out'; out: string } | { type: 'mics'; mics: string[] } | { type: 'failed'; name: string; why: string } | { type: 'lost' }
   /** It had fallen behind the microphone, by so many ms, and began anew at it. */
   | { type: 'behind'; ms: number }
   /** Of something said out loud: its next piece has begun; and it is over, or was cut off. */

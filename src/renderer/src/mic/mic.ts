@@ -17,12 +17,15 @@ let want: MicWant = { mic: '', ownSound: false }
 let out: MessagePort | null = null
 /** What the sound is taken from the microphone by: without speakers, since an output held open all day would keep them, and the computer, awake. */
 interface Tapped { ctx: AudioContext; tap: AudioNode; source: AudioNode; behind: Behind; since: number }
-let open: (OpenMic & Tapped & { stream: MediaStream; port: MessagePort; label: string; choice: string }) | null = null
+let open: (OpenMic & Tapped & { stream: MediaStream; port: MessagePort; label: string; choice: string; out: string }) | null = null
 /** Each opening gives way to a later one. */
 let turn = 0
 const talk = talker({ says, mic: () => open })
 
-const inputs = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput')
+const devices = () => navigator.mediaDevices.enumerateDevices()
+const inputs = (all: MediaDeviceInfo[]) => all.filter((d) => d.kind === 'audioinput')
+/** What Mayorly's own voice comes out of: how it comes back goes by that as well. */
+const speakers = (all: MediaDeviceInfo[]) => all.find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? ''
 const names = (all: MediaDeviceInfo[]) => realMics(all).map((d) => d.label).filter(Boolean)
 
 function shut() {
@@ -40,19 +43,24 @@ function shut() {
 async function tapped(stream: MediaStream, port: MessagePort): Promise<Tapped> {
   // One window of the detector's at a time, or it would be at work 125 times a second for the same.
   const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
-  await ctx.audioWorklet.addModule('./mic-tap.js')
-  const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
-  tap.port.onmessage = (e: MessageEvent<Sound>) => {
-    // Another one is at the microphone, or still is.
-    if (open?.ctx !== ctx) return
-    // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
-    port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
-    look(e.data.still ?? 0)
+  try {
+    await ctx.audioWorklet.addModule('./mic-tap.js')
+    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+    tap.port.onmessage = (e: MessageEvent<Sound>) => {
+      // Another one is at the microphone, or still is.
+      if (open?.ctx !== ctx) return
+      // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
+      port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
+      look(e.data.still ?? 0)
+    }
+    const source = ctx.createMediaStreamSource(stream)
+    source.connect(tap, 0, 0)
+    await ctx.resume()
+    return { ctx, tap, source, behind: new Behind(), since: performance.now() }
+  } catch (err) {
+    void ctx.close().catch(() => {})
+    throw err
   }
-  const source = ctx.createMediaStreamSource(stream)
-  source.connect(tap, 0, 0)
-  await ctx.resume()
-  return { ctx, tap, source, behind: new Behind(), since: performance.now() }
 }
 
 /** It falls behind the microphone each time the computer hiccups (behind.ts): once nobody speaks, another one begins at the same microphone, and what waits before this one goes with it. */
@@ -86,8 +94,15 @@ async function start() {
   const port = out
   if (!port) return
   shut()
+  /** What is open by now. Another one has taken its place meanwhile, or it came to nothing: no microphone stays open that nobody listens to. */
+  let stream: MediaStream | null = null
+  let end: Tapped | null = null
+  const undo = () => {
+    stream?.getTracks().forEach((t) => t.stop())
+    void end?.ctx.close().catch(() => {})
+  }
   try {
-    const choice = pickMic(await inputs(), want.mic)
+    const choice = pickMic(inputs(await devices()), want.mic)
     /** `own`: whether all this computer plays is to be taken out of it. */
     const ask = (own: boolean) =>
       navigator.mediaDevices.getUserMedia({
@@ -104,26 +119,26 @@ async function start() {
           latency: { ideal: 0.032 },
         } as MediaTrackConstraints,
       })
-    const stream = await ask(want.ownSound).catch((err: unknown) => {
+    stream = await ask(want.ownSound).catch((err: unknown) => {
       // Refused, or a system too old for it: the microphone all the same.
       if (!want.ownSound) throw err
       return ask(false)
     })
-    if (mine !== turn) return stream.getTracks().forEach((t) => t.stop())
-    const end = await tapped(stream, port)
-    if (mine !== turn) {
-      stream.getTracks().forEach((t) => t.stop())
-      return void end.ctx.close()
-    }
+    if (mine !== turn) return undo()
+    end = await tapped(stream, port)
+    if (mine !== turn) return undo()
     const [track] = stream.getAudioTracks()
-    open = { ...end, stream, port, clean: cancels(stream), label: track.label, choice: choice.name }
+    const all = await devices()
+    if (mine !== turn) return undo()
+    open = { ...end, stream, port, clean: cancels(stream), label: track.label, choice: choice.name, out: speakers(all) }
     track.onended = () => {
       says({ type: 'lost' })
       void start()
     }
-    says({ type: 'open', mic: track.label })
-    says({ type: 'mics', mics: names(await inputs()) })
+    says({ type: 'open', mic: track.label, out: open.out })
+    says({ type: 'mics', mics: names(inputs(all)) })
   } catch (err) {
+    undo()
     if (mine !== turn) return
     shut()
     const e = err as { name?: string; message?: string }
@@ -131,14 +146,15 @@ async function start() {
   }
 }
 
-// One plugged in or taken out: the one picked may be back, or the system's own choice another.
+// One plugged in or taken out: the one picked may be back, or the system's own choice another. Or it plays through others by now.
 let settle = 0
 navigator.mediaDevices.ondevicechange = () => {
   window.clearTimeout(settle)
   settle = window.setTimeout(async () => {
-    const all = await inputs()
-    says({ type: 'mics', mics: names(all) })
-    if (out && (!open || open.choice !== pickMic(all, want.mic).name)) void start()
+    const all = await devices()
+    says({ type: 'mics', mics: names(inputs(all)) })
+    if (out && (!open || open.choice !== pickMic(inputs(all), want.mic).name)) return void start()
+    if (open && open.out !== speakers(all)) says({ type: 'out', out: (open.out = speakers(all)) })
   }, 700)
 }
 

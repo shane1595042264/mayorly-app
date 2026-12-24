@@ -90,7 +90,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       drop: () => void w.dropped++,
     },
     print: { load: () => o.print ?? null, save: (p) => void (w.kept = p) },
-    rooms: { load: (mic) => o.knows?.[mic] ?? null, save: (mic, l) => void w.learned.push([mic, l.left.windows]) },
+    rooms: { load: (mic, out) => o.knows?.[`${mic} > ${out}`] ?? null, save: (mic, out, l) => void w.learned.push([`${mic} > ${out}`, l.left.windows]) },
     asleep: { load: () => !!o.asleep, save: (on) => void w.slept.push(on) },
     idle: () => w.idle, battery: () => w.battery,
     calls: {
@@ -142,7 +142,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     /** Its models loaded and its microphone open. */
     up() {
       w.ear?.({ type: 'ready', ms: 900 })
-      w.mic?.({ type: 'open', mic: 'MacBook Pro Microphone' })
+      w.mic?.({ type: 'open', mic: 'MacBook Pro Microphone', out: 'MacBook Pro Speakers' })
     },
     /** Its page: the piece that begins, and that it is over. */
     says: (i: number) => w.mic?.({ type: 'says', id: w.talk.at(-1)!.id, i }),
@@ -265,7 +265,7 @@ describe('when it listens', () => {
     const asked = r.w.wanted.length
     await pass(36 * SEC)
     expect([r.w.runs, r.w.wanted.length]).toEqual([2, asked + 1])
-    r.w.mic!({ type: 'open', mic: 'Desk mic' })
+    r.w.mic!({ type: 'open', mic: 'Desk mic', out: '' })
     expect(r.service.status()).toMatchObject({ phase: 'on', mic: 'Desk mic' })
     for (let i = 0; i < 3; i++) {
       r.w.ear!({ type: 'gone', why: 'code 9' })
@@ -295,7 +295,7 @@ describe('when it listens', () => {
     const asked = r.w.wanted.length
     r.set({ mic: 'Desk mic' })
     expect(r.w.wanted.slice(asked)).toEqual([{ mic: 'Desk mic', ownSound: false }])
-    r.w.mic!({ type: 'open', mic: 'Desk mic' })
+    r.w.mic!({ type: 'open', mic: 'Desk mic', out: '' })
     await r.hear('switch to the dishes')
     expect(r.title()).toBe('Dishes')
     expect(r.service.light().deaf).toBeNull()
@@ -1550,13 +1550,13 @@ describe('out loud', () => {
     await r.done(true)
     await pass(700)
     expect(r.aloud().times).toBe(1)
-    r.w.mic!({ type: 'open', mic: 'Headset' })
+    r.w.mic!({ type: 'open', mic: 'Headset', out: 'Headset' })
     await pass(100)
     expect(r.aloud()).toMatchObject({ times: 2, pieces: [1, 2], all: true })
     // One that is opened again later has nothing to go on with.
     await r.done()
     await pass(9_000)
-    r.w.mic!({ type: 'open', mic: 'MacBook Pro Microphone' })
+    r.w.mic!({ type: 'open', mic: 'MacBook Pro Microphone', out: 'MacBook Pro Speakers' })
     await pass(100)
     expect(r.aloud().times).toBe(2)
   })
@@ -1937,15 +1937,15 @@ describe('out loud', () => {
 
   it('says in the log how its voice came back, in numbers', async () => {
     const r = await asking()
-    const back = { type: 'returned', windows: 90, back: -19.6, room: -48.3, least: -14.2, late: 118.4, clean: false, slips: 0, doubts: 1, most: 14, near: true } as const
+    const back = { type: 'returned', windows: 90, back: -19.6, room: -48.3, least: -14.2, late: 118.4, clean: false, fits: null, slips: 0, doubts: 1, most: 14, near: true } as const
     r.w.ear!(back)
-    r.w.ear!({ ...back, slips: 2, near: false })
+    r.w.ear!({ ...back, fits: 0.9912, slips: 2, near: false })
     r.w.ear!({ ...back, late: null, least: null, doubts: 0, most: 0, near: false })
     r.w.ear!({ ...back, least: null, doubts: 0, most: 0, near: false })
     r.w.ear!({ ...back, clean: true, doubts: 2 })
     expect(r.w.logged.filter((l) => l.includes('its own voice came back')).map((l) => l.replace('[voice] ', ''))).toEqual([
       'its own voice came back at -20 dB in a room of -48 dB, 118 ms late, with -14 dB of it left at best; 1 doubt, 14 at the most, somebody spoke',
-      'its own voice came back at -20 dB in a room of -48 dB, 118 ms late, which changed 2 times, with -14 dB of it left at best; 1 doubt, 14 at the most',
+      'its own voice came back at -20 dB in a room of -48 dB, 118 ms late, which changed 2 times, as in the room it knew by 0.991, with -14 dB of it left at best; 1 doubt, 14 at the most',
       'its own voice came back at -20 dB in a room of -48 dB, not found in the microphone; 0 doubts, 0 at the most',
       'its own voice came back at -20 dB in a room of -48 dB, 118 ms late; 0 doubts, 0 at the most',
       'its own voice came back at -20 dB in a room of -48 dB, taken out by the browser; 2 doubts, 14 at the most, somebody spoke',
@@ -1975,12 +1975,20 @@ describe('out loud', () => {
     expect(log()).toEqual(['somebody spoke as it ended', 'no words in what was said into it'])
   })
 
-  it('what is learned of the room is kept with the microphone, and told to the next voice process that opens it', async () => {
-    const learned = { room: new Float32Array(2048), left: { same: new Float64Array(12), all: new Float64Array(12), windows: 90 } }
-    const r = listening({ knows: { 'MacBook Pro Microphone': learned } })
-    expect(r.w.posted.filter((m) => m.type === 'room')).toEqual([{ type: 'room', ...learned }])
-    r.w.ear!({ type: 'room', ...learned })
-    expect(r.w.learned).toEqual([['MacBook Pro Microphone', 90]])
+  it('what is learned of the room is kept with the microphone and the speakers, and told to the next voice process that opens them', async () => {
+    const learned = (windows: number) => ({ room: new Float32Array(2048), left: { same: new Float64Array(12), all: new Float64Array(12), windows } })
+    const r = listening({ knows: { 'MacBook Pro Microphone > MacBook Pro Speakers': learned(90), 'MacBook Pro Microphone > Monitor': learned(70) } })
+    const rooms = () => r.w.posted.splice(0).flatMap((m) => (m.type === 'room' ? [m.known?.left.windows ?? null] : []))
+    expect(rooms()).toEqual([90])
+    r.w.ear!({ type: 'room', ...learned(91) })
+    expect(r.w.learned.splice(0)).toEqual([['MacBook Pro Microphone > MacBook Pro Speakers', 91]])
+    // Other speakers, with the same microphone; then headphones, of which nothing is known.
+    r.w.mic!({ type: 'out', out: 'Monitor' })
+    expect(rooms()).toEqual([70])
+    r.w.ear!({ type: 'room', ...learned(71) })
+    r.w.mic!({ type: 'out', out: 'AirPods' })
+    expect(rooms()).toEqual([null])
+    expect(r.w.learned).toEqual([['MacBook Pro Microphone > Monitor', 71]])
   })
 
   it('somebody whose voice is like its own is heard once it knows theirs', async () => {

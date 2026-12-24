@@ -18,7 +18,11 @@ const AGAIN = 2
 export const GAP_MS = 400
 export const PAUSE_MS = 3_000
 
+/** A number is written as a word by the recognizer, and as a digit where Mayorly read it out. */
+const DIGIT: Record<string, string> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12' }
 const wordsOf = (x: string) => foldSearch(x).split(' ').filter(Boolean)
+const same = (a: string, b: string) => (DIGIT[a] ?? a) === (DIGIT[b] ?? b)
+const holds = (all: string[], w: string) => all.some((x) => same(x, w))
 /** One of the things it says: from when, and for how long. Null when it was not said, or not yet. `cut`: somebody spoke into it, and it fell silent. */
 export interface Spoken { text: string; at: number | null; ms: number; cut?: boolean }
 /**
@@ -53,7 +57,7 @@ export function spokenBy({ said, yet }: During, heard: string): boolean {
   if (!words.length) return false
   const apart = (p: string) => {
     const its = wordsOf(p)
-    return words.every((w) => its.includes(w)) ? 0 : Math.min(soundsApart(heard, p), soundsApart(heard, its.slice(1).join(' ')))
+    return words.every((w) => holds(its, w)) ? 0 : Math.min(soundsApart(heard, p), soundsApart(heard, its.slice(1).join(' ')))
   }
   const near = Math.min(1, ...said.map(apart))
   return near <= 0.35 && yet.every((p) => apart(p) >= near)
@@ -69,7 +73,7 @@ const NUMBER = /^(?:one|won|two|to|too|three|four|for|five|\d)$/
  */
 export function withoutOwn(heard: string, own: string[]): string | null {
   const words = heard.split(/\s+/).filter((w) => wordsOf(w).length)
-  const its = (w: string) => wordsOf(w).every((x) => own.includes(x))
+  const its = (w: string) => wordsOf(w).every((x) => holds(own, x))
   const from = words.findIndex((w) => !its(w))
   if (from < 0) return null
   const rest = words.slice(from).join(' ')

@@ -83,8 +83,10 @@ const listener = () =>
     },
     heard: (u) => {
       const { text, plain, sure, strain, who } = u as typeof u & Studied
+      const [from, to] = [Math.ceil(((u.lag + u.ms) * RATE) / 1000 / WINDOW) + 8, Math.floor((u.lag * RATE) / 1000 / WINDOW) - 4]
+      if (meant(u)) floor.said(from, to, (windows) => ((print) => !!who && !!print && sameVoice(who, print))(engine!.voice(joined(windows))))
+      floor.heard(from, to)
       // Whether it was Mayorly's own voice after all, which came through the canceller and past the floor.
-      if (meant(u)) floor.said(Math.ceil(((u.lag + u.ms) * RATE) / 1000 / WINDOW) + 8, Math.floor((u.lag * RATE) / 1000 / WINDOW) - 4)
       const its = who && floor.voice()
       const print = its ? engine!.voice(its) : null
       say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over, ...(print ? { own: likeness(voiceprint([[...print]]), who!) } : {}) })
@@ -93,6 +95,11 @@ const listener = () =>
   })
 
 let ears: Listener | null = null
+const joined = (windows: Float32Array[]) => {
+  const all = new Float32Array(windows.length * WINDOW)
+  windows.forEach((w, i) => all.set(w, i * WINDOW))
+  return all
+}
 const floor = new Floor({
   feed(w, nothing) {
     quiet ||= nothing
@@ -102,8 +109,7 @@ const floor = new Floor({
   voiced: (windows) => engine!.voiced(raised(windows, most)),
   softer: (on) => port?.postMessage({ softer: on } satisfies ToPage),
   perhaps(windows) {
-    const samples = new Float32Array(windows.length * WINDOW)
-    windows.forEach((w, i) => samples.set(w, i * WINDOW))
+    const samples = joined(windows)
     void (async () => {
       const [words, plain] = [await engine!.words(samples), await engine!.words(samples, true)]
       const short = (x: string) => plainly(x) ?? nodded(x)
@@ -173,7 +179,7 @@ shell.on('message', (e) => {
     port?.close()
     port = e.ports[0] ?? null
     ears = null
-    floor.forget()
+    floor.knew(null)
     port?.on('message', (x) => {
       const s = x.data as Sound
       if (s?.sound instanceof Float32Array && s.sound.length <= RATE) sound(s)
@@ -183,7 +189,7 @@ shell.on('message', (e) => {
     expected = m
     engine?.expect(m.phrases, m.names ?? [])
   } else if (m.type === 'room') {
-    floor.knew(m)
+    floor.knew(m.known)
   } else if (m.type === 'crowd') {
     crowd = m.until
   } else if (m.type === 'teach') {

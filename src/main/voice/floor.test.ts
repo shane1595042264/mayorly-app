@@ -112,7 +112,25 @@ describe('while Mayorly speaks', () => {
       for (const w of windowsOf(room(2))) f.take(w, null)
       for (const w of windowsOf(plus(speech(9, 6, -30), room(6)))) f.take(w, null)
       for (const w of windowsOf(room(1, 7))) f.take(w, null)
-      if (told) f.said(Math.ceil((7 * RATE) / WINDOW), Math.floor(RATE / WINDOW))
+      if (told) f.said(Math.ceil((7 * RATE) / WINDOW), Math.floor(RATE / WINDOW), () => false)
+      const mic = windowsOf(plus(returned(SAID, 40, gone), placed(speech(9, 0.9, -34), 1.5, 3), room(3)))
+      windowsOf(SAID).forEach((own, i) => f.take(mic[i], own, 1, true))
+      return over.length
+    }
+    expect([asks(false), asks(true)]).toEqual([0, 1])
+  })
+
+  it('nor is what the same voice said before that; what another did is', () => {
+    const asks = (theirs: boolean) => {
+      const { over, floor: f } = floor()
+      const at = (s: number) => Math.round((s * RATE) / WINDOW)
+      for (const w of windowsOf(room(4))) f.take(w, null)
+      for (const w of windowsOf(plus(speech(9, 6, -30), room(6)))) f.take(w, null)
+      f.heard(at(6), 0)
+      for (const w of windowsOf(plus(placed(speech(9, 1, -30), 1, 5), room(5, 7)))) f.take(w, null)
+      const compared: number[] = []
+      f.said(at(4), at(3), (windows) => (compared.push(windows.length), theirs))
+      expect(compared).toEqual([at(6)])
       const mic = windowsOf(plus(returned(SAID, 40, gone), placed(speech(9, 0.9, -34), 1.5, 3), room(3)))
       windowsOf(SAID).forEach((own, i) => f.take(mic[i], own, 1, true))
       return over.length
@@ -171,6 +189,57 @@ describe('with its voice still in the sound', () => {
     expect(into.least).toBeLessThan(-10)
   })
 
+  it('nor where it is not in there at all any more: muted, or headphones plugged in, in the middle of it', () => {
+    const { fed, over, softer, floor: f } = floor()
+    talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
+    const [own, n] = [talks[3], fed.length]
+    const mic = plus(back(own).map((v, i) => (i < 1.5 * RATE ? v : 0)), room(4, 77))
+    windowsOf(own).forEach((x, i) => f.take(windowsOf(mic)[i], x, 9, false))
+    for (const w of windowsOf(room(0.5))) f.take(w, null)
+    expect([over, softer]).toEqual([[], []])
+    // And what the listener is given as it ends is the room, not its own voice turned round.
+    const heard = fed.slice(n).filter((x) => !x.nothing).map(({ w }) => 10 * Math.log10(w.reduce((a, v) => a + v * v, 0) / w.length))
+    expect(heard.length).toBeGreaterThan(20)
+    expect(Math.max(...heard)).toBeLessThan(-60)
+    says(f, talks[0], 10)
+    expect(over).toEqual([])
+  })
+
+  it('nor in another room, or through other speakers, than it knows; and it says how well that fitted', () => {
+    const { over, floor: f } = floor()
+    talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
+    expect(says(f, talks[3], 4).fits).toBeGreaterThan(0.975)
+    const other = (x: Float32Array) => back(x, -6).map((_, i, b) => 0.5 * b[i] + 0.6 * (b[i - 7] ?? 0) - 0.5 * (b[i - 23] ?? 0) + 0.4 * (b[i - 61] ?? 0))
+    const mic = windowsOf(plus(other(talks[0]), room(5, 78)))
+    windowsOf(talks[0]).forEach((x, i) => f.take(mic[i], x, 11, false))
+    let told: Returned | null = null
+    for (const w of windowsOf(room(0.5))) told = f.take(w, null) ?? told
+    expect(told!.fits).toBeLessThan(0.975)
+    expect(over).toEqual([])
+  })
+
+  it('into headphones whoever is heard is somebody, but no film that was on before', () => {
+    for (const [film, near, stops] of [[null, null, 0], [null, -34, 1], [-44, null, 0], [-44, -26, 1]] as const) {
+      const { over, floor: f } = floor()
+      const others = film === null ? noise(1, 26, -120) : speech(21, 26, film)
+      const all = plus(others, noise(5, 26, -66))
+      for (const w of windowsOf(all.subarray(0, 21 * RATE))) f.take(w, null)
+      const own = talks[1]
+      const mic = windowsOf(plus(all.subarray(21 * RATE), ...(near === null ? [] : [placed(speech(9, 0.9, near), 1.5, 4)])))
+      windowsOf(own).forEach((x, i) => f.take(mic[i], x, 1, false))
+      expect([film, near, over.length]).toEqual([film, near, stops])
+      if (stops) expect((over[0] * WINDOW) / RATE).toBeLessThan(2)
+    }
+  })
+
+  it('keys make it no softer, only what may be a voice does', () => {
+    const softer: boolean[] = []
+    const f = new Floor({ feed: () => {}, voiced: () => false, softer: (on) => void softer.push(on), over: () => {}, perhaps: () => {} })
+    talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
+    says(f, talks[3], 4, placed(spoken(9, 1.2, -20), 2, 4))
+    expect(softer).toEqual([])
+  })
+
   it('nor when it comes back at another place from one moment to the next, as on a busy computer', () => {
     const { over, floor: f } = floor()
     talks.slice(0, 3).forEach((x, i) => says(f, x, i + 1))
@@ -209,7 +278,7 @@ describe('with its voice still in the sound', () => {
     const two = floor()
     two.floor.knew(one.floor.learned()!)
     expect(early(two)[0]).toBeLessThan(2.2)
-    two.floor.forget()
+    two.floor.knew(null)
     expect(two.floor.learned()).toBeNull()
   })
 })

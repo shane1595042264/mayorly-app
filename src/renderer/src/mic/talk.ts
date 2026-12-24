@@ -56,11 +56,17 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
   let last = 0
 
   const behind = (t: Talk) => Math.max(0, (t.play.outputLatency || 0) - BEHIND)
-  /** As loud as this from now on: in the speakers, and in what the voice process holds against what is heard, at the same moment of the sound. */
+  /**
+   * As loud as this from now on: in the speakers, and in what the voice process holds against what is heard, at the same
+   * moment of the sound. The tap goes by 32 ms at a time, and what it has given out by now cannot be made softer any
+   * more, so the speakers wait for it, or it would hear them get softer by themselves. When that is, by either clock.
+   */
   function volume(t: Talk, to: number, over: number) {
-    const at = t.play.currentTime + 0.003
+    const apart = (t.apart ?? t.mic.ctx.currentTime - t.play.currentTime) + behind(t)
+    const at = Math.max(t.play.currentTime, t.mic.ctx.currentTime - apart) + 0.003
     t.out.gain.setTargetAtTime(to, at, over)
-    t.shadow.gain.setTargetAtTime(to, at + (t.apart ?? t.mic.ctx.currentTime - t.play.currentTime) + behind(t), over)
+    t.shadow.gain.setTargetAtTime(to, at + apart, over)
+    return { at, apart }
   }
   /** The sound of it is over: the speakers, the tap's second input. */
   function gone(t: Talk) {
@@ -81,8 +87,8 @@ export function talker(o: { says(m: FromMic): void; mic(): OpenMic | null }) {
     const t = now
     if (!t || t.over) return
     for (const x of t.timers.splice(0)) window.clearTimeout(x)
-    volume(t, 0, FADE)
-    for (const s of t.sources) s.stop(s.context.currentTime + 6 * FADE + (s.context === t.play ? 0 : behind(t)))
+    const { at, apart } = volume(t, 0, FADE)
+    for (const s of t.sources) s.stop(at + 6 * FADE + (s.context === t.play ? 0 : apart))
     done(t, true)
   }
 

@@ -95,6 +95,23 @@ describe('voice: an answer said into its voice', () => {
     for (const words of ['yes, one', "it's one", 'the one', 'to', 'too', 'for']) expect(into(words, words, 0.9).kind, words).toBe('none')
   })
 
+  it('a bare "no" is what is left of "yes, the first one" or "two" as often as not: it takes both hearings, and among several choices it is asked again', () => {
+    const never = { says: 'Never mind' }
+    for (const [text, plain] of [['Yes.', 'No.'], ['No.', 'Yes.'], ['No.', 'No.'], ['No.', 'So.']]) expect(into(text, plain).kind, `${text} ${plain}`).toBe('none')
+    for (const words of ['Never mind.', 'None of them.', 'Cancel that.']) expect(into(words), words).toMatchObject(never)
+    // Right behind it, by both of them, or in the quiet it is one.
+    const after = (text: string, plain: string, said: 'after' | undefined) => hear(open, { text, plain, sure: 0.3, strain: 0.1, ms: 300, ...(said && { into: said }) }, w.s, T0 + 1_000, EAGER).reply
+    expect(after('No.', 'So', 'after').kind).toBe('none')
+    expect(after('No.', 'No.', 'after')).toMatchObject(never)
+    expect(after('No.', 'No.', undefined)).toMatchObject(never)
+    // To a question that takes one it is an answer, also said into it.
+    const other = world()
+    other.run({ type: 'entry/capture', text: '1:1 with Mike' })
+    const one = say(other.s, ['switch to 1:1 with Dana'])
+    expect(one.replies[0]).toMatchObject({ kind: 'choose', says: 'Did you mean 1:1 with Mike?' })
+    expect(hear(one.v, { text: 'No.', plain: 'No.', sure: 0.7, strain: 0, ms: 300, into: true }, other.s, T0 + 1_000, EAGER).reply).toMatchObject(never)
+  })
+
   it('a question, a refusal or something about somebody that ends in "the last one" is none', () => {
     for (const words of ['who ate the last one', 'what was the second one', 'wait, what was the second one', "what's number two", 'she took the last one', "I didn't mean the first one", "that isn't the first one", "don't take the last one", 'undo the last one', 'repeat the first one', 'you had the last one', 'where is the second one', 'we got the first one', 'is that the last one', 'did you see the first one']) {
       for (const sure of [0.35, 0.9]) expect(into(words, words, sure).kind, words).not.toBe('act')

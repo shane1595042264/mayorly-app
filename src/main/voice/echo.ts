@@ -32,19 +32,35 @@ const SAME = 6
 /**
  * What it knows of the room and what is heard now go together at the right place, by so much. One syllable goes with
  * itself at every period of its pitch as well, but not so well: the place is looked for again then, for so many blocks,
- * half a second. Less than the last, and they say nothing of how loud the speakers are.
+ * half a second. Less than `least`, and they say nothing of how loud the speakers are. Less than `room`, with what the
+ * room is loud by itself left out, and it is another room or other speakers: of 254 made-up rooms none was less in its
+ * own, at 0.985 and more, with somebody talking in it as without. Two clocks run apart, so it is tried at so many
+ * samples to both sides as well.
  */
-const FITS = { well: 0.9, blocks: 36, least: 0.4 }
+const FITS = { well: 0.9, blocks: 36, least: 0.4, room: 0.975, near: 6 }
 /** Quieter than this, as energy a sample, nothing was played that could be looked for. */
 const PLAYED = 1e-6
+/** It is looked for only where so much more is heard than the room by itself is loud: in its hiss there is a place that stands out as often as not. */
+const LOUDER = 1.5
+/**
+ * Half a second after it comes in at the latest its voice was found, at -54 dB with somebody talking in the room as well.
+ * So once so much of it was played, `blocks`, and `after` since something louder than the room was first heard, it is not
+ * looked for any more, or somebody else's voice would make a place; and what was taken for its own has to go with what was
+ * heard by then, by `least`.
+ */
+const PROOF = { blocks: 48, after: 36, least: 0.08, forgets: 0.93 }
+/** What is compared is compared without the low rumble of a room and its machines, which says nothing of a voice. */
+const CRISP = 0.9
 /**
  * A buffer on the way runs dry or over, on a busy computer, and all of a sudden it comes back at another place; or somebody
  * turns the speakers up. Much more is left of it then than of a person, but it fits what is heard as well as before, only
  * elsewhere, or louder: no person's voice does. Looked for in the last `last` samples, so far to both sides, where more than
  * `much` of what is heard is left and `its` of it would be its own; there it has to leave at most `most` of what is heard,
- * and `less` of what it leaves here.
+ * and `less` of what it leaves here. Not while it dies away, by `dying` of how loud it just was: what a room rings on with fits anywhere.
  */
-const SLIP = { last: 1024, far: 2400, much: 0.15, its: 0.05, most: 0.4, less: 0.3 }
+const SLIP = { last: 1024, far: 2400, much: 0.15, its: 0.05, most: 0.4, less: 0.3, dying: 0.1 }
+/** What is taken away has to be in there: where so much more is left than was heard it is not, just now. The speakers were turned off, or it goes into headphones. */
+const THERE = 1.5
 /** The filter as it was so many blocks ago, or twice that: what it has made of sound at the wrong place is no part of it. */
 const AGO = 16
 
@@ -131,6 +147,28 @@ const energy = (x: Float32Array | Float64Array) => {
   for (let i = 0; i < x.length; i++) all += x[i] * x[i]
   return all
 }
+/** The same without the rumble. */
+const crisp = (x: Float32Array | Float64Array) => {
+  let all = 0
+  for (let i = 1; i < x.length; i++) all += (x[i] - CRISP * x[i - 1]) ** 2
+  return all
+}
+/** What was heard and what of it would be its own: how far they go together, and each by itself. */
+const along = (heard: Float32Array, own: Float32Array) => {
+  const out = { both: 0, its: 1e-12, heard: 1e-12 }
+  for (let i = 1; i < heard.length; i++) {
+    const [h, o] = [heard[i] - CRISP * heard[i - 1], own[i] - CRISP * own[i - 1]]
+    out.both += h * o
+    out.its += o * o
+    out.heard += h * h
+  }
+  return out
+}
+/** How loud a room is by these windows of it, by its loud end, as energy a sample and without the rumble. */
+export function loudEnd(windows: Float32Array[]): number {
+  const all = windows.map((w) => crisp(w) / w.length).sort((a, b) => a - b)
+  return all[Math.floor(all.length * 0.9)] ?? 0
+}
 interface Part { re: Float64Array; im: Float64Array }
 const part = (): Part => ({ re: new Float64Array(N), im: new Float64Array(N) })
 /** How the speakers and the room give a sound back, as it was learned: what a click would come back as, 128 ms of it. */
@@ -146,19 +184,34 @@ export class Echo {
   private readonly played = new Float32Array(LATEST + SPAN + 2 * N)
   private readonly ears = new Float32Array(SPAN)
   private n = 0
+  /** The blocks before anything was played: the speakers may be seconds behind. */
+  private silent = 0
   /** How late it comes back, in samples; null until that is known. */
   late: number | null = null
   private seek = new Seek()
   /** Where it stood out last, and how often in a row. */
   private stood = { at: -1, times: 0 }
-  private readonly known: boolean
+  /** It began with what was learned the last time, and that fits here, as far as is known yet; and how well, 0 to 1. */
+  known: boolean
+  fits: number | null = null
   /** What it knew of the room a moment ago, and a moment before that. */
   private ago: Room[] = []
+  /** How loud it has just been, as energy. */
+  private peak = 0
   /** How often it came back at another place, or as loud as never before, from one moment to the next. */
   slips = 0
 
-  /** `room`: what was learned the last time. How late it comes back is looked for every time, as the speakers are opened anew, and how loud. */
-  constructor(room: Room | null = null) {
+  /** Nothing of it comes back: it goes into headphones, or the speakers are off. */
+  nowhere = false
+  /** For so many blocks it was looked for while something was played, and for so many when something louder than the room was first heard. */
+  private sought = 0
+  private louder: number | null = null
+  private proven = false
+  /** What was taken for its own beside what was heard, lately. */
+  private readonly goes = { both: 0, its: 1e-12, heard: 1e-12 }
+
+  /** `room`: what was learned the last time. How late it comes back is looked for every time, as the speakers are opened anew, and how loud. `beside`: how loud it is there without it (loudEnd). */
+  constructor(room: Room | null = null, private readonly beside = 0) {
     this.known = room?.length === ROOM
     if (!this.known) return
     this.h.forEach((h, j) => {
@@ -181,10 +234,11 @@ export class Echo {
     return out
   }
 
-  /** The next sound heard and what was played meanwhile, any number of whole blocks: what is left of it, and what of it was its own. */
-  take(heard: Float32Array, played: Float32Array): { left: Float32Array; own: Float32Array } {
+  /** The next sound heard and what was played meanwhile, any number of whole blocks: what is left of it, what of it was its own, and whether that was in there at all. */
+  take(heard: Float32Array, played: Float32Array): { left: Float32Array; own: Float32Array; there: boolean } {
     const left = new Float32Array(heard.length)
     const own = new Float32Array(heard.length)
+    let there = true
     for (let i = 0; i + B <= heard.length; i += B) {
       this.played.copyWithin(0, B)
       this.played.set(played.subarray(i, i + B), this.played.length - B)
@@ -192,11 +246,15 @@ export class Echo {
       this.ears.set(heard.subarray(i, i + B), SPAN - B)
       this.n++
       if (this.n % EVERY === 0) this.look()
+      if (!this.proven && this.sought >= PROOF.blocks && (this.louder === null || this.sought - this.louder >= PROOF.after)) this.prove()
       if (this.late !== null && this.n % AGO === 0) this.ago = [this.learned(), ...this.ago.slice(0, 1)]
-      this.block(0, left.subarray(i, i + B), own.subarray(i, i + B))
+      there = this.block(0, left.subarray(i, i + B), own.subarray(i, i + B)) && there
     }
-    if (this.slipped(heard, left, own)) for (let i = 0; i + B <= heard.length; i += B) this.block(heard.length - B - i, left.subarray(i, i + B), own.subarray(i, i + B))
-    return { left, own }
+    if (this.slipped(heard, left, own)) {
+      there = true
+      for (let i = 0; i + B <= heard.length; i += B) there = this.block(heard.length - B - i, left.subarray(i, i + B), own.subarray(i, i + B)) && there
+    }
+    return { left, own, there }
   }
 
   /** Whether what is left of this is its own voice from another place, or as loud as never before. It goes on from there then, and what was heard last is gone over again. */
@@ -204,7 +262,8 @@ export class Echo {
     const room = this.ago.at(-1)
     if (this.late === null || !room || heard.length > SLIP.last) return false
     const loud = energy(heard)
-    if (energy(left) < SLIP.much * loud || energy(own) < SLIP.its * loud) return false
+    this.peak = Math.max(0.8 * this.peak, loud)
+    if (loud < SLIP.dying * this.peak || energy(left) < SLIP.much * loud || energy(own) < SLIP.its * loud) return false
     near ??= transform(K)
     const { last, far } = SLIP
     // What it gives back, so far before what was heard last and after it.
@@ -217,8 +276,8 @@ export class Echo {
     for (let k = 0; k < K; k++) [a[k], b[k]] = [a[k] * c[k] - b[k] * d[k], a[k] * d[k] + b[k] * c[k]]
     near(a, b, true)
     // The high pitches count as well, or any two vowels would go together.
-    const its = a.slice(ROOM, ROOM + last + 2 * far).map((x, i) => x - 0.9 * a[ROOM + i - 1])
-    const now = Float64Array.from({ length: last }, (_, i) => this.ears[SPAN - last + i] - 0.9 * this.ears[SPAN - last + i - 1])
+    const its = a.slice(ROOM, ROOM + last + 2 * far).map((x, i) => x - CRISP * a[ROOM + i - 1])
+    const now = Float64Array.from({ length: last }, (_, i) => this.ears[SPAN - last + i] - CRISP * this.ears[SPAN - last + i - 1])
     const all = energy(now)
     a.fill(0).set(its)
     b.fill(0)
@@ -255,11 +314,14 @@ export class Echo {
     return true
   }
 
-  /** The block that was heard `ago` samples before the last one. */
-  private block(ago: number, left: Float32Array, own: Float32Array, learns = true) {
+  /** The block that was heard `ago` samples before the last one. Whether what was taken away was in there. */
+  private block(ago: number, left: Float32Array, own: Float32Array, learns = true): boolean {
     const d = this.ears.subarray(SPAN - B - ago, SPAN - ago)
     // What is played next is nobody's echo yet.
-    if (this.late === null) return left.set(d)
+    if (this.late === null) {
+      left.set(d)
+      return true
+    }
     // The newest partition: the block before and this one, as late as it comes back.
     const x = this.x.pop()!
     this.x.unshift(x)
@@ -284,16 +346,37 @@ export class Echo {
       left[i] = d[i] - own[i]
       e.re[B + i] = left[i]
     }
-    if (!learns) return
+    if (!learns) return true
+    const its = along(d, own)
+    for (const k of ['both', 'its', 'heard'] as const) this.goes[k] = PROOF.forgets * this.goes[k] + its[k]
+    if (crisp(left) > THERE * its.heard + 1e-9) {
+      // Nothing is learned from that either.
+      left.set(d)
+      return false
+    }
     fft(e.re, e.im)
     this.step(e)
+    return true
   }
 
+  /** Whether it comes back at all. */
+  private prove() {
+    this.proven = true
+    const { both, its, heard } = this.goes
+    if (this.late !== null && both > PROOF.least * Math.sqrt(its * heard)) return
+    this.late = null
+    this.nowhere = true
+  }
   /** Where it comes back: moved only for a place that is clearly another. */
   private look() {
+    if (this.nowhere) return
+    const silent = energy(this.played.subarray(-SPAN)) < PLAYED * SPAN
+    if (silent && this.late === null) this.silent = this.n
+    if (!silent) this.sought += EVERY
     // Once it is known it is only looked at now and then.
-    if (this.late !== null && this.stood.times >= TIMES && this.n % (8 * EVERY)) return
-    if (this.played.subarray(-SPAN).reduce((a, x) => a + x * x, 0) < PLAYED * SPAN) return
+    if (silent || (this.late !== null && this.stood.times >= TIMES && this.n % (8 * EVERY))) return
+    if (crisp(this.ears) < LOUDER * this.beside * SPAN) return
+    this.louder ??= this.sought
     const at = this.seek.take(this.ears, this.played)
     if (at === null) return void (this.stood.times = 0)
     this.stood = Math.abs(at - this.stood.at) <= SAME ? { at, times: this.stood.times + 1 } : { at, times: 1 }
@@ -303,13 +386,24 @@ export class Echo {
     this.late = late
     if (was !== null) return this.moved(late - was)
     if (this.known) {
-      const { fit, louder } = this.now()
-      if (fit < FITS.well && this.n < FITS.blocks) return void (this.late = null)
+      let best = { late, fit: -Infinity, louder: 1 }
+      for (let l = Math.max(0, late - FITS.near); l <= late + FITS.near; l++) {
+        this.late = l
+        const now = this.now()
+        if (now.fit > best.fit) best = { late: l, ...now }
+      }
+      const { fit, louder } = best
+      if (fit < FITS.well && this.n - this.silent < FITS.blocks) return void (this.late = null)
+      this.late = best.late
+      this.fits = Math.max(0, fit)
+      this.known = fit >= FITS.room
       // Somebody has turned the speakers up or down since: all of it is as much louder or softer.
       if (fit > FITS.least) for (const h of this.h) for (let k = 0; k < N; k++) {
         h.re[k] *= louder
         h.im[k] *= louder
       }
+      // Other speakers give it back a little like these: a better beginning than none, but it has all of it to learn.
+      if (!this.known) for (const p of this.p) p.fill(FIRST)
     }
     // What was heard meanwhile, gone over now: it knows the room that much sooner.
     const [left, own] = [new Float32Array(B), new Float32Array(B)]
@@ -319,20 +413,22 @@ export class Echo {
   /** How well what it knows of the room fits what is heard here now, 0 to 1, and how much louder that is. */
   private now(): { fit: number; louder: number } {
     const [left, own] = [new Float32Array(B), new Float32Array(B)]
-    let [both, its, heard] = [0, 0, 1e-12]
+    let [both, its, heard] = [0, 0, 0]
     for (let ago = SPAN - B; ago > 0; ago -= B) {
       this.block(ago, left, own, false)
-      for (let i = 0; i < B; i++) {
-        both += (left[i] + own[i]) * own[i]
-        its += own[i] ** 2
-        heard += (left[i] + own[i]) ** 2
-      }
+      const is = along(this.ears.subarray(SPAN - B - ago, SPAN - ago), own)
+      both += is.both
+      its += is.its
+      heard += is.heard
     }
     for (const x of this.x) {
       x.re.fill(0)
       x.im.fill(0)
     }
-    return { fit: both / Math.sqrt((its + 1e-12) * heard), louder: both / (its + 1e-12) }
+    // What of it is its own by this, and what is left beside how loud the room is anyway.
+    const is = both ** 2 / its
+    const rest = Math.max(0, heard - is - this.beside * (SPAN - B))
+    return { fit: (Math.sign(both) * Math.sqrt(is)) / Math.sqrt(is + rest + 1e-12), louder: both / its }
   }
 
   /** It comes back so many samples later than was known, or sooner: two clocks run apart. What was learned moves along. */

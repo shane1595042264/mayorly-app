@@ -44,7 +44,7 @@ export interface VoiceDeps {
   /** This person's voice, kept sealed on this computer. */
   print: { load(): Voiceprint | null; save(p: Voiceprint | null): void }
   /** How the room gives its voice back, by microphone. */
-  rooms: { load(mic: string): Learned | null; save(mic: string, l: Learned): void }
+  rooms: { load(mic: string, out: string): Learned | null; save(mic: string, out: string, l: Learned): void }
   /** That it was put to sleep, for the next launch: an update in the middle of a call is no "wake up". */
   asleep: { load(): boolean; save(on: boolean): void }
   /** Since the last key or mouse move, in ms. */
@@ -171,6 +171,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** Turned on a moment ago: it says so once it listens, which may be minutes later. */
   let greets = false
   let mic: string | null = null
+  /** What this computer plays through. */
+  let out = ''
   let mics: string[] = []
   /** What the microphone's page was asked to open. */
   let opened = ''
@@ -854,10 +856,10 @@ export function voiceService(o: VoiceDeps): VoiceService {
       })
     } else if (m.type === 'returned') {
       const db = (x: number) => `${Math.round(x)} dB`
-      const how = m.clean ? ', taken out by the browser' : m.late === null ? ', not found in the microphone' : `, ${Math.round(m.late)} ms late${m.slips ? `, which changed ${words(m.slips, 'time')}` : ''}${m.least === null ? '' : `, with ${db(m.least)} of it left at best`}`
+      const how = m.clean ? ', taken out by the browser' : m.late === null ? ', not found in the microphone' : `, ${Math.round(m.late)} ms late${m.slips ? `, which changed ${words(m.slips, 'time')}` : ''}${m.fits === null ? '' : `, as in the room it knew by ${m.fits.toFixed(3)}`}${m.least === null ? '' : `, with ${db(m.least)} of it left at best`}`
       log.info('[voice]', `its own voice came back at ${db(m.back)} in a room of ${db(m.room)}${how}; ${words(m.doubts, 'doubt')}, ${m.most} at the most${m.near ? ', somebody spoke' : ''}`)
     } else if (m.type === 'room') {
-      if (mic) o.rooms.save(mic, m)
+      if (mic) o.rooms.save(mic, out, m)
     } else {
       if (m.type === 'over') unclear = wordless = true
       aloud.fromEar(m)
@@ -888,13 +890,20 @@ export function voiceService(o: VoiceDeps): VoiceService {
     }
     if (m.type === 'says' || m.type === 'said') return aloud.fromPage(m)
     if (m.type === 'behind') return log.info('[voice]', `everything came ${m.ms} ms late by now: caught up with the microphone`)
+    // Headphones, or other speakers: its voice comes back in another way, which may be known as well.
+    const room = () => ears.post({ type: 'room', known: o.rooms.load(mic!, out) })
+    if (m.type === 'out') {
+      out = m.out
+      if (mic) room()
+      return
+    }
     if (opening) clearTimeout(opening)
     opening = null
     if (m.type === 'open') {
       mic = m.mic
+      out = m.out
       misses = 0
-      const room = o.rooms.load(mic)
-      if (room) ears.post({ type: 'room', ...room })
+      room()
       if (phase !== 'on') log.info('[voice]', `listening on ${words(mics.length || 1, 'microphone')} here, the ${want().mic ? 'one picked' : "system's own"}`)
       set('on')
       expect()
