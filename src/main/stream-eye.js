@@ -7,6 +7,8 @@
 // It also says when you bring a live stream page to the front (the window gains focus), so
 // Mayorly can put its stream task on the desk. The newest copy in a page wins: the extension
 // puts one into open stream tabs when it is installed or reloaded, and an older one steps aside.
+// On YouTube it also holds the video on screen while Mayorly has this computer's screen black for an
+// eye break, and lets it go on from there when that is over.
 
 /** RGBA pixels of a w x h frame in; per cell of a 32 x 18 grid: colourfulness, brightness, lit share. */
 function mayorlyGrid(data, w, h) {
@@ -100,6 +102,65 @@ function mayorlyWord(data, w, h) {
  */
 function mayorlyAdWords(text) {
   return /taking an ad break|right after this ad break|this ad supports twitch|stick around to support the stream/i.test(text)
+}
+
+/**
+ * An eye break: the video on screen waits until it is over (MAYOR-107). It asks Mayorly with what it
+ * knows and gets its answer as that changes, so the video stops as the screen goes black. `ask(rest)`:
+ * the answer, or null when there is none, as when Mayorly quit: over, then. `playing()`: the video on
+ * screen that plays, or null. `later(ms)`: a wait. `alive()`: whether this copy is still the page's.
+ * Only a video it paused itself goes on, and only while nobody has touched it since.
+ */
+function mayorlyRest(o) {
+  var held = null
+  // A break lasts 20 seconds: nothing stays paused for a word that never comes.
+  var MOST = 45000
+  var limit = null
+  var letGo = function () {
+    if (limit !== null) clearTimeout(limit)
+    limit = null
+    if (held) held.removeEventListener('play', letGo)
+    held = null
+  }
+  var goOn = function () {
+    var v = held
+    letGo()
+    if (!v || !v.isConnected || !v.paused || v.ended) return
+    var p = v.play()
+    if (p && p.catch) p.catch(function () {})
+  }
+  var hold = function () {
+    var v = o.playing()
+    if (!v || held) return
+    held = v
+    v.pause()
+    // Played by you, or by the page: yours from then on. Not for the play before it, whose event may still be on its way.
+    setTimeout(function () {
+      if (held === v) v.addEventListener('play', letGo)
+    }, 0)
+    limit = setTimeout(goOn, MOST)
+  }
+  return (async function () {
+    var rest = false
+    while (o.alive()) {
+      // Nothing to pause here, so nothing to ask.
+      if (!held && !o.playing()) {
+        rest = false
+        await o.later(1000)
+        continue
+      }
+      var r = await o.ask(rest)
+      if (!o.alive()) break
+      var now = !!(r && r.rest === true)
+      // One that began a while ago says nothing of a video that began since.
+      if (now && !rest && !(r.since > 2500)) hold()
+      if (!now) goOn()
+      rest = now
+      // Mayorly is not running, or is older than this: asked again now and then.
+      await o.later(!r ? 5000 : r.none ? 60000 : 200)
+    }
+    goOn()
+  })()
 }
 
 if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id) {
@@ -440,5 +501,52 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       if (!stopped) setTimeout(tick, armed ? every : 1000)
     }
     setTimeout(tick, 1000)
+    // Music goes on: it is not missed by looking away.
+    if (site === 'youtube' && host !== 'music.youtube.com') {
+      // The black over a window hides its page as well, so one that was showing a moment ago still counts.
+      var hiddenAt = -Infinity
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') hiddenAt = Date.now()
+      })
+      mayorlyRest({
+        alive: function () {
+          return !stopped && mine()
+        },
+        later: function (ms) {
+          return new Promise(function (go) {
+            setTimeout(go, ms)
+          })
+        },
+        playing: function () {
+          if (!visible() && Date.now() - hiddenAt > 3000) return null
+          var best = null
+          var most = 0
+          var vs = document.querySelectorAll('video')
+          for (var i = 0; i < vs.length; i++) {
+            var v = vs[i]
+            if (v.paused || v.ended || v.readyState < 2) continue
+            var rc = v.getBoundingClientRect()
+            var a = document.pictureInPictureElement === v ? 1 : Math.max(0, Math.min(rc.right, innerWidth) - Math.max(rc.left, 0)) * Math.max(0, Math.min(rc.bottom, innerHeight) - Math.max(rc.top, 0))
+            if (a > most) {
+              best = v
+              most = a
+            }
+          }
+          return best
+        },
+        ask: function (rest) {
+          return new Promise(function (resolve) {
+            try {
+              chrome.runtime.sendMessage({ mayorly: 'rest', rest: rest }, function (r) {
+                resolve(chrome.runtime.lastError ? null : r || null)
+              })
+            } catch (e) {
+              stopped = true
+              resolve(null)
+            }
+          })
+        },
+      })
+    }
   })()
 }

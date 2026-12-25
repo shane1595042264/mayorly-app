@@ -243,11 +243,11 @@ describe('a setting that starts as a device\'s own', () => {
 
   it('of the eye break the phone turns only its switch: when it counts and which screens go black stay each computer\'s', () => {
     const { mac, phone } = pair()
-    const pc = set(mac, 'pc', { eyes: { on: true, when: 'always', everyScreen: false, skipped: 'part', force: true } })
+    const pc = set(mac, 'pc', { eyes: { on: true, when: 'always', everyScreen: false, skipped: 'part', force: true, video: true } })
     const on = turn(set(phone, 'phone-1', { eyes: { ...phone.settings.eyes, on: true } }), 'phone-1', 'eyes.on', 'universal')
-    expect(hear(pc, 'pc', on).settings.eyes).toEqual({ on: true, when: 'always', everyScreen: false, skipped: 'part', force: true })
+    expect(hear(pc, 'pc', on).settings.eyes).toEqual({ on: true, when: 'always', everyScreen: false, skipped: 'part', force: true, video: true })
     const off = set(on, 'phone-1', { eyes: { ...on.settings.eyes, on: false } })
-    expect(hear(pc, 'pc', off).settings.eyes).toEqual({ on: false, when: 'always', everyScreen: false, skipped: 'part', force: true })
+    expect(hear(pc, 'pc', off).settings.eyes).toEqual({ on: false, when: 'always', everyScreen: false, skipped: 'part', force: true, video: true })
   })
 
   it('an alarm of one\'s own is a file on the computer it was given to: elsewhere what was there before plays, and never silence', () => {

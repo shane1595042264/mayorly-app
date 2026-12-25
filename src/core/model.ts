@@ -608,7 +608,7 @@ export interface ClerkLine {
   text: string
 }
 
-export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | RuleHotkey
+export type HotkeyAction = 'plus' | 'capture' | 'find' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | 'webOff' | RuleHotkey
 
 /** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
 export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay' | 'ruleBg3Loading'
@@ -662,6 +662,8 @@ export interface Settings {
   runWhenClosed: boolean
   /** Rules that move the desk on their own, each on or off, on this machine. */
   autoSwitch: AutoSwitchRules
+  /** The triggers of a browser turned off for a while (shared/weboff.ts), on this machine: until when each is, 0 for one that goes. */
+  webOff: WebOff
   /** What the AI clerk may do to the shelf on its own. Syncs. */
   clerk: ClerkSettings
   /** The market's suggested items put away, by title, so they are not offered again. Syncs. */
@@ -702,6 +704,8 @@ export interface EyeSettings {
   skipped: 'full' | 'part' | 'never'
   /** Force mode, on a computer: 20 minutes by a clock of its own while the screen is on and unlocked, then black whatever you are doing, with the computer's sound off meanwhile. `when` says nothing then. */
   force: boolean
+  /** On a computer: a YouTube video on screen waits for the break to be over, where the browser has the Mayorly extension. */
+  video: boolean
 }
 
 /** Voice (shared/voice.ts, main/voice): the microphone is on, and a whole command said near it is carried out. */
@@ -786,6 +790,10 @@ export interface VoiceSettings {
  * game all but stopping its use of the graphics card, which Windows reports as it does for Task
  * Manager; nothing on the screen is read (shared/gameload.ts, main/gamewatch.ts, main/game-watch.ps1).
  */
+/** What can move the desk from a browser: a prompt to an AI on a page, and the stream rules. */
+export type WebTrigger = 'ai' | 'streamDeath' | 'streamAd' | 'streamOpen' | 'streamMute'
+export type WebOff = Record<WebTrigger, Epoch>
+
 export interface AutoSwitchRules {
   aiPrompt: boolean
   streamDeath: boolean

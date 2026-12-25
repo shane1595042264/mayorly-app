@@ -316,6 +316,19 @@ describe('doing it', () => {
     expect(w.s.settings.eyes).toMatchObject({ on: true, force: true })
   })
 
+  it("turns the browser's triggers off for a while, or until they are asked for again", () => {
+    const w = world()
+    const off = () => new Set(Object.values(w.s.settings.webOff))
+    expect(w.run({ do: [{ op: 'settings', computer: { browser_triggers: { off_for_min: 60 } } }] })).toBe("The browser's triggers are off for an hour")
+    expect([...off()]).toEqual([T0 + 60 * 60_000])
+    expect(w.run({ do: [{ op: 'settings', computer: { browser_triggers: { on: false, off_for_min: 90 } } }] })).toContain('off for 90 minutes')
+    expect([...off()]).toEqual([T0 + 90 * 60_000])
+    expect(w.run({ do: [{ op: 'settings', computer: { browser_triggers: false } }] })).toBe("The browser's triggers: off")
+    expect([...off()]).toEqual([8_640_000_000_000_000])
+    expect(w.run({ do: [{ op: 'settings', computer: { browser_triggers: true } }] })).toBe("The browser's triggers: on")
+    expect([...off()]).toEqual([0])
+  })
+
   it('starts, changes and deletes a ledger', () => {
     const w = world()
     expect(w.run({ do: [{ op: 'add_ledger', name: 'Garden', criterion: 'Plants and the yard', color: 'chartreuse', icon: 'plant' }] })).toBe('A new ledger: Garden (GRD)')

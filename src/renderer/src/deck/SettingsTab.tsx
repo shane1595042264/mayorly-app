@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
+import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB_TRIGGERS, webUntil } from '../../../shared/weboff'
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
 import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
@@ -180,7 +181,8 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           {kind === 'electron' && (
             <Area id="switch" title="Auto switch" lede="Rules that change the task on the desk for you." open={area}>
-              <AutoSwitchRows rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
+              <BrowserRow st={st} set={set} />
+              <AutoSwitchRows off={st.webOff} setOff={(webOff) => set({ webOff })} rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
             </Area>
           )}
 
@@ -298,7 +300,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               }
             >
               <div className="hotkeys">
-                {GLOBAL_ACTIONS.filter(([action]) => !RULE_HOTKEYS.has(action)).map(([action, label]) => (
+                {GLOBAL_ACTIONS.filter(([action]) => !RULE_HOTKEYS.has(action) && action !== 'webOff').map(([action, label]) => (
                   <HotkeyField key={action} action={action} label={label} hotkeys={st.hotkeys} onCommit={(v) => set({ hotkeys: { ...st.hotkeys, [action]: v } })} />
                 ))}
               </div>
@@ -850,7 +852,49 @@ const SWITCH_GROUPS: { title: string; desc: string; setting: string; keys: (keyo
   },
 ]
 
-function AutoSwitchRows({ rules, set, hotkeys, setHotkeys }: {
+/**
+ * The rules that come from a browser, all off for a while and back by themselves, or until they are turned on again
+ * (MAYOR-106). The rules below stay as they are set. The extension's popup has the same, and a switch for each.
+ */
+function BrowserRow({ st, set }: { st: Settings; set: (p: Partial<Settings>) => void }) {
+  const now = useNow(30_000)
+  const off = webAllOff(st)
+  const some = WEB_TRIGGERS.filter((t) => st.autoSwitch[t.rule] && st.webOff[t.id])
+  const next = webNext(st.webOff)
+  const key = useHotkeyCapture('webOff', st.hotkeys, (v) => set({ hotkeys: { ...st.hotkeys, webOff: v } }))
+  const turn = (min: number | null) => set({ webOff: webSet(st.webOff, webUntil(min, Date.now())) })
+  return (
+    <Row
+      title="In the browser"
+      desc="Just watching YouTube? Turn off all that a web page can do to the desk, for a while: prompts to an AI on a page, and the stream rules. The rules below stay as they are, and prompts in the apps still count."
+      setting="browser, turn off for a while, pause the rules, snooze, disable, youtube, twitch, extension, stop switching, hotkey, shortcut"
+    >
+      <div className="switch-rule-head">
+        <p className={`web-off ${off ? 'is-off' : ''}`} role="status">
+          {off ? `Off ${untilText(next ?? WEB_FOREVER, now, 'them')}` : some.length ? `${some.length === 1 ? 'One is' : `${some.length} are`} off for now` : 'On'}
+        </p>
+        <button
+          type="button"
+          {...key.box}
+          className={`${key.box.className} hotkey-box-rule`}
+          aria-label={`The key that turns them off and on: ${key.value ? hotkeyLabel(key.value) : 'none'}. Click and press the new keys`}
+          title="Turns them all off and on from any app, the browser too. Click, then press the keys"
+        />
+      </div>
+      {key.note && <div className="switch-rule-key-note">{key.note}</div>}
+      <div className="form-actions web-off-for">
+        {some.length > 0 && <button type="button" className="btn primary" onClick={() => set({ webOff: webSet(st.webOff, 0) })}>Turn {some.length === 1 ? 'it' : 'them'} on</button>}
+        {!off && WEB_FOR.map((f) => (
+          <button key={f.name} type="button" className="btn" onClick={() => turn(f.min)}>{f.min === null ? 'Off until I turn them on' : `Off for ${f.name}`}</button>
+        ))}
+      </div>
+    </Row>
+  )
+}
+
+function AutoSwitchRows({ off, setOff, rules, set, hotkeys, setHotkeys }: {
+  off: WebOff
+  setOff: (o: WebOff) => void
   rules: AutoSwitchRules
   set: (r: AutoSwitchRules) => void
   hotkeys: Settings['hotkeys']
@@ -867,6 +911,8 @@ function AutoSwitchRows({ rules, set, hotkeys, setHotkeys }: {
               label={r.label}
               help={r.help}
               value={rules[r.key]}
+              off={off}
+              setOff={setOff}
               onChange={(on) => set({ ...rules, [r.key]: on })}
               hotkeys={hotkeys}
               onKey={(v) => setHotkeys({ ...hotkeys, [RULE_HOTKEY[r.key]]: v })}
@@ -883,11 +929,13 @@ function AutoSwitchRows({ rules, set, hotkeys, setHotkeys }: {
  * does, two lines of that until More opens the rest. With a key set, the switch carries a tip, so a
  * click on it shows the key (and in force mode waits for it).
  */
-function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
+function SwitchRule({ rule, label, help, value, off, setOff, onChange, hotkeys, onKey }: {
   rule: keyof AutoSwitchRules
   label: string
   help: string
   value: boolean
+  off: WebOff
+  setOff: (o: WebOff) => void
   onChange: (v: boolean) => void
   hotkeys: Settings['hotkeys']
   onKey: (v: string) => void
@@ -895,6 +943,8 @@ function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
   const [open, setOpen] = useState(false)
   const action = RULE_HOTKEY[rule]
   const key = useHotkeyCapture(action, hotkeys, onKey)
+  const web = webOf(rule)
+  const until = value && web ? off[web] : 0
   return (
     <div className="switch-rule">
       <div className="switch-rule-head">
@@ -908,6 +958,11 @@ function SwitchRule({ rule, label, help, value, onChange, hotkeys, onKey }: {
         />
       </div>
       {key.note && <div className="switch-rule-key-note">{key.note}</div>}
+      {web && until > 0 && (
+        <p className="field-help switch-rule-off">
+          Off {web === 'ai' ? 'in the browser ' : ''}{untilText(until, Date.now())}. <button type="button" className="switch-rule-more" onClick={() => setOff(webSet(off, 0, [web]))}>Turn it on</button>
+        </p>
+      )}
       <p className={`field-help switch-rule-help ${open ? 'open' : ''}`}>{help}</p>
       {rule === 'aiPrompt' && value && <ClaudeHookLink />}
       <div className="switch-rule-foot">
@@ -1212,12 +1267,13 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
   return (
     <Row
       title="Eye break"
-      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping.`}
-      setting="eye break, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out"
+      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. A YouTube video on screen waits for it to be over, in a browser with the Mayorly extension, 1.14 or newer.`}
+      setting="eye break, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, pause, resume, play"
     >
       <div className="checks">
         <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />
         <Check scope="eyes.force" label="Force mode: whatever you are doing, and with the sound off" value={force} onChange={(force) => set({ ...eyes, force, on: eyes.on || force })} />
+        <Check scope="eyes.video" label="Pause YouTube meanwhile" value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
       </div>
       {says && <p className="field-help">{says}</p>}
       <div className="rules chore-how eye-how">

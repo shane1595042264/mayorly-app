@@ -468,6 +468,11 @@ describe('settings', () => {
     expect(m.settings.hotkeys).toMatchObject({ capture: 'Alt+Shift+N', deck: 'Alt+M' })
     const pc = reduce(emptyState(), { type: 'sync/replace', state: (await doc()).state }, ctx('pc-1')).state
     expect(pc.settings.sound).toBe(true)
+    // The browser's triggers off for an hour, counted from when it was asked.
+    await ok('mayorly_update_settings', { computer: { browser_triggers: { off_for_min: 60 } } })
+    const until = Object.values((await onMac()).settings.webOff)
+    expect(new Set(until).size).toBe(1)
+    expect(Math.abs(until[0] - now - 60 * 60_000)).toBeLessThan(60_000)
   })
 
   it('turns the eye break on with its force mode, which is nothing without it', async () => {

@@ -10,6 +10,7 @@ import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
 import { lately } from '../../../shared/lately'
+import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { demoAsks } from './askdemo'
 import { demoVoice } from './voicedemo'
@@ -216,9 +217,9 @@ export function createWebBridge(): Bridge {
     // By key position: with Option held, macOS reports the composed character, not the letter.
     const k = physicalKey(e)
     const combo = `Alt+${e.shiftKey ? 'Shift+' : ''}${k.length === 1 ? k.toUpperCase() : k}`
-    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk'> = {
+    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk' | 'webOff'> = {
       [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.hide]: 'hide',
-      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk',
+      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk', [hk.webOff]: 'webOff',
     }
     const cmd = map[combo]
     if (!cmd) return
@@ -226,6 +227,7 @@ export function createWebBridge(): Bridge {
     if (state.settings.gaming && cmd !== 'gaming') return
     e.preventDefault()
     if (cmd === 'gaming') dispatch({ type: 'settings/update', patch: { gaming: !state.settings.gaming } })
+    else if (cmd === 'webOff') dispatch({ type: 'settings/update', patch: { webOff: webToggled(state.settings).webOff } })
     else if (cmd === 'pause') {
       const st = state.desk.status
       dispatch(st === 'running' ? { type: 'desk/pause' } : { type: 'desk/resume' })

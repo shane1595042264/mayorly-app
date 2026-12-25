@@ -28,7 +28,7 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.13.0',
+  version: '1.14.0',
   // The store takes 132 characters at most.
   description: 'Lets the Mayorly desk timer switch your task while an AI chat answers, or when a stream you watch shows a death or an ad break.',
   homepage_url: 'https://shanejli.com/mayorly',
@@ -36,7 +36,7 @@ export const MANIFEST = {
   // scripting and the stream sites: the eye goes into stream tabs already open when the extension is installed or reloaded.
   // activeTab: the feedback popup may attach a picture of the tab it was opened on, when you tick it.
   permissions: ['scripting', 'activeTab'],
-  action: { default_title: 'Mayorly: send feedback', default_popup: 'popup.html' },
+  action: { default_title: 'Mayorly: triggers and feedback', default_popup: 'popup.html' },
   content_scripts: [
     { matches: AI_MATCHES, js: ['content.js'], run_at: 'document_idle' },
     { matches: STREAM_MATCHES, js: ['stream-eye.js'], run_at: 'document_idle', all_frames: true },
@@ -85,8 +85,24 @@ chrome.runtime.onInstalled.addListener((d) => {
   put(${JSON.stringify(STREAM_MATCHES)}, 'stream-eye.js', true)
   put(${JSON.stringify(AI_MATCHES)}, 'content.js', false)
 })
-// Each start says hello, so the app can tell you the extension is running on this computer.
-to('/hello', { version: chrome.runtime.getManifest().version }).catch(() => {})
+// The triggers are off for now, all of them: the toolbar button says so.
+const badge = (off) => {
+  if (typeof off !== 'boolean' || !chrome.action || !chrome.action.setBadgeText) return
+  chrome.action.setBadgeBackgroundColor({ color: '#f0ae3c' })
+  chrome.action.setBadgeText({ text: off ? 'OFF' : '' })
+}
+// Each start says hello, so the app can tell you the extension is running on this computer, and says
+// whether the triggers are off. So does a tab you turn to, since they may have been turned off elsewhere.
+let greeted = 0
+const hello = () => {
+  greeted = Date.now()
+  return to('/hello', { version: chrome.runtime.getManifest().version }).then((r) => {
+    if (r.status === 200) r.json().then((j) => badge(j.off), () => {})
+    return r
+  })
+}
+hello().catch(() => {})
+if (chrome.tabs && chrome.tabs.onActivated) chrome.tabs.onActivated.addListener(() => { if (Date.now() - greeted > 3000) hello().catch(() => {}) })
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // The popup's feedback: the app files it on the founder's Jira board and answers with the ticket.
   if (m && m.mayorly === 'feedback') {
@@ -97,8 +113,21 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   // The popup asks whether the app answers, so it can say so before anything is written.
   if (m && m.mayorly === 'ping') {
-    to('/hello', { version: chrome.runtime.getManifest().version })
-      .then((r) => reply({ ok: r.ok, status: r.status }), () => reply({ ok: false, status: 0 }))
+    hello().then((r) => reply({ ok: r.ok, status: r.status }), () => reply({ ok: false, status: 0 }))
+    return true
+  }
+  // The popup's switches: what it asks for is done, and what is then so comes back. Null from an app older than them.
+  if (m && m.mayorly === 'rules') {
+    to('/rules', m.ask || {})
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j) badge(j.off); reply(j) }, () => reply(null))
+    return true
+  }
+  // A video on screen asks for the eye break: the app answers as one begins or ends, or after a while.
+  if (m && m.mayorly === 'rest') {
+    to('/rest', { rest: m.rest === true })
+      .then((r) => (r.ok ? r.json() : { rest: false, none: true }))
+      .then((j) => reply(j), () => reply(null))
     return true
   }
   // The stream eye asks, and waits for whether to read the video.
@@ -107,7 +136,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     const off = { armed: false, every: 5000 }
     to('/stream', Object.assign({}, m, { tab, active: !!(sender.tab && sender.tab.active) }))
       .then((r) => (r.ok ? r.json() : off))
-      .then((j) => reply(j || off), () => reply(off))
+      .then((j) => { if (j) badge(j.off); reply(j || off) }, () => reply(off))
     return true
   }
   to('/agent', m).catch(() => {})
@@ -135,12 +164,12 @@ export const CONTENT = `// Mayorly AI switch: watches for an answer starting to 
 })()
 `
 
-/** The toolbar button's popup: feedback to the founder, through the app on this computer. */
+/** The toolbar button's popup: the triggers, off for a while or on, and feedback to the founder, both through the app on this computer. */
 export const POPUP_HTML = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mayorly feedback</title>
+<title>Mayorly</title>
 <style>
   :root { color-scheme: dark; --void: #0b0d0e; --panel: #14181a; --line: #2a3033; --ink: #edf0f1; --ink2: #9aa3a7; --accent: #f0ae3c; }
   * { box-sizing: border-box; }
@@ -158,30 +187,112 @@ export const POPUP_HTML = `<!doctype html>
   p.small { margin: 14px 0 0; font-size: 12px; }
   p.note { padding: 8px 10px; border-left: 3px solid #f07a6a; background: var(--panel); color: var(--ink); }
   p.note a { color: var(--accent); }
+  details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  details p { margin-top: 6px; }
+  summary { font-size: 16px; font-weight: 600; cursor: pointer; }
+  summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #all small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
+  #rules[hidden] { display: none; }
+  .for { display: grid; grid-template-columns: repeat(4, auto); margin: 0 0 10px; border: 1px solid var(--line); }
+  .for button { width: auto; padding: 7px 4px; background: transparent; color: var(--ink2); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .for button[aria-pressed="true"] { background: var(--ink); color: var(--void); }
+  #all { margin: 0 0 10px; }
+  #all.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .rule { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; width: 100%; padding: 8px 0; background: transparent; color: var(--ink); border-top: 1px solid var(--line); font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; text-align: left; }
+  .rule small { grid-column: 1; color: var(--accent); font-size: 12px; }
+  .rule i { grid-column: 2; grid-row: 1 / span 2; width: 34px; height: 18px; padding: 2px; background: var(--line); }
+  .rule i::before { content: ''; display: block; width: 14px; height: 14px; background: var(--ink2); }
+  .rule[aria-checked="true"] i { background: var(--accent); }
+  .rule[aria-checked="true"] i::before { margin-left: 16px; background: var(--void); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
-<h1>Send feedback</h1>
 <p id="app" class="note" role="status" hidden></p>
+<section id="rules" aria-label="Triggers" hidden>
+<h1>What may switch your task</h1>
+<p id="how"></p>
+<div class="for" id="for" role="group" aria-label="Off for how long"></div>
+<button id="all" type="button"></button>
+<div id="list"></div>
+</section>
+<details id="feedback">
+<summary>Send feedback</summary>
 <p>A bug, an idea, anything. Mayorly on this computer files it for the founder with this site's name, and your account's name and email if you are signed in.</p>
 <textarea id="text" aria-label="Your feedback" maxlength="7800" placeholder="What happened, or what would help?"></textarea>
 <label><input type="checkbox" id="shot"> Attach a picture of this tab</label>
 <button id="send" type="button">Send</button>
 <div id="status" role="status"></div>
-<p class="small">Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and, on stream sites and in Twitch and YouTube players on other sites, each page's title and game, whether it is live, in front or showing an ad, and how big its video is; while a task watches the stream, also a tiny grid of its colours (for GTA 6, two on-off maps of the frame's middle). Mayorly uses this to switch your task and to mute the streams you leave.</p>
+<p class="small">Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and, on stream sites and in Twitch and YouTube players on other sites, each page's title and game, whether it is live, in front or showing an ad, and how big its video is; while a task watches the stream, also a tiny grid of its colours (for GTA 6, two on-off maps of the frame's middle). Mayorly uses this to switch your task and to mute the streams you leave. A YouTube video on screen asks it whether an eye break is on, and is paused until that is over.</p>
+</details>
 <script src="popup.js"></script>
 </body>
 </html>
 `
 
-export const POPUP_JS = `// Mayorly feedback: the words, the site's name, and a picture of the tab only when ticked.
+export const POPUP_JS = `// Mayorly's popup: the triggers' switches, and feedback: the words, the site's name, and a picture of the tab only when ticked.
 // The picture is made no longer than 1600 px on its long edge, as the app's own feedback does.
 const text = document.getElementById('text')
 const shot = document.getElementById('shot')
 const send = document.getElementById('send')
 const status = document.getElementById('status')
 const say = (msg, kind) => { status.textContent = msg; status.className = kind || '' }
-text.focus()
+// The triggers: which go, and for how long one that is turned off stays off. The app has them, so this only asks and shows.
+const rules = document.getElementById('rules')
+const all = document.getElementById('all')
+const FOR = [['15 min', 15], ['1 hour', 60], ['3 hours', 180], ['Until I turn it on', null]]
+let min = 60
+// With no switches to show (the app is not running, or is older than them), feedback is all there is.
+const feedback = document.getElementById('feedback')
+feedback.addEventListener('toggle', () => { if (feedback.open) text.focus() })
+const ask = (what) => chrome.runtime.sendMessage({ mayorly: 'rules', ask: what }, (r) => {
+  if (!chrome.runtime.lastError && r) show(r)
+  else if (rules.hidden) feedback.open = true
+})
+const off = () => (min === null ? { on: false } : { on: false, min })
+const lengths = () => document.getElementById('for').replaceChildren(...FOR.map(([name, m]) => {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = name
+  b.setAttribute('aria-pressed', String(min === m))
+  b.addEventListener('click', () => { min = m; lengths() })
+  return b
+}))
+const show = (r) => {
+  const had = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.rule : null
+  rules.hidden = false
+  document.getElementById('how').textContent = 'Just watching? Turn one off, or all of them, for:'
+  all.replaceChildren(r.off ? 'Turn them on' : 'Turn all off')
+  if (r.key) {
+    const k = document.createElement('small')
+    k.textContent = r.key + ', in any window'
+    all.append(k)
+  }
+  all.className = r.off ? '' : 'on'
+  all.onclick = () => ask(r.off ? { on: true } : off())
+  document.getElementById('list').replaceChildren(...r.triggers.map((t) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'rule'
+    b.dataset.rule = t.id
+    b.setAttribute('role', 'switch')
+    b.setAttribute('aria-checked', String(t.on))
+    const name = document.createElement('span')
+    name.textContent = t.name
+    b.append(name, document.createElement('i'))
+    if (t.says) {
+      const s = document.createElement('small')
+      s.textContent = t.says
+      b.append(s)
+    }
+    b.addEventListener('click', () => ask(Object.assign({ id: t.id }, t.on ? off() : { on: true })))
+    return b
+  }))
+  const again = had && document.querySelector('[data-rule="' + had + '"]')
+  if (again) again.focus()
+}
+lengths()
+ask({})
 // Whether the app answers, said at once: without it nothing here switches a task or sends anything.
 const app = document.getElementById('app')
 const home = () => {

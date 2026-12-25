@@ -96,7 +96,7 @@ describe('what rings on the phone', () => {
   function desk(patch: object = {}) {
     let s: MayorlyState = sampleState(0, newId)
     const act = (a: Action, now: number) => (s = reduce(s, a, { now, newId, random: () => 0.5, device: 'phone-1' }).state)
-    act({ type: 'settings/update', patch: { autoStartFocus: true, autoStartRest: true, focusMin: 25, shortRestMin: 5, longRestMin: 15, longRestEvery: 4, eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: false }, ...patch } }, 0)
+    act({ type: 'settings/update', patch: { autoStartFocus: true, autoStartRest: true, focusMin: 25, shortRestMin: 5, longRestMin: 15, longRestEvery: 4, eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true }, ...patch } }, 0)
     act({ type: 'desk/claim', name: 'Phone' }, 0)
     act({ type: 'entry/capture', text: 'LGL a long read', start: true }, 0)
     return { act, get s() { return s } }
@@ -133,7 +133,7 @@ describe('what rings on the phone', () => {
     expect(last(true)).toBeLessThan(last(false))
   })
   it('off, the block ends ring as they did; paused or run elsewhere, nothing does', () => {
-    const off = desk({ eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } })
+    const off = desk({ eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true } })
     expect(alarmsOf(off.s, 0, 'phone-1').notifications.every((x) => x.threadIdentifier === undefined)).toBe(true)
     expect(alarmsOf(off.s, 0, 'phone-1').notifications.length).toBeGreaterThan(0)
     // Force mode has the breaks: the block ends still ring, and the lock screen's eye goes by its clock.
@@ -147,7 +147,7 @@ describe('what rings on the phone', () => {
   })
   it('a computer closed with its timer left going rings here: its block and the rest, and no further', () => {
     const mac = (s: MayorlyState, a: Action, now: number) => reduce(s, a, { now, newId, random: () => 0.5, device: 'mac' }).state
-    const on = mac(mac(desk({ eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } }).s, { type: 'desk/claim', name: 'MacBook' }, MIN), { type: 'desk/resume' }, MIN)
+    const on = mac(mac(desk({ eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true } }).s, { type: 'desk/claim', name: 'MacBook' }, MIN), { type: 'desk/resume' }, MIN)
     const closed = mac(on, { type: 'desk/leave', at: 10 * MIN, on: true }, 10 * MIN)
     const [seen, shut] = [on, closed].map((doc) => reduce(sampleState(0, newId), { type: 'sync/replace', state: JSON.parse(JSON.stringify(doc)) }, { now: 10 * MIN, newId, random: () => 0.5, device: 'phone-1' }).state)
     expect(alarmsOf(seen, 10 * MIN, 'phone-1').notifications).toEqual([])
@@ -232,7 +232,7 @@ describe('the phone breaks when a computer would', () => {
     it(name, () => {
       let s: MayorlyState = sampleState(0, () => `e${++n}`)
       const act = (a: Action, now: number) => (s = reduce(s, a, { now, newId: () => `e${++n}`, random: () => 0.5, device: 'phone-1' }).state)
-      act({ type: 'settings/update', patch: { autoStartFocus: true, autoStartRest: true, eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: false }, ...m.patch } }, 0)
+      act({ type: 'settings/update', patch: { autoStartFocus: true, autoStartRest: true, eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true }, ...m.patch } }, 0)
       for (let i = 0; i < 25; i++) act({ type: 'entry/capture', text: `LGL number ${i}` }, 0)
       act({ type: 'desk/claim', name: 'Phone' }, 0)
       act({ ...m.start, entryId: s.entries.find((e) => e.title.endsWith('number 0'))!.id } as Action, 0)

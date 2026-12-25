@@ -227,7 +227,8 @@ const SETTING: Record<string, { is: string; unit?: 'min' | '%'; words?: Record<s
   'computer.auto_switch.aiPrompt': { is: 'Switching when you prompt an AI', hint: 'to the task before, while the AI answers' }, 'computer.auto_switch.streamDeath': { is: 'Switching when the streamer dies', hint: 'in the game they play: off the stream, to the task before' }, 'computer.auto_switch.streamAd': { is: 'Switching on an ad break', hint: 'of a stream' }, 'computer.auto_switch.streamOpen': { is: 'Switching when you open a stream', hint: 'to the task that watches it' },
   'computer.auto_switch.streamMute': { is: 'Muting a stream you leave', hint: 'when the desk leaves its task' }, 'computer.auto_switch.leaguePlay': { is: 'Switching when a League match starts', hint: 'to the League task' }, 'computer.auto_switch.bg3Loading': { is: "Switching while Baldur's Gate 3 loads", hint: 'to the task before' },
   'computer.eye_break.on': { is: 'The eye break', hint: '20 seconds of black screen every 20 minutes' }, 'computer.eye_break.when': { is: 'The eye break counts', says: (v) => `The eye break counts ${v === 'always' ? 'whenever you are here' : 'in focus blocks only'}` }, 'computer.eye_break.every_screen': { is: 'The eye break on every screen' },
-  'computer.eye_break.skipped': { is: 'A skipped eye break', says: (v) => (v === 'never' ? 'No skipping an eye break' : `A skipped eye break counts ${v === 'part' ? 'for its seconds' : 'in full'}`) }, 'computer.eye_break.force': { is: "The eye break's force mode", hint: 'it waits for nothing' },
+  'computer.eye_break.skipped': { is: 'A skipped eye break', says: (v) => (v === 'never' ? 'No skipping an eye break' : `A skipped eye break counts ${v === 'part' ? 'for its seconds' : 'in full'}`) }, 'computer.eye_break.force': { is: "The eye break's force mode", hint: 'it waits for nothing' }, 'computer.eye_break.pause_video': { is: 'YouTube waits for an eye break' },
+  'computer.browser_triggers.on': { is: "The browser's triggers", hint: 'all that switches the desk by what a web page does: a prompt to an AI there, a stream; false: off until turned on again' }, 'computer.browser_triggers.off_for_min': { is: "The browser's triggers", hint: 'off for so long, then on by themselves', says: (v) => `The browser's triggers are off for ${v === 60 ? 'an hour' : Number(v) % 60 ? `${v} minutes` : `${Number(v) / 60} hours`}` },
   'computer.hotkeys_with_control': { is: 'Control beside a password box', words: { guarded: 'only then', always: 'always', never: 'never' } },
   'voice.listens': { is: 'Voice', hint: 'false: the microphone is off, and only Settings turns it on again' }, 'voice.asks_out_loud': { is: 'Narration, its questions out loud' }, 'voice.says_answers_out_loud': { is: 'Its answers out loud' }, 'voice.asks_before_clearing': { is: 'Asks before it clears a task' },
   'voice.how_sure': { is: 'How sure voice must be' }, 'voice.any_wording': { is: 'Your own words, read by an AI' }, 'voice.any_wording_in_calls': { is: 'Your own words in a call' }, 'voice.stops_in_calls': { is: 'Voice stops in a call' }, 'voice.in_gaming_mode': { is: 'Voice in gaming mode' },
@@ -265,7 +266,7 @@ const OF_EFFECTS = /\b(?:effects?|impacts?|animations?|waves?|ripples?|tsunami|s
 const keyText = (k: string, mac?: boolean | null) => (mac === null ? k.replace(/\bAlt\b/g, 'Option or Alt') : mac ? k.replace(/\bAlt\b/g, 'Option').replace(/\bCtrl\b/g, 'Control') : k)
 /** What each shortcut is for. */
 const KEYS: Record<string, string> = {
-  plus: 'the swap menu', capture: 'Capture', find: 'Find', deck: 'the deck', pause: 'pause and resume', skipRest: 'skipping a rest', hide: 'hiding Mayorly', switch: 'switching tasks', clear: 'clearing a task', move: 'moving the tomato', drawer: 'the quick drawer', schedule: 'the calendar', scheduled: 'what is scheduled', gaming: 'gaming mode', switchLog: 'the switch log', immersive: 'Immersive', tips: 'tips', tipsForce: 'force mode for tips', voice: 'voice', voiceTalk: 'its questions out loud',
+  plus: 'the swap menu', capture: 'Capture', find: 'Find', deck: 'the deck', pause: 'pause and resume', skipRest: 'skipping a rest', hide: 'hiding Mayorly', switch: 'switching tasks', clear: 'clearing a task', move: 'moving the tomato', drawer: 'the quick drawer', schedule: 'the calendar', scheduled: 'what is scheduled', gaming: 'gaming mode', switchLog: 'the switch log', immersive: 'Immersive', tips: 'tips', tipsForce: 'force mode for tips', voice: 'voice', voiceTalk: 'its questions out loud', webOff: "the browser's triggers",
   ruleAiPrompt: 'the AI prompt rule', ruleStreamDeath: 'the streamer rule', ruleStreamAd: 'the ad break rule', ruleStreamOpen: 'the opened stream rule', ruleStreamMute: 'the muting rule', ruleLeaguePlay: 'the League rule', ruleBg3Loading: "the Baldur's Gate rule",
 }
 /** And each effect. */
@@ -287,7 +288,7 @@ function settingsText(s: MayorlyState, words: string, { phone, mac }: Pick<Wish,
     const v = is?.[name]
     if (isForm(f)) return [`${name} {${each(f, is && (v as Record<string, unknown>), here).join(', ')}}`]
     const about = [mayBe(f) || (is ? '' : 'true or false'), SETTING[here]?.hint].filter(Boolean).join('; ')
-    return [`${name}${is ? ` ${f === 'week' ? weekText(v as Record<string, string[]>) : f === 'key' ? JSON.stringify(keyText(String(v ?? ''), mac)) : JSON.stringify(v)}` : ''}${about ? ` (${about})` : ''}`]
+    return [`${name}${is && v !== undefined ? ` ${f === 'week' ? weekText(v as Record<string, string[]>) : f === 'key' ? JSON.stringify(keyText(String(v ?? ''), mac)) : JSON.stringify(v)}` : ''}${about ? ` (${about})` : ''}`]
   })
   return ['Settings, as they are now, and what each may be:', ...Object.entries(at).map(([group, is]) => `${group}${is ? '' : ' (of the computer they work at: how they are now is not known here)'}: ${each(FORM[group] as Form, is as Record<string, unknown> | null, group).join(', ')}`)].join('\n')
 }
@@ -1066,12 +1067,12 @@ function carriedOut(d: Draft, op: Op): Did[] {
       const { session_min: lo = d.s.settings.calendar.sessionMin, session_max: hi = d.s.settings.calendar.sessionMax } = account.calendar ?? {}
       if (hi < lo) throw new ToolError(account.calendar?.session_max === undefined ? `The shortest session cannot be longer than the longest, ${hi} min` : `The longest session cannot be shorter than the shortest, ${lo} min`)
       // What the computer keeps to itself it changes itself, when it next hears from the account.
-      const order = d.phone && computer ? computerPatch(computer) : {}
+      const order = d.phone && computer ? computerPatch(computer, d.ctx.now) : {}
       const to = computerOf(d.s)
       // With no name on it, this phone would take it for its own.
       if (Object.keys(order).length && !to) throw new ToolError('No computer has been heard from lately, so nothing was changed there')
       if (Object.keys(order).length) d.do({ type: 'settings/order', device: to, patch: order })
-      const patch = settingsPatch(d.s, d.phone ? { ...account, phone } : { ...account, computer, voice })
+      const patch = settingsPatch(d.s, d.phone ? { ...account, phone } : { ...account, computer, voice }, d.ctx.now)
       if (Object.keys(patch).length) d.do({ type: 'settings/update', patch })
       // As it is now, which may be a little else than what was asked for.
       const is = settingsOut(d.s, d.phone)
@@ -1315,10 +1316,10 @@ function deleted(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
 }
 
 /** Everything that was named, in whole groups as settings/update takes them. */
-function settingsPatch(s: MayorlyState, given: SettingsGiven): Partial<Settings> {
+function settingsPatch(s: MayorlyState, given: SettingsGiven, now: number): Partial<Settings> {
   const { computer, voice, phone, ...account } = given
   const own: DeepPartial<Settings> = {
-    ...(computer ? computerPatch(computer) : {}), ...(voice ? { voice: Object.fromEntries(Object.entries(voice).map(([k, v]) => [VOICE_KEYS[k as keyof VoiceEdit], v])) as Partial<VoiceSettings> } : {}),
+    ...(computer ? computerPatch(computer, now) : {}), ...(voice ? { voice: Object.fromEntries(Object.entries(voice).map(([k, v]) => [VOICE_KEYS[k as keyof VoiceEdit], v])) as Partial<VoiceSettings> } : {}),
     ...(phone?.sound !== undefined ? { sound: phone.sound } : {}), ...(phone?.eye_breaks !== undefined ? { eyes: { on: phone.eye_breaks } } : {}),
   }
   const next = mergeSettings(s.settings, own)

@@ -32,6 +32,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   voice: '',
   // Voice's questions said out loud, or only shown (MAYOR-88).
   voiceTalk: 'Alt+Shift+V',
+  // Every trigger of the browser off, and on again (MAYOR-106).
+  webOff: 'Alt+Shift+X',
   // The auto switch rules, each on and off from anywhere. The AI prompt rule is Alt+Q's own, with
   // Shift; the others wait for a key of your choosing.
   ruleAiPrompt: 'Alt+Shift+Q',
@@ -102,7 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   text: { pet: 1, deck: 1, plus: 1 },
   immersive: { ground: 0.6 },
   // Off until asked for: a screen that goes black unasked reads as a crash.
-  eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false },
+  eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true },
   // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
   voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askModel: '', askWeb: true, askScreen: 'off', askPlace: 'side' },
   ledgerView: 'list',
@@ -115,6 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gaming: false,
   runWhenClosed: false,
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
+  webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
   chores: { on: true, pick: 'order', again: 'day' },

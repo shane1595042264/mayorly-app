@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { extensionIdOf } from '../shared/chromecopy'
 import type { StreamReply } from '../shared/streamdeath'
+import type { WebView } from '../shared/weboff'
+import type { RestLine } from './restline'
 import WATCH from './ai-watch.ps1?raw'
 import EYE from './stream-eye.js?raw'
 import ICON16 from '../../build/extension/icon16.png?asset'
@@ -230,12 +232,27 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       if (req.url === '/hello') {
         const v = safeJson(body) as { version?: unknown }
         ext?.heard(typeof v.version === 'string' && v.version ? v.version.slice(0, 20) : said, copy)
-        res.writeHead(204).end()
+        // Whether its triggers are off for now, for the toolbar button.
+        if (ext) res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ off: ext.rules(null).off }))
+        else res.writeHead(204).end()
         return
       }
       // Every post shows the extension runs, with its version when it names one; null leaves the app
       // the version of its last hello (none from one older than 1.10.0).
-      if (req.url === '/agent' || req.url === '/stream') ext?.heard(said, copy)
+      if (req.url !== '/feedback') ext?.heard(said, copy)
+      // The popup: which triggers go, and one of them, or all, turned off or on.
+      if (req.url === '/rules') {
+        if (ext) res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(ext.rules(safeJson(body))))
+        else res.writeHead(503).end()
+        return
+      }
+      // A page with a video asks for the eye break, and hears as it begins or ends (restline.ts).
+      if (req.url === '/rest') {
+        if (!ext) return void res.writeHead(503).end()
+        const drop = ext.rest(safeJson(body).rest === true, (r) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(r)))
+        res.on('close', drop)
+        return
+      }
       if (req.url === '/feedback') {
         const j = (safeJson(body) ?? {}) as Record<string, unknown>
         const s = (k: string, max: number) => (typeof j[k] === 'string' ? (j[k] as string).slice(0, max) : '')
@@ -263,8 +280,8 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
   }
 }
 
-/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello and /feedback. */
-export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback']
+/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello, /feedback, /rules for the popup's switches and /rest for the eye break. */
+export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback', '/rules', '/rest']
 export function agentRoute(method: string | undefined, url: string | undefined, token: string, given: unknown): boolean {
   return method === 'POST' && EXTENSION_DOORS.includes(url ?? '') && typeof given === 'string' && given === token
 }
@@ -278,6 +295,10 @@ export interface ExtensionHandlers {
    */
   heard: (version: string | null, id: string | null) => void
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
+  /** The browser's triggers as they stand, after what the popup asked, if anything (shared/weboff.ts). */
+  rules: (asked: unknown) => WebView
+  /** A page's question about the eye break (RestLine.ask). */
+  rest: RestLine['ask']
 }
 
 /** What a request with the token does: a prompt from ChatGPT, Claude or Gemini in Chrome, or the stream eye's post and its answer. */

@@ -23,6 +23,8 @@ import { browsersToRead } from '../shared/screenwatch'
 import { birthdayReader, contactsBin } from './birthdays'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
+import { restLine } from './restline'
+import { untilText, webAllOff, webAsked, WEB_FOREVER, webNext, webOver, webToggled, webView } from '../shared/weboff'
 import { bg3Rule } from './gamewatch'
 import { busyWatch } from './busywatch'
 import { eyeRule } from './eyes'
@@ -408,6 +410,8 @@ function boot() {
   }, () => eyes.skip(), () => eyes.lost())
   /** What happened while a break in force mode had the sound off. */
   const unheard: HudEvent[] = []
+  /** The pages of a browser hear of the break through the extension, and a YouTube video on screen waits. */
+  const rests = restLine()
   const eyes = eyeRule({
     engine,
     device: device.id,
@@ -419,6 +423,7 @@ function boot() {
     covers,
     mute: muter(join(dataDir, 'mute.txt')),
     ring: (r) => send(IPC.eyesRing, r),
+    rest: rests.set,
     // After the chime that says it is over.
     heard: () => {
       const events = unheard.splice(0)
@@ -990,6 +995,43 @@ function boot() {
     log.info('[rules]', `${rule} ${on ? 'on' : 'off'} by its key ${accel}`)
     say({ phase: 'done', text: `${RULE_NAME[rule]}: ${on ? 'on' : 'off'}. ${keyName(accel)} turns it ${on ? 'off' : 'on'}.` })
   }
+  // The triggers of the browser (shared/weboff.ts), off for a while or until they are turned on again: by the shortcut
+  // here, in the extension's popup, in Settings or by voice. The rules themselves stay as they are set.
+  const webOffKey = () => keyName(engine.state.settings.hotkeys.webOff)
+  const toggleWeb = () => {
+    const { webOff, off } = webToggled(engine.state.settings)
+    engine.dispatch({ type: 'settings/update', patch: { webOff } })
+    say({ phase: 'done', text: off ? `Browser triggers off. ${webOffKey()} turns them on.` : `Browser triggers on. ${webOffKey()} turns them off.` })
+  }
+  let webTimer: NodeJS.Timeout | null = null
+  let webWas = engine.state.settings.webOff
+  const webDue = () => {
+    if (webTimer) clearTimeout(webTimer)
+    webTimer = null
+    const { settings } = engine.state
+    const now = Date.now()
+    const on = webOver(settings.webOff, now)
+    if (on) {
+      const all = webAllOff(settings)
+      engine.dispatch({ type: 'settings/update', patch: { webOff: on } })
+      if (all && !webAllOff(engine.state.settings)) say({ phase: 'done', text: 'Browser triggers are on again' })
+      return
+    }
+    // A minute at most, since a Mac that slept meanwhile has its timers late.
+    const next = webNext(settings.webOff)
+    if (next !== null) webTimer = setTimeout(webDue, Math.min(next - now + 50, 60_000))
+  }
+  engine.onAction(() => {
+    const { webOff } = engine.state.settings
+    if (webOff === webWas) return
+    if (JSON.stringify(webOff) !== JSON.stringify(webWas)) {
+      const off = Object.entries(webOff).filter(([, until]) => until)
+      log.info('[rules]', `the browser's triggers: ${off.length ? off.map(([id, until]) => `${id} off ${until >= WEB_FOREVER ? 'until turned on' : untilText(until, Date.now())}`).join(', ') : 'all as set'}`)
+      webDue()
+    }
+    webWas = webOff
+  })
+  webDue()
   const ruleHandlers = Object.fromEntries((Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r) => [RULE_HOTKEY[r], () => toggleRule(r)])) as Record<(typeof RULE_HOTKEY)[keyof AutoSwitchRules], () => void>
   let applied: Settings | null = null
   let appliedRecipes = ''
@@ -1087,6 +1129,7 @@ function boot() {
         tips: () => toggleTips('on'),
         voice: () => voice.toggle(),
         voiceTalk: () => voice.talks(),
+        webOff: toggleWeb,
         ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
       withControl()
@@ -1353,7 +1396,14 @@ function boot() {
       else onPrompt(e)
     }, PAIR_WAIT_MS)
   }
-  const stopAgents = watchAgents(hearPrompt, stream.onStream, {
+  const stopAgents = watchAgents(hearPrompt, (post) => ({ ...stream.onStream(post), off: webAllOff(engine.state.settings) }), {
+    // The popup's switches: what it asked is done first, and it shows what is then so.
+    rules: (asked) => {
+      const patch = webAsked(engine.state.settings, asked, Date.now())
+      if (patch) engine.dispatch({ type: 'settings/update', patch })
+      return webView(engine.state.settings, Date.now(), webOffKey())
+    },
+    rest: rests.ask,
     heard: (said, id) => {
       const now = Date.now()
       const before = chromeCopies.find((c) => c.id === id)

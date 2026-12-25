@@ -1,3 +1,4 @@
+import { inBrowser } from './weboff'
 import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, type MayorlyState } from '../core/index'
 
 // An AI prompt is a switch. You type Claude, Gemini, Codex or ChatGPT a prompt, and the desk
@@ -108,6 +109,7 @@ export function hookSaidUntyped(e: AgentPrompt, heard: AgentPrompt[]): boolean {
  */
 export function promptStep(s: MayorlyState, e: AgentPrompt, sinceSwitchMs = Infinity, leagueHeld = false): PromptStep {
   if (!s.settings.autoSwitch.aiPrompt) return { act: null, why: 'the rule is off' }
+  if (s.settings.webOff.ai && inBrowser(e.app)) return { act: null, why: "the browser's triggers are off for now" }
   if (!e.manual) return { act: null, why: 'not typed by you' }
   if (sinceSwitchMs < PROMPT_ECHO_MS) return { act: null, why: 'the same prompt, seen twice' }
   if (leagueHeld) return { act: null, why: 'your League match is running' }

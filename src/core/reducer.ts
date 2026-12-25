@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
 } from './model'
 import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -2273,7 +2273,8 @@ export function sanitiseSettings(x: Settings): Settings {
     chores: sanitiseChores(x.chores),
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
     birthdays: x.birthdays !== false,
-    eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false, skipped: x.eyes?.skipped === 'part' || x.eyes?.skipped === 'never' ? x.eyes.skipped : 'full', force: x.eyes?.force === true },
+    eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false, skipped: x.eyes?.skipped === 'part' || x.eyes?.skipped === 'never' ? x.eyes.skipped : 'full', force: x.eyes?.force === true, video: x.eyes?.video !== false },
+    webOff: Object.fromEntries(Object.keys(DEFAULT_SETTINGS.webOff).map((k) => [k, Math.max(0, Number(x.webOff?.[k as WebTrigger]) || 0)])) as WebOff,
     voice: sanitiseVoice(x.voice),
   }
 }

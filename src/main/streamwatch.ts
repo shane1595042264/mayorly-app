@@ -39,6 +39,7 @@ import {
   type WordTick,
 } from '../shared/streamdeath'
 import { askedNow } from '../shared/switchlog'
+import { webOn } from '../shared/weboff'
 import type { Engine } from './engine'
 import { ownLeagueMatch, ownLeagueMatchNow } from './leaguewatch'
 import { log } from './log'
@@ -134,6 +135,7 @@ export function streamRule(o: {
   let offState: (() => void) | null = null
 
   const arm = (): StreamArm => streamArm(engine.state, engine.deviceId)
+  const mutes = () => webOn(engine.state.settings, 'streamMute')
 
   // A line when the rule starts watching, and when it stops (or cannot start) for a task that has a watched rule.
   const noteArm = (a: StreamArm, now: number) => {
@@ -154,7 +156,7 @@ export function streamRule(o: {
     if (!a.taskId || !a.cue) return { taskId: null, word: null }
     if (!a.on) {
       if (a.why !== 'the rule is off') return { taskId: null, word: null }
-      return { taskId: a.taskId, word: adArm(engine.state, engine.deviceId).on ? 'Watching for ads' : 'Off in Settings' }
+      return { taskId: a.taskId, word: adArm(engine.state, engine.deviceId).on ? 'Watching for ads' : engine.state.settings.autoSwitch.streamDeath ? 'Off for now' : 'Off in Settings' }
     }
     const now = Date.now()
     const recent = tabList().filter((t) => now - t.at <= TAB_STALE_MS)
@@ -223,7 +225,7 @@ export function streamRule(o: {
       const tab = tabs.get(tabId)
       const now = arm()
       const still = now.on && pickTab(tabList(), now.title ?? '', Date.now())?.tab === tabId
-      if (tab && engine.state.settings.autoSwitch.streamMute && !still) {
+      if (tab && mutes() && !still) {
         tab.mute = true
         tab.mutedFor = a.taskId as Id
       }
@@ -267,7 +269,7 @@ export function streamRule(o: {
         if (step.act || step.why !== 'not a live stream') log.info('[stream]', `brought to the front on ${p.site}: ${waitAd ? `an ad is showing, staying on ${stay} until it is over` : `${step.why}${step.to ? `, on ${step.to}` : ''}`}`)
         if (waitAd) {
           tab.openAfterAd = { at: now, toId: step.toId ?? null }
-          if (engine.state.settings.autoSwitch.streamMute && step.toId) {
+          if (mutes() && step.toId) {
             tab.mute = true
             tab.mutedFor = step.toId
           }
@@ -287,12 +289,11 @@ export function streamRule(o: {
     }
 
     // An ad break that switched you away keeps its mute until it ends, unless you came back yourself.
-    const adHolds = () => !!tab.ad?.on && tab.ad.switched && engine.state.settings.autoSwitch.streamMute && !(arrived?.byHand && arrived.taskId === onDeskId(engine.state))
+    const adHolds = () => !!tab.ad?.on && tab.ad.switched && mutes() && !(arrived?.byHand && arrived.taskId === onDeskId(engine.state))
 
     // A death just switched away from this tab: mute it now, if muting is on. Once the desk is back
     // on that task, or the rule or muting is off, say unmute; a tab armed again needs no mute.
     const answer = (r: StreamReply): StreamReply => {
-      const st = engine.state.settings.autoSwitch
       if (tab.mute && !r.armed) {
         tab.mute = false
         log.info('[stream]', `muting ${p.site}`)
@@ -300,7 +301,7 @@ export function streamRule(o: {
       }
       tab.mute = false
       const holds = tab.mutedFor !== null || p.held
-      if (holds && !adHolds() && (r.armed || (tab.mutedFor !== null && onDeskId(engine.state) === tab.mutedFor) || !st.streamMute)) {
+      if (holds && !adHolds() && (r.armed || (tab.mutedFor !== null && onDeskId(engine.state) === tab.mutedFor) || !mutes())) {
         tab.mutedFor = null
         log.info('[stream]', `unmuting ${p.site}`)
         return { ...r, mute: false }
@@ -345,7 +346,7 @@ export function streamRule(o: {
           fired = { at: now, taskId: aa.taskId as Id, tab: p.tab, why: 'ad' }
           tab.ad.switched = true
           engine.dispatch(step.act, { cause: 'stream', via: `Ad break on ${SITE_NAME[p.site]}`, detail: p.adBy ? `seen by its ${p.adBy === 'words' ? "banner's words" : p.adBy}` : undefined })
-          if (engine.state.settings.autoSwitch.streamMute && onDeskId(engine.state) !== aa.taskId) {
+          if (mutes() && onDeskId(engine.state) !== aa.taskId) {
             tab.mute = true
             tab.mutedFor = aa.taskId as Id
           }
@@ -467,7 +468,7 @@ export function streamRule(o: {
     const before = lastState
     lastState = engine.state
     const gone = leftStream(before, engine.state)
-    if (gone && engine.state.settings.autoSwitch.streamMute) muteAll(gone)
+    if (gone && mutes()) muteAll(gone)
     if (desk !== lastDesk) {
       const left = lastDesk
       lastDesk = desk

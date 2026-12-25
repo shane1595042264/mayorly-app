@@ -299,7 +299,7 @@ describe('the eye break and the desk', () => {
 
   it('is off until asked for, and belongs to this computer', () => {
     const d = desk()
-    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false })
+    expect(d.s.settings.eyes).toEqual({ on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true })
   })
 })
 

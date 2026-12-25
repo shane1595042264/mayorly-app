@@ -22,7 +22,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
   const newId = () => `id${++n}`
   let state: MayorlyState = sampleState(Date.now(), newId)
   const act = (a: Action) => (state = reduce(state, a, { now: Date.now(), newId, random: () => 0.5, device: 'here' }).state)
-  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', force: false, ...eyes } } })
+  act({ type: 'settings/update', patch: { focusMin, eyes: { when: 'focus', everyScreen: true, on: false, skipped: 'full', force: false, video: true, ...eyes } } })
   act({ type: 'desk/claim', name: 'Here' })
   act({ type: 'entry/capture', text: 'LGL a long read', start: true })
   const at0 = Date.now()
@@ -32,6 +32,8 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
   const notices: string[] = []
   const rings: [number, number, string][] = []
   const sound: [number, string][] = []
+  /** What the pages of a browser hear: when a video waits, and what the sound was then. */
+  const waits: [number, boolean, string][] = []
   let silent = false
   const rule = eyeRule({
     engine: { get state() { return state } } as unknown as Engine,
@@ -62,10 +64,11 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
       cannot: () => shell.deaf,
     },
     heard: () => shell.heard.push(`${at()} ${sound.at(-1)?.[1] ?? 'as ever'}`),
+    rest: (on) => void (on !== waits.at(-1)?.[1] && (on || waits.length > 0) && waits.push([at(), on, sound.at(-1)?.[1] ?? 'as ever'])),
     file,
   })
   rule.start()
-  return { rule, act, shell, screens, notices, rings, sound, at }
+  return { rule, act, shell, screens, notices, rings, sound, waits, at }
 }
 
 beforeEach(() => {
@@ -168,7 +171,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/resume' })
     vi.advanceTimersByTime(MIN)
     expect(w.rings).toEqual([[1, 100, 'drains'], [1200, 0, 'drains'], [1205, 0, 'fills'], [1225, 100, 'drains'], [1261, 97, 'stands'], [1440, 100, 'stands'], [1501, 100, 'drains']])
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true } } })
     vi.advanceTimersByTime(1000)
     expect([w.rings.at(-1)?.[2], w.rule.ring()]).toEqual(['off', null])
   })
@@ -210,7 +213,7 @@ describe('the eye break on a computer', () => {
     w.act({ type: 'desk/pause' })
     vi.advanceTimersByTime(1000)
     expect(w.rule.says()).toBe('20 of 20 minutes. Not counting now: no focus block is running here.')
-    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true } } })
     expect(w.rule.says()).toBe('')
     expect(w.screens).toEqual([])
   })
@@ -372,12 +375,32 @@ describe('force mode', () => {
     expect([smart.screens.length > 3, smart.sound]).toEqual([true, []])
   })
 
+  it('has a video wait from the black until the sound is back, however it ends, and not where that is turned off', () => {
+    const a = setup({ on: true, force: true })
+    vi.advanceTimersByTime(21 * MIN)
+    expect(a.waits).toEqual([[1205, true, 'off'], [1225, false, 'back, still black']])
+    a.rule.now()
+    a.rule.skip()
+    vi.advanceTimersByTime(1000)
+    expect(a.waits.slice(2)).toEqual([[1260, true, 'off'], [1260, false, 'back']])
+    a.rule.now()
+    a.rule.stop()
+    expect(a.waits.slice(4).map((w) => w[1])).toEqual([true, false])
+    const b = setup({ on: true, force: true, video: false })
+    vi.advanceTimersByTime(21 * MIN)
+    expect(b.waits).toEqual([])
+    const c = setup({ on: false })
+    c.rule.now()
+    vi.advanceTimersByTime(30_000)
+    expect(c.waits.map((w) => [w[0], w[1]])).toEqual([[0, true], [20, false]])
+  })
+
   it('turned on while a break waits in smart mode, it comes within seconds', () => {
     const w = setup()
     w.shell.open = true
     vi.advanceTimersByTime(25 * MIN)
     expect(w.screens).toEqual([])
-    w.act({ type: 'settings/update', patch: { eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: true } } })
+    w.act({ type: 'settings/update', patch: { eyes: { on: true, when: 'focus', everyScreen: true, skipped: 'full', force: true, video: true } } })
     vi.advanceTimersByTime(7000)
     expect(w.rule.up()).toBe(true)
   })

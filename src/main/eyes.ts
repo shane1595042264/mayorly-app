@@ -71,6 +71,8 @@ export function eyeRule(o: {
   ring: (r: EyeRing | null) => void
   /** A break in force mode is over, and its sound is back. */
   heard: () => void
+  /** The screen went black, or the break is over and the sound is back: a YouTube video on screen waits meanwhile (`settings.eyes.video`). */
+  rest: (on: boolean) => void
   /** Where force mode's 20 minutes wait while Mayorly is started again, as each update does. */
   file: string
 }): EyeRule {
@@ -98,9 +100,16 @@ export function eyeRule(o: {
   const black = () => {
     o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound, skip: eyes().skipped !== 'never' }, eyes().everyScreen, eyes().force)
     if (eyes().force) o.mute.on()
+    o.rest(eyes().video)
     // The break ends on its second, not on the next look.
     if (last) clearTimeout(last)
     last = setTimeout(look, clock.until - Date.now())
+  }
+
+  /** Over, and the sound is back: unless another was asked for in that moment. */
+  const back = () => {
+    if (clock.phase !== 'black') o.rest(false)
+    o.heard()
   }
 
   const look = () => {
@@ -153,12 +162,12 @@ export function eyeRule(o: {
       // The sound first, or the chime that says so would not be heard. Unless another was asked for in that moment.
       o.mute.off(() => {
         if (clock.phase !== 'black') o.covers.hide(true)
-        o.heard()
+        back()
       })
     } else if (did === 'cancel') {
       log.info('[eyes]', `${was.phase === 'black' ? 'ended early' : 'put off'}: ${!see.on ? 'turned off' : (see.hold ?? (see.rests ? 'a rest' : see.soon ? 'the block is about to end' : 'the desk stopped'))}`)
       if (was.phase === 'black') {
-        o.mute.off(o.heard)
+        o.mute.off(back)
         o.covers.hide(false)
       } else o.covers.close()
     }
@@ -168,7 +177,7 @@ export function eyeRule(o: {
     if (clock.phase !== 'black') return
     log.info('[eyes]', why)
     clock = eyeSkipped(clock, Date.now(), eyes().skipped)
-    o.mute.off(o.heard)
+    o.mute.off(back)
     o.covers.hide(false)
     tell()
   }
@@ -192,6 +201,7 @@ export function eyeRule(o: {
       }
       o.busy.stop()
       o.mute.off()
+      o.rest(false)
       o.covers.close()
     },
     now() {

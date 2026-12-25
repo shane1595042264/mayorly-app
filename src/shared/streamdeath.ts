@@ -1,6 +1,7 @@
 import { awaySince, balance, COUCH_COINS_PER_TOMATO, onDeskId, quickSwitch, recentTasks, switchBack, switchSession, switchToAction, type Action, type FoundTask, type Id, type MayorlyState } from '../core/index'
 import { PROMPT_ECHO_MS, type PromptStep } from './aiswitch'
 import { isWasted, readWord, WORD_BYTES, type WordRead } from './streamword'
+import { webOn } from './weboff'
 
 // A League streamer's death is Alt+Q. A couch item (or a task) whose context switch rule says the
 // streamer dies is watched while it runs: the Mayorly extension reads the stream's own <video> in
@@ -81,6 +82,8 @@ export interface StreamPost {
  * switched you away, so mute the video; the eye unmutes what it muted when it is armed again.
  */
 export interface StreamReply {
+  /** The browser's triggers are off for now: the extension's button says so. */
+  off?: boolean
   armed: boolean
   every: number
   mute?: boolean
@@ -226,12 +229,12 @@ export interface StreamArm {
 
 /** The task on the desk, if it is one whose rule is watched and the rule may run here and now. */
 export function streamArm(s: MayorlyState, deviceId: string): StreamArm {
-  return watchArm(s, deviceId, s.settings.autoSwitch.streamDeath)
+  return watchArm(s, deviceId, webOn(s.settings, 'streamDeath'))
 }
 
 /** The ad rule's arm: the same task on the desk, running here, with streamAd on instead. */
 export function adArm(s: MayorlyState, deviceId: string): StreamArm {
-  return watchArm(s, deviceId, s.settings.autoSwitch.streamAd)
+  return watchArm(s, deviceId, webOn(s.settings, 'streamAd'))
 }
 
 function watchArm(s: MayorlyState, deviceId: string, ruleOn: boolean): StreamArm {
@@ -1109,7 +1112,7 @@ export const OPEN_AFTER_DEATH_MS = 10_000
  * are dead in game is not leaving the game).
  */
 export function openStep(s: MayorlyState, deviceId: string, page: { title: string; live: boolean }, o: { sinceFireMs: number; leagueHeld?: boolean }): PromptStep & { to?: string; toId?: Id } {
-  if (!s.settings.autoSwitch.streamOpen) return { act: null, why: 'the rule is off' }
+  if (!webOn(s.settings, 'streamOpen')) return { act: null, why: 'the rule is off' }
   if (!page.live) return { act: null, why: 'not a live stream' }
   const d = s.desk
   if (d.status === 'idle' || !d.block) return { act: null, why: 'the desk is idle' }
@@ -1156,6 +1159,7 @@ export type StreamWord =
   | 'Reload the extension'
   | 'Watching for ads'
   | 'Off in Settings'
+  | 'Off for now'
 
 export interface StreamStatus {
   taskId: Id | null

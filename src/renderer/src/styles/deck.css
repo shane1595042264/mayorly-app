@@ -751,6 +751,11 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .switch-rule + .switch-rule { padding-top: 14px; border-top: 1px solid var(--line); }
 .switch-rule-help { margin: 0; padding-left: 26px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .switch-rule-help.open { display: block; }
+.switch-rule-off { margin: 0; padding-left: 26px; color: var(--accent); }
+.switch-rule-off .switch-rule-more { margin-left: 4px; }
+.web-off { margin: 0; font-size: 17px; font-weight: 600; }
+.web-off.is-off { color: var(--accent); }
+.web-off-for { flex-wrap: wrap; }
 .switch-rule-foot { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .switch-rule-more { margin-left: 26px; font-size: 13px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .switch-rule-more:hover { color: var(--ink); }

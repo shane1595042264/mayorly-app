@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CaretDown, CaretRight, Eye, EyeSlash, Plus, X } from '@phosphor-icons/react'
+import { webOn } from '../../../shared/weboff'
 import { isWatched, watchedCues } from '../../../shared/streamdeath'
 import { isEnter } from '../../../shared/ime'
 import { current, dispatch } from '../store'
@@ -43,7 +44,7 @@ export function Cues({ id, title, cues, live, example, inRow }: { id: string; ti
   const st = current()
   const watch = (st?.entries.find((e) => e.id === id) ?? st?.leisure.find((l) => l.id === id))?.watch
   // Watched only while the rule is on in Settings (Auto switch); the eye says so.
-  const ruleOn = st?.settings.autoSwitch.streamDeath !== false
+  const ruleOn = !st || webOn(st.settings, 'streamDeath')
   const watching = isWatched({ title, cues, watch })
   const watched = ruleOn && watching ? watchedCues({ title, cues, watch }) : []
   return (
@@ -57,7 +58,7 @@ export function Cues({ id, title, cues, live, example, inRow }: { id: string; ti
             aria-pressed={watching}
             title={
               !ruleOn
-                ? 'Watching streams is off in Settings, Auto switch'
+                ? st?.settings.autoSwitch.streamDeath ? "The browser's triggers are off for now (Settings, Auto switch)" : 'Watching streams is off in Settings, Auto switch'
                 : watching
                   ? 'Mayorly watches a League or GTA stream while this runs, and switches when the streamer dies. Click to stop.'
                   : 'Watch a League or GTA stream while this runs: when the streamer dies, Mayorly switches for you.'

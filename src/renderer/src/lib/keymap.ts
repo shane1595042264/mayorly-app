@@ -56,6 +56,7 @@ export const GLOBAL_ACTIONS: [HotkeyAction, string][] = [
   ['tips', 'Tips for the mouse, on and off'],
   ['voice', 'Voice asleep and awake, while it is on'],
   ['voiceTalk', 'Narration: voice asks out loud, on and off'],
+  ['webOff', "The browser's triggers, off and on again"],
   // Each auto switch rule, set beside its switch under Settings, Auto switch.
   ...(Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r): [HotkeyAction, string] => [RULE_HOTKEY[r], `${RULE_NAME[r]}, on and off`]),
 ]

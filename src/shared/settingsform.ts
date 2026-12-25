@@ -1,5 +1,6 @@
 import { ALARM_TONES, DEFAULT_HOTKEYS, mergeSettings, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings } from '../core/index'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
+import { webAllOff, webSet, webUntil } from './weboff'
 
 // The settings in names and units that can be said from outside the app: hours as "09:00-17:00", ledgers by their code.
 // The connector's settings tool (server/src/connector/settings.ts) and a longer request said out loud (more.ts) read and
@@ -30,7 +31,8 @@ export interface ComputerEdit {
   impact?: { styles?: Partial<Record<(typeof MOMENTS)[number], string>>; every_screen?: boolean; words?: boolean }
   tips?: Partial<Settings['tips']>
   auto_switch?: Partial<Settings['autoSwitch']>
-  eye_break?: { on?: boolean; when?: Settings['eyes']['when']; every_screen?: boolean; skipped?: Settings['eyes']['skipped']; force?: boolean }
+  eye_break?: { on?: boolean; when?: Settings['eyes']['when']; every_screen?: boolean; skipped?: Settings['eyes']['skipped']; force?: boolean; pause_video?: boolean }
+  browser_triggers?: { on?: boolean; off_for_min?: number }
   hotkeys?: Partial<Record<HotkeyAction, string>>
   hotkeys_with_control?: Settings['controlToo']
 }
@@ -55,7 +57,7 @@ export const clerkOut = (x: Settings['clerk']) => ({ may_start_ledgers: x.create
 export const computerOut = (x: Settings) => ({
   sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
   alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
-  eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
+  eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force, pause_video: x.eyes.video }, browser_triggers: { on: !webAllOff(x) }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
 })
 
 // ---- Changed ----
@@ -115,7 +117,8 @@ export function accountPatch(s: MayorlyState, x: Settings, p: AccountEdit): Part
 }
 
 /** What was named of the settings a computer keeps to itself, and nothing beside it. */
-export function computerPatch(c: ComputerEdit): DeepPartial<Settings> {
+export function computerPatch(c: ComputerEdit, now: number): DeepPartial<Settings> {
+  const web = c.browser_triggers
   return clean({
     sound: c.sound, gaming: c.gaming_mode, openAtLogin: c.open_at_login, runWhenClosed: c.run_when_closed, trayTimer: c.menu_bar_timer, hudSide: c.side, hudScale: c.scale, text: c.text_size,
     immersive: c.immersive_ground === undefined ? undefined : { ground: c.immersive_ground },
@@ -123,7 +126,8 @@ export function computerPatch(c: ComputerEdit): DeepPartial<Settings> {
     impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),
     tips: c.tips, autoSwitch: c.auto_switch, hotkeys: c.hotkeys, controlToo: c.hotkeys_with_control,
     // Force mode with the break itself off would be nothing: asked for, it turns that on, as its box does.
-    eyes: c.eye_break && clean({ on: c.eye_break.on ?? (c.eye_break.force || undefined), when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped, force: c.eye_break.force }),
+    eyes: c.eye_break && clean({ on: c.eye_break.on ?? (c.eye_break.force || undefined), when: c.eye_break.when, everyScreen: c.eye_break.every_screen, skipped: c.eye_break.skipped, force: c.eye_break.force, video: c.eye_break.pause_video }),
+    webOff: web && (web.on !== undefined || web.off_for_min !== undefined) ? webSet({} as Settings['webOff'], web.on === true ? 0 : webUntil(web.off_for_min ?? null, now)) : undefined,
   }) as DeepPartial<Settings>
 }
 
@@ -147,7 +151,8 @@ export const SETTINGS_FORM = {
     sound: 'on', gaming_mode: 'on', open_at_login: 'on', run_when_closed: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],
     alarms: { work: TONES, rest: TONES }, impact: { styles: each(MOMENTS, IMPACTS), every_screen: 'on', words: 'on' }, tips: { on: 'on', force: 'on', echo: 'on' },
     auto_switch: each(['aiPrompt', 'streamDeath', 'streamAd', 'streamOpen', 'streamMute', 'leaguePlay', 'bg3Loading'], 'on'),
-    eye_break: { on: 'on', when: ['focus', 'always'], every_screen: 'on', skipped: ['full', 'part', 'never'], force: 'on' },
+    eye_break: { on: 'on', when: ['focus', 'always'], every_screen: 'on', skipped: ['full', 'part', 'never'], force: 'on', pause_video: 'on' },
+    browser_triggers: { on: 'on', off_for_min: [1, 1440] },
     hotkeys: each(HOTKEY_NAMES, 'key'), hotkeys_with_control: ['guarded', 'always', 'never'],
   },
 } as const satisfies Form
