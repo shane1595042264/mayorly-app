@@ -51,7 +51,7 @@ describe('how often, in words', () => {
     for (const [text, title, repeat, due] of says) expect(choreLine(text, TODAY), text).toEqual({ title, when: due === undefined ? { repeat } : { repeat, due } })
   })
   it('leaves alone what only looks like it', () => {
-    for (const x of ['Dishes', 'Read the Sunday Times', 'Get ready for tomorrow', 'Buy a gift for Friday', 'Every Sunday', 'Sort the photos from Monday', 'Tidy the weekend bag', 'Assemble the 豆浆机', 'Do it once', 'Return the book by Friday']) expect(choreLine(x, TODAY), x).toEqual({ title: x, when: null })
+    for (const x of ['Dishes', 'Read the Sunday Times', 'Get ready for tomorrow', 'Buy a gift for Friday', 'Every Sunday', 'Sort the photos from Monday', 'Tidy the weekend bag', 'Fix the 台灯', 'Do it once', 'Return the book by Friday']) expect(choreLine(x, TODAY), x).toEqual({ title: x, when: null })
   })
   it('says a day as near as it is', () => {
     expect(['2026-12-22', '2026-12-23', '2026-12-27', '2026-12-29', '2027-01-10', '2027-12-22'].map((d) => dayText(d, TODAY))).toEqual(['Today', 'Tomorrow', 'Sunday', 'Dec 29', 'Jan 10', 'Dec 22, 2027'])
