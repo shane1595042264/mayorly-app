@@ -1283,7 +1283,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       if (!v().on) return o.say('Voice is off: turn it on in Settings')
       const talk = !v().talk
       engine.dispatch({ type: 'settings/update', patch: { voice: { ...v(), talk } } })
-      o.say(talk ? 'Voice asks out loud' : 'Voice asks without a sound')
+      o.say(talk ? 'Narration on: voice asks out loud' : 'Narration off: voice asks without a sound')
     },
     toggle() {
       // Its key is somebody here who wants it, so the system may be asked.
