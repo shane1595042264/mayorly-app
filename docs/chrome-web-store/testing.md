@@ -4,7 +4,7 @@ The extension reports a few moments in Chrome to the Mayorly desk timer, a free 
 Windows that must run on the same computer. The app makes every switch; the extension only notices
 and reports. No account or sign-in is needed anywhere below.
 
-On ChromeOS or Linux the app cannot run, so the extension can only do what step 5 shows: say in its
+On ChromeOS or Linux the app cannot run, so the extension can only do what step 6 shows: say in its
 box that the app is not running.
 
 ## 1. Install the app
@@ -73,13 +73,21 @@ next block starts by itself when the rest ends, and the watching with it. Deaths
 only while a block runs, not while it is paused (locking the screen pauses it); an AI prompt or a
 stream brought to the front still switches a paused block, and starts its clock.
 
-## 5. Feedback, and the app not running
+## 5. A video waits for an eye break
 
-1. Open Chrome's Extensions menu (the puzzle piece) and click **Mayorly**.
-2. Type a line and press **Send**. The box answers `Sent as MAYOR-` and a number: the ticket it filed
+1. In Chrome, play any video on youtube.com and leave its tab in view.
+2. In the Deck, open **Settings**, **Timer**, and under **Eye break** press **Try**. The screen goes
+   black for 20 seconds and the video pauses; as the screen comes back, the video plays on from there.
+
+## 6. The triggers off for a while, feedback, and the app not running
+
+1. Open Chrome's Extensions menu (the puzzle piece) and click **Mayorly**. It lists what may switch
+   the task. Pick **15 min** and press **Turn all off**: a prompt as in step 3 now changes nothing.
+   Press **Turn them on** and it does again.
+2. Click **Send feedback**, type a line and press **Send**. The box answers `Sent as MAYOR-` and a number: the ticket it filed
    for the developer.
 3. Quit the app: click its tomato icon in the Mac menu bar, or right-click it in the Windows tray,
    then **Quit Mayorly**. Open the box again: it says at once that the Mayorly app is not running on
    this computer, with a link to get it.
 
-Every rule can be turned off in the Deck's Settings, under Auto switch.
+Every rule can also be turned off for good in the Deck's Settings, under Auto switch.

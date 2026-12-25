@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Just watching
+
+- Turn off what the browser does to your task, for as long as you like: AI prompts on a page, a stream brought to the front, a streamer's death, an ad, the muting. Settings, Auto switch, In the browser: one of them or all, for 15 minutes, an hour, three hours or until you turn them on.
+- Option+Shift+X (Alt+Shift+X on Windows) turns them all off and on again, in any window. So does saying "turn off the browser triggers for an hour".
+- Your rules stay as you set them, and prompts in apps such as Claude Code still switch.
+- With the next version of the browser extension, 1.14: its button shows the same switches and says OFF while they are all off, and a YouTube video on your screen pauses as an eye break goes black and plays on from there after it. A video that was already paused stays paused.
+
 ## Chores of their own, and supersets in the Flow <!-- phone: Chores have a place of their own -->
 
 - Chores have their own tab. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. <!-- phone: Ledgers, Chores: your chores have a list of their own. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. -->

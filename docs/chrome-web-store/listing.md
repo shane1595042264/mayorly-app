@@ -5,6 +5,10 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
+- **2026-12-25: 1.14.0 is ready to upload, not uploaded.** Its toolbar box turns the triggers off for
+  a while, and a YouTube video on screen waits for an eye break (MAYOR-106, MAYOR-107). It asks for
+  no new permission, so Chrome updates everybody without a question. [Upload 1.14.0](#upload-1140)
+  has the steps; the texts below are already 1.14.0's.
 - **2026-12-18: 1.13.0 is published**, at
   https://chromewebstore.google.com/detail/mayorly/odkeagbbdjbjjceonjkpdgnhefopilkb, and the store's
   own search finds it. Chrome's update check serves 1.13.0, with the files of
@@ -19,6 +23,20 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - CI does not publish to the store yet: its `CWS_*` secrets are not set (each release's log says
   `[cws] no store credentials`), so a push to main never touches the store. Everything below is
   done by hand in the dashboard.
+
+## Upload 1.14.0
+
+The package: `mayorly-chrome-extension-store-1.14.0.zip`, on the newest release at
+https://github.com/shane1595042264/mayorly-app/releases/latest.
+
+1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
+2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.14.0.
+3. **Store listing**, **Description**: select all, delete, paste [Description](#description).
+   **Save draft**.
+4. **Privacy**: replace **Single purpose** with [Single purpose](#single-purpose) and the
+   **activeTab** and **host permission** boxes with [activeTab](#activetab) and
+   [Host permissions](#host-permissions). The rest stays. **Save draft**.
+5. **Submit for review**, with automatic publishing left on.
 
 ## What you need
 
@@ -127,17 +145,21 @@ What it does
 
 - Back to work at a death or an ad break. While you are on a task that watches a stream, the extension samples the video as a tiny grid of colours to tell a League of Legends death or a GTA 6 "Wasted" screen from play, and on some of the supported sites it notices an ad. You are switched back to work, and the streams playing in Chrome can be muted until you return. Bring a live stream to the front, and the timer moves you to watching it. The supported video sites are listed at shanejli.com/mayorly.
 
-- Feedback from the toolbar. The toolbar button opens a box for telling the developer about a bug or an idea. Your words go with the domain you are on and, only if you tick the box, a picture of the tab.
+- A break for your eyes misses nothing. If you have the app black out your screen for 20 seconds, a film playing on the page in front of you pauses and carries on afterwards.
+
+- Off for a while. The toolbar button lists every one of these moments with its own control: off for 15 minutes, an hour, or until you want it back.
+
+- Feedback. The same button opens a box for telling the developer about a bug or an idea. Your words go with the domain you are on and, only if you tick the box, a picture of the tab.
 
 What it reads, and where it goes
 
-The extension sends everything only to the desktop app on your computer (127.0.0.1); only feedback you send goes on from there, to the developer. No analytics. On the AI chats: only that you sent a prompt, and in which one. On the supported video sites, and in some of their players embedded on other pages: each page's title and the game it names, whether it is live, in front or showing an ad, and the size of the player; while a task watches it, also the colour grid (for the Wasted screen, two one-bit maps of the middle of the frame). Feedback carries your words, the domain, the picture if you ticked it, and, if you are signed in, your account's name and email so the developer can reply. Each rule can be turned off in the app's Settings, under Auto switch.
+The extension sends everything only to the desktop app on your computer (127.0.0.1); only feedback you send goes on from there, to the developer. No analytics. On the AI chats: only that you sent a prompt, and in which one. On the supported video sites, and in some of their players embedded on other pages: each page's title and the game it names, whether it is live, in front or showing an ad, and the size of the player; while a task watches it, also the colour grid (for the Wasted screen, two one-bit maps of the middle of the frame). For a break it learns nothing of the film: the page only asks the app whether one is on. Feedback carries your words, the domain, the picture if you ticked it, and, if you are signed in, your account's name and email so the developer can reply. Each rule can also be turned off in the app, under Auto switch.
 ```
 
 ### Single purpose
 
 ```text
-Automatic task switching for the Mayorly desk timer app on the same computer. The extension tells the app about moments in Chrome when the user's task should change: an AI chat (ChatGPT, Claude or Gemini) starting to write an answer; a streamer's death (League of Legends or GTA 6) or an ad break on a stream watched during a Mayorly task; and a stream page brought to the front. The app makes the switch, and the extension can mute the streams playing in Chrome until the user returns. The toolbar button only sends the user's feedback about Mayorly to its developer.
+Automatic task switching for the Mayorly desk timer app on the same computer. The extension tells the app about moments in Chrome when the user's task should change: an AI chat (ChatGPT, Claude or Gemini) starting to write an answer; a streamer's death (League of Legends or GTA 6) or an ad break on a stream watched during a Mayorly task; and a stream page brought to the front. The app makes the switch, and the extension can mute the streams playing in Chrome until the user returns. While the timer has the screen black for one of its 20 second eye breaks, the extension pauses the YouTube video on screen and resumes it after. The toolbar button turns these triggers off for a while, and sends the user's feedback about Mayorly to its developer.
 ```
 
 ### activeTab
@@ -159,9 +181,9 @@ Used only in chrome.runtime.onInstalled, when the extension is installed or upda
 
 chatgpt.com, claude.ai, gemini.google.com: content.js checks twice a second whether the page's Stop button shows, and reports only that a prompt was sent, and where.
 
-twitch.tv, player.twitch.tv, youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title, the game it names, whether it is live, in front or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back.
+twitch.tv, player.twitch.tv, youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title, the game it names, whether it is live, in front or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back, and pauses a YouTube video during the app's eye breaks.
 
-They also let the install step put the packaged scripts into tabs already open.
+They also let the install step reach tabs already open.
 ```
 
 ### Data usage
