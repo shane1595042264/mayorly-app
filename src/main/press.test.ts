@@ -406,7 +406,8 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
   it.runIf(mac)('gets the cursor when its shortcut is pressed by hand, and what is asked there is seen', async () => {
     const [mail, popup] = [stand('mail'), stand('popup')]
     const helper = () => spawn(resolve('build', 'mac', 'press'), ['--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] })
-    const [hands, p] = [presser({ mac, allowed: () => true, start: helper }), presser({ mac, allowed: () => true, start: helper })]
+    // The popup is known as Aside's is, by its app: it may be up before the first look.
+    const [hands, p] = [presser({ mac, allowed: () => true, start: helper }), presser({ mac, allowed: () => true, start: helper, shy: ['com.github.Electron'] })]
     const said = () => vi.mocked(log.info).mock.calls.map((c) => c.join(' ')).join(' | ')
     vi.mocked(log.info).mockClear()
     let eye: ReturnType<typeof spawn> | null = null

@@ -208,37 +208,54 @@ export type Following = { do: 'look'; in: number; rouse?: string } | { do: 'clic
 /**
  * The same shortcut pressed by hand (MAYOR-105): what comes up gets the cursor, so that they can type at once. Mayorly
  * hears the press beside the app it is for, which may have shown its box by the first look. So one that floats over the
- * others is taken for it, of an app known for this or the one it led to before, and else a window that is new since then.
- * Nothing is pressed or typed; one that takes the keyboard by itself is left alone, and so is everything once they have
- * gone on to something else.
+ * others is taken for it, of an app known for this (`shy`) or the one it led to before, and else a window that is new
+ * since then; of several, one that has no box gives way to the next. Nothing is pressed or typed; one that takes the
+ * keyboard by itself is left alone, and so is everything once they have gone on to something else.
  */
-export function following(o: { own: string | null; led: Led | null }) {
+export function following(o: { own: string | null; led: Led | null; shy?: readonly string[] }) {
+  const shy = o.shy ?? SHY_APPS
   let since: number | null = null
   let first: Look | null = null
-  let box: { window: string; app: string; at: number; next: number } | null = null
+  /** The windows it may have opened: from when each may be clicked, and how often that found no box. */
+  const up = new Map<string, { app: string; from: number; missed: number }>()
+  let cameAt = 0
+  let last: string | null = null
   let held: number | null = null
+  const rouse: string[] = []
+  const known = (app: string) => shy.includes(app) || app === o.led?.app
   return {
-    /** `missed`: the click before did not find the box, or could not be made: it is tried again at the next look. */
+    /** `missed`: the click before did not find a box, or could not be made: it is tried again at the next look. */
     next(l: Look, now: number, missed = false): Following {
       since ??= now
       first ??= l
-      const known = ([, app]: [string, string]) => SHY_APPS.includes(app) || app === o.led?.app
+      const over = (w: string) => !!l.over?.includes(w)
       // It had the cursor as the shortcut came: that closes it, and what has the keyboard then is what they were in.
-      if (l === first && l.windows.some((x) => x[0] === l.window && l.over?.includes(x[0]) && known(x))) return { do: 'nothing', there: true }
-      const comes = l.windows.filter((x) => x[1] !== o.own && (there(first!, x[0]) ? !!l.over?.includes(x[0]) && known(x) : !o.led || known(x)))
-      const up = comes.find(known) ?? comes[0]
-      if (!box && up) box = { window: up[0], app: up[1], at: now, next: now + (!SHY_APPS.includes(up[1]) ? SHY_MS : l === first ? OWN_STAYS_MS : 0) }
-      if (box && l.window === box.window) {
+      if (l === first && l.windows.some(([w, app]) => w === l.window && over(w) && known(app))) return { do: 'nothing', there: true }
+      for (const [w, app] of l.windows) {
+        // One of no app it knows only where none of those has come up: it is theirs, or somebody opened it.
+        const may = known(app) ? !there(first, w) || over(w) : !o.led && !there(first, w) && ![...up.values()].some((x) => known(x.app))
+        if (up.has(w) || app === o.own || !may) continue
+        if (!up.size) cameAt = now
+        up.set(w, { app, from: now + (!shy.includes(app) ? SHY_MS : l === first ? OWN_STAYS_MS : 0), missed: 0 })
+        rouse.push(w)
+      }
+      if (l.window !== null && up.has(l.window)) {
         held ??= now
         return now - held >= OWN_HELD_MS ? { do: 'nothing', there: true } : { do: 'look', in: EVERY }
       }
       held = null
+      const still = [...up].filter(([w]) => there(l, w))
       // They are somewhere else by now, or it went again.
-      if (differ(l.window, first.window) || (box && !there(l, box.window))) return { do: 'nothing', there: false }
-      if (now - (box?.at ?? since) >= (box ? OWN_CLICK_MS : OWN_MOST_MS)) return { do: 'nothing', there: false }
-      if (!box || (now < box.next && !missed)) return { do: 'look', in: EVERY, ...(box?.at === now && { rouse: box.window }) }
-      box.next = now + CLICK_MS
-      return { do: 'click', app: box.app, window: box.window }
+      if (differ(l.window, first.window) || (up.size && !still.length)) return { do: 'nothing', there: false }
+      if (now - (up.size ? cameAt : since) >= (up.size ? OWN_CLICK_MS : OWN_MOST_MS)) return { do: 'nothing', there: false }
+      const was = last === null ? undefined : up.get(last)
+      if (missed && was) [was.missed, was.from] = [was.missed + 1, now]
+      const next = still.filter(([, x]) => now >= x.from).sort(([, a], [, b]) => a.missed - b.missed || Number(known(b.app)) - Number(known(a.app)))[0]
+      const ask = rouse.shift()
+      if (!next || ask) return { do: 'look', in: next ? 0 : EVERY, ...(ask && { rouse: ask }) }
+      last = next[0]
+      next[1].from = now + CLICK_MS
+      return { do: 'click', app: next[1].app, window: last }
     },
   }
 }

@@ -365,7 +365,7 @@ describe('a shortcut pressed by hand', () => {
    * What is there at each moment, by the time since the press: which window has the keyboard, and which there are; `over`
    * float. A click gives the keyboard to the window, once its box is there (`boxAt`).
    */
-  function hand(at: (ms: number) => { has?: string; windows: [string, string][]; over?: string[] }, o: { led?: Led; boxAt?: number; gives?: boolean } = {}) {
+  function hand(at: (ms: number) => { has?: string; windows: [string, string][]; over?: string[] }, o: { led?: Led; boxAt?: number; bare?: string } = {}) {
     const f = following({ own: 'mayorly', led: o.led ?? null })
     const clicks: string[] = []
     let [now, missed, clicked] = [30, false, null as string | null]
@@ -376,10 +376,10 @@ describe('a shortcut pressed by hand', () => {
       missed = false
       if (n.do === 'nothing') return { there: n.there, clicks, ms: now }
       if (n.do === 'look') now += n.in + 5
-      else if (now < (o.boxAt ?? 0)) (missed = true), (now += 25)
+      else if (now < (o.boxAt ?? 0) || n.window === o.bare) (missed = true), (now += 25)
       else {
         clicks.push(`${n.window} ${now}`)
-        if (o.gives !== false) clicked = n.window
+        clicked = n.window
         now += 70
       }
     }
@@ -404,6 +404,11 @@ describe('a shortcut pressed by hand', () => {
   it('leaves one alone that takes the keyboard by itself, but not one that loses it again', () => {
     expect(hand((ms) => ({ ...popup(60)(ms), ...(ms >= 60 && { has: 'p1' }) }))).toMatchObject({ there: true, clicks: [] })
     expect(hand((ms) => ({ ...popup(60)(ms), ...(ms >= 60 && ms < 200 && { has: 'p1' }) }))).toMatchObject({ there: true, clicks: [expect.stringMatching(/^p1 2\d\d$/)] })
+  })
+  it('goes on to the next where one of them has no box, whichever lies on top', () => {
+    const two = (ms: number) => (ms >= 60 ? { windows: [['a1', ASIDE], ['p1', ASIDE], mail] as [string, string][], over: ['a1', 'p1'] } : { windows: [mail] })
+    expect(hand(two, { bare: 'a1' })).toMatchObject({ there: true, clicks: [expect.stringMatching(/^p1/)] })
+    expect(hand(two, { bare: 'p1' })).toMatchObject({ there: true, clicks: [expect.stringMatching(/^a1/)] })
   })
   it('gives any other app its time to take the keyboard first', () => {
     const other = (takes: number) => (ms: number) => (ms >= 60 ? { windows: [['c1', 'chat'], mail] as [string, string][], ...(ms >= takes && { has: 'c1' }) } : { windows: [mail] })

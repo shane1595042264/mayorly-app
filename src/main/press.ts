@@ -102,6 +102,8 @@ export interface PresserDeps {
   there?(): boolean
   /** What was typed was sent with Enter, into that app: a question to an AI is a prompt (shared/aiswitch.ts). */
   sent?(app: string): void
+  /** The apps whose box leaves the keyboard where it was, for another than Aside. */
+  shy?: readonly string[]
   lateMs?: number
   startMs?: number
 }
@@ -264,12 +266,12 @@ export function presser(o: PresserDeps = HERE): Presser {
     const up = await within(h.ready, o.startMs ?? START_MS, { no: 'helper', why: 'it has not started yet' })
     if (up.no) return { why: up.why ?? up.no }
     const from = performance.now()
-    const f = following({ own: h.own(), led: led.get(id) ?? null })
+    const f = following({ own: h.own(), led: led.get(id) ?? null, shy: o.shy })
     let clicked: { ms: number; app: string } | null = null
     let missed = ''
     let rouse: string | undefined
     for (let first = true; ; first = false) {
-      const s = await h.ask({ do: 'look', ...(first && { apps: SHY_APPS }), ...(rouse && { rouse }) })
+      const s = await h.ask({ do: 'look', ...(first && { apps: o.shy ?? SHY_APPS }), ...(rouse && { rouse }) })
       if (s.no) return { why: s.why ?? s.no }
       const n = f.next({ app: s.app ?? null, window: s.window ?? null, el: s.el ?? null, is: s.is ?? 'blank', windows: s.windows ?? [], over: s.over }, performance.now(), !!missed)
       if (n.do === 'nothing') return n.there ? clicked ?? { self: true } : missed ? { why: `no click into it: ${missed}` } : null
