@@ -98,7 +98,7 @@ export interface Done {
 
 /** What an AI made of something said (meaning.ts), by the tasks' ids: the list may change while it thinks. */
 export type Deed = { maybe?: true } & (
-  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'quiet' | 'talk' | 'hush' | 'yes' | 'no' }
+  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'quiet' | 'talk' | 'hush' | 'close' | 'yes' | 'no' }
   /** `was`: what `done` with no task means, by the desk the AI was told of: it may have moved on since. */
   | { do: 'go' | 'done' | 'pick' | 'today'; ids: Id[]; was?: Clearing | null }
   | { do: 'new' | 'add' | 'more'; text: string }
@@ -398,10 +398,10 @@ const STOPS = /^stop$/
 const HUSH_MS = 4_000
 const HUSHED_MS = 1_200
 /** Its own voice off for good, and on again (core): not what is said to people, "stop talking" least of all. */
-const FOR_GOOD = /^(?:(?:shut up )*(?:shut (?:the (?:fuck|hell|heck) )?up|(?:be|stay|keep) (?:quiet|silent)|quiet|hush|stop (?:talking|speaking|reading|asking(?: me)?)(?: to me| questions)?|mute(?: yourself)?)(?: now)? (?:for ?ever(?: and ever)?|for good|from now on)|(?:no more|stop) (?:talking|speaking|reading|asking(?: me)?)(?: (?:questions|things|them|it))? out loud|(?:dont|do not|never) (?:talk|speak|read|ask(?: me)?)(?: (?:questions|things|them|it))? out loud(?: again| any ?more)?|(?:turn|switch) (?:your voice off|off your voice)|(?:mute|silence) your voice|your voice off)$/
+const FOR_GOOD = /^(?:(?:shut up )*(?:shut (?:the (?:fuck|hell|heck) )?up|(?:be|stay|keep) (?:quiet|silent)|quiet|hush|stop (?:talking|speaking|reading|asking(?: me)?)(?: to me| questions)?|mute(?: yourself)?)(?: now)? (?:for ?ever(?: and ever)?|for good|from now on)|(?:no more|stop) (?:talking|speaking|reading|asking(?: me)?)(?: (?:questions|things|them|it))? out loud|(?:dont|do not|never) (?:talk|speak|read|ask(?: me)?)(?: (?:questions|things|them|it))? out loud(?: again| any ?more)?|(?:turn|switch) (?:your voice off|off your voice)|(?:mute|silence) your voice|your voice off|(?:(?:turn|switch) off|disable|mute|stop|no(?: more)?) (?:the |your )?narrat(?:ion|or|ing)|(?:turn|switch) (?:the |your )?narrat(?:ion|or) off|narrat(?:ion|or) off)$/
 /** What people say to each other as well, in a quarrel or a film: it means Mayorly only while that talks, or just after. */
 const TO_ITS_FACE = /^(?:(?:never|dont ever|do not ever) (?:talk|speak|ask)(?: to)?(?: me)?(?: (?:anything|questions?))? again|(?:dont|do not) (?:talk|speak|ask)(?: to)?(?: me)?(?: (?:anything|questions?))? (?:ever again|any ?more)|i (?:dont|do not|never) want to hear (?:you|your voice)(?: (?:ever )?again| any ?more)?)$/
-const TALKS = /^(?:(?:start )?(?:talk|speak|talking|speaking)(?: out loud)? again|(?:start )?(?:talk|speak|ask(?: me)?|talking|speaking|asking(?: me)?) out loud(?: again)?|(?:turn|switch) (?:your voice (?:back )?on|on your voice)(?: again)?|unmute your voice)$/
+const TALKS = /^(?:(?:start )?(?:talk|speak|talking|speaking)(?: out loud)? again|(?:start )?(?:talk|speak|ask(?: me)?|talking|speaking|asking(?: me)?) out loud(?: again)?|(?:turn|switch) (?:your voice (?:back )?on|on your voice)(?: again)?|unmute your voice|(?:(?:turn|switch) on|enable|start) (?:the |your )?narrat(?:ion|or|ing)(?: again)?|(?:turn|switch) (?:the |your )?narrat(?:ion|or) (?:back )?on(?: again)?|narrat(?:ion|or) (?:back )?on)$/
 /** How another computer in the room begins its question (voiceboard.ts), where the word that it talks has not come here yet: neither that nor its choices are a request. */
 const ANOTHER_ASKS = /^(?:(?:(?:did|do) )?you mean|which (?:one|1) (?:one|1))\b/
 /** What is said round any of these, both ends, and changes nothing: "oh my god, shut up already". */
@@ -985,6 +985,37 @@ function byInitials(s: MayorlyState, name: string): FoundTask[] {
   })
 }
 
+/** What the letters of a name may be heard as, said one by one: E and A, or one lost before the next, "I am" and "IM" for IEM; and those that rhyme. */
+const RHYMES = 'bcdegptvz'
+function lettersApart(said: string, name: string): number {
+  const vowel = (c: string) => 'aeiouy'.includes(c)
+  let row = [0]
+  for (const c of name) row.push(row.at(-1)! + (vowel(c) ? 0.3 : 1))
+  for (const c of said) {
+    const next = [row[0] + (vowel(c) ? 0.3 : 1)]
+    for (let j = 1; j <= name.length; j++) {
+      const d = name[j - 1]
+      const swap = c === d ? 0 : vowel(c) && vowel(d) ? 0.3 : (c === 'm' && d === 'n') || (c === 'n' && d === 'm') ? 0.3 : RHYMES.includes(c) && RHYMES.includes(d) ? 0.4 : 1
+      next.push(Math.min(row[j - 1] + swap, row[j] + (vowel(c) ? 0.3 : 1), next[j - 1] + (vowel(d) ? 0.3 : 1)))
+    }
+    row = next
+  }
+  return row[name.length]
+}
+
+/** The tasks with a name in capitals, IEM, that these few letters are likely a hearing of. */
+function bySpelling(s: MayorlyState, name: string): FoundTask[] {
+  const words = name.split(' ')
+  const said = name.replace(/[^\p{L}]/gu, '')
+  if (words.length > 5 || words.some((w) => w.length > 3) || said.length < 2 || said.length > 6) return []
+  const near = findTasks(s, '', 500).flatMap((f) => {
+    const d = Math.min(...(titleOf(f).match(/(?<![\p{L}\d])[A-Z]{3,5}(?![\p{L}\d])/gu) ?? []).map((x) => lettersApart(said, x.toLowerCase())), 9)
+    return d > 0.45 ? [] : [{ f, d }]
+  })
+  const least = Math.min(...near.map((x) => x.d))
+  return near.filter((x) => x.d === least).map((x) => x.f)
+}
+
 /** Before a name said by itself: "let's do the dishes", "I need to work on the resume", "back to the report". */
 const TOWARD = /^(?:(?:now|and|then|next|lets|let (?:us|me)|i (?:need|want|have|would like) to|id like to|(?:im |i am )?(?:going to|about to|gonna)|im|i am|ill|i will|(?:its )?time (?:to|for)|(?:move|change|switch)(?: (?:on|back|over|(?:the |my )?task))? to|(?:go|get)(?: back)? to|back to|on to|onto|to|put me(?: back)? on|(?:start|set) (?:a |the |my )?(?:timer|clock|desk) (?:for|on|to)|get started (?:on|with)|start|begin|continue|resume|do|doing|work on|working on|focus on|track|time|play|playing|watch|watching|open|(?:the |my )?task) )+(?=\S)/
 /** Being at something. Of any other word in -ing nobody knows: "skipping the dishes", "bring the laptop". */
@@ -1177,6 +1208,8 @@ function switchTo(v: VoiceState, s: MayorlyState, all: string, heard: string, no
   if (how === 'sure' || name.split(' ').length > 6) return none
   const short = byInitials(s, name)
   if (short.length) return between(v, s, short, heard, now)
+  const spelled = bySpelling(s, name)
+  if (spelled.length) return between(v, s, spelled, heard, now)
   const near = bySound(s, name)
   if (near.length === 1 && anothers(s, near[0], name)) return offer(v, [choiceOf(s, near[0])], now)
   if (near.length) return between(v, s, near, heard, now)
@@ -1653,7 +1686,8 @@ export function hear(state: VoiceState, heard: string | Said, there: MayorlyStat
 // ---- the person's own words ----
 
 /** Of the answer on the screen, for as long as it is there. "Thanks" and "got it" are said while one still reads. */
-const CLOSES = /^(?:(?:close|dismiss|hide) (?:it|that|this|the (?:window|answer))|close)$/
+const ITS_WINDOW = '(?:it|that|this|(?:(?:the|this|that|your|my) )?(?:(?:ask )?(?:ai|a i)(?: (?:window|chat|panel|answer|thing))?|window|answer|chat|panel|side ?panel|side ?bar|assistant|pop ?up))'
+const CLOSES = new RegExp(`^(?:(?:close|dismiss|hide|quit|exit|leave|get rid of|get out of) ${ITS_WINDOW}|(?:turn|shut) off (?:the |ask )?(?:ai|a i)|close|closed|clothes|quit|quits|quite|quid|exit|dismiss)$`)
 const READS_OUT = /^(?:(?:read|say) (?:it|that|this|the answer)(?: (?:to me|again))* (?:out(?: loud)?|aloud|loud)(?: again)?|read (?:the answer|it to me|to me|out loud|aloud)(?: again)?)$/
 const COPIES = /^copy (?:it|the answer)$/
 /** The same in words that are said of anything: only right after it was asked for, or came, or was read. */
@@ -1718,6 +1752,8 @@ function ownWords(v: VoiceState, said: Said, now: number, opts: VoiceOptions): T
   if (got) {
     const { t, rest, or, wants } = got
     const by = { by: t.words }
+    // "Ask AI, quit" is no question while its window is up.
+    if (t.does === 'ask' && opts.answer != null && CLOSES.test(once(tidy(rest)))) return { v: closed, reply: { kind: 'window', do: 'close' }, tells: true, ...by }
     if (t.does === 'keys') return wants || besides(rest, t) ? null : { v: closed, reply: { kind: 'own', trigger: t, words: '', or: null }, tells: true, ...by }
     const nothing = NOTHING_YET.test(foldSearch(rest))
     // Said of it, and to nobody: "I need to ask AI about that", "ask AI later".
@@ -1860,7 +1896,7 @@ function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: num
     now: dayAndTime(now, opts.tz),
     desk: deskWords(s, now, at), did, answered: answeredLately(v0, now),
     asking: open && { says: open.kind === 'confirm' ? `Clear ${open.clear.title}?` : open.kind === 'maybe' || open.kind === 'more' ? open.says : options.length === 1 ? `Did you mean ${options[0].title}?` : 'Which one?', options, yes: open.kind !== 'choose' || options.length === 1, ...(v0.spoke !== undefined && now <= v0.spoke ? { aloud: true as const } : {}) },
-    tasks, chores: choresOf(s).slice(0, 15).map((c) => c.title), events: eventsTold(s, now), ...(opts.direct ? { told: true as const } : {}),
+    tasks, chores: choresOf(s).slice(0, 15).map((c) => c.title), events: eventsTold(s, now), ...(opts.direct ? { told: true as const } : {}), ...(opts.answer != null ? { answer: true as const } : {}),
   }
   const name = r.reply.kind === 'clerk' ? r.reply.words : null
   // It is looked for while the screen says so, and "never mind" puts an end to that; else what was waited for still is.
@@ -1972,6 +2008,7 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
     case 'quiet':
     case 'talk': return talking(v, s, d.do === 'talk', heard, now, opts)
     case 'hush': return { v, reply: { kind: 'hush', own: true } }
+    case 'close': return opts.answer == null ? { v, reply: NONE } : { v, reply: { kind: 'window', do: 'close' } }
     case 'add': return adding(v, listed(d.text), now, heard)
     case 'ops': return changing(v, s, d.ops, d.so, now, { yes: true, also: d.also, then: d.then }, opts)
     // An AI is asked once more (makeVoice).
@@ -2230,7 +2267,7 @@ export function expected(v: VoiceState, s: MayorlyState, phrase = '', triggers: 
   const own = [...(phrase ? [phrase] : []), ...triggers.map((t) => asSaid(t.words)).filter(Boolean)]
   if (v.asleep) return [...(phrase ? [phrase] : []), 'wake up', 'start listening']
   const options = v.window?.kind === 'choose' ? v.window.options : v.window?.kind === 'half' ? v.window.of : undefined
-  const answers = options ? [...ANSWERS, ...options.slice(0, 20).map((o) => asSaid(o.title))] : v.window?.kind === 'confirm' ? ['yes', 'no', 'never mind'] : v.window?.kind === 'looking' || v.window?.kind === 'more' || v.window?.kind === 'own' ? ['never mind'] : answer ? ['close it', 'read it out loud', 'say that again', 'copy it', 'never mind'] : []
+  const answers = options ? [...ANSWERS, ...options.slice(0, 20).map((o) => asSaid(o.title))] : v.window?.kind === 'confirm' ? ['yes', 'no', 'never mind'] : v.window?.kind === 'looking' || v.window?.kind === 'more' || v.window?.kind === 'own' ? ['never mind'] : answer ? ['quit', 'close it', 'exit', 'read it out loud', 'say that again', 'copy it', 'never mind'] : []
   const names = findTasks(s, '', NAMES).map((f) => asSaid(titleOf(f)).split(' ').slice(0, 5).join(' '))
   return [...new Set([...answers, ...own, ...(v.spoke === undefined ? [] : INTO_IT), ...COMMANDS, ...(s.settings.voice.talk ? [] : BACK), ...OTHERS, ...names])]
 }

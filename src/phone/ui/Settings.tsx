@@ -256,8 +256,8 @@ function EyeBreaks() {
   const next = nextForced(useNow(15_000))
   const covers =
     force.access === 'refused' ? "Screen Time is off for Mayorly, so nothing is covered. Allow it here, or in the iPhone's Settings, Screen Time." :
-    force.access !== 'allowed' ? 'iOS asks for Screen Time first, then lists your apps.' :
-    force.picked === 0 ? 'None yet, so nothing is covered.' :
+    force.access !== 'allowed' ? 'iOS asks for Screen Time first, then lists your apps by category: tick a whole one to take all of it.' :
+    force.picked === 0 ? 'None yet, so nothing is covered. Tick a whole category to take all its apps at once.' :
     `${force.picked} picked${next === null ? '' : `, next at ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(next)}`}`
   return (
     <section>

@@ -1,8 +1,8 @@
 import type { SyncStatus } from './sync-client'
-import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState } from '../core/index'
+import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState, VoiceSettings } from '../core/index'
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
-import type { AskView } from './ask'
+import type { AskView, AskWho } from './ask'
 import type { EyeRing } from './eyes'
 import type { InstructionPlan } from './instruct'
 import type { KeyGuardStatus } from './keyguard'
@@ -203,8 +203,6 @@ export interface VoiceStatus {
   /** What may read what is no command by the book, the first to be asked in front: each model and whose it is; none without a key of the person's own that works, or while all are at their limit (`limited`). */
   readers: string[]
   limited: boolean
-  /** Which models would answer a question of the person's own, the quick ones and the better, the one asked first in front, and whose they are; none without a key that works. */
-  answerers: { quick: string[]; better: string[] }
   /** Whether Mayorly may press keys on this computer, for a shortcut of their own words: false until macOS is told so, null where it cannot. */
   presses: boolean | null
   /** This computer does not say whether somebody is in a call, so nothing is read unless it may be in one, too. */
@@ -553,11 +551,23 @@ export interface Bridge {
     open(url: string): void
     /** How tall what it shows is. */
     fit(height: number): void
-    /** Settings, where an AI key is added. */
+    /** Settings, where it says who can answer. */
     keys(): void
+    /** Who may answer, for Settings. */
+    who(): Promise<AskWho>
+    onWho(fn: (w: AskWho) => void): () => void
+    /** Set in the window itself. */
+    set(patch: AskSet): void
+    /** Look whether a plan is signed in on this computer, and whether the screen may be seen; `anew`: whatever is known. */
+    check(anew: boolean): void
+    /** macOS's question whether Mayorly may see the screen, the first time, and its page for that after. */
+    letSee(): void
     close(): void
   }
 }
+
+/** The settings of Ask AI that its own window has a control for. */
+export type AskSet = Partial<Pick<VoiceSettings, 'askModel' | 'askScreen' | 'askPlace'>>
 
 /** What macOS (or iOS) says of Mayorly reading Contacts; limited: some contacts only (iOS). */
 export type BirthdayAccess = 'notDetermined' | 'restricted' | 'denied' | 'authorized' | 'limited' | 'unknown'
@@ -688,6 +698,10 @@ export const IPC = {
   askSay: 'mayorly:ask-say',
   askOpen: 'mayorly:ask-open',
   askFit: 'mayorly:ask-fit',
+  askSet: 'mayorly:ask-set',
+  askCheck: 'mayorly:ask-check',
+  askSee: 'mayorly:ask-see',
+  askWho: 'mayorly:ask-who',
   voiceLight: 'mayorly:voice-light',
   voiceLightGet: 'mayorly:voice-light-get',
 } as const

@@ -738,10 +738,16 @@ export interface VoiceSettings {
   awake: boolean
   /** The person's own words, and what each does. */
   triggers: VoiceTrigger[]
-  /** What answers "ask AI": the quickest model of a key of theirs, or a better one, which takes a second or two more. */
+  /** What answers "ask AI" where no model was picked: the quickest one, or a better one, which takes a second or two more. */
   askWith: 'quick' | 'better'
-  /** That may look things up on the web, where the key's provider can. */
+  /** Who answers, and with which model (shared/ai/plans.ts, `pickOf`): `claude:sonnet`, `chatgpt:gpt-6.3-astra`, `keys:grok-4.7`. Empty: a plan that is signed in on this computer, and a key only where there is none. */
+  askModel: string
+  /** That may look things up on the web, where whoever answers can. */
   askWeb: boolean
+  /** A picture of the screen goes along with every question: of the one in use, or of the main one. */
+  askScreen: 'off' | 'active' | 'main'
+  /** Where the answer comes up: down the side of the screen, or in a window. */
+  askPlace: 'side' | 'window'
   /** Takes out what this computer itself plays, so a stream cannot give it commands. Null: where that asks for nothing, so not on a Mac, where macOS has a question of its own for it. */
   ownSound: boolean | null
 }

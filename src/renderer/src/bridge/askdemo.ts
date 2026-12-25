@@ -1,7 +1,7 @@
 import type { MayorlyState } from '@core/index'
-import type { AnswerBit } from '../../../shared/ai/answer'
-import { makeAsks, type AskView } from '../../../shared/ask'
-import type { Bridge } from '../../../shared/bridge'
+import { CLAUDE_MODELS, codexModels, pickOf, PLAN_NAME, planUnknown, routesOf } from '../../../shared/ai/plans'
+import { makeAsks, type AskView, type AskWho } from '../../../shared/ask'
+import type { AskSet, Bridge } from '../../../shared/bridge'
 import { machineZone } from '../../../shared/windows'
 
 // Ask AI in ?demo and ?fresh of the browser build: no AI is asked. `__mayorly.voice('ask AI how far is the sun')` plays an
@@ -12,25 +12,44 @@ interface Played { looks?: boolean; sources?: string[]; why?: string; cut?: bool
 
 const SAMPLE = 'About **150 million km**, or 93 million miles. Light takes **8 minutes and 20 seconds** to get here.\n\nIt varies by about 5 million km over a year: nearest in early January, farthest in early July.'
 
-export function demoAsks(state: () => MayorlyState): { bridge: NonNullable<Bridge['answers']>; ask: (words: string, or: string | null) => void; does: (what: 'close' | 'read' | 'copy') => string | null; at: () => number | null; answers: (text: string, how?: Played) => void } {
+export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) => void): { stand: (x: object) => void; bridge: NonNullable<Bridge['answers']>; ask: (words: string, or: string | null) => void; does: (what: 'close' | 'read' | 'copy') => string | null; at: () => number | null; answers: (text: string, how?: Played) => void } {
   const subs = new Set<(v: AskView) => void>()
   let text = SAMPLE
   let how: Played = { looks: true, sources: ['https://science.nasa.gov/sun/facts', 'https://www.esa.int/Science_Exploration'] }
   let reading: ReturnType<typeof setTimeout> | undefined
   let at = 0
+  /** How the plans and the screen stand; `__mayorly.answerers({ claude: 'out' })` changes it. */
+  let stands: { claude: AskWho['plans'][number]['is']; chatgpt: AskWho['plans'][number]['is']; keys: boolean; sees: boolean | null } = { claude: 'ready', chatgpt: 'ready', keys: true, sees: true }
+  const whoSubs = new Set<(w: AskWho) => void>()
+  function who(): AskWho {
+    const v = state().settings.voice
+    return {
+      pick: v.askModel, with: v.askWith, screen: v.askScreen, sees: stands.sees, place: v.askPlace,
+      plans: [
+        { ...planUnknown('claude'), is: stands.claude, plan: 'max', models: CLAUDE_MODELS },
+        { ...planUnknown('chatgpt'), is: stands.chatgpt, plan: 'plus', ...(stands.chatgpt === 'missing' ? {} : codexModels([{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true }, { id: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }])) },
+      ],
+      keys: stands.keys ? [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }, { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] : [],
+    }
+  }
   const asks = makeAsks({
     now: () => Date.now(),
     tz: () => state().settings.calendar.tz || machineZone(),
-    how: () => ({ with: state().settings.voice.askWith, web: state().settings.voice.askWeb }),
-    about: () => ({ canSay: state().settings.voice.on, keys: !how.why?.includes('no AI key'), text: state().settings.text.deck, sound: state().settings.sound }),
-    async answer(_q, level, tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal) {
-      const model = level === 'quick' ? 'claude-haiku-5-5' : 'claude-sonnet-5-6'
+    how: () => ({ web: state().settings.voice.askWeb, screen: state().settings.voice.askScreen !== 'off' }),
+    // No screen is looked at here.
+    look: async () => (stands.sees === false ? 'macOS has not allowed Mayorly to see the screen' : { type: 'image/jpeg', data: '' }),
+    about: () => ({ canSay: state().settings.voice.on, who: who(), text: state().settings.text.deck, sound: state().settings.sound }),
+    async answer(_q, tell, signal) {
+      const w = who()
+      const to = pickOf(w.pick) ?? routesOf('', w.with, w.plans)[0]
+      const model = to.by === 'claude' ? `claude-${to.model}-5-6` : to.model ?? 'claude-sonnet-5-6'
+      const by = to.by === 'keys' ? 'your API key' : `your ${PLAN_NAME[to.by]} plan`
       const [words, play] = [text, how]
       const wait = (ms: number) => new Promise<void>((yes, no) => {
         setTimeout(yes, ms)
         signal.addEventListener('abort', () => no(new Error('stopped')))
       })
-      if (!play.why?.includes('no AI key')) tell({ kind: 'by', model })
+      if (!play.why?.includes('no AI key')) tell({ kind: 'by', model, by })
       await wait(play.why && !words ? 300 : 700)
       if (play.looks) {
         tell({ kind: 'looks' })
@@ -63,7 +82,10 @@ export function demoAsks(state: () => MayorlyState): { bridge: NonNullable<Bridg
     at = Date.now()
     asks.saying(false)
   }
-  const tell = () => subs.forEach((f) => f(asks.view()))
+  const tell = () => {
+    subs.forEach((f) => f(asks.view()))
+    whoSubs.forEach((f) => f(who()))
+  }
   const close = () => {
     hush()
     asks.clear()
@@ -83,6 +105,10 @@ export function demoAsks(state: () => MayorlyState): { bridge: NonNullable<Bridg
       return what === 'copy' ? 'Copied the answer' : null
     },
     at: () => (asks.view().turns.length ? at : null),
+    stand(x) {
+      stands = { ...stands, ...x }
+      tell()
+    },
     answers: (t, h = {}) => {
       text = t
       how = h
@@ -101,6 +127,17 @@ export function demoAsks(state: () => MayorlyState): { bridge: NonNullable<Bridg
       open: (url) => void window.open(url, '_blank', 'noopener'),
       fit: () => {},
       keys: () => {},
+      who: async () => who(),
+      onWho: (fn) => (whoSubs.add(fn), () => void whoSubs.delete(fn)),
+      set(patch) {
+        voiceSet(patch)
+        tell()
+      },
+      check: tell,
+      letSee() {
+        stands = { ...stands, sees: true }
+        tell()
+      },
       close,
     },
   }

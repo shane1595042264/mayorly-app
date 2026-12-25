@@ -116,6 +116,9 @@ A release built before the phone's own build is never taken, so a `ship:ios` ahe
 
 ## Friends: TestFlight
 
+Nobody uses it, and nothing is uploaded any more (the founder, 2026-12-25): the phone is theirs alone, by
+`npm run ship:ios`. What follows is for the day somebody else wants it.
+
 Other people install the app from TestFlight's public link,
 https://testflight.apple.com/join/zCGbjPGd (the external group Friends in App Store Connect, app
 Mayorly, id 6842202113; the API's home page links to it). `npm run ship:testflight` archives the

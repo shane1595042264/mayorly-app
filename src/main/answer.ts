@@ -1,14 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, clipboard, ipcMain, screen, shell, type Rectangle } from 'electron'
-import { makeAsks, type AsksDeps } from '../shared/ask'
-import { ASK, askBox, askPlace, movedTo, type AskPlace } from '../shared/askbox'
-import { IPC } from '../shared/bridge'
+import { makeAsks, type AsksDeps, type AskWho } from '../shared/ask'
+import { ASK, askBox, askPlace, askSide, movedTo, SIDE, sideBox, sidedTo, type AskPlace, type AskSide } from '../shared/askbox'
+import { IPC, type AskSet } from '../shared/bridge'
 import { log } from './log'
 
 // The window with an AI's answer (MAYOR-89, shared/ask.ts, hud/Answer.tsx): over everything, on every desktop, and it never
-// takes the keyboard by itself, since "ask AI" is said while one types somewhere else. As tall as what is in it, unless
-// somebody has made it another size; where it was moved to is kept for the next time (answer.json beside the save).
+// takes the keyboard by itself, since "ask AI" is said while one types somewhere else. Down the side of the screen, as a
+// browser's own panel, or a window as tall as what is in it, unless somebody has made it another size; where it was moved
+// to is kept for the next time (answer.json beside the save).
 
 const mac = process.platform === 'darwin'
 /** Kept unseen so long after it was closed: the next question is up at once, and then its page is given back. */
@@ -20,19 +21,29 @@ const STILL_MS = 250
 /** As a screen comes or goes the system moves windows by itself for a moment. */
 const SCREENS_MS = 1_500
 
-export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer'> {
+export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer' | 'look'> {
   dataDir: string
   /** The tomato's screen, without its menu bar and dock. */
   home(): Rectangle
-  about(): { canSay: boolean; keys: boolean; text: number; sound: boolean }
+  about(): { canSay: boolean; who: AskWho; text: number; sound: boolean }
+  /** The side the tomato is not on. */
+  free(): 'left' | 'right'
+  /** Something was set in the window itself. */
+  set(patch: AskSet): void
+  /** Settings looks: who is signed in, and whether the screen may be seen. `anew`: somebody asked for it. */
+  check(anew: boolean): void
+  /** The screen is to be seen: macOS's question for that. */
+  letSee(): void
   /** Reads these out loud, or no more (null). Why not, or null when it does. */
   read(pieces: string[] | null): string | null
   /** What was asked out loud is answered out loud too. */
   reads(): boolean
-  /** Settings, where a key is added. */
+  /** Settings, where it says who can answer. */
   keys(): void
   /** It came up, or is closed. */
   changed(): void
+  /** Settings shows who may answer, too. */
+  tell(who: AskWho): void
   /** A panel of Mayorly's own is open, over everything: under it an answer would come up unseen. */
   covered(): boolean
   /** The screens are black, or Immersive is on one. */
@@ -44,13 +55,17 @@ export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer'> {
 
 export function makeAnswers(o: AnswersDeps) {
   const file = join(o.dataDir, 'answer.json')
-  let place: AskPlace | null = (() => {
+  let [place, side] = ((): [AskPlace | null, AskSide | null] => {
     try {
-      return askPlace(JSON.parse(readFileSync(file, 'utf8')))
+      const x: unknown = JSON.parse(readFileSync(file, 'utf8'))
+      return [askPlace(x), askSide(x)]
     } catch {
-      return null
+      return [null, null]
     }
   })()
+  const sided = () => o.about().who.place === 'side'
+  const areas = () => screen.getAllDisplays().map((d) => d.workArea)
+  const box = () => (sided() ? sideBox(o.about().text, side, areas(), o.home(), o.free()) : askBox(wants, o.about().text, place, areas(), o.home()))
   let win: BrowserWindow | null = null
   let up = false
   let wants: number = ASK.least.height
@@ -66,7 +81,7 @@ export function makeAnswers(o: AnswersDeps) {
 
   const alive = () => (win && !win.isDestroyed() ? win : null)
   const asks = makeAsks({
-    now: () => Date.now(), tz: o.tz, how: o.how, about: o.about, answer: o.answer,
+    now: () => Date.now(), tz: o.tz, how: o.how, about: o.about, answer: o.answer, look: o.look,
     show: (v) => alive()?.webContents.send(IPC.ask, v),
     done(pieces, said) {
       at = Date.now()
@@ -80,12 +95,21 @@ export function makeAnswers(o: AnswersDeps) {
     const w = alive()
     if (!w || !given || !w.isVisible() || Date.now() - screens < SCREENS_MS) return
     const is = w.getBounds()
-    const now = movedTo(given, is, place)
-    if (!now) return
-    place = now
-    given = is
+    if (sided()) {
+      const now = sidedTo(given, is, side, areas(), o.home())
+      if (!now) return
+      side = now
+      // Let go anywhere, it goes to the side.
+      given = box()
+      w.setBounds(given)
+    } else {
+      const now = movedTo(given, is, place)
+      if (!now) return
+      place = now
+      given = is
+    }
     try {
-      writeFileSync(file, JSON.stringify(place))
+      writeFileSync(file, JSON.stringify({ ...place, ...(side ? { side } : {}) }))
     } catch (err) {
       log.warn('[ask]', 'where its window stands was not kept:', err instanceof Error ? err.message : String(err))
     }
@@ -114,7 +138,7 @@ export function makeAnswers(o: AnswersDeps) {
     const w = alive()
     if (!w || !up) return
     if (!screens) byHand()
-    given = askBox(wants, o.about().text, place, screen.getAllDisplays().map((d) => d.workArea), o.home())
+    given = box()
     w.setBounds(given)
   }
   function reveal() {
@@ -128,8 +152,8 @@ export function makeAnswers(o: AnswersDeps) {
 
   function make(): BrowserWindow {
     const w = new BrowserWindow({
-      ...askBox(wants, o.about().text, place, screen.getAllDisplays().map((d) => d.workArea), o.home()),
-      minWidth: ASK.least.width,
+      ...box(),
+      minWidth: Math.min(ASK.least.width, SIDE.least),
       minHeight: ASK.least.height,
       show: false,
       frame: false,
@@ -228,6 +252,7 @@ export function makeAnswers(o: AnswersDeps) {
     if (up) setTimeout(() => stand(true), SCREENS_MS + 50)
   })
   ipcMain.handle(IPC.askGet, () => asks.view())
+  ipcMain.handle(IPC.askWho, () => o.about().who)
   ipcMain.on(IPC.askText, (_e, text: unknown) => typeof text === 'string' && ask(text.slice(0, 2000), null, false))
   ipcMain.on(IPC.askDo, (_e, what: unknown) => {
     if (what === 'again') {
@@ -246,6 +271,19 @@ export function makeAnswers(o: AnswersDeps) {
     }
     else if (what === 'close') close()
   })
+  ipcMain.on(IPC.askSet, (_e, patch: unknown) => {
+    if (!patch || typeof patch !== 'object') return
+    // Where it stood as the other kind is that one's.
+    if (up) byHand()
+    const p = patch as AskSet
+    o.set({
+      ...(typeof p.askModel === 'string' ? { askModel: p.askModel } : {}),
+      ...(p.askScreen === 'off' || p.askScreen === 'active' || p.askScreen === 'main' ? { askScreen: p.askScreen } : {}),
+      ...(p.askPlace === 'side' || p.askPlace === 'window' ? { askPlace: p.askPlace } : {}),
+    })
+  })
+  ipcMain.on(IPC.askCheck, (_e, anew: unknown) => o.check(anew === true))
+  ipcMain.on(IPC.askSee, () => o.letSee())
   ipcMain.on(IPC.askSay, (_e, on: unknown) => void (on ? read() : o.read(null)))
   ipcMain.on(IPC.askOpen, (_e, url: unknown) => open(url))
   ipcMain.on(IPC.askFit, (e, height: unknown) => {
@@ -273,12 +311,17 @@ export function makeAnswers(o: AnswersDeps) {
       at = Date.now()
       asks.saying(on)
     },
-    /** Something it goes by has changed: a key, voice, how big its text is. */
+    /** Something it goes by has changed: a key, a plan, voice, how big its text is, where it stands. */
     look() {
       const now = JSON.stringify(o.about())
       if (now === seen) return
       seen = now
-      if (up) alive()?.webContents.send(IPC.ask, asks.view())
+      if (up) {
+        alive()?.webContents.send(IPC.ask, asks.view())
+        given = null
+        stand()
+      }
+      o.tell(o.about().who)
     },
     /** A panel of Mayorly's own opened or closed, Immersive too, or the screens go black. */
     level,

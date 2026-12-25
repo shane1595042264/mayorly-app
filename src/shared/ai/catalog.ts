@@ -91,6 +91,10 @@ export function rankModels(provider: AiProvider, ids: string[]): string[] {
     .map((m) => m.id)
 }
 
+/** The models somebody may pick by name (ask.ts): the newest first, none on trial, and no more than one looks through. */
+export const pickable = (provider: AiProvider, ids: string[]): string[] =>
+  rankModels(provider, ids).filter((id) => !UNSTABLE.test(id)).sort((a, b) => versionOf(b) - versionOf(a)).slice(0, 12)
+
 /** What each provider calls its small models. */
 const SMALL = /haiku|flash-lite|nano|mini|fast|luna/i
 

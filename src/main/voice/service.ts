@@ -58,8 +58,6 @@ export interface VoiceDeps {
   pickTask(words: string, options: Choice[]): Promise<number | null>
   /** Whose AI, by keys of the person's own, may read what is no command by the book; `limited`: there are keys, all at their limit for now. */
   readers(): { names: string[]; limited: boolean }
-  /** Which models a question of the person's own may go to, and whose they are, by how good an answer is wanted. */
-  answerers(): VoiceStatus['answerers']
   /** What it makes of something said, which model it was and how long it took; null when none answered in time. */
   understand(room: Room): Promise<{ steps: Step[]; model: string; ms: number } | null>
   /** What it makes of a longer request, given all there is in Mayorly (shared/more.ts): the same, with its answer as `read` makes it out. */
@@ -255,7 +253,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
 
   const status = (): VoiceStatus => ({
     phase, why, part, mic, mics, asleep: voice.state.asleep, rests: dozes ? plays ?? '' : null, speaks: o.speaker.voice(), knows: print?.n ?? 0, models: o.models.have() ? 'all' : o.models.some() ? 'some' : 'none', recent, taught,
-    readers: o.readers().names, answerers: o.answerers(), presses: o.presses(), limited: o.readers().limited, blindToCalls: tellsCalls === false,
+    readers: o.readers().names, presses: o.presses(), limited: o.readers().limited, blindToCalls: tellsCalls === false,
     teaching: teaching && { step: teaching.at, of: teaching.phrases.length, phrase: teaching.phrases[teaching.at].text, far: teaching.phrases[teaching.at].far, heard: teaching.heard, loud: teaching.loud },
   })
   const deaf = (): string | null => {

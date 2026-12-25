@@ -117,7 +117,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       else lands()
     },
     pickTask: () => w.pick(),
-    readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), answerers: () => ({ quick: w.reader ? [w.reader] : [], better: w.reader ? [w.reader] : [] }), presses: () => true, understand: async (r) => (w.rooms.push(r), w.read(r)),
+    readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), presses: () => true, understand: async (r) => (w.rooms.push(r), w.read(r)),
     more: async (q, read) => {
       w.prompts.push(q.prompt)
       const at = Date.now()

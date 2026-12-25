@@ -515,9 +515,9 @@ export function App() {
           }
           return
         }
-        // The window with an AI's answer has nobody to ask: where a key is added.
+        // The window with an AI's answer has nobody to ask: where it says who can answer.
         if (cmd === 'aiKeys') {
-          requestSettings('clerk')
+          requestSettings('voice')
           if (cur !== 'deck') setMode('deck')
           return
         }

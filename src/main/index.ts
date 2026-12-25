@@ -9,6 +9,7 @@ import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf }
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
+import { modelName } from '../shared/ask'
 import { makeCapture } from '../shared/capture'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
@@ -60,6 +61,8 @@ import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
+import { askWhoever, makePlans } from './plans'
+import { shots as screenShots } from './shot'
 import { presser } from './press'
 
 // mayorly:// links (Shortcuts, Raycast, a browser) arrive here on macOS, sometimes before boot.
@@ -437,13 +440,37 @@ function boot() {
   }
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
   // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
+  // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
+  const plans = makePlans({ dir: join(dataDir, 'ask'), changed: () => answers.look(), version: app.getVersion() })
+  const pictures = screenShots({ dataDir, changed: () => answers.look() })
+  const asking = () => engine.state.settings.voice
+  const letSee = () => void pictures.ask().catch((err: unknown) => log.warn('[ask]', 'the screen:', err instanceof Error ? err.message : String(err)))
   const answers = makeAnswers({
     dataDir,
     home: () => overlay.display().workArea,
+    free: () => (engine.state.settings.hudSide === 'right' ? 'left' : 'right'),
     tz: () => engine.state.settings.calendar.tz || machineZone(),
-    how: () => ({ with: engine.state.settings.voice.askWith, web: engine.state.settings.voice.askWeb }),
-    answer: (q, how, tell, signal) => clerk.answer(q, how, tell, signal),
-    about: () => ({ canSay: voice.status().phase === 'on' && !!voice.status().speaks, keys: clerk.public().keys.length > 0, text: engine.state.settings.text.deck, sound: engine.state.settings.sound }),
+    how: () => ({ web: asking().askWeb, screen: asking().askScreen !== 'off' }),
+    look: () => pictures.take(asking().askScreen === 'main' ? 'main' : 'active'),
+    answer: (q, tell, signal) => {
+      const { askModel: pick, askWith: how } = asking()
+      return askWhoever({ plans, pick, how, keys: (model, on) => clerk.answer(q, how, (b) => on(b.kind === 'by' ? { ...b, by: 'your API key' } : b), signal, model) }, q, tell, signal)
+    },
+    about: () => ({
+      canSay: voice.status().phase === 'on' && !!voice.status().speaks, text: engine.state.settings.text.deck, sound: engine.state.settings.sound,
+      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace },
+    }),
+    set: (patch) => {
+      engine.dispatch({ type: 'settings/update', patch: { voice: { ...asking(), ...patch } } })
+      // Turned on, it asks macOS there and then, while they know why.
+      if (patch.askScreen && patch.askScreen !== 'off') letSee()
+    },
+    check: (anew) => {
+      void plans.look(anew)
+      void pictures.check()
+    },
+    letSee,
+    tell: (who) => send(IPC.askWho, who),
     read: (pieces) => voice.read(pieces),
     reads: () => engine.state.settings.voice.talk && engine.state.settings.voice.speak,
     keys: () => command('aiKeys'),
@@ -481,7 +508,6 @@ function boot() {
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
     answers,
-    answerers: () => clerk.answerers(),
     press: (t, words) => pressing.press(t.keys, t.at, t.does === 'type' ? words : undefined, t.enter),
     presses: () => pressing.may(),
     letPress: () => openAccess(),
@@ -1484,6 +1510,12 @@ function boot() {
   eyes.start()
   // After the page is up and the launch is over with: its models take a second and a third of a gigabyte.
   setTimeout(() => voice.start(), 5000)
+  // Who can answer "ask AI", so that the first question of the day does not wait for that.
+  setTimeout(() => {
+    if (!asking().on) return
+    void plans.look()
+    void pictures.check()
+  }, 30_000)
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
@@ -1549,7 +1581,10 @@ function boot() {
     flushed = true
     void sync.flush().finally(() => app.quit())
   })
-  app.on('will-quit', () => globalShortcut.unregisterAll())
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll()
+    plans.end()
+  })
   // Windows: the person logs out or shuts down. A window is told, not the app, and nothing quits. Asked first,
   // which can still be called off: what there is goes to disk and to the server. Then told: as at a quit.
   if (process.platform === 'win32') {

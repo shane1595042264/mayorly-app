@@ -17,7 +17,7 @@ export function takeDeckTab(): string | null {
 }
 
 let area: string | null = null
-/** The deck on Settings, at one of its areas ('clerk'): the window with an AI's answer has nobody to ask. */
+/** The deck on Settings, at one of its areas ('voice'): the window with an AI's answer has nobody to ask. */
 export function requestSettings(id: string) {
   area = id
   requestDeckTab('Settings')

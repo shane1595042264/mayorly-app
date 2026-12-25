@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash } from '@phosphor-icons/react'
 import type { VoiceSettings, VoiceTrigger } from '@core/index'
 import { acceleratorKey, comboOf, shortcutOf } from '../../../shared/accelerator'
+import { pickOf, PLAN_BY, PLAN_NAME, routesOf, type PlanStatus } from '../../../shared/ai/plans'
+import { somebody, type AskWho } from '../../../shared/ask'
 import type { Bridge, VoiceStatus } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
 import { wordsRefused } from '../../../shared/triggers'
 import { isCommand, sayable } from '../../../shared/voice'
+import { AskPick } from '../lib/AskPick'
 import { requestSettings } from '../lib/deckTab'
 import { hotkeyLabel, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
 import { useLeave } from '../lib/useLeave'
@@ -82,7 +85,7 @@ export function OwnWords({ v, st, voice, set, again, mine }: { v: VoiceSettings;
         )}
         {presses && st.presses === null && <p className="field-help">This Mayorly cannot press keys in other apps: it came from the App Store.</p>}
       </Row>
-      {all.some((t) => t.does === 'ask') && <Asking v={v} st={st} set={set} />}
+      {all.some((t) => t.does === 'ask') && <Asking v={v} set={set} />}
     </>
   )
 }
@@ -221,28 +224,95 @@ function Shortcut({ label, value, onChange }: { label: string; value: string; on
   )
 }
 
-/** What answers, what that may do, and what is sent for it. */
-function Asking({ v, st, set }: { v: VoiceSettings; st: VoiceStatus; set: SetVoice }) {
-  const [by, ...more] = st.answerers[v.askWith]
+/** Who may answer, as the shell has it, looked at anew as this opens and while macOS or a sign-in is waited for. */
+function useWho(b: NonNullable<Bridge['answers']>): AskWho | null {
+  const [who, setWho] = useState<AskWho | null>(null)
+  useEffect(() => {
+    void b.who().then((w) => setWho((now) => now ?? w))
+    b.check(false)
+    return b.onWho(setWho)
+  }, [b])
+  const waits = !!who && who.screen !== 'off' && who.sees === false
+  useEffect(() => {
+    if (!waits) return
+    const t = setInterval(() => b.check(false), 2_000)
+    return () => clearInterval(t)
+  }, [b, waits])
+  return who
+}
+
+const SCREENS: { id: VoiceSettings['askScreen']; label: string }[] = [{ id: 'off', label: 'No' }, { id: 'active', label: 'The one in use' }, { id: 'main', label: 'The main one' }]
+
+/** Who answers, what that may do, and what is sent for it. */
+function Asking({ v, set }: { v: VoiceSettings; set: SetVoice }) {
+  const b = bridge.answers
+  return b ? <AskingWith v={v} set={set} b={b} /> : null
+}
+
+function AskingWith({ v, set, b }: { v: VoiceSettings; set: SetVoice; b: NonNullable<Bridge['answers']> }) {
+  const who = useWho(b)
   const say = (words: string) => `"${v.phrase ? `${v.phrase}, ` : ''}${words}"`
+  const by = who && (pickOf(v.askModel)?.by ?? routesOf('', v.askWith, who.plans)[0].by)
   return (
     <Row
       title="Ask AI"
-      desc={`The answer comes up in a window of its own, over what you are doing, and takes the keyboard from nothing. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('close it')}.`}
-      setting="ask ai, question, answer, model, web search, look up, internet, claude, chatgpt, gemini, privacy, sent"
+      desc={`The answer comes up over what you are doing and takes the keyboard from nothing. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
+      setting="ask ai, question, answer, model, subscription, plan, claude code, codex, side panel, sidebar, side browser, screenshot, picture of the screen, web search, look up, internet, claude, chatgpt, gemini, privacy, sent, no key"
     >
-      <Seg label="Answered by" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />
+      {who && (
+        <label className="field">
+          <span className="field-label caps">Who answers</span>
+          <AskPick who={{ ...who, pick: v.askModel, with: v.askWith }} onPick={(askModel) => set({ askModel })} />
+        </label>
+      )}
+      {!v.askModel && <Seg label="Automatic takes" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />}
+      {who?.plans.map((p) => <Plan key={p.id} p={p} b={b} />)}
+      <Seg label="Send a picture of my screen" value={v.askScreen} options={SCREENS} onChange={(askScreen) => (set({ askScreen }), askScreen !== 'off' && b.letSee())} />
+      {who && v.askScreen !== 'off' && who.sees === false && (
+        <div className="voice-stands" role="status">
+          <span>macOS lets Mayorly see no screen yet. Turn Mayorly on in System Settings, Privacy & Security, Screen & System Audio Recording.</span>
+          <button type="button" className="btn primary" onClick={() => b.letSee()}>Open that page</button>
+        </div>
+      )}
+      <Seg label="The answer comes up" value={v.askPlace} options={[{ id: 'side', label: 'Down the side' }, { id: 'window', label: 'In a window' }]} onChange={(askPlace) => set({ askPlace })} />
       <div className="checks">
         <Check label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
       </div>
       <p className="field-help">
-        {by ? `${by} answers, with your key${more.length ? `, and when that one fails ${more.join(' or ')}` : ''}. Sent to it: your question, both ways it was heard where those differ, what you asked before in that window and what was answered, the day, the time and your time zone. Nothing of your tasks.`
-          : st.limited ? 'Your AI keys are at their limit for the moment.' : 'It needs an AI key of yours that works.'}
+        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : 'Nobody can answer yet: sign in to one of the two above, or add an AI key. ') : by ? 'Your plan answers, with no key. ' : ''}
+        Sent with it: your question, what you asked before in that window and what was answered, the day, the time and your time zone{v.askScreen === 'off' ? '' : ', and a picture of your screen as you ask, which is kept nowhere here'}. Nothing of your tasks.
       </p>
       <div className="form-actions">
-        {by ? <button type="button" className="btn" onClick={() => bridge.answers?.ask(SAMPLE[0].toUpperCase() + SAMPLE.slice(1))}>Try it</button>
-          : !st.limited && <button type="button" className="btn primary" onClick={() => requestSettings('clerk')}>Add an AI key</button>}
+        <button type="button" className="btn" disabled={!who || !somebody(who)} onClick={() => b.ask(SAMPLE[0].toUpperCase() + SAMPLE.slice(1))}>Try it</button>
+        {who && !who.keys.length && <button type="button" className="btn" onClick={() => requestSettings('clerk')}>Add an AI key</button>}
       </div>
     </Row>
+  )
+}
+
+const LOGIN = 'claude auth login'
+/** One of the plans: whether it can be asked, and what to do where it cannot. */
+function Plan({ p, b }: { p: PlanStatus; b: NonNullable<Bridge['answers']> }) {
+  const [copied, setCopied] = useState(false)
+  const name = PLAN_NAME[p.id]
+  // Its maker's word for the plan: "plus", "max".
+  const kind = p.plan ? ` ${p.plan[0].toUpperCase()}${p.plan.slice(1)}` : ''
+  const again = <button type="button" className="btn" onClick={() => b.check(true)}>Look again</button>
+  if (p.is === 'ready') return <p className="field-help"><b>{name}{kind}:</b> signed in, through {PLAN_BY[p.id]}.</p>
+  if (p.is === 'unknown') return <p className="field-help"><b>{name}:</b> looking.</p>
+  return (
+    <div className="ask-plan">
+      <p className="field-help">
+        <b>{name}:</b>{' '}
+        {p.id === 'chatgpt'
+          ? p.is === 'missing' ? 'the ChatGPT app is not on this computer.' : 'open the ChatGPT app and sign in.'
+          : p.is === 'missing' ? 'needs Claude Code, which goes by your Claude plan. It is not on this computer.' : <>Claude Code is not signed in. In {IS_MAC ? 'Terminal' : 'a terminal'}, run <code>{LOGIN}</code>.</>}
+      </p>
+      <div className="form-actions">
+        {p.is === 'missing' ? <button type="button" className="btn" onClick={() => b.open(p.id === 'claude' ? 'https://claude.com/product/claude-code' : 'https://chatgpt.com/download')}>Get it</button>
+          : p.id === 'claude' && <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(LOGIN).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy that'}</button>}
+        {again}
+      </div>
+    </div>
   )
 }

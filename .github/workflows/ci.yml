@@ -274,3 +274,26 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+  # The picture of the screen that may go along with "ask AI", by the app's own helper: src/main/shot.test.ts.
+  shot:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/mac-watch.mjs
+      - run: mkdir -p shots && npx vitest run src/main/shot.test.ts --reporter=verbose
+        env:
+          E2E_SHOT: '1'
+          E2E_SHOT_OUT: shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot
+          path: shots

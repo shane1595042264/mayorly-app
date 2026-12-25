@@ -2259,7 +2259,8 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
     offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, playing: v?.playing === 'wake' || v?.playing === 'listen' ? v.playing : 'rest', awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,
     // None is a choice as well: "ask AI" taken off stays off.
     triggers: Array.isArray(v?.triggers) ? v.triggers.slice(0, TRIGGERS_MOST).flatMap((t) => (t && typeof t.id === 'string' && t.id ? [{ id: t.id, words: written(line(t.words, 40)), does: t.does === 'keys' || t.does === 'type' ? t.does : 'ask' as const, keys: line(t.keys, 60), ...(typeof t.at === 'string' && /^[A-Z][A-Za-z0-9]{1,20}$/.test(t.at) && line(t.keys, 60) ? { at: t.at } : {}), enter: t.enter !== false }] : [])) : DEFAULT_SETTINGS.voice.triggers,
-    askWith: v?.askWith === 'quick' ? 'quick' : 'better', askWeb: v?.askWeb !== false,
+    askWith: v?.askWith === 'quick' ? 'quick' : 'better', askModel: line(v?.askModel, 120), askWeb: v?.askWeb !== false,
+    askScreen: v?.askScreen === 'active' || v?.askScreen === 'main' ? v.askScreen : 'off', askPlace: v?.askPlace === 'window' ? 'window' : 'side',
   }
 }
 /** As many words of their own as anybody can keep in mind. */

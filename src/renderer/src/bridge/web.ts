@@ -137,7 +137,7 @@ export function createWebBridge(): Bridge {
 
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
   // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
-  const asks = scratch ? demoAsks(() => state) : undefined
+  const asks = scratch ? demoAsks(() => state, (patch) => dispatch({ type: 'settings/update', patch: { voice: { ...state.settings.voice, ...patch } } })) : undefined
   const moment = (m: 'asleep' | 'awake') => {
     const hit = voiceImpact(m, state)
     if (!hit || state.settings.gaming) return false
@@ -146,7 +146,7 @@ export function createWebBridge(): Bridge {
   }
   const voice = asks && demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say, moment, asks })
   if (asks) asks.bridge.keys = () => cmdSubs.forEach((f) => f('aiKeys'))
-  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, answers: asks!.answers, switches: () => switches }
+  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, answers: asks!.answers, answerers: asks!.stand, switches: () => switches }
 
   // The eye break, on the page: the desktop's clock (shared/eyes.ts) with what a tab can see of you.
   let eyes: EyeClock = eyeClock(Date.now())
@@ -243,7 +243,7 @@ export function createWebBridge(): Bridge {
     } else if (cmd === 'voiceTalk') {
       const v = state.settings.voice
       if (v.on) dispatch({ type: 'settings/update', patch: { voice: { ...v, talk: !v.talk } } })
-      say(!v.on ? 'Voice is off: turn it on in Settings' : v.talk ? 'Voice asks without a sound' : 'Voice asks out loud')
+      say(!v.on ? 'Voice is off: turn it on in Settings' : v.talk ? 'Narration off: voice asks without a sound' : 'Narration on: voice asks out loud')
     } else cmdSubs.forEach((f) => f(cmd))
   })
 

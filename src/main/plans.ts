@@ -1,0 +1,375 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
+import { claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, notReady, planUnknown, PLAN_NAME, routesOf, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { ProviderError } from '../shared/ai/providers'
+import type { By } from '../shared/ask'
+import { log } from './log'
+
+// "Ask AI" on a plan the person pays for already (MAYOR-101, shared/ai/plans.ts): the makers' own programs on this
+// computer, found and started here. Claude Code runs once for each question. Codex, which the ChatGPT app brings along,
+// takes three seconds to start and so stays for as long as the window is used, and a while after. Neither is given
+// anything but the question, its tools are off but for the web search, and nothing of the person's own setup is loaded: no
+// hooks, or each question would be an AI prompt to Mayorly itself. Their sign-ins are theirs: what is asked here is only
+// whether there is one.
+
+const WIN = process.platform === 'win32'
+/** Codex goes this long after the last question. */
+const WARM_MS = 10 * 60_000
+/** Or this long after a look at who is signed in, where nobody asks. */
+const LOOKED_MS = 30_000
+/** What was found is good for so long; somebody who has just signed in asks for a new look. */
+const FRESH_MS = 5 * 60_000
+/** Both say that they are at it within a second or two; one whose sign-in has run out may try for half a minute. Then they think, and Codex says nothing meanwhile. */
+const FIRST_MS = 12_000
+const IDLE_MS = 60_000
+/** One that did not answer is not asked by itself for a while, where there is another. */
+const REST_MS = 10 * 60_000
+/** The first Codex whose app server was tried with this: an older one on the PATH is not asked. */
+const CODEX_LEAST = 179
+
+export type PlanAnswer = Answered & { model: string }
+export interface Plans {
+  status(): PlanStatus[]
+  /** Looks again, unless that was just done; `anew`: whatever is known, since somebody may have signed in. */
+  look(anew?: boolean): Promise<PlanStatus[]>
+  /** It failed a moment ago. */
+  rests(id: PlanId): boolean
+  ask(by: PlanId, model: string, q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal): Promise<PlanAnswer>
+  end(): void
+}
+
+/** Without what would have a program go by a key, or take itself for a part of the one Mayorly was started from. */
+export function planEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env }
+  for (const k of Object.keys(out)) if (/^(?:ANTHROPIC_|OPENAI_|CODEX_API_KEY$|CODEX_INTERNAL|CLAUDECODE$|CLAUDE_AGENT_|CLAUDE_CODE_(?!OAUTH_TOKEN$)|CLAUDE_(?:PID|EFFORT)$|AWS_BEARER)/.test(k)) delete out[k]
+  return out
+}
+
+const run = (file: string, args: string[], timeout = 15_000): Promise<string> =>
+  new Promise((done) => {
+    execFile(file, args, { timeout, windowsHide: true, env: planEnv(process.env), cwd: homedir(), maxBuffer: 4 << 20 }, (_err, out) => done(String(out ?? '')))
+  })
+
+/** By its name, where a shell of theirs would find it: an app opened from the Dock has no PATH to speak of. */
+async function onPath(name: string): Promise<string[]> {
+  const out = WIN ? await run('where.exe', [name], 5_000) : await run(process.env.SHELL || '/bin/zsh', ['-lic', `command -v ${name}`], 5_000)
+  return out.split(/\r?\n/).map((l) => l.trim()).filter((l) => (WIN ? /^[a-z]:\\/i.test(l) : l.startsWith('/')) && existsSync(l))
+}
+
+/** npm's .cmd cannot be handed a text of several lines; the program it starts can. */
+const behindCmd = (path: string, inside: string[]): string | null =>
+  !/\.(?:cmd|ps1|bat)$/i.test(path) && !(WIN && !/\.exe$/i.test(path)) ? path : inside.map((x) => join(dirname(path), 'node_modules', x)).find((x) => existsSync(x)) ?? null
+
+const first = (xs: (string | null | undefined)[]) => xs.find((x): x is string => !!x && existsSync(x)) ?? null
+
+async function findClaude(): Promise<string | null> {
+  const home = homedir()
+  const usual = WIN ? [join(home, '.local', 'bin', 'claude.exe')] : [join(home, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude', join(home, '.claude', 'local', 'claude')]
+  return first(usual) ?? first((await onPath('claude')).map((p) => behindCmd(p, ['@anthropic-ai/claude-code/bin/claude.exe'])))
+}
+
+/** The one in the ChatGPT app, which keeps itself up to date, before one of their own. */
+async function findCodex(): Promise<string | null> {
+  const home = homedir()
+  const inApp = ['codex-cli/bin/codex', 'codex'].flatMap((x) => ['/Applications', join(home, 'Applications')].flatMap((a) => ['ChatGPT.app', 'Codex.app'].map((n) => join(a, n, 'Contents', 'Resources', x))))
+  const app = WIN ? await windowsApp() : first(inApp)
+  if (app) return app
+  for (const p of [...(WIN ? [] : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex']), ...(await onPath('codex'))]) {
+    const file = behindCmd(p, ['@openai/codex/bin/codex.exe'])
+    if (!file || !existsSync(file)) continue
+    const [, major, minor] = (await run(file, ['--version'], 5_000)).match(/(\d+)\.(\d+)\./) ?? []
+    if (Number(major) > 0 || Number(minor) >= CODEX_LEAST) return file
+  }
+  return null
+}
+
+/** On Windows the ChatGPT app is a package of the Store's, whose folder only Windows can name. */
+async function windowsApp(): Promise<string | null> {
+  const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-AppxPackage *OpenAI*).InstallLocation'], 10_000)
+  const roots = [...out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), join(homedir(), 'AppData', 'Local', 'Programs', 'ChatGPT'), join(homedir(), 'AppData', 'Local', 'Programs', 'Codex')]
+  return first(roots.flatMap((r) => ['app\\resources', 'resources'].flatMap((x) => ['codex-cli\\bin\\codex.exe', 'codex.exe'].map((c) => join(r, x, c)))))
+}
+
+type Json = Record<string, any>
+interface Server {
+  call(method: string, params: unknown): Promise<Json>
+  /** Every line it says, for as long as somebody listens. */
+  on(fn: (line: string) => void): () => void
+  gone: Promise<string>
+  stop(): void
+}
+
+/** Codex's app server: JSON a line each way. */
+function serve(file: string): Server {
+  const p = spawn(file, ['app-server'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: planEnv(process.env), cwd: homedir() })
+  const waits = new Map<number, { yes(x: Json): void; no(e: Error): void }>()
+  const subs = new Set<(line: string) => void>()
+  let n = 0
+  let err = ''
+  p.stderr.on('data', (d: Buffer) => (err = `${err}${d}`.slice(-600)))
+  p.stdin.on('error', () => {})
+  const gone = new Promise<string>((done) => {
+    const over = (why: string) => {
+      for (const w of waits.values()) w.no(new ProviderError('other', 0, 'The ChatGPT app\'s Codex stopped'))
+      waits.clear()
+      done(why)
+    }
+    p.on('error', (e) => over(e.message))
+    p.on('exit', (code) => over(code ? `code ${code} ${err.trim().split('\n').at(-1)?.slice(0, 200) ?? ''}` : ''))
+  })
+  const say = (x: Json) => void (p.stdin.writable && p.stdin.write(`${JSON.stringify(x)}\n`))
+  createInterface({ input: p.stdout }).on('line', (line) => {
+    let x: Json
+    try {
+      x = JSON.parse(line) as Json
+    } catch {
+      return
+    }
+    if (x.method && x.id !== undefined) return say({ id: x.id, error: { code: -32601, message: 'Mayorly allows nothing but an answer' } })
+    if (x.id === undefined) return subs.forEach((f) => f(line))
+    const w = waits.get(x.id as number)
+    waits.delete(x.id as number)
+    if (x.error) w?.no(codexRefused(x.error as Json))
+    else w?.yes((x.result ?? {}) as Json)
+  })
+  return {
+    call: (method, params) => new Promise((yes, no) => {
+      const id = ++n
+      const late = setTimeout(() => (waits.delete(id), no(new ProviderError('other', 0, 'The ChatGPT app\'s Codex does not answer'))), 20_000)
+      waits.set(id, { yes: (x) => (clearTimeout(late), yes(x)), no: (e) => (clearTimeout(late), no(e)) })
+      say({ id, method, params })
+      if (method === 'initialize') say({ method: 'initialized' })
+    }),
+    on: (fn) => (subs.add(fn), () => void subs.delete(fn)),
+    gone,
+    stop: () => void p.kill(),
+  }
+}
+
+export function makePlans(o: { /** A folder of Mayorly's own for them to stand in, with nothing in it. */ dir: string; changed(): void; version: string; /** Where the programs are; for the tests. */ find?: Record<PlanId, () => Promise<string | null>> }): Plans {
+  let known: Record<PlanId, PlanStatus> = { claude: planUnknown('claude'), chatgpt: planUnknown('chatgpt') }
+  const file: Record<PlanId, string | null> = { claude: null, chatgpt: null }
+  const till: Record<PlanId, number> = { claude: 0, chatgpt: 0 }
+  let at = -Infinity
+  let looking: Promise<PlanStatus[]> | null = null
+  let server: { is: Server; ready: Promise<{ account: Json; models: Json; servers: string[] }> } | null = null
+  let cool: NodeJS.Timeout | undefined
+
+  const list = () => [known.claude, known.chatgpt]
+  const place = () => {
+    mkdirSync(o.dir, { recursive: true })
+    return realpathSync(o.dir)
+  }
+  function stop() {
+    clearTimeout(cool)
+    server?.is.stop()
+    server = null
+    asked = false
+  }
+  /** Whether anything was asked of it, or it was only looked at. */
+  let asked = false
+  function keep() {
+    clearTimeout(cool)
+    cool = setTimeout(stop, asked ? WARM_MS : LOOKED_MS)
+  }
+  function codex() {
+    if (server) return server
+    const is = serve(file.chatgpt!)
+    const mine = (server = {
+      is,
+      ready: (async () => {
+        await is.call('initialize', { clientInfo: { name: 'mayorly', title: 'Mayorly', version: o.version }, capabilities: null })
+        const [account, models, config] = await Promise.all([is.call('account/read', { refreshToken: false }), is.call('model/list', {}), is.call('config/read', {}).catch((): Json => ({}))])
+        return { account, models, servers: Object.keys((config.config?.mcp_servers as Json | undefined) ?? {}) }
+      })(),
+    })
+    mine.ready.catch(() => {})
+    void is.gone.then((why) => {
+      if (why) log.warn('[ask]', 'Codex stopped:', why)
+      if (server === mine) server = null
+    })
+    keep()
+    return mine
+  }
+
+  function set(p: PlanStatus) {
+    const was = JSON.stringify(known[p.id])
+    known = { ...known, [p.id]: p }
+    if (was === JSON.stringify(p)) return
+    log.info('[ask]', `${PLAN_NAME[p.id]}'s plan: ${p.is}${p.plan ? ` (${p.plan})` : ''}${file[p.id] ? '' : ', no program found'}`)
+    o.changed()
+  }
+  async function lookClaude() {
+    file.claude = await (o.find?.claude ?? findClaude)()
+    set(file.claude ? claudeStatus(await run(file.claude, ['auth', 'status']), !!process.env.CLAUDE_CODE_OAUTH_TOKEN) : { ...planUnknown('claude'), is: 'missing' })
+  }
+  async function lookCodex() {
+    file.chatgpt = await (o.find?.chatgpt ?? findCodex)()
+    if (!file.chatgpt) return set({ ...planUnknown('chatgpt'), is: 'missing' })
+    // One that was running before they signed in may not know of it.
+    if (known.chatgpt.is !== 'ready') stop()
+    try {
+      const { account, models } = await codex().ready
+      set(codexStatus(account, models))
+    } catch (err) {
+      log.warn('[ask]', 'Codex would not say who is signed in:', err instanceof Error ? err.message : String(err))
+      set({ ...planUnknown('chatgpt'), is: 'out' })
+    }
+    // Nobody has asked anything yet: it need not stay.
+    if (known.chatgpt.is !== 'ready') stop()
+  }
+  function look(anew = false): Promise<PlanStatus[]> {
+    if (looking) return looking
+    if (anew) till.claude = till.chatgpt = 0
+    if (!anew && Date.now() - at < FRESH_MS && list().every((p) => p.is !== 'unknown')) return Promise.resolve(list())
+    return (looking = Promise.all([lookClaude(), lookCodex()].map((x) => x.catch((err: unknown) => log.warn('[ask]', 'a plan was not looked at:', err instanceof Error ? err.message : String(err))))).then(() => {
+      at = Date.now()
+      looking = null
+      return list()
+    }))
+  }
+
+  /** The one that is asked, up to date where it was not to be asked before. */
+  async function ready(id: PlanId) {
+    if (known[id].is !== 'ready') await look(true)
+    if (known[id].is !== 'ready' || !file[id]) throw new ProviderError('auth', 401, notReady(id, known[id].is))
+  }
+
+  async function askClaude(model: string, q: Asking, on: (b: AnswerBit) => void, named: (model: string) => void, w: ReturnType<typeof watch>): Promise<PlanAnswer> {
+    const p: ChildProcess = spawn(file.claude!, claudeArgs(model, q), { cwd: place(), env: planEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const r = claudeReading()
+    let err = ''
+    p.stderr!.on('data', (d: Buffer) => (err = `${err}${d}`.slice(-400)))
+    p.stdin!.on('error', () => {})
+    const stop = () => void p.kill()
+    w.signal.addEventListener('abort', stop, { once: true })
+    if (w.signal.aborted) stop()
+    try {
+      p.stdin!.end(claudeMessage(q))
+      let told: string | null = null
+      await new Promise<void>((done, no) => {
+        p.on('error', (e) => no(new ProviderError('other', 0, `Claude Code did not start: ${e.message}`)))
+        createInterface({ input: p.stdout! }).on('line', (line) => {
+          w.alive()
+          const bits = r.read(line)
+          if (r.model() && r.model() !== told) named((told = r.model()!))
+          if (!w.signal.aborted) bits.forEach(on)
+        }).on('close', done)
+      })
+      if (w.signal.aborted) throw w.signal.reason
+      const over = r.over()
+      if (over instanceof ProviderError) throw over
+      if (!over) throw new ProviderError('other', 0, `Claude Code gave no answer${err.trim() ? `: ${err.trim().split('\n').at(-1)!.slice(0, 200)}` : ''}`)
+      r.rest().forEach(on)
+      return { ...over, model: r.model() ?? model }
+    } finally {
+      w.signal.removeEventListener('abort', stop)
+      stop()
+    }
+  }
+
+  async function askCodex(model: string, q: Asking, on: (b: AnswerBit) => void, named: (model: string) => void, w: ReturnType<typeof watch>): Promise<PlanAnswer> {
+    const { is, ready } = codex()
+    const cut = new Promise<never>((_, no) => {
+      const stop = () => no(w.signal.reason as Error)
+      if (w.signal.aborted) stop()
+      else w.signal.addEventListener('abort', stop, { once: true })
+    })
+    cut.catch(() => {})
+    asked = true
+    keep()
+    const { servers } = await Promise.race([ready, cut])
+    const t = (await Promise.race([is.call('thread/start', codexThread(model, q, place(), servers)), cut])).thread as Json
+    const thread = String(t.id)
+    const r = codexReading(thread)
+    let turn: string | null = null
+    let told = model
+    let off = () => {}
+    try {
+      const over = new Promise<Answered>((yes, no) => {
+        off = is.on((line) => {
+          w.alive()
+          const bits = r.read(line)
+          if (r.model() && r.model() !== told) named((told = r.model()!))
+          if (!w.signal.aborted) bits.forEach(on)
+          const x = r.over()
+          if (x) x instanceof ProviderError ? no(x) : yes(x)
+        })
+        void is.gone.then(() => no(new ProviderError('other', 0, 'The ChatGPT app\'s Codex stopped')))
+      })
+      over.catch(() => {})
+      turn = String(((await Promise.race([is.call('turn/start', codexTurn(thread, q)), cut])).turn as Json).id)
+      const sum = await Promise.race([over, cut])
+      r.rest().forEach(on)
+      return { ...sum, model: told }
+    } finally {
+      off()
+      keep()
+      if (turn && !r.over()) void is.call('turn/interrupt', { threadId: thread, turnId: turn }).catch(() => {})
+      void is.call('thread/unsubscribe', { threadId: thread }).catch(() => {})
+    }
+  }
+
+  return {
+    status: list,
+    look,
+    rests: (id) => till[id] > Date.now(),
+    async ask(id, model, q, tell, signal) {
+      const by = `your ${PLAN_NAME[id]} plan`
+      const named = (model: string) => tell({ kind: 'by', model, by })
+      named(id === 'claude' && !model.startsWith('claude-') ? `claude-${model}` : model)
+      await ready(id)
+      const w = watch(signal, FIRST_MS, IDLE_MS)
+      const asking: Asking = { ...q, system: q.system(q.web) }
+      try {
+        const a = await (id === 'claude' ? askClaude : askCodex)(model, asking, telling(tell), named, w)
+        till[id] = 0
+        return a
+      } catch (err) {
+        if (signal.aborted) throw err
+        const late = w.signal.aborted && w.signal.reason instanceof ProviderError
+        if (late || (err instanceof ProviderError && err.kind !== 'model')) till[id] = Date.now() + REST_MS
+        // Turned away, whatever its own word for that is: the next question goes elsewhere, or says so.
+        if (err instanceof ProviderError && err.kind === 'auth') set({ ...known[id], is: 'out', plan: null })
+        throw late ? new ProviderError('other', 0, id === 'claude' ? 'Claude Code did not answer in time' : 'ChatGPT did not answer in time') : err
+      } finally {
+        w.over()
+      }
+    },
+    end: stop,
+  }
+}
+
+/** A question to whoever was picked, else to whoever is there: the plans first, and the keys only where there is none. */
+export async function askWhoever(
+  o: { plans: Plans; pick: string; how: 'quick' | 'better'; keys(model: string | null, tell: (b: AnswerBit | By) => void): Promise<Answered & { model: string }> },
+  q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal,
+): Promise<Answered & { model: string; ms: number }> {
+  const started = Date.now()
+  let wrote = false
+  const on = (b: AnswerBit | By) => {
+    wrote = b.kind === 'by' || b.kind === 'anew' ? false : wrote || (b.kind === 'text' && !!b.text.trim())
+    tell(b)
+  }
+  const all = routesOf(o.pick, o.how, o.pick ? o.plans.status() : await o.plans.look())
+  const fit = all.filter((r) => r.by === 'keys' || !o.plans.rests(r.by))
+  const routes = fit.length ? fit : all
+  let why: unknown
+  for (const r of routes) {
+    if (signal.aborted) break
+    try {
+      const a = r.by === 'keys' ? await o.keys(r.model, on) : await o.plans.ask(r.by, r.model, q, on, signal)
+      if (!wrote) throw new ProviderError('other', 200, a.end === 'refused' ? 'It would not answer that' : `${a.model} gave no answer`)
+      return { ...a, ms: Date.now() - started }
+    } catch (err) {
+      if (signal.aborted || wrote) throw err
+      if (r.by !== 'keys') log.warn('[ask]', `${PLAN_NAME[r.by]}'s plan gave no answer:`, err instanceof Error ? err.message : String(err))
+      why ??= err
+    }
+  }
+  throw why ?? new ProviderError('other', 0, 'Nobody was asked')
+}

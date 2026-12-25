@@ -36,13 +36,15 @@ export interface Room {
   /** The names of the chores, and of what is on the calendar from today on, each with its day: "the dishes are done already", "Mike cancelled lunch". */
   chores?: string[]
   events?: string[]
+  /** An AI's answer to a question of theirs is on the screen, in a window of its own. */
+  answer?: true
   /** Said to Mayorly on purpose, through Siri (siri.ts), and not heard in a room: all of it is meant for the timer. */
   told?: true
 }
 
 /** One thing to do. `maybe`: it may well be meant otherwise. */
 export type Step = { maybe?: true } & (
-  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'quiet' | 'talk' | 'hush' | 'yes' | 'no' }
+  | { do: 'back' | 'next' | 'pause' | 'resume' | 'work' | 'rest' | 'undo' | 'what' | 'stop' | 'sleep' | 'quiet' | 'talk' | 'hush' | 'close' | 'yes' | 'no' }
   /** By their numbers from 1: of the tasks, and of the choices for `pick`. None for the task on the desk (`done`), or for the whole day (`today`). */
   | { do: 'go' | 'done' | 'pick' | 'today'; n: number[] }
   /** `more`: a change to what Mayorly keeps, or a question about it, which another reading takes on with all of that in view (more.ts); its words, where the rest of what was said is something else. */
@@ -134,7 +136,13 @@ const ALOUD = `
 They spoke while Mayorly was reading that out loud. One more line:
 hush - it is to stop reading, and this is no answer yet: they read it themselves ("I can read, thanks", "yeah yeah, I see them"), it is too loud or too long ("not so loud"), or they want a moment to think ("hold on", "let me think"). Only when they never want to hear it again is it quiet`
 
-export const systemFor = (r: Room): string => (r.told ? TOLD_SYSTEM : MEANING_SYSTEM) + (r.asking ? (r.asking.yes ? YES_NO : ASKED) + (r.asking.aloud ? ALOUD : '') : '')
+/** An answer is up (ask.ts), and they may be done with it. */
+const ANSWERED = `
+
+An AI's answer to a question they asked is on the screen, in a window of its own. One more line:
+close - they are done with that window and want it gone ("quit", "I'm finished with the AI", "get that off my screen")`
+
+export const systemFor = (r: Room): string => (r.told ? TOLD_SYSTEM : MEANING_SYSTEM) + (r.answer ? ANSWERED : '') + (r.asking ? (r.asking.yes ? YES_NO : ASKED) + (r.asking.aloud ? ALOUD : '') : '')
 
 /** One line, with nothing in it that could be taken for the end of a quote or for another line. */
 export const plain = (text: string, most: number): string => cut(text.replace(/[\s\p{Cc}]+/gu, ' ').replace(/"/g, "'").trim(), most)
@@ -153,7 +161,7 @@ export function promptFor(r: Room): string {
   ].join('\n')
 }
 
-const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo', 'what', 'stop', 'sleep', 'quiet', 'talk', 'hush', 'yes', 'no'])
+const ALONE = new Set(['back', 'next', 'pause', 'resume', 'work', 'rest', 'undo', 'what', 'stop', 'sleep', 'quiet', 'talk', 'hush', 'close', 'yes', 'no'])
 /** What may stand after a word, or after its numbers, on a line that is an answer: nothing, a doubt, or its reason set off. "Stop is said to the cat" is a sentence. */
 const ENDS = /^\s*(?:$|[?:(–—-])/
 /** A line that is a step and nothing else. */

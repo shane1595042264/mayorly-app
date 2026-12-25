@@ -3,7 +3,7 @@ import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } fr
 import { brief, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
 import { ask, type AnswerBit, type Answered, type Question } from './answer'
-import { betterModel, costMicroUsd, quickModel, rankModels } from './catalog'
+import { betterModel, costMicroUsd, pickable, quickModel, rankModels } from './catalog'
 import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider } from './detect'
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
 import type { VaultSecret } from './keysync'
@@ -871,15 +871,15 @@ export class AiClerk {
    * road they are asked by each have limits and rights of their own. So each of these rests by itself, and whether a key
    * that was turned away works at all is asked the ordinary way.
    */
-  async answer(q: Question, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal): Promise<Answered & { model: string; ms: number }> {
+  async answer(q: Question, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal, only: string | null = null): Promise<Answered & { model: string; ms: number }> {
     const started = Date.now()
-    const keys = this.toAnswer(how)
+    const keys = this.toAnswer(how).filter((k) => !only || k.models.includes(only))
     for (const k of keys) void this.listAnew(k)
-    const all = keys.flatMap((k) => this.answering(k, how).flatMap((model) => (q.web ? [true, false] : [false]).map((web) => ({ k, model, web }))))
+    const all = keys.flatMap((k) => (only ? [only] : this.answering(k, how)).flatMap((model) => (q.web ? [true, false] : [false]).map((web) => ({ k, model, web }))))
     // All of it at its limit: somebody is waiting for an answer, so those whose rest is over first are asked all the same.
     const free = all.filter((t) => this.restsTill(t) <= started)
     const tries = free.length ? free : all.sort((a, b) => this.restsTill(a) - this.restsTill(b)).slice(0, 2)
-    let why: unknown = new ProviderError('other', 0, !this.data.keys.length ? 'There is no AI key yet. Add one in Settings, Clerk' : 'None of your AI keys works right now: Settings, Clerk says why')
+    let why: unknown = new ProviderError('other', 0, !this.data.keys.length ? 'There is no AI key yet. Add one in Settings, Clerk' : only && !keys.length ? `None of your AI keys that works has ${only}` : 'None of your AI keys works right now: Settings, Clerk says why')
     let asked = 0
     const over = new Set<string>()
     for (const t of tries) {
@@ -957,10 +957,10 @@ export class AiClerk {
   private answering(k: KeyRecord, how: 'quick' | 'better'): string[] {
     return [...new Set([...(how === 'better' ? [betterModel(k.provider, k.models.length ? k.models : [k.defaultModel])] : []), this.quick(k)])].filter((m): m is string => !!m)
   }
-  /** Which models a question may go to, the one asked first in front, and whose they are, for Settings to say; none without a key that works. */
-  answerers(): { quick: string[]; better: string[] } {
-    const by = (how: 'quick' | 'better') => [...new Set(this.toAnswer(how).flatMap((k) => this.answering(k, how).slice(0, 1).map((m) => `${m} (${PROVIDER_LABEL[k.provider]})`)))]
-    return { quick: by('quick'), better: by('better') }
+
+  /** Every model the keys that work could be asked with, for a pick of one's own. */
+  models(): string[] {
+    return [...new Set(this.toAnswer('better').flatMap((k) => pickable(k.provider, k.models)))]
   }
 
   /** What a failure says of the key itself is kept: turned away it rests until it is checked again, at its limit for a while. */

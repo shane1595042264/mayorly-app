@@ -81,7 +81,7 @@ function asks(v: VoiceSettings, st: VoiceStatus, key: string): string {
   if (st.blindToCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so it asks without a sound.`
   if (!st.speaks && st.phase === 'on') return 'This computer has given Mayorly no voice so far, so it asks without a sound.'
   const better = IS_MAC && st.speaks?.plain ? ' For a better one search System Settings for "System voice" and download an English voice marked Premium: it is taken by itself.' : ''
-  return `It speaks with ${st.speaks?.name ? `${st.speaks.name}, ` : ''}a voice made on this computer, and never into a call on it.${better} "Shut up" stops it for now, and "shut up forever"${key ? ` or ${key}` : ''} turns this off.`
+  return `It speaks with ${st.speaks?.name ? `${st.speaks.name}, ` : ''}a voice made on this computer, and never into a call on it.${better} "Shut up" stops it for now, and "narration off"${key ? ` or ${key}` : ''} turns this off.`
 }
 
 export type SetVoice = (patch: Partial<VoiceSettings> | ((v: VoiceSettings) => Partial<VoiceSettings>)) => void
@@ -180,10 +180,10 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
 
       <OwnWords v={v} st={st} voice={voice} set={set} again={again} mine={[...Object.values(s.settings.hotkeys).filter(Boolean), ...s.recipes.flatMap((r) => (r.when.kind === 'key' ? [r.when.key] : []))]} />
 
-      <Row title="Out loud" desc="When it does not know which one you mean it asks, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
+      <Row title="Narration" desc="When it does not know which one you mean it asks out loud, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="narration, narrate, narrator, talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
         <div className="checks">
-          <Check label="Ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
-          {v.talk && <Check label="Say its answers out loud too" value={v.speak} onChange={(speak) => set({ speak })} />}
+          <Check label="Narration: ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
+          {v.talk && <Check label="Narrate its answers too" value={v.speak} onChange={(speak) => set({ speak })} />}
         </div>
         <p className="field-help">{asks(v, st, hotkeyLabel(s.settings.hotkeys.voiceTalk))}</p>
       </Row>

@@ -100,7 +100,7 @@ export function showing(r: VoiceReply, s: MayorlyState, now: number, small: bool
   if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush' || r.kind === 'own' || r.kind === 'window') return null
   // Of one alone: Did you mean 1:1 with Mike?
   if (r.kind === 'choose' && r.options.length === 1) return { board: boardOf(s, now, 'confirm', r.says), caption: null, aloud: [question(r.says)] }
-  if (r.kind === 'choose') return { board: boardOf(s, now, 'choose', r.says, r.options), caption: null, aloud: [r.says, ...choicesAloud(r.options).map((t, i) => `${COUNT[i] ?? i + 1}${t ? `, ${t}` : ''}.`)] }
+  if (r.kind === 'choose') return { board: boardOf(s, now, 'choose', r.says, r.options), caption: null, aloud: ['Which one?', ...choicesAloud(r.options).map((t, i) => `${COUNT[i] ?? i + 1}${t ? `, ${t}` : ''}.`)] }
   const says = r.says ?? ''
   if (r.kind === 'confirm') return { board: boardOf(s, now, 'confirm', says, [], r.ms), caption: null, aloud: [readBack(says) ?? question(says)] }
   if (r.kind === 'asks') return { board: boardOf(s, now, 'ask', [...(r.each ?? [r.shown]), says].filter(Boolean).join('\n'), [], r.ms), ...(r.shown ? { before: aloudOf(r.shown) } : {}), caption: null, aloud: r.waits ? [] : [((x) => (OPEN.test(x) ? x : `Tell me: ${x}`))(aloudOf(says) || 'which one')] }

@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Answered, AnswerBit, Question } from './ai/answer'
-import { askSystem, askWords, FOLLOWS_MS, makeAsks, modelName, type AskView } from './ask'
+import type { Answered, AnswerBit, Picture, Question } from './ai/answer'
+import { planUnknown } from './ai/plans'
+import { askSystem, askWords, FOLLOWS_MS, makeAsks, modelName, somebody, type AskView, type AskWho, type By } from './ask'
 
-type Tell = (b: AnswerBit | { kind: 'by'; model: string }) => void
-type Call = { q: Question; how: string; tell: Tell; signal: AbortSignal; end: (r?: Partial<Answered>) => void; fail: (why: string) => void }
+const WHO: AskWho = { pick: '', with: 'better', plans: [planUnknown('claude'), planUnknown('chatgpt')], keys: [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }], screen: 'off', sees: null, place: 'side' }
+type Tell = (b: AnswerBit | By) => void
+type Call = { q: Question; tell: Tell; signal: AbortSignal; end: (r?: Partial<Answered>) => void; fail: (why: string) => void }
 
-function world(how: { with: 'quick' | 'better'; web: boolean } = { with: 'better', web: true }) {
+function world(how: { web: boolean; screen: boolean } = { web: true, screen: false }, look: () => Promise<Picture | string> = async () => 'not asked') {
   const calls: Call[] = []
   const shown: AskView[] = []
   const done: [string[], boolean][] = []
   const logged: string[] = []
   const asks = makeAsks({
-    now: () => Date.now(), tz: () => 'America/New_York', how: () => how, about: () => ({ canSay: true, keys: true, text: 1, sound: false }),
-    answer: (q, how, tell, signal) => new Promise((yes, no) => {
-      calls.push({ q, how, tell, signal, end: (r) => yes({ inputTokens: 10, outputTokens: 5, searches: 0, end: 'whole', model: 'claude-sonnet-5-6', ms: 900, ...r }), fail: (why) => no(new Error(why)) })
+    now: () => Date.now(), tz: () => 'America/New_York', how: () => how, look, about: () => ({ canSay: true, who: WHO, text: 1, sound: false }),
+    answer: (q, tell, signal) => new Promise((yes, no) => {
+      calls.push({ q, tell, signal, end: (r) => yes({ inputTokens: 10, outputTokens: 5, searches: 0, end: 'whole', model: 'claude-sonnet-5-6', ms: 900, ...r }), fail: (why) => no(new Error(why)) })
       signal.addEventListener('abort', () => no(new Error('aborted')))
     }),
     show: (v) => shown.push(v), done: (p, s) => done.push([p, s]), log: (...a) => logged.push(a.join(' ')),
@@ -33,7 +35,7 @@ describe('asking an AI', () => {
     expect(w.shown).toHaveLength(1)
     expect(w.last()).toMatchObject({ question: 'How far is the sun?', at: 'asks', answer: '', model: null })
     expect(w.calls[0].q).toMatchObject({ question: 'How far is the sun?', before: [], web: true })
-    w.calls[0].tell({ kind: 'by', model: 'claude-sonnet-5-6' })
+    w.calls[0].tell({ kind: 'by', model: 'claude-sonnet-5-6', by: 'your API key' })
     for (const x of ['\n', 'About **150', ' million', ' km**.']) w.calls[0].tell(w.text(x))
     // Not at every word.
     expect(w.shown).toHaveLength(1)
@@ -45,7 +47,7 @@ describe('asking an AI', () => {
     expect(w.last()).toMatchObject({ at: 'done', why: null })
     expect(w.done).toEqual([[['About 150 million km.'], true]])
     // What was asked is no business of the log.
-    expect(w.logged).toEqual(['answered by claude-sonnet-5-6 in 900 ms, 10 + 5 tokens'])
+    expect(w.logged).toEqual(['answered by claude-sonnet-5-6 on your API key in 900 ms, 10 + 5 tokens'])
   })
 
   it('looks something up, and says where', async () => {
@@ -73,10 +75,10 @@ describe('asking an AI', () => {
     const c = w.calls[0]
     // Told by whether it may look things up, which depends on who is asked.
     expect([c.q.system(true), c.q.system(false)].map((x) => x.includes('You cannot look anything up'))).toEqual([false, true])
-    c.tell({ kind: 'by', model: 'claude-sonnet-5-6' })
+    c.tell({ kind: 'by', model: 'claude-sonnet-5-6', by: 'your API key' })
     c.tell(w.text('Let me check.'))
     c.tell({ kind: 'source', url: 'https://a.com', title: 'a' })
-    c.tell({ kind: 'by', model: 'gemini-3.8-flash' })
+    c.tell({ kind: 'by', model: 'gemini-3.8-flash', by: 'your API key' })
     await tick()
     expect(w.last()).toMatchObject({ model: 'Gemini 3.8 Flash', answer: '', sources: [], at: 'asks' })
     for (const [end, why] of [['lost', 'It broke off in the middle'], ['refused', 'It stops here: it would not say more'], ['long', 'It stops here: the answer got too long']] as const) {
@@ -88,6 +90,36 @@ describe('asking an AI', () => {
       expect(w.done.at(-1)).toEqual([['First unplug the', `${why.split(':')[0]}.`], true])
       w.asks.again()
     }
+  })
+
+  it('sends the screen along where they have said so, and says why it did not', async () => {
+    const picture: Picture = { type: 'image/jpeg', data: 'AAAA' }
+    const w = world({ web: true, screen: true }, async () => picture)
+    w.asks.ask('what does this mean')
+    await tick()
+    expect(w.calls[0].q.picture).toEqual(picture)
+    expect(w.calls[0].q.system(true)).toContain('The picture is their screen')
+    w.calls[0].tell(w.text('An error.'))
+    w.calls[0].end()
+    await tick()
+    expect(w.last()).toMatchObject({ saw: true, answer: 'An error.' })
+    // It is for that question alone, and no part of what a window shows or a log says.
+    expect(JSON.stringify(w.shown)).not.toContain('AAAA')
+    const no = world({ web: true, screen: true }, async () => 'macOS has not allowed Mayorly to see the screen')
+    no.asks.ask('what does this mean')
+    await tick()
+    expect([no.calls[0].q.picture, no.calls[0].q.system(true).includes('no screen'), no.last().saw]).toEqual([null, true, 'macOS has not allowed Mayorly to see the screen'])
+    // Closed while the picture is taken: nobody is asked.
+    const late = world({ web: true, screen: true }, () => new Promise((r) => setTimeout(() => r(picture), 200)))
+    late.asks.ask('what does this mean')
+    late.asks.clear()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(late.calls).toHaveLength(0)
+  })
+
+  it('knows whether there is anybody to ask', () => {
+    const plan = (is: 'ready' | 'out') => [{ ...planUnknown('claude'), is }]
+    expect([somebody(WHO), somebody({ ...WHO, keys: [] }), somebody({ ...WHO, keys: [], plans: plan('ready') }), somebody({ ...WHO, keys: [], plans: plan('out') })]).toEqual([true, false, true, false])
   })
 
   it('is offered to be read out loud only once there is something a voice can say', async () => {

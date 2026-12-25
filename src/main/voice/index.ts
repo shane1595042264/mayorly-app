@@ -18,7 +18,7 @@ import type { Voiceprint } from './speaker'
 const mac = process.platform === 'darwin'
 
 /** What the shell does for it. */
-export interface VoiceParts extends Pick<VoiceDeps, 'engine' | 'capture' | 'pickTask' | 'readers' | 'understand' | 'more' | 'tellMakers' | 'answers' | 'answerers' | 'press' | 'presses' | 'grace' | 'online' | 'flush' | 'poke' | 'say' | 'board' | 'moment'> {
+export interface VoiceParts extends Pick<VoiceDeps, 'engine' | 'capture' | 'pickTask' | 'readers' | 'understand' | 'more' | 'tellMakers' | 'answers' | 'press' | 'presses' | 'grace' | 'online' | 'flush' | 'poke' | 'say' | 'board' | 'moment'> {
   dataDir: string
   seal: Seal
   /** Around a question of the system's, which must neither close the deck nor hide behind it. */

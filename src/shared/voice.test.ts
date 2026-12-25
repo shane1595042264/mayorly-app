@@ -376,6 +376,16 @@ describe('voice: the commands', () => {
     expect(one(w.s, "Player Baldur's Gate three.")).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
   })
 
+  it('finds a name said as letters, however those were written down', () => {
+    const w = world()
+    for (const title of ['AIM warmup', 'Read the ICC rules']) w.run({ type: 'entry/capture', text: `LGL: ${title}` })
+    const aim = w.s.entries.find((e) => e.title === 'AIM warmup')!.id
+    for (const heard of ['AIM', 'A I M', 'A.I.M.', "I'm", 'I M', 'IM', 'A M', 'a.m.']) expect([heard, one(w.s, `switch to ${heard}`)]).toMatchObject([heard, { kind: 'act', says: 'On AIM warmup' }])
+    expect(w.s.entries.some((e) => e.id === aim)).toBe(true)
+    // Words are no letters.
+    for (const heard of ['him', 'them', 'it', 'my mom']) expect([heard, one(w.s, `switch to ${heard}`).kind]).not.toEqual([heard, 'act'])
+  })
+
   it('finds a name by its sound when no title is written so, and offers those that sound as much alike', () => {
     const w = world()
     expect(one(w.s, 'Switch to boulders gate three.')).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
@@ -590,11 +600,11 @@ describe('voice: words of the person\'s own (MAYOR-89)', () => {
 
   it('closes the window with the answer, or reads it out, only while there is one', () => {
     const up = { ...own, answer: T0 - 20_000 }
-    for (const line of ['close it', 'Close the window please', 'never mind', 'okay, hide it', 'go away']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'close' }])
+    for (const line of ['close it', 'Close the window please', 'never mind', 'okay, hide it', 'go away', 'quit', 'Quit.', 'quit it', 'exit', 'okay, quit', 'quit the AI', 'close the ask AI window', 'close the side panel', 'exit the chat', 'turn off the AI', 'get rid of that', 'ask AI, quit']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'close' }])
     for (const line of ['read it out loud', 'read it to me', 'read the answer', 'say that again', 'read that']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'read' }])
     for (const line of ['copy it', 'copy that']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'copy' }])
-    for (const line of ['close it', 'read it out loud', 'copy it']) expect([line, heard(line).kind]).toEqual([line, 'none'])
-    for (const line of ['thanks', 'got it', 'close the door']) expect([line, one(w.s, line, up).kind]).toEqual([line, 'none'])
+    for (const line of ['close it', 'read it out loud', 'copy it', 'quit', 'exit', 'quite']) expect([line, heard(line).kind]).toEqual([line, 'none'])
+    for (const line of ['thanks', 'got it', 'close the door', 'quit smoking', 'I want to quit my job', 'exit through the back']) expect([line, one(w.s, line, up).kind]).toEqual([line, 'none'])
     // Left standing there for an hour, only what is said of a window, or of its answer, is of it.
     const old = { ...own, answer: T0 - 3_600_000 }
     for (const line of ['close it', 'close the window', 'read it out loud', 'copy the answer']) expect([line, one(w.s, line, old).kind]).toEqual([line, 'window'])
@@ -2374,7 +2384,7 @@ describe('voice: what it says itself, and being told to be quiet', () => {
   })
 
   it('shut up forever: it asks nothing out loud any more, the other settings stay, and undo or talk again brings it back', async () => {
-    for (const line of ['Shut up forever.', 'just shut up for good', 'shut the fuck up forever', 'stay silent for ever and ever', 'mute yourself for good', 'be quiet forever', 'stop talking forever', 'no more talking out loud', "don't ask me out loud any more", 'stop asking out loud', 'Mayorly, shut up forever', 'can you shut up forever', 'oh, shut up forever', 'fine, shut up forever', 'shut up forever already', 'shut up forever, okay', 'shut up forever, will you', 'shut up, shut up forever', 'stop asking me questions out loud', 'stop reading out loud', 'be quiet from now on', 'turn off your voice', 'turn your voice off please']) {
+    for (const line of ['Shut up forever.', 'just shut up for good', 'shut the fuck up forever', 'stay silent for ever and ever', 'mute yourself for good', 'be quiet forever', 'stop talking forever', 'no more talking out loud', "don't ask me out loud any more", 'stop asking out loud', 'Mayorly, shut up forever', 'can you shut up forever', 'oh, shut up forever', 'fine, shut up forever', 'shut up forever already', 'shut up forever, okay', 'shut up forever, will you', 'shut up, shut up forever', 'stop asking me questions out loud', 'stop reading out loud', 'be quiet from now on', 'turn off your voice', 'turn your voice off please', 'narration off', 'turn off narration', 'turn the narration off', 'disable narration', 'stop narrating']) {
       const x = shell({ askBeforeClear: false })
       x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, on: true, sure: 'steady' } } })
       await x.voice.hear(line)
@@ -2384,7 +2394,7 @@ describe('voice: what it says itself, and being told to be quiet', () => {
       await x.voice.hear('undo')
       expect(x.talk(), line).toBe(true)
     }
-    for (const line of ['talk again', 'you can talk again', 'you may speak again', 'start talking again', 'ask out loud', 'ask me out loud again', 'talk again now', 'just talk again', 'can you talk again', 'turn your voice back on', 'you can turn your voice on again']) {
+    for (const line of ['talk again', 'you can talk again', 'you may speak again', 'start talking again', 'ask out loud', 'ask me out loud again', 'talk again now', 'just talk again', 'can you talk again', 'turn your voice back on', 'you can turn your voice on again', 'narration on', 'turn on narration', 'turn the narration back on']) {
       const x = shell({ askBeforeClear: false })
       x.w.run({ type: 'settings/update', patch: { voice: { ...x.w.s.settings.voice, talk: false } } })
       await x.voice.hear(line)

@@ -145,6 +145,11 @@ const bridge: Bridge = {
     open: (url) => ipcRenderer.send(IPC.askOpen, url),
     fit: (height) => ipcRenderer.send(IPC.askFit, height),
     keys: () => ipcRenderer.send(IPC.askDo, 'keys'),
+    who: () => ipcRenderer.invoke(IPC.askWho),
+    onWho: (fn) => sub(IPC.askWho, fn),
+    set: (patch) => ipcRenderer.send(IPC.askSet, patch),
+    check: (anew) => ipcRenderer.send(IPC.askCheck, anew),
+    letSee: () => ipcRenderer.send(IPC.askSee),
     close: () => ipcRenderer.send(IPC.askDo, 'close'),
   },
 }

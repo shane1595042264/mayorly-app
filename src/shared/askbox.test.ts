@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ASK, askBox, askPlace, movedTo } from './askbox'
+import { ASK, askBox, askPlace, askSide, movedTo, sideBox, sidedTo } from './askbox'
 
 const MAC = { x: 0, y: 33, width: 1280, height: 799 }
 const PORTRAIT = { x: -1080, y: -200, width: 1080, height: 1880 }
@@ -41,5 +41,30 @@ describe('the window with an answer', () => {
   it('reads what was kept, and nothing that was broken', () => {
     expect(askPlace(JSON.parse('{"x":1,"y":2,"width":null,"height":300}'))).toEqual({ x: 1, y: 2, width: null, height: 300 })
     for (const bad of [null, 3, 'x', {}, { x: 1 }, { x: NaN, y: 1 }]) expect(askPlace(bad)).toBeNull()
+  })
+})
+
+describe('the panel down the side', () => {
+  it('stands on the side the tomato is not on, as tall as the screen', () => {
+    expect(sideBox(1, null, [MAC], MAC, 'left')).toEqual({ x: 0, y: 33, width: 430, height: 799 })
+    expect(sideBox(1, null, [MAC], MAC, 'right')).toEqual({ x: 850, y: 33, width: 430, height: 799 })
+    // Bigger text needs a wider one, and most of the screen stays free.
+    expect(sideBox(1.6, null, [PORTRAIT], PORTRAIT, 'left').width).toBe(648)
+  })
+  it('goes to the nearer side when it is let go of, and keeps the width it was dragged to', () => {
+    const at = sideBox(1, null, [MAC, PORTRAIT], MAC, 'left')
+    expect(sidedTo(at, at, null, [MAC, PORTRAIT], MAC)).toBeNull()
+    const right = sidedTo(at, { ...at, x: 700, y: 90 }, null, [MAC, PORTRAIT], MAC)!
+    expect(sideBox(1, right, [MAC, PORTRAIT], MAC, 'left')).toMatchObject({ x: 850, y: 33 })
+    const there = sidedTo(at, { ...at, x: -900, y: 200 }, null, [MAC, PORTRAIT], MAC)!
+    expect(sideBox(1, there, [MAC, PORTRAIT], MAC, 'left')).toEqual({ x: -1080, y: -200, width: 430, height: 1880 })
+    // That screen gone, it is back beside the tomato's.
+    expect(sideBox(1, there, [MAC], MAC, 'left')).toMatchObject({ x: 0, y: 33 })
+    const wide = sidedTo(at, { ...at, width: 560 }, null, [MAC, PORTRAIT], MAC)!
+    expect(sideBox(1, wide, [MAC, PORTRAIT], MAC, 'right')).toEqual({ x: 0, y: 33, width: 560, height: 799 })
+    // Only pulled shorter: it is as tall as the screen again, where it was.
+    expect(sideBox(1, sidedTo(at, { ...at, height: 300 }, null, [MAC], MAC), [MAC], MAC, 'right')).toEqual(at)
+    expect(askSide(JSON.parse(JSON.stringify({ side: wide })))).toEqual(wide)
+    expect([askSide(null), askSide({ x: 1, y: 2 }), askSide({ side: { side: 'top', x: 1, y: 2 } })]).toEqual([null, null, null])
   })
 })

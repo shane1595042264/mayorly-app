@@ -65,13 +65,17 @@ With no AI key, or with "Let my AI work out what I mean" off, only the commands 
 
 (MAYOR-89; `shared/triggers.ts`; Settings, Voice, Words of your own.) What reaches outside Mayorly is said with words that are yours, twenty phrases at most (`settings.voice.triggers`, each computer's own). One is there from the start: "ask AI". Each does one of three things:
 
-- **Asks an AI.** "Ask AI, how far is the sun from Earth?", "hey, ask AI what's a good name for a cat". The answer comes up in a window of its own, over everything, as it is written. Said alone, it asks "What do you want to ask?", and the next thing you say is the question.
+- **Asks an AI.** "Ask AI, how far is the sun from Earth?", "hey, ask AI what's a good name for a cat". The answer comes up in a panel of its own, over everything, as it is written. Said alone, it asks "What do you want to ask?", and the next thing you say is the question.
 - **Presses a shortcut**, in whatever app has it: "mute me" for Teams, "play it" for Spotify.
 - **Presses a shortcut and types the rest where that led**, with Enter if you want it: "hey Claude, how far is the sun" with Option+Space puts the question into Claude's own box and sends it.
 
-**What goes out** is the question alone, both ways it was heard where those differ, with what you asked and were answered before in that window (six turns), the day, the time and the time zone. Nothing of your tasks. It goes to one of your own AI keys (`shared/ai/answer.ts`), the better model or the quickest as Settings says, with that provider's own web search unless you turn it off; the next key answers when one refuses. Words that only might have been "ask AI" go nowhere. It works in a call and in gaming mode, as the commands do, since nobody says it by accident; not while voice sleeps or rests, and in your voice only once it knows yours.
+**What goes out** is the question alone, both ways it was heard where those differ, with what you asked and were answered before in that window (six turns), the day, the time and the time zone. Nothing of your tasks. And, where you have turned that on, a picture of your screen. It may look things up on the web unless you turn that off. Words that only might have been "ask AI" go nowhere. It works in a call and in gaming mode, as the commands do, since nobody says it by accident; not while voice sleeps or rests, and in your voice only once it knows yours.
 
-**The window** (`main/answer.ts`, `hud/Answer.tsx`) never takes the keyboard by itself, stays where you put it, and grows with the answer. "Ask AI" again within ten minutes, or a line typed into it, goes on from there. "Read it out loud", "copy it" and "close it" are said while it is up; by itself an answer is read out only with "Say its answers out loud too" on, and only when you said the question. Nothing of it is kept once it is closed.
+**Who answers** (MAYOR-101; `shared/ai/plans.ts`, `main/plans.ts`). A plan you pay for already, with no key: Claude through Claude Code, ChatGPT through the Codex that its app brings along, each the maker's own program on this computer, signed in by you with its own sign-in (`claude auth login`; the ChatGPT app). Mayorly starts it, hands it the question and reads what comes back; it never sees the sign-in. Such a program could do more than answer, so for this it has no tool but the web search, none of your own setup (no hooks, memory, servers or project), and an empty folder to stand in. The choice is in the panel's foot and in Settings: Automatic takes Claude's plan, then ChatGPT's, the better model or the quickest, and one of your AI keys (`shared/ai/answer.ts`) only where neither is signed in, so nothing is paid by use without your knowing; a plan at its limit says so. Or one model by its name, of a plan or a key, and then nobody else is asked. A first answer took 2.4 to 4.3 seconds on ChatGPT's plan, one from the web about five with the small model. The clerk, and the reading of any wording above, still go by your AI keys.
+
+**The screen** goes along only once you turn it on ("Screen on" in the panel, or in Settings: the one in use, where the app in front has its window, or the main one). It is taken as you ask, without Mayorly's own windows on a Mac, no side longer than 1,920 pixels, and is written down nowhere here (`main/shot.ts`, `shot.swift`). macOS asks for it once, under Screen & System Audio Recording. Without it the question goes out alone, and the panel says so.
+
+**The panel** (`main/answer.ts`, `hud/Answer.tsx`) stands down the side of the screen that the tomato is not on, as a browser's own does; drag it to the other side or to another screen, or make it a window, which grows with the answer and stays where you put it. It never takes the keyboard by itself. "Ask AI" again within ten minutes, or a line typed into it, goes on from there. "Quit", "close it", "read it out loud" and "copy it" are said while it is up; by itself an answer is read out only with "Narrate its answers too" on, and only when you said the question. Nothing of it is kept once it is closed.
 
 **Heard right.** A recognizer writes "ask AI" as "ask A I", "ask eye" or "asked a". So a line that may have begun with your words is listened to once more with only those expected (`ear.ts`), and it counts where that did not have to be bent far and what follows is what one asks an AI: "ask Kai what he wants for dinner" is not. On made-up recordings "ask AI" was heard 81 times of 107 near the microphone and 43 of 107 from across a kitchen, and one of 650 other sentences was taken for it. After your words it waits longer for you to be done, a second of quiet in place of half of one.
 
@@ -105,23 +109,23 @@ What goes to the AI for it, besides what goes for any reading: the lists and wha
 
 ### Choosing out loud
 
-"Switch to Baldur's Gate" with three matches: they open in the middle of the screen, big enough to read from the kitchen, numbered, and are read out (Asked out loud, below). For eight seconds, and all the while they are read out, it takes an answer with no command word: "the second one", "two", "yeah, number two", "switch to the last one", "the stream one" (a word only one choice has), "three" for Baldur's Gate 3 where only two are listed, "the eighth" for IEM 12/8, "the legal one" for where it lives, "never mind". Then it closes quietly. Past five matches it shows the first five and asks for more of the name, and takes the name of any that matched; a name that fits a few of them leaves those few. The same window takes the "yes" for a clear, when that setting asks for one.
+"Switch to Baldur's Gate" with three matches: they open in the middle of the screen, big enough to read from the kitchen, numbered, and are read out (Narration, below). For eight seconds, and all the while they are read out, it takes an answer with no command word: "the second one", "two", "yeah, number two", "switch to the last one", "the stream one" (a word only one choice has), "three" for Baldur's Gate 3 where only two are listed, "the eighth" for IEM 12/8, "the legal one" for where it lives, "never mind". Then it closes quietly. Past five matches it shows the first five and asks for more of the name, and takes the name of any that matched; a name that fits a few of them leaves those few. A name said as letters is matched as letters: the recognizer writes IEM as "IM", "I'm" or "I am", and all of them find it. The same window takes the "yes" for a clear, when that setting asks for one.
 
 A name can fit a task and still not be it: "switch to 1:1 with Dana", with only 1:1 with Mike on the list. Where the name has a word that the title has not, and the title one that the name has not, it asks "Did you mean 1:1 with Mike?" and goes there on a "yes". A word more ("book the haircut tomorrow"), or one misheard, asks nothing.
 
-### Asked out loud
+### Narration: asked out loud
 
 What voice asks it says as well as shows (MAYOR-88), in the computer's own voice: "Which one? One, Baldur's Gate 3. Two, Baldur's Gate stream.", "Did you mean, clear the dishes?". The choice being said stands out on the screen. On from the start.
 
 - **You need not wait for it.** Begin to speak and it stops at once and listens. What you say is the answer, or anything else you want done: "the second one", "no, the dishes". Was it nothing for Mayorly, it goes on with the choice it was at, twice at most.
 - **The eight seconds** for an answer begin when it is done, or when you spoke into it.
 - **"Shut up"**, "be quiet", "enough", "stop", "I can read", or an AI's reading of anything like it, while it talks and for a moment after: this once. The question stays on the screen, for its eight seconds. At any other time "shut up" is said to somebody else, and is nothing.
-- **"Shut up forever"**, "stop asking out loud", "turn off your voice": it never talks again, after a restart neither. It still listens and still shows its questions. In other words an AI reads it, and asks where it has its doubts. "Never talk to me again" is said to people as well, so it counts only while it talks, or just after. "Talk again", "undo", the key or the switch in Settings, Voice, brings it back.
+- **"Shut up forever"**, "narration off", "stop asking out loud", "turn off your voice": it never talks again, after a restart neither. It still listens and still shows its questions. In other words an AI reads it, and asks where it has its doubts. "Never talk to me again" is said to people as well, so it counts only while it talks, or just after. "Talk again", "narration on", "undo", the key or the switch in Settings, Voice, brings it back.
 - **Option+Shift+V** turns the talking off and on. "Go to sleep" is another thing: that stops the listening.
 - **It keeps quiet** in a call on this computer, also in one that begins while it talks (it stops before the next choice), and where the computer cannot tell whether there is one; about what was typed; where an AI made something of words barely heard or hardly meant for it, since nobody may have been speaking to it; and where another computer in the room does the asking.
 - Titles are said as they are read, six words of them, more where two begin alike, and with where they live where two sound the same. Of a question about one line, "Did you mean, add buy eggs tomorrow at 5?", all of it. Numbers, times and prices are left as they are written, since a voice knows a unit only behind digits; "12/8" is said as "twelve eight". A link, a path, a picture or a title in another script is left to its number.
 - **A question is worded so that it is no command**: another computer that listens in the room would do what "Pause?" says. Hence "Did you mean, pause?".
-- **Answers** are not said unless you turn on "Say its answers out loud too": the pet and the screen show them.
+- **Answers** are not said unless you turn on "Narrate its answers too": the pet and the screen show them.
 
 ### Hearing only what is meant for it
 
@@ -241,13 +245,16 @@ Every choice is a setting, each computer's own (`settings.voice`, in `DEVICE_SET
 | Also while I am in a call | Off: the commands work in a call, other words are not sent |
 | Take commands from my voice only | On once it knows your voice |
 | Ask for a yes before it clears a task | Off: "done" clears at once |
-| Ask its questions out loud | On, with a key of its own (Option+Shift+V) |
-| Say its answers out loud too | Off: the pet and the screen answer |
+| Narration: ask its questions out loud | On, with a key of its own (Option+Shift+V) |
+| Narrate its answers too | Off: the pet and the screen answer |
 | Listen in gaming mode too | On |
 | How sure before it acts | Eager |
 | Wake phrase | Off; a phrase of your own when on |
 | Words of your own | "ask AI" asks an AI |
-| Ask AI: answered by, and may look things up on the web | The better model; yes |
+| Ask AI: who answers | A plan that is signed in, with the better model; an AI key only without one |
+| Ask AI: may look things up on the web | Yes |
+| Ask AI: a picture of the screen goes along | No |
+| Ask AI: where the answer comes up | Down the side |
 | Microphone | Chosen for you: the system's input, but not a Bluetooth headset while there is another |
 | Do not hear what this computer plays | On on Windows; on a Mac off, since macOS asks for it |
 | Keep the screen on while it listens, for an hour after you were last here | On |
@@ -387,7 +394,7 @@ There is no Android app (`src/mobile` is an old web preview). Android's way is A
 2. **MAYOR-82, the computers: just say it** (section 2; built 2026-12-23, then any wording the same day). Done when, from the kitchen, "switch to Baldur's Gate 3" switches, "switch" goes back, "the second one" picks, and a stream saying "pause" does nothing, on both computers, through a day with no wrong acts.
 3. **MAYOR-83, the iPhone: Siri** (section 3; built 2026-12-23): the App Intents and phrases, the tasks by name, the page or the server doing it, other names for the app, shortcuts of your own.
 
-4. **MAYOR-88, its questions out loud** (Asked out loud, and Its own voice; built 2026-12-23).
+4. **MAYOR-88, its questions out loud** (Narration, and Its own voice; built 2026-12-23).
 5. **MAYOR-85, all the rest of Mayorly** (The rest of Mayorly; built 2026-12-24): on the computers, and through Siri.
 
 MAYOR-81 (talk on a hotkey) was dropped.

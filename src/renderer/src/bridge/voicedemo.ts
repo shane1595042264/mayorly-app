@@ -29,7 +29,7 @@ export function demoVoice(o: {
   /** The AI's answer, for the one line it is given with. */
   let mind: string | null = null
   let second: object | null = null
-  let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, rests: null, speaks: { name: 'Samantha', plain: true }, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, readers: ['claude-haiku-5-5 (Anthropic Claude)'], answerers: { quick: ['claude-haiku-5-5 (Anthropic Claude)', 'gemini-3.5-flash-lite (Google Gemini)'], better: ['claude-sonnet-5-6 (Anthropic Claude)', 'gemini-3.8-flash (Google Gemini)'] }, presses: true, limited: false, blindToCalls: false, recent: [] }
+  let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, rests: null, speaks: { name: 'Samantha', plain: true }, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, readers: ['claude-haiku-5-5 (Anthropic Claude)'], presses: true, limited: false, blindToCalls: false, recent: [] }
   const light = (): VoiceLight => ({ deaf: now.asleep ? `Voice is asleep: say ${wakeWords(o.state().settings.voice.phrase)}` : null, heardAt, thinking })
   const status = (): VoiceStatus => (o.state().settings.voice.on || now.phase === 'unable' ? now : { ...now, phase: 'off', mic: null, mics: [], recent: [], teaching: null })
   const tell = () => {

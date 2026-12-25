@@ -15,7 +15,7 @@ const { chmodSync, copyFileSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
 const { Arch } = require('electron-builder')
 
-const HELPERS = ['ai-watch', 'contacts', 'busy', 'keyguard', 'mute', 'speak', 'press']
+const HELPERS = ['ai-watch', 'contacts', 'busy', 'keyguard', 'mute', 'speak', 'press', 'shot']
 
 exports.default = async function afterPack(context) {
   const platform = context.electronPlatformName

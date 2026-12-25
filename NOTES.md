@@ -4,6 +4,17 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Ask AI on your own plan, and a search that understands you <!-- phone: Search Settings in your own words -->
+
+- "Ask AI" answers on a plan you already pay for, with no key: Claude's through Claude Code, or ChatGPT's through its app. Settings, Voice, Ask AI says which is signed in. An AI key is used only where neither is.
+- Pick the model, in Settings or at the foot of the panel.
+- The answer comes up down the side of the screen, as in a browser. Drag it to the other side, or make it a window.
+- "Screen on" there sends a picture of your screen with each question, so you can ask "what does this mean?". macOS asks you to allow that once.
+- "Quit" closes it.
+- Search Settings in your own words: "font size" finds Text size, "make it stop talking" finds Narration. All of it happens on this device. <!-- phone -->
+- What voice asks out loud is called Narration now. "Narration off" and "narration on" work, too.
+- "Switch to IEM", or any other name said as letters, is no longer lost when it was heard as "I am".
+
 ## Silence
 
 - "Go to sleep" now looks and sounds like it: with a deep boom the dark closes over the screen, a voice's wave dies down to a flat line, and it all goes back into the tomato.

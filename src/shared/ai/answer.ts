@@ -4,7 +4,11 @@ import { anthropic, anthropicThinking, bearer, geminiHeaders, geminiThinking, is
 
 // A question of the person's own to an AI, "ask AI, how far is the sun from Earth?" (MAYOR-89), in a conversation of its
 // own: only its words go out, and nothing that is in Mayorly. The answer comes as it is written, looked up on the web
-// where that is allowed. Each provider streams and searches in its own way; this is one shape for the four.
+// where that is allowed. Each provider streams and searches in its own way; this is one shape for the four. A plan the
+// person pays for goes another road (plans.ts), in the same shape.
+
+/** The screen as it was when they asked, where they have said that it goes along. */
+export interface Picture { type: 'image/jpeg' | 'image/png'; /** Base64. */ data: string }
 
 export interface Asking {
   system: string
@@ -13,6 +17,7 @@ export interface Asking {
   question: string
   /** May look things up on the web. */
   web: boolean
+  picture?: Picture | null
 }
 
 /** What is told depends on whether it may look things up, and that on who is asked in the end. */
@@ -47,18 +52,18 @@ export const FIRST_MS = 20_000
 export const IDLE_MS = 30_000
 
 /** Gives up when nothing comes for too long, or when it is told to. */
-function watch(outer: AbortSignal) {
+export function watch(outer: AbortSignal, firstMs = FIRST_MS, idleMs = IDLE_MS) {
   const c = new AbortController()
   const late = () => c.abort(new ProviderError('other', 0, 'No answer in time'))
   const stop = () => c.abort(outer.reason)
-  let timer = setTimeout(late, FIRST_MS)
+  let timer = setTimeout(late, firstMs)
   if (outer.aborted) stop()
   else outer.addEventListener('abort', stop, { once: true })
   return {
     signal: c.signal,
     alive() {
       clearTimeout(timer)
-      timer = setTimeout(late, IDLE_MS)
+      timer = setTimeout(late, idleMs)
     },
     over() {
       clearTimeout(timer)
@@ -105,12 +110,11 @@ async function* events(url: string, headers: Record<string, string>, body: Json,
   }
 }
 
-/** One question to one model. Every bit is told as it comes; it ends with what it took. */
-export async function ask(provider: AiProvider, key: string, model: string, q: Asking, tell: (b: AnswerBit) => void, outer: AbortSignal): Promise<Answered> {
-  const w = watch(outer)
+/** The bits as a window shows them: no "Let me check" before a search, what was written in two goes as two paragraphs, and each source once. */
+export function telling(tell: (b: AnswerBit) => void): (b: AnswerBit) => void {
   const seen = new Set<string>()
   let [wrote, looked, apart] = ['', false, false]
-  const on = (b: AnswerBit) => {
+  return (b) => {
     if (b.kind === 'text') {
       // It was written in two goes, with a search between them: two paragraphs.
       if (apart && !b.text.trim()) return
@@ -134,6 +138,12 @@ export async function ask(provider: AiProvider, key: string, model: string, q: A
     }
     tell(b)
   }
+}
+
+/** One question to one model. Every bit is told as it comes; it ends with what it took. */
+export async function ask(provider: AiProvider, key: string, model: string, q: Asking, tell: (b: AnswerBit) => void, outer: AbortSignal): Promise<Answered> {
+  const w = watch(outer)
+  const on = telling(tell)
   try {
     if (provider === 'anthropic') return await viaSdk(() => askClaude(key, model, q, on, w))
     if (provider === 'gemini') return await askGemini(key, model, q, on, w)
@@ -151,7 +161,7 @@ type Watch = ReturnType<typeof watch>
 
 async function askClaude(key: string, model: string, q: Asking, on: (b: AnswerBit) => void, w: Watch): Promise<Answered> {
   const t = anthropicThinking(model)
-  const messages: Anthropic.MessageParam[] = [...q.before.flatMap((x): Anthropic.MessageParam[] => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.question }]
+  const messages: Anthropic.MessageParam[] = [...q.before.flatMap((x): Anthropic.MessageParam[] => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.picture ? [{ type: 'image', source: { type: 'base64', media_type: q.picture.type, data: q.picture.data } }, { type: 'text', text: q.question }] : q.question }]
   const sum: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
   for (let goes = 0; ; goes++) {
     const stream = anthropic(key, true).messages.stream({
@@ -185,7 +195,7 @@ async function askGemini(key: string, model: string, q: Asking, on: (b: AnswerBi
   const sum: Answered = { inputTokens: 0, outputTokens: 0, searches: 0, end: 'lost' }
   const body = {
     systemInstruction: { parts: [{ text: q.system }] },
-    contents: [...q.before.flatMap((x) => [{ role: 'user', parts: [{ text: x.question }] }, { role: 'model', parts: [{ text: x.answer }] }]), { role: 'user', parts: [{ text: q.question }] }],
+    contents: [...q.before.flatMap((x) => [{ role: 'user', parts: [{ text: x.question }] }, { role: 'model', parts: [{ text: x.answer }] }]), { role: 'user', parts: [...(q.picture ? [{ inlineData: { mimeType: q.picture.type, data: q.picture.data } }] : []), { text: q.question }] }],
     ...(q.web ? { tools: [{ googleSearch: {} }] } : {}),
     generationConfig: { maxOutputTokens: MOST_TOKENS + 4_096, thinkingConfig: geminiThinking(model) },
   }
@@ -220,7 +230,7 @@ async function askResponses(provider: 'openai' | 'xai', key: string, model: stri
     stream: true,
     store: false,
     instructions: q.system,
-    input: [...q.before.flatMap((x) => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.question }],
+    input: [...q.before.flatMap((x) => [{ role: 'user', content: x.question }, { role: 'assistant', content: x.answer }]), { role: 'user', content: q.picture ? [{ type: 'input_image', image_url: `data:${q.picture.type};base64,${q.picture.data}` }, { type: 'input_text', text: q.question }] : q.question }],
     ...(q.web ? { tools: [{ type: 'web_search' }] } : {}),
     ...(thinks ? { reasoning: { effort: 'low' } } : {}),
     max_output_tokens: MOST_TOKENS + (thinks ? 4_096 : 0),
