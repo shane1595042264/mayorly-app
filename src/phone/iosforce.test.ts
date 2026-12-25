@@ -5,7 +5,8 @@ import { forceEntitlements, forceProject } from '../../scripts/ios-force.mjs'
 
 // Friends' app (TestFlight) is built from App.xcodeproj, which may carry nothing of the eye break's force mode: Apple
 // gives its entitlement for one's own devices only, and an upload with it would be refused (MAYOR-99).
-const read = (at: string) => readFileSync(`mobile/ios/App/${at}`, 'utf8')
+// Windows checks these out with line ends of its own; the project is made on a Mac.
+const read = (at: string) => readFileSync(`mobile/ios/App/${at}`, 'utf8').replaceAll('\r\n', '\n')
 const MARKS = /family-controls|EyeForce|EyeMonitor|EyeShield|application-groups|keychain-access|deviceactivity/i
 
 describe('the build with force mode', () => {
