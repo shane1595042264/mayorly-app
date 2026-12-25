@@ -151,7 +151,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           <ScopeLegend />
 
           <Area id="timer" title="Timer" open={area}>
-            <Row title="Lengths" desc="Minutes in each block, and how often the long rest comes." setting="focus, rest, long rest, pomodoro, minutes, tomato length, universal, this device, sync">
+            <Row title="Lengths" desc="Minutes in each block, and how often the long rest comes." setting="focus, rest, long rest, break length, how long, pomodoro, minutes, tomato length, universal, this device, sync">
               <div className="rules rules-4">
                 <Num scope="focusMin" label="Focus" help="minutes, and the tomato length" value={st.focusMin} min={1} max={180} onChange={(focusMin) => set({ focusMin })} />
                 <Num scope="shortRestMin" label="Rest" help="minutes" value={st.shortRestMin} min={0} max={60} onChange={(shortRestMin) => set({ shortRestMin })} />
@@ -255,7 +255,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             <Row title="Work hours" desc={PLAN_HELP.work} setting="work schedule, work hours, job, holidays, day off, work ledgers">
               <WorkFields s={s} />
             </Row>
-            <Row title="Your hours" desc={PLAN_HELP.hours(s)} setting="your hours, planner hours, available">
+            <Row title="Your hours" desc={PLAN_HELP.hours(s)} setting="your hours, planner hours, available, free time">
               <HoursFields s={s} />
             </Row>
             <Row title="Sessions" desc={PLAN_HELP.sessions} setting="sessions, session length, shortest, longest">
@@ -393,7 +393,7 @@ function AlarmRows({ s, kind }: { s: MayorlyState; kind: 'electron' | 'web' }) {
   }
   return (
     <>
-      <Row scope="alarms" title="Alarms" desc="Work and break sounds. They play while Sound cues is on; Preview always plays." setting="alarm, sound, tone, bell, chime, audio, upload, work starts, break starts">
+      <Row scope="alarms" title="Alarms" desc="Work and break sounds. They play while Sound cues is on; Preview always plays." setting="alarm, sound, tone, bell, chime, audio, upload, work starts, break starts, ringtone, notification">
         {(['work', 'rest'] as const).map((alarm) => {
           const choice = s.settings.alarms[alarm]
           const shared = scopeOf(s, 'alarms') === 'universal'
@@ -1343,7 +1343,7 @@ function HouseRulesRow({ s }: { s: MayorlyState }) {
     <Row
       title="House rules"
       desc="What the clerk reads before every filing, ahead of the ledger criteria. When you move an entry the clerk filed, the correction is written here on its own."
-      setting="house rules, rules, corrections, learned"
+      setting="house rules, rules, corrections, correct the clerk, mistakes, learned"
     >
       {s.houseRules.length === 0 ? (
         <p className="field-help">No rules yet. Correct the clerk once, or write one below.</p>

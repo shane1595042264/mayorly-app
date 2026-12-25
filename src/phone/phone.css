@@ -333,6 +333,7 @@ textarea.field { height: auto; min-height: 88px; padding: 12px 16px; resize: non
 .settings-search-results li[aria-selected='true'] button { background: var(--press); }
 .settings-search-label b { color: var(--accent); font-weight: 600; }
 .settings-search-section { font-size: 13px; color: var(--meta); white-space: nowrap; }
+.settings-search-near { padding: 12px 12px 4px; color: var(--muted); font-size: 13px; }
 .settings-search-none { padding: 14px 12px; color: var(--muted); font-size: 15px; }
 
 /* The ring drawn around a setting the search jumped to: it closes in, pulses once, and goes. */

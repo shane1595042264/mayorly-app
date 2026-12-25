@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { MagnifyingGlass, X } from '@phosphor-icons/react'
+import { meaningBy, nearest, type Meaning } from './nearby'
 
 // Search for Settings, on the desktop's deck and on the phone. Nothing is listed by hand: the
 // index is read from the page as it stands, section titles and the labels of every field, toggle
 // and row, so a setting is findable the moment it exists. An element can add the words people
-// would look for under `data-setting` ("passphrase" on key sync, "Google" on the account).
+// would look for under `data-setting` ("passphrase" on key sync, "Google" on the account). What
+// has the words typed comes first; under it what is close to them in meaning (nearby.ts), so "font
+// size" finds Text size.
 // Choosing a result scrolls it to the middle of the view and flashes a ring around it, then puts
 // the cursor in its first field.
 
@@ -13,11 +16,16 @@ const HEADINGS = '.side-title, .section-title'
 /** What a found label stands for: the field, row or toggle it labels, else itself. */
 const HOLDER = '[data-setting], label.field, .field, label.check, .check, .row, section'
 
+/** As many as are shown. */
+const MOST = 8
+
 export interface SettingHit {
   el: HTMLElement
   label: string
   section: string
   extra: string
+  /** What the section says of itself. */
+  about?: string
 }
 
 function indexOf(root: HTMLElement): SettingHit[] {
@@ -33,7 +41,7 @@ function indexOf(root: HTMLElement): SettingHit[] {
       const el = (node.closest('section') as HTMLElement | null) ?? node
       if (!seen.has(el)) {
         seen.add(el)
-        out.push({ el, label: text, section: '', extra: own ?? '' })
+        out.push({ el, label: text, section: '', extra: own ?? '', about: el.querySelector('.setting-desc, .field-help, p')?.textContent ?? '' })
       }
       continue
     }
@@ -46,7 +54,7 @@ function indexOf(root: HTMLElement): SettingHit[] {
 }
 
 /** Best first: a label that starts with the words, then one with every word in it, then a match on its section or extra words. */
-export function rank(index: SettingHit[], query: string, limit = 8): SettingHit[] {
+export function rank(index: SettingHit[], query: string, limit = MOST): SettingHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return []
   const scored: { hit: SettingHit; score: number }[] = []
@@ -62,6 +70,10 @@ export function rank(index: SettingHit[], query: string, limit = 8): SettingHit[
   }
   return scored.sort((a, b) => a.score - b.score).slice(0, limit).map((x) => x.hit)
 }
+
+let meaning: Promise<Meaning | null> | null = null
+/** The table of words is two megabytes: it comes as somebody goes to the box. */
+const words = () => (meaning ??= import('./settings-words.json').then((x) => meaningBy(x.default), () => ((meaning = null), null)))
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
@@ -97,7 +109,19 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
   const [sel, setSel] = useState(0)
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const hits = useMemo(() => (root.current && q.trim() ? rank(indexOf(root.current), q) : []), [q, root])
+  const [means, setMeans] = useState<Meaning | null>(null)
+  // What there is does not change as one types.
+  const found = useRef<{ index: SettingHit[]; near: ReturnType<typeof nearest<SettingHit>> | null } | null>(null)
+  const { hits, exact } = useMemo(() => {
+    if (!root.current || !q.trim()) return ((found.current = null), { hits: [], exact: 0 })
+    if (!found.current || (means && !found.current.near)) {
+      const index = indexOf(root.current)
+      found.current = { index, near: means && nearest(index, means) }
+    }
+    const exact = rank(found.current.index, q)
+    const near = found.current.near?.(q, MOST).filter((h) => !exact.includes(h)) ?? []
+    return { hits: [...exact, ...near].slice(0, MOST), exact: exact.length }
+  }, [q, root, means])
 
   useEffect(() => setSel(0), [q])
   useEffect(() => {
@@ -136,7 +160,11 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
         autoCorrect="off"
         spellCheck={false}
         enterKeyHint="search"
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setOpen(true)
+          found.current = null
+          void words().then((m) => setMeans(() => m))
+        }}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
           setQ(e.target.value)
@@ -167,14 +195,17 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
       {open && q.trim() && (
         <ul className="settings-search-results" id="settings-search-results" role="listbox">
           {hits.map((h, i) => (
-            <li key={i} role="option" aria-selected={i === sel} style={{ '--i': i } as React.CSSProperties}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setSel(i)} onClick={() => choose(h)}>
-                <span className="settings-search-label">{marked(h.label, q)}</span>
-                {h.section && <span className="settings-search-section">{h.section}</span>}
-              </button>
-            </li>
+            <Fragment key={i}>
+              {i === exact && <li className="settings-search-near caps" role="presentation">Close to that</li>}
+              <li role="option" aria-selected={i === sel} style={{ '--i': i } as React.CSSProperties}>
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setSel(i)} onClick={() => choose(h)}>
+                  <span className="settings-search-label">{i < exact ? marked(h.label, q) : h.label}</span>
+                  {h.section && <span className="settings-search-section">{h.section}</span>}
+                </button>
+              </li>
+            </Fragment>
           ))}
-          {hits.length === 0 && <li className="settings-search-none">Nothing in Settings by that name.</li>}
+          {hits.length === 0 && <li className="settings-search-none">Nothing in Settings like that.</li>}
         </ul>
       )}
     </div>

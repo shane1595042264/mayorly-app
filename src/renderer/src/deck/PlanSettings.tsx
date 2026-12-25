@@ -175,7 +175,7 @@ export function PlanSettings({ s }: { s: MayorlyState }) {
         <p className="field-help">{PLAN_HELP.work}</p>
         <WorkFields s={s} />
       </div>
-      <div data-setting="your hours, planner hours, available">
+      <div data-setting="your hours, planner hours, available, free time">
         <h4 className="field-label caps">Your hours</h4>
         <p className="field-help">{PLAN_HELP.hours(s)}</p>
         <HoursFields s={s} />
