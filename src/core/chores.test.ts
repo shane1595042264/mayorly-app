@@ -325,6 +325,32 @@ describe('answering', () => {
   })
 })
 
+describe('put off while a rest asks for it', () => {
+  it('leaves the rest to another one, to your pick, or to nothing', () => {
+    const w = world(['Dishes', 'Mop'])
+    expect(w.rest()).toBe('Dishes')
+    w.do({ type: 'chore/update', id: w.id('Dishes'), due: '2026-12-23' })
+    expect(w.asks).toBe('Mop')
+    // Another name or another day in the past moves nothing.
+    w.do({ type: 'chore/update', id: w.id('Mop'), title: 'Mop the floor' })
+    expect(w.asks).toBe('Mop the floor')
+    w.do({ type: 'chore/update', id: w.id('Mop the floor'), due: '2026-12-23' })
+    expect(askedChore(w.s)).toBeNull()
+    const pick = world(['Dishes', 'Mop'], { pick: 'choose' })
+    pick.rest()
+    pick.do({ type: 'chore/another', id: pick.id('Mop') })
+    pick.do({ type: 'chore/update', id: pick.id('Mop'), due: '2026-12-23' })
+    expect(askedChore(pick.s)).toMatchObject({ chore: null, others: [{ title: 'Dishes' }] })
+    // One that was done in this rest is still that one.
+    const done = world(['Dishes', 'Mop'])
+    done.do({ type: 'chore/update', id: done.id('Dishes'), repeat: DAILY })
+    done.rest()
+    done.do({ type: 'chore/done', id: done.id('Dishes') })
+    done.do({ type: 'chore/update', id: done.id('Dishes'), due: '2026-12-25' })
+    expect(askedChore(done.s)).toMatchObject({ chore: { title: 'Dishes' }, done: true })
+  })
+})
+
 describe('two devices', () => {
   const synced = () => {
     const w = world(['Dishes', 'Trash'])

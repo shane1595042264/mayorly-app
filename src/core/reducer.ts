@@ -18,7 +18,7 @@ import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
 import { sameValue } from './same'
-import { askedChore, CHORE_FORGET_MS, choreDay, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, withRoutine } from './chores'
+import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, withRoutine } from './chores'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -663,6 +663,14 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const is = { ...c, title, repeat: next.repeat ?? null, due: next.due ?? null, ...(c.repeat && !next.repeat ? { doneAt: null, before: null } : {}) }
       if (sameValue(is, { ...c, repeat: c.repeat ?? null, due: c.due ?? null })) break
       Object.assign(c, is, { seq: c.seq + 1 })
+      // Put off while the rest on the desk asks for it: the rest asks for another one.
+      const asked = askedChore(s)
+      if (asked?.chore?.id === c.id && !asked.done && !choreDue(c, today) && s.desk.block) {
+        const next = timersOf(s).chores.pick === 'choose' ? null : asked.others[0] ?? null
+        if (asked.others.length) s.desk.block.chore = { id: next?.id ?? null, at: asked.at }
+        else delete s.desk.block.chore
+        if (next) next.askedAt = Math.max(now, asked.at)
+      }
       break
     }
     case 'chore/remove': {
