@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leading, piecesOf, type Led, type Look } from './pressing'
+import { following, leading, piecesOf, type Led, type Look } from './pressing'
 
 // Where a shortcut led, on a made-up desk: windows of apps, one of which has the keyboard, and what is written where.
 
@@ -356,4 +356,69 @@ it('is typed piece by piece, and no letter is taken apart', () => {
   const all = piecesOf(`${'a'.repeat(12)}${family}é${'b'.repeat(20)}`)
   expect(all.join('')).toBe(`${'a'.repeat(12)}${family}é${'b'.repeat(20)}`)
   expect(all[1].startsWith(family)).toBe(true)
+})
+
+describe('a shortcut pressed by hand', () => {
+  const ASIDE = 'at.studio.AsideBrowser'
+  const mail: [string, string] = ['m1', 'mail']
+  /**
+   * What is there at each moment, by the time since the press: which window has the keyboard, and which there are; `over`
+   * float. A click gives the keyboard to the window, once its box is there (`boxAt`).
+   */
+  function hand(at: (ms: number) => { has?: string; windows: [string, string][]; over?: string[] }, o: { led?: Led; boxAt?: number; gives?: boolean } = {}) {
+    const f = following({ own: 'mayorly', led: o.led ?? null })
+    const clicks: string[] = []
+    let [now, missed, clicked] = [30, false, null as string | null]
+    for (let i = 0; i < 500; i++) {
+      const s = at(now)
+      const window = clicked && s.windows.some(([w]) => w === clicked) ? clicked : s.has ?? 'm1'
+      const n = f.next({ app: s.windows.find(([w]) => w === window)?.[1] ?? null, window, el: `${window}.box`, is: 'text', windows: s.windows, over: s.over }, now, missed)
+      missed = false
+      if (n.do === 'nothing') return { there: n.there, clicks, ms: now }
+      if (n.do === 'look') now += n.in + 5
+      else if (now < (o.boxAt ?? 0)) (missed = true), (now += 25)
+      else {
+        clicks.push(`${n.window} ${now}`)
+        if (o.gives !== false) clicked = n.window
+        now += 70
+      }
+    }
+    throw new Error('never ends')
+  }
+  const popup = (from: number, to = Infinity) => (ms: number) => (ms >= from && ms < to ? { windows: [['p1', ASIDE], mail] as [string, string][], over: ['p1'] } : { windows: [mail] })
+
+  it("gets the cursor into Aside's popup as soon as its box is there", () => {
+    const is = hand(popup(100), { boxAt: 200 })
+    expect(is).toMatchObject({ there: true, clicks: [expect.stringMatching(/^p1 2\d\d$/)] })
+  })
+  it('knows the popup that was up before the first look, and leaves its other windows alone', () => {
+    expect(hand(popup(0))).toMatchObject({ there: true, clicks: [expect.stringMatching(/^p1/)] })
+    expect(hand(() => ({ windows: [mail, ['b1', ASIDE]] }))).toMatchObject({ there: false, clicks: [] })
+  })
+  it('does nothing where the shortcut closes it, or it goes again', () => {
+    // It had the cursor.
+    expect(hand((ms) => (ms < 80 ? { has: 'p1', ...popup(0)(ms) } : { windows: [mail] }))).toMatchObject({ clicks: [] })
+    // It had not.
+    expect(hand(popup(0, 60))).toMatchObject({ there: false, clicks: [] })
+  })
+  it('leaves one alone that takes the keyboard by itself, but not one that loses it again', () => {
+    expect(hand((ms) => ({ ...popup(60)(ms), ...(ms >= 60 && { has: 'p1' }) }))).toMatchObject({ there: true, clicks: [] })
+    expect(hand((ms) => ({ ...popup(60)(ms), ...(ms >= 60 && ms < 200 && { has: 'p1' }) }))).toMatchObject({ there: true, clicks: [expect.stringMatching(/^p1 2\d\d$/)] })
+  })
+  it('gives any other app its time to take the keyboard first', () => {
+    const other = (takes: number) => (ms: number) => (ms >= 60 ? { windows: [['c1', 'chat'], mail] as [string, string][], ...(ms >= takes && { has: 'c1' }) } : { windows: [mail] })
+    expect(hand(other(200))).toMatchObject({ there: true, clicks: [] })
+    expect(hand(other(Infinity))).toMatchObject({ there: true, clicks: [expect.stringMatching(/^c1 3\d\d$/)] })
+  })
+  it('never clicks into a window of another app than the one it led to, nor of Mayorly', () => {
+    expect(hand(() => ({ windows: [mail] }))).toMatchObject({ there: false, clicks: [] })
+    const with_ = (app: string) => (ms: number) => ({ windows: ms >= 60 ? ([['x1', app], mail] as [string, string][]) : [mail], over: ['x1'] })
+    expect(hand(with_('mayorly'))).toMatchObject({ there: false, clicks: [] })
+    expect(hand(with_('notes'), { led: { app: ASIDE, window: 'p1' } })).toMatchObject({ there: false, clicks: [] })
+  })
+  it('gives up when there is no box, when nothing comes, and when they have gone on to something else', () => {
+    expect(hand(popup(60), { boxAt: Infinity })).toMatchObject({ there: false, clicks: [] })
+    expect(hand(() => ({ windows: [mail] })).ms).toBeLessThan(1_700)
+    expect(hand((ms) => ({ windows: ms >= 200 ? [['n1', 'notes'], ['p1', ASIDE], mail] : [['p1', ASIDE], mail], over: ['p1'], ...(ms >= 200 && { has: 'n1' }) }), { boxAt: 400 })).toMatchObject({ there: false, clicks: [] })
+  })
 })

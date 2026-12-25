@@ -705,6 +705,8 @@ export interface VoiceTrigger {
   at?: string
   /** Enter behind what was typed. */
   enter: boolean
+  /** Pressed by hand, what it opens gets the cursor where that app leaves it out, as Aside does. Only said when it is not to. */
+  cursor?: false
 }
 
 export interface VoiceSettings {

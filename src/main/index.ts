@@ -31,7 +31,7 @@ import { EyeScreens } from './eyescreens'
 import { muter } from './mute'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
-import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
+import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, aiOf, askedForYou, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { awayLine, LATE_MS } from '../shared/away'
 import { lockedNow } from './locked'
 import { leagueHolds } from '../shared/leagueplay'
@@ -51,7 +51,7 @@ import { feedbackHistory, sendFeedback, type FeedbackDraft } from '../shared/fee
 import { adminAdd, adminPeople, adminRemove } from '../shared/admin'
 import { Sync } from './sync'
 import { KeySync } from '../shared/ai/keysync'
-import { dropHotkeys, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
+import { dropHotkeys, hearAlso, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
 import { keyGuard, type KeyGuard } from './keyguard'
 import { Overlay } from './overlay'
 import { Store } from './store'
@@ -63,7 +63,7 @@ import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
 import { shots as screenShots } from './shot'
-import { presser, windowsOf } from './press'
+import { HERE, presser, windowsOf } from './press'
 
 // mayorly:// links (Shortcuts, Raycast, a browser) arrive here on macOS, sometimes before boot.
 let onUrl: ((url: string) => void) | null = null
@@ -482,7 +482,14 @@ function boot() {
   })
   overlay.onImmersive = () => answers.level()
   // Words of the person's own that press a shortcut (press.ts).
-  const pressing = presser()
+  const pressing = presser({
+    ...HERE,
+    // "Ask AI" into an AI's own box is a prompt to it like any other, known here before its Stop button shows.
+    sent: (to) => {
+      const ai = aiOf(to)
+      if (ai) hearPrompt({ at: Date.now(), app: ai, manual: true, forYou: true }, false)
+    },
+  })
   // Commands said out loud (voice/service.ts, shared/voice.ts). Off until it is turned on in Settings.
   let trayAgain = () => {}
   const voice = makeVoiceService({
@@ -986,6 +993,7 @@ function boot() {
   const ruleHandlers = Object.fromEntries((Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r) => [RULE_HOTKEY[r], () => toggleRule(r)])) as Record<(typeof RULE_HOTKEY)[keyof AutoSwitchRules], () => void>
   let applied: Settings | null = null
   let appliedRecipes = ''
+  let appliedFollow = ''
   // Settings is listening for a new hotkey: every global shortcut is let go until it is done, or the
   // combo being pressed would run its command instead of reaching the page. Back after 30 s whatever
   // happens, so a page that went away mid-press never leaves the keys dead.
@@ -1029,7 +1037,9 @@ function boot() {
     if (all && said !== saidTwins) log.info('[keys]', (saidTwins = said))
   }
   const applySettings = (s: Settings) => {
-    pressing.ready(s.voice.on && s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys))
+    // Pressed by hand, a shortcut that types when it is said puts the cursor where it leads (MAYOR-105), voice on or off. On a Mac alone.
+    const byHand = s.gaming || process.platform !== 'darwin' ? [] : s.voice.triggers.filter((t) => t.does === 'type' && !!t.keys && t.cursor !== false)
+    pressing.ready(s.voice.on && s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys), byHand.length > 0)
     answers.look()
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
@@ -1038,6 +1048,12 @@ function boot() {
     if (hotkeysHeld) return
     const recipes = JSON.stringify(recipeKeys(engine.state))
     const sameKeys = applied && JSON.stringify(applied.hotkeys) === JSON.stringify(s.hotkeys) && applied.controlToo === s.controlToo && applied.gaming === s.gaming && recipes === appliedRecipes
+    const follow = JSON.stringify(byHand.map((t) => [t.keys, t.at]))
+    const hearThem = () => {
+      appliedFollow = follow
+      hearAlso(byHand.map((t) => ({ key: acceleratorHere(t.keys, true), run: () => void (eyes.forced() || pressing.follow(t.keys, t.at)) })))
+    }
+    if (sameKeys && follow !== appliedFollow) hearThem()
     if (sameKeys && applied!.openAtLogin === s.openAtLogin) return
     if (!sameKeys) {
       appliedRecipes = recipes
@@ -1074,6 +1090,7 @@ function boot() {
         ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
       withControl()
+      hearThem()
       if (failed.length) {
         const failures = { keys: failed, reason: refusedAsOptionOnly(failed) ? ('option-only' as const) : undefined }
         overlay.win.webContents.once('did-finish-load', () => send(IPC.hotkeyFailures, failures))
@@ -1163,9 +1180,16 @@ function boot() {
   // Auto switch: a prompt you type an AI is Alt+Q, onto your recent task while it thinks. Nothing
   // is remembered; the next prompt or Alt+Q switches again (aiswitch.ts).
   let promptSwitchAt = 0
+  // The last question Mayorly typed into an AI's box for you.
+  let asked: AgentPrompt | null = null
   // The hooks' prompts of the last half minute, for the Claude app's Stop button to pair with.
   const heard: AgentPrompt[] = []
   const onPrompt = (e: AgentPrompt) => {
+    if (e.forYou) asked = e
+    else if (askedForYou(asked, e)) {
+      asked = null
+      return log.info('[agents]', `${e.app} prompt: the one Mayorly typed for you, which has counted`)
+    }
     const step = promptStep(engine.state, e, Date.now() - promptSwitchAt, leagueHeld())
     // A prompt a beat after a streamer's death switched the desk would take it back to the stream.
     const g = step.act ? stream.grace(step.act) : null
@@ -1178,7 +1202,7 @@ function boot() {
     if (step.why === 'your League match is running') kept({ cause: 'ai', via: `${AGENT_NAME[e.app]} prompt let go: your League match is running` })
     if (!step.act || g?.drop || loading) return
     promptSwitchAt = auto.at = Date.now()
-    const where = e.app === 'browser' ? 'in a browser side panel' : e.app.endsWith('-web') ? 'in the browser' : e.app.endsWith('-app') || e.app === 'claude-duet' ? 'in its desktop app' : 'through its hook'
+    const where = e.forYou ? 'that you said out loud' : e.app === 'aside' ? 'in its popup, its panel or a new chat' : e.app === 'browser' ? 'in a browser side panel' : e.app.endsWith('-web') ? 'in the browser' : e.app.endsWith('-app') || e.app === 'claude-duet' ? 'in its desktop app' : 'through its hook'
     engine.act(step.act, { cause: 'ai', via: `${AGENT_NAME[e.app]} prompt`, detail: where })
     say({ phase: 'done', text: `${AGENT_NAME[e.app]} prompt: on ${short(deskTitle(onDeskId(engine.state)))}` })
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_APPS, HOOK_OF } from './aiswitch'
-import { EXTENSION_ALIVE_MS, MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_SITES, REST_MS, SCREEN_EVERY_MS, SENT_MS, STEADY_MS, TYPED_MS, browsersToRead, menuStep, menuWatch, readingStep, screenLine, screenStep, screenWatch, type MenuReading, type ScreenReading } from './screenwatch'
+import { EXTENSION_ALIVE_MS, MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, REST_MS, SCREEN_EVERY_MS, SENT_MS, STEADY_MS, TYPED_MS, browsersToRead, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenStep, screenWatch, type MenuReading, type PanelReading, type ScreenReading } from './screenwatch'
 
 /** Reads every 800 ms: B busy, . idle, - not in front (not read). How many prompts fire. */
 function prompts(reads: string, id = 7, w = screenWatch(), start = 1_000_000): number {
@@ -443,5 +443,74 @@ describe('the lines of an app read by its menus', () => {
     // It is read by its menus alone, and has no hook to wait for.
     expect(Object.keys(MAC_APPS)).not.toContain('com.anthropic.aibo.macOS')
     expect(HOOK_OF[duet.name]).toBeUndefined()
+  })
+})
+
+describe("the chat of a browser's own AI, Aside's", () => {
+  /** Looks 200 ms apart: B answering, . nothing to stop, ? cannot tell, - the cursor is elsewhere. A key is pressed at each k below it. */
+  const looks = (line: string, keys = '', more: (i: number) => Partial<PanelReading> = () => ({})) => {
+    const w = panelWatch()
+    const got: string[] = []
+    let key: number | null = null
+    ;[...line].forEach((c, i) => {
+      const t = 1_000_000 + i * 200
+      if (keys[i] === 'k') key = t
+      if (c === '-') return
+      const ago = key === null ? 60_000 : t - key
+      const is = panelStep(w, { panel: true, t, app: 'aside', pid: 7, busy: c === '?' ? null : c === 'B', page: 'a1', fresh: false, tab: 'f0', key: ago, hand: ago, ...more(i) })
+      if (is) got.push(`${is} ${i}`)
+    })
+    return got
+  }
+  it('is a prompt when you open it, ask and send within a second or two', () => {
+    expect(looks('......BBBBB', 'k..kkk')).toEqual(['typed 6'])
+    expect(looks('..BBBBB....', 'kk')).toEqual(['typed 2'])
+  })
+  it('is no prompt when it comes up on a chat that is still answering, nor when that shows its button a moment late', () => {
+    expect(looks('BBBBBBB', 'k')).toEqual([])
+    // The key was the shortcut that opened it, before it was there.
+    expect(looks('-..BBBB', 'k')).toEqual(['alone 3'])
+  })
+  it('is one prompt for an answer that hides its button between two steps, whatever you type meanwhile', () => {
+    expect(looks('.....BBB..BBB....BBBB', '..kkkkkkkkkkkkkkkkkkk')).toEqual(['typed 5'])
+  })
+  it('is a prompt again when you go on in the chat', () => {
+    expect(looks(`....BBBB${'.'.repeat(15)}BBB`, `.kk${'.'.repeat(17)}kkk`)).toEqual(['typed 4', 'typed 23'])
+  })
+  it('stays where it is under a menu, and starts over once it was away', () => {
+    expect(looks('..???????????????.BB', '.................k')).toEqual(['typed 18'])
+    expect(looks(`...${'-'.repeat(14)}BBB`, '.k')).toEqual([])
+  })
+  it('is no prompt when a task starts by itself, with nothing typed', () => {
+    expect(looks('...............BBB')).toEqual(['alone 15'])
+  })
+  it('goes on into the chat a first message makes, and not into one you go to', () => {
+    // Its new tab: a new chat's address turns into the chat's own as you send.
+    const sent = (known: boolean) => {
+      const w = panelWatch()
+      const at = (i: number, page: string, busy: boolean, fresh: boolean, key: number) => panelStep(w, { panel: true, t: 1_000_000 + i * 200, app: 'aside', pid: 7, busy, page, fresh, tab: 'f0', key, hand: key })
+      if (known) for (let i = -30; i < -28; i++) at(i, 'c2', true, false, 60_000)
+      return [at(0, 'a0', false, true, 60_000), at(1, 'a0', false, true, 60_000), at(2, 'a0', false, true, 0), at(3, 'c2', true, false, 200)]
+    }
+    expect(sent(false)).toEqual([null, null, null, 'typed'])
+    expect(sent(true)).toEqual([null, null, null, null])
+    expect(looks('....BBBB', '..k', (i) => ({ page: i < 4 ? 'a1' : 'b2' }))).toEqual([])
+  })
+  it('keeps the popup and a tab apart', () => {
+    expect(looks('........BBBB', '..kkkkkkkkkk', (i) => ({ tab: i < 8 ? 'f0' : 'e1' }))).toEqual([])
+  })
+  it('knows Aside by its bundle and by the id of its own extension, and its pages for a new chat', () => {
+    const aside = MAC_PANELS['at.studio.AsideBrowser']
+    expect([aside.name, aside.stop, aside.host.length]).toEqual(['aside', ['Stop'], 32])
+    expect(MAC_BROWSERS['at.studio.AsideBrowser']).toBe('Aside')
+    const fresh = (x: string) => aside.fresh.some((p) => new RegExp(p).test(x))
+    expect(['', '/', '/u/0/', '/u/0/tasks/new', '/u/0/tasks', '/u/0/projects/x1'].map(fresh)).toEqual(Array(6).fill(true))
+    expect(['/u/0/tasks/abc', '/u/0/tasks/abc/', '/u/0/settings/general'].map(fresh)).toEqual([false, false, false])
+  })
+  it('reads its line, and refuses a broken one', () => {
+    const line = { t: 5, panel: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12 }
+    expect(screenLine(JSON.stringify(line))).toEqual({ panel: true, t: 5, app: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12 })
+    expect(screenLine(JSON.stringify({ ...line, busy: null, page: null, key: null, hand: null }))).toMatchObject({ busy: null, page: null, key: null })
+    expect([{ ...line, tab: null }, { ...line, pid: 0 }, { ...line, t: 'x' }, { ...line, panel: 'other' }].map((x) => screenLine(JSON.stringify(x)))).toEqual([null, null, null, null])
   })
 })

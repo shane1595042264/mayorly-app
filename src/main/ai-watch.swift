@@ -53,6 +53,14 @@
 // the one with the cursor. A browser whose pages cannot be read until something asks (Chrome's kin,
 // Firefox) is asked only with such a page in front. A tab behind another is in no window's tree, so it
 // is never read. The hello names those installed: "browsers":[names].
+//
+// "panels" names the browsers that have an AI of their own, whose chat is a page of their own extension:
+//   {"at.studio.AsideBrowser":{"name":"aside","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]}}
+// While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
+// is a line of its own, five times a second, since such a popup is opened, asked and left within seconds:
+// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null}.
+// What counts there is a button that says Stop to who cannot see it (its label), beside the box; one that has the word
+// written on it stops a task further up in the chat.
 
 import AppKit
 import ApplicationServices
@@ -68,6 +76,8 @@ struct Watched {
   let inPage: Bool
   /// Paths of its pages for a new chat: one ending in / is every page under it, another just that page.
   let fresh: [String]
+  /// Only a button that shows a picture and has the word as its label counts, not one with the word written on it.
+  var pictured = false
 }
 
 let given = Array(CommandLine.arguments.dropFirst())
@@ -107,6 +117,22 @@ let sites: [Site] = ((config["sites"] as? [[String: Any]]) ?? []).compactMap { o
   return Site(on: on, hosts: hosts, title: (o["title"] as? String) ?? "", fresh: (o["fresh"] as? [String]) ?? [])
 }
 
+/// A browser's own AI, whose chat is a page of the browser's own extension.
+struct Panel {
+  let on: Watched
+  /// The extension's id.
+  let host: String
+  /// Its pages for a new chat, as patterns of what the address has after the #.
+  let fresh: [String]
+}
+var panels: [String: Panel] = [:]
+for (bundle, value) in (config["panels"] as? [String: Any]) ?? [:] {
+  guard let o = value as? [String: Any], let name = o["name"] as? String, let host = o["host"] as? String, let stop = o["stop"] as? [String] else { continue }
+  panels[bundle] = Panel(
+    on: Watched(name: name, labels: stop, stop: Set(stop.map { $0.lowercased() }), inPage: true, fresh: [], pictured: true),
+    host: host, fresh: (o["fresh"] as? [String]) ?? [])
+}
+
 /// An app that says in its own menu bar whether it is answering.
 struct Menued {
   let name: String
@@ -129,6 +155,9 @@ setvbuf(stdout, nil, _IOLBF, 0)
 // A call to an app that does not answer gives up after a quarter of a second. Set on the system-wide
 // element it holds for every call this process makes; set on another element, only for that one.
 AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
+// macOS says which app has the keyboard only to a program the window server knows, and refuses any other with an error.
+// Asking it for a window, any at all, makes this one known.
+_ = CGWindowListCopyWindowInfo([.optionIncludingWindow], 1)
 
 func say(_ line: [String: Any]) {
   guard let data = try? JSONSerialization.data(withJSONObject: line), let text = String(data: data, encoding: .utf8) else { return }
@@ -139,6 +168,7 @@ func say(_ line: [String: Any]) {
 // nothing but a button's label is read.
 let shape = [kAXRoleAttribute, kAXChildrenAttribute] as CFArray
 let labelNames = [kAXDescriptionAttribute, kAXTitleAttribute, kAXHelpAttribute] as CFArray
+let labelAlone = [kAXDescriptionAttribute] as CFArray
 let around = [kAXRoleAttribute, kAXSubroleAttribute, kAXParentAttribute] as CFArray
 // What a web page's menu or dialog is to Accessibility (role="menu", "dialog", "alertdialog").
 let popupRoles: Set<String> = [kAXMenuRole, kAXMenuItemRole, kAXSheetRole, "AXPopover"]
@@ -229,7 +259,7 @@ func isFresh(_ path: String, _ paths: [String]) -> Bool {
 
 /// Whether a button says one of the Stop labels; nil when its labels could not be read.
 func says(_ button: AXUIElement, _ w: Watched) -> Bool? {
-  guard let said = read(button, labelNames) else { return nil }
+  guard let said = read(button, w.pictured ? labelAlone : labelNames) else { return nil }
   return said.contains { v in (v as? String).map { w.stop.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) } ?? false }
 }
 
@@ -649,6 +679,51 @@ func menuReadings() -> [[String: Any]] {
   return lines
 }
 
+var asking = Set<pid_t>()
+/// A line for the chat of a browser's own AI, while the cursor is in it; nil anywhere else.
+func panelReading() -> [String: Any]? {
+  guard !panels.isEmpty, AXIsProcessTrusted() else { return nil }
+  // Who has the keyboard is asked only while one of them runs at all.
+  guard panels.keys.contains(where: { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }), let pid = only ?? keyboardApp(),
+    let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, let panel = panels[bundle]
+  else { return nil }
+  let deadline = Date().addingTimeInterval(0.5)
+  let app = AXUIElementCreateApplication(pid)
+  // Its pages can be read only once it has been asked to say what is in them, and what it is.
+  if asking.insert(pid).inserted { AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) }
+  _ = attribute(app, kAXRoleAttribute)
+  func isIts(_ e: AXUIElement) -> URL? {
+    guard let url = attribute(e, kAXURLAttribute) as? URL, url.scheme == "chrome-extension", url.host == panel.host else { return nil }
+    return url
+  }
+  // The page around the cursor, and whether a menu or a dialog of the page's lies between.
+  var page: AXUIElement?
+  var url: URL?
+  var covered = false
+  var e = element(attribute(app, kAXFocusedUIElementAttribute))
+  while let at = e, Date() < deadline {
+    guard let v = read(at, around) else { return nil }
+    let role = v[0] as? String ?? ""
+    if role == kAXWindowRole || role == kAXApplicationRole { break }
+    if role == "AXWebArea" {
+      // One in a frame is something in the chat; the page is the outermost.
+      if let its = isIts(at) { (page, url) = (at, its) }
+    } else if popupRoles.contains(role) || popupSubroles.contains(v[1] as? String ?? "") { covered = true }
+    e = element(v[2])
+  }
+  guard let page = page, let url = url, Date() < deadline else { return nil }
+  var busy = searchPage(page, panel.on, own: true, by: deadline)
+  if busy == false && (covered || boxOn(page) == nil) { busy = nil }
+  // It went on to another page while it was looked at: what was found may be of either.
+  guard isIts(page) == url else { return nil }
+  let route = String((url.fragment ?? "").prefix { $0 != "?" })
+  return [
+    "t": now(), "panel": panel.on.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": hash(url.path + "#" + route),
+    "fresh": panel.fresh.contains { route.range(of: $0, options: .regularExpression) != nil }, "tab": String(CFHash(page), radix: 16),
+    "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any,
+  ]
+}
+
 // Chromium (Claude's app is Electron) builds its accessibility tree only when it is asked to. Asked
 // again at the next reading until it takes, or the app has no such switch (a native app).
 var opened = Set<pid_t>()
@@ -708,25 +783,42 @@ if once {
   autoreleasepool {
     say(reading())
     menuReadings().forEach(say)
+    panelReading().map(say)
   }
   exit(0)
 }
-let named = apps.mapValues { $0.name }.merging(menued.mapValues { $0.name }) { a, _ in a }
+let named = apps.mapValues { $0.name }.merging(menued.mapValues { $0.name }) { a, _ in a }.merging(panels.mapValues { $0.on.name }) { a, _ in a }
 func isHere(_ bundle: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil }
 say([
   "hello": 1, "trusted": AXIsProcessTrusted(), "installed": named.filter { isHere($0.key) }.map { $0.value }.sorted(),
   "browsers": Set(browsers.filter { isHere($0.key) }.map { $0.value }).sorted(),
 ])
+/// The cursor is in the chat of a browser's own AI: looked at more often for as long as it is.
+var inPanel = false
+let soon = 0.2
 while true {
   let next = Date().addingTimeInterval(every)
   while Date() < next {
-    // A run loop with nothing to wait on returns at once; then the wait is a plain sleep.
-    let ran = autoreleasepool { RunLoop.main.run(mode: .default, before: next) }
-    if !ran { Thread.sleep(until: next) }
+    let until = inPanel ? min(next, Date().addingTimeInterval(soon)) : next
+    while Date() < until {
+      // A run loop with nothing to wait on returns at once; then the wait is a plain sleep.
+      let ran = autoreleasepool { RunLoop.main.run(mode: .default, before: until) }
+      if !ran { Thread.sleep(until: until) }
+    }
+    if inPanel && Date() < next {
+      autoreleasepool {
+        let line = panelReading()
+        inPanel = line != nil
+        line.map(say)
+      }
+    }
   }
   if parentGone() { exit(0) }
   autoreleasepool {
     say(reading())
     menuReadings().forEach(say)
+    let line = panelReading()
+    inPanel = line != nil
+    line.map(say)
   }
 }

@@ -65,7 +65,7 @@ export function OwnWords({ v, st, voice, set, again, mine }: { v: VoiceSettings;
       <Row
         title="Words of your own"
         desc="Say one of these first, and what you say after it leaves Mayorly: for your AI, or for another app by its shortcut."
-        setting="ask ai, trigger words, custom command, shortcut, keyboard, press keys, type, chatgpt, claude, gemini, siri"
+        setting="ask ai, trigger words, custom command, shortcut, keyboard, press keys, type, chatgpt, claude, gemini, siri, aside, popup, cursor, focus, autofocus, option space"
       >
         {all.length > 0 && (
           <ul className="own-words">
@@ -155,6 +155,7 @@ function Own({ t, others, phrase, mine, fresh, change, remove }: { t: VoiceTrigg
         <div className="own-word-keys">
           <Shortcut label={keys} value={t.keys} onChange={(keys, at) => change({ keys, at })} />
           {t.does === 'type' && <Check label="Then press Enter" value={t.enter} onChange={(enter) => change({ enter })} />}
+          {t.does === 'type' && IS_MAC && <Check label="When I press it myself, put the cursor in the box" value={t.cursor !== false} onChange={(on) => change({ cursor: on ? undefined : false })} />}
         </div>
       )}
       {ours ? <span className="field-error" role="alert">{keys} is Mayorly's own: nothing can be typed where it leads.</span>

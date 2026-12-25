@@ -3,11 +3,11 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
+import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
 import { log } from './log'
 
 // macOS: the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, and
-// neither does an AI's page in a browser without the Mayorly extension, so
+// neither does an AI's page in a browser without the Mayorly extension, nor the browser Aside's own AI, so
 // a small helper (ai-watch.swift, built into the app's Resources by scripts/mac-watch.mjs) reads the app
 // in front for its Stop button, or Claude Duet's menu bar for its Stop items, and reports each reading;
 // the rule that makes a reading a prompt is shared/screenwatch.ts. It reads other apps through the
@@ -56,9 +56,10 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
   let there: string[] = []
   const watch = screenWatch()
   const menus = menuWatch()
+  const panels = panelWatch()
   // The watched app in front at the last reading (null: another app); undefined before the first.
   let front: AgentApp | null | undefined
-  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers, sites: MAC_SITES })
+  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers, sites: MAC_SITES, panels: MAC_PANELS })
   const hear = (line: string) => {
     const r = screenLine(line)
     if (!r) return
@@ -66,6 +67,12 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
       const started = menuStep(menus, r)
       if (started === 'typed') onPrompt({ at: r.t, app: r.app, manual: true, session: r.part === 'session' })
       else if (started) log.info('[agents]', `${r.app} started by itself in its ${r.part}: nothing pressed for ${Math.round((r.hand ?? 0) / 1000)} s`)
+      return
+    }
+    if ('panel' in r) {
+      const started = panelStep(panels, r)
+      if (started === 'typed') onPrompt({ at: r.t, app: r.app, manual: true })
+      else if (started) log.info('[agents]', `${r.app} started by itself: nothing typed there`)
       return
     }
     if ('hello' in r) {

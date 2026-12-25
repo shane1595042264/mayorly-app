@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_SITES } from '../shared/screenwatch'
+import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES } from '../shared/screenwatch'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' } }))
 const { startMacWatch } = await import('./macwatch')
@@ -58,7 +58,20 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     expect(w?.browsers()).toEqual(['Firefox', 'Safari'])
     expect(w?.trusted()).toBe(true)
     // It was told its apps, the browsers and sites, and Mayorly's process, so it quits when Mayorly does.
-    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers: MAC_BROWSERS, sites: MAC_SITES })
+    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers: MAC_BROWSERS, sites: MAC_SITES, panels: MAC_PANELS })
+  })
+
+  it("makes a prompt of a question in Aside's popup over another app, and says nothing of that app", async () => {
+    const t0 = 1_797_700_000_000
+    const look = (i: number, busy: boolean, key: number) => `{"t":${t0 + i * 200},"panel":"aside","pid":812,"busy":${busy},"page":"dd4a","fresh":false,"tab":"6b70","key":${key},"hand":${key}}`
+    const front = '{"t":1797700000000,"trusted":false,"app":null}'
+    const h = helper([front, look(0, false, 900), look(1, false, 50), front, look(2, false, 0), look(3, true, 200), look(4, true, 400)])
+    const prompts: AgentPrompt[] = []
+    const asked: string[] = []
+    const w = startMacWatch((e) => prompts.push(e), { untrusted: (a) => asked.push(a) }, h.bin)
+    await until(() => prompts.length > 0)
+    w?.stop()
+    expect([prompts, asked]).toEqual([[{ at: t0 + 600, app: 'aside', manual: true }], []])
   })
 
   it("makes a prompt of an AI's page in a browser, in the browsers it was given, and none of an answer that started by itself", async () => {

@@ -5,7 +5,9 @@
 //   {"ready":true,"own":"app.mayorly"}                                 first of all, or {"no":"access"} and that was it:
 //                                                                      macOS lets it press nothing, Accessibility is Mayorly's
 //   {"id":1,"do":"look","wake":true}                                -> {"id":1,"app":"com.openai.chat","window":"412","el":"3","is":"text","windows":[["412","com.openai.chat"]],"guard":false}
-//                                                                      "rouse":"413" asks the app of that window to say what is in it, for a click to come
+//                                                                      "rouse":"413" asks the app of that window to say what is in it, for a click to come,
+//                                                                      "apps":["…"] the same of those apps before they have one; "over":["412"] are the
+//                                                                      windows that float over the others
 //   {"id":2,"do":"press","mods":["alt"],"key":"Space"}              -> {"id":2,"ok":true}, with "at":"KeyY" the key at that place, whatever it types
 //   {"id":3,"do":"type","text":"how far","app":"…","window":"412"}  -> {"id":3,"ok":true}
 //   {"id":4,"do":"enter","app":"…","window":"412"}                  -> {"id":4,"ok":true}
@@ -15,7 +17,7 @@
 //   or "no": "key" there is none such, "guard" macOS gives that shortcut to nobody while it guards the keyboard,
 //   "moved" something else has the keyboard now and nothing was typed, "password" it is a password box,
 //   "box" there is no text box in that window, or it does not say so yet, "covered" something lies over it, "busy" a mouse
-//   button is down
+//   button is down, or a key that makes another click of it
 // It reads which element has the keyboard and what kind that is, never what is in it, and which windows are on the screen,
 // never their titles. Nothing is written anywhere.
 //
@@ -263,9 +265,12 @@ func click(_ number: String, anyway: Bool) -> String? {
   let points = [(0.5, 0.5), (0.2, 0.5), (0.8, 0.5), (0.5, 0.2), (0.5, 0.8)].map { CGPoint(x: at.minX + at.width * $0.0, y: at.minY + at.height * $0.1) }
   guard let point = points.first(where: { String(NSWindow.windowNumber(at: NSPoint(x: $0.x, y: tall - $0.y), belowWindowWithWindowNumber: 0)) == number }) else { return "covered" }
   guard !CGEventSource.buttonState(.combinedSessionState, button: .left), !CGEventSource.buttonState(.combinedSessionState, button: .right) else { return "busy" }
+  // The shortcut they opened it with may still be held: with Option a click hides what they were in, with Control it is a right click.
+  guard CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskAlternate, .maskControl, .maskShift, .maskCommand]) else { return "busy" }
   let back = CGEvent(source: nil)?.location
   for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
     let event = CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: point, mouseButton: .left)
+    event?.flags = []
     event?.setIntegerValueField(.mouseEventClickState, value: 1)
     event?.post(tap: .cghidEventTap)
     pause(0.03)
@@ -295,7 +300,8 @@ while let line = readLine() {
     // Chrome's kin say what has the keyboard in them only once they are asked to.
     if ask["wake"] as? Bool ?? false, let pid = l.pid { rouse(pid) }
     if let number = ask["rouse"] as? String, let window = l.windows.first(where: { $0.number == number }) { rouse(window.pid) }
-    say(["id": id, "app": l.app ?? NSNull(), "window": l.window ?? NSNull(), "el": l.el ?? NSNull(), "is": l.kind, "windows": l.windows.map { [$0.number, appOf($0.pid)] }, "guard": IsSecureEventInputEnabled()])
+    for id in ask["apps"] as? [String] ?? [] { NSRunningApplication.runningApplications(withBundleIdentifier: id).first.map { _ = rouse($0.processIdentifier) } }
+    say(["id": id, "app": l.app ?? NSNull(), "window": l.window ?? NSNull(), "el": l.el ?? NSNull(), "is": l.kind, "windows": l.windows.map { [$0.number, appOf($0.pid)] }, "over": l.windows.filter { $0.layer > 0 }.map { $0.number }, "guard": IsSecureEventInputEnabled()])
   case "press":
     done(press(ask["mods"] as? [String] ?? [], ask["key"] as? String ?? "", at: ask["at"] as? String))
   case "type":

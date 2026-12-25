@@ -647,6 +647,13 @@ describe('a change meant for one device alone', () => {
     for (const phrase of ['你好番茄', 'hey 番茄', '🍅', '!!!', 'привет', '   ']) expect(after(phrase), phrase).toBe('')
   })
 
+  it('keeps what a shortcut does when it is pressed by hand only where that was turned off', () => {
+    const { mac } = pair()
+    const t = { id: 'a', words: 'ask AI', does: 'type' as const, keys: 'Alt+Space', enter: true }
+    const after = (cursor: unknown) => set(mac, 'mac', { voice: { ...DEFAULT_SETTINGS.voice, triggers: [{ ...t, cursor } as typeof t] } }).settings.voice.triggers
+    expect([after(false), after(undefined), after(true)]).toEqual([[{ ...t, cursor: false }], [t], [t]])
+  })
+
   it('listens on no computer where nobody turned it on: an app from before voice took it from another by sync', () => {
     const { mac } = pair()
     const voice = { ...DEFAULT_SETTINGS.voice, on: true, speak: true, mic: 'Blue Yeti' }

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { onDeskId, reduce, sampleState, switchBack, type Action, type MayorlyState } from '../core/index'
-import { alsoPrompted, beforePrompt, hookSaidUntyped, pairedHook, promptStep, PROMPT_BACK_MS, type AgentPrompt } from './aiswitch'
+import { aiOf, alsoPrompted, askedForYou, ASKED_FOR_YOU_MS, beforePrompt, hookSaidUntyped, pairedHook, promptStep, PROMPT_BACK_MS, type AgentPrompt } from './aiswitch'
 import { agentRoute, BACKGROUND, CONTENT, eventOf, HOOK, MANIFEST, pairRoute, routeAgentRequest, STREAM_MATCHES } from '../main/agents'
 import { AI_MATCHES, extensionFiles } from '../main/extension'
 import EYE from '../main/stream-eye.js?raw'
@@ -519,5 +519,20 @@ describe('the Claude app\'s Stop button and Claude Code\'s hook', () => {
     expect(hookSaidUntyped(session, [{ at: now - 9000, app: 'claude', manual: false }])).toBe(false)
     // The chat has nothing to do with the sessions running beside it.
     expect(hookSaidUntyped({ at: now, app: 'claude-duet', manual: true, session: false }, [{ at: now - 900, app: 'claude', manual: false }])).toBe(false)
+  })
+})
+
+describe("a question Mayorly types into an AI's box for you", () => {
+  it('is a prompt to that AI, by the app it was typed into on either system', () => {
+    expect(['at.studio.AsideBrowser', 'com.anthropic.claudefordesktop', 'com.openai.chat', 'com.google.GeminiMacOS', 'Claude', 'aside'].map(aiOf)).toEqual(['aside', 'claude-app', 'chatgpt-app', 'gemini-app', 'claude-app', 'aside'])
+    // ChatGPT's app that runs on Codex tells of it by its hook, and a notes app is none.
+    expect(['com.openai.codex', 'com.apple.Notes', ''].map(aiOf)).toEqual([null, null, null])
+    expect(promptStep(desk().s, { at: now, app: 'aside', manual: true, forYou: true }).act).toEqual({ type: 'desk/switch', prompt: 'aside' })
+  })
+  it('counts once, however late its Stop button shows, and the next one you type counts again', () => {
+    const asked: AgentPrompt = { at: now, app: 'aside', manual: true, forYou: true }
+    const seen = (ms: number, app: AgentPrompt['app'] = 'aside'): AgentPrompt => ({ at: now + ms, app, manual: true })
+    expect([seen(900), seen(9_000), seen(ASKED_FOR_YOU_MS), seen(900, 'claude-app')].map((e) => askedForYou(asked, e))).toEqual([true, true, false, false])
+    expect([askedForYou(null, seen(900)), askedForYou(asked, { ...asked, at: now + 900 })]).toEqual([false, false])
   })
 })

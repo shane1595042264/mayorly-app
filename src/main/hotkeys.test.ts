@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
     unregisterAll: () => held.clear(),
   },
 }))
-const { dropHotkeys, holdTwins, registerHotkeys, shortcutFor } = await import('./hotkeys')
+const { dropHotkeys, hearAlso, holdTwins, registerHotkeys, shortcutFor } = await import('./hotkeys')
 
 const did: string[] = []
 const on = (platform: string) => Object.defineProperty(process, 'platform', { value: platform })
@@ -30,6 +30,29 @@ beforeEach(() => {
   refused.clear()
   did.length = 0
   on('darwin')
+})
+
+describe("shortcuts of other apps that Mayorly hears as well", () => {
+  const hear = (...keys: string[]) => hearAlso(keys.map((key) => ({ key, run: () => did.push(key) })))
+  it('are held beside its own on a Mac, never one of its own twice, and go with the rest', () => {
+    set({ switch: 'Alt+Q' })
+    hear('Alt+Space', 'Alt+Q', 'Alt+Space')
+    expect([...held.keys()]).toEqual(['Alt+Q', 'Alt+Space'])
+    expect([press('Alt+Space'), press('Alt+Q')]).toEqual([['Alt+Space'], ['switch']])
+    // They are no shortcuts of Mayorly's: they get no twin.
+    guarded()
+    expect([...held.keys()]).not.toContain('Ctrl+Alt+Space')
+    hear('Alt+K')
+    expect([...held.keys()].filter((k) => !k.startsWith('Ctrl'))).toEqual(['Alt+Q', 'Alt+K'])
+    dropHotkeys()
+    expect([...held.keys()]).toEqual([])
+  })
+  it('are never asked for on Windows, which gives a shortcut to one program alone', () => {
+    on('win32')
+    set({ switch: 'Alt+Q' })
+    hear('Alt+Space')
+    expect([...held.keys()]).toEqual(['Alt+Q'])
+  })
 })
 
 describe('shortcuts on a Mac', () => {

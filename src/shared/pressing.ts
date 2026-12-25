@@ -22,6 +22,8 @@ export interface Look {
   is: 'text' | 'password' | 'blank' | 'other'
   /** The windows on the screen somebody could write in, and whose they are. */
   windows: [window: string, app: string][]
+  /** Those of them that float over the others, where the system says so. */
+  over?: string[]
   /** macOS lets nobody read the keyboard: some program has the cursor in a password box, or says so. */
   guard?: boolean
 }
@@ -188,6 +190,57 @@ export function leading(o: { own: string | null; led: Led | null }) {
     return nowhere ?? look(other && !words)
   }
   return { next }
+}
+
+/** Apps whose box is known to come up and leave the keyboard where it was, so that nobody waits to see whether it does: Aside's popup, by its app on a Mac. */
+export const SHY_APPS = ['at.studio.AsideBrowser']
+/** Their own press: nothing has come up by then, and so long a box has to take the click. */
+const OWN_MOST_MS = 1_500
+const OWN_CLICK_MS = 3_000
+/** It was there at the first look: it may as well be on its way out, closed by the shortcut. */
+const OWN_STAYS_MS = 60
+/** The cursor is in it for good once it has been for so long: Aside's popup may take the keyboard as it opens and lose it again. */
+const OWN_HELD_MS = 300
+
+/** What to do about a shortcut they pressed themselves: look again in so many ms (`rouse` as in Next), click into the box of that window, or nothing more: `there` when the cursor is in it. */
+export type Following = { do: 'look'; in: number; rouse?: string } | { do: 'click'; app: string; window: string } | { do: 'nothing'; there: boolean }
+
+/**
+ * The same shortcut pressed by hand (MAYOR-105): what comes up gets the cursor, so that they can type at once. Mayorly
+ * hears the press beside the app it is for, which may have shown its box by the first look. So one that floats over the
+ * others is taken for it, of an app known for this or the one it led to before, and else a window that is new since then.
+ * Nothing is pressed or typed; one that takes the keyboard by itself is left alone, and so is everything once they have
+ * gone on to something else.
+ */
+export function following(o: { own: string | null; led: Led | null }) {
+  let since: number | null = null
+  let first: Look | null = null
+  let box: { window: string; app: string; at: number; next: number } | null = null
+  let held: number | null = null
+  return {
+    /** `missed`: the click before did not find the box, or could not be made: it is tried again at the next look. */
+    next(l: Look, now: number, missed = false): Following {
+      since ??= now
+      first ??= l
+      const known = ([, app]: [string, string]) => SHY_APPS.includes(app) || app === o.led?.app
+      // It had the cursor as the shortcut came: that closes it, and what has the keyboard then is what they were in.
+      if (l === first && l.windows.some((x) => x[0] === l.window && l.over?.includes(x[0]) && known(x))) return { do: 'nothing', there: true }
+      const comes = l.windows.filter((x) => x[1] !== o.own && (there(first!, x[0]) ? !!l.over?.includes(x[0]) && known(x) : !o.led || known(x)))
+      const up = comes.find(known) ?? comes[0]
+      if (!box && up) box = { window: up[0], app: up[1], at: now, next: now + (!SHY_APPS.includes(up[1]) ? SHY_MS : l === first ? OWN_STAYS_MS : 0) }
+      if (box && l.window === box.window) {
+        held ??= now
+        return now - held >= OWN_HELD_MS ? { do: 'nothing', there: true } : { do: 'look', in: EVERY }
+      }
+      held = null
+      // They are somewhere else by now, or it went again.
+      if (differ(l.window, first.window) || (box && !there(l, box.window))) return { do: 'nothing', there: false }
+      if (now - (box?.at ?? since) >= (box ? OWN_CLICK_MS : OWN_MOST_MS)) return { do: 'nothing', there: false }
+      if (!box || (now < box.next && !missed)) return { do: 'look', in: EVERY, ...(box?.at === now && { rouse: box.window }) }
+      box.next = now + CLICK_MS
+      return { do: 'click', app: box.app, window: box.window }
+    },
+  }
 }
 
 /** What is typed at once: between two of these it is looked at whether the keyboard is still where the words go. Never half of an emoji, nor a letter without its accent. */

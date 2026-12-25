@@ -12,14 +12,15 @@ import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, t
  * `browser` for an AI in a browser's side panel; on a Mac the app watcher (ai-watch.swift) sees
  * claude-app (Claude's chat), gemini-app, claude-duet (Claude Duet, a Mac app of its own), chatgpt-app
  * (ChatGPT Classic) and, in a browser, the three sites; the Chrome extension reports the same sites.
+ * aside: the AI of the browser Aside itself, in its popup, its side panel or a new chat.
  */
-export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'browser'
+export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'aside' | 'browser'
 
-export const AGENT_APPS: readonly AgentApp[] = ['claude', 'gemini', 'codex', 'claude-app', 'claude-duet', 'chatgpt-app', 'gemini-app', 'claude-web', 'chatgpt-web', 'gemini-web', 'browser']
+export const AGENT_APPS: readonly AgentApp[] = ['claude', 'gemini', 'codex', 'claude-app', 'claude-duet', 'chatgpt-app', 'gemini-app', 'claude-web', 'chatgpt-web', 'gemini-web', 'aside', 'browser']
 
 export const AGENT_NAME: Record<AgentApp, string> = {
   claude: 'Claude', gemini: 'Gemini', codex: 'Codex', 'claude-app': 'Claude', 'claude-duet': 'Claude Duet', 'chatgpt-app': 'ChatGPT', 'gemini-app': 'Gemini',
-  'claude-web': 'Claude', 'chatgpt-web': 'ChatGPT', 'gemini-web': 'Gemini', browser: 'The AI',
+  'claude-web': 'Claude', 'chatgpt-web': 'ChatGPT', 'gemini-web': 'Gemini', aside: 'Aside', browser: 'The AI',
 }
 
 /**
@@ -29,6 +30,25 @@ export const AGENT_NAME: Record<AgentApp, string> = {
  */
 export const PROMPT_ECHO_MS = 5000
 
+/**
+ * A question of yours that Mayorly itself typed into an AI's box ("ask AI" out loud, main/press.ts) has counted by then,
+ * and that AI's Stop button showing within this is the same one, however long it took to begin.
+ */
+export const ASKED_FOR_YOU_MS = 20_000
+
+/**
+ * Whose box that is, by the app as it is named when Mayorly types there: the bundle id on a Mac, the program's name on
+ * Windows. Null for any other app, and for one whose own hook hears what is typed in it, ChatGPT's app that runs on Codex.
+ */
+export function aiOf(app: string): AgentApp | null {
+  return ({
+    'at.studio.asidebrowser': 'aside', aside: 'aside',
+    'com.anthropic.claudefordesktop': 'claude-app', claude: 'claude-app',
+    'com.openai.chat': 'chatgpt-app', chatgpt: 'chatgpt-app',
+    'com.google.geminimacos': 'gemini-app', gemini: 'gemini-app',
+  } as Record<string, AgentApp>)[app.toLowerCase()] ?? null
+}
+
 /** You sent an AI a prompt. */
 export interface AgentPrompt {
   at: number
@@ -37,7 +57,12 @@ export interface AgentPrompt {
   manual: boolean
   /** Seen in a Claude Code session by its Stop item (Claude Duet's Session menu), where the hook may have spoken too. */
   session?: boolean
+  /** Mayorly typed it for you: you said "ask AI". */
+  forYou?: boolean
 }
+
+/** The Stop button of a question Mayorly typed for them, which has counted already. */
+export const askedForYou = (asked: AgentPrompt | null, e: AgentPrompt): boolean => !e.forYou && !!asked && asked.app === e.app && e.at - asked.at < ASKED_FOR_YOU_MS
 
 export interface PromptStep {
   /** What to do to the desk: the quick switch, or nothing. */

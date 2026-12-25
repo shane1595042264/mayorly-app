@@ -93,6 +93,21 @@ export const MAC_MENU_APPS: Record<string, { name: AgentApp; items: MenuStop[]; 
   },
 }
 
+/**
+ * Browsers with an AI of their own, by bundle id, whose chat is a page of the browser's own extension (`host`, the
+ * extension's id): no other extension sees into it, the Mayorly one there included. Aside has it in a popup over any
+ * app (Option+Space), beside a page and as its new tab. It is read where the cursor is, also while another app is in
+ * front, as the popup only takes the keyboard. `stop`: what the button beside its message box says it does; a button
+ * that has the word written on it stops a task of its own further up in the chat, and is none. `fresh`: its pages for a
+ * new chat, as patterns of what its address has after the #; the popup and the panel keep one address whatever is in them.
+ */
+export const MAC_PANELS: Record<string, { name: AgentApp; host: string; stop: string[]; fresh: string[] }> = {
+  'at.studio.AsideBrowser': {
+    name: 'aside', host: 'fjdhphbdlfjogobdofoaagnlnkoibdge', stop: ['Stop'],
+    fresh: ['^/?$', '^/u/[^/]+/?$', '^/u/[^/]+/(tasks|tasks/new|agent/[^/]+|projects/[^/]+)/?$'],
+  },
+}
+
 /** A copy of the extension heard from this lately: Chrome is left to it, and nothing is asked of Chrome's pages. */
 export const EXTENSION_ALIVE_MS = 24 * 3_600_000
 
@@ -167,8 +182,24 @@ export interface MenuReading {
   hand: number | null
 }
 
+/** One look at the chat of a browser's own AI (MAC_PANELS), taken while the cursor is in it, whatever is in front. */
+export interface PanelReading {
+  panel: true
+  t: number
+  app: AgentApp
+  pid: number
+  busy: boolean | null
+  /** What it shows, by a hash of its address. */
+  page: string | null
+  fresh: boolean
+  /** Which of its pages it is, the popup or a tab, the same for as long as that is there. */
+  tab: string
+  key: number | null
+  hand: number | null
+}
+
 /** A line from the Mac watcher, checked; null when it is neither a reading nor its hello. */
-export function screenLine(line: string): ScreenReading | ScreenHello | MenuReading | null {
+export function screenLine(line: string): ScreenReading | ScreenHello | MenuReading | PanelReading | null {
   let j: Record<string, unknown>
   try {
     const x = JSON.parse(line) as unknown
@@ -186,6 +217,11 @@ export function screenLine(line: string): ScreenReading | ScreenHello | MenuRead
     if (typeof j.t !== 'number' || !Number.isFinite(j.t) || !pid || typeof j.part !== 'string' || !j.part) return null
     const page = hashed(j.page)
     return { menu: true, t: j.t, app: j.menu, pid, part: j.part, on: typeof j.on === 'boolean' ? j.on : null, page, fresh: page !== null && j.fresh === true, hand: count(j.hand) }
+  }
+  if (known(j.panel)) {
+    const [pid, tab, page] = [process(j.pid), hashed(j.tab), hashed(j.page)]
+    if (typeof j.t !== 'number' || !Number.isFinite(j.t) || !pid || !tab) return null
+    return { panel: true, t: j.t, app: j.panel, pid, busy: typeof j.busy === 'boolean' ? j.busy : null, page, fresh: page !== null && j.fresh === true, tab, key: count(j.key), hand: count(j.hand) }
   }
   if (typeof j.trusted !== 'boolean') return null
   if (j.hello === 1) {
@@ -357,4 +393,48 @@ export function menuStep(w: MenuWatch, r: MenuReading): 'typed' | 'alone' | null
   if (!one) w.set(r.part, (one = screenWatch()))
   if (!screenStep(one, r.pid, r.on, r.t, r.page, r.fresh, r.hand)) return null
   return r.hand === null || r.hand < TYPED_MS ? 'typed' : 'alone'
+}
+
+/** The chats of a browser's own AI, each as it was last read. */
+export interface PanelWatch {
+  at: Map<string, { page: string | null; fresh: boolean; busy: boolean; seen: number; since: number | null; came: boolean }>
+  known: Map<string, number>
+}
+export const panelWatch = (): PanelWatch => ({ at: new Map(), known: new Map() })
+
+/**
+ * One look at such a chat: `typed` when it is a prompt of yours. As screenStep, it is one when the Stop button shows
+ * where none was, and none for a chat that comes up answering. But a popup is opened, asked and left within seconds,
+ * so one that came up with nothing being answered needs no rest before it: what tells a question from a chat that was
+ * a moment in showing its button is a key pressed since it came up, the shortcut that opened it being before that.
+ * After an answer it has to have rested (REST_MS), as everywhere, or one that works in steps would be a prompt a step.
+ * `alone`: it began by itself, with nothing typed.
+ */
+export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | null {
+  const id = `${r.pid} ${r.tab}`
+  const was = w.at.get(id)
+  const steady = !!was && r.t - was.seen <= STEADY_MS
+  if (r.busy === null) {
+    // A menu is open over it, or a question of its own stands where the box was: it is still there.
+    if (was && steady && r.page === was.page) was.seen = r.t
+    return null
+  }
+  const name = `${r.pid} ${r.page}`
+  const known = w.known.has(name)
+  if (r.page !== null) w.known.set(name, r.t)
+  if (w.at.size > 64) for (const [k, x] of w.at) if (r.t - x.seen > FORGET_MS) w.at.delete(k)
+  if (w.known.size > 256) for (const [k, at] of w.known) if (r.t - at > FORGET_MS) w.known.delete(k)
+  // The first message of a new chat gives it an address of its own; any other page was gone to.
+  if (!was || !steady || (r.page !== was.page && !(was.fresh && !known))) {
+    w.at.set(id, { page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t, since: r.busy ? null : r.t, came: true })
+    return null
+  }
+  const starts = r.busy && !was.busy && was.since !== null && (was.came || r.t - was.since >= REST_MS)
+  const typed = (r.key === null || (r.key < TYPED_MS && r.t - r.key >= was.since!)) && (r.hand === null || r.hand < SENT_MS)
+  w.at.set(id, {
+    page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t,
+    since: r.busy ? null : was.busy ? r.t : was.since,
+    came: was.came && !r.busy,
+  })
+  return starts ? (typed ? 'typed' : 'alone') : null
 }

@@ -794,7 +794,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
     help: IS_MAC
-      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and ChatGPT\'s desktop app and Codex (one hook in ~/.codex/hooks.json, which ChatGPT asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. Claude\'s chat, Claude Duet, Gemini\'s app, and ChatGPT, Claude and Gemini in Safari, Firefox and other browsers are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. In Chrome they come through the Mayorly extension where you have it, else the same way. Not during a rest or when the desk is idle, and not when an AI starts by itself with nobody at the keys.'
+      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and ChatGPT\'s desktop app and Codex (one hook in ~/.codex/hooks.json, which ChatGPT asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. Claude\'s chat, Claude Duet, Gemini\'s app, Aside\'s own AI, and ChatGPT, Claude and Gemini in Safari, Firefox and other browsers are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. In Chrome they come through the Mayorly extension where you have it, else the same way. Not during a rest or when the desk is idle, and not when an AI starts by itself with nobody at the keys.'
       : 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. The Claude, ChatGPT and Gemini apps and the AI sites in a browser are seen on the screen while they are in front, their Stop button near the box you type in; ChatGPT, Claude and Gemini in Chrome also come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
@@ -971,8 +971,11 @@ function ClaudeHookLink() {
   const addToChrome = link.openStore && <button type="button" className="btn" title="Opens its page in the Chrome Web Store" onClick={() => void link.openStore?.()}>Add to Chrome</button>
   const codex = st.codex
   const screen = st.screen
+  // Aside is a browser with an AI of its own.
+  const apps = screen?.installed.filter((a) => a !== 'aside') ?? []
   const places = screen ? [
-    screen.installed.length ? `in the ${listed([...new Set(screen.installed.map((a) => (a === 'chatgpt-app' ? 'ChatGPT Classic' : AGENT_NAME[a])))].sort())} desktop app${screen.installed.length > 1 ? 's' : ''}` : '',
+    apps.length ? `in the ${listed([...new Set(apps.map((a) => (a === 'chatgpt-app' ? 'ChatGPT Classic' : AGENT_NAME[a])))].sort())} desktop app${apps.length > 1 ? 's' : ''}` : '',
+    screen.installed.includes('aside') ? 'to Aside itself' : '',
     screen.browsers.length ? `to ChatGPT, Claude or Gemini in ${listed(screen.browsers)}` : '',
   ].filter(Boolean).join(', or ') : ''
   return (

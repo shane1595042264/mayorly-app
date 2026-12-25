@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // E2E_PRESS: a folder for the helper's script and the windows of the tests at the end, which press keys on this computer.
@@ -14,8 +15,10 @@ vi.mock('./agents', () => ({ AGENT_DIR: process.env.E2E_PRESS ?? '/nowhere' }))
 const { presser, windowsOf, THEIRS_MS } = await import('./press')
 const { log } = await import('./log')
 const { piecesOf } = await import('../shared/pressing')
+const { panelStep, panelWatch, screenLine } = await import('../shared/screenwatch')
 
 type Asked = Record<string, unknown> & { do: string }
+type PanelReading = import('../shared/screenwatch').PanelReading
 
 /**
  * A made-up desk behind a helper: which window has the keyboard and what is in it, and what a press of the shortcut does
@@ -97,6 +100,49 @@ describe('a shortcut for words of the person\'s own', () => {
     // It is closed, and so nobody's Esc.
     expect(await p.close('Alt+Space')).toBeNull()
     expect(made[0].does().filter((x) => x === 'escape')).toHaveLength(1)
+  })
+
+  it('puts the cursor into what a shortcut opens that was pressed by hand, presses and types nothing, and waits for nothing the next time', async () => {
+    const A = 'at.studio.AsideBrowser'
+    const opens = (d: ReturnType<typeof desk>['at']) => void d.windows.push(['p1', A])
+    const { p, made } = from(true, [() => desk(), () => desk({ press: opens })])
+    p.ready(true, true)
+    const by = p.follow('Alt+Space')
+    // Pressed twice before it is done: once is enough.
+    expect(await p.follow('Alt+Space')).toBe(false)
+    setTimeout(() => opens(made[0].at), 60)
+    expect(await by).toBe(true)
+    expect([made[0].does(), made[0].said()]).toEqual([['click'], []])
+    // The app it is known for is asked to say what is in it before it has come up.
+    expect(made[0].asked[0]).toMatchObject({ do: 'look', apps: [A] })
+    expect(vi.mocked(log.info).mock.calls.flat().join(' ')).toMatch(/the cursor is in what a shortcut opened, at\.studio\.AsideBrowser, after \d+ ms/)
+    // It has the cursor: this press closes it.
+    Object.assign(made[0].at, { over: ['p1'] })
+    expect([await p.follow('Alt+Space'), made[0].does()]).toEqual([false, ['click']])
+    // Mayorly's own press reaches it as one by hand does.
+    const typed = p.press('Alt+Space', undefined, 'how far', true)
+    expect(await p.follow('Alt+Space')).toBe(false)
+    expect([await typed, made.length]).toEqual([null, 2])
+    p.ready(true, false)
+    expect(made[0].h.stdin!.writableEnded).toBe(true)
+  })
+
+  it('follows nothing on Windows, nor before macOS lets it click', async () => {
+    const made: unknown[] = []
+    const start = () => (made.push(1), desk().h)
+    expect(await presser({ mac: false, allowed: () => true, start }).follow('Alt+Space')).toBe(false)
+    const p = presser({ mac: true, allowed: () => false, start })
+    p.ready(true, true)
+    expect([await p.follow('Alt+Space'), made]).toEqual([false, []])
+  })
+
+  it('says into which app a question was sent, and of none that was only typed', async () => {
+    const sent: string[] = []
+    const { p } = from(true, [() => desk({ press: box }), () => desk({ press: box })], { sent: (a) => sent.push(a) })
+    expect(await p.press('Alt+Space', undefined, 'how far', false)).toBeNull()
+    expect(sent).toEqual([])
+    expect(await p.press('Alt+Space', undefined, 'how far', true)).toBeNull()
+    expect(sent).toEqual(['claude'])
   })
 
   it('"quit" is of Mayorly\'s own answer first, else of the box that was typed into, for as long as that may be there', async () => {
@@ -301,7 +347,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
     const child = spawn(electron, [resolve('scripts/e2e-press-popup.cjs'), kind, file], { stdio: 'inherit' })
     let gone = ''
     child.on('error', (err) => (gone = err.message)).on('exit', (code) => (gone = `it stopped (${code})`))
-    const is = () => JSON.parse(readFileSync(file, 'utf8')) as { pressed: number; up: boolean; text: string; entered: number; focused: boolean; taken?: boolean }
+    const is = () => JSON.parse(readFileSync(file, 'utf8')) as { pressed: number; up: boolean; text: string; entered: number; focused: boolean; taken?: boolean; host?: string }
     return {
       is,
       async until(what: (x: ReturnType<typeof is>) => boolean, ms = 20_000) {
@@ -350,6 +396,59 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       process.stdout.write(`\n::notice title=A popup on ${process.platform}::done in ${took} ms; ${why()}\n`)
     } finally {
       process.stdout.write(`\n${why()}\n`)
+      p.ready(false)
+      await Promise.all([mail.end(), popup.end()])
+    }
+  }, 90_000)
+  // Aside's popup from end to end: its shortcut by hand, the question typed at once, and that is a prompt (MAYOR-104, 105).
+  it.runIf(mac)('gets the cursor when its shortcut is pressed by hand, and what is asked there is seen', async () => {
+    const [mail, popup] = [stand('mail'), stand('popup')]
+    const helper = () => spawn(resolve('build', 'mac', 'press'), ['--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] })
+    const [hands, p] = [presser({ mac, allowed: () => true, start: helper }), presser({ mac, allowed: () => true, start: helper })]
+    const said = () => vi.mocked(log.info).mock.calls.map((c) => c.join(' ')).join(' | ')
+    vi.mocked(log.info).mockClear()
+    let eye: ReturnType<typeof spawn> | null = null
+    try {
+      p.ready(true, true)
+      // Both of them have the shortcut.
+      expect(await mail.until((x) => x.taken !== undefined)).toMatchObject({ taken: false })
+      const { host } = await popup.until((x) => x.taken !== undefined)
+      expect(popup.is()).toMatchObject({ taken: false, up: false, host: expect.stringMatching(/^[a-p]{32}$/) })
+      const seen: string[] = []
+      const lines: PanelReading[] = []
+      const watch = panelWatch()
+      eye = spawn(resolve('build', 'mac', 'ai-watch'), [JSON.stringify({ parent: process.pid, every: 800, panels: { 'com.github.Electron': { name: 'aside', host, stop: ['Stop'], fresh: [] } } })], { stdio: ['ignore', 'pipe', 'inherit'] })
+      createInterface({ input: eye.stdout! }).on('line', (x) => {
+        const r = screenLine(x)
+        if (!r || !('panel' in r)) return
+        lines.push(r)
+        const is = panelStep(watch, r)
+        if (is) seen.push(is)
+      })
+      mail.front()
+      await mail.until((x) => x.focused)
+      // By hand: the shortcut alone, and Mayorly hears it as the popup does.
+      expect(await hands.press('Ctrl+Alt+J', 'KeyJ')).toBe(null)
+      await mail.until((x) => x.pressed === 1)
+      const from = Date.now()
+      expect([await p.follow('Ctrl+Alt+J', 'KeyJ'), said()]).toEqual([true, expect.stringContaining('the cursor is in what a shortcut opened')])
+      const took = Date.now() - from
+      expect(await popup.until((x) => x.focused)).toMatchObject({ up: true, pressed: 1 })
+      const until = async (what: () => boolean, why: string) => {
+        for (const since = Date.now(); !what(); await wait(50)) if (Date.now() - since > 10_000) throw new Error(`${why}: ${JSON.stringify(lines.slice(-6))} ${JSON.stringify(seen)}`)
+      }
+      // Nothing is being answered there, though a button has the word on it.
+      await until(() => lines.at(-1)?.busy === false, 'never seen idle')
+      expect(await hands.press('Ctrl+Alt+J', 'KeyJ', 'How far is the sun?', true)).toBe(null)
+      expect(await popup.until((x) => x.entered === 1)).toMatchObject({ text: 'How far is the sun?' })
+      await until(() => seen.length > 0, 'the question was not seen')
+      await until(() => lines.at(-1)?.busy === false, 'never idle again')
+      expect(seen).toEqual(['typed'])
+      expect(mail.is()).toMatchObject({ text: '', entered: 0 })
+      process.stdout.write(`\n::notice title=A popup opened by hand::the cursor in it after ${took} ms; ${said()}\n`)
+    } finally {
+      process.stdout.write(`\n${said()}\n`)
+      eye?.kill()
       p.ready(false)
       await Promise.all([mail.end(), popup.end()])
     }

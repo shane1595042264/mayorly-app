@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline'
 import { app, systemPreferences } from 'electron'
 import type { VoiceTrigger } from '../core/index'
 import { pressOf } from '../shared/accelerator'
-import { leading, piecesOf, type Led, type Look } from '../shared/pressing'
+import { SHY_APPS, following, leading, piecesOf, type Led, type Look } from '../shared/pressing'
 import { AGENT_DIR } from './agents'
 import { log } from './log'
 import SCRIPT from './press.ps1?raw'
@@ -52,13 +52,18 @@ interface Helper {
 export interface Presser {
   /** Whether this computer lets Mayorly press keys: false until somebody allows it in macOS's settings, null in a build that has nothing to press them with. */
   may(): boolean | null
-  /** There are words that need it. */
-  ready(on: boolean): void
+  /** There are words that need it. `hand`: and shortcuts that are followed when somebody presses them by hand. */
+  ready(on: boolean, hand?: boolean): void
   /**
    * `at`: which key it was when it was pressed into Settings, by its place on the keyboard; one that was written goes by
    * what it types. `text`: typed where the shortcut led, and sent with Enter where `enter`. Why not, or null when it did.
    */
   press(keys: string, at?: string, text?: string, enter?: boolean): Promise<string | null>
+  /**
+   * They pressed it themselves (MAYOR-105): what comes up and leaves the keyboard where it was gets the cursor, with a click
+   * into its box. On a Mac, where a press reaches every program that asked for that shortcut. True when Mayorly clicked.
+   */
+  follow(keys: string, at?: string): Promise<boolean>
   /** Closes the box this one led to the last time, with Esc, if it is still there. Why not, or null. */
   close(keys: string, at?: string): Promise<string | null>
 }
@@ -95,18 +100,25 @@ export interface PresserDeps {
   allowed(): boolean
   mac: boolean
   there?(): boolean
+  /** What was typed was sent with Enter, into that app: a question to an AI is a prompt (shared/aiswitch.ts). */
+  sent?(app: string): void
   lateMs?: number
   startMs?: number
 }
 
-export function presser(o: PresserDeps = { start, allowed, mac, there: () => (mac ? existsSync(macBin()) : process.platform === 'win32') }): Presser {
+/** This computer's. */
+export const HERE: PresserDeps = { start, allowed, mac, there: () => (mac ? existsSync(macBin()) : process.platform === 'win32') }
+export function presser(o: PresserDeps = HERE): Presser {
   const late = o.lateMs ?? LATE_MS
-  /** Windows': kept, since it takes a second to start. `falls`: how often it went without having been told to. */
+  /** Kept: Windows' takes a second to start, and a Mac's has to be there when a shortcut is pressed by hand. `falls`: how often it went without having been told to. */
   let kept: Helper | null = null
   let falls = 0
   let line: Promise<unknown> = Promise.resolve()
   /** Where each shortcut led the last time, for as long as Mayorly runs. */
   const led = new Map<string, Led>()
+  /** How many presses of Mayorly's own are on their way: those reach it as a press by hand does. */
+  let presses = 0
+  let follows = false
 
   /** Null when this build has none, or it cannot be started: why is in the log. */
   function run(gone: () => void = () => {}): Helper | null {
@@ -239,10 +251,38 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
           await pause(ENTER_MS)
           const e = await h.ask({ do: 'enter', ...to })
           if (e.no) return e
+          o.sent?.(n.app)
         }
         led.set(id, to)
         return { ok: true, into: `the ${n.into === 'field' ? 'text field' : 'window'} it led to after ${at} ms${presses === 1 ? '' : presses ? ', pressed twice' : ', which was open'}${clicks ? ', after a click' : ''}` }
       }
+    }
+  }
+
+  /** After a press by hand: how long it took to put the cursor there (`self`: the app did by itself), null when nothing came up, or why it could not. */
+  async function put(h: Helper, id: string): Promise<{ ms: number; app: string } | { self: true } | { why: string } | null> {
+    const up = await within(h.ready, o.startMs ?? START_MS, { no: 'helper', why: 'it has not started yet' })
+    if (up.no) return { why: up.why ?? up.no }
+    const from = performance.now()
+    const f = following({ own: h.own(), led: led.get(id) ?? null })
+    let clicked: { ms: number; app: string } | null = null
+    let missed = ''
+    let rouse: string | undefined
+    for (let first = true; ; first = false) {
+      const s = await h.ask({ do: 'look', ...(first && { apps: SHY_APPS }), ...(rouse && { rouse }) })
+      if (s.no) return { why: s.why ?? s.no }
+      const n = f.next({ app: s.app ?? null, window: s.window ?? null, el: s.el ?? null, is: s.is ?? 'blank', windows: s.windows ?? [], over: s.over }, performance.now(), !!missed)
+      if (n.do === 'nothing') return n.there ? clicked ?? { self: true } : missed ? { why: `no click into it: ${missed}` } : null
+      if (n.do === 'look') {
+        rouse = n.rouse
+        await pause(n.in)
+        continue
+      }
+      const c = await h.ask({ do: 'click', app: n.app, window: n.window })
+      if (c.no === 'helper') return { why: c.why ?? c.no }
+      missed = c.no ?? ''
+      if (missed) await pause(20)
+      else clicked ??= { ms: Math.round(performance.now() - from), app: n.app }
     }
   }
 
@@ -266,9 +306,9 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
 
   return {
     may: () => (o.there && !o.there() ? null : o.allowed()),
-    ready(on) {
-      if (o.mac) return
-      if (on) return void keep()
+    ready(on, hand = false) {
+      // A Mac's is there in a moment, a run a press, but one that follows a press by hand has to be there already.
+      if (o.mac ? hand && (kept || o.allowed()) : on) return void keep()
       const h = kept
       kept = null
       falls = 0
@@ -279,6 +319,7 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
       if (!p) return Promise.resolve(WHY.key)
       if (!o.allowed()) return Promise.resolve(WHY.access)
       // One after the other: the second goes where the first led.
+      presses++
       const made = line.then(async () => {
         const h = o.mac ? run() : keep(true)
         const s = h ? await carry(h, `${keys} ${at ?? ''}`, { ...p, ...(at && { at }) }, text, enter) : { no: 'helper', why: 'this build has none, or it does not start' }
@@ -286,9 +327,24 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
         if (s.ok) return log.info('[keys]', `pressed a shortcut for words of their own${'into' in s && s.into ? `, and typed into ${s.into}` : ''}`), null
         log[s.no === 'helper' || !s.no ? 'warn' : 'info']('[keys]', `a shortcut for words of their own came to nothing: ${s.why ?? s.no ?? 'no reason'}`)
         return WHY[s.no ?? ''] ?? FAILED
-      })
+      }).finally(() => presses--)
       line = made.catch(() => {})
       return made
+    },
+    async follow(keys, at) {
+      if (!o.mac || presses || follows || !o.allowed()) return false
+      follows = true
+      try {
+        const h = keep(true)
+        const s = h ? await put(h, `${keys} ${at ?? ''}`) : { why: 'this build has nothing to click with, or it does not start' }
+        if (!s) return false
+        if ('self' in s) return log.info('[keys]', 'a shortcut pressed by hand opened something that has the cursor by itself'), false
+        if ('why' in s) return log.info('[keys]', `the cursor was not put into what a shortcut opened: ${s.why}`), false
+        log.info('[keys]', `the cursor is in what a shortcut opened, ${s.app}, after ${s.ms} ms`)
+        return true
+      } finally {
+        follows = false
+      }
     },
     close(keys, at) {
       if (!o.allowed()) return Promise.resolve(WHY.access)
@@ -310,7 +366,7 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
 export const THEIRS_MS = 10 * 60_000
 interface Window { at(): number | null; does(what: 'close' | 'read' | 'copy'): string | null }
 /** The window of an answer as voice knows it, Mayorly's own or else the box of another app that was typed into last. */
-export function windowsOf<A extends Window>(own: A, p: Pick<Presser, 'press' | 'close'>, o: { say(text: string): void; now?(): number }) {
+export function windowsOf<A extends Window>(own: A, p: Pick<Presser, 'press' | 'close'> & Partial<Pick<Presser, 'follow'>>, o: { say(text: string): void; now?(): number }) {
   const now = o.now ?? Date.now
   let theirs: { t: VoiceTrigger; at: number } | null = null
   return {
@@ -329,6 +385,8 @@ export function windowsOf<A extends Window>(own: A, p: Pick<Presser, 'press' | '
     async press(t: VoiceTrigger, words: string) {
       const not = await p.press(t.keys, t.at, t.does === 'type' ? words : undefined, t.enter)
       if (!not && t.does === 'type' && words) theirs = { t, at: now() }
+      // The words alone, with nothing to ask: as if they had pressed it.
+      if (!not && t.does === 'type' && !words && t.cursor !== false) void p.follow?.(t.keys, t.at)
       return not
     },
   }

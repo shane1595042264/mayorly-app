@@ -19,6 +19,8 @@ let mine: Shortcut[] = []
 /** Their twins with Control held now, by the press (comboOf). */
 const twins = new Map<string, { key: string; twin: string }>()
 let used: (() => void) | undefined
+/** Shortcuts of other apps that Mayorly hears as well (hearAlso). */
+let others: string[] = []
 
 function register(key: string, run: () => void): boolean {
   try {
@@ -32,6 +34,7 @@ function register(key: string, run: () => void): boolean {
 export function dropHotkeys(): void {
   globalShortcut.unregisterAll()
   mine = []
+  others = []
   twins.clear()
 }
 
@@ -60,6 +63,23 @@ export function registerHotkeys(
     if (accel && !taken.has(accel.toLowerCase())) add(accel, handlers[action])
   }
   return failed
+}
+
+/**
+ * On a Mac: shortcuts of other apps that Mayorly hears as well, from now on these. macOS gives a press to every program
+ * that asked for it, so the app still has it; Windows gives a shortcut to one program alone, and never one of these is
+ * asked for there. None that is Mayorly's own too.
+ */
+export function hearAlso(keys: { key: string; run: () => void }[]): void {
+  for (const key of others) globalShortcut.unregister(key)
+  others = []
+  if (process.platform !== 'darwin') return
+  const had = new Set([...mine.map((x) => comboOf(x.key)), ...twins.keys()])
+  for (const { key, run } of keys) {
+    if (had.has(comboOf(key)) || !register(key, run)) continue
+    had.add(comboOf(key))
+    others.push(key)
+  }
 }
 
 /**
