@@ -27,14 +27,17 @@ function server({ cut = Infinity, ranges = true, wrong = '' } = {}) {
     const end = Math.min(body.length, cut)
     let sent = 0
     return new Response(new ReadableStream({
-      // A piece at a time, as a line gives them: what came before it went down has been written by then.
+      // A piece at a time, as a line gives them. It goes down once something of it is on the disk, however slow that is.
       async pull(c) {
         await new Promise((r) => setTimeout(r, 2))
         if (sent < end) {
           c.enqueue(new Uint8Array(body.subarray(sent, Math.min(end, sent + 65_536))))
           sent += 65_536
-        } else if (end < body.length) c.error(new Error('the line went down'))
-        else c.close()
+        } else if (end < body.length) {
+          const part = join(dir, `${name}.part`)
+          for (let i = 0; i < 1000 && !(existsSync(part) && statSync(part).size > from); i++) await new Promise((r) => setTimeout(r, 2))
+          c.error(new Error('the line went down'))
+        } else c.close()
       },
     }), { status: from ? 206 : 200 })
   }) as unknown as typeof fetch
