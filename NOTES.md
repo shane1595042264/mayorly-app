@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## No two bolts alike
+
+- Every switch is a new bolt now, grown on the spot. It comes from another part of the sky each time: one that strikes again and again, two that meet in the middle, one that jumps from thing to thing, one that crawls along the top and drops others, one that runs round the edge of your screen.
+- It hits what is there. The words stand in pieces until the current gets to them and throws each letter into place. It jumps to your pointer and the tomato, and on a Mac it runs along the windows it crosses.
+- The thunder is made from the shape of the bolt, so that is another one each time too.
+- The video you are watching pauses as an eye break goes black and goes on after it: in any browser, on any site, and in players, with no extension needed. On a Mac, music plays on. Settings, Timer, Eye break turns it off.
+
 ## Chores that keep coming <!-- phone: Chores that keep coming -->
 
 - Capture files chores now. "Do the laundry" goes on the chore list by itself, once a week. "Chore: descale the kettle" always goes there, just as you typed it. <!-- phone -->

@@ -5,10 +5,11 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
-- **2026-12-25: 1.14.0 is ready to upload, not uploaded.** Its toolbar box turns the triggers off for
-  a while, and a YouTube video on screen waits for an eye break (MAYOR-106, MAYOR-107). It asks for
-  no new permission, so Chrome updates everybody without a question. [Upload 1.14.0](#upload-1140)
-  has the steps; the texts below are already 1.14.0's.
+- **2026-12-25: 1.14.0 is submitted and pending review**, to be published by itself once it has passed.
+  Its toolbar box turns the triggers off for a while, and a YouTube video on screen waits for an eye
+  break (MAYOR-106, MAYOR-107). It asks for no new permission, so Chrome updates everybody without a
+  question. The first try said "Privacy policy link is not reachable" though the page answered: typing
+  the same address again on the Privacy tab and saving had the store look once more, and it was fine.
 - **2026-12-18: 1.13.0 is published**, at
   https://chromewebstore.google.com/detail/mayorly/odkeagbbdjbjjceonjkpdgnhefopilkb, and the store's
   own search finds it. Chrome's update check serves 1.13.0, with the files of
