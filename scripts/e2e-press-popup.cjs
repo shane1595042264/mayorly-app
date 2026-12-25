@@ -25,6 +25,12 @@ app.whenReady().then(async () => {
     await w.webContents.executeJavaScript('t.focus()')
   } else {
     if (mac) app.dock.hide()
+    // As Mayorly's own messages, over everything, and clicks go through it.
+    const veil = new BrowserWindow({ x: 0, y: 0, width: 1000, height: 700, show: false, frame: false, transparent: true, focusable: false, skipTaskbar: true, ...(mac ? { type: 'panel' } : {}) })
+    veil.setIgnoreMouseEvents(true)
+    veil.setAlwaysOnTop(true, 'screen-saver')
+    await veil.loadURL('data:text/html,<body style="background:rgba(0,0,0,.2)">')
+    veil.showInactive()
     at.taken = !globalShortcut.register('Ctrl+Alt+J', () => {
       at.pressed++
       if (w.isVisible()) w.hide()

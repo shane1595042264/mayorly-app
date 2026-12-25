@@ -294,11 +294,13 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const mac = process.platform === 'darwin'
   let electron = ''
-  // It is only fetched once somebody asks where it is.
-  beforeAll(() => void (electron = execFileSync(process.execPath, ['-p', "require('electron')"], { encoding: 'utf8' }).trim()), 120_000)
+  // It is only fetched once somebody asks where it is, and says so first.
+  beforeAll(() => void (electron = execFileSync(process.execPath, ['-p', "require('electron')"], { encoding: 'utf8' }).trim().split(/\r?\n/).at(-1)!), 120_000)
   const stand = (kind: string) => {
     const file = join(E2E_PRESS!, `popup-${kind}.json`)
     const child = spawn(electron, [resolve('scripts/e2e-press-popup.cjs'), kind, file], { stdio: 'inherit' })
+    let gone = ''
+    child.on('error', (err) => (gone = err.message)).on('exit', (code) => (gone = `it stopped (${code})`))
     const is = () => JSON.parse(readFileSync(file, 'utf8')) as { pressed: number; up: boolean; text: string; entered: number; focused: boolean; taken?: boolean }
     return {
       is,
@@ -310,7 +312,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
           } catch {
             // Not there yet, or being written.
           }
-          if (Date.now() - from > ms) throw new Error(`${kind} never did: ${existsSync(file) ? readFileSync(file, 'utf8') : 'it never started'}`)
+          if (Date.now() - from > ms) throw new Error(`${kind} never did: ${existsSync(file) ? readFileSync(file, 'utf8') : gone || `it never started: ${electron}`}`)
         }
       },
       front: () => writeFileSync(`${file}.front`, ''),

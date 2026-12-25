@@ -605,6 +605,9 @@ describe('voice: words of the person\'s own (MAYOR-89)', () => {
     for (const line of ['copy it', 'copy that']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'copy' }])
     for (const line of ['close it', 'read it out loud', 'copy it', 'quit', 'exit', 'quite']) expect([line, heard(line).kind]).toEqual([line, 'none'])
     for (const line of ['thanks', 'got it', 'close the door', 'quit smoking', 'I want to quit my job', 'exit through the back']) expect([line, one(w.s, line, up).kind]).toEqual([line, 'none'])
+    // Also where "ask AI" types into another app's box, and it is that which is up.
+    const theirs = { ...up, own: [{ ...ask, does: 'type' as const, keys: 'Alt+Space' }] }
+    for (const line of ['ask AI, quit', 'quit']) expect([line, one(w.s, line, theirs)]).toEqual([line, { kind: 'window', do: 'close' }])
     // Left standing there for an hour, only what is said of a window, or of its answer, is of it.
     const old = { ...own, answer: T0 - 3_600_000 }
     for (const line of ['close it', 'close the window', 'read it out loud', 'copy the answer']) expect([line, one(w.s, line, old).kind]).toEqual([line, 'window'])

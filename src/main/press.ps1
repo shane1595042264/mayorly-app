@@ -271,11 +271,15 @@ public static class Presser {
       System.Windows.Rect at = System.Windows.Rect.Empty;
       try { at = BoxIn(w); } catch (Exception) { }
       if (at.IsEmpty) return "box";
-      POINT p, back;
-      p.X = (int)(at.Left + at.Width / 2);
-      p.Y = (int)(at.Top + at.Height / 2);
-      // What is in front there now gets the click.
-      if (GetAncestor(WindowFromPoint(p), 2) != w) return "covered";
+      POINT p = new POINT(), back;
+      // Something may lie over a part of it. One that lets clicks through, as Mayorly's own does, lies over nothing.
+      bool open = false;
+      foreach (double[] part in new double[][] { new double[] { 0.5, 0.5 }, new double[] { 0.2, 0.5 }, new double[] { 0.8, 0.5 }, new double[] { 0.5, 0.2 }, new double[] { 0.5, 0.8 } }) {
+        p.X = (int)(at.Left + at.Width * part[0]);
+        p.Y = (int)(at.Top + at.Height * part[1]);
+        if (open = GetAncestor(WindowFromPoint(p), 2) == w) break;
+      }
+      if (!open) return "covered";
       if ((GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0) return "busy";
       bool known = GetCursorPos(out back);
       SetCursorPos(p.X, p.Y);

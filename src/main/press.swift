@@ -248,9 +248,11 @@ func boxIn(_ window: Window, anyway: Bool) -> CGRect? {
 /** Clicks into it as a hand would, and puts the pointer back where it was. */
 func click(_ number: String, anyway: Bool) -> String? {
   guard let window = windows().first(where: { $0.number == number }), let at = boxIn(window, anyway: anyway) else { return "box" }
-  let point = CGPoint(x: at.midX, y: at.midY)
-  // What is in front there now gets the click.
-  guard windows().first(where: { $0.bounds.contains(point) })?.number == number else { return "covered" }
+  // Something may lie over a part of it. Which window gets a click there macOS says itself: one that lets clicks through, as Mayorly's own messages do, lies over nothing.
+  NSApplication.shared.setActivationPolicy(.prohibited)
+  let tall = CGDisplayBounds(CGMainDisplayID()).height
+  let points = [(0.5, 0.5), (0.2, 0.5), (0.8, 0.5), (0.5, 0.2), (0.5, 0.8)].map { CGPoint(x: at.minX + at.width * $0.0, y: at.minY + at.height * $0.1) }
+  guard let point = points.first(where: { String(NSWindow.windowNumber(at: NSPoint(x: $0.x, y: tall - $0.y), belowWindowWithWindowNumber: 0)) == number }) else { return "covered" }
   guard !CGEventSource.buttonState(.combinedSessionState, button: .left), !CGEventSource.buttonState(.combinedSessionState, button: .right) else { return "busy" }
   let back = CGEvent(source: nil)?.location
   for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
