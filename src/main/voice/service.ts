@@ -92,6 +92,8 @@ export interface VoiceDeps {
   say(text: string): void
   board(b: VoiceBoard | null): void
   light(l: VoiceLight): void
+  /** Somebody put it to sleep or woke it, by a word or its key. Never for what it does by itself: rests while something plays, or comes back asleep at a launch. True when the middle of the screen says so in big words now, so that nothing else has to be there. */
+  moment(m: 'asleep' | 'awake'): boolean
   /** The computer's own voice, for what is asked out loud. */
   speaker: Speaker
   status(s: VoiceStatus): void
@@ -276,11 +278,17 @@ export function voiceService(o: VoiceDeps): VoiceService {
     if (soon) sends = setTimeout(o.flush, soon)
     else o.flush()
   }
-  function tell() {
-    roused()
+  /** Somebody has put it to sleep or woken it since it was last asked: true when that is said big on the screen. */
+  function turned(): boolean {
+    const big = roused()
     // What it rests for by itself is over by the next launch, most likely.
     const sleeps = voice.state.asleep && !dozes
-    if (sleeps !== slept) o.asleep.save((slept = sleeps))
+    if (sleeps === slept) return big
+    o.asleep.save((slept = sleeps))
+    return o.moment(sleeps ? 'asleep' : 'awake')
+  }
+  function tell() {
+    turned()
     const ear = engine.state.ears?.[engine.deviceId]
     // That it rests only another computer would want to know, or every film would write to the account.
     const alone = dozes && !Object.keys(engine.state.ears ?? {}).some((id) => id !== engine.deviceId)
@@ -344,10 +352,11 @@ export function voiceService(o: VoiceDeps): VoiceService {
   let woken = false
   const fills = () => dozes && ourSpeakers && plays !== null
   /** "Wake up", or its key. */
-  function roused() {
-    if (!dozes || voice.state.asleep) return
+  function roused(): boolean {
+    if (!dozes || voice.state.asleep) return false
     dozes = false
     woken = plays !== null
+    return o.moment('awake')
   }
   /**
    * Nobody can tell a stream's words from the person's, so it rests while another app plays something into the room
@@ -502,8 +511,10 @@ export function voiceService(o: VoiceDeps): VoiceService {
     // Not what it only guesses at: nobody may have been speaking to it.
     const pieces = phase === 'on' && !r.faint && v().talk && (asks || v().speak) ? [...(shown.before && v().speak ? [shown.before] : []), ...shown.aloud] : []
     if (pieces.length) voice.speaks(true, false, asks)
-    if (!keeps) put(asks && pieces.length ? held(shown.board!) : shown.board)
-    if (shown.caption) o.say(shown.caption)
+    // "Silence" stands in the middle of the screen already: what is said here goes beside the pet.
+    const line = !asks && turned() ? shown.board?.says : undefined
+    if (!keeps) put(line ? null : asks && pieces.length ? held(shown.board!) : shown.board)
+    if (line ?? shown.caption) o.say((line ?? shown.caption)!)
     const upTo = nth
     aloud.say(pieces, asks, () => [...unsettled].some((n) => n > upTo))
     expect()
@@ -1185,6 +1196,8 @@ export function voiceService(o: VoiceDeps): VoiceService {
             falls = []
             greets = true
             voice.sleep(false)
+            // Turned on: that is no waking up.
+            if (slept) o.asleep.save((slept = false))
             // The setting is this computer's own, so only somebody here turns it on, but a save put back may.
             if (!action.type.startsWith('sync/')) return void ask()
           }

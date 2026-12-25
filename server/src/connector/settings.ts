@@ -10,7 +10,7 @@ import { change } from './edit.js'
 // next sync brings it. A person can make one of those the same on every device, or keep an account's to one device
 // (core/scope.ts); the answers say which.
 
-const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide'] as const
+const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter'] as const
 const TONES = ALARM_TONES.map((t) => t.id) as [string, ...string[]]
 
 const windows = z.array(z.string().regex(/^\d{2}:\d{2}-\d{2}:\d{2}$/)).max(6)
@@ -55,7 +55,7 @@ export const settingsShape = {
     immersive_ground: z.number().min(0).max(1).optional().describe('How dark the immersive screen is behind the timer.'),
     alarms: z.strictObject({ work: z.enum(TONES).optional(), rest: z.enum(TONES).optional() }).optional(),
     impact: z.strictObject({
-      styles: z.strictObject(Object.fromEntries(['switch', 'done', 'rest', 'work', 'start', 'pause', 'resume', 'stop', 'tomato'].map((k) => [k, z.enum(IMPACTS).optional()]))).optional(),
+      styles: z.strictObject(Object.fromEntries(['switch', 'done', 'rest', 'work', 'start', 'pause', 'resume', 'stop', 'tomato', 'asleep', 'awake'].map((k) => [k, z.enum(IMPACTS).optional()]))).optional(),
       every_screen: on, words: on,
     }).optional().describe('How each moment hits the screen.'),
     tips: z.strictObject({ on, force: on, echo: on }).optional(),

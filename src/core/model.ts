@@ -405,12 +405,13 @@ export type DeskStatus = 'idle' | 'running' | 'paused' | 'ready'
 /**
  * How a moment hits the screen: the edges breathe (edges), a tsunami rolls out from the tomato across
  * every screen (ripple), one hard ring and a jolt (shockwave), a band of colour crosses the screens
- * away from the tomato (sweep), the colour rises from the bottom and drains (tide), or nothing.
+ * away from the tomato (sweep), the colour rises from the bottom and drains (tide), the dark closes over
+ * everything and goes back into the tomato (silence), that dark breaks into pieces (shatter), or nothing.
  */
-export type ImpactStyle = 'off' | 'edges' | 'ripple' | 'shockwave' | 'sweep' | 'tide'
+export type ImpactStyle = 'off' | 'edges' | 'ripple' | 'shockwave' | 'sweep' | 'tide' | 'silence' | 'shatter'
 
-/** The moments that hit the screen, each with a style of its own. */
-export type ImpactMoment = 'switch' | 'done' | 'rest' | 'work' | 'start' | 'pause' | 'resume' | 'stop' | 'tomato'
+/** The moments that hit the screen, each with a style of its own. Voice falling asleep and waking are the only ones that are not the desk's. */
+export type ImpactMoment = 'switch' | 'done' | 'rest' | 'work' | 'start' | 'pause' | 'resume' | 'stop' | 'tomato' | 'asleep' | 'awake'
 
 export interface ImpactSettings {
   styles: Record<ImpactMoment, ImpactStyle>

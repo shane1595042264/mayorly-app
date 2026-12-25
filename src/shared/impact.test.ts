@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, reduce, sampleState, sanitiseSettings, type Action, type HudEvent, type MayorlyState, type Settings } from '../core/index'
-import { deskSeen, impactFor, lastImpact, momentOf, REST_COLOR, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact } from './impact'
+import { deskSeen, impactFor, lastImpact, momentOf, REST_COLOR, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact, voiceImpact } from './impact'
 
 const now = Date.parse('2026-11-24T18:00:00Z')
 
@@ -143,6 +143,14 @@ describe('what hits the screen', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
     expect(d.wait(1000)).toBeNull()
+  })
+
+  it('voice falling asleep and waking have a style each, and none when that is off', () => {
+    const d = desk()
+    expect(voiceImpact('asleep', d.s)).toMatchObject({ style: 'silence', kicker: 'Voice is asleep', title: 'Silence' })
+    expect(voiceImpact('awake', d.s)).toMatchObject({ style: 'shatter', kicker: 'Voice listens', title: 'Awake' })
+    d.act({ type: 'settings/update', patch: { impact: { ...d.s.settings.impact, styles: { ...d.s.settings.impact.styles, asleep: 'off' } } } })
+    expect(voiceImpact('asleep', d.s)).toBeNull()
   })
 
   it('Try shows the moment as it would look now, in the style asked for', () => {

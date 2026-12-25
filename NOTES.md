@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Silence
+
+- "Go to sleep" now looks and sounds like it: with a deep boom the dark closes over the screen, a voice's wave dies down to a flat line, and it all goes back into the tomato.
+- "Wake up" breaks that silence open, with a crash like glass.
+- Settings, Sound and impact has both, with Try, and other styles for them. None turns one off, its sound as well. Neither plays in gaming mode or during a League match.
+
 ## Ask AI, out loud
 
 - Say "ask AI" and your question: "ask AI, how far is the sun from Earth?" The answer comes up in a small window over what you are doing, and your keyboard stays where it was.

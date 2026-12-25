@@ -33,7 +33,7 @@ Anything that means one of the things below. The words in bold and those beside 
 - **"What's on?"** (or *how much time is left*): shows the task on the desk and the time left, big, and says it out loud when answers are said too.
 - **"Add *line*"** (or *remind me to*): the capture box, so the clerk files it, on the calendar when it names a time (MAYOR-60). "Add milk to the shopping list" is Buy milk. What is said over a pan or of a page is no line: "add some salt", "add garlic", "add a button".
 - **"Increase my pet size"** (or *make my pet bigger*, *smaller*, *shrink my pet*; *the tomato* will do): 10% at a time, from 70 to 160%, on the computer that does it. For 15 seconds after, "bigger", "again" and "too big" go on from there (MAYOR-93).
-- **"Go to sleep"**, **"wake up"**: stop and start acting on what it hears, as Apple's Voice Control does. Asleep, it is still asleep after an update or a restart.
+- **"Go to sleep"**, **"wake up"**: stop and start acting on what it hears, as Apple's Voice Control does. Asleep, it is still asleep after an update or a restart. Both are seen and heard (below, Falling asleep and waking).
 
 "Can you pause it?" is said to somebody in the room and is no command; "can you pause the timer" names what is Mayorly's, and pauses.
 
@@ -216,6 +216,19 @@ The microphone stays open while Mayorly talks, or nobody could answer before it 
 
   It costs 2 to 4% of a core while it talks, and nothing otherwise. All of these rooms are made up: what counts is what the log says of a real one (how loud its voice came back, how well the room it knew fitted, how much of it was left, how late it was, how often it slipped, and how much spoke for somebody).
 - **Several computers in a room**: one that talks says so in the account, and the others leave everything alone meanwhile. That word takes its time, a second or two on a slow line, so the first question may be heard by another before it knows; none of them is a command.
+
+### Falling asleep and waking
+
+Whoever says "go to sleep" or "wake up", or presses their key, sees and hears it (MAYOR-86). Two moments more in Settings, Sound and impact, "Voice falls asleep" and "Voice wakes up", each with a style of its own and Try, and two styles made for them that any other moment can have as well (`hud/Impact.tsx`):
+
+- **Silence** (2.4 seconds): all sound is drawn in, and with a deep boom the dark closes over the whole screen, out of the tomato. A voice's wave across the middle dies down to a flat line and what flew along hangs still. Then the dark goes back into the tomato.
+- **Breaks open** (a second and a half): the same dark for a moment, with its flat line. It trembles, cracks run through it from the tomato, and it flies apart with a crash like glass, and light behind it.
+
+The sounds are made in `lib/sfx.ts` (`asleepCue`, `awakeCue`), of tones and noise as every cue of Mayorly's, and timed to the picture; nothing is taken from a show. They play with Sound cues on. A style of None is neither seen nor heard.
+
+- **When.** Only when somebody did it (`moment` in `service.ts`): never as it rests for a stream or comes back by itself, nor at a launch, nor as voice is turned on. "Wake up" while it rests for a stream is a waking.
+- **Not over a game**: in gaming mode, during a League match of yours and over an eye break its own board and the pet say it, as before. With reduced motion the edges glow and the sound plays.
+- **The words.** "Voice is asleep, Silence" stands in the middle, so "Asleep: say wake up" goes beside the pet instead of over it (`turned`).
 
 ### Settings, Voice
 

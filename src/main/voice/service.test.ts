@@ -58,10 +58,11 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     longer: async (_prompt: string): Promise<string | null> => null, prompts: [] as string[], letters: [] as string[], letter: null as string | null, post: 0,
     /** Ask AI, and shortcuts of their own. */
     asked89: [] as [string, string | null][], window: null as number | null, does: [] as string[], reads: [] as boolean[], pressed: [] as string[][], cannot: null as string | null,
-    logged: [] as string[], learned: [] as [string, number][], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
+    moments: [] as string[], big: false, logged: [] as string[], learned: [] as [string, number][], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
     engine,
+    moment: (m) => (w.moments.push(m), w.big),
     ears: {
       start: (on) => void (w.runs++, (w.ear = on)),
       post: (m) => {
@@ -547,6 +548,48 @@ describe('what it does with what it hears', () => {
     expect(r.w.said).toEqual(['Nothing on the desk'])
     await r.hear("switch to Baldur's Gate")
     expect(r.w.boards.at(-1)).toMatchObject({ kind: 'choose' })
+  })
+
+  it('the moment is shown when somebody puts it to sleep or wakes it, never for what it does by itself', async () => {
+    const r = listening({})
+    expect(r.w.moments).toEqual([])
+    await r.hear('go to sleep')
+    await r.hear('go to sleep')
+    await r.hear('wake up')
+    r.service.toggle()
+    r.service.toggle()
+    expect(r.w.moments).toEqual(['asleep', 'awake', 'asleep', 'awake'])
+    // It rests while a stream plays, and listens as that is over: nothing was said to it.
+    const rests = async () => {
+      for (let i = 0; i < 2; i++) (r.service.room(['Aside']), await pass(1000))
+    }
+    await rests()
+    for (let i = 0; i < 5; i++) (r.service.room([]), await pass(1000))
+    expect([r.service.status().asleep, r.w.moments.length]).toEqual([false, 4])
+    // Woken from that, or sent to sleep out of it.
+    await rests()
+    await r.hear('wake up')
+    expect(r.w.moments.slice(4)).toEqual(['awake'])
+    r.service.toggle()
+    expect(r.w.moments.slice(5)).toEqual(['asleep'])
+    // Turned off in Settings while it sleeps, and on again.
+    r.set({ on: false })
+    r.set({ on: true })
+    expect(r.w.moments).toHaveLength(6)
+  })
+
+  it('nothing of its own stands over the big words of that moment, and what it says goes beside the pet', async () => {
+    const r = listening({})
+    r.w.big = true
+    await r.hear('go to sleep')
+    expect([r.w.boards.at(-1) ?? null, r.w.said.at(-1)]).toEqual([null, 'Asleep: say wake up'])
+    await r.hear('wake up')
+    expect([r.w.boards.at(-1) ?? null, r.w.said.at(-1)]).toEqual([null, 'Listening'])
+    // In a game, or with the style off, its own board says it.
+    r.w.big = false
+    const n = r.w.said.length
+    await r.hear('go to sleep')
+    expect([r.w.boards.at(-1)?.says, r.w.said.length]).toEqual(['Asleep: say wake up', n])
   })
 
   it('go to sleep, then only wake up; its key does the same', async () => {

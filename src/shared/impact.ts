@@ -12,6 +12,8 @@ export const IMPACT_STYLES: { id: ImpactStyle; label: string }[] = [
   { id: 'edges', label: 'Edge glow' },
   { id: 'sweep', label: 'Sweep' },
   { id: 'tide', label: 'Tide' },
+  { id: 'silence', label: 'Silence' },
+  { id: 'shatter', label: 'Breaks open' },
   { id: 'off', label: 'None' },
 ]
 
@@ -26,6 +28,8 @@ export const IMPACT_MOMENTS: { id: ImpactMoment; label: string }[] = [
   { id: 'resume', label: 'Resume' },
   { id: 'tomato', label: 'Tomato grown' },
   { id: 'stop', label: 'Sitting ends' },
+  { id: 'asleep', label: 'Voice falls asleep' },
+  { id: 'awake', label: 'Voice wakes up' },
 ]
 
 /** A rest's colour: cool, where the work is warm. */
@@ -33,6 +37,9 @@ export const REST_COLOR = THEME_COLORS.sky
 /** A pause or the end of a sitting: no task's colour. */
 export const QUIET_COLOR = THEME_COLORS.slate
 export const TOMATO_COLOR = THEME_COLORS.coral
+/** Voice asleep, and awake: the night, and the first light. */
+const NIGHT = THEME_COLORS.indigo
+const DAWN = THEME_COLORS.amber
 
 /** One moment, ready to play: how, in what colour, and its words (a small line over a big one). */
 export interface Impact {
@@ -132,6 +139,12 @@ export function impactFor(events: HudEvent[], before: DeskSeen, s: MayorlyState,
   return style === 'off' ? null : { ...m, style }
 }
 
+/** Voice falls asleep or wakes up, because somebody said so or pressed its key; null when its style is off. */
+export function voiceImpact(moment: 'asleep' | 'awake', s: MayorlyState): Impact | null {
+  const style = s.settings.impact.styles[moment]
+  return style === 'off' ? null : previewImpact(moment, style, s)
+}
+
 /** Settings' Try: the moment as it would look now, in the style given. */
 export function previewImpact(moment: ImpactMoment, style: ImpactStyle, s: MayorlyState): Impact {
   const task = deskTitle(s) ?? 'Your next task'
@@ -145,6 +158,8 @@ export function previewImpact(moment: ImpactMoment, style: ImpactStyle, s: Mayor
     resume: ['Resumed', task, pulseColor(s)],
     tomato: ['Tomato grown', task, TOMATO_COLOR],
     stop: ['Sitting over', 'Stood down', QUIET_COLOR],
+    asleep: ['Voice is asleep', 'Silence', NIGHT],
+    awake: ['Voice listens', 'Awake', DAWN],
   }
   const [kicker, title, color] = words[moment]
   return { moment, style, color, kicker, title }

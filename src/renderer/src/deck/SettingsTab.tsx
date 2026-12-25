@@ -341,6 +341,8 @@ function cueOf(moment: ImpactMoment) {
   if (moment === 'switch') sfx.switch(true)
   else if (moment === 'done') sfx.clear()
   else if (moment === 'tomato') sfx.tomato()
+  else if (moment === 'asleep') sfx.asleep(true)
+  else if (moment === 'awake') sfx.awake(true)
   else sfx.block()
 }
 
@@ -351,7 +353,7 @@ function ImpactRow({ impact, set }: { impact: ImpactSettings; set: (i: ImpactSet
       scope="impact"
       title="Impact"
       desc="How each moment hits the screen. A tsunami rolls out from the tomato, and with every screen on it runs on across your other monitors."
-      setting="impact, animation, effect, ripple, tsunami, wave, shockwave, sweep, tide, glow, edges, flash, pulse, shake, words, every screen, monitors"
+      setting="impact, animation, effect, ripple, tsunami, wave, shockwave, sweep, tide, glow, edges, flash, pulse, shake, words, every screen, monitors, silence, voice asleep, wake up, boom"
     >
       <div className="impact-list">
         {IMPACT_MOMENTS.map((m) => {

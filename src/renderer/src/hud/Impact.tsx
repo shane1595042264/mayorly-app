@@ -4,6 +4,7 @@ import type { ImpactStyle } from '@core/index'
 import type { ImpactEffect } from '../../../shared/bridge'
 import { reachOf, sweepOf, type Walls } from '../../../shared/impact'
 import { bridge } from '../bridge'
+import { sfx } from '../lib/sound'
 import { SwitchPulse } from './SwitchPulse'
 import { Wobble } from './Wobble'
 
@@ -21,9 +22,13 @@ import { Wobble } from './Wobble'
 /** When the switch sound's hit lands (lib/sfx.ts, switchCue): the waves leave the tomato with it. */
 const HIT = 85
 /** Each style, from the start to the last of it gone. */
-const LENGTH: Record<Exclude<ImpactStyle, 'off'>, number> = { edges: 1100, ripple: 2300, shockwave: 950, sweep: 1350, tide: 1750 }
+const LENGTH: Record<Exclude<ImpactStyle, 'off'>, number> = { edges: 1100, ripple: 2300, shockwave: 950, sweep: 1350, tide: 1750, silence: 2450, shatter: 1500 }
 /** The words: in with the hit, held, gone. */
 const WORDS = 1750
+/** The hit of these comes later: the dark closes with the boom, and breaks with the crash (lib/sfx.ts, asleepCue and awakeCue). */
+const CLOSES = 430
+const BREAKS = 400
+const LATER: Partial<Record<ImpactStyle, number>> = { silence: CLOSES - HIT, shatter: BREAKS - HIT }
 /** The canvas's resolution against the screen's. */
 const RES = 0.5
 const ALL_WALLS: Walls = { left: true, right: true, top: true, bottom: true }
@@ -58,16 +63,21 @@ export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; w
   const [elapsed] = useState(() => Math.max(0, Date.now() - effect.at))
   const done = useRef(onDone)
   done.current = onDone
+  const later = reduce ? 0 : (LATER[style] ?? 0)
   useEffect(() => {
-    const total = Math.max(LENGTH[style], words ? WORDS : 0)
+    // A page that hears of it late plays nothing any more.
+    if (effect.sounds && Date.now() - effect.at < 500) effect.impact.moment === 'asleep' ? sfx.asleep(true) : sfx.awake(true)
+  }, [effect])
+  useEffect(() => {
+    const total = Math.max(LENGTH[style], words ? WORDS + later : 0)
     const t = setTimeout(() => done.current(), Math.max(0, total - elapsed))
     return () => clearTimeout(t)
-  }, [style, words, elapsed])
+  }, [style, words, elapsed, later])
   return (
     <div className="impact" aria-hidden style={{ '--impact': effect.impact.color } as CSSProperties}>
       {reduce || style === 'edges' ? <SwitchPulse color={effect.impact.color} onDone={() => {}} /> : <ImpactCanvas effect={effect} style={style} />}
       {words && (
-        <div className="impact-words" style={{ animationDelay: `${-elapsed}ms` }}>
+        <div className="impact-words" style={{ animationDelay: `${later - elapsed}ms` }}>
           <span className="impact-kicker">{effect.impact.kicker}</span>
           {effect.impact.title && <Wobble className="impact-title" text={effect.impact.title} still={!!reduce} />}
         </div>
@@ -98,7 +108,7 @@ function ImpactCanvas({ effect, style }: { effect: ImpactEffect; style: Exclude<
   const ref = useRef<HTMLCanvasElement>(null)
   const [g] = useState(() => geoOf(effect))
   // The jolt (the stylesheet's) lands with the hit, or for a tsunami when its first crest hits a wall.
-  const [joltAt] = useState(() => (style === 'ripple' && g.walls.length ? Math.min(...g.walls.map((w) => crestAt(w.d, 0, g.reach))) : HIT))
+  const [joltAt] = useState(() => (style === 'ripple' && g.walls.length ? Math.min(...g.walls.map((w) => crestAt(w.d, 0, g.reach))) : HIT + (LATER[style] ?? 0)))
   useEffect(() => {
     const c = ref.current
     const ctx = c?.getContext('2d')
@@ -263,6 +273,150 @@ const DRAW: Record<Exclude<ImpactStyle, 'off' | 'edges'>, Draw> = {
     ctx.fill()
     return true
   },
+
+  /**
+   * The dark closes over everything: a shell of it grows out of the tomato with a pale rim, a voice's wave across the
+   * middle dies down to a flat line as it closes, and what flew along in it stands still. Then it goes back into the tomato.
+   */
+  silence(ctx, t, g) {
+    const holds = 1720
+    const gone = 2400
+    if (t >= gone) return false
+    const lip = foam(g.rgb)
+    const back = part(t, holds, gone)
+    const r = g.reach * (back > 0 ? 1 - Math.pow(back, 1.9) : 1 - Math.pow(1 - part(t, 0, CLOSES), 2.6))
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(g.ox, g.oy, Math.max(0, r), 0, Math.PI * 2)
+    ctx.fillStyle = rgba(night(g.rgb), 0.92 - 0.08 * part(t, CLOSES, holds))
+    ctx.fill()
+    ctx.clip()
+    // Dust of the shell: flung outward with it, slower and slower, and then it hangs there.
+    for (let i = 0; i < 90; i++) {
+      const [hx, hy, hs] = [hash(i * 5.3 + 1), hash(i * 9.1 + 2), hash(i * 2.7 + 3)]
+      const [x, y] = [hx * g.W, hy * g.H]
+      const d = Math.max(1, Math.hypot(x - g.ox, y - g.oy))
+      const flung = (60 + 110 * hs) * Math.exp(-Math.max(0, t - 120) / 130)
+      const size = 2 + Math.floor(3 * hs)
+      ctx.fillStyle = rgba(lip, (0.25 + 0.55 * hs) * (1 - 0.75 * part(t, CLOSES, holds)))
+      ctx.fillRect(Math.round(x - ((x - g.ox) / d) * flung), Math.round(y - ((y - g.oy) / d) * flung), size, size)
+    }
+    voiceLine(ctx, t, g, Math.pow(1 - part(t, 60, CLOSES), 1.4), 1 - Math.pow(part(t, 900, 1550), 2))
+    ctx.restore()
+    if (r > 2 && r < g.reach) rim(ctx, g, r, 1)
+    return true
+  },
+
+  /** The same dark, for a moment, with its flat line. It trembles, cracks run through it from the tomato, and it flies apart. */
+  shatter(ctx, t, g) {
+    if (t >= LENGTH.shatter) return false
+    const dark = night(g.rgb)
+    const lip = foam(g.rgb)
+    if (t < BREAKS) {
+      ctx.fillStyle = rgba(dark, 0.88 * part(t, 0, 110))
+      ctx.fillRect(0, 0, g.W, g.H)
+      voiceLine(ctx, t, g, 0.5 * Math.pow(part(t, 140, BREAKS), 2), 1)
+    }
+    const run = part(t, 130, BREAKS)
+    let alive = t < BREAKS
+    for (const s of shardsOf(g)) {
+      if (t < BREAKS) {
+        if (run * 1.05 < s.near) continue
+        ctx.strokeStyle = rgba(lip, 0.9 * Math.min(1, (run * 1.05 - s.near) * 6))
+        ctx.lineWidth = 2.5
+        trace(ctx, s.points, 0, 0)
+        ctx.stroke()
+        continue
+      }
+      const q = part(t, BREAKS + s.near * 170, BREAKS + s.near * 170 + 560 + 260 * s.luck)
+      if (q >= 1) continue
+      alive = true
+      const far = (30 + 170 * s.luck) * q + 190 * q * q
+      ctx.save()
+      ctx.translate(s.x + s.dx * far, s.y + s.dy * far)
+      ctx.rotate((s.luck - 0.5) * 1.1 * q)
+      ctx.scale(1 - 0.45 * q, 1 - 0.45 * q)
+      trace(ctx, s.points, s.x, s.y)
+      ctx.fillStyle = rgba(dark, 0.88 * Math.pow(1 - q, 1.25))
+      ctx.fill()
+      ctx.strokeStyle = rgba(lip, 0.9 * Math.pow(1 - q, 2))
+      ctx.lineWidth = 2.5
+      ctx.stroke()
+      ctx.restore()
+    }
+    if (splash(ctx, t - BREAKS, g, 420, 460)) alive = true
+    return alive
+  },
+}
+
+/** How far `t` is from `a` to `b`, 0 to 1. */
+const part = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)))
+/** Next to black, with a breath of the colour. */
+const night = ([r, g, b]: [number, number, number]): [number, number, number] => [4 + r * 0.05, 5 + g * 0.05, 9 + b * 0.07]
+
+/** The edge of the dark, a thin pale lip with its colour glowing outward. */
+function rim(ctx: CanvasRenderingContext2D, g: Geo, r: number, a: number) {
+  ring(ctx, g.ox, g.oy, Math.max(0, r - 26), r + 60, [
+    [0, rgba(foam(g.rgb), 0)],
+    [0.26, rgba(foam(g.rgb), 0.95 * a)],
+    [0.34, rgba(g.rgb, 0.75 * a)],
+    [1, rgba(g.rgb, 0)],
+  ])
+}
+
+/** What was being said, as a wave under the words: `loud` 1 is a voice, 0 a flat line; `long` is how much of its length is left. */
+function voiceLine(ctx: CanvasRenderingContext2D, t: number, g: Geo, loud: number, long: number) {
+  const half = g.W * 0.4 * long
+  if (half < 1) return
+  const y = g.H / 2 + Math.min(150, g.H * 0.17)
+  ctx.beginPath()
+  for (let x = -half; x <= half; x += 5) {
+    // Syllables, each a swell of its own, thinner toward both ends.
+    const swell = Math.abs(Math.sin(x / 83 + t / 210) * Math.sin(x / 37 + 1.3)) * (1 - Math.pow(Math.abs(x) / (g.W * 0.4), 2))
+    const at = y + 96 * loud * swell * Math.sin(x / 7 + t / 24)
+    if (x === -half) ctx.moveTo(g.W / 2 + x, at)
+    else ctx.lineTo(g.W / 2 + x, at)
+  }
+  ctx.strokeStyle = rgba(foam(g.rgb), 0.85)
+  ctx.lineWidth = 3
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+}
+
+/** A piece of the dark: its corners, its middle, which way it flies, how near it is to the tomato (0 to 1 at the farthest corner). */
+interface Shard { points: [number, number][]; x: number; y: number; dx: number; dy: number; near: number; luck: number }
+const RAYS = 23
+const RINGS = [0, 0.1, 0.22, 0.38, 0.58, 0.82, 1.25]
+const broken = new WeakMap<Geo, Shard[]>()
+/** Cracks run out from the tomato and across one another; the pieces between them that this screen sees, the same every frame. */
+function shardsOf(g: Geo): Shard[] {
+  const had = broken.get(g)
+  if (had) return had
+  const corner = (i: number, k: number): [number, number] => {
+    const ray = i % RAYS
+    // Far from even, or it looks like a spider's web and not like something that breaks.
+    const angle = ((i + 0.7 * (hash(ray * 3.1 + 7) - 0.5) + (k ? 0.75 * (hash(ray * 5.7 + k * 11) - 0.5) : 0)) * Math.PI * 2) / RAYS
+    const r = RINGS[k] * g.reach * (1 + 0.62 * (hash(ray * 8.3 + k * 4.9) - 0.5))
+    return [g.ox + Math.cos(angle) * r, g.oy + Math.sin(angle) * r]
+  }
+  const all: Shard[] = []
+  for (let k = 0; k + 1 < RINGS.length; k++) {
+    for (let i = 0; i < RAYS; i++) {
+      const points = [corner(i, k), corner(i, k + 1), corner(i + 1, k + 1), ...(k ? [corner(i + 1, k)] : [])]
+      const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])]
+      if (Math.max(...xs) < 0 || Math.min(...xs) > g.W || Math.max(...ys) < 0 || Math.min(...ys) > g.H) continue
+      const [x, y] = [xs.reduce((a, v) => a + v, 0) / xs.length, ys.reduce((a, v) => a + v, 0) / ys.length]
+      const d = Math.max(1, Math.hypot(x - g.ox, y - g.oy))
+      all.push({ points, x, y, dx: (x - g.ox) / d, dy: (y - g.oy) / d, near: Math.min(1, RINGS[k]), luck: hash(i * 6.1 + k * 17.3) })
+    }
+  }
+  broken.set(g, all)
+  return all
+}
+function trace(ctx: CanvasRenderingContext2D, points: [number, number][], x: number, y: number) {
+  ctx.beginPath()
+  points.forEach((p, i) => (i ? ctx.lineTo(p[0] - x, p[1] - y) : ctx.moveTo(p[0] - x, p[1] - y)))
+  ctx.closePath()
 }
 
 /** One crest round (cx, cy): colour building to a lip of foam at radius r, a thin wash behind it. */

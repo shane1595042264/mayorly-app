@@ -2298,7 +2298,7 @@ function carryOut(s: MayorlyState, had: DeviceOrder[], incoming: DeviceOrder[], 
   return patches.length ? sanitiseSettings(patches.reduce<Settings>((x, p) => setHere(mergeSettings(x, p), p, ctx.device), s.settings)) : s.settings
 }
 
-const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide']
+const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter']
 
 function sanitiseImpact(c: Partial<ImpactSettings> | undefined, switchPulse: boolean | undefined): ImpactSettings {
   const base = DEFAULT_SETTINGS.impact

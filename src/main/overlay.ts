@@ -287,7 +287,7 @@ export class Overlay {
    * and the distance to the farthest corner of them all, with the tomato in their own pixels, so a
    * tsunami from the tomato runs off one screen and on into the next. The words show on the tomato's.
    */
-  impact(impact: Impact, words: boolean) {
+  impact(impact: Impact, words: boolean, sounds = false) {
     if (this.win.isDestroyed()) return
     const own = this.display()
     const displays = this.everyScreen ? screen.getAllDisplays() : [own]
@@ -303,7 +303,7 @@ export class Overlay {
     for (const [i, d] of displays.entries()) {
       const r = d.workArea
       const walls = wallsOf(bounds[i], bounds)
-      const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, at, words: words && d.id === own.id }
+      const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, at, words: words && d.id === own.id, sounds: sounds && d.id === own.id }
       if (!mac && d.id === own.id) this.win.webContents.send(IPC.effect, e)
       else this.effectsOn(d).play(e)
     }

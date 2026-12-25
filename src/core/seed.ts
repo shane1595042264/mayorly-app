@@ -91,7 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoStartRest: true,
   sound: true,
   impact: {
-    styles: { switch: 'ripple', done: 'shockwave', rest: 'tide', work: 'sweep', start: 'edges', pause: 'edges', resume: 'edges', stop: 'tide', tomato: 'edges' },
+    styles: { switch: 'ripple', done: 'shockwave', rest: 'tide', work: 'sweep', start: 'edges', pause: 'edges', resume: 'edges', stop: 'tide', tomato: 'edges', asleep: 'silence', awake: 'shatter' },
     everyScreen: false,
     words: true,
   },

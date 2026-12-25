@@ -19,6 +19,7 @@ export function demoVoice(o: {
   dispatch: (a: Action, why?: SwitchWhy) => void
   effect: (e: Effect) => void
   say: (text: string) => void
+  moment: (m: 'asleep' | 'awake') => boolean
   asks: ReturnType<typeof demoAsks>
 }): { bridge: NonNullable<Bridge['voice']>; hear: (text: string, answer?: string, then?: object) => Promise<unknown>; asks: (text: string) => { system: string; prompt: string } | null; set: (s: Partial<VoiceStatus>) => void } {
   const lights = new Set<(l: VoiceLight) => void>()
@@ -50,6 +51,7 @@ export function demoVoice(o: {
     o.effect({ kind: 'voice', board: { ...board, until: Date.now() + 600_000, ms: 600_000, saying: i - 1 } })
     saying = setTimeout(() => ask(board, aloud, i + 1), 420 + 62 * aloud[i].length)
   }
+  const turned = () => voice.state.asleep !== now.asleep && (set({ asleep: voice.state.asleep }), o.moment(voice.state.asleep ? 'asleep' : 'awake'))
   /** It is silent, and the time to answer runs. */
   const asked = (cut: boolean) => {
     clearTimeout(saying)
@@ -118,9 +120,11 @@ export function demoVoice(o: {
       if (!shown) return
       heardAt = Date.now()
       const { board } = shown
+      // The moment is said big in the middle of the screen: its words go beside the pet, as in the app.
+      const line = turned() && board?.kind === 'line' ? board.says : undefined
       if (board && board.kind !== 'line' && o.state().settings.voice.talk) ask(board, shown.aloud)
-      else if (!keeps) put(board)
-      if (shown.caption) o.say(shown.caption)
+      else if (!keeps) put(line ? null : board)
+      if (line ?? shown.caption) o.say((line ?? shown.caption)!)
     },
   })
   const phrases = ['Switch to the dishes', 'Pause the timer', "What am I on", 'Take the second one', 'Go back to the last task', 'Skip the rest', 'Switch to the dishes', 'Pause the timer']

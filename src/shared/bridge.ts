@@ -145,6 +145,8 @@ export interface ImpactEffect {
   at: number
   /** This window shows the words: the tomato's screen. */
   words: boolean
+  /** This window plays the moment's own sound: voice falling asleep and waking have no other cue. */
+  sounds?: boolean
 }
 
 /** What voice shows big in the middle of the tomato's screen, or null: it is over. */

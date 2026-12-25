@@ -103,8 +103,8 @@ function drop(a: BaseAudioContext, from: number, to: number, at: number, fall: n
   o.stop(at + dur + 0.02)
 }
 
-/** Air pulled past the ear: noise through a band that rises, swelling into the moment it ends. */
-function whoosh(a: BaseAudioContext, at: number, dur: number, gain: number, out: AudioNode) {
+/** Air pulled past the ear: noise through a band that rises (or falls), swelling into the moment it ends. */
+function whoosh(a: BaseAudioContext, at: number, dur: number, gain: number, out: AudioNode, from = 500, to = 4200) {
   const len = Math.floor(a.sampleRate * dur)
   const buf = a.createBuffer(1, len, a.sampleRate)
   const d = buf.getChannelData(0)
@@ -114,8 +114,8 @@ function whoosh(a: BaseAudioContext, at: number, dur: number, gain: number, out:
   const bp = a.createBiquadFilter()
   bp.type = 'bandpass'
   bp.Q.value = 0.9
-  bp.frequency.setValueAtTime(500, at)
-  bp.frequency.exponentialRampToValueAtTime(4200, at + dur)
+  bp.frequency.setValueAtTime(from, at)
+  bp.frequency.exponentialRampToValueAtTime(to, at + dur)
   const g = a.createGain()
   g.gain.setValueAtTime(0.0001, at)
   g.gain.exponentialRampToValueAtTime(gain, at + dur * 0.85)
@@ -180,10 +180,39 @@ export function switchCue(a: BaseAudioContext, t: number) {
   tone(a, 2349, hit + 0.055, 0.14, 0.06, 'triangle', out)
 }
 
-/** The switch cue as samples, for listening to it outside the app. */
-export async function renderSwitch(sampleRate = 44100): Promise<AudioBuffer> {
-  const off = new OfflineAudioContext(1, Math.ceil(sampleRate * 0.7), sampleRate)
-  switchCue(off, 0.01)
+/**
+ * Voice falls asleep: all sound is drawn in, a deep boom as the dark closes (hud/Impact.tsx, CLOSES), what it leaves in the
+ * ears, and at the end the dark goes back into the tomato with a small sound of its own.
+ */
+export function asleepCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a)
+  whoosh(a, t, 0.43, 0.42, out, 2600, 170)
+  const hit = t + 0.43
+  drop(a, 82, 27, hit, 0.7, 1.6, 0.5, 'sine', body)
+  drop(a, 164, 62, hit, 0.4, 0.8, 0.42, 'sine', body)
+  drop(a, 260, 90, hit, 0.1, 0.3, 0.4, 'triangle', body)
+  click(a, hit, 0.55, 800, out)
+  tone(a, 3136, hit + 0.03, 0.9, 0.007)
+  whoosh(a, t + 1.78, 0.6, 0.05, out, 260, 1500)
+  click(a, t + 2.38, 0.16, 1500, out)
+}
+
+/** Voice wakes: cracks run through the silence, faster and faster, it bursts like glass (BREAKS), and there is light. */
+export function awakeCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a)
+  drop(a, 80, 230, t + 0.08, 0.32, 0.36, 0.03, 'sine', out)
+  for (const [i, at] of [0.13, 0.2, 0.255, 0.3, 0.335, 0.36, 0.38].entries()) click(a, t + at, 0.16 + 0.05 * i, 2600 + 620 * ((i * 3) % 7), out)
+  const hit = t + 0.4
+  drop(a, 120, 48, hit, 0.12, 0.3, 0.7, 'sine', body)
+  for (const [i, hz] of [5200, 3400, 6900, 4400, 7800].entries()) click(a, hit + i * 0.021, 0.78 - 0.12 * i, hz, out)
+  for (const [i, hz] of [2794, 3520, 4186, 5274].entries()) tone(a, hz, hit + 0.012 * i, 0.55 - 0.07 * i, 0.045)
+  for (const [i, hz] of [523, 784, 1047].entries()) tone(a, hz, hit + 0.05 + 0.05 * i, 1.1, 0.13 - 0.025 * i, 'triangle')
+}
+
+/** One of these as samples, for listening to it outside the app. */
+export async function renderCue(cue: (a: BaseAudioContext, t: number) => void, seconds: number, sampleRate = 44100): Promise<AudioBuffer> {
+  const off = new OfflineAudioContext(1, Math.ceil(sampleRate * seconds), sampleRate)
+  cue(off, 0.01)
   return off.startRendering()
 }
 
@@ -238,6 +267,15 @@ export const sfx = {
       tone(a, f, t + at, 1.1, 0.09)
       tone(a, f * 2, t + at, 0.6, 0.025)
     }
+  },
+  /** Somebody put voice to sleep, or woke it. The page that shows it knows no settings, so whoever sends it there says whether it sounds. */
+  asleep(preview = false) {
+    const a = ac(preview)
+    if (a) asleepCue(a, a.currentTime + 0.005)
+  },
+  awake(preview = false) {
+    const a = ac(preview)
+    if (a) awakeCue(a, a.currentTime + 0.005)
   },
   tick() {
     const a = ac()

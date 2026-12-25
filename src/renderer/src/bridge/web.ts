@@ -4,7 +4,7 @@ import {
 } from '@core/index'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
 import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
-import { deskSeen, impactFor, previewImpact, type Impact } from '../../../shared/impact'
+import { deskSeen, impactFor, previewImpact, voiceImpact, type Impact } from '../../../shared/impact'
 import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
@@ -53,8 +53,8 @@ export function createWebBridge(): Bridge {
   const cmdSubs = new Set<(c: Command) => void>()
   const effectSubs = new Set<(e: Effect) => void>()
   /** A moment hitting this page's screen: the page finds its own tomato and corners (hud/Impact.tsx). */
-  const playImpact = (impact: Impact) => {
-    const e: Effect = { kind: 'impact', impact, origin: null, reach: null, sweep: null, walls: null, at: Date.now(), words: state.settings.impact.words }
+  const playImpact = (impact: Impact, sounds = false) => {
+    const e: Effect = { kind: 'impact', impact, origin: null, reach: null, sweep: null, walls: null, at: Date.now(), words: state.settings.impact.words, sounds }
     effectSubs.forEach((f) => f(e))
   }
 
@@ -138,7 +138,13 @@ export function createWebBridge(): Bridge {
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
   // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
   const asks = scratch ? demoAsks(() => state) : undefined
-  const voice = asks && demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say, asks })
+  const moment = (m: 'asleep' | 'awake') => {
+    const hit = voiceImpact(m, state)
+    if (!hit || state.settings.gaming) return false
+    playImpact(hit, state.settings.sound)
+    return state.settings.impact.words
+  }
+  const voice = asks && demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say, moment, asks })
   if (asks) asks.bridge.keys = () => cmdSubs.forEach((f) => f('aiKeys'))
   if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, answers: asks!.answers, switches: () => switches }
 

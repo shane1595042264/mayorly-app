@@ -35,7 +35,7 @@ import { awayLine, LATE_MS } from '../shared/away'
 import { lockedNow } from './locked'
 import { leagueHolds } from '../shared/leagueplay'
 import { loadHolds, onBg3 } from '../shared/gameload'
-import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact } from '../shared/impact'
+import { IMPACT_MOMENTS, IMPACT_STYLES, deskSeen, impactFor, previewImpact, voiceImpact, type Impact } from '../shared/impact'
 import { sealedClerkStore } from './ai/store'
 import { signInWithGoogle } from './auth'
 import { accountsConfigured, config } from './config'
@@ -470,6 +470,7 @@ function boot() {
     },
     say: (text) => say({ phase: 'done', text, immersive: true }),
     board: (b) => overlay.voice(b),
+    moment: (m) => strike(voiceImpact(m, engine.state), engine.state.settings.sound),
     changed: () => {
       trayAgain()
       answers.look()
@@ -817,10 +818,16 @@ function boot() {
     // the style chosen for that moment, from the tomato, on every screen when asked (shared/impact.ts).
     const hit = engine.away || late || events.length < all.length ? null : impactFor(events, seen, state, device.id)
     seen = deskSeen(state)
-    // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs. Nor over the black of an eye break.
-    if (hit && !quitting && !state.settings.gaming && ownLeagueMatchNow() !== true && !eyes.up()) overlay.impact(hit, state.settings.impact.words)
+    strike(hit)
     showChore(state)
   })
+  // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs. Nor over the black of an eye break.
+  function strike(hit: Impact | null, sounds = false): boolean {
+    const { gaming, impact } = engine.state.settings
+    if (!hit || quitting || gaming || ownLeagueMatchNow() === true || eyes.up()) return false
+    overlay.impact(hit, impact.words, sounds)
+    return impact.words
+  }
   // The chore a rest asks for, beside the pet of the computer that runs the desk, and never over a game.
   let choreGoes: NodeJS.Timeout | null = null
   const showChore = (state: MayorlyState) => {
