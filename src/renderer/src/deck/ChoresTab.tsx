@@ -9,7 +9,7 @@ import { choreLine, choreRefused, choresFrom, dayText, doneText, everyN, everyTe
 import { REST_COLOR } from '../../../shared/impact'
 import { isEnter } from '../../../shared/ime'
 import { requestSettings } from '../lib/deckTab'
-import { useListKeys } from '../lib/listkeys'
+import { reveal, useListKeys } from '../lib/listkeys'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
 import { useLeave } from '../lib/useLeave'
@@ -255,6 +255,8 @@ function Editor({ c, today, renameTick, say }: { c: Chore; today: string; rename
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => setV(c.title), [c.title])
   useEffect(() => { if (renameTick) box.current?.select() }, [renameTick])
+  // Opened at the foot of the list, all of it comes into view, also when how often takes another line.
+  useEffect(() => reveal(box.current?.closest('[data-row]') ?? null), [c.repeat?.every])
   const keep = () => {
     const title = choreTitle(v)
     if (title === c.title) return
