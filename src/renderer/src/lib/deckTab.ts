@@ -16,6 +16,18 @@ export function takeDeckTab(): string | null {
   return t
 }
 
+let area: string | null = null
+/** The deck on Settings, at one of its areas ('clerk'): the window with an AI's answer has nobody to ask. */
+export function requestSettings(id: string) {
+  area = id
+  requestDeckTab('Settings')
+}
+export function takeSettingsArea(): string | null {
+  const a = area
+  area = null
+  return a
+}
+
 export function onDeckTab(fn: (tab: string) => void): () => void {
   subs.add(fn)
   return () => void subs.delete(fn)

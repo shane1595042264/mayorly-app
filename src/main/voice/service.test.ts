@@ -56,6 +56,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     reader: null as string | null, limited: false, rooms: [] as Told[], read: async (_r: Told): Promise<{ steps: Step[]; model: string; ms: number } | null> => null,
     /** What an AI answers to a longer request, and what it was asked; words for its makers, and why they did not go. */
     longer: async (_prompt: string): Promise<string | null> => null, prompts: [] as string[], letters: [] as string[], letter: null as string | null, post: 0,
+    /** Ask AI, and shortcuts of their own. */
+    asked89: [] as [string, string | null][], window: null as number | null, does: [] as string[], reads: [] as boolean[], pressed: [] as string[][], cannot: null as string | null,
     logged: [] as string[], learned: [] as [string, number][], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
@@ -114,7 +116,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       else lands()
     },
     pickTask: () => w.pick(),
-    readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), understand: async (r) => (w.rooms.push(r), w.read(r)),
+    readers: () => ({ names: w.reader ? [w.reader] : [], limited: w.limited }), answerers: () => ({ quick: w.reader ? [w.reader] : [], better: w.reader ? [w.reader] : [] }), presses: () => true, understand: async (r) => (w.rooms.push(r), w.read(r)),
     more: async (q, read) => {
       w.prompts.push(q.prompt)
       const at = Date.now()
@@ -122,6 +124,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       const answer = text === null ? null : read(text)
       return answer === null ? null : { answer, model: 'claude-haiku-5-5', ms: Date.now() - at }
     },
+    answers: { ask: (x, or) => void (w.asked89.push([x, or]), (w.window = Date.now())), at: () => w.window, does: (what) => (w.does.push(what), what === 'close' ? ((w.window = null), null) : what === 'copy' ? 'Copied the answer' : service.read(['About 8 minutes.', 'It varies.'])), said: (on) => void (w.reads.push(on), (w.window &&= Date.now())) },
+    press: async (t, x) => (w.pressed.push([t.keys, x]), w.cannot),
     tellMakers: async (text) => {
       if (w.post) await new Promise((done) => setTimeout(done, w.post))
       return w.letter ?? (w.letters.push(text), null)
@@ -164,7 +168,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       return { pieces: now.flatMap((m) => (m.type === 'piece' ? [m.i] : [])), all: now.some((m) => m.type === 'last'), hushed: now.some((m) => m.type === 'hush'), times: w.talk.filter((m) => m.type === 'talk').length }
     },
     async hear(text: string, more: Partial<Heard> = {}) {
-      w.ear?.({ type: 'heard', text, plain: text, sure: 0.95, strain: 0, loud: -40, ms: 900, quiet: 4000, who: ME, lag: 340, ...more })
+      w.ear?.({ type: 'heard', text, plain: text, sure: 0.95, strain: 0, bent: 0, loud: -40, ms: 900, quiet: 4000, who: ME, lag: 340, ...more })
       await vi.advanceTimersByTimeAsync(0)
     },
   }
@@ -627,6 +631,157 @@ describe('what it does with what it hears', () => {
   })
 })
 
+const TRIGGERS = [
+  { id: 'ask', words: 'ask AI', does: 'ask' as const, keys: '', enter: true },
+  { id: 'm', words: 'mute me', does: 'keys' as const, keys: 'Command+Shift+A', enter: true },
+  { id: 'n', words: 'take a note', does: 'type' as const, keys: 'Alt+N', enter: true },
+]
+
+describe('words of their own', () => {
+  it('"ask AI" and a question goes to the window with its answer, which shows by itself', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    await r.hear('Hey, ask AI, how far is the sun from Earth?')
+    expect(r.w.asked89).toEqual([['how far is the sun from Earth?', null]])
+    // Nothing on the board, nor beside the pet: the window is there. And nothing of it is written down.
+    expect([r.w.boards.filter(Boolean), r.w.said]).toEqual([[], []])
+    expect(r.w.logged.join('\n')).toMatch(/words of their own, ask: 900 ms/)
+    expect(r.w.logged.join('\n')).not.toMatch(/sun|earth/i)
+    // With an answer up, what is said of it counts, and is what is expected next.
+    expect(r.w.posted.filter((m) => m.type === 'expect').at(-1)).toMatchObject({ own: TRIGGERS, answer: true, phrases: expect.arrayContaining(['ask AI', 'mute me', 'close it', 'read it out loud']) })
+    await r.hear('read it out loud')
+    await r.hear('copy that')
+    expect(r.w.said.at(-1)).toBe('Copied the answer')
+    await r.hear('close it')
+    expect(r.w.does).toEqual(['read', 'copy', 'close'])
+    expect(r.w.posted.filter((m) => m.type === 'expect').at(-1)).toMatchObject({ answer: false })
+    await r.hear('close it')
+    expect(r.w.does).toHaveLength(3)
+  })
+
+  it('"ask AI" alone asks what, and takes the next thing said', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    await r.hear('ask AI')
+    expect(r.w.boards.at(-1)).toMatchObject({ kind: 'ask', says: 'What do you want to ask?', ms: 15_000 })
+    expect(r.w.posted.filter((m) => m.type === 'expect').at(-1)).toMatchObject({ open: true })
+    await pass(6_000)
+    // It is not asked yet: the board waits as long again.
+    const until = r.w.boards.at(-1)!.until
+    await r.hear('hold on')
+    expect(r.w.boards.at(-1)!.until).toBe(until + 6_000)
+    await r.hear('why do cats purr')
+    expect([r.w.asked89, r.w.boards.at(-1)]).toEqual([[['why do cats purr', null]], null])
+    await r.hear('ask AI')
+    await r.hear('never mind')
+    await r.hear('ask AI')
+    await r.hear('switch to the dishes')
+    expect([r.w.asked89.length, r.title()]).toEqual([1, 'Dishes'])
+  })
+
+  it('waits for the rest of a question that stops in the middle, and sends what there is when nobody goes on', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    r.w.speaks = { name: 'Samantha', plain: true }
+    await r.hear('ask AI, how far is')
+    expect(r.w.boards.at(-1)).toMatchObject({ kind: 'ask', says: 'How far is…', ms: 6_000 })
+    // It says nothing into that.
+    expect(r.w.made).toEqual([])
+    await pass(3_000)
+    await r.hear('the moon from here?')
+    expect(r.w.asked89).toEqual([['how far is the moon from here?', null]])
+    await r.hear('ask AI, who can')
+    await pass(20_000)
+    expect(r.w.asked89.at(-1)).toEqual(['who can', null])
+    await r.hear('ask AI, who can')
+    await r.hear('forget it')
+    await pass(20_000)
+    expect(r.w.asked89).toHaveLength(2)
+  })
+
+  it('presses a shortcut, types what was said after it, and says why where it cannot', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    await r.hear('mute me')
+    await r.hear('take a note, the sink drips again')
+    expect(r.w.pressed).toEqual([['Command+Shift+A', ''], ['Alt+N', 'the sink drips again']])
+    // What it heard says what became of each, also of what is only known later.
+    r.service.watch(true)
+    await r.hear('mute me')
+    r.w.cannot = 'macOS does not let Mayorly press keys yet: Settings, Voice'
+    await r.hear('mute me')
+    await r.hear('ask AI how far is the moon')
+    await r.hear('copy it')
+    await r.hear('close it')
+    expect(r.service.status().recent.map((x) => x.did)).toEqual(['Closed the answer', 'Copied the answer', 'Asked your AI', r.w.cannot, 'Pressed its shortcut'])
+    expect(r.w.said).toContain('macOS does not let Mayorly press keys yet: Settings, Voice')
+    expect(r.w.logged.join('\n')).not.toMatch(/sink/)
+  })
+
+  it('reads an answer out loud, and is quiet when somebody speaks or it is closed', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    // No voice yet, or nothing in it for one: why, for the pet to say.
+    expect(r.service.read(['One.'])).toBe('No voice is ready to read it with')
+    r.w.speaks = { name: 'Samantha', plain: true }
+    expect(r.service.read([])).toBe('Nothing in it to read out loud')
+    expect(r.service.read(['About 150 million km.', 'Light takes 8 minutes.'])).toBeNull()
+    await pass(50)
+    expect([r.aloud().pieces, r.w.reads]).toEqual([[0, 1], [true]])
+    // Settings that change meanwhile leave it alone, though nothing else is said out loud here.
+    r.service.look()
+    expect(r.aloud().hushed).toBe(false)
+    await r.done()
+    expect(r.w.reads).toEqual([true, false])
+    r.service.read(['One.'])
+    await pass(50)
+    await r.hear('shut up')
+    expect([r.aloud().hushed, r.w.reads]).toEqual([true, [true, false, true, false]])
+    r.service.read(['One.'])
+    await pass(50)
+    r.service.read(null)
+    expect([r.aloud().hushed, r.w.reads.at(-1)]).toEqual([true, false])
+    r.service.read(['One.'])
+    await pass(50)
+    await r.hear('ask AI how far is the moon')
+    expect([r.aloud().hushed, r.w.reads.at(-1), r.w.asked89]).toEqual([true, false, [['how far is the moon', null]]])
+    // Put to sleep in the middle of it.
+    r.service.read(['One.'])
+    await pass(50)
+    r.service.toggle()
+    expect([r.aloud().hushed, r.w.reads.at(-1)]).toEqual([true, false])
+  })
+
+  it('has a voice ready and knows of calls as an answer comes up, though it says nothing else out loud', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS, talk: false, any: false, playing: 'listen' } })
+    expect([r.w.readied.at(-1), r.w.callsWanted]).toEqual([false, false])
+    await r.hear('ask AI how far is the moon')
+    r.service.look()
+    expect([r.w.readied.at(-1), r.w.callsWanted]).toEqual([true, 'asked'])
+    r.w.speaks = { name: 'Samantha', plain: true }
+    await r.hear('read it out loud')
+    await pass(50)
+    expect(r.aloud().pieces).toEqual([0, 1])
+    // It goes on being said to it, by a short word that hardly came through as well.
+    await r.hear('stop', { perhaps: true, own: 0 })
+    expect([r.aloud().hushed, r.w.window === null]).toEqual([true, false])
+    await r.hear('close it')
+    r.service.look()
+    expect([r.w.readied.at(-1), r.w.callsWanted]).toEqual([false, false])
+  })
+
+  it('stops reading when it is told never to talk, and a question it was asking gets its time', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS, talk: true } })
+    r.w.speaks = { name: 'Samantha', plain: true }
+    r.service.read(['About 150 million km.'])
+    await pass(50)
+    r.service.talks()
+    expect([r.aloud().hushed, r.w.reads.at(-1)]).toEqual([true, false])
+    r.service.talks()
+    await r.hear('switch to the report or the dishes')
+    await r.hear('ask AI')
+    await pass(50)
+    expect(r.w.boards.at(-1)!.until - Date.now()).toBeGreaterThan(60_000)
+    r.service.read(['About 150 million km.'])
+    expect(r.w.boards.at(-1)!.until - Date.now()).toBe(15_000)
+  })
+})
+
 describe('whose voice it is', () => {
   const print = voiceprint(Array.from({ length: 6 }, () => ME))
 
@@ -752,7 +907,7 @@ describe('any wording, read by an AI of theirs', () => {
 
   it('is begun on while it waits whether more comes, and asked once', async () => {
     const r = minded()
-    const words = { text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, who: ME, ms: 900 }
+    const words = { text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, bent: 0, who: ME, ms: 900 }
     r.w.ear!({ type: 'soon', ...words })
     await pass(350)
     expect([r.w.rooms.length, r.service.light().thinking]).toEqual([1, true])
@@ -764,7 +919,7 @@ describe('any wording, read by an AI of theirs', () => {
 
   it('more words after a breath are another question: the first answer is nobody\'s', async () => {
     const r = minded()
-    r.w.ear!({ type: 'soon', text: 'I need to do the dishes', plain: 'I need to do the dishes', sure: 0.9, strain: 0, who: ME, ms: 900 })
+    r.w.ear!({ type: 'soon', text: 'I need to do the dishes', plain: 'I need to do the dishes', sure: 0.9, strain: 0, bent: 0, who: ME, ms: 900 })
     await pass(300)
     r.at.answer = 'none'
     await r.hear('I need to do the dishes, my mother always says')
@@ -780,7 +935,7 @@ describe('any wording, read by an AI of theirs', () => {
     call.w.calls = []
     const taught = minded({ print: voiceprint([ME, ME, ME, ME]) })
     await taught.hear(line, { who: TV })
-    taught.w.ear!({ type: 'soon', text: line, plain: line, sure: 0.9, strain: 0, who: TV, ms: 900 })
+    taught.w.ear!({ type: 'soon', text: line, plain: line, sure: 0.9, strain: 0, bent: 0, who: TV, ms: 900 })
     const off = minded({ voice: { any: false } })
     await off.hear(line)
     const keyless = minded()
@@ -809,7 +964,7 @@ describe('any wording, read by an AI of theirs', () => {
     await pass(0)
     expect(r.service.status().blindToCalls).toBe(true)
     await r.hear("I'm gonna go do the dishes now")
-    r.w.ear!({ type: 'soon', text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, who: ME, ms: 900 })
+    r.w.ear!({ type: 'soon', text: "I'm gonna go do the dishes now", plain: "I'm gonna go do the dishes now", sure: 0.9, strain: 0, bent: 0, who: ME, ms: 900 })
     await pass(SEC)
     expect([r.w.rooms.length, r.title(), r.service.light().thinking, r.service.status().recent[0].did]).toEqual([0, 'Report', false, 'Said in a call'])
     // Nor does the clerk, which is an AI too, look for a name the book cannot find.
@@ -956,7 +1111,7 @@ describe('any wording, read by an AI of theirs', () => {
 
   it('asks anew when the list changed while the pause after the words went on: a number is another task by then', async () => {
     const r = minded()
-    const words = { text: "okay time to play baldur's gate", plain: "okay time to play baldur's gate", sure: 0.9, strain: 0, who: ME, ms: 1400 }
+    const words = { text: "okay time to play baldur's gate", plain: "okay time to play baldur's gate", sure: 0.9, strain: 0, bent: 0, who: ME, ms: 1400 }
     r.at.answer = "go {Baldur's Gate 3}"
     r.w.ear!({ type: 'soon', ...words })
     await pass(200)
@@ -1146,7 +1301,7 @@ describe('a longer request', () => {
     await pass(13 * SEC)
     const asked = r.w.rooms.length
     reads(r, { do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] }, { ms: 3000 })
-    r.w.ear!({ type: 'soon', text: 'oh around noon', plain: 'oh around noon', sure: 0.9, strain: 0, who: ME, ms: 900 })
+    r.w.ear!({ type: 'soon', text: 'oh around noon', plain: 'oh around noon', sure: 0.9, strain: 0, bent: 0, who: ME, ms: 900 })
     await r.hear('oh, around noon')
     // Its time is up while an AI reads the answer, and somebody else says something: it is still the answer.
     await pass(2500)
@@ -1945,7 +2100,7 @@ describe('out loud', () => {
     r.says(1)
     await pass(900)
     await r.cuts()
-    const soon = (text: string, sure: number) => r.w.ear!({ type: 'soon', text, plain: text, sure, strain: 0, who: ME, ms: 800 })
+    const soon = (text: string, sure: number) => r.w.ear!({ type: 'soon', text, plain: text, sure, strain: 0, bent: 0, who: ME, ms: 800 })
     soon("Hey, what's on you?", 0.41)
     await pass(100)
     expect(r.w.rooms).toEqual([])
@@ -2214,6 +2369,22 @@ describe('two computers in one room', () => {
     }
   })
 
+
+  it('"ask AI" is answered on one of them, and what is said to its window is that one\'s alone', async () => {
+    const { mac, pc, say } = await pair()
+    say('ask AI how far is the sun')
+    await pass(4 * SEC)
+    expect([mac.w.asked89.length, pc.w.asked89.length]).toEqual([1, 0])
+    say('close it')
+    await pass(4 * SEC)
+    expect([mac.w.does, pc.w.does]).toEqual([['close'], []])
+    say('ask AI')
+    await pass(4 * SEC)
+    say('how far is the moon')
+    await pass(4 * SEC)
+    expect([mac.w.asked89.map(([x]) => x), pc.w.asked89]).toEqual([['how far is the sun', 'how far is the moon'], []])
+  })
+
   it('also where the clerk takes its time over a line, and two are said in a row', async () => {
     const x = await pair({ mac: { clerk: 3000 }, pc: { clerk: 3000 } })
     x.say('add buy eggs')
@@ -2327,7 +2498,7 @@ describe('two computers in one room', () => {
     await pass(900)
     x.say('Hey Siri', { mac: null })
     await pass(900)
-    x.pc.w.ear!({ type: 'soon', text: words, plain: words, sure: 0.9, strain: 0, who: ME, ms: 2000 })
+    x.pc.w.ear!({ type: 'soon', text: words, plain: words, sure: 0.9, strain: 0, bent: 0, who: ME, ms: 2000 })
     x.say(words, { mac: null })
     await pass(8 * SEC)
     expect(x.pc.w.rooms).toEqual([])
@@ -2556,6 +2727,21 @@ describe('while a stream, a film or music plays in the room', () => {
     }
   }
   const dishes = () => listening()
+
+  it('the words of one\'s own are none meanwhile, and are again as it stops', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    r.service.room(['Aside'])
+    await pass(1000)
+    r.service.room(['Aside'])
+    await r.hear('ask AI how far is the moon')
+    expect(r.w.asked89).toEqual([])
+    for (let i = 0; i < 5; i++) {
+      await pass(1000)
+      r.service.room([])
+    }
+    await r.hear('ask AI how far is the moon')
+    expect(r.w.asked89).toEqual([['how far is the moon', null]])
+  })
 
   it('it is looked at once a second, and rests as soon as that lasts: nothing said is a command', async () => {
     const r = dishes()

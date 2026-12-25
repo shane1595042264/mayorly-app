@@ -15,6 +15,7 @@ import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modif
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
+import { onDeckTab, takeSettingsArea } from '../lib/deckTab'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
 import { ArtIcon } from '../lib/Pixel'
@@ -67,7 +68,15 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
   const ai = useAi()
   const admin = !!ai.free?.admin
   const areas = AREAS.filter((a) => (a.id === 'admin' ? admin : a.id === 'voice' ? !!bridge.voice : kind === 'electron' || !a.electron))
-  const [area, setArea] = useState<AreaId>(() => (areas.some((a) => a.id === lastArea) ? lastArea : 'timer'))
+  const [area, setArea] = useState<AreaId>(() => {
+    const asked = takeSettingsArea()
+    return areas.find((a) => a.id === asked)?.id ?? (areas.some((a) => a.id === lastArea) ? lastArea : 'timer')
+  })
+  useEffect(() => onDeckTab(() => {
+    const asked = takeSettingsArea()
+    const to = AREAS.find((a) => a.id === asked)
+    if (to) go(to.id)
+  }), [])
   useEffect(() => {
     lastArea = area
   }, [area])
@@ -698,8 +707,8 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
         </div>
         {busy === 'add' && <span className="field-help">Listing the key's models, then one tiny request to the cheapest.</span>}
         {error && <span className="field-error">{error}</span>}
-        {ai.usage.calls + ai.usage.heard > 0 && (
-          <span className="field-help">Last {ai.usage.days} days: {[ai.usage.calls > 0 && `${ai.usage.calls} filed by the clerk`, ai.usage.heard > 0 && `${ai.usage.heard} said and read for voice`].filter(Boolean).join(', ')}, about {dollars(ai.usage.costMicroUsd)}.</span>
+        {ai.usage.calls + ai.usage.heard + ai.usage.asked > 0 && (
+          <span className="field-help">Last {ai.usage.days} days: {[ai.usage.calls > 0 && `${ai.usage.calls} filed by the clerk`, ai.usage.heard > 0 && `${ai.usage.heard} said and read for voice`, ai.usage.asked > 0 && `${ai.usage.asked} ${ai.usage.asked === 1 ? 'question' : 'questions'} answered`].filter(Boolean).join(', ')}, about {dollars(ai.usage.costMicroUsd)}.</span>
         )}
       </Row>
       <KeySyncRow sync={ai.sync} />

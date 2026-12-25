@@ -2,6 +2,7 @@ import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState } from '../core/index'
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
+import type { AskView } from './ask'
 import type { EyeRing } from './eyes'
 import type { InstructionPlan } from './instruct'
 import type { KeyGuardStatus } from './keyguard'
@@ -23,7 +24,7 @@ export type UiMode = 'field' | 'plus' | 'deck' | 'capture' | 'find' | 'switcher'
 /** Option+digit while the Plus menu is open: pick that number in the arm you are on; 0 is the couch. */
 export type PickCommand = `pick-${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
 /** arm-* and pick-*: Option+arrow or digit while the Plus menu is open, taken by the shell so they land even before the window has the keyboard. */
-export type Command = 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
+export type Command = 'plus' | 'aiKeys' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
 
 /** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name, and one that must be read over an open panel too. */
 export type CaptionStyle = 'scheduled' | 'notice' | 'must'
@@ -200,6 +201,10 @@ export interface VoiceStatus {
   /** What may read what is no command by the book, the first to be asked in front: each model and whose it is; none without a key of the person's own that works, or while all are at their limit (`limited`). */
   readers: string[]
   limited: boolean
+  /** Which models would answer a question of the person's own, the quick ones and the better, the one asked first in front, and whose they are; none without a key that works. */
+  answerers: { quick: string[]; better: string[] }
+  /** Whether Mayorly may press keys on this computer, for a shortcut of their own words: false until macOS is told so, null where it cannot. */
+  presses: boolean | null
   /** This computer does not say whether somebody is in a call, so nothing is read unless it may be in one, too. */
   blindToCalls: boolean
   /** Learning the voice: which phrase to say, what came instead, how loud it is. */
@@ -291,7 +296,7 @@ export interface AiPublic {
   preferredProvider: AiProvider | null
   providers: Record<AiProvider, string>
   /** What the last days came to: lines filed, things said that were read for voice, and what both cost. */
-  usage: { days: number; calls: number; heard: number; costMicroUsd: number }
+  usage: { days: number; calls: number; heard: number; /** Questions of the person's own ("ask AI"). */ asked: number; costMicroUsd: number }
   sync: AiKeySync
   /** The free uses on Mayorly's own key, counted on the signed-in account. */
   free?: { used: number; limit: number; available: boolean; signedIn: boolean; unlimited?: boolean; admin?: boolean }
@@ -522,8 +527,33 @@ export interface Bridge {
     skip(): void
     /** Forget the voice it learned, or take its models off the disk. */
     forget(what: 'voice' | 'models'): void
+    /** macOS's question whether Mayorly may press keys, the first time, and its page for that after. */
+    letPress(): void
     getLight(): Promise<VoiceLight>
     onLight(fn: (l: VoiceLight) => void): () => void
+  }
+  /**
+   * Ask AI (shared/ask.ts): what the window with an answer in it shows and what its buttons do. Settings asks its sample
+   * question with it. Not on a phone.
+   */
+  answers?: {
+    get(): Promise<AskView>
+    onView(fn: (v: AskView) => void): () => void
+    /** Something typed there; it goes on from what is up. */
+    ask(text: string): void
+    /** The last one once more. */
+    again(): void
+    stop(): void
+    /** Read the last answer out loud, or no more of it. */
+    say(on: boolean): void
+    copy(): void
+    /** A page of the web, in the browser. */
+    open(url: string): void
+    /** How tall what it shows is. */
+    fit(height: number): void
+    /** Settings, where an AI key is added. */
+    keys(): void
+    close(): void
   }
 }
 
@@ -648,6 +678,14 @@ export const IPC = {
   voiceTeach: 'mayorly:voice-teach',
   voiceSkip: 'mayorly:voice-skip',
   voiceForget: 'mayorly:voice-forget',
+  voiceLetPress: 'mayorly:voice-let-press',
+  ask: 'mayorly:ask',
+  askGet: 'mayorly:ask-get',
+  askText: 'mayorly:ask-text',
+  askDo: 'mayorly:ask-do',
+  askSay: 'mayorly:ask-say',
+  askOpen: 'mayorly:ask-open',
+  askFit: 'mayorly:ask-fit',
   voiceLight: 'mayorly:voice-light',
   voiceLightGet: 'mayorly:voice-light-get',
 } as const

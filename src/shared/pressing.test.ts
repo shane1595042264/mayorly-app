@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest'
+import { leading, piecesOf, type Led, type Look } from './pressing'
+
+// Where a shortcut led, on a made-up desk: windows of apps, one of which has the keyboard, and what is written where.
+
+interface Win { id: string; app: string; is: Look['is']; el: string | null; text: string }
+const win = (id: string, app: string, is: Look['is'] = 'text', el: string | null = `${id}.box`): Win => ({ id, app, is, el, text: '' })
+
+function desk(front: Win, others: Win[] = []) {
+  /** Front first. */
+  let up = [front, ...others]
+  let now = 0
+  const later: { at: number; do: () => void }[] = []
+  const d = {
+    get up() { return up },
+    now: () => now,
+    open: (w: Win) => void (up = [w, ...up.filter((x) => x !== w)]),
+    close: (w: Win) => void (up = up.filter((x) => x !== w)),
+    after: (ms: number, f: () => void) => void later.push({ at: now + ms, do: f }),
+    /** What the app says of itself: something else than what is there. */
+    says: (_l: Look): Look => _l,
+    /** Windows one could write in that never have the keyboard. */
+    cards: [] as [string, string][],
+    pass(ms: number) {
+      const to = now + ms
+      for (;;) {
+        const n = later.filter((x) => x.at <= to).sort((a, b) => a.at - b.at)[0]
+        if (!n) break
+        later.splice(later.indexOf(n), 1)
+        now = Math.max(now, n.at)
+        n.do()
+      }
+      now = to
+    },
+    look(): Look {
+      const w = up[0]
+      return d.says({ app: w?.app ?? null, window: w?.id ?? null, el: w?.el ?? null, is: w?.is ?? 'blank', windows: [...up.map((x): [string, string] => [x.id, x.app]), ...d.cards] })
+    },
+  }
+  return d
+}
+
+/** As main/press.ts carries it out. What came of it, and how often it was pressed. */
+function press(d: ReturnType<typeof desk>, shortcut: () => void, o: { led?: Led | null; own?: string } = {}) {
+  const l = leading({ own: o.own ?? 'mayorly', led: o.led ?? null })
+  let presses = 0
+  for (let i = 0; i < 1000; i++) {
+    const n = l.next(d.look(), d.now())
+    if (n.do === 'nothing') return { why: n.why, presses, ms: d.now() }
+    if (n.do === 'type') {
+      d.up[0].text += 'how far'
+      return { led: { app: n.app, window: n.window }, into: n.into, presses, ms: d.now() }
+    }
+    if (n.do === 'press') {
+      presses++
+      shortcut()
+    }
+    d.pass(n.do === 'look' ? n.in : 40)
+  }
+  throw new Error('it never ends')
+}
+
+const mail = () => win('mail', 'mail')
+const box = () => win('ai', 'chat')
+/** A shortcut that opens its box after so many ms, and closes it when it is open. */
+const toggles = (d: ReturnType<typeof desk>, b: Win, opens = 120, closes = 0) => () => (d.up.includes(b) ? d.after(closes, () => d.close(b)) : d.after(opens, () => d.open(b)))
+
+describe('where a shortcut led', () => {
+  it.each([0, 60, 400, 1500])('into the box that comes up, %i ms after it was pressed', (ms) => {
+    const [m, b] = [mail(), box()]
+    const d = desk(m)
+    expect(press(d, toggles(d, b, ms))).toMatchObject({ into: 'field', presses: 1, led: { app: 'chat', window: 'ai' } })
+    expect([m.text, b.text]).toEqual(['', 'how far'])
+  })
+
+  it('nowhere when nothing comes up: not into what they were writing in', () => {
+    const m = mail()
+    expect(press(desk(m), () => {})).toMatchObject({ why: 'nowhere', presses: 1 })
+    expect(m.text).toBe('')
+  })
+
+  // ChatGPT's bar, Spotlight, Raycast: the shortcut is a switch.
+  it.each([0, 150, 300])('its box is still open from the last question: the shortcut closes it, within %i ms, and is pressed once more', (ms) => {
+    const [m, b] = [mail(), box()]
+    const d = desk(b, [m])
+    expect(press(d, toggles(d, b, 120, ms))).toMatchObject({ into: 'field', presses: 2 })
+    expect([m.text, b.text]).toEqual(['', 'how far'])
+  })
+
+  it('and so where the box is open and they have gone back to their mail', () => {
+    const [m, b] = [mail(), box()]
+    const d = desk(m, [b])
+    const led = { app: 'chat', window: 'ai' }
+    expect(press(d, toggles(d, b), { led })).toMatchObject({ into: 'field', presses: 2 })
+    expect([m.text, b.text]).toEqual(['', 'how far'])
+  })
+
+  it('never a third time, whatever the shortcut does', () => {
+    const [m, b, c] = [mail(), box(), win('other', 'notes')]
+    const d = desk(b, [m, c])
+    expect(press(d, () => d.close(d.up[0]))).toMatchObject({ why: 'nowhere', presses: 2 })
+    expect(c.text).toBe('')
+  })
+
+  it('a box that stays open and only comes to the front takes the next one, once it is known to be where it leads', () => {
+    const [m, b] = [mail(), box()]
+    const d = desk(b, [m])
+    expect(press(d, () => {})).toMatchObject({ why: 'nowhere' })
+    expect(press(d, () => {}, { led: { app: 'chat', window: 'ai' } })).toMatchObject({ into: 'field', presses: 1 })
+    expect([m.text, b.text]).toEqual(['', 'how far'])
+  })
+
+  it('an app that was open behind it is brought to the front, and its box is where it led', () => {
+    const [m, b] = [mail(), box()]
+    const d = desk(m, [b])
+    expect(press(d, () => d.after(200, () => d.open(b)))).toMatchObject({ into: 'field', presses: 1 })
+    expect([m.text, b.text]).toEqual(['', 'how far'])
+  })
+
+  it('another box of the same window, as an address bar', () => {
+    const m = mail()
+    const d = desk(m)
+    expect(press(d, () => d.after(80, () => (m.el = 'mail.search')))).toMatchObject({ into: 'field', led: { app: 'mail', window: 'mail' } })
+    // Also where the app takes a moment to say what is in it: it is asked to, and waited for.
+    const n = mail()
+    const e = desk(n)
+    e.says = (l) => (e.now() < 200 ? { ...l, el: 'page', is: 'blank' } : l)
+    expect(press(e, () => e.after(80, () => (n.el = 'mail.search')))).toMatchObject({ into: 'field' })
+  })
+
+  it('an app is asked to say what is in it only while it does not', () => {
+    const l = leading({ own: null, led: null })
+    const at = (app: string, is: Look['is'], el: string | null): Look => ({ app, window: app, el, is, windows: [[app, app]] })
+    expect(l.next(at('mail', 'blank', 'page'), 0)).toEqual({ do: 'look', in: 25, wake: true })
+    expect(l.next(at('mail', 'text', 'box'), 25)).toEqual({ do: 'look', in: 25 })
+    expect(l.next(at('mail', 'text', 'box'), 50)).toEqual({ do: 'press' })
+    // The one they were in is left alone from then on.
+    expect(l.next(at('mail', 'blank', 'page'), 100)).toEqual({ do: 'look', in: 25 })
+    expect(l.next(at('chat', 'blank', 'page'), 125)).toEqual({ do: 'look', in: 25, wake: true })
+  })
+
+  describe('what they were writing in never counts as news', () => {
+    const quiet = (l: Look): Look => ({ ...l, el: null, is: 'blank' })
+    it.each([['says nothing for a while', quiet], ['names only its page', (l: Look): Look => ({ ...l, el: 'page', is: 'blank' })]] as const)('when it %s', (_, says) => {
+      for (const ms of [30, 200, 340, 500, 900]) {
+        const m = mail()
+        const d = desk(m)
+        d.says = (l) => (d.now() < ms ? says(l) : l)
+        expect(press(d, () => {}), `${ms}`).toMatchObject({ why: 'nowhere', presses: 1 })
+        expect(m.text).toBe('')
+      }
+    })
+
+    it('and the box that comes up meanwhile gets all of it', () => {
+      const [m, b] = [mail(), box()]
+      const d = desk(m)
+      d.says = (l) => (l.app === 'mail' && d.now() < 420 ? quiet(l) : l)
+      expect(press(d, toggles(d, b, 300))).toMatchObject({ into: 'field' })
+      expect([m.text, b.text]).toEqual(['', 'how far'])
+    })
+
+    it('when a card or a menu of the same app comes up beside it', () => {
+      const m = mail()
+      const d = desk(m)
+      expect(press(d, () => d.after(100, () => d.cards.push(['card', 'mail'])))).toMatchObject({ why: 'nowhere' })
+    })
+
+    it('nor in an app that never says what is in it, whichever of its windows it names', () => {
+      const m = win('game', 'game', 'blank', null)
+      const d = desk(m)
+      d.says = (l) => (d.cards.length ? { ...l, window: 'card' } : l)
+      expect(press(d, () => d.after(100, () => d.cards.push(['card', 'game'])))).toMatchObject({ why: 'nowhere' })
+      // Another window of theirs at first, and then the one they write in.
+      const [n, palette] = [mail(), win('palette', 'mail', 'blank', null)]
+      const e = desk(n, [palette])
+      e.says = (l) => (e.now() < 500 ? { ...l, window: 'palette', el: null, is: 'blank' } : l)
+      expect(press(e, () => {})).toMatchObject({ why: 'nowhere' })
+      expect(n.text).toBe('')
+    })
+
+    it('nor beneath a box that was closed, when it only then begins to say what is in it', () => {
+      const [m, b] = [mail(), box()]
+      const d = desk(b, [m])
+      let from = Infinity
+      d.says = (l) => (l.app === 'mail' && d.now() < (from = Math.min(from, d.now())) + 450 ? { ...l, el: 'page', is: 'blank' } : l)
+      const go = toggles(d, b, 350)
+      expect(press(d, go)).toMatchObject({ into: 'field', presses: 2 })
+      expect([m.text, b.text]).toEqual(['', 'how far'])
+    })
+
+    it('when an older window of that app has the keyboard for a moment', () => {
+      const [m, old] = [mail(), win('draft', 'mail')]
+      const d = desk(m, [old])
+      expect(press(d, () => (d.after(100, () => d.open(old)), d.after(300, () => d.open(m))))).toMatchObject({ why: 'nowhere' })
+      expect([m.text, old.text]).toEqual(['', ''])
+    })
+
+    it('when they click back into it before anything is typed', () => {
+      const [m, b] = [mail(), box()]
+      const d = desk(m)
+      const go = toggles(d, b, 100)
+      expect(press(d, () => (go(), d.after(160, () => d.open(m))), { led: { app: 'chat', window: 'ai' } })).toMatchObject({ why: 'nowhere' })
+      expect([m.text, b.text]).toEqual(['', ''])
+    })
+  })
+
+  it('a dialog with a button is no place for words', () => {
+    const [m, b] = [mail(), win('dialog', 'chat', 'other', 'Install and Restart')]
+    const d = desk(m)
+    expect(press(d, () => d.after(200, () => d.open(b)))).toMatchObject({ why: 'nowhere' })
+    expect(b.text).toBe('')
+  })
+
+  it('a window that says nothing of what is in it gets them once it has had the keyboard for a while, a new one only', () => {
+    const [m, b] = [mail(), win('ai', 'chat', 'blank', null)]
+    const d = desk(m)
+    const r = press(d, () => d.after(100, () => d.open(b)))
+    expect(r).toMatchObject({ into: 'window' })
+    expect(r.ms).toBeGreaterThan(800)
+    const [n, c] = [mail(), win('ai', 'chat', 'blank', null)]
+    const e = desk(n, [c])
+    expect(press(e, () => e.after(100, () => e.open(c)))).toMatchObject({ why: 'nowhere' })
+  })
+
+  it('never into a password box, however it comes up', () => {
+    const [m, b] = [mail(), win('login', 'chat', 'password')]
+    const d = desk(m)
+    expect(press(d, () => d.after(100, () => d.open(b)))).toMatchObject({ why: 'password' })
+    const e = desk(m)
+    const c = box()
+    expect(press(e, () => (e.after(100, () => e.open(c)), e.after(180, () => (c.is = 'password'))))).toMatchObject({ why: 'password' })
+    expect([b.text, c.text]).toEqual(['', ''])
+  })
+
+  it('while macOS guards the keyboard only what surely is a plain box gets them', () => {
+    const guarded = (l: Look): Look => ({ ...l, guard: true })
+    const [m, b] = [mail(), box()]
+    const d = desk(m)
+    d.says = guarded
+    expect(press(d, toggles(d, b))).toMatchObject({ into: 'field' })
+    const e = desk(m)
+    e.says = guarded
+    expect(press(e, () => e.after(50, () => e.open(win('x', 'chat', 'blank', null))))).toMatchObject({ why: 'guard' })
+  })
+
+  it('another app that comes to the front by itself is not where it led, once that is known; nor is Mayorly', () => {
+    const [m, call] = [mail(), win('call', 'facetime')]
+    const led = { app: 'chat', window: 'ai' }
+    const d = desk(m)
+    expect(press(d, () => d.after(100, () => d.open(call)), { led })).toMatchObject({ why: 'nowhere' })
+    const e = desk(m)
+    const pet = win('deck', 'mayorly')
+    expect(press(e, () => e.after(100, () => e.open(pet)))).toMatchObject({ why: 'nowhere' })
+    expect([call.text, pet.text]).toEqual(['', ''])
+  })
+})
+
+it('is typed piece by piece, and no letter is taken apart', () => {
+  expect(piecesOf('how far is the sun from Earth?')).toEqual(['how far is the s', 'un from Earth?'])
+  expect(piecesOf('')).toEqual([])
+  expect(piecesOf('one\r\ntwo')).toEqual(['one two'])
+  const family = '👨‍👩‍👧‍👦'
+  const all = piecesOf(`${'a'.repeat(12)}${family}é${'b'.repeat(20)}`)
+  expect(all.join('')).toBe(`${'a'.repeat(12)}${family}é${'b'.repeat(20)}`)
+  expect(all[1].startsWith(family)).toBe(true)
+})

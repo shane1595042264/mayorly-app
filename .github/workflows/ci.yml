@@ -106,6 +106,25 @@ jobs:
           E2E_CALLS: ${{ runner.temp }}
           E2E_PLAYS: '1'
         run: npx vitest run src/main/busywatch.test.ts -t 'hears who plays' --disable-console-intercept
+  # A shortcut for words of the person's own is pressed, and what they said after them typed where it led: the app's own
+  # code and helper (src/main/press.ts, press.ps1), with windows of the test's own (scripts/e2e-press-box.cs).
+  press:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Press it, and type where it led
+        shell: bash
+        env:
+          E2E_PRESS: ${{ runner.temp }}
+        run: npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
   # Somebody says it and the desk does it: scripts/e2e-voice.ps1, on the packaged app with its voice engine and models.
   # First what says whether there is a call, which is asked before anything goes to an AI: Windows' own reader.
   voice:

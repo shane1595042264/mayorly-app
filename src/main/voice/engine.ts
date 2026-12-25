@@ -36,6 +36,8 @@ export const FILES = {
 export interface VoiceEngine extends Engine {
   /** What is likely to be said: the commands, the open tasks, the choices on screen, and the words that tell a task by themselves. The recognizer leans toward them. */
   expect(phrases: string[], alone?: string[]): void
+  /** The words with nothing expected but these phrases, and those this hard: what the person's own words are looked for with. */
+  among(samples: Float32Array, phrases: string[], score: number): Promise<Words>
   /** The voice in this sound, as numbers to compare (speaker.ts); null when there is too little of it. */
   voice(samples: Float32Array): Float32Array | null
   /** Whether there is a voice at all in these windows, some tenths of a second. */
@@ -71,6 +73,13 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
   const speaker = new sherpa.SpeakerEmbeddingExtractor({ model: at('speaker'), numThreads: 1, provider: 'cpu', debug: 0 })
   const spell = hotwords(readFileSync(at('tokens'), 'utf8'))
   let leaning: string | undefined
+  const words = async (samples: Float32Array, hints: string | undefined): Promise<Words> => {
+    const stream = recognizer.createStream(hints)
+    stream.acceptWaveform({ sampleRate: RATE, samples: evened(samples) })
+    const { text, ys_log_probs: probs } = await recognizer.decodeAsync(stream)
+    const score = probs.reduce((a, b) => a + b, 0)
+    return { text, sure: probs.length ? Math.exp(score / probs.length) : 0, pieces: probs.length, score }
+  }
 
   return {
     speaking(window) {
@@ -87,13 +96,8 @@ export async function makeEngine(root: string, models: string): Promise<VoiceEng
         return looker.isDetected()
       })
     },
-    async words(samples, free = false): Promise<Words> {
-      const stream = recognizer.createStream(free ? undefined : leaning)
-      stream.acceptWaveform({ sampleRate: RATE, samples: evened(samples) })
-      const { text, ys_log_probs: probs } = await recognizer.decodeAsync(stream)
-      const score = probs.reduce((a, b) => a + b, 0)
-      return { text, sure: probs.length ? Math.exp(score / probs.length) : 0, pieces: probs.length, score }
-    },
+    words: (samples, free = false) => words(samples, free ? undefined : leaning),
+    among: (samples, phrases, score) => words(samples, spell(phrases, [], score) || undefined),
     expect(phrases, alone) {
       leaning = spell(phrases, alone) || undefined
     },

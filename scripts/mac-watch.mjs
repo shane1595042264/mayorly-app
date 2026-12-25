@@ -3,8 +3,9 @@
 // the Contacts reader (src/main/contacts.swift -> contacts), the calendar's birthdays, what keeps
 // an eye break off a call or a film (src/main/busy.swift -> busy), what knows when macOS holds
 // shortcuts back beside a password box (src/main/keyguard.swift -> keyguard), what turns the sound
-// off for an eye break in force mode (src/main/mute.swift -> mute), and the voice Mayorly asks its
-// questions with (src/main/speak.swift -> speak).
+// off for an eye break in force mode (src/main/mute.swift -> mute), the voice Mayorly asks its
+// questions with (src/main/speak.swift -> speak), and what presses a shortcut for words of the
+// person's own (src/main/press.swift -> press).
 // electron-builder's afterPack (scripts/after-pack.cjs) runs this and puts them in the app's
 // Resources, where they are signed with the app; `npm run dev` on a Mac finds them in build/mac
 // (node scripts/mac-watch.mjs). Each is built again only when its source or this script is newer
@@ -24,6 +25,7 @@ export const MAC_HELPERS = [
   { src: join(root, 'src', 'main', 'keyguard.swift'), bin: join(out, 'keyguard') },
   { src: join(root, 'src', 'main', 'mute.swift'), bin: join(out, 'mute') },
   { src: join(root, 'src', 'main', 'speak.swift'), bin: join(out, 'speak') },
+  { src: join(root, 'src', 'main', 'press.swift'), bin: join(out, 'press') },
 ]
 export const MAC_WATCH = MAC_HELPERS[0].bin
 

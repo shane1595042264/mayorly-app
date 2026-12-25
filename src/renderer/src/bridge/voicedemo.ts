@@ -4,7 +4,8 @@ import type { SwitchWhy } from '../../../shared/switchlog'
 import { promptFor, stepsOf, systemFor } from '../../../shared/meaning'
 import { makeVoice, wakeWords } from '../../../shared/voice'
 import { boardOf, showing } from '../../../shared/voiceboard'
-import { IS_MAC } from '../lib/keys'
+import { hotkeyLabel, IS_MAC } from '../lib/keys'
+import type { demoAsks } from './askdemo'
 
 // Voice in ?demo and ?fresh of the browser build: no microphone and no models, only what a line said would do.
 // `__mayorly.voice('switch to the dishes')` hears one as a computer's microphone would hand it over, with the board,
@@ -18,6 +19,7 @@ export function demoVoice(o: {
   dispatch: (a: Action, why?: SwitchWhy) => void
   effect: (e: Effect) => void
   say: (text: string) => void
+  asks: ReturnType<typeof demoAsks>
 }): { bridge: NonNullable<Bridge['voice']>; hear: (text: string, answer?: string, then?: object) => Promise<unknown>; asks: (text: string) => { system: string; prompt: string } | null; set: (s: Partial<VoiceStatus>) => void } {
   const lights = new Set<(l: VoiceLight) => void>()
   const statuses = new Set<(s: VoiceStatus) => void>()
@@ -26,7 +28,7 @@ export function demoVoice(o: {
   /** The AI's answer, for the one line it is given with. */
   let mind: string | null = null
   let second: object | null = null
-  let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, rests: null, speaks: { name: 'Samantha', plain: true }, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, readers: ['claude-haiku-5-5 (Anthropic Claude)'], limited: false, blindToCalls: false, recent: [] }
+  let now: VoiceStatus = { phase: 'on', why: null, part: 1, asleep: false, rests: null, speaks: { name: 'Samantha', plain: true }, mic: 'MacBook Pro Microphone', mics: ['MacBook Pro Microphone', 'AirPods Pro'], knows: 0, models: 'all', teaching: null, taught: null, readers: ['claude-haiku-5-5 (Anthropic Claude)'], answerers: { quick: ['claude-haiku-5-5 (Anthropic Claude)', 'gemini-3.5-flash-lite (Google Gemini)'], better: ['claude-sonnet-5-6 (Anthropic Claude)', 'gemini-3.8-flash (Google Gemini)'] }, presses: true, limited: false, blindToCalls: false, recent: [] }
   const light = (): VoiceLight => ({ deaf: now.asleep ? `Voice is asleep: say ${wakeWords(o.state().settings.voice.phrase)}` : null, heardAt, thinking })
   const status = (): VoiceStatus => (o.state().settings.voice.on || now.phase === 'unable' ? now : { ...now, phase: 'off', mic: null, mics: [], recent: [], teaching: null })
   const tell = () => {
@@ -75,7 +77,12 @@ export function demoVoice(o: {
       if (made) landed([{ type: 'entry/delete', id: made.id }])
     },
     looking: (words) => o.effect({ kind: 'voice', board: boardOf(o.state(), Date.now(), 'line', `Looking for ${words}`) }),
-    options: () => ({ ...o.state().settings.voice, mac: IS_MAC, ...(mind !== null && o.state().settings.voice.any ? { reads: () => 1 } : {}) }),
+    own: (said) => {
+      if (said.trigger.does === 'ask') return o.asks.ask(said.words, said.or)
+      o.say(`Pressed ${hotkeyLabel(said.trigger.keys)}${said.words ? `, and typed "${said.words}"` : ''}`)
+    },
+    window: (does) => ((says) => says && o.say(says))(o.asks.does(does)),
+    options: () => ({ ...o.state().settings.voice, mac: IS_MAC, own: o.state().settings.voice.triggers, answer: o.asks.at(), ...(mind !== null && o.state().settings.voice.any ? { reads: () => 1 } : {}) }),
     understand: async (room) => {
       const said = mind ?? ''
       thinking = true
@@ -147,6 +154,7 @@ export function demoVoice(o: {
         set({ teaching: next, knows: next ? now.knows : phrases.length, taught: next ? null : 'Voice knows you now' })
       },
       forget: (what) => set(what === 'voice' ? { knows: 0, taught: null } : { models: 'none' }),
+      letPress: () => set({ presses: true }),
       getLight: async () => light(),
       onLight: (fn) => (lights.add(fn), () => void lights.delete(fn)),
     },

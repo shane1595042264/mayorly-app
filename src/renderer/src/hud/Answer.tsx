@@ -1,0 +1,236 @@
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { ArrowClockwise, ArrowElbowDownLeft, Check, Copy, Key, Sparkle, SpeakerHigh, SpeakerSlash, Stop, X } from '@phosphor-icons/react'
+import type { AskTurn, AskView } from '../../../shared/ask'
+import type { Bridge } from '../../../shared/bridge'
+import { isEnter } from '../../../shared/ime'
+import { blocksOf, type Block, type Inline } from '../../../shared/markdown'
+import { bridge } from '../bridge'
+import { setSoundEnabled, sfx } from '../lib/sfx'
+
+// Ask AI (MAYOR-89, shared/ask.ts): the question that was said, and the answer as it is written, big enough to read from a
+// few steps away. A window of its own (?answer, main/answer.ts), which takes the keyboard only once it is clicked; the
+// browser build shows it in its page. Its answers are Markdown read into elements here, never HTML.
+
+type Answers = NonNullable<Bridge['answers']>
+
+export function useAnswers(): AskView | null {
+  const [v, setV] = useState<AskView | null>(null)
+  useEffect(() => {
+    const b = bridge.answers
+    if (!b) return
+    void b.get().then((x) => setV((now) => now ?? x))
+    return b.onView(setV)
+  }, [])
+  return v
+}
+
+export function AnswerApp() {
+  const v = useAnswers()
+  return v && bridge.answers ? <Answer v={v} b={bridge.answers} /> : null
+}
+
+const hostOf = (s: { url: string; title: string }) => {
+  try {
+    const host = new URL(s.url).hostname.replace(/^www\./, '')
+    // Google's go through an address of its own, and are named by the page's.
+    return /vertexaisearch|googleapis/.test(host) && s.title ? s.title : host
+  } catch {
+    return s.title
+  }
+}
+
+export function Answer({ v, b, style }: { v: AskView; b: Answers; style?: CSSProperties }) {
+  const body = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLElement>(null)
+  const last = v.turns.at(-1)
+  const busy = !!last && last.at !== 'done'
+  const [copied, setCopied] = useState(false)
+  /** They scrolled by themselves: it stays where they put it, until the next question. */
+  const theirs = useRef(false)
+
+  useEffect(() => setSoundEnabled(v.sound), [v.sound])
+  // A cue as the answer begins, for somebody who looked away, and one for none.
+  const cued = useRef<string | null>(null)
+  const cue = !last ? null : last.why && !last.answer ? `${last.id} no` : last.answer ? `${last.id} yes` : null
+  useEffect(() => {
+    if (cue === cued.current) return
+    const first = cued.current === null && !busy
+    cued.current = cue
+    if (cue && !first) cue.endsWith('no') ? sfx.nope() : sfx.chip(5)
+  }, [cue])
+
+  // As tall as what it shows, by whole lines while it is written, and from the question on where that is more than it may be.
+  const fit = () => {
+    const el = body.current
+    if (!el || !inner.current || !frame.current) return
+    const line = 30 * v.text
+    const height = inner.current.offsetHeight + (busy ? line : 0)
+    b.fit(Math.ceil(frame.current.offsetHeight - el.clientHeight + (busy ? Math.ceil(height / line) * line : height)))
+    if (theirs.current) return
+    const turn = inner.current.querySelector<HTMLElement>('.answer-turn:last-of-type')
+    if (turn) el.scrollTop = Math.min(turn.offsetTop - 14, el.scrollHeight - el.clientHeight)
+  }
+  const now = useRef(fit)
+  now.current = fit
+  useLayoutEffect(() => now.current(), [v])
+  useEffect(() => {
+    const o = new ResizeObserver(() => now.current())
+    o.observe(inner.current!)
+    o.observe(body.current!)
+    return () => o.disconnect()
+  }, [])
+  useEffect(() => void (theirs.current = false), [last?.id])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      b.close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [b])
+
+  const copy = () => {
+    b.copy()
+    setCopied(true)
+  }
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 1400)
+    return () => clearTimeout(t)
+  }, [copied])
+
+  const has = v.turns.some((t) => t.answer)
+  return (
+    <section ref={frame} className={`answer ${busy ? 'is-busy' : ''}`} style={{ '--k': v.text, ...style } as CSSProperties} role="dialog" aria-label="Ask AI" data-hit>
+      <header className="answer-head">
+        <Sparkle className="answer-mark" size={16} weight="fill" aria-hidden />
+        <h1 className="answer-name">Ask AI</h1>
+        <span className="answer-model">{last?.model}</span>
+        {has && v.says !== 'cannot' && !busy && (
+          <button type="button" className={`icon-btn ${v.says === 'now' ? 'is-on' : ''}`} onClick={() => b.say(v.says !== 'now')} aria-label={v.says === 'now' ? 'Stop reading it out loud' : 'Read it out loud'} title={v.says === 'now' ? 'Stop reading' : 'Read it out loud'}>
+            {v.says === 'now' ? <SpeakerSlash size={17} weight="fill" /> : <SpeakerHigh size={17} />}
+          </button>
+        )}
+        {has && !busy && (
+          <button type="button" className={`icon-btn ${copied ? 'is-on' : ''}`} onClick={copy} aria-label="Copy the answer" title={copied ? 'Copied' : 'Copy'}>
+            {copied ? <Check size={17} weight="bold" /> : <Copy size={17} />}
+          </button>
+        )}
+        {busy && (
+          <button type="button" className="icon-btn" onClick={() => b.stop()} aria-label="Stop the answer" title="Stop">
+            <Stop size={16} weight="fill" />
+          </button>
+        )}
+        <button type="button" className="icon-btn" onClick={() => b.close()} aria-label="Close" title="Close (Esc)">
+          <X size={17} weight="bold" />
+        </button>
+        <i className="answer-sweep" aria-hidden />
+      </header>
+      <div ref={body} className="answer-body" onWheel={() => (theirs.current = true)} onPointerDown={() => (theirs.current = true)}>
+        <div ref={inner} className="answer-turns" role="log" aria-live="polite" aria-busy={busy}>
+          {v.turns.map((t) => (
+            <Turn key={t.id} t={t} old={t !== last} b={b} keys={v.keys} />
+          ))}
+        </div>
+      </div>
+      {/* What was typed there belongs to the conversation, and goes with it. */}
+      <AskBox key={v.turns[0]?.id ?? 'none'} b={b} busy={busy} />
+    </section>
+  )
+}
+
+const STATE = { asks: (m: string | null) => (m ? `Asking ${m}` : 'Asking'), looks: () => 'Looking it up' }
+
+function Turn({ t, old, b, keys }: { t: AskTurn; old: boolean; b: Answers; keys: boolean }) {
+  return (
+    <motion.article className={`answer-turn ${old ? 'is-old' : ''}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 30 }}>
+      <h2 className="answer-asked">{t.question}</h2>
+      {(t.at === 'asks' || t.at === 'looks') && !t.answer && <p className="answer-state" role="status">{STATE[t.at](t.model)}</p>}
+      {t.answer && <Words text={t.answer} open={t.at !== 'done'} onLink={(url) => b.open(url)} />}
+      {t.why && (
+        <div className="answer-why" role={t.answer ? 'status' : 'alert'}>
+          <p>{t.answer ? `${t.why}.` : `No answer: ${t.why.replace(/[.\s]+$/, '')}.`}</p>
+          {!old && (
+            <div className="answer-acts">
+              {!keys && <button type="button" className="btn" onClick={() => b.keys()}><Key size={16} aria-hidden /> Add a key</button>}
+              {(keys || !!t.answer) && <button type="button" className="btn" onClick={() => b.again()}><ArrowClockwise size={16} aria-hidden /> Ask again</button>}
+            </div>
+          )}
+        </div>
+      )}
+      {t.at === 'done' && t.sources.length > 0 && (
+        <p className="answer-sources">
+          <span className="caps">From</span>
+          {t.sources.map((x) => (
+            <button key={x.url} type="button" title={x.title || x.url} onClick={() => b.open(x.url)}>{hostOf(x)}</button>
+          ))}
+        </p>
+      )}
+      {/* Google's own, in a frame that can do nothing but open a page: the shell opens it in the browser. */}
+      {t.at === 'done' && t.html && <iframe className="answer-shown" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank"><style>body{margin:0}</style>${t.html}`} />}
+    </motion.article>
+  )
+}
+
+/** Something more to ask, for who has a hand free. */
+function AskBox({ b, busy }: { b: Answers; busy: boolean }) {
+  const [text, setText] = useState('')
+  const send = () => {
+    if (!text.trim()) return
+    b.ask(text.trim())
+    setText('')
+  }
+  return (
+    <form className="answer-ask" onSubmit={(e) => (e.preventDefault(), send())}>
+      <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !isEnter(e) && e.preventDefault()} placeholder={busy ? 'Ask something else' : 'Ask on: say "ask AI" again, or type'} aria-label="Ask something more" />
+      <button type="submit" className="icon-btn" disabled={!text.trim()} aria-label="Ask"><ArrowElbowDownLeft size={17} weight="bold" /></button>
+    </form>
+  )
+}
+
+const Words = memo(function Words({ text, open, onLink }: { text: string; open: boolean; onLink: (url: string) => void }) {
+  const blocks = useMemo(() => blocksOf(text, open), [text, open])
+  return <div className={`answer-words ${open ? 'is-open' : ''}`}>{blocks.map((x, i) => <BlockView key={i} x={x} onLink={onLink} />)}</div>
+})
+
+function BlockView({ x, onLink }: { x: Block; onLink: (url: string) => void }): ReactNode {
+  const line = (of: Inline[]) => <Line of={of} onLink={onLink} />
+  switch (x.t) {
+    case 'p':
+      return <p>{line(x.of)}</p>
+    case 'h':
+      return <h3>{line(x.of)}</h3>
+    case 'code':
+      return <pre><code>{x.text}</code></pre>
+    case 'quote':
+      return <blockquote>{x.of.map((y, i) => <BlockView key={i} x={y} onLink={onLink} />)}</blockquote>
+    case 'table':
+      return (
+        <div className="answer-table">
+          <table>
+            <tbody>
+              {x.rows.map((row, i) => <tr key={i}>{row.map((c, k) => (i ? <td key={k}>{line(c)}</td> : <th key={k}>{line(c)}</th>))}</tr>)}
+            </tbody>
+          </table>
+        </div>
+      )
+    case 'list': {
+      const items = x.items.map((it, i) => <li key={i}>{it.length === 1 && it[0].t === 'p' ? line(it[0].of) : it.map((y, k) => <BlockView key={k} x={y} onLink={onLink} />)}</li>)
+      return x.start === null ? <ul>{items}</ul> : <ol start={x.start}>{items}</ol>
+    }
+  }
+}
+
+function Line({ of, onLink }: { of: Inline[]; onLink: (url: string) => void }): ReactNode {
+  return of.map((x, i) => (
+    <Fragment key={i}>
+      {x.t === 'text' ? x.text : x.t === 'br' ? <br /> : x.t === 'code' ? <code>{x.text}</code> : x.t === 'b' ? <strong><Line of={x.of} onLink={onLink} /></strong> : x.t === 'i' ? <em><Line of={x.of} onLink={onLink} /></em> : (
+        <a href={x.href} title={x.href} onClick={(e) => (e.preventDefault(), onLink(x.href))}><Line of={x.of} onLink={onLink} /></a>
+      )}
+    </Fragment>
+  ))
+}

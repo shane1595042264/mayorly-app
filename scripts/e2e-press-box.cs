@@ -1,0 +1,98 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+// For src/main/press.test.ts on CI's Windows runner alone (.github/workflows/ci.yml, job press): the windows a shortcut
+// for words of the person's own meets. "mail" is what somebody is writing in, and stands in front; the others are an app
+// that has Ctrl+Alt+J, and a box that comes up at it, or whatever its kind does instead. What to do next is written into
+// a file beside it, and what came of it is there at the end.
+class Box : Form {
+  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr w, int id, uint mods, uint key);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint x, IntPtr value, uint how);
+  readonly string kind, file;
+  readonly int late;
+  readonly TextBox text = new TextBox();
+  readonly StringBuilder raw = new StringBuilder();
+  Form shown;
+  int pressed, entered;
+  Box(string kind, int late, string file) {
+    this.kind = kind; this.late = late; this.file = file;
+    StartPosition = FormStartPosition.Manual;
+    ShowInTaskbar = kind == "mail";
+    Location = kind == "mail" ? new Point(40, 40) : new Point(-4000, -4000);
+    Size = new Size(420, 160);
+    Text = "a test of Mayorly's";
+    if (kind == "mail") { text.Multiline = true; text.Dock = DockStyle.Fill; Controls.Add(text); }
+    var t = new Timer { Interval = 30 };
+    t.Tick += delegate {
+      string asked = file + ".do";
+      if (!File.Exists(asked)) return;
+      string what;
+      try { what = File.ReadAllText(asked); File.Delete(asked); } catch (IOException) { return; }
+      if (what == "front") {
+        SetForegroundWindow(Handle);
+        Activate();
+        text.Focus();
+        File.WriteAllText(file + ".front", GetForegroundWindow() == Handle ? "yes" : "no");
+      } else { t.Stop(); Tell(); Application.Exit(); }
+    };
+    t.Start();
+  }
+  protected override void OnShown(EventArgs e) {
+    base.OnShown(e);
+    // Whoever asks for the front gets it, as somebody's click would.
+    if (kind == "mail") SystemParametersInfo(0x2001, 0, IntPtr.Zero, 2);
+    else if (!RegisterHotKey(Handle, 1, 1 | 2, 0x4A)) raw.Append("the shortcut was taken");
+    // It is open from the last question.
+    if (kind == "switch") Open();
+    File.WriteAllText(file + ".ready", "ready");
+  }
+  protected override void WndProc(ref Message m) {
+    if (m.Msg == 0x0312) {
+      pressed++;
+      if (kind != "nothing") { var t = new Timer { Interval = Math.Max(1, late) }; t.Tick += delegate { t.Stop(); Open(); }; t.Start(); }
+    }
+    base.WndProc(ref m);
+  }
+  class Plain : Form {
+    public Action<char> Got;
+    protected override void OnKeyPress(KeyPressEventArgs e) { Got(e.KeyChar); }
+  }
+  void Open() {
+    if (shown != null) {
+      if (kind == "switch" && shown.Visible) { shown.Hide(); return; }
+    } else if (kind == "raw") {
+      var p = new Plain();
+      p.Got = delegate(char c) { if (c == '\r') entered++; else raw.Append(c); };
+      shown = p;
+    } else {
+      shown = new Form();
+      text.Dock = DockStyle.Top;
+      text.UseSystemPasswordChar = kind == "password";
+      text.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { entered++; e.SuppressKeyPress = true; } };
+      // Something else comes up in the middle of the words.
+      if (kind == "thief") text.TextChanged += delegate {
+        if (text.Text.Length < 10 || shown.OwnedForms.Length > 0) return;
+        var other = new Plain { StartPosition = FormStartPosition.Manual, Location = new Point(700, 420), Size = new Size(300, 100) };
+        other.Got = delegate(char c) { raw.Append(c); };
+        other.Show(shown);
+        other.Activate();
+      };
+      shown.Controls.Add(text);
+    }
+    shown.StartPosition = FormStartPosition.Manual;
+    shown.Location = new Point(520, 300);
+    shown.Size = new Size(420, 120);
+    shown.Show();
+    SetForegroundWindow(shown.Handle);
+    shown.Activate();
+    if (kind != "raw") text.Focus();
+  }
+  void Tell() { File.WriteAllText(file, pressed + "\n" + entered + "\n" + text.Text.Replace("\r\n", " ") + "\n" + raw, Encoding.UTF8); }
+  [STAThread] static void Main(string[] a) { Application.Run(new Box(a[0], int.Parse(a[1]), a[2])); }
+}

@@ -104,7 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Off until asked for: a screen that goes black unasked reads as a crash.
   eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false },
   // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
-  voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null },
+  voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askWeb: true },
   ledgerView: 'list',
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,

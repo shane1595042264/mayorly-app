@@ -12,14 +12,16 @@
  * once more, with all of that in view (more.ts).
  * `makeVoice` at the foot runs it for a platform: it acts, captures, asks the AI, and shows the reply.
  */
-import { askedChore, blockElapsed, blockView, choresOf, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, recentTasks, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings } from '../core/index'
+import { askedChore, blockElapsed, blockView, choresOf, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, recentTasks, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings, type VoiceTrigger } from '../core/index'
 import { sameValue } from '../core/same'
 import type { Draft } from './edits'
 import { deskTitle } from './impact'
 import type { Room, Step } from './meaning'
 import { answerOf, askFor, backFrom, changedIn, namedIn, runOps, sayDay, settingsBack, TRIAL, tryOps, type Answer, type Changed, type Op, type Ref, type SettingsChanged, type Wish } from './more'
+import { asSaid, digitsOf, NUMBER_WORDS, numberOf, ROMAN } from './numbers'
 import { samePhrase, soundingLike, soundsApart, soundsLike } from './sounds'
 import { deskEnd, type SwitchWhy } from './switchlog'
+import { askedAs, asksNothing, asQuestion, believed, byLetters, calledBy, unfinished, type Called } from './triggers'
 import { ToolError } from './views'
 import { startOfDayIn } from './windows'
 
@@ -50,13 +52,15 @@ export interface VoiceState {
    * MAX_CHOICES are shown, and any may be named); `called`, the wake phrase said on its own, for
    * the command after it; `half`, a "switch to the" that stopped there, for the name, or for one `of` those it had to choose from; `looking`, while the clerk
    * looks for one; `maybe`, what an AI made of something said and was not sure of, or what cannot be taken back, for a
-   * yes; or `more`, what a longer request still needs to be told, in any words. `ops`: what the one that is chosen is
+   * yes; `more`, what a longer request still needs to be told, in any words; or `own`, words of the person's own that
+   * were all of it, for what is to be asked or typed (triggers.ts). `ops`: what the one that is chosen is
    * for, if not to go to; `so`: all that was said for it. `ms`: how long it waits, where that is not WINDOW_MS. `line`:
    * it is asked about this line to add. `again`: how often it has asked since something was last done. `after`: what
    * they had said before all that, for the AI that reads the answer. `done`: what of it is done by now, and `past`, when:
-   * an undo goes on to that. `came`: when it was asked.
+   * an undo goes on to that. `came`: when it was asked. `begun`: the beginning of what is to be asked, where they stopped
+   * for thought in the middle of it.
    */
-  window: { kind: 'choose'; options: Choice[]; until: number; ops?: { list: Op[]; at: number; refs: Ref[]; so: string; also?: string | null; then?: string | null }; line?: string; after?: string; done?: string; past?: number; came?: number } | { kind: 'confirm'; clear: Clearing; until: number; came?: number } | { kind: 'called'; until: number } | { kind: 'half'; of?: Choice[]; until: number } | { kind: 'looking'; until: number } | { kind: 'maybe'; deed: Deed; says: string; until: number; ms?: number; after?: string; done?: string; past?: number; came?: number } | { kind: 'more'; says: string; so: string; done?: string; line?: string; again?: number; after?: string; past?: number; came?: number; until: number; ms: number } | null
+  window: { kind: 'choose'; options: Choice[]; until: number; ops?: { list: Op[]; at: number; refs: Ref[]; so: string; also?: string | null; then?: string | null }; line?: string; after?: string; done?: string; past?: number; came?: number } | { kind: 'confirm'; clear: Clearing; until: number; came?: number } | { kind: 'called'; until: number } | { kind: 'half'; of?: Choice[]; until: number } | { kind: 'looking'; until: number } | { kind: 'maybe'; deed: Deed; says: string; until: number; ms?: number; after?: string; done?: string; past?: number; came?: number } | { kind: 'more'; says: string; so: string; done?: string; line?: string; again?: number; after?: string; past?: number; came?: number; until: number; ms: number } | { kind: 'own'; id: Id; begun?: string; after?: string; came?: number; until: number; ms: number } | null
   last: Done | null
   /** What it only answered last, or could not do: what was said for it, and what it said to that. */
   answered?: { so: string; says: string; at: number }
@@ -127,16 +131,21 @@ export interface VoiceOptions {
   mac?: boolean
   /** It is at a longer request just now: "no, wait" may well be of that. */
   atWork?: boolean
+  /** The person's own words, which reach outside Mayorly (triggers.ts); none on a phone. */
+  own?: readonly VoiceTrigger[]
+  /** An answer of the AI's is on the screen, in its window, which is what "close it" and "read it out loud" are about: when it was asked for last, or came, or was read. */
+  answer?: number | null
 }
 
 /**
  * What a recognizer made of something said, both ways: `text`, leaning toward what it was told to expect, and `plain`,
- * with no lean; and `strain`, how far the lean bent what was heard, 0 for not at all.
+ * with no lean; and `strain`, how far the lean bent what was heard, for each piece of a word, 0 for not at all. `bent`, in all.
  */
 export interface Said {
   text: string
   plain: string
   strain: number
+  bent?: number
   /** How sure the recognizer is of `text`, 0 to 1. */
   sure?: number
   /** How long ago the first of the words was said, in ms. */
@@ -201,8 +210,8 @@ export type VoiceReply = {
   | { kind: 'choose'; options: Choice[]; says: string }
   /** Ask, and wait for a yes; for longer than WINDOW_MS where there is a lot to read (`ms`). */
   | { kind: 'confirm'; says: string; ms?: number }
-  /** Ask what a longer request still needs, to be answered in any words. `shown`: what is to be read before the question, as what came of the rest of it, and `each`, all of that. */
-  | { kind: 'asks'; says: string; ms: number; shown?: string; each?: string[] }
+  /** Ask what a longer request still needs, to be answered in any words. `shown`: what is to be read before the question, as what came of the rest of it, and `each`, all of that. `waits`: it asks nothing, and waits for the end of what they have begun to say. */
+  | { kind: 'asks'; says: string; ms: number; shown?: string; each?: string[]; waits?: true }
   /** The capture box takes this line, as typed into Capture; `start`, and puts it on the desk. `keeps`: a question that is up stays there. */
   | { kind: 'capture'; line: string; says: string; start?: true; keeps?: true }
   /** No task matched these words: the clerk may pick one of these (`picked` takes its answer). */
@@ -219,6 +228,10 @@ export type VoiceReply = {
   | { kind: 'say'; says: string; keeps?: true; stays?: string[] }
   /** What it is saying out loud ends there. Its question stays up. */
   | { kind: 'hush' }
+  /** Words of the person's own (triggers.ts): what follows them, as it was heard, and `or` the other way it was. */
+  | { kind: 'own'; trigger: VoiceTrigger; words: string; or: string | null }
+  /** The window with an AI's answer: closed, or read out loud, or copied. */
+  | { kind: 'window'; do: 'close' | 'read' | 'copy' }
 )
 
 /** What was said comes to: the conversation after it, and the reply. */
@@ -237,60 +250,13 @@ interface Turn {
   undoes?: boolean
   /** By the book it is this line to add; but it goes to something there is, or has a day or a note with it, which only an AI can do. */
   line?: string
+  /** It begins with these words of the person's own. */
+  by?: string
 }
 
 const NONE: VoiceReply = { kind: 'none' }
 
 // ---- the words ----
-
-const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
-const TENS: Record<string, number> = { thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 }
-const numberOf = (w: string): number | null => {
-  const i = NUMBER_WORDS.indexOf(w)
-  return i >= 0 ? i : TENS[w] ?? null
-}
-/** Folding takes the hyphen out of "twenty-one". */
-const RUN_ON = /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(one|two|three|four|five|six|seven|eight|nine)\b/g
-/** A number as it is said, up to 99: "twenty one". */
-export const inWords = (n: number): string | null => NUMBER_WORDS[n] ?? (n > 99 ? null : [Object.keys(TENS).find((k) => TENS[k] === n - (n % 10)) ?? 'twenty', n % 10 ? NUMBER_WORDS[n % 10] : ''].join(' ').trim())
-
-/** A sequel's number as its makers write it: "GTA VI", "Hades II". */
-const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi']
-export const romanAt = (w: string, i: number, all: string[]): number | null => {
-  const n = ROMAN.indexOf(w)
-  // One letter is a numeral only at the end ("Final Fantasy X"), and I never is.
-  return n > 1 && (w.length > 1 || (i > 0 && i === all.length - 1)) ? n : null
-}
-
-/**
- * Number words and Roman numerals as digits, "Baldur's Gate three" as "baldurs gate 3", so a title written any way is
- * found. The words of one number are one: "twenty one" 21, "a hundred and five" 105, "four oh one" 401.
- */
-export function digitsOf(folded: string): string {
-  const all = folded.replace(RUN_ON, '$1 $2').split(' ')
-  const out: string[] = []
-  const at = (i: number, from: number, to: number) => {
-    const n = numberOf(all[i] ?? '')
-    return n !== null && n >= from && n <= to ? n : 0
-  }
-  for (let i = 0; i < all.length; i++) {
-    let n = numberOf(all[i])
-    if (n === null) {
-      out.push(String(romanAt(all[i], i, all) ?? all[i]))
-      continue
-    }
-    if (n > 0 && n < 10 && all[i + 1] === 'hundred') [n, i] = [n * 100, i + 1]
-    if (n >= 100) {
-      const j = all[i + 1] === 'and' ? i + 2 : i + 1
-      if (at(j, 1, 99)) [n, i] = [n + at(j, 1, 99), j]
-    }
-    if (n % 10 === 0 && n % 100 >= 20 && at(i + 1, 1, 9)) [n, i] = [n + at(i + 1, 1, 9), i + 1]
-    let said = String(n)
-    while (n < 10 && /^(?:oh|o)$/.test(all[i + 1] ?? '') && at(i + 2, 1, 9)) [said, i] = [`${said}0${at(i + 2, 1, 9)}`, i + 2]
-    out.push(said)
-  }
-  return out.join(' ')
-}
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 const ORDINAL_WORDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth']
@@ -337,17 +303,6 @@ function spellings(words: string): string[] {
   out.push(...dated(digits))
   for (const x of [...out]) out.push(x.replace(/(?<![^ ])\p{L}(?: \p{L}(?![^ ]))+/gu, (m) => m.replace(/ /g, '')))
   return [...new Set(out)]
-}
-
-/** A title as it is said: "Baldur's Gate 3" as "Baldur's Gate three", "GTA VI" as "GTA six", "IEM 12/8" as "IEM twelve eight", "1:1" as "one on one". */
-export function asSaid(title: string): string {
-  return title.split(/\s+/).map((w, i, all) => {
-    if (w === '1:1') return 'one on one'
-    const [, a, b] = w.match(/^(\d{1,2})(?:[/:.](\d{1,2}))?$/) ?? w.match(/^((?:1[0-9]|20))([1-9]\d)$/) ?? []
-    if (a) return [inWords(+a), b && +b ? inWords(+b) : ''].join(' ').trim()
-    const n = romanAt(w.toLowerCase(), i, all)
-    return (n !== null && NUMBER_WORDS[n]) || w
-  }).join(' ')
 }
 
 // The app's name as recognizers write it: "Mayorly" is hard to say, and is heard as "merely". Each spelling once: two
@@ -561,10 +516,10 @@ const STOPS_ASKING = /^(?:stop|close it|go away|not (?:that|now))$/
 /** Somewhere to go, and none of the choices something else was offered: "switch to the first one", with "Which one?" of what to delete. */
 const GOES_TO = /^(?:(?:switch|swap|go|jump|change)\b.*? to|start|play|open|resume|work on)\b/
 /** What a question of its own waits for; "switch to the", "Hey Mayorly" and a search for a name are none. */
-type Question = Extract<NonNullable<VoiceState['window']>, { kind: 'choose' | 'confirm' | 'maybe' | 'more' }>
+type Question = Extract<NonNullable<VoiceState['window']>, { kind: 'choose' | 'confirm' | 'maybe' | 'more' | 'own' }>
 /** Whether something was done since a question came: beside it, and not for it. */
 const doneSince = (v: VoiceState, w: Question): boolean => !!v.last && w.came !== undefined && v.last.at > w.came
-export const isQuestion = (w: VoiceState['window']): w is Question => w?.kind === 'choose' || w?.kind === 'confirm' || w?.kind === 'maybe' || w?.kind === 'more'
+export const isQuestion = (w: VoiceState['window']): w is Question => w?.kind === 'choose' || w?.kind === 'confirm' || w?.kind === 'maybe' || w?.kind === 'more' || w?.kind === 'own'
 /** What an answer may begin with: "yeah, the second one", "switch to number two", "I'll take the stream one". */
 const CHOOSES = 'ye|yea|yeah|yep|yes|no|actually|wait|and|then|just|(?:switch|swap|go)(?: over| back)? to|play|open|start|do|lets (?:do|play|go with)|(?:i|ill) (?:want|mean|choose|pick|take|do|have|go with)|its|thats|make it|give me|the|number|option|choice|pick|take|go with'
 /** And said to somebody, or once more: no word of a title. */
@@ -1444,7 +1399,7 @@ function answer(v: VoiceState, t: string, s: MayorlyState, heard: string, now: n
   // "Done" is what one says of the task on the desk, whatever else was asked.
   if (w.kind === 'maybe' && w.deed.do === 'ops' && once(t) === 'done') return null
   if (w.kind === 'maybe') return YES.test(t) || THAT_ONE.test(t) ? { ...doing(v, w.deed, heard, s, now, { ...opts, askBeforeClear: false }), clears: false } : null
-  if (w.kind === 'more') return null
+  if (w.kind === 'more' || w.kind === 'own') return null
   if (w.ops && GOES_TO.test(t)) return null
   if (w.ops && ALL_OF.test(t)) return chosen(v, s, w, w.options.map((o) => o.id), now, opts)
   const pick = (c: Choice | undefined) => {
@@ -1677,18 +1632,109 @@ export function hear(state: VoiceState, heard: string | Said, there: MayorlyStat
   const v0: VoiceState = late ? { ...state, window: { ...state.window!, until: now } } : state
   const { theirs, ...v } = v0
   const s = standing(there, now)
+  const own = opts.aiOnly ? null : ownWords(v, said, now, opts)
+  // "Hey Claude" may be what they say to have something typed for it: then nobody else is called by it.
+  if (own?.by && callsAnother(own.by, false)) return own
   if (![said.plain, said.text].some((w) => CALLS_US.test(foldSearch(w)) || (opts.phrase && called(w, opts.phrase) !== null))) {
     const asking = !!v.window && now <= v.window.until && v.window.kind !== 'half' && v.window.kind !== 'looking'
     // "Keep going" from across the room may be leant into "Hey Google": what is ours without the lean stays ours.
     if (callsAnother(said.plain, asking) || (callsAnother(said.text, asking) && read(v, said.plain, s, now, opts).reply.kind === 'none')) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
     if (theirs !== undefined && now <= theirs) return { v: v0, reply: NONE }
   }
+  if (own) return own
   const r: Turn = opts.aiOnly ? { v, reply: NONE } : allowed(v, weighed(v, said, s, now, opts), s, now)
   // "Alexa, stop" with a question on the screen: her name alone may be an answer to it, and this was none.
   if (r.reply.kind === 'none' && callsAnother(said.plain, false)) return { v: { ...v, theirs: now + THEIRS_MS }, reply: NONE }
   // "Switch to" and a name nothing matches is no scrap, but heard that badly it is read, and asked about, not left to the clerk's guess.
   const scrap = said.into === true && r.reply.kind !== 'clerk' && ((said.sure ?? 1) < INTO_READ.sure || (v0.window?.kind !== 'more' && tidy(said.plain).split(' ').length < INTO_READ.words))
   return (opts.reads && !scrap && wondered(v, r, said, s, now, opts, opts.reads)) || (r.line ? adding(r.v, r.line, now, said.plain) : r)
+}
+
+// ---- the person's own words ----
+
+/** Of the answer on the screen, for as long as it is there. "Thanks" and "got it" are said while one still reads. */
+const CLOSES = /^(?:(?:close|dismiss|hide) (?:it|that|this|the (?:window|answer))|close)$/
+const READS_OUT = /^(?:(?:read|say) (?:it|that|this|the answer)(?: (?:to me|again))* (?:out(?: loud)?|aloud|loud)(?: again)?|read (?:the answer|it to me|to me|out loud|aloud)(?: again)?)$/
+const COPIES = /^copy (?:it|the answer)$/
+/** The same in words that are said of anything: only right after it was asked for, or came, or was read. */
+const LET_GO = /^(?:never ?mind|go away)$/
+const AGAIN = /^(?:read|say) (?:it|that|this)(?: again)?$/
+const COPIES_THAT = /^copy (?:that|this)$/
+const JUST_CAME_MS = 60_000
+/** What is no question yet: "ask AI, um". */
+const NOTHING_YET = /^(?:(?:um+|uh+|er+|hm+|so|well|like|please|now|about|to) ?)*$/
+/** Said to oneself, or into the room, before the question is there. */
+const NOT_YET = /^(?:(?:oh|ah|okay|ok|yes|yeah|yep|sure|right|alright|wait|(?:hold|hang) on|(?:just )?(?:a|one) (?:second|sec|moment|minute)|give me (?:a|one) (?:second|sec|moment|minute)|let me (?:think|see)|actually|sorry|hello|hey|hi|good question) ?)+$/
+/** What Mayorly does by the book, where all that is said is this: no question to an AI. */
+const BY_THE_BOOK = (t: string): boolean => [PAUSE, RESUME, SKIP, DONE, UNDO, STATUS, SLEEP, WAKE, FOR_GOOD, TALKS, SWITCH_BACK, SWITCH_TO, HALF_SWITCH].some((r) => r.test(t))
+/** How long the beginning of a question waits for the rest of it. Then it goes out as it is (makeVoice). */
+const BEGUN_MS = 6_000
+
+/** Which of these words a line begins with: as it was written with no lean toward them, or by the one that leans where that did not have to bend far. */
+function begunBy(plain: string | null, lean: string | null, said: Said, own: readonly VoiceTrigger[], opts: VoiceOptions): (Called & { or: string | null }) | null {
+  const [a, b] = [plain === null ? null : calledBy(plain, own), lean === null ? null : calledBy(lean, own)]
+  const or = (rest: string) => (b && (!a || b.t === a.t) && foldSearch(b.rest) !== foldSearch(rest) ? b.rest : null)
+  if (a) return { ...a, or: or(a.rest) }
+  if (!b || (said.strain > BENT && (said.sure ?? 1) < UNSURE && !byLetters(b.t.words))) return null
+  const rest = believed(b, plain ?? '', said, opts.sure ?? 'eager')
+  return rest === null ? null : { ...b, rest, or: or(rest) }
+}
+
+/** What was said behind words that press a shortcut, but for a thank you, the app's name and the same words once more: "mute me, please, mute me". */
+function besides(rest: string, t: VoiceTrigger): string {
+  for (let left = rest; ; ) {
+    left = ` ${foldSearch(left)}`.replace(TRAILING, '').trim()
+    const again = left ? calledBy(left, [t]) : null
+    if (!again || again.rest.length >= left.length) return NOTHING_YET.test(left) ? '' : left
+    left = again.rest
+  }
+}
+
+/**
+ * Whether what was said begins with words of the person's own, and what they said after them, maybe a breath later. They
+ * are asked for on purpose, so an open question gives way to them. Null: it is something else.
+ */
+function ownWords(v: VoiceState, said: Said, now: number, opts: VoiceOptions): Turn | null {
+  if (v.asleep || opts.direct) return null
+  const w = v.window && now <= v.window.until ? v.window : null
+  const closed: VoiceState = { ...v, window: null }
+  // With a wake phrase set, these come after it as everything does, or right after it was said by itself.
+  const heard = (x: string) => (opts.phrase ? called(x, opts.phrase) ?? (w?.kind === 'called' ? x : null) : x)
+  const [plain, lean] = [heard(said.plain), said.text === said.plain ? null : heard(said.text)]
+  if (opts.answer != null && (!w || w.kind === 'called')) {
+    const t = once(tidy(plain ?? lean ?? ''))
+    const just = now - opts.answer <= JUST_CAME_MS
+    const act = CLOSES.test(t) || (just && LET_GO.test(t)) ? 'close' : READS_OUT.test(t) || (just && AGAIN.test(t)) ? 'read' : COPIES.test(t) || (just && COPIES_THAT.test(t)) ? 'copy' : null
+    if (act) return { v: closed, reply: { kind: 'window', do: act }, tells: true }
+  }
+  // Without a shortcut yet, words that press one do nothing, as Settings says.
+  const mine = (opts.own ?? []).filter((t) => t.words && (t.does === 'ask' || t.keys))
+  /** What there is of a question by now goes out, or waits for the rest of it. */
+  const goes = (t: VoiceTrigger, words: string, or: string | null, more: Partial<Turn>): Turn =>
+    unfinished(words)
+      ? { v: { ...v, window: { kind: 'own', id: t.id, begun: words, until: now + BEGUN_MS, ms: BEGUN_MS } }, reply: { kind: 'asks', says: `${asQuestion(words.replace(/[\s.,;:?!]+$/, ''))}…`, ms: BEGUN_MS, waits: true }, tells: true, ...more }
+      : { v: closed, reply: { kind: 'own', trigger: t, words, or }, tells: true, ...more }
+  const got = begunBy(plain, lean, said, mine, opts)
+  if (got) {
+    const { t, rest, or, wants } = got
+    const by = { by: t.words }
+    if (t.does === 'keys') return wants || besides(rest, t) ? null : { v: closed, reply: { kind: 'own', trigger: t, words: '', or: null }, tells: true, ...by }
+    const nothing = NOTHING_YET.test(foldSearch(rest))
+    // Said of it, and to nobody: "I need to ask AI about that", "ask AI later".
+    if (!nothing && (asksNothing(rest) || (wants && askedAs(rest) === 'person'))) return null
+    if (!nothing) return goes(t, rest, or, by)
+    if (wants) return null
+    return { v: { ...v, window: { kind: 'own', id: t.id, until: now + OPEN_MS, ms: OPEN_MS } }, reply: { kind: 'asks', says: t.does === 'ask' ? 'What do you want to ask?' : 'What shall I type?', ms: OPEN_MS }, tells: true, ...by }
+  }
+  const t = w?.kind === 'own' ? mine.find((x) => x.id === w.id) : undefined
+  if (!t || w?.kind !== 'own') return null
+  // What was to be asked, after a breath: all of it, whatever it is, but a no, a command, and "shut up".
+  const is = once(tidy(said.plain))
+  const leant = said.strain <= STRAIN[opts.sure ?? 'eager'].act ? said.text : said.plain
+  if (!is || refuses(said.plain) || refuses(leant) || HUSH.test(core(said.plain)) || BY_THE_BOOK(is)) return null
+  if (NOT_YET.test(is) || NOTHING_YET.test(is)) return { v: { ...v, window: { ...w, until: now + w.ms } }, reply: NONE }
+  const all = (x: string) => (w.begun ? `${w.begun.replace(/[\s.,;:?!]+$/, '')} ${x}` : x)
+  return goes(t, all(said.plain), said.text === said.plain ? null : all(said.text), { answers: true })
 }
 
 // ---- any wording ----
@@ -2117,13 +2163,21 @@ const AT_LENGTH = /^(?:(?:i|you|we) (?:want|need|have|would like) (?:to|you to) 
 const MORE_TO_COME = / (?:a|an|the|my|your|to|for|of|on|in|at|by|from|with|and|or|but|then|until|till|about|into|onto|called|named|that|so|um|uh|er|like)$/
 
 /**
+ * What is waited for, as the voice process is told it: whether a question is up, and `open`, one that any words answer;
+ * the wake phrase, and whether it was `called` just now; the person's own words; and whether an AI's answer is on the screen.
+ */
+export interface Awaits { choosing?: boolean; open?: boolean; phrase?: string; called?: boolean; own?: readonly VoiceTrigger[]; answer?: boolean }
+
+/**
  * How long it has to stay quiet after these words before they are all that was said, in ms. A command that is whole
  * acts almost at once; "switch" may go on "to the dishes", a line to add may stop for thought, and talk is
- * waited out, so that "pause" at the end of a sentence stays a part of it. `open`: Mayorly has asked for something in
- * any words, which one thinks over.
+ * waited out, so that "pause" at the end of a sentence stays a part of it. What is said to an open question one thinks over.
  */
-export function pauseAfter(heard: string, choosing: boolean, phrase = '', open = false): number {
+export function pauseAfter(heard: string, { choosing, open, phrase = '', own = [] }: Awaits = {}): number {
   const t = after(heard, phrase)
+  const mine = own.length ? calledBy((phrase && called(heard, phrase)) || heard, own) : null
+  // A question is thought over as it is said, and it ends when they stop talking.
+  if (mine) return mine.t.does === 'keys' ? (mine.rest ? 650 : 320) : !mine.rest || MORE_TO_COME.test(` ${foldSearch(mine.rest)}`) ? 1_300 : 1_000
   if (choosing && (YES.test(t) || NO.test(t) || (!open && ORDINAL.test(t)))) return 320
   if (WHOLE.some((r) => r.test(t))) return 320
   const line = t.match(ADD)?.[2]
@@ -2137,17 +2191,22 @@ export function pauseAfter(heard: string, choosing: boolean, phrase = '', open =
 
 /**
  * Whether these words have the shape of a command or of an answer, which is worth a second look: what was heard with
- * no lean toward the expected, and whose voice it was. Nearly all that is said in a room has not. `called`: the wake
- * phrase was said just before, by itself.
+ * no lean toward the expected, and whose voice it was. Nearly all that is said in a room has not.
  */
-export function shaped(heard: string, choosing: boolean, phrase = '', called_ = false): boolean {
+export function shaped(heard: string, { choosing, open, phrase = '', called: just, own = [], answer }: Awaits = {}): boolean {
+  if (open && foldSearch(heard)) return true
   const t = after(heard, phrase).replace(LEAD_IN, '')
+  if (answer && [CLOSES, LET_GO, READS_OUT, AGAIN, COPIES, COPIES_THAT].some((r) => r.test(once(t)))) return true
+  if (own.length && calledBy((phrase && called(heard, phrase)) || heard, own)) return true
   if (choosing && t.split(' ').length <= 8) return true
   if (CALLS_ANOTHER.test(foldSearch(heard))) return true
   if (GOES_ON.test(t)) return true
-  if (phrase && !called_ && called(heard, phrase) === null) return false
+  if (phrase && !just && called(heard, phrase) === null) return false
   return !t || [...WHOLE, ADD, SWITCH_BACK, SWITCH_TO, SWITCH_NEAR, START, PLAY_NEAR].some((r) => r.test(t))
 }
+
+/** Whether Mayorly does something of its own when these words are all that is said: they cannot be somebody's own (triggers.ts). */
+export const isCommand = (words: string): boolean => ((t) => [...WHOLE, HALF, HALF_SWITCH, SWITCH_BACK, SWITCH_TO, ADD, YES, NO, HUSH, CLOSES, READS_OUT, COPIES, ORDINAL].some((r) => r.test(t)))(tidy(words))
 
 /** The commands as people say them. */
 const COMMANDS = [
@@ -2167,11 +2226,11 @@ const NAMES = 60
  * the tasks used last. It leans toward these and still writes down anything else. Other assistants' names are among
  * them, or from across the room "Hey Claude" is bent into "pause".
  */
-export function expected(v: VoiceState, s: MayorlyState, phrase = ''): string[] {
-  const own = phrase ? [phrase] : []
-  if (v.asleep) return [...own, 'wake up', 'start listening']
+export function expected(v: VoiceState, s: MayorlyState, phrase = '', triggers: readonly VoiceTrigger[] = [], answer = false): string[] {
+  const own = [...(phrase ? [phrase] : []), ...triggers.map((t) => asSaid(t.words)).filter(Boolean)]
+  if (v.asleep) return [...(phrase ? [phrase] : []), 'wake up', 'start listening']
   const options = v.window?.kind === 'choose' ? v.window.options : v.window?.kind === 'half' ? v.window.of : undefined
-  const answers = options ? [...ANSWERS, ...options.slice(0, 20).map((o) => asSaid(o.title))] : v.window?.kind === 'confirm' ? ['yes', 'no', 'never mind'] : v.window?.kind === 'looking' || v.window?.kind === 'more' ? ['never mind'] : []
+  const answers = options ? [...ANSWERS, ...options.slice(0, 20).map((o) => asSaid(o.title))] : v.window?.kind === 'confirm' ? ['yes', 'no', 'never mind'] : v.window?.kind === 'looking' || v.window?.kind === 'more' || v.window?.kind === 'own' ? ['never mind'] : answer ? ['close it', 'read it out loud', 'say that again', 'copy it', 'never mind'] : []
   const names = findTasks(s, '', NAMES).map((f) => asSaid(titleOf(f)).split(' ').slice(0, 5).join(' '))
   return [...new Set([...answers, ...own, ...(v.spoke === undefined ? [] : INTO_IT), ...COMMANDS, ...(s.settings.voice.talk ? [] : BACK), ...OTHERS, ...names])]
 }
@@ -2193,6 +2252,10 @@ export interface VoiceShell {
   more?: More
   /** It is at a longer request, which takes a few seconds, or done with it. `answer`: at what was said to the question that is up, whose time waits meanwhile. */
   working?: (on: boolean, answer: boolean) => void
+  /** Words of the person's own: an AI is asked, or keys are pressed. Words back where that cannot be: why. */
+  own?: (said: Extract<VoiceReply, { kind: 'own' }>) => string | void
+  /** The window with an AI's answer, which says by itself what came of it. */
+  window?: (does: 'close' | 'read' | 'copy') => void
   /** Sends some words to the people who make Mayorly; why not, or null when they went. */
   tellMakers?: (text: string) => Promise<string | null>
   /** An id for what a longer request makes. */
@@ -2337,6 +2400,11 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
         if (v.last?.desk && reply.actions.every((a) => a.type === 'desk/pause' || a.type === 'desk/resume')) v = { ...v, last: { ...v.last, desk: { ...v.last.desk, clock: clockOf(shell.state()) } } }
       }
     }
+    if (reply.kind === 'own') {
+      const instead = shell.own ? shell.own(reply) : 'That cannot be done from here'
+      if (typeof instead === 'string') reply = { kind: 'say', says: instead }
+    }
+    if (reply.kind === 'window') shell.window?.(reply.do)
     if (reply.kind === 'capture') {
       repeated(reply.line)
       const mine = v.last
@@ -2363,8 +2431,8 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
       if (!r.tells && !(reply.kind === 'capture' && !reply.start)) settled = Math.max(settled, n)
       acts++
       left = shell.state()
-      // A new answer ends what it was saying, or "stop" would be about that for as long as nothing else is said out loud.
-      if (reply.kind !== 'hush' && !('keeps' in reply && reply.keeps)) v = { ...v, spoke: undefined }
+      // A new answer ends what it was saying, or "stop" would be about that for as long as nothing else is said out loud. An AI's answer it may have begun to read just now.
+      if (reply.kind !== 'hush' && reply.kind !== 'window' && !('keeps' in reply && reply.keeps)) v = { ...v, spoke: undefined }
       shell.show(faint ? { ...reply, faint } : reply)
       atIt()
     }
@@ -2539,7 +2607,7 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
       const reply = perform(beside(r, other), words, null, n, o.faint)
       // That nobody answered is no answer: a room that talks on would keep it asking.
       if (reply.kind === 'say' && a) v = { ...v, answered: { so: words, says: reply.says, at: shell.now() } }
-      if (isQuestion(v.window) && v.window !== other && v.window.kind !== 'confirm') {
+      if (isQuestion(v.window) && v.window !== other && v.window.kind !== 'confirm' && v.window.kind !== 'own') {
         // What the same breath did before it is done: "never mind" is of the rest, and nobody does it a second time.
         const [did, is] = [at && 'done' in at && at.done ? [at.done] : [], v.window.done]
         for (let x = o.first; x; x = x.first) if (x.did) did.unshift(x.did)
@@ -2665,9 +2733,13 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
     },
     /** The time of its question is over, and nobody answered; `now`, nobody is to be asked at all. */
     late(now = false) {
-      if (!v.window || (!now && shell.now() < v.window.until - 50)) return
+      const w = v.window
+      if (!w || (!now && shell.now() < w.until - 50)) return
       v = { ...v, window: null }
-      kept(true)
+      // The beginning of a question that nobody went on with may have been all of it: "ask AI, who can?"
+      const t = w.kind === 'own' && w.begun ? shell.options().own?.find((x) => x.id === w.id) : undefined
+      if (t && w.kind === 'own') perform({ v, reply: { kind: 'own', trigger: t, words: w.begun!, or: null }, tells: true }, w.begun!, null, ++said)
+      kept(!t)
     },
     /** It is turned off, or listens to nobody for now: what it was at comes to nothing, but a line to add is added. */
     drop() {

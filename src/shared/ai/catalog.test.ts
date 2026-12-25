@@ -13,6 +13,12 @@ describe('the model that reads a room for voice', () => {
     expect(quickModel('xai', ['grok-4', 'grok-4-1-fast-reasoning', 'grok-4-1-fast-non-reasoning', 'grok-3-mini'])).toBe('grok-4-1-fast-non-reasoning')
   })
 
+  it('is never the dearest of a key that lists GPT-6 alone', () => {
+    expect(quickModel('openai', ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'])).toBe('gpt-6-luna')
+    expect(quickModel('openai', ['gpt-6.3-astra', 'gpt-6.2-sol'])).toBe('gpt-6.2-sol')
+    expect(rankModels('openai', ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-luna'])).toEqual(['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra'])
+  })
+
   it("is one of Gemini's lite ones, not a newer one that thinks, and one still on trial only when there is no other", () => {
     expect(quickModel('gemini', ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-4-flash-lite-preview', 'gemini-flash-lite-latest'])).toBe('gemini-3.5-flash-lite')
     expect(quickModel('gemini', ['gemini-3.1-pro-preview', 'gemini-3.1-flash-lite-preview'])).toBe('gemini-3.1-flash-lite-preview')

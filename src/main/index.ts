@@ -11,7 +11,7 @@ import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { makeCapture } from '../shared/capture'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
-import { dayKey, recipeRunsOn, wallClock } from '../shared/windows'
+import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
 import { openInChrome } from './chrome'
 import { STORE_URL, chromeStatus, copiesOf, copyName, heardFrom, type ChromeCopy } from '../shared/chromecopy'
@@ -59,6 +59,8 @@ import { installUpdates } from './updates'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
+import { makeAnswers } from './answer'
+import { presser } from './press'
 
 // mayorly:// links (Shortcuts, Raycast, a browser) arrive here on macOS, sometimes before boot.
 let onUrl: ((url: string) => void) | null = null
@@ -208,7 +210,7 @@ function boot() {
       ? Menu.buildFromTemplate([
           { label: 'Mayorly', submenu: [{ label: 'Quit Mayorly', accelerator: 'Command+Q', click: () => app.quit() }] },
           { role: 'editMenu' },
-          { label: 'Window', submenu: [{ label: 'Close', accelerator: 'Command+W', click: () => send(IPC.command, 'close') }] },
+          { label: 'Window', submenu: [{ label: 'Close', accelerator: 'Command+W', click: () => (answers.focused() ? answers.close() : send(IPC.command, 'close')) }] },
         ])
       : null,
   )
@@ -223,10 +225,12 @@ function boot() {
   // (drops to an ordinary level) until it is answered, or the dialog would be hidden and frozen.
   const underMacDialog = async <T,>(show: () => Promise<T>): Promise<T> => {
     overlay.yieldTo(true)
+    answers.yieldTo(true)
     try {
       return await show()
     } finally {
       overlay.yieldTo(false)
+      answers.yieldTo(false)
     }
   }
   const openDialog = (options: OpenDialogOptions) => (process.platform === 'darwin' ? underMacDialog(() => dialog.showOpenDialog(options)) : dialog.showOpenDialog(overlay.win, options))
@@ -348,7 +352,12 @@ function boot() {
     if (on && !action.type.startsWith('sync/')) void birthdays.ask('turned on in Settings', true)
     else void birthdays.refresh(on ? 'turned on from another device' : 'turned off in Settings')
   })
-  const clerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => send(IPC.ai, pub))
+  /** What shows whether there is a key: the window with an answer. */
+  let keysChanged = () => {}
+  const clerk: AiClerk = new AiClerk(sealedClerkStore(dataDir, seal), (pub) => {
+    send(IPC.ai, pub)
+    keysChanged()
+  })
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
   const keySync = new KeySync(config.apiUrl, clerk)
   const say = (n: ClerkNotice) => send(IPC.clerk, n)
@@ -388,7 +397,12 @@ function boot() {
   const bg3 = bg3Rule({ engine, say, title: (id) => short(deskTitle(id)), auto })
   ipcMain.handle(IPC.streamGet, () => stream.status())
   // The 20-20-20 eye break: every 20 minutes this computer's screens go black for 20 seconds (eyes.ts).
-  const covers = new EyeScreens(() => overlay.display(), (on) => overlay.setDark(on), () => eyes.skip(), () => eyes.lost())
+  let dark = false
+  const covers = new EyeScreens(() => overlay.display(), (on) => {
+    dark = on
+    overlay.setDark(on)
+    answers.level()
+  }, () => eyes.skip(), () => eyes.lost())
   /** What happened while a break in force mode had the sound off. */
   const unheard: HudEvent[] = []
   const eyes = eyeRule({
@@ -422,6 +436,26 @@ function boot() {
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidWakeNotification', () => eyes.dark(false))
   }
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
+  // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
+  const answers = makeAnswers({
+    dataDir,
+    home: () => overlay.display().workArea,
+    tz: () => engine.state.settings.calendar.tz || machineZone(),
+    how: () => ({ with: engine.state.settings.voice.askWith, web: engine.state.settings.voice.askWeb }),
+    answer: (q, how, tell, signal) => clerk.answer(q, how, tell, signal),
+    about: () => ({ canSay: voice.status().phase === 'on' && !!voice.status().speaks, keys: clerk.public().keys.length > 0, text: engine.state.settings.text.deck, sound: engine.state.settings.sound }),
+    read: (pieces) => voice.read(pieces),
+    reads: () => engine.state.settings.voice.talk && engine.state.settings.voice.speak,
+    keys: () => command('aiKeys'),
+    changed: () => voice.look(),
+    covered: () => overlay.mode !== 'field',
+    dark: () => dark,
+    immersive: () => overlay.immersed,
+    under: () => overlay.stayOver(),
+  })
+  overlay.onImmersive = () => answers.level()
+  // Words of the person's own that press a shortcut (press.ts).
+  const pressing = presser()
   // Commands said out loud (voice/service.ts, shared/voice.ts). Off until it is turned on in Settings.
   let trayAgain = () => {}
   const voice = makeVoiceService({
@@ -436,12 +470,20 @@ function boot() {
     },
     say: (text) => say({ phase: 'done', text, immersive: true }),
     board: (b) => overlay.voice(b),
-    changed: () => trayAgain(),
+    changed: () => {
+      trayAgain()
+      answers.look()
+    },
     capture: (line, landed, start) => void captureLine(line, start, landed),
     pickTask: (words, options) => clerk.pickTask(words, options),
     readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
+    answers,
+    answerers: () => clerk.answerers(),
+    press: (t, words) => pressing.press(t.keys, t.at, t.does === 'type' ? words : undefined, t.enter),
+    presses: () => pressing.may(),
+    letPress: () => openAccess(),
     tellMakers: (text) => (session ? toMakers({ text, screenshot: null }).then(() => null, (err) => (err instanceof Error ? err.message : String(err))) : Promise.resolve('sign in first, in Settings')),
     // You saw the streamer die too and said switch a beat after the rule had: one switch.
     grace: (a) => {
@@ -580,6 +622,7 @@ function boot() {
   app.on('before-quit', () => shots.stop())
   ipcMain.on(IPC.setMode, (_e, mode: UiMode) => {
     overlay.setMode(mode)
+    answers.level()
     shots.deck(mode === 'deck')
     if (mode === 'plus') armsOn()
     else armsOff()
@@ -954,6 +997,8 @@ function boot() {
     if (all && said !== saidTwins) log.info('[keys]', (saidTwins = said))
   }
   const applySettings = (s: Settings) => {
+    pressing.ready(s.voice.on && s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys))
+    answers.look()
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
     overlay.setEye(s.eyes.on)
@@ -1014,6 +1059,7 @@ function boot() {
   }
   applySettings(engine.state.settings)
   engine.on((state) => applySettings(state.settings))
+  keysChanged = () => answers.look()
   const holdHotkeys = (on: boolean) => {
     if (hotkeysHeld) clearTimeout(hotkeysHeld)
     hotkeysHeld = null
@@ -1136,14 +1182,14 @@ function boot() {
     }
   })()
   /** macOS's own prompt for Accessibility, which also puts Mayorly in the list there. */
-  const askForAccess = (app: AgentApp | null) => {
+  const askForAccess = (app: AgentApp | null | 'keys') => {
     askedAccess = true
     try {
       writeFileSync(accessFile, JSON.stringify({ askedAt: Date.now() }))
     } catch {
       // Asked again at the next launch.
     }
-    log.info('[agents]', `asked macOS for Accessibility, to see a prompt in ${app ? `the ${AGENT_NAME[app]} desktop app` : "the AI apps' desktop apps"}`)
+    log.info('[agents]', `asked macOS for Accessibility, to ${app === 'keys' ? "press shortcuts for words of the person's own" : `see a prompt in ${app ? `the ${AGENT_NAME[app]} desktop app` : "the AI apps' desktop apps"}`}`)
     systemPreferences.isTrustedAccessibilityClient(true)
   }
   const screenStatus = (): ClaudeHookStatus['screen'] =>
@@ -1216,11 +1262,12 @@ function boot() {
     return agentsStatus(claudeHookStatus(), codex)
   })
   // Settings' button: macOS's own prompt the first time, its Accessibility pane after that.
-  ipcMain.handle(IPC.accessibilityOpen, () => {
+  const openAccess = (app: null | 'keys' = 'keys') => {
     if (process.platform !== 'darwin') return
-    if (!askedAccess && !systemPreferences.isTrustedAccessibilityClient(false)) return askForAccess(null)
+    if (!askedAccess && !systemPreferences.isTrustedAccessibilityClient(false)) return askForAccess(app)
     void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility')
-  })
+  }
+  ipcMain.handle(IPC.accessibilityOpen, () => openAccess(null))
   // Said once a launch, so a rule that hears nothing is found in the log and not by its silence; a
   // hook the launch's own try just spoke of is not said twice.
   void autoConnect('at launch').then((tried) => {
@@ -1338,7 +1385,7 @@ function boot() {
       log.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
       return none('The clerk could not be reached. Try again in a moment.')
     }
-    if (!answer) return none('The clerk needs an AI key for instructions. Add one in Settings, AI clerk.')
+    if (!answer) return none('The clerk needs an AI key for instructions. Add one in Settings, Clerk.')
     const raw = parseInstruction(answer.text)
     if (!raw) return none('The clerk could not read that. Say it another way?')
     const plan = permit(resolveInstruction(raw, engine.state, now, () => randomUUID()), engine.state.settings.clerk.allow)

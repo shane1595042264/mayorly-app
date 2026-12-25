@@ -91,3 +91,40 @@ export function takenBy(twin: string, running: readonly string[]): string | null
   }
   return null
 }
+
+/** A shortcut taken apart for the helper that presses it (main/press.ts), on the system it is on; null for none. */
+export function pressOf(accelerator: string, mac: boolean): { mods: string[]; key: string } | null {
+  const { mods, key } = partsOf(acceleratorHere(accelerator, mac))
+  return key && mods.every((m) => ORDER.includes(m)) ? { mods: mods.map((m) => m.toLowerCase()), key } : null
+}
+
+/** What people call the keys of a shortcut when they write one down. */
+const WRITTEN: Record<string, string> = {
+  opt: 'Alt', option: 'Alt', alt: 'Alt', '⌥': 'Alt', ctrl: 'Ctrl', ctl: 'Ctrl', control: 'Ctrl', '⌃': 'Ctrl', shift: 'Shift', '⇧': 'Shift',
+  space: 'Space', spacebar: 'Space', enter: 'Enter', return: 'Enter', '↩': 'Enter', '⏎': 'Enter', tab: 'Tab', '⇥': 'Tab', esc: 'Escape', escape: 'Escape', '⎋': 'Escape', backspace: 'Backspace', '⌫': 'Backspace', del: 'Delete', '⌦': 'Delete', insert: 'Insert', ins: 'Insert',
+  home: 'Home', end: 'End', pageup: 'PageUp', pgup: 'PageUp', pagedown: 'PageDown', pgdn: 'PageDown', pgdown: 'PageDown',
+  up: 'Up', down: 'Down', left: 'Left', right: 'Right', '↑': 'Up', '↓': 'Down', '←': 'Left', '→': 'Right',
+  comma: ',', period: '.', dot: '.', point: '.', slash: '/', semicolon: ';', quote: "'", equals: '=', equal: '=', minus: '-', dash: '-', plus: '=', backslash: '\\', backtick: '`',
+}
+
+/** "option space", "Cmd-Shift-5", "⌥Space", "right arrow": a shortcut as somebody writes it, or a single key, as it is kept; null when it is none. */
+export function shortcutOf(text: string, mac: boolean): string | null {
+  const cmd = mac ? 'Cmd' : 'Super'
+  const words = text.toLowerCase().trim().replace(/\bpage[ -]?(up|down)\b/g, 'page$1').replace(/([⌥⌃⇧⌘↩⏎⇥⎋⌫⌦↑↓←→])/g, ' $1 ')
+    // The last one of "ctrl+-" and "cmd++" is the key, the others stand between two.
+    .replace(/(^|[+\-\s])([+-])$/, (_, before: string, last: string) => `${before} ${last === '+' ? 'plus' : 'minus'}`).replace(/[+-]/g, ' ')
+    .split(/\s+/).filter((w) => w && !['key', 'arrow', 'the', 'and', 'then', 'button'].includes(w))
+  const mods = new Set<string>()
+  let key: string | null = null
+  for (const w of words) {
+    const is = ['cmd', 'command', '⌘'].includes(w) ? (mac ? 'Cmd' : 'Ctrl') : ['win', 'windows', 'super', 'meta'].includes(w) ? cmd
+      : WRITTEN[w] ?? (w === 'delete' ? (mac ? 'Backspace' : 'Delete') : /^f(?:[1-9]|1\d|2[0-4])$/.test(w) ? w.toUpperCase() : /^[a-z0-9.,/;'=[\]`\\]$/.test(w) ? w.toUpperCase() : null)
+    if (!is) return null
+    if (['Alt', 'Ctrl', 'Shift', 'Cmd', 'Super'].includes(is)) {
+      if (key) return null
+      mods.add(is)
+    } else if (key) return null
+    else key = is
+  }
+  return key && [...[...mods].sort((a, b) => ORDER.indexOf(MODIFIERS[a.toLowerCase()]) - ORDER.indexOf(MODIFIERS[b.toLowerCase()])), key].join('+')
+}

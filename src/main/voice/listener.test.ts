@@ -55,12 +55,12 @@ function room(o: Room = {}) {
   }
   const ears = new Listener({
     engine,
-    wait: (t) => pauseAfter(t, false),
+    wait: (t) => pauseAfter(t),
     goesOn: ({ text }) => text.startsWith('tell the makers'),
-    meant: (words) => shaped(words.text, false),
+    meant: (words) => shaped(words.text),
     apart(words, around) {
       over.push([words.text, read(around)])
-      return (o.apart ?? ((t) => shaped(t, false)))(words.text)
+      return (o.apart ?? ((t) => shaped(t)))(words.text)
     },
     heard: (u) => heard.push(u),
     failed: (e) => failed.push((e as Error).message),

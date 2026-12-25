@@ -46,6 +46,18 @@ function providerMessage(body: unknown, fallback: string): string {
   return String(msg).replace(/\s+/g, ' ').slice(0, 300)
 }
 
+/** What a provider's refusal says, as one of ours. */
+export function refusedBy(status: number, text: string): ProviderError {
+  let body: unknown = text
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    // Its words as they are.
+  }
+  const message = providerMessage(body, `HTTP ${status}`)
+  return new ProviderError(classify(status, message), status, message)
+}
+
 async function call(url: string, init: RequestInit): Promise<unknown> {
   let res: Response
   try {
@@ -54,24 +66,19 @@ async function call(url: string, init: RequestInit): Promise<unknown> {
     throw new ProviderError('other', 0, `Could not reach the provider: ${(err as Error).message}`)
   }
   const text = await res.text()
-  let body: unknown = null
+  if (!res.ok) throw refusedBy(res.status, text)
   try {
-    body = text ? JSON.parse(text) : null
+    return text ? JSON.parse(text) : null
   } catch {
-    body = text
+    return text
   }
-  if (!res.ok) {
-    const message = providerMessage(body, `HTTP ${res.status}`)
-    throw new ProviderError(classify(res.status, message), res.status, message)
-  }
-  return body
 }
 
-const bearer = (key: string) => ({ Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' })
-const geminiHeaders = (key: string) => ({ 'x-goog-api-key': key, 'Content-Type': 'application/json' })
+export const bearer = (key: string) => ({ Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' })
+export const geminiHeaders = (key: string) => ({ 'x-goog-api-key': key, 'Content-Type': 'application/json' })
 // On the phone the clerk runs in the app's web view, which the SDK treats as a browser. The key
 // is the user's own and never leaves their device except to call Anthropic, so it is allowed there.
-const anthropic = (key: string, once = false) => new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: once ? 0 : 1, dangerouslyAllowBrowser: 'window' in globalThis })
+export const anthropic = (key: string, once = false) => new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: once ? 0 : 1, dangerouslyAllowBrowser: 'window' in globalThis })
 
 /**
  * The clerk's calls are short JSON answers, so thinking is turned off where the model allows it.
@@ -87,16 +94,24 @@ export function anthropicThinking(model: string): { thinking?: Anthropic.Thinkin
   return { thinking: { type: 'disabled' }, headroom: 0 }
 }
 
-/** The SDK's typed errors, mapped to the same kinds as the HTTP providers. */
-async function viaSdk<T>(fn: () => Promise<T>): Promise<T> {
+/** What a failure told in the middle of a stream, which began with a 200, would have been as an answer of its own. */
+const TOLD: Record<string, number> = {
+  invalid_request_error: 400, authentication_error: 401, billing_error: 402, permission_error: 403, not_found_error: 404, request_too_large: 413, rate_limit_error: 429, api_error: 500, timeout_error: 504, overloaded_error: 529,
+}
+/** The SDK's typed errors, mapped to the same kinds as the HTTP providers. Its own message is the whole of the answer as JSON: the provider's words are in there. */
+export async function viaSdk<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) throw new ProviderError('auth', err.status ?? 401, err.message)
-    if (err instanceof Anthropic.NotFoundError) throw new ProviderError('model', 404, err.message)
-    if (err instanceof Anthropic.RateLimitError) throw new ProviderError('rate', 429, err.message)
-    if (err instanceof Anthropic.APIError) throw new ProviderError(classify(err.status ?? 0, err.message), err.status ?? 0, err.message)
-    throw new ProviderError('other', 0, err instanceof Error ? err.message : String(err))
+    if (err instanceof ProviderError) throw err
+    if (!(err instanceof Anthropic.APIError)) throw new ProviderError('other', 0, err instanceof Error ? err.message : String(err))
+    const told = (err.error as { error?: { type?: string; message?: string } } | undefined)?.error
+    const status = err.status ?? (told ? TOLD[told.type ?? ''] ?? 500 : 0)
+    const message = told?.message?.replace(/\s+/g, ' ').slice(0, 300) || err.message
+    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) throw new ProviderError('auth', status, message)
+    if (status === 404) throw new ProviderError('model', 404, message)
+    const kind = classify(status, message)
+    throw new ProviderError(status === 429 && kind === 'other' ? 'rate' : kind, status, message)
   }
 }
 
@@ -127,13 +142,15 @@ export async function listModels(provider: AiProvider, key: string, once = false
 }
 
 /** Reasoning models spend hidden tokens before the visible answer. */
-const isReasoning = (provider: AiProvider, model: string) =>
-  (provider === 'openai' && /^(gpt-5|o\d)/.test(model)) || (provider === 'xai' && model.includes('grok-3-mini'))
+export const isReasoning = (provider: AiProvider, model: string) =>
+  (provider === 'openai' && /^(gpt-[5-9]|o\d)/.test(model)) || (provider === 'xai' && model.includes('grok-3-mini'))
+/** The least a model thinks before a short answer: the smaller ones of GPT-6 need not at all. */
+const leastEffort = (model: string) => (/^gpt-6(?:-luna|\.1-terra)/.test(model) ? 'none' : 'low')
 
 // generateContent uses token budgets for 2.5 and thinking levels for 3 and later.
 // Sending thinkingBudget to newer models produces a bare INVALID_ARGUMENT error.
 // Unknown aliases use the model's default instead of guessing its generation.
-function geminiThinking(model: string) {
+export function geminiThinking(model: string) {
   if (/^gemini-2\.5-pro(?:-|$)/.test(model)) return { thinkingBudget: 128 }
   if (/^gemini-2\.5-flash(?:-|$)/.test(model)) return { thinkingBudget: 0 }
   if (Number(model.match(/^gemini-(\d+)/)?.[1]) >= 3) {
@@ -156,7 +173,7 @@ export async function generate(provider: AiProvider, key: string, model: string,
           model,
           messages: [{ role: 'system', content: input.system }, { role: 'user', content: input.prompt }],
           ...(provider === 'openai' ? { max_completion_tokens: input.maxTokens + (reasoning ? 1024 : 0) } : { max_tokens: input.maxTokens + (reasoning ? 1024 : 0) }),
-          ...(reasoning ? { reasoning_effort: 'low' } : {}),
+          ...(reasoning ? { reasoning_effort: leastEffort(model) } : {}),
         }),
       })) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
       return { text: b.choices?.[0]?.message?.content ?? '', inputTokens: b.usage?.prompt_tokens ?? 0, outputTokens: b.usage?.completion_tokens ?? 0 }

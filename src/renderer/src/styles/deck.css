@@ -666,6 +666,19 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .voice-taught { margin: 0; font-size: 15px; line-height: 1.4; color: var(--ink); }
 .teach { display: grid; gap: 12px; }
 .teach-phrase { margin: 0; font-size: 34px; font-weight: 600; line-height: 1.1; color: var(--ink); overflow-wrap: anywhere; }
+/* Words of the person's own (deck/OwnWords.tsx): each what is said, what it does, and an example under it. */
+.own-words { display: grid; margin: 0; padding: 0; list-style: none; }
+.own-word { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); }
+.own-word:first-child { padding-top: 0; border-top: 0; }
+.own-word-main, .own-word-keys { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 28px; align-items: end; gap: 12px; }
+.own-word-main .icon-btn { width: 28px; height: 38px; }
+.own-word-keys .check { min-height: 38px; }
+.own-word .field-help, .own-word > .field-error { margin: 0; }
+@container settings-main (max-width: 460px) {
+  .own-word-main { grid-template-columns: minmax(0, 1fr) 28px; }
+  .own-word-main .field:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .own-word-keys { grid-template-columns: minmax(0, 1fr); }
+}
 /* Its line is kept while there is nothing to say, so the phrase above does not jump. */
 .teach-again { margin: 0; min-height: 1.25em; font-size: 26px; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
 .teach-again b { font-weight: 600; }

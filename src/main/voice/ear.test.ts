@@ -13,6 +13,8 @@ vi.mock('./engine', () => ({ makeEngine: () => new Promise((yes) => (made.land =
 
 let told: string[][] = []
 let next = 'pause'
+/** What the second listening for the person's own words makes of it, and how far that is bent; and how often there was one. */
+let among: { text: string; bent: number; asked: string[][] }
 let voice: (s: Float32Array) => Float32Array
 let said: FromEar[] = []
 let post: (m: ToEar, ports?: unknown[]) => void
@@ -29,11 +31,13 @@ beforeEach(async () => {
   said = []
   page = []
   windows = []
+  among = { text: '', bent: 0, asked: [] }
   voice = () => Float32Array.of(1, 0)
   let loud = false
   made.engine = {
     speaking: (w: Float32Array) => (windows.push(w[0]), (loud = w[0] !== 0)),
     words: async (_s: Float32Array, free?: boolean) => ({ text: next, sure: 0.9, pieces: 2, score: free ? -1 : -2 }),
+    among: async (_s, p) => (among.asked.push(p), { text: among.text || next, sure: 0.8, pieces: 2, score: -1 - 2 * among.bent }),
     expect: (p: string[], alone: string[] = []) => void told.push([...p, ...alone.map((w) => `(${w})`)]),
     voice: (s) => voice(s),
     voiced: () => true,
@@ -61,6 +65,34 @@ async function say(text: string) {
   }
   return said.filter((m) => m.type === 'heard').at(-1)
 }
+
+describe("the person's own words", () => {
+  const ASK = { id: 'ask', words: 'ask AI', does: 'ask' as const, keys: '', enter: true }
+
+  it('are told with whose voice it was, and listened to once more where something like them was heard', async () => {
+    await ready()
+    post(expects({ own: [ASK] }))
+    expect(await say('Hey, ask AI, how far is the sun from Earth?')).toMatchObject({ text: 'Hey, ask AI, how far is the sun from Earth?', who: [1, 0] })
+    expect(among.asked).toEqual([])
+    among = { text: 'Hey ask AI how far is the sun', bent: 0.4, asked: [] }
+    expect(await say('Hey, ask her, how far is the sun?')).toMatchObject({ text: 'Hey ask AI how far is the sun', plain: 'Hey, ask her, how far is the sun?', strain: 0.4, who: [1, 0] })
+    expect(among.asked).toEqual([['ask AI', 'hey ask AI', 'okay ask AI', 'ask the AI']])
+  })
+
+  it('stay what they were where that took too much bending, and nothing else is listened to again', async () => {
+    await ready()
+    post(expects({ own: [ASK] }))
+    among = { text: "Ask AI what's for dinner", bent: 0.8, asked: [] }
+    expect(await say("Ask Kai what's for dinner")).toMatchObject({ text: "Ask Kai what's for dinner", who: null })
+    expect(among.asked).toHaveLength(1)
+    for (const line of ['she said the rent went up again', 'pause', 'where did you put the scissors']) await say(line)
+    expect(among.asked).toHaveLength(1)
+    // With none of their own there is nothing to look for.
+    post(expects({}))
+    await say('ask her how far it is')
+    expect(among.asked).toHaveLength(1)
+  })
+})
 
 describe('what an AI may have to read', () => {
   const NAMES = ['dishes', 'report']

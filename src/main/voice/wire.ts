@@ -1,5 +1,6 @@
 // What the shell and the voice process say to each other (index.ts and ear.ts). The sound itself never comes this way:
 // it goes from the microphone's page to the voice process over a port of their own, and stays there.
+import type { Awaits } from '../../shared/voice'
 import type { Learned, Returned } from './floor'
 
 /** The sound as the microphone's page sends it (mic-tap.js): some windows of it, or a whole second in which nothing was louder than the room. */
@@ -23,8 +24,8 @@ export type ToEar =
   | { type: 'start'; root: string; models: string }
   /** A port the sound comes in on goes with this. */
   | { type: 'sound' }
-  /** What is likely to be said next (shared/voice.ts, expected), whether a question is open, and one that is answered in any words; the wake phrase, if there is one, and whether it was said just now. */
-  | { type: 'expect'; phrases: string[]; choosing: boolean; open?: boolean; phrase: string; called: boolean; /** The words that tell its tasks, while what is no command by the book may count too; and whether anything said now may. */ names: string[] | null; waits: boolean; /** It sleeps, or rests while something plays: only "wake up" counts. */ asleep?: boolean }
+  /** What is likely to be said next (shared/voice.ts, expected), and what is waited for. */
+  | ({ type: 'expect'; phrases: string[]; /** The words that tell its tasks, while what is no command by the book may count too; and whether anything said now may. */ names: string[] | null; waits: boolean; /** It sleeps, or rests while something plays: only "wake up" counts. */ asleep?: boolean } & Awaits)
   /** People are talking, or a film is on, until then as far as is known: what is no command by the book has to look more like one. */
   | { type: 'crowd'; until: number }
   /** Teaching it a voice: every utterance comes with its voice print, and the level is told. */
@@ -42,8 +43,9 @@ export interface Heard {
   plain: string
   /** How sure the recognizer is of the words, 0 to 1. */
   sure: number
-  /** How far the lean bent what was heard: 0, not at all. */
+  /** How far the lean bent what was heard, for each piece of a word and in all: 0, not at all. */
   strain: number
+  bent: number
   /** How loud it came in, in dB under full: about -30 close by, -50 from across a kitchen. */
   loud: number
   /** How long it took to say, and the quiet before it, in ms. */
@@ -62,7 +64,7 @@ export interface Heard {
 }
 
 /** The same while the pause after the words still goes on: what may take an AI is begun on, and thrown away if more is said. */
-export type Soon = Pick<Heard, 'text' | 'plain' | 'sure' | 'strain' | 'who' | 'ms'> & { type: 'soon' }
+export type Soon = Pick<Heard, 'text' | 'plain' | 'sure' | 'strain' | 'bent' | 'who' | 'ms'> & { type: 'soon' }
 
 export type FromEar =
   | { type: 'ready'; ms: number } | { type: 'broken'; why: string } | Heard | Soon | { type: 'level'; loud: number } | { type: 'trouble'; why: string }

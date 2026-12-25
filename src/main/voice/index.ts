@@ -18,13 +18,15 @@ import type { Voiceprint } from './speaker'
 const mac = process.platform === 'darwin'
 
 /** What the shell does for it. */
-export interface VoiceParts extends Pick<VoiceDeps, 'engine' | 'capture' | 'pickTask' | 'readers' | 'understand' | 'more' | 'tellMakers' | 'grace' | 'online' | 'flush' | 'poke' | 'say' | 'board'> {
+export interface VoiceParts extends Pick<VoiceDeps, 'engine' | 'capture' | 'pickTask' | 'readers' | 'understand' | 'more' | 'tellMakers' | 'answers' | 'answerers' | 'press' | 'presses' | 'grace' | 'online' | 'flush' | 'poke' | 'say' | 'board'> {
   dataDir: string
   seal: Seal
   /** Around a question of the system's, which must neither close the deck nor hide behind it. */
   asking<T>(fn: () => Promise<T>): Promise<T>
   /** To every page of ours. */
   send(channel: string, payload: unknown): void
+  /** The system's own page where it lets Mayorly press keys. */
+  letPress(): void
   /** It listens, sleeps or rests now, for the tray. */
   changed(): void
 }
@@ -130,5 +132,6 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
   ipcMain.on(IPC.voiceForget, (_e, what: string) => {
     if (what === 'voice' || what === 'models') service.forget(what)
   })
+  ipcMain.on(IPC.voiceLetPress, () => o.letPress())
   return service
 }

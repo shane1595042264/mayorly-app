@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_HOTKEYS } from '@core/index'
-import { acceleratorHere, acceleratorKey, answering, comboOf, takenBy, twinOf } from './accelerator'
+import { acceleratorHere, acceleratorKey, answering, comboOf, pressOf, shortcutOf, takenBy, twinOf } from './accelerator'
 
 it('a hotkey set on a Mac with Cmd is Ctrl on a PC, and any other stays as it is', () => {
   expect(['Cmd+K', 'Cmd+Shift+num1', 'Command+Ctrl+J', 'Alt+T', 'Super+Alt+F', 'Alt+=', ''].map((a) => acceleratorHere(a, false))).toEqual(['Ctrl+K', 'Ctrl+Shift+num1', 'Ctrl+J', 'Alt+T', 'Super+Alt+F', 'Alt+=', ''])
@@ -58,4 +58,28 @@ describe('the key of a press', () => {
     expect([{ code: 'AltLeft', key: 'Alt' }, { code: 'CapsLock', key: 'CapsLock' }].map(acceleratorKey)).toEqual([null, null])
   })
   it('is the letter typed, on a keyboard laid out otherwise', () => expect(acceleratorKey({ code: 'KeyQ', key: 'a' })).toBe('A'))
+})
+
+describe('a shortcut somebody writes down, for words of their own', () => {
+  it('is read in every usual way of writing one', () => {
+    for (const [text, is] of [
+      ['Option+Space', 'Alt+Space'], ['option space', 'Alt+Space'], ['\u2325Space', 'Alt+Space'], ['alt - space', 'Alt+Space'], ['Cmd+Shift+A', 'Shift+Cmd+A'], ['cmd-shift-5', 'Shift+Cmd+5'], ['\u2318\u21e7M', 'Shift+Cmd+M'],
+      ['Ctrl+Alt+Delete', 'Ctrl+Alt+Backspace'], ['control option k', 'Ctrl+Alt+K'], ['right arrow', 'Right'], ['the right arrow key', 'Right'], ['Page Down', 'PageDown'], ['f5', 'F5'], ['k', 'K'],
+      ['ctrl+-', 'Ctrl+-'], ['cmd++', 'Cmd+='], ['cmd plus', 'Cmd+='], ['ctrl + alt + .', 'Ctrl+Alt+.'], ['esc', 'Escape'],
+    ] as const) expect(shortcutOf(text, true), text).toBe(is)
+    expect(shortcutOf('win+shift+s', false)).toBe('Shift+Super+S')
+    expect(shortcutOf('cmd+k', false)).toBe('Ctrl+K')
+    expect(shortcutOf('ctrl+alt+delete', false)).toBe('Ctrl+Alt+Delete')
+    for (const none of ['', 'option', 'open claude', 'option space bar chart', 'a b', 'f25', 'k option']) expect(shortcutOf(none, true), none).toBeNull()
+  })
+
+  it('is taken apart for whoever presses it, on the system it is on', () => {
+    expect(pressOf('Alt+Space', true)).toEqual({ mods: ['alt'], key: 'Space' })
+    expect(pressOf('CommandOrControl+Shift+M', true)).toEqual({ mods: ['shift', 'cmd'], key: 'M' })
+    // Set on a Mac and Universal: a PC has no Cmd.
+    expect(pressOf('Cmd+Shift+M', false)).toEqual({ mods: ['ctrl', 'shift'], key: 'M' })
+    expect(pressOf('Super+Shift+S', false)).toEqual({ mods: ['shift', 'cmd'], key: 'S' })
+    expect(pressOf('Right', true)).toEqual({ mods: [], key: 'Right' })
+    expect([pressOf('', true), pressOf('Hyper+K', true)]).toEqual([null, null])
+  })
 })

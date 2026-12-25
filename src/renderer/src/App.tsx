@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Action, FoundTask, HudEvent } from '@core/index'
-import type { ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
+import type { Bridge, ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
 import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
 import { ChoreCard } from './hud/Chore'
@@ -34,7 +34,8 @@ import { setSoundEnabled, sfx } from './lib/sound'
 import { useHoverJuice } from './lib/hoverJuice'
 import { onCalendarAsk } from './lib/calendarAsk'
 import { requestFeedback } from './lib/feedback'
-import { requestDeckTab } from './lib/deckTab'
+import { Answer, useAnswers } from './hud/Answer'
+import { requestDeckTab, requestSettings } from './lib/deckTab'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { PlusMenu } from './plus/PlusMenu'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
@@ -52,6 +53,12 @@ const PANEL_EXIT_MS = 200
 const POP_MS = 3000
 /** How long the schedule's line stays under the tomato after a switch off the schedule. */
 const NUDGE_MS = 9000
+
+/** Ask AI in the browser build: in the app it is a window of its own. */
+function AnswerInPage({ b }: { b: NonNullable<Bridge['answers']> }) {
+  const v = useAnswers()
+  return v?.turns.length ? <Answer v={v} b={b} /> : null
+}
 
 export function App() {
   const s = useMayorly()
@@ -508,6 +515,12 @@ export function App() {
           }
           return
         }
+        // The window with an AI's answer has nobody to ask: where a key is added.
+        if (cmd === 'aiKeys') {
+          requestSettings('clerk')
+          if (cur !== 'deck') setMode('deck')
+          return
+        }
         if (cmd === 'immersive') {
           setImmersive((on) => !on)
           return
@@ -733,6 +746,7 @@ export function App() {
       {shown !== 'field' && shown !== 'switcher' && shown !== 'switchLog' && <ClerkAsk />}
       {cashIn && <CashIn key={cashIn.seq} amount={cashIn.amount} balance={cashIn.balance} from={cashIn.from} out={cashIn.out} anchor={cashIn.anchor} ceiling={cashIn.ceiling} startAt={cashIn.startAt} onDone={() => { const mine = cashIn.seq; setCashIn((c) => (c?.seq === mine ? null : c)) }} />}
       <VoiceBoardLayer board={board} over={() => setBoard(null)} />
+      {bridge.kind === 'web' && bridge.answers && <AnswerInPage b={bridge.answers} />}
       {/* The browser build's eye break: over everything, as its windows are on a desktop. */}
       {eyes && <EyeCover until={eyes.until} from={eyes.from} onSkip={eyes.skip ? () => bridge.eyes?.skip() : undefined} hint="Esc" />}
     </main>

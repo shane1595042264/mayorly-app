@@ -2257,8 +2257,13 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
     sure: v?.sure === 'steady' || v?.sure === 'careful' ? v.sure : 'eager',
     any: v?.any !== false, anyInCalls: v?.anyInCalls === true, mine: v?.mine !== false, phrase: written(line(v?.phrase, 40)), mic: line(v?.mic, 200),
     offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, playing: v?.playing === 'wake' || v?.playing === 'listen' ? v.playing : 'rest', awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,
+    // None is a choice as well: "ask AI" taken off stays off.
+    triggers: Array.isArray(v?.triggers) ? v.triggers.slice(0, TRIGGERS_MOST).flatMap((t) => (t && typeof t.id === 'string' && t.id ? [{ id: t.id, words: written(line(t.words, 40)), does: t.does === 'keys' || t.does === 'type' ? t.does : 'ask' as const, keys: line(t.keys, 60), ...(typeof t.at === 'string' && /^[A-Z][A-Za-z0-9]{1,20}$/.test(t.at) && line(t.keys, 60) ? { at: t.at } : {}), enter: t.enter !== false }] : [])) : DEFAULT_SETTINGS.voice.triggers,
+    askWith: v?.askWith === 'quick' ? 'quick' : 'better', askWeb: v?.askWeb !== false,
   }
 }
+/** As many words of their own as anybody can keep in mind. */
+const TRIGGERS_MOST = 20
 
 function sanitiseChores(c: Partial<ChoreSettings> | undefined): ChoreSettings {
   return { on: c?.on !== false, pick: c?.pick === 'random' || c?.pick === 'choose' ? c.pick : 'order', again: c?.again === 'turn' ? 'turn' : 'day' }

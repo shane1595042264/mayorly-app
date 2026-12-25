@@ -688,6 +688,24 @@ export interface EyeSettings {
 }
 
 /** Voice (shared/voice.ts, main/voice): the microphone is on, and a whole command said near it is carried out. */
+/**
+ * Words of the person's own that reach outside Mayorly when they are said (MAYOR-89), "ask AI" the first of them. `ask`:
+ * what is said after them goes to an AI, whose answer comes up in a window of Mayorly's own. `keys`: they are all that is
+ * said, and a shortcut is pressed, whichever app has it. `type`: the shortcut, and then what is said after them is typed
+ * where that led, and sent with Enter.
+ */
+export interface VoiceTrigger {
+  id: Id
+  words: string
+  does: 'ask' | 'keys' | 'type'
+  /** The shortcut, as the hotkeys are kept; empty until one is set. */
+  keys: string
+  /** Which key that is by its place on the keyboard (KeyboardEvent.code), where it was pressed and not written: the Y of a German keyboard is in the place of another's Z. */
+  at?: string
+  /** Enter behind what was typed. */
+  enter: boolean
+}
+
 export interface VoiceSettings {
   on: boolean
   /** "Done" asks "Clear it?" and waits for a yes. */
@@ -717,6 +735,12 @@ export interface VoiceSettings {
   playing: 'rest' | 'wake' | 'listen'
   /** Keeps the screen on while a task runs and somebody was here within the hour: a dark screen locks, and a locked computer does not listen. */
   awake: boolean
+  /** The person's own words, and what each does. */
+  triggers: VoiceTrigger[]
+  /** What answers "ask AI": the quickest model of a key of theirs, or a better one, which takes a second or two more. */
+  askWith: 'quick' | 'better'
+  /** That may look things up on the web, where the key's provider can. */
+  askWeb: boolean
   /** Takes out what this computer itself plays, so a stream cannot give it commands. Null: where that asks for nothing, so not on a Mac, where macOS has a question of its own for it. */
   ownSound: boolean | null
 }

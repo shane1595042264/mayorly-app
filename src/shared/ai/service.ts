@@ -2,7 +2,8 @@ import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
 import { brief, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
-import { costMicroUsd, quickModel, rankModels } from './catalog'
+import { ask, type AnswerBit, type Answered, type Question } from './answer'
+import { betterModel, costMicroUsd, quickModel, rankModels } from './catalog'
 import { AI_PROVIDERS, PROVIDER_LABEL, detectProvider, keyHint, type AiProvider } from './detect'
 import { ProviderError, generate, listModels, type GenerateResult } from './providers'
 import type { VaultSecret } from './keysync'
@@ -29,7 +30,7 @@ interface UsageEvent {
   provider: AiProvider
   model: string
   /** `voice`: what was said in a room and read, summed over a day for each model, since there are hundreds a day: `n` of them. */
-  feature: 'validate' | 'file' | 'voice'
+  feature: 'validate' | 'file' | 'voice' | 'ask'
   inputTokens: number
   outputTokens: number
   costMicroUsd: number
@@ -65,6 +66,22 @@ const DAY_REST_MS = 24 * 3_600_000
 const UNDERSTAND_USUAL_MS = 900
 /** So many times one thing said is asked again of a key that failed on it, at most: each takes its time, and may cost more than the one before. */
 const MOST_READERS = 3
+
+/** Who is asked a question first where nobody was picked in Settings: whose answers and searches are the best told. */
+const ASKED_FIRST: AiProvider[] = ['anthropic', 'openai', 'gemini', 'xai']
+/** So many models are tried for one question, and none is begun on after so long. */
+const MOST_ASKED = 6
+const ASK_ANEW_MS = 45_000
+/** What a search costs at most of them, in millionths of a dollar. */
+const SEARCH_COST = 10_000
+/** What a key may not do is not tried at every question. */
+const ASK_REST_MS = 60 * 60_000
+/** Stands for the status of an answer that is a refusal: it is not asked again of anybody. */
+const REFUSED = -1
+
+/** One way to ask a question: of this model with this key, with the web or without. */
+interface Try { k: KeyRecord; model: string; web: boolean }
+const tryId = ({ k, model, web }: Try) => `${k.id} ${model}${web ? ' web' : ''}`
 
 /** When a failing key is tried again on its own. */
 export function retryAt(k: { lastError: string | null; lastCheckedAt: number }): number {
@@ -295,6 +312,7 @@ export class AiClerk {
         days: 30,
         calls: recent.filter((u) => u.feature === 'file').length,
         heard: recent.reduce((n, u) => n + (u.feature === 'voice' ? (u.n ?? 1) : 0), 0),
+        asked: recent.filter((u) => u.feature === 'ask').length,
         costMicroUsd: recent.reduce((n, u) => n + u.costMicroUsd, 0),
       },
     }
@@ -843,6 +861,123 @@ export class AiClerk {
     return askAround({ ...q, read, maxTokens: MORE_TOKENS }, this.ears(), { ...this.askingFor(), withinMs: Math.min(MORE_MS, withinMs), hedgeMs: MORE_HEDGE_MS })
   }
 
+  /**
+   * A question of the person's own ("ask AI", answer.ts), told as it is written; `by` says which model is at it. The
+   * provider picked in Settings comes first. For as long as nothing is written it is asked again elsewhere: without the
+   * web, then of the key's quick model, then of the next key. What broke off in the middle stays as it is, and what an AI
+   * would not answer is not carried on to the next one. Throws with why.
+   *
+   * What goes wrong here says nothing of the key as the clerk and voice use it: the bigger model, the web search and the
+   * road they are asked by each have limits and rights of their own. So each of these rests by itself, and whether a key
+   * that was turned away works at all is asked the ordinary way.
+   */
+  async answer(q: Question, how: 'quick' | 'better', tell: (b: AnswerBit | { kind: 'by'; model: string }) => void, signal: AbortSignal): Promise<Answered & { model: string; ms: number }> {
+    const started = Date.now()
+    const keys = this.toAnswer(how)
+    for (const k of keys) void this.listAnew(k)
+    const all = keys.flatMap((k) => this.answering(k, how).flatMap((model) => (q.web ? [true, false] : [false]).map((web) => ({ k, model, web }))))
+    // All of it at its limit: somebody is waiting for an answer, so those whose rest is over first are asked all the same.
+    const free = all.filter((t) => this.restsTill(t) <= started)
+    const tries = free.length ? free : all.sort((a, b) => this.restsTill(a) - this.restsTill(b)).slice(0, 2)
+    let why: unknown = new ProviderError('other', 0, !this.data.keys.length ? 'There is no AI key yet. Add one in Settings, Clerk' : 'None of your AI keys works right now: Settings, Clerk says why')
+    let asked = 0
+    const over = new Set<string>()
+    for (const t of tries) {
+      const { k, model, web } = t
+      if (over.has(k.id)) continue
+      if (asked >= MOST_ASKED || (asked && Date.now() - started > ASK_ANEW_MS)) break
+      asked++
+      let wrote = false
+      tell({ kind: 'by', model })
+      try {
+        const r = await ask(k.provider, k.key, model, { ...q, system: q.system(web), web }, (b) => {
+          wrote = b.kind === 'anew' ? false : wrote || (b.kind === 'text' && !!b.text.trim())
+          tell(b)
+        }, signal)
+        this.record({ at: Date.now(), provider: k.provider, model, feature: 'ask', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) + r.searches * SEARCH_COST })
+        if (!wrote) {
+          if (r.end === 'refused') throw new ProviderError('other', REFUSED, 'It would not answer that')
+          throw new ProviderError('other', 200, `${model} gave no answer`)
+        }
+        for (const id of [tryId(t), k.id, ...(web ? [`${k.id} web`] : [])]) this.askRests.delete(id)
+        return { ...r, model, ms: Date.now() - started }
+      } catch (err) {
+        if (signal.aborted) throw err
+        console.error('[clerk]', `asked ${k.provider} ${model}${web ? ' with the web' : ''}:`, err instanceof Error ? err.message : err)
+        why = err
+        if (wrote || (err instanceof ProviderError && err.status === REFUSED)) throw err
+        if (this.givesUp(t, err)) over.add(k.id)
+      }
+    }
+    throw why
+  }
+
+  /** Until when each way of asking a question rests (`tryId`), a key's web search, or the whole key. */
+  private readonly askRests = new Map<string, { till: number; ms: number }>()
+  private restsTill(t: Try): number {
+    const of = (id: string) => this.askRests.get(id)?.till ?? 0
+    // The quick model is the one voice asks: what that has learned of its limit holds here as well.
+    return Math.max(of(tryId(t)), of(t.k.id), t.web ? of(`${t.k.id} web`) : 0, t.model === this.quick(t.k) ? this.limits.get(t.k.id)?.till ?? 0 : 0)
+  }
+  /** What a failure says of this way of asking is kept. Whether the rest of the key's need not be tried now. */
+  private givesUp(t: Try, err: unknown): boolean {
+    const { kind, status, message } = err instanceof ProviderError ? err : { kind: 'other', status: 0, message: '' }
+    const rest = (id: string, ms: number) => void this.askRests.set(id, { till: Date.now() + ms, ms })
+    // Out of reach, or too slow: the same again would be no quicker.
+    if (status === 0) return true
+    if (kind === 'rate' || kind === 'quota') {
+      // A minute, and twice as long each time it is met again. Without credit the whole key has none; Gemini says "exceeded your quota" of one model's minute as well.
+      const all = kind === 'quota' && t.k.provider !== 'gemini'
+      const id = all ? t.k.id : tryId(t)
+      rest(id, Math.min(BRIEF_REST_MS, 2 * (this.askRests.get(id)?.ms ?? 30_000)))
+      return all
+    }
+    if (kind === 'auth' && /invalid|incorrect|expired|revoked|not valid/i.test(message)) {
+      // Whether that is so for the clerk and voice too is asked the way those go.
+      rest(t.k.id, ASK_REST_MS)
+      void this.recheckKey(t.k.id)
+      return true
+    }
+    // It may not look things up, may not use this model, or not by this road: for an hour, since that is changed on the provider's pages.
+    if (t.web && status === 400 && /search|tool|ground/i.test(message)) rest(`${t.k.id} web`, ASK_REST_MS)
+    else if (kind === 'auth' || kind === 'model') rest(tryId(t), ASK_REST_MS)
+    return false
+  }
+
+  /** The keys a question goes to, in this order. */
+  private toAnswer(how: 'quick' | 'better'): KeyRecord[] {
+    if (how === 'quick') {
+      const first = this.ears()
+      return [...first, ...this.data.keys.filter((k) => k.status === 'ok' && !first.includes(k))]
+    }
+    const first = (k: KeyRecord) => (k.provider === this.data.preferredProvider ? -1 : ASKED_FIRST.indexOf(k.provider))
+    return this.data.keys.filter((k) => k.status === 'ok').sort((a, b) => first(a) - first(b))
+  }
+  /** And which of a key's models, one after the other. */
+  private answering(k: KeyRecord, how: 'quick' | 'better'): string[] {
+    return [...new Set([...(how === 'better' ? [betterModel(k.provider, k.models.length ? k.models : [k.defaultModel])] : []), this.quick(k)])].filter((m): m is string => !!m)
+  }
+  /** Which models a question may go to, the one asked first in front, and whose they are, for Settings to say; none without a key that works. */
+  answerers(): { quick: string[]; better: string[] } {
+    const by = (how: 'quick' | 'better') => [...new Set(this.toAnswer(how).flatMap((k) => this.answering(k, how).slice(0, 1).map((m) => `${m} (${PROVIDER_LABEL[k.provider]})`)))]
+    return { quick: by('quick'), better: by('better') }
+  }
+
+  /** What a failure says of the key itself is kept: turned away it rests until it is checked again, at its limit for a while. */
+  private rests(k: KeyRecord, err: unknown): boolean {
+    const kind = err instanceof ProviderError ? err.kind : 'other'
+    if (kind === 'auth') {
+      Object.assign(k, { status: 'failing', lastError: (err as Error).message, lastCheckedAt: Date.now() })
+      this.save()
+      return true
+    }
+    if (kind !== 'quota' && kind !== 'rate') return false
+    // A minute, and twice as long each time it is met again.
+    const ms = Math.min(BRIEF_REST_MS, 2 * (this.limits.get(k.id)?.ms ?? 30_000))
+    this.limits.set(k.id, { till: Date.now() + ms, ms })
+    return true
+  }
+
   /** How the keys are asked, and what each answer says of them. `took`: how long one needed. */
   private askingFor(took?: (k: KeyRecord, ms: number) => void): ReadOptions<KeyRecord> {
     const tried = new Set<string>()
@@ -857,18 +992,7 @@ export class AiClerk {
       },
       failed: (k, model, err, last) => {
         console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
-        const kind = err instanceof ProviderError ? err.kind : 'other'
-        if (kind === 'auth') {
-          Object.assign(k, { status: 'failing', lastError: (err as Error).message, lastCheckedAt: Date.now() })
-          this.save()
-          return false
-        }
-        if (kind === 'quota' || kind === 'rate') {
-          // A minute, and twice as long each time it is met again.
-          const ms = Math.min(BRIEF_REST_MS, 2 * (this.limits.get(k.id)?.ms ?? 30_000))
-          this.limits.set(k.id, { till: Date.now() + ms, ms })
-          return false
-        }
+        if (this.rests(k, err)) return false
         const never = notThatModel(err)
         if (never) this.refused.add(`${k.id} ${model}`)
         else this.stumbled.set(k.id, Date.now())

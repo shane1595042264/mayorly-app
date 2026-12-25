@@ -130,8 +130,22 @@ const bridge: Bridge = {
     teach: (on) => ipcRenderer.send(IPC.voiceTeach, on),
     skip: () => ipcRenderer.send(IPC.voiceSkip),
     forget: (what) => ipcRenderer.send(IPC.voiceForget, what),
+    letPress: () => ipcRenderer.send(IPC.voiceLetPress),
     getLight: () => ipcRenderer.invoke(IPC.voiceLightGet),
     onLight: (fn) => sub(IPC.voiceLight, fn),
+  },
+  answers: {
+    get: () => ipcRenderer.invoke(IPC.askGet),
+    onView: (fn) => sub(IPC.ask, fn),
+    ask: (text) => ipcRenderer.send(IPC.askText, text),
+    again: () => ipcRenderer.send(IPC.askDo, 'again'),
+    stop: () => ipcRenderer.send(IPC.askDo, 'stop'),
+    say: (on) => ipcRenderer.send(IPC.askSay, on),
+    copy: () => ipcRenderer.send(IPC.askDo, 'copy'),
+    open: (url) => ipcRenderer.send(IPC.askOpen, url),
+    fit: (height) => ipcRenderer.send(IPC.askFit, height),
+    keys: () => ipcRenderer.send(IPC.askDo, 'keys'),
+    close: () => ipcRenderer.send(IPC.askDo, 'close'),
   },
 }
 

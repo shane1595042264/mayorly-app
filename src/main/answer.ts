@@ -1,0 +1,293 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { BrowserWindow, clipboard, ipcMain, screen, shell, type Rectangle } from 'electron'
+import { makeAsks, type AsksDeps } from '../shared/ask'
+import { ASK, askBox, askPlace, movedTo, type AskPlace } from '../shared/askbox'
+import { IPC } from '../shared/bridge'
+import { log } from './log'
+
+// The window with an AI's answer (MAYOR-89, shared/ask.ts, hud/Answer.tsx): over everything, on every desktop, and it never
+// takes the keyboard by itself, since "ask AI" is said while one types somewhere else. As tall as what is in it, unless
+// somebody has made it another size; where it was moved to is kept for the next time (answer.json beside the save).
+
+const mac = process.platform === 'darwin'
+/** Kept unseen so long after it was closed: the next question is up at once, and then its page is given back. */
+const KEEP_MS = 10 * 60_000
+/** It shows as its page says how tall it is, so that nothing jumps, and after so long whatever that does. */
+const SHOW_MS = 700
+/** A window is let go of when it has stood still for so long. */
+const STILL_MS = 250
+/** As a screen comes or goes the system moves windows by itself for a moment. */
+const SCREENS_MS = 1_500
+
+export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer'> {
+  dataDir: string
+  /** The tomato's screen, without its menu bar and dock. */
+  home(): Rectangle
+  about(): { canSay: boolean; keys: boolean; text: number; sound: boolean }
+  /** Reads these out loud, or no more (null). Why not, or null when it does. */
+  read(pieces: string[] | null): string | null
+  /** What was asked out loud is answered out loud too. */
+  reads(): boolean
+  /** Settings, where a key is added. */
+  keys(): void
+  /** It came up, or is closed. */
+  changed(): void
+  /** A panel of Mayorly's own is open, over everything: under it an answer would come up unseen. */
+  covered(): boolean
+  /** The screens are black, or Immersive is on one. */
+  dark(): boolean
+  immersive(): boolean
+  /** The pet goes over it, where the system has the window that came up last on top. */
+  under(): void
+}
+
+export function makeAnswers(o: AnswersDeps) {
+  const file = join(o.dataDir, 'answer.json')
+  let place: AskPlace | null = (() => {
+    try {
+      return askPlace(JSON.parse(readFileSync(file, 'utf8')))
+    } catch {
+      return null
+    }
+  })()
+  let win: BrowserWindow | null = null
+  let up = false
+  let wants: number = ASK.least.height
+  /** The box it was given last: what differs from it was done by hand. */
+  let given: Rectangle | null = null
+  let still: NodeJS.Timeout | undefined
+  let late: NodeJS.Timeout | undefined
+  let gone: NodeJS.Timeout | undefined
+  let screens = 0
+  let seen = ''
+  /** When it was asked for last, or came, or was read: "say that again" is of it for a while. */
+  let at = 0
+
+  const alive = () => (win && !win.isDestroyed() ? win : null)
+  const asks = makeAsks({
+    now: () => Date.now(), tz: o.tz, how: o.how, about: o.about, answer: o.answer,
+    show: (v) => alive()?.webContents.send(IPC.ask, v),
+    done(pieces, said) {
+      at = Date.now()
+      if (said && up && o.reads() && pieces.length) o.read(pieces)
+    },
+    log: (...a) => log.info('[ask]', ...a),
+  })
+
+  /** What somebody did to it by hand is kept. */
+  function byHand() {
+    const w = alive()
+    if (!w || !given || !w.isVisible() || Date.now() - screens < SCREENS_MS) return
+    const is = w.getBounds()
+    const now = movedTo(given, is, place)
+    if (!now) return
+    place = now
+    given = is
+    try {
+      writeFileSync(file, JSON.stringify(place))
+    } catch (err) {
+      log.warn('[ask]', 'where its window stands was not kept:', err instanceof Error ? err.message : String(err))
+    }
+  }
+  /** A dialog of the system's is up, which no window of ours may stand over. */
+  let yields = false
+  /**
+   * Under the pet, and over everything else: a panel that is open, Immersive, and on Windows a game or a film in full
+   * screen and the taskbar, where "floating" is beneath those. On a Mac it is over an app in full screen all the same,
+   * and out of the way of the menus. Under the black of an eye break.
+   */
+  function level() {
+    const w = alive()
+    if (!w) return
+    if (yields) return w.setAlwaysOnTop(false)
+    if (o.dark()) return w.setAlwaysOnTop(true, 'floating')
+    const covered = o.covered()
+    if (mac && !covered && !o.immersive()) w.setAlwaysOnTop(true, 'floating')
+    else w.setAlwaysOnTop(true, 'screen-saver', covered ? 1 : -1)
+    if (!w.isVisible()) return
+    if (covered) w.moveTop()
+    else o.under()
+  }
+  /** `screens`: they have changed, and what the system did with the window meanwhile was nobody's doing. */
+  function stand(screens = false) {
+    const w = alive()
+    if (!w || !up) return
+    if (!screens) byHand()
+    given = askBox(wants, o.about().text, place, screen.getAllDisplays().map((d) => d.workArea), o.home())
+    w.setBounds(given)
+  }
+  function reveal() {
+    clearTimeout(late)
+    const w = alive()
+    if (!w || !up || w.isVisible()) return
+    stand()
+    w.showInactive()
+    level()
+  }
+
+  function make(): BrowserWindow {
+    const w = new BrowserWindow({
+      ...askBox(wants, o.about().text, place, screen.getAllDisplays().map((d) => d.workArea), o.home()),
+      minWidth: ASK.least.width,
+      minHeight: ASK.least.height,
+      show: false,
+      frame: false,
+      roundedCorners: false,
+      backgroundColor: '#101315',
+      hasShadow: true,
+      resizable: true,
+      movable: true,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      // The first click on a button is that click, and no click to wake the window.
+      acceptFirstMouse: true,
+      ...(mac ? { type: 'panel' } : {}),
+      title: 'Mayorly: Ask AI',
+      webPreferences: {
+        preload: join(import.meta.dirname, '../preload/index.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+        spellcheck: false,
+      },
+    })
+    w.setAlwaysOnTop(true, 'floating')
+    if (mac) w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    // What an answer links to opens in the browser, never in here.
+    w.webContents.setWindowOpenHandler(({ url }) => (open(url), { action: 'deny' }))
+    w.webContents.on('will-navigate', (e) => e.preventDefault())
+    w.webContents.on('render-process-gone', (_e, d) => {
+      log.warn('[ask]', `its page went: ${d.reason}`)
+      if (!w.isDestroyed()) w.destroy()
+    })
+    for (const what of ['move', 'resize'] as const) w.on(what as 'move', () => {
+      clearTimeout(still)
+      still = setTimeout(byHand, STILL_MS)
+    })
+    w.on('closed', () => {
+      if (win !== w) return
+      win = null
+      if (up) close()
+    })
+    if (process.env.ELECTRON_RENDERER_URL) void w.loadURL(`${process.env.ELECTRON_RENDERER_URL}?answer`)
+    else void w.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { answer: '1' } })
+    return w
+  }
+
+  function ask(words: string, or: string | null, said: boolean) {
+    o.read(null)
+    clearTimeout(gone)
+    const was = up
+    up = true
+    at = Date.now()
+    asks.ask(words, or, said)
+    if (!asks.view().turns.length) return void (was || (up = false))
+    if (!alive()) win = make()
+    level()
+    if (!win!.isVisible()) {
+      clearTimeout(late)
+      late = setTimeout(reveal, SHOW_MS)
+    }
+    if (!was) o.changed()
+  }
+  function close() {
+    if (!up) return
+    byHand()
+    up = false
+    clearTimeout(late)
+    o.read(null)
+    asks.clear()
+    const w = alive()
+    if (w) {
+      // Empty by the time it comes up again.
+      w.webContents.send(IPC.ask, asks.view())
+      w.hide()
+      clearTimeout(gone)
+      gone = setTimeout(() => {
+        if (!up) alive()?.destroy()
+      }, KEEP_MS)
+    }
+    o.changed()
+  }
+  function copy(): string {
+    const a = asks.last()
+    if (a) clipboard.writeText(a.text)
+    return a ? 'Copied the answer' : 'There is no answer yet'
+  }
+  const read = (): string | null => ((a) => (a ? o.read(a.pieces) : 'There is no answer yet'))(asks.last())
+  function open(url: unknown) {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) void shell.openExternal(url)
+  }
+
+  for (const what of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(what as 'display-added', () => {
+    screens = Date.now()
+    if (up) setTimeout(() => stand(true), SCREENS_MS + 50)
+  })
+  ipcMain.handle(IPC.askGet, () => asks.view())
+  ipcMain.on(IPC.askText, (_e, text: unknown) => typeof text === 'string' && ask(text.slice(0, 2000), null, false))
+  ipcMain.on(IPC.askDo, (_e, what: unknown) => {
+    if (what === 'again') {
+      o.read(null)
+      asks.again()
+    } else if (what === 'stop') {
+      asks.stop()
+      // Nothing had come yet, and nothing was asked before it: there is nothing to look at.
+      if (!asks.view().turns.length) close()
+    }
+    else if (what === 'copy') copy()
+    // Settings opens over the same place, and a click on this window would close it again.
+    else if (what === 'keys') {
+      close()
+      o.keys()
+    }
+    else if (what === 'close') close()
+  })
+  ipcMain.on(IPC.askSay, (_e, on: unknown) => void (on ? read() : o.read(null)))
+  ipcMain.on(IPC.askOpen, (_e, url: unknown) => open(url))
+  ipcMain.on(IPC.askFit, (e, height: unknown) => {
+    if (e.sender !== alive()?.webContents || typeof height !== 'number' || !(height > 0)) return
+    wants = Math.ceil(height)
+    if (win!.isVisible()) stand()
+    else reveal()
+  })
+
+  return {
+    /** Asked out loud. */
+    ask: (words: string, or: string | null) => ask(words, or, true),
+    /** When it was asked for last, or came, or was read; null while it is not on the screen. */
+    at: () => (up ? at : null),
+    close,
+    /** What there is to say of it that the window does not show. */
+    does(what: 'close' | 'read' | 'copy'): string | null {
+      if (what === 'copy') return copy()
+      if (what === 'read') return read()
+      close()
+      return null
+    },
+    /** It is being read out loud, or no more. */
+    said(on: boolean) {
+      at = Date.now()
+      asks.saying(on)
+    },
+    /** Something it goes by has changed: a key, voice, how big its text is. */
+    look() {
+      const now = JSON.stringify(o.about())
+      if (now === seen) return
+      seen = now
+      if (up) alive()?.webContents.send(IPC.ask, asks.view())
+    },
+    /** A panel of Mayorly's own opened or closed, Immersive too, or the screens go black. */
+    level,
+    /** While a dialog of the system's is up. */
+    yieldTo(on: boolean) {
+      yields = on
+      level()
+    },
+    /** It has the keyboard. */
+    focused: () => !!alive()?.isFocused(),
+  }
+}

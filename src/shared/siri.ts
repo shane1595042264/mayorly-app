@@ -1,7 +1,8 @@
 import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
+import { asSaid, digitsOf } from './numbers'
 import { deskEnd } from './switchlog'
-import { butFor, asSaid, covers, digitsOf, makeVoice, nothingOf, offered, saidAgain, soOf, ONLY_WHEN, tasksCalled, tidy, TO_DO, unthanked, VOICE_START, type Choice, type Done, type VoiceReply, type VoiceShell, type VoiceState } from './voice'
+import { butFor, covers, makeVoice, nothingOf, offered, saidAgain, soOf, ONLY_WHEN, tasksCalled, tidy, TO_DO, unthanked, VOICE_START, type Choice, type Done, type VoiceReply, type VoiceShell, type VoiceState } from './voice'
 
 /**
  * Siri on the iPhone (MAYOR-83, docs/voice.md): one command at a time, said to Mayorly on purpose. So unlike what a
@@ -217,7 +218,7 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
   const rested = resting()
   /** The words for one thing that was done, answered or asked. `nth`: of the lines added. */
   const worded = async ({ reply: r, on, runs }: (typeof told)[number], nth: number, after: boolean): Promise<string> => {
-    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return ''
+    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush' || r.kind === 'own' || r.kind === 'window') return ''
     const { window } = voice.state
     // What was done, or that nothing could be made of the answer, comes before the question.
     if (r.kind === 'asks') return [r.shown, r.says].filter(Boolean).join('. ')
@@ -237,7 +238,7 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
   }
   /** What a reply comes to, with what was done before it in the same breath; null when it is none. */
   const said = async (r: VoiceReply): Promise<SiriAnswer | null> => {
-    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return null
+    if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush' || r.kind === 'own' || r.kind === 'window') return null
     // A question is open for as long as she asks it, and an "okay" said later is none to it. What was done or answered
     // beside it leaves it where it was, and nobody sees that: she asks it again.
     const again = 'keeps' in r && !!r.keeps && isOpen(voice.state.window)

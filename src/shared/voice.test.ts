@@ -1,9 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { blockView, reduce, sampleState, type Action, type MayorlyState } from '../core/index'
+import { blockView, reduce, sampleState, type Action, type MayorlyState, type VoiceTrigger } from '../core/index'
 import { stepsOf, type Room, type Step } from './meaning'
-import { asSaid, digitsOf, expected, hear, makeVoice, pauseAfter, picked, plainly, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
+import { asSaid, digitsOf } from './numbers'
+import { expected, hear, isCommand, makeVoice, pauseAfter, picked, plainly, sayable, shaped, taskAsked, taskNamed, tidy, titled, VOICE_START, WINDOW_MS, type Asked, type Said, type VoiceOptions, type VoiceReply, type VoiceState } from './voice'
+import { showing } from './voiceboard'
 
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
 const EAGER: VoiceOptions = { askBeforeClear: false }
@@ -448,10 +450,201 @@ describe('voice: the pet a step bigger or smaller (MAYOR-93)', () => {
 
   it('is short to wait for, and worth a second look', () => {
     for (const line of ['increase my pet size', 'make my pet smaller']) {
-      expect(pauseAfter(line, false)).toBe(320)
-      expect(shaped(line, false)).toBe(true)
+      expect(pauseAfter(line)).toBe(320)
+      expect(shaped(line)).toBe(true)
     }
     expect(expected(VOICE_START, w.s)).toContain('increase my pet size')
+  })
+})
+
+describe('voice: words of the person\'s own (MAYOR-89)', () => {
+  const w = world()
+  const ask: VoiceTrigger = { id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }
+  const mute: VoiceTrigger = { id: 'mute', words: 'mute me', does: 'keys', keys: 'Cmd+Shift+M', enter: true }
+  const scene: VoiceTrigger = { id: 'scene', words: 'Scene 2', does: 'keys', keys: 'Ctrl+2', enter: true }
+  const type: VoiceTrigger = { id: 'claude', words: 'ask Claude', does: 'type', keys: 'Alt+Space', enter: true }
+  const hey: VoiceTrigger = { id: 'hey', words: 'hey Claude', does: 'type', keys: 'Alt+Space', enter: true }
+  const own = { ...EAGER, own: [ask, mute, scene, type] }
+  /** Heard both ways: with no lean, and leaning toward what is expected; bent so far for each piece, and in all. */
+  const both = (plain: string, text: string, strain: number, bent = strain * 12, sure = 0.7): Said => ({ plain, text, strain, bent, sure })
+  const heard = (x: Said | string, opts: VoiceOptions = own) => hear(VOICE_START, x, w.s, T0, opts).reply
+
+  it('hands on the question behind "ask AI", as it was said', () => {
+    expect(heard('Hey, ask AI, how far is the sun from Earth?')).toEqual({ kind: 'own', trigger: ask, words: 'how far is the sun from Earth?', or: null })
+    expect(heard('Ask AI to pause the video')).toMatchObject({ kind: 'own', words: 'to pause the video' })
+    expect(heard("Ask AI when's my next haircut")).toMatchObject({ kind: 'own', words: "when's my next haircut" })
+    expect(heard(both("Ask I what's the capital of Australia.", "Ask AI what's the capital of Australia.", 0.22))).toEqual({ kind: 'own', trigger: ask, words: "what's the capital of Australia.", or: null })
+    // Listened to for these words alone, the rest is written worse: that is taken from the line as it was heard without.
+    expect(heard(both('Hey, ask how do I get red wine out of the carpet?', 'hey ask AI do I get red wine out of a carpet', 0.39))).toEqual({ kind: 'own', trigger: ask, words: 'how do I get red wine out of the carpet?', or: 'do I get red wine out of a carpet' })
+    // Bent further than it is believed for, or out of something else altogether.
+    expect(heard(both('Ask I what is it called', 'Ask AI what is it called', 0.6), { ...own, sure: 'careful' }).kind).not.toBe('own')
+    expect(heard(both('June.', 'Ask AI.', 2.17, 6, 0.11)).kind).toBe('none')
+  })
+
+  it('leaves what is said of asking somebody, or of asking an AI', () => {
+    for (const [plain, lean] of [
+      ['Ask Kai what he wants for dinner.', 'Ask AI what he wants for dinner.'], ['Ask Kai to bring the folder.', 'Ask AI to bring the folder.'], ["Ask her what's wrong with the car.", "Ask AI what's wrong with the car."],
+      ['Ask Kai whether the plumber is coming on Tuesday.', 'Ask AI whether the plumber is coming on Tuesday.'], ['Ask Amy how to get there.', 'Ask AI how to get there.'], ["Ask her, I don't know a doctor.", "Ask AI don't know a doctor."],
+    ]) expect([plain, heard(both(plain, lean, 0.2)).kind]).toEqual([plain, 'none'])
+    for (const line of ['ask AI later', 'I need to ask AI about that', 'I want to ask AI for help', 'ask AI, it knows everything', 'ask the AI team about it', 'I want to ask AI', "I'd like to ask Claude about the wedding"]) expect([line, heard(line).kind]).toEqual([line, 'none'])
+    expect(heard('I want to ask AI, is a tomato a fruit?')).toMatchObject({ kind: 'own', trigger: ask, words: 'is a tomato a fruit?' })
+  })
+
+  it('goes by other words as they are written, or by a bend no longer than half a word', () => {
+    expect(heard('Ask Claude, what is a tomato?')).toMatchObject({ kind: 'own', trigger: type, words: 'what is a tomato?' })
+    expect(heard('Ask what the doctor said about it.').kind).toBe('none')
+    expect(heard(both('Ask Cloud what a tomato is', 'Ask Claude what a tomato is', 0.2, 2.4))).toMatchObject({ kind: 'own', trigger: type, words: 'what a tomato is' })
+    // The same for each piece of the line, but it is a long one: that was another word.
+    expect(heard(both('Ask Claire about the invoice, and whether she has paid it.', 'Ask Claude the invoice, and whether she has paid it.', 0.2, 4.1)).kind).toBe('none')
+    expect(heard(both('Ask Cloud what a tomato is', 'Ask Claude what a tomato is', 0.2, 2.4), { ...own, sure: 'steady' }).kind).toBe('none')
+    for (const line of ['scene two', 'Scene 2.', 'okay, scene two please']) expect([line, heard(line)]).toMatchObject([line, { kind: 'own', trigger: scene }])
+  })
+
+  it('asks for the question when that is all there was, and takes whatever comes after a breath', () => {
+    let r = hear(VOICE_START, 'Ask AI.', w.s, T0, own)
+    expect(r.reply).toMatchObject({ kind: 'asks', says: 'What do you want to ask?' })
+    const asked = r.v
+    const then = (line: string, at = 3_000) => hear(asked, line, w.s, T0 + at, own)
+    r = then('Is it hard for a country to switch to the metric system?')
+    expect(r.reply).toMatchObject({ kind: 'own', trigger: ask, words: 'Is it hard for a country to switch to the metric system?' })
+    expect(r.v.window).toBeNull()
+    expect(then('never mind').reply).toEqual({ kind: 'say', says: 'Never mind', own: true })
+    // Too late, that is something else.
+    expect(then('how far is the sun', 60_000).reply.kind).toBe('none')
+    // What one says before the question is there: it waits on, and as long again.
+    for (const line of ['um', 'okay', 'hold on', 'wait, let me think', 'one second']) {
+      r = then(line, 9_000)
+      expect([line, r.reply.kind, r.v.window]).toEqual([line, 'none', { ...asked.window, until: T0 + 9_000 + 15_000 }])
+    }
+    // A command is one there as anywhere, and "be quiet" is no question.
+    expect(then('pause').reply).toMatchObject({ kind: 'act', says: 'Paused' })
+    expect(then('switch to the report').reply.kind).not.toBe('own')
+    expect(then('be quiet').reply.kind).toBe('none')
+    expect(hear({ ...asked, spoke: T0 + 5_000 }, 'shut up', w.s, T0 + 3_000, own).reply.kind).toBe('hush')
+  })
+
+  it('waits where they stop for thought in the middle of it, and sends what there is when nobody goes on', async () => {
+    let r = hear(VOICE_START, 'Ask AI, what is', w.s, T0, own)
+    expect(r.reply).toEqual({ kind: 'asks', says: 'What is…', ms: 6_000, waits: true })
+    const begun = r.v
+    r = hear(begun, 'the tallest mountain in Africa?', w.s, T0 + 2_500, own)
+    expect(r.reply).toMatchObject({ kind: 'own', trigger: ask, words: 'what is the tallest mountain in Africa?' })
+    r = hear(begun, 'the', w.s, T0 + 2_500, own)
+    expect(r.reply).toMatchObject({ kind: 'asks', says: 'What is the…' })
+    expect(hear(r.v, 'tallest mountain', w.s, T0 + 5_000, own).reply).toMatchObject({ words: 'what is the tallest mountain' })
+    expect(hear(begun, 'um', w.s, T0 + 2_500, own).v.window).toMatchObject({ begun: 'what is', until: T0 + 8_500 })
+    // Nothing is read out into the middle of it.
+    expect(showing(r.reply, w.s, T0, false)).toMatchObject({ board: { kind: 'ask', says: 'What is the…' }, aloud: [] })
+
+    const now = { at: T0 }
+    const seen: string[] = []
+    const voice = makeVoice({ state: () => w.s, now: () => now.at, act: () => {}, capture: () => {}, options: () => own, show: () => {}, own: (x) => void seen.push(x.words) })
+    await voice.hear('ask AI, how do I')
+    now.at += 4_000
+    voice.late()
+    expect(seen).toEqual([])
+    now.at += 3_000
+    voice.late()
+    expect([seen, voice.state.window]).toEqual([['how do I'], null])
+    // But not after "never mind", nor when something else was done instead.
+    for (const line of ['never mind', 'pause']) {
+      await voice.hear('ask AI, how do I')
+      await voice.hear(line)
+      now.at += 20_000
+      voice.late()
+    }
+    expect(seen).toHaveLength(1)
+  })
+
+  it('presses a shortcut only when its words are all that was said', () => {
+    for (const line of ['Mute me.', 'okay, mute me please', 'mute me, mute me', 'mute me right now, thank you', 'can you mute me']) expect([line, heard(line)]).toMatchObject([line, { kind: 'own', trigger: mute, words: '' }])
+    for (const line of ['mute me when I start singing', 'I want to mute me', 'mute me, she said']) expect([line, heard(line).kind]).toEqual([line, 'none'])
+    expect(heard('ask Claude')).toMatchObject({ kind: 'asks', says: 'What shall I type?' })
+    expect(heard('ask Claude to write a haiku')).toMatchObject({ kind: 'own', trigger: type, words: 'to write a haiku' })
+  })
+
+  it('gives way to nothing but sleep, a wake phrase of theirs and another assistant', () => {
+    const asked = hear(VOICE_START, "switch to baldur's gate", w.s, T0, own).v
+    expect(asked.window?.kind).toBe('choose')
+    expect(hear(asked, 'ask AI who made it', w.s, T0 + 2_000, own).reply).toMatchObject({ kind: 'own', words: 'who made it' })
+    expect(hear({ ...VOICE_START, asleep: true }, 'ask AI how far is the sun', w.s, T0, own).reply.kind).toBe('none')
+    const phrase = { ...own, phrase: 'hey tomato' }
+    expect(one(w.s, 'ask AI how far is the sun', phrase).kind).toBe('none')
+    expect(one(w.s, 'hey tomato ask AI how far is the sun', phrase)).toMatchObject({ kind: 'own', words: 'how far is the sun' })
+    for (const line of ['ask AI how far is the sun', 'hey tomato, ask AI how far is the sun']) expect(say(w.s, ['hey tomato', line], phrase).replies[1]).toMatchObject({ kind: 'own', words: 'how far is the sun' })
+    expect(say(w.s, ['Hey Siri', 'ask AI how far is the sun'], own).replies[1].kind).toBe('none')
+    // Commands stay commands, and without any words of their own nothing changes.
+    expect(heard('pause')).toMatchObject({ kind: 'act', says: 'Paused' })
+    expect(one(w.s, 'ask AI how far is the sun').kind).toBe('none')
+  })
+
+  it('takes the name of another assistant for their own words where it is one of them', () => {
+    const named = { ...own, own: [ask, hey] }
+    const { v, replies } = say(w.s, ['Hey Claude, write a haiku', 'pause'], named)
+    expect(replies).toMatchObject([{ kind: 'own', trigger: hey, words: 'write a haiku' }, { kind: 'act', says: 'Paused' }])
+    expect(v.theirs).toBeUndefined()
+    // Then nobody listens to Siri any more.
+    expect(say(w.s, ['Hey Siri', 'hey Claude, write a haiku', 'pause'], named).replies.map((r) => r.kind)).toEqual(['none', 'own', 'act'])
+    expect(say(w.s, ['Hey Claude', 'pause'], own).replies.map((r) => r.kind)).toEqual(['none', 'none'])
+  })
+
+  it('closes the window with the answer, or reads it out, only while there is one', () => {
+    const up = { ...own, answer: T0 - 20_000 }
+    for (const line of ['close it', 'Close the window please', 'never mind', 'okay, hide it', 'go away']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'close' }])
+    for (const line of ['read it out loud', 'read it to me', 'read the answer', 'say that again', 'read that']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'read' }])
+    for (const line of ['copy it', 'copy that']) expect([line, one(w.s, line, up)]).toEqual([line, { kind: 'window', do: 'copy' }])
+    for (const line of ['close it', 'read it out loud', 'copy it']) expect([line, heard(line).kind]).toEqual([line, 'none'])
+    for (const line of ['thanks', 'got it', 'close the door']) expect([line, one(w.s, line, up).kind]).toEqual([line, 'none'])
+    // Left standing there for an hour, only what is said of a window, or of its answer, is of it.
+    const old = { ...own, answer: T0 - 3_600_000 }
+    for (const line of ['close it', 'close the window', 'read it out loud', 'copy the answer']) expect([line, one(w.s, line, old).kind]).toEqual([line, 'window'])
+    for (const line of ['never mind', 'go away', 'say that again', 'read that', 'copy that']) expect([line, one(w.s, line, old).kind]).toEqual([line, 'none'])
+    // With a question up, "never mind" is of that; and it needs a wake phrase as all does.
+    const asked = hear(VOICE_START, "switch to baldur's gate", w.s, T0, up).v
+    expect(hear(asked, 'never mind', w.s, T0 + 1_000, up).reply).toMatchObject({ says: 'Never mind' })
+    const phrase = { ...up, phrase: 'hey tomato' }
+    expect(say(w.s, ['close it', 'hey tomato', 'close it'], phrase).replies.map((r) => r.kind)).toEqual(['none', 'say', 'window'])
+  })
+
+  it('listens until they stop talking, and expects their words', () => {
+    const mine = { own: own.own }
+    expect(['ask AI', 'ask AI how far is the', 'ask AI how far is the sun', 'mute me', 'mute me when'].map((x) => pauseAfter(x, mine))).toEqual([1_300, 1_300, 1_000, 320, 650])
+    expect(shaped('ask AI how far is the sun from the earth in miles', mine)).toBe(true)
+    expect(shaped('how far is the sun from the earth in miles', mine)).toBe(false)
+    // Whose voice it is has to be known of all that may answer, and of what is said of the window.
+    expect(shaped('how far is the sun from the earth in miles, and how long would that take', { open: true })).toBe(true)
+    for (const line of ['never mind', 'close the window', 'say that again', 'copy it']) expect([line, shaped(line, { answer: true })]).toEqual([line, true])
+    expect(expected(VOICE_START, w.s, '', own.own)).toEqual(expect.arrayContaining(['ask AI', 'mute me', 'Scene two']))
+    expect(expected(VOICE_START, w.s, '', own.own, true)).toEqual(expect.arrayContaining(['close it', 'never mind']))
+  })
+
+  it('does it through the shell, and says why where it cannot', async () => {
+    const seen: string[] = []
+    const shell = (no?: string) => makeVoice({ state: () => w.s, now: () => T0, act: () => {}, capture: () => {}, options: () => own, show: (r) => void seen.push(r.kind === 'say' ? r.says : r.kind), own: (r) => (seen.push(`${r.trigger.id}: ${r.words}`), no), window: (d) => void seen.push(d) })
+    await shell().hear('ask AI how far is the sun')
+    await shell('macOS has not allowed Mayorly to press keys').hear('mute me')
+    expect(seen).toEqual(['ask: how far is the sun', 'own', 'mute: ', 'macOS has not allowed Mayorly to press keys'])
+  })
+
+  it('lets what an AI was still at come to something, whatever is asked meanwhile', async () => {
+    const acts: string[] = []
+    let answer: (x: Step[] | null) => void = () => {}
+    const voice = makeVoice({ state: () => w.s, now: () => T0, act: (a) => void acts.push(...a.map((x) => x.type)), capture: () => {}, options: () => ({ ...own, reads: () => 1 }), understand: () => new Promise((r) => (answer = r)), show: () => {}, own: () => {}, window: () => {} })
+    const first = voice.hear('would you stop the clock for a while')
+    await voice.hear('ask AI how far is the sun')
+    answer([{ do: 'pause' }])
+    expect([(await first).kind, acts]).toEqual(['act', ['desk/pause']])
+  })
+
+  it('says that it reads the answer out for as long as it does', async () => {
+    const voice: ReturnType<typeof makeVoice> = makeVoice({ state: () => w.s, now: () => T0, act: () => {}, capture: () => {}, options: () => ({ ...own, answer: T0 }), show: () => {}, own: () => {}, window: (d) => void (d === 'read' && voice.speaks(true, false, false)) })
+    await voice.hear('read it out loud')
+    expect((await voice.hear('stop')).kind).toBe('hush')
+  })
+
+  it('knows which words are taken', () => {
+    for (const line of ['pause', 'switch', 'switch to', 'add', 'done', 'never mind', 'yes', 'shut up', 'the second one', 'increase my pet size', 'close it', 'copy it']) expect([line, isCommand(line)]).toEqual([line, true])
+    for (const line of ['ask AI', 'mute me', 'lights out', 'open the pod bay doors']) expect([line, isCommand(line)]).toEqual([line, false])
   })
 })
 
@@ -542,7 +735,7 @@ describe('voice: a breath in the middle', () => {
     expect(hear(first.v, 'to the dishes', w.s, T0 + 2_000, { ...EAGER, phrase: 'hey tomato' }).reply).toMatchObject({ kind: 'say' })
     expect(hear(first.v, 'to the dishes', w.s, T0 + 6_000, EAGER).reply).toEqual({ kind: 'none' })
     expect(one(w.s, 'to the dishes')).toEqual({ kind: 'none' })
-    expect(shaped('to the dishes', false)).toBe(true)
+    expect(shaped('to the dishes')).toBe(true)
   })
 })
 
@@ -881,7 +1074,7 @@ describe('voice: said to another assistant', () => {
   })
 
   it('leaning toward its name takes nothing from what was plainly ours, and is looked at twice', () => {
-    expect(shaped('Hey Google.', false)).toBe(true)
+    expect(shaped('Hey Google.')).toBe(true)
     const said = (text: string, plain: string) => hear(VOICE_START, { text, plain, strain: 0.2 }, w.s, T0 + 5_000, EAGER)
     expect(said('Hey Google.', 'Pause.').reply.kind).toBe('act')
     expect(said('Hey Google.', 'a google').v.theirs).toBe(T0 + 17_000)
@@ -891,16 +1084,16 @@ describe('voice: said to another assistant', () => {
 
 describe('voice: how long to wait, and what to expect', () => {
   it('acts almost at once on a whole command, and waits for the rest of half a one', () => {
-    for (const [line, ms] of [['Pause.', 320], ['Done', 320], ['Switch.', 480], ['Switch to the dishes', 480], ['switch to', 1200], ['add', 1200], ['switch to the', 1200], ['add buy', 1200], ['remind me to', 1200], ['to the dishes', 480], ['Add buy milk', 900], ['and then he said', 650]] as const) expect(pauseAfter(line, false), line).toBe(ms)
-    expect(pauseAfter('the second one', true)).toBe(320)
-    expect(pauseAfter('the second one', false)).toBe(650)
-    expect(pauseAfter('hey tomato pause', false, 'hey tomato')).toBe(320)
+    for (const [line, ms] of [['Pause.', 320], ['Done', 320], ['Switch.', 480], ['Switch to the dishes', 480], ['switch to', 1200], ['add', 1200], ['switch to the', 1200], ['add buy', 1200], ['remind me to', 1200], ['to the dishes', 480], ['Add buy milk', 900], ['and then he said', 650]] as const) expect(pauseAfter(line), line).toBe(ms)
+    expect(pauseAfter('the second one', { choosing: true })).toBe(320)
+    expect(pauseAfter('the second one')).toBe(650)
+    expect(pauseAfter('hey tomato pause', { phrase: 'hey tomato' })).toBe(320)
   })
 
   it('looks twice only at what has the shape of a command', () => {
-    for (const line of ['pause', 'switch to the dishes', 'add buy milk', 'play the game']) expect(shaped(line, false), line).toBe(true)
-    for (const line of ['what a game that was', 'are you coming home tonight', 'yes']) expect(shaped(line, false), line).toBe(false)
-    expect([shaped("Baldur's Gate stream", true), shaped('pause', false, 'hey tomato'), shaped('hey tomato pause', false, 'hey tomato')]).toEqual([true, false, true])
+    for (const line of ['pause', 'switch to the dishes', 'add buy milk', 'play the game']) expect(shaped(line), line).toBe(true)
+    for (const line of ['what a game that was', 'are you coming home tonight', 'yes']) expect(shaped(line), line).toBe(false)
+    expect([shaped("Baldur's Gate stream", { choosing: true }), shaped('pause', { phrase: 'hey tomato' }), shaped('hey tomato pause', { phrase: 'hey tomato' })]).toEqual([true, false, true])
   })
 
   it('expects the commands and the tasks as they are said, the answers first while a question is open, and "wake up" alone while asleep', () => {

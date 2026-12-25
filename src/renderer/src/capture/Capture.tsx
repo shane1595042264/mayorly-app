@@ -246,7 +246,7 @@ function OrderCard({ order, close, again }: { order: { line: string; plan: Instr
                 {steps.map((st, i) => (
                   <li key={i} className={`order-step is-${undone && st.status === 'done' ? 'undone' : st.status}`}>
                     {st.status === 'done' ? <Check size={14} weight="bold" /> : st.status === 'never' ? <Prohibit size={14} /> : <Question size={14} />}
-                    <span>{st.says}{st.status === 'never' ? '. Not allowed: Settings, AI clerk, What the clerk may do.' : ''}{undone && st.status === 'done' ? '. Undone.' : ''}</span>
+                    <span>{st.says}{st.status === 'never' ? '. Not allowed: Settings, Clerk, What the clerk may do.' : ''}{undone && st.status === 'done' ? '. Undone.' : ''}</span>
                   </li>
                 ))}
               </ul>

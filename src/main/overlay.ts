@@ -400,6 +400,18 @@ export class Overlay {
     }
   }
 
+  /** Another window of ours has come up. Windows has the last one on top of the others: the pet goes back over it. */
+  stayOver() {
+    if (!mac && this.mode === 'field' && !this.dark && !this.win.isDestroyed()) this.pin()
+  }
+
+  /** Immersive is on. */
+  get immersed(): boolean {
+    return !!this.immersive && !this.immersive.isDestroyed()
+  }
+  /** Told as it comes up, and as it is closed. */
+  onImmersive: () => void = () => {}
+
   /**
    * A native dialog of ours is up (the update prompt on a Mac). It is app-modal: until it is
    * answered no window of ours takes a click, so this window must never sit above it, or neither
@@ -984,9 +996,11 @@ export class Overlay {
       win.focus()
       win.webContents.focus()
       this.pin()
+      this.onImmersive()
     })
     win.on('closed', () => {
       if (this.immersive === win) this.immersive = null
+      this.onImmersive()
       // The pet comes back.
       this.syncChore()
       this.sendLayout()

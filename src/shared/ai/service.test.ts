@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Seal } from '../../main/seal'
 import { sealedClerkStore } from '../../main/ai/store'
 import type { Room } from '../meaning'
+import { claude, clerkWith, no, says, sse, stream } from './pretend.fixtures'
 import { AiClerk } from './service'
 
 vi.mock('electron', () => ({ safeStorage: {} }))
@@ -406,5 +407,108 @@ describe('understanding what was said', () => {
     const answer = clerk.understand(room)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(await answer).toBeNull()
+  })
+})
+
+describe('a question of the person\'s own', () => {
+  const Q = { system: (web: boolean) => (web ? 'Look it up.' : 'You cannot look it up.'), before: [], question: 'How far is the sun?', web: true }
+  const asking = async (...a: Parameters<typeof clerkWith>) => {
+    const x = await clerkWith(...a)
+    const bits: string[] = []
+    const ask = (how: 'quick' | 'better' = 'better') => x.clerk.answer(Q, how, (b) => bits.push(b.kind === 'text' ? b.text : b.kind === 'by' ? `<${b.model}>` : b.kind), new AbortController().signal)
+    return { ...x, bits, ask, status: () => x.clerk.public().keys.map((k) => k.status) }
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('goes to the bigger model, or to the quick one, and is counted', async () => {
+    const x = await asking(['gemini'], () => says('gemini', 'About 150', ' million km.'))
+    expect(await x.ask()).toMatchObject({ model: 'gemini-3.8-flash', end: 'whole' })
+    expect([x.asked(), x.bits]).toEqual([['gemini-3.8-flash web'], ['<gemini-3.8-flash>', 'About 150', ' million km.']])
+    expect(await x.ask('quick')).toMatchObject({ model: 'gemini-3.5-flash-lite' })
+    // No line filed, and nothing heard in the room.
+    expect(x.clerk.public().usage).toMatchObject({ calls: 0, heard: 0, asked: 2 })
+  })
+
+  it('is asked without the web where that is refused, is told so, and not tried again at every question', async () => {
+    const x = await asking(['anthropic'], (c) => (c.web ? no('anthropic', 400, 'Web search is not enabled for this organization.') : says('anthropic', 'Far.')))
+    await x.ask()
+    expect(x.asked()).toEqual(['claude-sonnet-5-6 web', 'claude-sonnet-5-6'])
+    expect(x.calls.map((c) => c.body.system)).toEqual(['Look it up.', 'You cannot look it up.'])
+    await x.ask()
+    await x.ask('quick')
+    expect(x.asked().slice(2)).toEqual(['claude-sonnet-5-6', 'claude-haiku-5-5'])
+  })
+
+  it('goes on to the quick model, then to another key, where the bigger one is at its limit, and voice keeps its key', async () => {
+    for (const [status, message] of [[429, 'This request would exceed your rate limit'], [529, 'Overloaded'], [404, 'model: claude-sonnet-5-6']] as const) {
+      const x = await asking(['anthropic', 'gemini'], (c) => (c.model === 'claude-sonnet-5-6' ? no('anthropic', status, message, 'x') : says(c.who, 'Far.')))
+      expect([message, (await x.ask()).model]).toEqual([message, 'claude-haiku-5-5'])
+      expect([x.status(), x.clerk.readers().names.length]).toEqual([['ok', 'ok'], 2])
+    }
+    const x = await asking(['anthropic', 'gemini'], (c) => (c.who === 'anthropic' ? no('anthropic', 429, 'Rate limited', 'rate_limit_error') : says('gemini', 'Far.')))
+    expect((await x.ask()).model).toBe('gemini-3.8-flash')
+    expect(x.asked()).toHaveLength(5)
+    // Not again within the minute, and then it is.
+    await x.ask()
+    expect(x.asked()).toHaveLength(6)
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ['Date'] })
+    await x.ask()
+    expect(x.asked()[6]).toBe('claude-sonnet-5-6 web')
+    expect(x.clerk.readers().limited).toBe(false)
+  })
+
+  it('asks all the same where every way of asking is at its limit, since somebody waits', async () => {
+    let busy = true
+    const x = await asking(['gemini'], () => (busy ? no('gemini', 429, 'You exceeded your current quota') : says('gemini', 'Far.')))
+    await expect(x.ask()).rejects.toThrow('You exceeded your current quota')
+    expect(x.asked()).toHaveLength(4)
+    busy = false
+    expect(await x.ask()).toMatchObject({ end: 'whole' })
+    expect(x.asked()).toHaveLength(5)
+  })
+
+  it('a key that may not do this is no broken key', async () => {
+    // One restricted to what the clerk needs.
+    const x = await asking(['openai', 'gemini'], (c) => (c.who === 'openai' ? no('openai', 403, 'You have insufficient permissions for this operation. Missing scopes: api.responses.write') : says('gemini', 'Far.')))
+    expect((await x.ask()).model).toBe('gemini-3.8-flash')
+    expect([x.status(), x.checks]).toEqual([['ok', 'ok'], []])
+    // One that is no key any more is asked nothing further, and checked the way the clerk goes.
+    const y = await asking(['openai', 'gemini'], (c) => (c.who === 'openai' ? no('openai', 401, 'Incorrect API key provided: sk-proj-xx.') : says('gemini', 'Far.')), (c) => (c.who === 'openai' ? no('openai', 401, 'Incorrect API key provided: sk-proj-xx.') : null))
+    expect((await y.ask()).model).toBe('gemini-3.8-flash')
+    expect(y.asked()).toEqual(['gpt-6.2-sol web', 'gemini-3.8-flash web'])
+    await vi.waitFor(() => expect(y.status()).toEqual(['failing', 'ok']))
+    // Without credit there is none for its other models either.
+    const z = await asking(['anthropic', 'gemini'], (c) => (c.who === 'anthropic' ? no('anthropic', 400, 'Your credit balance is too low to access the Anthropic API.') : says('gemini', 'Far.')))
+    await z.ask()
+    await z.ask()
+    expect(z.asked()).toEqual(['claude-sonnet-5-6 web', 'gemini-3.8-flash web', 'gemini-3.8-flash web'])
+  })
+
+  it('is not asked again once an answer has begun, but "Let me check" is none', async () => {
+    const half = await asking(['anthropic', 'gemini'], (c) => (c.who === 'anthropic' ? stream(claude.start, claude.text(0, 'It is'), claude.error('api_error', 'Internal error')) : says('gemini', 'Far.')))
+    await expect(half.ask()).rejects.toThrow('Internal error')
+    expect([half.asked().length, half.bits.at(-1)]).toEqual([1, 'It is'])
+    for (const then of [claude.error('overloaded_error', 'Overloaded'), claude.end(), claude.end('max_tokens')]) {
+      const x = await asking(['anthropic', 'gemini'], (c) => (c.who === 'anthropic' ? stream(claude.start, claude.text(0, 'Let me check.'), claude.search(1), then) : says('gemini', 'Far.')))
+      expect((await x.ask()).model).toBe('gemini-3.8-flash')
+      expect(x.bits.slice(-2)).toEqual(['<gemini-3.8-flash>', 'Far.'])
+    }
+  })
+
+  it('does not carry what an AI would not answer on to the next one', async () => {
+    const x = await asking(['anthropic', 'gemini'], (c) => (c.who === 'anthropic' ? stream(claude.start, claude.end('refusal')) : says('gemini', 'Far.')))
+    await expect(x.ask()).rejects.toThrow('It would not answer that')
+    expect(x.asked()).toHaveLength(1)
+    const y = await asking(['gemini'], () => stream(sse({ promptFeedback: { blockReason: 'SAFETY' } })))
+    await expect(y.ask()).rejects.toThrow('It would not answer that')
+    expect(y.asked()).toHaveLength(1)
+  })
+
+  it('says what is missing where there is nobody to ask', async () => {
+    const x = await asking([], () => says('gemini', ''))
+    await expect(x.ask()).rejects.toThrow('There is no AI key yet. Add one in Settings, Clerk')
+    const y = await asking(['gemini'], () => says('gemini', ''))
+    await expect(y.ask()).rejects.toThrow('gave no answer')
+    expect(y.asked()).toHaveLength(4)
   })
 })

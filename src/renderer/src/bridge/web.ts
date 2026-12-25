@@ -11,6 +11,7 @@ import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
 import { lately } from '../../../shared/lately'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
+import { demoAsks } from './askdemo'
 import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { physicalKey } from '../lib/keys'
@@ -29,7 +30,7 @@ function readSeen(): string | null {
     return null
   }
 }
-const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, heard: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
+const NO_AI = { keys: [], preferredProvider: null, providers: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude', xai: 'xAI Grok' }, usage: { days: 30, calls: 0, heard: 0, asked: 0, costMicroUsd: 0 }, sync: { phase: 'off' as const, at: null, message: null } }
 
 /** ?demo&clerk: a stand-in key, so the capture box sends instructions to the clerk's demo reading. */
 const DEMO_KEY = { id: 'demo', provider: 'gemini' as const, keyHint: 'demo', models: ['demo'], defaultModel: 'demo', preferredModel: null, status: 'ok' as const, lastError: null, lastCheckedAt: 0, createdAt: 0 }
@@ -136,10 +137,10 @@ export function createWebBridge(): Bridge {
 
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
   // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
-  const voice = scratch
-    ? demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say })
-    : undefined
-  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, switches: () => switches }
+  const asks = scratch ? demoAsks(() => state) : undefined
+  const voice = asks && demoVoice({ state: () => state, dispatch, effect: (e) => effectSubs.forEach((f) => f(e)), say, asks })
+  if (asks) asks.bridge.keys = () => cmdSubs.forEach((f) => f('aiKeys'))
+  if (voice) (window as unknown as { __mayorly?: unknown }).__mayorly = { dispatch, state: () => state, voice: voice.hear, voiceAsks: voice.asks, voiceStands: voice.set, answers: asks!.answers, switches: () => switches }
 
   // The eye break, on the page: the desktop's clock (shared/eyes.ts) with what a tab can see of you.
   let eyes: EyeClock = eyeClock(Date.now())
@@ -437,7 +438,7 @@ export function createWebBridge(): Bridge {
     setPetHeld: () => {},
     onEffect: (fn) => sub(effectSubs, fn),
     effectDone: () => {},
-    ...(voice ? { voice: voice.bridge } : {}),
+    ...(voice ? { voice: voice.bridge, answers: asks!.bridge } : {}),
     eyes: {
       get: async () => eyeShow(),
       onShow: (fn) => sub(eyeSubs, fn),

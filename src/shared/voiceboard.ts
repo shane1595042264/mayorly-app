@@ -1,7 +1,8 @@
 import type { MayorlyState } from '../core/index'
 import type { VoiceBoard } from './bridge'
 import { taskColor } from './pulse'
-import { inWords, romanAt, WINDOW_MS, type Choice, type VoiceReply } from './voice'
+import { inWords, romanAt } from './numbers'
+import { WINDOW_MS, type Choice, type VoiceReply } from './voice'
 
 // What the answer to something said looks like (MAYOR-82): choices, a question and a line big enough to read from
 // across the room, what was done in a few words beside the pet, and how a question is asked out loud (MAYOR-88). Pure.
@@ -96,13 +97,13 @@ export interface Shown {
  * desk has shown it already; choices come up big all the same, or nobody could choose.
  */
 export function showing(r: VoiceReply, s: MayorlyState, now: number, small: boolean): Shown | null {
-  if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush') return null
+  if (r.kind === 'none' || r.kind === 'clerk' || r.kind === 'ask' || r.kind === 'hush' || r.kind === 'own' || r.kind === 'window') return null
   // Of one alone: Did you mean 1:1 with Mike?
   if (r.kind === 'choose' && r.options.length === 1) return { board: boardOf(s, now, 'confirm', r.says), caption: null, aloud: [question(r.says)] }
   if (r.kind === 'choose') return { board: boardOf(s, now, 'choose', r.says, r.options), caption: null, aloud: [r.says, ...choicesAloud(r.options).map((t, i) => `${COUNT[i] ?? i + 1}${t ? `, ${t}` : ''}.`)] }
   const says = r.says ?? ''
   if (r.kind === 'confirm') return { board: boardOf(s, now, 'confirm', says, [], r.ms), caption: null, aloud: [readBack(says) ?? question(says)] }
-  if (r.kind === 'asks') return { board: boardOf(s, now, 'ask', [...(r.each ?? [r.shown]), says].filter(Boolean).join('\n'), [], r.ms), ...(r.shown ? { before: aloudOf(r.shown) } : {}), caption: null, aloud: [((x) => (OPEN.test(x) ? x : `Tell me: ${x}`))(aloudOf(says) || 'which one')] }
+  if (r.kind === 'asks') return { board: boardOf(s, now, 'ask', [...(r.each ?? [r.shown]), says].filter(Boolean).join('\n'), [], r.ms), ...(r.shown ? { before: aloudOf(r.shown) } : {}), caption: null, aloud: r.waits ? [] : [((x) => (OPEN.test(x) ? x : `Tell me: ${x}`))(aloudOf(says) || 'which one')] }
   const aloud = aloudOf(says)
   // What was done to the desk hits the screen by itself (impact.ts); what a longer request changed only shows here. With a question up it stays beside the pet.
   if ((r.kind === 'act' && !r.wide) || ('keeps' in r && r.keeps) || small) return { board: null, caption: says || null, aloud: aloud ? [aloud] : [] }

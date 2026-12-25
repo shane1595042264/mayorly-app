@@ -99,3 +99,18 @@ describe('Anthropic filing calls', () => {
     await expect(generate('anthropic', 'sk-ant-dummy', 'claude-sonnet-5', { system: 's', prompt: 'p', maxTokens: 160 })).rejects.toThrow(/no answer \(max_tokens\)/)
   })
 })
+
+describe('OpenAI generation settings', () => {
+  it.each([
+    ['gpt-6-luna', 'none'], ['gpt-6.1-terra', 'none'], ['gpt-6.2-sol', 'low'], ['gpt-6.3-astra', 'low'], ['gpt-5.4-nano', 'low'], ['o4-mini', 'low'], ['gpt-4.1-nano', undefined],
+  ] as const)('leaves %s room for the answer after what it thinks', async (model, effort) => {
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string)
+      expect(body.reasoning_effort).toBe(effort)
+      expect(body.max_completion_tokens).toBe(effort ? 160 + 1024 : 160)
+      return Response.json({ choices: [{ message: { content: 'ok' } }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+    expect((await generate('openai', 'dummy', model, { system: 'File the task.', prompt: 'Read a book', maxTokens: 160 })).text).toBe('ok')
+  })
+})

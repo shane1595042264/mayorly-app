@@ -27,6 +27,7 @@ export function isTextModel(provider: AiProvider, id: string): boolean {
 // Longest matching prefix wins, so "gpt-4.1-mini" beats "gpt-4.1".
 const KNOWN: Record<AiProvider, [prefix: string, input: number, output: number][]> = {
   openai: [
+    ['gpt-6-luna', 0.1, 0.5], ['gpt-6.1-terra', 1, 5], ['gpt-6.2-sol', 2, 10], ['gpt-6.3-astra', 8, 40],
     ['gpt-5-nano', 0.05, 0.4], ['gpt-5-mini', 0.25, 2], ['gpt-5', 1.25, 10],
     ['gpt-4.1-nano', 0.1, 0.4], ['gpt-4.1-mini', 0.4, 1.6], ['gpt-4.1', 2, 8],
     ['gpt-4o-mini', 0.15, 0.6], ['gpt-4o', 2.5, 10], ['o4-mini', 1.1, 4.4], ['o3-mini', 1.1, 4.4], ['o3', 2, 8],
@@ -39,8 +40,12 @@ const KNOWN: Record<AiProvider, [prefix: string, input: number, output: number][
   gemini: [
     ['gemini-2.0-flash-lite', 0.075, 0.3], ['gemini-2.0-flash', 0.1, 0.4], ['gemini-2.5-flash-lite', 0.1, 0.4],
     ['gemini-2.5-flash', 0.3, 2.5], ['gemini-2.5-pro', 1.25, 10],
+    // Half of it until the end of 2026.
+    ['gemini-3.8-flash', 1.5, 7.5], ['gemini-3.6-flash', 1.5, 7.5],
+    ['gemini-3.1-pro', 2, 12], ['gemini-4-carbon', 4, 20], ['gemini-4-neon', 3, 15], ['gemini-4-hydrogen', 1.5, 7.5], ['gemini-helium', 1.5, 7.5],
   ],
   xai: [
+    ['grok-4.7', 2, 6], ['grok-4.20', 1.25, 2.5],
     ['grok-4-1-fast', 0.2, 0.5], ['grok-4-fast', 0.2, 0.5], ['grok-code-fast', 0.2, 1.5], ['grok-3-mini', 0.3, 0.5], ['grok-3', 3, 15], ['grok-4', 3, 15],
   ],
 }
@@ -87,7 +92,22 @@ export function rankModels(provider: AiProvider, ids: string[]): string[] {
 }
 
 /** What each provider calls its small models. */
-const SMALL = /haiku|flash-lite|nano|mini|fast/i
+const SMALL = /haiku|flash-lite|nano|mini|fast|luna/i
+
+/** Dearer than this in is none that is asked by itself, in dollars a million. */
+const DEAR = 4
+
+/**
+ * What a question of the person's own is asked (answer.ts): one of the bigger ones that is not dear, the newest that is no
+ * trial, and the cheapest where two are as new; else what there is.
+ */
+export function betterModel(provider: AiProvider, ids: string[]): string | null {
+  const big = rankModels(provider, ids).filter((id) => !SMALL.test(id.replace(/^gemini/, '')) && priceOf(provider, id).input <= DEAR)
+  const settled = big.filter((id) => !UNSTABLE.test(id))
+  const from = settled.length ? settled : big
+  const newest = Math.max(...from.map(versionOf))
+  return from.find((id) => versionOf(id) === newest) ?? quickModel(provider, ids)
+}
 
 /**
  * What reads a room for voice: hundreds of short questions a day, each wanted at once. So the newest of the small models

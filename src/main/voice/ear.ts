@@ -3,6 +3,7 @@
 // given back whole when voice is turned off. It writes nothing and opens no connection.
 import type { MessagePortMain } from 'electron'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
+import { believed, calledBy, hintsFor, LEAN, nearly } from '../../shared/triggers'
 import { nodded, pauseAfter, plainly, shaped } from '../../shared/voice'
 import { makeEngine, type VoiceEngine } from './engine'
 import { Floor } from './floor'
@@ -18,7 +19,7 @@ const why = (err: unknown) => (err instanceof Error ? err.message : String(err))
 let engine: VoiceEngine | null = null
 let port: MessagePortMain | null = null
 /** What it was told last, which is before its models are in as often as not. */
-let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: [], choosing: false, phrase: '', called: false, names: null, waits: false }
+let expected: Extract<ToEar, { type: 'expect' }> = { type: 'expect', phrases: [], names: null, waits: false }
 /** Until when there is talk in the room. */
 let crowd = 0
 let teaching = false
@@ -39,10 +40,13 @@ let talked = 0
 /** A second: one breathes in, or says "um", and goes on. */
 const AFTER = 31
 
-type Studied = Words & { plain: string; strain: number; who: number[] | null }
+/** How far the lean bent what was heard into these words, for each piece of them and in all. */
+const bending = (plain: Words, words: Words) => ((bent) => ({ strain: bent / Math.max(1, words.pieces), bent }))(Math.max(0, plain.score - words.score))
+
+type Studied = Words & { plain: string; strain: number; bent: number; who: number[] | null }
 
 /** Has the shape of a command, or surely sounds like something for Mayorly. */
-const meant = ({ text }: Words) => !!text && (shaped(text, expected.choosing, expected.phrase, expected.called) || (!!expected.names && forUs(text, expected.names) >= LIKELY))
+const meant = ({ text }: Words) => !!text && (shaped(text, expected) || (!!expected.names && forUs(text, expected.names) >= LIKELY))
 /** Shorter than any command but the shortest, and bent this far into one: "clear" with its end left off, heard as "Pause". */
 const SCRAP_MS = 300
 const SCRAP_STRAIN = 0.5
@@ -58,42 +62,54 @@ const listener = () =>
       // Words that may be a command, by the book or in the person's own words, are looked at twice while the pause goes on:
       // without the hints, and for whose voice it is.
       async words(samples): Promise<Studied> {
-        const words = await engine!.words(samples)
-        const known = teaching || shaped(words.text, expected.choosing, expected.phrase, expected.called)
+        let words = await engine!.words(samples)
+        const own = teaching ? [] : (expected.own ?? [])
+        const looks = () => teaching || shaped(words.text, expected)
+        let known = looks()
+        let plain: Words | null = null
+        // The person's own words, which may have been taken for something like them: heard once more with nothing else expected.
+        if (own.length && !calledBy(words.text, own) && (known || nearly(words.text, own).length)) {
+          plain = await engine!.words(samples, true)
+          const near = calledBy(plain.text, own) ? [] : [...new Set([...nearly(words.text, own), ...nearly(plain.text, own)])]
+          const again = near.length ? await engine!.among(samples, hintsFor(near), LEAN) : null
+          const mine = again && calledBy(again.text, own)
+          if (mine && believed(mine, plain.text, bending(plain, again)) !== null) words = again
+          known = looks()
+        }
         const likely = known || !expected.names ? 0 : forUs(words.text, expected.names)
-        if (!words.text || (!known && likely < (Date.now() < crowd ? CROWDED : LINE) && !(expected.names && expected.waits))) return { ...words, plain: words.text, strain: 0, who: null }
-        const plain = await engine!.words(samples, true)
+        if (!words.text || (!known && likely < (Date.now() < crowd ? CROWDED : LINE) && !(expected.names && expected.waits))) return { ...words, plain: words.text, strain: 0, bent: 0, who: null }
+        plain ??= await engine!.words(samples, true)
         const voice = engine!.voice(samples)
-        const studied: Studied = { ...words, plain: plain.text, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: voice && [...voice] }
+        const studied: Studied = { ...words, plain: plain.text, ...bending(plain, words), who: voice && [...voice] }
         if (expected.names && !teaching && (known || expected.waits || likely >= LIKELY)) {
-          const { text, sure, strain, who } = studied
-          say({ type: 'soon', text, plain: studied.plain, sure, strain, who, ms: Math.max(0, Math.round((samples.length * 1000) / RATE) - AROUND_WORDS_MS) })
+          const { text, sure, strain, bent, who } = studied
+          say({ type: 'soon', text, plain: studied.plain, sure, strain, bent, who, ms: Math.max(0, Math.round((samples.length * 1000) / RATE) - AROUND_WORDS_MS) })
         }
         return studied
       },
     },
-    wait: (text) => pauseAfter(text, expected.choosing, expected.phrase, expected.open),
+    wait: (text) => pauseAfter(text, expected),
     meant,
     asleep: () => !!expected.asleep,
-    // An answer to a question of its own, or what the filter surely takes for a request.
-    goesOn: ({ text }) => !!expected.names && (!!expected.open || forUs(text, expected.names) >= LIKELY),
+    // An answer to a question of its own, what follows the person's own words, or what the filter surely takes for a request.
+    goesOn: ({ text }) => !!expected.open || (!!expected.own && !!calledBy(text, expected.own)) || (!!expected.names && forUs(text, expected.names) >= LIKELY),
     // Only such words, and only in another voice than the talk they were louder than: one stresses words in one's own.
     apart(words, around, ms) {
       const { who, strain } = words as Studied
-      if (expected.asleep) return shaped(words.text, false, expected.phrase, false) && strain < WOKEN_STRAIN
+      if (expected.asleep) return shaped(words.text, { phrase: expected.phrase }) && strain < WOKEN_STRAIN
       if (!meant(words) || !who || (ms < SCRAP_MS && strain >= SCRAP_STRAIN)) return false
       const talk = engine!.voice(around)
       return !!talk && !sameVoice(who, talk)
     },
     heard: (u) => {
-      const { text, plain, sure, strain, who } = u as typeof u & Studied
+      const { text, plain, sure, strain, bent, who } = u as typeof u & Studied
       const [from, to] = [Math.ceil(((u.lag + u.ms) * RATE) / 1000 / WINDOW) + 8, Math.floor((u.lag * RATE) / 1000 / WINDOW) - 4]
       if (meant(u)) floor.said(from, to, (windows) => ((print) => !!who && !!print && sameVoice(who, print))(engine!.voice(joined(windows))))
       floor.heard(from, to)
       // Whether it was Mayorly's own voice after all, which came through the canceller and past the floor.
       const its = who && floor.voice()
       const print = its ? engine!.voice(its) : null
-      say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over, ...(print ? { own: likeness(voiceprint([[...print]]), who!) } : {}) })
+      say({ type: 'heard', text, plain, sure, strain, bent, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over, ...(print ? { own: likeness(voiceprint([[...print]]), who!) } : {}) })
     },
     talked(from, to) {
       const [a, b, by] = [Math.ceil(from / WINDOW) + 8, Math.floor(to / WINDOW) - 4, 94]
@@ -124,7 +140,7 @@ const floor = new Floor({
       const is = short(words.text)
       if (is === null || (plain.text ? is !== short(plain.text) : words.sure < SCRAP_SURE)) return
       const voice = engine!.voice(samples)
-      say({ type: 'heard', text: words.text, plain: plain.text || words.text, sure: words.sure, strain: Math.max(0, (plain.score - words.score) / Math.max(1, words.pieces)), who: voice && [...voice], loud: Math.round(20 * Math.log10(loudest(samples) + 1e-6)), ms: Math.round((samples.length * 1000) / RATE), quiet: 0, lag: 0, own: 0, perhaps: true })
+      say({ type: 'heard', text: words.text, plain: plain.text || words.text, sure: words.sure, ...bending(plain, words), who: voice && [...voice], loud: Math.round(20 * Math.log10(loudest(samples) + 1e-6)), ms: Math.round((samples.length * 1000) / RATE), quiet: 0, lag: 0, own: 0, perhaps: true })
     })().catch((err) => say({ type: 'trouble', why: why(err) }))
   },
   over(windows) {

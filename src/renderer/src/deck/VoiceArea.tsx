@@ -1,12 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { MayorlyState, VoiceSettings } from '@core/index'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { MayorlyState, VoiceSettings, VoiceTrigger } from '@core/index'
 import type { Bridge, VoiceStatus } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
+import { shutOut } from '../../../shared/triggers'
 import { sayable, wakeWords } from '../../../shared/voice'
 import { hotkeyLabel, IS_MAC } from '../lib/keys'
 import { tip } from '../lib/tips'
 import { useLeave } from '../lib/useLeave'
-import { dispatch } from '../store'
+import { current, dispatch } from '../store'
+import { OwnWords } from './OwnWords'
 import { Check, Row, Seg } from './SettingsParts'
 
 // Settings, Voice (MAYOR-82, src/main/voice/service.ts): commands said out loud, whose they are, the microphone and
@@ -35,7 +37,7 @@ const sayings = (key: string): [string, string, string][] => [
 const REQUESTS: [string, string][] = [
   ['Move the dentist to Friday at three', 'your events, days off, and what is planned'],
   ['The report is due tomorrow, and it takes two hours', 'tasks and lists: their day, length, name, notes and checklist; new ones, finished ones, and back out of the trash'],
-  ['Make my blocks 45 minutes', 'most settings: not AI keys, new outside calendars, birthdays or which microphone it uses'],
+  ['Make my blocks 45 minutes', 'most settings: not AI keys, new outside calendars, birthdays, words of your own and what answers them, or which microphone it uses'],
   ["What's left today?", 'an answer: your tasks, your week, your coins, your settings'],
   ['Buy the sushi', 'the market, the couch list, chores, supersets, daily tasks and filing rules'],
   ['Tell the people who make you that the tomato is too small', 'feedback; it reads it back and sends it when you say yes'],
@@ -58,14 +60,18 @@ const NOT_DONE = new Set(['Its own voice', 'For the computer that asked', 'No co
 
 /** Whose AI reads what is said in other words, what is sent for it and what never is, as things stand. */
 function reads(v: VoiceSettings, st: VoiceStatus): string {
-  if (!v.any) return 'Off, it knows only the short ones below, with any task by its name, and nothing of what it hears goes to an AI but a line you add, as if you had typed it.'
+  // Said on purpose, it goes there whatever is set here.
+  const ask = v.triggers.find((t) => t.words && t.does === 'ask')
+  const asked = ask ? `what you say after "${ask.words}"` : ''
+  if (!v.any) return `Off, it knows only the short ones below, with any task by its name, and nothing of what it hears goes to an AI but a line you add, as if you had typed it${asked && `, and ${asked}`}.`
   const until = 'it knows only the short ones below, with any task by its name.'
+  const but = asked && ` ${asked[0].toUpperCase()}${asked.slice(1)} goes to an AI all the same, in a call as well.`
   if (st.limited) return `Your AI keys are at their limit for the moment. Until that is over ${until}`
   if (!st.readers.length) return `It needs an AI key of yours that works: under Clerk, AI keys. Until then ${until}`
-  if (st.blindToCalls && !v.anyInCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so nothing is sent and ${until} Turn on "Also while I am in a call" to have it all the same.`
+  if (st.blindToCalls && !v.anyInCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so nothing is sent and ${until} Turn on "Also while I am in a call" to have it all the same.${but}`
   const [first, ...more] = st.readers
   const others = !v.mine ? 'What others in the room say may be sent as well, since they may give it commands too.' : st.knows ? 'What anybody else says is never sent.' : 'Until it knows your voice, what others in the room say may be sent as well.'
-  return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, the names of your chores and of this week's events, what is on the desk and any question on the screen; when you ask for more than the timer, the rest of what is in Mayorly goes along, such as your calendar, notes and settings. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}. ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
+  return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, the names of your chores and of this week's events, what is on the desk and any question on the screen; when you ask for more than the timer, the rest of what is in Mayorly goes along, such as your calendar, notes and settings. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}.${v.anyInCalls ? '' : but} ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
 }
 
 /** How it sounds when it asks, and where it never does. */
@@ -78,9 +84,27 @@ function asks(v: VoiceSettings, st: VoiceStatus, key: string): string {
   return `It speaks with ${st.speaks?.name ? `${st.speaks.name}, ` : ''}a voice made on this computer, and never into a call on it.${better} "Shut up" stops it for now, and "shut up forever"${key ? ` or ${key}` : ''} turns this off.`
 }
 
+export type SetVoice = (patch: Partial<VoiceSettings> | ((v: VoiceSettings) => Partial<VoiceSettings>)) => void
+
+/**
+ * Changes them, on top of what was changed a moment ago and has not come back from the shell yet: a box that keeps its
+ * words as it is left does so in the very click that turns something else on, and they all go in as one.
+ */
+function useVoice(): SetVoice {
+  const sent = useRef<{ was: string; now: VoiceSettings } | null>(null)
+  return useCallback((patch) => {
+    const is = current()!.settings.voice
+    const was = JSON.stringify(is)
+    const from = sent.current && sent.current.was === was ? sent.current.now : is
+    const now = { ...from, ...(typeof patch === 'function' ? patch(from) : patch) }
+    sent.current = { was, now }
+    void dispatch({ type: 'settings/update', patch: { voice: now } })
+  }, [])
+}
+
 export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; open: boolean }) {
   const v = s.settings.voice
-  const set = (patch: Partial<VoiceSettings>) => dispatch({ type: 'settings/update', patch: { voice: { ...s.settings.voice, ...patch } } })
+  const set = useVoice()
   const [st, setSt] = useState<VoiceStatus | null>(null)
   useEffect(() => {
     void voice.get().then(setSt)
@@ -92,6 +116,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
     voice.watch(true)
     return () => voice.watch(false)
   }, [open, voice])
+  const again = useCallback(() => void voice.get().then(setSt), [voice])
   if (!st) return null
   const cannot = st.phase === 'unable'
   const any = v.any && st.readers.length > 0 && (v.anyInCalls || !st.blindToCalls)
@@ -153,6 +178,8 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         </Row>
       )}
 
+      <OwnWords v={v} st={st} voice={voice} set={set} again={again} mine={[...Object.values(s.settings.hotkeys).filter(Boolean), ...s.recipes.flatMap((r) => (r.when.kind === 'key' ? [r.when.key] : []))]} />
+
       <Row title="Out loud" desc="When it does not know which one you mean it asks, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
         <div className="checks">
           <Check label="Ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
@@ -172,7 +199,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         </div>
         <Seg label="How sure before it acts" value={v.sure} options={SURE} onChange={(sure) => set({ sure })} />
         <p className="field-help">{SURE.find((x) => x.id === v.sure)!.says}</p>
-        <Phrase value={v.phrase} onChange={(phrase) => set({ phrase })} />
+        <Phrase value={v.phrase} own={v.triggers} onChange={(phrase) => set({ phrase })} />
       </Row>
 
       <Row title="Microphone" desc="Left alone, it listens with the one this computer uses, but not with a Bluetooth headset while there is another: what you play would sound like a phone call for as long as it listens." setting="microphone, input, device, headset, bluetooth, airpods, earbuds, echo, own sound">
@@ -255,7 +282,7 @@ function Stands({ st, voice, phrase }: { st: VoiceStatus; voice: Voice; phrase: 
   }
 }
 
-function YourVoice({ v, st, voice, set }: { v: VoiceSettings; st: VoiceStatus; voice: Voice; set: (p: Partial<VoiceSettings>) => void }) {
+function YourVoice({ v, st, voice, set }: { v: VoiceSettings; st: VoiceStatus; voice: Voice; set: SetVoice }) {
   const t = st.teaching
   if (t) {
     return (
@@ -297,14 +324,15 @@ function YourVoice({ v, st, voice, set }: { v: VoiceSettings; st: VoiceStatus; v
 const unheard = (phrase: string) => phrase.trim() !== '' && !sayable(phrase)
 
 /** A name to call first, for who wants one. One it could never hear, such as a Chinese one, is not kept: the one before it stays. */
-function Phrase({ value, onChange }: { value: string; onChange: (phrase: string) => void }) {
+function Phrase({ value, own, onChange }: { value: string; own: readonly VoiceTrigger[]; onChange: (phrase: string) => void }) {
   const [text, setText] = useState(value)
   const [typing, setTyping] = useState(false)
   // Said until something else is typed, though the box shows the one before again once it is left.
   const [no, setNo] = useState(() => unheard(value))
   const shown = typing ? text : value
+  const taken = shutOut(shown, own)
   const keep = () => {
-    if (typing && !no && text.trim() !== value) onChange(text.trim())
+    if (typing && !no && !taken && text.trim() !== value) onChange(text.trim())
     setTyping(false)
   }
   useLeave(keep)
@@ -313,16 +341,17 @@ function Phrase({ value, onChange }: { value: string; onChange: (phrase: string)
       <span className="field-label caps">Wake phrase</span>
       <input
         value={shown}
-        className={unheard(shown) ? 'invalid' : undefined}
-        aria-invalid={unheard(shown)}
+        className={unheard(shown) || taken ? 'invalid' : undefined}
+        aria-invalid={unheard(shown) || !!taken}
         placeholder="None"
         maxLength={40}
         onFocus={() => (setText(value), setTyping(true))}
         onChange={(e) => (setText(e.target.value), setNo(unheard(e.target.value)))}
         onBlur={keep}
-        onKeyDown={(e) => isEnter(e) && !no && (e.target as HTMLInputElement).blur()}
+        onKeyDown={(e) => isEnter(e) && !no && !taken && (e.target as HTMLInputElement).blur()}
       />
-      {no && <span className="field-error" role="alert">In English letters, a word or two.</span>}
+      {no ? <span className="field-error" role="alert">In English letters, a word or two.</span>
+        : taken && <span className="field-error" role="alert">"{taken.words}" is among your own words: with this, it could not be heard any more.</span>}
       <span className="field-help">{value ? `A command counts only after "${value}".` : 'With one, such as Hey tomato, a command counts only after it. Without, it just listens.'}</span>
     </label>
   )

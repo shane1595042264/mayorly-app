@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Ask AI, out loud
+
+- Say "ask AI" and your question: "ask AI, how far is the sun from Earth?" The answer comes up in a small window over what you are doing, and your keyboard stays where it was.
+- Ask on by saying "ask AI" again, or type into the window. "Read it out loud", "copy it" and "close it" work while it is up.
+- It uses your own AI key, gets nothing but the question, and may look things up on the web. Settings, Voice, Ask AI has the choices.
+- Words of your own: in Settings, Voice, make a phrase that presses a shortcut in any app, such as "mute me". It can also type what you say after it there: "hey Claude, ..." can open Claude and ask it. A Mac asks you to allow that once.
+
 ## Voice rests while something plays
 
 - While a stream, a film or music comes out of this computer's speakers, voice rests, so nothing said in it can switch your task. The pet shows the small microphone with a slash, and says what plays when you point at it.

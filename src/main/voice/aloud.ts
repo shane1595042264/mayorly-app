@@ -3,8 +3,8 @@
 // answer, or something else to do; was it nothing for Mayorly, a question goes on where it was cut off, twice at most.
 // The pieces are made by the computer's own voice (speak.ts) and played by the microphone's page (renderer/src/mic).
 import { foldSearch } from '../../core/index'
+import { asSaid } from '../../shared/numbers'
 import { soundsApart } from '../../shared/sounds'
-import { asSaid } from '../../shared/voice'
 import type { Speaker } from '../speak'
 import type { FromEar, FromMic, ToEar, ToMic } from './wire'
 
