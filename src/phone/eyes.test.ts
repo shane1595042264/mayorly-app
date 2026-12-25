@@ -136,6 +136,10 @@ describe('what rings on the phone', () => {
     const off = desk({ eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false } })
     expect(alarmsOf(off.s, 0, 'phone-1').notifications.every((x) => x.threadIdentifier === undefined)).toBe(true)
     expect(alarmsOf(off.s, 0, 'phone-1').notifications.length).toBeGreaterThan(0)
+    // Force mode has the breaks: the block ends still ring, and the lock screen's eye goes by its clock.
+    expect(alarmsOf(desk().s, 0, 'phone-1', null, true)).toMatchObject({ breaks: [], notifications: alarmsOf(off.s, 0, 'phone-1').notifications })
+    expect(planned(planned(NO_PLAN, desk().s, 0, 'phone-1')!, desk().s, 1000, 'phone-1', true)?.breaks).toEqual([])
+    expect(glanceOf(desk().s, 6 * MIN, 'phone-1', null, 5 * MIN)?.show.eye?.drains.slice(0, 2)).toEqual([5 * MIN, 25 * MIN])
     const d = desk()
     expect(alarmsOf(d.s, 0, 'phone-2').notifications).toEqual([])
     d.act({ type: 'desk/pause' }, MIN)

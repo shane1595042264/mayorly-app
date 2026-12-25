@@ -511,5 +511,5 @@ export interface SiriFile {
   tasks: SiriTask[]
 }
 
-export const siriFile = (s: MayorlyState, id: string, name: string, url: string, prefer: string | null = null): SiriFile =>
-  ({ v: 1, url, phone: JSON.stringify({ id, name, settings: s.settings, here: s.here, orders: s.deviceOrders.map((o) => o.id), told: lastAt(s, id), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(prefer ? { prefer } : {}) }), tasks: siriTasks(s) })
+export const siriFile = (s: MayorlyState, id: string, name: string, url: string, prefer: string | null = null, force: number | null = null): SiriFile =>
+  ({ v: 1, url, phone: JSON.stringify({ id, name, settings: s.settings, here: s.here, orders: s.deviceOrders.map((o) => o.id), told: lastAt(s, id), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(prefer ? { prefer } : {}), ...(force === null ? {} : { force }) }), tasks: siriTasks(s) })

@@ -6,6 +6,7 @@ import { freshAccount, signSiri } from './account'
 import { addLine, longer, pickTask, preferred, understand } from './ai'
 import type { PhoneEngine } from './engine'
 import { submitFeedback } from './feedback'
+import { forced, onForce } from './force'
 import { showDesk } from './live'
 import { API_URL, deviceName, native, writeJson } from './platform'
 import { actAll, current } from './store'
@@ -204,7 +205,7 @@ export function startSiri(engine: PhoneEngine): void {
   updateWaitsFor(() => busy)
   const drain = () => void (busy = take())
   void Siri.addListener('command', drain)
-  const names = siriNames(() => siriFile(engine.state, engine.deviceId, deviceName, `${API_URL}/siri`, preferred()), (f) => writeJson(FILE, f), () => Siri.refresh())
+  const names = siriNames(() => siriFile(engine.state, engine.deviceId, deviceName, `${API_URL}/siri`, preferred(), forced(Date.now())), (f) => writeJson(FILE, f), () => Siri.refresh())
   // The server moved the account on behind this page's back, and the native part set what rings, what the lock screen
   // shows and the names. The first two are set again once the account tells this page of the command (live.ts, alarms.ts),
   // though the desk may be back where it last saw it by then, and not before: out of reach, what Siri set is right.
@@ -215,5 +216,6 @@ export function startSiri(engine: PhoneEngine): void {
   drain()
   void names.now()
   engine.on(() => names.soon())
+  onForce(() => names.soon())
   document.addEventListener('visibilitychange', () => void (document.visibilityState === 'visible' ? showDesk(engine.state, engine.deviceId) : names.now()))
 }

@@ -50,15 +50,18 @@ export function courseOf(s: MayorlyState, device: string): string {
 }
 
 /** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, which takes a tenth of a second on a full save. */
-export function planned(was: Plan, s: MayorlyState, now: number, device: string): (Plan & { notifications: Alarm[] }) | null {
-  const key = courseOf(s, device)
+export function planned(was: Plan, s: MayorlyState, now: number, device: string, forced = false): (Plan & { notifications: Alarm[] }) | null {
+  const key = courseOf(s, device) + (forced ? ' forced' : '')
   if (key === was.key && !(was.open && now - was.at >= RENEW_MS)) return null
   const last = was.breaks.findLast((t) => t <= now) ?? was.last
-  return { key, at: now, last, ...alarmsOf(s, now, device, last) }
+  return { key, at: now, last, ...alarmsOf(s, now, device, last, forced) }
 }
 
-/** What will ring from now on, as this desk will go: pure, so it can be tested. `last`: the eye break before. */
-export function alarmsOf(s: MayorlyState, now: number, device: string, last: number | null = null): Pick<Plan, 'open' | 'breaks'> & { notifications: Alarm[] } {
+/**
+ * What will ring from now on, as this desk will go: pure, so it can be tested. `last`: the eye break before.
+ * `forced`: force mode has the eye breaks (force.ts), by a clock of its own, so none of them rings from here.
+ */
+export function alarmsOf(s: MayorlyState, now: number, device: string, last: number | null = null, forced = false): Pick<Plan, 'open' | 'breaks'> & { notifications: Alarm[] } {
   const none = { notifications: [], breaks: [], open: false }
   const here = !s.desk.device || s.desk.device.id === device
   if (s.desk.heldAt !== null && awaySince(s.desk) !== null) s = unheld(s)
@@ -69,7 +72,7 @@ export function alarmsOf(s: MayorlyState, now: number, device: string, last: num
   // The breaks stop with the last block end that rings, so a timer left running overnight does not ping through it.
   const until = Math.max(ends.at(-1)?.at ?? now, open ? now + EYE.openMs : 0)
   // A closed computer's block ends ring here; nobody is at its screen.
-  const eyes = here && s.settings.eyes.on ? eyeBreaks(eyeRun(s, blocks), last, now - EYE.sheetMs, until, EYES_MAX) : []
+  const eyes = here && s.settings.eyes.on && !forced ? eyeBreaks(eyeRun(s, blocks), last, now - EYE.sheetMs, until, EYES_MAX) : []
   const at = (t: number) => ({ at: new Date(t), allowWhileIdle: true })
   return {
     open,

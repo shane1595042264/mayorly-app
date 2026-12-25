@@ -8,6 +8,7 @@ import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
 import { startSiri } from './siri'
 import { startEyes } from './eyes'
+import { demoForce, onForce, startForce } from './force'
 import { startNews } from './news'
 import { startAlarms } from './notify'
 import { showDesk } from './live'
@@ -44,8 +45,10 @@ async function boot() {
   // `clerk` plays what the clerk does with no model: a line for the calendar that waits for its time, a word said.
   if (engine.scratch) Object.assign(window, { __mayorly: { state: () => engine.state, dispatch: (a: Parameters<typeof engine.act>[0]) => engine.act(a), clerk: demoClerk } })
   engine.start()
+  onForce(() => void showDesk(engine.state, engine.deviceId))
   startAlarms(engine)
   startEyes(engine)
+  void startForce(engine, engine.scratch && new URLSearchParams(location.search).has('force') ? demoForce() : undefined)
   listenForScreenshots()
   startJuice()
   void showDesk(engine.state, engine.deviceId)

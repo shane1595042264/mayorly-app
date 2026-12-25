@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import type { MayorlyState } from '@core/index'
-import { EYE, eyeRingOf, eyeRunNow, sameRing, type EyeRing } from '../shared/eyes'
+import { EYE, eyeRingOf, eyeRunNow, forceBreaks, forceRing, sameRing, type EyeRing } from '../shared/eyes'
 import type { PhoneEngine } from './engine'
 import { eyesBack, tap } from './feel'
+import { forced, onForce } from './force'
 import { eyesAhead, lastEyes, quietEyes } from './notify'
 import { anySheet } from './sheets'
 
@@ -10,7 +11,8 @@ import { anySheet } from './sheets'
 // seconds to look 20 feet away. A phone is locked through most of a block, so the breaks are worked out
 // ahead and two notifications say when to look away and when to look back (notify.ts); with Mayorly in
 // front the screen goes black instead (EyeCover). This iPhone's own setting, and only the desk it runs
-// counts. A computer on In focus counts only what it runs; on Any time it breaks beside the phone.
+// counts. A computer on In focus counts only what it runs; on Any time it breaks beside the phone. In force mode
+// (force.ts) they come by the clock instead, whatever the desk does.
 
 export interface PhoneEyes {
   /** The breaks around now, soonest first (eyesAhead). */
@@ -71,6 +73,12 @@ export function phoneRing(s: MayorlyState, now: number, device: string, last: nu
   return eyeRingOf(eyeRunNow(s), last, now)
 }
 
+/** The breaks around now: force mode's by the clock, else those the desk's focus brings. */
+const around = (now: number): number[] => {
+  const force = forced(now)
+  return force === null ? eyesAhead() : forceBreaks(force, now - EYE.sheetMs, now + EYE.everyMs)
+}
+
 let eyes: PhoneEyes = { times: [], up: null, done: 0, front: null }
 let ring: EyeRing | null = null
 const ringSubs = new Set<() => void>()
@@ -88,22 +96,24 @@ export function startEyes(engine: PhoneEngine): void {
   const inFront = () => document.visibilityState === 'visible'
   look = () => {
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
-    const [next, did] = phoneEyes({ ...eyes, times: eyesAhead() }, Date.now(), anySheet() || typing)
+    const [next, did] = phoneEyes({ ...eyes, times: around(Date.now()) }, Date.now(), anySheet() || typing)
     put(next)
     if (did === 'end') eyesBack(engine.state.settings.sound)
     else if (did === 'show') tap()
     const now = Date.now()
-    const r = ringShown({ ...eyes, times: eyesAhead() }, phoneRing(engine.state, now, engine.deviceId, lastEyes(now)), now)
+    const force = forced(now)
+    const r = ringShown({ ...eyes, times: around(now) }, force !== null ? forceRing(force, now) : phoneRing(engine.state, now, engine.deviceId, lastEyes(now)), now)
     if (sameRing(ring, r)) return
     ring = r
     ringSubs.forEach((f) => f())
   }
   engine.on(() => look())
+  onForce(() => look())
   put({ ...eyes, front: inFront() ? Date.now() : null })
   document.addEventListener('visibilitychange', () => {
     if (inFront()) put({ ...eyes, front: Date.now() })
     else {
-      const [next, unseen] = eyesLeft({ ...eyes, times: eyesAhead() }, Date.now())
+      const [next, unseen] = eyesLeft({ ...eyes, times: around(Date.now()) }, Date.now())
       if (unseen !== null) void quietEyes(unseen)
       put(next)
     }

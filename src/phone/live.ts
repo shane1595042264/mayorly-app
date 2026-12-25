@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { MayorlyState } from '@core/index'
+import { forced } from './force'
 import { glanceOf, type Glance } from './glance'
 import { lastEyes } from './notify'
 import { native } from './platform'
@@ -20,7 +21,7 @@ let lastKey = ''
 export async function showDesk(s: MayorlyState, device: string): Promise<void> {
   if (!native || !Capacitor.isPluginAvailable('LiveActivity')) return
   const now = Date.now()
-  const g = glanceOf(s, now, device, lastEyes(now))
+  const g = glanceOf(s, now, device, lastEyes(now), forced(now))
   // With Siri's last command: her native part put up what is shown then (siri.ts), also where the desk is what it was.
   const key = `${g?.key ?? 'off'} ${s.pushes?.siri ?? ''}`
   if (key === lastKey) return

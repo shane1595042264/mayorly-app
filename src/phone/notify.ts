@@ -2,6 +2,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import type { MayorlyState } from '@core/index'
 import { EYE_IDS, IDS, NO_PLAN, planned } from './alarms'
 import type { PhoneEngine } from './engine'
+import { forced, onForce } from './force'
 import { native } from './platform'
 
 // The phone rings at every block end while it sits locked. The app cannot run then, so what will ring is worked out
@@ -39,6 +40,7 @@ export function startAlarms(engine: PhoneEngine): void {
   }
   const look = () => void scheduleAlarms(engine.state, engine.deviceId, !engine.scratch)
   engine.on(look)
+  onForce(look)
   setInterval(look, 60_000)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && look())
   look()
@@ -46,7 +48,7 @@ export function startAlarms(engine: PhoneEngine): void {
 
 /** Replace the scheduled alarms when the desk's course changed. Cheap to call on every state. `keep`: a real save, not a demo. */
 async function scheduleAlarms(s: MayorlyState, device: string, keep: boolean): Promise<void> {
-  const next = planned(plan, s, Date.now(), device)
+  const next = planned(plan, s, Date.now(), device, forced(Date.now()) !== null)
   if (!next) return
   plan = next
   try {

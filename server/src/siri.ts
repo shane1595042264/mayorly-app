@@ -47,6 +47,8 @@ interface Phone {
   tz?: unknown
   /** The AI provider put first there. */
   prefer?: unknown
+  /** A break of its eye breaks' own clock, while they are in force mode (src/phone/force.ts). */
+  force?: unknown
 }
 
 export interface Asked {
@@ -75,12 +77,12 @@ export interface Answered {
 }
 
 /** What the phone has to set by itself for the desk as it is: what will ring there, and what its lock screen shows. */
-const sets = (s: MayorlyState, now: number, phone: string): Pick<Answered, 'ring' | 'glance'> => ({
+const sets = (s: MayorlyState, now: number, { id: phone, force }: Phone): Pick<Answered, 'ring' | 'glance'> => ({
   ring: {
     clear: [...IDS, ...EYE_IDS],
-    alarms: alarmsOf(s, now, phone).notifications.map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })),
+    alarms: alarmsOf(s, now, phone, null, typeof force === 'number').notifications.map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })),
   },
-  glance: glanceOf(s, now, phone)?.show ?? null,
+  glance: glanceOf(s, now, phone, null, typeof force === 'number' ? force : null)?.show ?? null,
 })
 
 /** What a command needs from outside the account: an AI's readings, and somewhere to send words for Mayorly's makers. */
@@ -119,7 +121,7 @@ export async function siri(raw: unknown, { command, phone, talk }: Asked, now: n
   /** The document with the lines that were added, or taken back again: written by themselves, they leave the desk where it is. */
   let doc: Record<string, unknown> | null = null
   // Asked a second time, by a phone the first answer never reached. How to take it back went with that answer.
-  if ((raw as { pushes?: Record<string, unknown> }).pushes?.siri === command.id) return { doc: null, result: { says: 'Done', talk: JSON.stringify(VOICE_START), tasks: siriTasks(s), ...sets(s, now, phone.id) } }
+  if ((raw as { pushes?: Record<string, unknown> }).pushes?.siri === command.id) return { doc: null, result: { says: 'Done', talk: JSON.stringify(VOICE_START), tasks: siriTasks(s), ...sets(s, now, phone) } }
   if (typeof phone.told === 'number' && !heardOf(start, phone.id, phone.told)) return { doc: null, result: null }
   /** The account's document with something done to it, as an edit of the connector's own; `on`, the phone's view of it with the same. */
   const edit = (fn: (of: MayorlyState, ctx: Ctx) => MayorlyState, on: MayorlyState) => {
@@ -205,8 +207,8 @@ export async function siri(raw: unknown, { command, phone, talk }: Asked, now: n
   }
   // A task called otherwise, longer blocks, the eye break turned on: what rings and shows there may be another by an edit too.
   if (doc) {
-    const is = sets(s, now, phone.id)
-    if (moved || JSON.stringify(is) !== JSON.stringify(sets(found, now, phone.id))) Object.assign(answer, is)
+    const is = sets(s, now, phone)
+    if (moved || JSON.stringify(is) !== JSON.stringify(sets(found, now, phone))) Object.assign(answer, is)
   }
   // Signed as a push is, so one asked for again is known.
   const out = doc ?? (went ? (raw as Record<string, unknown>) : null)
@@ -234,7 +236,7 @@ function asked(body: unknown): Asked | null {
     return {
       waits: Number(b.waits) > ON_THE_WAY_MS ? Number(b.waits) : undefined,
       command: { id: b.id, kind: b.kind as SiriCommand['kind'], text: b.text, ...(b.taskId ? { taskId: b.taskId as string } : {}), ...(typeof b.picked === 'boolean' ? { picked: b.picked } : {}) },
-      phone: { id: phone.id, name: text(phone.name, 60) && phone.name ? phone.name : 'iPhone', settings: phone.settings, here: phone.here, orders: phone.orders, told: phone.told, tz: text(phone.tz, 64) ? phone.tz : undefined, prefer: phone.prefer },
+      phone: { id: phone.id, name: text(phone.name, 60) && phone.name ? phone.name : 'iPhone', settings: phone.settings, here: phone.here, orders: phone.orders, told: phone.told, tz: text(phone.tz, 64) ? phone.tz : undefined, prefer: phone.prefer, ...(Number.isFinite(phone.force) ? { force: phone.force } : {}) },
       talk,
     }
   } catch {

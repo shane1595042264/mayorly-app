@@ -354,3 +354,34 @@ export function eyeCourse(run: Stretch[], last: number | null, now: number): Eye
   const focus = run.findLast((r) => r.kind === 'focus' && r.start <= now)
   return { still: full, fills: full < 1 && focus?.end ? focus.end + EYE.awayMs : null, drains: [] }
 }
+
+// ---- force mode on an iPhone (MAYOR-99) ----
+
+// There it goes by the clock alone: every 20 minutes from the minute it was turned on, whatever the desk does. `anchor`
+// is any one of its breaks, since each is a whole number of 20 minutes from every other. The apps it covers are the
+// native side's (mobile/ios/App/EyeForce), which goes by the same minute.
+
+/** The break by the clock at this moment or before it. */
+export const forceBefore = (anchor: number, now: number): number => anchor + Math.floor((now - anchor) / EYE.everyMs) * EYE.everyMs
+
+/** Its breaks from `after` to `until`, soonest first. */
+export function forceBreaks(anchor: number, after: number, until: number): number[] {
+  const out: number[] = []
+  for (let t = forceBefore(anchor, after); t <= until; t += EYE.everyMs) if (t >= after) out.push(t)
+  return out
+}
+
+/** The ring by that clock: it fills in a break's 20 seconds and is empty as the next one comes. */
+export function forceRing(anchor: number, now: number): EyeRing {
+  const since = now - forceBefore(anchor, now)
+  if (since < EYE.restMs) return { at: now, full: since / EYE.restMs, rate: 1 / EYE.restMs }
+  const rate = -1 / (EYE.everyMs - EYE.restMs)
+  return { at: now, full: 1 + rate * (since - EYE.restMs), rate }
+}
+
+/** The same for a lock screen, five breaks ahead. */
+export function forceCourse(anchor: number, now: number): EyeCourse {
+  const at = forceBefore(anchor, now)
+  const from = now - at < EYE.restMs ? at - EYE.everyMs : at
+  return { still: 0, fills: null, drains: Array.from({ length: COURSE_MAX + 1 }, (_, i) => from + i * EYE.everyMs) }
+}

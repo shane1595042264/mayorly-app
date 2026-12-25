@@ -8,6 +8,11 @@
 #   IOS_DEVICE="jphone" npm run ship:ios     a phone by name or id
 #   IOS_TEAM=ABCDE12345 npm run ship:ios     a team, when the keychain holds more than one
 #   IOS_SIM=1 npm run ship:ios               the booted simulator instead, no signing
+#   IOS_FORCE=0 npm run ship:ios             without the eye break's force mode, as TestFlight has it
+#
+# The phone gets the eye break's force mode as well (MAYOR-99), out of a project made here from App.xcodeproj
+# (scripts/ios-force.mjs): its entitlement is for one's own devices, so ship:testflight carries none of it. It
+# needs the paid Developer Program.
 #
 # Once per Mac: Xcode, Settings, Accounts, add your Apple ID (a free one works). Once per phone:
 # Settings, Privacy & Security, Developer Mode on, and pair it with this Mac (cable once, then
@@ -85,6 +90,11 @@ if [ -z "$PICK" ]; then
 fi
 DEVICE=$(echo "$PICK" | awk '{print $1}')
 UDID=$(echo "$PICK" | awk '{print $2}')
+if [ "${IOS_FORCE:-1}" != 0 ]; then
+  node scripts/ios-force.mjs
+  PROJECT=mobile/ios/App/Force.xcodeproj
+  DERIVED=mobile/ios/DerivedData/force
+fi
 echo "ship-ios: building for $(echo "$PICK" | cut -d' ' -f3-) with team $TEAM"
 
 xcodebuild -quiet -packageAuthorizationProvider netrc -project "$PROJECT" -scheme App -configuration Release \

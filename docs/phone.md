@@ -83,6 +83,20 @@ own colour is its dot, the primary control is a white pill. Barlow Condensed for
 the system face for reading. The clock is the biggest thing on the phone because the screen's one
 question is what am I on and how much is left.
 
+## Force mode, on the founder's iPhone
+
+The computers' eye break has a force mode that turns every screen black (MAYOR-90). iOS lets no app do that to another, or mute the phone, but Screen Time lets one cover apps. So Settings, Eye break, Force mode covers the apps you pick for 20 seconds, every 20 minutes by the clock (MAYOR-99).
+
+- **Who has it.** Only the build `npm run ship:ios` makes. Its entitlement, Family Controls, is free for one's own devices and has to be asked of Apple for TestFlight. `scripts/ios-force.mjs` makes `Force.xcodeproj` out of `App.xcodeproj` each time, with the extensions, the plugin and entitlements of its own. `ship:testflight` builds `App.xcodeproj`, which has none of it, and `src/phone/iosforce.test.ts` keeps it so. `IOS_FORCE=0 npm run ship:ios` installs the plain app.
+- **The clock** is the phone's: it starts at the minute the switch is turned on and comes every 20 minutes from there, blocks, rests and pauses or not. A locked phone is not covered later: iOS calls only while the phone is in use, and a break more than two minutes old is let go.
+- **The pieces**, in `mobile/ios/App/EyeForce/`: `EyeMonitor` covers and uncovers, `EyeShield` is what the cover says, `EyeShieldAction` its Finish button, `EyeForcePlugin` the permission, the list of apps and the switch, and `EyeForce.swift` what they share, kept in a keychain group.
+- **Keeping it going.** An app may have 20 activities, and a day has 72 breaks. So there are three kinds: one for each of the three minutes of the hour, for good; the next six breaks by their time, topped up at every one; and eight stretches of three hours, the first use of the phone in each of which tops up what a night let run out. Whichever comes first does the break, and the others find it done.
+- **Never stuck.** The monitor takes the cover away after 20 seconds. Should iOS end it before that, Finish does once the 20 seconds are over (before them it says how many are left), and so do the end of an activity, Mayorly opened and the switch turned off.
+- **With it on**, Mayorly in front goes black at the same minute, the eye runs out by that clock, and the usual eye notifications rest. A chime says when the 20 seconds are over, with Sound cues on.
+- **What happened** is written down on the phone. Open Mayorly, then: `xcrun devicectl device copy from --device <name> --domain-type appDataContainer --domain-identifier app.mayorly --source Library/force.log --destination force.log`.
+
+What is known of Apple's side is thin (its pages give no number for the shortest interval or for how many there may be), and none of it can be tried on a simulator, so the three ways to be called are there because nobody could say which of them holds for a whole day.
+
 ## The pipeline
 
 1. **Install once:** `npm run ship:ios` with the phone unlocked on the same Wi-Fi (or a cable).

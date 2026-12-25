@@ -1,6 +1,6 @@
 import { askedChore, blockView, objectives, type MayorlyState } from '../core/index'
 import { deskTitle, REST_COLOR } from '../shared/impact'
-import { eyeCourse, eyeRunNow, type EyeCourse } from '../shared/eyes'
+import { eyeCourse, eyeRunNow, forceCourse, type EyeCourse } from '../shared/eyes'
 import { pulseColor } from '../shared/pulse'
 import { endings } from './endings'
 
@@ -39,8 +39,8 @@ export interface Glance {
   eye?: EyeCourse
 }
 
-/** The desk on the lock screen: while a block runs or is paused on this phone, else null. `key`: the same, and what is shown still stands. `last`: the eye break before. */
-export function glanceOf(s: MayorlyState, now: number, device: string, last: number | null = null): { key: string; show: Glance } | null {
+/** The desk on the lock screen: while a block runs or is paused on this phone, else null. `key`: the same, and what is shown still stands. `last`: the eye break before. `force`: a break of force mode's clock, while that has them (force.ts). */
+export function glanceOf(s: MayorlyState, now: number, device: string, last: number | null = null, force: number | null = null): { key: string; show: Glance } | null {
   const d = s.desk
   const here = !d.device || d.device.id === device
   const v = blockView(s, now)
@@ -55,7 +55,7 @@ export function glanceOf(s: MayorlyState, now: number, device: string, last: num
   const start = Math.round(now - v.elapsedMs)
   const end = dur === null ? undefined : start + dur
   const next = paused ? '' : endings(s, now, device, 1)[0]?.body ?? ''
-  const eye = s.settings.eyes.on ? eyeCourse(eyeRunNow(s), last, now) : null
+  const eye = !s.settings.eyes.on ? null : force !== null ? forceCourse(force, now) : eyeCourse(eyeRunNow(s), last, now)
   return {
     // The block's clock moves only when its run starts or stops, so that is what is compared; the eye's by its last break, since those before it are drawn already.
     key: JSON.stringify([title, kind, color, next, paused, dur, d.runStartedAt, d.bankMs, eye && [eye.still, eye.fills, eye.drains.at(-1)]]),

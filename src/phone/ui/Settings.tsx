@@ -7,6 +7,7 @@ import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { allowContacts, openContactsSettings, setBirthdaysOn, useBirthdays } from '../birthdays'
 import { setEyesOn } from '../eyes'
+import { nextForced, pickForced, setForce, useForce } from '../force'
 import { birthdayCount, choresOf, choreTitle, type Chore, type Settings as S } from '@core/index'
 import { agoLabel } from '../../shared/ago'
 import { choreRefused, choresFrom, isList } from '../../shared/chores'
@@ -246,16 +247,36 @@ function Clerk() {
   )
 }
 
-// The 20-20-20 eye break (eyes.ts): this iPhone's own switch.
+// The 20-20-20 eye break (eyes.ts): this iPhone's own switch. Force mode (force.ts) shows in the build that can cover apps.
 function EyeBreaks() {
   const s = useMayorly()
+  const force = useForce()
+  const { eyes } = s.settings
+  const forcing = force.available && eyes.on && eyes.force
+  const next = nextForced(useNow(15_000))
+  const covers =
+    force.access === 'refused' ? "Screen Time is off for Mayorly, so nothing is covered. Allow it here, or in the iPhone's Settings, Screen Time." :
+    force.access !== 'allowed' ? 'iOS asks for Screen Time first, then lists your apps.' :
+    force.picked === 0 ? 'None yet, so nothing is covered.' :
+    `${force.picked} picked${next === null ? '' : `, next at ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(next)}`}`
   return (
     <section>
-      <h2 className="section-title" data-setting="Eye break, eyes, eye beside the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, look away, eye strain">Eye break</h2>
+      <h2 className="section-title" data-setting="Eye break, eyes, eye beside the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, look away, eye strain, force mode, cover apps, screen time">Eye break</h2>
       <div className="list">
         <ScopedRow k="eyes.on" title="Rest my eyes" sub="Every 20 minutes, 20 seconds to look 20 feet away"><Toggle label="Rest my eyes" on={s.settings.eyes.on} onChange={setEyesOn} /></ScopedRow>
+        {force.available && <ScopedRow k="eyes.force" title="Force mode" sub="Whatever you are doing: the apps you pick are covered"><Toggle label="Force mode" on={forcing} onChange={(on) => void setForce(on)} /></ScopedRow>}
+        {forcing && (
+          <div className="row">
+            <div className="row-main">
+              <span className="row-title">Apps it covers</span>
+              <span className="row-sub wrap">{covers}</span>
+            </div>
+            <button type="button" className="btn" style={{ height: 36 }} disabled={force.busy} onClick={() => { tap(); void pickForced() }}>{force.access !== 'allowed' ? 'Allow' : force.picked ? 'Change' : 'Pick'}</button>
+          </div>
+        )}
       </div>
-      <p className="help">It counts in focus blocks this iPhone runs. The eye beside the tomato is how rested yours are: its bar runs out over the 20 minutes, and any rest fills it in 20 seconds. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>
+      {forcing && force.error && <p className="error">{force.error}</p>}
+      {forcing ? <p className="help">Every 20 minutes by the clock, blocks or not, those apps are covered for 20 seconds, and with Mayorly open its screen goes black. Finish opens the app once the 20 seconds are over. What plays goes on playing: an iPhone lets no app mute it. The eye beside the tomato runs out by that clock.</p> : <p className="help">It counts in focus blocks this iPhone runs. The eye beside the tomato is how rested yours are: its bar runs out over the 20 minutes, and any rest fills it in 20 seconds. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>}
     </section>
   )
 }

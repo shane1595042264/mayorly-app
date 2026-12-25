@@ -5,6 +5,10 @@ App/App/public
 DerivedData
 xcuserdata
 
+# The founder's own build (scripts/ios-force.mjs)
+App/Force.xcodeproj
+App/EyeForce/made
+
 # Cordova plugins for Capacitor
 capacitor-cordova-ios-plugins
 
