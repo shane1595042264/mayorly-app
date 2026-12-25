@@ -104,7 +104,7 @@ export interface ChoreLine { title: string; when: When | null }
 
 /** What a title cannot end with: "get ready for tomorrow" is one title. */
 const OPEN = /(?:^|\s)(?:for|by|until|till|before|after|of|the|a|an|from|since|to|with|about|and|or|like|than|not|'s)$/i
-const trimmed = (x: string) => x.replace(/^[\s,:;–—-]+|[\s,:;–—-]+$/g, '')
+const trimmed = (x: string) => x.replace(/^[\s,:;\u2013\u2014-]+|[\s,:;\u2013\u2014-]+$/g, '')
 const plainly = (x: string) => {
   const m = /^(?:i (?:need|have|want|got|gotta|should|must)(?: to)?|(?:please )?remind me to|remember to|need to|have to) (.+)$/i.exec(x)
   return choreTitle(m ? m[1][0].toUpperCase() + m[1].slice(1) : x)
