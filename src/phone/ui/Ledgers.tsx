@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
-import { rowIn, soft } from './motion'
+import { rowIn, soft, spring } from './motion'
 import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, CalendarBlank, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
 import {
   dayStats, deriveCode, parseEstimate, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, onDeskId, openFlow, span, startOfDay, tomatoLabel,
@@ -13,6 +13,8 @@ import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
 import { act, useMayorly, useNow } from '../store'
 import { dismissToast, showToast } from '../toast'
 import { captured, tap } from '../feel'
+import { leftScreen } from '../juice'
+import { Chores } from './Chores'
 import { CouchArt, LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm, useOpen } from './parts'
 import { agoLabel, recentlyAdded } from '../recent'
 import { dayTimeLabel } from '../calendar'
@@ -21,6 +23,19 @@ import { isEnter } from '../../shared/ime'
 // The shelf: what was added lately and where each thing went, every ledger with what is open in
 // it and today's time, the tray of unfiled entries, and inside a ledger its entries in the flow's
 // order. A tap on an entry offers what can be done with it; adding is the line at the top.
+
+/** The tab's two sides, as the couch and the market are: what there is to work on, and the chores. */
+type Side = 'ledgers' | 'chores'
+const SIDES: { id: Side; label: string }[] = [{ id: 'ledgers', label: 'Ledgers' }, { id: 'chores', label: 'Chores' }]
+/** The side you were on, remembered while the app runs. */
+let side: Side = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tab') === 'chores' ? 'chores' : 'ledgers'
+const sideSubs = new Set<() => void>()
+/** Turns the tab to one side: Settings sends you to the chores. */
+export function showShelfSide(to: Side) {
+  side = to
+  sideSubs.forEach((f) => f())
+}
+const useSide = () => useSyncExternalStore((f) => (sideSubs.add(f), () => void sideSubs.delete(f)), () => side)
 
 type Open = { kind: 'ledger'; id: string | null } | null
 let lastOpen: Open = null
@@ -33,6 +48,16 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   const now = useNow(30_000)
   // The open ledger is remembered while the app runs, so leaving the tab and coming back keeps it;
   // tapping the Ledgers tab while on it goes back to the shelf.
+  const side = useSide()
+  const page = useRef<HTMLElement>(null)
+  const turn = (to: Side) => {
+    if (to === side) return
+    // A toast is about the side it was said on, and so is what a tap there threw.
+    dismissToast()
+    leftScreen()
+    page.current?.closest('.screen')?.scrollTo({ top: 0 })
+    showShelfSide(to)
+  }
   const [open, setOpenState] = useState<Open>(() => lastOpen)
   const setOpen = (o: Open) => { lastOpen = o; setOpenState(o) }
   const firstHome = useRef(home)
@@ -64,16 +89,25 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
           </motion.div>
         ) : (
     <motion.div key="shelf" className="push-page" style={{ zIndex: 0 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
-      <header className="top">
-        <h1 className="title" style={{ flex: 1, padding: 0 }}>Ledgers</h1>
-        {s.ledgers.length > 0 && (
+      <header ref={page} className="top">
+        <div className="pivot" role="tablist" aria-label="Ledgers and chores">
+          {SIDES.map((x) => (
+            <button key={x.id} type="button" role="tab" id={`shelf-${x.id}`} aria-selected={side === x.id} aria-controls="shelf-side" onClick={() => turn(x.id)}>
+              {x.label}
+              {side === x.id && <motion.i layoutId="shelf-bar" className="pivot-bar" transition={spring} />}
+            </button>
+          ))}
+        </div>
+        {side === 'ledgers' && s.ledgers.length > 0 && (
           <motion.button type="button" className="btn icon-btn" aria-label={icons ? 'Show as a list' : 'Show as big icons'} onClick={() => act({ type: 'settings/update', patch: { ledgerView: icons ? 'list' : 'icons' } })} whileTap={{ scale: 0.9 }}>
             {icons ? <Rows size={18} /> : <SquaresFour size={18} />}
           </motion.button>
         )}
-        {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
-        <button type="button" className="btn" onClick={() => edit('new')} disabled={s.ledgers.length >= LEDGER_CAP}><Plus size={16} />New</button>
+        {side === 'ledgers' && onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
+        {side === 'ledgers' && <motion.button type="button" className="btn icon-btn" aria-label="New ledger" onClick={() => edit('new')} disabled={s.ledgers.length >= LEDGER_CAP} whileTap={{ scale: 0.9 }}><Plus size={18} /></motion.button>}
       </header>
+      <motion.div key={side} id="shelf-side" role="tabpanel" aria-labelledby={`shelf-${side}`} initial={{ opacity: 0.2, x: side === 'chores' ? 28 : -28 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
+      {side === 'chores' ? <Chores /> : <>
       <RecentlyAdded now={now} onEntry={openMenu} onShow={onShow} />
       {icons ? (
         <LedgerIcons ledgers={s.ledgers} count={(id) => flow.filter((e) => e.ledgerId === id).length} today={todayOf} tray={tray.length} open={(id) => setOpen({ kind: 'ledger', id })} />
@@ -103,6 +137,8 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
         </div>
       )}
       {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Legal, Dance, Career.</p>}
+      </>}
+      </motion.div>
       {form}
       <AnimatePresence>{menu && <EntryMenu key={`entry-menu-${menu.n}`} entry={menu.it} onClose={closeMenu} />}</AnimatePresence>
     </motion.div>

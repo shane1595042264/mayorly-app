@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ArrowsClockwise, ArrowsLeftRight, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresOf, choreTitle, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type Chore, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
-import { agoLabel } from '../../../shared/ago'
-import { choreRefused, choresFrom, isList } from '../../../shared/chores'
+import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
@@ -15,7 +13,7 @@ import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modif
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
-import { onDeckTab, takeSettingsArea } from '../lib/deckTab'
+import { onDeckTab, requestDeckTab, takeSettingsArea } from '../lib/deckTab'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
 import { ArtIcon } from '../lib/Pixel'
@@ -1235,98 +1233,25 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
   )
 }
 
+/** Whether rests ask, and how one is picked. The list itself, and how often each comes up, is the Chores tab's. */
 function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) => void }) {
-  const [draft, setDraft] = useState('')
-  const [note, setNote] = useState<{ text: string; undo?: string } | null>(null)
-  const list = choresOf(s)
   const c = s.settings.chores
-  const add = (text: string) => {
-    const r = choresFrom(text, list)
-    for (const title of r.add) dispatch({ type: 'chore/add', title })
-    setNote(r.note ? { text: r.note } : null)
-    if (r.add.length > 0 || !choreTitle(text)) setDraft('')
-  }
-  const putBack = (id: string) => {
-    const no = choreRefused(s.chores.find((x) => x.id === id)?.title ?? '', list)
-    if (!no) dispatch({ type: 'chore/restore', id })
-    setNote(no ? { text: no } : null)
-  }
+  const n = choresNow(s, Date.now()).length
   return (
     <Row
       title="Chores"
-      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins, and nothing is counted. The list is the same on all your devices. Claude and other assistants with the Mayorly connector can read and change it too."
-      setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry"
+      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins, and nothing is counted."
+      setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry, routine, habit, every day, weekly, repeat"
     >
       <div className="checks">
         <Check scope="chores" label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
       </div>
       <div className="rules chore-how">
         <Seg label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
-        <Seg label="Once done, ask again" value={c.again} options={[{ id: 'day', label: 'The next day' }, { id: 'turn', label: 'At its turn' }]} onChange={(again) => set({ ...c, again })} />
       </div>
-      {list.length === 0 ? (
-        <p className="field-help">No chores yet, so rests ask for nothing. Write one below, or paste a list, one a line.</p>
-      ) : (
-        <div className="rules-list">
-          {list.map((x) => (
-            <ChoreRow
-              key={x.id}
-              chore={x}
-              onName={(title) => {
-                const no = choreRefused(title, choresOf(current()!), x.id)
-                setNote(no ? { text: no } : null)
-                if (!no) dispatch({ type: 'chore/update', id: x.id, title })
-                return !no
-              }}
-              onRemove={() => {
-                dispatch({ type: 'chore/remove', id: x.id })
-                setNote({ text: `Took ${x.title} off the list.`, undo: x.id })
-              }}
-            />
-          ))}
-        </div>
-      )}
-      <div className="ai-add">
-        <input
-          value={draft}
-          placeholder="Water the plants"
-          aria-label="A new chore"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => isEnter(e) && add(draft)}
-          onPaste={(e) => {
-            const text = e.clipboardData.getData('text')
-            if (!isList(text)) return
-            e.preventDefault()
-            add(text)
-          }}
-        />
-        <button className="btn" onClick={() => add(draft)} disabled={!draft.trim()}><Plus size={14} /> Add chore</button>
-      </div>
-      {note && (
-        <p className="field-help" role="status">
-          {note.text}{' '}
-          {note.undo && <button type="button" className="btn ghost small" onClick={() => putBack(note.undo!)}>Put it back</button>}
-        </p>
-      )}
+      <p className="field-help">{n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`} What is on it, and how often each comes up, is on the Chores tab. The list is the same on all your devices.</p>
+      <button type="button" className="btn" onClick={() => requestDeckTab('Chores')}><Broom size={14} /> Open the chores</button>
     </Row>
-  )
-}
-
-/** `onName`: the chore's new words; false when they are another's, and the old ones stand. */
-function ChoreRow({ chore, onName, onRemove }: { chore: Chore; onName: (title: string) => boolean; onRemove: () => void }) {
-  const [v, setV] = useState(chore.title)
-  useEffect(() => setV(chore.title), [chore.title])
-  const keep = () => {
-    const title = choreTitle(v)
-    if (title !== chore.title && (!title || !onName(title))) setV(chore.title)
-  }
-  useLeave(keep)
-  return (
-    <div className="rule-row">
-      <input value={v} aria-label={`Chore: ${chore.title}`} onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()} />
-      {chore.doneAt !== null && <span className="ai-status" title={new Date(chore.doneAt).toLocaleString()}>Done {agoLabel(chore.doneAt, Date.now())}</span>}
-      <button className="icon-btn" aria-label={`Take ${chore.title} off the list`} title="Remove" onClick={onRemove}><Trash size={14} /></button>
-    </div>
   )
 }
 

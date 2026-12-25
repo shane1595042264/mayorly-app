@@ -4,6 +4,14 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Chores of their own, and supersets in the Flow <!-- phone: Chores have a place of their own -->
+
+- Chores have their own tab. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. <!-- phone: Ledgers, Chores: your chores have a list of their own. A chore is done once and off the list. Say how often and it comes back on its day: type "clean the bathroom every Sunday", or pick it under the box. -->
+- A chore that repeats stays on the list from its day until it is done. Miss a Sunday and it is there once, not twice. Rests pick from what is on the list now. <!-- phone -->
+- "Not today" puts a chore off until tomorrow. <!-- phone: Tap a chore for Not today, how often it comes up, or to take it off the list. The circle is Done. -->
+- Voice, Siri and Claude know how often, too: "scrub the shower every Sunday, put that in the chores". <!-- phone -->
+- The supersets moved into the Flow tab, beside the flow: one press puts one on the desk, its name opens it, and M goes there and back.
+
 ## Aside
 
 - Ask Aside something, in its popup, its side panel or a new chat, and it counts as an AI prompt: you are switched to your recent task, as with Claude or ChatGPT. So does "ask AI" out loud, when Mayorly types it into an AI's box for you.

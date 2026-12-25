@@ -8,7 +8,7 @@ import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIco
 import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
 import { Couch, showCouchSide } from './Couch'
-import { Ledgers } from './Ledgers'
+import { Ledgers, showShelfSide } from './Ledgers'
 import { Picker, type PickerScope } from './Picker'
 import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
@@ -69,8 +69,8 @@ export function App() {
   // ?tab= opens a place; ?tab=settings, from before Settings was a sheet, opens the desk with it up.
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(location.search).get('tab')
-    // The market is the couch's other side (Couch.tsx reads the same word).
-    return isTab(t) ? t : t === 'market' ? 'couch' : 'desk'
+    // The market is the couch's other side (Couch.tsx reads the same word), and the chores are the ledgers' (Ledgers.tsx).
+    return isTab(t) ? t : t === 'market' ? 'couch' : t === 'chores' ? 'ledgers' : 'desk'
   })
   const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).get('tab') === 'settings')
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
@@ -202,7 +202,7 @@ export function App() {
       <AnimatePresence>
         {settingsOpen && (
           <Sheet key="settings" title="Settings" className="settings-sheet" onClose={closeSettings}>
-            <Settings inSheet />
+            <Settings inSheet openChores={() => { closeSettings(); showShelfSide('chores'); setTab('ledgers') }} />
           </Sheet>
         )}
       </AnimatePresence>

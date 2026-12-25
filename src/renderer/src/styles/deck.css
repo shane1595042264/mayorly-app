@@ -478,6 +478,61 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .hours-day { font-size: 12px; }
 .deck .hours-row input[type='time'] { width: 110px; height: 32px; font-size: 13px; }
 
+/* The supersets, beside the flow. */
+.flow-sets { margin-bottom: 26px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.flow-sets > p { margin: 10px 0 0; }
+.flow-sets-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.flow-sets-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 6px 4px 7px 10px; border: 1px solid transparent; background: rgb(237 240 241 / 0.03); }
+.flow-sets-list li:hover { border-color: var(--line); }
+.flow-sets-list li.live { border-color: var(--accent-2); box-shadow: inset 2px 0 0 var(--accent); }
+.flow-set { display: grid; gap: 2px; min-width: 0; text-align: left; }
+.flow-set-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.flow-set .mono { font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------ chores
+   The list as the flow's: a tick instead of a grip, how often under the words, and one line that says what was just
+   done, which keeps its place so nothing moves under the pointer. */
+
+.chores .side-title { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+.chores .flow-main > .side-title { margin-top: 6px; }
+.chores .flow-main > .flow-list ~ .side-title { margin-top: 28px; }
+.chores .flow-list { margin-top: 10px; position: relative; }
+.chores .empty { padding: 14px 0 10px; }
+.chores-note { display: flex; align-items: center; gap: 10px; min-height: 30px; margin: 10px 0 6px; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.chores .btn.small { display: inline-flex; align-items: center; gap: 6px; height: 28px; }
+.row.chore-item { grid-template-columns: 26px minmax(0, 1fr) auto auto; gap: 12px; }
+.chore-tick {
+  display: grid; place-items: center; width: 24px; height: 24px;
+  border: 1.5px solid var(--ledger); border-radius: 50%; color: transparent;
+  transition: background 0.12s, color 0.12s;
+}
+.chore-tick:hover, .chore-tick:focus-visible { background: var(--ledger); color: var(--void); }
+.is-ahead .chore-tick { border-style: dashed; border-color: var(--ink-3); }
+.is-ahead .chore-tick:is(:hover, :focus-visible) { border-style: solid; background: var(--ink-2); }
+.is-ahead .row-title { color: var(--ink-2); }
+.chore-item-main { display: grid; gap: 1px; min-width: 0; padding: 3px 0; }
+.chore-item-when { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink-3); }
+.chore-item-day { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.chore-item .live-tag { margin: 0; border-color: color-mix(in srgb, var(--ledger) 55%, transparent); color: var(--ledger); white-space: nowrap; }
+.chore-edit { grid-column: 1 / -1; display: grid; gap: 10px; margin: 4px -8px -5px; padding: 12px 12px 14px 46px; border-top: 1px solid var(--line); }
+.row.chore-item.expanded { background: rgb(237 240 241 / 0.045); }
+.repeat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 34px; font-size: 14px; color: var(--ink-2); }
+.repeat .stepper span { width: auto; min-width: 82px; padding: 0 2px; }
+.deck .repeat-day input { width: 56px; height: 34px; margin-left: 4px; text-align: center; }
+.deck .repeat-from input { width: 146px; height: 34px; margin-left: 4px; font-size: 13px; color-scheme: dark; }
+.chores .flow-add { gap: 8px; }
+.chores .flow-add .field-help { margin: 0; }
+.weekdays { display: inline-flex; border: 1px solid var(--line-2); }
+.weekdays button { min-width: 32px; height: 34px; font-size: 13px; color: var(--ink-2); }
+.weekdays button.on { background: var(--ledger); color: var(--void); }
+.weekdays button:not(.on):hover { color: var(--ink); }
+.chores .flow-side { display: grid; align-content: start; gap: 10px; }
+.chores .flow-side > ol + .side-title, .chores .flow-side > p + .side-title { margin-top: 20px; padding-top: 22px; border-top: 1px solid var(--line); }
+.chores .cleared li { grid-template-columns: 18px minmax(0, 1fr) 28px; }
+.chores .cleared li > svg { color: var(--ledger); }
+.chores .cleared-entry { overflow-wrap: anywhere; }
+.chores-rests { margin: 0; line-height: 1.45; color: var(--ink-2); }
+
 /* ------------------------------------------------------------ supersets */
 
 .supersets { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 30px; min-height: 100%; }

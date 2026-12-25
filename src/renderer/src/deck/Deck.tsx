@@ -11,19 +11,19 @@ import { sfx } from '../lib/sound'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { current } from '../store'
 import { CalendarTab } from './CalendarTab'
+import { ChoresTab } from './ChoresTab'
 import { FlowTab } from './FlowTab'
 import { Keymap } from './Keymap'
 import { LeisureTab } from './LeisureTab'
 import { RecordTab } from './RecordTab'
 import { SettingsTab } from './SettingsTab'
 import { ShelfTab } from './ShelfTab'
-import { SupersetsTab } from './SupersetsTab'
 import { WhatsNew } from './WhatsNew'
 import { Feedback } from './Feedback'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 
-const TABS = ['Flow', 'Calendar', 'Shelf', 'Supersets', 'Leisure', 'Record', 'Settings'] as const
+const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Leisure', 'Record', 'Settings'] as const
 type Tab = (typeof TABS)[number]
 
 let remembered: Tab = 'Flow'
@@ -173,7 +173,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
           {tab === 'Flow' && <FlowTab s={s} />}
           {tab === 'Calendar' && <CalendarTab s={s} />}
           {tab === 'Shelf' && <ShelfTab s={s} />}
-          {tab === 'Supersets' && <SupersetsTab s={s} />}
+          {tab === 'Chores' && <ChoresTab s={s} />}
           {tab === 'Leisure' && <LeisureTab s={s} />}
           {tab === 'Record' && <RecordTab s={s} />}
           {tab === 'Settings' && <SettingsTab s={s} kind={kind} openKeymap={() => setKeymap(true)} openNotes={openNotes} />}

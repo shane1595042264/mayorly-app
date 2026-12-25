@@ -29,7 +29,7 @@ Global, from any app. All of them can be changed in Deck, Settings. On a Mac, Al
 | **Alt+T** | Plus menu. Tap to toggle, or hold to peek and release to close. |
 | **Alt+N** | Capture. Type, Enter, it lands in the flow. Start with `legal:` for a ledger or `couch:` for the couch list. |
 | **Alt+F** | Find a task: type to search, arrows to choose, Enter to start it. If nothing matches, Enter creates it and starts it. |
-| **Alt+M** | Deck: flow, shelf, supersets, record, settings. **Q / E** switch tabs. |
+| **Alt+M** | Deck: flow and supersets, calendar, shelf, chores, leisure, record, settings. **Q / E** switch tabs. |
 | **Alt+P** | Hold and resume the desk. |
 | **Alt+H** | Hide or show the HUD. |
 | **Alt+Q** | Task switcher, like Alt+Tab. Tap it to go back to the last task where its clock stopped. Hold Alt to see your last 10 tasks: Q steps down the list, the mouse picks one, and letting go switches. |
@@ -124,7 +124,7 @@ src/shared    the Bridge contract every client speaks.
 
 The full picture, including how a mod API would plug in, is in [docs/architecture.md](docs/architecture.md). Every non-obvious choice is in [docs/decisions.md](docs/decisions.md).
 
-![The deck: supersets tab](docs/screenshots/deck-supersets.jpg)
+![A superset, opened from the Flow tab](docs/screenshots/deck-supersets.jpg)
 
 ## Credits
 

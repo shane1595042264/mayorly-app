@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, Check, DotsSixVertical, Lightning, Play, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Check, DotsSixVertical, Lightning, Play, Rocket, Sparkle, Trash } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, openFlow, prefixClerk, span, startOfDay, type Entry, type MayorlyState,
+  entrySpentMs, entryTomatoes, formatSuperset, openFlow, prefixClerk, span, startOfDay, type Entry, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
@@ -15,12 +15,19 @@ import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
 import { CueCount, CueToggle, Cues } from './Cues'
 import { LedgerSelect } from './LedgerSelect'
+import { Supersets } from './Supersets'
 import { tip } from '../lib/tips'
 import { isEnter } from '../../../shared/ime'
 
+/**
+ * What the desk can run: the flow, top to bottom, and beside it the supersets, which go round ledgers. A superset is
+ * deployed from here; making or changing one takes the page (Supersets.tsx), as the history does, and Back brings the flow.
+ */
 export function FlowTab({ s }: { s: MayorlyState }) {
   const now = useNow(5000)
   const [history, setHistory] = useState<string | null>(null)
+  /** The supersets have the page: this one, a new one ('new'), or whichever was open ('last'). */
+  const [sets, setSets] = useState<Id | 'new' | 'last' | null>(null)
   const flow = openFlow(s)
   const [ids, setIds] = useState(flow.map((e) => e.id))
   const key = flow.map((e) => e.id).join()
@@ -70,6 +77,10 @@ export function FlowTab({ s }: { s: MayorlyState }) {
       setHistory('')
       return true
     }
+    if (action === 'list.market') {
+      setSets('last')
+      return true
+    }
     const e = id ? byId.get(id) : undefined
     if (!e) return false
     if (action === 'list.go') dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })
@@ -88,9 +99,10 @@ export function FlowTab({ s }: { s: MayorlyState }) {
       if (index > 0) dispatch({ type: 'entry/move', id: e.id, toIndex: index - 1 })
     } else return false
     return true
-  }, history === null)
+  }, history === null && sets === null)
 
   if (history !== null) return <EntryHistory s={s} initialOpen={history} back={() => setHistory(null)} />
+  if (sets !== null) return <Supersets s={s} open={sets} back={() => setSets(null)} />
 
   return (
     <div className="flow">
@@ -149,6 +161,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
       </section>
 
       <aside className="flow-side">
+        <SupersetList s={s} open={setSets} />
         <div className="history-heading"><h3 className="side-title caps">Cleared today</h3><button type="button" className="btn ghost small" title="Everything cleared, and the trash (H)" onClick={() => setHistory('')} {...tip('list.history', 'open the history')}>History</button></div>
         {cleared.length === 0 ? (
           <p className="dim small">Nothing cleared yet today. That is fine.</p>
@@ -173,6 +186,36 @@ export function FlowTab({ s }: { s: MayorlyState }) {
         )}
       </aside>
     </div>
+  )
+}
+
+/** The supersets beside the flow: one press puts one on the desk, its name opens it. */
+function SupersetList({ s, open }: { s: MayorlyState; open: (id: Id | 'new') => void }) {
+  const running = s.desk.plan?.mode === 'superset' && s.desk.status !== 'idle' ? s.desk.plan.supersetId : null
+  return (
+    <section className="flow-sets" aria-label="Supersets">
+      <div className="history-heading">
+        <h3 className="side-title caps">Supersets</h3>
+        <button type="button" className="btn ghost small" disabled={s.ledgers.length === 0} title={s.ledgers.length ? 'Make a superset' : 'A superset goes round ledgers; write one on the Shelf first'} onClick={() => open('new')}>New</button>
+      </div>
+      {s.supersets.length === 0 ? (
+        <p className="dim small">One goes round ledgers by itself: legal, then dance, a rest between.</p>
+      ) : (
+        <ul className="flow-sets-list">
+          {s.supersets.map((x) => (
+            <li key={x.id} className={running === x.id ? 'live' : ''}>
+              <button type="button" className="flow-set" title={`Open ${x.name}`} onClick={() => open(x.id)}>
+                <span className="flow-set-name">{x.name}{running === x.id && <span className="live-tag caps">Live</span>}</span>
+                <span className="mono dim">{formatSuperset(x, s.ledgers, s.entries)}</span>
+              </button>
+              <button type="button" className="icon-btn" aria-label={`Deploy ${x.name}`} title={running === x.id ? 'Start it over' : 'Deploy'} disabled={x.slots.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: x.id })}>
+                <Rocket size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

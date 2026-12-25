@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
-import { Minus, Plus, Repeat, Rocket, Trash, X } from '@phosphor-icons/react'
+import { ArrowLeft, Minus, Plus, Repeat, Rocket, Trash, X } from '@phosphor-icons/react'
 import {
   formatSuperset, parseSuperset, span, type Id, type MayorlyState, type Superset,
 } from '@core/index'
+import { tip } from '../lib/tips'
 import { current, dispatch } from '../store'
 
 // Superset = your own rotation rule. The desk moves through the slots by itself:
-// legal, then dance, then career, rest between, round after round.
+// legal, then dance, then career, rest between, round after round. Part of the Flow tab, whose place it takes while
+// one is made or changed.
 
 const blank = (s: MayorlyState): Superset => ({
   id: crypto.randomUUID(),
@@ -20,9 +22,10 @@ const blank = (s: MayorlyState): Superset => ({
   onClear: 'next-in-ledger',
 })
 
-export function SupersetsTab({ s }: { s: MayorlyState }) {
-  const [selected, setSelected] = useState<Id | null>(s.desk.plan?.supersetId ?? s.supersets[0]?.id ?? null)
-  const [draft, setDraft] = useState<Superset | null>(() => s.supersets.find((x) => x.id === selected) ?? null)
+/** `open`: this one, a new one, or 'last', the one on the desk and else the first. */
+export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new' | 'last'; back: () => void }) {
+  const [draft, setDraft] = useState<Superset | null>(() => (open === 'new' && s.ledgers.length ? blank(s) : s.supersets.find((x) => x.id === (open === 'last' ? s.desk.plan?.supersetId : open)) ?? s.supersets[0] ?? null))
+  const [selected, setSelected] = useState<Id | null>(draft?.id ?? null)
   const saved = s.supersets.find((x) => x.id === draft?.id)
   const dirty = !!draft && JSON.stringify(saved) !== JSON.stringify(draft)
 
@@ -32,13 +35,14 @@ export function SupersetsTab({ s }: { s: MayorlyState }) {
 
   const running = s.desk.plan?.mode === 'superset' ? s.desk.plan.supersetId : null
 
-  // The keyboard: j and k pick a superset, Enter deploys it, x deletes it, n starts a new one, r goes to its name.
+  // The keyboard: j and k pick a superset, Enter deploys it, x deletes it, n starts a new one, r goes to its name; m or
+  // Backspace goes back to the flow.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
       const st = current()
-      const a = st ? actionFor(e, 'list', st.settings) : null
+      const a = st ? (actionFor(e, 'shelf', st.settings) === 'shelf.back' ? 'shelf.back' : actionFor(e, 'list', st.settings)) : null
       if (!a) return
       const list = s.supersets
       const i = list.findIndex((x) => x.id === selected)
@@ -47,7 +51,8 @@ export function SupersetsTab({ s }: { s: MayorlyState }) {
         setSelected(ss.id)
         setDraft(ss)
       }
-      if (a === 'list.down') pick(list[Math.min(i + 1, list.length - 1)])
+      if (a === 'shelf.back' || a === 'list.market') back()
+      else if (a === 'list.down') pick(list[Math.min(i + 1, list.length - 1)])
       else if (a === 'list.up') pick(list[Math.max(i - 1, 0)])
       else if (a === 'list.top') pick(list[0])
       else if (a === 'list.bottom') pick(list[list.length - 1])
@@ -73,9 +78,14 @@ export function SupersetsTab({ s }: { s: MayorlyState }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [s, selected, draft, saved])
+  }, [s, selected, draft, saved, back])
 
   return (
+    <section className="history" aria-label="Supersets">
+    <header className="history-head">
+      <button type="button" className="btn ghost" onClick={back} {...tip('shelf.back', 'go back to the flow')}><ArrowLeft size={14} /> Back</button>
+      <h3 className="side-title caps">Supersets</h3>
+    </header>
     <div className="supersets">
       <aside className="ss-list">
         {s.supersets.map((ss) => (
@@ -116,6 +126,7 @@ export function SupersetsTab({ s }: { s: MayorlyState }) {
         </div>
       )}
     </div>
+    </section>
   )
 }
 
