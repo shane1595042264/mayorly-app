@@ -4,6 +4,16 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Chores that keep coming <!-- phone: Chores that keep coming -->
+
+- Capture files chores now. "Do the laundry" goes on the chore list by itself, once a week. "Chore: descale the kettle" always goes there, just as you typed it. <!-- phone -->
+- Done with a chore and the rest is not over? It asks for the next one. Add one in the middle of a rest and it is asked for in that rest. Settings, Timer, Chores turns this off. <!-- phone: Done with a chore and the rest is not over? It asks for the next one. Add one in the middle of a rest and it is asked for in that rest. Settings, Chores turns this off. -->
+- Miss a chore's day and it stays on the list, marked overdue. Doing it once settles it. <!-- phone -->
+- Or have missed ones add up, for things like one practice problem a week: miss two weeks and there are two to make up. It is beside how often, under "If you miss one", and each choice says what it means. <!-- phone -->
+- The clerk picks how often, and whether missed ones add up. Change it by hand and it learns from that. <!-- phone -->
+- A task can move to the chores from its ledger menu, and a chore back to a ledger from its edit screen. <!-- phone -->
+- Shadow plays as you start, Fire when a task is done and Great wave when a rest begins. A style you had picked yourself stays. Settings, Sound and impact changes any of them.
+
 ## Lightning
 
 - Switching tasks is lightning now: a dark beat, a bolt from the tomato across the screen, thunder, and it is gone in a second. The switch itself is as quick as ever.
