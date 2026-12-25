@@ -61,7 +61,7 @@ export function Callout({ quiet }: { quiet: boolean }) {
         // back, an AI prompt, a stream, your League match): one swap thud for the step, though
         // Alt+Q makes both a swap and a switch. A clear that moves to the next entry has its own
         // ding, and a fresh start its work alarm.
-        if (switchedIn(events)) sfx.switch()
+        if (switchedIn(events)) sfx.switch(false, s.settings.gaming ? 'off' : s.settings.impact.styles.switch)
       },
       [],
     ),

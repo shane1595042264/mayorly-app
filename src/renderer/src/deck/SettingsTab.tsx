@@ -337,8 +337,8 @@ function Area({ id, title, lede, open, children }: { id: AreaId; title: string; 
 }
 
 /** The sound each moment's Try plays with it, so the hit is heard where it lands. */
-function cueOf(moment: ImpactMoment) {
-  if (moment === 'switch') sfx.switch(true)
+function cueOf(moment: ImpactMoment, style: ImpactStyle) {
+  if (moment === 'switch') sfx.switch(true, style)
   else if (moment === 'done') sfx.clear()
   else if (moment === 'tomato') sfx.tomato()
   else if (moment === 'asleep') sfx.asleep(true)
@@ -352,8 +352,8 @@ function ImpactRow({ impact, set }: { impact: ImpactSettings; set: (i: ImpactSet
     <Row
       scope="impact"
       title="Impact"
-      desc="How each moment hits the screen. A tsunami rolls out from the tomato, and with every screen on it runs on across your other monitors."
-      setting="impact, animation, effect, ripple, tsunami, wave, shockwave, sweep, tide, glow, edges, flash, pulse, shake, words, every screen, monitors, silence, voice asleep, wake up, boom"
+      desc="How each moment hits the screen. Lightning, Fire, Great wave, Shadow and Another space bring a sound of their own. Try shows any of them for any moment. A bolt and a tsunami run on across your other monitors with every screen on."
+      setting="impact, animation, effect, lightning, bolt, thunder, fire, flame, water, wave, shadow, smoke, another space, domain, anime, ripple, tsunami, wave, shockwave, sweep, tide, glow, edges, flash, pulse, shake, words, every screen, monitors, silence, voice asleep, wake up, boom"
     >
       <div className="impact-list">
         {IMPACT_MOMENTS.map((m) => {
@@ -364,7 +364,7 @@ function ImpactRow({ impact, set }: { impact: ImpactSettings; set: (i: ImpactSet
               <select id={`impact-${m.id}`} value={style} onChange={(e) => set({ ...impact, styles: { ...impact.styles, [m.id]: e.target.value as ImpactStyle } })}>
                 {IMPACT_STYLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
               </select>
-              <button className="btn" type="button" disabled={style === 'off'} aria-label={`Try ${m.label}`} onClick={() => { cueOf(m.id); bridge.previewImpact(m.id, style) }}><Play size={14} /> Try</button>
+              <button className="btn" type="button" disabled={style === 'off'} aria-label={`Try ${m.label}`} onClick={() => { cueOf(m.id, style); bridge.previewImpact(m.id, style) }}><Play size={14} /> Try</button>
             </div>
           )
         })}

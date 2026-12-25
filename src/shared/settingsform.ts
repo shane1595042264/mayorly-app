@@ -8,7 +8,7 @@ import { webAllOff, webSet, webUntil } from './weboff'
 
 export const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
 export type Week = Partial<Record<(typeof DAYS)[number], string[]>>
-const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter'] as const
+const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter', 'lightning', 'fire', 'water', 'shadow', 'domain'] as const
 const MOMENTS = ['switch', 'done', 'rest', 'work', 'start', 'pause', 'resume', 'stop', 'tomato', 'asleep', 'awake'] as const
 export const HOTKEY_NAMES = Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]
 

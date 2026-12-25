@@ -141,11 +141,13 @@ export interface ImpactEffect {
   sweep: { dir: 1 | -1; reachX: number } | null
   /** Which of this window's edges a wave crashes into: not one shared with another screen it runs on into. Null: all four. */
   walls: Walls | null
+  /** The tomato's screen in this window's pixels: a bolt laid out on it runs on over the others. Null: this window is it. */
+  home?: { x: number; y: number; width: number; height: number } | null
   /** When it started (epoch ms): a window that shows late joins it where it has got to. */
   at: number
   /** This window shows the words: the tomato's screen. */
   words: boolean
-  /** This window plays the moment's own sound: voice falling asleep and waking have no other cue. */
+  /** This window plays the sound it brings: a style's own, or that of voice falling asleep and waking, which have no other cue. */
   sounds?: boolean
 }
 

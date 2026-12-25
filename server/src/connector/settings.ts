@@ -10,7 +10,7 @@ import { change } from './edit.js'
 // next sync brings it. A person can make one of those the same on every device, or keep an account's to one device
 // (core/scope.ts); the answers say which.
 
-const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter'] as const
+const IMPACTS = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter', 'lightning', 'fire', 'water', 'shadow', 'domain'] as const
 const TONES = ALARM_TONES.map((t) => t.id) as [string, ...string[]]
 
 const windows = z.array(z.string().regex(/^\d{2}:\d{2}-\d{2}:\d{2}$/)).max(6)

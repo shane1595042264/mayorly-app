@@ -7,6 +7,11 @@ import { COUCH_COLOR, pulseColor, switchedIn } from './pulse'
 // words, and the geometry that keeps a tsunami in step from one screen to the next. Pure.
 
 export const IMPACT_STYLES: { id: ImpactStyle; label: string }[] = [
+  { id: 'lightning', label: 'Lightning' },
+  { id: 'fire', label: 'Fire' },
+  { id: 'water', label: 'Great wave' },
+  { id: 'shadow', label: 'Shadow' },
+  { id: 'domain', label: 'Another space' },
   { id: 'ripple', label: 'Tsunami' },
   { id: 'shockwave', label: 'Shockwave' },
   { id: 'edges', label: 'Edge glow' },

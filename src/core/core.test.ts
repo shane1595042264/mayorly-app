@@ -1179,7 +1179,7 @@ describe('sync', () => {
     take(doc)
     expect(w.s.settings.sound).toBe(false)
     expect(w.s.settings.autoSwitch).toMatchObject({ streamAd: false, streamDeath: true })
-    expect(w.s.settings.impact.styles).toMatchObject({ done: 'off', switch: 'ripple' })
+    expect(w.s.settings.impact.styles).toMatchObject({ done: 'off', switch: 'lightning' })
     // An order holds only a computer's own settings, and only for the computer it names.
     expect(w.s.settings.focusMin).toBe(25)
     expect(w.s.settings.gaming).toBe(false)

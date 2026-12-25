@@ -209,7 +209,7 @@ describe('a setting that starts as a device\'s own', () => {
     expect([both.common, both.settings.sound, both.settings.trayTimer]).toEqual([{ trayTimer: true, sound: false }, false, true])
     // An older app elsewhere knows of fewer moments, a newer one of a setting this one has never heard of.
     const { switch: only } = mac.settings.impact.styles
-    const odd = { ...doc(a), common: { impact: { styles: { switch: only === 'off' ? 'ripple' : 'off' } }, 'hud.tail': 7, sound: 'loud' } } as unknown as MayorlyState
+    const odd = { ...doc(a), common: { impact: { made: 2, styles: { switch: only === 'off' ? 'ripple' : 'off' } }, 'hud.tail': 7, sound: 'loud' } } as unknown as MayorlyState
     const heard = hear(mac, 'mac', odd)
     expect(Object.keys(heard.settings.impact.styles).sort()).toEqual(Object.keys(mac.settings.impact.styles).sort())
     expect([heard.settings.impact.styles.switch, typeof heard.settings.sound, (doc(heard).common as Record<string, unknown>)['hud.tail']]).toEqual([only === 'off' ? 'ripple' : 'off', 'boolean', 7])

@@ -32,7 +32,7 @@ describe('what hits the screen', () => {
     d.act({ type: 'entry/capture', text: 'legal: beta' })
     const beta = d.s.entries.find((e) => e.title === 'beta')!
     const sw = d.act({ type: 'desk/select', entryId: beta.id, ledgerId: beta.ledgerId } as Action)
-    expect(sw).toMatchObject({ moment: 'switch', style: 'ripple', kicker: 'Switched to', title: 'beta' })
+    expect(sw).toMatchObject({ moment: 'switch', style: 'lightning', kicker: 'Switched to', title: 'beta' })
     const done = d.act({ type: 'entry/complete', id: beta.id })
     expect(done).toMatchObject({ moment: 'done', style: 'shockwave', kicker: 'Done', title: 'beta' })
   })
@@ -112,8 +112,16 @@ describe('what hits the screen', () => {
     delete old.impact
     expect(sanitiseSettings(old as Settings).impact.styles.switch).toBe('off')
     expect(sanitiseSettings(old as Settings).impact.styles.done).toBe('shockwave')
-    expect(sanitiseSettings({ ...DEFAULT_SETTINGS }).impact.styles.switch).toBe('ripple')
+    expect(sanitiseSettings({ ...DEFAULT_SETTINGS }).impact.styles.switch).toBe('lightning')
     expect('switchPulse' in sanitiseSettings(old as Settings)).toBe(false)
+  })
+
+  it('gives a switch on the glow or the tsunami the lightning once, and leaves every other choice alone', () => {
+    const was = (sw: string, made?: 2) => ({ ...DEFAULT_SETTINGS, impact: { styles: { ...DEFAULT_SETTINGS.impact.styles, switch: sw, done: 'ripple' }, everyScreen: true, words: false, ...(made ? { made } : {}) } }) as Settings
+    for (const old of ['ripple', 'edges']) expect(sanitiseSettings(was(old)).impact).toMatchObject({ styles: { switch: 'lightning', done: 'ripple' }, everyScreen: true, words: false, made: 2 })
+    for (const kept of ['off', 'tide', 'sweep', 'shockwave']) expect(sanitiseSettings(was(kept)).impact.styles.switch).toBe(kept)
+    // Picked again afterwards, it stays.
+    expect(sanitiseSettings(was('ripple', 2)).impact.styles.switch).toBe('ripple')
   })
 
   it('standing down ends the sitting', () => {

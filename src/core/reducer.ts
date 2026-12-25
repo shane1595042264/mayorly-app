@@ -2330,7 +2330,7 @@ function carryOut(s: MayorlyState, had: DeviceOrder[], incoming: DeviceOrder[], 
   return patches.length ? sanitiseSettings(patches.reduce<Settings>((x, p) => setHere(mergeSettings(x, p), p, ctx.device), s.settings)) : s.settings
 }
 
-const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter']
+const IMPACT_STYLES: readonly ImpactStyle[] = ['off', 'edges', 'ripple', 'shockwave', 'sweep', 'tide', 'silence', 'shatter', 'lightning', 'fire', 'water', 'shadow', 'domain']
 
 function sanitiseImpact(c: Partial<ImpactSettings> | undefined, switchPulse: boolean | undefined): ImpactSettings {
   const base = DEFAULT_SETTINGS.impact
@@ -2341,7 +2341,9 @@ function sanitiseImpact(c: Partial<ImpactSettings> | undefined, switchPulse: boo
     const v = c?.styles?.[k]
     if (v && IMPACT_STYLES.includes(v)) styles[k] = v
   }
-  return { styles, everyScreen: c?.everyScreen === true, words: c?.words !== false }
+  // A switch began as the edges' glow, then as the tsunami. Either becomes lightning, once: picked again, it stays.
+  if (c && c.made !== 2 && (styles.switch === 'ripple' || styles.switch === 'edges')) styles.switch = base.styles.switch
+  return { styles, everyScreen: c?.everyScreen === true, words: c?.words !== false, made: 2 }
 }
 
 function sanitiseClerk(c: Partial<ClerkSettings> | undefined): ClerkSettings {

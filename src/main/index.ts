@@ -855,7 +855,7 @@ function boot() {
     // the style chosen for that moment, from the tomato, on every screen when asked (shared/impact.ts).
     const hit = engine.away || late || events.length < all.length ? null : impactFor(events, seen, state, device.id)
     seen = deskSeen(state)
-    strike(hit)
+    strike(hit, state.settings.sound)
     showChore(state)
   })
   // Nothing rolls over a game: not in gaming mode, not while a League match of yours runs. Nor over the black of an eye break.
@@ -881,7 +881,8 @@ function boot() {
   ipcMain.on(IPC.effectDone, (e) => overlay.effectDone(e.sender))
   ipcMain.on(IPC.impactPreview, (_e, moment: ImpactMoment, style: ImpactStyle) => {
     if (!IMPACT_STYLES.some((x) => x.id === style) || !IMPACT_MOMENTS.some((x) => x.id === moment) || style === 'off') return
-    overlay.impact(previewImpact(moment, style, engine.state), engine.state.settings.impact.words)
+    // The page that asks plays the moment's own sound, voice's too; what the style brings comes with it.
+    overlay.impact(previewImpact(moment, style, engine.state), engine.state.settings.impact.words, moment !== 'asleep' && moment !== 'awake')
   })
   ipcMain.on(IPC.drawerClose, () => overlay.closeDrawer())
   ipcMain.on(IPC.immersiveToggle, () => overlay.toggleImmersive())

@@ -644,7 +644,9 @@ body.effects { background: transparent; }
 .impact-canvas.is-shockwave { animation: impact-jolt 0.36s ease-out both; }
 /* The tsunami's jolt lands when its first crest crashes into an edge, the dark's as it closes and as it breaks. */
 .impact-canvas.is-ripple { animation: impact-jolt 0.4s ease-out both; }
-.impact-canvas.is-silence, .impact-canvas.is-shatter { animation: impact-thud 0.42s ease-out both; }
+.impact-canvas.is-silence, .impact-canvas.is-shatter, .impact-canvas.is-fire, .impact-canvas.is-water, .impact-canvas.is-domain { animation: impact-thud 0.42s ease-out both; }
+/* A bolt hits harder and is over sooner. */
+.impact-canvas.is-lightning { animation: impact-thud 0.3s ease-out both; }
 /* These cover the whole screen, so it swells as it jolts, or its edge would show. */
 @keyframes impact-thud {
   0% { transform: translate(0, 0) scale(1); }
@@ -691,6 +693,25 @@ body.effects { background: transparent; }
   22% { transform: scale(1) rotate(0); }
   62% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(0.96) translateY(-14px); }
+}
+/* These bring their own dark: a pool of it on top would show as one. */
+.impact-words.is-lightning::before, .impact-words.is-fire::before, .impact-words.is-water::before, .impact-words.is-shadow::before, .impact-words.is-domain::before {
+  width: min(1500px, 100vw); height: 620px; background: radial-gradient(closest-side, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.17) 45%, rgb(0 0 0 / 0.05) 75%, transparent);
+}
+/* Out of the shadow the name is not slammed in: it gets up, out of the black, in a cold light. */
+.impact-words.is-shadow { animation: impact-rise 1.9s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+/* Room for its light, which the clamp to two lines would cut off. */
+.impact-words.is-shadow .impact-title {
+  padding: 0.7em 0.9em; margin: -0.7em -0.9em;
+  text-shadow: 0 0 6px color-mix(in srgb, var(--impact) 70%, white), 0 0 26px var(--impact), 0 0 60px color-mix(in srgb, var(--impact) 70%, transparent), 0 3px 2px rgb(0 0 0 / 0.8);
+}
+@keyframes impact-rise {
+  0% { opacity: 0; transform: translateY(26vh) scaleY(1.5); }
+  6% { opacity: 0; transform: translateY(26vh) scaleY(1.5); }
+  26% { opacity: 1; transform: translateY(-1.2vh) scaleY(1.04); }
+  34% { transform: translateY(0) scaleY(1); }
+  70% { opacity: 1; transform: translateY(0) scaleY(1); }
+  100% { opacity: 0; transform: translateY(5vh) scaleY(0.94); }
 }
 /* Balatro's dancing letters (hud/Wobble.tsx). */
 .wobble-word { display: inline-block; white-space: nowrap; }

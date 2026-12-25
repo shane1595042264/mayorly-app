@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Lightning
+
+- Switching tasks is lightning now: a dark beat, a bolt from the tomato across the screen, thunder, and it is gone in a second. The switch itself is as quick as ever.
+- Four more styles as big as it: Fire, Great wave, Shadow and Another space, each with its own sound. Settings, Sound and impact: any of them for any moment, with Try beside each. Your other moments stay as they were.
+- Liked the old one better? Pick Tsunami or Edge glow beside Task switch there.
+
 ## Just watching
 
 - Turn off what the browser does to your task, for as long as you like: AI prompts on a page, a stream brought to the front, a streamer's death, an ad, the muting. Settings, Auto switch, In the browser: one of them or all, for 15 minutes, an hour, three hours or until you turn them on.

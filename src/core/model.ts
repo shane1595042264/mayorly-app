@@ -422,9 +422,11 @@ export type DeskStatus = 'idle' | 'running' | 'paused' | 'ready'
  * How a moment hits the screen: the edges breathe (edges), a tsunami rolls out from the tomato across
  * every screen (ripple), one hard ring and a jolt (shockwave), a band of colour crosses the screens
  * away from the tomato (sweep), the colour rises from the bottom and drains (tide), the dark closes over
- * everything and goes back into the tomato (silence), that dark breaks into pieces (shatter), or nothing.
+ * everything and goes back into the tomato (silence), that dark breaks into pieces (shatter), a bolt crosses in the
+ * dark (lightning), a blade of flame swings over (fire), a wave curls across and breaks (water), black flame climbs
+ * from the foot of the screen (shadow), another space opens and falls away (domain), or nothing.
  */
-export type ImpactStyle = 'off' | 'edges' | 'ripple' | 'shockwave' | 'sweep' | 'tide' | 'silence' | 'shatter'
+export type ImpactStyle = 'off' | 'edges' | 'ripple' | 'shockwave' | 'sweep' | 'tide' | 'silence' | 'shatter' | 'lightning' | 'fire' | 'water' | 'shadow' | 'domain'
 
 /** The moments that hit the screen, each with a style of its own. Voice falling asleep and waking are the only ones that are not the desk's. */
 export type ImpactMoment = 'switch' | 'done' | 'rest' | 'work' | 'start' | 'pause' | 'resume' | 'stop' | 'tomato' | 'asleep' | 'awake'
@@ -435,6 +437,8 @@ export interface ImpactSettings {
   everyScreen: boolean
   /** The moment in words, big in the middle of the tomato's screen: Switched to, Done, Rest. */
   words: boolean
+  /** Which styles there were when these were last looked at: 2 since lightning, which a switch on the glow or the tsunami is given once (MAYOR-110). */
+  made?: 2
 }
 
 /** The task before a rest, including its place in a superset. Rest itself is never a swap target. */

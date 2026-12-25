@@ -3,6 +3,8 @@
 // desk changes, a clack for a pick being browsed, a two-note rise for a tomato. One AudioContext,
 // made on first use; cues are off while sound is off.
 
+import type { ImpactStyle } from '@core/index'
+
 let ctx: AudioContext | null = null
 let enabled = true
 
@@ -143,7 +145,7 @@ function softClip(a: BaseAudioContext, drive: number): WaveShaperNode {
  * peak sits just under full scale and nothing clips. The low end goes through its own saturation
  * first (`body`), whose overtones are what a laptop's small speakers can play of a 40 Hz thump.
  */
-function punch(a: BaseAudioContext): { out: AudioNode; body: AudioNode } {
+function punch(a: BaseAudioContext, level = 0.97): { out: AudioNode; body: AudioNode } {
   const comp = a.createDynamicsCompressor()
   comp.threshold.value = -26
   comp.knee.value = 4
@@ -154,7 +156,7 @@ function punch(a: BaseAudioContext): { out: AudioNode; body: AudioNode } {
   lift.gain.value = 2.1
   const limit = softClip(a, 1.6)
   const trim = a.createGain()
-  trim.gain.value = 0.97
+  trim.gain.value = level
   comp.connect(lift).connect(limit).connect(trim).connect(a.destination)
   const body = softClip(a, 2.4)
   body.connect(comp)
@@ -168,8 +170,8 @@ function punch(a: BaseAudioContext): { out: AudioNode; body: AudioNode } {
  * one compressed, rounded bus. Half a second, most of it the low tail. Built against any context, so
  * it can be rendered offline to listen to (`renderSwitch`).
  */
-export function switchCue(a: BaseAudioContext, t: number) {
-  const { out, body } = punch(a)
+export function switchCue(a: BaseAudioContext, t: number, level = 0.97) {
+  const { out, body } = punch(a, level)
   whoosh(a, t, 0.09, 0.32, out)
   const hit = t + 0.085
   drop(a, 95, 30, hit, 0.26, 0.5, 1.0, 'sine', body)
@@ -209,6 +211,100 @@ export function awakeCue(a: BaseAudioContext, t: number) {
   for (const [i, hz] of [523, 784, 1047].entries()) tone(a, hz, hit + 0.05 + 0.05 * i, 1.1, 0.13 - 0.025 * i, 'triangle')
 }
 
+/** Noise with a body: through a low pass that opens or closes, swelling for `rise` and gone at `dur`. `flutter` breaks it up, as thunder rolls. */
+function roar(a: BaseAudioContext, at: number, dur: number, gain: number, out: AudioNode, from: number, to: number, rise = 0.01, flutter = 0) {
+  const len = Math.floor(a.sampleRate * dur)
+  const buf = a.createBuffer(1, len, a.sampleRate)
+  const d = buf.getChannelData(0)
+  let level = 1
+  for (let i = 0; i < len; i++) {
+    if (flutter && i % Math.floor(a.sampleRate * 0.045) === 0) level = 1 - flutter * Math.random()
+    d[i] = (Math.random() * 2 - 1) * level
+  }
+  const src = a.createBufferSource()
+  src.buffer = buf
+  const lp = a.createBiquadFilter()
+  lp.type = 'lowpass'
+  lp.Q.value = 0.7
+  lp.frequency.setValueAtTime(from, at)
+  lp.frequency.exponentialRampToValueAtTime(to, at + dur)
+  const g = a.createGain()
+  g.gain.setValueAtTime(0.0001, at)
+  g.gain.exponentialRampToValueAtTime(gain, at + rise)
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+  src.connect(lp).connect(g).connect(out)
+  src.start(at)
+}
+
+// The big impacts' own sounds (hud/anime.ts has the moments they are timed to), over whatever the moment itself plays:
+// a switch keeps its thud, a task done its ding, a block its alarm.
+
+/** Lightning: a crackle as it gathers, the crack as the bolt has crossed, and thunder that rolls away. */
+export function boltCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a, 0.68)
+  for (const [i, at] of [0.004, 0.03, 0.05, 0.068].entries()) click(a, t + at, 0.1 + 0.05 * i, 5200 + 900 * i, out)
+  const hit = t + 0.175
+  roar(a, hit, 0.16, 0.9, out, 11000, 1800, 0.002)
+  for (const [i, at] of [0, 0.014, 0.031, 0.052, 0.083].entries()) click(a, hit + at, 0.95 - 0.13 * i, [6400, 3100, 7600, 2300, 5000][i], out)
+  drop(a, 110, 34, hit, 0.3, 0.6, 0.6, 'sine', body)
+  roar(a, hit + 0.05, 1.15, 0.5, body, 420, 70, 0.05, 0.85)
+}
+
+/** Fire: air dragged round with the blade, the burst, and a crackle left burning. */
+export function fireCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a, 0.72)
+  whoosh(a, t + 0.05, 0.28, 0.42, out, 260, 2300)
+  const hit = t + 0.33
+  drop(a, 130, 42, hit, 0.24, 0.55, 0.62, 'sine', body)
+  roar(a, hit - 0.04, 0.95, 0.42, out, 2600, 260, 0.05, 0.5)
+  for (let i = 0; i < 11; i++) click(a, hit + 0.08 + 0.07 * i + 0.04 * Math.random(), 0.2 * (1 - i / 13), 1500 + 3200 * Math.random(), out)
+}
+
+/** The great wave: water drawn up along the screen, standing, and coming down in foam. */
+export function waterCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a, 0.62)
+  roar(a, t + 0.04, 0.6, 0.34, out, 320, 1900, 0.42)
+  const hit = t + 0.56
+  roar(a, hit, 1.15, 0.5, out, 5200, 420, 0.03, 0.25)
+  drop(a, 88, 36, hit, 0.35, 0.7, 0.5, 'sine', body)
+  for (let i = 0; i < 7; i++) tone(a, 620 + 900 * Math.random(), hit + 0.2 + 0.09 * i, 0.07, 0.018 * (1 - i / 9), 'sine', out)
+}
+
+/** Shadow: something low wakes under the floor, all else is drawn into it, and a cold note hangs over the name. */
+export function shadowCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a, 0.72)
+  whoosh(a, t, 0.38, 0.26, out, 1900, 150)
+  for (const [hz, gain] of [[49, 0.5], [51.5, 0.42], [98.4, 0.22]] as const) {
+    const o = a.createOscillator()
+    const g = a.createGain()
+    o.frequency.value = hz
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.36)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7)
+    o.connect(g).connect(body)
+    o.start(t)
+    o.stop(t + 1.75)
+  }
+  drop(a, 74, 30, t + 0.36, 0.4, 0.9, 0.5, 'sine', body)
+  for (const [i, hz] of [1319, 1976].entries()) tone(a, hz, t + 0.4 + 0.08 * i, 1.1, 0.016 - 0.005 * i)
+}
+
+/** Another space: the room is pulled away, a bell the size of a sky, stillness, and it breaks like glass. */
+export function domainCue(a: BaseAudioContext, t: number) {
+  const { out, body } = punch(a, 0.75)
+  whoosh(a, t + 0.02, 0.28, 0.4, out, 180, 3000)
+  const hit = t + 0.3
+  drop(a, 96, 38, hit, 0.4, 0.8, 0.5, 'sine', body)
+  for (const [i, hz] of [110, 164.6, 233, 311, 466, 698].entries()) tone(a, hz, hit, 1.15 - 0.1 * i, 0.17 / (1 + 0.7 * i), 'sine', out)
+  const falls = t + 1.25
+  for (const [i, back] of [0.27, 0.2, 0.14, 0.09, 0.05, 0.02].entries()) click(a, falls - back, 0.14 + 0.05 * i, 2700 + 640 * ((i * 3) % 6), out)
+  for (const [i, hz] of [5200, 3500, 6900, 4400, 7800, 3000].entries()) click(a, falls + i * 0.024, 0.62 - 0.09 * i, hz, out)
+  for (const [i, hz] of [2794, 3520, 4186].entries()) tone(a, hz, falls + 0.014 * i, 0.5 - 0.07 * i, 0.03)
+}
+
+/** What each big impact brings. The others are seen, and the moment's own sound is all there is to hear. */
+const BRINGS: Partial<Record<ImpactStyle, (a: BaseAudioContext, t: number) => void>> = { lightning: boltCue, fire: fireCue, water: waterCue, shadow: shadowCue, domain: domainCue }
+
 /** One of these as samples, for listening to it outside the app. */
 export async function renderCue(cue: (a: BaseAudioContext, t: number) => void, seconds: number, sampleRate = 44100): Promise<AudioBuffer> {
   const off = new OfflineAudioContext(1, Math.ceil(sampleRate * seconds), sampleRate)
@@ -218,10 +314,11 @@ export async function renderCue(cue: (a: BaseAudioContext, t: number) => void, s
 
 export const sfx = {
   /** The task on the desk changed (Alt+Q, a pick, an AI prompt, a stream, your League match): the swap thud. */
-  switch(preview = false) {
+  /** Softer under a style that brings its own sound (`impact`, below): the two at full would be louder than there is. */
+  switch(preview = false, style: ImpactStyle = 'off') {
     const a = ac(preview)
     if (!a) return
-    switchCue(a, a.currentTime)
+    switchCue(a, a.currentTime, BRINGS[style] ? 0.5 : undefined)
   },
   /** Mechanical clack: two transients and a low knock. A pick being browsed, a skip, a stop. */
   swap() {
@@ -276,6 +373,13 @@ export const sfx = {
   awake(preview = false) {
     const a = ac(preview)
     if (a) awakeCue(a, a.currentTime + 0.005)
+  },
+  /** What a big impact brings, `late` ms into it. The page that shows it knows no settings, so whoever sends it says whether it sounds. */
+  impact(style: ImpactStyle, late = 0) {
+    const cue = BRINGS[style]
+    const a = cue ? ac(true) : null
+    // On the picture's clock: what a window that heard late has missed is over, and the hit is where it is seen.
+    if (cue && a && late < 300) cue(a, Math.max(0, a.currentTime + 0.005 - late / 1000))
   },
   tick() {
     const a = ac()

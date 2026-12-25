@@ -5,6 +5,8 @@ import type { ImpactEffect } from '../../../shared/bridge'
 import { reachOf, sweepOf, type Walls } from '../../../shared/impact'
 import { bridge } from '../bridge'
 import { sfx } from '../lib/sound'
+import { ANIME, ANIME_HIT, ANIME_LENGTH } from './anime'
+import { foam, hash, HIT, night, part, rgba, rgbOf, ring, shardsOf, splash, trace, type Draw, type Geo, type Wall } from './impactDraw'
 import { SwitchPulse } from './SwitchPulse'
 import { Wobble } from './Wobble'
 
@@ -19,43 +21,21 @@ import { Wobble } from './Wobble'
 // water is soft; the compositor scales it up), and the words animate only by transform and opacity.
 // A run whose frames came slow says so in the log, with its numbers.
 
-/** When the switch sound's hit lands (lib/sfx.ts, switchCue): the waves leave the tomato with it. */
-const HIT = 85
 /** Each style, from the start to the last of it gone. */
-const LENGTH: Record<Exclude<ImpactStyle, 'off'>, number> = { edges: 1100, ripple: 2300, shockwave: 950, sweep: 1350, tide: 1750, silence: 2450, shatter: 1500 }
+const LENGTH: Record<Exclude<ImpactStyle, 'off'>, number> = { edges: 1100, ripple: 2300, shockwave: 950, sweep: 1350, tide: 1750, silence: 2450, shatter: 1500, ...ANIME_LENGTH }
 /** The words: in with the hit, held, gone. */
 const WORDS = 1750
 /** The hit of these comes later: the dark closes with the boom, and breaks with the crash (lib/sfx.ts, asleepCue and awakeCue). */
 const CLOSES = 430
 const BREAKS = 400
-const LATER: Partial<Record<ImpactStyle, number>> = { silence: CLOSES - HIT, shatter: BREAKS - HIT }
+const LATER: Partial<Record<ImpactStyle, number>> = {
+  silence: CLOSES - HIT,
+  shatter: BREAKS - HIT,
+  ...Object.fromEntries(Object.entries(ANIME_HIT).map(([style, at]) => [style, at - HIT])),
+}
 /** The canvas's resolution against the screen's. */
 const RES = 0.5
 const ALL_WALLS: Walls = { left: true, right: true, top: true, bottom: true }
-
-interface Geo {
-  W: number
-  H: number
-  ox: number
-  oy: number
-  reach: number
-  dir: 1 | -1
-  reachX: number
-  rgb: [number, number, number]
-  walls: Wall[]
-}
-
-/** An edge the wave crashes into: where it is, how far the tomato is from it, the tomato's mirror image in it, and which way is inward. */
-interface Wall {
-  d: number
-  mx: number
-  my: number
-  /** A point on the wall at `s` along it, `s` from 0 to its length. */
-  at: (s: number) => [number, number]
-  length: number
-  nx: number
-  ny: number
-}
 
 export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; words: boolean; onDone: () => void }) {
   const reduce = useReducedMotion()
@@ -66,7 +46,11 @@ export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; w
   const later = reduce ? 0 : (LATER[style] ?? 0)
   useEffect(() => {
     // A page that hears of it late plays nothing any more.
-    if (effect.sounds && Date.now() - effect.at < 500) effect.impact.moment === 'asleep' ? sfx.asleep(true) : sfx.awake(true)
+    if (!effect.sounds || Date.now() - effect.at >= 500) return
+    if (effect.impact.moment === 'asleep') sfx.asleep(true)
+    else if (effect.impact.moment === 'awake') sfx.awake(true)
+    // What the style brings, over the moment's own sound, and only with what it belongs to.
+    else if (!reduce) sfx.impact(effect.impact.style, Date.now() - effect.at)
   }, [effect])
   useEffect(() => {
     const total = Math.max(LENGTH[style], words ? WORDS + later : 0)
@@ -77,7 +61,7 @@ export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; w
     <div className="impact" aria-hidden style={{ '--impact': effect.impact.color } as CSSProperties}>
       {reduce || style === 'edges' ? <SwitchPulse color={effect.impact.color} onDone={() => {}} /> : <ImpactCanvas effect={effect} style={style} />}
       {words && (
-        <div className="impact-words" style={{ animationDelay: `${later - elapsed}ms` }}>
+        <div className={`impact-words is-${reduce ? 'still' : style}`} style={{ animationDelay: `${later - elapsed}ms` }}>
           <span className="impact-kicker">{effect.impact.kicker}</span>
           {effect.impact.title && <Wobble className="impact-title" text={effect.impact.title} still={!!reduce} />}
         </div>
@@ -101,7 +85,7 @@ function geoOf(effect: ImpactEffect): Geo {
   if (w.right && o.x <= W) walls.push({ d: W - o.x, mx: 2 * W - o.x, my: o.y, at: (s) => [W, s], length: H, nx: -1, ny: 0 })
   if (w.top && o.y >= 0) walls.push({ d: o.y, mx: o.x, my: -o.y, at: (s) => [s, 0], length: W, nx: 0, ny: 1 })
   if (w.bottom && o.y <= H) walls.push({ d: H - o.y, mx: o.x, my: 2 * H - o.y, at: (s) => [s, H], length: W, nx: 0, ny: -1 })
-  return { W, H, ox: o.x, oy: o.y, reach: effect.reach ?? reachOf(o, own), dir: sweep.dir, reachX: sweep.reachX, rgb: rgbOf(effect.impact.color), walls }
+  return { W, H, ox: o.x, oy: o.y, reach: effect.reach ?? reachOf(o, own), dir: sweep.dir, reachX: sweep.reachX, rgb: rgbOf(effect.impact.color), walls, home: effect.home ?? own[0], seed: (effect.at % 9973) / 7 }
 }
 
 function ImpactCanvas({ effect, style }: { effect: ImpactEffect; style: Exclude<ImpactStyle, 'off' | 'edges'> }) {
@@ -144,8 +128,6 @@ function ImpactCanvas({ effect, style }: { effect: ImpactEffect; style: Exclude<
   return <canvas ref={ref} className={`impact-canvas is-${style}`} style={{ animationDelay: `${joltAt - Math.max(0, Date.now() - effect.at)}ms` }} />
 }
 
-type Draw = (ctx: CanvasRenderingContext2D, t: number, g: Geo) => boolean
-
 /** The tsunami's crests: how long one takes to reach the farthest corner, the gap between them, how many. */
 const TRAVEL = 1500
 const GAP = 180
@@ -169,6 +151,7 @@ function crestAt(d: number, k: number, reach: number): number {
 }
 
 const DRAW: Record<Exclude<ImpactStyle, 'off' | 'edges'>, Draw> = {
+  ...ANIME,
   /**
    * A tsunami: a splash at the tomato, then three crests rolling out, each a wall of colour with white
    * foam on its lip and a wash of water behind it, fast at first and growing taller as they go. Where
@@ -349,11 +332,6 @@ const DRAW: Record<Exclude<ImpactStyle, 'off' | 'edges'>, Draw> = {
   },
 }
 
-/** How far `t` is from `a` to `b`, 0 to 1. */
-const part = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)))
-/** Next to black, with a breath of the colour. */
-const night = ([r, g, b]: [number, number, number]): [number, number, number] => [4 + r * 0.05, 5 + g * 0.05, 9 + b * 0.07]
-
 /** The edge of the dark, a thin pale lip with its colour glowing outward. */
 function rim(ctx: CanvasRenderingContext2D, g: Geo, r: number, a: number) {
   ring(ctx, g.ox, g.oy, Math.max(0, r - 26), r + 60, [
@@ -381,42 +359,6 @@ function voiceLine(ctx: CanvasRenderingContext2D, t: number, g: Geo, loud: numbe
   ctx.lineWidth = 3
   ctx.lineJoin = 'round'
   ctx.stroke()
-}
-
-/** A piece of the dark: its corners, its middle, which way it flies, how near it is to the tomato (0 to 1 at the farthest corner). */
-interface Shard { points: [number, number][]; x: number; y: number; dx: number; dy: number; near: number; luck: number }
-const RAYS = 23
-const RINGS = [0, 0.1, 0.22, 0.38, 0.58, 0.82, 1.25]
-const broken = new WeakMap<Geo, Shard[]>()
-/** Cracks run out from the tomato and across one another; the pieces between them that this screen sees, the same every frame. */
-function shardsOf(g: Geo): Shard[] {
-  const had = broken.get(g)
-  if (had) return had
-  const corner = (i: number, k: number): [number, number] => {
-    const ray = i % RAYS
-    // Far from even, or it looks like a spider's web and not like something that breaks.
-    const angle = ((i + 0.7 * (hash(ray * 3.1 + 7) - 0.5) + (k ? 0.75 * (hash(ray * 5.7 + k * 11) - 0.5) : 0)) * Math.PI * 2) / RAYS
-    const r = RINGS[k] * g.reach * (1 + 0.62 * (hash(ray * 8.3 + k * 4.9) - 0.5))
-    return [g.ox + Math.cos(angle) * r, g.oy + Math.sin(angle) * r]
-  }
-  const all: Shard[] = []
-  for (let k = 0; k + 1 < RINGS.length; k++) {
-    for (let i = 0; i < RAYS; i++) {
-      const points = [corner(i, k), corner(i, k + 1), corner(i + 1, k + 1), ...(k ? [corner(i + 1, k)] : [])]
-      const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])]
-      if (Math.max(...xs) < 0 || Math.min(...xs) > g.W || Math.max(...ys) < 0 || Math.min(...ys) > g.H) continue
-      const [x, y] = [xs.reduce((a, v) => a + v, 0) / xs.length, ys.reduce((a, v) => a + v, 0) / ys.length]
-      const d = Math.max(1, Math.hypot(x - g.ox, y - g.oy))
-      all.push({ points, x, y, dx: (x - g.ox) / d, dy: (y - g.oy) / d, near: Math.min(1, RINGS[k]), luck: hash(i * 6.1 + k * 17.3) })
-    }
-  }
-  broken.set(g, all)
-  return all
-}
-function trace(ctx: CanvasRenderingContext2D, points: [number, number][], x: number, y: number) {
-  ctx.beginPath()
-  points.forEach((p, i) => (i ? ctx.lineTo(p[0] - x, p[1] - y) : ctx.moveTo(p[0] - x, p[1] - y)))
-  ctx.closePath()
 }
 
 /** One crest round (cx, cy): colour building to a lip of foam at radius r, a thin wash behind it. */
@@ -486,50 +428,3 @@ function spray(ctx: CanvasRenderingContext2D, t: number, g: Geo, wall: Wall): bo
   }
   return alive
 }
-
-/** A bright drop at the tomato as the hit lands, swelling and fading: where the wave comes from. */
-function splash(ctx: CanvasRenderingContext2D, t: number, g: Geo, ms: number, size: number): boolean {
-  if (t < 0) return false
-  const p = t / ms
-  if (p >= 1) return false
-  const r = 12 + size * (1 - Math.pow(1 - p, 3))
-  const grad = ctx.createRadialGradient(g.ox, g.oy, 0, g.ox, g.oy, r)
-  grad.addColorStop(0, rgba(foam(g.rgb), 0.9 * (1 - p)))
-  grad.addColorStop(0.5, rgba(g.rgb, 0.55 * (1 - p)))
-  grad.addColorStop(1, rgba(g.rgb, 0))
-  ctx.fillStyle = grad
-  ctx.beginPath()
-  ctx.arc(g.ox, g.oy, r, 0, Math.PI * 2)
-  ctx.fill()
-  return true
-}
-
-/** The band between two radii round (cx, cy), filled with a gradient across it: only the band is painted. */
-function ring(ctx: CanvasRenderingContext2D, cx: number, cy: number, inner: number, outer: number, stops: [number, string][]) {
-  if (outer <= 0) return
-  const grad = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer)
-  for (const [at, c] of stops) grad.addColorStop(at, c)
-  ctx.fillStyle = grad
-  ctx.beginPath()
-  ctx.arc(cx, cy, outer, 0, Math.PI * 2)
-  if (inner > 0) ctx.arc(cx, cy, inner, 0, Math.PI * 2, true)
-  ctx.fill('evenodd')
-}
-
-/** A number from 0 to 1 that is the same for the same input. */
-function hash(n: number): number {
-  const x = Math.sin(n * 12.9898) * 43758.5453
-  return x - Math.floor(x)
-}
-
-function rgbOf(hex: string): [number, number, number] {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
-  if (!m) return [240, 174, 60]
-  const n = parseInt(m[1], 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
-/** The colour washed most of the way to white: the foam on a crest. */
-const foam = ([r, g, b]: [number, number, number]): [number, number, number] => [r + (255 - r) * 0.6, g + (255 - g) * 0.6, b + (255 - b) * 0.6]
-
-const rgba = ([r, g, b]: [number, number, number], a: number) => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`

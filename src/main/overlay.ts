@@ -303,7 +303,8 @@ export class Overlay {
     for (const [i, d] of displays.entries()) {
       const r = d.workArea
       const walls = wallsOf(bounds[i], bounds)
-      const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, at, words: words && d.id === own.id, sounds: sounds && d.id === own.id }
+      const home = { ...own.workArea, x: own.workArea.x - r.x, y: own.workArea.y - r.y }
+      const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, home, at, words: words && d.id === own.id, sounds: sounds && d.id === own.id }
       if (!mac && d.id === own.id) this.win.webContents.send(IPC.effect, e)
       else this.effectsOn(d).play(e)
     }

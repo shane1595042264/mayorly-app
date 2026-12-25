@@ -99,7 +99,7 @@ export function createWebBridge(): Bridge {
     }
     if (r.events.length) eventSubs.forEach((f) => f(r.events))
     const hit = impactFor(r.events, before, state, 'web')
-    if (hit && !state.settings.gaming) playImpact(hit)
+    if (hit && !state.settings.gaming) playImpact(hit, state.settings.sound)
     // As main's replanner: anything that can move the plan, and a tick that moves the desk onto
     // another entry (a superset's next slot, a rest's end).
     if (action.type === 'desk/tick' ? deskEntry(state) !== onDesk : action.type !== 'schedule/replan' && /^(entry\/|calendar\/|settings\/update|ledger\/delete|desk\/)/.test(action.type)) replanSoon()
@@ -461,7 +461,7 @@ export function createWebBridge(): Bridge {
       says: async () => eyeSays(eyes, eyeLook(Date.now()), state.settings.eyes.when),
     },
     previewImpact: (moment, style) => {
-      if (style !== 'off') playImpact(previewImpact(moment, style, state))
+      if (style !== 'off') playImpact(previewImpact(moment, style, state), moment !== 'asleep' && moment !== 'awake')
     },
     closeDrawer: () => {},
     toggleImmersive: () => cmdSubs.forEach((f) => f('immersive')),

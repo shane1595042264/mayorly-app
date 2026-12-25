@@ -260,7 +260,7 @@ const weekWords = (w: Record<string, string[]>): string => weekText(w).split('; 
 const OF_LOOKS = /\b(?:icons?|glyphs?|symbols?|(?:new|another|start|make|create|add) (?:an? )?(?:new )?(?:ledger|list|category|folder|book))\b/i
 /** The shortcuts and the effects are long lists that hardly anybody asks about in passing. */
 const OF_KEYS = /\b(?:short ?cuts?|hot ?keys?|keys?|control|option|alt|shift|command|press(?:es|ing)?)\b/i
-const OF_EFFECTS = /\b(?:effects?|impacts?|animations?|waves?|ripples?|tsunami|shock ?waves?|edges?|glow|sweep|tide|splash|flash(?:es)?)\b/i
+const OF_EFFECTS = /\b(?:effects?|impacts?|animations?|waves?|ripples?|tsunami|shock ?waves?|edges?|glow|sweep|tide|splash|flash(?:es)?|lightning|thunder|fire|flames?|water|shadows?|domain)\b/i
 
 /** A shortcut as the keys of this computer say it; `mac` null: of a computer that may be either. */
 const keyText = (k: string, mac?: boolean | null) => (mac === null ? k.replace(/\bAlt\b/g, 'Option or Alt') : mac ? k.replace(/\bAlt\b/g, 'Option').replace(/\bCtrl\b/g, 'Control') : k)
