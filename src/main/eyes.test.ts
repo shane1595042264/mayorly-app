@@ -41,7 +41,7 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
     hold: () => shell.hold,
     open: () => shell.open,
     idle: () => shell.idle,
-    busy: { want: (on) => (shell.wanted = !!on), why: () => shell.why, calls: () => [], ask: async () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
+    busy: { want: (on) => (shell.wanted = !!on), why: () => shell.why, calls: () => [], ask: async () => [], hears: async () => [], blind: () => shell.blind, stop: () => (shell.wanted = false) },
     ring: (r) => rings.push([at(), r ? Math.round(r.full * 100) : -1, !r ? 'off' : r.rate > 0 ? 'fills' : r.rate < 0 ? 'drains' : 'stands']),
     covers: {
       warm: () => screens.push([at(), 'warm']),

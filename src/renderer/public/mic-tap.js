@@ -32,8 +32,10 @@ const LOW = Math.exp((-2 * Math.PI * 250) / sampleRate)
 const HIGH = 1 - Math.exp((-2 * Math.PI * 3000) / sampleRate)
 
 class Tap extends AudioWorkletProcessor {
-  constructor() {
+  /** `lift`: how much louder the detector was given this room by the one before, which knows it. */
+  constructor(options) {
     super()
+    const { lift } = (options && options.processorOptions) || {}
     this.kept = new Float32Array(WINDOW * KEPT)
     /** What was played meanwhile, and whether anything was joined to play it since the last piece went out. */
     this.own = new Float32Array(WINDOW * KEPT)
@@ -45,7 +47,7 @@ class Tap extends AudioWorkletProcessor {
     this.x1 = this.x2 = this.y1 = this.y2 = 0
     this.low = this.high = this.before = this.energy = 0
     this.last = new Float64Array(SMOOTH).fill(Infinity)
-    this.quietest = new Float64Array(SECONDS).fill(Infinity)
+    this.quietest = new Float64Array(SECONDS).fill(lift ? ROOM / (lift * lift) : Infinity)
     this.windows = 0
   }
 

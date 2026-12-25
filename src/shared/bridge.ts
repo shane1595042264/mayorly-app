@@ -186,6 +186,8 @@ export interface VoiceStatus {
   part: number
   /** Told to go to sleep: it waits for "wake up". */
   asleep: boolean
+  /** It rests by itself, and waits for "wake up" as well: the app that plays something, empty once that has stopped. Null while it does not. */
+  rests: string | null
   /** The microphone that is open, and all there are. */
   mic: string | null
   mics: string[]

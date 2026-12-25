@@ -1,14 +1,18 @@
 // Mayorly: whether you are in a call or behind something full screen, for the eye break (MAYOR-76),
-// which must never land on either, and for voice, which sends nothing that is said in a call. Every --every ms
-// one line on stdout, JSON (with --every 0 no timer runs); with --ask, one more at once for each line on stdin,
-// and the end of those is the end of this:
-//   {"mic":["us.zoom.xos"],"on":true,"full":false,"awake":false}
+// which must never land on either, and for voice, which sends nothing that is said in a call and rests while the
+// speakers play something (MAYOR-94). Every --every ms one line on stdout, JSON (with --every 0 no timer runs); with
+// --ask, one more at once for each line on stdin, and the end of those is the end of this. With --sound it looks at
+// the sound alone, for voice, which asks nothing of the screen:
+//   {"mic":["us.zoom.xos"],"on":true,"full":false,"awake":false,"plays":[{"app":"Spotify","to":"room"}]}
 // mic: the bundle ids of the apps reading a microphone now (null before macOS 14.2, which does not say
 // whose), on: some microphone is on, full: the app in front covers a whole display, its menu bar too,
 // awake: that app keeps the display awake, or a display is mirrored (a projector, a TV, AirPlay), since
-// slides in a browser do not. It reads properties the system gives any app: it opens no
-// microphone, takes no picture, reads no window's name and needs no permission. Gone when Mayorly is.
+// slides in a browser do not. plays: the apps something of which can be heard now, but Mayorly itself, and where it
+// comes out: "room", "ears" for headphones, "blue:<its name>" for Bluetooth, which does not say what it is; null before
+// macOS 14.2. It reads properties the system gives any app: it opens no microphone, hears nothing of what is played,
+// takes no picture, reads no window's name and needs no permission. Gone when Mayorly is.
 import AppKit
+import AudioToolbox
 import CoreAudio
 import Foundation
 import IOKit.pwr_mgt
@@ -24,6 +28,7 @@ let parent = argument("--parent").map { pid_t($0) }
 let every = argument("--every").map { $0 == 0 ? 0 : max(200, $0) } ?? 1000
 let once = CommandLine.arguments.contains("--once")
 let ask = CommandLine.arguments.contains("--ask")
+let sound = CommandLine.arguments.contains("--sound")
 
 func address(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
   AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain)
@@ -40,19 +45,25 @@ func flag(_ id: AudioObjectID, _ s: AudioObjectPropertySelector) -> Bool {
   var a = address(s), v = UInt32(0), size = UInt32(MemoryLayout<UInt32>.size)
   return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &v) == noErr && v != 0
 }
-func hasInput(_ id: AudioObjectID) -> Bool {
-  var a = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput), size = UInt32(0)
+func has(_ id: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Bool {
+  var a = address(kAudioDevicePropertyStreams, scope), size = UInt32(0)
   return AudioObjectGetPropertyDataSize(id, &a, 0, nil, &size) == noErr && size > 0
+}
+func hasInput(_ id: AudioObjectID) -> Bool { has(id, kAudioObjectPropertyScopeInput) }
+
+func number(_ id: AudioObjectID, _ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32? {
+  var a = address(s, scope), v = UInt32(0), size = UInt32(MemoryLayout<UInt32>.size)
+  return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &v) == noErr ? v : nil
+}
+func text(_ id: AudioObjectID, _ s: AudioObjectPropertySelector) -> String? {
+  var a = address(s), size = UInt32(MemoryLayout<CFString?>.size)
+  var said: Unmanaged<CFString>?
+  let got = withUnsafeMutablePointer(to: &said) { AudioObjectGetPropertyData(id, &a, 0, nil, &size, $0) }
+  return got == noErr ? said?.takeRetainedValue() as String? : nil
 }
 
 @available(macOS 14.2, *)
-func bundle(_ process: AudioObjectID) -> String {
-  var a = address(kAudioProcessPropertyBundleID), size = UInt32(MemoryLayout<CFString?>.size)
-  var id: Unmanaged<CFString>?
-  let got = withUnsafeMutablePointer(to: &id) { AudioObjectGetPropertyData(process, &a, 0, nil, &size, $0) }
-  guard got == noErr, let id else { return "?" }
-  return id.takeRetainedValue() as String
-}
+func bundle(_ process: AudioObjectID) -> String { text(process, kAudioProcessPropertyBundleID) ?? "?" }
 
 /** The apps reading a microphone now; null where the system does not say whose it is. */
 func listeners() -> [String]? {
@@ -60,12 +71,90 @@ func listeners() -> [String]? {
   return processes.filter { flag($0, kAudioProcessPropertyIsRunningInput) }.map(bundle)
 }
 
+struct Player: Encodable, Hashable {
+  let app: String
+  let to: String
+}
+
+func parentOf(_ pid: pid_t) -> pid_t {
+  var info = proc_bsdinfo()
+  let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+  return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? pid_t(info.pbi_ppid) : 0
+}
+
+/** Where this output is heard; null where it is not: muted, turned all the way down, or a loop that ends in another program. */
+func heardAt(_ device: AudioObjectID) -> String? {
+  let out = kAudioObjectPropertyScopeOutput
+  let transport = number(device, kAudioDevicePropertyTransportType)
+  if transport == kAudioDeviceTransportTypeVirtual || (number(device, kAudioDevicePropertyMute, out) ?? 0) != 0 { return nil }
+  var a = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, out), level = Float32(1), size = UInt32(MemoryLayout<Float32>.size)
+  if AudioObjectHasProperty(device, &a), AudioObjectGetPropertyData(device, &a, 0, nil, &size, &level) == noErr, level <= 0 { return nil }
+  // 'hdpn' is what the built-in jack says of itself; the numbers are USB's: headphones, a handset, a headset.
+  if number(device, kAudioDevicePropertyDataSource, out) == 0x6864_706e { return "ears" }
+  var a2 = address(kAudioDevicePropertyStreams, out), n = UInt32(0)
+  guard AudioObjectGetPropertyDataSize(device, &a2, 0, nil, &n) == noErr, n > 0 else { return nil }
+  var streams = [AudioObjectID](repeating: 0, count: Int(n) / MemoryLayout<AudioObjectID>.size)
+  guard AudioObjectGetPropertyData(device, &a2, 0, nil, &n, &streams) == noErr else { return nil }
+  let kinds = streams.compactMap { number($0, kAudioStreamPropertyTerminalType) }
+  if !kinds.isEmpty, kinds.allSatisfy({ [kAudioStreamTerminalTypeHeadphones, 0x302, 0x401, 0x402].contains($0) }) { return "ears" }
+  if transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE { return "blue:" + (text(device, kAudioObjectPropertyName) ?? "") }
+  return "room"
+}
+
+/** Asked once for each app that plays, since it takes longer than all the rest. */
+var names: [pid_t: String] = [:]
+func nameOf(_ pid: pid_t) -> String? {
+  if names[pid] == nil { names[pid] = NSRunningApplication(processIdentifier: pid)?.localizedName }
+  return names[pid]
+}
+
+/** The apps with something to be heard now; null where the system does not say whose it is. */
+func players() -> [Player]? {
+  guard #available(macOS 14.2, *) else { return nil }
+  // Mostly nothing plays at all, which is known by a word of each output.
+  if let devices = objects(kAudioHardwarePropertyDevices), !devices.contains(where: { flag($0, kAudioDevicePropertyDeviceIsRunningSomewhere) && has($0, kAudioObjectPropertyScopeOutput) }) { return [] }
+  guard let processes = objects(kAudioHardwarePropertyProcessObjectList) else { return nil }
+  var audible: Set<pid_t>?
+  var all = Set<Player>()
+  for p in processes where flag(p, kAudioProcessPropertyIsRunningOutput) {
+    guard let pid = number(p, kAudioProcessPropertyPID).map({ pid_t(bitPattern: $0) }) else { continue }
+    let id = bundle(p)
+    let above = parentOf(pid)
+    if let parent, pid == parent || above == parent { continue }
+    // The clicks and dings of the system are over before anybody could say a word.
+    if id.hasPrefix("com.apple.audio.") || id.hasPrefix("com.apple.systemsound") { continue }
+    // A browser, and any app made of one, plays from a helper, which goes on with silence: a stream that was muted, a
+    // page that has stopped. While there is something to be heard, the app itself says so, to keep the computer awake.
+    let helps = id.contains(".helper")
+    if helps {
+      audible = audible ?? playingAudio()
+      if !audible!.contains(above) { continue }
+    }
+    var a = address(kAudioProcessPropertyDevices, kAudioObjectPropertyScopeOutput), n = UInt32(0)
+    guard AudioObjectGetPropertyDataSize(p, &a, 0, nil, &n) == noErr, n > 0 else { continue }
+    var devices = [AudioObjectID](repeating: 0, count: Int(n) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(p, &a, 0, nil, &n, &devices) == noErr else { continue }
+    let app = id == "com.apple.WebKit.GPU" ? "Safari" : nameOf(helps ? above : pid) ?? id
+    for d in devices { if let to = heardAt(d) { all.insert(Player(app: app, to: to)) } }
+  }
+  return all.sorted { ($0.to, $0.app) < ($1.to, $1.app) }
+}
+
+/** What keeps the computer awake, by process. */
+func assertions() -> [pid_t: [[String: Any]]] {
+  var raw: Unmanaged<CFDictionary>?
+  guard IOPMCopyAssertionsByProcess(&raw) == kIOReturnSuccess, let all = raw?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [:] }
+  return Dictionary(uniqueKeysWithValues: all.map { ($0.key.int32Value, $0.value) })
+}
+/** Chromium's own word for a page that can be heard, until two seconds after its last sound. */
+func playingAudio() -> Set<pid_t> {
+  Set(assertions().filter { $0.value.contains { $0["AssertName"] as? String == "Playing audio" } }.keys)
+}
+
 /** The processes that keep the display awake. */
 func wakers() -> Set<pid_t> {
-  var raw: Unmanaged<CFDictionary>?
-  guard IOPMCopyAssertionsByProcess(&raw) == kIOReturnSuccess, let all = raw?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [] }
   let kinds: Set<String> = ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
-  return Set(all.filter { $0.value.contains { kinds.contains($0["AssertType"] as? String ?? "") } }.map { $0.key.int32Value })
+  return Set(assertions().filter { $0.value.contains { kinds.contains($0["AssertType"] as? String ?? "") } }.keys)
 }
 
 /** Whether a window of the app in front covers a whole display with no menu bar on it. */
@@ -97,6 +186,7 @@ struct Reading: Encodable {
   let on: Bool
   let full: Bool
   let awake: Bool
+  let plays: [Player]?
   func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: Key.self)
     // null, not a missing key: the reader could not tell.
@@ -104,16 +194,20 @@ struct Reading: Encodable {
     try c.encode(on, forKey: .on)
     try c.encode(full, forKey: .full)
     try c.encode(awake, forKey: .awake)
+    try c.encode(plays, forKey: .plays)
   }
-  enum Key: String, CodingKey { case mic, on, full, awake }
+  enum Key: String, CodingKey { case mic, on, full, awake, plays }
 }
 
-func tell() {
+/** Who listens is wanted when it is asked for, and else only now and then beside who plays. */
+var listens: (at: Date, mic: [String]?)?
+func tell(_ asked: Bool = true) {
   autoreleasepool {
-    let mic = listeners()
+    if asked || !sound || listens.map({ $0.at.timeIntervalSinceNow < -5 }) ?? true { listens = (Date(), listeners()) }
+    let mic = listens!.mic
     let on = mic.map { !$0.isEmpty } ?? (objects(kAudioHardwarePropertyDevices) ?? []).filter(hasInput).contains { flag($0, kAudioDevicePropertyDeviceIsRunningSomewhere) }
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
-    let r = Reading(mic: mic, on: on, full: covers(front), awake: wakers().contains(front) || mirrored())
+    let front = sound ? 0 : NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+    let r = Reading(mic: mic, on: on, full: !sound && covers(front), awake: !sound && (wakers().contains(front) || mirrored()), plays: sound ? players() : nil)
     if let data = try? JSONEncoder().encode(r), let line = String(data: data, encoding: .utf8) { print(line) }
   }
 }
@@ -126,7 +220,7 @@ if once {
 if every > 0 {
   RunLoop.main.add(Timer(timeInterval: Double(every) / 1000, repeats: true) { _ in
     if let parent, getppid() != parent { exit(0) }
-    tell()
+    tell(false)
   }, forMode: .common)
 }
 let asks = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)

@@ -267,6 +267,15 @@ describe('the words it was saying', () => {
     expect(spokenBy({ words: [], said: ['Which one?', "One, Baldur's Gate three."], yet: ["Two, Baldur's Gate stream."], into: true }, "Baldur's Gate stream")).toBe(false)
   })
 
+  it('are its own as well where it read a number out, which the recognizer writes in words', () => {
+    const own = (said: string, heard: string) => spokenBy({ words: [], said: [said], yet: [], into: true }, heard)
+    for (const [said, heard] of [['One, Chapter 13.', 'chapter thirteen'], ['Two, Taxes 2025.', 'taxes twenty twenty five'], ['One, Area 51 tickets.', 'Area fifty-one tickets.'], ['One, IEM 12/8.', 'one IEM twelve eight'], ['One, GTA VI.', 'GTA six'], ['Three, 1:1 with Mike.', 'one on one with Mike']]) expect(own(said, heard), heard).toBe(true)
+    expect(spokenBy({ words: [], said: ['One, Chapter 13.'], yet: ['Two, Chapter 14.'], into: true }, 'chapter fourteen')).toBe(false)
+    const says = [{ text: 'One, Chapter 13.', at: 1000, ms: 1500 }]
+    expect(during(says, 1000, 2600).words).toEqual(['one', 'chapter', 'thirteen'])
+    expect(withoutOwn('Chapter thirteen, the second one.', ['one', 'chapter', 'thirteen'])).toBe('the second one.')
+  })
+
   it('are known by when they were said, word by word, a little on either side', () => {
     // Four words in 1,600 ms from 1,000 on, and a piece it had not come to.
     const says = [{ text: 'One, wash the dishes.', at: 1000, ms: 1600 }, { text: 'Two, wash the car.', at: 3000, ms: 1600 }, { text: 'Three, wash the windows.', at: null, ms: 1600 }]

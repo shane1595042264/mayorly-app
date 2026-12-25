@@ -33,6 +33,8 @@ const AROUND_MS = 6_000
 const ENOUGH = 45
 /** A voice this much louder than the loudest of it, in dB, is one over it, and goes on for as long as it is this much louder. */
 const OVER_DB = 8
+/** While only "wake up" counts so much is enough: nothing else can come of it. */
+const OVER_ASLEEP_DB = 3
 const STILL_DB = 1
 /** The last windows before that are its own beginning: the "s" of "switch" is no louder than the talk. */
 const ONSET = 5
@@ -81,7 +83,11 @@ export interface ListenerDeps {
   goesOn?(words: Words): boolean
   /** Whether these, louder than the talk around them for so many ms, may stand without it. That talk comes as sound. */
   apart(words: Words, around: Float32Array, ms: number): boolean
+  /** Nothing but "wake up" is waited for, over whatever plays. */
+  asleep?(): boolean
   heard(u: Utterance): void
+  /** Somebody talked for too long for it to be anything for Mayorly: from so many samples ago to so many ago. */
+  talked?(from: number, to: number): void
   /** The recognizer failed on something said. */
   failed?(err: unknown): void
 }
@@ -172,7 +178,7 @@ export class Listener {
     while (this.around.length && this.around[0].by < this.listened - inSamples(AROUND_MS)) this.around.shift()
     const before = this.around.slice(0, -ONSET)
     this.room = before.reduce((a, x) => Math.max(a, x.level), -Infinity)
-    if (before.length >= ENOUGH && level > this.room + OVER_DB) {
+    if (before.length >= ENOUGH && level > this.room + (this.deps.asleep?.() ? OVER_ASLEEP_DB : OVER_DB)) {
       this.around = before
       this.under = 0
       return true
@@ -231,7 +237,10 @@ export class Listener {
     const quiet = inMs(this.now - said.to)
     if (said.no) {
       if (quiet < LONG_PAUSE_MS) return
-      if (c === this.all) this.last = said.to
+      if (c === this.all) {
+        this.last = said.to
+        this.deps.talked?.(this.now - said.from, this.now - said.to)
+      }
       c.said = null
       return
     }

@@ -4,6 +4,7 @@
 // The pieces are made by the computer's own voice (speak.ts) and played by the microphone's page (renderer/src/mic).
 import { foldSearch } from '../../core/index'
 import { soundsApart } from '../../shared/sounds'
+import { asSaid } from '../../shared/voice'
 import type { Speaker } from '../speak'
 import type { FromEar, FromMic, ToEar, ToMic } from './wire'
 
@@ -18,11 +19,9 @@ const AGAIN = 2
 export const GAP_MS = 400
 export const PAUSE_MS = 3_000
 
-/** A number is written as a word by the recognizer, and as a digit where Mayorly read it out. */
-const DIGIT: Record<string, string> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12' }
-const wordsOf = (x: string) => foldSearch(x).split(' ').filter(Boolean)
-const same = (a: string, b: string) => (DIGIT[a] ?? a) === (DIGIT[b] ?? b)
-const holds = (all: string[], w: string) => all.some((x) => same(x, w))
+/** As the recognizer writes it: "chapter thirteen" where Mayorly read out Chapter 13, "twelve eight" for 12/8. */
+const written = (x: string) => foldSearch(asSaid(x.replace(/[.,!?;:]+(?=\s|$)/g, '')).replace(/-/g, ' '))
+const wordsOf = (x: string) => written(x).split(' ').filter(Boolean)
 /** One of the things it says: from when, and for how long. Null when it was not said, or not yet. `cut`: somebody spoke into it, and it fell silent. */
 export interface Spoken { text: string; at: number | null; ms: number; cut?: boolean }
 /**
@@ -30,7 +29,7 @@ export interface Spoken { text: string; at: number | null; ms: number; cut?: boo
  * something of it was to be heard just then, and not only a moment before: "one", said as the last choice is over, has
  * nothing over it.
  */
-export interface During { words: string[]; said: string[]; yet: string[]; into: boolean }
+export interface During { words: string[]; said: string[]; yet: string[]; into: boolean; /** It was asking for the second time, after somebody spoke into it. */ again?: boolean }
 /** Each word is as long as the others of its piece, as far as can be told, so a little on either side counts too. */
 const AROUND_MS = 300
 /** What it fell silent for began under its voice, though the words may be found only from there on (99 in 100 within 30 ms, all but a lost "yes" within 220; what is said next began after 350 at the earliest). */
@@ -57,7 +56,7 @@ export function spokenBy({ said, yet }: During, heard: string): boolean {
   if (!words.length) return false
   const apart = (p: string) => {
     const its = wordsOf(p)
-    return words.every((w) => holds(its, w)) ? 0 : Math.min(soundsApart(heard, p), soundsApart(heard, its.slice(1).join(' ')))
+    return words.every((w) => its.includes(w)) ? 0 : Math.min(...[its, its.slice(1)].map((x) => soundsApart(words.join(' '), x.join(' '))))
   }
   const near = Math.min(1, ...said.map(apart))
   return near <= 0.35 && yet.every((p) => apart(p) >= near)
@@ -65,7 +64,7 @@ export function spokenBy({ said, yet }: During, heard: string): boolean {
 
 /** What it calls the choices, in front of their names. */
 const LABEL = /^(?:one|two|three|four|five)$/
-const NUMBER = /^(?:one|won|two|to|too|three|four|for|five|\d)$/
+const NUMBER = /^(?:one|won|two|to|too|three|four|for|five)$/
 /**
  * What was said into it, without the words it was saying itself just then, which get in front of theirs: "Two, first
  * one". Null when there is nothing else in it. A number after a word of a name stays with it: "twelve five", said into
@@ -73,7 +72,7 @@ const NUMBER = /^(?:one|won|two|to|too|three|four|for|five|\d)$/
  */
 export function withoutOwn(heard: string, own: string[]): string | null {
   const words = heard.split(/\s+/).filter((w) => wordsOf(w).length)
-  const its = (w: string) => wordsOf(w).every((x) => holds(own, x))
+  const its = (w: string) => wordsOf(w).every((x) => own.includes(x))
   const from = words.findIndex((w) => !its(w))
   if (from < 0) return null
   const rest = words.slice(from).join(' ')
@@ -105,8 +104,6 @@ export interface Aloud {
   cut(): void
   /** What it is saying just now. */
   now(): 'asks' | 'answers' | null
-  /** It is asking for the second time, after somebody spoke into it. */
-  again(): boolean
   /** A question was cut off, the room is quiet again, and it may go on. */
   waits(): boolean
   /** From where it was cut off. `unclear`: nobody knows what was said into it, which may have been the answer: it asks once more, and gives a moment for it before what is left of the choices. */
@@ -143,7 +140,8 @@ export function makeAloud(o: AloudDeps): Aloud {
   let now: Talk | null = null
   let left: Talk | null = null
   let turn: (() => void) | null = null
-  let last: Spoken[] = []
+  /** What it said last. */
+  let last: Pick<Talk, 'spoken' | 'again'> = { spoken: [], again: 0 }
 
   const wait = <T>(ms: number, as: T) => new Promise<T>((yes) => setTimeout(() => yes(as), ms))
 
@@ -191,7 +189,7 @@ export function makeAloud(o: AloudDeps): Aloud {
     // The piece it was in goes no further.
     const cut = t.spoken[t.at]
     if (cut.at !== null) cut.ms = Math.min(cut.ms, Date.now() - cut.at)
-    last = t.spoken
+    last = t
     if (t.told) o.speaking(false)
     return true
   }
@@ -231,7 +229,6 @@ export function makeAloud(o: AloudDeps): Aloud {
       over(t, true)
     },
     now: () => (now ? (now.asks ? 'asks' : 'answers') : null),
-    again: () => !!now?.again,
     waits: () => !!left?.quiet,
     goOn(unclear) {
       const t = left
@@ -242,7 +239,7 @@ export function makeAloud(o: AloudDeps): Aloud {
       const pause = (unclear || asking) && t.pieces.length > 1
       start(talk(t.pieces, t.asks, t.answered, pause ? [0, ...rest.filter((i) => i > 0)] : rest, t.again + 1, pause))
     },
-    during: (from, to) => during(now?.spoken ?? last, from, to),
+    during: (from, to) => ((t) => ({ ...during(t.spoken, from, to), again: t.again > 0 }))(now ?? last),
     fromPage(m) {
       if (m.type !== 'says' && m.type !== 'said') return
       const t = now

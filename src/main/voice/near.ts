@@ -66,6 +66,8 @@ export class Near {
   private loud = -120
   private rest: Float64Array = new Float64Array(BANDS)
   private readonly room: Float64Array
+  /** How loud the room was before, for the log. */
+  readonly beside: number
   private readonly left: Left
   /** How much speaks for somebody by now, and how much did at the most. */
   private sum = 0
@@ -86,7 +88,9 @@ export class Near {
   /** `before`: the windows before it began to talk, some seconds of them, which tell how loud the room is. `left`: what was learned the last time. */
   constructor(before: Float32Array[], left: Left | null = null) {
     const all = roomOf(before).map((w) => bandsOf(w, EDGES))
-    this.room = Float64Array.from({ length: BANDS }, (_, b) => Math.max(ROOM, all.map((x) => x[b]).sort((x, y) => x - y)[Math.floor(all.length * LOUD_END)] ?? ROOM))
+    const is = Array.from({ length: BANDS }, (_, b) => all.map((x) => x[b]).sort((x, y) => x - y)[Math.floor(all.length * LOUD_END)] ?? ROOM)
+    this.room = Float64Array.from(is, (x) => Math.max(ROOM, x))
+    this.beside = db(is.reduce((a, x) => a + power(x), 0))
     this.left = left ? { same: left.same.slice(), all: left.all.slice(), windows: left.windows } : { same: new Float64Array(BANDS).fill(AT_FIRST.same), all: new Float64Array(BANDS).fill(AT_FIRST.all), windows: 0 }
   }
 
@@ -107,10 +111,6 @@ export class Near {
   /** How much is left of its voice in the moments nobody else can be heard in, against it, in dB: in one window of five. For the log; null while there is too little of it to say. */
   get least(): number | null {
     return this.parts.length < ENOUGH ? null : this.parts.sort((x, y) => x - y)[Math.floor(this.parts.length / 5)]
-  }
-  /** How loud the room was before. */
-  get beside(): number {
-    return db(this.room.reduce((a, x) => a + power(x), 0))
   }
   learned(): Left {
     return this.left

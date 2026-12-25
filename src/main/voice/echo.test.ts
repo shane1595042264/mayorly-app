@@ -58,6 +58,23 @@ describe('its own voice in the microphone', () => {
     expect(left.subarray(0, 4 * RATE)).toEqual(mic.subarray(0, 4 * RATE))
   })
 
+  it('that is heard only a while after it began, from speakers that wake late, is found after all', () => {
+    const mic = plus(back(SAID).map((v, i) => (i < 2 * RATE ? 0 : v)), QUIET)
+    const e = new Echo(null)
+    const p = windowsOf(SAID)
+    const nowhere = windowsOf(mic).map((w, i) => (e.take(w, p[i]), e.nowhere))
+    // Until then it was nowhere, which was true.
+    expect([nowhere[60], nowhere.at(-1)]).toEqual([true, false])
+    expect(e.late! / RATE).toBeCloseTo(0.04, 2)
+  })
+
+  it('from speakers turned low, not much louder than the room, is learned as well', () => {
+    const mic = plus(back(SAID, -41), QUIET)
+    const { left, e } = through(mic, SAID)
+    expect([e.late! / RATE, e.nowhere]).toEqual([expect.closeTo(0.04, 2), false])
+    expect(loud(between(mic, 3, 6)) - loud(between(left, 3, 6))).toBeGreaterThan(6)
+  })
+
   it('is not taken for found in the hiss of the room, before it is heard at all', () => {
     // As late as this through a Bluetooth speaker. The room it knows would fit anything there.
     const room = through(plus(back(SAID), QUIET), SAID).e.room()!

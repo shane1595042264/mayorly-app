@@ -33,11 +33,18 @@ const SAME = 6
  * What it knows of the room and what is heard now go together at the right place, by so much. One syllable goes with
  * itself at every period of its pitch as well, but not so well: the place is looked for again then, for so many blocks,
  * half a second. Less than `least`, and they say nothing of how loud the speakers are. Less than `room`, with what the
- * room is loud by itself left out, and it is another room or other speakers: of 254 made-up rooms none was less in its
- * own, at 0.985 and more, with somebody talking in it as without. Two clocks run apart, so it is tried at so many
- * samples to both sides as well.
+ * room is loud by itself left out, and it may be another room or other speakers: in its own a voice well over the room
+ * fits by 0.985 and more. But so it is while somebody talks as it begins (0.88 to 0.96), so where its voice is loud enough
+ * to tell, both are tried side by side (`two`). Two clocks run apart, so it is tried at so many samples to both sides.
  */
 const FITS = { well: 0.9, blocks: 36, least: 0.4, room: 0.975, near: 6 }
+/**
+ * Two rooms side by side, by blocks in which it is to be heard: the known one is the one after `from`, once it leaves
+ * less than `nothing` of what is heard, or where the other still leaves `more` times as much after `at`; the other as
+ * soon as it leaves `less`, and after `at`. In 15 made-up rooms that were others none was taken for the known one, and
+ * in 15 where somebody talked as it began 13 were known for what they were.
+ */
+const TWO = { from: 6, nothing: 0.03, more: 1.3, less: 0.75, at: 36 }
 /** Quieter than this, as energy a sample, nothing was played that could be looked for. */
 const PLAYED = 1e-6
 /** It is looked for only where so much more is heard than the room by itself is loud: in its hiss there is a place that stands out as often as not. */
@@ -203,10 +210,20 @@ export class Echo {
 
   /** Nothing of it comes back: it goes into headphones, or the speakers are off. */
   nowhere = false
+  /** Nowhere until now, but what is heard goes together with what is played: it comes back after all, or may. */
+  get comes(): boolean {
+    return this.nowhere && this.stood.times > 0
+  }
   /** For so many blocks it was looked for while something was played, and for so many when something louder than the room was first heard. */
   private sought = 0
   private louder: number | null = null
   private proven = false
+  private settled = 0
+  /** Another room makes what it knew fit less, and so does somebody talking as it begins. Both go on side by side then, what was known and one that learns anew, until it is plain which of them leaves less. */
+  private two: { h: Part[]; was: number; anew: number; lately: { was: number; anew: number; heard: number }; n: number } | null = null
+  get doubtful(): boolean {
+    return this.two !== null
+  }
   /** What was taken for its own beside what was heard, lately. */
   private readonly goes = { both: 0, its: 1e-12, heard: 1e-12 }
 
@@ -347,29 +364,79 @@ export class Echo {
       e.re[B + i] = left[i]
     }
     if (!learns) return true
+    const kept = this.two ? this.weighs(d, left) : null
+    if (kept) {
+      left.set(kept.left)
+      own.set(kept.own)
+      if (!this.two) return true
+    }
     const its = along(d, own)
     for (const k of ['both', 'its', 'heard'] as const) this.goes[k] = PROOF.forgets * this.goes[k] + its[k]
-    if (crisp(left) > THERE * its.heard + 1e-9) {
+    const much = crisp(left)
+    const out = much > THERE * its.heard + 1e-9
+    // Only of what has been in there can be said that it is not any more: a filter that has not settled yet learns on.
+    if (much < 0.5 * its.heard) this.settled++
+    if (out && this.settled >= 24) {
       // Nothing is learned from that either.
       left.set(d)
       return false
     }
     fft(e.re, e.im)
     this.step(e)
+    if (out) left.set(d)
     return true
+  }
+
+  /** What the room it knew leaves of this block, while that is no more than the one learned anew leaves; and whether it is plain by now which it is. */
+  private weighs(d: Float32Array, left: Float32Array): { left: Float32Array; own: Float32Array } | null {
+    const t = this.two!
+    const y = part()
+    for (let j = 0; j < PARTS; j++) {
+      const [a, h] = [this.x[j], t.h[j]]
+      for (let k = 0; k < N; k++) {
+        y.re[k] += a.re[k] * h.re[k] - a.im[k] * h.im[k]
+        y.im[k] += a.re[k] * h.im[k] + a.im[k] * h.re[k]
+      }
+    }
+    fft(y.re, y.im, true)
+    const own = Float32Array.from(y.re.subarray(B))
+    const rest = d.map((x, i) => x - own[i]) as Float32Array
+    if (crisp(own) > 4 * this.beside * B + 1e-9) t.n++
+    const [was, anew, heard] = [crisp(rest), crisp(left), crisp(d)]
+    t.was = 0.97 * t.was + was
+    t.anew = 0.97 * t.anew + anew
+    t.lately = { was: 0.9 * t.lately.was + was, anew: 0.9 * t.lately.anew + anew, heard: 0.9 * t.lately.heard + heard }
+    // Another room's never leaves next to nothing, and its own does as soon as whoever talks breathes.
+    const its = t.n >= TWO.from && t.lately.was < TWO.nothing * t.lately.heard && t.lately.anew > 0.95 * t.lately.was
+    if (its || (t.n >= TWO.at && t.lately.anew > TWO.more * t.lately.was)) {
+      this.h = t.h
+      for (const p of this.p) p.fill(FIRST / 10)
+      this.two = null
+      return { left: rest, own }
+    }
+    if (t.n >= TWO.at || (t.n >= 10 && t.anew < TWO.less * t.was)) {
+      this.two = null
+      this.known = false
+      return null
+    }
+    return t.was <= t.anew ? { left: rest, own } : null
   }
 
   /** Whether it comes back at all. */
   private prove() {
+    // Not while two rooms are weighed, nor while a place stands out that has yet to be looked at: it does come back then.
+    if (this.two || (this.late === null && this.stood.times > 0)) return
     this.proven = true
     const { both, its, heard } = this.goes
     if (this.late !== null && both > PROOF.least * Math.sqrt(its * heard)) return
     this.late = null
     this.nowhere = true
+    this.seek = new Seek()
+    this.stood = { at: -1, times: 0 }
+    this.silent = this.n
   }
   /** Where it comes back: moved only for a place that is clearly another. */
   private look() {
-    if (this.nowhere) return
     const silent = energy(this.played.subarray(-SPAN)) < PLAYED * SPAN
     if (silent && this.late === null) this.silent = this.n
     if (!silent) this.sought += EVERY
@@ -384,26 +451,30 @@ export class Echo {
     if (this.stood.times < TIMES || (this.late !== null && Math.abs(late - this.late) <= SAME)) return
     const was = this.late
     this.late = late
+    this.nowhere = false
     if (was !== null) return this.moved(late - was)
     if (this.known) {
-      let best = { late, fit: -Infinity, louder: 1 }
+      let best = { late, fit: -Infinity, louder: 1, is: 0 }
       for (let l = Math.max(0, late - FITS.near); l <= late + FITS.near; l++) {
         this.late = l
         const now = this.now()
         if (now.fit > best.fit) best = { late: l, ...now }
       }
-      const { fit, louder } = best
-      if (fit < FITS.well && this.n - this.silent < FITS.blocks) return void (this.late = null)
+      const { fit, louder, is } = best
+      // Where its voice is hardly over the room it is the hiss that makes it fit less, and it learns anew as ever.
+      const clear = is > 100 * this.beside * SPAN
+      if (fit < FITS.well && this.n - this.silent < FITS.blocks) return void ((this.late = null), (this.nowhere = this.proven))
       this.late = best.late
       this.fits = Math.max(0, fit)
-      this.known = fit >= FITS.room
+      this.known = fit >= FITS.room || (clear && fit > FITS.least)
       // Somebody has turned the speakers up or down since: all of it is as much louder or softer.
       if (fit > FITS.least) for (const h of this.h) for (let k = 0; k < N; k++) {
         h.re[k] *= louder
         h.im[k] *= louder
       }
       // Other speakers give it back a little like these: a better beginning than none, but it has all of it to learn.
-      if (!this.known) for (const p of this.p) p.fill(FIRST)
+      if (this.known && fit < FITS.room) this.two = { h: this.h.map((h) => ({ re: h.re.slice(), im: h.im.slice() })), was: 0, anew: 0, lately: { was: 0, anew: 0, heard: 0 }, n: 0 }
+      if (!this.known || this.two) for (const p of this.p) p.fill(FIRST)
     }
     // What was heard meanwhile, gone over now: it knows the room that much sooner.
     const [left, own] = [new Float32Array(B), new Float32Array(B)]
@@ -411,7 +482,7 @@ export class Echo {
   }
 
   /** How well what it knows of the room fits what is heard here now, 0 to 1, and how much louder that is. */
-  private now(): { fit: number; louder: number } {
+  private now(): { fit: number; louder: number; is: number } {
     const [left, own] = [new Float32Array(B), new Float32Array(B)]
     let [both, its, heard] = [0, 0, 0]
     for (let ago = SPAN - B; ago > 0; ago -= B) {
@@ -428,7 +499,7 @@ export class Echo {
     // What of it is its own by this, and what is left beside how loud the room is anyway.
     const is = both ** 2 / its
     const rest = Math.max(0, heard - is - this.beside * (SPAN - B))
-    return { fit: (Math.sign(both) * Math.sqrt(is)) / Math.sqrt(is + rest + 1e-12), louder: both / its }
+    return { fit: (Math.sign(both) * Math.sqrt(is)) / Math.sqrt(is + rest + 1e-12), louder: both / its, is }
   }
 
   /** It comes back so many samples later than was known, or sooner: two clocks run apart. What was learned moves along. */

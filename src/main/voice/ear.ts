@@ -46,6 +46,8 @@ const meant = ({ text }: Words) => !!text && (shaped(text, expected.choosing, ex
 /** Shorter than any command but the shortest, and bent this far into one: "clear" with its end left off, heard as "Pause". */
 const SCRAP_MS = 300
 const SCRAP_STRAIN = 0.5
+/** "Wake up" over a stream, by the recognizer that waits for nothing else: bent no further than this. */
+const WOKEN_STRAIN = 1.5
 /** One word said into its own voice, which only the recognizer that leans toward the answers can make out: this surely, then. */
 const SCRAP_SURE = 0.4
 
@@ -72,11 +74,13 @@ const listener = () =>
     },
     wait: (text) => pauseAfter(text, expected.choosing, expected.phrase, expected.open),
     meant,
+    asleep: () => !!expected.asleep,
     // An answer to a question of its own, or what the filter surely takes for a request.
     goesOn: ({ text }) => !!expected.names && (!!expected.open || forUs(text, expected.names) >= LIKELY),
     // Only such words, and only in another voice than the talk they were louder than: one stresses words in one's own.
     apart(words, around, ms) {
       const { who, strain } = words as Studied
+      if (expected.asleep) return shaped(words.text, false, expected.phrase, false) && strain < WOKEN_STRAIN
       if (!meant(words) || !who || (ms < SCRAP_MS && strain >= SCRAP_STRAIN)) return false
       const talk = engine!.voice(around)
       return !!talk && !sameVoice(who, talk)
@@ -90,6 +94,10 @@ const listener = () =>
       const its = who && floor.voice()
       const print = its ? engine!.voice(its) : null
       say({ type: 'heard', text, plain, sure, strain, who, loud: Math.round(20 * Math.log10(loudest(u.samples) + 1e-6)), ms: u.ms, quiet: Math.min(u.quiet, 1e9), lag: Math.round(u.lag), over: u.over, ...(print ? { own: likeness(voiceprint([[...print]]), who!) } : {}) })
+    },
+    talked(from, to) {
+      const [a, b, by] = [Math.ceil(from / WINDOW) + 8, Math.floor(to / WINDOW) - 4, 94]
+      for (let at = a; at > b; at -= by) floor.heard(at, Math.max(b, at - by))
     },
     failed: (err) => say({ type: 'trouble', why: why(err) }),
   })

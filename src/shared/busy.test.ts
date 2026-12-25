@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { busyLine, busyWhy } from './busy'
+import { busyLine, busyWhy, heardInRoom } from './busy'
 
 const says = (x: object) => busyWhy(busyLine(JSON.stringify({ mic: [], on: false, full: false, awake: false, ...x }))!)
 
 describe('what holds an eye break', () => {
   it('reads a line of the reader and nothing else', () => {
-    expect(busyLine('{"mic":["us.zoom.xos"],"on":true,"full":false,"awake":false}')).toEqual({ mic: ['us.zoom.xos'], on: true, full: false, awake: false })
+    expect(busyLine('{"mic":["us.zoom.xos"],"on":true,"full":false,"awake":false}')).toEqual({ mic: ['us.zoom.xos'], on: true, full: false, awake: false, plays: null })
     // A reading that failed says nothing of a call, so it is none.
     expect(busyLine('{"mic":null,"on":false,"full":true,"awake":null,"err":"x"}')).toBeNull()
     for (const junk of ['', 'null', '[]', '{"mic":[]}', 'a line of an error']) expect(busyLine(junk)).toBeNull()
@@ -32,5 +32,23 @@ describe('what holds an eye break', () => {
     // Windows does not say who keeps the screen awake: whatever covers a whole screen there holds.
     expect(says({ full: true, awake: null })).toBe('a full screen app')
     expect(says({ full: false, awake: true })).toBeNull()
+  })
+})
+
+describe('what fills the room', () => {
+  const reading = (plays: unknown) => busyLine(JSON.stringify({ mic: [], on: false, full: false, awake: false, plays }))!
+  it('is what comes out of speakers, and not into headphones', () => {
+    expect(heardInRoom(reading([{ app: 'Aside', to: 'room' }, { app: 'Spotify', to: 'ears' }]))).toEqual(['Aside'])
+    expect(heardInRoom(reading([{ app: 'Aside', to: 'room' }, { app: 'Aside', to: 'room' }]))).toEqual(['Aside'])
+    expect(heardInRoom(reading([]))).toEqual([])
+  })
+  it('on Bluetooth the name has to tell: most of it is headphones', () => {
+    for (const name of ['AirPods Pro', "Dana's AirPods Max", 'WH-1000XM5', 'Bose QC Ultra Headphones', 'Galaxy Buds2', 'Beats Studio Pro', '']) expect(heardInRoom(reading([{ app: 'Music', to: `blue:${name}` }])), name).toEqual([])
+    for (const name of ['JBL Flip 6', 'SoundLink Mini', 'Kitchen Speaker', 'HomePod mini', 'BOOM 3', 'Living Room TV', 'Echo Dot', 'Marshall Emberton II']) expect(heardInRoom(reading([{ app: 'Music', to: `blue:${name}` }])), name).toEqual(['Music'])
+  })
+  it('is not known where the reader does not say, or says nonsense', () => {
+    expect(heardInRoom(reading(null))).toBeNull()
+    expect(heardInRoom(reading(undefined))).toBeNull()
+    expect(heardInRoom(reading([null, { app: 3, to: 'room' }, { app: 'Aside' }]))).toEqual([])
   })
 })

@@ -2391,7 +2391,8 @@ it.runIf(!!process.env.E2E_VOICE_SEED)('writes the e2e seed', () => {
   // For the check that it asks out loud (scripts/e2e-talk.ps1): several that one name fits, and which way it listens.
   for (const text of process.env.E2E_VOICE_TASKS?.split('|') ?? []) run({ type: 'entry/capture', text })
   const own = process.env.E2E_VOICE_OWN
-  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true, ...(own ? { ownSound: own === 'on' } : {}) } } })
+  // Whoever speaks there is played by another program of the same computer, which is what it would rest for.
+  run({ type: 'settings/update', patch: { voice: { ...s.settings.voice, on: true, playing: 'listen', ...(own ? { ownSound: own === 'on' } : {}) } } })
   const alpha = s.entries.find((e) => e.title === 'Alpha')!
   run({ type: 'desk/claim', name: 'runner' })
   run({ type: 'desk/select', entryId: alpha.id, ledgerId: alpha.ledgerId })

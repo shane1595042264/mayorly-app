@@ -9,11 +9,11 @@ import type { Sound } from './wire'
 // is given what it sends.
 
 const code = readFileSync(join(import.meta.dirname, '../../renderer/public/mic-tap.js'), 'utf8')
-function tap() {
+function tap(options?: object) {
   const out: Sound[] = []
-  let Tap: new () => { process(inputs: Float32Array[][]): boolean } = null!
+  let Tap: new (options?: object) => { process(inputs: Float32Array[][]): boolean } = null!
   new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', code)(class { port = { postMessage: (m: Sound) => out.push(m) } }, (_: string, c: typeof Tap) => (Tap = c), RATE)
-  const t = new Tap()
+  const t = new Tap(options)
   return {
     out,
     /** Plays it; what came out meanwhile. */
@@ -34,6 +34,17 @@ const tone = (s: number, hz: number, db: number) => Float32Array.from({ length: 
 const plus = (a: Float32Array, b: Float32Array) => a.map((v, i) => v + (b[i] ?? 0))
 const level = (x: Float32Array) => 10 * Math.log10(x.reduce((a, v) => a + v * v, 0) / x.length)
 const windows = (all: Sound[]) => all.reduce((a, m) => a + m.sound.length / WINDOW, 0)
+
+it('one that takes another\'s place knows the room from its first window, whoever is speaking in it', () => {
+  const before = tap()
+  const lift = before.play(room(5, -65)).at(-1)!.lift
+  expect(lift).toBeGreaterThan(4)
+  const loud = plus(room(0.5, -65), tone(0.5, 400, -30))
+  const next = tap({ processorOptions: { lift } }).play(loud)
+  expect(next.every((m) => Math.abs(m.lift / lift - 1) < 0.01 && m.still === 0)).toBe(true)
+  // One that knows of none takes who is speaking for the room.
+  expect(tap().play(loud).at(-1)!.lift).toBeLessThan(2)
+})
 
 describe('while something is said out loud', () => {
   /** What was heard and what was played, in its two inputs. */

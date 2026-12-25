@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { app, ipcMain, net, powerMonitor, powerSaveBlocker, shell, systemPreferences } from 'electron'
 import { IPC } from '../../shared/bridge'
-import { busyWatch } from '../busywatch'
+import { soundWatch } from '../busywatch'
 import { log } from '../log'
 import type { Seal } from '../seal'
 import { speaker } from '../speak'
@@ -94,7 +94,7 @@ export function makeVoiceService(o: VoiceParts): VoiceService {
     },
     idle: () => powerMonitor.getSystemIdleTime() * 1000,
     battery: () => powerMonitor.isOnBatteryPower(),
-    calls: busyWatch(undefined, 5000),
+    calls: soundWatch((plays) => service.room(plays)),
     awake(on) {
       if (on === (blocker !== null)) return
       if (on) blocker = powerSaveBlocker.start('prevent-display-sleep')

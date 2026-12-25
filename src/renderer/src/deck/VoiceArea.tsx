@@ -47,6 +47,12 @@ const SURE: { id: VoiceSettings['sure']; label: string; says: string }[] = [
   { id: 'careful', label: 'Careful', says: 'Acts only on what it heard clearly, and asks before it does what your AI made of other words.' },
 ]
 
+const PLAYING: { id: VoiceSettings['playing']; label: string; says: string }[] = [
+  { id: 'rest', label: 'Rest', says: 'Rests until it stops, or until you say wake up, a little louder than what plays. Into headphones, it listens on.' },
+  { id: 'wake', label: 'Until wake up', says: 'Rests until you say wake up, also once it has stopped. Into headphones, it listens on.' },
+  { id: 'listen', label: 'Listen on', says: 'What is said in a stream may be taken for something you said.' },
+]
+
 /** What it says of something it heard and did nothing with (service.ts). */
 const NOT_DONE = new Set(['Its own voice', 'For the computer that asked', 'No command', 'Said to another assistant', 'Said in a call', 'Not your voice', 'Not for Mayorly', 'The AI did not answer', 'Let go', 'Talk, by the look of it'])
 
@@ -184,12 +190,14 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         <p className="field-help">With it on, a stream or music out of this {IS_MAC ? 'Mac' : 'computer'}'s own speakers is easier told from you.{IS_MAC && ' macOS asks once whether Mayorly may record system audio; it is used for this alone and never kept.'} What Mayorly says itself is taken out while it talks, whatever this says.</p>
       </Row>
 
-      <Row title="When it rests" desc="It never listens while the screen is locked. To keep hearing you from the kitchen it can keep the screen on." setting="battery, call, meeting, zoom, screen, sleep, lock">
+      <Row title="When it rests" desc="It never listens while the screen is locked. To keep hearing you from the kitchen it can keep the screen on." setting="battery, call, meeting, zoom, screen, sleep, lock, stream, film, movie, music, speakers, playing, mute">
         <div className="checks">
           <Check label="Keep the screen on while it listens and is plugged in, for an hour after you were last here" value={v.awake} onChange={(awake) => set({ awake })} />
           <Check label="Stop while this computer runs on its battery" value={v.offOnBattery} onChange={(offOnBattery) => set({ offOnBattery })} />
           <Check label={`Stop while you are in a call${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.offInCalls} onChange={(offInCalls) => set({ offInCalls })} />
         </div>
+        <Seg label={`While a stream, a film or music plays${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.playing} options={PLAYING} onChange={(playing) => set({ playing })} />
+        <p className="field-help">{PLAYING.find((x) => x.id === v.playing)!.says}</p>
       </Row>
 
       <Row title="What it heard" desc="The last few things, to see what it makes of your words. Kept only while you look at this page." setting="heard, transcript, last command, test voice">
@@ -201,7 +209,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
               <li key={`${r.at}${r.heard}`}>
                 <span className="mono">{new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
                 <span className="heard-words">{r.heard}</span>
-                <span className={NOT_DONE.has(r.did) ? 'heard-none' : ''}>{r.did}</span>
+                <span className={NOT_DONE.has(r.did) || r.did.startsWith('Said while ') ? 'heard-none' : ''}>{r.did}</span>
               </li>
             ))}
           </ul>
@@ -222,7 +230,7 @@ function Stands({ st, voice, phrase }: { st: VoiceStatus; voice: Voice; phrase: 
   )
   switch (st.phase) {
     case 'on':
-      return line(st.asleep ? `Asleep. Say ${wakeWords(phrase)}.` : `Listening${st.mic ? ` on ${st.mic}` : ''}.`)
+      return line(st.asleep ? `${st.rests === null ? 'Asleep' : st.rests ? `Resting while ${st.rests} plays` : 'Resting'}. Say ${wakeWords(phrase)}.` : `Listening${st.mic ? ` on ${st.mic}` : ''}.`)
     case 'unable':
       return line(`Voice cannot listen here: ${st.why}.`)
     case 'unasked':

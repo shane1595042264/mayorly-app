@@ -75,6 +75,7 @@ interface Talk {
   /** And of those since its voice was found in the sound. */
   found: number
   near: boolean
+  alone: boolean
   /** It has been softer for so many windows. */
   soft: number | null
   /** The window from which on there was a voice it was not sure of. */
@@ -195,15 +196,22 @@ export class Floor {
       if (there) t.by.take(left, back)
       left = t.by.held(left, there)
     }
+    if (t.alone && found) {
+      // It came back after all: what spoke for somebody was its own voice.
+      t.by.nobody(false)
+      if (t.soft !== null) this.o.softer(false)
+      t.soft = null
+    }
+    t.alone = alone
     if (alone) t.by.take(w, this.nothing)
     if (t.near) {
       this.o.feed(left, false)
       return over
     }
     if (!found || !t.by.since) t.told.back = Math.max(t.told.back, loud(w))
-    const knows = t.by.knows && t.found > FITS
+    const knows = t.by.knows && t.found > FITS && !t.echo.doubtful
     const quick = t.own.take(w, own, t.clean)
-    const sure = alone ? t.by.sure : found ? knows && t.by.sure : quick
+    const sure = alone ? t.by.sure && !t.echo.comes : found ? knows && t.by.sure : quick
     const maybe = alone ? t.by.maybe : found ? knows && t.by.maybe : t.own.maybe
     t.held.push(left)
     // Keys are loud enough for somebody as well, ten times a question.
@@ -255,6 +263,7 @@ export class Floor {
       windows: 0,
       found: 0,
       near: false,
+      alone: false,
       soft: null,
       from: null,
       knew: echo.known,

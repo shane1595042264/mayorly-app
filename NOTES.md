@@ -4,6 +4,15 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Voice rests while something plays
+
+- While a stream, a film or music comes out of this computer's speakers, voice rests, so nothing said in it can switch your task. The pet shows the small microphone with a slash, and says what plays when you point at it.
+- It listens again by itself when that stops, or at once when you say "wake up", a little louder than what plays. Its key does the same.
+- Headphones, a muted stream and Mayorly's own voice do not count. Settings, Voice, When it rests has the other choices: stay quiet until you say "wake up", or listen on as before.
+- With the speakers turned low, it notices you again when you answer into its question. The last version missed most of that.
+- It no longer takes its own voice for yours when the sound comes on in the middle of a question.
+- "No" ends a list of choices the second time you say it.
+
 ## Voice keeps up with you
 
 - Voice answers as quickly in the evening as in the morning. Each time this computer was very busy, it fell a little further behind what you said and never caught up. Now it catches up as soon as nobody is speaking.

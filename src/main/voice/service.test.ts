@@ -49,7 +49,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     have: o.have ?? true, fetches: 0, wrong: 0, land: null as null | ((err?: Error) => void), progress: null as null | ((p: number) => void),
     posted: [] as ToEar[], wanted: [] as MicWant[], runs: 0, stopped: 0,
     ear: null as null | ((m: FromEar | { type: 'gone'; why: string }) => void), mic: null as null | ((m: FromMic) => void),
-    idle: 0, battery: false, calls: [] as string[] | null, callsWanted: false as boolean | 'asked', callsFrom: Date.now() + (o.callsStart ?? 0), awake: false, online: true,
+    idle: 0, battery: false, calls: [] as string[] | null, callsWanted: false as boolean | 'asked' | 'closely', plays: [] as string[] | null, callsFrom: Date.now() + (o.callsStart ?? 0), awake: false, online: true,
     said: [] as string[], boards: [] as (VoiceBoard | null)[], lights: [] as VoiceLight[], captured: [] as string[],
     talk: [] as ToMic[], made: [] as string[], speaks: null as { name: string; plain: boolean } | null, readied: [] as boolean[], sound: async (_t: string): Promise<Piece | null> => ({ rate: 16_000, sound: new Int16Array(16_000) }), free: true,
     pick: async (): Promise<number | null> => null, none: false,
@@ -101,6 +101,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
         if (wait > 0) await new Promise((done) => setTimeout(done, Math.min(wait, within)))
         return wait > within ? null : w.calls
       },
+      hears: async () => w.plays,
     },
     awake: (on) => void (w.awake = on),
     capture: (line, landed) => {
@@ -248,6 +249,10 @@ describe('when it listens', () => {
     eager.engine.dispatch({ type: 'settings/update', patch: { gaming: true } })
     await pass(6 * SEC)
     expect(eager.service.status().phase).toBe('on')
+    // It is looked at who plays something, and no more once that is nothing to it.
+    expect(eager.w.callsWanted).toBe('closely')
+    eager.set({ playing: 'listen' })
+    await pass(6 * SEC)
     expect(eager.w.callsWanted).toBe(false)
   })
 
@@ -791,6 +796,8 @@ describe('any wording, read by an AI of theirs', () => {
     expect([taught.title(), call.title()]).toEqual(['Dishes', 'Dishes'])
     // To know of a call it asks for a look just before something is sent, and looks by itself only to stop in one; else it does neither.
     const stops = minded({ voice: { offInCalls: true } })
+    for (const r of [call, off, stops]) r.set({ playing: 'listen' })
+    await pass(6 * SEC)
     expect([call.w.callsWanted, off.w.callsWanted, stops.w.callsWanted]).toEqual(['asked', false, true])
   })
 
@@ -1855,6 +1862,46 @@ describe('out loud', () => {
     expect(r.title()).toBe("Baldur's Gate 3")
   })
 
+  it('a bare "no" into the choices is asked about once more, and said again it ends them, held back or not', async () => {
+    for (const short of [false, true]) for (const plain of ['No.', 'Oh.']) {
+      const r = await asking()
+      const no = async (piece: number) => {
+        r.says(piece)
+        await pass(700)
+        if (short) await r.hear('No.', { plain, own: 0, perhaps: true, ms: 400, lag: 0, sure: 0.7, who: null })
+        else {
+          await r.cuts()
+          await r.hear('No.', { plain, own: 0.05, ms: 400, lag: 100, sure: 0.7 })
+          await pass(600)
+          r.w.ear!({ type: 'after' })
+        }
+        await pass(1300)
+      }
+      const times = r.aloud().times
+      await no(0)
+      // Of what was held back nobody knows that it was a word at all, unless both hearings say so.
+      const asked = !short || plain === 'No.'
+      expect([board(r) !== null && r.aloud().times - times, short, plain]).toEqual([asked ? 1 : 0, short, plain])
+      if (!asked) continue
+      await no(r.aloud().pieces.at(-1)!)
+      expect([board(r)?.says ?? null, short, plain]).toEqual(['Never mind', short, plain])
+    }
+  })
+
+  it('its own voice is known by its words where they are numbers', async () => {
+    for (const [a, b, own] of [['Chapter 13', 'Chapter 14', 'chapter thirteen'], ['Taxes 2025', 'Taxes 2026', 'taxes twenty twenty five'], ['Area 51 tickets', 'Area 52 tickets', 'area fifty-one tickets']]) {
+      const r = listening({ seed: (run) => [a, b].forEach((t) => run({ type: 'entry/capture', text: `legal: ${t}` })), voice: { talk: true } })
+      start(r, 'Report')
+      await r.hear(`switch to ${a.split(' ')[0]}`)
+      expect(board(r)!.options.map((o) => o.title)).toEqual([a, b])
+      r.says(1)
+      await pass(500)
+      await r.cuts()
+      await r.hear(own, { own: 0.75, ms: 900, lag: 50, sure: 0.6 })
+      expect(r.title(), own).toBe('Report')
+    }
+  })
+
   it('a name that shares words with the one it is reading is that name, not a number of what is left of it', async () => {
     const IEM = ['IEM 12/8', 'IEM 12/7', 'IEM 12/6', 'IEM 12/5', 'IEM 12/4']
     const seed: NonNullable<Parameters<typeof listening>[0]>['seed'] = (run) => IEM.forEach((t) => run({ type: 'entry/capture', text: `legal: ${t}` }))
@@ -1930,8 +1977,10 @@ describe('out loud', () => {
 
   it('says in the log how late everything came when its page had fallen behind the microphone, and goes on as it was', async () => {
     const r = await asking()
-    r.w.mic!({ type: 'behind', ms: 213 })
-    expect(r.w.logged.at(-1)).toBe('[voice] everything came 213 ms late by now: caught up with the microphone')
+    r.w.mic!({ type: 'behind', late: 93, lost: 12 })
+    expect(r.w.logged.at(-1)).toBe('[voice] everything came 93 ms late by now: caught up with the microphone')
+    r.w.mic!({ type: 'behind', late: 132, lost: 1908 })
+    expect(r.w.logged.at(-1)).toBe('[voice] everything came 132 ms late by now, and 1908 ms of it were lost: caught up with the microphone')
     expect([r.service.status().phase, board(r)!.kind]).toEqual(['on', 'choose'])
   })
 
@@ -2495,5 +2544,158 @@ describe('two computers in one room', () => {
     expect(r.engine.state.ears).toEqual(said)
     expect(r.w.flushes).toBe(sent)
     expect(said).toEqual({ mac: { at: T0, on: true } })
+  })
+})
+
+describe('while a stream, a film or music plays in the room', () => {
+  const plays = async (r: Room, what: string[], looks = 2) => {
+    r.w.plays = what
+    for (let i = 0; i < looks; i++) {
+      r.service.room(what)
+      await pass(1000)
+    }
+  }
+  const dishes = () => listening()
+
+  it('it is looked at once a second, and rests as soon as that lasts: nothing said is a command', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    expect(r.w.callsWanted).toBe('closely')
+    await plays(r, ['Aside'], 1)
+    expect(r.service.light().deaf).toBeNull()
+    await plays(r, ['Aside'], 1)
+    expect(r.service.light().deaf).toBe('Voice rests while Aside plays: say wake up')
+    expect(r.service.status()).toMatchObject({ phase: 'on', asleep: true, rests: 'Aside' })
+    expect(r.w.posted.findLast((m) => m.type === 'expect')).toMatchObject({ phrases: ['wake up', 'start listening'], asleep: true })
+    await r.hear('switch to dishes')
+    await r.hear('switch')
+    expect(r.title()).toBe('Report')
+    // For Mayorly it is no sleep it was told to: the next launch listens.
+    expect(r.w.slept).toEqual([])
+  })
+
+  it('the very first words of it are none either, though nobody had looked yet', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    r.w.plays = ['Aside']
+    await r.hear('switch to dishes')
+    expect(r.title()).toBe('Report')
+    expect(r.service.status().rests).toBe('Aside')
+  })
+
+  it('nor its last ones, which ended with it', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    r.w.plays = ['Aside']
+    r.service.room(['Aside'])
+    await pass(500)
+    r.w.plays = []
+    await r.hear('switch to dishes', { ms: 900, lag: 400 })
+    expect(r.title()).toBe('Report')
+    // Said after it was over, it counts.
+    await pass(2000)
+    await r.hear('switch to dishes', { ms: 900, lag: 400 })
+    expect(r.title()).toBe('Dishes')
+  })
+
+  it('it listens again once it has stopped, by itself', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    await plays(r, ['Aside'])
+    await plays(r, [], 5)
+    expect(r.service.status()).toMatchObject({ asleep: false, rests: null })
+    await r.hear('switch to dishes')
+    expect(r.title()).toBe('Dishes')
+  })
+
+  it('"wake up" has it listen on while that plays, until it has been quiet for a minute', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    await plays(r, ['Aside'])
+    await r.hear('wake up')
+    expect(r.service.status()).toMatchObject({ asleep: false, rests: null })
+    await plays(r, ['Aside'], 30)
+    await r.hear('switch to dishes')
+    expect(r.title()).toBe('Dishes')
+    // A pause in it is no end.
+    await plays(r, [], 20)
+    await plays(r, ['Aside'], 5)
+    expect(r.service.status().rests).toBeNull()
+    await plays(r, [], 70)
+    await plays(r, ['Spotify'])
+    expect(r.service.status().rests).toBe('Spotify')
+  })
+
+  it('its key wakes it as well, and puts it to sleep for good', async () => {
+    const r = dishes()
+    await plays(r, ['Aside'])
+    r.service.toggle()
+    expect(r.w.said.at(-1)).toBe('Voice listens')
+    await plays(r, ['Aside'], 5)
+    expect(r.service.status().asleep).toBe(false)
+    r.service.toggle()
+    await plays(r, [], 70)
+    expect(r.service.status()).toMatchObject({ asleep: true, rests: null })
+    expect(r.w.slept).toEqual([true])
+  })
+
+  it('a question of its own is answered over it, and it rests after that', async () => {
+    const r = listening()
+    start(r, 'Report')
+    await r.hear("switch to baldur's gate")
+    await plays(r, ['Aside'], 3)
+    expect(r.service.status().rests).toBeNull()
+    await r.hear('the first one')
+    expect(r.title()).not.toBe('Report')
+    await plays(r, ['Aside'], 1)
+    expect(r.service.status().rests).toBe('Aside')
+  })
+
+  it('set to, it waits for "wake up" also once that has stopped; or it listens on', async () => {
+    const r = listening({ voice: { playing: 'wake' } })
+    await plays(r, ['Aside'])
+    await plays(r, [], 10)
+    expect(r.service.light().deaf).toBe('Voice rests: say wake up')
+    await r.hear('wake up')
+    expect(r.service.status()).toMatchObject({ asleep: false, rests: null })
+    r.set({ playing: 'listen' })
+    await plays(r, ['Aside'], 5)
+    expect(r.service.status().rests).toBeNull()
+    r.set({ playing: 'rest' })
+    await plays(r, ['Aside'])
+    r.set({ playing: 'listen' })
+    r.service.room(['Aside'])
+    expect(r.service.status()).toMatchObject({ asleep: false, rests: null })
+  })
+
+  it('nobody can tell what plays there: it listens', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    r.service.room(null)
+    r.w.plays = null
+    await r.hear('switch to dishes')
+    expect(r.title()).toBe('Dishes')
+  })
+
+  it('another computer in the room hears the same speakers: told so, it rests as well', async () => {
+    const r = dishes()
+    start(r, 'Report')
+    const says = (as?: 'playing') => r.engine.dispatch({ type: 'sync/merge', state: { ...r.engine.state, ears: { ...r.engine.state.ears, there: { at: Date.now(), on: !as, ...(as ? { as } : {}) } } } } as never)
+    says()
+    await pass(0)
+    await plays(r, ['Aside'])
+    expect(r.engine.state.ears![r.engine.deviceId]).toMatchObject({ on: false, as: 'playing' })
+    await plays(r, [], 5)
+    expect(r.engine.state.ears![r.engine.deviceId]).toMatchObject({ on: true })
+    expect(r.engine.state.ears![r.engine.deviceId].as).toBeUndefined()
+    says('playing')
+    await plays(r, [])
+    expect(r.service.light().deaf).toBe('Voice rests while your other computer plays: say wake up')
+    // What this one rests for is not of its own speakers, or the two would keep each other quiet for good.
+    expect(r.engine.state.ears![r.engine.deviceId].as).toBeUndefined()
+    await pass(1000)
+    says()
+    await plays(r, [], 5)
+    expect(r.service.status().asleep).toBe(false)
   })
 })

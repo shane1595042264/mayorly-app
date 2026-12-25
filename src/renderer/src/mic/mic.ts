@@ -2,7 +2,8 @@
 // process on the port it was given, and opens it again when it goes away. What Mayorly says out loud is played here
 // too (talk.ts). It keeps nothing.
 import type { FromMic, MicWant, Sound, ToMic, ToPage } from '../../../main/voice/wire'
-import { AGAIN, BEHIND, Behind, STILL } from './behind'
+import { AGAIN, BEHIND, Behind, GIVES_UP, joins, PATIENT, rest, RETRY, STILL, UNSURE } from './behind'
+import { WINDOW } from '../../../main/voice/listener'
 import { pickMic, realMics } from './pick'
 import { cancels, talker, type OpenMic } from './talk'
 
@@ -16,7 +17,15 @@ const says = (m: FromMic) => window.mic.says(m)
 let want: MicWant = { mic: '', ownSound: false }
 let out: MessagePort | null = null
 /** What the sound is taken from the microphone by: without speakers, since an output held open all day would keep them, and the computer, awake. */
-interface Tapped { ctx: AudioContext; tap: AudioNode; source: AudioNode; behind: Behind; since: number }
+interface Tapped {
+  ctx: AudioContext
+  tap: AudioNode
+  source: AudioNode
+  behind: Behind
+  since: number
+  /** What it has given before it was the one in use. */
+  kept: Float32Array[]
+}
 let open: (OpenMic & Tapped & { stream: MediaStream; port: MessagePort; label: string; choice: string; out: string }) | null = null
 /** Each opening gives way to a later one. */
 let turn = 0
@@ -29,6 +38,7 @@ const speakers = (all: MediaDeviceInfo[]) => all.find((d) => d.kind === 'audioou
 const names = (all: MediaDeviceInfo[]) => realMics(all).map((d) => d.label).filter(Boolean)
 
 function shut() {
+  drop()
   if (!open) return
   talk.lost()
   const { ctx, stream } = open
@@ -40,53 +50,89 @@ function shut() {
   void ctx.close().catch(() => {})
 }
 
-async function tapped(stream: MediaStream, port: MessagePort): Promise<Tapped> {
+/** `lift`: how quiet the room is, as the tap before this one had it. */
+async function tapped(stream: MediaStream, port: MessagePort, lift = 0): Promise<Tapped> {
   // One window of the detector's at a time, or it would be at work 125 times a second for the same.
   const ctx = new AudioContext({ sampleRate: 16_000, latencyHint: 0.032, sinkId: { type: 'none' } } as AudioContextOptions)
   try {
     await ctx.audioWorklet.addModule('./mic-tap.js')
-    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
+    const tap = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit', processorOptions: { lift } })
+    const kept: Float32Array[] = []
     tap.port.onmessage = (e: MessageEvent<Sound>) => {
       // Another one is at the microphone, or still is.
-      if (open?.ctx !== ctx) return
+      if (open?.ctx !== ctx) return void (ctx.state === 'running' && kept.push(e.data.sound))
       // Copied on its way, never handed over: a buffer handed over arrives empty on the other side (electron#37565).
       port.postMessage(e.data.own ? { ...e.data, ...talk.about() } : e.data)
-      look(e.data.still ?? 0)
+      look(e.data)
     }
     const source = ctx.createMediaStreamSource(stream)
     source.connect(tap, 0, 0)
     await ctx.resume()
-    return { ctx, tap, source, behind: new Behind(), since: performance.now() }
+    return { ctx, tap, source, behind: new Behind(), since: performance.now(), kept }
   } catch (err) {
     void ctx.close().catch(() => {})
     throw err
   }
 }
 
-/** It falls behind the microphone each time the computer hiccups (behind.ts): once nobody speaks, another one begins at the same microphone, and what waits before this one goes with it. */
+/** It falls behind the microphone each time the computer hiccups (behind.ts): the next one, which is to take its place, and since when one is wanted. */
+let next: Tapped | null = null
+let wanted: number | null = null
 let renewing = false
-function look(still: number) {
+let tried = -Infinity
+function drop() {
+  void next?.ctx.close().catch(() => {})
+  next = null
+}
+function look(d: Sound) {
   const o = open
   if (!o) return
+  const now = performance.now()
   // Newer than TypeScript's list as well.
   const { stats } = o.stream.getAudioTracks()[0] as MediaStreamTrack & { stats?: { deliveredFramesDuration?: number } }
-  const ms = o.behind.take(stats?.deliveredFramesDuration ?? performance.now(), o.ctx.currentTime * 1000)
-  if (ms >= BEHIND && still >= STILL && !renewing && !talk.busy() && performance.now() - o.since > AGAIN) void renew(o, ms)
+  const ms = o.behind.take(stats?.deliveredFramesDuration ?? now, o.ctx.currentTime * 1000)
+  // What Mayorly says is held against what this one hears: it stays for as long as that lasts.
+  if (ms < BEHIND || talk.busy()) {
+    wanted = null
+    return drop()
+  }
+  wanted ??= now
+  if (next) return joined(o, next, d, ms)
+  if (!renewing && now - o.since > AGAIN && now - tried > RETRY && ((d.still ?? 0) >= STILL || now - wanted > PATIENT)) void renew(o, d.lift)
 }
-async function renew(o: NonNullable<typeof open>, ms: number) {
+async function renew(o: NonNullable<typeof open>, lift: number) {
   renewing = true
+  tried = performance.now()
   try {
-    const next = await tapped(o.stream, o.port)
-    // The microphone is another one by now, or Mayorly has begun to speak: it stays as it was.
-    if (open !== o || talk.busy()) return void next.ctx.close().catch(() => {})
-    open = { ...o, ...next }
-    void o.ctx.close().catch(() => {})
-    says({ type: 'behind', ms: Math.round(ms) })
+    const one = await tapped(o.stream, o.port, lift)
+    // The microphone is another one by now, or Mayorly has begun to speak.
+    if (open !== o || talk.busy()) void one.ctx.close().catch(() => {})
+    else next = one
   } catch {
     // It goes on with the one it has.
   } finally {
     renewing = false
   }
+}
+/** The last of what the late one has given is found in what the next one has: that goes on from there. */
+function joined(o: NonNullable<typeof open>, by: Tapped, d: Sound, ms: number) {
+  const all = new Float32Array(by.kept.reduce((n, w) => n + w.length, 0))
+  let n = 0
+  for (const w of by.kept) {
+    all.set(w, n)
+    n += w.length
+  }
+  const tries = performance.now() - by.since
+  const at = joins(d.sound.subarray(-WINDOW), all, tries > UNSURE)
+  if (at === null) return void (tries > GIVES_UP && drop())
+  open = { ...o, ...by }
+  next = wanted = null
+  by.kept.length = 0
+  void o.ctx.close().catch(() => {})
+  const more = rest(all, at)
+  if (more.length) o.port.postMessage({ sound: more, quiet: false, lift: d.lift } satisfies Sound)
+  const late = (all.length - at) / 16
+  says({ type: 'behind', late: Math.round(late), lost: Math.max(0, Math.round(ms - late)) })
 }
 
 async function start() {

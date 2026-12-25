@@ -515,8 +515,9 @@ export interface Ear {
   /**
    * `stranger`: the command it heard last was in a voice it does not know. `learning`: it is being taught one, and what is
    * said is for it alone. `talking`: it is asking something out loud, and what is heard is its own voice or the answer.
+   * `playing`: it rests, since something plays out of its speakers, which the others in the room hear as well.
    */
-  as?: 'stranger' | 'learning' | 'talking'
+  as?: 'stranger' | 'learning' | 'talking' | 'playing'
 }
 
 export interface TokenTx {
@@ -712,6 +713,8 @@ export interface VoiceSettings {
   offOnBattery: boolean
   /** Stops while another app has the microphone: a call. */
   offInCalls: boolean
+  /** While another app plays something into the room, whose words nobody can tell from the person's: it rests until that stops or somebody says "wake up", or until "wake up" alone, or it listens on. */
+  playing: 'rest' | 'wake' | 'listen'
   /** Keeps the screen on while a task runs and somebody was here within the hour: a dark screen locks, and a locked computer does not listen. */
   awake: boolean
   /** Takes out what this computer itself plays, so a stream cannot give it commands. Null: where that asks for nothing, so not on a Mac, where macOS has a question of its own for it. */

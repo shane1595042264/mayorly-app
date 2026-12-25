@@ -1,13 +1,18 @@
 import { EventEmitter } from 'node:events'
+import { spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // E2E_CALLS: a folder for the reader's script. The last test runs the real one then.
 const { E2E_CALLS } = process.env
+// E2E_PLAYS as well: the one before the last test plays a tone, through Windows' own player.
+const { E2E_PLAYS } = process.env
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => (process.env.E2E_CALLS ? process.cwd() : '/nowhere') } }))
 vi.mock('./agents', () => ({ AGENT_DIR: process.env.E2E_CALLS ?? '/nowhere' }))
 vi.mock('./log', () => ({ log: { info: () => {}, warn: () => {} } }))
-const { busyWatch } = await import('./busywatch')
+const { busyWatch, soundWatch } = await import('./busywatch')
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => vi.useRealTimers())
@@ -111,10 +116,64 @@ describe('a reader that is asked', () => {
     expect(took.filter((ms) => !isFinite(ms))).toEqual([])
   }, 60_000)
 
+  it('says whose sound fills the room, asked or not', async () => {
+    const plays = (x: string) => `{"mic":[],"on":false,"full":false,"awake":false,"plays":${x}}`
+    const { watch } = asked([plays('[{"app":"Aside","to":"room"},{"app":"Music","to":"ears"}]'), plays('[]'), plays('null')])
+    watch.want('asked')
+    expect([await watch.hears(), await watch.hears(), await watch.hears()]).toEqual([['Aside'], [], null])
+    const out = new PassThrough()
+    const seen: (string[] | null)[] = []
+    const each = busyWatch(() => Object.assign(new EventEmitter(), { stdout: out, stderr: new PassThrough(), kill: () => {} }) as never, 5000, undefined, (r) => seen.push(r.plays && r.plays.map((p) => p.app)))
+    each.want('closely')
+    for (const x of ['[]', '[{"app":"Aside","to":"room"}]', 'null']) out.write(`${plays(x)}\n`)
+    await new Promise((r) => setImmediate(r))
+    expect(seen).toEqual([[], ['Aside'], null])
+  })
+
+  // Windows alone: a Mac's reader leaves out what it is started from, and plays nothing in a test.
+  it.runIf(!!E2E_CALLS && !!E2E_PLAYS && process.platform === 'win32')('hears who plays, on Windows, and not one that plays silence', async () => {
+    vi.useRealTimers()
+    const seen: (string[] | null)[] = []
+    const watch = soundWatch((plays) => seen.push(plays))
+    watch.want('closely')
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    /** Eight seconds of a tone, or of nothing, played by a program that is not Mayorly. */
+    const play = (name: string, loud: number) => {
+      const n = 8 * 16_000
+      const wav = Buffer.alloc(44 + 2 * n)
+      wav.write('RIFF', 0); wav.writeUInt32LE(36 + 2 * n, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+      wav.writeUInt32LE(16_000, 24); wav.writeUInt32LE(32_000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(2 * n, 40)
+      for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(loud * Math.sin(i / 6)), 44 + 2 * i)
+      const file = join(E2E_CALLS!, `${name}.wav`)
+      writeFileSync(file, wav)
+      const child = spawn('powershell.exe', ['-NoProfile', '-Command', `(New-Object Media.SoundPlayer '${file}').PlaySync()`])
+      return new Promise((r) => child.on('exit', r))
+    }
+    expect(await watch.hears(30_000)).toEqual([])
+    const silence = play('silence', 0)
+    await wait(5000)
+    const nothing = await watch.hears()
+    await silence
+    const tone = play('tone', 9000)
+    await wait(6000)
+    const something = await watch.hears()
+    await tone
+    await wait(4000)
+    const after = await watch.hears()
+    watch.stop()
+    process.stdout.write(`\n::notice title=Who plays::silence ${JSON.stringify(nothing)}, a tone ${JSON.stringify(something)}, after it ${JSON.stringify(after)}, by itself ${JSON.stringify([...new Set(seen.map((x) => JSON.stringify(x)))])}\n`)
+    // As it calls itself there, with its version.
+    const player = [expect.stringContaining('PowerShell')]
+    expect([nothing, something, after]).toEqual([[], player, []])
+    expect(seen).toContainEqual(player)
+  }, 90_000)
+
   it('starts over when it is to read by itself as well, or no longer', () => {
     const { watch, paces, killed } = asked([])
     for (const on of ['asked', 'asked', true, true, 'asked', false] as const) watch.want(on)
     expect([paces, killed()]).toEqual([[0, 5000, 0], 3])
+    for (const on of ['closely', 'closely', 'asked'] as const) watch.want(on)
+    expect(paces.slice(3)).toEqual([1000, 0])
   })
 })
 

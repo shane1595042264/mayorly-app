@@ -24,7 +24,7 @@ export type ToEar =
   /** A port the sound comes in on goes with this. */
   | { type: 'sound' }
   /** What is likely to be said next (shared/voice.ts, expected), whether a question is open, and one that is answered in any words; the wake phrase, if there is one, and whether it was said just now. */
-  | { type: 'expect'; phrases: string[]; choosing: boolean; open?: boolean; phrase: string; called: boolean; /** The words that tell its tasks, while what is no command by the book may count too; and whether anything said now may. */ names: string[] | null; waits: boolean }
+  | { type: 'expect'; phrases: string[]; choosing: boolean; open?: boolean; phrase: string; called: boolean; /** The words that tell its tasks, while what is no command by the book may count too; and whether anything said now may. */ names: string[] | null; waits: boolean; /** It sleeps, or rests while something plays: only "wake up" counts. */ asleep?: boolean }
   /** People are talking, or a film is on, until then as far as is known: what is no command by the book has to look more like one. */
   | { type: 'crowd'; until: number }
   /** Teaching it a voice: every utterance comes with its voice print, and the level is told. */
@@ -80,8 +80,8 @@ export type FromEar =
 export type FromMic =
   /** `out`: what this computer plays through, by the system's name for it; empty where it has none. */
   | { type: 'open'; mic: string; out: string } | { type: 'out'; out: string } | { type: 'mics'; mics: string[] } | { type: 'failed'; name: string; why: string } | { type: 'lost' }
-  /** It had fallen behind the microphone, by so many ms, and began anew at it. */
-  | { type: 'behind'; ms: number }
+  /** Everything came so many ms late by now, and so many had been lost since it began: it has caught up with the microphone. */
+  | { type: 'behind'; late: number; lost: number }
   /** Of something said out loud: its next piece has begun; and it is over, or was cut off. */
   | { type: 'says'; id: number; i: number }
   | { type: 'said'; id: number; cut: boolean }

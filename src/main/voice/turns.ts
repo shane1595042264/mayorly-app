@@ -10,6 +10,8 @@ import type { Ear, Id, MayorlyState } from '@core/index'
 export const TURN_MS = 2_500
 /** Nothing by now: the server is asked outright. News comes by itself, but not after ten times in a minute, nor where the request that brings it is cut off. */
 export const ASK_MS = 1_200
+/** Something plays out of another computer's speakers, by its own word, which it gives again before that is old. */
+export const PLAYING_MS = 30 * 60_000
 /** What another computer hears is for it alone while it does this, and for so long where it never says that it is done. */
 const ALONE_MS = { learning: 5 * 60_000, talking: 60_000 } as const
 type Alone = keyof typeof ALONE_MS
@@ -30,6 +32,8 @@ export interface Turns {
   heard(ids: Id[], since: number, until: number, surely: boolean): Promise<'took' | 'stranger' | null>
   /** Another computer was being taught a voice when these words ended, at `since`, or was asking something out loud: they are for that one, or its own. */
   alone(since: number): Alone | null
+  /** Another computer rests because something plays out of its speakers. Its word may be a night old by its clock, where it went to sleep with that. */
+  playing(): boolean
 }
 
 export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean; ask(): void }): Turns {
@@ -90,6 +94,7 @@ export function makeTurns(o: { id: Id; state(): MayorlyState; online(): boolean;
         waiting.add(check)
         check()
       }),
+    playing: () => (look(), [...news.values()].some((x) => x.as === 'playing' && Date.now() - x.here < PLAYING_MS && Math.abs(Date.now() - x.at) < 2 * PLAYING_MS)),
     alone(since) {
       look()
       return (['learning', 'talking'] as const).find((it) => done[it] > since || [...news.values()].some((x) => x.as === it && Date.now() - x.here < ALONE_MS[it])) ?? null

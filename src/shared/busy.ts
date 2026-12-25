@@ -13,6 +13,12 @@ export interface BusyReading {
   full: boolean
   /** That app keeps the screen awake, as a film and a game do and an editor does not, or a display shows the same as another (a projector, a TV), as for slides; null where the system does not say. */
   awake: boolean | null
+  /**
+   * The apps something of which can be heard now, but Mayorly itself, and where it comes out: `room`, `ears` for
+   * headphones, or `blue:` and the name of something on Bluetooth, which does not say what it is. Null where the system
+   * does not say, or nobody asked.
+   */
+  plays: { app: string; to: string }[] | null
 }
 
 /** A line from the reader; null for anything else, and for a reading that failed (`err`): it says nothing of a call. */
@@ -25,6 +31,7 @@ export function busyLine(line: string): BusyReading | null {
       on: x.on === true,
       full: x.full,
       awake: typeof x.awake === 'boolean' ? x.awake : null,
+      plays: Array.isArray(x.plays) ? x.plays.filter((p) => typeof p?.app === 'string' && typeof p.to === 'string').map(({ app, to }) => ({ app, to })) : null,
     }
   } catch {
     return null
@@ -40,6 +47,14 @@ const NOT_A_CALL = ['app.mayorly', 'mayorly', 'com.github.electron', 'electron',
 
 /** The apps that listen as in a call; none where the system does not say whose microphone it is. */
 export const callers = (r: BusyReading): string[] => (r.mic ?? []).filter((id) => !NOT_A_CALL.some((x) => id.toLowerCase().startsWith(x)))
+
+/** Of what is on Bluetooth only the name tells a speaker from headphones, which are what most of it is. */
+const SPEAKER = /speaker|sound ?(?:bar|link|core motion|boks)|boom|homepod|sonos|echo\b|nest|google home|megablast|wonderboom|\b(?:flip|charge|xtreme|clip|pulse|go) ?\d|partybox|stereo|\btv\b|receiver|\bcar\b|marshall (?:acton|stanmore|woburn|emberton|willen|kilburn)/i
+/** Whose sound fills the room, where a microphone hears it: what goes into headphones does not. Null where nobody can tell. */
+export function heardInRoom(r: BusyReading): string[] | null {
+  if (!r.plays) return null
+  return [...new Set(r.plays.filter(({ to }) => to === 'room' || (to.startsWith('blue:') && SPEAKER.test(to))).map(({ app }) => app))]
+}
 
 /**
  * Why a break waits, in a few words for Settings, with the app that listens so a wrong one can be found; null when
