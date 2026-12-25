@@ -237,3 +237,41 @@ describe("voice's board", () => {
     expect([heard(fx), fx.visible]).toEqual([['Which one?'], true])
   })
 })
+
+describe('lightning', () => {
+  const bolt = { moment: 'switch', style: 'lightning', color: '#5aa9ff', kicker: 'Switched to', title: 'Water the ferns' } as const
+  const sent = () => h.wins.flatMap((w) => w.webContents.sent).filter((x: any) => x[0] === 'mayorly:effect' && x[1].kind === 'impact').map((x: any) => x[1])
+
+  it('is told how it comes down, another way each time, and where the pointer is', async () => {
+    const { o } = await overlay('win32')
+    h.cursor = { x: h.display.workArea.x + 40, y: h.display.workArea.y + 60 }
+    for (let i = 0; i < 6; i++) o.impact(bolt, true)
+    const strikes = sent().map((e: any) => e.strike)
+    expect(strikes).toHaveLength(6)
+    for (const [i, s] of strikes.entries()) {
+      expect(s).toMatchObject({ pointer: { x: 40, y: 60 }, frames: [] })
+      if (i) expect(s.kind).not.toBe(strikes[i - 1].kind)
+    }
+    o.impact({ ...bolt, style: 'fire' }, true)
+    expect(sent().at(-1).strike).toBeUndefined()
+  })
+
+  it('waits a moment on a Mac to hear where the windows are, and no longer, and keeps the time it was struck at', async () => {
+    const { o } = await overlay('darwin')
+    const { workArea: r } = h.display
+    const began = Date.now()
+    o.windowsNow = () => Promise.resolve([{ x: r.x + 100, y: r.y + 80, width: 600, height: 400 }])
+    o.impact(bolt, true)
+    await vi.advanceTimersByTimeAsync(0)
+    for (const w of h.wins) w.webContents.emit('did-finish-load')
+    expect(sent()).toHaveLength(1)
+    expect(sent()[0].strike.frames).toEqual([{ x: 100, y: 80, width: 600, height: 400 }])
+    o.windowsNow = () => new Promise(() => {})
+    o.impact(bolt, true)
+    await vi.advanceTimersByTimeAsync(60)
+    expect(sent()).toHaveLength(2)
+    expect(sent()[1]).toMatchObject({ at: began, strike: { frames: [] } })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sent()).toHaveLength(2)
+  })
+})

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, reduce, sampleState, sanitiseSettings, type Action, type HudEvent, type MayorlyState, type Settings } from '../core/index'
-import { deskSeen, impactFor, lastImpact, momentOf, REST_COLOR, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact, voiceImpact } from './impact'
+import { deskSeen, framesOn, impactFor, lastImpact, momentOf, REST_COLOR, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact, voiceImpact } from './impact'
 
 const now = Date.parse('2026-11-24T18:00:00Z')
 
@@ -200,6 +200,27 @@ describe('one wave across every screen', () => {
   it('sweeps away from the tomato, across them all', () => {
     expect(sweepOf({ x: 2500, y: 1400 }, [main, left])).toEqual({ dir: -1, reachX: 2500 + 1920 })
     expect(sweepOf({ x: -1800, y: 500 }, [main, left])).toEqual({ dir: 1, reachX: 2560 + 1800 })
+  })
+})
+
+describe('the windows lightning can hit', () => {
+  const area = { x: 0, y: 25, width: 1512, height: 919 }
+  const w = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
+  it('are those whose upper edge is in sight, the one in front first', () => {
+    const front = w(300, 100, 800, 600)
+    const beside = w(900, 60, 580, 500)
+    const behind = w(400, 200, 500, 300)
+    expect(framesOn([front, behind, beside], area)).toEqual([front, beside])
+  })
+  it('are none that fills the screen, is a scrap, or stands on another one', () => {
+    expect(framesOn([w(0, 25, 1512, 919)], area)).toEqual([])
+    expect(framesOn([w(100, 100, 200, 400), w(100, 100, 400, 90)], area)).toEqual([])
+    expect(framesOn([w(1600, 100, 800, 600)], area)).toEqual([])
+    // Nor any behind one that does fill it.
+    expect(framesOn([w(0, 25, 1512, 919), w(300, 100, 800, 600)], area)).toEqual([])
+  })
+  it('are three at most', () => {
+    expect(framesOn([0, 1, 2, 3, 4].map((i) => w(20 + i * 290, 40 + i, 280, 300)), area)).toHaveLength(3)
   })
 })
 

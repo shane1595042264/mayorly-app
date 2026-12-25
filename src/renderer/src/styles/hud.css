@@ -645,8 +645,15 @@ body.effects { background: transparent; }
 /* The tsunami's jolt lands when its first crest crashes into an edge, the dark's as it closes and as it breaks. */
 .impact-canvas.is-ripple { animation: impact-jolt 0.4s ease-out both; }
 .impact-canvas.is-silence, .impact-canvas.is-shatter, .impact-canvas.is-fire, .impact-canvas.is-water, .impact-canvas.is-domain { animation: impact-thud 0.42s ease-out both; }
-/* A bolt hits harder and is over sooner. */
-.impact-canvas.is-lightning { animation: impact-thud 0.3s ease-out both; }
+/* A bolt hits harder and is over sooner, and pushes the way it went (--kick-x and --kick-y, hud/Impact.tsx). */
+.impact-canvas.is-lightning { animation: impact-kick 0.32s ease-out both; }
+@keyframes impact-kick {
+  0% { transform: translate(0, 0) scale(1); }
+  16% { transform: translate(var(--kick-x, 0), var(--kick-y, 12px)) scale(1.034); }
+  40% { transform: translate(calc(var(--kick-x, 0) * -0.7), calc(var(--kick-y, 12px) * -0.7)) scale(1.025); }
+  66% { transform: translate(calc(var(--kick-x, 0) * 0.35), calc(var(--kick-y, 12px) * 0.35)) scale(1.014); }
+  100% { transform: translate(0, 0) scale(1); }
+}
 /* These cover the whole screen, so it swells as it jolts, or its edge would show. */
 @keyframes impact-thud {
   0% { transform: translate(0, 0) scale(1); }
@@ -698,6 +705,28 @@ body.effects { background: transparent; }
 .impact-words.is-lightning::before, .impact-words.is-fire::before, .impact-words.is-water::before, .impact-words.is-shadow::before, .impact-words.is-domain::before {
   width: min(1500px, 100vw); height: 620px; background: radial-gradient(closest-side, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.17) 45%, rgb(0 0 0 / 0.05) 75%, transparent);
 }
+/* Under lightning the words stand there before it comes, dark and out of place, and each letter is thrown into its own
+   as the current gets to it (shock in hud/Impact.tsx). White hot is a second letter over the first, whose light only
+   fades: nothing is painted again but by opacity. */
+.impact-words.is-lightning { animation: impact-struck 1.9s linear both; }
+@keyframes impact-struck {
+  0% { opacity: 0; transform: none; }
+  3% { opacity: 0; transform: none; }
+  6% { opacity: 1; transform: none; }
+  66% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: scale(0.97) translateY(-12px); }
+}
+/* The bolt goes behind the words, and their pool of dark would dull it: it comes as the bolt goes. */
+.impact-words.is-lightning::before { animation: impact-pool 1.9s linear both; }
+@keyframes impact-pool { 0%, 20% { opacity: 0; } 42%, 100% { opacity: 1; } }
+.impact-words.is-lightning .wobble-ch { position: relative; }
+.impact-words.is-lightning .wobble-ch::after {
+  content: attr(data-ch); position: absolute; left: 0; top: 0; opacity: 0; color: white;
+  text-shadow: 0 0 0.05em white, 0 0 0.22em color-mix(in srgb, var(--impact) 60%, white), 0 0 0.6em var(--impact);
+}
+/* Room for letters out of place and their light, which the clamp to two lines would cut off. */
+.impact-words.is-lightning .impact-title { padding: 0.7em 0.9em; margin: -0.7em -0.9em; }
+.impact-current { position: absolute; }
 /* Out of the shadow the name is not slammed in: it gets up, out of the black, in a cold light. */
 .impact-words.is-shadow { animation: impact-rise 1.9s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
 /* Room for its light, which the clamp to two lines would cut off. */

@@ -17,9 +17,12 @@ afterEach(() => vi.useRealTimers())
 function helper() {
   const made: { out: PassThrough; child: EventEmitter; killed: boolean }[] = []
   const heard: string[] = []
+  const asked: string[] = []
   const guard = keyGuard({ changed: () => heard.push(`guard ${guard?.on()}`), running: () => heard.push(`running ${guard.running()?.join()}`), held: () => heard.push('held back') }, () => {
     const out = new PassThrough()
-    const one = { out, killed: false, child: Object.assign(new EventEmitter(), { stdout: out, kill: () => void (one.killed = true) }) }
+    const stdin = new PassThrough()
+    stdin.on('data', (d) => asked.push(String(d)))
+    const one = { out, killed: false, child: Object.assign(new EventEmitter(), { stdin, stdout: out, kill: () => void (one.killed = true) }) }
     made.push(one)
     return one.child as never
   })
@@ -27,8 +30,25 @@ function helper() {
     for (const l of lines) made.at(-1)!.out.write(`${l}\n`)
     await new Promise((r) => setImmediate(r))
   }
-  return { guard, heard, made, say, wait: (ms: number) => vi.advanceTimersByTimeAsync(ms) }
+  return { guard, heard, made, asked, say, wait: (ms: number) => vi.advanceTimersByTimeAsync(ms) }
 }
+
+describe('where the windows are', () => {
+  it('is asked of the same helper, by however many at once', async () => {
+    const { guard, asked, say } = helper()
+    const both = Promise.all([guard.windows(), guard.windows()])
+    await say('{"windows":[[10,20,800,600]]}')
+    expect(await both).toEqual([[{ x: 10, y: 20, width: 800, height: 600 }], [{ x: 10, y: 20, width: 800, height: 600 }]])
+    expect(asked.join('')).toBe('windows\nwindows\n')
+  })
+  it('is nowhere to anybody\'s knowledge once the helper has gone', async () => {
+    const { guard, made } = helper()
+    const waits = guard.windows()
+    made[0].child.emit('exit', 1, null)
+    expect(await waits).toEqual([])
+    expect(await guard.windows()).toEqual([])
+  })
+})
 
 describe('the guard on the keyboard', () => {
   it('is known while it is up, and nobody can say before the helper has', async () => {

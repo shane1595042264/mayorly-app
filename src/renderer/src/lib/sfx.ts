@@ -4,6 +4,7 @@
 // made on first use; cues are off while sound is off.
 
 import type { ImpactStyle } from '@core/index'
+import { dice, type Storm } from '../hud/strike'
 
 let ctx: AudioContext | null = null
 let enabled = true
@@ -239,15 +240,100 @@ function roar(a: BaseAudioContext, at: number, dur: number, gain: number, out: A
 // The big impacts' own sounds (hud/anime.ts has the moments they are timed to), over whatever the moment itself plays:
 // a switch keeps its thud, a task done its ding, a block its alarm.
 
-/** Lightning: a crackle as it gathers, the crack as the bolt has crossed, and thunder that rolls away. */
-export function boltCue(a: BaseAudioContext, t: number) {
-  const { out, body } = punch(a, 0.68)
-  for (const [i, at] of [0.004, 0.03, 0.05, 0.068].entries()) click(a, t + at, 0.1 + 0.05 * i, 5200 + 900 * i, out)
-  const hit = t + 0.175
-  roar(a, hit, 0.16, 0.9, out, 11000, 1800, 0.002)
-  for (const [i, at] of [0, 0.014, 0.031, 0.052, 0.083].entries()) click(a, hit + at, 0.95 - 0.13 * i, [6400, 3100, 7600, 2300, 5000][i], out)
-  drop(a, 110, 34, hit, 0.3, 0.6, 0.6, 'sine', body)
-  roar(a, hit + 0.05, 1.15, 0.5, body, 420, 70, 0.05, 0.85)
+/**
+ * Lightning, out of the bolt on the screen (hud/strike.ts, stormOf): the leader's steps crackle on their way down, the
+ * crack comes with the hit and again with each stroke after it, the current ticks from letter to letter, and the thunder
+ * is the path itself. Every piece of it is one clap, heard as much later as it is farther away, so a bolt that ran straight
+ * at you is a blow and one that wandered off over the sky rolls and rolls. No two are alike because no two bolts are.
+ */
+export function boltCue(a: BaseAudioContext, t: number, storm: Storm) {
+  const { out, body } = punch(a, 0.61)
+  const r = dice(storm.seed ^ 0x2545f491)
+  const between = (x: number, y: number) => x + (y - x) * r()
+  // The voice of this one: how sharp, how deep, how dry.
+  const [sharp, deep] = [between(0.7, 1.5), between(0.72, 1.35)]
+  for (const [i, at] of storm.steps.entries()) click(a, t + at, (0.05 + 0.2 * (i / storm.steps.length)) * between(0.6, 1.2), 3600 * sharp + 4200 * r(), out)
+  for (const [i, s] of storm.strokes.slice(0, 5).entries()) {
+    const hit = t + s.at
+    const k = s.power * (i ? 0.62 : 1)
+    roar(a, hit, between(0.09, 0.2) * (i ? 0.7 : 1), 0.85 * k, out, 7600 * sharp, 1500 * sharp, 0.002)
+    // Not one crack but a handful, as uneven as cloth torn.
+    const tears = i ? 3 : 5 + Math.floor(r() * 4)
+    for (let [n, at] = [0, 0]; n < tears; n++, at += between(0.006, 0.034)) click(a, hit + at, k * (0.95 - (0.6 * n) / tears) * between(0.7, 1), between(1700, 7400) * sharp, out)
+    drop(a, 128 * deep, 36 * deep, hit, between(0.16, 0.34), between(0.34, 0.7) * (i ? 0.6 : 1), 0.58 * k, 'sine', body)
+  }
+  // The current through the words, a tick for each letter, up or down in pitch as it goes.
+  const letters = storm.zaps.slice(0, 26)
+  const [low, high] = r() < 0.5 ? [2300, 5200] : [5400, 2600]
+  for (const [i, at] of letters.entries()) click(a, t + at, 0.13 * between(0.6, 1.2), (low + ((high - low) * i) / Math.max(1, letters.length)) * between(0.9, 1.1), out)
+  // What is left on it hums for a moment.
+  const last = Math.max(storm.zaps[storm.zaps.length - 1] ?? 0, storm.strokes[storm.strokes.length - 1]?.at ?? 0.175)
+  hum(a, t + 0.19, Math.min(0.75, last - 0.19 + between(0.12, 0.3)), 0.05, between(84, 150), r, out)
+  thunder(a, t + 0.18, storm, deep, body)
+}
+
+/** A torn hum, as of a wire with too much in it: a low saw through a high band, cut up at random. */
+function hum(a: BaseAudioContext, at: number, dur: number, gain: number, hz: number, r: () => number, out: AudioNode) {
+  if (dur < 0.05) return
+  const o = a.createOscillator()
+  o.type = 'sawtooth'
+  o.frequency.value = hz
+  const bp = a.createBiquadFilter()
+  bp.type = 'bandpass'
+  bp.Q.value = 0.8
+  bp.frequency.value = 1500 + 2200 * r()
+  const g = a.createGain()
+  g.gain.setValueAtTime(0, at)
+  for (let s = 0; s < dur; s += 0.018 + 0.03 * r()) g.gain.setTargetAtTime(gain * (r() < 0.3 ? 0.1 : 0.4 + 0.9 * r()) * (1 - s / dur), at + s, 0.004)
+  g.gain.setTargetAtTime(0, at + dur, 0.01)
+  o.connect(bp).connect(g).connect(out)
+  o.start(at)
+  o.stop(at + dur + 0.08)
+}
+
+/** How long a roll may go on. */
+const ROLLS = 1.75
+/** The claps of the whole path one after another, near ones sharp and far ones dull: a wave worked out sample by sample, once. */
+function thunder(a: BaseAudioContext, at: number, storm: Storm, deep: number, out: AudioNode) {
+  if (!storm.roll.length) return
+  const rate = a.sampleRate
+  const buf = a.createBuffer(1, Math.floor(rate * ROLLS), rate)
+  const d = buf.getChannelData(0)
+  const r = dice(storm.seed ^ 0x1f123bb5)
+  const between = (x: number, y: number) => x + (y - x) * r()
+  const first = storm.strokes[0]?.at ?? 0
+  for (const [k, s] of storm.strokes.slice(0, 4).entries()) {
+    for (const p of storm.roll) {
+      // Each clap is a push and a pull of air; the farther it came, the longer it has grown.
+      const long = Math.floor(rate * (0.0045 + 0.011 * p.late + 0.006 * r()) / deep)
+      const from = Math.floor(rate * (s.at - first + p.late + 0.012 * r()))
+      const loud = p.loud * s.power * (k ? 0.5 : 1) * (r() < 0.5 ? -1 : 1)
+      for (let i = 0; i < long && from + i < d.length; i++) d[from + i] += loud * (1 - (2 * i) / long)
+    }
+  }
+  // The clouds and the ground give it back, a few times, or the last clap would be followed by nothing at all.
+  for (const [ms, k] of [[between(47, 83), 0.5], [between(110, 190), 0.42], [between(230, 340), 0.34]] as const) {
+    const late = Math.floor((rate * ms) / 1000)
+    for (let i = late; i < d.length; i++) d[i] += d[i - late] * k
+  }
+  // The air smooths it, more and more as it comes from farther, and it dies away, some sooner than others.
+  const dies = between(0.2, 0.36)
+  let [low, lower, most] = [0, 0, 0]
+  for (let i = 0; i < d.length; i++) {
+    const s = i / d.length
+    const pass = 1 - Math.exp((-2 * Math.PI * (120 + 950 * Math.pow(1 - s, 3)) * deep) / rate)
+    low += (d[i] - low) * pass
+    lower += (low - lower) * pass
+    d[i] = lower * Math.exp(-i / rate / dies) * Math.min(1, (1 - s) * 5)
+    most = Math.max(most, Math.abs(d[i]))
+  }
+  if (!(most > 0)) return
+  const src = a.createBufferSource()
+  src.buffer = buf
+  const g = a.createGain()
+  g.gain.value = (0.62 * (0.8 + 0.25 * storm.force)) / most
+  src.connect(g).connect(out)
+  src.start(at)
 }
 
 /** Fire: air dragged round with the blade, the burst, and a crackle left burning. */
@@ -303,7 +389,7 @@ export function domainCue(a: BaseAudioContext, t: number) {
 }
 
 /** What each big impact brings. The others are seen, and the moment's own sound is all there is to hear. */
-const BRINGS: Partial<Record<ImpactStyle, (a: BaseAudioContext, t: number) => void>> = { lightning: boltCue, fire: fireCue, water: waterCue, shadow: shadowCue, domain: domainCue }
+const BRINGS: Partial<Record<ImpactStyle, (a: BaseAudioContext, t: number, storm: Storm) => void>> = { lightning: boltCue, fire: fireCue, water: waterCue, shadow: shadowCue, domain: domainCue }
 
 /** One of these as samples, for listening to it outside the app. */
 export async function renderCue(cue: (a: BaseAudioContext, t: number) => void, seconds: number, sampleRate = 44100): Promise<AudioBuffer> {
@@ -375,11 +461,11 @@ export const sfx = {
     if (a) awakeCue(a, a.currentTime + 0.005)
   },
   /** What a big impact brings, `late` ms into it. The page that shows it knows no settings, so whoever sends it says whether it sounds. */
-  impact(style: ImpactStyle, late = 0) {
+  impact(style: ImpactStyle, late = 0, storm: Storm = { seed: 1, force: 1, strokes: [{ at: 0.175, power: 1 }], steps: [], zaps: [], roll: [] }) {
     const cue = BRINGS[style]
     const a = cue ? ac(true) : null
     // On the picture's clock: what a window that heard late has missed is over, and the hit is where it is seen.
-    if (cue && a && late < 300) cue(a, Math.max(0, a.currentTime + 0.005 - late / 1000))
+    if (cue && a && late < 300) cue(a, Math.max(0, a.currentTime + 0.005 - late / 1000), storm)
   },
   tick() {
     const a = ac()

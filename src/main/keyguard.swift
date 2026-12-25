@@ -7,6 +7,9 @@
 //   {"option":1,"since":5230}    while it is guarded, a key or two went down with Option held and neither Control nor
 //                                Cmd: how many, and the milliseconds since the last key that was no such press
 //   {"typed":true}               a key after those without Option, or several at once: somebody is writing
+// And, asked with a line that says "windows" (MAYOR-114: lightning that hits them), where the windows are, the one in
+// front first, Mayorly's own left out: their frames alone, never whose they are or what they are called.
+//   {"windows":[[x,y,width,height],...]}
 // It counts key presses and never learns which key: it asks for no permission, taps no events, and says nothing of
 // presses without Option but that one line. Gone when Mayorly is.
 //
@@ -106,6 +109,24 @@ func programs() {
   if now == running { return }
   running = now
   say(["running": now])
+}
+
+func windows() {
+  let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+  let frames: [[Int]] = list.compactMap { w in
+    guard (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+      (w[kCGWindowOwnerPID as String] as? pid_t) != parent,
+      let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b), r.width > 40, r.height > 40
+    else { return nil }
+    return [Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)]
+  }
+  say(["windows": Array(frames.prefix(12))])
+}
+// Nothing more comes once Mayorly has let go of its end.
+FileHandle.standardInput.readabilityHandler = { h in
+  let data = h.availableData
+  if data.isEmpty { h.readabilityHandler = nil; return }
+  if String(data: data, encoding: .utf8)?.contains("windows") == true { DispatchQueue.main.async { autoreleasepool { windows() } } }
 }
 
 // However busy the Mac is, its looks have to come in time.

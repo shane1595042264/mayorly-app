@@ -55,6 +55,59 @@ export interface Impact {
   title: string | null
 }
 
+/** How lightning comes down (hud/strike.ts grows it): a bolt that strikes again and again, two from both sides, one that jumps from thing to thing, one that crawls along the sky and drops others, one that runs round a frame. */
+export const STRIKES = ['bolt', 'twin', 'chain', 'crawler', 'rim'] as const
+export type StrikeKind = (typeof STRIKES)[number]
+
+/** One strike: all of it is grown from these three, the same on every page that is told them. */
+export interface Strike {
+  kind: StrikeKind
+  seed: number
+  /** Where along the top of the screen it leaves the sky, 0 to 1. */
+  from: number
+}
+
+/** What stands on a screen for lightning to hit, in that window's pixels. */
+export interface Conductors {
+  pointer: { x: number; y: number } | null
+  /** Windows whose upper edge is in sight, the one in front first. */
+  frames: Rect[]
+}
+
+/** The next one: never the way the last came down, nor from the same part of the sky. `random` is the caller's. */
+export function nextStrike(last: Strike | null, random: () => number): Strike {
+  const kinds = STRIKES.filter((k) => k !== last?.kind)
+  const kind = kinds[Math.min(kinds.length - 1, Math.floor(random() * kinds.length))]
+  // The part of the sky within a quarter of the last one is left out, and what is left is all as likely.
+  const [low, high] = [0.05, 0.95]
+  const gap: [number, number] = last ? [Math.max(low, last.from - 0.25), Math.min(high, last.from + 0.25)] : [low, low]
+  let from = low + random() * (high - low - (gap[1] - gap[0]))
+  if (from >= gap[0]) from += gap[1] - gap[0]
+  return { kind, seed: 1 + Math.floor(random() * 2 ** 31), from }
+}
+
+/** Of the windows on a screen, front to back, those lightning can strike from above: not one that fills it, nor one whose upper edge is behind another. */
+export function framesOn(windows: readonly Rect[], area: Rect, most = 3): Rect[] {
+  const out: Rect[] = []
+  const before: Rect[] = []
+  for (const w of windows) {
+    if (out.length >= most) break
+    const over = before.slice()
+    before.push(w)
+    if (w.width < 240 || w.height < 160) continue
+    if (w.width >= area.width * 0.97 && w.height >= area.height * 0.95) continue
+    // Its upper edge at nine places: on this screen, and nothing in front of it there.
+    let seen = 0
+    for (let i = 1; i <= 9; i++) {
+      const [x, y] = [w.x + (w.width * i) / 10, w.y + 1]
+      const inside = (r: Rect) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+      if (inside(area) && !over.some(inside)) seen++
+    }
+    if (seen >= 6) out.push(w)
+  }
+  return out
+}
+
 /** What the desk looked like before a step: a pause, a resume and a rest ending show only as a change. */
 export interface DeskSeen {
   status: DeskStatus

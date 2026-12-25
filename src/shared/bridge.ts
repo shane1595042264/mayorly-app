@@ -8,7 +8,7 @@ import type { InstructionPlan } from './instruct'
 import type { KeyGuardStatus } from './keyguard'
 import type { StreamStatus } from './streamdeath'
 import type { SwitchRecord } from './switchlog'
-import type { Impact, Walls } from './impact'
+import type { Conductors, Impact, Walls, Strike } from './impact'
 import type { PanelWhere, Rect } from './pet'
 
 // The contract between a Mayorly client (the HUD) and whatever owns the state.
@@ -143,6 +143,8 @@ export interface ImpactEffect {
   walls: Walls | null
   /** The tomato's screen in this window's pixels: a bolt laid out on it runs on over the others. Null: this window is it. */
   home?: { x: number; y: number; width: number; height: number } | null
+  /** Lightning: how it comes down this time, the same on every screen, and what stands on this one for it to hit (shared/impact.ts). */
+  strike?: Strike & Conductors
   /** When it started (epoch ms): a window that shows late joins it where it has got to. */
   at: number
   /** This window shows the words: the tomato's screen. */

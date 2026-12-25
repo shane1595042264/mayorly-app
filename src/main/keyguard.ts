@@ -17,8 +17,11 @@ export interface KeyGuard {
   on(): boolean | null
   /** Those programs that run now; null before the helper has said. */
   running(): string[] | null
+  /** Where the windows on the screens are, the one in front first and Mayorly's own left out. Frames alone. None while no helper runs. */
+  windows(): Promise<Frame[]>
   stop(): void
 }
+export interface Frame { x: number; y: number; width: number; height: number }
 
 export interface KeyGuardEvents {
   /** The guard went up or down. */
@@ -38,7 +41,7 @@ const STEADY_MS = 10 * 60_000
 function start(): ChildProcess | null {
   const bin = app.isPackaged ? join(process.resourcesPath, 'keyguard') : join(app.getAppPath(), 'build', 'mac', 'keyguard')
   if (!existsSync(bin)) return null
-  return spawn(bin, ['--parent', String(process.pid), '--apps', Object.keys(CONTROL_OPTION_APPS).join(',')], { stdio: ['ignore', 'pipe', 'ignore'] })
+  return spawn(bin, ['--parent', String(process.pid), '--apps', Object.keys(CONTROL_OPTION_APPS).join(',')], { stdio: ['pipe', 'pipe', 'ignore'] })
 }
 
 export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildProcess | null = start): KeyGuard {
@@ -79,9 +82,17 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
     running = ids
     events.running?.()
   }
+  // Whoever asked where the windows are, until the helper says.
+  let asked: ((frames: Frame[]) => void)[] = []
+  const told = (frames: Frame[]) => {
+    const all = asked
+    asked = []
+    for (const f of all) f(frames)
+  }
   const hear = (text: string) => {
     const line = guardLine(text)
     if (!line) return
+    if ('windows' in line) return told(line.windows)
     if ('guard' in line) return guarded(line.guard)
     if ('running' in line) return uses(line.running)
     tries = triedOf(tries, line)
@@ -108,10 +119,13 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
     child = c
     const began = Date.now()
     createInterface({ input: c.stdout! }).on('line', (l) => void (child === c && hear(l)))
+    // It may be gone by the time it is asked.
+    c.stdin?.on('error', () => {})
     c.on('error', (err) => log.warn('[keys]', `the helper did not start: ${err.message}`))
     c.on('exit', (code, signal) => {
       if (child !== c) return
       child = null
+      told([])
       guarded(null)
       if (stopped) return
       if (Date.now() - began > STEADY_MS) falls = 0
@@ -124,6 +138,12 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
   return {
     on: () => on,
     running: () => running,
+    windows: () =>
+      new Promise((done) => {
+        if (!child?.stdin?.writable) return done([])
+        asked.push(done)
+        child.stdin.write('windows\n')
+      }),
     stop: () => {
       stopped = true
       clearInterval(hourly)

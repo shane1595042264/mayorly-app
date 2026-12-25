@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useReducedMotion } from 'motion/react'
 import type { ImpactStyle } from '@core/index'
 import type { ImpactEffect } from '../../../shared/bridge'
-import { reachOf, sweepOf, type Walls } from '../../../shared/impact'
+import { reachOf, sweepOf, type Rect, type Walls } from '../../../shared/impact'
 import { bridge } from '../bridge'
 import { sfx } from '../lib/sound'
 import { ANIME, ANIME_HIT, ANIME_LENGTH } from './anime'
 import { foam, hash, HIT, night, part, rgba, rgbOf, ring, shardsOf, splash, trace, type Draw, type Geo, type Wall } from './impactDraw'
+import { current, currentBox, strikeFor, strikeOf } from './lightning'
+import { CRACK, stormOf } from './strike'
 import { SwitchPulse } from './SwitchPulse'
 import { Wobble } from './Wobble'
 
@@ -44,13 +46,24 @@ export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; w
   const done = useRef(onDone)
   done.current = onDone
   const later = reduce ? 0 : (LATER[style] ?? 0)
+  const struck = style === 'lightning' && !reduce
+  const [g] = useState(() => geoOf(effect))
+  const said = useRef<HTMLDivElement>(null)
+  // Lightning goes through the words: where each letter stands, before the first frame grows the bolt that hits one.
+  useLayoutEffect(() => {
+    if (!struck || !words || !said.current) return
+    const found = lettersOf(said.current)
+    g.letters = found.map((x) => x.rect)
+    const moves = shock(found.map((x) => x.el), said.current, g, Date.now() - effect.at)
+    return () => moves.forEach((m) => m.cancel())
+  }, [struck, words, g, effect])
   useEffect(() => {
     // A page that hears of it late plays nothing any more.
     if (!effect.sounds || Date.now() - effect.at >= 500) return
     if (effect.impact.moment === 'asleep') sfx.asleep(true)
     else if (effect.impact.moment === 'awake') sfx.awake(true)
     // What the style brings, over the moment's own sound, and only with what it belongs to.
-    else if (!reduce) sfx.impact(effect.impact.style, Date.now() - effect.at)
+    else if (!reduce) sfx.impact(effect.impact.style, Date.now() - effect.at, struck ? stormOf(strikeOf(g), strikeFor(g).seed, g.H) : undefined)
   }, [effect])
   useEffect(() => {
     const total = Math.max(LENGTH[style], words ? WORDS + later : 0)
@@ -59,15 +72,105 @@ export function ImpactLayer({ effect, words, onDone }: { effect: ImpactEffect; w
   }, [style, words, elapsed, later])
   return (
     <div className="impact" aria-hidden style={{ '--impact': effect.impact.color } as CSSProperties}>
-      {reduce || style === 'edges' ? <SwitchPulse color={effect.impact.color} onDone={() => {}} /> : <ImpactCanvas effect={effect} style={style} />}
+      {reduce || style === 'edges' ? <SwitchPulse color={effect.impact.color} onDone={() => {}} /> : <ImpactCanvas effect={effect} style={style} g={g} />}
       {words && (
-        <div className={`impact-words is-${reduce ? 'still' : style}`} style={{ animationDelay: `${later - elapsed}ms` }}>
+        <div ref={said} className={`impact-words is-${reduce ? 'still' : style}`} style={{ animationDelay: `${(struck ? 0 : later) - elapsed}ms` }}>
           <span className="impact-kicker">{effect.impact.kicker}</span>
           {effect.impact.title && <Wobble className="impact-title" text={effect.impact.title} still={!!reduce} />}
         </div>
       )}
+      {struck && words && <Current effect={effect} g={g} />}
     </div>
   )
+}
+
+/** The letters of the words and where each stands in the layer, whatever moves them now: laid out, not as they are seen. */
+function lettersOf(root: HTMLElement): { el: HTMLElement; rect: Rect }[] {
+  const title = root.querySelector<HTMLElement>('.impact-title')
+  if (!title) return []
+  const at = (el: HTMLElement) => {
+    let [x, y] = [0, 0]
+    for (let n: HTMLElement | null = el; n && !n.classList.contains('impact'); n = n.offsetParent as HTMLElement | null) {
+      x += n.offsetLeft
+      y += n.offsetTop
+    }
+    return { x, y, width: el.offsetWidth, height: el.offsetHeight }
+  }
+  const box = at(title)
+  // Past the two lines there is room for, a letter is not seen, and nothing hits it.
+  return [...title.querySelectorAll<HTMLElement>('.wobble-ch')].map((el) => ({ el, rect: at(el) })).filter(({ rect: r }) => r.width > 0 && r.y + r.height * 0.7 < box.y + box.height)
+}
+
+/**
+ * The words under lightning. They stand there dark and out of place, and each letter is thrown into its place, white hot,
+ * as the current reaches it; one the bolt itself hits jumps, and again each time it is hit again. Only transform and
+ * opacity move, on properties the dance of the letters (Wobble) does not use.
+ */
+function shock(letters: HTMLElement[], root: HTMLElement, g: Geo, gone: number): Animation[] {
+  const plan = strikeOf(g)
+  const out: Animation[] = []
+  const luck = (i: number, k: number) => hash(plan.force * 997 + i * 7.31 + k * 3.77) - 0.5
+  letters.forEach((el, i) => {
+    const at = plan.zaps[i]
+    const direct = plan.struck.find((s) => s.letter === i)
+    const hard = direct ? 1.5 : 1
+    const [x, y, turn] = [luck(i, 1) * 0.5, luck(i, 2) * 0.62, luck(i, 3) * 46]
+    const lost = { translate: `${x.toFixed(3)}em ${y.toFixed(3)}em`, rotate: `${turn.toFixed(1)}deg` }
+    out.push(
+      el.animate(
+        [
+          { ...lost, scale: '1', opacity: 0.2, offset: 0, easing: 'steps(1, end)' },
+          { translate: `${(-x * 0.5 * hard).toFixed(3)}em ${(-0.13 * hard + luck(i, 4) * 0.12).toFixed(3)}em`, rotate: `${(-turn * 0.42).toFixed(1)}deg`, scale: `${1 + 0.24 * hard}`, opacity: 1, offset: 0.001, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
+          { translate: `${(x * 0.14).toFixed(3)}em 0.05em`, rotate: `${(turn * 0.14).toFixed(1)}deg`, scale: '0.95', opacity: 1, offset: 0.42 },
+          { translate: '0em -0.018em', rotate: '0deg', scale: '1.025', opacity: 1, offset: 0.7 },
+          { translate: '0em 0em', rotate: '0deg', scale: '1', opacity: 1, offset: 1 },
+        ],
+        { delay: at - gone, duration: 330, fill: 'both' },
+      ),
+      el.animate([{ opacity: 1 }, { opacity: 0.9, offset: 0.25 }, { opacity: 0 }], { pseudoElement: '::after', delay: at - gone, duration: 300 + 240 * (luck(i, 5) + 0.5) * hard, easing: 'ease-in', fill: 'none' }),
+    )
+  })
+  for (const s of plan.struck) {
+    // Hit again, or where two currents met: it and its neighbours jump.
+    if (s.at <= (plan.zaps[s.letter] ?? 0) + 40) continue
+    for (let k = -2; k <= 2; k++) {
+      const el = letters[s.letter + k]
+      if (!el) continue
+      const near = s.power * (1 - Math.abs(k) * 0.3)
+      out.push(
+        el.animate([{ translate: `${(luck(s.letter, k) * 0.3 * near).toFixed(3)}em ${(-0.2 * near).toFixed(3)}em`, rotate: `${(luck(k, s.letter) * 30 * near).toFixed(1)}deg` }, { translate: '0em 0em', rotate: '0deg' }], { delay: s.at - gone, duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' }),
+        el.animate([{ opacity: near }, { opacity: 0 }], { pseudoElement: '::after', delay: s.at - gone, duration: 240 }),
+      )
+    }
+  }
+  const kicker = root.querySelector('.impact-kicker')
+  const first = Math.min(CRACK, ...plan.zaps)
+  if (kicker) out.push(kicker.animate([{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 -3px', offset: 0.4 }, { opacity: 1, translate: '0 0' }], { delay: first + 60 - gone, duration: 200, fill: 'both' }))
+  return out
+}
+
+/** The current over the words: a small canvas of its own, since what is behind them cannot run across them. */
+function Current({ effect, g }: { effect: ImpactEffect; g: Geo }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current
+    const ctx = c?.getContext('2d')
+    const box = currentBox(g)
+    if (!c || !ctx || !box) return
+    c.width = Math.max(1, Math.round(box.width * RES))
+    c.height = Math.max(1, Math.round(box.height * RES))
+    Object.assign(c.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` })
+    ctx.scale(RES, RES)
+    ctx.translate(-box.x, -box.y)
+    let raf = 0
+    const frame = () => {
+      ctx.clearRect(box.x, box.y, box.width, box.height)
+      if (current(ctx, Date.now() - effect.at, g)) raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [effect, g])
+  return <canvas ref={ref} className="impact-current" />
 }
 
 /** Where the tomato is on this page when the shell did not say (the browser build): its sprite, else the bottom right. */
@@ -85,12 +188,11 @@ function geoOf(effect: ImpactEffect): Geo {
   if (w.right && o.x <= W) walls.push({ d: W - o.x, mx: 2 * W - o.x, my: o.y, at: (s) => [W, s], length: H, nx: -1, ny: 0 })
   if (w.top && o.y >= 0) walls.push({ d: o.y, mx: o.x, my: -o.y, at: (s) => [s, 0], length: W, nx: 0, ny: 1 })
   if (w.bottom && o.y <= H) walls.push({ d: H - o.y, mx: o.x, my: 2 * H - o.y, at: (s) => [s, H], length: W, nx: 0, ny: -1 })
-  return { W, H, ox: o.x, oy: o.y, reach: effect.reach ?? reachOf(o, own), dir: sweep.dir, reachX: sweep.reachX, rgb: rgbOf(effect.impact.color), walls, home: effect.home ?? own[0], seed: (effect.at % 9973) / 7 }
+  return { W, H, ox: o.x, oy: o.y, reach: effect.reach ?? reachOf(o, own), dir: sweep.dir, reachX: sweep.reachX, rgb: rgbOf(effect.impact.color), walls, home: effect.home ?? own[0], seed: (effect.at % 9973) / 7, strike: effect.strike, pointer: effect.strike?.pointer ? [effect.strike.pointer.x, effect.strike.pointer.y] : null, frames: effect.strike?.frames ?? [] }
 }
 
-function ImpactCanvas({ effect, style }: { effect: ImpactEffect; style: Exclude<ImpactStyle, 'off' | 'edges'> }) {
+function ImpactCanvas({ effect, style, g }: { effect: ImpactEffect; style: Exclude<ImpactStyle, 'off' | 'edges'>; g: Geo }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const [g] = useState(() => geoOf(effect))
   // The jolt (the stylesheet's) lands with the hit, or for a tsunami when its first crest hits a wall.
   const [joltAt] = useState(() => (style === 'ripple' && g.walls.length ? Math.min(...g.walls.map((w) => crestAt(w.d, 0, g.reach))) : HIT + (LATER[style] ?? 0)))
   useEffect(() => {
@@ -125,6 +227,13 @@ function ImpactCanvas({ effect, style }: { effect: ImpactEffect; style: Exclude<
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
   }, [effect, style, g])
+  // A bolt kicks the screen the way it went, as hard as it was. Not in a layout effect: this one's run before the letters are known.
+  useEffect(() => {
+    if (style !== 'lightning' || !ref.current) return
+    const { push, force } = strikeOf(g)
+    ref.current.style.setProperty('--kick-x', `${(push[0] * 13 * force).toFixed(1)}px`)
+    ref.current.style.setProperty('--kick-y', `${(push[1] * 13 * force).toFixed(1)}px`)
+  }, [style, g])
   return <canvas ref={ref} className={`impact-canvas is-${style}`} style={{ animationDelay: `${joltAt - Math.max(0, Date.now() - effect.at)}ms` }} />
 }
 

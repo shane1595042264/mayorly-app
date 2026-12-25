@@ -1201,6 +1201,9 @@ function boot() {
         say({ phase: 'done', stay: 9000, immersive: true, text: `macOS holds ${keyName(accel)} back while some app guards typing, as for a password.${instead}` })
       },
     })
+    // The same helper says where the windows are, for lightning to hit one.
+    const helper = guard
+    overlay.windowsNow = () => helper.windows()
   }
 
   // Daily recipes: each enabled one makes its entry once a day, from its time on, on the days

@@ -3,7 +3,7 @@
 // guard, and while it is up of keys pressed with Option held (src/main/keyguard.swift): how many, never which. This is
 // the pure half: when such a press was most likely one of Mayorly's shortcuts, and how often the pet may say so.
 
-export type GuardLine = { guard: boolean } | { running: string[] } | { option: number; since: number | null } | { typed: true }
+export type GuardLine = { guard: boolean } | { running: string[] } | { option: number; since: number | null } | { typed: true } | { windows: { x: number; y: number; width: number; height: number }[] }
 
 /** A line of the helper's, checked; null for anything else. */
 export function guardLine(line: string): GuardLine | null {
@@ -17,6 +17,10 @@ export function guardLine(line: string): GuardLine | null {
   }
   if (typeof j.guard === 'boolean') return { guard: j.guard }
   if (Array.isArray(j.running)) return { running: j.running.filter((x): x is string => typeof x === 'string') }
+  // Where the windows are, asked for by lightning (MAYOR-114).
+  if (Array.isArray(j.windows)) {
+    return { windows: j.windows.filter((w): w is number[] => Array.isArray(w) && w.length === 4 && w.every((n) => Number.isFinite(n))).map(([x, y, width, height]) => ({ x, y, width, height })) }
+  }
   if (typeof j.option === 'number' && Number.isInteger(j.option) && j.option > 0) return { option: j.option, since: typeof j.since === 'number' && j.since >= 0 ? j.since : null }
   return j.typed === true ? { typed: true } : null
 }

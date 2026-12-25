@@ -19,7 +19,7 @@ export function Wobble({ text, className, still = false }: { text: string; class
         ) : (
           <span className="wobble-word" key={w} aria-hidden>
             {[...word].map((ch) => (
-              <span className="wobble-ch" key={i} style={{ '--i': i++ } as CSSProperties}>
+              <span className="wobble-ch" key={i} data-ch={ch} style={{ '--i': i++ } as CSSProperties}>
                 {ch}
               </span>
             ))}

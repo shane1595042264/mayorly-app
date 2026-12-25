@@ -1,4 +1,4 @@
-import type { Rect } from '../../../shared/impact'
+import type { Rect, Strike } from '../../../shared/impact'
 
 // What the impacts are drawn with (hud/Impact.tsx, hud/anime.ts): where everything is on this page, colours,
 // and the shapes more than one of them uses. Pure: a canvas goes in, nothing is kept but what a run worked out.
@@ -20,6 +20,11 @@ export interface Geo {
   home: Rect
   /** Another every time it plays, the same on every screen. */
   seed: number
+  /** Lightning: how it comes down this time, and what stands here for it to hit (hud/strike.ts). The letters are the words' own, once they are laid out. */
+  strike?: Strike
+  pointer?: [number, number] | null
+  frames?: readonly Rect[]
+  letters?: readonly Rect[]
 }
 
 /** An edge the wave crashes into: where it is, how far the tomato is from it, the tomato's mirror image in it, and which way is inward. */
@@ -123,3 +128,51 @@ export function rgbOf(hex: string): [number, number, number] {
 export const foam = ([r, g, b]: [number, number, number]): [number, number, number] => [r + (255 - r) * 0.6, g + (255 - g) * 0.6, b + (255 - b) * 0.6]
 
 export const rgba = ([r, g, b]: [number, number, number], a: number) => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${Math.max(0, Math.min(1, a)).toFixed(3)})`
+
+/* What cel animation is drawn with: flat tones, hard edges, held poses (hud/anime.ts, hud/lightning.ts). */
+
+export type Rgb = [number, number, number]
+export type P = [number, number]
+type Ctx = CanvasRenderingContext2D
+
+export const mix = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+export const WHITE: Rgb = [255, 255, 255]
+/** This page's own screen. */
+export const here = (g: Geo): Rect => ({ x: 0, y: 0, width: g.W, height: g.H })
+export const easeOut = (x: number, k = 3) => 1 - Math.pow(1 - x, k)
+export const easeIn = (x: number, k = 2) => Math.pow(x, k)
+/** Held poses, as drawings are: the number of the drawing at `t`, each on for `ms`. */
+export const pose = (t: number, ms: number) => Math.max(0, Math.floor(t / ms))
+
+/** The dark a big impact plays in, thick enough to read on a white page. */
+export function veil(ctx: Ctx, g: Geo, a: number) {
+  if (a <= 0) return
+  ctx.fillStyle = rgba(night(g.rgb), a)
+  ctx.fillRect(0, 0, g.W, g.H)
+}
+
+export function fill(ctx: Ctx, points: readonly P[], colour: string) {
+  if (points.length < 3) return
+  ctx.beginPath()
+  points.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
+  ctx.closePath()
+  ctx.fillStyle = colour
+  ctx.fill()
+}
+
+/** Lines of speed from the edges toward a point: long thin wedges, another set at each pose. */
+export function speedLines(ctx: Ctx, g: Geo, x: number, y: number, n: number, seed: number, a: number, colour: Rgb) {
+  const far = Math.hypot(g.home.width, g.home.height)
+  ctx.beginPath()
+  for (let i = 0; i < n; i++) {
+    const angle = ((i + hash(seed + i * 3.7)) / n) * Math.PI * 2
+    const from = far * (0.24 + 0.34 * hash(seed + i * 7.9))
+    const half = (0.0016 + 0.0052 * hash(seed + i * 1.3)) * Math.PI
+    ctx.moveTo(x + Math.cos(angle) * from, y + Math.sin(angle) * from)
+    ctx.lineTo(x + Math.cos(angle - half) * far, y + Math.sin(angle - half) * far)
+    ctx.lineTo(x + Math.cos(angle + half) * far, y + Math.sin(angle + half) * far)
+    ctx.closePath()
+  }
+  ctx.fillStyle = rgba(colour, a)
+  ctx.fill()
+}

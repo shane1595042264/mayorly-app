@@ -60,6 +60,7 @@ describe('a line of the helper', () => {
   it('is one of four, or nothing', () => {
     expect(['{"guard":true}', '{"running":["voiceover"]}', '{"option":2,"since":5230}', '{"typed":true}'].map(guardLine)).toEqual([{ guard: true }, { running: ['voiceover'] }, { option: 2, since: 5230 }, { typed: true }])
     expect(['', 'x', 'null', '[]', '{}', '{"guard":1}', '{"option":0}', '{"option":-1}', '{"option":"2"}', '{"typed":false}'].map(guardLine)).toEqual(Array(10).fill(null))
+    expect(guardLine('{"windows":[[0,25,800,600],[1,2,3],"x",[1,2,null,4]]}')).toEqual({ windows: [{ x: 0, y: 25, width: 800, height: 600 }] })
     expect(guardLine('{"option":1}')).toEqual({ option: 1, since: null })
     expect(guardLine('{"running":[1,"a"]}')).toEqual({ running: ['a'] })
   })

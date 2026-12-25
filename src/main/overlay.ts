@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode, type VoiceBoard } from '../shared/bridge'
 import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, besideStats, captionBox, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, nearPet, overlaps, panelBox, petBox, sideOf, type PanelWhere, type Side } from '../shared/pet'
-import { reachOf, sweepOf, wallsOf, type Impact } from '../shared/impact'
+import { framesOn, nextStrike, reachOf, sweepOf, wallsOf, type Conductors, type Impact, type Strike } from '../shared/impact'
 
 /** Windows: the panels drawn beside the pet in the click-through overlay, where only they and the pet take the pointer. */
 const besidePet = (mode: UiMode) => mode === 'drawer' || mode === 'switchLog'
@@ -29,6 +29,8 @@ const debug = process.env.MAYORLY_DEBUG ? (...a: unknown[]) => console.error('[o
 // src/shared/pet.ts, shared with the page, which draws the same boxes in the Windows overlay.
 /** Windows: how long after the system moved the overlay it is put back on its display. */
 const REFIT_SETTLE_MS = 250
+/** How long lightning waits to be told where the windows are: a few milliseconds mostly, and its first dark beat is longer than this. */
+const WINDOWS_MS = 45
 /** How often the cursor is sampled near the pet: on macOS for hover, on Windows to take the pointer. */
 const HOVER_POLL_MS = 40
 /** Windows: how far off the pet the pointer must go before the window lets go of it. */
@@ -286,8 +288,26 @@ export class Overlay {
    * with every screen on, by an effects window on each other display. All of them get one start time
    * and the distance to the farthest corner of them all, with the tomato in their own pixels, so a
    * tsunami from the tomato runs off one screen and on into the next. The words show on the tomato's.
+   * Lightning is told how it comes down this time, and where the pointer and, on a Mac, the windows
+   * are that it can hit; it waits a moment for the windows, which its first dark beat has room for.
    */
   impact(impact: Impact, words: boolean, sounds = false) {
+    const at = Date.now()
+    const strike = impact.style === 'lightning' ? (this.lastStrike = nextStrike(this.lastStrike, Math.random)) : null
+    if (!strike || !this.windowsNow) return this.strikes(impact, words, sounds, at, strike, [])
+    let sent = false
+    const send = (windows: Rectangle[]) => {
+      if (!sent) this.strikes(impact, words, sounds, at, strike, windows)
+      sent = true
+    }
+    setTimeout(() => send([]), WINDOWS_MS)
+    this.windowsNow().then(send, () => send([]))
+  }
+  private lastStrike: Strike | null = null
+  /** The windows on the screens now, the one in front first: a Mac's helper says (keyguard.ts). Frames only. */
+  windowsNow: (() => Promise<Rectangle[]>) | null = null
+
+  private strikes(impact: Impact, words: boolean, sounds: boolean, at: number, strike: Strike | null, windows: Rectangle[]) {
     if (this.win.isDestroyed()) return
     const own = this.display()
     const displays = this.everyScreen ? screen.getAllDisplays() : [own]
@@ -296,7 +316,7 @@ export class Overlay {
     const areas = displays.map((d) => d.workArea)
     const reach = reachOf(origin, areas)
     const sweep = sweepOf(origin, areas)
-    const at = Date.now()
+    const cursor = strike ? screen.getCursorScreenPoint() : null
     debug('impact', impact.moment, impact.style, `${displays.length} screen(s)`, `reach ${reach}`)
     // Where screens touch the wave runs on; everywhere else it crashes into the edge.
     const bounds = displays.map((d) => d.bounds)
@@ -304,7 +324,11 @@ export class Overlay {
       const r = d.workArea
       const walls = wallsOf(bounds[i], bounds)
       const home = { ...own.workArea, x: own.workArea.x - r.x, y: own.workArea.y - r.y }
-      const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, home, at, words: words && d.id === own.id, sounds: sounds && d.id === own.id }
+      const things: Conductors = {
+        pointer: cursor && cursor.x >= r.x && cursor.x < r.x + r.width && cursor.y >= r.y && cursor.y < r.y + r.height ? { x: cursor.x - r.x, y: cursor.y - r.y } : null,
+        frames: framesOn(windows, r).map((w) => ({ ...w, x: w.x - r.x, y: w.y - r.y })),
+      }
+      const e: Effect = { kind: 'impact', impact, origin: { x: origin.x - r.x, y: origin.y - r.y }, reach, sweep, walls, home, ...(strike ? { strike: { ...strike, ...things } } : {}), at, words: words && d.id === own.id, sounds: sounds && d.id === own.id }
       if (!mac && d.id === own.id) this.win.webContents.send(IPC.effect, e)
       else this.effectsOn(d).play(e)
     }
