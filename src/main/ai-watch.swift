@@ -57,7 +57,7 @@
 // "panels" names the browsers that have an AI of their own, whose chat is a page of their own extension:
 //   {"at.studio.AsideBrowser":{"name":"aside","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]}}
 // While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
-// is a line of its own, five times a second, since such a popup is opened, asked and left within seconds:
+// is a line of its own, five times a second while somebody is at the keys, since such a popup is opened, asked and left within seconds:
 // {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null}.
 // What counts there is a button that says Stop to who cannot see it (its label), beside the box; one that has the word
 // written on it stops a task further up in the chat.
@@ -793,8 +793,10 @@ say([
   "hello": 1, "trusted": AXIsProcessTrusted(), "installed": named.filter { isHere($0.key) }.map { $0.value }.sorted(),
   "browsers": Set(browsers.filter { isHere($0.key) }.map { $0.value }).sorted(),
 ])
-/// The cursor is in the chat of a browser's own AI: looked at more often for as long as it is.
+/// The cursor is in the chat of a browser's own AI, and somebody is at the keys: looked at more often for as long as that
+/// is so. One left open on the screen has nothing asked in it.
 var inPanel = false
+func busyAt(_ line: [String: Any]?) -> Bool { line != nil && (handAgo() ?? 0) < 10_000 }
 let soon = 0.2
 while true {
   let next = Date().addingTimeInterval(every)
@@ -808,7 +810,7 @@ while true {
     if inPanel && Date() < next {
       autoreleasepool {
         let line = panelReading()
-        inPanel = line != nil
+        inPanel = busyAt(line)
         line.map(say)
       }
     }
@@ -818,7 +820,7 @@ while true {
     say(reading())
     menuReadings().forEach(say)
     let line = panelReading()
-    inPanel = line != nil
+    inPanel = busyAt(line)
     line.map(say)
   }
 }
