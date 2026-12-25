@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sampleState } from '@core/index'
+import { reduce, sampleState } from '@core/index'
 import { agoLabel, recentlyAdded } from './recent'
 
 const NOW = Date.UTC(2026, 11, 21, 15, 0)
@@ -25,6 +25,9 @@ describe('recently added', () => {
     s.calendar.events.push({ id: 'ev', title: 'Dentist', origin: 'user', entryId: null, start: NOW + 26 * 60 * MIN, end: NOW + 27 * 60 * MIN, createdAt: NOW - MIN, seq: 0 })
     s.calendar.events.push({ id: 'pin', title: 'a pin', origin: 'user', entryId: 'sorted', start: NOW, end: NOW + 30 * MIN, createdAt: NOW, seq: 0 })
     expect(recentlyAdded(s, NOW).map((r) => [r.kind, r.id])).toEqual([['event', 'ev'], ['entry', 'tray'], ['entry', 'sorted'], ['couch', 'game']])
+    // A chore is among them, with how often.
+    const with_ = reduce(s, { type: 'chore/add', title: 'Water the ferns', repeat: { every: 'week', n: 1, days: [1] } }, { now: NOW, newId: () => 'c', random: () => 0.5, device: 'here' }).state
+    expect(recentlyAdded(with_, NOW)[0]).toMatchObject({ kind: 'chore', title: 'Water the ferns', often: 'every Monday' })
     expect(recentlyAdded(s, NOW).find((r) => r.id === 'sorted')).toMatchObject({ ledgerId: lgl.id, guess: true })
     // Moved by hand since: no longer the clerk's guess.
     s.entries.find((e) => e.id === 'sorted')!.ledgerId = s.ledgers[1].id

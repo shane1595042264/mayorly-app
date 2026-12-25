@@ -142,7 +142,7 @@ export function buildServer(auth: AuthInfo | undefined): McpServer {
 
   server.registerTool('mayorly_capture', {
     title: 'File a new entry',
-    description: 'Files one line, as the capture box in the app does. A line that starts with a ledger code and a colon, or carries the code as a #tag, goes to that ledger (see mayorly_list_ledgers); others go to the tray. "~30m" at the end sets an estimate. "couch:" first puts a game or show on the couch list. With start true the desk switches to it at once. Examples: "WRK: send the invoice ~20m", "call the dentist #home", "couch: Hades".',
+    description: 'Files one line, as the capture box in the app does. A line that starts with a ledger code and a colon, or carries the code as a #tag, goes to that ledger (see mayorly_list_ledgers); others go to the tray. "~30m" at the end sets an estimate. "couch:" first puts a game or show on the couch list, and "chore:" first a small job on the chore list, with how often if it says so ("chore: mop the kitchen every Sunday"). With start true the desk switches to it at once. Examples: "WRK: send the invoice ~20m", "call the dentist #home", "couch: Hades".',
     inputSchema: z.strictObject({
       text: z.string().min(1).max(500).describe('The line to file, such as "WRK: send the invoice ~20m".'),
       start: z.boolean().default(false).describe('Start working on it now on the desk.'),

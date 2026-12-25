@@ -1,5 +1,5 @@
 import { brief } from './format'
-import type { Epoch, Id, Ledger } from './model'
+import type { ChoreRepeat, Epoch, Id, Ledger } from './model'
 
 // The clerk is mute. It files and tags; it never asks. Its only voice is the log.
 // This is the deterministic stand-in for the classifier the spec describes as a
@@ -23,6 +23,11 @@ export interface Filing {
   sessionMin?: number | null
   /** The line is something at a set time (an appointment, a meeting): it goes on the calendar as an event of yours, not into a ledger. */
   event?: { start: Epoch; end: Epoch }
+  /**
+   * The line is a chore: it goes on the chore list, which rests ask from. From the AI clerk with how often it comes up and
+   * whether missed ones add up; from `chore:` typed by hand empty, since then how often is what the line itself says.
+   */
+  chore?: { repeat?: ChoreRepeat | null; due?: string | null; adds?: boolean }
 }
 
 export interface Clerk {
@@ -38,15 +43,18 @@ const LEADING = /^\s*~?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s+
 const TRAILING = /\s(?:for\s+)?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes)\s*$/i
 /** "Check the oven in 10 minutes" says when, not how long. */
 const UNTIL = /(?:^|\s)in$/i
-const PREFIX = /^\s*([a-z][\w-]{0,23})\s*:\s*/i
+const PREFIX = /^\s*([a-z][\w-]{0,23}|家务)\s*[:：]\s*/i
 const TAG = /(?:^|\s)#([a-z][\w-]{0,23})(?=\s|$)/i
 
-/** The words for the couch list, as a prefix or a tag. A ledger with exactly that name keeps it. */
+/** The words for the couch list and for the chores, as a prefix or a tag. A ledger with exactly that name keeps it. */
 const COUCH_WORDS = new Set(['couch', 'leisure'])
-const isCouch = (word: string, ledgers: Ledger[]) => {
+const CHORE_WORDS = new Set(['chore', 'chores', '家务'])
+const means = (words: Set<string>, word: string, ledgers: Ledger[]) => {
   const w = word.toLowerCase()
-  return COUCH_WORDS.has(w) && !ledgers.some((l) => l.name.toLowerCase() === w || l.code.toLowerCase() === w)
+  return words.has(w) && !ledgers.some((l) => l.name.toLowerCase() === w || l.code.toLowerCase() === w)
 }
+const isCouch = (word: string, ledgers: Ledger[]) => means(COUCH_WORDS, word, ledgers)
+const isChore = (word: string, ledgers: Ledger[]) => means(CHORE_WORDS, word, ledgers)
 
 export function matchLedger(word: string, ledgers: Ledger[]): Ledger | null {
   const w = word.toLowerCase()
@@ -84,10 +92,14 @@ export const prefixClerk: Clerk = {
     let ledger: Ledger | null = null
     let how = ''
     let leisure = false
+    let chore = false
 
     const prefix = title.match(PREFIX)
     if (prefix && isCouch(prefix[1], ledgers)) {
       leisure = true
+      title = title.slice(prefix[0].length)
+    } else if (prefix && isChore(prefix[1], ledgers)) {
+      chore = true
       title = title.slice(prefix[0].length)
     } else if (prefix && prefix[1].toLowerCase() === 'tray' && !matchLedger('tray', ledgers)) {
       // "tray:" says where it goes, the tray, and is not part of the title.
@@ -100,12 +112,15 @@ export const prefixClerk: Clerk = {
         title = title.slice(prefix[0].length)
       }
     }
-    if (!ledger && !leisure) {
+    if (!ledger && !leisure && !chore) {
       const tag = title.match(TAG)
       if (tag && tag[1].toLowerCase() === 'tray' && !matchLedger('tray', ledgers)) {
         title = title.replace(tag[0], ' ')
       } else if (tag && isCouch(tag[1], ledgers)) {
         leisure = true
+        title = title.replace(tag[0], ' ')
+      } else if (tag && isChore(tag[1], ledgers)) {
+        chore = true
         title = title.replace(tag[0], ' ')
       } else if (tag) {
         const hit = matchLedger(tag[1], ledgers)
@@ -123,6 +138,7 @@ export const prefixClerk: Clerk = {
     const quoted = `'${brief(title)}'`
     const est = minutes ? ` est ${minutes}m` : ''
     if (leisure) return { title, ledgerId: null, estimateMin: minutes, log: `couch ${quoted}: named`, leisure: true }
+    if (chore) return { title, ledgerId: null, estimateMin: null, log: `chore ${quoted}: named`, chore: {} }
     const log = ledger
       ? `filed ${quoted} -> ${ledger.code} (${how})${est}`
       : `tray ${quoted}: no ledger named${est}`

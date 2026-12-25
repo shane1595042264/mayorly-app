@@ -1,24 +1,24 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowsClockwise, Broom, Check, ListBullets } from '@phosphor-icons/react'
-import { askedChore, choreShows, timersOf, type AskedChore, type MayorlyState } from '@core/index'
+import { choreToday, lateText, shownChore, timersOf, type AskedChore, type MayorlyState } from '@core/index'
 import { act } from '../store'
 import { spring } from './motion'
 
 // The chore a rest asks for (core/chores.ts), on the Desk under the controls: Done, another one, or not
 // now. It is there while the rest asks, wherever the desk runs, and a few seconds more once it is done,
-// with Undo. Under the controls, so nothing a finger is on moves when a rest begins.
+// with Undo, before the next one takes its place. Under the controls, so nothing a finger is on moves when a rest begins.
 
 /** Chores to pick from shown at first; the rest are a tap away. */
 const FIRST = 5
 
 export function Chore({ s, now }: { s: MayorlyState; now: number }) {
-  const asked = choreShows(s, now) ? askedChore(s) : null
+  const asked = shownChore(s, now)
   return (
     <AnimatePresence initial={false}>
       {asked && (
         <motion.section
-          key={asked.at}
+          key="chore"
           className="chore"
           aria-label="Chore for this rest"
           initial={{ opacity: 0, height: 0, marginTop: 0 }}
@@ -26,14 +26,14 @@ export function Chore({ s, now }: { s: MayorlyState; now: number }) {
           exit={{ opacity: 0, height: 0, marginTop: 0 }}
           transition={spring}
         >
-          <Asked s={s} asked={asked} />
+          <Asked s={s} asked={asked} now={now} />
         </motion.section>
       )}
     </AnimatePresence>
   )
 }
 
-function Asked({ s, asked: { chore, done, others } }: { s: MayorlyState; asked: AskedChore }) {
+function Asked({ s, asked: { chore, done, others }, now }: { s: MayorlyState; asked: AskedChore; now: number }) {
   const [all, setAll] = useState(false)
   const choose = timersOf(s).chores.pick === 'choose'
   const later = <button type="button" className="chore-later" onClick={() => act({ type: 'chore/later' })}>Not now</button>
@@ -51,7 +51,7 @@ function Asked({ s, asked: { chore, done, others } }: { s: MayorlyState; asked: 
   }
   return (
     <div className={`chore-in ${done ? 'done' : ''}`}>
-      <span className="ledger-line">{done ? <Check size={18} weight="bold" aria-hidden /> : <Broom size={18} weight="fill" aria-hidden />}{done ? 'Chore done' : 'Chore for this rest'}</span>
+      <span className="ledger-line">{done ? <Check size={18} weight="bold" aria-hidden /> : <Broom size={18} weight="fill" aria-hidden />}{done ? 'Chore done' : lateText(chore, choreToday(s, now)) || 'Chore for this rest'}</span>
       {/* Another slides in over the last one's place, never two at once. */}
       <motion.p key={chore.id} className="chore-title" initial={{ opacity: 0.3, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 36 }}><span>{chore.title}</span></motion.p>
       <div className="chore-acts">

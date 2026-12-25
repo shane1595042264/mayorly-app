@@ -1,10 +1,11 @@
-import { brief, LEDGER_CAP, prefixClerk, type Action, type Entry, type Filing, type MayorlyState } from '@core/index'
+import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { precedents } from './ai/precedent'
 import { GLYPH_NAMES } from './glyph-names'
+import { filedText, oftenText } from './chores'
 import { distinctTheme } from './themes'
 import { zonedEpoch } from './windows'
 
@@ -64,6 +65,9 @@ interface Moved {
 // user's level, else the one tuned by trial for its model (ai/tuning.ts). A ledger a person wrote
 // or edited is never folded, renamed or removed; the reducer refuses it too.
 
+/** The chores a prompt is told of: they show the clerk what is one here, and how often. */
+const CHORES_TOLD = 20
+
 export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: ClerkNotice) => void, hooks: CaptureHooks = {}) {
   const short = (t: string) => (t.length > 36 ? `${t.slice(0, 35)}…` : t)
   const tz = () => engine.state.settings?.calendar?.tz ?? ''
@@ -81,8 +85,13 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
       // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
       calendar: { now: Date.now(), tz: tz() },
+      chores: cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
+  const chores = (): Chore[] => (engine.state.chores ? choresOf(engine.state) : [])
+  const choreCalled = (title: string) => choreNamed(chores(), choreTitle(title))
+  /** Said of a line that is a chore, new on the list or on it before. */
+  const choreSaid = (title: string, had: boolean) => ((c) => `'${short(c?.title ?? title)}' ${had ? `is a chore already${c?.repeat ? `: ${oftenText(c)}` : ''}` : c ? filedText(c) : 'is a chore'}`)(choreCalled(title))
   const pct = (n: number) => `${Math.round(n * 100)}%`
 
   /**
@@ -187,6 +196,14 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         moved.push({ title, to: 'on the couch' })
         continue
       }
+      if (f.chore) {
+        const name = f.title ?? title
+        engine.dispatch({ type: 'entry/toChore', id, title: name, ...f.chore, byClerk: true, log: f.log })
+        const c = choreCalled(name)
+        // A line somebody worked on meanwhile is still a task, and so is one the full list has no room for.
+        if (c && !engine.state.entries.some((e) => e.id === id)) moved.push({ title: c.title, to: `to the chores${c.repeat ? `, ${oftenText(c)}` : ''}` })
+        continue
+      }
       engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin })
       const ledger = engine.state.ledgers.find((l) => l.id === engine.state.entries.find((x) => x.id === id)?.ledgerId)
       if (ledger) moved.push({ title, to: `to ${ledger.name}${f.confidence === 'unsure' ? ', best guess' : ''}` })
@@ -267,6 +284,12 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       say({ phase: 'done', text: now() ? `'${short(e.title)}' reads as something for the calendar, ${when}. You started it, so it stays a task` : `'${short(filing.title)}' is on the calendar, ${when}` })
       return
     }
+    if (filing?.chore) {
+      const had = !!choreCalled(filing.title)
+      engine.dispatch({ type: 'entry/toChore', id: e.id, title: filing.title, ...filing.chore, byClerk: true, log: filing.log })
+      say({ phase: 'done', text: now() ? `'${short(e.title)}' reads as a chore. ${started ? 'You started it, so it' : 'It'} stays a task` : choreSaid(filing.title, had) })
+      return
+    }
     if (filing?.eventAsk) {
       const day = dayLabel(filing.eventAsk.day, tz())
       say({ phase: 'done', text: started ? `'${short(e.title)}' reads as something for the calendar on ${day}. You started it, so it stays a task` : noTime(filing.title, day, now()) })
@@ -286,21 +309,30 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   }
   const noTime = (title: string, day: string, e: Entry | undefined) => `'${short(title)}' is for the calendar on ${day}, with no time said: it waits ${e?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.`
   /**
-   * `landed`: told how to take the line back once it is in, as an entry, a couch item or an event. `within`: for a line
+   * `landed`: told how to take the line back once it is in, as an entry, a couch item, a chore or an event. `within`: for a line
    * that was said to Siri. Nobody is at a sheet that could ask for a time, and she waits only so long: then the line is
    * in, by its prefix, and the clerk moves it when it answers.
    */
   const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number) => {
     const action: Action = { type: 'entry/capture', text, start }
     const lands = (a: Action) => {
-      const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id }))]
+      const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id })), ...chores().map((x) => ({ type: 'chore/remove' as const, id: x.id }))]
       const had = new Set(landed && made().map((x) => x.id))
       const r = engine.act(a)
       landed?.(made().filter((x) => !had.has(x.id)))
       return r
     }
-    // Named for the couch in so many words: there is nothing for the clerk to read.
-    if (!clerk.canFile() || prefixClerk.file(text, engine.state.ledgers).leisure) return lands(action)
+    // Named for the couch or the chores in so many words: there is nothing for the clerk to read.
+    const named = prefixClerk.file(text, engine.state.ledgers)
+    if (named.chore) {
+      const had = new Set(chores().map((c) => c.id))
+      const r = lands(action)
+      const added = chores().find((c) => !had.has(c.id))
+      const is = added ?? choreCalled(named.title)
+      say({ phase: 'done', text: added ? `'${short(added.title)}' ${filedText(added)}` : is ? choreSaid(is.title, true) : `The chore list is full: '${short(named.title)}' is in the tray` })
+      return r
+    }
+    if (!clerk.canFile() || named.leisure) return lands(action)
     if (start) {
       const before = new Set(engine.state.entries.map((x) => x.id))
       const r = lands(action)
@@ -355,12 +387,14 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       return r
     }
     const before = new Set(engine.state.entries.map((x) => x.id))
+    const had = !!filing?.chore && !!choreCalled(filing.title)
     const r = lands(filing ? { ...action, filing } : action)
     const added = engine.state.entries.find((x) => !before.has(x.id))
     const ledger = added?.ledgerId ? engine.state.ledgers.find((l) => l.id === added.ledgerId) : null
     const title = short(filing?.title ?? text.trim())
     const event = filing?.event && !added ? engine.state.calendar.events.find((x) => x.start === filing.event!.start && x.title === filing.title.slice(0, 160)) : null
     const said = filing?.leisure ? `'${title}' is entertainment: on the couch list`
+      : filing?.chore && !added ? choreSaid(filing.title, had)
       : event ? `'${title}' is on the calendar, ${whenLabel(event.start, tz())}`
       : ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}`
       : `'${title}' stays in the tray`

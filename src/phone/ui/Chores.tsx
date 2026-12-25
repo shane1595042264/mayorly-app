@@ -1,11 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowCounterClockwise, CaretRight, Check, Plus, Repeat, SunHorizon, Trash } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, CaretRight, Check, Eraser, Plus, Repeat, SunHorizon, Trash } from '@phosphor-icons/react'
 import {
-  addDays, askedChore, choreDue, choreFinish, choreFor, choreSet, choresAhead, choresDone, choresNow, choresOf, choreTitle, choreToday,
+  askedChore, choreComes, choreDue, choreFinish, choreFor, choreSet, choresAhead, choresDone, choresNow, choresOf, choreTitle, choreToday,
   type Chore, type ChoreRepeat,
 } from '@core/index'
-import { choreLine, choreRefused, choresFrom, dayText, doneText, everyN, everyText, isList, nextText, REPEAT_KINDS, repeatKind, repeatOf, repeatText, turnDay, WEEKDAYS, type When } from '../../shared/chores'
+import { choreLine, choreRefused, choresFrom, dayText, doneText, everyN, everyText, forgetOf, isList, laterOf, lateText, MISSED, missedHelp, movedBack, nextText, REPEAT_KINDS, repeatKind, repeatOf, repeatText, turnDay, WEEKDAYS, type When } from '../../shared/chores'
 import { REST_COLOR } from '../../shared/impact'
 import { isEnter } from '../../shared/ime'
 import { useLeave } from '../../renderer/src/lib/useLeave'
@@ -28,14 +28,20 @@ const finish = (c: Chore) => {
     name: c.title, undo: () => act({ type: 'chore/done', id: c.id, done: false }), still: () => current().chores.some((x) => x.id === c.id && x.doneAt === done && x.removedAt === null),
   })
 }
-const later = (c: Chore) => {
-  const today = choreToday(current(), Date.now())
-  const [was, on] = [c.due ?? null, choreDue(c, today)]
-  const due = on ? addDays(today, 1) : today
+const move = (c: Chore, { to, back, text }: ReturnType<typeof laterOf>) => {
   tap()
-  act({ type: 'chore/update', id: c.id, due })
-  showToast(on ? `Not today: ${c.title}. Back tomorrow.` : `On the list now: ${c.title}.`, {
-    name: c.title, undo: () => act({ type: 'chore/update', id: c.id, due: was }), still: () => choresOf(current()).some((x) => x.id === c.id),
+  act({ type: 'chore/update', id: c.id, ...to })
+  showToast(text, { name: c.title, undo: () => act({ type: 'chore/update', id: c.id, ...back }), still: () => choresOf(current()).some((x) => x.id === c.id) })
+}
+const later = (c: Chore) => move(c, laterOf(c, choreToday(current(), Date.now())))
+const forget = (c: Chore) => move(c, forgetOf(c, choreToday(current(), Date.now())))
+const refile = (c: Chore, ledgerId: string | null) => {
+  tap()
+  const was = current()
+  act({ type: 'chore/toEntry', id: c.id, ledgerId })
+  const back = movedBack(was, current())
+  showToast(`${c.title} is a task now, in ${current().ledgers.find((l) => l.id === ledgerId)?.name ?? 'the tray'}.`, {
+    name: c.title, undo: () => actAll(back), still: () => current().chores.some((x) => x.id === c.id && x.removedAt !== null),
   })
 }
 const remove = (c: Chore) => {
@@ -59,20 +65,22 @@ export function Chores() {
   const [list, ahead, done] = [choresNow(s, now), choresAhead(s, now), choresDone(s, now)]
   const [open, show, close] = useOpen<string>()
   const chore = open && choresOf(s).find((c) => c.id === open.it)
-  const { on, pick } = s.settings.chores
+  const { on, pick, keep } = s.settings.chores
   const asked = askedChore(s)
   const nextUp = !asked && on && pick === 'order' ? choreFor(s, now)?.id : undefined
   const row = (c: Chore) => {
     const tag = asked?.chore?.id === c.id && !asked.done ? 'This rest' : nextUp === c.id ? 'Next rest' : null
+    const late = lateText(c, today)
     return (
       <motion.div key={c.id} layout="position" className={`row chore-line ${choreDue(c, today) ? '' : 'is-ahead'}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, x: 40, transition: { duration: 0.16 } }} transition={spring}>
         <button type="button" className="chore-tick" aria-label={`Done: ${c.title}`} onClick={() => finish(c)}><i><Check size={15} weight="bold" /></i></button>
         <button type="button" className="chore-open" onClick={() => { tap(); show(c.id) }}>
           <span className="row-main">
             <span className="row-title">{c.title}</span>
-            {c.repeat && <span className="row-sub"><Repeat size={12} aria-hidden /> {repeatText(c.repeat)}</span>}
+            {c.repeat && <span className="row-sub"><Repeat size={12} aria-hidden /> {repeatText(c.repeat)}{c.adds && ', adds up'}</span>}
+            {late && <span className="row-sub chore-late">{late}</span>}
           </span>
-          <span className="row-end">{tag ? <b>{tag}</b> : !choreDue(c, today) && dayText(c.due!, today)}<CaretRight size={16} /></span>
+          <span className="row-end">{tag ? <b>{tag}</b> : !choreDue(c, today) && dayText(choreComes(c)!, today)}<CaretRight size={16} /></span>
         </button>
       </motion.div>
     )
@@ -105,7 +113,7 @@ export function Chores() {
           </div>
         </>
       )}
-      <p className="help" style={{ paddingTop: 14 }}>{on ? `When a rest starts it asks for one of these, ${pick === 'order' ? 'each in turn' : pick === 'random' ? 'at random' : 'and you pick which'}. ` : 'Rests do not ask for a chore now; Settings turns that on. '}One time is off the list once it is done. One that repeats comes back on its day and stays until it is done.</p>
+      <p className="help" style={{ paddingTop: 14 }}>{on ? `When a rest starts it asks for one of these, ${pick === 'order' ? 'each in turn' : pick === 'random' ? 'at random' : 'and you pick which'}${keep ? ', and once it is done, for the next' : ''}. ` : 'Rests do not ask for a chore now; Settings turns that on. '}One time is off the list once it is done. One that repeats comes back on its day and stays, overdue if that day goes by, until it is done.</p>
       <AnimatePresence>{open && chore && <ChoreSheet key={`chore-${open.n}`} c={chore} today={today} onClose={close} />}</AnimatePresence>
     </div>
   )
@@ -115,18 +123,20 @@ export function Chores() {
 function Composer({ today }: { today: string }) {
   const [draft, setDraft] = useState('')
   const [picked, setPicked] = useState<When | null>(null)
+  const [adds, setAdds] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const line = choreLine(draft, today)
   const when: When = picked ?? line.when ?? { repeat: null }
   const is = choreSet(when.repeat, when.due, today)
   const add = (text: string) => {
     const r = choresFrom(text, choresOf(current()), today)
-    actAll(r.add.map((x) => ({ type: 'chore/add', title: x.title, ...(picked ?? x.when ?? {}) })))
+    actAll(r.add.map((x) => ({ type: 'chore/add', title: x.title, ...(picked ?? x.when ?? {}), adds })))
     if (r.add.length) captured()
     setNote(r.note)
     if (r.add.length > 0 || !choreTitle(text)) {
       setDraft('')
       setPicked(null)
+      setAdds(false)
     }
   }
   return (
@@ -146,6 +156,7 @@ function Composer({ today }: { today: string }) {
         <motion.div className="chore-how" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
           <RepeatPicker value={when.repeat} due={is.due ?? null} today={today} onChange={(w) => setPicked({ ...when, ...w })} />
           <p className="help">{when.repeat ? `${repeatText(when.repeat)}, first ${nextText(is, today) || 'today'}.` : `One time${is.due ? `, on the list ${nextText(is, today)}` : ''}.`}</p>
+          {when.repeat && <Missed adds={adds} onChange={setAdds} />}
           <button type="button" className="btn" onClick={() => add(draft)}><Plus size={16} />Add</button>
         </motion.div>
       )}
@@ -179,6 +190,17 @@ function RepeatPicker({ value: r, due, today, onChange }: { value: ChoreRepeat |
   )
 }
 
+/** What missing one comes to, with what each choice means under it. */
+function Missed({ adds, onChange }: { adds: boolean; onChange: (adds: boolean) => void }) {
+  return (
+    <div className="chore-missed">
+      <span className="label">If you miss one</span>
+      <Seg label="If you miss one" value={adds ? 'adds' : 'once'} options={MISSED.map((m) => [m.adds ? 'adds' : 'once', m.label])} onChange={(k) => { if ((k === 'adds') === adds) return; tap(); onChange(k === 'adds') }} />
+      <p className="help">{missedHelp(adds)}</p>
+    </div>
+  )
+}
+
 function ChoreSheet({ c, today, onClose }: { c: Chore; today: string; onClose: () => void }) {
   const [v, setV] = useState(c.title)
   const [no, setNo] = useState<string | null>(null)
@@ -194,19 +216,29 @@ function ChoreSheet({ c, today, onClose }: { c: Chore; today: string; onClose: (
   useLeave(keep)
   const on = choreDue(c, today)
   const go = (what: (c: Chore) => void) => { onClose(); what(c) }
+  const late = lateText(c, today)
   return (
     // Its head's button only closes it: Done here is the chore's.
     <Sheet title={c.title} done="Close" onClose={onClose}>
       <div style={{ '--rest': REST_COLOR } as CSSProperties}>
+      {late && <p className="help chore-late">{late}.</p>}
       <div className="menu">
         <button type="button" onClick={() => go(finish)}><Check size={20} />Done</button>
         <button type="button" onClick={() => go(later)}><SunHorizon size={20} />{on ? 'Not today' : 'Put it on the list now'}</button>
+        {late && c.repeat && <button type="button" onClick={() => go(forget)}><Eraser size={20} />Forget the missed ones</button>}
       </div>
       <span className="label">What it is</span>
       <input className="field" value={v} aria-label="What the chore is" enterKeyHint="done" autoComplete="off" onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} />
       {no && <p className="error" role="status">{no}</p>}
       <span className="label">How often</span>
-      <RepeatPicker value={c.repeat ?? null} due={c.due ?? null} today={today} onChange={(w) => act({ type: 'chore/update', id: c.id, ...w })} />
+      <RepeatPicker value={c.repeat ?? null} due={choreComes(c)} today={today} onChange={(w) => act({ type: 'chore/update', id: c.id, ...w })} />
+      {c.repeat && <Missed adds={!!c.adds} onChange={(adds) => act({ type: 'chore/update', id: c.id, adds })} />}
+      <label className="label" htmlFor="chore-file">Not a chore? File it as a task</label>
+      <select id="chore-file" className="field" value="" onChange={(e) => { const to = e.target.value; go((x) => refile(x, to === 'tray' ? null : to)) }}>
+        <option value="" disabled>Pick a ledger</option>
+        {current().ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        <option value="tray">Tray</option>
+      </select>
       <div className="menu" style={{ marginTop: 14 }}>
         <button type="button" className="danger" onClick={() => go(remove)}><Trash size={20} />Take it off the list</button>
       </div>

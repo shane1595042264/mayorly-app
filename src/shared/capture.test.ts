@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
+import { choresOf, reduce, sampleState, type Action, type MayorlyState } from '@core/index'
 import { makeCapture, RETRY_AFTER_MS } from './capture'
 import type { AiClerk } from './ai/service'
 
@@ -107,11 +107,13 @@ describe('saying where a captured line went', () => {
 
   it('tells who asked how to take the line back, whatever it became', async () => {
     const start = Date.UTC(2026, 11, 22, 21, 0)
-    const lists = (e: ReturnType<typeof real>) => [e.state.entries, e.state.leisure.filter((x) => x.archivedAt === null), e.state.calendar.events].map((x) => x.length)
+    const lists = (e: ReturnType<typeof real>) => [e.state.entries, e.state.leisure.filter((x) => x.archivedAt === null), e.state.calendar.events, choresOf(e.state)].map((x) => x.length)
     for (const [line, filing] of [
       ['call the notary', { title: 'call the notary', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }],
       ['play Tetris', { title: 'play Tetris', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', leisure: true }],
       ['couch: Tetris', {}],
+      ['chore: descale the kettle', {}],
+      ['do the laundry', { title: 'do the laundry', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', chore: { repeat: { every: 'week', n: 1 }, due: null, adds: false } }],
       ['dentist tomorrow at 3', { title: 'Dentist', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', event: { start, end: start + 3_600_000 } }],
       ['dentist tomorrow', { title: 'Dentist', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', eventAsk: { day: '2026-12-22', minutes: 60 } }],
     ] as [string, object][]) {
@@ -131,6 +133,63 @@ describe('saying where a captured line went', () => {
     vi.useFakeTimers()
     await makeCapture(engine, { ...clerkFiling({}), fileEntry: vi.fn(busy) } as unknown as AiClerk, () => {}).captureLine('call the notary', false, (u) => undo.push(u))
     expect(undo).toEqual([[{ type: 'entry/delete', id: engine.state.entries.at(-1)!.id }]])
+  })
+
+  describe('a chore', () => {
+    const chore = (title: string, f: object) => ({ title, ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', chore: { repeat: null, due: null, adds: false, ...f } })
+    const weekly = { repeat: { every: 'week', n: 1, days: [1] } }
+    const list = (e: ReturnType<typeof real>) => choresOf(e.state).map((c) => [c.title, c.repeat, !!c.adds, !!c.byClerk])
+    const captured = async (engine: ReturnType<typeof real>, clerk: AiClerk, line: string, start = false) => {
+      const said: string[] = []
+      await makeCapture(engine, clerk, (n) => said.push(n.text)).captureLine(line, start)
+      return said.at(-1)
+    }
+
+    it('named as one goes on the list as written, and no clerk is asked', async () => {
+      const [engine, clerk] = [real(), clerkFiling({})]
+      const entries = engine.state.entries.length
+      expect(await captured(engine, clerk, 'chore: descale the kettle')).toBe("'descale the kettle' is on the chore list")
+      expect(await captured(engine, clerk, 'Chore: wash the towels every other Saturday')).toMatch(/^'wash the towels' is a chore: every other Saturday$/)
+      expect(await captured(engine, clerk, 'chore: Descale the kettle')).toBe("'descale the kettle' is a chore already")
+      expect(clerk.fileEntry).not.toHaveBeenCalled()
+      expect(engine.state.entries.length).toBe(entries)
+      expect(list(engine).map((c) => [c[0], c[2], c[3]])).toEqual([['descale the kettle', false, false], ['wash the towels', false, false]])
+    })
+
+    it('told by the clerk goes on it with how often, and says so', async () => {
+      const engine = real()
+      const clerk = clerkFiling(chore('do the laundry', weekly))
+      expect(await captured(engine, clerk, 'do the laundry')).toMatch(/^'do the laundry' is a chore: every Monday$/)
+      expect(list(engine)).toEqual([['do the laundry', weekly.repeat, false, true]])
+      expect(await captured(engine, clerk, 'laundry please')).toBe("'do the laundry' is a chore already: every Monday")
+      expect(await captured(engine, clerkFiling(chore('one practice problem', { ...weekly, adds: true })), 'one practice problem a week')).toBe("'one practice problem' is a chore: every Monday, and missed ones add up")
+      expect((clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls[1][3].chores.list).toEqual(['do the laundry: every Monday'])
+    })
+
+    it('out of the tray goes there too, named as one of what the sweep moved', async () => {
+      const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'waiting', title: 'water the ferns', ledgerId: null, doneAt: null, order: 99 }))
+      const lgl = ledger(engine, 'LGL')
+      const said: string[] = []
+      const clerk = clerkFiling({ title: 'call the notary', ledgerId: lgl.id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' }, new Map([['waiting', { ...chore('Water the ferns', weekly) }]]))
+      await makeCapture(engine, clerk, (n) => said.push(n.text)).captureLine('call the notary')
+      await vi.waitFor(() => expect(said.at(-1)).toBe(`'call the notary' went to ${lgl.name}. From the tray: 'Water the ferns' to the chores, every Monday`))
+      expect([engine.state.entries.some((e) => e.id === 'waiting'), list(engine)]).toEqual([false, [['Water the ferns', weekly.repeat, false, true]]])
+    })
+
+    it('started as it was captured stays the task on the desk', async () => {
+      const engine = real()
+      const said: string[] = []
+      await makeCapture(engine, clerkFiling(chore('do the laundry', weekly)), (n) => said.push(n.text)).captureLine('do the laundry', true)
+      await vi.waitFor(() => expect(said.at(-1)).toMatch(/reads as a chore\. You started it, so it stays a task/))
+      expect([list(engine), engine.state.desk.status]).toEqual([[], 'running'])
+    })
+
+    it('with no room on the list is a task', async () => {
+      const engine = real()
+      for (let i = 0; i < 100; i++) engine.act({ type: 'chore/add', title: `Job ${i}` })
+      expect(await captured(engine, clerkFiling({}), 'chore: one more')).toBe("The chore list is full: 'one more' is in the tray")
+      expect(engine.state.entries.at(-1)).toMatchObject({ title: 'one more', ledgerId: null })
+    })
   })
 
   it('asks for the time of a day with none, and files nothing meanwhile', async () => {

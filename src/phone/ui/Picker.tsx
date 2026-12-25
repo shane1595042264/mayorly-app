@@ -171,8 +171,8 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   const preview = (() => {
     const f = prefixClerk.file(q.trim(), s.ledgers)
     const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
-    const named = !!ledger || !!f.leisure
-    const where = f.leisure ? 'Goes to the couch, one coin a block' : ledger ? `Goes to ${ledger.name}` : keys ? 'The clerk files it' : 'Goes to the tray'
+    const named = !!ledger || !!f.leisure || !!f.chore
+    const where = f.chore ? 'Goes to the chores' : f.leisure ? 'Goes to the couch, one coin a block' : ledger ? `Goes to ${ledger.name}` : keys ? 'The clerk files it' : 'Goes to the tray'
     // How to file by ledger is a line of its own under the list, shown when nothing matched.
     // A first word that names a ledger, typed without its colon, gets the hint for that ledger.
     // The hint shows only when the first word is (nearly) a ledger's name or code, typed without

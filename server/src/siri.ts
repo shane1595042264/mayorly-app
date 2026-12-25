@@ -183,10 +183,10 @@ export async function siri(raw: unknown, { command, phone, talk }: Asked, now: n
         const { filed } = r.result
         // On this phone's own copy too, under the same id: what else was asked for in the same breath is done with it there.
         if (filed) s = reduce(s, { type: 'entry/capture', text: line }, { ...ctxAt(now), newId: () => filed.id }).state
-        const undo: Action[] = filed ? [{ type: filed.kind === 'couch' ? 'leisure/delete' : 'entry/delete', id: filed.id }] : []
+        const undo: Action[] = filed ? [{ type: filed.kind === 'couch' ? 'leisure/delete' : filed.kind === 'chore' ? 'chore/remove' : 'entry/delete', id: filed.id }] : []
         return { undo, where: whereIs(load(doc ?? raw), undo) }
       } catch (err) {
-        // It is on the couch list already.
+        // It is on the couch list, or a chore, already.
         if (err instanceof ToolError) return { undo: [], where: null }
         throw err
       }

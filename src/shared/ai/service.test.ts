@@ -123,27 +123,28 @@ describe('when the person\'s own key fails', () => {
   })
 })
 
+/** A clerk with one key, whose model says this to every line. */
+const answering = async (text: string) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+  dirs.push(dir)
+  const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+  let checking = true
+  const bodies: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes('/models?')) return Response.json({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }] })
+    if (checking) return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
+    bodies.push(String(init?.body ?? ''))
+    return Response.json({ candidates: [{ content: { parts: [{ text }] } }] })
+  }))
+  await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
+  checking = false
+  return { clerk, bodies }
+}
+
 describe('a line for the calendar', () => {
   const ledgers = [{ id: 'l1', code: 'HLT', name: 'Health', criterion: 'Doctors, dentists and staying well' }] as never
   const TZ = 'America/Chicago'
   const NOW = Date.UTC(2026, 11, 21, 15, 0)
-  const answering = async (text: string) => {
-    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
-    dirs.push(dir)
-    const clerk = new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
-    let checking = true
-    const bodies: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/models?')) return Response.json({ models: [{ name: 'models/gemini-3.1-flash-lite', supportedGenerationMethods: ['generateContent'] }] })
-      if (checking) return Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
-      bodies.push(String(init?.body ?? ''))
-      return Response.json({ candidates: [{ content: { parts: [{ text }] } }] })
-    }))
-    await clerk.addKey(`AQ.${'dummy_'.repeat(8)}`)
-    checking = false
-    return { clerk, bodies }
-  }
-
   it('is an event at its time in the calendar\'s zone, never an entry', async () => {
     const { clerk, bodies } = await answering('{"ledgerCode":"CALENDAR","confidence":0.9,"title":"Dentist","estimateMin":null,"event":{"date":"2026-12-22","time":"15:00","minutes":30}}')
     const f = await clerk.fileEntry('dentist tomorrow at 3 for half an hour', ledgers, [], { calendar: { now: NOW, tz: TZ } })
@@ -176,6 +177,40 @@ describe('a line for the calendar', () => {
     expect(out.get('a')).toMatchObject({ ledgerId: null, title: 'Physio', event: { start, end: start + 45 * 60_000 } })
     expect(out.get('b')).toMatchObject({ ledgerId: null, eventAsk: { day: '2026-12-23', minutes: 60 } })
     expect(out.get('c')).toMatchObject({ ledgerId: 'l1' })
+  })
+})
+
+describe('a line that is a chore', () => {
+  const ledgers = [{ id: 'l1', code: 'HOM', name: 'Home', criterion: 'The flat, and what it needs' }] as never
+  const chores = { today: '2026-12-21', list: ['Water the ferns: every week'] }
+  const row = (chore: object | null, title: string) => ({ ledgerCode: 'CHORE', confidence: 0.9, title, estimateMin: null, chore })
+
+  it('goes on the chore list, with how often and whether missed ones add up', async () => {
+    for (const [chore, is] of [
+      [{ repeat: 'every week', addsUp: false }, { repeat: { every: 'week', n: 1, days: [1] }, adds: false }], [{ repeat: 'every Sunday', addsUp: true }, { repeat: { every: 'week', n: 1, days: [0] }, adds: true }],
+      [{ repeat: 'once', addsUp: true }, { repeat: null, due: null, adds: false }], [{ repeat: 'tomorrow' }, { repeat: null, due: '2026-12-22', adds: false }],
+      // Words nobody can read, and none at all, are once.
+      [{ repeat: 'when the moon is full', addsUp: true }, { repeat: null, due: null, adds: false }], [null, { repeat: null, due: null, adds: false }],
+    ] as [object | null, object][]) {
+      const { clerk, bodies } = await answering(JSON.stringify(row(chore, 'Do the laundry')))
+      const f = await clerk.fileEntry('do the laundry', ledgers, [], { chores })
+      expect(f, JSON.stringify(chore)).toMatchObject({ title: 'Do the laundry', ledgerId: null, chore: is })
+      expect(bodies[0]).toContain('Water the ferns: every week')
+    }
+  })
+
+  it('is only offered where there is a chore list', async () => {
+    const { clerk, bodies } = await answering(JSON.stringify(row({ repeat: 'every week' }, 'Do the laundry')))
+    const f = await clerk.fileEntry('do the laundry', ledgers)
+    expect(bodies[0]).not.toContain('CHORE')
+    expect([f?.chore, f?.confidence]).toEqual([undefined, 'unsure'])
+  })
+
+  it('in a tray sweep, as a row', async () => {
+    const { clerk } = await answering(JSON.stringify([{ n: 1, ...row({ repeat: 'every month', addsUp: false }, 'Descale the kettle') }, { n: 2, ledgerCode: 'HOM', confidence: 0.9, estimateMin: null }]))
+    const out = await clerk.fileMany([{ id: 'a', title: 'descale the kettle' }, { id: 'b', title: 'new curtains' }], ledgers, [], { chores })
+    expect(out.get('a')).toMatchObject({ ledgerId: null, title: 'Descale the kettle', chore: { repeat: { every: 'month', n: 1 }, adds: false } })
+    expect(out.get('b')).toMatchObject({ ledgerId: 'l1' })
   })
 })
 

@@ -1,6 +1,6 @@
 import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
-import { brief, type Filing, type Ledger } from '@core/index'
+import { brief, whenOf, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
 import { ask, type AnswerBit, type Answered, type Question } from './answer'
 import { betterModel, costMicroUsd, pickable, quickModel, rankModels } from './catalog'
@@ -12,6 +12,7 @@ import { MORE_HEDGE_MS, MORE_MS, MORE_TOKENS } from '../more'
 import { askAround, notThatModel, readRoom, type Reading, type ReadOptions } from './reader'
 import type { LocalKey, LocalRemoval } from './vault'
 import { dayKey, wallClock, zonedEpoch } from '../windows'
+import { oftenText } from '../chores'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
@@ -105,6 +106,8 @@ export interface TrayFiling {
   title?: string
   /** Something for the calendar with no time said: it waits in the tray until one is. */
   eventAsk?: EventAsk
+  /** A chore: it goes on the chore list, so often, under the name in `title`. */
+  chore?: NonNullable<Filing['chore']>
 }
 
 /** A line the clerk read as something for the calendar on a day, with no time said. */
@@ -128,13 +131,30 @@ export interface FileOptions {
   precedents?: string[]
   /** The calendar's clock: with it, a line at a set time may go on the calendar instead of a ledger. */
   calendar?: { now: number; tz: string }
+  /** With it a line may go on the chore list. `today`: the chores' day, which "tomorrow" is told by. `list`: what is on the list, each with how often. */
+  chores?: { today: string; list: string[] }
+}
+
+/** How often a chore is done, in words `whenOf` reads: whatever else a model says is once. */
+const CHORE_RULE = [
+  'CHORE is the chore list, which the user\'s rests ask from. It is for a small job of a few minutes to do between other work: dishes, laundry, taking the bins out, cleaning or tidying something, watering plants, checking, filling or fixing some small thing around the home. It is also for any small thing the line says to do again and again, such as one practice problem every week, and for a line that calls itself a chore. Such a job is CHORE even where a ledger covers the home, unless a house rule says otherwise. Not CHORE: a project or a job that takes a sitting of work, an errand with a deadline, anything with other people, a job\'s or a school\'s own work.',
+  'For CHORE give chore: {"repeat": string, "addsUp": boolean}. repeat is one of these forms: "once", "every day", "every 3 days", "every week", "every Sunday", "every Mon and Thu", "every other Friday", "every month", "every month on the 1st", "every 3 months", "tomorrow", "on 2026-12-30". Use what the line says. When it says nothing: for a job that plainly has to be done again in every home, its usual rhythm (laundry "every week", vacuuming "every week", changing the sheets "every 2 weeks"), and "once" for everything else, also for a job named with one certain thing or a reason.',
+  'addsUp: what missing it means. true only when each one missed still has to be done by itself, as with practice, study or a weekly exercise; false when doing it once makes up for all that were missed, as with laundry, cleaning and any upkeep. false for "once".',
+].join(' ')
+const choreField = (o: FileOptions) => (o.chores ? ', "chore": {"repeat": string, "addsUp": boolean} or null' : '')
+const choreList = (o: FileOptions) => (o.chores?.list.length ? `\nOn the chore list already, with how often:\n${o.chores.list.map((c) => `- ${c}`).join('\n')}\n` : '')
+/** The model's chore as the list keeps it; a repeat nobody can read is once. */
+function choreOf(v: unknown, today: string): NonNullable<Filing['chore']> {
+  const j = v && typeof v === 'object' ? (v as { repeat?: unknown; addsUp?: unknown }) : {}
+  const when = typeof j.repeat === 'string' ? whenOf(j.repeat, today) : null
+  return { repeat: when?.repeat ?? null, due: when?.due ?? null, adds: !!when?.repeat && j.addsUp === true }
 }
 
 const CALENDAR_RULE =
   'CALENDAR is for something that happens at a set time, not a task to work on: an appointment, a meeting, a call booked for a time, a class, a dinner, a flight, a haircut, or a line that asks to put something on the calendar. For CALENDAR give event: {"date": "YYYY-MM-DD", "time": "HH:MM" or null, "minutes": number or null} on the user\'s clock: the day it is on (today when none is said), the time when one is said, else null, and how long when said. Something to get done by a day or a time is a task with a deadline, in a ledger, not CALENDAR.'
 const calendarField = (o: FileOptions) => (o.calendar ? ', "event": {"date": string, "time": string or null, "minutes": number or null} or null' : '')
 /** In a sweep, a calendar row names its event: the entry's title is the line as typed. */
-const calendarTitle = (o: FileOptions) => (o.calendar ? ', "title": for CALENDAR the event\'s short name without the day, the time or the words about the calendar, else null' : '')
+const calendarTitle = (o: FileOptions) => (o.calendar ? `, "title": for CALENDAR the event\'s short name without the day, the time or the words about the calendar, ${o.chores ? 'for CHORE what to do without how often, ' : ''}else null` : '')
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** The day and time now, as the clerk reads a line's "tomorrow at 3". */
 const calendarNow = (o: FileOptions) => {
@@ -457,8 +477,8 @@ export class AiClerk {
   async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<ClerkFiling | null> {
     if (!this.canFile()) return null
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts) + calendarField(opts)
-    const cal = opts.calendar ? ', CALENDAR' : ''
+    const sess = sessionField(opts) + calendarField(opts) + choreField(opts)
+    const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. The user typed one line into the capture tray.',
       `Decide which ledger it belongs to from the list, by each ledger\'s criterion. ${opts.newLedgers ? NEW_LEDGER_RULE : 'Never invent a ledger.'}`,
@@ -469,13 +489,14 @@ export class AiClerk {
         ? `Reply with JSON only, no prose: {"ledgerCode": one of ${codes}, LEISURE${cal} or NEW, "confidence": number from 0 to 1, "title": string, "estimateMin": number or null${sess}, "newLedger": {"name": string, "criterion": string} or null, "fallbackCode": one of ${codes} or null}. ledgerCode is never null.`
         : `Reply with JSON only, no prose: {"ledgerCode": one of ${codes}, LEISURE${cal}, "confidence": number from 0 to 1, "title": string, "estimateMin": number or null${sess}}. ledgerCode is never null.`,
       opts.calendar ? CALENDAR_RULE : '',
+      opts.chores ? CHORE_RULE : '',
       CONFIDENCE_RULE,
-      `title: the entry as a short line in the user\'s own words, without the ledger name, tags such as #dance, or the time estimate${opts.calendar ? ', and for CALENDAR without the day, the time or the words about the calendar' : ''}.`,
+      `title: the entry as a short line in the user\'s own words, without the ledger name, tags such as #dance, or the time estimate${opts.calendar ? ', and for CALENDAR without the day, the time or the words about the calendar' : ''}${opts.chores ? ', and for CHORE without how often it is done or that it is a chore' : ''}.`,
       'estimateMin: the minutes if the line states a duration (~20, 20 min, 1h), otherwise null.',
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${calendarNow(opts)}\nLine: ${text}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nLine: ${text}`
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
@@ -484,6 +505,10 @@ export class AiClerk {
       const quoted = `'${brief(title)}'`
       if (parsed.ledgerCode?.toUpperCase() === 'LEISURE') {
         return { title, ledgerId: null, estimateMin: parsed.estimateMin, log: `couch ${quoted}: entertainment (clerk, ${model})`, model, confidence: confidenceOf(parsed.confidence), leisure: true }
+      }
+      if (parsed.ledgerCode?.toUpperCase() === 'CHORE' && opts.chores) {
+        const chore = choreOf(parsed.chore, opts.chores.today)
+        return { title, ledgerId: null, estimateMin: null, log: `chore ${quoted}: ${oftenText(chore)} (clerk, ${model})`, model, confidence: confidenceOf(parsed.confidence), chore }
       }
       // On the calendar, at its time: an event, never an entry. With no day the clerk could read, it is filed as a task.
       const when = parsed.ledgerCode?.toUpperCase() === 'CALENDAR' && opts.calendar ? eventOf(parsed.event, opts.calendar.tz) : null
@@ -533,8 +558,8 @@ export class AiClerk {
     const out = new Map<string, TrayFiling>()
     if (!this.pick() || entries.length === 0) return out
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts) + calendarField(opts) + calendarTitle(opts)
-    const cal = opts.calendar ? ', CALENDAR' : ''
+    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + calendarTitle(opts)
+    const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. Here are entries waiting in the tray, each with a number.',
       `For each, decide which ledger it belongs to by each ledger\'s criterion. ${opts.newLedgers ? `${NEW_LEDGER_RULE} Entries that need the same new ledger give it the same name.` : 'Never invent a ledger.'}`,
@@ -545,13 +570,14 @@ export class AiClerk {
         ? `Reply with JSON only, no prose and no wrapper object: an array of {"n": number, "ledgerCode": one of ${codes}, LEISURE${cal} or NEW, "confidence": number from 0 to 1, "estimateMin": number or null${sess}, "newLedger": {"name": string, "criterion": string} or null, "fallbackCode": one of ${codes} or null}, one per entry. ledgerCode is never null.`
         : `Reply with JSON only, no prose and no wrapper object: an array of {"n": number, "ledgerCode": one of ${codes}, LEISURE${cal}, "confidence": number from 0 to 1, "estimateMin": number or null${sess}}, one per entry. ledgerCode is never null.`,
       opts.calendar ? CALENDAR_RULE : '',
+      opts.chores ? CHORE_RULE : '',
       CONFIDENCE_RULE,
       'estimateMin: the minutes if the entry states a duration, otherwise null.',
       opts.sessions ? SESSION_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
     // An answer with no rows in it (an empty one, prose) hands over to the next model, as a single line's does.
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
       const rows = parseRows(r.text)
@@ -566,6 +592,11 @@ export class AiClerk {
         const code = typeof row.ledgerCode === 'string' ? row.ledgerCode : null
         if (code?.toUpperCase() === 'LEISURE') {
           out.set(entry.id, { ledgerId: null, estimateMin: null, log: `couch '${brief(entry.title)}': entertainment (clerk, ${model}, from the tray)`, model, confidence: 'sure', leisure: true })
+          continue
+        }
+        if (code?.toUpperCase() === 'CHORE' && opts.chores) {
+          const chore = choreOf(row.chore, opts.chores.today)
+          out.set(entry.id, { ledgerId: null, estimateMin: null, log: `chore '${brief(entry.title)}': ${oftenText(chore)} (clerk, ${model}, from the tray)`, model, confidence: 'sure', chore, title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 160) : undefined })
           continue
         }
         const when = code?.toUpperCase() === 'CALENDAR' && opts.calendar ? eventOf(row.event, opts.calendar.tz) : null
@@ -1215,7 +1246,7 @@ const houseRules = (rules: string[]) => (rules.length ? `\nHouse rules:\n${rules
 const precedentList = (o: FileOptions) => (o.precedents?.length ? `\nEarlier lines filed by the user that start the same way; file alike unless a house rule says otherwise:\n${o.precedents.map((p) => `- ${p}`).join('\n')}\n` : '')
 
 /** The array of rows, whether it came bare, wrapped in an object, or fenced in markdown. */
-function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; title?: unknown }[] | null {
+function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; title?: unknown }[] | null {
   const body = text.replace(/```(?:json)?/gi, '').trim()
   const start = body.search(/[[{]/)
   if (start < 0) return null
@@ -1266,14 +1297,14 @@ function proposedLedger(raw: unknown, confidence: unknown): { name: string; crit
   return { name: name.charAt(0).toUpperCase() + name.slice(1), criterion, confidence: confidenceValue(confidence) ?? 0 }
 }
 
-function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown } | null {
+function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown; chore?: unknown } | null {
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
   try {
-    const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown }
+    const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown }
     if (typeof j.title !== 'string') return null
     const est = typeof j.estimateMin === 'number' && j.estimateMin > 0 ? Math.round(j.estimateMin) : null
-    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event }
+    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event, chore: j.chore }
   } catch {
     return null
   }

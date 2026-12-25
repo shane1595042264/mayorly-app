@@ -340,13 +340,14 @@ function Chores({ open }: { open?: () => void }) {
   const set = (patch: Partial<S['chores']>) => act({ type: 'settings/update', patch: { chores: { ...c, ...patch } } })
   return (
     <section>
-      <h2 className="section-title" data-setting="Chores, chore list, housework, cleaning, dishes, rest, prompt, routine, habit, every day, weekly, repeat">Chores</h2>
+      <h2 className="section-title" data-setting="Chores, chore list, housework, cleaning, dishes, rest, prompt, routine, habit, every day, weekly, repeat, next chore, keep asking, overdue, missed, add up, accumulate, chore debt">Chores</h2>
       <div className="list">
         <ScopedRow k="chores" title="Ask for a chore on a rest" sub="One thing from the list when a rest starts" also="Which one goes with it; the list is always the same everywhere."><Toggle label="Ask for a chore on a rest" on={c.on} onChange={(on) => set({ on })} /></ScopedRow>
+        {c.on && <label className="row"><span className="row-main"><span className="row-title">Then ask for the next one</span><span className="row-sub">Until the rest is over or the list is empty</span></span><Toggle label="Then ask for the next one" on={c.keep} onChange={(keep) => set({ keep })} /></label>}
       </div>
       <span className="label">Which one</span>
       <Seg label="Which chore a rest asks for" value={c.pick} options={[['order', 'In turn'], ['random', 'Random'], ['choose', 'I pick']]} onChange={(pick) => set({ pick })} />
-      <p className="help">It shows on the Desk and in the notification at the end of a focus block. No coins, and nothing is counted. {n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`}</p>
+      <p className="help">It shows on the Desk and in the notification at the end of a focus block. No coins. One you add while a rest is on is asked for in that rest. {n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`}</p>
       {open && <div className="btn-row" style={{ marginTop: 10 }}><button type="button" className="btn" onClick={() => { tap(); open() }}><Broom size={18} />Open the chores</button></div>}
     </section>
   )

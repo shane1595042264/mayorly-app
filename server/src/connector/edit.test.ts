@@ -25,7 +25,7 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
   'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': 'mayorly_update_entry',
   'entry/cue-add': 'mayorly_update_entry', 'entry/cue-delete': 'mayorly_update_entry', 'entry/cue-edit': { not: 'switch_rules rewrites the list' }, 'entry/watch': 'mayorly_update_entry', 'entry/move': 'mayorly_update_entry',
-  'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch', 'entry/toEvent': { not: 'the clerk reads a tray line as an event; mayorly_add_event adds one' },
+  'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch', 'entry/toChore': 'mayorly_chore', 'chore/toEntry': 'mayorly_chore', 'entry/toEvent': { not: 'the clerk reads a tray line as an event; mayorly_add_event adds one' },
   'entry/file': { not: "the clerk's own filing" }, 'entry/confirm': { not: 'setting the same ledger settles it' }, 'rule/explain': { not: 'an answer to the clerk; mayorly_house_rule says the rule' },
   'trash/drop': 'mayorly_empty_trash', 'trash/empty': 'mayorly_empty_trash',
   'rule/add': 'mayorly_house_rule', 'rule/update': 'mayorly_house_rule', 'rule/delete': 'mayorly_house_rule',
@@ -403,13 +403,31 @@ describe('chores', () => {
     expect(r).toMatchObject({ summary: 'The chore is now "Clean the bathroom", every 3 days.', chore: { on_the_list: true } })
     const done = await ok('mayorly_chore', { action: 'done', chore_id: bath.id })
     expect(done.chore).toMatchObject({ on_the_list: false, repeat: 'every 3 days' })
-    expect(done.summary).toMatch(/^"Clean the bathroom" is done, every 3 days, next on /)
+    expect(done.summary).toMatch(/^"Clean the bathroom" is done, next on /)
     expect((await ok('mayorly_chore', { action: 'update', chore_id: lamp.id, day: '2031-02-03' })).chore).toMatchObject({ on_the_list: false, comes_up: '2031-02-03' })
     expect((await ok('mayorly_list_chores')).summary).toMatch(/^2 chores, 0 on the list now\./)
     expect((await ok('mayorly_chore', { action: 'done', chore_id: lamp.id })).summary).toBe('"Fix the lamp" is done and off the list.')
     expect((await ok('mayorly_list_chores')).chores).toHaveLength(1)
     expect((await ok('mayorly_chore', { action: 'not_done', chore_id: lamp.id })).chore.title).toBe('Fix the lamp')
     for (const bad of [{ repeat: 'whenever' }, { day: 'soon' }]) expect((await call('mayorly_chore', { action: 'update', chore_id: lamp.id, ...bad })).error, JSON.stringify(bad)).toBe(true)
+  })
+
+  it('come out of the tasks and go back to them, and add up only where that is said', async () => {
+    const id = idOf('fix the sink')
+    const r = await ok('mayorly_chore', { action: 'from_task', entry_id: id, repeat: 'every week' })
+    expect(r).toMatchObject({ summary: '"fix the sink" is a chore now, every Monday, and no longer a task.', chore: { missed_ones_add_up: false, on_the_list: true } })
+    expect((await doc()).state.entries.some((e: any) => e.id === id)).toBe(false)
+    expect((await ok('mayorly_chore', { action: 'update', chore_id: r.chore.id, adds_up: true })).chore).toMatchObject({ missed_ones_add_up: true, repeat: 'every monday' })
+    const back = await ok('mayorly_chore', { action: 'to_task', chore_id: r.chore.id, ledger: 'WRK' })
+    expect(back.entry).toMatchObject({ title: 'fix the sink' })
+    expect((await ok('mayorly_list_chores')).chores).toEqual([])
+    const { added: [once] } = await ok('mayorly_chore', { action: 'add', title: 'Fix the lamp' })
+    for (const bad of [{ action: 'update', chore_id: once.id, adds_up: true }, { action: 'from_task', entry_id: 'nobody' }, { action: 'to_task', chore_id: once.id, ledger: 'No such' }]) expect((await call('mayorly_chore', bad)).error, JSON.stringify(bad)).toBe(true)
+  })
+
+  it('are captured by name, as in the app, with how often in the words', async () => {
+    expect((await ok('mayorly_capture', { text: 'chore: descale the kettle every month on the 1st' })).filed).toMatchObject({ kind: 'chore', title: 'descale the kettle' })
+    expect((await ok('mayorly_list_chores')).chores).toMatchObject([{ title: 'descale the kettle', repeat: 'every month on the 1st', missed_ones_add_up: false }])
   })
 
   it('answers the rest that asked for one, from the chat', async () => {
@@ -441,7 +459,7 @@ describe('chores', () => {
     await pool.query('UPDATE states SET state = $2 WHERE user_id = $1', [user, JSON.stringify(accountCopy(mac))])
     const list = await ok('mayorly_list_chores')
     expect(list).toMatchObject({ asked_now: { title: 'Dishes', done: false }, settings: { on: false } })
-    expect(list.summary).toBe('1 chore. Each rest asks for one, in turn. MacBook, which runs the desk, has that for itself.')
+    expect(list.summary).toBe('1 chore. Each rest asks for one, in turn, and once it is done for the next. MacBook, which runs the desk, has that for itself.')
   })
 })
 
@@ -456,7 +474,7 @@ describe('settings', () => {
     const view = await ok('mayorly_get_settings')
     await ok('mayorly_update_settings', { timer: view.timer, chores: view.chores, calendar: view.calendar, clerk: view.clerk, computer: view.computer })
     expect((await doc()).state.settings).toEqual(s)
-    expect((await ok('mayorly_update_settings', { chores: { pick: 'choose' } })).chores).toEqual({ on: true, pick: 'choose' })
+    expect((await ok('mayorly_update_settings', { chores: { pick: 'choose', keep_asking: false } })).chores).toEqual({ on: true, pick: 'choose', keep_asking: false })
     for (const bad of [{ calendar: { time_zone: 'Mars/Base' } }, { calendar: { your_hours: { monday: ['17:00-09:00'] } } }, { calendar: { session_min: 120, session_max: 60 } }, { timer: { focus_min: 0 } }, { computer: { hotkeys: { capture: 'N' } } }, {}]) expect((await call('mayorly_update_settings', bad)).error, JSON.stringify(bad)).toBe(true)
   })
 

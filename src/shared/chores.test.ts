@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cleanRepeat, type Chore, type ChoreRepeat } from '@core/index'
-import { choreLine, choreRefused, choresFrom as from, dayText, isList, repeatText, whenOf } from './chores'
+import { choresOf, cleanRepeat, reduce, sampleState, type Action, type Chore, type ChoreRepeat, type MayorlyState } from '@core/index'
+import { choreLine, choreRefused, choresFrom as from, dayFor, dayText, doneText, filedText, isList, laterOf, movedBack, repeatText, whenOf } from './chores'
 
 const chore = (title: string, i = 0): Chore => ({ id: `${title}-${i}`, title, createdAt: 0, seq: 1, askedAt: null, doneAt: null, removedAt: null })
 
@@ -93,5 +93,45 @@ describe('writing the chore list', () => {
     expect(isList('Mop  \r\n\r\n  Dust')).toBe(true)
     expect(isList('Mop\n')).toBe(false)
     expect(isList('Mop the hall')).toBe(false)
+  })
+})
+
+describe('a chore put off, missed, moved', () => {
+  const TODAY = '2026-12-21'
+  const c = (over: Partial<Chore> = {}): Chore => ({ id: 'c', title: 'Wash the towels', createdAt: 0, doneAt: null, askedAt: null, removedAt: null, seq: 0, repeat: { every: 'week', n: 1, days: [0] }, due: '2026-12-20', ...over }) as Chore
+
+  it('not today keeps the day it was for, and one ahead comes onto the list now', () => {
+    expect(laterOf(c(), TODAY)).toMatchObject({ to: { off: '2026-12-22' } })
+    expect(dayFor(c(), '2026-12-24', TODAY)).toEqual({ off: '2026-12-24' })
+    expect(dayFor(c(), TODAY, TODAY)).toEqual({ off: null })
+    expect(dayFor(c({ due: '2026-12-27' }), null, TODAY)).toEqual({ due: TODAY })
+  })
+
+  it('says how many more there are to do where they add up, and else when it is next', () => {
+    expect(doneText(c({ adds: true, due: '2026-12-13' }), TODAY)).toBe('Done: Wash the towels. 2 more to do.')
+    expect(doneText(c({ due: '2026-12-27' }), TODAY)).toBe('Done: Wash the towels. Next on Sunday.')
+    expect(doneText(c({ repeat: null, due: null }), TODAY)).toBe('Done: Wash the towels.')
+  })
+
+  it('says what it is on the list as', () => {
+    expect(filedText(c())).toBe('is a chore: every Sunday')
+    expect(filedText(c({ adds: true }))).toBe('is a chore: every Sunday, and missed ones add up')
+    expect(filedText(c({ repeat: null }))).toBe('is on the chore list')
+  })
+
+  it('goes back as it was when a move is taken back, with what the clerk learned of it', () => {
+    let n = 0
+    const ctx = { now: Date.UTC(2026, 11, 21, 15), newId: () => `n${++n}`, random: () => 0.5, device: 'here' }
+    const run = (s: MayorlyState, ...as: Action[]) => as.reduce((x, a) => reduce(x, a, ctx).state, s)
+    const s = run(sampleState(ctx.now, ctx.newId), { type: 'entry/add', ledgerId: null, title: 'Dust the shelves' } as Action)
+    const e = s.entries.at(-1)!
+    const seen = (x: MayorlyState) => ({ entries: x.entries.map((y) => [y.id, y.title, y.ledgerId]).sort(), chores: choresOf(x).map((y) => [y.id, y.title]), rules: x.houseRules.map((y) => y.text) })
+    const there = run(s, { type: 'entry/toChore', id: e.id })
+    expect(seen(there).chores.map((y) => y[1])).toEqual([e.title])
+    expect(seen(run(there, ...movedBack(s, there)))).toEqual(seen(s))
+    const listed = run(s, { type: 'chore/add', title: 'Wash the towels', byClerk: true } as Action)
+    const back = run(listed, { type: 'chore/toEntry', id: choresOf(listed)[0].id, ledgerId: s.ledgers[0].id })
+    expect(choresOf(back)).toEqual([])
+    expect(seen(run(back, ...movedBack(listed, back)))).toEqual(seen(listed))
   })
 })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { MicrophoneSlash } from '@phosphor-icons/react'
-import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, startOfDay, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, shownChore, startOfDay, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import type { EyeRing } from '../../../shared/eyes'
 import { REST_COLOR } from '../../../shared/impact'
@@ -69,7 +69,7 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   const held = s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here
   const kind = b.kind === 'rest' ? 'Rest' : b.kind === 'leisure' ? 'On the couch' : 'Focus'
   // What the rest asks for is its title, and stays there struck off once you did it.
-  const asked = askedChore(s)
+  const asked = shownChore(s, now) ?? askedChore(s)
   const state = held
     ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device!.name}`
     : v.status === 'paused' ? `${kind}, on hold` : v.status === 'ready' ? `${kind}, ready to start` : kind
@@ -251,7 +251,7 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
         if (st === 'running') void dispatch({ type: 'desk/pause' })
         else if (st === 'paused' || st === 'ready') void dispatch({ type: 'desk/resume' })
       } else if (a === 'immersive.chore' || a === 'immersive.another') {
-        const asked = askedChore(s)
+        const asked = shownChore(s, Date.now()) ?? askedChore(s)
         if (!asked || e.repeat) return
         e.preventDefault()
         recordUse(a)
@@ -271,7 +271,7 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
   const hold = keysFor('immersive.hold', s.settings)[0]
   const leave = keysFor('immersive.close', s.settings)[0]
   const hk = s.settings.hotkeys.immersive
-  const asked = askedChore(s)
+  const asked = shownChore(s, now) ?? askedChore(s)
   const [did, other] = [keysFor('immersive.chore', s.settings)[0], keysFor('immersive.another', s.settings)[0]]
   const keys = [asked?.chore && did ? `${keyLabel(did)} ${asked.done ? 'if it is not done' : 'when it is done'}` : null, asked && !asked.done && asked.others.length && other ? `${keyLabel(other)} for ${asked.chore ? 'another' : 'the first'}` : null, s.desk.block && hold ? `${keyLabel(hold)} to ${s.desk.status === 'running' ? 'hold' : s.desk.status === 'ready' ? 'start' : 'resume'}` : null, leave ? `${keyLabel(leave)}${hk ? ` or ${hotkeyLabel(hk)}` : ''} to leave` : null].filter(Boolean).join('     ')
   // The face is in the task's colour (its ledger's); the part of the block gone is water in it, the

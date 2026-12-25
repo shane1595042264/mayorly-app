@@ -229,8 +229,9 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
     if (r.kind === 'choose') return r.options.length > 1 ? 'Which one?' : r.says
     if (r.kind === 'capture') {
       const landed = await landing[nth]
-      // As it was filed, and with whatever else was to be said of it. What is on the couch already is not put there twice.
-      return landed && !landed.undo.length ? `Already on the couch: ${prefixClerk.file(r.line, shell.state().ledgers).title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? []) ?? r.line}${r.says.slice(`Added: ${r.line}`.length)}`
+      // As it was filed, and with whatever else was to be said of it. What is on the couch or a chore already is not put there twice.
+      const plain = prefixClerk.file(r.line, shell.state().ledgers)
+      return landed && !landed.undo.length ? `Already ${plain.chore ? 'a chore' : 'on the couch'}: ${plain.title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? []) ?? r.line}${r.says.slice(`Added: ${r.line}`.length)}`
     }
     // Sleep, and an answer to nothing: for a computer, which listens by itself.
     if (r.kind === 'say') return r.says === 'Never mind' ? refused : r.own ? 'That is for a computer that listens' : after ? r.says.replace(/^Already on /, 'On ') : r.says
@@ -490,14 +491,16 @@ function titleOf(s: MayorlyState, undo: Action[]): string | null {
   const a = undo[0]
   if (a?.type === 'leisure/delete') return s.leisure.find((l) => l.id === a.id)?.title ?? null
   if (a?.type === 'calendar/event-delete') return s.calendar.events.find((e) => e.id === a.id)?.title ?? null
+  if (a?.type === 'chore/remove') return s.chores.find((c) => c.id === a.id)?.title ?? null
   return a?.type === 'entry/delete' ? (s.entries.find((e) => e.id === a.id)?.title ?? null) : null
 }
 
-/** Where a line just added is now, by what would take it back: its ledger's name, the tray, the couch or the calendar. */
+/** Where a line just added is now, by what would take it back: its ledger's name, the tray, the couch, the chores or the calendar. */
 export function whereIs(s: MayorlyState, undo: Action[]): string | null {
   const a = undo[0]
   if (a?.type === 'leisure/delete') return 'the couch'
   if (a?.type === 'calendar/event-delete') return 'the calendar'
+  if (a?.type === 'chore/remove') return 'the chores'
   if (a?.type !== 'entry/delete') return null
   const ledgerId = s.entries.find((e) => e.id === a.id)?.ledgerId
   return s.ledgers.find((l) => l.id === ledgerId)?.name ?? 'the tray'

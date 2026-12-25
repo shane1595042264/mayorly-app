@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
-  afterRest, balance, blockView, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openFlow, reduce,
+  afterRest, balance, blockView, choresOf, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openFlow, reduce,
   SLEEP_GAP_MS, startAction, switchBack, switchSession, unheld, wordsOf,
   type Action, type Ctx, type FoundTask, type LeisureItem, type MayorlyState,
 } from './core.js'
 import { alsoPrompted, beforePrompt } from '../../../src/shared/aiswitch'
+import { oftenText } from '../../../src/shared/chores'
 import { offered, taskAsked, titled, MAX_CHOICES, type Choice } from '../../../src/shared/voice'
 import { noDesk } from '../../../src/shared/edits'
 import { couchFull, deskIds, entryFull, entryOut, findLedger, ledgerOf, ledgerRef, midnightIn, minutes, parts, taskTitle, ToolError, when, zoneOf } from '../../../src/shared/views'
@@ -340,7 +341,7 @@ export function done<T>(raw: unknown, before: MayorlyState, after: MayorlyState,
   return { doc: JSON.stringify(doc) === JSON.stringify(raw) ? null : doc, result }
 }
 
-/** A line filed as the capture box files it: by its ledger prefix, a couch line to the couch list. */
+/** A line filed as the capture box files it: by its ledger prefix, a couch line to the couch list, a chore to the chores. */
 export function capture(raw: unknown, text: string, start: boolean, now: number) {
   const before = load(raw)
   const line = text.trim()
@@ -351,13 +352,16 @@ export function capture(raw: unknown, text: string, start: boolean, now: number)
   const after = reduce(base, { type: 'entry/capture', text: line, start }, owner?.ctx ?? ctxAt(now)).state
   const entry = after.entries.find((e) => !base.entries.some((b) => b.id === e.id))
   const item = after.leisure.find((x) => !base.leisure.some((b) => b.id === x.id))
-  if (!entry && !item && !start) throw new ToolError('Mayorly filed nothing for that line.')
+  const chore = choresOf(after).find((x) => !choresOf(base).some((b) => b.id === x.id))
+  if (!entry && !item && !chore && !start) throw new ToolError('Mayorly filed nothing for that line. A chore or a couch item of that name may be there already.')
   const filed = entry
     ? { kind: 'entry' as const, id: entry.id, title: entry.title, ledger: ledgerRef(ledgerOf(after, entry.ledgerId)), estimate_min: entry.estimateMin }
     : item
       ? { kind: 'couch' as const, id: item.id, title: item.title }
-      : null
-  const where = filed?.kind === 'couch' ? 'the couch list' : filed?.ledger ? `${filed.ledger.name} (${filed.ledger.code})` : 'the tray'
+      : chore
+        ? { kind: 'chore' as const, id: chore.id, title: chore.title, repeat: oftenText(chore) }
+        : null
+  const where = filed?.kind === 'couch' ? 'the couch list' : filed?.kind === 'chore' ? `the chores (${filed.repeat})` : filed?.ledger ? `${filed.ledger.name} (${filed.ledger.code})` : 'the tray'
   const desk = start ? deskView(after, now) : null
   return done(raw, before, after, now, {
     summary: filed ? `Filed "${filed.title}" to ${where}.${desk ? ` ${desk.summary}` : ''}` : `Nothing new was filed.${desk ? ` ${desk.summary}` : ''}`,

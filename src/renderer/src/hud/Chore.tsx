@@ -1,26 +1,38 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowsClockwise, Broom, Check, ListBullets } from '@phosphor-icons/react'
-import { askedChore, choreShows, timersOf, type MayorlyState } from '@core/index'
+import { CHORE_DONE_MS, choreToday, lateText, shownChore, timersOf, type AskedChore, type MayorlyState } from '@core/index'
 import { REST_COLOR } from '../../../shared/impact'
 import type { Layout } from '../../../shared/bridge'
 import type { PanelWhere } from '../../../shared/pet'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { setSoundEnabled, sfx } from '../lib/sound'
-import { dispatch, useMayorly, useNow } from '../store'
+import { dispatch, useMayorly } from '../store'
 
 // The chore a rest asks for (core/chores.ts), a card beside the pet: Done, another one, or not now.
 // It comes when the rest does and stays until you answer or the rest is over; done, it says so for a
-// moment with Undo. It never takes the keyboard, since it comes while you type somewhere else: the
+// moment with Undo, and the next one takes its place while there is one. It never takes the keyboard, since it comes while you type somewhere else: the
 // clear key is Done. On a Mac it is the shell's own window (?chore), on Windows the overlay draws it;
 // the shell decides when, and it hides while anything else of Mayorly's is open.
+
+/** What shows at this moment, looked at again as the one just done has had its time: nothing here ticks. */
+function useShown(s: MayorlyState | null): AskedChore | null {
+  const [, look] = useState(0)
+  const a = s && shownChore(s, Date.now())
+  const until = a?.done ? a.chore!.doneAt! + CHORE_DONE_MS : null
+  useEffect(() => {
+    if (until === null) return
+    const t = setTimeout(() => look((n) => n + 1), Math.max(0, until - Date.now()) + 20)
+    return () => clearTimeout(t)
+  }, [until])
+  return a
+}
 
 /** The Mac's window: the whole page is the card, and it fades itself before the shell hides the window. */
 export function ChoreApp() {
   const s = useMayorly()
-  // Its window is kept, hidden, between rests.
-  const now = useNow(s && askedChore(s) ? 500 : 60_000)
+  const shown = useShown(s)
   useEffect(() => setSoundEnabled(s?.settings.sound ?? true), [s?.settings.sound])
   useEffect(() => document.documentElement.style.setProperty('--text-pet', String(s?.settings.text.pet ?? 1)), [s?.settings.text.pet])
   // Which side of the pet the window stands on, as the shell placed it.
@@ -30,7 +42,7 @@ export function ChoreApp() {
     void bridge.getLayout().then(hear)
     return bridge.onLayout(hear)
   }, [])
-  return <AnimatePresence>{s && choreShows(s, now) && <ChoreCard key="chore" s={s} where={where} />}</AnimatePresence>
+  return <AnimatePresence>{s && shown && <ChoreCard key="chore" s={s} where={where} />}</AnimatePresence>
 }
 
 /**
@@ -38,9 +50,10 @@ export function ChoreApp() {
  * as tall as its words and stands at the pet's end of that box, which has room for three lines of them.
  */
 export function ChoreCard({ s, style, where = 'above' }: { s: MayorlyState; style?: CSSProperties; where?: PanelWhere }) {
-  const asked = askedChore(s)
+  const asked = useShown(s)
   if (!asked) return null
   const { chore, done, others } = asked
+  const late = chore && lateText(chore, choreToday(s, Date.now()))
   const key = s.settings.hotkeys.clear
   const choose = timersOf(s).chores.pick === 'choose'
   const later = (
@@ -70,7 +83,7 @@ export function ChoreCard({ s, style, where = 'above' }: { s: MayorlyState; styl
       >
         <header className="chore-head">
           {done ? <Check size={14} weight="bold" aria-hidden /> : <Broom size={14} weight="fill" aria-hidden />}
-          <span className="chore-kicker">{done ? 'Done' : chore ? 'Chore for this rest' : 'Pick a chore'}</span>
+          <span className="chore-kicker">{done ? 'Done' : chore ? late || 'Chore for this rest' : 'Pick a chore'}</span>
           {!chore && later}
         </header>
         {chore ? (

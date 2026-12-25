@@ -512,6 +512,9 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .is-ahead .row-title { color: var(--ink-2); }
 .chore-item-main { display: grid; gap: 1px; min-width: 0; padding: 3px 0; }
 .chore-item-when { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink-3); }
+.chore-late { font-weight: 600; color: #f0ae3c; }
+.chore-item-when .chore-late { margin-left: 4px; }
+.chore-item-when > .chore-late:only-child { margin-left: 0; }
 .chore-item-day { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .chore-item .live-tag { margin: 0; border-color: color-mix(in srgb, var(--ledger) 55%, transparent); color: var(--ledger); white-space: nowrap; }
 .chore-edit { grid-column: 1 / -1; display: grid; gap: 10px; margin: 4px -8px -5px; padding: 12px 12px 14px 46px; border-top: 1px solid var(--line); }
@@ -522,6 +525,11 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .deck .repeat-from input { width: 146px; height: 34px; margin-left: 4px; font-size: 13px; color-scheme: dark; }
 .chores .flow-add { gap: 8px; }
 .chores .flow-add .field-help { margin: 0; }
+.chore-missed { display: grid; gap: 6px; justify-items: start; }
+.deck .chores .chore-missed .field-help { max-width: 66ch; margin: 0; }
+.chore-owed { display: flex; align-items: center; gap: 10px; margin: 0; }
+.chore-file { font-size: 14px; color: var(--ink-2); }
+.deck .chore-file select { width: auto; height: 34px; margin-left: 6px; }
 .weekdays { display: inline-flex; border: 1px solid var(--line-2); }
 .weekdays button { min-width: 32px; height: 34px; font-size: 13px; color: var(--ink-2); }
 .weekdays button.on { background: var(--ledger); color: var(--void); }

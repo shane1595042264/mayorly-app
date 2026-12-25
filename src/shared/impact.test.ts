@@ -28,13 +28,13 @@ describe('what hits the screen', () => {
   it('a start, a switch, a task done: each its own moment, style and words', () => {
     const d = desk()
     const start = d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
-    expect(start).toMatchObject({ moment: 'start', style: 'edges', kicker: 'Starting', title: 'alpha' })
+    expect(start).toMatchObject({ moment: 'start', style: 'shadow', kicker: 'Starting', title: 'alpha' })
     d.act({ type: 'entry/capture', text: 'legal: beta' })
     const beta = d.s.entries.find((e) => e.title === 'beta')!
     const sw = d.act({ type: 'desk/select', entryId: beta.id, ledgerId: beta.ledgerId } as Action)
     expect(sw).toMatchObject({ moment: 'switch', style: 'lightning', kicker: 'Switched to', title: 'beta' })
     const done = d.act({ type: 'entry/complete', id: beta.id })
-    expect(done).toMatchObject({ moment: 'done', style: 'shockwave', kicker: 'Done', title: 'beta' })
+    expect(done).toMatchObject({ moment: 'done', style: 'fire', kicker: 'Done', title: 'beta' })
   })
 
   it('a couch item cleared is Done too, in the couch colour, though the desk goes back to the task', () => {
@@ -46,7 +46,7 @@ describe('what hits the screen', () => {
     const sw = d.act({ type: 'desk/select', leisureId } as Action)
     expect(sw).toBeNull()
     const done = d.act({ type: 'leisure/clear', id: leisureId })
-    expect(done).toMatchObject({ moment: 'done', style: 'shockwave', kicker: 'Done', title: 'Arcane' })
+    expect(done).toMatchObject({ moment: 'done', style: 'fire', kicker: 'Done', title: 'Arcane' })
     expect(d.s.desk.block?.entryId).toBe(d.s.entries.find((e) => e.title === 'alpha')!.id)
   })
 
@@ -66,7 +66,7 @@ describe('what hits the screen', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
     const rest = d.wait(d.s.settings.focusMin * 60_000 + 1000)
-    expect(rest).toMatchObject({ moment: 'rest', style: 'tide', kicker: 'Focus done' })
+    expect(rest).toMatchObject({ moment: 'rest', style: 'water', kicker: 'Focus done' })
     expect(rest?.title).toMatch(/^Rest/)
     if (d.s.desk.status === 'ready') d.act({ type: 'desk/resume' })
     const work = d.wait(d.s.settings.shortRestMin * 60_000 + 1000)
@@ -111,14 +111,23 @@ describe('what hits the screen', () => {
     const old = { ...DEFAULT_SETTINGS, switchPulse: false } as Partial<Settings> & { switchPulse: boolean }
     delete old.impact
     expect(sanitiseSettings(old as Settings).impact.styles.switch).toBe('off')
-    expect(sanitiseSettings(old as Settings).impact.styles.done).toBe('shockwave')
+    expect(sanitiseSettings(old as Settings).impact.styles.done).toBe('fire')
     expect(sanitiseSettings({ ...DEFAULT_SETTINGS }).impact.styles.switch).toBe('lightning')
     expect('switchPulse' in sanitiseSettings(old as Settings)).toBe(false)
   })
 
+  it('gives a start, a task done and a rest their own once, where they were as they came', () => {
+    const was = (styles: Partial<Settings['impact']['styles']>, made?: 2 | 3) => ({ ...DEFAULT_SETTINGS, impact: { styles: { ...DEFAULT_SETTINGS.impact.styles, switch: 'lightning', start: 'edges', done: 'shockwave', rest: 'tide', ...styles }, everyScreen: false, words: true, ...(made ? { made } : {}) } }) as Settings
+    expect(sanitiseSettings(was({}, 2)).impact.styles).toMatchObject({ switch: 'lightning', start: 'shadow', done: 'fire', rest: 'water', work: 'sweep' })
+    expect(sanitiseSettings(was({ start: 'off', rest: 'ripple' }, 2)).impact.styles).toMatchObject({ start: 'off', done: 'fire', rest: 'ripple' })
+    // A switch picked since lightning came is let be, and so is anything picked again after this.
+    expect(sanitiseSettings(was({ switch: 'edges' }, 2)).impact.styles.switch).toBe('edges')
+    expect(sanitiseSettings(was({}, 3)).impact.styles).toMatchObject({ start: 'edges', done: 'shockwave', rest: 'tide' })
+  })
+
   it('gives a switch on the glow or the tsunami the lightning once, and leaves every other choice alone', () => {
     const was = (sw: string, made?: 2) => ({ ...DEFAULT_SETTINGS, impact: { styles: { ...DEFAULT_SETTINGS.impact.styles, switch: sw, done: 'ripple' }, everyScreen: true, words: false, ...(made ? { made } : {}) } }) as Settings
-    for (const old of ['ripple', 'edges']) expect(sanitiseSettings(was(old)).impact).toMatchObject({ styles: { switch: 'lightning', done: 'ripple' }, everyScreen: true, words: false, made: 2 })
+    for (const old of ['ripple', 'edges']) expect(sanitiseSettings(was(old)).impact).toMatchObject({ styles: { switch: 'lightning', done: 'ripple' }, everyScreen: true, words: false, made: 3 })
     for (const kept of ['off', 'tide', 'sweep', 'shockwave']) expect(sanitiseSettings(was(kept)).impact.styles.switch).toBe(kept)
     // Picked again afterwards, it stays.
     expect(sanitiseSettings(was('ripple', 2)).impact.styles.switch).toBe('ripple')

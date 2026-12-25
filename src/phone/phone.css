@@ -956,6 +956,9 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .chore-line .row-sub svg { vertical-align: -1px; margin-right: 2px; }
 .chore-line .row-end b { color: var(--rest); font-size: 13px; }
 .is-ahead .row-title { color: var(--muted); }
+.chore-late { color: #f0ae3c; }
+.sheet p.chore-late { margin-bottom: 10px; }
+.chore-missed { display: grid; }
 .chore-how { display: grid; gap: 10px; padding-top: 10px; }
 .chore-how > .btn { justify-self: start; }
 .repeat { display: grid; gap: 10px; }

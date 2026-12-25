@@ -352,6 +352,10 @@ describe('doing it', () => {
     expect(w.run({ do: [{ op: 'edit', id: 'h4', day: '2026-12-24' }, { op: 'edit', id: 'h2', due: '2026-12-26' }] })).toBe('The chore Clean the bathroom: every other Saturday, next tomorrow. The chore Water the ferns: on Saturday')
     expect(w.run({ do: [{ op: 'edit', id: 'h4', repeat: null }] })).toBe('The chore Clean the bathroom: one time')
     expect(w.run({ do: [{ op: 'edit', id: 'h4', repeat: 'when the moon is full' }] })).toMatch(/not a repeat Mayorly can read/)
+    expect(w.run({ do: [{ op: 'edit', id: 'h4', repeat: 'every sunday', adds_up: true }] })).toBe('The chore Clean the bathroom: every Sunday, and missed ones add up, next on Sunday')
+    expect(w.run({ do: [{ op: 'edit', id: 'h4', adds_up: false }] })).toBe('The chore Clean the bathroom: missed ones do not add up')
+    expect(w.run({ do: [{ op: 'edit', id: 'h2', adds_up: true }] })).toMatch(/done once, so there is nothing to add up/)
+    expect(w.run({ do: [{ op: 'settings', chores: { keep_asking: false } }] })).toBe('A rest goes on to the next chore: off')
     expect(w.run({ do: [{ op: 'add_superset', name: 'Morning', slots: [{ ledger: w.s.ledgers[0].code, minutes: 25 }, { task: 'e2', minutes: 20 }] }] })).toBe(`A new superset, Morning: ${w.s.ledgers[0].name} 25 min, Fix the sink 20 min, 3 rounds`)
     expect(w.run({ do: [{ op: 'add_daily', name: 'Meds', line: 'Take the meds', daily: { days: 'everyday', at: '8:30' } }] })).toBe('A new daily task: Meds, every day at 8:30 AM')
     expect(w.run({ do: [{ op: 'edit', id: 'r1', daily: { at: '10:00', days: 'weekdays' } }] })).toBe('Standup: Monday to Friday at 10 AM')
@@ -675,7 +679,7 @@ describe('taking it back', () => {
       flow: openFlow(s).map((e) => ({ ...task(e), ledger: e.ledgerId, est: e.estimateMin, due: e.due ?? null, from: e.notBefore ?? null, rush: !!e.rush, split: e.splittable !== false, off: !!e.offCalendar, min: e.minChunkMin, max: e.maxChunkMin })),
       done: entries.filter((e) => e.doneAt !== null).map((e) => e.title).sort(),
       couch: leisure.filter((x) => x.archivedAt === null).map(task).sort((a, b) => (a.title < b.title ? -1 : 1)),
-      chores: choresOf(s).map((c) => [c.title, c.doneAt, c.repeat, c.due]).sort(),
+      chores: choresOf(s).map((c) => [c.title, c.doneAt, c.repeat, c.due, c.off, !!c.adds]).sort(),
       market: market.filter((m) => m.archivedAt === null).map((m) => [m.title, m.price, m.note]).sort(),
       coins: balance(s), supersets: [...supersets].sort((a, b) => (a.id < b.id ? -1 : 1)), recipes: [...recipes].sort((a, b) => (a.id < b.id ? -1 : 1)), rules: houseRules.map((r) => r.text).sort(), ledgers: ledgers.map((l) => [l.name, l.code, l.criterion, l.glyph, l.pays !== false, l.theme]),
       events: cal.events.map((e) => [e.title, e.start, e.end, e.entryId, e.note]).sort(), feeds: cal.feeds, settings: { ...settings, setOn: undefined },
@@ -693,7 +697,7 @@ describe('taking it back', () => {
     for (const op of [
       { op: 'add', title: 'New one', start: false }, { op: 'add_couch', title: 'Hades' }, { op: 'edit', id: 'e2', title: 'Other', due: '2026-12-25', estimate_min: 5, up_next: true, one_piece: true, off_calendar: true, position: 'first', notes: 'x', checklist: ['a', 'b'], add_switch_rules: ['bored'], watch_stream: true },
       { op: 'edit', id: 'e1', ledger: 'tray' }, { op: 'edit', id: 'c1', title: 'Stardew', notes: 'Year two' }, { op: 'edit', id: 'v1', start: '2026-12-25T15:00', title: 'Doctor' }, { op: 'delete', id: 'v1' }, { op: 'delete', id: 'e1' }, { op: 'delete', id: 'e3' }, { op: 'delete', id: 'c1' }, { op: 'delete', id: 'h1' }, { op: 'delete', id: 'm1' },
-      { op: 'delete', id: 'r1' }, { op: 'delete', id: 'u1' }, { op: 'done', id: 'e2' }, { op: 'done', id: 'c2' }, { op: 'done', id: 'h2' }, { op: 'to_couch', id: 'e4' }, { op: 'add_chores', titles: ['Vacuum'] }, { op: 'sell', title: 'Tea', price: 2 }, { op: 'edit', id: 'm1', price: 5, note: 'Large' }, { op: 'edit', id: 'h1', title: 'All the dishes' }, { op: 'edit', id: 'h1', repeat: 'every sunday' }, { op: 'edit', id: 'h2', day: '2026-12-26' }, { op: 'add_chores', titles: ['Mop'], repeat: 'every 3 days' },
+      { op: 'delete', id: 'r1' }, { op: 'delete', id: 'u1' }, { op: 'done', id: 'e2' }, { op: 'done', id: 'c2' }, { op: 'done', id: 'h2' }, { op: 'to_couch', id: 'e4' }, { op: 'to_chores', id: 'e4', repeat: 'every week', adds_up: true }, { op: 'edit', id: 'h2', ledger: 'tray' }, { op: 'edit', id: 'h2', repeat: 'every sunday', adds_up: true }, { op: 'add_chores', titles: ['Vacuum'] }, { op: 'sell', title: 'Tea', price: 2 }, { op: 'edit', id: 'm1', price: 5, note: 'Large' }, { op: 'edit', id: 'h1', title: 'All the dishes' }, { op: 'edit', id: 'h1', repeat: 'every sunday' }, { op: 'edit', id: 'h2', day: '2026-12-26' }, { op: 'add_chores', titles: ['Mop'], repeat: 'every 3 days' },
       { op: 'add_superset', name: 'M', slots: [{ task: 'e1', minutes: 20 }] }, { op: 'add_daily', name: 'Meds', line: 'Take the meds' }, { op: 'edit', id: 'r1', daily: { days: 'everyday', at: '07:00' } }, { op: 'edit', id: 'r1', enabled: false }, { op: 'add_rule', text: 'A rule' }, { op: 'edit', id: 'u1', text: 'Another rule' }, { op: 'run', id: 'r1' },
       { op: 'settings', timer: { focus_min: 50 }, computer: { tips: { on: false }, scale: 1.2 }, calendar: { your_hours: { friday: [] }, days_ahead: 3 }, clerk: { min_confidence: 0.9 } }, { op: 'add_event', title: 'Lunch', start: '2026-12-24T12:00' },
     ] as object[]) {

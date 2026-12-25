@@ -1,5 +1,5 @@
 import {
-  accountCopy, askedChore, choreShows, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, SLEEP_GAP_MS, switchToAction,
+  accountCopy, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, shownChore, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
@@ -262,7 +262,7 @@ export function createWebBridge(): Bridge {
   const layout = (): Layout => {
     const a = anchor ? clampAnchor(anchor, area(), state.settings.hudScale) : homeAnchor(area(), state.settings.hudScale, state.settings.hudSide)
     const side = sideOf(area(), a)
-    const asked = choreShows(state, Date.now()) && !state.settings.gaming ? askedChore(state) : null
+    const asked = state.settings.gaming ? null : shownChore(state, Date.now())
     const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, state.settings.eyes.on), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
     return { compact: false, side, dragging: false, pet: a, chore }
   }

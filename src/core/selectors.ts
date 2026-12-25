@@ -1,6 +1,6 @@
 import type { Block, Entry, Epoch, Id, Ledger, LeisureItem, MayorlyState, Ms, TokenTx } from './model'
 import { couchTomatoes, entryTomatoes } from './accounting'
-import { askedChore, choreShows } from './chores'
+import { shownChore } from './chores'
 import { openFlow, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
 import { matchLedger, parseEstimate } from './clerk'
@@ -47,8 +47,8 @@ export interface Clearing {
  * would go on to clear the couch item behind the rest.
  */
 export function clearing(s: MayorlyState, now: Epoch): Clearing | null {
-  const asked = askedChore(s)
-  if (asked && choreShows(s, now)) {
+  const asked = shownChore(s, now)
+  if (asked) {
     const c = asked.chore
     return c && !asked.done ? { what: 'chore', action: { type: 'chore/done', id: c.id }, undo: { type: 'chore/done', id: c.id, done: false }, title: c.title } : null
   }

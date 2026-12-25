@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, CalendarBlank, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, Broom, CalendarBlank, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
 import {
-  dayStats, deriveCode, parseEstimate, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, onDeskId, openFlow, span, startOfDay, tomatoLabel,
+  choreNamed, choresOf, choreTitle, dayStats, deriveCode, parseEstimate, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, onDeskId, openFlow, span, startOfDay, tomatoLabel,
   type Entry, type Ledger, type LedgerTheme,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib/glyphs'
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
-import { act, useMayorly, useNow } from '../store'
+import { act, actAll, current, useMayorly, useNow } from '../store'
+import { filedText, movedBack } from '../../shared/chores'
 import { dismissToast, showToast } from '../toast'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
@@ -173,6 +174,10 @@ function RecentlyAdded({ now, onEntry, onShow }: { now: number; onEntry: (e: Ent
               icon = l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />
               sub = r.done ? `${l?.name ?? 'Tray'}, cleared` : l ? `${l.name}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet'
               if (entry && !r.done) go = () => { tap(); onEntry(entry) }
+            } else if (r.kind === 'chore') {
+              icon = <Broom size={18} />
+              sub = r.often ? `Chores, ${r.often}` : 'Chores'
+              go = () => showShelfSide('chores')
             } else if (r.kind === 'couch') {
               icon = <CouchArt size={18} />
               sub = 'Couch'
@@ -336,6 +341,18 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
   )
 }
 
+/** What the ledger list calls the chores. */
+const CHORES = '@chores'
+/** A task that is a chore: onto the chore list, which rests ask from. */
+function toChores(entry: Entry) {
+  const was = current()
+  act({ type: 'entry/toChore', id: entry.id })
+  const c = choresOf(current()).find((x) => !choresOf(was).some((y) => y.id === x.id))
+  if (!c) return
+  const back = movedBack(was, current())
+  showToast(`${c.title} ${filedText(c)}.`, { name: c.title, undo: () => actAll(back), still: () => choresOf(current()).some((x) => x.id === c.id) })
+}
+
 function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const s = useMayorly()
   const [title, setTitle] = useState(entry.title)
@@ -372,9 +389,11 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
       <label className="label" htmlFor="ee">Estimate, minutes</label>
       <input id="ee" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setEstimate(e.target.value.replace(/[^0-9]/g, ''))} onBlur={saveText} placeholder="None" />
       <label className="label" htmlFor="el">Ledger</label>
-      <select id="el" className="field" value={entry.ledgerId ?? ''} onChange={(e) => { act({ type: 'entry/update', id: entry.id, patch: { ledgerId: e.target.value || null } }); onClose() }}>
+      <select id="el" className="field" value={entry.ledgerId ?? ''} onChange={(e) => { if (e.target.value === CHORES) toChores(entry); else act({ type: 'entry/update', id: entry.id, patch: { ledgerId: e.target.value || null } }); onClose() }}>
         <option value="">Tray</option>
         {s.ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        {/* Its time on the desk belongs to a task, and no two chores have one name. */}
+        {!onDesk && !s.segments.some((x) => x.entryId === entry.id) && !choreNamed(choresOf(s), choreTitle(entry.title)) && <option value={CHORES}>Chores</option>}
       </select>
       <div className="menu" style={{ marginTop: 16 }}>
         {onDesk ? <button type="button" disabled><Play size={20} />On the desk now</button> : <button type="button" disabled={gone} onClick={done(() => { saveText(); act({ type: 'desk/select', entryId: entry.id, ledgerId: entry.ledgerId }) })}><Play size={20} />Start now</button>}

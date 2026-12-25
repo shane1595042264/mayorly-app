@@ -18,7 +18,8 @@ import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
 import { sameValue } from './same'
-import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, withRoutine } from './chores'
+import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
+import { choreLine, repeatText } from './chorewords'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -66,9 +67,12 @@ export type Action =
   | { type: 'rule/update'; id: Id; text: string }
   | { type: 'rule/delete'; id: Id }
   /** The chore list (`core/chores.ts`): each rest asks for one. Done once, unless it has a `repeat`; `due`: the day it comes onto the list, else now, or a routine's first. */
-  | { type: 'chore/add'; title: string; repeat?: ChoreRepeat | null; due?: string | null }
-  /** `due` by itself is another day for it this time: not today. With a `repeat` it is that one's first; without, the repeat finds it. */
-  | { type: 'chore/update'; id: Id; title?: string; repeat?: ChoreRepeat | null; due?: string | null }
+  | { type: 'chore/add'; title: string; repeat?: ChoreRepeat | null; due?: string | null; adds?: boolean }
+  /**
+   * `due`: the day it is for from here on, whatever was owed; with a `repeat` that one's first, which the repeat finds without it.
+   * `off`: not on the list until this day, still owed for the day it was for. `adds`: whether missed ones add up.
+   */
+  | { type: 'chore/update'; id: Id; title?: string; repeat?: ChoreRepeat | null; due?: string | null; off?: string | null; adds?: boolean }
   | { type: 'chore/remove'; id: Id }
   /** One taken off by mistake is back where it was, with when it was last done. */
   | { type: 'chore/restore'; id: Id }
@@ -79,6 +83,8 @@ export type Action =
   | { type: 'chore/another'; id?: Id }
   /** Not now: this rest asks for nothing more. */
   | { type: 'chore/later' }
+  /** It is no chore: an entry in this ledger, or in the tray. */
+  | { type: 'chore/toEntry'; id: Id; ledgerId: Id | null }
   | { type: 'recipe/add'; recipe: Recipe }
   | { type: 'recipe/update'; id: Id; patch: Partial<Pick<Recipe, 'enabled' | 'name' | 'line' | 'estimateMin' | 'start'>> }
   | { type: 'recipe/remove'; id: Id }
@@ -154,6 +160,8 @@ export type Action =
   | { type: 'entry/toLeisure'; id: Id; log?: string; start?: boolean }
   /** The clerk read a tray entry as something at a set time: it becomes an event of yours, and the entry waits in the trash. */
   | { type: 'entry/toEvent'; id: Id; start: Epoch; end: Epoch; title?: string; log?: string }
+  /** An entry nobody has worked on is a chore: it goes on the chore list. Without how often, the line says it (`choreLine`). `byClerk`: the clerk read it so. */
+  | { type: 'entry/toChore'; id: Id; title?: string; repeat?: ChoreRepeat | null; due?: string | null; adds?: boolean; byClerk?: boolean; log?: string }
   | { type: 'desk/pause'; at?: number }
   | { type: 'desk/resume' }
   | { type: 'desk/skip' }
@@ -493,6 +501,15 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         } else if (action.start) deploy(s, ctx, ev, { mode: 'couch', supersetId: null, entryId: null, ledgerId: null, leisureId: item.id })
         break
       }
+      if (filing.chore) {
+        // Read by the clerk, how often is its pick; `chore:` typed by hand is what the line says, and nothing is guessed.
+        const it = byClerk ? { title: filing.title, ...filing.chore } : saidChore(s, filing.title, now)
+        if (addChore(s, ctx, it, byClerk) || choreNamed(choresOf(s), choreTitle(it.title))) {
+          log(s, now, filing.log)
+          break
+        }
+        // The list is full: a task, so the line is kept.
+      }
       const e = addEntry(s, ctx, filing.title, filing.ledgerId, filing.estimateMin)
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
@@ -631,24 +648,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'rule/delete':
       s.houseRules = s.houseRules.filter((x) => x.id !== action.id)
       break
-    case 'chore/add': {
-      const title = choreTitle(action.title)
-      const list = choresOf(s)
-      if (!title || list.length >= CHORES_CAP || choreNamed(list, title)) break
-      // Taken off before, or done, it is the same one again, at the end of the list. A chore that was given another name since keeps the id.
-      const id = choreId(title)
-      const was = s.chores.find((c) => c.id === id)
-      const again = was && (was.removedAt !== null || choreOver(was)) ? was : null
-      const doneAt = cleanRepeat(action.repeat) ? again?.doneAt ?? null : null
-      const tz = s.settings.calendar.tz
-      const chore: Chore = {
-        id: was && !again ? ctx.newId() : id, title, ...choreSet(action.repeat, action.due, choreDay(now, tz), doneAt === null ? null : choreDay(doneAt, tz)), before: null,
-        createdAt: now, seq: (again?.seq ?? 0) + 1, askedAt: again?.askedAt ?? null, doneAt, removedAt: null,
-      }
-      const kept = (c: Chore) => now - (c.removedAt ?? (choreOver(c) ? c.doneAt! : now)) < CHORE_FORGET_MS
-      s.chores = [...s.chores.filter((c) => c.id !== chore.id && kept(c)), chore]
+    case 'chore/add':
+      addChore(s, ctx, action)
       break
-    }
     case 'chore/update': {
       const c = choresOf(s).find((x) => x.id === action.id)
       if (!c) break
@@ -658,19 +660,42 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const day = action.due === undefined ? undefined : cleanDay(action.due)
       // The same repeat again is no change of its day.
       const same = action.repeat === undefined || sameValue({ ...cleanRepeat(action.repeat), from: 0 }, { ...c.repeat, from: 0 })
-      const next = !same ? choreSet(action.repeat, day, today, c.doneAt === null ? null : choreToday(s, c.doneAt)) : day === undefined ? c : { repeat: c.repeat, due: c.repeat ? day ?? today : day && day > today ? day : null }
-      // A routine that is one to do once from here on is still to be done.
-      const is = { ...c, title, repeat: next.repeat ?? null, due: next.due ?? null, ...(c.repeat && !next.repeat ? { doneAt: null, before: null } : {}) }
-      if (sameValue(is, { ...c, repeat: c.repeat ?? null, due: c.due ?? null })) break
-      Object.assign(c, is, { seq: c.seq + 1 })
-      // Put off while the rest on the desk asks for it: the rest asks for another one.
+      const next = !same ? choreSet(action.repeat, day, today, c.doneAt === null ? null : choreToday(s, c.doneAt)) : { repeat: c.repeat ?? null, due: day === undefined ? c.due ?? null : c.repeat ? day ?? today : day === today ? null : day }
+      const ahead = (d: string | null | undefined) => (d && d > today ? d : null)
+      const off = ahead(action.off !== undefined ? cleanDay(action.off) : !same || day !== undefined ? null : c.off)
+      const adds = action.adds ?? c.adds ?? false
+      const { off: _off, adds: _adds, ...rest } = c
+      const is: Chore = {
+        ...rest, title, repeat: next.repeat ?? null, due: next.due ?? null, ...(off ? { off } : {}), ...(next.repeat ? { adds } : {}),
+        // A routine that is one to do once from here on is still to be done.
+        ...(c.repeat && !next.repeat ? { doneAt: null, before: null } : {}),
+      }
+      if (sameValue(is, { ...rest, repeat: c.repeat ?? null, due: c.due ?? null, ...(ahead(c.off) ? { off: c.off } : {}), ...(c.repeat ? { adds: c.adds ?? false } : {}) })) break
       const asked = askedChore(s)
-      if (asked?.chore?.id === c.id && !asked.done && !choreDue(c, today) && s.desk.block) {
+      is.seq++
+      s.chores = s.chores.map((x) => (x.id === c.id ? is : x))
+      // How often, or what a missed one comes to, set by the clerk and changed by you: it learns that.
+      if (c.byClerk && (!same || adds !== (c.adds ?? false))) learnChore(s, ctx, title, choreRule(is))
+      // Put off while the rest on the desk asks for it: the rest asks for another one.
+      if (asked?.chore?.id === c.id && !asked.done && !choreDue(is, today) && s.desk.block) {
         const next = timersOf(s).chores.pick === 'choose' ? null : asked.others[0] ?? null
         if (asked.others.length) s.desk.block.chore = { id: next?.id ?? null, at: asked.at }
         else delete s.desk.block.chore
         if (next) next.askedAt = Math.max(now, asked.at)
       }
+      break
+    }
+    case 'chore/toEntry': {
+      const c = choresOf(s).find((x) => x.id === action.id)
+      if (!c) break
+      const to = validLedger(s, action.ledgerId)
+      c.removedAt = now
+      c.seq++
+      addEntry(s, ctx, c.title, to, null)
+      if (c.byClerk) {
+        learnChore(s, ctx, c.title, `"${c.title}" is not a chore: it goes to ${ledgerName(s, to)}.`, null, to)
+        log(s, now, `house rule learned: '${brief(c.title)}' -> ${ledgerCode(s, to)}, not a chore`)
+      } else log(s, now, `filed '${brief(c.title)}' -> ${ledgerCode(s, to)}: no longer a chore`)
       break
     }
     case 'chore/remove': {
@@ -698,13 +723,19 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (c.doneAt === null || (choreOver(c) && (list.length >= CHORES_CAP || choreNamed(list, c.title)))) break
         // As it was before: a routine is due again, and when it was last done is the time before this one.
         c.due = c.before ? c.before.due : c.due ?? null
+        if (c.before?.off) c.off = c.before.off
         c.doneAt = c.repeat ? c.before?.doneAt ?? null : null
         c.before = null
+        // The rest has gone on to the next one by now: it asks for this one again.
+        const did = s.desk.block?.chore?.did
+        if (did?.id === c.id) s.desk.block!.chore = { id: c.id, at: did.at }
       } else if (action.at !== undefined) {
         c.doneAt = Math.min(now, action.at)
       } else {
         // A clock behind the one that began the rest still answers that rest.
-        Object.assign(c, choreFinish(c, Math.max(now, asked?.id === c.id ? asked.at : 0), s.settings.calendar.tz))
+        const did = choreFinish(c, Math.max(now, asked?.id === c.id ? asked.at : 0), s.settings.calendar.tz)
+        delete c.off
+        Object.assign(c, did)
         ev.push({ type: 'chore', at: now, id: c.id, title: c.title })
       }
       c.seq++
@@ -719,9 +750,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (next) next.askedAt = Math.max(now, asked.at)
       break
     }
-    case 'chore/later':
-      if (s.desk.block) delete s.desk.block.chore
+    case 'chore/later': {
+      const b = s.desk.block
+      if (b?.kind !== 'rest') break
+      delete b.chore
+      b.quiet = true
       break
+    }
     case 'recipe/add': {
       const r = cleanRecipe(action.recipe, now)
       if (!r || s.recipes.length >= RECIPE_CAP) break
@@ -1064,16 +1099,21 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const e = s.entries.find((x) => x.id === action.id)
       // Only a line nobody has worked on: time on the desk stays with a task.
       if (!e || e.doneAt !== null || !validSpan(action.start, action.end)) break
-      if (deskHolds(s, e.id) || s.segments.some((seg) => seg.entryId === e.id)) break
-      s.entries = s.entries.filter((x) => x.id !== e.id)
-      tidyCalendar(s, e.id)
-      for (const ss of s.supersets) {
-        ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
-      }
-      // In the trash, as a delete leaves it: a merge keeps it out, and Restore brings the task back.
-      s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
+      if (workedOn(s, e.id)) break
+      putAway(s, e, now)
       s.calendar.events.push({ id: ctx.newId(), title: cut(action.title?.trim(), 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, seq: 0 })
       log(s, now, action.log?.trim() || `calendar '${brief(e.title)}': an event, not an entry`)
+      break
+    }
+    case 'entry/toChore': {
+      const e = s.entries.find((x) => x.id === action.id)
+      if (!e || e.doneAt !== null || workedOn(s, e.id)) break
+      const said = action.repeat === undefined && action.due === undefined ? saidChore(s, action.title || e.title, now) : { title: action.title || e.title, repeat: action.repeat, due: action.due }
+      if (!addChore(s, ctx, { ...said, adds: action.adds }, action.byClerk) && !choreNamed(choresOf(s), choreTitle(said.title))) break
+      putAway(s, e, now)
+      // Filed as something else by the clerk, and a chore to you.
+      if (!action.byClerk && e.clerkFiled) learnChore(s, ctx, e.title, `Things like "${e.title}" are chores${e.clerkFiled.ledgerId ? `, not ${ledgerName(s, e.clerkFiled.ledgerId)}` : ''}.`, e.clerkFiled.ledgerId)
+      log(s, now, action.log?.trim() || `chore '${brief(said.title)}': moved by hand`)
       break
     }
     case 'desk/pause': {
@@ -1302,6 +1342,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     }
   }
+  seekChore(s, ctx)
   if (action.type !== 'desk/claim' && action.type !== 'desk/tick') giveWord(state, s, ctx, action.type === 'desk/pause' ? Math.min(action.at ?? now, now) : now, action.type.startsWith('desk/'))
   return { state: s, events: ev }
 }
@@ -1422,6 +1463,56 @@ function askChore(s: MayorlyState, block: Block, at: number) {
   if (chore === undefined) return
   block.chore = { id: chore?.id ?? null, at }
   if (chore) chore.askedAt = at
+}
+
+/**
+ * And goes on asking (MAYOR-112): for the next one once it is done or gone from the list, and for one that came onto the list
+ * after it began with nothing to ask. Only on the device the rest is on, whoever changed the list.
+ */
+function seekChore(s: MayorlyState, ctx: Ctx) {
+  const { block, device } = s.desk
+  if (!block || (device && device.id !== ctx.device) || !seeksChore(s, ctx.now)) return
+  const a = askedChore(s)
+  const did = a?.done ? { id: a.chore!.id, at: a.chore!.doneAt! } : null
+  // Later than the last one was done, so one that is owed twice is asked for anew.
+  askChore(s, block, Math.max(ctx.now, (did?.at ?? 0) + 1))
+  if (did && block.chore) block.chore.did = did
+}
+
+/** A chore on the list: a new one, or one that was taken off or done and is wanted again, at its end. Null when it is on it already, or the list is full. */
+function addChore(s: MayorlyState, ctx: Ctx, it: { title: string; repeat?: ChoreRepeat | null; due?: string | null; adds?: boolean }, byClerk = false): Chore | null {
+  const now = ctx.now
+  const title = choreTitle(it.title)
+  const list = choresOf(s)
+  if (!title || list.length >= CHORES_CAP || choreNamed(list, title)) return null
+  // Taken off before, or done, it is the same one again. A chore that was given another name since keeps the id.
+  const id = choreId(title)
+  const was = s.chores.find((c) => c.id === id)
+  const again = was && (was.removedAt !== null || choreOver(was)) ? was : null
+  const doneAt = cleanRepeat(it.repeat) ? again?.doneAt ?? null : null
+  const tz = s.settings.calendar.tz
+  const set = choreSet(it.repeat, it.due, choreDay(now, tz), doneAt === null ? null : choreDay(doneAt, tz))
+  const chore: Chore = {
+    id: was && !again ? ctx.newId() : id, title, ...set, ...(set.repeat ? { adds: it.adds === true } : {}), ...(byClerk ? { byClerk: true as const } : {}), before: null,
+    createdAt: now, seq: (again?.seq ?? 0) + 1, askedAt: again?.askedAt ?? null, doneAt, removedAt: null,
+  }
+  const kept = (c: Chore) => now - (c.removedAt ?? (choreOver(c) ? c.doneAt! : now)) < CHORE_FORGET_MS
+  s.chores = [...s.chores.filter((c) => c.id !== chore.id && kept(c)), chore]
+  return chore
+}
+
+/** A chore out of a line somebody wrote: when it comes up is what the line says, and otherwise it is done once. */
+const saidChore = (s: MayorlyState, line: string, now: number) => (({ title, when }) => ({ title, repeat: when?.repeat, due: when?.due }))(choreLine(line, choreToday(s, now)))
+
+/** Time on the desk stays with a task. */
+const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || s.segments.some((seg) => seg.entryId === id)
+
+/** An entry that is something else from here on: in the trash, as a delete leaves it, so a merge keeps it out and Restore brings the task back. */
+function putAway(s: MayorlyState, e: Entry, now: number) {
+  s.entries = s.entries.filter((x) => x.id !== e.id)
+  tidyCalendar(s, e.id)
+  for (const ss of s.supersets) ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
+  s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
 }
 
 function resumeDesk(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
@@ -1938,6 +2029,7 @@ function leaveRest(s: MayorlyState, ctx: Ctx, ev: HudEvent[], run: boolean, cut?
 function tickDue(s: MayorlyState, now: number): boolean {
   const d = s.desk
   if (d.status !== 'running' || !d.block || d.runStartedAt === null) return false
+  if (seeksChore(s, now)) return true
   const end = stopsAt(s)
   if (end !== null && now >= end) return true
   const sitting = s.sittings.find((x) => x.id === d.sittingId)
@@ -2164,6 +2256,18 @@ function learnRule(s: MayorlyState, ctx: Ctx, title: string, from: Id | null, to
   return id
 }
 
+/** What a chore's rule says of how often it is done. */
+const choreRule = (c: Chore) => `"${c.title}" is a chore${c.repeat ? `: ${lower(repeatText(c.repeat))}, and missed ones ${c.adds ? 'add up' : 'do not add up'}` : ' to do one time'}.`
+const lower = (text: string) => text[0].toLowerCase() + text.slice(1)
+
+/** What you made of a chore the clerk set up, or of a line it took for one or did not: one rule for each, which says how it is now. */
+function learnChore(s: MayorlyState, ctx: Ctx, title: string, text: string, from: Id | null = null, to: Id | null = null) {
+  const was = s.houseRules.find((r) => r.learnedFrom?.chore && r.learnedFrom.title.toLowerCase() === title.toLowerCase())
+  const learnedFrom = { title, fromLedgerId: from, toLedgerId: to, chore: true as const }
+  if (was) Object.assign(was, { text: cut(text, 300), learnedFrom })
+  else s.houseRules.push({ id: ctx.newId(), text: cut(text, 300), createdAt: ctx.now, learnedFrom })
+}
+
 function maxOrder(s: MayorlyState): number {
   return s.entries.reduce((m, e) => Math.max(m, e.order), -1)
 }
@@ -2239,6 +2343,7 @@ function deskHolds(s: MayorlyState, id: Id): boolean {
 function validFiling(s: MayorlyState, f: Filing): boolean {
   if (!f || typeof f.title !== 'string' || !f.title.trim() || typeof f.log !== 'string') return false
   if (f.event !== undefined && (!f.event || !validSpan(f.event.start, f.event.end))) return false
+  if (f.chore !== undefined && (!f.chore || typeof f.chore !== 'object')) return false
   if (f.ledgerId !== null && !s.ledgers.some((l) => l.id === f.ledgerId)) return false
   if (f.estimateMin !== null && (!Number.isFinite(f.estimateMin) || f.estimateMin <= 0 || f.estimateMin > 24 * 60)) return false
   return true
@@ -2298,7 +2403,7 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
 const TRIGGERS_MOST = 20
 
 function sanitiseChores(c: Partial<ChoreSettings> | undefined): ChoreSettings {
-  return { on: c?.on !== false, pick: c?.pick === 'random' || c?.pick === 'choose' ? c.pick : 'order', again: c?.again === 'turn' ? 'turn' : 'day' }
+  return { on: c?.on !== false, pick: c?.pick === 'random' || c?.pick === 'choose' ? c.pick : 'order', keep: c?.keep !== false, again: c?.again === 'turn' ? 'turn' : 'day' }
 }
 
 /** An order nobody has carried out by now is stale: the computer it was for has been off for a month. */
@@ -2342,8 +2447,10 @@ function sanitiseImpact(c: Partial<ImpactSettings> | undefined, switchPulse: boo
     if (v && IMPACT_STYLES.includes(v)) styles[k] = v
   }
   // A switch began as the edges' glow, then as the tsunami. Either becomes lightning, once: picked again, it stays.
-  if (c && c.made !== 2 && (styles.switch === 'ripple' || styles.switch === 'edges')) styles.switch = base.styles.switch
-  return { styles, everyScreen: c?.everyScreen === true, words: c?.words !== false, made: 2 }
+  if (c && !c.made && (styles.switch === 'ripple' || styles.switch === 'edges')) styles.switch = base.styles.switch
+  // The same for a start, a task done and a rest that nobody changed from what they came with.
+  if (c && c.made !== 3) for (const [k, was] of [['start', 'edges'], ['done', 'shockwave'], ['rest', 'tide']] as const) if (styles[k] === was) styles[k] = base.styles[k]
+  return { styles, everyScreen: c?.everyScreen === true, words: c?.words !== false, made: 3 }
 }
 
 function sanitiseClerk(c: Partial<ClerkSettings> | undefined): ClerkSettings {

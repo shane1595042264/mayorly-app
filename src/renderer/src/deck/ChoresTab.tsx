@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowCounterClockwise, Check, Minus, PencilSimple, Plus, Repeat, SunHorizon, Trash } from '@phosphor-icons/react'
 import {
-  addDays, askedChore, choreDue, choreFinish, choreFor, choreSet, choresAhead, choresDone, choresNow, choresOf, choreTitle, choreToday,
-  type Chore, type ChoreRepeat, type MayorlyState,
+  askedChore, choreComes, choreDue, choreFinish, choreFor, choreSet, choresAhead, choresDone, choresNow, choresOf, choreTitle, choreToday,
+  type Chore, type ChoreRepeat, type Ledger, type MayorlyState,
 } from '@core/index'
-import { choreLine, choreRefused, choresFrom, dayText, doneText, everyN, everyText, isList, nextText, REPEAT_KINDS, repeatKind, repeatOf, repeatText, turnDay, WEEKDAYS, type When } from '../../../shared/chores'
+import { choreLine, choreRefused, choresFrom, dayText, doneText, everyN, everyText, forgetOf, isList, laterOf, lateText, MISSED, missedHelp, movedBack, nextText, REPEAT_KINDS, repeatKind, repeatOf, repeatText, turnDay, WEEKDAYS, type When } from '../../../shared/chores'
 import { REST_COLOR } from '../../../shared/impact'
 import { isEnter } from '../../../shared/ime'
 import { requestSettings } from '../lib/deckTab'
@@ -17,12 +17,13 @@ import { current, dispatch, useNow } from '../store'
 
 // The chores (core/chores.ts): what there is to do around the house now, which is what the rests pick from, and what
 // comes up later. Most are done once and off the list. A routine comes onto it on its day and stays until it is done,
-// so nothing here is late, missed or counted. The line says how often in plain words ("clean the bathroom every
+// overdue once that day has gone by, and what missing it comes to is its own setting: once is enough, or each one missed is
+// owed (`adds`). The line says how often in plain words ("clean the bathroom every
 // Sunday"), or it is picked under it.
 
 interface Note { text: string; undo?: () => void }
 
-const set = (c: Chore, to: Partial<When>) => void dispatch({ type: 'chore/update', id: c.id, ...to })
+const set = (c: Chore, to: Partial<When> & { off?: string | null; adds?: boolean }) => void dispatch({ type: 'chore/update', id: c.id, ...to })
 
 export function ChoresTab({ s }: { s: MayorlyState }) {
   const now = useNow(30_000)
@@ -43,13 +44,12 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
     setNote({ text: doneText(choreFinish(c, Date.now(), s.settings.calendar.tz), today), undo: () => void dispatch({ type: 'chore/done', id: c.id, done: false }) })
     if (open === c.id) setOpen(null)
   }
-  const later = (c: Chore) => {
+  const move = (c: Chore, m: ReturnType<typeof laterOf>) => {
     sfx.tick()
-    const was = c.due ?? null
-    const on = choreDue(c, today)
-    set(c, { due: on ? addDays(today, 1) : today })
-    setNote({ text: on ? `Not today: ${c.title}. Back tomorrow.` : `On the list now: ${c.title}.`, undo: () => set(c, { due: was }) })
+    set(c, m.to)
+    setNote({ text: m.text, undo: () => set(c, m.back) })
   }
+  const later = (c: Chore) => move(c, laterOf(c, today))
   const remove = (c: Chore) => {
     void dispatch({ type: 'chore/remove', id: c.id })
     setNote({
@@ -60,6 +60,12 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
         setNote(no ? { text: no } : null)
       },
     })
+  }
+  const refile = async (c: Chore, ledgerId: string | null) => {
+    sfx.place()
+    await dispatch({ type: 'chore/toEntry', id: c.id, ledgerId })
+    const back = movedBack(s, current()!)
+    setNote({ text: `${c.title} is a task now, in ${s.ledgers.find((l) => l.id === ledgerId)?.name ?? 'the tray'}.`, undo: () => back.forEach((a) => void dispatch(a)) })
   }
   const undo = () => {
     if (!note?.undo) return
@@ -94,7 +100,7 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
     <ChoreItem
       key={c.id} c={c} today={today} selected={sel === c.id} open={open === c.id} renameTick={rename.id === c.id ? rename.n : 0}
       tag={asked?.chore?.id === c.id && !asked.done ? 'This rest' : nextUp === c.id ? 'Next rest' : null}
-      onDone={() => finish(c)} onLater={() => later(c)} onRemove={() => remove(c)} onOpen={() => setOpen((o) => (o === c.id ? null : c.id))} say={(text) => setNote(text ? { text } : null)}
+      onDone={() => finish(c)} onLater={() => later(c)} onRemove={() => remove(c)} onOpen={() => setOpen((o) => (o === c.id ? null : c.id))} onForget={() => move(c, forgetOf(c, today))} ledgers={s.ledgers} onRefile={(to) => void refile(c, to)} say={(text) => setNote(text ? { text } : null)}
     />
   )
   return (
@@ -139,7 +145,7 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
         )}
         <h3 className="side-title caps">Rests</h3>
         <p className="small chores-rests">
-          {rests.on ? `When a rest starts, it asks for one of these, ${rests.pick === 'order' ? 'each in turn' : rests.pick === 'random' ? 'at random' : 'and you pick which'}. No coins, and nothing is counted.` : 'Rests do not ask for a chore now.'}
+          {rests.on ? `When a rest starts, it asks for one of these, ${rests.pick === 'order' ? 'each in turn' : rests.pick === 'random' ? 'at random' : 'and you pick which'}. ${rests.keep ? 'Done with one, it asks for the next, until the rest is over; one you add meanwhile is asked for too.' : 'One a rest.'} No coins.` : 'Rests do not ask for a chore now.'}
         </p>
         <div className="btn-row">
           {!rests.on && <button type="button" className="btn small" onClick={() => void dispatch({ type: 'settings/update', patch: { chores: { ...rests, on: true } } })}>Ask on rests</button>}
@@ -154,17 +160,19 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
 function Composer({ s, today, say }: { s: MayorlyState; today: string; say: (text: string | null) => void }) {
   const [draft, setDraft] = useState('')
   const [picked, setPicked] = useState<When | null>(null)
+  const [adds, setAdds] = useState(false)
   const line = choreLine(draft, today)
   const when: When = picked ?? line.when ?? { repeat: null }
   const is = choreSet(when.repeat, when.due, today)
   const add = (text: string) => {
     const r = choresFrom(text, choresOf(s), today)
-    for (const x of r.add) void dispatch({ type: 'chore/add', title: x.title, ...(picked ?? x.when ?? {}) })
+    for (const x of r.add) void dispatch({ type: 'chore/add', title: x.title, ...(picked ?? x.when ?? {}), adds })
     if (r.add.length) sfx.place()
     say(r.note)
     if (r.add.length > 0 || !choreTitle(text)) {
       setDraft('')
       setPicked(null)
+      setAdds(false)
     }
   }
   return (
@@ -185,6 +193,7 @@ function Composer({ s, today, say }: { s: MayorlyState; today: string; say: (tex
       </div>
       <RepeatPicker value={when.repeat} due={is.due ?? null} today={today} onChange={(w) => setPicked({ ...when, ...w })} />
       <p className="field-help">{line.title && <b>{line.title}. </b>}{when.repeat ? `${repeatText(when.repeat)}, first ${nextText(is, today) || 'today'}. It stays on the list from its day until it is done.` : `One time${is.due ? `, on the list ${nextText(is, today)}` : ''}. Off the list once it is done.`}</p>
+      {when.repeat && <Missed adds={adds} onChange={setAdds} />}
     </form>
   )
 }
@@ -216,6 +225,19 @@ function RepeatPicker({ value: r, due, today, onChange }: { value: ChoreRepeat |
   )
 }
 
+/** What missing one comes to, with what each choice means under it. */
+function Missed({ adds, onChange }: { adds: boolean; onChange: (adds: boolean) => void }) {
+  return (
+    <div className="chore-missed">
+      <span className="field-label caps">If you miss one</span>
+      <div className="seg" role="radiogroup" aria-label="If you miss one">
+        {MISSED.map((m) => <button key={m.label} type="button" role="radio" aria-checked={m.adds === adds} className={m.adds === adds ? 'on' : ''} onClick={() => m.adds !== adds && onChange(m.adds)}>{m.label}</button>)}
+      </div>
+      <p className="field-help">{missedHelp(adds)}</p>
+    </div>
+  )
+}
+
 /** A day, today at the earliest. A year is typed digit by digit, so what is in the box counts only once it is such a day. */
 function DayBox({ value, min, onChange }: { value: string; min: string; onChange: (day: string) => void }) {
   const [v, setV] = useState(value)
@@ -223,11 +245,12 @@ function DayBox({ value, min, onChange }: { value: string; min: string; onChange
   return <input type="date" min={min} value={v} aria-label="The day it is on the list from" onBlur={() => setV(value)} onChange={(e) => { setV(e.target.value); if (e.target.value >= min) onChange(e.target.value) }} />
 }
 
-function ChoreItem({ c, today, selected, open, renameTick, tag, onDone, onLater, onRemove, onOpen, say }: {
+function ChoreItem({ c, today, selected, open, renameTick, tag, onDone, onLater, onRemove, onOpen, onForget, ledgers, onRefile, say }: {
   c: Chore; today: string; selected: boolean; open: boolean; renameTick: number; tag: string | null
-  onDone: () => void; onLater: () => void; onRemove: () => void; onOpen: () => void; say: (text: string | null) => void
+  onDone: () => void; onLater: () => void; onRemove: () => void; onOpen: () => void; onForget: () => void; ledgers: Ledger[]; onRefile: (ledgerId: string | null) => void; say: (text: string | null) => void
 }) {
   const ahead = !choreDue(c, today)
+  const late = lateText(c, today)
   return (
     <motion.li
       layout="position" className={`row chore-item ${selected ? 'is-selected' : ''} ${open ? 'expanded' : ''}`} data-row={c.id} aria-current={selected ? 'true' : undefined}
@@ -236,21 +259,21 @@ function ChoreItem({ c, today, selected, open, renameTick, tag, onDone, onLater,
       <button type="button" className="chore-tick" aria-label={`Done: ${c.title}`} title="Done" onClick={onDone} {...tip('list.clear', 'mark the row you are on done; j and k pick the row')}><Check size={14} weight="bold" /></button>
       <span className="chore-item-main" onDoubleClick={onOpen}>
         <span className="row-title">{c.title}</span>
-        {c.repeat && <span className="chore-item-when"><Repeat size={12} aria-hidden /> {repeatText(c.repeat)}</span>}
+        {(c.repeat || late) && <span className="chore-item-when">{c.repeat && <><Repeat size={12} aria-hidden /> {repeatText(c.repeat)}{c.adds && ', adds up'}</>}{late && <b className="chore-late">{late}</b>}</span>}
       </span>
-      {tag ? <span className="live-tag caps">{tag}</span> : <span className="chore-item-day">{ahead && dayText(c.due!, today)}</span>}
+      {tag ? <span className="live-tag caps">{tag}</span> : <span className="chore-item-day">{ahead && dayText(choreComes(c)!, today)}</span>}
       <span className="row-actions">
         <button type="button" className="icon-btn" aria-label={ahead ? `Do ${c.title} today` : `Not today: ${c.title}`} title={ahead ? 'Put it on the list now' : 'Not today: back tomorrow'} onClick={onLater} {...tip('list.later', ahead ? 'put the row you are on onto the list now' : 'put the row you are on off until tomorrow')}><SunHorizon size={15} /></button>
         <button type="button" className={`icon-btn ${open ? 'on' : ''}`} aria-label={`Change ${c.title}`} aria-expanded={open} title="Its words and how often" onClick={onOpen} {...tip('list.cues', 'open the row you are on; j and k pick the row')}><PencilSimple size={14} /></button>
         <button type="button" className="icon-btn" aria-label={`Take ${c.title} off the list`} title="Delete" onClick={onRemove} {...tip('list.delete', 'delete the row you are on; j and k pick the row')}><Trash size={14} /></button>
       </span>
-      {open && <Editor c={c} today={today} renameTick={renameTick} say={say} />}
+      {open && <Editor c={c} today={today} renameTick={renameTick} late={late} onForget={onForget} ledgers={ledgers} onRefile={onRefile} say={say} />}
     </motion.li>
   )
 }
 
 /** A chore's words, how often and its day, in its row; each is kept as it is changed. */
-function Editor({ c, today, renameTick, say }: { c: Chore; today: string; renameTick: number; say: (text: string | null) => void }) {
+function Editor({ c, today, renameTick, late, onForget, ledgers, onRefile, say }: { c: Chore; today: string; renameTick: number; late: string; onForget: () => void; ledgers: Ledger[]; onRefile: (ledgerId: string | null) => void; say: (text: string | null) => void }) {
   const [v, setV] = useState(c.title)
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => setV(c.title), [c.title])
@@ -269,7 +292,16 @@ function Editor({ c, today, renameTick, say }: { c: Chore; today: string; rename
   return (
     <div className="chore-edit">
       <input ref={box} value={v} aria-label={`The words of ${c.title}`} onChange={(e) => setV(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} />
-      <RepeatPicker value={c.repeat ?? null} due={c.due ?? null} today={today} onChange={(w) => { sfx.tick(); set(c, w) }} />
+      <RepeatPicker value={c.repeat ?? null} due={choreComes(c)} today={today} onChange={(w) => { sfx.tick(); set(c, w) }} />
+      {c.repeat && <Missed adds={!!c.adds} onChange={(adds) => { sfx.tick(); set(c, { adds }) }} />}
+      {late && c.repeat && <p className="field-help chore-owed"><b className="chore-late">{late}.</b> <button type="button" className="btn ghost small" title="Count from here on: nothing is owed" onClick={onForget}>Forget the missed ones</button></p>}
+      <label className="chore-file">Not a chore? File it as a task{' '}
+        <select value="" aria-label={`File ${c.title} as a task in`} onChange={(e) => onRefile(e.target.value === 'tray' ? null : e.target.value)}>
+          <option value="" disabled>in a ledger</option>
+          {ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          <option value="tray">The tray</option>
+        </select>
+      </label>
     </div>
   )
 }

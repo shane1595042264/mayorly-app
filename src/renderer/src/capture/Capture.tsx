@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { CaretRight, Check, Prohibit, Question, Sparkle } from '@phosphor-icons/react'
-import { matchLedger, parseSuperset, prefixClerk, type Action, type MayorlyState } from '@core/index'
+import { choreLine, choreToday, matchLedger, parseSuperset, prefixClerk, type Action, type MayorlyState } from '@core/index'
+import { oftenText } from '../../../shared/chores'
 import { looksLikeInstruction, stripInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { bridge } from '../bridge'
 import { askCalendar } from '../lib/calendarAsk'
@@ -92,6 +93,11 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
       run: () => dispatch({ type: 'entry/capture', text }),
       start: () => dispatch({ type: 'entry/capture', text, start: true }),
     }
+  }
+  if (f.chore) {
+    const line = choreLine(f.title, choreToday(s, Date.now()))
+    const run = () => dispatch({ type: 'entry/capture', text })
+    return { tone: 'file', text: `Chore   ${line.title}${line.when?.repeat ? `, ${oftenText({ repeat: line.when.repeat })}` : ''}`, run, start: run }
   }
   const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
   const est = f.estimateMin ? `   est ${f.estimateMin}m` : ''

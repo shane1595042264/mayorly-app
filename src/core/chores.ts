@@ -1,5 +1,5 @@
 import type { Chore, ChoreRepeat, Epoch, Id, MayorlyState } from './model'
-import { threeWay } from './same'
+import { sameValue, threeWay } from './same'
 import { timersOf } from './scope'
 import { wallClock } from './zone'
 
@@ -10,7 +10,8 @@ import { wallClock } from './zone'
  * left unanswered goes to the back of the line.
  *
  * Most are done once, and off the list. A routine (MAYOR-109) comes onto it on its day and stays until it
- * is done, then comes back on its next one; missed, it is there once, however many of its days went by.
+ * is done, then comes back on its next one; missed, it is there once, however many of its days went by, unless
+ * its missed ones add up (`adds`, MAYOR-112): then it is owed for each of them, and done as often.
  */
 
 /** Chores on the list at most, those that come up later included. */
@@ -108,26 +109,43 @@ export function choreSet(raw: ChoreRepeat | null | undefined, due: string | null
   return { repeat: r.every !== 'day' && r.n > 1 && !r.from ? { ...r, from: first } : r, due: first }
 }
 
+/** The day it comes onto the list, put off or not; null: it has been on it since it was written. */
+export const choreComes = (c: Pick<Chore, 'due' | 'off'>): string | null => (c.off && c.off > (c.due ?? '') ? c.off : c.due ?? null)
+
 /** On the list on this day: to do now, and what a rest may ask for. */
-export const choreDue = (c: Chore, today: string): boolean => c.removedAt === null && !choreOver(c) && (!c.due || c.due <= today)
+export const choreDue = (c: Chore, today: string): boolean => c.removedAt === null && !choreOver(c) && (choreComes(c) ?? '') <= today
+
+/** The day it was for, once that has gone by: overdue since then. Null for one that is not, or is put off, and for one of every day: today's is no later than today. */
+export const choreLate = (c: Chore, today: string): string | null =>
+  c.due && c.due < today && choreDue(c, today) && (c.adds || c.repeat?.every !== 'day' || c.repeat.n > 1) ? c.due : null
+
+/** More is never counted: by then nobody is catching up. */
+const OWED_MAX = 99
+/** How many times it is there to be done: once, but for one whose missed days add up. */
+export function choreOwed(c: Chore, today: string): number {
+  if (!c.repeat || !c.adds || !c.due) return 1
+  let n = 0
+  for (let d = c.due; d <= today && n < OWED_MAX; d = choreNext(c.repeat, d)) n++
+  return Math.max(1, n)
+}
 
 /** What is on the list now, in the order it was written. */
 export const choresNow = (s: Pick<MayorlyState, 'chores' | 'settings'>, now: Epoch): Chore[] => ((today) => choresOf(s).filter((c) => choreDue(c, today)))(choreToday(s, now))
 /** What comes up later, the soonest first. */
 export const choresAhead = (s: Pick<MayorlyState, 'chores' | 'settings'>, now: Epoch): Chore[] =>
-  ((today) => choresOf(s).filter((c) => !choreDue(c, today)).sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0)))(choreToday(s, now))
+  ((today) => choresOf(s).filter((c) => !choreDue(c, today)).sort((a, b) => (choreComes(a)! < choreComes(b)! ? -1 : choreComes(a)! > choreComes(b)! ? 1 : 0)))(choreToday(s, now))
 /** What was done today, the last one first. */
 export const choresDone = (s: Pick<MayorlyState, 'chores' | 'settings'>, now: Epoch): Chore[] =>
   ((today) => s.chores.filter((c) => c.removedAt === null && c.doneAt !== null && choreToday(s, c.doneAt) === today).sort((a, b) => b.doneAt! - a.doneAt!))(choreToday(s, now))
 
-/** The same chore, done at this moment: a routine's next day is the one after the day it was for, done early included. */
-export function choreFinish(c: Chore, at: Epoch, tz: string): Chore {
+/** The same chore, done at this moment: a routine's next day is the one after the day it was for, done early included. One whose missed days add up is done for the oldest of them. */
+export function choreFinish({ off, ...c }: Chore, at: Epoch, tz: string): Chore {
   const today = choreDay(at, tz)
   // Said twice on one day, it was done once.
   if (c.repeat && c.doneAt !== null && c.due && c.due > today && choreDay(c.doneAt, tz) === today) return { ...c, doneAt: at }
-  const before = { doneAt: c.doneAt, due: c.due ?? null }
+  const before = { doneAt: c.doneAt, due: c.due ?? null, ...(off ? { off } : {}) }
   if (!c.repeat) return { ...c, doneAt: at, before }
-  return { ...c, doneAt: at, before, due: choreNext(c.repeat, c.repeat.every !== 'day' && c.due && c.due > today ? c.due : today) }
+  return { ...c, doneAt: at, before, due: choreNext(c.repeat, c.due && (c.adds || (c.repeat.every !== 'day' && c.due > today)) ? c.due : today) }
 }
 
 /**
@@ -136,12 +154,21 @@ export function choreFinish(c: Chore, at: Epoch, tz: string): Chore {
  * an old list had what was done come back the next day.
  */
 export function withRoutine(theirs: Chore, mine: Chore | undefined, tz: string): Chore {
-  if (theirs.repeat !== undefined) return theirs
+  if (theirs.repeat !== undefined) return theirs.repeat === null || theirs.adds !== undefined ? theirs : withDebt(theirs, mine, tz)
   if (mine?.repeat === undefined) return { ...theirs, repeat: theirs.doneAt === null ? null : { every: 'day', n: 1 }, due: null }
-  const both = { ...theirs, repeat: mine.repeat, due: mine.due ?? null, before: mine.before ?? null }
+  const both = { ...theirs, repeat: mine.repeat, due: mine.due ?? null, off: mine.off, adds: mine.adds, byClerk: mine.byClerk, before: mine.before ?? null }
   if (theirs.doneAt === mine.doneAt) return both
   if (theirs.doneAt === null) return { ...both, due: mine.before?.due ?? both.due, before: null }
   return theirs.doneAt > (mine.doneAt ?? 0) ? choreFinish({ ...both, doneAt: mine.doneAt }, theirs.doneAt, tz) : both
+}
+
+/** The same for one an app wrote that knew of routines and not of missed ones adding up: done there, only the oldest day it is owed for was. */
+function withDebt(theirs: Chore, mine: Chore | undefined, tz: string): Chore {
+  const adds = mine?.adds === true
+  const both = { ...theirs, adds, ...(mine?.byClerk ? { byClerk: mine.byClerk } : {}) }
+  if (!adds || !sameValue(theirs.repeat, mine!.repeat)) return both
+  if (theirs.doneAt !== null && theirs.doneAt > (mine!.doneAt ?? 0)) return { ...both, due: choreFinish(mine!, theirs.doneAt, tz).due }
+  return { ...both, due: mine!.due }
 }
 
 /** A number from the rest and the chore: the shuffle is the same wherever it is worked out. */
@@ -180,6 +207,8 @@ export interface AskedChore {
   done: boolean
   /** The others this rest can ask for instead, first the one Another brings. */
   others: Chore[]
+  /** One done a moment ago that is still shown, with Undo, before what the rest asks for next (`shownChore`). */
+  next?: Chore | null
 }
 
 /** What the rest on the desk is asking for, for every screen: null outside a rest, once it was put off or taken off the list, and with the asking turned off on the device whose rest it is. */
@@ -201,10 +230,25 @@ export function askedChore(s: MayorlyState): AskedChore | null {
 /** How long a chore you did stays on the screen, with Undo. */
 export const CHORE_DONE_MS = 4000
 
-/** Whether a screen shows what the rest asks for: until you answer, and a moment longer once it is done. */
-export function choreShows(s: MayorlyState, now: Epoch): boolean {
+/**
+ * What a screen shows at this moment: the chore the rest asks for until you answer, and one that is done a moment
+ * longer, before the next one takes its place. Null when there is nothing to show.
+ */
+export function shownChore(s: MayorlyState, now: Epoch): AskedChore | null {
   const a = askedChore(s)
-  return !!a && (!a.done || now - (a.chore!.doneAt ?? 0) < CHORE_DONE_MS)
+  const did = a && !a.done && s.desk.block?.chore?.did
+  const c = did && now - did.at < CHORE_DONE_MS ? s.chores.find((x) => x.id === did.id && x.doneAt === did.at && x.removedAt === null) : undefined
+  if (a && c) return { at: a.at, chore: c, done: true, others: a.chore ? [a.chore, ...a.others] : a.others, next: a.chore }
+  return a && (!a.done || now - (a.chore!.doneAt ?? 0) < CHORE_DONE_MS) ? a : null
+}
+
+/** Whether the rest on the desk is to ask for a chore now, having asked for none, or (`settings.chores.keep`) with what it asked for done or gone from the list. */
+export function seeksChore(s: MayorlyState, now: Epoch): boolean {
+  const { status, block: b, heldAt } = s.desk
+  if (status === 'idle' || heldAt !== null || b?.kind !== 'rest' || b.quiet || !timersOf(s).chores.on) return false
+  if (b.chore && timersOf(s).chores.keep === false) return false
+  const a = askedChore(s)
+  return (!a || a.done) && choresNow(s, now).length > 0
 }
 
 /**
@@ -227,7 +271,11 @@ export function cleanChores(raw: unknown): Chore[] {
     const title = choreTitle(x?.title)
     if (!x || typeof x.id !== 'string' || !x.id || seen.has(x.id) || !title) return []
     seen.add(x.id)
-    const known = x.repeat === undefined ? {} : { repeat: cleanRepeat(x.repeat), due: cleanDay(x.due), before: x.before ? { doneAt: epoch(x.before.doneAt), due: cleanDay(x.before.due) } : null }
+    const repeat = cleanRepeat(x.repeat)
+    const known = x.repeat === undefined ? {} : {
+      repeat, due: cleanDay(x.due), before: x.before ? { doneAt: epoch(x.before.doneAt), due: cleanDay(x.before.due), ...(cleanDay(x.before.off) ? { off: cleanDay(x.before.off)! } : {}) } : null,
+      ...(cleanDay(x.off) ? { off: cleanDay(x.off) } : {}), ...(repeat && x.adds !== undefined ? { adds: x.adds === true } : {}), ...(x.byClerk ? { byClerk: true as const } : {}),
+    }
     return [{ id: x.id, title, ...known, createdAt: epoch(x.createdAt) ?? 0, seq: epoch(x.seq) ?? 0, askedAt: epoch(x.askedAt), doneAt: epoch(x.doneAt), removedAt: epoch(x.removedAt) }]
   })
 }

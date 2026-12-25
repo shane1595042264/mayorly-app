@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, choreShows, clearing, isDeviceOnly, migrate, onDeskId, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, onDeskId, shownChore, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
@@ -872,9 +872,9 @@ function boot() {
     choreGoes = null
     const now = Date.now()
     const here = state.desk.device?.id === device.id && state.desk.heldAt === null
-    const asked = here && !state.settings.gaming && !league.playing() && choreShows(state, now) ? askedChore(state) : null
+    const asked = here && !state.settings.gaming && !league.playing() ? shownChore(state, now) : null
     overlay.setChore(asked ? (asked.chore ? 0 : asked.others.length) : null)
-    // One you did says so for a moment, then goes by itself: nothing in the state changes then.
+    // One you did says so for a moment, then goes by itself, or the next one comes: nothing in the state changes then.
     if (asked?.done) choreGoes = setTimeout(() => showChore(engine.state), CHORE_DONE_MS + 20 - Math.max(0, now - asked.chore!.doneAt!))
   }
   showChore(engine.state)
@@ -918,9 +918,9 @@ function boot() {
     const c = clearing(engine.state, Date.now())
     if (c) engine.act(c.action, { cause: 'you', via: c.what === 'couch' ? 'Cleared with the clear key; back to the task before it' : 'Cleared with the clear key; the desk took the next' })
     else {
-      const asked = askedChore(engine.state)
+      const asked = shownChore(engine.state, Date.now())
       // The one just done still shows: a key held down or pressed twice says nothing.
-      if (!(asked?.done && choreShows(engine.state, Date.now()))) say({ phase: 'done', text: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' })
+      if (!asked?.done) say({ phase: 'done', text: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' })
     }
   }
   /**

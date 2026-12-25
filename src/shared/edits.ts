@@ -1,10 +1,11 @@
 import {
-  askedChore, balance, choreDue, choreNamed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
+  askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
   type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
 } from '../core/index'
-import { choreLine, nextText, repeatText, whenOf, type When } from './chores'
+import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
 import { GLYPH_NAMES } from './glyph-names'
 import { couchFull, entryFull, findLedger, ledgerOf, local, minutes, taskTitle, ToolError, when, zoneOf } from './views'
+import { choresOut } from './settingsform'
 import { dayKey, startOfDayIn, zonedEpoch } from './windows'
 
 // Changing what is already in Mayorly for somebody who says so from outside its screens: an AI agent through the
@@ -641,7 +642,8 @@ export function houseRule(d: Draft, p: { action: 'add' | 'update' | 'delete'; id
 
 /** `on_the_list`: to do now, and what a rest may ask for; else the day it comes up. */
 const choreOut = (s: MayorlyState, c: Chore, now: number) => ((today) => ({
-  id: c.id, title: c.title, repeat: repeatText(c.repeat).toLowerCase(), on_the_list: choreDue(c, today), ...(c.due && c.due > today ? { comes_up: c.due } : {}), last_done: when(c.doneAt, zoneOf(s)), last_asked: when(c.askedAt, zoneOf(s)),
+  id: c.id, title: c.title, repeat: repeatText(c.repeat).toLowerCase(), ...(c.repeat ? { missed_ones_add_up: !!c.adds } : {}), on_the_list: choreDue(c, today), ...(choreDue(c, today) ? {} : { comes_up: choreComes(c) }),
+  ...(choreLate(c, today) ? { overdue_since: choreLate(c, today), times_to_do: choreOwed(c, today) } : {}), last_done: when(c.doneAt, zoneOf(s)), last_asked: when(c.askedAt, zoneOf(s)),
 }))(choreToday(s, now))
 
 /** What a rest asks for, in words. */
@@ -651,20 +653,20 @@ export function choresView(s: MayorlyState, now: number) {
   const list = choresOf(s)
   const due = choresNow(s, now).length
   const asked = askedChore(s)
-  const { on, pick } = s.settings.chores
+  const late = choresNow(s, now).filter((c) => choreLate(c, choreToday(s, now))).length
   // What the rests do is as the device that runs them has it.
   const rests = timersOf(s).chores
   const own = s.desk.device?.own?.chores ? ` ${s.desk.device.name}, which runs the desk, has that for itself.` : ''
   return {
-    summary: `${list.length === 1 ? '1 chore' : `${list.length} chores`}${due < list.length ? `, ${due} on the list now` : ''}. ${!rests.on ? 'Rests do not ask for one: chores are turned off in settings.' : list.length ? `Each rest asks for one, ${chorePick[rests.pick]}.` : 'With chores on the list, each rest asks for one.'}${own}`,
+    summary: `${list.length === 1 ? '1 chore' : `${list.length} chores`}${due < list.length ? `, ${due} on the list now` : ''}${late ? `, ${late} overdue` : ''}. ${!rests.on ? 'Rests do not ask for one: chores are turned off in settings.' : list.length ? `Each rest asks for one, ${chorePick[rests.pick]}${rests.keep ? ', and once it is done for the next' : ''}.` : 'With chores on the list, each rest asks for one.'}${own}`,
     asked_now: asked ? { title: asked.chore?.title ?? null, done: asked.done } : null,
-    settings: { on, pick },
+    settings: choresOut(s.settings.chores),
     chores: list.map((c) => choreOut(s, c, now)),
   }
 }
 
-/** `repeat`: how often it comes up, in words; `day`: the day it comes onto the list, 2026-12-27. */
-export interface ChoreEdit { action: 'add' | 'update' | 'delete' | 'done' | 'not_done'; id?: string; title?: string; titles?: string[]; repeat?: string; day?: string }
+/** `repeat`: how often it comes up, in words; `day`: the day it comes onto the list, 2026-12-27; `adds_up`: whether missed ones do; `entry_id`: of from_task, the task that is a chore; `ledger`: of to_task, where it goes. */
+export interface ChoreEdit { action: 'add' | 'update' | 'delete' | 'done' | 'not_done' | 'from_task' | 'to_task'; id?: string; title?: string; titles?: string[]; repeat?: string; day?: string; adds_up?: boolean; entry_id?: string; ledger?: string | null }
 
 /** The words and the day as the list keeps them. A day in the words ("tomorrow") is one too. */
 function choreWhen(d: Draft, p: Pick<ChoreEdit, 'repeat' | 'day'>): Partial<When> {
@@ -685,11 +687,31 @@ export function choreNextText(s: MayorlyState, id: string, now: number): string 
 export function choreWhenText(s: MayorlyState, id: string, now: number): string {
   const [c, at] = [choresOf(s).find((x) => x.id === id), choreNextText(s, id, now)]
   if (!c) return ''
-  return c.repeat ? `, ${((x) => x[0].toLowerCase() + x.slice(1))(repeatText(c.repeat))}${at ? `, next ${at}` : ''}` : at ? `, ${at}` : ''
+  return c.repeat ? `, ${oftenText(c)}${at ? `, next ${at}` : ''}` : at ? `, ${at}` : ''
+}
+/** ", 2 more to do" of one just done that is owed more often; else when it is next. */
+export function choreLeftText(s: MayorlyState, id: string, now: number): string {
+  const [c, at] = [choresOf(s).find((x) => x.id === id), choreNextText(s, id, now)]
+  return !c?.repeat ? '' : at ? `, next ${at}` : `, ${choreOwed(c, choreToday(s, now))} more to do`
+}
+
+/** A task that is a chore: off the flow and onto the chore list, with how often where that is said. */
+function fromTask(d: Draft, p: ChoreEdit) {
+  const now = d.ctx.now
+  const e = openOr(d.s, p.entry_id ?? '')
+  if (e.doneAt !== null) throw new ToolError(`"${e.title}" is cleared. Restore it first.`)
+  if (choreNamed(choresOf(d.s), choreTitle(e.title))) throw new ToolError(`"${e.title}" is a chore already. Delete the task instead.`)
+  if (choresOf(d.s).length >= CHORES_CAP) throw new ToolError(`The list is full at ${CHORES_CAP} chores. Delete some first.`)
+  const had = new Set(choresOf(d.s).map((c) => c.id))
+  d.do({ type: 'entry/toChore', id: e.id, ...choreWhen(d, p), adds: p.adds_up })
+  const is = choresOf(d.s).find((c) => !had.has(c.id))
+  if (!is) throw new ToolError(`"${e.title}" has been worked on or is on the desk, so it stays a task: its time belongs to it.`)
+  return { summary: `"${is.title}" is a chore now${choreWhenText(d.s, is.id, now)}, and no longer a task.`, chore: choreOut(d.s, is, now) }
 }
 
 export function chore(d: Draft, p: ChoreEdit) {
   const now = d.ctx.now
+  if (p.action === 'from_task') return fromTask(d, p)
   if (p.action === 'add') {
     // "Clean the bathroom every Sunday" as a title says both.
     const asked = [...(p.title ? [p.title] : []), ...(p.titles ?? [])].map((t) => choreLine(t, choreToday(d.s, now))).filter((x) => x.title)
@@ -703,7 +725,7 @@ export function chore(d: Draft, p: ChoreEdit) {
     for (const { title, when: said } of asked) {
       if (has(title)) already.push(title)
       else {
-        d.do({ type: 'chore/add', title, ...said, ...at })
+        d.do({ type: 'chore/add', title, ...said, ...at, adds: p.adds_up })
         if (!has(title)) full.push(title)
       }
     }
@@ -716,14 +738,22 @@ export function chore(d: Draft, p: ChoreEdit) {
   // What was done for good is off the list, and only comes back as not done.
   const c = (p.action === 'not_done' ? d.s.chores.filter((x) => x.removedAt === null) : choresOf(d.s)).find((x) => x.id === p.id)
   if (!c) throw new ToolError(p.id ? 'No chore has that id. mayorly_list_chores gives ids.' : 'Say which chore in chore_id. mayorly_list_chores gives ids.')
-  const at = p.action === 'update' ? choreWhen(d, p) : {}
-  if (p.action === 'update' && (p.title === undefined ? !Object.keys(at).length : !choreTitle(p.title))) throw new ToolError('Say what changes: the chore\'s new words in title, how often in repeat, or its day in day.')
+  if (p.action === 'to_task') {
+    const to = p.ledger ? ledgerIdOr(d.s, p.ledger) : null
+    d.do({ type: 'chore/toEntry', id: c.id, ledgerId: to })
+    return { summary: `"${c.title}" is no chore any more: it is a task in ${ledgerOf(d.s, to)?.name ?? 'the tray'}.`, entry: entryFull(d.s, d.s.entries.at(-1)!, now) }
+  }
+  const when_ = p.action === 'update' ? choreWhen(d, p) : {}
+  if (p.action === 'update' && (p.title === undefined ? !Object.keys(when_).length && p.adds_up === undefined : !choreTitle(p.title))) throw new ToolError('Say what changes: the chore\'s new words in title, how often in repeat, its day in day, or whether missed ones add up in adds_up.')
+  if (p.adds_up !== undefined && p.action === 'update' && !(when_.repeat === undefined ? c.repeat : when_.repeat)) throw new ToolError(`"${c.title}" is done once, so there is nothing to add up. Say how often in repeat as well.`)
+  // A day alone is another day for it this time: what it was for stays owed. With a repeat it is that one's first.
+  const at = when_.due !== undefined && when_.repeat === undefined ? dayFor(c, when_.due, choreToday(d.s, now)) : when_
   const twin = p.action === 'update' && p.title !== undefined && choreNamed(choresOf(d.s), choreTitle(p.title), c.id)
   if (twin) throw new ToolError(`"${twin.title}" is on the list already, so "${c.title}" keeps its name. Delete one of them instead.`)
-  d.do(p.action === 'delete' ? { type: 'chore/remove', id: c.id } : p.action === 'update' ? { type: 'chore/update', id: c.id, title: p.title, ...at } : { type: 'chore/done', id: c.id, done: p.action === 'done' })
+  d.do(p.action === 'delete' ? { type: 'chore/remove', id: c.id } : p.action === 'update' ? { type: 'chore/update', id: c.id, title: p.title, ...at, adds: p.adds_up } : { type: 'chore/done', id: c.id, done: p.action === 'done' })
   const is = d.s.chores.find((x) => x.id === c.id && x.removedAt === null)
   return {
-    summary: p.action === 'delete' ? `Took "${c.title}" off the chores.` : p.action === 'update' ? `The chore is now "${is!.title}"${choreWhenText(d.s, c.id, now)}.` : p.action === 'done' ? `"${c.title}" is done${is?.repeat ? choreWhenText(d.s, c.id, now) : ' and off the list'}.` : `"${c.title}" is not done.`,
+    summary: p.action === 'delete' ? `Took "${c.title}" off the chores.` : p.action === 'update' ? `The chore is now "${is!.title}"${choreWhenText(d.s, c.id, now)}.` : p.action === 'done' ? `"${c.title}" is done${is?.repeat ? choreLeftText(d.s, c.id, now) : ' and off the list'}.` : `"${c.title}" is not done.`,
     ...(is ? { chore: choreOut(d.s, is, now) } : {}),
   }
 }

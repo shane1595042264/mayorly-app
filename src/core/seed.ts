@@ -93,10 +93,10 @@ export const DEFAULT_SETTINGS: Settings = {
   autoStartRest: true,
   sound: true,
   impact: {
-    styles: { switch: 'lightning', done: 'shockwave', rest: 'tide', work: 'sweep', start: 'edges', pause: 'edges', resume: 'edges', stop: 'tide', tomato: 'edges', asleep: 'silence', awake: 'shatter' },
+    styles: { switch: 'lightning', done: 'fire', rest: 'water', work: 'sweep', start: 'shadow', pause: 'edges', resume: 'edges', stop: 'tide', tomato: 'edges', asleep: 'silence', awake: 'shatter' },
     everyScreen: false,
     words: true,
-    made: 2,
+    made: 3,
   },
   tips: { on: true, force: true, echo: true },
   alarms: DEFAULT_ALARMS,
@@ -121,7 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
-  chores: { on: true, pick: 'order', again: 'day' },
+  chores: { on: true, pick: 'order', keep: true, again: 'day' },
   birthdays: true,
 }
 

@@ -1296,16 +1296,17 @@ function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) =
   return (
     <Row
       title="Chores"
-      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins, and nothing is counted."
-      setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry, routine, habit, every day, weekly, repeat"
+      desc="Small things around the house. When a rest starts, Mayorly asks for one of them beside the pet: do it and press Done, take another, or leave it. No coins."
+      setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry, routine, habit, every day, weekly, repeat, next chore, one after another, keep asking, overdue, missed, add up, accumulate, chore debt"
     >
       <div className="checks">
         <Check scope="chores" label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
+        <Check label="Once it is done, ask for the next, until the rest is over" value={c.keep} onChange={(keep) => set({ ...c, keep })} />
       </div>
       <div className="rules chore-how">
         <Seg label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
       </div>
-      <p className="field-help">{n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`} What is on it, and how often each comes up, is on the Chores tab. The list is the same on all your devices.</p>
+      <p className="field-help">{n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`} One you add while a rest is on is asked for in that rest. What is on the list, how often each comes up and whether missed ones add up is on the Chores tab. The list is the same on all your devices.</p>
       <button type="button" className="btn" onClick={() => requestDeckTab('Chores')}><Broom size={14} /> Open the chores</button>
     </Row>
   )

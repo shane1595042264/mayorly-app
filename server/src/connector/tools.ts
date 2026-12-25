@@ -286,19 +286,21 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
 
   server.registerTool('mayorly_list_chores', {
     title: 'Chores',
-    description: 'The chore list: small things around the house, one of which Mayorly asks for whenever a rest starts. Most are done once and off the list; a routine comes onto it on its day and stays until it is done. With ids, how often each repeats, whether it is on the list now or the day it comes up, when it was last done, what the rest on the desk is asking for, and how one is picked.',
+    description: 'The chore list: small things around the house, one of which Mayorly asks for whenever a rest starts. Most are done once and off the list; a routine comes onto it on its day and stays until it is done, overdue once that day has gone by. With ids, how often each repeats, whether missed ones add up, whether it is on the list now or the day it comes up, since when it is overdue, when it was last done, what the rest on the desk is asking for, and how one is picked.',
     inputSchema: z.strictObject({}),
     annotations: READ,
   }, async () => guarded('mayorly_list_chores', () => read((s, now) => choresView(s, now))))
 
   server.registerTool('mayorly_chore', {
     title: 'Change a chore',
-    description: 'Adds, changes or deletes a chore, or marks one done (not_done takes that back). A chore is done once and off the list unless it has a repeat. Chores are asked for during rests; they earn no coins and are not entries, so use mayorly_capture for a task to work on. Examples: action="add", titles=["Fix the lamp","Sort the mail"]; action="add", title="Clean the bathroom", repeat="every sunday"; action="update", chore_id="...", day="2026-12-28" (not today: on the list again that day); action="done", chore_id="...". Whether rests ask, and how one is picked, is mayorly_update_settings, group chores.',
+    description: 'Adds, changes or deletes a chore, or marks one done (not_done takes that back); from_task makes a chore of a task nobody has worked on, to_task a task of a chore. A chore is done once and off the list unless it has a repeat. Chores are asked for during rests; they earn no coins and are not entries, so use mayorly_capture for a task to work on. Examples: action="add", titles=["Fix the lamp","Sort the mail"]; action="add", title="Clean the bathroom", repeat="every sunday"; action="update", chore_id="...", day="2026-12-28" (not today: on the list again that day); action="done", chore_id="..."; action="from_task", entry_id="...", repeat="every week". Whether rests ask, how one is picked and whether they go on to the next, is mayorly_update_settings, group chores.',
     inputSchema: z.strictObject({
-      action: z.enum(['add', 'update', 'delete', 'done', 'not_done']), chore_id: z.string().max(200).optional().describe('For all but add.'),
+      action: z.enum(['add', 'update', 'delete', 'done', 'not_done', 'from_task', 'to_task']), chore_id: z.string().max(200).optional().describe('For all but add and from_task.'),
+      entry_id: z.string().max(200).optional().describe('For from_task: the task that is a chore.'), ledger: z.string().max(80).optional().describe('For to_task: the ledger, by id, code or name; left out, the tray.'),
       title: z.string().min(1).max(120).optional().describe('The chore in a few words, for add and update.'), titles: z.array(z.string().min(1).max(120)).max(50).optional().describe('Several chores to add at once.'),
-      repeat: z.string().min(1).max(80).optional().describe('How often it comes up, for add and update: "every day", "every 3 days", "every sunday", "every mon, wed and fri", "every other saturday", "every month on the 1st", "every 3 months". "once" ends a repeat. Left out when adding, it is done once.'),
+      repeat: z.string().min(1).max(80).optional().describe('How often it comes up, for add and update: "every day", "every 3 days", "every week", "every sunday", "every mon, wed and fri", "every other saturday", "every month on the 1st", "every 3 months". "once" ends a repeat. Left out when adding, it is done once.'),
       day: z.string().min(1).max(40).optional().describe('The day it comes onto the list, YYYY-MM-DD, when that is not now or not the first day the repeat says.'),
+      adds_up: z.boolean().optional().describe('Of a chore with a repeat, what missing it means. false (as it is when left out): once makes up for all that were missed, as with laundry. true: each one missed is still to be done by itself, as with one practice problem a week.'),
     }),
     annotations: REMOVE,
   }, async ({ chore_id, ...p }) => guarded('mayorly_chore', () => write((raw, now) => chore(raw, { ...p, id: chore_id }, now))))

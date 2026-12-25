@@ -27,7 +27,7 @@ export const settingsShape = {
     auto_start_focus: on, auto_start_rest: on,
   }).optional().describe('The pomodoro timer.'),
   chores: z.strictObject({
-    on: on.describe('Each rest asks for one of the chores.'),
+    on: on.describe('Each rest asks for one of the chores.'), keep_asking: on.describe('Once that one is done, the rest asks for the next, until it is over or the list is empty.'),
     pick: z.enum(['order', 'random', 'choose']).optional().describe('order: the one asked longest ago. random: shuffled. choose: the person picks from the list.'),
   }).optional().describe('Chores asked for during rests.'),
   calendar: z.strictObject({

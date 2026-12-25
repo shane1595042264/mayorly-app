@@ -278,7 +278,7 @@ export interface HouseRule {
   text: string
   createdAt: Epoch
   /** The correction this rule was learned from, if it was. */
-  learnedFrom?: { title: string; fromLedgerId: Id | null; toLedgerId: Id | null }
+  learnedFrom?: { title: string; fromLedgerId: Id | null; toLedgerId: Id | null; /** It is about a chore: that it is one, or none, or how often. One rule for each. */ chore?: true }
 }
 
 /**
@@ -302,8 +302,18 @@ export interface Chore {
   repeat?: ChoreRepeat | null
   /** The day it comes onto the list, `2026-12-27`, and it stays there until it is done; null: it is on it now. */
   due?: string | null
+  /** Put off: not on the list until this day. What it is for (`due`) stays, and so does what is owed of it. */
+  off?: string | null
+  /**
+   * Missed ones add up (MAYOR-112): `due` is then the oldest of its days not done yet, each done moves it on by one, and what
+   * is owed is counted from it (`choreOwed`). false: however many were missed, once makes it good. Only with a repeat, and
+   * absent there in what an app from before this wrote.
+   */
+  adds?: boolean
+  /** The clerk put it here, and set how often: what you change about that, it learns. */
+  byClerk?: true
   /** What `doneAt` and `due` were before it was last done, for an undo. */
-  before?: { doneAt: Epoch | null; due: string | null } | null
+  before?: { doneAt: Epoch | null; due: string | null; off?: string } | null
   createdAt: Epoch
   /** Bumped by every change of yours, so of two devices' copies the later change wins. */
   seq: number
@@ -319,6 +329,8 @@ export interface ChoreSettings {
   on: boolean
   /** Which one: each in turn, shuffled, or you choose when the rest starts. */
   pick: 'order' | 'random' | 'choose'
+  /** The rest asks on: once one is done, for the next, until the list is empty or the rest is over. Off: for one a rest. */
+  keep: boolean
   /** Before routines: when one that was done was asked for again. Only older apps still read it. */
   again: 'day' | 'turn'
 }
@@ -365,8 +377,10 @@ export interface Block {
   slotIndex: number | null
   round: number
   label: string
-  /** rest: the chore it asks for and when it asked; `id` null means you choose. Absent when there is none, or it was put off. */
-  chore?: { id: Id | null; at: Epoch }
+  /** rest: the chore it asks for and when it asked; `id` null means you choose. `did`: the one done just before, which it asked for then. Absent when there is none. */
+  chore?: { id: Id | null; at: Epoch; did?: { id: Id; at: Epoch } }
+  /** rest: you said not now, so it asks for nothing more. */
+  quiet?: true
 }
 
 export interface Plan {
@@ -437,8 +451,8 @@ export interface ImpactSettings {
   everyScreen: boolean
   /** The moment in words, big in the middle of the tomato's screen: Switched to, Done, Rest. */
   words: boolean
-  /** Which styles there were when these were last looked at: 2 since lightning, which a switch on the glow or the tsunami is given once (MAYOR-110). */
-  made?: 2
+  /** Which defaults these were last looked at under (MAYOR-110). 2: a switch on the glow or the tsunami was given lightning. 3: a start, a task done and a rest that were as they came were given shadow, fire and the great wave. Once each. */
+  made?: 2 | 3
 }
 
 /** The task before a rest, including its place in a superset. Rest itself is never a swap target. */
