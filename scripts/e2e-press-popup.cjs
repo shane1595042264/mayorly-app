@@ -37,15 +37,30 @@ app.whenReady().then(async () => {
       else w.showInactive()
     })
   }
+  // A busy Mac may not give the front at once: asked for again, half a second apart, and never once it has it, since the popup takes it next.
+  let wants = false, asked = 0
   setInterval(async () => {
     if (existsSync(`${file}.end`)) return app.exit(0)
     if (existsSync(`${file}.front`)) {
       rmSync(`${file}.front`)
+      wants = true
+      asked = 0
+    }
+    if (w.isFocused()) wants = false
+    if (wants && Date.now() - asked > 500) {
+      // An app that is in front already is given nothing: the popup has the keyboard over it. So it goes and comes back.
+      if (mac && asked) {
+        app.hide()
+        app.show()
+      }
+      asked = Date.now()
       w.show()
+      w.focus()
       app.focus({ steal: true })
     }
     at.up = w.isVisible()
     at.focused = w.isFocused()
+    if (at.focused) wants = false
     at.text = await w.webContents.executeJavaScript('t.value')
     writeFileSync(file, JSON.stringify(at))
   }, 60)

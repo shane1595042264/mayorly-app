@@ -283,10 +283,14 @@ public static class Presser {
       if ((GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0) return "busy";
       bool known = GetCursorPos(out back);
       SetCursorPos(p.X, p.Y);
-      foreach (uint what in new uint[] { 2, 4 }) {
-        INPUT i = new INPUT();
-        i.u.mi.dwFlags = what;
-        Send(i);
+      // Down and up in one go, which nothing comes between: a button left down has the window wait for it, and whoever asks that window anything.
+      INPUT down = new INPUT(), up = new INPUT();
+      down.u.mi.dwFlags = 2;
+      up.u.mi.dwFlags = 4;
+      Send(down, up);
+      Thread.Sleep(30);
+      for (int i = 0; i < 5 && (GetAsyncKeyState(1) & 0x8000) != 0; i++) {
+        Send(up);
         Thread.Sleep(30);
       }
       if (known) SetCursorPos(back.X, back.Y);
