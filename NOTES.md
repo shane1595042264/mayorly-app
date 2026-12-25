@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Aside
+
+- Ask Aside something, in its popup, its side panel or a new chat, and it counts as an AI prompt: you are switched to your recent task, as with Claude or ChatGPT. So does "ask AI" out loud, when Mayorly types it into an AI's box for you.
+- On a Mac, press Option+Space and type: Mayorly puts the cursor into Aside's popup when Aside leaves it out. That works for the shortcut of any of your own words that type (Settings, Voice, Words of your own), and there is a switch beside each to turn it off.
+- A question in Claude Duet's quick box, over another app, is seen now too. It was not before.
+
 ## Ask AI in Aside
 
 - "Ask AI" can put your question into Aside's popup, or any other app's: Settings, Voice, Words of your own, with that app's shortcut. A popup that has to be clicked first now is, and your mouse goes back to where it was.

@@ -155,9 +155,9 @@ function Own({ t, others, phrase, mine, fresh, change, remove }: { t: VoiceTrigg
         <div className="own-word-keys">
           <Shortcut label={keys} value={t.keys} onChange={(keys, at) => change({ keys, at })} />
           {t.does === 'type' && <Check label="Then press Enter" value={t.enter} onChange={(enter) => change({ enter })} />}
-          {t.does === 'type' && IS_MAC && <Check label="When I press it myself, put the cursor in the box" value={t.cursor !== false} onChange={(on) => change({ cursor: on ? undefined : false })} />}
         </div>
       )}
+      {t.does === 'type' && IS_MAC && <Check label="When I press it myself, put the cursor in the box" value={t.cursor !== false} onChange={(on) => change({ cursor: on ? undefined : false })} />}
       {ours ? <span className="field-error" role="alert">{keys} is Mayorly's own: nothing can be typed where it leads.</span>
         : needs ? <p className="field-help">{needs}{t.does !== 'ask' && !t.keys && ` One that opens another app does so here as well and never reaches the box: write it, as in ${IS_MAC ? 'option space' : 'alt space'}.`}</p>
           : <p className="field-help">{says}</p>}
