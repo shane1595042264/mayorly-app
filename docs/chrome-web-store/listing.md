@@ -22,7 +22,9 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
   second rejection for the same text counts as a repeat, so keep any new text to those rules.
 - CI does not publish to the store yet: its `CWS_*` secrets are not set (each release's log says
   `[cws] no store credentials`), so a push to main never touches the store. Everything below is
-  done by hand in the dashboard.
+  done in the dashboard.
+- **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
+  steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
 ## Upload 1.14.0
 
