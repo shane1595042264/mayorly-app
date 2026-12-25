@@ -5,11 +5,17 @@
 //   {"ready":true,"own":"app.mayorly"}                                 first of all, or {"no":"access"} and that was it:
 //                                                                      macOS lets it press nothing, Accessibility is Mayorly's
 //   {"id":1,"do":"look","wake":true}                                -> {"id":1,"app":"com.openai.chat","window":"412","el":"3","is":"text","windows":[["412","com.openai.chat"]],"guard":false}
+//                                                                      "rouse":"413" asks the app of that window to say what is in it, for a click to come
 //   {"id":2,"do":"press","mods":["alt"],"key":"Space"}              -> {"id":2,"ok":true}, with "at":"KeyY" the key at that place, whatever it types
 //   {"id":3,"do":"type","text":"how far","app":"…","window":"412"}  -> {"id":3,"ok":true}
 //   {"id":4,"do":"enter","app":"…","window":"412"}                  -> {"id":4,"ok":true}
+//   {"id":5,"do":"click","app":"…","window":"412"}                  -> {"id":5,"ok":true}, into the text box in that window; with
+//                                                                      "anyway":true into the middle of one that says nothing at all of what is in it
+//   {"id":6,"do":"escape","app":"…","window":"412"}                 -> {"id":6,"ok":true}
 //   or "no": "key" there is none such, "guard" macOS gives that shortcut to nobody while it guards the keyboard,
-//   "moved" something else has the keyboard now and nothing was typed, "password" it is a password box
+//   "moved" something else has the keyboard now and nothing was typed, "password" it is a password box,
+//   "box" there is no text box in that window, or it does not say so yet, "covered" something lies over it, "busy" a mouse
+//   button is down
 // It reads which element has the keyboard and what kind that is, never what is in it, and which windows are on the screen,
 // never their titles. Nothing is written anywhere.
 //
@@ -188,10 +194,77 @@ func look() -> Look {
   let role = attribute(e, kAXRoleAttribute) as? String ?? ""
   l.kind = attribute(e, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole ? "password" : writes.contains(role) ? "text" : role.isEmpty || frames.contains(role) ? "blank" : "other"
   // Its window has no number of its own to ask for, but the same place on the screen.
+  let mine = l.windows.filter { $0.pid == owner }
   if let at = (role == kAXWindowRole ? e : element(attribute(e, kAXWindowAttribute))).flatMap(frame) {
-    l.window = l.windows.first { $0.pid == owner && abs($0.bounds.minX - at.minX) < 2 && abs($0.bounds.minY - at.minY) < 2 && abs($0.bounds.width - at.width) < 2 && abs($0.bounds.height - at.height) < 2 }?.number
+    l.window = mine.first { alike($0.bounds, at) }?.number
   }
+  // One that says it is a little larger than it is, or in no window at all: the one in front that the element lies in.
+  if l.window == nil, let at = frame(e), at.width > 0 { l.window = mine.first { $0.bounds.insetBy(dx: -2, dy: -2).contains(at) }?.number }
   return l
+}
+func alike(_ a: CGRect, _ b: CGRect) -> Bool { abs(a.minX - b.minX) < 2 && abs(a.minY - b.minY) < 2 && abs(a.width - b.width) < 2 && abs(a.height - b.height) < 2 }
+
+// ---- a window that leaves the keyboard where it was ----
+
+/** Chrome's kin say what is in them only once they are asked to, and a moment later; in some it is the asking for what is in a window that does it. */
+func rouse(_ pid: pid_t) {
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 0.1)
+  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  var next = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+  for _ in 0..<6 { next = next.prefix(8).flatMap { e in _ = attribute(e, kAXRoleAttribute); return attribute(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] } }
+}
+/** The box one writes in, in that window: the largest, and of two alike the lower, where a chat has it. */
+func boxIn(_ window: Window, anyway: Bool) -> CGRect? {
+  let app = AXUIElementCreateApplication(window.pid)
+  AXUIElementSetMessagingTimeout(app, 0.25)
+  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  let all = (attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + (attribute(app, kAXChildrenAttribute) as? [AXUIElement] ?? [])
+  func shares(_ e: AXUIElement) -> CGFloat {
+    guard let at = frame(e), at.width > 0, at.height > 0 else { return 0 }
+    let both = at.intersection(window.bounds)
+    return both.isNull ? 0 : both.width * both.height / max(at.width * at.height, window.bounds.width * window.bounds.height)
+  }
+  guard let root = all.map({ ($0, shares($0)) }).max(by: { $0.1 < $1.1 }), root.1 > 0.8 else { return anyway ? window.bounds : nil }
+  let until = Date().addingTimeInterval(0.6)
+  var next = [root.0], i = 0, best: CGRect?, silent = true
+  while i < next.count, i < 3000, Date() < until {
+    let e = next[i]
+    i += 1
+    let role = attribute(e, kAXRoleAttribute) as? String ?? ""
+    // The buttons of its title are every window's.
+    if !role.isEmpty, !frames.contains(role), !(role == kAXButtonRole && attribute(e, kAXSubroleAttribute) != nil) { silent = false }
+    if writes.contains(role) {
+      if attribute(e, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole, attribute(e, kAXEnabledAttribute) as? Bool ?? true, let at = frame(e)?.intersection(window.bounds), !at.isNull, at.width >= 40, at.height >= 8 {
+        let more = best.map { at.width * at.height - $0.width * $0.height } ?? 1
+        if more > 0 || (more == 0 && at.minY > best!.minY) { best = at }
+      }
+      continue
+    }
+    next += attribute(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+  }
+  return best ?? (anyway && silent ? window.bounds : nil)
+}
+/** Clicks into it as a hand would, and puts the pointer back where it was. */
+func click(_ number: String, anyway: Bool) -> String? {
+  guard let window = windows().first(where: { $0.number == number }), let at = boxIn(window, anyway: anyway) else { return "box" }
+  let point = CGPoint(x: at.midX, y: at.midY)
+  // What is in front there now gets the click.
+  guard windows().first(where: { $0.bounds.contains(point) })?.number == number else { return "covered" }
+  guard !CGEventSource.buttonState(.combinedSessionState, button: .left), !CGEventSource.buttonState(.combinedSessionState, button: .right) else { return "busy" }
+  let back = CGEvent(source: nil)?.location
+  for kind in [CGEventType.leftMouseDown, .leftMouseUp] {
+    let event = CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: point, mouseButton: .left)
+    event?.setIntegerValueField(.mouseEventClickState, value: 1)
+    event?.post(tap: .cghidEventTap)
+    pause(0.03)
+  }
+  if let back {
+    CGWarpMouseCursorPosition(back)
+    // Or the mouse stands still for a quarter of a second.
+    CGAssociateMouseAndMouseCursorPosition(1)
+  }
+  return nil
 }
 
 /** Whether the keyboard is still there. */
@@ -210,6 +283,7 @@ while let line = readLine() {
     let l = look()
     // Chrome's kin say what has the keyboard in them only once they are asked to.
     if ask["wake"] as? Bool ?? false, let pid = l.pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXManualAccessibility" as CFString, kCFBooleanTrue) }
+    if let number = ask["rouse"] as? String, let window = l.windows.first(where: { $0.number == number }) { rouse(window.pid) }
     say(["id": id, "app": l.app ?? NSNull(), "window": l.window ?? NSNull(), "el": l.el ?? NSNull(), "is": l.kind, "windows": l.windows.map { [$0.number, appOf($0.pid)] }, "guard": IsSecureEventInputEnabled()])
   case "press":
     done(press(ask["mods"] as? [String] ?? [], ask["key"] as? String ?? "", at: ask["at"] as? String))
@@ -227,15 +301,18 @@ while let line = readLine() {
     // Whoever has it is a moment in reading them, and may bring something else up at one: the next look has to come after that.
     pause(0.03)
     done(nil)
-  case "enter":
+  case "enter", "escape":
     if let no = still(ask) {
       done(no)
       continue
     }
-    post(kVK_Return, down: true, [])
+    let code = ask["do"] as? String == "enter" ? kVK_Return : kVK_Escape
+    post(code, down: true, [])
     pause(0.03)
-    post(kVK_Return, down: false, [])
+    post(code, down: false, [])
     done(nil)
+  case "click":
+    done(click(ask["window"] as? String ?? "", anyway: ask["anyway"] as? Bool ?? false))
   default: done("key")
   }
 }

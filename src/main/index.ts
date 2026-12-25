@@ -63,7 +63,7 @@ import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
 import { shots as screenShots } from './shot'
-import { presser } from './press'
+import { presser, windowsOf } from './press'
 
 // mayorly:// links (Shortcuts, Raycast, a browser) arrive here on macOS, sometimes before boot.
 let onUrl: ((url: string) => void) | null = null
@@ -507,8 +507,7 @@ function boot() {
     readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
-    answers,
-    press: (t, words) => pressing.press(t.keys, t.at, t.does === 'type' ? words : undefined, t.enter),
+    ...windowsOf(answers, pressing, { say: (text) => say({ phase: 'done', text, immersive: true }) }),
     presses: () => pressing.may(),
     letPress: () => openAccess(),
     tellMakers: (text) => (session ? toMakers({ text, screenshot: null }).then(() => null, (err) => (err instanceof Error ? err.message : String(err))) : Promise.resolve('sign in first, in Settings')),

@@ -8,6 +8,10 @@
 // the box still open from the last question it closes it, and what then has the keyboard is the mail beneath it, which
 // "has it now and had not before" as well. So what had the keyboard has to be known before the press, and has to be there
 // still after it: when its window went with the press, the shortcut is pressed once more.
+//
+// Some boxes come up and leave the keyboard where it was, as Aside's does, so that nobody who is writing is interrupted:
+// one has to click into them. So a window that is new since the press and does not have the keyboard soon gets a click, into
+// the box in it, if the helper finds one there. And one that is still open from the last question needs no press at all.
 
 /** What has the keyboard at one moment, and which windows are there. Apps, windows and elements by names of the helper's own, the same as long as they are the same. Never what is in them. */
 export interface Look {
@@ -22,10 +26,11 @@ export interface Look {
   guard?: boolean
 }
 
-/** What to do next: look again in so many ms (`wake`: ask the app in front to say what is in it, which Chrome's kin do only then); press it; or it is known where the words go. */
+/** What to do next: look again in so many ms (`wake`: ask the app in front to say what is in it, which Chrome's kin do only then; `rouse`: the same of a window that has just come up, which takes them a moment); press it; or it is known where the words go. */
 export type Next =
-  | { do: 'look'; in: number; wake?: boolean }
+  | { do: 'look'; in: number; wake?: boolean; rouse?: string }
   | { do: 'press' }
+  | { do: 'click'; app: string; window: string; anyway?: boolean }
   | { do: 'type'; app: string; window: string | null; into: 'field' | 'window' }
   | { do: 'nothing'; why: 'nowhere' | 'password' | 'guard' }
 
@@ -41,6 +46,13 @@ const MOST_MS = 2_200
 const SILENT_MS = 700
 /** A window that was there before has it now: brought to the front, or it fell there because the shortcut closed another, which takes that one a moment to go. */
 const FELL_MS = 450
+/** A new window that has not taken the keyboard by then does not mean to: it is clicked into. And so often again, since what is in it may only be there a moment later. */
+const SHY_MS = 300
+const CLICK_MS = 200
+/** One that has said nothing at all of what is in it by then is clicked in its middle. */
+const ANYWAY_MS = 1_600
+/** Something went with the press that had no keyboard, and nothing has come up since: it was open, and the shortcut closed it. */
+const CLOSED_MS = 700
 /** It has just come up: it may not take the first key yet. */
 const SETTLES_MS = 120
 
@@ -56,13 +68,42 @@ export function leading(o: { own: string | null; led: Led | null }) {
   /** What had the keyboard is known. A frame or a page is not: Chrome's kin name one for as long as they work out what is in it, and then the box somebody writes in is news. */
   let known = false
   let again = false
+  let pressed = false
   /** Where the keyboard has been since, without a break: what is only for a moment in front is not where it led. */
   let at: { app: string; window: string | null; from: number; words: boolean } | null = null
   let to: { app: string; window: string | null; into: 'field' | 'window' } | null = null
-  const look = (wake = false): Next => ({ do: 'look', in: EVERY, ...(wake && { wake }) })
+  /** The new window that waits for a click, and when it gets the next. */
+  let shy: { window: string; at: number; from: number } | null = null
+  let had: string | null = null
+  let late = false
+  /** The box from the last question, open still: until when it may take the keyboard after a click. */
+  let open: number | null = null
+  let rouse: string | undefined
+  const look = (wake = false): Next => {
+    const now = rouse
+    rouse = undefined
+    return { do: 'look', in: EVERY, ...(wake && { wake }), ...(now && { rouse: now }) }
+  }
 
   function next(l: Look, now: number): Next {
     since ??= now
+    if (stage === 'before' && !again && o.led?.window && open !== -1) {
+      const { app, window } = o.led
+      if (there(l, window) && l.app === app && l.window === window && l.is === 'text') {
+        before = l
+        to = { app, window, into: 'field' }
+        stage = 'settles'
+        return { do: 'look', in: SETTLES_MS }
+      }
+      if (there(l, window) && open === null) {
+        open = now + SHY_MS
+        return { do: 'click', app, window }
+      }
+      if (there(l, window) && now < open!) return look()
+      // It takes no click, or lies under something: the shortcut knows how to bring it up.
+      open = -1
+      since = now
+    }
     if (stage === 'before') {
       if (before && same(before, l) && l.el !== null && l.is !== 'blank') known = true
       else if (now - since < KNOWN_MS) {
@@ -72,6 +113,7 @@ export function leading(o: { own: string | null; led: Led | null }) {
       before = l
       stage = 'after'
       since = at = null
+      pressed = true
       return { do: 'press' }
     }
 
@@ -82,14 +124,20 @@ export function leading(o: { own: string | null; led: Led | null }) {
         // The keyboard is guarded, for whoever has it: only what surely is a plain box gets words then.
         if (l.is === 'text' || (to!.into === 'window' && l.is === 'blank')) return l.guard && l.is !== 'text' ? { do: 'nothing', why: 'guard' } : { do: 'type', ...to! }
       }
+      // The one from the last question went after all.
+      if (!pressed) {
+        ;[stage, open, since, before] = ['before', -1, now, l]
+        return look()
+      }
       stage = 'after'
     }
 
     const nowhere: Next | null = now - since >= MOST_MS ? { do: 'nothing', why: 'nowhere' } : null
     const other = l.app !== was.app
     const fresh = l.window !== null && !there(was, l.window)
+    const news = l.windows.find(([w, app]) => !there(was, w) && app !== o.own && (!o.led || app === o.led.app))
     // What had the keyboard went with the press, or the box it led to the last time, which had it no more: that was open, and the shortcut closed it.
-    if (!fresh && [was.window, o.led?.window ?? null].some((w) => w !== null && there(was, w) && !there(l, w))) {
+    if (!fresh && ([was.window, o.led?.window ?? null].some((w) => w !== null && there(was, w) && !there(l, w)) || (!news && now - since >= CLOSED_MS && was.windows.some(([w, app]) => app !== o.own && !there(l, w))))) {
       if (again) return { do: 'nothing', why: 'nowhere' }
       again = true
       stage = 'before'
@@ -97,6 +145,21 @@ export function leading(o: { own: string | null; led: Led | null }) {
       known = false
       before = l
       return look()
+    }
+    // One that has had it is not shy: they have gone back to what they were at.
+    if (news && l.window === news[0] && (l.is === 'text' || l.is === 'password')) had = news[0]
+    if (!news || news[0] === had) shy = null
+    else if (shy?.window !== news[0]) {
+      // The first of them has the time of a press again, however late it came.
+      if (!shy && !late) since = now
+      late = true
+      shy = { window: news[0], at: now + SHY_MS, from: now }
+      // One in front is asked by `wake`.
+      if (l.app !== news[1]) rouse = news[0]
+    } else if (now >= shy.at) {
+      const anyway = now - shy.from >= ANYWAY_MS
+      shy.at = anyway ? Infinity : now + CLICK_MS
+      return { do: 'click', app: news[1], window: news[0], ...(anyway && { anyway }) }
     }
     // Another app in front than the one it has led to is there by itself, or somebody brought it there.
     if (l.app === null || l.app === o.own || (other && o.led && l.app !== o.led.app)) return nowhere ?? look()

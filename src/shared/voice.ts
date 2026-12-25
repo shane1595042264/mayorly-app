@@ -1753,7 +1753,7 @@ function ownWords(v: VoiceState, said: Said, now: number, opts: VoiceOptions): T
     const { t, rest, or, wants } = got
     const by = { by: t.words }
     // "Ask AI, quit" is no question while its window is up.
-    if (t.does === 'ask' && opts.answer != null && CLOSES.test(once(tidy(rest)))) return { v: closed, reply: { kind: 'window', do: 'close' }, tells: true, ...by }
+    if (t.does !== 'keys' && opts.answer != null && CLOSES.test(once(tidy(rest)))) return { v: closed, reply: { kind: 'window', do: 'close' }, tells: true, ...by }
     if (t.does === 'keys') return wants || besides(rest, t) ? null : { v: closed, reply: { kind: 'own', trigger: t, words: '', or: null }, tells: true, ...by }
     const nothing = NOTHING_YET.test(foldSearch(rest))
     // Said of it, and to nobody: "I need to ask AI about that", "ask AI later".

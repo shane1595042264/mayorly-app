@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app, systemPreferences } from 'electron'
+import type { VoiceTrigger } from '../core/index'
 import { pressOf } from '../shared/accelerator'
 import { leading, piecesOf, type Led, type Look } from '../shared/pressing'
 import { AGENT_DIR } from './agents'
@@ -33,6 +34,7 @@ const WHY: Record<string, string> = {
   admin: 'Windows lets nobody press keys in an app that runs as administrator',
   nowhere: 'Nothing to type in came up, so nothing was typed',
   password: 'That is a password box, so nothing was typed',
+  open: 'It is still open: Mayorly could not get at it',
   moved: 'Something else came up in the middle of it, so not all of it was typed and nothing was sent',
 }
 const FAILED = 'The shortcut was not pressed: Mayorly could not do it'
@@ -57,6 +59,8 @@ export interface Presser {
    * what it types. `text`: typed where the shortcut led, and sent with Enter where `enter`. Why not, or null when it did.
    */
   press(keys: string, at?: string, text?: string, enter?: boolean): Promise<string | null>
+  /** Closes the box this one led to the last time, with Esc, if it is still there. Why not, or null. */
+  close(keys: string, at?: string): Promise<string | null>
 }
 
 const macBin = () => (app.isPackaged ? join(process.resourcesPath, 'press') : join(app.getAppPath(), 'build', 'mac', 'press'))
@@ -197,21 +201,33 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
     const from = performance.now()
     const l = leading({ own: h.own(), led: led.get(id) ?? null })
     let presses = 0
+    let [clicks, missed] = [0, '']
+    let last: Said = {}
+    let rouse: string | undefined
     for (let wake = false; ;) {
-      const s = await h.ask({ do: 'look', ...(wake && { wake }) })
+      const s = await h.ask({ do: 'look', ...(wake && { wake }), ...(rouse && { rouse }) })
       if (s.no) return s
+      last = s
       const n = l.next({ app: s.app ?? null, window: s.window ?? null, el: s.el ?? null, is: s.is ?? 'blank', windows: s.windows ?? [], guard: s.guard }, performance.now())
       if (n.do === 'look') {
         wake = !!n.wake
+        rouse = n.rouse
         await pause(n.in)
       } else if (n.do === 'press') {
         const p = await h.ask({ do: 'press', ...key })
         if (p.no) return p
         presses++
+      } else if (n.do === 'click') {
+        // It has no box, or none yet, or something lies over it: it is looked at again.
+        const c = await h.ask({ do: 'click', app: n.app, window: n.window, ...(n.anyway && { anyway: true }) })
+        if (c.no === 'helper' || c.no === 'admin') return c
+        if (c.no) missed = `${n.app}: ${c.no}`
+        else clicks++
       } else if (n.do === 'nothing') {
         // Another app has taken that shortcut, or it leads elsewhere by now: the next time anything counts again.
         if (n.why === 'nowhere') led.delete(id)
-        return { no: n.why === 'guard' ? 'guarded' : n.why }
+        // Which app has the keyboard and what kind of thing has it, so that one can tell why.
+        return { no: n.why === 'guard' ? 'guarded' : n.why, why: `${n.why}; the keyboard is with ${last.app ?? 'nobody'}, ${last.is ?? 'nothing'}${last.window ? '' : ' in no window'}; ${presses} pressed, ${clicks} clicked${missed && `, no click into ${missed}`}` }
       } else {
         const to = { app: n.app, window: n.window }
         const at = Math.round(performance.now() - from)
@@ -225,9 +241,27 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
           if (e.no) return e
         }
         led.set(id, to)
-        return { ok: true, into: `the ${n.into === 'field' ? 'text field' : 'window'} it led to after ${at} ms${presses > 1 ? ', pressed twice' : ''}` }
+        return { ok: true, into: `the ${n.into === 'field' ? 'text field' : 'window'} it led to after ${at} ms${presses === 1 ? '' : presses ? ', pressed twice' : ', which was open'}${clicks ? ', after a click' : ''}` }
       }
     }
+  }
+
+  async function shut(h: Helper, id: string): Promise<Said> {
+    const up = await within(h.ready, o.startMs ?? START_MS, { no: 'helper', why: 'it has not started yet' })
+    if (up.no) return up
+    const to = led.get(id)
+    for (let i = 0; to?.window; i++) {
+      const s = await h.ask({ do: 'look' })
+      if (s.no) return s
+      // They have closed it themselves.
+      if (!s.windows?.some(([w]) => w === to.window)) return { ok: true }
+      if (s.app === to.app && s.window === to.window && s.is !== 'password') return h.ask({ do: 'escape', ...to })
+      if (i > 20) return { no: 'open' }
+      // Esc goes to whoever has the keyboard.
+      if (i % 8 === 0) await h.ask({ do: 'click', ...to })
+      await pause(50)
+    }
+    return { ok: true }
   }
 
   return {
@@ -255,6 +289,47 @@ export function presser(o: PresserDeps = { start, allowed, mac, there: () => (ma
       })
       line = made.catch(() => {})
       return made
+    },
+    close(keys, at) {
+      if (!o.allowed()) return Promise.resolve(WHY.access)
+      const made = line.then(async () => {
+        const h = o.mac ? run() : keep(true)
+        const s = h ? await shut(h, `${keys} ${at ?? ''}`) : { no: 'helper', why: 'this build has none, or it does not start' }
+        if (o.mac) h?.end()
+        if (s.ok) return null
+        log.info('[keys]', `the box a shortcut led to was not closed: ${s.why ?? s.no ?? 'no reason'}`)
+        return WHY.open
+      })
+      line = made.catch(() => {})
+      return made
+    },
+  }
+}
+
+/** For so long "quit" closes the box a shortcut of their words led to: an app that is asked aloud answers there, and nobody here hears when it is closed by hand. */
+export const THEIRS_MS = 10 * 60_000
+interface Window { at(): number | null; does(what: 'close' | 'read' | 'copy'): string | null }
+/** The window of an answer as voice knows it, Mayorly's own or else the box of another app that was typed into last. */
+export function windowsOf<A extends Window>(own: A, p: Pick<Presser, 'press' | 'close'>, o: { say(text: string): void; now?(): number }) {
+  const now = o.now ?? Date.now
+  let theirs: { t: VoiceTrigger; at: number } | null = null
+  return {
+    answers: {
+      ...own,
+      at: () => own.at() ?? (theirs && now() - theirs.at < THEIRS_MS ? theirs.at : null),
+      does(what: 'close' | 'read' | 'copy') {
+        if (own.at() !== null || !theirs) return own.does(what)
+        if (what !== 'close') return 'That answer is in the other app: Mayorly cannot see it'
+        const { t } = theirs
+        theirs = null
+        void p.close(t.keys, t.at).then((not) => not && o.say(not))
+        return null
+      },
+    },
+    async press(t: VoiceTrigger, words: string) {
+      const not = await p.press(t.keys, t.at, t.does === 'type' ? words : undefined, t.enter)
+      if (!not && t.does === 'type' && words) theirs = { t, at: now() }
+      return not
     },
   }
 }

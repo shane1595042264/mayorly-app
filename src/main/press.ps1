@@ -6,8 +6,12 @@
 #   {"id":2,"do":"press","mods":["alt"],"key":"Space"}                -> {"id":2,"ok":true}, with "at":"KeyY" the key at that place, whatever it types
 #   {"id":3,"do":"type","text":"how far","app":"claude","window":"1312"} -> {"id":3,"ok":true}
 #   {"id":4,"do":"enter","app":"claude","window":"1312"}              -> {"id":4,"ok":true}
+#   {"id":5,"do":"click","app":"claude","window":"1312"}              -> {"id":5,"ok":true}, into the text box in that window
+#   {"id":6,"do":"escape","app":"claude","window":"1312"}             -> {"id":6,"ok":true}
 #   or "no": "key" there is none such, "admin" the program in front runs as administrator and Windows lets nobody else press
-#   keys in it, "moved" something else has the keyboard now and nothing was typed, "password" it is a password box
+#   keys in it, "moved" something else has the keyboard now and nothing was typed, "password" it is a password box,
+#   "box" there is no text box in that window, or it does not say so yet, "covered" something lies over it, "busy" a mouse
+#   button is down
 # It reads which element has the keyboard and what kind that is, never what is in it, and which windows are there, never
 # their titles. Nothing is written anywhere.
 param([int]$Parent = 0)
@@ -47,6 +51,13 @@ public static class Presser {
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr w, int what);
   [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr x);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X; public int Y; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr w, uint what);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr how);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -223,13 +234,62 @@ public static class Presser {
     Thread.Sleep(30);
     return "";
   }
-  public static string Enter(string app, string window) {
+  public static string One(int key, string app, string window) {
     string no = Still(app, window);
     if (no != "") return no;
-    Key(0x0D, true);
+    Key(key, true);
     Thread.Sleep(30);
-    Key(0x0D, false);
+    Key(key, false);
     return "";
+  }
+
+  /** The box one writes in, in that window: the largest, and of two alike the lower, where a chat has it. */
+  static System.Windows.Rect BoxIn(IntPtr w) {
+    System.Windows.Rect best = System.Windows.Rect.Empty;
+    Condition edit = new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+    foreach (AutomationElement e in AutomationElement.FromHandle(w).FindAll(TreeScope.Descendants, edit)) {
+      try {
+        if (e.Current.IsPassword || e.Current.IsOffscreen || !e.Current.IsEnabled || !e.Current.IsKeyboardFocusable) continue;
+        object v;
+        if (e.TryGetCurrentPattern(ValuePattern.Pattern, out v) ? ((ValuePattern)v).Current.IsReadOnly : e.Current.ControlType == ControlType.Document) continue;
+        System.Windows.Rect at = e.Current.BoundingRectangle;
+        if (at.IsEmpty || at.Width < 40 || at.Height < 8) continue;
+        double more = best.IsEmpty ? 1 : at.Width * at.Height - best.Width * best.Height;
+        if (more > 0 || (more == 0 && at.Top > best.Top)) best = at;
+      } catch (Exception) { }
+    }
+    return best;
+  }
+  /** Clicks into it as a hand would, and puts the pointer back where it was. */
+  public static string Click(string window) {
+    IntPtr w = new IntPtr(long.Parse(window));
+    if (Above(w)) return "admin";
+    // Where it is in the screen's own pixels, on a screen that shows everything larger as well.
+    IntPtr was = IntPtr.Zero;
+    try { was = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
+    try {
+      System.Windows.Rect at = System.Windows.Rect.Empty;
+      try { at = BoxIn(w); } catch (Exception) { }
+      if (at.IsEmpty) return "box";
+      POINT p, back;
+      p.X = (int)(at.Left + at.Width / 2);
+      p.Y = (int)(at.Top + at.Height / 2);
+      // What is in front there now gets the click.
+      if (GetAncestor(WindowFromPoint(p), 2) != w) return "covered";
+      if ((GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0) return "busy";
+      bool known = GetCursorPos(out back);
+      SetCursorPos(p.X, p.Y);
+      foreach (uint what in new uint[] { 2, 4 }) {
+        INPUT i = new INPUT();
+        i.u.mi.dwFlags = what;
+        Send(i);
+        Thread.Sleep(30);
+      }
+      if (known) SetCursorPos(back.X, back.Y);
+      return "";
+    } finally {
+      try { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); } catch (Exception) { }
+    }
   }
 
   /** The first look loads what it takes, a second of it on a slow computer; and the readers of the older kinds of boxes. */
@@ -260,7 +320,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     elseif ($ask.do -eq 'press') { $no = [Presser]::Press([string[]]@($ask.mods | Where-Object { $_ }), [string]$ask.key, [string]$ask.at) }
     elseif ($ask.do -eq 'type') { $no = [Presser]::Type([string]$ask.text, [string]$ask.app, [string]$ask.window) }
-    elseif ($ask.do -eq 'enter') { $no = [Presser]::Enter([string]$ask.app, [string]$ask.window) }
+    elseif ($ask.do -eq 'enter') { $no = [Presser]::One(0x0D, [string]$ask.app, [string]$ask.window) }
+    elseif ($ask.do -eq 'escape') { $no = [Presser]::One(0x1B, [string]$ask.app, [string]$ask.window) }
+    elseif ($ask.do -eq 'click') { $no = [Presser]::Click([string]$ask.window) }
     if ($no) { Say-Line @{ id = $ask.id; no = $no } } else { Say-Line @{ id = $ask.id; ok = $true } }
   } catch { Say-Line @{ id = $ask.id; no = 'helper'; why = $_.Exception.Message } }
 }

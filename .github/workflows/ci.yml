@@ -292,6 +292,10 @@ jobs:
         env:
           E2E_SHOT: '1'
           E2E_SHOT_OUT: shots
+      # The rest of that word: a popup that has to be clicked into.
+      - run: npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
+        env:
+          E2E_PRESS: ${{ runner.temp }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

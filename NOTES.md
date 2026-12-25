@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Ask AI in Aside
+
+- "Ask AI" can put your question into Aside's popup, or any other app's: Settings, Voice, Words of your own, with that app's shortcut. A popup that has to be clicked first now is, and your mouse goes back to where it was.
+- Ask again while it is open, and it goes on in the same chat.
+- "Quit" closes it.
+
 ## Ask AI on your own plan, and a search that understands you <!-- phone: Search Settings in your own words -->
 
 - "Ask AI" answers on a plan you already pay for, with no key: Claude's through Claude Code, or ChatGPT's through its app. Settings, Voice, Ask AI says which is signed in. An AI key is used only where neither is.

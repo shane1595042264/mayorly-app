@@ -11,7 +11,7 @@ const { E2E_PRESS } = process.env
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' }, systemPreferences: { isTrustedAccessibilityClient: () => true } }))
 vi.mock('./log', () => ({ log: { info: vi.fn(), warn: vi.fn() } }))
 vi.mock('./agents', () => ({ AGENT_DIR: process.env.E2E_PRESS ?? '/nowhere' }))
-const { presser } = await import('./press')
+const { presser, windowsOf, THEIRS_MS } = await import('./press')
 const { log } = await import('./log')
 const { piecesOf } = await import('../shared/pressing')
 
@@ -34,6 +34,8 @@ function desk(o: { ready?: object | null; readyMs?: number; own?: string; press?
       const no = o.no?.(a)
       if (!no && a.do === 'press') o.press?.(at)
       if (!no && a.do === 'type') typed.push(`${a.app} ${a.window}: ${a.text}`)
+      if (!no && a.do === 'click') Object.assign(at, { app: a.app, window: a.window, el: 'box', is: 'text' })
+      if (!no && a.do === 'escape') Object.assign(at, { app: 'mail', window: 'm1', el: 'e1', windows: at.windows.filter(([w]) => w !== a.window) })
       if (!no && a.do === 'enter') typed.push(`${a.app} ${a.window}: Enter`)
       h.stdout.write(`${JSON.stringify({ id: a.id, ...(no ? { no } : a.do === 'look' ? at : { ok: true }) })}\n`)
     }
@@ -78,6 +80,45 @@ describe('a shortcut for words of the person\'s own', () => {
     const { p, made } = from(true, [() => ((d) => (box(d.at), d))(desk({ press: box }))])
     expect(await p.press('Alt+Space', undefined, 'hello', true)).toBeNull()
     expect([made[0].does().filter((x) => x === 'press').length, made[0].said()]).toEqual([2, [['claude c1', 'hello⏎']]])
+  })
+
+  it('clicks into a box that leaves the keyboard where it was, goes on there the next time, and closes it with Esc', async () => {
+    const shy = (d: ReturnType<typeof desk>['at']) => void d.windows.push(['p1', 'aside'])
+    const { p, made } = from(false, [() => desk({ press: shy })])
+    expect(await p.press('Alt+Space', undefined, 'how far', true)).toBeNull()
+    expect(await p.press('Alt+Space', undefined, 'and the moon', true)).toBeNull()
+    expect(made[0].said()).toEqual([['aside p1', 'how far\u23ceand the moon\u23ce']])
+    expect(made[0].does().filter((x) => x !== 'type' && x !== 'enter')).toEqual(['press', 'click'])
+    expect(vi.mocked(log.info).mock.calls.flat().join(' ')).toMatch(/after \d+ ms, after a click.*which was open/)
+    // They have gone back to their mail.
+    Object.assign(made[0].at, { app: 'mail', window: 'm1' })
+    expect(await p.close('Alt+Space')).toBeNull()
+    expect([made[0].does().slice(-2), made[0].at.windows]).toEqual([['click', 'escape'], [['m1', 'mail']]])
+    // It is closed, and so nobody's Esc.
+    expect(await p.close('Alt+Space')).toBeNull()
+    expect(made[0].does().filter((x) => x === 'escape')).toHaveLength(1)
+  })
+
+  it('"quit" is of Mayorly\'s own answer first, else of the box that was typed into, for as long as that may be there', async () => {
+    let [own, now] = [null as number | null, 1000]
+    const closed: string[] = []
+    const o = windowsOf({ at: () => own, does: (x) => (closed.push(`own ${x}`), null) }, { press: async (k) => (k === 'Alt+K' ? 'no' : null), close: async (k) => (closed.push(k), null) }, { say: () => {}, now: () => now })
+    const t = { id: 'ask', words: 'ask AI', does: 'type' as const, keys: 'Alt+Space', enter: true }
+    expect(o.answers.at()).toBeNull()
+    await o.press({ ...t, keys: 'Alt+K' }, 'hello')
+    await o.press({ ...t, does: 'keys' }, '')
+    expect(o.answers.at()).toBeNull()
+    await o.press(t, 'hello')
+    expect(o.answers.at()).toBe(1000)
+    expect(o.answers.does('read')).toMatch(/other app/)
+    own = 2000
+    o.answers.does('close')
+    own = null
+    o.answers.does('close')
+    expect([closed, o.answers.at()]).toEqual([['own close', 'Alt+Space'], null])
+    await o.press(t, 'hello')
+    now += THEIRS_MS
+    expect(o.answers.at()).toBeNull()
   })
 
   it('says in words why nothing was typed', async () => {
@@ -220,8 +261,9 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
     expect(await tried('field')).toEqual({ why: null, pressed: 1, entered: 1, text: WORDS, rest: '' })
     expect(await tried('field', 900, { enter: false })).toEqual({ why: null, pressed: 1, entered: 0, text: WORDS, rest: '' })
   }, 40_000)
-  it('presses once more where the box was open and the shortcut closed it, also under another window once it is known', async () => {
-    expect(await tried('switch', 60, { has: ['box', 'mail'] })).toEqual({ why: [null, null], pressed: 4, entered: 2, text: WORDS + WORDS, rest: '' })
+  it('presses once more where the box was open and the shortcut closed it, and goes on in it once it is known', async () => {
+    // Known by then, and open under their mail: it is clicked into, without a press.
+    expect(await tried('switch', 60, { has: ['box', 'mail'] })).toEqual({ why: [null, null], pressed: 2, entered: 2, text: WORDS + WORDS, rest: '' })
   }, 40_000)
   it('a window that says nothing of what is in it gets them as well', async () => {
     expect(await tried('raw')).toEqual({ why: null, pressed: 1, entered: 1, text: '', rest: WORDS })
@@ -245,4 +287,69 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
     expect(await tried('field', 60, { text: '' })).toEqual({ why: null, pressed: 1, entered: 0, text: '', rest: '' })
     expect(await p.press('Ctrl+Alt+NoSuchKey')).toContain('no such key')
   }, 40_000)
+})
+
+/** The same with a page of Chromium's that comes up and leaves the keyboard where it was, as Aside's popup does (scripts/e2e-press-popup.cjs), on both systems. */
+describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup that leaves the keyboard where it was', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const mac = process.platform === 'darwin'
+  let electron = ''
+  // It is only fetched once somebody asks where it is.
+  beforeAll(() => void (electron = execFileSync(process.execPath, ['-p', "require('electron')"], { encoding: 'utf8' }).trim()), 120_000)
+  const stand = (kind: string) => {
+    const file = join(E2E_PRESS!, `popup-${kind}.json`)
+    const child = spawn(electron, [resolve('scripts/e2e-press-popup.cjs'), kind, file], { stdio: 'inherit' })
+    const is = () => JSON.parse(readFileSync(file, 'utf8')) as { pressed: number; up: boolean; text: string; entered: number; focused: boolean; taken?: boolean }
+    return {
+      is,
+      async until(what: (x: ReturnType<typeof is>) => boolean, ms = 20_000) {
+        for (const from = Date.now(); ; await wait(40)) {
+          try {
+            const x = is()
+            if (what(x)) return x
+          } catch {
+            // Not there yet, or being written.
+          }
+          if (Date.now() - from > ms) throw new Error(`${kind} never did: ${existsSync(file) ? readFileSync(file, 'utf8') : 'it never started'}`)
+        }
+      },
+      front: () => writeFileSync(`${file}.front`, ''),
+      async end() {
+        writeFileSync(`${file}.end`, '')
+        for (let i = 0; i < 50 && child.exitCode === null && child.signalCode === null; i++) await wait(100)
+        child.kill()
+      },
+    }
+  }
+  it('is clicked into, takes the words and Enter, goes on when it is open still, and closes', async () => {
+    const [mail, popup] = [stand('mail'), stand('popup')]
+    const p = mac ? presser({ mac, allowed: () => true, start: () => spawn(resolve('build', 'mac', 'press'), ['--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] }) }) : presser()
+    const why = () => [...vi.mocked(log.info).mock.calls, ...vi.mocked(log.warn).mock.calls].map((c) => c.join(' ')).join(' | ')
+    vi.mocked(log.info).mockClear()
+    vi.mocked(log.warn).mockClear()
+    try {
+      expect(await popup.until((x) => x.pressed === 0)).toMatchObject({ taken: false, up: false })
+      mail.front()
+      await mail.until((x) => x.focused)
+      const from = Date.now()
+      expect([await p.press('Ctrl+Alt+J', 'KeyJ', 'How far is the sun?', true), why()]).toEqual([null, expect.stringContaining('after a click')])
+      const took = Date.now() - from
+      expect(await popup.until((x) => x.entered === 1)).toMatchObject({ pressed: 1, up: true, text: 'How far is the sun?' })
+      // Back in their mail, with the popup open over it.
+      mail.front()
+      await mail.until((x) => x.focused)
+      expect([await p.press('Ctrl+Alt+J', 'KeyJ', ' And the moon?', true), why()]).toEqual([null, expect.stringContaining('which was open')])
+      expect(await popup.until((x) => x.entered === 2)).toMatchObject({ pressed: 1, text: 'How far is the sun? And the moon?' })
+      mail.front()
+      await mail.until((x) => x.focused)
+      expect([await p.close('Ctrl+Alt+J', 'KeyJ'), why()]).toEqual([null, expect.any(String)])
+      expect(await popup.until((x) => !x.up)).toMatchObject({ pressed: 1 })
+      expect(mail.is()).toMatchObject({ text: '', entered: 0 })
+      process.stdout.write(`\n::notice title=A popup on ${process.platform}::done in ${took} ms; ${why()}\n`)
+    } finally {
+      process.stdout.write(`\n${why()}\n`)
+      p.ready(false)
+      await Promise.all([mail.end(), popup.end()])
+    }
+  }, 90_000)
 })
