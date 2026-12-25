@@ -4,6 +4,7 @@ import { EYE, eyeAgain, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, 
 import type { BusyWatch } from './busywatch'
 import type { Engine } from './engine'
 import { log } from './log'
+import type { Media } from './media'
 import type { Mute } from './mute'
 
 // The eye break on a computer (MAYOR-76): the clock is shared/eyes.ts, asked once a second with what the
@@ -71,8 +72,10 @@ export function eyeRule(o: {
   ring: (r: EyeRing | null) => void
   /** A break in force mode is over, and its sound is back. */
   heard: () => void
-  /** The screen went black, or the break is over and the sound is back: a YouTube video on screen waits meanwhile (`settings.eyes.video`). */
+  /** The screen went black, or the break is over and the sound is back: a YouTube page that hears of it waits meanwhile (`settings.eyes.video`). */
   rest: (on: boolean) => void
+  /** And so does any video in any app, told by the system itself. */
+  media: Media
   /** Where force mode's 20 minutes wait while Mayorly is started again, as each update does. */
   file: string
 }): EyeRule {
@@ -101,6 +104,7 @@ export function eyeRule(o: {
     o.covers.show({ until: clock.until, from: eyeFrom(clock), sound: o.engine.state.settings.sound, skip: eyes().skipped !== 'never' }, eyes().everyScreen, eyes().force)
     if (eyes().force) o.mute.on()
     o.rest(eyes().video)
+    if (eyes().video) o.media.on()
     // The break ends on its second, not on the next look.
     if (last) clearTimeout(last)
     last = setTimeout(look, clock.until - Date.now())
@@ -108,7 +112,10 @@ export function eyeRule(o: {
 
   /** Over, and the sound is back: unless another was asked for in that moment. */
   const back = () => {
-    if (clock.phase !== 'black') o.rest(false)
+    if (clock.phase !== 'black') {
+      o.rest(false)
+      o.media.off()
+    }
     o.heard()
   }
 
@@ -125,6 +132,8 @@ export function eyeRule(o: {
     o.busy.want(near && !clock.asked && !force)
     if (near && force) o.mute.warm()
     else if (clock.phase === 'count') o.mute.off()
+    if (near && s.settings.eyes.video) o.media.warm()
+    else if (clock.phase === 'count') o.media.cool()
     // Nobody can say it is safe to black the screen out, so the pet says it is time and that is all.
     if (near && !force && clock.phase === 'count' && clock.seen >= EYE.everyMs && now >= lookAway && o.busy.blind() && o.hold() === null && !o.open()) {
       o.say({ phase: 'done', text: 'Eye break: look far away for 20 seconds' })
@@ -202,6 +211,8 @@ export function eyeRule(o: {
       o.busy.stop()
       o.mute.off()
       o.rest(false)
+      o.media.off()
+      o.media.cool()
       o.covers.close()
     },
     now() {

@@ -30,6 +30,7 @@ import { busyWatch } from './busywatch'
 import { eyeRule } from './eyes'
 import { makeVoiceService } from './voice'
 import { EyeScreens } from './eyescreens'
+import { pauser } from './media'
 import { muter } from './mute'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
@@ -410,7 +411,7 @@ function boot() {
   }, () => eyes.skip(), () => eyes.lost())
   /** What happened while a break in force mode had the sound off. */
   const unheard: HudEvent[] = []
-  /** The pages of a browser hear of the break through the extension, and a YouTube video on screen waits. */
+  /** The pages of a browser hear of the break through the extension, and a YouTube video on screen waits; any other does by the system's own word (media.ts). */
   const rests = restLine()
   const eyes = eyeRule({
     engine,
@@ -424,6 +425,7 @@ function boot() {
     mute: muter(join(dataDir, 'mute.txt')),
     ring: (r) => send(IPC.eyesRing, r),
     rest: rests.set,
+    media: pauser(),
     // After the chime that says it is over.
     heard: () => {
       const events = unheard.splice(0)

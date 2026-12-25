@@ -1267,13 +1267,13 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
   return (
     <Row
       title="Eye break"
-      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. A YouTube video on screen waits for it to be over, in a browser with the Mayorly extension, 1.14 or newer.`}
-      setting="eye break, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, pause, resume, play"
+      desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. The video you are watching waits for it to be over, whatever plays it${IS_MAC ? '; music goes on' : '; so does music in a browser'}.`}
+      setting="eye break, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, film, movie, stream, netflix, twitch, pause, resume, play"
     >
       <div className="checks">
         <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />
         <Check scope="eyes.force" label="Force mode: whatever you are doing, and with the sound off" value={force} onChange={(force) => set({ ...eyes, force, on: eyes.on || force })} />
-        <Check scope="eyes.video" label="Pause YouTube meanwhile" value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
+        <Check scope="eyes.video" label="Pause the video you are watching" value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
       </div>
       {says && <p className="field-help">{says}</p>}
       <div className="rules chore-how eye-how">

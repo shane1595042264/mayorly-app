@@ -11,6 +11,13 @@
 // comes out: "room", "ears" for headphones, "blue:<its name>" for Bluetooth, which does not say what it is; null before
 // macOS 14.2. It reads properties the system gives any app: it opens no microphone, hears nothing of what is played,
 // takes no picture, reads no window's name and needs no permission. Gone when Mayorly is.
+// With --media it says nothing by itself, and pauses the video somebody watches while an eye break has the screen black
+// (MAYOR-115, media.ts). A word a line on stdin, and for each a line on stdout:
+//   pause   {"paused":"Safari"}: that app played a video, and was told to pause, as a media key would tell it, but never
+//           to start; null: nothing plays that is a video.
+//   play    {"played":true}: it goes on; false: it was not stopped by this, or somebody has gone on with it, or nothing was.
+// A video is what makes a sound and keeps the display awake; music does not, nor does whoever has a microphone open.
+// After 45 s, or when stdin ends, it is as if somebody had said play.
 import AppKit
 import AudioToolbox
 import CoreAudio
@@ -29,6 +36,7 @@ let every = argument("--every").map { $0 == 0 ? 0 : max(200, $0) } ?? 1000
 let once = CommandLine.arguments.contains("--once")
 let ask = CommandLine.arguments.contains("--ask")
 let sound = CommandLine.arguments.contains("--sound")
+let media = CommandLine.arguments.contains("--media")
 
 func address(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
   AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain)
@@ -210,6 +218,87 @@ func tell(_ asked: Bool = true) {
     let r = Reading(mic: mic, on: on, full: !sound && covers(front), awake: !sound && (wakers().contains(front) || mirrored()), plays: sound ? players() : nil)
     if let data = try? JSONEncoder().encode(r), let line = String(data: data, encoding: .utf8) { print(line) }
   }
+}
+
+/** The apps that play a video now, by process: something of theirs makes a sound, however loud the computer is, and they keep the display awake for it. */
+func videos() -> [pid_t: String] {
+  guard #available(macOS 14.2, *), let processes = objects(kAudioHardwarePropertyProcessObjectList) else { return [:] }
+  let (audible, awake, mics) = (playingAudio(), wakers(), Set(listeners() ?? []))
+  let webkit = awake.contains { pid in
+    var name = [CChar](repeating: 0, count: 256)
+    proc_name(pid, &name, 256)
+    let n = String(cString: name)
+    return n.hasPrefix("com.apple.WebKit") || n.hasPrefix("Safari")
+  }
+  var out: [pid_t: String] = [:]
+  for p in processes where flag(p, kAudioProcessPropertyIsRunningOutput) {
+    guard let pid = number(p, kAudioProcessPropertyPID).map({ pid_t(bitPattern: $0) }) else { continue }
+    let id = bundle(p), above = parentOf(pid)
+    if let parent, pid == parent || above == parent { continue }
+    if mics.contains(id) || ["com.spotify.client", "com.apple.Music", "com.apple.podcasts"].contains(where: { id.hasPrefix($0) }) { continue }
+    if id == "com.apple.WebKit.GPU" {
+      if webkit { out[pid] = "Safari" }
+    } else if id.contains(".helper") {
+      if audible.contains(above), awake.contains(above) || awake.contains(pid) { out[above] = nameOf(above) ?? id }
+    } else if awake.contains(pid) {
+      out[pid] = nameOf(pid) ?? id
+    }
+  }
+  return out
+}
+
+/** The system's own word to whatever plays, as the media keys give it, but one that says which: 0 is play, 1 is pause. */
+func command(_ which: UInt32) -> Bool {
+  typealias Send = @convention(c) (UInt32, CFDictionary?) -> Bool
+  guard let h = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW), let f = dlsym(h, "MRMediaRemoteSendCommand") else { return false }
+  return unsafeBitCast(f, to: Send.self)(which, nil)
+}
+
+func answer(_ line: [String: Any]) {
+  if let data = try? JSONSerialization.data(withJSONObject: line), let text = String(data: data, encoding: .utf8) { print(text) }
+}
+
+if media {
+  var held: (apps: Set<pid_t>, at: Date)?
+  var leaving = false
+  /** On again, once what was paused has gone quiet: Chromium says so two seconds late. Still heard after that, it was never stopped by this, or somebody went on with it. */
+  func play() {
+    guard let h = held else {
+      if leaving { exit(0) }
+      return answer(["played": false])
+    }
+    let quiet = Set(videos().keys).isDisjoint(with: h.apps)
+    if !quiet, h.at.timeIntervalSinceNow > -3.5 {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { play() }
+      return
+    }
+    held = nil
+    answer(["played": quiet && command(0)])
+    // The word is on its way for a moment.
+    if leaving { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { exit(0) } }
+  }
+  func pause() {
+    let now = videos()
+    guard held == nil, !now.isEmpty, command(1) else { return answer(["paused": NSNull()]) }
+    held = (Set(now.keys), Date())
+    answer(["paused": now.values.sorted().joined(separator: ", ")])
+    let at = held!.at
+    DispatchQueue.main.asyncAfter(deadline: .now() + 45) { if held?.at == at { play() } }
+  }
+  let words = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: .main)
+  words.setEventHandler {
+    var bytes = [UInt8](repeating: 0, count: 256)
+    let n = read(STDIN_FILENO, &bytes, bytes.count)
+    if n <= 0 {
+      words.cancel()
+      leaving = true
+      return play()
+    }
+    for word in String(decoding: bytes.prefix(n), as: UTF8.self).split(separator: "\n") { word == "pause" ? pause() : play() }
+  }
+  words.resume()
+  answer(["ready": true])
+  RunLoop.main.run()
 }
 
 if once {

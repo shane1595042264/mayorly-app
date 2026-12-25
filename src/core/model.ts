@@ -722,7 +722,7 @@ export interface EyeSettings {
   skipped: 'full' | 'part' | 'never'
   /** Force mode, on a computer: 20 minutes by a clock of its own while the screen is on and unlocked, then black whatever you are doing, with the computer's sound off meanwhile. `when` says nothing then. */
   force: boolean
-  /** On a computer: a YouTube video on screen waits for the break to be over, where the browser has the Mayorly extension. */
+  /** On a computer: the video being watched waits for the break to be over, whatever plays it (main/media.ts, main/restline.ts). */
   video: boolean
 }
 

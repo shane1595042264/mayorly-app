@@ -34,6 +34,8 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
   const sound: [number, string][] = []
   /** What the pages of a browser hear: when a video waits, and what the sound was then. */
   const waits: [number, boolean, string][] = []
+  /** And what the system tells a video of any other app. */
+  const films: string[] = []
   let silent = false
   const rule = eyeRule({
     engine: { get state() { return state } } as unknown as Engine,
@@ -64,11 +66,17 @@ function setup(eyes: object = { on: true }, focusMin = 50, file = join(dir, `eye
       cannot: () => shell.deaf,
     },
     heard: () => shell.heard.push(`${at()} ${sound.at(-1)?.[1] ?? 'as ever'}`),
+    media: {
+      warm: () => void (['ready', 'waits black'].includes(films.at(-1)!) || films.push('ready')),
+      on: () => void films.push(`waits ${screens.at(-1)?.[1].slice(0, 5)}`),
+      off: () => void films.push(`goes on ${sound.at(-1)?.[1] ?? 'as ever'}`),
+      cool: () => void (films.at(-1) === 'ready' && films.push('gone')),
+    },
     rest: (on) => void (on !== waits.at(-1)?.[1] && (on || waits.length > 0) && waits.push([at(), on, sound.at(-1)?.[1] ?? 'as ever'])),
     file,
   })
   rule.start()
-  return { rule, act, shell, screens, notices, rings, sound, waits, at }
+  return { rule, act, shell, screens, notices, rings, sound, waits, films, at }
 }
 
 beforeEach(() => {
@@ -90,6 +98,19 @@ describe('the eye break on a computer', () => {
     expect(w.screens).toEqual([[1200, 'warm'], [1205, 'black 20s everywhere with sound'], [1225, 'over']])
     expect(w.rule.up()).toBe(false)
     expect(w.shell.wanted).toBe(false)
+  })
+
+  it('has whatever video is on wait from the black to its end, unless that is off', () => {
+    const w = setup()
+    vi.advanceTimersByTime(22 * MIN)
+    expect(w.films).toEqual(['ready', 'waits black', 'goes on as ever'])
+    const loud = setup({ on: true, force: true })
+    vi.advanceTimersByTime(22 * MIN)
+    // Its sound first, or its first second would be lost.
+    expect(loud.films).toEqual(['ready', 'waits black', expect.stringMatching(/^goes on back/)])
+    const none = setup({ on: true, video: false })
+    vi.advanceTimersByTime(22 * MIN)
+    expect(none.films.filter((x) => !x.startsWith('goes on'))).toEqual([])
   })
 
   it('does nothing at all while it is off', () => {
