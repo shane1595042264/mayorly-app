@@ -915,6 +915,14 @@ describe('taking it back', () => {
   })
 })
 
+describe('an effect said out loud', () => {
+  it('goes by the names Settings has', () => {
+    const w = world()
+    expect(w.run({ do: [{ op: 'settings', computer: { impact: { styles: { switch: 'ripple', done: 'water', rest: 'domain' } } } }] })).toBe('The effect for a switch: Tsunami. The effect for a task done: Great wave. The effect for the end of focus: Another space')
+    expect(w.s.settings.impact.styles).toMatchObject({ switch: 'ripple', done: 'water', rest: 'domain' })
+  })
+})
+
 describe('a time as people say it', () => {
   it('is as short as it can be', () => {
     const tz = 'America/New_York'

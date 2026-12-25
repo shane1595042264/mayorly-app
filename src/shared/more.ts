@@ -16,6 +16,7 @@ import * as edits from './edits'
 import { Sketch, type Draft } from './edits'
 import { GLYPH_NAMES } from './glyph-names'
 import { choreLine, repeatText } from './chores'
+import { IMPACT_STYLES } from './impact'
 import { accountPatch, calendarOut, choresOut, clerkOut, computerOut, computerPatch, SETTINGS_FORM, ACCELERATOR, DAYS, timerOut, type AccountEdit, type ComputerEdit, type Field, type Form } from './settingsform'
 import { plain } from './meaning'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
@@ -260,7 +261,7 @@ const weekWords = (w: Record<string, string[]>): string => weekText(w).split('; 
 const OF_LOOKS = /\b(?:icons?|glyphs?|symbols?|(?:new|another|start|make|create|add) (?:an? )?(?:new )?(?:ledger|list|category|folder|book))\b/i
 /** The shortcuts and the effects are long lists that hardly anybody asks about in passing. */
 const OF_KEYS = /\b(?:short ?cuts?|hot ?keys?|keys?|control|option|alt|shift|command|press(?:es|ing)?)\b/i
-const OF_EFFECTS = /\b(?:effects?|impacts?|animations?|waves?|ripples?|tsunami|shock ?waves?|edges?|glow|sweep|tide|splash|flash(?:es)?|lightning|thunder|fire|flames?|water|shadows?|domain)\b/i
+const OF_EFFECTS = /\b(?:effects?|impacts?|animations?|waves?|ripples?|tsunami|shock ?waves?|edges?|glow|sweep|tide|splash|flash(?:es)?|lightning|thunder|fire|flames?|water|shadows?|domain|(?:an)?other (?:space|world))\b/i
 
 /** A shortcut as the keys of this computer say it; `mac` null: of a computer that may be either. */
 const keyText = (k: string, mac?: boolean | null) => (mac === null ? k.replace(/\bAlt\b/g, 'Option or Alt') : mac ? k.replace(/\bAlt\b/g, 'Option').replace(/\bCtrl\b/g, 'Control') : k)
@@ -823,7 +824,7 @@ function settingWords(path: string, value: unknown, s: MayorlyState, mac?: boole
   const v = value === null ? 'tuned by itself'
     : typeof value === 'boolean' ? (value ? 'on' : 'off')
     : typeof value === 'number' ? (at?.unit === '%' ? `${Math.round(value * 100)}%` : `${value}${at?.unit === 'min' ? ' min' : ''}`)
-    : typeof value === 'string' ? at?.words?.[value] ?? (value === '' ? 'none' : path.startsWith('computer.hotkeys.') ? keyText(value, mac) : value)
+    : typeof value === 'string' ? at?.words?.[value] ?? (value === '' ? 'none' : path.startsWith('computer.hotkeys.') ? keyText(value, mac) : path.startsWith('computer.impact.styles.') ? (IMPACT_STYLES.find((x) => x.id === value)?.label ?? value) : value)
     : Array.isArray(value) ? (value.map((c) => findLedger(s, String(c))).map((l) => (l && l !== 'tray' ? l.name : '')).filter(Boolean).join(', ') || 'none')
     : weekWords(Object.fromEntries(DAYS.map((d) => [d, (value as Record<string, string[]>)[d] ?? (path === 'calendar.work_hours' ? calendarOut(s, s.settings).work_hours[d] : calendarOut(s, s.settings).your_hours[d])])))
   return `${is}: ${v}`
