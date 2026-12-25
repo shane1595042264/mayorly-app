@@ -228,7 +228,8 @@ describe('where a shortcut led', () => {
     expect(l.next(at('mail', 'text', 'box'), 50)).toEqual({ do: 'press' })
     // The one they were in is left alone from then on.
     expect(l.next(at('mail', 'blank', 'page'), 100)).toEqual({ do: 'look', in: 25 })
-    expect(l.next(at('chat', 'blank', 'page'), 125)).toEqual({ do: 'look', in: 25, wake: true })
+    expect(l.next(at('chat', 'blank', 'page'), 125)).toEqual({ do: 'look', in: 25, wake: true, rouse: 'chat' })
+    expect(l.next(at('chat', 'blank', 'page'), 150)).toEqual({ do: 'look', in: 25, wake: true })
   })
 
   describe('what they were writing in never counts as news', () => {

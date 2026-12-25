@@ -7,7 +7,7 @@ const [kind, file] = process.argv.slice(-2)
 app.setPath('userData', `${file}.data`)
 const mac = process.platform === 'darwin'
 const at = { pressed: 0, up: false, text: '', entered: 0, focused: false }
-const PAGE = `<body style="margin:0;font:16px sans-serif"><p>Something to read</p><button>New chat</button><input type="password"><textarea style="width:90%;height:60px"></textarea><script>
+const PAGE = `<body style="margin:0;font:16px sans-serif"><p>Something to read</p><button>New chat</button><input type="password"><textarea style="position:fixed;left:8px;bottom:8px;width:90%;height:50px"></textarea><script>
   const t = document.querySelector('textarea')
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (document.activeElement === t) document.title = 'entered ' + Date.now() } if (e.key === 'Escape') document.title = 'escape ' + Date.now() })
 </script>`

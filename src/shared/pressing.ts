@@ -50,7 +50,9 @@ const FELL_MS = 450
 const SHY_MS = 300
 const CLICK_MS = 200
 /** One that has said nothing at all of what is in it by then is clicked in its middle. */
-const ANYWAY_MS = 1_600
+const ANYWAY_MS = 2_500
+/** Something has come up: a slow computer takes its time to say what is in it. */
+const THERE_MS = 4_000
 /** Something went with the press that had no keyboard, and nothing has come up since: it was open, and the shortcut closed it. */
 const CLOSED_MS = 700
 /** It has just come up: it may not take the first key yet. */
@@ -132,7 +134,7 @@ export function leading(o: { own: string | null; led: Led | null }) {
       stage = 'after'
     }
 
-    const nowhere: Next | null = now - since >= MOST_MS ? { do: 'nothing', why: 'nowhere' } : null
+    const nowhere: Next | null = now - since >= (late ? THERE_MS : MOST_MS) ? { do: 'nothing', why: 'nowhere' } : null
     const other = l.app !== was.app
     const fresh = l.window !== null && !there(was, l.window)
     const news = l.windows.find(([w, app]) => !there(was, w) && app !== o.own && (!o.led || app === o.led.app))
@@ -154,8 +156,7 @@ export function leading(o: { own: string | null; led: Led | null }) {
       if (!shy && !late) since = now
       late = true
       shy = { window: news[0], at: now + SHY_MS, from: now }
-      // One in front is asked by `wake`.
-      if (l.app !== news[1]) rouse = news[0]
+      rouse = news[0]
     } else if (now >= shy.at) {
       const anyway = now - shy.from >= ANYWAY_MS
       shy.at = anyway ? Infinity : now + CLICK_MS

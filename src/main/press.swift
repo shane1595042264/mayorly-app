@@ -206,19 +206,17 @@ func alike(_ a: CGRect, _ b: CGRect) -> Bool { abs(a.minX - b.minX) < 2 && abs(a
 
 // ---- a window that leaves the keyboard where it was ----
 
-/** Chrome's kin say what is in them only once they are asked to, and a moment later; in some it is the asking for what is in a window that does it. */
-func rouse(_ pid: pid_t) {
+/** Chrome's kin say what is in them only once they are asked to, a tenth of a second later; and a window nobody is in only once the app was asked what it is. */
+@discardableResult func rouse(_ pid: pid_t) -> AXUIElement {
   let app = AXUIElementCreateApplication(pid)
-  AXUIElementSetMessagingTimeout(app, 0.1)
+  AXUIElementSetMessagingTimeout(app, 0.25)
   AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-  var next = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-  for _ in 0..<6 { next = next.prefix(8).flatMap { e in _ = attribute(e, kAXRoleAttribute); return attribute(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] } }
+  _ = attribute(app, kAXRoleAttribute)
+  return app
 }
 /** The box one writes in, in that window: the largest, and of two alike the lower, where a chat has it. */
 func boxIn(_ window: Window, anyway: Bool) -> CGRect? {
-  let app = AXUIElementCreateApplication(window.pid)
-  AXUIElementSetMessagingTimeout(app, 0.25)
-  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  let app = rouse(window.pid)
   let all = (attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + (attribute(app, kAXChildrenAttribute) as? [AXUIElement] ?? [])
   func shares(_ e: AXUIElement) -> CGFloat {
     guard let at = frame(e), at.width > 0, at.height > 0 else { return 0 }
@@ -226,8 +224,13 @@ func boxIn(_ window: Window, anyway: Bool) -> CGRect? {
     return both.isNull ? 0 : both.width * both.height / max(at.width * at.height, window.bounds.width * window.bounds.height)
   }
   guard let root = all.map({ ($0, shares($0)) }).max(by: { $0.1 < $1.1 }), root.1 > 0.8 else { return anyway ? window.bounds : nil }
-  let until = Date().addingTimeInterval(0.6)
+  let until = Date().addingTimeInterval(1)
   var next = [root.0], i = 0, best: CGRect?, silent = true
+  func take(_ e: AXUIElement) {
+    guard attribute(e, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole, attribute(e, kAXEnabledAttribute) as? Bool ?? true, let at = frame(e)?.intersection(window.bounds), !at.isNull, at.width >= 40, at.height >= 8 else { return }
+    let more = best.map { at.width * at.height - $0.width * $0.height } ?? 1
+    if more > 0 || (more == 0 && at.minY > best!.minY) { best = at }
+  }
   while i < next.count, i < 3000, Date() < until {
     let e = next[i]
     i += 1
@@ -235,11 +238,17 @@ func boxIn(_ window: Window, anyway: Bool) -> CGRect? {
     // The buttons of its title are every window's.
     if !role.isEmpty, !frames.contains(role), !(role == kAXButtonRole && attribute(e, kAXSubroleAttribute) != nil) { silent = false }
     if writes.contains(role) {
-      if attribute(e, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole, attribute(e, kAXEnabledAttribute) as? Bool ?? true, let at = frame(e)?.intersection(window.bounds), !at.isNull, at.width >= 40, at.height >= 8 {
-        let more = best.map { at.width * at.height - $0.width * $0.height } ?? 1
-        if more > 0 || (more == 0 && at.minY > best!.minY) { best = at }
-      }
+      take(e)
       continue
+    }
+    // A page is searched at once, as VoiceOver does, however long the chat in it is.
+    if role == "AXWebArea" {
+      let query: [String: Any] = ["AXSearchKey": "AXTextFieldSearchKey", "AXDirection": "AXDirectionNext", "AXResultsLimit": 20, "AXVisibleOnly": true]
+      var out: CFTypeRef?
+      if AXUIElementCopyParameterizedAttributeValue(e, "AXUIElementsForSearchPredicate" as CFString, query as CFDictionary, &out) == .success, let found = out as? [AXUIElement], !found.isEmpty {
+        found.forEach(take)
+        if best != nil { continue }
+      }
     }
     next += attribute(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
   }
@@ -284,7 +293,7 @@ while let line = readLine() {
   case "look":
     let l = look()
     // Chrome's kin say what has the keyboard in them only once they are asked to.
-    if ask["wake"] as? Bool ?? false, let pid = l.pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXManualAccessibility" as CFString, kCFBooleanTrue) }
+    if ask["wake"] as? Bool ?? false, let pid = l.pid { rouse(pid) }
     if let number = ask["rouse"] as? String, let window = l.windows.first(where: { $0.number == number }) { rouse(window.pid) }
     say(["id": id, "app": l.app ?? NSNull(), "window": l.window ?? NSNull(), "el": l.el ?? NSNull(), "is": l.kind, "windows": l.windows.map { [$0.number, appOf($0.pid)] }, "guard": IsSecureEventInputEnabled()])
   case "press":
