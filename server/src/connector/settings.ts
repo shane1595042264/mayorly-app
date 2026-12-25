@@ -29,7 +29,6 @@ export const settingsShape = {
   chores: z.strictObject({
     on: on.describe('Each rest asks for one of the chores.'),
     pick: z.enum(['order', 'random', 'choose']).optional().describe('order: the one asked longest ago. random: shuffled. choose: the person picks from the list.'),
-    again: z.enum(['day', 'turn']).optional().describe('A chore that was done is asked for again: day, not until the next day; turn, when its turn comes round.'),
   }).optional().describe('Chores asked for during rests.'),
   calendar: z.strictObject({
     time_zone: z.string().max(64).optional().describe('An IANA zone, such as America/Chicago.'),

@@ -2,7 +2,7 @@ import type { Calendar, HoursWindow } from './model'
 import type { AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
-import { cleanChores } from './chores'
+import { cleanChores, withRoutine } from './chores'
 import { cleanBooks } from './birthdays'
 import { mergeEars } from './ears'
 import { cleanHere, isGroup } from './scope'
@@ -214,7 +214,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, ...x.settings?.eyes }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores } },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
-    chores: cleanChores(x.chores),
+    chores: cleanChores(x.chores).map((c) => withRoutine(c, undefined, x.settings?.calendar?.tz ?? '')),
     deviceOrders: Array.isArray(x.deviceOrders) ? x.deviceOrders : [],
     market: (Array.isArray(x.market) ? x.market : []).filter((m) => m && typeof m.id === 'string' && Number.isFinite(m.price)),
     birthdays: cleanBooks(x.birthdays),

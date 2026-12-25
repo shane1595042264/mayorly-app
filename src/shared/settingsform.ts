@@ -13,7 +13,7 @@ export const HOTKEY_NAMES = Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]
 
 export interface AccountEdit {
   timer?: { focus_min?: number; short_rest_min?: number; long_rest_min?: number; long_rest_every?: number; auto_start_focus?: boolean; auto_start_rest?: boolean }
-  chores?: { on?: boolean; pick?: Settings['chores']['pick']; again?: Settings['chores']['again'] }
+  chores?: { on?: boolean; pick?: Settings['chores']['pick'] }
   calendar?: {
     time_zone?: string; your_hours?: Week; work_hours?: Week; work_ledgers?: string[]; us_holidays_off?: boolean; days_ahead?: number
     order?: CalendarSettings['mode']; plan_past_due?: boolean; session_min?: number; session_max?: number
@@ -43,7 +43,7 @@ const two = (n: number) => String(n).padStart(2, '0')
 const hhmm = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`
 export const weekOut = (hours: HoursWindow[][]) => Object.fromEntries(DAYS.map((d, i) => [d, (hours[i] ?? []).map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`)]))
 export const timerOut = (x: Partial<TimerSettings>) => ({ focus_min: x.focusMin, short_rest_min: x.shortRestMin, long_rest_min: x.longRestMin, long_rest_every: x.longRestEvery, auto_start_focus: x.autoStartFocus, auto_start_rest: x.autoStartRest })
-export const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick, again: x.again })
+export const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick })
 export function calendarOut(s: MayorlyState, x: Settings) {
   const c = x.calendar
   return {
@@ -140,7 +140,7 @@ const each = <K extends string, const V>(keys: readonly K[], v: V) => Object.fro
 /** The same as the connector's tool takes (server/src/connector/settings.test.ts holds the two together). */
 export const SETTINGS_FORM = {
   timer: { focus_min: [1, 180], short_rest_min: [0, 60], long_rest_min: [0, 120], long_rest_every: [1, 12], auto_start_focus: 'on', auto_start_rest: 'on' },
-  chores: { on: 'on', pick: ['order', 'random', 'choose'], again: ['day', 'turn'] },
+  chores: { on: 'on', pick: ['order', 'random', 'choose'] },
   calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_ledgers: 'names', us_holidays_off: 'on', days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', session_min: [5, 480], session_max: [5, 480] },
   clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW },
   computer: {

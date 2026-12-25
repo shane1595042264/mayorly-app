@@ -74,7 +74,11 @@ export function demoState(now: number, newId: () => string): MayorlyState {
   read('demo-phone', 'iPhone', [{ name: 'maya chen', ...md(today.getDay()) }, { name: 'Grandma', dates: [ymd(5)] }])
 
   // What a rest asks for: skip a focus block to see one.
-  for (const title of ['Dishes', 'Water the plants', 'Take out the trash', 'Fold the laundry']) run({ type: 'chore/add', title }, now)
+  for (const title of ['Fix the lamp', 'Sort the mail']) run({ type: 'chore/add', title }, now)
+  run({ type: 'chore/add', title: 'Dishes', repeat: { every: 'day', n: 1 } }, now)
+  run({ type: 'chore/add', title: 'Water the plants', repeat: { every: 'day', n: 3 } }, now)
+  run({ type: 'chore/add', title: 'Clean the bathroom', repeat: { every: 'week', n: 1, days: [(today.getDay() + 2) % 7] } }, now)
+  run({ type: 'chore/add', title: 'Change the air filter', repeat: { every: 'month', n: 3, day: 1 } }, now)
 
   // The calendar beside the plan's blocks: two events of yours, a session pinned within the hour,
   // an outside calendar's busy, free and all-day time, and an entry already past its due. Weekend

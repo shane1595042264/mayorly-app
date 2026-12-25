@@ -282,12 +282,28 @@ export interface HouseRule {
 }
 
 /**
+ * How often a routine comes up (MAYOR-109). day: so many days after it was last done. week: on these
+ * days (0 is Sunday), every nth week. month: on this day of the month, or the last one in a shorter month,
+ * every nth month. `from`: a day it came up, which says which weeks or months those are; only where n is over 1.
+ */
+export type ChoreRepeat =
+  | { every: 'day'; n: number }
+  | { every: 'week'; n: number; days: number[]; from?: string }
+  | { every: 'month'; n: number; day: number; from?: string }
+
+/**
  * A chore (MAYOR-75): one line on a plain list that rests ask from (`core/chores.ts`). It has no
- * ledger, no estimate, no time and no coins.
+ * ledger, no estimate, no time and no coins. It is done once and off the list, unless it repeats.
  */
 export interface Chore {
   id: Id
   title: string
+  /** null: done once. Absent only in what an app from before routines wrote (`withRoutine`). */
+  repeat?: ChoreRepeat | null
+  /** The day it comes onto the list, `2026-12-27`, and it stays there until it is done; null: it is on it now. */
+  due?: string | null
+  /** What `doneAt` and `due` were before it was last done, for an undo. */
+  before?: { doneAt: Epoch | null; due: string | null } | null
   createdAt: Epoch
   /** Bumped by every change of yours, so of two devices' copies the later change wins. */
   seq: number
@@ -303,7 +319,7 @@ export interface ChoreSettings {
   on: boolean
   /** Which one: each in turn, shuffled, or you choose when the rest starts. */
   pick: 'order' | 'random' | 'choose'
-  /** One you did is asked for again another day, or whenever its turn comes. */
+  /** Before routines: when one that was done was asked for again. Only older apps still read it. */
   again: 'day' | 'turn'
 }
 

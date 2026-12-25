@@ -377,7 +377,7 @@ describe('the clerk\'s rules', () => {
 
 describe('chores', () => {
   it('are read, added several at once, reworded, done and taken off', async () => {
-    expect((await ok('mayorly_list_chores'))).toMatchObject({ chores: [], asked_now: null, settings: { on: true, pick: 'order', again: 'day' } })
+    expect((await ok('mayorly_list_chores'))).toMatchObject({ chores: [], asked_now: null, settings: { on: true, pick: 'order' } })
     const r = await ok('mayorly_chore', { action: 'add', title: 'Dishes', titles: ['Water  the plants', 'dishes'] })
     expect(r.added.map((c: any) => c.title)).toEqual(['Dishes', 'Water the plants'])
     expect(r.summary).toContain('Already there: "dishes"')
@@ -396,6 +396,22 @@ describe('chores', () => {
     for (const bad of [{ action: 'add' }, { action: 'add', titles: ['   '] }, { action: 'done' }, { action: 'done', chore_id: dishes.id }, { action: 'update', chore_id: plants.id }]) expect((await call('mayorly_chore', bad)).error, JSON.stringify(bad)).toBe(true)
   })
 
+  it('repeat on their days, in words, and are put off to another day', async () => {
+    const { added: [bath, lamp] } = await ok('mayorly_chore', { action: 'add', title: 'Clean the bathroom every Sunday', titles: ['Fix the lamp'] })
+    expect([bath, lamp]).toMatchObject([{ title: 'Clean the bathroom', repeat: 'every sunday' }, { title: 'Fix the lamp', repeat: 'one time', on_the_list: true }])
+    const r = await ok('mayorly_chore', { action: 'update', chore_id: bath.id, repeat: 'every 3 days' })
+    expect(r).toMatchObject({ summary: 'The chore is now "Clean the bathroom", every 3 days.', chore: { on_the_list: true } })
+    const done = await ok('mayorly_chore', { action: 'done', chore_id: bath.id })
+    expect(done.chore).toMatchObject({ on_the_list: false, repeat: 'every 3 days' })
+    expect(done.summary).toMatch(/^"Clean the bathroom" is done, every 3 days, next on /)
+    expect((await ok('mayorly_chore', { action: 'update', chore_id: lamp.id, day: '2031-02-03' })).chore).toMatchObject({ on_the_list: false, comes_up: '2031-02-03' })
+    expect((await ok('mayorly_list_chores')).summary).toMatch(/^2 chores, 0 on the list now\./)
+    expect((await ok('mayorly_chore', { action: 'done', chore_id: lamp.id })).summary).toBe('"Fix the lamp" is done and off the list.')
+    expect((await ok('mayorly_list_chores')).chores).toHaveLength(1)
+    expect((await ok('mayorly_chore', { action: 'not_done', chore_id: lamp.id })).chore.title).toBe('Fix the lamp')
+    for (const bad of [{ repeat: 'whenever' }, { day: 'soon' }]) expect((await call('mayorly_chore', { action: 'update', chore_id: lamp.id, ...bad })).error, JSON.stringify(bad)).toBe(true)
+  })
+
   it('answers the rest that asked for one, from the chat', async () => {
     await ok('mayorly_chore', { action: 'add', title: 'Dishes' })
     await ok('mayorly_start', { task_id: idOf('send the invoice') })
@@ -408,8 +424,9 @@ describe('chores', () => {
     expect((await doc()).state.desk).toEqual(before)
     const list = await ok('mayorly_chore', { action: 'add', titles: Array.from({ length: 50 }, (_, i) => `One ${i}`) })
     expect(list.added).toHaveLength(50)
-    const more = await ok('mayorly_chore', { action: 'add', titles: Array.from({ length: 50 }, (_, i) => `Two ${i}`) })
-    expect(more.added).toHaveLength(49)
+    // The dishes are done for good and take no place.
+    const more = await ok('mayorly_chore', { action: 'add', title: 'Two', titles: Array.from({ length: 50 }, (_, i) => `Two ${i}`) })
+    expect(more.added).toHaveLength(50)
     expect(more.summary).toContain('No room for 1 more')
     expect((await call('mayorly_chore', { action: 'add', title: 'One too many' })).error).toBe(true)
   })
@@ -439,7 +456,7 @@ describe('settings', () => {
     const view = await ok('mayorly_get_settings')
     await ok('mayorly_update_settings', { timer: view.timer, chores: view.chores, calendar: view.calendar, clerk: view.clerk, computer: view.computer })
     expect((await doc()).state.settings).toEqual(s)
-    expect((await ok('mayorly_update_settings', { chores: { pick: 'choose' } })).chores).toEqual({ on: true, pick: 'choose', again: 'day' })
+    expect((await ok('mayorly_update_settings', { chores: { pick: 'choose' } })).chores).toEqual({ on: true, pick: 'choose' })
     for (const bad of [{ calendar: { time_zone: 'Mars/Base' } }, { calendar: { your_hours: { monday: ['17:00-09:00'] } } }, { calendar: { session_min: 120, session_max: 60 } }, { timer: { focus_min: 0 } }, { computer: { hotkeys: { capture: 'N' } } }, {}]) expect((await call('mayorly_update_settings', bad)).error, JSON.stringify(bad)).toBe(true)
   })
 

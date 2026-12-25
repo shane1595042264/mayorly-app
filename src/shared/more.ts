@@ -8,13 +8,14 @@
  * undoes it. voice.ts runs it. Every sentence about what was done is made here from the state, never by the AI.
  */
 import {
-  askedChore, balance, choreNamed, choresOf, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
+  askedChore, balance, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
   type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings,
 } from '../core/index'
 import { sameValue } from '../core/same'
 import * as edits from './edits'
 import { Sketch, type Draft } from './edits'
 import { GLYPH_NAMES } from './glyph-names'
+import { choreLine, repeatText } from './chores'
 import { accountPatch, calendarOut, choresOut, clerkOut, computerOut, computerPatch, SETTINGS_FORM, ACCELERATOR, DAYS, timerOut, type AccountEdit, type ComputerEdit, type Field, type Form } from './settingsform'
 import { plain } from './meaning'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
@@ -162,7 +163,11 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   if (off.length) out.push(`Marked by hand: ${off.map((m) => `${m.day} ${m.off ? 'no work' : 'work'}`).join(', ')}`)
 
   const asks = askedChore(s)
-  put('h', 'Chores for the rests', choresOf(s), (c) => `${title(c.title)}${facts([c.doneAt ? `last done ${dayText(c.doneAt, tz)}` : 'not marked done yet', asks?.chore?.id === c.id && 'this rest asks for it'])}`)
+  const today = choreToday(s, now)
+  put('h', 'Chores for the rests, each done once unless it repeats', [...choresOf(s), ...choresDone(s, now).filter(choreOver)], (c) => `${title(c.title)}${facts([
+    c.repeat && repeatText(c.repeat).toLowerCase(), choreOver(c) ? 'done today, off the list' : !choreDue(c, today) && `comes up ${c.due}`,
+    !choreOver(c) && (c.doneAt ? `last done ${dayText(c.doneAt, tz)}` : 'not marked done yet'), asks?.chore?.id === c.id && 'this rest asks for it',
+  ])}`)
   out.push(`Coins to spend: ${balance(s)}`)
   put('m', 'On sale in the market', s.market.filter((m) => m.archivedAt === null), (m) => `${title(m.title)} ${m.price} coins${facts([m.note && `note: ${quoted(m.note, 120)}`])}`)
   put('g', 'Taken off the market', s.market.filter((m) => m.archivedAt !== null).slice(-MOST.removed), (m) => `${title(m.title)} ${m.price} coins`)
@@ -209,7 +214,7 @@ const NEXT_ONES = 'of those to come: the one that is on keeps its length, which 
 const SETTING: Record<string, { is: string; unit?: 'min' | '%'; words?: Record<string, string>; hint?: string; says?: (v: unknown) => string }> = {
   'timer.focus_min': { is: 'Focus', unit: 'min', hint: NEXT_ONES }, 'timer.short_rest_min': { is: 'The rest', unit: 'min', hint: NEXT_ONES }, 'timer.long_rest_min': { is: 'The long rest', unit: 'min', hint: NEXT_ONES }, 'timer.long_rest_every': { is: 'A long rest after so many blocks', says: (v) => (v === 1 ? 'A long rest after every block' : `A long rest after every ${v} blocks`) },
   'timer.auto_start_focus': { is: 'The next block starts by itself' }, 'timer.auto_start_rest': { is: 'Rests start by themselves' },
-  'chores.on': { is: 'Rests ask for a chore' }, 'chores.pick': { is: 'Which chore', words: { order: 'in turn', random: 'at random', choose: 'you pick' }, hint: 'order: the one asked longest ago; choose: they pick' }, 'chores.again': { is: 'A chore that is done', says: (v) => `A chore that is done is asked for again ${v === 'turn' ? 'when its turn comes' : 'the next day'}` },
+  'chores.on': { is: 'Rests ask for a chore' }, 'chores.pick': { is: 'Which chore', words: { order: 'in turn', random: 'at random', choose: 'you pick' }, hint: 'order: the one asked longest ago; choose: they pick' },
   'calendar.time_zone': { is: 'Time zone' }, 'calendar.your_hours': { is: 'Your hours', hint: 'when tasks outside work may be planned' }, 'calendar.work_hours': { is: 'Work hours', hint: 'the hours of the job' }, 'calendar.work_ledgers': { is: 'Work ledgers' },
   'calendar.us_holidays_off': { is: 'US holidays off' }, 'calendar.days_ahead': { is: 'Days planned ahead' }, 'calendar.order': { is: 'The plan', says: (v) => (v === 'rotate' ? 'The plan goes round the ledgers' : 'The plan goes by due date'), hint: 'done: by due date; rotate: one task per ledger in turn' },
   'calendar.plan_past_due': { is: 'Tasks past their due date stay planned' }, 'calendar.session_min': { is: 'The shortest session', unit: 'min' }, 'calendar.session_max': { is: 'The longest session', unit: 'min' },
@@ -314,7 +319,7 @@ ask: only when a change cannot be made without something they did not say and yo
 - of a task (e): title, ledger, estimate_min, due, not_before, up_next (ahead of everything), position ("first", "last" or a number), one_piece (never split up), off_calendar, and all that a couch item has. null takes estimate_min, due or not_before away, and "" the notes
 - of a couch item (c): title, notes (writes over them), append_notes, add_checklist [...], check [...], uncheck [...], remove_checklist [...], add_switch_rules [...] (when to switch away from it), remove_switch_rules [...], watch_stream
 - of an event (v): title, start, end or minutes, note, later_min
-- of a chore (h): title; of a market item (m): title, price, note; of a filing rule (u): text; of an outside calendar (o): label, keep_titles
+- of a chore (h): title, repeat (as in add_chores, or "once"), day (the day it comes onto the list: "not today" is tomorrow's date); of a market item (m): title, price, note; of a filing rule (u): text; of an outside calendar (o): label, keep_titles
 - of a superset (s): name, slots, rounds, rest_min, round_rest_min, order ("fixed" or "shuffle")
 - of a daily task (r): name, line, ledger, daily, estimate_min, start, enabled
 - of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours)
@@ -328,7 +333,7 @@ ask: only when a change cannot be made without something they did not say and yo
 {"op": "add_event", "title": ..., "start": ...} with end or minutes; without either it takes an hour. A whole day, such as a birthday, has the day without a time as start and again as end; of several days, end is the last one. Also: note, task (an e, when it is time to work on that)
 {"op": "day_off", "day": "2026-12-24", "off": true} no work that day; false: work after all. Of several days in a row also the last, "to". Only whole days: no part of one can be taken off, and the hours in the settings are those of every week
 {"op": "add_ledger", "name": ..., "criterion": ...} a new list. Also: color, icon, code, pays_coins, work
-{"op": "add_chores", "titles": [...]}
+{"op": "add_chores", "titles": [...]} small things to do around the house, for the rests; each is done once and off the list. Also: repeat, for what has to be done again and again: "every day", "every 3 days", "every sunday", "every mon, wed and fri", "every other saturday", "every month on the 1st", "every 3 months"; day, the date it comes onto the list when that is not today and no repeat says it
 {"op": "sell", "title": ..., "price": ...} something new in the market. {"op": "buy", "id": ...} {"op": "give_back"} the last thing bought
 {"op": "add_superset", "name": ..., "slots": [{"ledger": "WRK", "minutes": 25}, {"task": "e2", "minutes": 20}]} Also: rounds, rest_min, round_rest_min
 {"op": "add_daily", "line": the title of the task it makes, "daily": {"days": "everyday", "weekdays" or "workdays", "at": "09:00"}} Also: ledger, estimate_min, start, name. {"op": "run", "id": ...} makes today's now
@@ -402,24 +407,24 @@ const DAILY: Record<string, Take> = { name: 'text', line: 'text', daily: 'any', 
 /** What may be given with each, and what it cannot do without. */
 const TAKES: Record<string, { of?: true; takes?: Record<string, Take>; needs?: string }> = {
   add: { takes: { ...TASK, start: 'on' }, needs: 'title' }, add_couch: { takes: { title: 'text', start: 'on', ...DRAWER }, needs: 'title' },
-  edit: { of: true, takes: { ...TASK, ...LEDGER, ...SUPERSET, ...DAILY, later_min: 'number', start: 'any', end: 'text', minutes: 'number', note: 'text', price: 'number', text: 'text', label: 'text', keep_titles: 'on' } },
+  edit: { of: true, takes: { ...TASK, ...LEDGER, ...SUPERSET, ...DAILY, later_min: 'number', start: 'any', end: 'text', minutes: 'number', note: 'text', price: 'number', text: 'text', label: 'text', keep_titles: 'on', repeat: 'text', day: 'text' } },
   done: { of: true }, not_done: { of: true }, delete: { of: true, takes: { into: 'text' } }, restore: { of: true }, to_couch: { of: true }, empty_trash: {},
   start: { of: true, takes: { ledger: 'text', superset: 'text', blitz: 'on' } }, pause: {}, resume: {}, skip: {}, skip_rest: {}, switch_back: {}, stand_down: {},
   add_event: { takes: { title: 'text', name: 'text', start: 'text', end: 'text', minutes: 'number', note: 'text', task: 'text' } }, day_off: { takes: { day: 'text', to: 'text', off: 'on' }, needs: 'day' },
-  add_ledger: { takes: LEDGER, needs: 'name' }, add_chores: { takes: { titles: 'list', title: 'text' } }, sell: { takes: { title: 'text', price: 'number', note: 'text' }, needs: 'title' }, buy: { of: true }, give_back: {},
+  add_ledger: { takes: LEDGER, needs: 'name' }, add_chores: { takes: { titles: 'list', title: 'text', repeat: 'text', day: 'text' } }, sell: { takes: { title: 'text', price: 'number', note: 'text' }, needs: 'title' }, buy: { of: true }, give_back: {},
   add_superset: { takes: SUPERSET, needs: 'name' }, add_daily: { takes: { ...DAILY, ledger: 'text', on_holidays: 'on' }, needs: 'line' }, run: { of: true }, add_rule: { takes: { text: 'text' }, needs: 'text' },
   settings: { takes: { timer: 'any', chores: 'any', calendar: 'any', clerk: 'any', computer: 'any', voice: 'any', phone: 'any' } }, feedback: { takes: { text: 'text' }, needs: 'text' },
 }
 export const OPS = Object.keys(TAKES)
 /** What of an edit belongs to which kind of thing. */
 const EDITS: Partial<Record<Kind, Record<string, Take>>> = {
-  e: { ...TASK, later_min: 'number' }, d: { ...TASK, later_min: 'number' }, t: { ...TASK, later_min: 'number' }, c: DRAWER, v: { start: 'text', end: 'text', minutes: 'number', note: 'text', later_min: 'number' }, h: {}, m: { price: 'number', note: 'text' }, g: { price: 'number', note: 'text' },
+  e: { ...TASK, later_min: 'number' }, d: { ...TASK, later_min: 'number' }, t: { ...TASK, later_min: 'number' }, c: DRAWER, v: { start: 'text', end: 'text', minutes: 'number', note: 'text', later_min: 'number' }, h: { repeat: 'text', day: 'text', due: 'text' }, m: { price: 'number', note: 'text' }, g: { price: 'number', note: 'text' },
   s: SUPERSET, r: { ...DAILY, ledger: 'text', on_holidays: 'on' }, u: { text: 'text' }, o: { label: 'text', keep_titles: 'on' }, l: LEDGER,
 }
 
 const truth = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : /^(?:true|yes|on)$/i.test(String(v)) ? true : /^(?:false|no|off)$/i.test(String(v)) ? false : undefined)
 /** What null takes away. Next to a null for anything else it only fills a field in, as small models do. */
-const CLEARS = new Set(['estimate_min', 'due', 'not_before', 'session_min', 'session_max'])
+const CLEARS = new Set(['estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day'])
 /** What of a change is given as null, and means it. */
 function cleared(op: string, x: Record<string, unknown>, takes: Record<string, Take>): Record<string, unknown> {
   const given = Object.keys(takes).filter((k) => x[k] !== undefined)
@@ -899,7 +904,8 @@ function carriedOut(d: Draft, op: Op): Did[] {
       if (to.kind === 'h') {
         const c = choresOf(d.s).find((x) => x.id === to.id) ?? (() => { throw gone() })()
         d.do({ type: 'chore/done', id: c.id })
-        return [{ what: c.title, as: 'Done: {}', ask: '{}: done' }]
+        const next = edits.choreNextText(d.s, c.id, now)
+        return [{ what: c.title, as: `Done: {}${next && `, next ${next}`}`, ask: '{}: done' }]
       }
       const t = to.kind === 'e' ? entryOf(d, to.id) : couchOf(d, to.id)
       d.do(to.kind === 'e' ? { type: 'entry/complete', id: t.id } : { type: 'leisure/clear', id: t.id })
@@ -908,7 +914,7 @@ function carriedOut(d: Draft, op: Op): Did[] {
     case 'not_done': {
       const to = only(op, 'dh', 'That is not finished')
       if (to.kind === 'h') {
-        const c = choresOf(d.s).find((x) => x.id === to.id) ?? (() => { throw gone() })()
+        const c = d.s.chores.find((x) => x.id === to.id && x.removedAt === null) ?? (() => { throw gone() })()
         d.do({ type: 'chore/done', id: c.id, done: false })
         return [{ what: c.title, as: 'Not done yet: {}' }]
       }
@@ -1006,12 +1012,12 @@ function carriedOut(d: Draft, op: Op): Did[] {
     }
     case 'add_chores': {
       const titles = [...((op.titles as string[]) ?? []), ...(op.title ? [op.title as string] : [])]
-      const isOn = (t: string) => !!choreNamed(choresOf(d.s), t)
+      const isOn = (t: string) => !!choreNamed(choresOf(d.s), choreLine(t, choreToday(d.s, now)).title)
       const had = titles.filter(isOn)
-      const { added } = edits.chore(d, { action: 'add', titles }) as { added: { title: string }[] }
+      const { added } = edits.chore(d, { action: 'add', titles, repeat: op.repeat as string | undefined, day: op.day as string | undefined }) as { added: { id: Id; title: string }[] }
       if (!added.length) throw new ToolError(had.length ? 'That chore is on the list already' : 'The chore list is full')
       const left = titles.filter((t) => !isOn(t))
-      return [...had.map((what) => ({ what, as: 'On the chores already: {}' })), ...left.map((what) => ({ what, as: 'No room on the chores for {}' })), ...added.map((c) => ({ what: c.title, as: 'New on the chores: {}', ask: 'Add {} to the chores' }))]
+      return [...had.map((what) => ({ what, as: 'On the chores already: {}' })), ...left.map((what) => ({ what, as: 'No room on the chores for {}' })), ...added.map((c) => ((at) => ({ what: c.title, as: `New on the chores: {}${at}`, ask: `Add {} to the chores${at}` }))(edits.choreWhenText(d.s, c.id, now)))]
     }
     case 'sell': {
       if (!priced(op.price)) throw new ToolError(PRICES)
@@ -1184,9 +1190,12 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
     }
     case 'h': {
       const was = choresOf(d.s).find((x) => x.id === r.id) ?? (() => { throw gone() })()
-      if (!op.title) throw nothing
-      edits.chore(d, { action: 'update', id: r.id, title: op.title as string })
-      return [{ what: was.title, as: `The chore {} is now ${choresOf(d.s).find((x) => x.id === r.id)?.title}`, ask: `Call the chore {} ${op.title}` }]
+      const [repeat, day] = [op.repeat === null ? 'once' : (op.repeat as string | undefined), op.day === undefined ? op.due : op.day] as [string | undefined, string | null | undefined]
+      if (!op.title && repeat === undefined && day === undefined) throw nothing
+      edits.chore(d, { action: 'update', id: r.id, title: (op.title as string) || undefined, repeat, day: day === null ? 'today' : day })
+      const is = choresOf(d.s).find((x) => x.id === r.id)!
+      const at = repeat === undefined && day === undefined ? '' : edits.choreWhenText(d.s, r.id, now) || (repeat === undefined ? ', today' : ', one time')
+      return [is.title === was.title ? { what: was.title, as: `The chore {}: ${at.slice(2)}`, ask: `Make the chore {} ${at.slice(2)}` } : { what: was.title, as: `The chore {} is now ${is.title}${at}`, ask: `Call the chore {} ${is.title}${at}` }]
     }
     case 'm': {
       const was = d.s.market.find((x) => x.id === r.id) ?? (() => { throw gone() })()
@@ -1484,7 +1493,7 @@ const LISTS = {
   leisure: { of: (s: MayorlyState) => s.leisure as unknown[], by: ['title', 'notes', 'watch', 'cues', 'subtasks', 'archivedAt', 'doneAt'] },
   houseRules: { of: (s: MayorlyState) => s.houseRules as unknown[], by: ['text'] },
   ledgers: { of: (s: MayorlyState) => s.ledgers as unknown[], by: ['name', 'code', 'criterion', 'glyph', 'pays', 'theme'] },
-  chores: { of: (s: MayorlyState) => s.chores as unknown[], by: ['title', 'doneAt', 'removedAt'] },
+  chores: { of: (s: MayorlyState) => s.chores as unknown[], by: ['title', 'doneAt', 'removedAt', 'repeat', 'due'] },
   market: { of: (s: MayorlyState) => s.market as unknown[], by: ['title', 'price', 'note', 'archivedAt'] },
   supersets: { of: (s: MayorlyState) => s.supersets as unknown[], by: ['name', 'slots', 'rounds', 'restMin', 'roundRestMin', 'order', 'onClear'] },
   recipes: { of: (s: MayorlyState) => s.recipes as unknown[], by: ['name', 'when', 'line', 'estimateMin', 'start', 'enabled', 'createdAt'] },
@@ -1721,9 +1730,12 @@ function takenBack(was: MayorlyState, is: MayorlyState): Action[] {
   both(was.houseRules, is.houseRules, (x) => [{ type: 'rule/delete', id: x.id }], (x) => [{ type: 'rule/add', text: x.text }], (x) => [{ type: 'rule/update', id: x.id, text: x.text }])
   both(was.ledgers, is.ledgers, (x) => [{ type: 'ledger/delete', id: x.id }], () => [], (x) => [{ type: 'ledger/update', id: x.id, patch: { name: x.name, code: x.code, criterion: x.criterion, glyph: x.glyph, pays: x.pays !== false, theme: x.theme } }])
   both(was.chores, is.chores, (x) => [{ type: 'chore/remove', id: x.id }], () => [], (x, y) => [
-    ...(!x.removedAt && y.removedAt ? [{ type: 'chore/restore', id: x.id } as Action] : x.removedAt && !y.removedAt ? [{ type: 'chore/remove', id: x.id } as Action] : []),
-    ...(x.title !== y.title ? [{ type: 'chore/update', id: x.id, title: x.title } as Action] : []),
-    ...(x.doneAt !== y.doneAt ? [{ type: 'chore/done', id: x.id, done: x.doneAt !== null, ...(x.doneAt === null ? {} : { at: x.doneAt }) } as Action] : []),
+    ...(!x.removedAt && y.removedAt ? [{ type: 'chore/restore', id: x.id } as Action] : []),
+    // One that is off the list, done, is put back on it before anything of it is changed, and one that was done is done again last.
+    ...(x.doneAt === null && y.doneAt !== null ? [{ type: 'chore/done', id: x.id, done: false } as Action] : []),
+    ...(x.title !== y.title || !alike(x.repeat ?? null, y.repeat ?? null) || (x.due ?? null) !== (y.due ?? null) ? [{ type: 'chore/update', id: x.id, title: x.title, repeat: x.repeat ?? null, due: x.due ?? null } as Action] : []),
+    ...(x.doneAt !== null && x.doneAt !== y.doneAt ? [{ type: 'chore/done', id: x.id, at: x.doneAt } as Action] : []),
+    ...(x.removedAt && !y.removedAt ? [{ type: 'chore/remove', id: x.id } as Action] : []),
   ])
   both(was.market, is.market, (x) => [{ type: 'market/delete', id: x.id }], () => [], (x, y) => [
     ...(!x.archivedAt && y.archivedAt ? [{ type: 'market/restore', id: x.id } as Action] : x.archivedAt && !y.archivedAt ? [{ type: 'market/delete', id: x.id } as Action] : []),

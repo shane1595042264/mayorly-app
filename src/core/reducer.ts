@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings,
 } from './model'
 import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -18,7 +18,7 @@ import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
 import { sameValue } from './same'
-import { askedChore, CHORE_FORGET_MS, choreFor, choreId, choreNamed, CHORES_CAP, choresOf, choreTitle } from './chores'
+import { askedChore, CHORE_FORGET_MS, choreDay, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, withRoutine } from './chores'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -65,9 +65,10 @@ export type Action =
   | { type: 'rule/add'; text: string }
   | { type: 'rule/update'; id: Id; text: string }
   | { type: 'rule/delete'; id: Id }
-  /** The chore list (`core/chores.ts`): each rest asks for one. */
-  | { type: 'chore/add'; title: string }
-  | { type: 'chore/update'; id: Id; title: string }
+  /** The chore list (`core/chores.ts`): each rest asks for one. Done once, unless it has a `repeat`; `due`: the day it comes onto the list, else now, or a routine's first. */
+  | { type: 'chore/add'; title: string; repeat?: ChoreRepeat | null; due?: string | null }
+  /** `due` by itself is another day for it this time: not today. With a `repeat` it is that one's first; without, the repeat finds it. */
+  | { type: 'chore/update'; id: Id; title?: string; repeat?: ChoreRepeat | null; due?: string | null }
   | { type: 'chore/remove'; id: Id }
   /** One taken off by mistake is back where it was, with when it was last done. */
   | { type: 'chore/restore'; id: Id }
@@ -205,6 +206,9 @@ export interface Result {
 function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
   const migrated = migrate(raw)
   if (!migrated) return null
+  // An app from before routines took their repeat and their day out of what it sent on.
+  const mine = new Map(local.chores.map((c) => [c.id, c]))
+  migrated.chores = cleanChores((raw as Partial<MayorlyState>).chores).map((c) => withRoutine(c, mine.get(c.id), migrated.settings.calendar.tz))
   // A device's own choices are never another's: from a save somebody imports, the account's come, not what it kept.
   const incoming = accountCopy(migrated)
   const calendar = (raw as Partial<MayorlyState>).settings?.calendar
@@ -631,21 +635,34 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const title = choreTitle(action.title)
       const list = choresOf(s)
       if (!title || list.length >= CHORES_CAP || choreNamed(list, title)) break
-      // Taken off before, it is the same one again, at the end of the list. A chore that was given another name since keeps the id.
+      // Taken off before, or done, it is the same one again, at the end of the list. A chore that was given another name since keeps the id.
       const id = choreId(title)
       const was = s.chores.find((c) => c.id === id)
-      const chore = was && was.removedAt !== null
-        ? { ...was, title, createdAt: now, seq: was.seq + 1, removedAt: null }
-        : { id: was ? ctx.newId() : id, title, createdAt: now, seq: 1, askedAt: null, doneAt: null, removedAt: null }
-      s.chores = [...s.chores.filter((c) => c.id !== chore.id && (c.removedAt === null || now - c.removedAt < CHORE_FORGET_MS)), chore]
+      const again = was && (was.removedAt !== null || choreOver(was)) ? was : null
+      const doneAt = cleanRepeat(action.repeat) ? again?.doneAt ?? null : null
+      const tz = s.settings.calendar.tz
+      const chore: Chore = {
+        id: was && !again ? ctx.newId() : id, title, ...choreSet(action.repeat, action.due, choreDay(now, tz), doneAt === null ? null : choreDay(doneAt, tz)), before: null,
+        createdAt: now, seq: (again?.seq ?? 0) + 1, askedAt: again?.askedAt ?? null, doneAt, removedAt: null,
+      }
+      const kept = (c: Chore) => now - (c.removedAt ?? (choreOver(c) ? c.doneAt! : now)) < CHORE_FORGET_MS
+      s.chores = [...s.chores.filter((c) => c.id !== chore.id && kept(c)), chore]
       break
     }
     case 'chore/update': {
       const c = choresOf(s).find((x) => x.id === action.id)
-      const title = choreTitle(action.title)
-      if (!c || !title || title === c.title || choreNamed(choresOf(s), title, c.id)) break
-      c.title = title
-      c.seq++
+      if (!c) break
+      const title = action.title === undefined ? c.title : choreTitle(action.title)
+      if (!title || choreNamed(choresOf(s), title, c.id)) break
+      const today = choreToday(s, now)
+      const day = action.due === undefined ? undefined : cleanDay(action.due)
+      // The same repeat again is no change of its day.
+      const same = action.repeat === undefined || sameValue({ ...cleanRepeat(action.repeat), from: 0 }, { ...c.repeat, from: 0 })
+      const next = !same ? choreSet(action.repeat, day, today, c.doneAt === null ? null : choreToday(s, c.doneAt)) : day === undefined ? c : { repeat: c.repeat, due: c.repeat ? day ?? today : day && day > today ? day : null }
+      // A routine that is one to do once from here on is still to be done.
+      const is = { ...c, title, repeat: next.repeat ?? null, due: next.due ?? null, ...(c.repeat && !next.repeat ? { doneAt: null, before: null } : {}) }
+      if (sameValue(is, { ...c, repeat: c.repeat ?? null, due: c.due ?? null })) break
+      Object.assign(c, is, { seq: c.seq + 1 })
       break
     }
     case 'chore/remove': {
@@ -658,23 +675,28 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'chore/restore': {
       const c = s.chores.find((x) => x.id === action.id && x.removedAt !== null)
       const list = choresOf(s)
-      if (!c || list.length >= CHORES_CAP || choreNamed(list, c.title)) break
+      if (!c || (!choreOver(c) && (list.length >= CHORES_CAP || choreNamed(list, c.title)))) break
       c.removedAt = null
       c.seq++
       break
     }
     case 'chore/done': {
-      const c = choresOf(s).find((x) => x.id === action.id)
-      if (!c) break
+      const c = s.chores.find((x) => x.id === action.id && x.removedAt === null)
+      if (!c || (choreOver(c) && action.done !== false)) break
       const asked = s.desk.block?.chore
       if (action.done === false) {
-        if (c.doneAt === null) break
-        c.doneAt = null
+        const list = choresOf(s)
+        // One done for good comes back onto the list, unless another has taken its name since.
+        if (c.doneAt === null || (choreOver(c) && (list.length >= CHORES_CAP || choreNamed(list, c.title)))) break
+        // As it was before: a routine is due again, and when it was last done is the time before this one.
+        c.due = c.before ? c.before.due : c.due ?? null
+        c.doneAt = c.repeat ? c.before?.doneAt ?? null : null
+        c.before = null
       } else if (action.at !== undefined) {
         c.doneAt = Math.min(now, action.at)
       } else {
         // A clock behind the one that began the rest still answers that rest.
-        c.doneAt = Math.max(now, asked?.id === c.id ? asked.at : 0)
+        Object.assign(c, choreFinish(c, Math.max(now, asked?.id === c.id ? asked.at : 0), s.settings.calendar.tz))
         ev.push({ type: 'chore', at: now, id: c.id, title: c.title })
       }
       c.seq++

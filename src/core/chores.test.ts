@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  askedChore, balance, baseOf, CHORE_DAY_MS, CHORE_DONE_MS, CHORE_FORGET_MS, CHORES_CAP, choreShows, choresOf, clearing, choreTitle, cleanChores, DEFAULT_SETTINGS, mergeStates, migrate, reduce, sampleState,
-  type Action, type HudEvent, type MayorlyState, type Settings,
+  addDays, askedChore, balance, baseOf, CHORE_DONE_MS, choreFirst, choreNext, choresAhead, choresDone, choresNow, cleanRepeat, CHORE_FORGET_MS, CHORES_CAP, choreShows, choresOf, clearing, choreTitle, cleanChores, DEFAULT_SETTINGS, mergeStates, migrate, reduce, sampleState,
+  type Action, type ChoreRepeat, type HudEvent, type MayorlyState, type Settings,
 } from './index'
 
 // Chores (MAYOR-75) through the real reducer: which one a rest asks for, what the answers do, and two devices' lists as one.
@@ -9,6 +9,8 @@ import {
 const MIN = 60_000
 const H = 60 * MIN
 const T0 = new Date('2026-12-22T09:00:00').getTime()
+
+const DAILY: ChoreRepeat = { every: 'day', n: 1 }
 
 function world(titles: string[], chores: Partial<Settings['chores']> = {}, o: { random?: () => number; from?: MayorlyState; now?: number; prefix?: string } = {}) {
   let n = 0
@@ -107,13 +109,14 @@ describe('the list', () => {
 describe('one taken off by mistake', () => {
   it('comes back where it was, with when it was last done', () => {
     const w = world(['Dishes', 'Mop', 'Dust'])
+    w.do({ type: 'chore/update', id: w.id('Mop'), repeat: DAILY })
     w.do({ type: 'chore/done', id: w.id('Mop') })
     const done = w.s.chores[1].doneAt
     w.do({ type: 'chore/remove', id: w.id('Mop') })
     expect(choresOf(w.s).map((c) => c.title)).toEqual(['Dishes', 'Dust'])
     w.do({ type: 'chore/restore', id: w.id('Mop') })
     expect(choresOf(w.s).map((c) => c.title)).toEqual(['Dishes', 'Mop', 'Dust'])
-    expect(w.s.chores[1]).toMatchObject({ doneAt: done, removedAt: null, seq: 4 })
+    expect(w.s.chores[1]).toMatchObject({ doneAt: done, removedAt: null, repeat: DAILY, seq: 5 })
   })
 
   it('not beside one written again meanwhile, nor onto a full list, nor what was never taken off', () => {
@@ -212,23 +215,19 @@ describe('what a rest asks for', () => {
     expect(w.asks).toBe('Dishes')
   })
 
-  it('leaves one done for another day, or, by turns, brings it back when its turn comes', () => {
+  it('never asks for one that is done again, but a routine from its next day on', () => {
     const w = world(['Dishes', 'Trash'])
+    w.do({ type: 'chore/update', id: w.id('Dishes'), repeat: DAILY })
     w.rest()
     w.do({ type: 'chore/done', id: w.id('Dishes') })
     expect(askedChore(w.s)).toMatchObject({ chore: { title: 'Dishes' }, done: true, others: [{ title: 'Trash' }] })
     expect([w.rest(), w.rest()]).toEqual(['Trash', 'Trash'])
     w.do({ type: 'chore/done', id: w.id('Trash') })
+    // It still shows as done in the rest that asked for it, though it is off the list by now.
+    expect(askedChore(w.s)).toMatchObject({ chore: { title: 'Trash' }, done: true })
     expect(w.rest()).toBeNull()
-    w.pass(CHORE_DAY_MS)
-    expect(w.rest()).toBe('Dishes')
-
-    const turns = world(['Dishes', 'Trash'], { again: 'turn' })
-    turns.rest()
-    turns.do({ type: 'chore/done', id: turns.id('Dishes') })
-    turns.pass(MIN)
-    expect([turns.rest(), turns.rest()]).toEqual(['Trash', 'Dishes'])
-    expect(askedChore(turns.s)?.done).toBe(false)
+    w.pass(24 * H)
+    expect([w.rest(), w.rest()]).toEqual(['Dishes', 'Dishes'])
   })
 
   it('shuffles by the rest itself, so whoever works it out names the same one, and never the last one twice', () => {
@@ -341,6 +340,7 @@ describe('two devices', () => {
     a.do({ type: 'chore/add', title: 'Laundry' })
     a.do({ type: 'chore/remove', id: a.id('Trash') })
     b.do({ type: 'chore/add', title: 'Plants' })
+    b.do({ type: 'chore/update', id: b.id('Dishes'), repeat: DAILY })
     b.do({ type: 'chore/done', id: b.id('Dishes') })
     for (const m of [mergeStates(a.s, b.s, at, 'here'), mergeStates(b.s, a.s, at, 'here')]) {
       expect(titles(m)).toEqual(['Dishes', 'Laundry', 'Plants'])
@@ -356,6 +356,164 @@ describe('two devices', () => {
     b.do({ type: 'chore/update', id: b.id('Dishes'), title: 'All dishes' })
     const m = mergeStates(b.s, a.s, at, 'here')
     expect(m.chores[0]).toMatchObject({ title: 'All dishes', askedAt: at + H })
+  })
+})
+
+describe('one time, unless it repeats', () => {
+  const list = (w: ReturnType<typeof world>) => ({ now: choresNow(w.s, w.now).map((c) => c.title), ahead: choresAhead(w.s, w.now).map((c) => `${c.title} ${c.due}`), done: choresDone(w.s, w.now).map((c) => c.title) })
+  const SUNDAYS: ChoreRepeat = { every: 'week', n: 1, days: [0] }
+  // T0 is a Tuesday, the 22nd.
+  it('is off the list once it is done, there with Undo for the day, and may be written again', () => {
+    const w = world(['Dishes', 'Fix the lamp'])
+    w.do({ type: 'chore/done', id: w.id('Fix the lamp') })
+    expect(list(w)).toEqual({ now: ['Dishes'], ahead: [], done: ['Fix the lamp'] })
+    // Done is done: said again, nothing more comes of it.
+    const seq = w.s.chores[1].seq
+    expect(w.do({ type: 'chore/done', id: w.id('Fix the lamp') }).events).toEqual([])
+    expect(w.s.chores[1].seq).toBe(seq)
+    w.do({ type: 'chore/done', id: w.id('Fix the lamp'), done: false })
+    expect(list(w)).toEqual({ now: ['Dishes', 'Fix the lamp'], ahead: [], done: [] })
+    w.do({ type: 'chore/done', id: w.id('Fix the lamp') })
+    w.do({ type: 'chore/add', title: 'fix the lamp' })
+    expect(list(w)).toEqual({ now: ['Dishes', 'fix the lamp'], ahead: [], done: [] })
+    w.do({ type: 'chore/done', id: w.id('fix the lamp') })
+    w.pass(CHORE_FORGET_MS)
+    w.do({ type: 'chore/add', title: 'Mop' })
+    expect(w.s.chores.map((c) => c.title)).toEqual(['Dishes', 'Mop'])
+  })
+
+  it('an undo brings none back beside one of its name', () => {
+    const w = world(['Dishes', 'Bins'])
+    w.do({ type: 'chore/update', id: w.id('Bins'), title: 'Trash' })
+    const old = w.id('Trash')
+    w.do({ type: 'chore/done', id: old })
+    w.do({ type: 'chore/update', id: w.id('Dishes'), title: 'Trash' })
+    w.do({ type: 'chore/done', id: old, done: false })
+    expect(choresOf(w.s)).toHaveLength(1)
+  })
+
+  it('a routine waits for its day, is on the list from then until it is done, and there once however late', () => {
+    const w = world([])
+    w.do({ type: 'chore/add', title: 'Clean the bathroom', repeat: SUNDAYS })
+    expect(list(w)).toEqual({ now: [], ahead: ['Clean the bathroom 2026-12-27'], done: [] })
+    expect(w.rest()).toBeNull()
+    // Four on Sunday morning, not midnight: Saturday's evening is Saturday's.
+    w.pass(4 * 24 * H + 18 * H)
+    expect(list(w).now).toEqual([])
+    w.pass(H)
+    expect(list(w).now).toEqual(['Clean the bathroom'])
+    expect(w.rest()).toBe('Clean the bathroom')
+    // Two Sundays went by: it is one bathroom.
+    w.pass(9 * 24 * H)
+    expect(list(w)).toEqual({ now: ['Clean the bathroom'], ahead: [], done: [] })
+    w.do({ type: 'chore/done', id: w.id('Clean the bathroom') })
+    expect(list(w)).toEqual({ now: [], ahead: ['Clean the bathroom 2027-01-10'], done: ['Clean the bathroom'] })
+    w.do({ type: 'chore/done', id: w.id('Clean the bathroom'), done: false })
+    expect(list(w)).toEqual({ now: ['Clean the bathroom'], ahead: [], done: [] })
+  })
+
+  it('done early counts for the day it was for, and said twice it was done once', () => {
+    const w = world([])
+    w.do({ type: 'chore/add', title: 'Clean the bathroom', repeat: SUNDAYS })
+    for (const _ of [1, 2]) w.do({ type: 'chore/done', id: w.id('Clean the bathroom') })
+    expect(list(w).ahead).toEqual(['Clean the bathroom 2027-01-03'])
+    w.do({ type: 'chore/done', id: w.id('Clean the bathroom'), done: false })
+    expect(list(w).ahead).toEqual(['Clean the bathroom 2026-12-27'])
+  })
+
+  it('an undo gives back when it was last done', () => {
+    const w = world([])
+    w.do({ type: 'chore/add', title: 'Dishes', repeat: DAILY })
+    w.do({ type: 'chore/done', id: w.id('Dishes') })
+    w.pass(24 * H)
+    w.do({ type: 'chore/done', id: w.id('Dishes') })
+    w.do({ type: 'chore/done', id: w.id('Dishes'), done: false })
+    expect(w.s.chores[0]).toMatchObject({ doneAt: T0, due: '2026-12-23' })
+  })
+
+  it('not today is tomorrow, for this once', () => {
+    const w = world(['Fix the lamp'])
+    w.do({ type: 'chore/add', title: 'Clean the bathroom', repeat: SUNDAYS })
+    w.do({ type: 'chore/update', id: w.id('Fix the lamp'), due: '2026-12-23' })
+    w.pass(5 * 24 * H)
+    w.do({ type: 'chore/update', id: w.id('Clean the bathroom'), due: '2026-12-28' })
+    expect(list(w)).toEqual({ now: ['Fix the lamp'], ahead: ['Clean the bathroom 2026-12-28'], done: [] })
+    w.pass(24 * H)
+    w.do({ type: 'chore/done', id: w.id('Clean the bathroom') })
+    expect(list(w).ahead).toEqual(['Clean the bathroom 2027-01-03'])
+  })
+
+  it('a new repeat finds its own day, and the same one again keeps the day it has', () => {
+    const w = world([])
+    w.do({ type: 'chore/add', title: 'Plants', repeat: { every: 'day', n: 3 } })
+    w.do({ type: 'chore/done', id: w.id('Plants') })
+    expect(list(w).ahead).toEqual(['Plants 2026-12-25'])
+    w.do({ type: 'chore/update', id: w.id('Plants'), title: 'Water the plants', repeat: { every: 'day', n: 3 } })
+    expect(list(w).ahead).toEqual(['Water the plants 2026-12-25'])
+    w.do({ type: 'chore/update', id: w.id('Water the plants'), repeat: { every: 'day', n: 7 } })
+    expect(list(w).ahead).toEqual(['Water the plants 2026-12-29'])
+    w.do({ type: 'chore/update', id: w.id('Water the plants'), repeat: { every: 'week', n: 1, days: [2] } })
+    // It was done today, a Tuesday.
+    expect(list(w).ahead).toEqual(['Water the plants 2026-12-29'])
+    w.do({ type: 'chore/update', id: w.id('Water the plants'), repeat: null })
+    expect(w.s.chores[0]).toMatchObject({ repeat: null, due: null, doneAt: null })
+    expect(list(w).now).toEqual(['Water the plants'])
+  })
+})
+
+describe('the days of a routine', () => {
+  const run = (r: ChoreRepeat, from: string, n: number) => { const out: string[] = []; for (let d = from; out.length < n;) out.push((d = choreNext(r, d)).slice(2)); return out }
+  it('every few days, weekdays, every other week, by the month', () => {
+    expect(run({ every: 'day', n: 1 }, '2026-12-30', 3)).toEqual(['26-12-31', '27-01-01', '27-01-02'])
+    expect(run({ every: 'week', n: 1, days: [1, 4] }, '2026-12-22', 3)).toEqual(['26-12-24', '26-12-28', '26-12-31'])
+    expect(run({ every: 'week', n: 2, days: [0], from: '2026-12-27' }, '2026-12-22', 3)).toEqual(['26-12-27', '27-01-10', '27-01-24'])
+    // Done three weeks late, every other Sunday stays the same Sundays.
+    expect(choreNext({ every: 'week', n: 2, days: [0], from: '2026-12-27' }, '2027-01-19')).toBe('2027-01-24')
+    expect(run({ every: 'month', n: 1, day: 31 }, '2026-12-31', 4)).toEqual(['27-01-31', '27-02-28', '27-03-31', '27-04-30'])
+    expect(run({ every: 'month', n: 3, day: 1, from: '2027-01-01' }, '2026-12-22', 3)).toEqual(['27-01-01', '27-04-01', '27-07-01'])
+  })
+  it('begins today where today is one of them, and says which weeks those of every other week are', () => {
+    expect(choreFirst({ every: 'week', n: 1, days: [2] }, '2026-12-22')).toBe('2026-12-22')
+    expect(choreFirst({ every: 'week', n: 2, days: [2] }, '2026-12-22', '2026-12-22')).toBe('2027-01-05')
+    const w = world([])
+    w.do({ type: 'chore/add', title: 'Sheets', repeat: { every: 'week', n: 2, days: [6] } })
+    expect(w.s.chores[0]).toMatchObject({ due: '2026-12-26', repeat: { every: 'week', n: 2, days: [6], from: '2026-12-26' } })
+  })
+  it('takes no repeat that is none', () => {
+    for (const x of [null, 3, {}, { every: 'week' }, { every: 'week', days: [9] }, { every: 'year', n: 1 }]) expect(cleanRepeat(x)).toBeNull()
+    expect(cleanRepeat({ every: 'week', n: 0, days: [3, 1, 3, 'x'] })).toEqual({ every: 'week', n: 1, days: [1, 3] })
+    expect(cleanRepeat({ every: 'month', n: 1.4, day: 99 })).toEqual({ every: 'month', n: 1, day: 31 })
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+  })
+})
+
+describe('an app from before routines', () => {
+  /** What it sends on: a chore's repeat and day are gone. */
+  const old = (s: MayorlyState): MayorlyState => ({ ...structuredClone(s), chores: s.chores.map(({ repeat: _r, due: _d, before: _b, ...c }) => c) })
+  const take = (w: ReturnType<typeof world>, s: MayorlyState, type: 'sync/replace' | 'sync/merge') => w.do(type === 'sync/replace' ? { type, state: s } : { type, state: s, syncedAt: w.now, base: baseOf(w.s) })
+  it('takes no routine away, and what is done there comes back on its day here', () => {
+    for (const type of ['sync/replace', 'sync/merge'] as const) {
+      const w = world([])
+      w.do({ type: 'chore/add', title: 'Clean the bathroom', repeat: { every: 'week', n: 1, days: [2] } })
+      const [c] = w.s.chores
+      const phone = old(w.s)
+      take(w, phone, type)
+      expect(w.s.chores, type).toEqual([c])
+      phone.chores[0] = { ...phone.chores[0], doneAt: T0 + H, seq: 2 }
+      take(w, phone, type)
+      expect(w.s.chores[0], type).toMatchObject({ repeat: c.repeat, due: '2026-12-29', doneAt: T0 + H })
+      phone.chores[0] = { ...phone.chores[0], doneAt: null, seq: 3 }
+      take(w, phone, type)
+      expect(w.s.chores[0], type).toMatchObject({ repeat: c.repeat, due: '2026-12-22', doneAt: null })
+    }
+  })
+  it('its own list: one never done is one to do once, one that was done comes back every day', () => {
+    const w = world(['Dishes', 'Fix the lamp'])
+    const s = old(w.s)
+    s.chores[0].doneAt = T0 - 48 * H
+    const now = migrate(s)!
+    expect(now.chores.map((c) => [c.title, c.repeat, c.due])).toEqual([['Dishes', DAILY, null], ['Fix the lamp', null, null]])
+    expect(choresNow(now, T0).map((c) => c.title)).toEqual(['Dishes', 'Fix the lamp'])
   })
 })
 

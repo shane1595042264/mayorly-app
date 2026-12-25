@@ -12,7 +12,7 @@
  * once more, with all of that in view (more.ts).
  * `makeVoice` at the foot runs it for a platform: it acts, captures, asks the AI, and shows the reply.
  */
-import { askedChore, blockElapsed, blockView, choresOf, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, recentTasks, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings, type VoiceTrigger } from '../core/index'
+import { askedChore, blockElapsed, blockView, choresAhead, choresNow, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, recentTasks, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings, type VoiceTrigger } from '../core/index'
 import { sameValue } from '../core/same'
 import type { Draft } from './edits'
 import { deskTitle } from './impact'
@@ -451,7 +451,7 @@ const ADD_MORE = /^(?:(?:an?|another|the|some|few|new|one|two|three|\d+) )*(?:ch
 const NO_TIME = /\b(?:to|on|onto|in) (?:(?:my|the|our) )?calendar$/
 const AT_A_TIME = /\b(?:at|from|by) (?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)|\d ?(?:am|pm|o ?clock)\b|\d:\d\d|\b(?:noon|midnight)\b/
 /** A day, which a line has no place for: "the dishes tomorrow", "stretch every morning". At a time of day it is an event, which the clerk makes of it. */
-const A_DAY = /\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekends?|weekdays?|(?:this|next|every|each|end of the) (?:day|morning|afternoon|evening|night|week|month|year)|daily|weekly|monthly|(?:by|before|until|after|for) (?:the )?(?:first|end|new years?|christmas)|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d+|\d{1,2}(?:st|nd|rd|th)|in (?:an?|a couple of|a few|two|three|four|five|six|\d+) (?:days?|weeks?|months?))\b/
+const A_DAY = /\b(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekends?|weekdays?|(?:this|next|every|each|end of the) (?:day|morning|afternoon|evening|night|week|month|year)|every (?:other |second |\S+ )(?:day|week|month|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?|once a (?:day|week|month|year)|daily|weekly|monthly|(?:by|before|until|after|for) (?:the )?(?:first|end|new years?|christmas)|(?:january|february|march|april|may|june|july|august|september|october|november|december) \d+|\d{1,2}(?:st|nd|rd|th)|in (?:an?|a couple of|a few|two|three|four|five|six|\d+) (?:days?|weeks?|months?))\b/
 /** By when it has to be done, which is no event: "the report by five". */
 const DUE = /\b(?:due|no later than|not before)\b|\b(?:by|before|until) (?:\d|(?:noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)/
 /** And what else is to be done with it: "and write on there that the shop closes at six", "with a checklist". */
@@ -1896,7 +1896,7 @@ function wondered(v0: VoiceState, r: Turn, said: Said, s: MayorlyState, now: num
     now: dayAndTime(now, opts.tz),
     desk: deskWords(s, now, at), did, answered: answeredLately(v0, now),
     asking: open && { says: open.kind === 'confirm' ? `Clear ${open.clear.title}?` : open.kind === 'maybe' || open.kind === 'more' ? open.says : options.length === 1 ? `Did you mean ${options[0].title}?` : 'Which one?', options, yes: open.kind !== 'choose' || options.length === 1, ...(v0.spoke !== undefined && now <= v0.spoke ? { aloud: true as const } : {}) },
-    tasks, chores: choresOf(s).slice(0, 15).map((c) => c.title), events: eventsTold(s, now), ...(opts.direct ? { told: true as const } : {}), ...(opts.answer != null ? { answer: true as const } : {}),
+    tasks, chores: [...choresNow(s, now), ...choresAhead(s, now)].slice(0, 15).map((c) => c.title), events: eventsTold(s, now), ...(opts.direct ? { told: true as const } : {}), ...(opts.answer != null ? { answer: true as const } : {}),
   }
   const name = r.reply.kind === 'clerk' ? r.reply.words : null
   // It is looked for while the screen says so, and "never mind" puts an end to that; else what was waited for still is.
