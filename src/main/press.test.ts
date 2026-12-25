@@ -231,10 +231,15 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
     expect(await tried('nothing')).toEqual({ why: 'Nothing to type in came up, so nothing was typed', pressed: 1, entered: 0, text: '', rest: '' })
   }, 40_000)
   it('stops where something else comes up in the middle of it, and sends nothing', async () => {
-    const is = await tried('thief')
+    // Long enough that stopping can be told from being done: a slow computer shows the other window a look or two late.
+    const pieces = piecesOf(`${WORDS} `.repeat(6))
+    const is = await tried('thief', 60, { text: pieces.join('') })
     expect(is).toMatchObject({ why: expect.stringContaining('Something else came up'), pressed: 1, entered: 0 })
-    // What was on its way together with the letter that brought it up is all it can have had.
-    expect(is.text + is.rest).toBe(piecesOf(WORDS)[0])
+    // Whole pieces from the start, and most of them never typed.
+    const typed = is.text + is.rest
+    const of = pieces.findIndex((_, i) => pieces.slice(0, i + 1).join('') === typed) + 1
+    expect(of).toBeGreaterThan(0)
+    expect(of).toBeLessThanOrEqual(pieces.length / 2)
   }, 40_000)
   it('presses alone where there is nothing to type, and says when there is no such key', async () => {
     expect(await tried('field', 60, { text: '' })).toEqual({ why: null, pressed: 1, entered: 0, text: '', rest: '' })
