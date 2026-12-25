@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -344,6 +344,8 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
   beforeAll(() => void (electron = execFileSync(process.execPath, ['-p', "require('electron')"], { encoding: 'utf8' }).trim().split(/\r?\n/).at(-1)!), 120_000)
   const stand = (kind: string) => {
     const file = join(E2E_PRESS!, `popup-${kind}.json`)
+    // The one of the test before said here what it did, and was told to go.
+    for (const x of ['', '.end', '.front']) rmSync(file + x, { force: true })
     const child = spawn(electron, [resolve('scripts/e2e-press-popup.cjs'), kind, file], { stdio: 'inherit' })
     let gone = ''
     child.on('error', (err) => (gone = err.message)).on('exit', (code) => (gone = `it stopped (${code})`))
