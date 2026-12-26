@@ -58,9 +58,10 @@
 //   {"at.studio.AsideBrowser":{"name":"aside","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]}}
 // While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
 // is a line of its own, five times a second while somebody is at the keys, since such a popup is opened, asked and left within seconds:
-// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null}.
+// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null,"gone":number|null}.
 // "letters" is how many letters the box holds, its grey hint counted as some, and never which: that the number changes is
-// all that says somebody wrote there. Null while an answer is on.
+// all that says somebody wrote there. Null while an answer is on. "gone" is the tab of the last page for a new chat, once
+// that page is no more: one in another tab still answers when it is asked, one that gave way to a chat's does not.
 // What counts there is a button that says Stop to who cannot see it (its label), beside the box; one that has the word
 // written on it stops a task further up in the chat.
 
@@ -682,6 +683,18 @@ func menuReadings() -> [[String: Any]] {
 }
 
 var asking = Set<pid_t>()
+/// The last page for a new chat each of them had the cursor in, and whether it is no more.
+var startedOn: [pid_t: (page: AXUIElement, gone: Bool)] = [:]
+/// Its number, once it is gone.
+func goneTab(_ pid: pid_t) -> String? {
+  guard let it = startedOn[pid] else { return nil }
+  if !it.gone {
+    var v: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(it.page, kAXRoleAttribute as CFString, &v) == .invalidUIElement else { return nil }
+    startedOn[pid]?.gone = true
+  }
+  return String(CFHash(it.page), radix: 16)
+}
 /// A line for the chat of a browser's own AI, while the cursor is in it; nil anywhere else.
 func panelReading() -> [String: Any]? {
   guard !panels.isEmpty, AXIsProcessTrusted() else { return nil }
@@ -724,9 +737,12 @@ func panelReading() -> [String: Any]? {
   // It went on to another page while it was looked at: what was found may be of either.
   guard isIts(page) == url else { return nil }
   let route = String((url.fragment ?? "").prefix { $0 != "?" })
+  let fresh = panel.fresh.contains { route.range(of: $0, options: .regularExpression) != nil }
+  let gone = goneTab(pid)
+  if fresh { startedOn[pid] = (page, false) }
   return [
     "t": now(), "panel": panel.on.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": hash(url.path + "#" + route),
-    "fresh": panel.fresh.contains { route.range(of: $0, options: .regularExpression) != nil }, "tab": String(CFHash(page), radix: 16),
+    "fresh": fresh, "tab": String(CFHash(page), radix: 16), "gone": gone ?? NSNull() as Any,
     "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any, "letters": letters ?? NSNull() as Any,
   ]
 }

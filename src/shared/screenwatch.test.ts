@@ -457,7 +457,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
       if (keys[i] === 'k') key = t
       if (c === '-') return
       const ago = key === null ? 60_000 : t - key
-      const is = panelStep(w, { panel: true, t, app: 'aside', pid: 7, busy: c === '?' ? null : c === 'B', page: 'a1', fresh: false, tab: 'f0', key: ago, hand: ago, letters: null, ...more(i) })
+      const is = panelStep(w, { panel: true, t, app: 'aside', pid: 7, busy: c === '?' ? null : c === 'B', page: 'a1', fresh: false, tab: 'f0', key: ago, hand: ago, letters: null, gone: null, ...more(i) })
       if (is) got.push(`${is} ${i}`)
     })
     return got
@@ -489,7 +489,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
     // Its new tab: a new chat's address turns into the chat's own as you send.
     const sent = (known: boolean) => {
       const w = panelWatch()
-      const at = (i: number, page: string, busy: boolean, fresh: boolean, key: number) => panelStep(w, { panel: true, t: 1_000_000 + i * 200, app: 'aside', pid: 7, busy, page, fresh, tab: 'f0', key, hand: key, letters: null })
+      const at = (i: number, page: string, busy: boolean, fresh: boolean, key: number) => panelStep(w, { panel: true, t: 1_000_000 + i * 200, app: 'aside', pid: 7, busy, page, fresh, tab: 'f0', key, hand: key, letters: null, gone: null })
       if (known) for (let i = -30; i < -28; i++) at(i, 'c2', true, false, 60_000)
       return [at(0, 'a0', false, true, 60_000), at(1, 'a0', false, true, 60_000), at(2, 'a0', false, true, 0), at(3, 'c2', true, false, 200)]
     }
@@ -502,20 +502,21 @@ describe("the chat of a browser's own AI, Aside's", () => {
   })
   describe('asked on its new tab, a page that goes as the question is sent', () => {
     /** Looks 200 ms apart, with a page that takes `loads` of them to come: its new tab N, its box holding what `letters` says, then the chat's page: B answering, . not yet. `hand`: the last click, where that is no key. */
-    const sends = (line: string, o: { keys?: string; letters?: (i: number) => number | null; loads?: number; click?: number; known?: boolean; chat?: Partial<PanelReading> } = {}) => {
+    const sends = (line: string, o: { keys?: string; letters?: (i: number) => number | null; loads?: number; click?: number; known?: boolean; stays?: boolean; chat?: Partial<PanelReading> } = {}) => {
       const w = panelWatch()
       const got: string[] = []
       let key: number | null = null
       let t = 1_000_000
       const base = { panel: true, app: 'aside', pid: 7 } as const
-      if (o.known) panelStep(w, { ...base, t: t - 60_000, busy: true, page: 'c2', fresh: false, tab: 'e9', key: null, hand: null, letters: null })
+      if (o.known) panelStep(w, { ...base, t: t - 60_000, busy: true, page: 'c2', fresh: false, tab: 'e9', key: null, hand: null, letters: null, gone: null })
       ;[...line].forEach((c, i) => {
         t += 200
         if (c !== 'N' && line[i - 1] === 'N') t += (o.loads ?? 3) * 200
         if (o.keys?.[i] === 'k') key = t
+        if (c === '-') return
         const ago = key === null ? 60_000 : t - key
         const hand = o.click !== undefined && i >= o.click ? Math.min(ago, 200 * (i - o.click)) : ago
-        const is = panelStep(w, { ...base, t, busy: c === 'B', key: ago, hand, ...(c === 'N' ? { page: 'a0', fresh: true, tab: 'f0', letters: o.letters ? o.letters(i) : 48 } : { page: 'c2', fresh: false, tab: 'e1', letters: null, ...o.chat }) })
+        const is = panelStep(w, { ...base, t, busy: c === 'B', key: ago, hand, ...(c === 'N' ? { page: 'a0', fresh: true, tab: 'f0', letters: o.letters ? o.letters(i) : 48, gone: null } : { page: 'c2', fresh: false, tab: 'e1', letters: null, gone: o.stays ? null : 'f0', ...o.chat }) })
         if (is) got.push(`${is} ${i}`)
       })
       return got
@@ -526,17 +527,22 @@ describe("the chat of a browser's own AI, Aside's", () => {
       expect(sends('NNNNNNNN..BBBB', { keys: '....kkkk', letters: typing })).toEqual(['typed 10'])
       // A slow page, and the question written the instant the tab was there.
       expect(sends('NNNBBBB', { keys: '.kk', letters: (i) => 48 - i, loads: 30 })).toEqual(['typed 3'])
+      // So quick that the box was never seen with anything in it, or only once it was full, after a while elsewhere.
+      expect(sends('NNNNBBBB', { keys: '...k' })).toEqual(['typed 4'])
+      expect(sends(`NNN${'-'.repeat(16)}NBBB`, { keys: `${'.'.repeat(18)}k`, letters: (i) => (i < 5 ? 48 : 90) })).toEqual(['typed 20'])
     })
     it('is one when it was dictated and sent with a click', () => {
       expect(sends('NNNNNNNNNNBBBB', { letters: (i) => (i < 8 ? 48 : 130), click: 9 })).toEqual(['typed 10'])
     })
     it('is none when you go from it to a chat that was going, clicked in its list or by a key', () => {
-      expect(sends('NNNNNNNNNNBBBB', { click: 9 })).toEqual([])
-      expect(sends('NNNNNNNNNNBBBB', { keys: '.........k' })).toEqual(['came 10'])
+      expect(sends('NNNNNNNNNNBBBB', { click: 9 })).toEqual(['alone 10'])
+      // The new tab is still there, in a tab of its own, with a draft in it or none.
+      expect(sends('NNNNNNNNNNBBBB', { keys: '.........k', stays: true })).toEqual(['came 10'])
+      expect(sends('NNNNNNNNNNBBBB', { keys: '....kk...k', letters: typing, stays: true })).toEqual(['came 10'])
       expect(sends('NNNNNNNNBBBB', { keys: '....kkkk', letters: typing, known: true })).toEqual([])
     })
     it('takes no hint that changes as the tab comes up for somebody writing', () => {
-      expect(sends('NNNNNNNNNNBBBB', { letters: (i) => (i < 2 ? 20 : 48), click: 9 })).toEqual([])
+      expect(sends('NNNNNNNNNNBBBB', { letters: (i) => (i < 2 ? 20 : 48), click: 9 })).toEqual(['alone 10'])
     })
     it('is forgotten once you went elsewhere, or a while later', () => {
       expect(sends('NNNNNNNNBBBB', { letters: typing, keys: '....kkkk', loads: 60 })).toEqual([])
@@ -554,8 +560,8 @@ describe("the chat of a browser's own AI, Aside's", () => {
     expect(['/u/0/tasks/abc', '/u/0/tasks/abc/', '/u/0/settings/general', '/u/0/minipopup'].map(fresh)).toEqual([false, false, false, false])
   })
   it('reads its line, and refuses a broken one', () => {
-    const line = { t: 5, panel: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48 }
-    expect(screenLine(JSON.stringify(line))).toEqual({ panel: true, t: 5, app: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48 })
+    const line = { t: 5, panel: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48, gone: '6b71' }
+    expect(screenLine(JSON.stringify(line))).toEqual({ panel: true, t: 5, app: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48, gone: '6b71' })
     expect(screenLine(JSON.stringify({ ...line, busy: null, page: null, key: null, hand: null }))).toMatchObject({ busy: null, page: null, key: null })
     expect([{ ...line, tab: null }, { ...line, pid: 0 }, { ...line, t: 'x' }, { ...line, panel: 'other' }].map((x) => screenLine(JSON.stringify(x)))).toEqual([null, null, null, null])
   })
