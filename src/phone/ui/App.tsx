@@ -14,6 +14,7 @@ import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
 import { Sheet, useOpen } from './parts'
 import { Timer } from './Timer'
+import { Ais } from './Ais'
 import { EyeCover } from '../../renderer/src/hud/EyeCover'
 import { skipEyes, useEyes } from '../eyes'
 import { closeNews, useNews } from '../news'
@@ -91,6 +92,7 @@ export function App() {
   }
   const closePicker = useCallback(() => setPicking(false), [])
   const [capturing, openCapture, closeCapture] = useOpen<true>(new URLSearchParams(location.search).has('capture') ? true : null)
+  const [ais, openAis, closeAis] = useOpen<true>(new URLSearchParams(location.search).get('tab') === 'ai' ? true : null)
   const feedback = useFeedback()
   const eyes = useEyes()
   const news = useNews()
@@ -161,7 +163,7 @@ export function App() {
           animate="center"
           exit="leave"
         >
-          {tab === 'desk' && <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} />}
+          {tab === 'desk' && <Timer openPicker={() => openPicker()} openSettings={() => setSettingsOpen(true)} openAis={() => { tap(); openAis(true) }} />}
           {tab === 'ledgers' && <Ledgers home={home} onSearch={(ledgerId) => openPicker(ledgerId === undefined ? undefined : { ledgerId })} onShow={(where, at) => { if (at !== undefined) showDayOf(at, current().settings.calendar.tz); if (where === 'couch') showCouchSide('couch'); go(where) }} />}
           {tab === 'calendar' && <Calendar home={home} />}
           {tab === 'couch' && <Couch onSearch={() => openPicker({ couch: true })} />}
@@ -198,6 +200,7 @@ export function App() {
       <input ref={kbProxy} className="kb-proxy" aria-hidden tabIndex={-1} />
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
       <AnimatePresence>{capturing && <Capture key={`capture-${capturing.n}`} onClose={closeCapture} />}</AnimatePresence>
+      <AnimatePresence>{ais && <Ais key={`ais-${ais.n}`} onClose={closeAis} />}</AnimatePresence>
       <AnimatePresence>{feedback && <Feedback key={`feedback-${feedback.n}`} shot={feedback.shot} />}</AnimatePresence>
       <AnimatePresence>
         {settingsOpen && (

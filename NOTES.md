@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Your AI plans on the phone
+
+- The Desk on your phone shows what is left of Claude, ChatGPT, Skydive and Gemini, with a mark for each day and the time until each resets. Tap it for more. A computer with Mayorly open reads them, half an hour ago at most while you are at it. <!-- phone -->
+- The AI tab has a switch for it: Show them on my phone too.
+
 ## Google Calendar by signing in
 
 - Settings, Calendar, Outside calendars: press Connect Google Calendar and sign in. Your calendars are read from then on, no secret address to look for, and you tick which ones count. Mayorly only reads them.

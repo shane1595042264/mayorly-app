@@ -2374,6 +2374,7 @@ export function sanitiseSettings(x: Settings): Settings {
     runWhenClosed: x.runWhenClosed === true,
     unusedNotice: x.unusedNotice !== false,
     planBars: x.planBars !== false,
+    plansOnPhone: x.plansOnPhone !== false,
     impact: sanitiseImpact(x.impact, switchPulse),
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },

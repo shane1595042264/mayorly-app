@@ -81,6 +81,15 @@ export const SCHEMA = `
       deleted_at bigint,
       PRIMARY KEY (user_id, id)
     );
+    -- What each computer last read of its AI plans, for the phone (ais.ts).
+    CREATE TABLE IF NOT EXISTS ai_reports (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      device text NOT NULL,
+      name text NOT NULL,
+      report jsonb NOT NULL,
+      at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, device)
+    );
     -- The connector (connector/oauth.ts): an OAuth 2.1 server for AI agents. Every secret here is
     -- kept as a SHA-256 hash. A client is what an agent registered for itself; a grant is one
     -- person letting one client in, and holds the session version it was made under, so a sign out

@@ -83,6 +83,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
       <footer className="ai-foot">
         <span className="ai-means"><FlagPennant size={16} weight="fill" aria-hidden /> Where you should be by now to use all of it before the reset</span>
         <Box scope="unusedNotice" label="Tell me before a week resets with a good part unused" value={s.settings.unusedNotice} onChange={(unusedNotice) => dispatch({ type: 'settings/update', patch: { unusedNotice } })} />
+        <Box scope="plansOnPhone" label="Show them on my phone too" value={s.settings.plansOnPhone} onChange={(plansOnPhone) => dispatch({ type: 'settings/update', patch: { plansOnPhone } })} />
       </footer>
     </div>
   )

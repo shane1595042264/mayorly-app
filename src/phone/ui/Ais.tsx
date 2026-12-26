@@ -1,0 +1,94 @@
+import type { CSSProperties } from 'react'
+import { barWords, howLong, paceOf, paceWords, planBars, resetWords, USAGE_NAME, type Limit, type PlanBar, type PlanUsage } from '../../shared/usage'
+import { PLAN_LOOK } from '../../renderer/src/lib/planLook'
+import { useAis } from '../ais'
+import { useNow } from '../store'
+import { Sheet } from './parts'
+
+// What is left of the AI plans, on the phone (MAYOR-137): the bars that stand under the tomato on a computer, on the Desk,
+// with what a pointer would say there written beside them, and a card a plan behind a tap. A phone cannot ask for the
+// figures itself: they are what a computer of the account read last, so when that was is always said.
+
+const pct = (x: number) => `${Math.round(x)}%`
+const nameOf = (id: PlanBar['id']) => (id === 'skydive' ? 'Skydive' : USAGE_NAME[id])
+
+/** A bar with a mark at each whole day before the reset and, in white, where one should be by now. */
+function Bar({ bar }: { bar: PlanBar }) {
+  const { pace, days, sky } = bar
+  return (
+    <span className="ais-track" aria-hidden>
+      {sky && <i className="is-rest" style={{ width: `${pace.used}%` }} />}
+      <i style={{ width: `${sky ? sky.took : pace.used}%` }} />
+      {days.map((d) => <u key={d} style={{ left: `${d}%` }} />)}
+      {pace.by !== null && <b style={{ left: `${pace.by}%` }} />}
+    </span>
+  )
+}
+const colorOf = (id: PlanBar['id']) => ({ '--plan': PLAN_LOOK[id].color }) as CSSProperties
+/** "in 3 d 5 h" is never broken over two lines. */
+const whole = (t: string) => t.replace(/in \d.*$/, (m) => m.replace(/ /g, '\u00a0'))
+const leftOf = (b: PlanBar) => (b.sky ? howLong(b.sky.leftMs) : pct(b.pace.left))
+
+export function AiBars({ open, now }: { open: () => void; now: number }) {
+  const { view } = useAis()
+  const bars = planBars(view, now)
+  if (!bars.length) return null
+  return (
+    <>
+      <h2 className="section-title">AI plans</h2>
+      <button type="button" className="ais-bars" onClick={open} aria-label={`AI plans. ${bars.map((b) => barWords(b, now)).join(' ')}`}>
+        {bars.map((b) => {
+          const { icon: Mark } = PLAN_LOOK[b.id]
+          return (
+            <span key={b.id} className="ais-line" style={colorOf(b.id)}>
+              <Mark size={16} weight="fill" aria-hidden />
+              <Bar bar={b} />
+              <span className="ais-left num"><b>{leftOf(b)}</b>{b.pace.resetsAt !== null && <span>{howLong(b.pace.resetsAt - now)}</span>}</span>
+            </span>
+          )
+        })}
+        <span className="ais-key"><span>Left, and until the reset</span></span>
+      </button>
+    </>
+  )
+}
+
+export function Ais({ onClose }: { onClose: () => void }) {
+  const { view, from, asked } = useAis()
+  const now = useNow(15_000)
+  const bars = planBars(view, now)
+  return (
+    <Sheet title="AI plans" onClose={onClose}>
+      <div className="ais">
+        {bars.map((b) => <Card key={b.id} b={b} plan={view.plans.find((p) => p.id === (b.id === 'skydive' ? 'chatgpt' : b.id))!} now={now} />)}
+        {view.plans.filter((p) => p.is === 'out' || (p.is === 'failed' && !p.limits.length)).map((p) => <p key={p.id} className="help">{USAGE_NAME[p.id]} {p.is === 'out' ? 'is signed out on the computer' : 'could not be read'}.</p>)}
+        <p className="help">
+          {from ? `Read on ${from.name}${now - from.at < 60_000 ? ' just now' : `, ${howLong(now - from.at)} ago`}. White is where you should be by now to use all of it, and each mark is a day.`
+            : asked ? 'A computer with Mayorly open and signed in reads what is left of your AI plans, and it shows here. None has yet.'
+              : 'Asking your computers.'}
+        </p>
+      </div>
+    </Sheet>
+  )
+}
+
+function Card({ b, plan, now }: { b: PlanBar; plan: PlanUsage; now: number }) {
+  const { icon: Mark } = PLAN_LOOK[b.id]
+  const words = paceWords(b.pace, now)
+  const main = plan.limits.find((l) => l.main)
+  return (
+    <section className="ais-card" style={colorOf(b.id)} aria-label={nameOf(b.id)}>
+      <h3><Mark size={20} weight="fill" aria-hidden />{nameOf(b.id)}<span>{b.sky ? "from ChatGPT's week" : plan.plan}</span></h3>
+      <p className="ais-big num"><b>{leftOf(b)}</b> {b.sky ? 'left to talk' : `left of the ${main?.name.toLowerCase() ?? 'week'}`}</p>
+      <Bar bar={b} />
+      <p className="ais-say"><b>{words.short}.</b> {whole(resetWords(b.pace, now))}.</p>
+      {!b.sky && <p className="ais-say dim">{words.long}.</p>}
+      {!b.sky && plan.limits.filter((l) => !l.main).map((l) => <Small key={l.id} l={l} now={now} />)}
+    </section>
+  )
+}
+
+function Small({ l, now }: { l: Limit; now: number }) {
+  const p = paceOf(l, now)
+  return <p className="ais-small num"><span>{l.name}</span><span>{pct(p.left)} left{p.resetsAt === null ? '' : `, in ${howLong(p.resetsAt - now)}`}</span></p>
+}

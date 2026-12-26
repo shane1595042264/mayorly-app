@@ -15,6 +15,7 @@ import { openFeedback } from '../feedback'
 import { useEyeRing } from '../eyes'
 import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
+import { AiBars } from './Ais'
 import { Chore } from './Chore'
 
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
@@ -26,7 +27,7 @@ const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round
 
 const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t)
 
-export function Timer({ openPicker, openSettings }: { openPicker: () => void; openSettings: () => void }) {
+export function Timer({ openPicker, openSettings, openAis }: { openPicker: () => void; openSettings: () => void; openAis: () => void }) {
   const s = useMayorly()
   // A quarter-second tick, so a new block's clock turns over a second after it starts, not two.
   const now = useNow(250)
@@ -254,6 +255,8 @@ export function Timer({ openPicker, openSettings }: { openPicker: () => void; op
           </div>
         </>
       )}
+
+      <AiBars open={openAis} now={now} />
 
       <h2 className="section-title">Today</h2>
       <div className="stats">

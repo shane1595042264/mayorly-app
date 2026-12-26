@@ -682,6 +682,8 @@ export interface Settings {
   unusedNotice: boolean
   /** How much of each AI plan is used, as small bars under the pet, on this machine. */
   planBars: boolean
+  /** What this computer reads of the AI plans is shown on the account's phone too. A computer's own. */
+  plansOnPhone: boolean
   /** Rules that move the desk on their own, each on or off, on this machine. */
   autoSwitch: AutoSwitchRules
   /** The triggers of a browser turned off for a while (shared/weboff.ts), on this machine: until when each is, 0 for one that goes. */

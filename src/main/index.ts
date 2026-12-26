@@ -70,6 +70,7 @@ import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from '.
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
 import { makeAis } from './ais'
+import { aiReporter } from './aireport'
 import { shots as screenShots } from './shot'
 import { HERE, presser, windowsOf } from './press'
 
@@ -491,6 +492,7 @@ function boot() {
     changed: (v) => {
       send(IPC.usage, v)
       wearBars()
+      plansOnPhone.changed()
       answers.look()
     },
     free: () => !quitting && !engine.away && !dark && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && powerMonitor.getSystemIdleTime() < 300,
@@ -498,6 +500,8 @@ function boot() {
     say: (text) => sayOut({ phase: 'done', text, stay: 9000, immersive: true }),
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
+  // The same, for the phone, which can run none of those programs.
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view() })
   // Its bars under the tomato, where there is a plan to show.
   const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? planBars(usage.view(), Date.now()).length : 0 })
   ipcMain.handle(IPC.usageGet, () => usage.view())
@@ -756,6 +760,7 @@ function boot() {
     sync.setSession(s?.token ?? null)
     keySync.setSession(s?.token ?? null)
     void clerk.refreshFree()
+    plansOnPhone.changed()
     send(IPC.account, s?.user ?? null)
   }
   sync.onExpired = () => setSession(null)

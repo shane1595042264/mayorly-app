@@ -7,6 +7,7 @@ import { buildFeed } from './feed.js'
 import { mountSite } from './site.js'
 import { mountFeedback } from './feedback.js'
 import { mountAi } from './ai.js'
+import { mountAis } from './ais.js'
 import { mountAdmin } from './admin.js'
 import { mountOAuth } from './connector/oauth.js'
 import { mountMcp } from './connector/mcp.js'
@@ -53,6 +54,7 @@ const addressOf = (c: { req: { header: (n: string) => string | undefined } }) =>
 mountSite(app)
 mountFeedback(app)
 mountAi(app)
+mountAis(app)
 mountAdmin(app)
 mountOAuth(app)
 mountMcp(app)
