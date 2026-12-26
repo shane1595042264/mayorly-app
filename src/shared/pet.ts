@@ -55,14 +55,16 @@ export const TOMATO = 48
  */
 export const STAT = { size: 36, over: 16, gap: 4, top: 2 }
 /**
- * The bars of the AI plans under the pet, as wide as it is (hud/PlanBars.tsx): how far under the tomato they begin, clear
- * of what the founder drew it with, and how high they are. At HUD scale 1.
+ * The bars of the AI plans under the pet, as wide as it is, one under the other (hud/PlanBars.tsx): how far under the tomato
+ * they begin, clear of what the founder drew it with, how high a line is, and what is over the first and under the last. At
+ * HUD scale 1.
  */
-export const BARS = { gap: 6, height: 17 }
-/** What the pet wears: stats over the tomato, bars under it. Its box has room for each only where it is there. */
-export interface Worn { over?: boolean; under?: boolean }
+export const BARS = { gap: 6, row: 13, pad: 4 }
+export const barsHeight = (lines: number): number => (lines ? lines * BARS.row + 2 * BARS.pad : 0)
+/** What the pet wears: stats over the tomato, so many bars under it. Its box has room for each only where it is there. */
+export interface Worn { over?: boolean; under?: number }
 /** From the tomato's foot to the foot of the pet's box, but for the inset, in whole pixels. */
-export const petFoot = (scale: number, worn: Worn = {}): number => (worn.under ? Math.round((BARS.gap + BARS.height) * scale) : 0)
+export const petFoot = (scale: number, worn: Worn = {}): number => (worn.under ? Math.round((BARS.gap + barsHeight(worn.under)) * scale) : 0)
 /** Where a new pet sits: this far in from the right of the work area and up from its bottom. */
 const HOME = { right: 64, bottom: 28 }
 

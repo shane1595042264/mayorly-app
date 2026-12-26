@@ -143,12 +143,12 @@ describe('the stats over the tomato', () => {
   it('and the AI plans\' bars under it have theirs, each by itself', async () => {
     const { o, win } = await overlay('darwin')
     const before = win.getBounds()
-    o.setWorn({ under: true })
+    o.setWorn({ under: 4 })
     // It stood 28 from the foot of the screen, 16 of them its own to give: it comes up by the rest.
-    expect(win.getBounds()).toEqual({ ...before, y: before.y - 7, height: before.height + 23 })
+    expect(win.getBounds()).toEqual({ ...before, y: before.y - 50, height: before.height + 66 })
     o.setWorn({ over: true })
-    expect(win.getBounds()).toEqual({ ...before, y: before.y - 37, height: before.height + 53 })
-    o.setWorn({ under: false })
+    expect(win.getBounds()).toEqual({ ...before, y: before.y - 80, height: before.height + 96 })
+    o.setWorn({ under: 0 })
     o.setWorn({ over: false })
     expect(win.getBounds()).toEqual(before)
   })

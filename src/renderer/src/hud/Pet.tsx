@@ -5,7 +5,7 @@ import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTar
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
-import { barWords, planBars, type UsageId, type UsageView } from '../../../shared/usage'
+import { barWords, planBars, type PlanBar, type UsageView } from '../../../shared/usage'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
@@ -114,9 +114,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   // The AI plans' bars, looked at once a minute; the one pointed at says itself in the caption.
   const minute = useNow(60_000)
   const bars = planBars(plans ?? null, minute)
-  const [barAt, setBarAt] = useState<UsageId | null>(null)
+  const [barAt, setBarAt] = useState<PlanBar['id'] | null>(null)
   const bar = bars.find((b) => b.id === barAt)
-  const worn = { over: !!eye, under: bars.length > 0 }
+  const worn = { over: !!eye, under: bars.length }
   const right = side === 'right'
 
   // It heard you: one hop, seen from across the room, and a ring that spreads from under it.

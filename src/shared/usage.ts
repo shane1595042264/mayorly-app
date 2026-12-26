@@ -234,14 +234,27 @@ export function spentUntil(p: PlanUsage, now: number): number | null {
   return until.length ? Math.max(...until) : null
 }
 
-export interface PlanBar { id: UsageId; pace: Pace; /** At a limit until then. */ until: number | null }
+export interface PlanBar {
+  id: UsageId | 'skydive'
+  pace: Pace
+  /** At a limit until then. */
+  until: number | null
+  /** Skydive's own line, under ChatGPT's: its part of the week they share. */
+  sky?: { took: number; onMs: number; leftMs: number }
+}
 /** The plans that have something to show under the tomato: those that were read here, by the limit that says how much is left. */
 export const planBars = (v: UsageView | null, now: number): PlanBar[] => (v?.plans ?? []).flatMap((p) => {
   const l = p.is === 'missing' || p.is === 'out' ? undefined : p.limits.find((x) => x.main)
-  return l ? [{ id: p.id, pace: paceOf(l, now), until: spentUntil(p, now) }] : []
+  if (!l) return []
+  const bar: PlanBar = { id: p.id, pace: paceOf(l, now), until: spentUntil(p, now) }
+  // It has no allowance of its own, so its line is as much of ChatGPT's as it took, on the same scale and without a flag.
+  const { took, onMs, leftMs } = skydiveOf(p, v!.spells, now)
+  return p.id === 'chatgpt' && took !== null && onMs !== null && leftMs !== null ? [bar, { ...bar, id: 'skydive', sky: { took, onMs, leftMs } }] : [bar]
 })
 /** "Claude: 39% left, on pace. Resets in 2 d 14 h." */
-export function barWords({ id, pace, until }: PlanBar, now: number, tz?: string): string {
+export function barWords({ id, pace, until, sky }: PlanBar, now: number, tz?: string): string {
+  if (sky) return `Skydive: ${sky.onMs ? `about ${pct(sky.took)} of ChatGPT's week, on for ${howLong(sky.onMs)}` : "not on this week. It shares ChatGPT's"}. ${sky.leftMs >= MIN && until === null ? `${howLong(sky.leftMs)} left if nothing else uses it.` : 'Nothing left for now.'}`
+  if (id === 'skydive') return ''
   if (until !== null && pace.is !== 'full') return `${USAGE_NAME[id]}: at its limit until ${whenOf(until, now, tz)}. ${pct(pace.left)} of the week left.`
   const how = paceWords(pace, now, tz).short
   return `${USAGE_NAME[id]}: ${pace.is === 'full' ? '' : `${pct(pace.left)} left, `}${how[0].toLowerCase()}${how.slice(1)}.${pace.resetsAt === null ? '' : ` Resets in ${howLong(pace.resetsAt - now)}.`}`

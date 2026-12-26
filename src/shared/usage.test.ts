@@ -181,6 +181,18 @@ describe('the bars under the tomato', () => {
     expect(planBars({ ...v, plans: [{ ...plan('claude', week(61, DAY)), is: 'out' }, { ...plan('chatgpt', week(24, DAY)), is: 'missing' }] }, NOW)).toEqual([])
     expect(planBars(null, NOW)).toEqual([])
   })
+  it('has Skydive under ChatGPT, with its part of the week they share, where that can be told', () => {
+    const chatgpt: PlanUsage = { ...plan('chatgpt', week(31, 6 * DAY)), key: 'prolite' }
+    const v = { plans: [plan('claude', week(22, 3 * DAY)), chatgpt, plan('gemini', week(3, 3 * DAY))], spells: [[NOW - 3 * HOUR, NOW - 1.75 * HOUR]] as Spell[], reading: [] }
+    const bars = planBars(v, NOW)
+    expect(bars.map((b) => b.id)).toEqual(['claude', 'chatgpt', 'skydive', 'gemini'])
+    expect(bars[2].sky).toEqual({ took: 25, onMs: 1.25 * HOUR, leftMs: 0.69 * 5 * HOUR })
+    expect(barWords(bars[2], NOW, TZ)).toBe("Skydive: about 25% of ChatGPT's week, on for 1 h 15 min. 3 h 27 min left if nothing else uses it.")
+    expect(barWords(planBars({ ...v, spells: [] }, NOW)[2], NOW, TZ)).toBe("Skydive: not on this week. It shares ChatGPT's. 3 h 27 min left if nothing else uses it.")
+    // Nobody knows on Windows when it listens, and a plan without it has no hours of it.
+    expect(planBars({ ...v, spells: null }, NOW).map((b) => b.id)).toEqual(['claude', 'chatgpt', 'gemini'])
+    expect(planBars({ ...v, plans: [{ ...chatgpt, key: 'plus' }] }, NOW).map((b) => b.id)).toEqual(['chatgpt'])
+  })
   it('say what is left, how that stands and when it starts over', () => {
     const say = (p: PlanUsage) => barWords(planBars({ plans: [p], spells: null, reading: [] }, NOW)[0], NOW, TZ)
     expect(say(plan('claude', week(61, 2.6 * DAY)))).toBe('Claude: 39% left, on pace. Resets in 2 d 14 h.')

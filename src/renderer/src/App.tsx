@@ -667,7 +667,7 @@ export function App() {
   if (!s) return null
   const close = () => setMode('field')
   // Windows: the drawer in the box the Mac gives its window, under the pet or over it.
-  const worn = { over: !!eye, under: planBars(plans, Date.now()).length > 0 }
+  const worn = { over: !!eye, under: planBars(plans, Date.now()).length }
   const drawerRect = anchor ? drawerBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, worn), whole, petSide) : null
   const drawerAt = drawerRect ? { left: drawerRect.x + 4, top: drawerRect.y + 4, right: 'auto', bottom: 'auto' } : undefined
   // The switch log: under the pet, over it or beside it, wherever it stays whole on this screen.

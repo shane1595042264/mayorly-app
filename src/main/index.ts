@@ -470,7 +470,7 @@ function boot() {
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
   // Its bars under the tomato, where there is a plan to show.
-  const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars && planBars(usage.view(), Date.now()).length > 0 })
+  const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? planBars(usage.view(), Date.now()).length : 0 })
   ipcMain.handle(IPC.usageGet, () => usage.view())
   ipcMain.handle(IPC.usageLook, (_e, anew: boolean) => usage.look(anew === true))
   ipcMain.on(IPC.usageOpen, (_e, id: UsageId) => {

@@ -8,6 +8,11 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 - Focus that ends, and a tomato grown, now hit the screen in the colour of the task you were on. They had a blue and a red of their own, and with a ledger in one of those colours it looked like the other task's.
 
+## Your AI plans, one line each
+
+- The bars under the tomato stand one under the other now, each as wide as the pet: Claude, ChatGPT, Skydive, Gemini.
+- Skydive's line is its part of ChatGPT's week. OpenAI gives Skydive no allowance of its own: it shares one with Codex and ChatGPT Work. Point at the line for how long it was on and how much of it is left.
+
 ## A sofa on the Shelf, and Leisure behind it
 
 - Leisure has no tab of its own any more. The Shelf's room has a sofa: click it, or press C, and there are the couch and the market. Backspace goes back to the shelf. The sofa is a stand-in until you have drawn yours; its place on the art desk is ready.

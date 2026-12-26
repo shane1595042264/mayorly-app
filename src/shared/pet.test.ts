@@ -152,15 +152,15 @@ describe('pet geometry matches the Mac pet window', () => {
 
   it('has room for the AI plans under it only while there are some, and the tomato stays where it is, but at the very foot of the screen', () => {
     const wa = { x: 0, y: 0, width: 1920, height: 1040 }
-    const under = { under: true }
+    const under = { under: 4 }
     for (let scale = 0.7; scale <= 1.6; scale += 0.05) {
       const foot = petFoot(scale, under)
       for (const over of [false, true]) {
         const a = { x: 1700, y: 900 }
         const plain = petBox(a, wa, scale, 1, { over })
-        const box = petBox(a, wa, scale, 1, { over, under: true })
+        const box = petBox(a, wa, scale, 1, { over, under: 4 })
         expect(box, `${scale}`).toEqual({ ...plain, height: plain.height + foot })
-        expect(anchorInBox(box, 'right', scale, { over, under: true })).toEqual(anchorInBox(plain, 'right', scale, { over }))
+        expect(anchorInBox(box, 'right', scale, { over, under: 4 })).toEqual(anchorInBox(plain, 'right', scale, { over }))
       }
       // In the corner it comes up by what the bars need, and they are whole.
       const low = petBox(clampAnchor({ x: 1900, y: 1040 }, wa, scale), wa, scale, 1, under)
