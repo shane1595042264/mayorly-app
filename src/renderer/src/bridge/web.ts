@@ -15,6 +15,7 @@ import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { demoAsks } from './askdemo'
 import { planBars, type UsageView } from '../../../shared/usage'
+import { demoTeam } from './teamdemo'
 import { demoUsage } from './usagedemo'
 import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
@@ -317,6 +318,7 @@ export function createWebBridge(): Bridge {
       read: async () => null,
     },
     usage,
+    team: demoTeam(params.get('ai'), () => state.settings.team.on),
     getState: async () => state,
     dispatch: async (a: Action) => dispatch(a),
     onState: (fn) => sub(stateSubs, fn),

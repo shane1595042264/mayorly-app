@@ -1,4 +1,5 @@
 import { reportOf, type AiReport } from '../shared/aireport'
+import type { TeamView } from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { log } from './log'
 
@@ -15,6 +16,8 @@ export interface AiReportDeps {
   token(): string | null
   on(): boolean
   view(): UsageView
+  /** What they are at, beside what is left of them. */
+  team?(): TeamView
   now?(): number
 }
 
@@ -30,9 +33,9 @@ export function aiReporter(o: AiReportDeps): { changed(): void } {
     timer = undefined
     const token = o.token()
     if (!o.api || !token) return
-    const report: AiReport | null = o.on() ? reportOf(o.view()) : null
+    const report: AiReport | null = o.on() ? reportOf(o.view(), o.team?.() ?? null) : null
     const is = JSON.stringify([token.slice(-12), report])
-    if (is === there || (report && !report.plans.length && there === null)) return
+    if (is === there || (report && !report.plans.length && !report.sessions.length && there === null)) return
     sentAt = now()
     try {
       const res = await fetch(`${o.api}/ais/${encodeURIComponent(o.device)}`, {

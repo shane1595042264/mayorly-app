@@ -4,9 +4,10 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
-import { acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, claudeArgs, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
+import { acpWork, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
 import { log } from './log'
 
 // An AI on a plan the person pays for already (MAYOR-101, 130, shared/ai/plans.ts): the makers' own programs on this
@@ -50,6 +51,12 @@ export interface Plans {
   read(id: PlanId, input: { system: string; prompt: string }, signal: AbortSignal): Promise<GenerateResult & { model: string }>
   /** The person wants this one: its program is brought here by its maker's own line, in a terminal they see, or its page is opened; or it is signed in, in their browser. Then it is looked for until it is there. */
   setUp(id: PlanId): Promise<void>
+  /** Where its program is on this computer. */
+  program(id: PlanId): Promise<string | null>
+  /** A piece of work in a folder, by its own rules and tools (shared/team.ts), for as long as it takes. Throws a ProviderError. */
+  work(id: PlanId, w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }>
+  /** The ChatGPT app's own list of its chats; null without it. */
+  threads(): Promise<{ list: unknown; sections: unknown } | null>
   end(): void
 }
 
@@ -118,6 +125,22 @@ async function findAgy(): Promise<string | null> {
   const home = homedir()
   const usual = WIN ? [join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'agy', 'bin', 'agy.exe')] : [join(home, '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']
   return first(usual) ?? first(await onPath('agy'))
+}
+
+/** One at work may think for long, or build something; after this it hangs. */
+const QUIET_MS = 15 * 60_000
+/** Stops it when it was told to, or has said nothing for that long. */
+function silence(stop: () => void, signal: AbortSignal) {
+  let late = false
+  let t: NodeJS.Timeout
+  const alive = () => {
+    clearTimeout(t)
+    t = setTimeout(() => ((late = true), stop()), QUIET_MS)
+  }
+  alive()
+  signal.addEventListener('abort', stop, { once: true })
+  if (signal.aborted) stop()
+  return { alive, late: () => late, over: () => (clearTimeout(t), signal.removeEventListener('abort', stop)) }
 }
 
 type Json = Record<string, any>
@@ -484,6 +507,79 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     }
   }
 
+  // ---- work, in a folder of the person's ----
+
+  /** Claude Code and Codex: a run of the program, the task on its stdin, and a line for each thing it does. */
+  async function workOf(id: 'claude' | 'chatgpt', w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }> {
+    const read = id === 'claude' ? claudeWork : codexWork
+    const p = spawn(file[id]!, id === 'claude' ? claudeWorkArgs(w) : codexWorkArgs(w), { cwd: w.folder, env: planEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const name = id === 'claude' ? 'Claude Code' : "The ChatGPT app's Codex"
+    let err = ''
+    let session: string | null = null
+    let said = ''
+    let done = false
+    let failed: string | null = null
+    p.stderr.on('data', (d: Buffer) => (err = `${err}${d}`.slice(-600)))
+    p.stdin.on('error', () => {})
+    const quiet = silence(() => p.kill(), signal)
+    try {
+      p.stdin.end(prompt)
+      await new Promise<void>((yes, no) => {
+        p.on('error', (e) => no(new ProviderError('other', 0, `${name} did not start: ${e.message}`)))
+        createInterface({ input: p.stdout }).on('line', (line) => {
+          quiet.alive()
+          const b = read(line)
+          if (b.session) session = b.session
+          if (b.says) said = b.says
+          // One that ended well has nothing left to fail at.
+          if (b.failed && !done) failed = b.failed
+          if (b.over) (done = true), (failed = null)
+          if (!signal.aborted && (b.session || b.does)) tell(b)
+        }).on('close', yes)
+      })
+      if (signal.aborted) throw signal.reason
+      if (quiet.late()) throw new ProviderError('other', 0, `${name} said nothing for a quarter of an hour`)
+      if (failed) throw id === 'claude' ? claudeRefused('', failed) : codexRefused({ message: failed })
+      if (!done) throw new ProviderError('other', 0, `${name} stopped in the middle${err.trim() ? `: ${err.trim().split('\n').at(-1)!.slice(0, 200)}` : ''}`)
+      return { result: said, session }
+    } finally {
+      quiet.over()
+      p.kill()
+    }
+  }
+
+  /** Google's agy: a conversation of its own in that folder, which asks before it writes or runs anything. */
+  async function workOfGemini(w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }> {
+    const is = serve(file.gemini!, { args: ['acp', '--sandbox'], v2: true, name: "Google's Antigravity CLI", refused: acpRefused, may: (method, p) => (method === 'session/request_permission' ? workMay(p, w.changes) : null) })
+    const quiet = silence(() => is.stop(), signal)
+    let said = ''
+    try {
+      await is.call('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'mayorly', title: 'Mayorly', version: o.version } }, 45_000)
+      const s = await is.call('session/new', { cwd: w.folder, mcpServers: [] }, 45_000)
+      const id = String(s.sessionId)
+      const mode = acpMode(s)
+      if (mode) await is.call('session/set_mode', { sessionId: id, modeId: mode }).catch(() => ({}))
+      // What it says before it does something is on its way; what it says last is the report.
+      is.on((line) => {
+        quiet.alive()
+        const b = acpWork(line, id)
+        if (b.bit) said += b.bit
+        if (b.does && !signal.aborted) (said = ''), tell(b)
+      })
+      // Its conversation is not to be gone on in: the next message brings along what was said.
+      await is.call('session/prompt', { sessionId: id, prompt: [{ type: 'text', text: prompt }] }, 0)
+      if (signal.aborted) throw signal.reason
+      return { result: said.trim(), session: null }
+    } catch (err) {
+      if (signal.aborted) throw signal.reason
+      if (quiet.late()) throw new ProviderError('other', 0, 'Gemini said nothing for a quarter of an hour')
+      throw err
+    } finally {
+      quiet.over()
+      is.stop()
+    }
+  }
+
   // ---- getting one of them ready ----
 
   const doing: Partial<Record<PlanId, { what: 'install' | 'signIn'; stop(): void }>> = {}
@@ -574,6 +670,27 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       return once().catch(once)
     },
     setUp,
+    async program(id) {
+      return (file[id] ??= await find[id]())
+    },
+    async threads() {
+      file.chatgpt ??= await find.chatgpt()
+      if (!file.chatgpt) return null
+      const { is, ready } = codex.get()
+      codex.keep()
+      await ready
+      const [list, sections] = await Promise.all([is.call('thread/list', { limit: 40 }), is.call('threadSection/list', {}).catch((): Json => ({}))])
+      return { list, sections }
+    },
+    async work(id, w, prompt, tell, signal) {
+      await ready(id)
+      try {
+        return await (id === 'gemini' ? workOfGemini(w, prompt, tell, signal) : workOf(id, w, prompt, tell, signal))
+      } catch (err) {
+        if (!signal.aborted && err instanceof ProviderError && err.kind === 'auth') set({ ...known[id], is: 'out', plan: null })
+        throw err
+      }
+    },
     end() {
       codex.stop()
       agy.stop()

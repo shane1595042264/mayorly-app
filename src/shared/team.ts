@@ -1,0 +1,282 @@
+import type { Asker, TeamSettings } from '../core/index'
+import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from './ai/plans'
+import { howLong, paceOf, spentUntil, whenOf, type UsageView } from './usage'
+
+// One AI leads and the others do the work (MAYOR-138). The person tells the lead what they want, in its own app as ever;
+// it plans, and hands each piece to another of their AIs on the plan they pay for, so that its own usage goes into planning
+// and checking. The lead gets five tools for that from Mayorly (main/team.ts, over MCP), and Mayorly runs the makers' own
+// programs, in the person's own order (the AI tab's), and goes on with the next one where one is at its limit. Here is what
+// the lead is told, what it may ask, and how a piece of work is told of. Pure.
+
+export type TeamState = 'runs' | 'done' | 'failed' | 'stopped'
+export interface TeamJob {
+  id: string
+  title: string
+  /** Who has it now, or had it last. */
+  by: PlanId
+  /** Who had it before, and why they no longer have it. */
+  before: { by: PlanId; why: string }[]
+  folder: string
+  /** It may change files there, else only look. */
+  changes: boolean
+  state: TeamState
+  at: number
+  endedAt: number | null
+  /** What it is doing, or the last thing it did, in a few words. */
+  does: string
+  /** What it said at the end, or why it could not. */
+  result: string
+  /** What its maker's program calls the conversation, to go on in it. */
+  session: string | null
+}
+/** As the AI tab and the phone show it. */
+export type JobView = Omit<TeamJob, 'session' | 'before'> & { before: PlanId[] }
+export const jobView = ({ session: _s, before, ...j }: TeamJob): JobView => ({ ...j, before: before.map((b) => b.by), result: j.result.length > 6_000 ? `${j.result.slice(0, 6_000)}…` : j.result })
+
+export type LeadId = TeamSettings['lead']
+export const LEADS: LeadId[] = ['claude', 'chatgpt']
+/** What each is told to be good at where the person has said nothing. */
+export const ROLE: Record<PlanId, string> = {
+  claude: 'Writes and edits anything, code above all, and checks what others made.',
+  chatgpt: 'Builds: writes code and files, runs things, fixes what is broken.',
+  gemini: 'Gathers: looks things up on the web, reads long documents, compares and sums up.',
+}
+export const roleOf = (t: TeamSettings, id: PlanId): string => t.roles[id].trim() || ROLE[id]
+
+export interface TeamStands { team: TeamSettings; askers: readonly Asker[]; plans: PlanStatus[]; usage: UsageView | null }
+export interface Mate { id: PlanId; role: string; /** Can be given something now. */ can: boolean; /** How much of its plan is left, or why it cannot. */ is: string }
+
+/** Everybody but the lead, in the person's own order; one that is off on the AI tab is not in it. */
+export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
+  const order = s.askers.filter((a) => a.on).flatMap((a) => PLAN_IDS.find((id) => id === a.id) ?? [])
+  return order.filter((id) => id !== s.team.lead).map((id) => {
+    const plan = s.plans.find((p) => p.id === id)?.is ?? 'unknown'
+    const u = s.usage?.plans.find((p) => p.id === id)
+    const until = u ? spentUntil(u, now) : null
+    const l = u?.limits.find((x) => x.main)
+    const p = l && paceOf(l, now)
+    const left = p ? `${Math.round(p.left)}% of its ${l.name.toLowerCase()} left${p.resetsAt === null ? '' : `, resets in ${howLong(p.resetsAt - now)}`}` : 'what is left of its plan is not known'
+    return {
+      id, role: roleOf(s.team, id), can: plan !== 'out' && plan !== 'missing' && until === null,
+      is: plan === 'out' ? 'not signed in' : plan === 'missing' ? 'not on this computer' : until !== null ? `at its limit until ${whenOf(until, now, tz)}` : left,
+    }
+  })
+}
+
+/** Who gets it, first to last: the one the lead named, where it can, then the others in the person's order. */
+export function whoNext(all: Mate[], to: PlanId | null, had: PlanId[] = []): PlanId[] {
+  const can = all.filter((m) => m.can && !had.includes(m.id)).map((m) => m.id)
+  return to && can.includes(to) ? [to, ...can.filter((id) => id !== to)] : can
+}
+
+// ---- what the lead is told ----
+
+export const TEAM_SERVER = 'mayorly-team'
+/** Beside the tools, in every conversation of the lead's while the mode is on. */
+export const teamBrief = (t: TeamSettings, askers: readonly Asker[]): string => {
+  const others = askers.filter((a) => a.on && a.id !== t.lead).flatMap((a) => PLAN_IDS.find((id) => id === a.id) ?? [])
+  return `Orchestrator mode is on in Mayorly. Think of the person as the CEO and of yourself as the CTO: they say what they want, you decide who does what. They pay for other AI plans by the month too, which reset unused, and want those used before yours. So spend your own usage on planning, splitting and checking, and hand every piece another can do to it with \`delegate\`.
+
+Your team, in the order the person wants them used:
+${others.map((id) => `- ${id} (${PLAN_NAME[id]}): ${roleOf(t, id)}`).join('\n') || '- nobody just now: do it yourself'}
+
+How:
+- A quick question or a change of a few lines needs no team. Anything with research, more than one part or a lot to write does.
+- They see nothing of this conversation. Give each the goal, what it has to know, the files and what done looks like, and what to leave alone.
+- Hand over pieces that do not need each other at the same time, and never two that write in the same files.
+- \`check\` waits until one of them is through. Look at what came back yourself before you build on it; \`follow_up\` has the same one mend it.
+- When a plan is at its limit Mayorly goes on with the next one by itself. Name one with \`to\` only where its role fits the piece.
+- Nobody left: do it yourself, and say so.
+- Tell the person in a line who is on what, and at the end what came of it.`
+}
+
+const text = (description: string) => ({ type: 'string', description })
+const obj = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
+const NOTE = { destructiveHint: false, openWorldHint: true }
+export const TEAM_TOOLS = [
+  { name: 'team', description: 'Who is on the team just now: each one\'s role, how much of its plan is left, and what they are on. Look before you split a bigger piece of work.', inputSchema: obj({}), annotations: { title: 'Look at the team', readOnlyHint: true } },
+  {
+    name: 'delegate',
+    description: 'Hand a piece of work to another of the person\'s AIs, on its own plan. It starts at once and this returns right away with its id; several can run side by side. It knows nothing but what `task` says.',
+    inputSchema: obj({
+      title: text('What it is in a few words, for the person\'s list.'),
+      task: text('All it needs: the goal, what it has to know, files by name, what done looks like, what to leave alone, and what to report back.'),
+      folder: text('The folder it works in, as an absolute path: the project\'s, as a rule.'),
+      changes: { type: 'boolean', description: 'It may write files in that folder. Off (the default), it only reads and looks things up.' },
+      internet: { type: 'boolean', description: 'What it runs may reach the internet too, to download something, say. Looking things up on the web needs no such thing.' },
+      to: { type: 'string', enum: PLAN_IDS, description: 'One of the team by name, where its role fits. Left out, the first in the person\'s order that can.' },
+    }, ['title', 'task', 'folder']),
+    annotations: { title: 'Hand work to another AI', ...NOTE },
+  },
+  { name: 'check', description: 'How the work stands, with the report of what is done. Waits until one of them is through, or `wait_seconds` are over.', inputSchema: obj({ id: text('One piece of work; left out, all that run and what ended since you looked last.'), wait_seconds: { type: 'integer', minimum: 0, maximum: 240, description: 'How long to wait for one to end; 120 unless you say. 0 looks and returns.' } }), annotations: { title: 'See how it stands', readOnlyHint: true } },
+  { name: 'follow_up', description: 'Say something more to whoever did a piece of work, in the same conversation: what to mend, or what comes next. It starts at once, as `delegate` does.', inputSchema: obj({ id: text('The piece of work.'), message: text('What to do now.') }, ['id', 'message']), annotations: { title: 'Say something more', ...NOTE } },
+  { name: 'stop', description: 'Stop a piece of work that runs. What it has written stays.', inputSchema: obj({ id: text('The piece of work.') }, ['id']), annotations: { title: 'Stop it', ...NOTE } },
+]
+
+/** In front of the task: what whoever gets it has to know of where it stands. */
+export const workPrompt = (j: Pick<TeamJob, 'folder' | 'changes'>, task: string, before: { by: PlanId; does: string } | null): string => `You are one of a team. Another AI leads it and has given you this piece of work; nobody can answer a question of yours, so decide what is open yourself and say what you decided. ${j.changes ? `Work in this folder and write nowhere else: ${j.folder}` : `Only look: change no file. You are in ${j.folder}.`} Commit nothing and push nothing unless the task says so. When you are through, end with a short report: what you did, which files, what you could not do and what is not checked.${before ? `
+
+${PLAN_NAME[before.by]} had this before you and ran out in the middle${before.does ? `, at: ${before.does}` : ''}. ${j.changes ? 'Look at what is in the folder already and go on from there; do not start over what is done.' : 'Start it anew.'}` : ''}
+
+---
+
+${task}`
+
+/** How long ago, or how long it took. */
+const took = (j: TeamJob, now: number) => howLong((j.endedAt ?? now) - j.at)
+const REPORT = 24_000
+/** One piece of work as the lead reads it. */
+export function jobWords(j: TeamJob, now: number): string {
+  const who = `${PLAN_NAME[j.by]}${j.before.length ? ` (after ${j.before.map((b) => `${PLAN_NAME[b.by]}: ${b.why}`).join('; ')})` : ''}`
+  if (j.state === 'runs') return `[${j.id}] ${j.title}: ${who} is on it, ${took(j, now)} so far. ${j.does ? `Just now: ${j.does}` : 'Starting.'}`
+  const how = j.state === 'done' ? `done by ${who} in ${took(j, now)}` : j.state === 'stopped' ? `stopped, ${who} had it` : `not done, ${who} had it`
+  const cut = j.result.length > REPORT ? `${j.result.slice(0, REPORT)}\n[cut here: ${j.result.length - REPORT} characters more]` : j.result
+  return `[${j.id}] ${j.title}: ${how}.\n${j.state === 'done' ? 'Its report' : 'Why'}: ${cut || (j.state === 'done' ? 'it said nothing' : 'nothing was said')}`
+}
+
+// ---- how the programs tell of their work ----
+
+type Json = Record<string, any>
+const parse = (line: string): Json | null => {
+  try {
+    const x = JSON.parse(line) as unknown
+    return x && typeof x === 'object' ? (x as Json) : null
+  } catch {
+    return null
+  }
+}
+const short = (x: unknown, n = 110): string => {
+  const t = String(x ?? '').replace(/\s+/g, ' ').trim()
+  return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t
+}
+const nameOf = (path: unknown) => String(path ?? '').split(/[\\/]/).at(-1) ?? ''
+
+/** One line of a program's own telling: the conversation's id, what it does, what it said last, and how it ended. */
+export interface WorkBit { session?: string; does?: string; says?: string; over?: 'done'; failed?: string }
+
+/** `codex exec --json`. */
+export function codexWork(line: string): WorkBit {
+  const x = parse(line)
+  if (!x) return {}
+  const i = x.item as Json | undefined
+  if (x.type === 'thread.started') return { session: String(x.thread_id) }
+  if (x.type === 'turn.completed') return { over: 'done' }
+  if (x.type === 'turn.failed') return { failed: String(x.error?.message ?? 'it gave up') }
+  if (x.type === 'error') return { failed: String(x.message ?? 'it gave up') }
+  if (x.type !== 'item.started' && x.type !== 'item.completed') return {}
+  if (i?.type === 'agent_message' && typeof i.text === 'string') return i.phase === 'commentary' ? { does: short(i.text) } : { says: i.text.trim() }
+  if (x.type === 'item.completed') return {}
+  if (i?.type === 'command_execution') return { does: `runs ${short(i.command, 90)}` }
+  if (i?.type === 'file_change') return { does: `writes ${short((Array.isArray(i.changes) ? (i.changes as Json[]) : []).map((c) => nameOf(c.path)).join(', '), 90) || 'files'}` }
+  if (i?.type === 'web_search') return { does: i.query ? `looks up ${short(i.query, 90)}` : 'looks something up' }
+  return {}
+}
+
+/** Claude Code's `stream-json`. */
+export function claudeWork(line: string): WorkBit {
+  const x = parse(line)
+  if (!x) return {}
+  if (x.type === 'system' && x.subtype === 'init') return { session: String(x.session_id) }
+  if (x.type === 'result') return x.is_error || (x.subtype && x.subtype !== 'success') ? { failed: String(x.result ?? (Array.isArray(x.errors) ? x.errors.join(' ') : '') ?? '').trim() || String(x.subtype) } : { says: String(x.result ?? '').trim(), over: 'done' }
+  if (x.type !== 'assistant' || x.parent_tool_use_id) return {}
+  const use = (Array.isArray(x.message?.content) ? (x.message.content as Json[]) : []).filter((c) => c?.type === 'tool_use').at(-1)
+  if (!use) return {}
+  const i = (use.input ?? {}) as Json
+  const n = String(use.name)
+  if (n === 'Bash') return { does: `runs ${short(i.description ?? i.command, 90)}` }
+  if (/^(?:Edit|Write|NotebookEdit)$/.test(n)) return { does: `writes ${short(nameOf(i.file_path ?? i.notebook_path), 90)}` }
+  if (n === 'WebSearch') return { does: `looks up ${short(i.query, 90)}` }
+  if (n === 'Read' || n === 'Grep' || n === 'Glob') return { does: `reads ${short(nameOf(i.file_path ?? i.path) || i.pattern, 90)}` }
+  return { does: `uses ${short(n.replace(/^mcp__/, '').replace(/__/g, ' '), 90)}` }
+}
+
+/** An update of a conversation over the Agent Client Protocol (Google's agy). */
+export function acpWork(line: string, sessionId: string): WorkBit & { bit?: string } {
+  const p = parse(line)?.params as Json | undefined
+  const u = p?.sessionId === sessionId ? (p.update as Json | undefined) : undefined
+  if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') return { bit: String(u.content.text ?? '') }
+  if (u?.sessionUpdate === 'tool_call') return { does: short(u.title, 90) || 'uses a tool' }
+  return {}
+}
+/** What it asks leave for: looking always, writing and running where the work may change files, and nothing thrown away. */
+export function workMay(p: Json, changes: boolean): Json {
+  const kind = String((p?.toolCall as Json | undefined)?.kind ?? '')
+  const ok = ['read', 'search', 'fetch', 'think'].includes(kind) || (changes && ['edit', 'execute', 'move', 'other', ''].includes(kind))
+  const o = (Array.isArray(p?.options) ? (p.options as Json[]) : []).find((x) => x?.kind === (ok ? 'allow_once' : 'reject_once'))
+  return { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } }
+}
+
+export interface Work { folder: string; changes: boolean; internet: boolean; /** The conversation to go on in. */ session: string | null }
+/** Codex keeps to the folder by its own sandbox, asks nobody, and has the web's search. */
+export const codexWorkArgs = (w: Work): string[] => {
+  const box = w.changes ? 'workspace-write' : 'read-only'
+  const more = [...(w.changes && w.internet ? ['-c', 'sandbox_workspace_write.network_access=true'] : [])]
+  return w.session ? ['exec', 'resume', '--json', '--skip-git-repo-check', '--web-search', 'live', '-c', `sandbox_mode="${box}"`, ...more, w.session, '-']
+    : ['exec', '--json', '--skip-git-repo-check', '--web-search', 'live', '-C', w.folder, '-s', box, ...more, '-']
+}
+/** Claude Code with its own judge of what is safe where it may write, and with nothing but looking where it may not. */
+export const claudeWorkArgs = (w: Work): string[] => [
+  '-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none',
+  ...(w.changes ? ['--permission-mode', 'auto'] : ['--permission-mode', 'dontAsk', '--tools', 'Read,Grep,Glob,WebSearch,WebFetch', '--allowedTools', 'Read,Grep,Glob,WebSearch,WebFetch']),
+  ...(w.session ? ['--resume', w.session] : []),
+]
+
+/** Why a folder is none to work in; null where it is one. `home`: the person's own, which nobody works in as a whole. */
+export function folderWhy(folder: string, home: string, changes: boolean): string | null {
+  const f = folder.replace(/[\\/]+$/, '') || folder
+  if (!/^(?:\/|[a-z]:[\\/])/i.test(folder)) return 'folder must be an absolute path'
+  if (!changes) return null
+  const inside = f.toLowerCase().startsWith(home.toLowerCase()) ? f.slice(home.length).replace(/^[\\/]/, '') : null
+  if (f.split(/[\\/]/).filter(Boolean).length < 2 || inside === '') return 'that is too much to let anybody write in: name the project\'s own folder'
+  if (inside !== null && /^(?:\.[^\\/]+|Library|AppData)(?:[\\/]|$)/i.test(inside)) return 'nobody writes in there: name the project\'s own folder'
+  return null
+}
+
+// ---- the sessions ----
+
+/** A conversation of an AI's own on this computer, as the AI tab lists it. */
+export interface AiSession {
+  id: string
+  by: PlanId
+  title: string
+  /** The folder it works in, by its last name. */
+  folder: string
+  at: number
+  pinned: boolean
+  running: boolean
+}
+/** Pinned first, then running, then the latest. */
+export const sortSessions = (all: AiSession[]): AiSession[] => [...all].sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(b.running) - Number(a.running) || b.at - a.at)
+
+/** Claude's app keeps a file for each session of its Code tab; null for one that is put away or not to be shown. */
+export function claudeSession(x: unknown, now: number): AiSession | null {
+  const d = x && typeof x === 'object' ? (x as Json) : null
+  if (!d || typeof d.sessionId !== 'string' || !/^local_[\w-]+$/.test(d.sessionId) || d.isArchived === true) return null
+  const at = Math.max(...[d.lastActivityAt, d.lastTurnEdgeAt, d.latestUserFrameAt, d.createdAt].filter((n): n is number => typeof n === 'number'), 0)
+  if (!at) return null
+  return {
+    id: d.sessionId, by: 'claude', title: short(d.title, 90) || 'A session with no name', folder: nameOf(String(d.originCwd ?? d.cwd ?? '').replace(/[\\/]+$/, '')), at,
+    // One left open when the app went is no session that runs.
+    pinned: d.isStarred === true, running: typeof d.turnOpenAt === 'number' && now - d.turnOpenAt < 12 * 3_600_000,
+  }
+}
+/** Codex's own list of threads, which the ChatGPT app shows. Its times are in seconds. */
+export function codexSessions(list: unknown, sections: unknown): AiSession[] {
+  const pins = new Set((Array.isArray((sections as Json)?.data) ? ((sections as Json).data as Json[]) : []).filter((s) => /^pinned$/i.test(String(s?.name ?? ''))).map((s) => String(s.id)))
+  return (Array.isArray((list as Json)?.data) ? ((list as Json).data as Json[]) : []).filter((t) => t && typeof t.id === 'string' && !t.parentThreadId && t.ephemeral !== true).map((t) => ({
+    id: t.id as string, by: 'chatgpt' as const, title: short(t.name || t.preview, 90) || 'A chat with no name', folder: nameOf(String(t.cwd ?? '').replace(/[\\/]+$/, '')),
+    at: Number(t.recencyAt ?? t.updatedAt ?? t.createdAt ?? 0) * 1000,
+    pinned: pins.has(String((t.section as Json | null)?.id ?? t.section ?? '')), running: (t.status as Json | null)?.type === 'active',
+  }))
+}
+/** The link that opens it in its own app. */
+export const sessionLink = (by: PlanId, id: string): string | null =>
+  by === 'claude' && /^local_[\w-]+$/.test(id) ? `claude://code/${id}` : by === 'chatgpt' && /^[\w-]+$/.test(id) ? `codex://threads/${id}` : null
+
+/** What the AI tab shows of it all. */
+export interface TeamView {
+  jobs: JobView[]
+  sessions: AiSession[]
+  /** The lead has the tools; or not yet, or why not. */
+  ready: 'on' | 'off' | 'setting' | { not: string }
+}

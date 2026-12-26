@@ -684,6 +684,8 @@ export interface Settings {
   planBars: boolean
   /** What this computer reads of the AI plans is shown on the account's phone too. A computer's own. */
   plansOnPhone: boolean
+  /** One AI leads the others (shared/team.ts). A computer's own: it is that computer's programs that do the work. */
+  team: TeamSettings
   /** Rules that move the desk on their own, each on or off, on this machine. */
   autoSwitch: AutoSwitchRules
   /** The triggers of a browser turned off for a while (shared/weboff.ts), on this machine: until when each is, 0 for one that goes. */
@@ -759,6 +761,14 @@ export interface VoiceTrigger {
  * One of the AIs that "ask AI" goes to (shared/ai/round.ts): `claude`, `chatgpt`, `skydive` and `gemini`, which Mayorly
  * knows how to ask, and any other app that opens with a shortcut and has a box to write in.
  */
+/** Orchestrator mode, on the AI tab: the lead is told of the others and may hand them work. */
+export interface TeamSettings {
+  on: boolean
+  lead: 'claude' | 'chatgpt'
+  /** What each is for, in the person's words; empty, as it comes (`ROLE`). */
+  roles: { claude: string; chatgpt: string; gemini: string }
+}
+
 export interface Asker {
   id: string
   /** It may be asked by itself. Off, it can still be asked by its name. */

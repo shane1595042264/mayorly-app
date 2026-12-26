@@ -1,4 +1,8 @@
 import type { CSSProperties } from 'react'
+import { PushPin } from '@phosphor-icons/react'
+import type { AiJob } from '../../shared/aireport'
+import { PLAN_NAME } from '../../shared/ai/plans'
+import type { AiSession } from '../../shared/team'
 import { barWords, howLong, paceOf, paceWords, planBars, resetWords, USAGE_NAME, type Limit, type PlanBar, type PlanUsage } from '../../shared/usage'
 import { PLAN_LOOK } from '../../renderer/src/lib/planLook'
 import { useAis } from '../ais'
@@ -54,7 +58,7 @@ export function AiBars({ open, now }: { open: () => void; now: number }) {
 }
 
 export function Ais({ onClose }: { onClose: () => void }) {
-  const { view, from, asked } = useAis()
+  const { view, from, asked, jobs, sessions } = useAis()
   const now = useNow(15_000)
   const bars = planBars(view, now)
   return (
@@ -67,6 +71,8 @@ export function Ais({ onClose }: { onClose: () => void }) {
             : asked ? 'A computer with Mayorly open and signed in reads what is left of your AI plans, and it shows here. None has yet.'
               : 'Asking your computers.'}
         </p>
+        {jobs.length > 0 && <><h3 className="section-title">Handed over</h3><ul className="ais-list">{jobs.map((j) => <Job key={`${j.id}:${j.at}`} j={j} now={now} />)}</ul></>}
+        {sessions.length > 0 && <><h3 className="section-title">Sessions</h3><ul className="ais-list">{sessions.map((x) => <Session key={`${x.by}:${x.id}`} x={x} now={now} />)}</ul></>}
       </div>
     </Sheet>
   )
@@ -85,6 +91,29 @@ function Card({ b, plan, now }: { b: PlanBar; plan: PlanUsage; now: number }) {
       {!b.sky && <p className="ais-say dim">{words.long}.</p>}
       {!b.sky && plan.limits.filter((l) => !l.main).map((l) => <Small key={l.id} l={l} now={now} />)}
     </section>
+  )
+}
+
+const JOB: Record<AiJob['state'], string> = { runs: 'On it', done: 'Done', failed: 'Not done', stopped: 'Stopped' }
+/** What the leading AI gave another one to do. */
+function Job({ j, now }: { j: AiJob; now: number }) {
+  const { icon: Mark } = PLAN_LOOK[j.by]
+  return (
+    <li style={colorOf(j.by)}>
+      <Mark size={18} weight="fill" aria-hidden />
+      <span><b>{j.title}</b><span>{PLAN_NAME[j.by]}{j.says ? `: ${j.says}` : ''}</span></span>
+      <span className={j.state === 'runs' ? 'is-on' : ''}>{JOB[j.state]}<br />{j.state === 'runs' ? howLong(now - j.at) : `${howLong(now - (j.endedAt ?? j.at))} ago`}</span>
+    </li>
+  )
+}
+function Session({ x, now }: { x: AiSession; now: number }) {
+  const { icon: Mark } = PLAN_LOOK[x.by]
+  return (
+    <li style={colorOf(x.by)}>
+      <Mark size={18} weight="fill" aria-hidden />
+      <span><b>{x.title}</b><span>{x.pinned && <PushPin size={12} weight="fill" aria-label="Pinned" />} {x.folder}</span></span>
+      <span className={x.running ? 'is-on' : ''}>{x.running ? 'Running' : `${howLong(Math.max(60_000, now - x.at))} ago`}</span>
+    </li>
   )
 }
 

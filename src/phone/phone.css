@@ -1013,3 +1013,12 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .ais-say b { font-weight: 600; color: var(--text); }
 .ais-say.dim { font-size: 13px; color: var(--meta); }
 .ais-small { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.08); font-size: 14px; color: var(--muted); }
+.ais-list { display: grid; gap: 1px; margin: 0; padding: 0; overflow: hidden; border-radius: var(--r-row); list-style: none; }
+.ais-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; background: var(--raised); }
+.ais-list svg { color: var(--plan); }
+.ais-list li > span { display: grid; min-width: 0; font-size: 13px; color: var(--meta); }
+.ais-list li > span > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ais-list li > span svg { display: inline; color: var(--meta); }
+.ais-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; color: var(--text); }
+.ais-list li > span:last-child { display: block; text-align: right; white-space: nowrap; }
+.ais-list .is-on { color: var(--accent); }

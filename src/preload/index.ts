@@ -125,6 +125,14 @@ const bridge: Bridge = {
     onView: (fn) => sub(IPC.usage, fn),
     open: (id) => ipcRenderer.send(IPC.usageOpen, id),
   },
+  team: {
+    get: () => ipcRenderer.invoke(IPC.teamGet),
+    look: () => ipcRenderer.invoke(IPC.teamLook),
+    onView: (fn) => sub(IPC.team, fn),
+    stop: (id) => ipcRenderer.send(IPC.teamStop, id),
+    open: (by, id) => ipcRenderer.send(IPC.teamOpen, by, id),
+    again: () => ipcRenderer.send(IPC.teamAgain),
+  },
   eyes: {
     get: () => ipcRenderer.invoke(IPC.eyesGet),
     onShow: (fn) => sub(IPC.eyes, fn),

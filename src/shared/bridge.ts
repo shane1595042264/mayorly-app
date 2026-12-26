@@ -1,5 +1,6 @@
 import type { GoogleAccount } from './gcal'
 import type { PlanId } from './ai/plans'
+import type { TeamView } from './team'
 import type { UsageId, UsageView } from './usage'
 import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState, VoiceSettings } from '../core/index'
@@ -564,6 +565,11 @@ export interface Bridge {
    */
   usage?: { get(): Promise<UsageView>; look(anew?: boolean): Promise<UsageView>; onView(fn: (v: UsageView) => void): () => void; open(id: UsageId): void }
   /**
+   * One AI leading the others, and the sessions of them all on this computer (shared/team.ts). `look` reads the sessions
+   * again; `open` goes to one in its own app; `again`: give the lead its tools once more, after that failed.
+   */
+  team?: { get(): Promise<TeamView>; look(): Promise<TeamView>; onView(fn: (v: TeamView) => void): () => void; stop(id: string): void; open(by: PlanId, id: string): void; again(): void }
+  /**
    * Ask AI (shared/ask.ts): what the window with an answer in it shows and what its buttons do. Settings asks its sample
    * question with it. Not on a phone.
    */
@@ -723,6 +729,12 @@ export const IPC = {
   usageGet: 'mayorly:usage-get',
   usageLook: 'mayorly:usage-look',
   usageOpen: 'mayorly:usage-open',
+  team: 'mayorly:team',
+  teamGet: 'mayorly:team-get',
+  teamLook: 'mayorly:team-look',
+  teamStop: 'mayorly:team-stop',
+  teamOpen: 'mayorly:team-open',
+  teamAgain: 'mayorly:team-again',
   eyes: 'mayorly:eyes',
   eyesGet: 'mayorly:eyes-get',
   eyesNow: 'mayorly:eyes-now',

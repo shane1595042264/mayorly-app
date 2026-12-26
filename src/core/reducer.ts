@@ -1,4 +1,4 @@
-import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type VoiceTrigger } from './model'
+import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type TeamSettings, type VoiceTrigger } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
@@ -2352,6 +2352,13 @@ function validFiling(s: MayorlyState, f: Filing): boolean {
 /** What came in from elsewhere, or was put away here long ago, may be another version's. */
 const cleanSettings = (s: MayorlyState): MayorlyState => ({ ...s, settings: sanitiseSettings(s.settings) })
 
+/** Orchestrator mode as it is kept; off unless somebody turned it on. */
+function teamOf(x: unknown): TeamSettings {
+  const t = (x && typeof x === 'object' ? x : {}) as Partial<TeamSettings>
+  const role = (id: keyof TeamSettings['roles']) => (typeof t.roles?.[id] === 'string' ? cut(t.roles[id], 200) : '')
+  return { on: t.on === true, lead: t.lead === 'chatgpt' ? 'chatgpt' : 'claude', roles: { claude: role('claude'), chatgpt: role('chatgpt'), gemini: role('gemini') } }
+}
+
 export function sanitiseSettings(x: Settings): Settings {
   // 0.1.66 kept the Claude rule as `claudeSwitch`; `migrate` carried it into the auto switch rules, and it goes.
   // 0.1.97's one switch effect, `switchPulse`, became the switch's style in `impact`.
@@ -2375,6 +2382,7 @@ export function sanitiseSettings(x: Settings): Settings {
     unusedNotice: x.unusedNotice !== false,
     planBars: x.planBars !== false,
     plansOnPhone: x.plansOnPhone !== false,
+    team: teamOf(x.team),
     impact: sanitiseImpact(x.impact, switchPulse),
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },

@@ -206,6 +206,19 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ token }))
       return
     }
+    // The AI that leads the others (team.ts), with a key of its own. It has no page behind it, so whatever names one is none.
+    if (req.method === 'POST' && req.url === '/team' && ext && !req.headers.origin) {
+      let asked = ''
+      req.setEncoding('utf8')
+      req.on('data', (c: string) => {
+        asked += c
+        if (asked.length > 256 * 1024) req.destroy()
+      })
+      req.on('end', () => void ext.team(req.headers['x-mayorly-team'], asked).then(
+        (a) => (a ? res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(a)) : res.writeHead(403).end()),
+        (err: Error) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ text: `That went wrong in Mayorly: ${err.message}`, bad: true }))))
+      return
+    }
     if (!agentRoute(req.method, req.url, token, req.headers['x-mayorly-token'])) {
       res.writeHead(403).end()
       return
@@ -302,6 +315,8 @@ export interface ExtensionHandlers {
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
   /** The browser's triggers as they stand, after what the popup asked, if anything (shared/weboff.ts). */
   rules: (asked: unknown) => WebView
+  /** What the leading AI asks of the team; null without its key. */
+  team: (key: unknown, body: string) => Promise<{ text: string; bad?: boolean } | null>
   /** A page's question about the eye break (RestLine.ask). */
   rest: RestLine['ask']
 }

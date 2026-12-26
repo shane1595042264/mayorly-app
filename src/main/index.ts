@@ -65,12 +65,15 @@ import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
-import { PLAN_NAME } from '../shared/ai/plans'
+import { PLAN_NAME, type PlanId } from '../shared/ai/plans'
+import { sessionLink } from '../shared/team'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
+import { allSessions } from './sessions'
+import { makeTeam } from './team'
 import { shots as screenShots } from './shot'
 import { HERE, presser, windowsOf } from './press'
 
@@ -494,6 +497,7 @@ function boot() {
       wearBars()
       plansOnPhone.changed()
       answers.look()
+      if (!v.reading.length) sessionsForPhone()
     },
     free: () => !quitting && !engine.away && !dark && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && powerMonitor.getSystemIdleTime() < 300,
     wants: () => engine.state.settings.unusedNotice,
@@ -501,7 +505,37 @@ function boot() {
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
   // The same, for the phone, which can run none of those programs.
-  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view() })
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => team.view() })
+  // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
+  const team = makeTeam({
+    dataDir,
+    team: () => engine.state.settings.team,
+    askers: () => engine.state.settings.voice.askers,
+    plans,
+    usage: () => usage.view(),
+    spent: () => void usage.look(true),
+    sessions: () => allSessions({ codex: () => plans.threads() }),
+    changed: (v) => {
+      send(IPC.team, v)
+      plansOnPhone.changed()
+    },
+    say: (text) => sayOut({ phase: 'done', text, stay: 6000 }),
+  })
+  // Nobody looks at them here while somebody may on a phone: they are read with the plans, now and then.
+  let sessionsAt = 0
+  const sessionsForPhone = () => {
+    if (!engine.state.settings.plansOnPhone || Date.now() - sessionsAt < 5 * 60_000) return
+    sessionsAt = Date.now()
+    void team.look()
+  }
+  ipcMain.handle(IPC.teamGet, () => team.view())
+  ipcMain.handle(IPC.teamLook, () => team.look())
+  ipcMain.on(IPC.teamStop, (_e, id: string) => void team.stop(id))
+  ipcMain.on(IPC.teamAgain, () => void team.again())
+  ipcMain.on(IPC.teamOpen, (_e, by: PlanId, id: string) => {
+    const link = sessionLink(by, String(id))
+    if (link) void shell.openExternal(link)
+  })
   // Its bars under the tomato, where there is a plan to show.
   const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? planBars(usage.view(), Date.now()).length : 0 })
   ipcMain.handle(IPC.usageGet, () => usage.view())
@@ -1507,6 +1541,7 @@ function boot() {
       return webView(engine.state.settings, Date.now(), webOffKey())
     },
     rest: rests.ask,
+    team: team.door,
     heard: (said, id) => {
       const now = Date.now()
       const before = chromeCopies.find((c) => c.id === id)
@@ -1695,6 +1730,11 @@ function boot() {
   setInterval(() => void plans.look(), 60 * 60_000)
   // It starts three programs, so it waits until the launch is over.
   setTimeout(() => usage.start(), 60_000)
+  // Orchestrator mode as it is set: what the lead is told is written anew at every launch and change (app-only: it is this copy that answers).
+  if (app.isPackaged) {
+    setTimeout(() => void team.settle(), 8_000)
+    engine.on(() => void team.settle())
+  }
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
@@ -1763,6 +1803,7 @@ function boot() {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
     usage.stop()
+    team.end()
     plans.end()
   })
   // Windows: the person logs out or shuts down. A window is told, not the app, and nothing quits. Asked first,

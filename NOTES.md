@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## One AI leads, the others do the work
+
+- The AI tab has Orchestrator mode. Turn it on and pick who leads, Claude or ChatGPT. Tell that one what you want in a new session of its own app: it plans, hands the pieces to your other AIs on the plans you pay for, and checks what comes back, so its own usage lasts longer.
+- Write what each AI is for beside its name. Work goes to the one that fits, else in the order of your AIs, and when one reaches its limit the next goes on where it stopped.
+- The tab shows what each of them is on, with a Stop button and its report, and every session you have in Claude's and ChatGPT's apps, pinned ones first. A click opens one. <!-- phone: The AI plans sheet shows what your AIs are working on, on your computer, and the sessions you have in Claude's and ChatGPT's apps, pinned ones first. -->
+
 ## Your AI plans on the phone
 
 - The Desk on your phone shows what is left of Claude, ChatGPT, Skydive and Gemini, with a mark for each day and the time until each resets. Tap it for more. A computer with Mayorly open reads them, half an hour ago at most while you are at it. <!-- phone -->

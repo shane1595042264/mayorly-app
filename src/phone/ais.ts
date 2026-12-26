@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { computersOf, viewOfAll, type AiComputer } from '../shared/aireport'
+import { computersOf, viewOfAll, type AiComputer, type AiJob } from '../shared/aireport'
+import { sortSessions, type AiSession } from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { onSessionToken, sessionToken } from './account'
 import { API_URL, native } from './platform'
@@ -9,11 +10,17 @@ import { API_URL, native } from './platform'
 
 const KEPT = 'mayorly.ais'
 const EVERY_MS = 60_000
+/** They read every half an hour at the least while they are on. */
+const QUIET_MS = 45 * 60_000
+const quiet = (c: AiComputer) => Date.now() - c.at > QUIET_MS
 
 export interface Ais {
   view: UsageView
   /** Whose reading is the newest, and since when it is there. */
   from: { name: string; at: number } | null
+  /** What they were handed, and the sessions they have, of all the computers. */
+  jobs: AiJob[]
+  sessions: AiSession[]
   /** Asked at least once since the launch. */
   asked: boolean
 }
@@ -24,7 +31,12 @@ let askedAt = -Infinity
 
 function make(all: AiComputer[], asked: boolean): Ais {
   const read = all.find((c) => c.plans.length)
-  return { view: viewOfAll(all), from: read ? { name: read.name, at: read.at } : null, asked }
+  return {
+    view: viewOfAll(all), from: read ? { name: read.name, at: read.at } : null, asked,
+    // A computer says it again at every reading; what ran on one that went quiet since is not said to run now.
+    jobs: all.flatMap((c) => c.jobs.map((j): AiJob => (j.state === 'runs' && quiet(c) ? { ...j, state: 'stopped' } : j))).sort((x, y) => y.at - x.at).slice(0, 10),
+    sessions: sortSessions(all.flatMap((c) => c.sessions.map((x) => ({ ...x, running: x.running && !quiet(c) })))).slice(0, 20),
+  }
 }
 function set(is: Ais) {
   now = is
@@ -87,6 +99,15 @@ function sample(): AiComputer[] {
   const week = (used: number, inH: number) => ({ id: 'week', name: 'Week', used, resetsAt: at + inH * H, windowMs: 168 * H, main: true })
   return [{
     device: 'mac', name: 'MacBook Pro', at: at - 9 * 60_000, spells: [[at - 30 * H, at - 29.4 * H], [at - 5 * H, at - 4.7 * H]],
+    jobs: [
+      { id: 'w4', title: 'Build the planting calendar page', by: 'chatgpt', state: 'runs', at: at - 0.1 * H, endedAt: null, says: 'writes calendar.tsx, frost-dates.ts' },
+      { id: 'w3', title: 'Collect frost dates for twelve cities', by: 'gemini', state: 'done', at: at - 0.25 * H, endedAt: at - 0.15 * H, says: 'Last and first frost for twelve cities, each with the page it comes from.' },
+    ],
+    sessions: [
+      { id: 'local_1', by: 'claude', title: 'Garden site', folder: 'garden-site', at: at - 0.05 * H, pinned: true, running: true },
+      { id: 'local_2', by: 'claude', title: 'Trip planner', folder: 'trips', at: at - 26 * H, pinned: true, running: false },
+      { id: 't2', by: 'chatgpt', title: 'Tidy up the photo folder', folder: 'photos', at: at - 5 * H, pinned: false, running: false },
+    ],
     plans: [
       { id: 'claude', is: 'ready', plan: 'Max', key: 'max', at: at - 9 * 60_000, limits: [week(61, 62), { id: '5h', name: '5 hours', used: 34, resetsAt: at + 1.7 * H, windowMs: 5 * H, main: false }] },
       { id: 'chatgpt', is: 'ready', plan: 'Pro, $100', key: 'prolite', at: at - 9 * 60_000, limits: [week(24, 77)] },

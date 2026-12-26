@@ -1,0 +1,387 @@
+import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { Asker, TeamSettings } from '../core/index'
+import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { ProviderError } from '../shared/ai/providers'
+import { folderWhy, jobView, jobWords, mates, TEAM_SERVER, TEAM_TOOLS, teamBrief, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit } from '../shared/team'
+import type { UsageView } from '../shared/usage'
+import { AGENT_DIR, AGENT_PORT } from './agents'
+import { findNode } from './claudehook'
+import { log } from './log'
+
+// The person's AIs as a team (MAYOR-138, shared/team.ts). While orchestrator mode is on, the lead (Claude Code, or the
+// ChatGPT app's Codex) has a small MCP server of Mayorly's, which it starts itself and which only passes on what the lead
+// asks to this app (TEAM_SCRIPT, over the door in agents.ts). The work is done here: the makers' own programs, each on its
+// plan (plans.ts, `work`), in the person's order, and the next one where one is at its limit. What was handed over is kept
+// beside the save (team.json), on this computer alone.
+
+export const TEAM_FILE = join(AGENT_DIR, 'team.cjs')
+/** What the script shows at the door. Not the extension's token, which is given to any extension that asks for it: whoever has this one can put the person's AIs to work. */
+const TEAM_KEY = join(AGENT_DIR, 'team.key')
+/** So many are kept, and so many run at a time. */
+const KEEP = 40
+const AT_ONCE = 6
+/** The lead waits no longer than this in one go: Codex gives up on a tool after a minute. */
+const WAIT_MS: Record<LeadId, number> = { claude: 240_000, chatgpt: 50_000 }
+
+export interface TeamDeps {
+  dataDir: string
+  team(): TeamSettings
+  askers(): readonly Asker[]
+  plans: {
+    status(): PlanStatus[]
+    look(): Promise<PlanStatus[]>
+    /** Where a maker's program is. */
+    program(id: PlanId): Promise<string | null>
+    work(id: PlanId, w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }>
+  }
+  usage(): UsageView
+  /** Read what is left again: a limit was met. */
+  spent(): void
+  sessions(): Promise<AiSession[]>
+  changed(v: TeamView): void
+  /** A word beside the pet. */
+  say(text: string, oops?: boolean): void
+  now?(): number
+}
+type Json = Record<string, unknown>
+
+/** What the lead starts: it says itself what the tools are, so a session begun while Mayorly is closed has them too, and asks Mayorly for the rest. */
+export const teamScript = (brief: string, port: number, secret: string): string => `// Mayorly: the tools the leading AI hands work to the others with. Written by Mayorly at every launch; nothing here to edit.
+const http = require('node:http')
+const fs = require('node:fs')
+const BRIEF = ${JSON.stringify(brief)}
+const TOOLS = ${JSON.stringify(TEAM_TOOLS)}
+// One of the team never leads: it was started by Mayorly itself.
+const mate = !!process.env.MAYORLY_ASKS
+const say = (x) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...x }) + '\\n')
+function ask(name, args) {
+  return new Promise((done) => {
+    const closed = { text: 'Mayorly is not open on this computer, so nobody can be given work. Ask the person to open it, or do it yourself.', bad: true }
+    let secret
+    try { secret = fs.readFileSync(${JSON.stringify(secret)}, 'utf8').trim() } catch { return done(closed) }
+    const body = JSON.stringify({ name, args })
+    const req = http.request({ host: '127.0.0.1', port: ${port}, path: '/team', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Mayorly-Team': secret } }, (res) => {
+      let out = ''
+      res.setEncoding('utf8')
+      res.on('data', (c) => { out += c })
+      res.on('end', () => { try { done(JSON.parse(out)) } catch { done({ text: 'Mayorly did not take that (' + res.statusCode + ').', bad: true }) } })
+    })
+    req.on('error', () => done(closed))
+    req.end(body)
+  })
+}
+let rest = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', (c) => {
+  rest += c
+  for (let i = rest.indexOf('\\n'); i >= 0; i = rest.indexOf('\\n')) {
+    const line = rest.slice(0, i).trim()
+    rest = rest.slice(i + 1)
+    if (line) void hear(line)
+  }
+})
+process.stdin.on('end', () => process.exit(0))
+async function hear(line) {
+  let m
+  try { m = JSON.parse(line) } catch { return }
+  if (m.id === undefined || !m.method) return
+  if (m.method === 'initialize') return say({ id: m.id, result: { protocolVersion: (m.params && m.params.protocolVersion) || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: ${JSON.stringify(TEAM_SERVER)}, title: "Mayorly's team", version: '1' }, ...(mate ? {} : { instructions: BRIEF }) } })
+  if (m.method === 'ping') return say({ id: m.id, result: {} })
+  if (m.method === 'tools/list') return say({ id: m.id, result: { tools: mate ? [] : TOOLS } })
+  if (m.method === 'tools/call' && !mate) {
+    const r = await ask(String(m.params && m.params.name), (m.params && m.params.arguments) || {})
+    return say({ id: m.id, result: { content: [{ type: 'text', text: String(r.text) }], ...(r.bad ? { isError: true } : {}) } })
+  }
+  say({ id: m.id, error: { code: -32601, message: 'Unknown method' } })
+}
+`
+
+const run = (file: string, args: string[]): Promise<{ ok: boolean; out: string }> =>
+  new Promise((done) => {
+    // A shim of npm's on Windows is no program by itself; plans.ts finds the one behind it.
+    execFile(file, args, { timeout: 30_000, windowsHide: true, cwd: homedir() }, (err, out, e) => done({ ok: !err, out: `${out ?? ''}${e ?? ''}`.trim() }))
+  })
+
+export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, port: AGENT_PORT }) {
+  const now = o.now ?? Date.now
+  const file = join(o.dataDir, 'team.json')
+  let jobs: TeamJob[] = read()
+  const running = new Map<string, AbortController>()
+  /** What each was given, to give it to the next one: never kept past the run. */
+  const tasks = new Map<string, { task: string; internet: boolean }>()
+  /** The lead has read how these ended. */
+  const seen = new Set(jobs.map((j) => j.id))
+  const waits = new Set<() => void>()
+  let sessions: AiSession[] = []
+  let ready: TeamView['ready'] = 'off'
+  let telling: NodeJS.Timeout | undefined
+
+  function read(): TeamJob[] {
+    try {
+      const x = JSON.parse(readFileSync(file, 'utf8')) as { jobs?: TeamJob[] }
+      return (Array.isArray(x.jobs) ? x.jobs : []).filter((j) => j && typeof j.id === 'string' && PLAN_IDS.includes(j.by)).map((j) => (j.state === 'runs' ? { ...j, state: 'stopped', endedAt: j.endedAt ?? j.at, result: 'Mayorly was closed in the middle of it.' } : j))
+    } catch {
+      return []
+    }
+  }
+  function save() {
+    try {
+      writeFileSync(file, JSON.stringify({ jobs }))
+    } catch (err) {
+      log.warn('[team]', 'not kept:', err instanceof Error ? err.message : String(err))
+    }
+  }
+  const view = (): TeamView => ({ jobs: jobs.map(jobView), sessions, ready })
+  /** What one does changes many times a second. */
+  function tell(at_once = false) {
+    if (at_once) {
+      clearTimeout(telling)
+      telling = undefined
+      return o.changed(view())
+    }
+    telling ??= setTimeout(() => ((telling = undefined), o.changed(view())), 400)
+  }
+  function put(id: string, patch: Partial<TeamJob>) {
+    jobs = jobs.map((j) => (j.id === id ? { ...j, ...patch } : j))
+  }
+  const job = (id: unknown) => jobs.find((j) => j.id === id)
+  const team = () => mates({ team: o.team(), askers: o.askers(), plans: o.plans.status(), usage: o.usage() }, now())
+
+  function ended(id: string, patch: Partial<TeamJob>) {
+    put(id, { ...patch, endedAt: now(), does: '' })
+    running.delete(id)
+    tasks.delete(id)
+    save()
+    tell(true)
+    const j = job(id)!
+    log.info('[team]', `${j.id}: ${j.state}, ${PLAN_NAME[j.by]}, ${Math.round((j.endedAt! - j.at) / 1000)} s`)
+    for (const f of [...waits]) f()
+  }
+
+  /** One piece of work, with the first of these that will have it; `session`: more said to whoever did it. */
+  async function carry(id: string, order: PlanId[], session: string | null) {
+    const stop = new AbortController()
+    running.set(id, stop)
+    const { task, internet } = tasks.get(id)!
+    let before: { by: PlanId; does: string } | null = null
+    for (const [n, by] of order.entries()) {
+      const j = job(id)!
+      put(id, { by, does: '' })
+      tell(true)
+      try {
+        const done = await o.plans.work(by, { folder: j.folder, changes: j.changes, internet, session: n ? null : session }, session && !n ? task : workPrompt(j, task, before), (b) => {
+          if (b.session) put(id, { session: b.session })
+          if (b.does) put(id, { does: b.does })
+          tell()
+        }, stop.signal)
+        return ended(id, { state: 'done', result: done.result, session: done.session ?? job(id)!.session })
+      } catch (err) {
+        if (stop.signal.aborted) return ended(id, { state: 'stopped', result: 'It was stopped. What it had written is still there.' })
+        const why = err instanceof Error ? err.message : String(err)
+        log.warn('[team]', `${id}: ${PLAN_NAME[by]}: ${why}`)
+        const next = order[n + 1]
+        // Its plan is out, or it cannot be asked at all: the next one goes on. Whatever else went wrong is the lead's to see.
+        if (!(err instanceof ProviderError) || !['rate', 'auth'].includes(err.kind) || !next) return ended(id, { state: 'failed', result: why })
+        o.spent()
+        before = { by, does: job(id)!.does }
+        put(id, { before: [...job(id)!.before, { by, why }], session: null })
+        o.say(`${PLAN_NAME[by]} is out: ${PLAN_NAME[next]} goes on with "${j.title}"`)
+      }
+    }
+  }
+
+  const bad = (text: string) => ({ text, bad: true })
+  type Answer = { text: string; bad?: boolean }
+  const str = (x: unknown, most: number) => (typeof x === 'string' ? x.trim().slice(0, most) : '')
+
+  async function delegate(a: Json): Promise<Answer> {
+    const title = str(a.title, 90)
+    const task = str(a.task, 60_000)
+    const folder = str(a.folder, 1_000).replace(/^~(?=$|[\\/])/, homedir())
+    const changes = a.changes === true
+    if (!title || !task) return bad('Give it a title and a task.')
+    const why = folderWhy(folder, homedir(), changes) ?? (existsSync(folder) && statSync(folder).isDirectory() ? null : 'there is no such folder')
+    if (why) return bad(`Not started: ${why}.`)
+    if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
+    if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
+    const to = PLAN_IDS.find((id) => id === a.to) ?? null
+    if (to && to === o.team().lead) return bad('That is you. Name another one, or leave `to` out.')
+    const all = team()
+    const order = whoNext(all, to)
+    if (!order.length) return bad(`Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself, or tell the person.`)
+    const id = `w${(Math.max(0, ...jobs.map((j) => Number(j.id.slice(1)) || 0)) + 1)}`
+    jobs = [{ id, title, by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null }, ...jobs].slice(0, KEEP)
+    tasks.set(id, { task, internet: a.internet === true })
+    save()
+    log.info('[team]', `${id}: to ${PLAN_NAME[order[0]]}, ${changes ? 'may change files' : 'only looks'}`)
+    void carry(id, order, null)
+    const named = to && order[0] !== to ? ` ${PLAN_NAME[to]} cannot just now: ${all.find((m) => m.id === to)?.is ?? 'it is off in Mayorly'}.` : ''
+    return { text: `[${id}] ${PLAN_NAME[order[0]]} has started on it.${named} Go on with something else, or wait with check.` }
+  }
+
+  async function follow(a: Json): Promise<Answer> {
+    const j = job(a.id)
+    const message = str(a.message, 60_000)
+    if (!j) return bad('There is no such piece of work.')
+    if (!message) return bad('Say what to do.')
+    if (j.state === 'runs') return bad(`${PLAN_NAME[j.by]} is still on it. Wait with check, or stop it.`)
+    if (!existsSync(j.folder)) return bad('Its folder is gone.')
+    if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
+    const all = team()
+    const can = all.find((m) => m.id === j.by)?.can
+    const order = whoNext(all, j.by)
+    if (!order.length) return bad('Nobody is left to do it.')
+    // Whoever takes it from another has heard nothing of it.
+    const task = can && j.session ? message : `${message}\n\nWhat was asked before, and reported:\n${j.title}\n${j.result.slice(0, 8_000)}`
+    tasks.set(j.id, { task, internet: false })
+    put(j.id, { state: 'runs', at: now(), endedAt: null, result: '', does: '', before: [] })
+    seen.delete(j.id)
+    save()
+    void carry(j.id, order, can ? j.session : null)
+    return { text: `[${j.id}] ${PLAN_NAME[order[0]]} is on it again.` }
+  }
+
+  async function check(a: Json): Promise<Answer> {
+    const one = a.id === undefined ? null : job(a.id)
+    if (a.id !== undefined && !one) return bad('There is no such piece of work.')
+    const ms = Math.min(WAIT_MS[o.team().lead], Math.max(0, (typeof a.wait_seconds === 'number' ? a.wait_seconds : 120) * 1000))
+    const news = () => jobs.filter((j) => (one ? j.id === one.id : true) && j.state !== 'runs' && (one || !seen.has(j.id)))
+    const runs = () => jobs.filter((j) => (one ? j.id === one.id : true) && j.state === 'runs')
+    if (!news().length && runs().length && ms) {
+      await new Promise<void>((done) => {
+        const over = () => (clearTimeout(t), waits.delete(is), done())
+        const is = () => { if (news().length) over() }
+        const t = setTimeout(over, ms)
+        waits.add(is)
+      })
+    }
+    const list = [...news(), ...runs()]
+    for (const j of list) if (j.state !== 'runs') seen.add(j.id)
+    return { text: list.map((j) => jobWords(j, now())).join('\n\n') || 'Nothing runs, and nothing has ended since you looked last.' }
+  }
+
+  async function call(name: string, args: Json): Promise<Answer> {
+    if (!o.team().on) return bad('Orchestrator mode is off in Mayorly (its AI tab). Do it yourself, or ask the person to turn it on.')
+    if (name === 'delegate') return delegate(args)
+    if (name === 'follow_up') return follow(args)
+    if (name === 'check') return check(args)
+    if (name === 'stop') return stop(str(args.id, 40)) ? { text: 'It is stopping.' } : bad('That does not run.')
+    if (name !== 'team') return bad('There is no such tool.')
+    if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
+    const runs = jobs.filter((j) => j.state === 'runs')
+    return { text: [
+      ...team().map((m) => `${m.id} (${PLAN_NAME[m.id]}): ${m.can ? 'can be given work' : 'cannot just now'}, ${m.is}. ${m.role}`),
+      runs.length ? `\nOn it now:\n${runs.map((j) => jobWords(j, now())).join('\n')}` : '\nNothing is handed over just now.',
+    ].join('\n') || 'Nobody but you.' }
+  }
+  function stop(id: string): boolean {
+    const c = running.get(id)
+    c?.abort()
+    return !!c
+  }
+
+  // ---- the lead ----
+
+  /** The lead's own list of servers says so; asked of its program, or read where that says it without starting it. */
+  async function has(id: LeadId, file: string): Promise<boolean> {
+    if (id === 'chatgpt') return (await run(file, ['mcp', 'get', TEAM_SERVER])).ok
+    try {
+      const x = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')) as { mcpServers?: Json }
+      return !!x.mcpServers && Object.hasOwn(x.mcpServers, TEAM_SERVER)
+    } catch {
+      return false
+    }
+  }
+  const where = (id: LeadId) => (id === 'claude' ? ['--scope', 'user'] : [])
+  async function give(id: LeadId): Promise<TeamView['ready']> {
+    const file = await o.plans.program(id)
+    if (!file) return { not: id === 'claude' ? 'Claude Code is not on this computer.' : 'The ChatGPT app is not on this computer.' }
+    if (await has(id, file)) return 'on'
+    const node = await findNode()
+    if (!node) return { not: 'It needs Node.js, which is not on this computer. Install it, then turn this on again.' }
+    const r = await run(file, ['mcp', 'add', ...where(id), TEAM_SERVER, '--', node, at.script])
+    log.info('[team]', `${PLAN_NAME[id]} leads: ${r.ok ? 'it has the tools' : `not set up: ${r.out.slice(-200)}`}`)
+    return r.ok ? 'on' : { not: `${id === 'claude' ? 'Claude Code' : 'The ChatGPT app'} did not take the tools: ${r.out.split('\n').at(-1)?.slice(0, 160) ?? ''}` }
+  }
+  async function take(id: LeadId): Promise<void> {
+    const file = await o.plans.program(id)
+    if (!file || !(await has(id, file))) return
+    const r = await run(file, ['mcp', 'remove', ...where(id), TEAM_SERVER])
+    log.info('[team]', `${PLAN_NAME[id]} leads no more${r.ok ? '' : `, but still has the tools: ${r.out.slice(-200)}`}`)
+  }
+
+  const key = (): string => {
+    try {
+      return readFileSync(at.key, 'utf8').trim()
+    } catch {
+      return ''
+    }
+  }
+  let doing: Promise<void> = Promise.resolve()
+  let is: string | null = null
+  /** As the settings stand: the script says what the lead is told, and the lead has it only while the mode is on. */
+  function settle(): Promise<void> {
+    const t = o.team()
+    const askers = o.askers()
+    const want = JSON.stringify([t, askers.map((a) => [a.id, a.on])])
+    if (want === is) return doing
+    const first = is === null
+    is = want
+    // A computer that never had it on is not looked into.
+    if (first && !t.on) return doing
+    doing = doing.then(async () => {
+      if (t.on) {
+        mkdirSync(AGENT_DIR, { recursive: true })
+        if (!key()) writeFileSync(at.key, randomBytes(24).toString('hex'), { mode: 0o600 })
+        const text = teamScript(teamBrief(t, askers), at.port, at.key)
+        if (!existsSync(at.script) || readFileSync(at.script, 'utf8') !== text) writeFileSync(at.script, text, { mode: 0o600 })
+        if (ready !== 'on') ready = 'setting'
+        tell(true)
+      }
+      for (const id of ['claude', 'chatgpt'] as const) if (!t.on || id !== t.lead) await take(id)
+      ready = t.on ? await give(t.lead) : 'off'
+      tell(true)
+    }).catch((err: unknown) => {
+      ready = { not: err instanceof Error ? err.message : String(err) }
+      tell(true)
+    })
+    return doing
+  }
+
+  return {
+    view, stop, settle,
+    /** What the script asks; null for anybody who does not have the key. */
+    async door(given: unknown, body: string): Promise<Answer | null> {
+      const k = key()
+      if (!k || given !== k) return null
+      let x: Json = {}
+      try {
+        x = { ...(JSON.parse(body) as Json) }
+      } catch {
+        // Not of the script's making.
+      }
+      return call(typeof x.name === 'string' ? x.name : '', x.args && typeof x.args === 'object' ? (x.args as Json) : {})
+    },
+    /** The lead did not take the tools: once more. */
+    again(): Promise<void> {
+      is = ''
+      return settle()
+    },
+    /** The AI tab is looked at. */
+    async look(): Promise<TeamView> {
+      const had = JSON.stringify(sessions)
+      sessions = await o.sessions().catch(() => sessions)
+      if (JSON.stringify(sessions) !== had) tell(true)
+      return view()
+    },
+    end() {
+      for (const c of running.values()) c.abort()
+      save()
+    },
+  }
+}
+export type Team = ReturnType<typeof makeTeam>

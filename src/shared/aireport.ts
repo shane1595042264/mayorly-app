@@ -1,12 +1,20 @@
+import { cut } from '../core/format'
+import type { PlanId } from './ai/plans'
+import type { AiSession, JobView, TeamState, TeamView } from './team'
 import { USAGE_IDS, usageUnknown, type Limit, type PlanUsage, type Spell, type UsageView } from './usage'
 
 // What a computer reads of the AI plans, for the phone (MAYOR-137): a phone cannot run the makers' programs, so each
 // computer hands its last reading to the account's server (server/src/ais.ts), beside the document and no part of it, and
 // the phone asks for that. Pure: what is handed over, and what a phone makes of several computers' readings.
 
+/** Work handed from one AI to another, as the phone shows it. */
+export interface AiJob { id: string; title: string; by: PlanId; state: TeamState; at: number; endedAt: number | null; says: string }
 export interface AiReport {
   plans: PlanUsage[]
   spells: Spell[] | null
+  /** What the AIs are at on that computer (shared/team.ts); none in a report of before MAYOR-138. */
+  jobs: AiJob[]
+  sessions: AiSession[]
 }
 /** One computer's, as the server gives it back. */
 export interface AiComputer extends AiReport {
@@ -16,7 +24,12 @@ export interface AiComputer extends AiReport {
   at: number
 }
 
-export const reportOf = (v: UsageView): AiReport => ({ plans: v.plans.filter((p) => p.is !== 'missing' && p.is !== 'unknown').map(({ why: _why, ...p }) => p), spells: v.spells })
+const jobOf = (j: JobView): AiJob => ({ id: j.id, title: j.title, by: j.by, state: j.state, at: j.at, endedAt: j.endedAt, says: cut(j.state === 'runs' ? j.does : j.result.replace(/\s+/g, ' '), 240) })
+/** The latest of it: the phone is for a look, not for the whole of a report. */
+export const reportOf = (v: UsageView, t: TeamView | null = null): AiReport => ({
+  plans: v.plans.filter((p) => p.is !== 'missing' && p.is !== 'unknown').map(({ why: _why, ...p }) => p), spells: v.spells,
+  jobs: (t?.jobs ?? []).slice(0, 10).map(jobOf), sessions: (t?.sessions ?? []).slice(0, 20),
+})
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
 const text = (x: unknown, most = 60): string | null => (typeof x === 'string' && x ? x.slice(0, most) : null)
@@ -34,6 +47,17 @@ function planOf(x: unknown): PlanUsage[] {
   return is ? [{ id, is, plan: text(x.plan), key: text(x.key), limits: Array.isArray(x.limits) ? x.limits.slice(0, 12).flatMap(limitOf) : [], at: num(x.at) ? x.at : null }] : []
 }
 
+const BY: PlanId[] = ['claude', 'chatgpt', 'gemini']
+function jobFrom(x: unknown): AiJob[] {
+  const by = isRaw(x) && BY.find((i) => i === x.by)
+  const state = isRaw(x) && (['runs', 'done', 'failed', 'stopped'] as const).find((i) => i === x.state)
+  return isRaw(x) && by && state && num(x.at) && text(x.id) ? [{ id: text(x.id)!, title: text(x.title, 120) ?? '', by, state, at: x.at, endedAt: num(x.endedAt) ? x.endedAt : null, says: text(x.says, 300) ?? '' }] : []
+}
+function sessionFrom(x: unknown): AiSession[] {
+  const by = isRaw(x) && BY.find((i) => i === x.by)
+  return isRaw(x) && by && num(x.at) && text(x.id) ? [{ id: text(x.id)!, by, title: text(x.title, 120) ?? '', folder: text(x.folder, 80) ?? '', at: x.at, pinned: x.pinned === true, running: x.running === true }] : []
+}
+
 /** What the server answered, whatever a computer newer or older than this one wrote. */
 export function computersOf(answer: unknown): AiComputer[] {
   const all = isRaw(answer) && Array.isArray(answer.computers) ? answer.computers : []
@@ -44,6 +68,7 @@ export function computersOf(answer: unknown): AiComputer[] {
       device: text(c.device)!, name: text(c.name) ?? 'A computer', at: c.at,
       plans: Array.isArray(r.plans) ? r.plans.flatMap(planOf) : [],
       spells: Array.isArray(r.spells) ? r.spells.filter((x): x is Spell => Array.isArray(x) && x.length === 2 && x.every(num)) : null,
+      jobs: Array.isArray(r.jobs) ? r.jobs.slice(0, 20).flatMap(jobFrom) : [], sessions: Array.isArray(r.sessions) ? r.sessions.slice(0, 40).flatMap(sessionFrom) : [],
     }]
   }).sort((a, b) => b.at - a.at)
 }

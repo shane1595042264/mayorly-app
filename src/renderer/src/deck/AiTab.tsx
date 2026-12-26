@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
 import type { MayorlyState } from '@core/index'
+import type { PlanId } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
 import { howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
@@ -13,6 +14,7 @@ import { useWho } from '../lib/useWho'
 import { dispatch, useNow } from '../store'
 import { AiOrder, SetUp } from './AiOrder'
 import { Check as Box } from './SettingsParts'
+import { Sessions, SessionsOf, Team, useTeam } from './Team'
 
 // What is left of the AI plans (MAYOR-122): a card a plan, a bar a limit, and in the bar a flag where one should be by now to
 // use all of it. A plan by the month is no credit that keeps, so what matters is what goes unused before the reset, and the
@@ -44,6 +46,14 @@ export function AiTab({ s }: { s: MayorlyState }) {
     void b?.look(true)
   }
   const who = useWho(bridge.answers, s.settings.voice.askers)
+  const team = useTeam()
+  const [whose, setWhose] = useState<PlanId | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const sessionsOf = (id: PlanId) => {
+    sfx.tick()
+    setWhose(id)
+    list.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
   // Signed in from this page: what is left of it is read there and then.
   const ready = who?.plans.filter((p) => p.is === 'ready').map((p) => p.id).join()
   useEffect(() => void (ready && b?.look()), [ready])
@@ -60,7 +70,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
 
   const card = (id: UsageId) => {
     const p = plan(id)!
-    return <PlanCard key={id} p={p} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} />
+    return <PlanCard key={id} p={p} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} sessions={<SessionsOf v={team} id={id} go={() => sessionsOf(id)} />} />
   }
   // Nobody to ask yet: that comes first.
   const none = !!who && !somebody(who) && !who.round.some((r) => r.is === 'ready')
@@ -79,12 +89,14 @@ export function AiTab({ s }: { s: MayorlyState }) {
         {gpt && gpt.is !== 'missing' && <SkydiveCard gpt={gpt} v={v} now={now} selected={sel === 'skydive'} />}
         {card('gemini')}
       </div>
-      {who && !none && <AiOrder s={s} who={who} />}
       <footer className="ai-foot">
         <span className="ai-means"><FlagPennant size={16} weight="fill" aria-hidden /> Where you should be by now to use all of it before the reset</span>
         <Box scope="unusedNotice" label="Tell me before a week resets with a good part unused" value={s.settings.unusedNotice} onChange={(unusedNotice) => dispatch({ type: 'settings/update', patch: { unusedNotice } })} />
         <Box scope="plansOnPhone" label="Show them on my phone too" value={s.settings.plansOnPhone} onChange={(plansOnPhone) => dispatch({ type: 'settings/update', patch: { plansOnPhone } })} />
       </footer>
+      {who && !none && <AiOrder s={s} who={who} />}
+      {who && !none && team && <Team s={s} who={who} usage={v} v={team} now={now} />}
+      {team && <div ref={list}><Sessions v={team} now={now} by={whose} setBy={setWhose} /></div>}
     </div>
   )
 }
@@ -123,7 +135,7 @@ function Frame({ id, name, sub, state, selected, children }: { id: keyof typeof 
   )
 }
 
-function PlanCard({ p, now, busy, selected, again, open, who }: { p: PlanUsage; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null }) {
+function PlanCard({ p, now, busy, selected, again, open, who, sessions }: { p: PlanUsage; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null; sessions: ReactNode }) {
   const l = weekOf(p)
   const pace = l && paceOf(l, now)
   const old = p.at !== null && now - p.at > 45 * 60_000
@@ -139,6 +151,7 @@ function PlanCard({ p, now, busy, selected, again, open, who }: { p: PlanUsage; 
       )}
       <Trouble p={p} busy={busy} again={again} open={open} who={who} />
       {old && <p className="ai-old dim">Read {howLong(now - p.at!)} ago.</p>}
+      {sessions}
     </Frame>
   )
 }

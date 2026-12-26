@@ -236,7 +236,7 @@ export function claudeReading(): Reading {
   }
 }
 
-function claudeRefused(kind: string, said: string): ProviderError {
+export function claudeRefused(kind: string, said: string): ProviderError {
   if (/authentication|oauth|billing/.test(kind) || /not logged in|login expired|\/login\b/i.test(said)) return new ProviderError('auth', 401, notReady('claude', 'out'))
   if (/rate_limit/.test(kind) || /limit/i.test(said)) return new ProviderError('rate', 429, `Your Claude plan is at its limit${/resets? ([^.·]+)/i.test(said) ? `: it resets ${said.match(/resets? ([^.·]+)/i)![1].trim()}` : ' for now'}`)
   if (/model/.test(kind) || /issue with the selected model/i.test(said)) return new ProviderError('model', 404, 'Your Claude plan has no such model: pick another one')

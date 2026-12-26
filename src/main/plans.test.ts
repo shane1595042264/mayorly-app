@@ -220,3 +220,58 @@ it('leaves out of their environment what is Mayorly\'s, or a key', () => {
   const env = planEnv({ PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'u', OPENAI_API_KEY: 'k', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'x', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_CONFIG_DIR: '/c', CODEX_HOME: '/x' })
   expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'MAYORLY_ASKS', 'PATH'])
 })
+
+describe('work in a folder, for the AI that leads (shared/team.ts)', () => {
+  const W = { folder: '', changes: true, internet: false, session: null }
+  const RUN = (body: string) => `
+if (args[0] === 'auth') { say(${JSON.stringify(SIGNED)}); process.exit(0) }
+if (args[0] === 'app-server') lines((m) => m.method === 'initialize' ? say({ id: m.id, result: {} }) : m.method === 'account/read' ? say({ id: m.id, result: { account: ${JSON.stringify(PLUS)} } }) : m.method === 'model/list' ? say({ id: m.id, result: { data: [] } }) : m.id !== undefined && say({ id: m.id, result: {} }))
+else { let t = ''; process.stdin.on('data', (c) => (t += c)).on('end', () => { fs.writeFileSync(dir + '/run.json', JSON.stringify({ args, cwd: process.cwd(), task: t, asks: process.env.MAYORLY_ASKS })); ${body} }) }`
+  const work = async (id: 'claude' | 'chatgpt' | 'gemini', p: ReturnType<typeof programs>, over: object = {}, signal = new AbortController().signal) => {
+    await p.plans.look()
+    const does: string[] = []
+    const r = await p.plans.work(id, { ...W, folder: p.dir, ...over }, 'Build it.', (b) => void (b.does && does.push(b.does)), signal).catch((e: Error & { kind?: string }) => ({ no: e.message, kind: e.kind }))
+    return { r, does, run: JSON.parse(p.given('run.json') ?? '{}') as { args: string[]; cwd: string; task: string; asks?: string } }
+  }
+
+  it("Codex in the folder, by its own sandbox, and what it says last is the report", async () => {
+    const p = programs(RUN(''), RUN(`say({ type: 'thread.started', thread_id: 'T' }); say({ type: 'item.started', item: { type: 'file_change', changes: [{ path: '/x/a.ts' }] } }); say({ type: 'item.completed', item: { type: 'agent_message', text: 'Built.', phase: 'final_answer' } }); say({ type: 'turn.completed' })`))
+    const { r, does, run } = await work('chatgpt', p)
+    expect(r).toEqual({ result: 'Built.', session: 'T' })
+    expect(does).toEqual(['writes a.ts'])
+    expect(run.task).toBe('Build it.')
+    expect(run.args.join(' ')).toContain('-s workspace-write')
+    // Nobody's hook takes it for a prompt somebody typed, and it hands nothing on.
+    expect(run.asks).toBeTruthy()
+  })
+
+  it('Claude Code the same, and a plan at its limit is told from other trouble', async () => {
+    const fine = await work('claude', programs(RUN(`say({ type: 'system', subtype: 'init', session_id: 'S' }); say({ type: 'result', subtype: 'success', result: 'Done.' })`), RUN('')), { changes: false })
+    expect(fine.r).toEqual({ result: 'Done.', session: 'S' })
+    expect(fine.run.args.join(' ')).toContain('--permission-mode dontAsk')
+    const spent = await work('claude', programs(RUN(`say({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your usage limit" })`), RUN('')))
+    expect(spent.r).toMatchObject({ kind: 'rate' })
+    const broke = await work('chatgpt', programs(RUN(''), RUN(`console.error('no such flag'); process.exit(2)`)))
+    expect(broke.r).toMatchObject({ kind: 'other', no: expect.stringContaining('no such flag') })
+  })
+
+  it('stops when it is told to', async () => {
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(new Error('stopped')), 400)
+    const { r } = await work('chatgpt', programs(RUN(''), RUN(`say({ type: 'thread.started', thread_id: 'T' }); setInterval(() => {}, 1000)`)), {}, stop.signal)
+    expect(r).toMatchObject({ no: 'stopped' })
+  })
+
+  it("Google's agy in a conversation of its own there, which may write only where the work may", async () => {
+    const onPrompt = `tell({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I look.' } }); tell({ sessionUpdate: 'tool_call', title: 'Edit a.ts' }); say({ jsonrpc: '2.0', id: 900, method: 'session/request_permission', params: { sessionId: 'S', toolCall: { kind: 'edit' }, options: [{ optionId: 'y', kind: 'allow_once' }, { optionId: 'n', kind: 'reject_once' }] } }); setTimeout(() => { ${CHUNK('All there.')} ok({ stopReason: 'end_turn' }) }, 150)`
+    for (const changes of [true, false]) {
+      const p = programs(CLAUDE({ loggedIn: false }, ''), CODEX(null, ''), AGY(true, onPrompt))
+      const { r, does } = await work('gemini', p, { changes })
+      expect(r).toEqual({ result: 'All there.', session: null })
+      expect(does).toEqual(['Edit a.ts'])
+      const sent = SENT(p.given)
+      expect(sent.find((m) => m.method === 'session/new')?.params).toMatchObject({ cwd: p.dir })
+      expect(sent.find((m) => m.id === 900)?.result).toEqual({ outcome: { outcome: 'selected', optionId: changes ? 'y' : 'n' } })
+    }
+  })
+})
