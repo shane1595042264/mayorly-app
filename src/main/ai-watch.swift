@@ -1,5 +1,5 @@
 // Mayorly's watcher on a Mac: a prompt you send an AI in a desktop app that tells no hook of it
-// (Claude's chat, Gemini), or on ChatGPT's, Claude's or Gemini's page in a browser without the Mayorly
+// (ChatGPT's app, Claude's chat, Gemini), or on ChatGPT's, Claude's or Gemini's page in a browser without the Mayorly
 // extension, seen the way a person sees it: the app shows a Stop button while it
 // answers. This is only the eye. Every reading goes to Mayorly as a line of JSON, and Mayorly decides
 // what a prompt is (src/shared/screenwatch.ts, as ai-watch.ps1 does on Windows). Reads the app in
@@ -54,8 +54,12 @@
 // Firefox) is asked only with such a page in front. A tab behind another is in no window's tree, so it
 // is never read. The hello names those installed: "browsers":[names].
 //
-// "panels" names the browsers that have an AI of their own, whose chat is a page of their own extension:
-//   {"at.studio.AsideBrowser":{"name":"aside","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]}}
+// "panels" names the apps whose chat is a page of their own: browsers that have an AI of their own, in a page of
+// their own extension, and ChatGPT's app, every window of which is one page at one address:
+//   {"at.studio.AsideBrowser":{"name":"aside","scheme":"chrome-extension","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]},
+//    "com.openai.codex":{"name":"chatgpt-app","scheme":"app","host":"-","stop":["Stop"],"titled":true,"fresh":["^ChatGPT$"]}}
+// "titled": what tells its chats apart is the title of the window they are in, as a hash too, and "fresh" are the titles
+// of a new chat; else it is the address, and "fresh" are patterns of what that has after the #.
 // While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
 // is a line of its own, five times a second while somebody is at the keys, since such a popup is opened, asked and left within seconds:
 // {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null,"gone":number|null}.
@@ -120,20 +124,23 @@ let sites: [Site] = ((config["sites"] as? [[String: Any]]) ?? []).compactMap { o
   return Site(on: on, hosts: hosts, title: (o["title"] as? String) ?? "", fresh: (o["fresh"] as? [String]) ?? [])
 }
 
-/// A browser's own AI, whose chat is a page of the browser's own extension.
+/// An app whose chat is a page of its own: a browser's own AI, on a page of the browser's own extension, or ChatGPT's app.
 struct Panel {
   let on: Watched
-  /// The extension's id.
+  let scheme: String
+  /// The extension's id, or whatever the app calls itself in its pages' addresses.
   let host: String
-  /// Its pages for a new chat, as patterns of what the address has after the #.
+  /// Its chats are told apart by their window's title, their address being one and the same.
+  let titled: Bool
+  /// Its pages for a new chat, as patterns of what the address has after the #, or of that title.
   let fresh: [String]
 }
 var panels: [String: Panel] = [:]
 for (bundle, value) in (config["panels"] as? [String: Any]) ?? [:] {
-  guard let o = value as? [String: Any], let name = o["name"] as? String, let host = o["host"] as? String, let stop = o["stop"] as? [String] else { continue }
+  guard let o = value as? [String: Any], let name = o["name"] as? String, let scheme = o["scheme"] as? String, let host = o["host"] as? String, let stop = o["stop"] as? [String] else { continue }
   panels[bundle] = Panel(
     on: Watched(name: name, labels: stop, stop: Set(stop.map { $0.lowercased() }), inPage: true, fresh: [], pictured: true),
-    host: host, fresh: (o["fresh"] as? [String]) ?? [])
+    scheme: scheme, host: host, titled: (o["titled"] as? Bool) ?? false, fresh: (o["fresh"] as? [String]) ?? [])
 }
 
 /// An app that says in its own menu bar whether it is answering.
@@ -695,7 +702,7 @@ func goneTab(_ pid: pid_t) -> String? {
   }
   return String(CFHash(it.page), radix: 16)
 }
-/// A line for the chat of a browser's own AI, while the cursor is in it; nil anywhere else.
+/// A line for a chat on such a page, while the cursor is in it; nil anywhere else.
 func panelReading() -> [String: Any]? {
   guard !panels.isEmpty, AXIsProcessTrusted() else { return nil }
   // Who has the keyboard is asked only while one of them runs at all.
@@ -708,18 +715,24 @@ func panelReading() -> [String: Any]? {
   if asking.insert(pid).inserted { AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) }
   _ = attribute(app, kAXRoleAttribute)
   func isIts(_ e: AXUIElement) -> URL? {
-    guard let url = attribute(e, kAXURLAttribute) as? URL, url.scheme == "chrome-extension", url.host == panel.host else { return nil }
+    guard let url = attribute(e, kAXURLAttribute) as? URL, url.scheme == panel.scheme, url.host == panel.host else { return nil }
     return url
   }
-  // The page around the cursor, and whether a menu or a dialog of the page's lies between.
+  // The page around the cursor and its window, and whether a menu or a dialog of the page's lies between.
   var page: AXUIElement?
   var url: URL?
+  var window: AXUIElement?
   var covered = false
-  var e = element(attribute(app, kAXFocusedUIElementAttribute))
+  let focused = element(attribute(app, kAXFocusedUIElementAttribute))
+  // What you type in, where the cursor is in a box; a page may have others, to search in.
+  var typedIn: AXUIElement?
+  var e = focused
   while let at = e, Date() < deadline {
     guard let v = read(at, around) else { return nil }
     let role = v[0] as? String ?? ""
+    if role == kAXWindowRole { window = at }
     if role == kAXWindowRole || role == kAXApplicationRole { break }
+    if textRoles.contains(role), typedIn == nil, page == nil { typedIn = at }
     if role == "AXWebArea" {
       // One in a frame is something in the chat; the page is the outermost.
       if let its = isIts(at) { (page, url) = (at, its) }
@@ -730,18 +743,20 @@ func panelReading() -> [String: Any]? {
   var busy = searchPage(page, panel.on, own: true, by: deadline)
   var letters: Int?
   if busy == false {
-    let box = covered ? nil : boxOn(page)
+    let box = covered ? nil : typedIn ?? boxOn(page)
     if box == nil { busy = nil }
     letters = box.flatMap { attribute($0, kAXNumberOfCharactersAttribute) as? Int }
   }
   // It went on to another page while it was looked at: what was found may be of either.
   guard isIts(page) == url else { return nil }
   let route = String((url.fragment ?? "").prefix { $0 != "?" })
-  let fresh = panel.fresh.contains { route.range(of: $0, options: .regularExpression) != nil }
+  let title = panel.titled ? window.flatMap { attribute($0, kAXTitleAttribute) as? String } ?? "" : ""
+  let named = panel.titled ? title : route
+  let fresh = panel.fresh.contains { named.range(of: $0, options: .regularExpression) != nil }
   let gone = goneTab(pid)
   if fresh { startedOn[pid] = (page, false) }
   return [
-    "t": now(), "panel": panel.on.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": hash(url.path + "#" + route),
+    "t": now(), "panel": panel.on.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": hash(url.path + "#" + route + (panel.titled ? "\n" + title : "")),
     "fresh": fresh, "tab": String(CFHash(page), radix: 16), "gone": gone ?? NSNull() as Any,
     "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any, "letters": letters ?? NSNull() as Any,
   ]
@@ -760,6 +775,10 @@ func reading() -> [String: Any] {
   if let front = front, let id = front.bundleIdentifier, let m = menued[id] {
     // Read by its menu bar (menuReadings): here only that it is the one in front.
     return ["t": now(), "trusted": trusted, "app": m.name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
+  }
+  if let front = front, let id = front.bundleIdentifier, browsers[id] == nil, let p = panels[id] {
+    // An app of its own whose chat is read while the cursor is in it (panelReading): the same.
+    return ["t": now(), "trusted": trusted, "app": p.on.name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
   }
   if let front = front, let id = front.bundleIdentifier, browsers[id] != nil {
     // Any other page than an AI's is as any other app.
@@ -816,7 +835,7 @@ say([
   "hello": 1, "trusted": AXIsProcessTrusted(), "installed": named.filter { isHere($0.key) }.map { $0.value }.sorted(),
   "browsers": Set(browsers.filter { isHere($0.key) }.map { $0.value }).sorted(),
 ])
-/// The cursor is in the chat of a browser's own AI, and somebody is at the keys: looked at more often for as long as that
+/// The cursor is in such a chat, and somebody is at the keys: looked at more often for as long as that
 /// is so. One left open on the screen has nothing asked in it.
 var inPanel = false
 func busyAt(_ line: [String: Any]?) -> Bool { line != nil && (handAgo() ?? 0) < 10_000 }

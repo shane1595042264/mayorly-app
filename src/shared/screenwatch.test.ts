@@ -205,8 +205,9 @@ describe('the Mac apps', () => {
     expect(MAC_APPS['com.anthropic.claudefordesktop']).toMatchObject({ page: true, fresh: ['/new', '/project/'] })
     expect(MAC_APPS['com.google.GeminiMacOS'].page).toBeFalsy()
   })
-  it("never reads ChatGPT's desktop app, which tells Mayorly through Codex's hook, but its older one, which tells no hook", () => {
+  it("reads ChatGPT's older app here, and the one that is also Codex where the cursor is (MAC_PANELS)", () => {
     expect(Object.keys(MAC_APPS)).not.toContain('com.openai.codex')
+    expect(MAC_PANELS['com.openai.codex']).toMatchObject({ name: 'chatgpt-app', titled: true })
     expect(MAC_APPS['com.openai.chat']).toMatchObject({ name: 'chatgpt-app', stop: ['Stop generating'] })
   })
 })
@@ -550,6 +551,55 @@ describe("the chat of a browser's own AI, Aside's", () => {
     it('goes by way of the page for a new chat as well', () => {
       expect(sends('NNNNNNNNBBBB', { keys: '....kkkk', letters: typing, chat: { page: 'a5', fresh: true } })).toEqual(['typed 8'])
     })
+  })
+  describe("in ChatGPT's app, whose every page has one address and whose window is titled as the chat is", () => {
+    const N = 'c0' // The title of a window with a new chat in it, the app's own name.
+    /** Looks 200 ms apart, each `<title><what>`: B answering, . not. The box holds what `letters` says; a key is pressed at each k below, and the mouse at each m. */
+    const chats = (line: string, hands = '', letters: (i: number) => number = () => 1) => {
+      const w = panelWatch()
+      const got: string[] = []
+      let [key, hand] = [-60_000, -60_000]
+      line.trim().split(' ').forEach((c, i) => {
+        const t = 1_000_000 + i * 200
+        if (hands[i] === 'k') key = hand = t
+        if (hands[i] === 'm') hand = t
+        const page = c[0] === 'N' ? N : c[0]
+        const is = panelStep(w, { panel: true, t, app: 'chatgpt-app', pid: 7, busy: c[1] === 'B', page, fresh: page === N, tab: 'f0', key: t - Math.max(key, 0), hand: t - Math.max(hand, 0), letters: c[1] === 'B' ? null : letters(i), gone: null })
+        if (is) got.push(`${is} ${i}`)
+      })
+      return got
+    }
+    const written = (from: number, to: number) => (i: number) => (i >= from && i < to ? 1 + i : 1)
+    it('is a prompt in a chat you are in, sent with Enter or with a click', () => {
+      expect(chats('a. a. a. a. a. aB aB aB', '..kkk')).toEqual(['typed 5'])
+      expect(chats('a. a. a. a. a. a. a. a. aB aB', '.......m', written(5, 8))).toEqual(['typed 8'])
+    })
+    it('is one in a new chat, whether that has its name at once or a while into the answer', () => {
+      expect(chats('N. N. N. N. aB aB aB a. a.', '..kk')).toEqual(['typed 4'])
+      expect(chats('N. N. N. N. NB NB aB aB a. a.', '..kk')).toEqual(['typed 4'])
+      // Written so fast that no look saw the box with a word in it.
+      expect(chats('N. N. aB aB', '.k')).toEqual(['typed 2'])
+    })
+    it('is none for a chat you go to that is still answering, from another or from a new one', () => {
+      expect(chats('a. a. a. a. bB bB bB', '...m')).toEqual([])
+      expect(chats('a. a. a. a. b. bB bB bB', '...m')).toEqual(['alone 5'])
+      expect(chats('N. N. N. N. bB bB bB', '...m')).toEqual(['alone 4'])
+      // And back to the first, whose answer goes on.
+      expect(chats('a. a. a. aB aB b. b. b. aB aB', '..k..m..m')).toEqual(['typed 3'])
+    })
+    it('is a prompt again for what you write while it answers, once that has gone on for a moment', () => {
+      // The Stop button makes way for Send while there is something in the box.
+      expect(chats(`a. a. a. aB aB ${'a. '.repeat(14)}aB aB`, `..k..${'k'.repeat(14)}`, written(5, 19))).toEqual(['typed 3', 'typed 19'])
+      expect(chats('a. a. a. aB aB a. a. a. aB aB', '..k..kkk')).toEqual(['typed 3'])
+    })
+  })
+  it("knows the pages of ChatGPT's app by their address, and a new chat by a window titled as the app is", () => {
+    const it = MAC_PANELS['com.openai.codex']
+    expect([it.name, it.scheme, it.host, it.stop, it.titled]).toEqual(['chatgpt-app', 'app', '-', ['Stop'], true])
+    const fresh = (x: string) => it.fresh.some((p) => new RegExp(p).test(x))
+    expect(['ChatGPT', '', 'ChatGPT for the garden', 'Plan a trip'].map(fresh)).toEqual([true, true, false, false])
+    // Only the one that is a browser is read as one.
+    expect(Object.keys(MAC_PANELS).filter((id) => MAC_BROWSERS[id])).toEqual(['at.studio.AsideBrowser'])
   })
   it('knows Aside by its bundle and by the id of its own extension, and its pages for a new chat', () => {
     const aside = MAC_PANELS['at.studio.AsideBrowser']

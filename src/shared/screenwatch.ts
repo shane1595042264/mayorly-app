@@ -28,7 +28,7 @@ export const MAC_APPS: Record<string, { name: AgentApp; stop: string[]; page?: b
   // background tasks, which nobody typed. Its chats are not told apart.
   'com.google.GeminiMacOS': { name: 'gemini-app', stop: ['Stop response', 'Stop generating', 'Stops Gemini’s reply', "Stops Gemini's reply"] },
   // The ChatGPT app from before the one that runs on Codex, "ChatGPT (Classic)" since: native, and it tells no
-  // hook. The new one (com.openai.codex) is left to Codex's.
+  // hook. The new one (com.openai.codex) is in MAC_PANELS.
   'com.openai.chat': { name: 'chatgpt-app', stop: ['Stop generating'] },
 }
 
@@ -94,18 +94,26 @@ export const MAC_MENU_APPS: Record<string, { name: AgentApp; items: MenuStop[]; 
 }
 
 /**
- * Browsers with an AI of their own, by bundle id, whose chat is a page of the browser's own extension (`host`, the
- * extension's id): no other extension sees into it, the Mayorly one there included. Aside has it in a popup over any
- * app (Option+Space), beside a page and as its new tab. It is read where the cursor is, also while another app is in
- * front, as the popup only takes the keyboard. `stop`: what the button beside its message box says it does; a button
- * that has the word written on it stops a task of its own further up in the chat, and is none. `fresh`: its pages for a
- * new chat, as patterns of what its address has after the #; the popup and the panel keep one address whatever is in them.
+ * Apps whose chat is a page of their own, by bundle id, and which may have it in a small window over any other app. It is
+ * read where the cursor is, also while another app is in front, since such a window only takes the keyboard. `scheme` and
+ * `host`: whose page it is, by its address. `stop`: what the button beside its message box says it does; a button that has
+ * the word written on it stops something else further up in the chat, and is none. `fresh`: its pages for a new chat, as
+ * patterns of what its address has after the #, or, for an app whose every page has one address (`titled`), of the title
+ * of the window it is in, which is then what tells one chat from another.
  */
-export const MAC_PANELS: Record<string, { name: AgentApp; host: string; stop: string[]; fresh: string[] }> = {
+export const MAC_PANELS: Record<string, { name: AgentApp; scheme: string; host: string; stop: string[]; fresh: string[]; titled?: boolean }> = {
+  // A browser with an AI of its own, on a page of the browser's own extension (`host`, the extension's id): no other
+  // extension sees into it, the Mayorly one there included. It has it in a popup over any app (Option+Space), beside a
+  // page and as its new tab; the popup and the panel keep one address whatever is in them.
   'at.studio.AsideBrowser': {
-    name: 'aside', host: 'fjdhphbdlfjogobdofoaagnlnkoibdge', stop: ['Stop'],
+    name: 'aside', scheme: 'chrome-extension', host: 'fjdhphbdlfjogobdofoaagnlnkoibdge', stop: ['Stop'],
     fresh: ['^/?$', '^/new-tab/?$', '^/u/[^/]+/?$', '^/u/[^/]+/(tasks|tasks/new|agent/[^/]+|projects/[^/]+)/?$'],
   },
+  // ChatGPT's app, which is also Codex. Only its Codex chats run Codex's hook, and that only once the person trusts it; an
+  // ordinary chat never reaches Codex on this computer (MAYOR-121). So it is seen by its Stop button like the others, and
+  // a prompt its hook tells of as well is one switch (PROMPT_ECHO_MS). Its windows and the small one over other apps are
+  // all the same page; the window has the chat's name for a title, and the app's while the chat has none.
+  'com.openai.codex': { name: 'chatgpt-app', scheme: 'app', host: '-', stop: ['Stop'], titled: true, fresh: ['^(ChatGPT)?$'] },
 }
 
 /** A copy of the extension heard from this lately: Chrome is left to it, and nothing is asked of Chrome's pages. */
@@ -182,14 +190,14 @@ export interface MenuReading {
   hand: number | null
 }
 
-/** One look at the chat of a browser's own AI (MAC_PANELS), taken while the cursor is in it, whatever is in front. */
+/** One look at a chat on a page of its app's own (MAC_PANELS), taken while the cursor is in it, whatever is in front. */
 export interface PanelReading {
   panel: true
   t: number
   app: AgentApp
   pid: number
   busy: boolean | null
-  /** What it shows, by a hash of its address. */
+  /** What it shows, by a hash of its address, or of its window's title too. */
   page: string | null
   fresh: boolean
   /** Which of its pages it is, the popup or a tab, the same for as long as that is there. */
@@ -399,7 +407,7 @@ export function menuStep(w: MenuWatch, r: MenuReading): 'typed' | 'alone' | null
   return r.hand === null || r.hand < TYPED_MS ? 'typed' : 'alone'
 }
 
-/** The chats of a browser's own AI, each as it was last read. */
+/** The chats on such pages (MAC_PANELS), each as it was last read. */
 export interface PanelWatch {
   at: Map<string, PanelSeen>
   known: Map<string, number>

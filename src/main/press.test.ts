@@ -15,7 +15,7 @@ vi.mock('./agents', () => ({ AGENT_DIR: process.env.E2E_PRESS ?? '/nowhere' }))
 const { presser, windowsOf, THEIRS_MS } = await import('./press')
 const { log } = await import('./log')
 const { piecesOf } = await import('../shared/pressing')
-const { panelStep, panelWatch, screenLine } = await import('../shared/screenwatch')
+const { MAC_PANELS, panelStep, panelWatch, screenLine } = await import('../shared/screenwatch')
 
 type Asked = Record<string, unknown> & { do: string }
 type PanelReading = import('../shared/screenwatch').PanelReading
@@ -345,11 +345,11 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
   const stand = (kind: string) => {
     const file = join(E2E_PRESS!, `popup-${kind}.json`)
     // The one of the test before said here what it did, and was told to go.
-    for (const x of ['', '.end', '.front', '.tab']) rmSync(file + x, { force: true })
+    for (const x of ['', '.end', '.front', '.tab', '.chat', '.other']) rmSync(file + x, { force: true })
     const child = spawn(electron, [resolve('scripts/e2e-press-popup.cjs'), kind, file], { stdio: 'inherit' })
     let gone = ''
     child.on('error', (err) => (gone = err.message)).on('exit', (code) => (gone = `it stopped (${code})`))
-    const is = () => JSON.parse(readFileSync(file, 'utf8')) as { pressed: number; up: boolean; text: string; entered: number; focused: boolean; taken?: boolean; host?: string }
+    const is = () => JSON.parse(readFileSync(file, 'utf8')) as { pressed: number; up: boolean; text: string; entered: number; focused: boolean; sent?: number; taken?: boolean; host?: string }
     return {
       is,
       async until(what: (x: ReturnType<typeof is>) => boolean, ms = 20_000) {
@@ -364,7 +364,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
         }
       },
       front: () => writeFileSync(`${file}.front`, ''),
-      tab: () => writeFileSync(`${file}.tab`, ''),
+      go: (where: 'tab' | 'chat' | 'other') => writeFileSync(`${file}.${where}`, ''),
       async end() {
         writeFileSync(`${file}.end`, '')
         for (let i = 0; i < 50 && child.exitCode === null && child.signalCode === null; i++) await wait(100)
@@ -404,6 +404,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
     }
   }, 90_000)
   // Aside's popup from end to end: its shortcut by hand, the question typed at once, and that is a prompt (MAYOR-104, 105).
+  // Then a window as ChatGPT's app has them (MAYOR-121).
   it.runIf(mac)('gets the cursor when its shortcut is pressed by hand, and what is asked there is seen', async () => {
     const [mail, popup] = [stand('mail'), stand('popup')]
     const helper = () => spawn(resolve('build', 'mac', 'press'), ['--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -411,7 +412,8 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
     const [hands, p] = [presser({ mac, allowed: () => true, start: helper }), presser({ mac, allowed: () => true, start: helper, shy: ['com.github.Electron'] })]
     const said = () => vi.mocked(log.info).mock.calls.map((c) => c.join(' ')).join(' | ')
     vi.mocked(log.info).mockClear()
-    let eye: ReturnType<typeof spawn> | null = null
+    let eye = null as ReturnType<typeof spawn> | null
+    const { name, ...chatgpt } = MAC_PANELS['com.openai.codex']
     try {
       p.ready(true, true)
       // Both of them have the shortcut.
@@ -421,14 +423,18 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       const seen: string[] = []
       const lines: PanelReading[] = []
       const watch = panelWatch()
-      eye = spawn(resolve('build', 'mac', 'ai-watch'), [JSON.stringify({ parent: process.pid, every: 800, panels: { 'com.github.Electron': { name: 'aside', host, stop: ['Stop'], fresh: ['^/?$'] } } })], { stdio: ['ignore', 'pipe', 'inherit'] })
-      createInterface({ input: eye.stdout! }).on('line', (x) => {
-        const r = screenLine(x)
-        if (!r || !('panel' in r)) return
-        lines.push(r)
-        const is = panelStep(watch, r)
-        if (is) seen.push(is)
-      })
+      const looks = (panel: object) => {
+        eye?.kill()
+        eye = spawn(resolve('build', 'mac', 'ai-watch'), [JSON.stringify({ parent: process.pid, every: 800, panels: { 'com.github.Electron': panel } })], { stdio: ['ignore', 'pipe', 'inherit'] })
+        createInterface({ input: eye.stdout! }).on('line', (x) => {
+          const r = screenLine(x)
+          if (!r || !('panel' in r)) return
+          lines.push(r)
+          const is = panelStep(watch, r)
+          if (is) seen.push(is)
+        })
+      }
+      looks({ name: 'aside', scheme: 'chrome-extension', host, stop: ['Stop'], fresh: ['^/?$'] })
       mail.front()
       await mail.until((x) => x.focused)
       // By hand: the shortcut alone, and Mayorly hears it as the popup does.
@@ -450,7 +456,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       expect(seen).toEqual(['typed'])
       // Its new tab, which goes as the question is sent (MAYOR-116).
       const before = lines.length
-      popup.tab()
+      popup.go('tab')
       await until(() => lines.slice(before).some((x) => x.fresh && x.busy === false && x.letters === 0), 'the new tab was never seen')
       expect(await hands.press('Ctrl+Alt+J', 'KeyJ', 'And the moon?', true)).toBe(null)
       // It is no box the hands know, so they may have closed and opened it on the way.
@@ -458,6 +464,24 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       await until(() => seen.length > 1, 'the question on the new tab was not seen')
       await until(() => lines.at(-1)?.busy === false && !lines.at(-1)?.fresh, 'the chat was never idle')
       expect(seen).toEqual(['typed', 'typed'])
+      // A window of ChatGPT's app: a new chat, which has its name from its first message on, and the next message in it.
+      popup.go('chat')
+      looks({ name, ...chatgpt })
+      const chats = () => lines.filter((x) => x.app === name)
+      await until(() => chats().some((x) => x.fresh && x.busy === false), 'the new chat was never seen')
+      for (const [i, words] of ['How far is Mars?', 'And Venus?'].entries()) {
+        expect(await hands.press('Ctrl+Alt+J', 'KeyJ', words, true)).toBe(null)
+        await popup.until((x) => x.sent === i + 1)
+        await until(() => seen.length > 2 + i, `question ${i + 1} in the chat was not seen`)
+        await until(() => chats().at(-1)?.busy === false && !chats().at(-1)?.fresh, 'the chat was never idle')
+        await wait(3000)
+      }
+      // One gone to that is still answering is no prompt: nothing was written.
+      popup.go('other')
+      await until(() => chats().at(-1)?.busy === true, 'the other chat was never seen')
+      await until(() => chats().at(-1)?.busy === false, 'the other chat never came to an end')
+      expect(seen.filter((x) => x === 'typed')).toHaveLength(4)
+      expect(new Set(chats().map((x) => x.page)).size).toBe(3)
       expect(mail.is()).toMatchObject({ text: '', entered: 0 })
       process.stdout.write(`\n::notice title=A popup opened by hand::the cursor in it after ${took} ms; ${said()}\n`)
     } finally {

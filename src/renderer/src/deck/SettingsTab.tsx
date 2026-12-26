@@ -794,7 +794,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
     key: 'aiPrompt',
     label: 'When you send an AI a prompt, switch to your recent task',
     help: IS_MAC
-      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and ChatGPT\'s desktop app and Codex (one hook in ~/.codex/hooks.json, which ChatGPT asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. Claude\'s chat, Claude Duet, Gemini\'s app, Aside\'s own AI, and ChatGPT, Claude and Gemini in Safari, Firefox and other browsers are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. In Chrome they come through the Mayorly extension where you have it, else the same way. Not during a rest or when the desk is idle, and not when an AI starts by itself with nobody at the keys.'
+      ? 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. ChatGPT\'s app, Claude\'s chat, Claude Duet, Gemini\'s app, Aside\'s own AI, and ChatGPT, Claude and Gemini in Safari, Firefox and other browsers are seen on the screen, by their Stop button, once you allow Mayorly in Accessibility. In Chrome they come through the Mayorly extension where you have it, else the same way. Not during a rest or when the desk is idle, and not when an AI starts by itself with nobody at the keys.'
       : 'What Alt+Q does, so the wait goes to something else; the next prompt or Alt+Q switches again. While this is on, Mayorly connects Claude Code (one hook in ~/.claude/settings.json, in its app or a terminal) and Codex (one hook in ~/.codex/hooks.json, which it asks you to trust once) by itself, and keeps no word of your prompt; Gemini CLI comes through its own hook. The Claude, ChatGPT and Gemini apps and the AI sites in a browser are seen on the screen while they are in front, their Stop button near the box you type in; ChatGPT, Claude and Gemini in Chrome also come through the Mayorly extension. Not during a rest or when the desk is idle; scheduled tasks and background notices never count.',
   },
   {
@@ -986,11 +986,11 @@ function heardWhen(at: number, now = Date.now()): string {
 /**
  * Whether Claude Code tells Mayorly of your prompts on this computer. Mayorly connects it by itself
  * while the rule is on (asking how it stands is one of the times it tries), so a button shows only
- * when that did not work, with why. The same for Codex, which is how ChatGPT's desktop app tells it
- * (the app runs on Codex), once Codex has run here: its hook also waits for your trust in ChatGPT,
- * which this says until Codex's config trusts the hook as it is now (or a prompt came through
- * since), and says when it is turned off there. On a Mac, whether macOS lets Mayorly see a prompt
- * in Claude's, Claude Duet's or Gemini's desktop app, or on an AI's page in a browser (Accessibility), with the
+ * when that did not work, with why. The same for Codex, once it has run here (ChatGPT's desktop app
+ * brings it): its hook also waits for your trust, which this says until Codex's config trusts the hook
+ * as it is now (or a prompt came through since), and says when it is turned off there. On a Mac
+ * ChatGPT's app needs no hook, so there this speaks of Codex alone. On a Mac, whether macOS lets Mayorly see a prompt
+ * in ChatGPT's, Claude's, Claude Duet's or Gemini's desktop app, or on an AI's page in a browser (Accessibility), with the
  * button that asks. Below them, when
  * the Chrome extension last spoke here (each time Chrome starts it, and whenever it posts), and Add to
  * Chrome, which opens its page in the Chrome Web Store, when it never did or when the one here was
@@ -1024,10 +1024,13 @@ function ClaudeHookLink() {
   const addToChrome = link.openStore && <button type="button" className="btn" title="Opens its page in the Chrome Web Store" onClick={() => void link.openStore?.()}>Add to Chrome</button>
   const codex = st.codex
   const screen = st.screen
+  // ChatGPT's app is seen on a Mac's screen, whatever becomes of the hook, which is then about Codex alone.
+  const hooked = IS_MAC ? 'Codex' : 'ChatGPT and Codex'
+  const have = IS_MAC ? 'has' : 'have'
   // Aside is a browser with an AI of its own.
   const apps = screen?.installed.filter((a) => a !== 'aside') ?? []
   const places = screen ? [
-    apps.length ? `in the ${listed([...new Set(apps.map((a) => (a === 'chatgpt-app' ? 'ChatGPT Classic' : AGENT_NAME[a])))].sort())} desktop app${apps.length > 1 ? 's' : ''}` : '',
+    apps.length ? `in the ${listed([...new Set(apps.map((a) => AGENT_NAME[a]))].sort())} desktop app${apps.length > 1 ? 's' : ''}` : '',
     screen.installed.includes('aside') ? 'to Aside itself' : '',
     screen.browsers.length ? `to ChatGPT, Claude or Gemini in ${listed(screen.browsers)}` : '',
   ].filter(Boolean).join(', or ') : ''
@@ -1049,15 +1052,17 @@ function ClaudeHookLink() {
     {codex && (
       <div className="switch-rule-link" role="status">
         {codex.connected && codex.trusted ? (
-          <><CheckMark size={14} weight="bold" aria-hidden /> ChatGPT and Codex are connected on this computer{codex.heardAt ? `, last heard from ${heardWhen(codex.heardAt)}` : ''}</>
+          <><CheckMark size={14} weight="bold" aria-hidden /> {hooked} {IS_MAC ? 'is' : 'are'} connected on this computer{codex.heardAt ? `, last heard from ${heardWhen(codex.heardAt)}` : ''}</>
         ) : codex.connected && codex.off ? (
-          <span>ChatGPT and Codex have Mayorly's hook, but it is turned off there: turn it on in ChatGPT's Settings, Hooks.</span>
+          <span>{hooked} {have} Mayorly's hook, but it is turned off there: turn it on in ChatGPT's Settings, Hooks.</span>
         ) : codex.connected ? (
-          <span>ChatGPT and Codex have Mayorly's hook, and skip it until you trust it: in ChatGPT, choose Review hooks beside the message box, or open Settings, Hooks.</span>
+          IS_MAC
+            ? <span>Only if you use Codex in a terminal: it has Mayorly's hook, and skips it until you trust it, with /hooks there or in ChatGPT's Settings, Hooks. ChatGPT's app needs no hook.</span>
+            : <span>ChatGPT and Codex have Mayorly's hook, and skip it until you trust it: in ChatGPT, choose Review hooks beside the message box, or open Settings, Hooks.</span>
         ) : (
           <>
-            <span>ChatGPT and Codex are not connected on this computer, so a prompt in {IS_MAC ? "ChatGPT's desktop app" : 'Codex'} switches nothing here</span>
-            {link.connectCodex && <button type="button" className="btn" disabled={busyCodex} title="Adds one hook to ~/.codex/hooks.json. ChatGPT then asks you to trust it" onClick={() => void connectCodex()}>{busyCodex ? 'Connecting' : codex.error ? 'Try again' : 'Connect'}</button>}
+            <span>{hooked} {IS_MAC ? 'is' : 'are'} not connected on this computer, so a prompt in Codex{IS_MAC ? ' in a terminal' : ''} switches nothing here</span>
+            {link.connectCodex && <button type="button" className="btn" disabled={busyCodex} title="Adds one hook to ~/.codex/hooks.json. Codex then asks you to trust it" onClick={() => void connectCodex()}>{busyCodex ? 'Connecting' : codex.error ? 'Try again' : 'Connect'}</button>}
             {codex.error && <span className="field-error">{codex.error}</span>}
           </>
         )}

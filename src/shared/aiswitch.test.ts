@@ -567,8 +567,7 @@ describe('the Claude app\'s Stop button and Claude Code\'s hook', () => {
 describe("a question Mayorly types into an AI's box for you", () => {
   it('is a prompt to that AI, by the app it was typed into on either system', () => {
     expect(['at.studio.AsideBrowser', 'com.anthropic.claudefordesktop', 'com.openai.chat', 'com.google.GeminiMacOS', 'Claude', 'aside'].map(aiOf)).toEqual(['aside', 'claude-app', 'chatgpt-app', 'gemini-app', 'claude-app', 'aside'])
-    // ChatGPT's app that runs on Codex tells of it by its hook, and a notes app is none.
-    expect(['com.openai.codex', 'com.apple.Notes', ''].map(aiOf)).toEqual([null, null, null])
+    expect(['com.openai.codex', 'com.apple.Notes', ''].map(aiOf)).toEqual(['chatgpt-app', null, null])
     expect(promptStep(desk().s, { at: now, app: 'aside', manual: true, forYou: true }).act).toEqual({ type: 'desk/switch', prompt: 'aside' })
   })
   it('counts once, however late its Stop button shows, and the next one you type counts again', () => {
@@ -576,5 +575,7 @@ describe("a question Mayorly types into an AI's box for you", () => {
     const seen = (ms: number, app: AgentPrompt['app'] = 'aside'): AgentPrompt => ({ at: now + ms, app, manual: true })
     expect([seen(900), seen(9_000), seen(ASKED_FOR_YOU_MS), seen(900, 'claude-app')].map((e) => askedForYou(asked, e))).toEqual([true, true, false, false])
     expect([askedForYou(null, seen(900)), askedForYou(asked, { ...asked, at: now + 900 })]).toEqual([false, false])
+    // ChatGPT's app may tell of it twice: by its Stop button, and in a Codex chat by Codex's hook.
+    expect((['chatgpt-app', 'codex', 'chatgpt-web', 'aside'] as const).map((app) => askedForYou({ ...asked, app: 'chatgpt-app' }, seen(9_000, app)))).toEqual([true, true, false, false])
   })
 })

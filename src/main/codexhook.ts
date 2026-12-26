@@ -6,13 +6,14 @@ import type { CodexHookStatus } from '../shared/bridge'
 import { AGENT_DIR, AGENT_HOOK, AGENT_INBOX, eventOf } from './agents'
 import { findNode } from './claudehook'
 
-// ChatGPT's desktop app runs on Codex (its bundle is com.openai.codex, each chat a Codex thread), and
-// Codex tells another program of a prompt only through a hook in its own hooks.json, which it runs
+// Codex, in a terminal or in its chats in ChatGPT's desktop app (its bundle is com.openai.codex), tells
+// another program of a prompt only through a hook in its own hooks.json, which it runs
 // only once the person has trusted it there: Review hooks beside ChatGPT's message box, its
 // Settings, Hooks, or /hooks in the Codex CLI. So, as for Claude Code, Mayorly adds the hook by
 // itself while the AI prompt rule is on (autoConnect in index.ts; Connect in Settings only after a
 // failed try), and the trust is theirs to give; Mayorly never writes it.
-// On a Mac nothing else hears ChatGPT's app: before this hook its prompts switched nothing there.
+// An ordinary chat in ChatGPT's app is no Codex thread on this computer and runs no hook, trusted or not (MAYOR-121), so
+// on a Mac the app is seen by its Stop button (MAC_PANELS in shared/screenwatch.ts), with nothing to trust.
 
 const CODEX_HOME = process.env.CODEX_HOME || join(homedir(), '.codex')
 const HOOKS = join(CODEX_HOME, 'hooks.json')

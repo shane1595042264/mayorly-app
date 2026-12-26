@@ -12,7 +12,7 @@ import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, t
  * apps and *-web: their sites, both seen by the Windows watcher (ai-watch.ps1), which also names
  * `browser` for an AI in a browser's side panel; on a Mac the app watcher (ai-watch.swift) sees
  * claude-app (Claude's chat), gemini-app, claude-duet (Claude Duet, a Mac app of its own), chatgpt-app
- * (ChatGPT Classic) and, in a browser, the three sites; the Chrome extension reports the same sites.
+ * (ChatGPT's, and ChatGPT Classic) and, in a browser, the three sites; the Chrome extension reports the same sites.
  * aside: the AI of the browser Aside itself, in its popup, its side panel or a new chat.
  */
 export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'aside' | 'browser'
@@ -39,13 +39,13 @@ export const ASKED_FOR_YOU_MS = 20_000
 
 /**
  * Whose box that is, by the app as it is named when Mayorly types there: the bundle id on a Mac, the program's name on
- * Windows. Null for any other app, and for one whose own hook hears what is typed in it, ChatGPT's app that runs on Codex.
+ * Windows. Null for any other app.
  */
 export function aiOf(app: string): AgentApp | null {
   return ({
     'at.studio.asidebrowser': 'aside', aside: 'aside',
     'com.anthropic.claudefordesktop': 'claude-app', claude: 'claude-app',
-    'com.openai.chat': 'chatgpt-app', chatgpt: 'chatgpt-app',
+    'com.openai.chat': 'chatgpt-app', 'com.openai.codex': 'chatgpt-app', chatgpt: 'chatgpt-app',
     'com.google.geminimacos': 'gemini-app', gemini: 'gemini-app',
   } as Record<string, AgentApp>)[app.toLowerCase()] ?? null
 }
@@ -62,8 +62,9 @@ export interface AgentPrompt {
   forYou?: boolean
 }
 
-/** The Stop button of a question Mayorly typed for them, which has counted already. */
-export const askedForYou = (asked: AgentPrompt | null, e: AgentPrompt): boolean => !e.forYou && !!asked && asked.app === e.app && e.at - asked.at < ASKED_FOR_YOU_MS
+/** The Stop button of a question Mayorly typed for them, which has counted already, or in ChatGPT's app its hook, Codex's. */
+export const askedForYou = (asked: AgentPrompt | null, e: AgentPrompt): boolean =>
+  !e.forYou && !!asked && (asked.app === e.app || (asked.app === 'chatgpt-app' && e.app === 'codex')) && e.at - asked.at < ASKED_FOR_YOU_MS
 
 export interface PromptStep {
   /** What to do to the desk: the quick switch, or nothing. */

@@ -5,7 +5,9 @@
 // the box, while a button with that word written on it is there all along. And there "mail" hears the shortcut too, as
 // Mayorly does beside the app it is for (src/main/hotkeys.ts, hearAlso). Told so (`<file>.tab`), the popup's window goes on to
 // a new tab as Aside's is: a page of its own that gives way to the chat's as Enter is pressed, which comes up answering.
-const { app, BrowserWindow, globalShortcut, session } = require('electron')
+// And told so (`<file>.chat`), to a page as every window of ChatGPT's app is: one address, whatever chat is in it, and the
+// window titled as the chat is, which a new one is from its first message on; `<file>.other` goes to a chat that is answering.
+const { app, BrowserWindow, globalShortcut, protocol, session } = require('electron')
 const { writeFileSync, existsSync, rmSync, mkdirSync } = require('node:fs')
 const { join } = require('node:path')
 const [kind, file] = process.argv.slice(-2)
@@ -32,6 +34,22 @@ document.querySelector('textarea').focus()`
 const CHAT = `document.title = 'entered ' + Date.now()
 document.querySelector('textarea').focus()
 setTimeout(() => (document.querySelector('#send').ariaLabel = 'Send'), 4000)`
+const TITLED = `<!DOCTYPE html><title>ChatGPT</title>${PAGE.replace(/<textarea[^]*/, '')}<button>Stop</button><div id="box" role="textbox" aria-multiline="true" contenteditable="true" style="position:fixed;left:8px;bottom:8px;width:90%;height:50px"></div><button id="send" aria-label="Send"><svg width="12" height="12"><rect width="12" height="12"/></svg></button><script>
+  const box = document.querySelector('#box'), send = document.querySelector('#send')
+  let over = 0
+  window.sent = 0
+  const answers = (title) => { document.title = title; send.ariaLabel = 'Stop'; clearTimeout(over); over = setTimeout(() => (send.ariaLabel = 'Send'), 3000) }
+  window.other = () => answers('Another chat')
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || document.activeElement !== box) return
+    e.preventDefault()
+    window.sent++
+    box.textContent = ''
+    setTimeout(() => answers(document.title === 'ChatGPT' ? 'A trip to the moon' : document.title), 200)
+  })
+  box.focus()
+</script>`
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true } }])
 /** The page as one of an extension's, and that extension's id. */
 async function panel() {
   const dir = `${file}.ext`
@@ -49,6 +67,7 @@ async function panel() {
 }
 app.whenReady().then(async () => {
   const mail = kind === 'mail'
+  protocol.handle('app', () => new Response(TITLED, { headers: { 'content-type': 'text/html; charset=utf-8' } }))
   const w = new BrowserWindow({ x: mail ? 40 : 520, y: mail ? 60 : 300, width: 420, height: 220, show: false, frame: mail, alwaysOnTop: !mail, skipTaskbar: !mail, ...(mac && !mail ? { type: 'panel' } : {}) })
   const page = mac && !mail ? await panel() : { url: 'data:text/html,' + encodeURIComponent(PAGE) }
   at.host = page.id
@@ -84,6 +103,14 @@ app.whenReady().then(async () => {
       rmSync(`${file}.tab`)
       await w.loadURL(page.tab)
     }
+    if (existsSync(`${file}.chat`)) {
+      rmSync(`${file}.chat`)
+      await w.loadURL('app://-/index.html?initialRoute=x')
+    }
+    if (existsSync(`${file}.other`)) {
+      rmSync(`${file}.other`)
+      await w.webContents.executeJavaScript('window.other()')
+    }
     if (existsSync(`${file}.front`)) {
       rmSync(`${file}.front`)
       wants = true
@@ -105,6 +132,7 @@ app.whenReady().then(async () => {
     at.focused = w.isFocused()
     if (at.focused) wants = false
     at.text = await w.webContents.executeJavaScript(`document.querySelector('textarea')?.value ?? ''`).catch(() => '')
+    at.sent = await w.webContents.executeJavaScript('window.sent ?? 0').catch(() => 0)
     writeFileSync(file, JSON.stringify(at))
   }, 60)
 })

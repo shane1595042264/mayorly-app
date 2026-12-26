@@ -6,7 +6,7 @@ import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
 import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
 import { log } from './log'
 
-// macOS: the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, and
+// macOS: ChatGPT's app, the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, and
 // neither does an AI's page in a browser without the Mayorly extension, nor the browser Aside's own AI, so
 // a small helper (ai-watch.swift, built into the app's Resources by scripts/mac-watch.mjs) reads the app
 // in front for its Stop button, or Claude Duet's menu bar for its Stop items, and reports each reading;
