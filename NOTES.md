@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## A sofa on the Shelf, and Leisure behind it
+
+- Leisure has no tab of its own any more. The Shelf's room has a sofa: click it, or press C, and there are the couch and the market. Backspace goes back to the shelf. The sofa is a stand-in until you have drawn yours; its place on the art desk is ready.
+- The tabs after it have moved up a number: Record is 5, AI 6, Settings 7.
+
 ## "Ask AI" goes round all of your AIs
 
 - "Ask AI" no longer types into whatever Option+Space opens. It goes round Claude, ChatGPT, Skydive and Gemini, and the one with the most left before its reset gets the most of your questions. One at its limit, signed out or not there is passed over.

@@ -4,7 +4,7 @@ import type { StreamStatus } from '../../../shared/streamdeath'
 import { isEnter } from '../../../shared/ime'
 import { bridge } from '../bridge'
 import { AnimatePresence, motion } from 'motion/react'
-import { Couch, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Couch, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
 import { balance, blockView, clock, couchTomatoes, leisureList, marketList, leisureSpentMs, leisureTokensSpent, COUCH_COINS_PER_TOMATO, span, type LeisureItem, type MayorlyState } from '@core/index'
 import { art } from '../lib/art'
 import { ArtIcon, Pixel } from '../lib/Pixel'
@@ -24,15 +24,21 @@ import { tip } from '../lib/tips'
 
 /**
  * Leisure has two counters: the couch, which sells time by the block on the desk's timer, and the
- * market, which sells a thing at a price you set (Market.tsx). m switches between them.
+ * market, which sells a thing at a price you set (Market.tsx). m switches between them. It is behind
+ * the sofa of the Shelf tab (ShelfScene.tsx), and `back` goes there.
  */
-export function LeisureTab({ s }: { s: MayorlyState }) {
+export function LeisureTab({ s, back }: { s: MayorlyState; back: () => void }) {
   const [view, setView] = useState<'couch' | 'market'>('couch')
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || keymapOpen()) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
       const st = current()
+      if (st && actionFor(e, 'shelf', st.settings) === 'shelf.back') {
+        e.preventDefault()
+        recordUse('shelf.back')
+        return back()
+      }
       if (!st || actionFor(e, 'list', st.settings) !== 'list.market') return
       e.preventDefault()
       recordUse('list.market')
@@ -41,7 +47,7 @@ export function LeisureTab({ s }: { s: MayorlyState }) {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [])
+  }, [back])
   const couchN = leisureList(s).length
   const marketN = marketList(s).length
   const band = leisureBand()
@@ -49,6 +55,7 @@ export function LeisureTab({ s }: { s: MayorlyState }) {
     <div className={`leisure-wrap ${band ? 'has-band' : ''}`}>
       {band}
       <div className="leisure-switch" role="tablist" aria-label="Leisure">
+        <button type="button" className="btn ghost leisure-back" onClick={back} {...tip('shelf.back', 'go back to the shelf')}><ArrowLeft size={14} /> Shelf</button>
         {(['couch', 'market'] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} className={`leisure-switch-btn caps ${view === v ? 'on' : ''}`} onClick={() => { if (v !== view) sfx.tick(); setView(v) }} {...tip('list.market', 'switch between the couch and the market')}>
             {v === 'couch' ? <ArtIcon id="icon.couch" size={15} fallback={<Couch size={15} />} /> : <ArtIcon id="icon.market" size={15} fallback={<Storefront size={15} />} />}

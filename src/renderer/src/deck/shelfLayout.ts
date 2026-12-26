@@ -13,6 +13,8 @@ export const BASE = SCENE.wall + 4
 export const SHELF = { w: 32, h: 64 } as const
 export const DESK = { w: 32, h: 32 } as const
 export const CLERK = { w: 16, h: 32 } as const
+/** The sofa, which opens Leisure (prop3x2.sofa). */
+export const SOFA = { w: 48, h: 32 } as const
 
 /** The mail tray's canvas on the desk's: its bottom on the green top, at the end away from the lamp. */
 export const TRAY_ON_DESK = { x: 16, y: -4 } as const
@@ -83,15 +85,18 @@ export const PAGES = [
 
 /**
  * The Shelf tab as one room: the founder's wall and floor across the whole tab, his bookshelf in
- * the middle with a spine for every ledger, the clerk (once drawn) and his desk to its right, and
- * on the wall to its left the ledger you point at or pick, out of the shelf and lying open. All at
- * one whole scale. Art numbers are art pixels; the rest is screen pixels.
+ * the middle, or as far left of it as the rest needs, with a spine for every ledger; the clerk
+ * (once drawn), the sofa and his desk to its right, and on the wall to its left the ledger you point
+ * at or pick, out of the shelf and lying open. All at one whole scale. Art numbers are art pixels;
+ * the rest is screen pixels.
  */
 export const ROOM = {
   /** Art pixels of wall between the tab's edges and the furniture. */
   margin: 3,
   /** Art pixels between the open ledger and the shelf, and between the shelf and what stands right of it. */
   gap: 4,
+  /** The same two, closer together, before anything gets smaller or goes. */
+  snug: { margin: 1, gap: 2 },
   /** Art pixels of floor below the furniture's bottom edge (the floor is one tile; furniture stands four into it). */
   below: TILE - 4,
   /** Art pixels of wall above the shelf at the least, and at the most when the tab is tall. */
@@ -104,6 +109,9 @@ export const ROOM = {
 export interface RoomLayout {
   /** Screen pixels per art pixel. */
   k: number
+  /** Art pixels at the edges, and between the pieces. */
+  margin: number
+  gap: number
   /** The wall's height, in art pixels; the floor tile row lies under it. */
   wall: number
   /** The room's height in screen pixels. */
@@ -111,8 +119,10 @@ export interface RoomLayout {
   /** Left edges in screen pixels; the clerk is null when not drawn. */
   clerk: number | null
   shelf: number
-  desk: number
-  /** Tops in screen pixels. */
+  sofa: number
+  /** Null where the tab is too narrow for it: the desk only shows something, the sofa opens it. */
+  desk: number | null
+  /** Tops in screen pixels; the sofa is as tall as the desk. */
   shelfTop: number
   deskTop: number
   /** The open ledger's top left corner, in screen pixels: on the wall left of the shelf, level with its middle. */
@@ -122,35 +132,54 @@ export interface RoomLayout {
 }
 
 /**
- * The largest whole scale at which the room fits `width` by `height` screen pixels with the shelf in
- * the middle, the open ledger whole on the wall to its left, and the clerk and the desk to its
- * right; null when none does (the tab then shows the small scene over the cards).
+ * The largest whole scale at which the room fits `width` by `height` screen pixels: the open ledger
+ * whole on the wall left of the shelf, and the clerk, the sofa and the desk to its right, closer
+ * together where that is one scale more. The desk goes only where the room would be three scales
+ * smaller for it, or there would be none. Null when nothing fits (the tab then shows the small scene
+ * over the cards).
  */
 export function roomLayout(width: number, height: number, clerk: boolean): RoomLayout | null {
+  const best = (desk: boolean) => {
+    const [wide, snug] = [ROOM, ROOM.snug].map((air) => roomWith(width, height, clerk, desk, air))
+    return snug && snug.k > (wide?.k ?? 0) ? snug : wide
+  }
+  const [all, without] = [best(true), best(false)]
+  return all && all.k > (without?.k ?? 0) - 3 ? all : without
+}
+
+function roomWith(width: number, height: number, clerk: boolean, desk: boolean, { margin, gap }: { margin: number; gap: number }): RoomLayout | null {
   const clerkW = clerk ? CLERK.w + 2 : 0
+  const onLeft = margin + OPEN.w + gap
+  const onRight = clerkW + gap + SOFA.w + (desk ? gap + DESK.w : 0) + margin
   for (const k of ROOM.scales) {
     if ((ROOM.above + SHELF.h + ROOM.below) * k > height) continue
-    const shelf = Math.floor((width - SHELF.w * k) / 2)
-    const left = shelf - (ROOM.margin + ROOM.gap) * k
-    const right = width - (shelf + SHELF.w * k) - (ROOM.margin + ROOM.gap) * k
-    if (left < OPEN.w * k || right < (clerkW + DESK.w) * k) continue
+    if ((onLeft + SHELF.w + onRight) * k > width) continue
+    const shelf = Math.max(onLeft * k, Math.min(Math.floor((width - SHELF.w * k) / 2), width - (SHELF.w + onRight) * k))
+    const left = shelf - (margin + gap) * k
     const above = Math.min(ROOM.aboveMax, Math.max(ROOM.above, Math.floor(height / k) - SHELF.h - ROOM.below))
     const wall = above + SHELF.h - 4
     const base = wall + 4
     const shelfTop = (base - SHELF.h) * k
     const roomH = (wall + TILE) * k
     const bookTop = shelfTop + Math.floor(((SHELF.h - OPEN.h) * k) / 2)
+    const deskAt = desk ? width - (margin + DESK.w) * k : null
+    // The sofa in the middle of what is left between the shelf (or the clerk) and the desk.
+    const from = shelf + (SHELF.w + clerkW + gap) * k
+    const to = deskAt === null ? width - margin * k : deskAt - gap * k
     return {
       k,
+      margin,
+      gap,
       wall,
       height: roomH,
       clerk: clerk ? shelf + (SHELF.w + 2) * k : null,
       shelf,
-      desk: width - (ROOM.margin + DESK.w) * k,
+      sofa: from + Math.floor((to - from - SOFA.w * k) / 2),
+      desk: deskAt,
       shelfTop,
       deskTop: (base - DESK.h) * k,
-      book: { left: ROOM.margin * k + Math.floor((left - OPEN.w * k) / 2), top: Math.max(k, Math.min(roomH - (OPEN.h + 1) * k, bookTop)) },
-      side: { left: ROOM.margin * k, width: left },
+      book: { left: margin * k + Math.floor((left - OPEN.w * k) / 2), top: Math.max(k, Math.min(roomH - (OPEN.h + 1) * k, bookTop)) },
+      side: { left: margin * k, width: left },
     }
   }
   return null

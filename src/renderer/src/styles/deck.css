@@ -272,6 +272,35 @@
 .shelf-spine.is-out { outline: 2px dashed var(--ledger, var(--accent)); outline-offset: 0; }
 .shelf-spine.is-out .shelf-spine-px { visibility: hidden; }
 /* The bay a new ledger would go in: a dashed place for one more spine. */
+/* The sofa between the shelf and the desk, the way into Leisure: it hops as a spine does, and its sign stands over it. */
+.shelf-sofa { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; color: var(--leisure); }
+.shelf-sofa-px, .shelf-sofa-plain { position: absolute; left: 0; pointer-events: none; }
+.shelf-sofa-px { top: 0; }
+/* The stock icon stands on its feet: they end at 208 of its 256. */
+.shelf-sofa-plain { bottom: calc(var(--k, 2px) * -9); filter: drop-shadow(0 2px 0 rgb(0 0 0 / 0.45)); }
+.shelf-sofa:hover :is(.shelf-sofa-px, .shelf-sofa-plain), .shelf-sofa.is-on :is(.shelf-sofa-px, .shelf-sofa-plain) { translate: 0 calc(-1 * var(--k, 2px)); }
+.shelf-sofa:focus-visible { outline: none; }
+.shelf-sofa-sign {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  translate: -50% 0;
+  zoom: var(--text-deck, 1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  padding: 6px 12px;
+  background: rgb(12 13 15 / 0.86);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  font-size: 14px;
+  white-space: nowrap;
+  image-rendering: auto;
+}
+.shelf-sofa-sign kbd { padding: 0 5px; border: 1px solid var(--line-2); color: var(--ink-2); font-size: 12px; }
+.shelf-sofa-plays { min-width: 0; color: var(--leisure); }
+.shelf-sofa:hover .shelf-sofa-sign, .shelf-sofa.is-on .shelf-sofa-sign { border-color: var(--leisure); }
 .shelf-spine-new { outline: 1px dashed rgb(237 240 241 / 0.4); outline-offset: 0; background: none; border: 0; cursor: pointer; }
 .shelf-spine-new::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: rgb(237 240 241 / 0.7); font: 500 calc(var(--k, 2px) * 4) var(--font-data); }
 .shelf-spine-new:hover, .shelf-spine-new.is-out { outline: 2px dashed var(--accent); }
@@ -1161,6 +1190,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .leisure-wrap.has-band { grid-template-rows: auto auto minmax(0, 1fr); }
 .leisure-band { image-rendering: pixelated; }
 .leisure-switch { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.leisure-back { margin-right: 10px; }
 .leisure-switch-btn {
   position: relative;
   display: inline-flex; align-items: center; gap: 8px;

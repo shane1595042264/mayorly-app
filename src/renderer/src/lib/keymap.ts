@@ -28,7 +28,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'switcher', title: 'Task switcher', blurb: 'While holding the switch key. Press its letter again to step down the list; let go to switch.' },
   { id: 'deck', title: 'Deck', blurb: 'While the deck is open.' },
   { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list, the AI plans. Keys act on the selected row.' },
-  { id: 'shelf', title: 'Shelf', blurb: 'The nine bays.' },
+  { id: 'shelf', title: 'Shelf', blurb: 'The nine bays, and the sofa.' },
   { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk the blocks and events; Enter starts one.' },
   { id: 'move', title: 'Moving the tomato', blurb: 'After the move hotkey, until Enter.' },
   { id: 'immersive', title: 'Immersive', blurb: 'While the whole screen is the timer.' },
@@ -98,7 +98,7 @@ export const KEYS: KeyDef[] = [
   { id: 'deck.close', scope: 'deck', label: 'Close the deck', keys: ['Escape'] },
   { id: 'deck.prevTab', scope: 'deck', label: 'Previous tab', keys: ['q'] },
   { id: 'deck.nextTab', scope: 'deck', label: 'Next tab', keys: ['e'] },
-  { id: 'deck.tab', scope: 'deck', label: 'Jump to a tab', keys: ['1', '8'], fixed: true, range: true, note: 'In tab order' },
+  { id: 'deck.tab', scope: 'deck', label: 'Jump to a tab', keys: ['1', '7'], fixed: true, range: true, note: 'In tab order' },
   { id: 'deck.keymap', scope: 'deck', label: 'Keymap', keys: ['?'] },
 
   { id: 'list.down', scope: 'list', label: 'Next row', keys: ['j', 'ArrowDown'] },
@@ -134,7 +134,8 @@ export const KEYS: KeyDef[] = [
   { id: 'shelf.open', scope: 'shelf', label: 'Open the ledger', keys: ['Enter'], note: 'On the empty bay, write one' },
   { id: 'shelf.edit', scope: 'shelf', label: 'Edit the ledger', keys: ['r'] },
   { id: 'shelf.new', scope: 'shelf', label: 'Write a ledger', keys: ['n'] },
-  { id: 'shelf.back', scope: 'shelf', label: 'Back to the shelf', keys: ['Backspace'], note: 'From inside a ledger' },
+  { id: 'shelf.couch', scope: 'shelf', label: 'Sit on the sofa: Leisure', keys: ['c'], note: 'The couch and the market' },
+  { id: 'shelf.back', scope: 'shelf', label: 'Back to the shelf', keys: ['Backspace'], note: 'From inside a ledger, and from Leisure' },
   { id: 'shelf.focus', scope: 'shelf', label: 'Focus here, no entry', keys: ['f'], note: 'From inside a ledger' },
 
   { id: 'cal.prevWeek', scope: 'cal', label: 'Previous week', keys: ['['] },

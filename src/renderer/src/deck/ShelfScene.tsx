@@ -1,9 +1,12 @@
 import type { CSSProperties } from 'react'
+import { Couch } from '@phosphor-icons/react'
 import { LEDGER_CAP, tray, type MayorlyState } from '@core/index'
 import { art } from '../lib/art'
+import { keyLabel, keysFor } from '../lib/keymap'
 import { Pixel } from '../lib/Pixel'
 import { ledgerVars } from '../lib/themes'
-import { BASE, CLERK, DESK, placeFurniture, SCENE, SHELF, SPINE, spineAt, TILE, TRAY_ON_DESK, wallRows, type RoomLayout } from './shelfLayout'
+import { tip } from '../lib/tips'
+import { BASE, CLERK, DESK, placeFurniture, SCENE, SHELF, SOFA, SPINE, spineAt, TILE, TRAY_ON_DESK, wallRows, type RoomLayout } from './shelfLayout'
 
 // The top of the Shelf tab: the founder's hall in one picture. His wall and floor, his bookshelf
 // with a spine for every ledger (a locked one for each he wrote himself), his desk beside it, the
@@ -104,12 +107,12 @@ export function ShelfScene({ s, open }: { s: MayorlyState; open?: (ledgerId: str
 /**
  * The Shelf tab as the founder's room (`roomLayout`): his wall tiled across the whole tab and his
  * floor along its foot, his bookshelf in the middle with a spine for every ledger, the clerk (once
- * drawn) and his desk to its right, all at one whole scale. The ledger picked (pointed at, or the one
+ * drawn), the sofa and his desk to its right, all at one whole scale. The sofa is the way into Leisure. The ledger picked (pointed at, or the one
  * the keys are on) is out of the shelf: its spine leaves a marked gap, and ShelfTab shows it lying
  * open on the wall to the left. Pointing at a spine picks it; the bay a new ledger would go in shows
  * as an outline to point at or click.
  */
-export function ShelfRoomArt({ s, room, picked, pick, open, write }: {
+export function ShelfRoomArt({ s, room, picked, pick, open, write, sofa, sit, leisure }: {
   s: MayorlyState
   room: RoomLayout
   /** The slot picked: a ledger's, or the empty one a new ledger would go in. */
@@ -117,6 +120,10 @@ export function ShelfRoomArt({ s, room, picked, pick, open, write }: {
   pick: (slot: number) => void
   open: (ledgerId: string) => void
   write: () => void
+  /** The sofa is what the keys are on, or the pointer. */
+  sofa: boolean
+  sit: () => void
+  leisure: () => void
 }) {
   const K = room.k
   const wall = art('tile.wall.plaster')
@@ -190,8 +197,9 @@ export function ShelfRoomArt({ s, room, picked, pick, open, write }: {
         />
       )}
       {room.clerk !== null && art('char.clerk.stand') && <Pixel id="char.clerk.stand" scale={K} className="shelf-scene-thing" style={px(room.clerk, (room.wall + 4 - CLERK.h) * K)} title="The clerk" />}
-      <Pixel id={desk} scale={K} className="shelf-scene-thing" style={px(room.desk, room.deskTop)} title={working ? 'A block runs at the desk' : 'The desk'} />
-      {inTray > 0 && (
+      <Sofa s={s} k={K} style={px(room.sofa, room.deskTop)} on={sofa} sit={sit} leisure={leisure} />
+      {room.desk !== null && <Pixel id={desk} scale={K} className="shelf-scene-thing" style={px(room.desk, room.deskTop)} title={working ? 'A block runs at the desk' : 'The desk'} />}
+      {room.desk !== null && inTray > 0 && (
         <Pixel
           id="prop1x1.mailtray"
           scale={K}
@@ -201,5 +209,36 @@ export function ShelfRoomArt({ s, room, picked, pick, open, write }: {
         />
       )}
     </div>
+  )
+}
+
+/**
+ * The sofa (prop3x2.sofa; the stock couch until it is drawn), and over it a sign with its key: the couch
+ * and the market are behind it. What is on, while the couch runs.
+ */
+function Sofa({ s, k, style, on, sit, leisure }: { s: MayorlyState; k: number; style: CSSProperties; on: boolean; sit: () => void; leisure: () => void }) {
+  const plays = s.desk.status !== 'idle' && s.desk.block?.kind === 'leisure' ? s.desk.block.label : null
+  const key = keysFor('shelf.couch', s.settings).map(keyLabel)[0]
+  return (
+    <button
+      type="button"
+      className={`shelf-sofa ${on ? 'is-on' : ''}`}
+      style={{ ...style, width: SOFA.w * k, height: SOFA.h * k }}
+      aria-label={`Leisure: the couch and the market${plays ? `. On the couch: ${plays}` : ''}`}
+      onClick={leisure}
+      onMouseEnter={sit}
+      onFocus={sit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+      }}
+      {...tip('shelf.couch', 'open Leisure')}
+    >
+      <span className="shelf-sofa-sign">
+        <span className="caps">Leisure</span>
+        {plays && <span className="shelf-sofa-plays ellipsis">{plays}</span>}
+        {key && <kbd className="mono">{key}</kbd>}
+      </span>
+      <Pixel id="prop3x2.sofa" scale={k} className="shelf-sofa-px" fallback={<Couch className="shelf-sofa-plain" size={SOFA.w * k} weight="fill" aria-hidden />} />
+    </button>
   )
 }

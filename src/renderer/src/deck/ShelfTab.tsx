@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, Check, LockSimple, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Check, Couch, LockSimple, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
 import {
   completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, startOfDay, type Entry, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
@@ -31,7 +31,8 @@ import { isEnter } from '../../../shared/ime'
 // its name and numbers written on the pages. A narrow tab shows his scene small over
 // a grid of cards instead.
 
-export function ShelfTab({ s }: { s: MayorlyState }) {
+/** `leisure`: the sofa's other side, the couch and the market (LeisureTab.tsx). */
+export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void }) {
   const now = useNow(10_000)
   const today = dayStats(s, startOfDay(now), now)
   const [editing, setEditing] = useState<string | null>(null)
@@ -41,6 +42,12 @@ export function ShelfTab({ s }: { s: MayorlyState }) {
 
   // The keyboard on the grid: h j k l between bays, Enter opens, r edits, n writes a new one.
   const [cell, setCell] = useState(0)
+  // Right of the last bay stands the sofa, where the room shows.
+  const [sofa, setSofa] = useState(false)
+  const pick = (i: number) => {
+    setSofa(false)
+    setCell(i)
+  }
   const slotKey = slots.map((l) => l?.id ?? '').join()
   useEffect(() => {
     if (open || editing) return
@@ -62,8 +69,15 @@ export function ShelfTab({ s }: { s: MayorlyState }) {
         return between.find((i) => i !== c && reach[i] && (d > 0 ? i > c : i < c)) ?? c
       }
       let handled = true
-      if (a === 'shelf.left') setCell((c) => step(c, -1))
-      else if (a === 'shelf.right') setCell((c) => step(c, 1))
+      if (a === 'shelf.couch' || (a === 'shelf.open' && sofa)) leisure()
+      else if (a === 'shelf.left' && sofa) setSofa(false)
+      else if (sofa && (a === 'shelf.right' || a === 'shelf.up' || a === 'shelf.down')) handled = true
+      else if (sofa && a === 'shelf.edit') handled = false
+      else if (a === 'shelf.left') setCell((c) => step(c, -1))
+      else if (a === 'shelf.right') {
+        if (hasSofa.current && step(cell, 1) === cell) setSofa(true)
+        else setCell((c) => step(c, 1))
+      }
       else if (a === 'shelf.up') setCell((c) => step(c, -3))
       else if (a === 'shelf.down') setCell((c) => step(c, 3))
       else if (a === 'shelf.open') {
@@ -87,7 +101,9 @@ export function ShelfTab({ s }: { s: MayorlyState }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editing, cell, slotKey, firstEmpty])
+  }, [open, editing, cell, slotKey, firstEmpty, sofa, leisure])
+
+  const hasSofa = useRef(false)
 
   // The room's size: the tab's width, and the height the deck shows without scrolling.
   const wrap = useRef<HTMLDivElement>(null)
@@ -121,6 +137,7 @@ export function ShelfTab({ s }: { s: MayorlyState }) {
   }
 
   const room = size && art('prop2x4.bookshelf') ? roomLayout(size.w, size.h, !!art('char.clerk.stand')) : null
+  hasSofa.current = !!room
   const note = (
     <p className="shelf-note dim">
       {s.ledgers.length} of {LEDGER_CAP} bays. Each ledger carries a criterion; the clerk files against the criterion, not the name.
@@ -194,7 +211,7 @@ export function ShelfTab({ s }: { s: MayorlyState }) {
     return (
       <div className="shelf shelf-in-room" ref={wrap}>
         <div className="shelf-room" style={{ height: room.height, '--k': `${k}px` } as CSSProperties}>
-          <ShelfRoomArt s={s} room={room} picked={shown} pick={setCell} open={setOpen} write={write} />
+          <ShelfRoomArt s={s} room={room} picked={shown} pick={pick} open={setOpen} write={write} sofa={sofa} sit={() => setSofa(true)} leisure={leisure} />
           <div className="shelf-room-cards">
             {form ? (
               // The form takes the wall left of the shelf, where the open ledger lies.
@@ -229,6 +246,7 @@ export function ShelfTab({ s }: { s: MayorlyState }) {
       <div className="shelf-head">
         <ShelfScene s={s} open={setOpen} />
         {note}
+        <button type="button" className="btn" onClick={leisure} {...tip('shelf.couch', 'open Leisure')}><ArtIcon id="icon.couch" size={15} fallback={<Couch size={15} />} /> Leisure</button>
       </div>
       <div className="shelf-grid">
         {slots.map((_, i) => (i === editingSlot ? form : card(i)))}

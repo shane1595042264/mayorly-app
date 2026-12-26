@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BASE, BAYS, CLERK, DESK, OPEN, PAGES, PER_BAY, placeFurniture, ROOM, roomLayout, SCENE, SHELF, SPINE, spineAt, TILE, WALL_STEP, wallRows } from './shelfLayout'
+import { BASE, BAYS, CLERK, DESK, OPEN, PAGES, PER_BAY, placeFurniture, ROOM, roomLayout, SCENE, SHELF, SOFA, SPINE, spineAt, TILE, WALL_STEP, wallRows } from './shelfLayout'
 
 describe('the shelf scene', () => {
   it('stands the nine spines where the bookshelf slot sketches them', () => {
@@ -56,40 +56,58 @@ describe('the shelf scene', () => {
   })
 
   it('puts the shelf in the middle of the room, as big as the tab allows, at a whole scale', () => {
-    const r = roomLayout(1180, 640, false)!
+    const r = roomLayout(1500, 500, false)!
     expect(r.k).toBe(6)
-    expect(Math.abs(r.shelf + (SHELF.w * r.k) / 2 - 1180 / 2)).toBeLessThanOrEqual(1)
-    for (const v of [r.shelf, r.shelfTop, r.deskTop, r.desk, r.book.left, r.book.top]) expect(Number.isInteger(v)).toBe(true)
+    expect(Math.abs(r.shelf + (SHELF.w * r.k) / 2 - 1500 / 2)).toBeLessThanOrEqual(1)
+    for (const v of [r.shelf, r.shelfTop, r.deskTop, r.desk!, r.sofa, r.book.left, r.book.top]) expect(Number.isInteger(v)).toBe(true)
     expect(Number.isInteger(r.shelfTop / r.k) && Number.isInteger(r.deskTop / r.k)).toBe(true)
     expect(r.height).toBeLessThanOrEqual(640)
-    // The shelf and the desk stand on the floor, four art pixels into it; the desk at the right.
+    // The shelf, the sofa and the desk stand on the floor, four art pixels into it; the desk at the right.
     expect(r.shelfTop + SHELF.h * r.k).toBe((r.wall + 4) * r.k)
     expect(r.deskTop + DESK.h * r.k).toBe((r.wall + 4) * r.k)
-    expect(r.desk).toBeGreaterThanOrEqual(r.shelf + (SHELF.w + ROOM.gap) * r.k)
-    expect(r.desk + (DESK.w + ROOM.margin) * r.k).toBe(1180)
+    expect(SOFA.h).toBe(DESK.h)
+    expect(r.desk! + (DESK.w + r.margin) * r.k).toBe(1500)
+    // Where the sofa needs the room, the shelf stands left of the middle, and nothing gets smaller for it.
+    const tight = roomLayout(1180, 640, false)!
+    expect(tight.k).toBe(6)
+    expect(tight.shelf + (SHELF.w * tight.k) / 2).toBeLessThan(1180 / 2)
+  })
+
+  it('stands the sofa between the shelf and the desk, clear of both, and whole in every room', () => {
+    for (const clerk of [false, true]) for (const [w, h] of [[1500, 640], [1180, 640], [1292, 560], [900, 900], [1920, 1000], [700, 420], [660, 900]]) {
+      const r = roomLayout(w, h, clerk)
+      if (!r) continue
+      const from = r.clerk === null ? r.shelf + SHELF.w * r.k : r.clerk + CLERK.w * r.k
+      expect(r.sofa).toBeGreaterThanOrEqual(from + r.gap * r.k)
+      expect(r.sofa + SOFA.w * r.k).toBeLessThanOrEqual(r.desk === null ? w - r.margin * r.k : r.desk - r.gap * r.k)
+    }
+    // Closer together before it gets smaller: the deck as it opens on a laptop.
+    expect(roomLayout(1114, 578, false)).toMatchObject({ k: 6, gap: ROOM.snug.gap, desk: expect.any(Number) })
+    expect(roomLayout(1180, 500, false)).toMatchObject({ k: 6, gap: ROOM.gap })
+    // The desk only shows something: where there is no room for both it goes, and the sofa stays.
+    expect(roomLayout(900, 900, false)).toMatchObject({ k: 4, desk: expect.any(Number) })
+    expect(roomLayout(700, 900, false)).toMatchObject({ k: 4, desk: null })
   })
 
   it('opens the ledger whole on the wall left of the shelf', () => {
     for (const [w, h] of [[1180, 640], [1292, 560], [900, 900], [1920, 1000], [700, 420]]) {
       const r = roomLayout(w, h, false)!
-      expect(r.book.left).toBeGreaterThanOrEqual(ROOM.margin * r.k)
-      expect(r.book.left + OPEN.w * r.k).toBeLessThanOrEqual(r.shelf - ROOM.gap * r.k)
+      expect(r.book.left).toBeGreaterThanOrEqual(r.margin * r.k)
+      expect(r.book.left + OPEN.w * r.k).toBeLessThanOrEqual(r.shelf - r.gap * r.k)
       expect(r.book.top).toBeGreaterThanOrEqual(0)
       expect(r.book.top + OPEN.h * r.k).toBeLessThanOrEqual(r.height)
-      expect(r.side.left + r.side.width).toBe(r.shelf - ROOM.gap * r.k)
+      expect(r.side.left + r.side.width).toBe(r.shelf - r.gap * r.k)
     }
   })
 
   it('shrinks the room for a short or narrow tab, and gives way to the small scene when it cannot fit', () => {
     expect(roomLayout(1180, 450, false)!.k).toBe(5)
     expect(roomLayout(1920, 1000, false)!.k).toBe(8)
-    expect(roomLayout(900, 900, false)!.k).toBe(5)
-    expect(roomLayout(700, 900, false)!.k).toBe(4)
-    expect(roomLayout(650, 900, false)).toBeNull()
+    expect(roomLayout(590, 900, false)).toBeNull()
     expect(roomLayout(1180, 300, false)).toBeNull()
     const clerk = roomLayout(1400, 700, true)!
     expect(clerk.clerk!).toBeGreaterThanOrEqual(clerk.shelf + SHELF.w * clerk.k)
-    expect(clerk.clerk! + CLERK.w * clerk.k).toBeLessThanOrEqual(clerk.desk)
+    expect(clerk.clerk! + CLERK.w * clerk.k).toBeLessThanOrEqual(clerk.sofa)
   })
 
   it('lets the wall grow above the shelf in a tall tab, within reason', () => {

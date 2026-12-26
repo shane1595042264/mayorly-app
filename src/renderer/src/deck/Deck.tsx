@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { ChatCircleText, X } from '@phosphor-icons/react'
 import { balance, type MayorlyState } from '@core/index'
@@ -24,8 +24,13 @@ import { Feedback } from './Feedback'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 
-const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Leisure', 'Record', 'AI', 'Settings'] as const
-type Tab = (typeof TABS)[number]
+const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Record', 'AI', 'Settings'] as const
+/** Leisure has no tab of its own: it is behind the sofa in the Shelf's room, and asked for by its name as the tabs are. */
+type Tab = (typeof TABS)[number] | 'Leisure'
+const isTab = (t: string): t is Tab => t === 'Leisure' || (TABS as readonly string[]).includes(t)
+/** The tab a page stands under, and where it is in their order. */
+const under = (t: Tab): (typeof TABS)[number] => (t === 'Leisure' ? 'Shelf' : t)
+const place = (t: Tab): number => TABS.indexOf(under(t)) + (t === 'Leisure' ? 0.5 : 0)
 
 let remembered: Tab = 'Flow'
 
@@ -35,7 +40,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   // A shelf with no ledgers is where a new install starts.
   const [tab, setTabState] = useState<Tab>(() => {
     const asked = takeDeckTab()
-    if (asked && (TABS as readonly string[]).includes(asked)) return (remembered = asked as Tab)
+    if (asked && isTab(asked)) return (remembered = asked)
     return hasCalendarAsk() ? 'Calendar' : s.ledgers.length === 0 && remembered === 'Flow' ? 'Shelf' : remembered
   })
   const [keymap, setKeymap] = useState(false)
@@ -57,7 +62,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   // The schedule hotkey with the deck already open: that tab, now.
   useEffect(() => onDeckTab((t) => {
     takeDeckTab()
-    if ((TABS as readonly string[]).includes(t)) setTab(t as Tab)
+    if (isTab(t)) setTab(t)
   }), [])
   const closeNotes = () => setNews(null)
   // Feedback: the header's button, the tray's Send feedback, or a screenshot taken while the deck is open.
@@ -76,11 +81,15 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   /** Which way the last tab change went: the new page slides in from that side. */
   const turn = useRef(1)
   const setTab = (t: Tab) => {
-    turn.current = TABS.indexOf(t) >= TABS.indexOf(remembered as Tab) ? 1 : -1
+    turn.current = place(t) >= place(remembered) ? 1 : -1
     remembered = t
     setTabState(t)
     sfx.tick()
   }
+
+  // The sofa in the Shelf's room, and the way back.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const [toLeisure, toShelf] = useMemo(() => [() => setTab('Leisure'), () => setTab('Shelf')], [])
 
   // The deck's own keys, from the keymap: close, the tabs, and the Keymap screen itself.
   useEffect(() => {
@@ -94,12 +103,12 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
       if (e.altKey || e.ctrlKey || e.metaKey) return
       const st = current()
       const a = st ? actionFor(e, 'deck', st.settings) : null
-      const i = TABS.indexOf(remembered)
+      const i = TABS.indexOf(under(remembered))
       if (a === 'deck.close') close()
       else if (a === 'deck.prevTab') setTab(TABS[(i + TABS.length - 1) % TABS.length])
       else if (a === 'deck.nextTab') setTab(TABS[(i + 1) % TABS.length])
       else if (a === 'deck.keymap') setKeymap(true)
-      else if (!a && !e.shiftKey && /^[1-8]$/.test(e.key)) setTab(TABS[Number(e.key) - 1])
+      else if (!a && !e.shiftKey && /^[1-7]$/.test(e.key)) setTab(TABS[Number(e.key) - 1])
       else return
       e.preventDefault()
       recordUse(a ?? 'deck.tab')
@@ -136,10 +145,10 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
           <nav className="tabs" role="tablist">
             <span className="key">Q</span>
             {TABS.map((t, i) => (
-              <button key={t} id={`tab-${t}`} role="tab" aria-selected={tab === t} aria-controls="deck-panel" className={`tab caps ${tab === t ? 'on' : ''}`} onClick={() => setTab(t)} {...tip('deck.tab', `open ${t}`, String(i + 1))}>
+              <button key={t} id={`tab-${t}`} role="tab" aria-selected={under(tab) === t} aria-controls="deck-panel" className={`tab caps ${under(tab) === t ? 'on' : ''}`} onClick={() => setTab(t)} {...tip('deck.tab', `open ${t}`, String(i + 1))}>
                 {t}
                 <span className="tab-n mono num" aria-hidden="true">{i + 1}</span>
-                {tab === t && <motion.i layoutId="tab-bar" className="tab-bar" />}
+                {under(tab) === t && <motion.i layoutId="tab-bar" className="tab-bar" />}
               </button>
             ))}
             <span className="key">E</span>
@@ -166,16 +175,16 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
           className="deck-body"
           role="tabpanel"
           id="deck-panel"
-          aria-labelledby={`tab-${tab}`}
+          aria-labelledby={`tab-${under(tab)}`}
           initial={reduce ? false : { opacity: 0, x: 28 * turn.current }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ type: 'spring', stiffness: 520, damping: 26 }}
         >
           {tab === 'Flow' && <FlowTab s={s} />}
           {tab === 'Calendar' && <CalendarTab s={s} />}
-          {tab === 'Shelf' && <ShelfTab s={s} />}
+          {tab === 'Shelf' && <ShelfTab s={s} leisure={toLeisure} />}
           {tab === 'Chores' && <ChoresTab s={s} />}
-          {tab === 'Leisure' && <LeisureTab s={s} />}
+          {tab === 'Leisure' && <LeisureTab s={s} back={toShelf} />}
           {tab === 'Record' && <RecordTab s={s} />}
           {tab === 'AI' && <AiTab s={s} />}
           {tab === 'Settings' && <SettingsTab s={s} kind={kind} openKeymap={() => setKeymap(true)} openNotes={openNotes} />}
