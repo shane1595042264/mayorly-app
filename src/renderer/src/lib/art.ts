@@ -15,10 +15,15 @@ export interface ArtSpec {
   w: number
   h: number
   frames: number
+  /** How long each frame stays, in ms, where the strip has a time for each (`ms` in its slot in mayorly-assets). */
+  ms?: number[]
 }
 
 const PET: ArtSpec = { w: 24, h: 24, frames: 1 }
 const ICON: ArtSpec = { w: 16, h: 16, frames: 1 }
+/** A strip of the pet, one 24x24 frame for each time given. */
+const moves = (...ms: number[]): ArtSpec => ({ w: 24, h: 24, frames: ms.length, ms })
+const RUN = moves(120, 120, 120, 120)
 
 /** Every sprite the app knows, by its slot id in mayorly-assets, with its canvas (classes.json there). */
 export const ART = {
@@ -37,13 +42,32 @@ export const ART = {
   'icon.ledger.open': ICON,
   'icon.ledger.closed': ICON,
   'icon.ledger.locked': ICON,
-  'pet.tomato.work': { w: 24, h: 24, frames: 2 },
+  'pet.tomato.work': moves(500, 500),
   'pet.tomato.rest': PET,
   'pet.tomato.couch': PET,
   'pet.tomato.hold': PET,
-  'pet.tomato.idle': PET,
-  'pet.tomato.held': PET,
   'pet.tomato.gaming': PET,
+  'pet.tomato.idle': moves(2010, 990, 1260, 2340),
+  'pet.tomato.work.loop': moves(180, 180, 180, 280),
+  'pet.tomato.ready': moves(225, 225, 225, 335),
+  'pet.tomato.hold.loop': moves(225, 225, 225, 335),
+  'pet.tomato.rest.loop': moves(420, 420, 420, 600),
+  'pet.tomato.couch.loop': moves(300, 300, 300, 500),
+  'pet.tomato.gaming.loop': moves(200, 200, 200, 300),
+  'pet.tomato.look': moves(350, 350, 350, 350, 350, 350, 350, 350),
+  'pet.tomato.held': moves(500, 500),
+  'pet.tomato.run.right': RUN,
+  'pet.tomato.run.left': RUN,
+  'pet.tomato.run.up': RUN,
+  'pet.tomato.run.down': RUN,
+  'pet.tomato.run.up_right': RUN,
+  'pet.tomato.run.up_left': RUN,
+  'pet.tomato.run.down_right': RUN,
+  'pet.tomato.run.down_left': RUN,
+  'pet.tomato.wave': moves(140, 140, 140, 280),
+  'pet.tomato.cheer': moves(175, 175, 175, 315),
+  'pet.tomato.think': moves(225, 225, 225, 355),
+  'pet.tomato.oops': moves(280, 280, 280, 380),
   'prop1x1.mailtray': ICON,
   'prop2x2.desk.idle': { w: 32, h: 32, frames: 1 },
   'prop2x2.desk.working': { w: 32, h: 32, frames: 1 },

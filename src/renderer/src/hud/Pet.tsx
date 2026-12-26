@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, MicrophoneSlash } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
 import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
@@ -11,10 +11,12 @@ import { PixelNumber } from '../lib/PixelNumber'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
-import { useSecond } from '../store'
+import { useHudEvents, useSecond } from '../store'
 import { EyeMeter } from './EyeMeter'
 import { Stats } from './Stat'
-import { PetSprite, drawnPet, petStates, type PetTone } from './PetSprite'
+import { PetSprite, petDrawn } from './PetSprite'
+import { drawnPlay, petPlays, type PetMoment, type PetTone } from './petMoves'
+import { usePetWay } from './usePetWay'
 import { tip } from '../lib/tips'
 
 // The resting HUD is the founder's tomato holding one sign: the clock while a block
@@ -54,6 +56,8 @@ interface Props {
   notice: string | null
   /** It has to be read: over an open panel where no place is clear of it. */
   must?: boolean
+  /** What it says is that something did not work. */
+  oops?: boolean
   /** The schedule's quiet line after a switch off it: under the tomato when there is room, breathing. */
   nudge: string | null
   /** This computer's id, null until the shell says; the desk may be running on another one. */
@@ -97,7 +101,7 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
   const now = useSecond(s)
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
@@ -119,6 +123,15 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     if (dragging) setHover(false)
   }, [dragging])
 
+  const { run, look, side: runs, carried } = usePetWay(dragging)
+  // Something it does once, where the founder has drawn it doing that.
+  const [moment, setMoment] = useState<PetMoment | null>(null)
+  const act = (m: PetMoment) => petDrawn(m) && setMoment(m)
+  // Hello, once a page: Mayorly has opened.
+  useEffect(() => { act('wave') }, [])
+  useHudEvents(useCallback((events) => { if (events.some((e) => e.type === 'cleared')) act('cheer') }, []))
+  const failed = oops ? notice : null
+  useEffect(() => { if (failed) act('oops') }, [failed])
 
   let sign: string
   let tone: PetTone
@@ -140,11 +153,16 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     tone = v.status === 'paused' ? 'hold' : v.status === 'ready' ? 'ready' : v.block.kind === 'leisure' ? 'couch' : v.block.kind === 'focus' ? 'live' : 'rest'
   }
   const gaming = s.settings.gaming
-  // The founder's drawing for what the pet is doing (PetSprite), or null for the plain tomato.
-  const drawn = drawnPet(petStates({ gaming, held: dragging, tone }))
-  // The plain tomato breathes through a focus block; a drawing is never scaled, and the drawn work
-  // loop's two frames are its breath.
+  // A block has ended and the next one is yours to start.
+  const waits = tone === 'ready'
+  useEffect(() => { if (waits) act('wave') }, [waits])
+  // The founder's drawing for what the pet is doing (petMoves), or null for the plain tomato.
+  const drawn = drawnPlay(petPlays({ gaming, held: dragging, run, side: runs, moment, thinking: !!voice?.thinking, look, tone }), petDrawn)
+  // The plain tomato breathes through a focus block; a drawing is never scaled, and the frames of the
+  // work loop are its breath.
   const breathing = tone === 'live' && !reduce && !dragging && !drawn
+  // Thinking is a bob until the founder has drawn it doing that.
+  const bobs = !!voice?.thinking && drawn?.state !== 'think'
   // Hover says only what the pet does not already show: how to start when idle, how to get back to the other session.
   const back = v ? switchTarget(s) : null
   // Idle with a block coming up within two hours: the plan's next step, not the deploy hint.
@@ -238,6 +256,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             if (!moved && Math.hypot(ev.screenX - down.x, ev.screenY - down.y) < DRAG_PX) return
             moved = true
             track(ev)
+            carried(desk)
             onDrag(page)
           }
           function onUp(ev: PointerEvent) {
@@ -362,14 +381,14 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             animate={
               reduce || dragging ? { y: 0, scale: 1 }
                 : hop ? { y: [0, -15, 0, -6, 0], scale: 1 }
-                : voice?.thinking ? { y: [0, -THINK_PX, 0], scale: 1 }
+                : bobs ? { y: [0, -THINK_PX, 0], scale: 1 }
                 : hover ? { y: [0, -6, 0], scale: 1 }
                   : breathing ? { y: 0, scale: [1, 1.04, 1] }
                     : { y: 0, scale: 1 }
             }
             transition={
               hop ? { duration: HOP_S * 1.7, times: [0, 0.3, 0.62, 0.8, 1], ease: 'easeOut' }
-                : voice?.thinking ? { duration: 0.84, repeat: Infinity, ease: 'easeInOut' }
+                : bobs ? { duration: 0.84, repeat: Infinity, ease: 'easeInOut' }
                 : hover ? { duration: HOP_S, ease: 'easeOut' }
                 : breathing ? { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
                   : { duration: 0.2 }
@@ -379,8 +398,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
                 test are the same 48x48 whatever the pet is wearing. */}
             <img className={`pet-sprite ${drawn ? 'is-drawn' : ''}`} src={art('icon.tomato')} alt="" draggable={false} />
             {/* The founder's drawing for this state (gaming mode's headset among them), centred on the
-                tomato at the same 3x on whole pixels; held still while carried. */}
-            {drawn && <PetSprite state={drawn} still={dragging} />}
+                tomato at the same 3x on whole pixels. */}
+            {drawn && <PetSprite key={drawn.state} {...drawn} onOver={() => setMoment(null)} />}
             {moving && <span className="pet-resize" title="Drag to resize" aria-hidden {...handle} />}
           </motion.div>
           {/* On its own over the tomato, which hops under it. */}

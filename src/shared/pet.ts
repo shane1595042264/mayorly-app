@@ -250,3 +250,45 @@ export function cornerAnchor(area: Rect, corner: 1 | 2 | 3 | 4, scale: number, r
     y: top ? area.y + margin + TOMATO * scale : area.y + area.height - margin - reserve,
   }
 }
+
+// ---- the ways it looks and runs ----------------------------------------------------
+
+/** The eight ways the tomato looks and runs, clockwise from straight up: the frames of pet.tomato.look in their order, and the runs by name. */
+export const WAYS = ['up', 'up_right', 'right', 'down_right', 'down', 'down_left', 'left', 'up_left'] as const
+
+/** How far off its middle a way is kept, in eighths of a turn: past half, or a hand near the line between two would have it flicker. */
+const WAY_HOLD = 0.7
+
+/** Which way (dx, dy) goes, by its place in WAYS; `was` stands until it is clearly another. */
+export function wayOf(dx: number, dy: number, was: number | null = null): number {
+  const turn = Math.atan2(dx, -dy) / (Math.PI / 4)
+  if (was !== null && Math.abs(((turn - was + 12) % 8) - 4) < WAY_HOLD) return was
+  return (Math.round(turn) + 8) % 8
+}
+
+/** The pointer this near the tomato's middle is looked at, but on the tomato itself, and until it has lain still this long. */
+export const LOOK = { near: 170, over: 30, restMs: 2500 }
+
+/** Which way the tomato (its bottom centre at `a`) looks to see the pointer, or null where it does not look. */
+export function lookAt(p: Point, a: Point, scale: number, was: number | null = null): number | null {
+  const dx = p.x - a.x
+  const dy = p.y - (a.y - (TOMATO / 2) * scale)
+  const d = Math.hypot(dx, dy)
+  return d > LOOK.near + (TOMATO / 2) * (scale - 1) || d < LOOK.over * scale ? null : wayOf(dx, dy, was)
+}
+
+/** Carried this far it has gone some way; carried no further for this long it is only held. */
+export const RUN = { stepPx: 8, stillMs: 180 }
+
+/** Where a carried tomato last was, a step at a time, and which way that step went. */
+export interface Carry extends Point {
+  way: number | null
+}
+
+/** The next step of a tomato being carried, or the same one while it has not gone far enough to say. */
+export function carryStep(c: Carry | null, p: Point): Carry {
+  if (!c) return { x: p.x, y: p.y, way: null }
+  const dx = p.x - c.x
+  const dy = p.y - c.y
+  return Math.hypot(dx, dy) < RUN.stepPx ? c : { x: p.x, y: p.y, way: wayOf(dx, dy, c.way) }
+}

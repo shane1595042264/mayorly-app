@@ -4,7 +4,8 @@ import { ART, art, glyphArt, specOf, type ArtId, type ArtSpec } from '../lib/art
 import { Pixel, PixelAnim } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
 import { GLYPH_NAMES, Glyph } from '../lib/glyphs'
-import { PET_ART, PetSprite, type PetState } from '../hud/PetSprite'
+import { PetSprite, petArt } from '../hud/PetSprite'
+import { PET_STATES, type PetState } from '../hud/petMoves'
 import { ShelfScene } from '../deck/ShelfScene'
 import { SCENE } from '../deck/shelfLayout'
 import { ui9Frame } from '../deck/ui9'
@@ -194,7 +195,7 @@ const WINDOW = { w: PET.width + INSET.x * 2, h: PET.height + INSET.y * 2 }
 /** The sign's column ends this far from the tomato (`.pet` in hud.css). */
 const GAP = 10
 /** The sign's colour by state, as Pet.tsx gives `.pet-sign` its tone; a carried or hopping pet is at work. */
-const TONE: Partial<Record<PetState, string>> = { rest: 'rest', couch: 'couch', hold: 'hold', idle: 'idle' }
+const TONE: Partial<Record<PetState, string>> = { rest: 'rest', 'rest.loop': 'rest', couch: 'couch', 'couch.loop': 'couch', hold: 'hold', 'hold.loop': 'hold', ready: 'ready', idle: 'idle' }
 const [SIGN, COUNT] = READOUTS
 
 /**
@@ -203,7 +204,7 @@ const [SIGN, COUNT] = READOUTS
  * tomato, or the plain tomato with a dashed box where the drawing will go.
  */
 function Corner({ state }: { state: PetState }) {
-  const id = PET_ART[state]
+  const id = petArt(state)
   const s = specOf(id)
   const tone = TONE[state] ?? 'live'
   // Where PetSprite puts a drawing: whole art pixels out from the tomato's corner.
@@ -242,7 +243,7 @@ function Corner({ state }: { state: PetState }) {
 }
 
 function PetTile({ state }: { state: PetState }) {
-  const id = PET_ART[state]
+  const id = petArt(state)
   const copy = PET_COPY[state] ?? { where: `The pet: ${state}.`, today: 'the plain tomato.' }
   return (
     <Tile id={id} where={copy.where} today={copy.today}>
@@ -291,11 +292,11 @@ interface Section {
   tiles: ReactNode[]
 }
 
-/** The page: the groups in catalog.ts, the pet from PET_ART, the glyphs present, and anything else lib/art.ts knows. */
+/** The page: the groups in catalog.ts, the pet from PET_STATES, the glyphs present, and anything else lib/art.ts knows. */
 function sections(): Section[] {
-  const states = Object.keys(PET_ART) as PetState[]
+  const states = PET_STATES
   const out: Section[] = GROUPS.map((g) => {
-    if (g.key === 'pet') return { ...g, ids: states.map((st) => PET_ART[st]), tiles: states.map((st) => <PetTile key={st} state={st} />) }
+    if (g.key === 'pet') return { ...g, ids: states.map(petArt), tiles: states.map((st) => <PetTile key={st} state={st} />) }
     const items = g.key === 'glyphs' ? glyphNames().map(glyphItem) : g.items
     const tiles = items.map((it) => {
       const unknown = g.key === 'glyphs' && !GLYPH_NAMES.includes(glyphName(it.id))

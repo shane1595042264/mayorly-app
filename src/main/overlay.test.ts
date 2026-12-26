@@ -275,3 +275,48 @@ describe('lightning', () => {
     expect(sent()).toHaveLength(2)
   })
 })
+
+describe('the ways the tomato looks and runs', () => {
+  const told = (win: any) => win.webContents.sent.filter((x: any) => x[0] === 'mayorly:pet-way').map((x: any) => x[1])
+
+  it.each(['win32', 'darwin'] as const)('looks at a pointer that comes near, and away from one that lies still or has gone, on %s', async (platform) => {
+    const { win } = await overlay(platform)
+    // Its home corner: the pet's window on a Mac says where; on Windows the layout does.
+    const pet = platform === 'win32' ? win.webContents.sent.filter((x: any) => x[0] === 'mayorly:layout').at(-1)[1].pet : null
+    const b = win.getBounds()
+    const mid = pet ? { x: pet.x, y: pet.y - 24 } : { x: b.x + b.width - 12 - 24, y: b.y + b.height - 12 - 24 }
+    h.cursor = { x: mid.x - 100, y: mid.y }
+    await vi.advanceTimersByTimeAsync(400)
+    expect(told(win)).toEqual([{ look: 6 }])
+    h.cursor = { x: mid.x - 5, y: mid.y - 100 }
+    await vi.advanceTimersByTimeAsync(400)
+    expect(told(win).at(-1)).toEqual({ look: 0 })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(told(win).at(-1)).toEqual({ look: null })
+    h.cursor = { x: mid.x - 80, y: mid.y - 80 }
+    await vi.advanceTimersByTimeAsync(400)
+    expect(told(win).at(-1)).toEqual({ look: 7 })
+    h.cursor = { x: 5, y: 5 }
+    await vi.advanceTimersByTimeAsync(400)
+    expect(told(win).at(-1)).toEqual({ look: null })
+    expect(told(win)).toHaveLength(5)
+  })
+
+  it('runs the way its window is dragged on a Mac, told at each step of it', async () => {
+    const { win } = await overlay('darwin')
+    const drag = (dx: number, dy: number) => {
+      const b = win.getBounds()
+      win.setBounds({ ...b, x: b.x + dx, y: b.y + dy })
+      win.emit('move')
+    }
+    for (let i = 0; i < 8; i++) drag(-3, 0)
+    expect(told(win)).toEqual([{ run: 6 }, { run: 6 }])
+    drag(0, -20)
+    expect(told(win).at(-1)).toEqual({ run: 0 })
+    // It settles, and the next drag begins from where it was left.
+    await vi.advanceTimersByTimeAsync(400)
+    const n = told(win).filter((w: any) => w.run !== undefined).length
+    drag(-2, 0)
+    expect(told(win).filter((w: any) => w.run !== undefined)).toHaveLength(n)
+  })
+})

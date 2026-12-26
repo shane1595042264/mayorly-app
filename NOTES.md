@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## The tomato learns to move
+
+- The tomato can run, look and react now, as soon as you draw it doing so: it runs the way you drag it, looks at your pointer when that comes near, waves hello, cheers when a task is done, thinks while it works out what you said, and is sorry when something did not work. Until a drawing is there it does what it did before. They are all waiting on the art desk.
+- Your own font has its place too: draw the letters on the art desk, and the big words, the deck's tabs and Immersive's title are set in it once A to Z, a to z, the digits and the usual marks are there.
+- The tomato on hold is your drawing of it now.
+
 ## Asked on Aside's new tab
 
 - A question asked on Aside's new tab counts as an AI prompt now, as in its popup and its side panel. Dictated and sent with a click, too.

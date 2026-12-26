@@ -27,6 +27,7 @@ const bridge: Bridge = {
   setCaption: (text, style) => ipcRenderer.send(IPC.setCaption, text, style),
   onCaption: (fn) => sub(IPC.caption, fn),
   onLayout: (fn) => sub(IPC.layout, fn),
+  onPetWay: (fn) => sub(IPC.petWay, fn),
   accountsAvailable: () => ipcRenderer.invoke(IPC.accountsAvailable),
   getAccount: () => ipcRenderer.invoke(IPC.getAccount),
   signIn: () => ipcRenderer.invoke(IPC.signIn),

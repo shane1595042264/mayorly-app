@@ -1,0 +1,21 @@
+/* Where the founder's font is worn (lib/ownFont.ts), at sizes where its pixels are whole ones of the screen's: tens. */
+.own-font {
+  --font-own: 'Mayorly', var(--font-ui);
+}
+.own-font .impact-title,
+.own-font .imm-title,
+.own-font .impact-kicker,
+.own-font .tip-kicker,
+.own-font .deck-mark,
+.own-font .deck .tab {
+  font-family: var(--font-own);
+  font-weight: 400;
+  font-kerning: none;
+  letter-spacing: 0;
+}
+.own-font .impact-title { font-size: round(clamp(40px, 5.4vw, 90px), 10px); line-height: 1.2; }
+.own-font .imm-title { font-size: round(clamp(40px, min(8.4vw, 11vh), 170px), 10px); line-height: 1.2; }
+.own-font .impact-kicker,
+.own-font .tip-kicker,
+.own-font .deck-mark,
+.own-font .deck .tab { font-size: 20px; }

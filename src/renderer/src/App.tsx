@@ -713,6 +713,7 @@ export function App() {
         compact={layout.compact}
         notice={clerk?.text ?? pop ?? warning}
         must={clerk?.must}
+        oops={clerk ? clerk.oops : !pop && !!warning}
         nudge={nudge}
         anchor={anchor}
         area={area}

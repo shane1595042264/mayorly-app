@@ -5,7 +5,7 @@ import {
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
 import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, nextStrike, previewImpact, voiceImpact, type Impact, type Strike } from '../../../shared/impact'
-import { choreBox, clampAnchor, cornerAnchor, homeAnchor, petBox, sideOf, type Point } from '../../../shared/pet'
+import { LOOK, choreBox, clampAnchor, cornerAnchor, homeAnchor, lookAt, petBox, sideOf, type Point } from '../../../shared/pet'
 import { BUILD } from '../../../shared/build'
 import { sampleHistory } from '../../../shared/feedback'
 import { machineZone, replanAction } from '../../../shared/windows'
@@ -312,6 +312,22 @@ export function createWebBridge(): Bridge {
     onCaption: () => () => {},
     getLayout: async () => layout(),
     onLayout: (fn) => sub(layoutSubs, fn),
+    onPetWay: (fn) => {
+      // The page is the shell here: the pointer is wherever it moved last, and lies still after a while.
+      let look: number | null = null
+      let timer = 0
+      const tell = (way: number | null) => {
+        if (way !== look) fn({ look: (look = way) })
+      }
+      const move = (e: PointerEvent) => {
+        window.clearTimeout(timer)
+        const a = layout().pet
+        tell(a ? lookAt({ x: e.clientX, y: e.clientY }, a, state.settings.hudScale, look) : null)
+        if (look !== null) timer = window.setTimeout(() => tell(null), LOOK.restMs)
+      }
+      window.addEventListener('pointermove', move, { passive: true })
+      return () => window.removeEventListener('pointermove', move)
+    },
     // The sample data has an account, so the parts of Settings that need one can be seen.
     accountsAvailable: async () => demo,
     getAccount: async () => (demo ? { email: 'you@example.com', name: 'You', avatarUrl: null } : null),

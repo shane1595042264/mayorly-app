@@ -115,7 +115,7 @@ export function leagueRule(o: {
     const last = steps[steps.length - 1]
     log.info('[league]', `your match started: ${(acted.length ? acted : steps).map((x) => x.why).join(', then ')}${last?.to ? ` (${last.to})` : ''}`)
     if (acted.length) o.say({ phase: 'done', text: `League match: on ${o.title(onDeskId(engine.state))}` })
-    else if (last?.why === 'no coin for the couch') o.say({ phase: 'done', text: 'League match: no coin for the couch' })
+    else if (last?.why === 'no coin for the couch') o.say({ phase: 'done', oops: true, text: 'League match: no coin for the couch' })
   }
 
   // Mayorly restarted mid-match: the League task the launch paused runs on; anything else stays.

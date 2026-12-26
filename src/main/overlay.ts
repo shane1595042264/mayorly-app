@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode, type VoiceBoard } from '../shared/bridge'
-import { CAPTION, DRAWER, LOG, TASKBAR, TOMATO, anchorInBox, besideStats, captionBox, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, nearPet, overlaps, panelBox, petBox, sideOf, type PanelWhere, type Side } from '../shared/pet'
+import { CAPTION, DRAWER, LOG, TASKBAR, LOOK, TOMATO, anchorInBox, besideStats, captionBox, carryStep, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, lookAt, nearPet, overlaps, panelBox, petBox, sideOf, type Carry, type PanelWhere, type Side } from '../shared/pet'
 import { framesOn, nextStrike, reachOf, sweepOf, wallsOf, type Conductors, type Impact, type Strike } from '../shared/impact'
 
 /** Windows: the panels drawn beside the pet in the click-through overlay, where only they and the pet take the pointer. */
@@ -614,6 +614,10 @@ export class Overlay {
       this.syncChore()
       this.sendLayout()
     }
+    // The tomato runs the way it is carried: the page hears of each step.
+    const step = carryStep(this.carry, this.win.getBounds())
+    if (step !== this.carry && step.way !== null) this.win.webContents.send(IPC.petWay, { run: step.way })
+    this.carry = step
     if (this.settle) clearTimeout(this.settle)
     this.settle = setTimeout(() => this.onMoved(), MOVE_SETTLE_MS)
   }
@@ -622,6 +626,7 @@ export class Overlay {
   private onMoved() {
     this.settle = null
     this.dragging = false
+    this.carry = null
     const b = this.win.getBounds()
     const wa = this.display().workArea
     const a: Anchor = anchorInBox(b, this.side(wa, this.anchor ?? this.defaultAnchor(wa)), this.scale)
@@ -1108,6 +1113,22 @@ export class Overlay {
   // over the pet takes the pointer, leaving lets it go. scripts/e2e-drag.ps1 drags the tomato with
   // real mouse input to hold this to account.
 
+  private carry: Carry | null = null
+  /** Which way the tomato looks, as the page was last told, and the pointer's last place and when it got there. */
+  private looks: number | null = null
+  private lookFrom = { x: NaN, y: NaN, at: 0 }
+
+  /** The tomato looks at a pointer that moves near it, and back to what it was doing once that has gone or lies still. */
+  private lookFor(p: Anchor | null) {
+    const now = Date.now()
+    if (p && (p.x !== this.lookFrom.x || p.y !== this.lookFrom.y)) this.lookFrom = { x: p.x, y: p.y, at: now }
+    const a = this.anchor ?? this.defaultAnchor(this.display().workArea)
+    const way = p && !this.dragging && !this.heldTimer && this.mode === 'field' && !this.petHidden() && now - this.lookFrom.at < LOOK.restMs ? lookAt(p, a, this.scale, this.looks) : null
+    if (way === this.looks) return
+    this.looks = way
+    if (!this.win.isDestroyed()) this.win.webContents.send(IPC.petWay, { look: way })
+  }
+
   private startHoverPoll() {
     if (this.hoverTimer) return
     this.scheduleHoverPoll(HOVER_POLL_MS)
@@ -1122,6 +1143,7 @@ export class Overlay {
   }
 
   private stopHoverPoll() {
+    this.lookFor(null)
     if (!this.hoverTimer) return
     clearTimeout(this.hoverTimer)
     this.hoverTimer = null
@@ -1138,6 +1160,7 @@ export class Overlay {
     const b = this.win.getBounds()
     const near = this.pollChore(p) || (p.x >= b.x - HOVER_NEAR_PX && p.x < b.x + b.width + HOVER_NEAR_PX && p.y >= b.y - HOVER_NEAR_PX && p.y < b.y + b.height + HOVER_NEAR_PX)
     const rests = p.x === this.cursor.x && p.y === this.cursor.y
+    this.lookFor(p)
     // Only once it rests there: on its way to the tomato, a press must not fall through to what is under it.
     const through = rests && near && this.eye && !this.dragging && besideStats(p, b, sideOf(this.display().workArea, this.anchor ?? p), this.scale, this.text)
     if (through !== this.through) {
@@ -1194,6 +1217,7 @@ export class Overlay {
     const over = this.onPet(p, a, b, 0)
     const near = over || this.onPet(p, a, b, PET_NEAR_PX)
     const moved = p.x !== this.cursor.x || p.y !== this.cursor.y
+    this.lookFor(p)
     this.cursor = { x: p.x, y: p.y, inside: over }
     const now = Date.now()
     if (over && !this.over) {

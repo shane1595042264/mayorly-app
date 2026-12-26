@@ -593,7 +593,7 @@ function boot() {
     const text = String(request ?? '').trim()
     if (!text) return null
     if (!clerk.enabled()) {
-      say({ phase: 'done', text: 'No working AI key: add one in Settings for the clerk to arrange the calendar' })
+      say({ phase: 'done', oops: true, text: 'No working AI key: add one in Settings for the clerk to arrange the calendar' })
       return null
     }
     const st = engine.state
@@ -601,7 +601,7 @@ function boot() {
     const answer = await clerk.arrange(text, describeForClerk(st, Date.now()), st.houseRules.map((r) => r.text))
     const parsed = answer ? parseAnswer(answer.text) : null
     if (!answer || !parsed) {
-      say({ phase: 'done', text: 'The clerk could not read that request' })
+      say({ phase: 'done', oops: true, text: 'The clerk could not read that request' })
       return null
     }
     const now = Date.now()
@@ -922,7 +922,7 @@ function boot() {
     else {
       const asked = shownChore(engine.state, Date.now())
       // The one just done still shows: a key held down or pressed twice says nothing.
-      if (!asked?.done) say({ phase: 'done', text: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' })
+      if (!asked?.done) say({ phase: 'done', oops: true, text: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' })
     }
   }
   /**
@@ -1198,7 +1198,7 @@ function boot() {
         keepTold({ ...toldOfGuard, at: Date.now(), times: toldOfGuard.times + 1 })
         log.info('[keys]', 'something was pressed with Option while macOS guards the keyboard: the pet says why nothing came of it')
         const instead = twinned.includes(accel) ? ` ${keyName(twinOf(accel)!)} works meanwhile.` : controlToo === 'never' ? ' Settings, Hotkeys, can add Control.' : ''
-        say({ phase: 'done', stay: 9000, immersive: true, text: `macOS holds ${keyName(accel)} back while some app guards typing, as for a password.${instead}` })
+        say({ phase: 'done', oops: true, stay: 9000, immersive: true, text: `macOS holds ${keyName(accel)} back while some app guards typing, as for a password.${instead}` })
       },
     })
     // The same helper says where the windows are, for lightning to hit one.

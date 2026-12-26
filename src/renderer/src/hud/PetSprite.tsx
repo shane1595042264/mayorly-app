@@ -1,61 +1,76 @@
+import { useEffect, useRef } from 'react'
 import { art, specOf, type ArtId } from '../lib/art'
-import { Pixel, PixelAnim } from '../lib/Pixel'
+import { frameAt, type After, type PetState } from './petMoves'
 
-// The founder's drawings of the pet, one per state (mayorly-assets: pet.tomato.*). Each is a 24x24
-// canvas with the 16x16 tomato in its middle at (4,4), shown at 3x and centred on the 48 px tomato,
-// so the tomato never moves between states and anything drawn round it spreads evenly. A state not
-// drawn yet is null here, and the pet shows the plain tomato as before.
+// The founder's drawings of the pet (mayorly-assets: pet.tomato.*; which one shows is petMoves.ts).
+// Each frame is a 24x24 canvas with the 16x16 tomato in its middle at (4,4), shown at 3x and centred
+// on the 48 px tomato, so the tomato never moves between states and anything drawn round it spreads
+// evenly. One not drawn yet is null here, and the pet shows the plain tomato as before.
 
-export type PetState = 'work' | 'rest' | 'couch' | 'hold' | 'idle' | 'held' | 'gaming'
+export const petArt = (state: PetState): ArtId => `pet.tomato.${state}`
 
-/** The desk as the pet's sign colours it (Pet.tsx). */
-export type PetTone = 'idle' | 'live' | 'hold' | 'rest' | 'ready' | 'couch'
+/** Whether the founder has drawn this one. */
+export const petDrawn = (state: PetState): boolean => !!art(petArt(state))
 
-export const PET_ART: Record<PetState, ArtId> = {
-  work: 'pet.tomato.work',
-  rest: 'pet.tomato.rest',
-  couch: 'pet.tomato.couch',
-  hold: 'pet.tomato.hold',
-  idle: 'pet.tomato.idle',
-  held: 'pet.tomato.held',
-  gaming: 'pet.tomato.gaming',
+interface Props {
+  state: PetState
+  /** What it does after three rounds (petMoves.ts). */
+  after?: After
+  /** This frame alone, held. */
+  frame?: number
+  scale?: number
+  /** A play that ends has ended. */
+  onOver?: () => void
 }
-
-/** The drawing for each tone. Ready waits for you, so it is the hold. */
-const TONE_STATE: Record<PetTone, PetState> = { live: 'work', rest: 'rest', couch: 'couch', hold: 'hold', ready: 'hold', idle: 'idle' }
-
-/** Whether the founder has drawn this state. */
-export const petDrawn = (state: PetState): boolean => !!art(PET_ART[state])
 
 /**
- * The states the pet is in, most particular first: gaming mode, then carried, then what the desk is
- * doing. A moment with no drawing of its own gives way to the next. The hover hop is not a state: it
- * moves whichever drawing is showing, so the pet keeps saying what the desk is doing mid-hop.
+ * The drawing for a state, centred on the tomato's 48 px box (`.pet-art`), or null while not drawn. A
+ * timer turns its frames, set for the next turn alone and for none once it stands still: a CSS
+ * animation, stepped or not, wakes the page at every refresh of the screen, all day.
  */
-export function petStates(p: { gaming: boolean; held: boolean; tone: PetTone }): PetState[] {
-  const out: PetState[] = []
-  if (p.gaming) out.push('gaming')
-  if (p.held) out.push('held')
-  out.push(TONE_STATE[p.tone])
-  return out
-}
-
-/** The first of these the founder has drawn, or null for the plain tomato. */
-export const drawnPet = (states: PetState[]): PetState | null => states.find(petDrawn) ?? null
-
-/** The working loop's speed: two frames, twice a second. */
-export const PET_WORK_FPS = 2
-
-/** The drawing for a state, centred on the tomato's 48 px box (`.pet-art`), or null while not drawn. */
-export function PetSprite({ state, scale = 3, still = false }: { state: PetState; scale?: number; still?: boolean }) {
-  const id = PET_ART[state]
-  if (!art(id)) return null
-  // Whole art pixels from the tomato's corner, so the canvas lands on the same grid as the tomato it
-  // replaces: (16 - 24) / 2 = 4 art pixels up and left, 12 px at 3x.
+export function PetSprite({ state, after = 'loop', frame, scale = 3, onOver }: Props) {
+  const el = useRef<HTMLSpanElement>(null)
+  const over = useRef(onOver)
+  over.current = onOver
+  const id = petArt(state)
+  const url = art(id)
   const s = specOf(id)
   const k = Math.max(1, Math.round(scale))
-  const at = { left: Math.floor((16 - s.w) / 2) * k, top: Math.floor((16 - s.h) / 2) * k }
-  return state === 'work'
-    ? <PixelAnim id={id} scale={k} fps={still ? 0 : PET_WORK_FPS} className="pet-art" style={at} />
-    : <Pixel id={id} scale={k} className="pet-art" style={at} />
+  const h = s.h * k
+  const held = frame === undefined ? 0 : Math.min(frame, s.frames - 1)
+  useEffect(() => {
+    if (!url || frame !== undefined) return
+    const ms = specOf(id).ms ?? [1000]
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (still && after !== 'end') return
+    const from = performance.now()
+    let timer = 0
+    const turn = () => {
+      const now = frameAt(ms, after, performance.now() - from)
+      if (now.frame === null) return over.current?.()
+      if (el.current && !still) el.current.style.backgroundPositionY = `${-now.frame * h}px`
+      if (now.left !== null) timer = window.setTimeout(turn, Math.max(16, Math.ceil(now.left)))
+    }
+    turn()
+    return () => window.clearTimeout(timer)
+  }, [id, url, after, frame, h])
+  if (!url) return null
+  // Whole art pixels from the tomato's corner, so the canvas lands on the same grid as the tomato it
+  // replaces: (16 - 24) / 2 = 4 art pixels up and left, 12 px at 3x.
+  return (
+    <span
+      ref={el}
+      className="px px-anim pet-art"
+      aria-hidden
+      style={{
+        left: Math.floor((16 - s.w) / 2) * k,
+        top: Math.floor((16 - s.h) / 2) * k,
+        width: s.w * k,
+        height: h,
+        backgroundImage: `url("${url}")`,
+        backgroundSize: `${s.w * k}px ${h * s.frames}px`,
+        backgroundPosition: `0 ${-held * h}px`,
+      }}
+    />
+  )
 }

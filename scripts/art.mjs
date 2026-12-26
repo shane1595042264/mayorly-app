@@ -8,8 +8,11 @@
 //   npm run art              copy once
 //   npm run art -- --watch   copy on every save in Aseprite; `npm run web` at /?art shows it at once
 //
-// Copies bytes, nothing else: it never draws, scales or alters a pixel.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch } from 'node:fs'
+// Copies bytes, nothing else: it never draws, scales or alters a pixel. The one thing it makes is the
+// founder's font: once every letter the app needs is on his sheets (font.upper, font.lower, font.marks
+// and font.digits), mayorly-assets' own lib/font.mjs makes a font file of their pixels as they are,
+// kept as assets/art/font.mayorly.ttf (src/renderer/src/lib/ownFont.ts wears it).
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -29,6 +32,9 @@ const { validate } = await import(pathToFileURL(join(assets, 'lib', 'validate.mj
 // passes every rule but is not a drawing yet; older checkouts of mayorly-assets have no bases at all.
 const baseLib = join(assets, 'lib', 'base.mjs')
 const { isBaseOnly } = existsSync(baseLib) ? await import(pathToFileURL(baseLib).href) : { isBaseOnly: async () => false }
+const fontLib = join(assets, 'lib', 'font.mjs')
+const font = existsSync(fontLib) ? await import(pathToFileURL(fontLib).href) : null
+const FONT = join(out, 'font.mayorly.ttf')
 mkdirSync(out, { recursive: true })
 
 const same = (a, b) => existsSync(b) && readFileSync(a).equals(readFileSync(b))
@@ -46,7 +52,8 @@ async function sync() {
     if (!existsSync(slotFile)) continue
     const slot = JSON.parse(readFileSync(slotFile, 'utf8'))
     const cls = classes[slot.class]
-    if (!cls) continue
+    // A sheet of letters is no sprite: its letters go into the font, below.
+    if (!cls || cls.sheet) continue
     const from = join(src, f)
     const bytes = new Uint8Array(readFileSync(from))
     const r = await validate(bytes, { ...cls, id, bays: slot.bays })
@@ -64,6 +71,18 @@ async function sync() {
     if (id === 'icon.tomato') {
       copyFileSync(from, join(root, 'build', 'tomato@1x.png'))
       execFileSync(process.execPath, [join(root, 'scripts', 'make-icon.mjs')], { cwd: root, stdio: 'inherit' })
+    }
+  }
+  if (font) {
+    const { glyphs, missing } = await font.loadFont(assets)
+    // Not all of it yet, or no longer (a letter rubbed out to draw it again): the app keeps what it has.
+    if (!missing.length) {
+      const bytes = Buffer.from(font.buildFont(glyphs))
+      if (!existsSync(FONT) || !readFileSync(FONT).equals(bytes)) {
+        writeFileSync(FONT, bytes)
+        changed++
+        console.log(`${time()}  font.mayorly.ttf, ${glyphs.size} letters`)
+      }
     }
   }
   // A drawing removed from mayorly-assets leaves the app too.

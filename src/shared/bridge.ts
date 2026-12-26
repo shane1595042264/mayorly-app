@@ -29,6 +29,12 @@ export type Command = 'plus' | 'aiKeys' | 'capture' | 'find' | 'switcher' | 'dec
 /** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name, and one that must be read over an open panel too. */
 export type CaptionStyle = 'scheduled' | 'notice' | 'must'
 
+/** A way the tomato runs or looks, by its place in WAYS (src/shared/pet.ts). */
+export interface PetWay {
+  run?: number
+  look?: number | null
+}
+
 /** How the shell lays the HUD out. Compact: the window is only the pet and what it unfolds (macOS). */
 export interface Layout {
   compact: boolean
@@ -281,6 +287,8 @@ export interface ClerkNotice {
   stay?: number
   /** Immersive says it too, in its own line: the pet, which says the rest, is hidden there. */
   immersive?: boolean
+  /** It says that something did not work, which the tomato shows too. */
+  oops?: boolean
   /** What it tells of comes whatever is open: where no place is clear of a panel it goes over it, and is not left out. */
   must?: boolean
 }
@@ -380,6 +388,8 @@ export interface Bridge {
   /** The shell's layout: asked for on mount, and pushed whenever the pet changes side or is dragged. */
   getLayout(): Promise<Layout>
   onLayout(fn: (layout: Layout) => void): () => void
+  /** Which way the tomato is being carried, at each step of it (a Mac's window; elsewhere the page carries it itself), and where the pointer is while it moves near it, null once it has gone or lies still. */
+  onPetWay(fn: (way: PetWay) => void): () => void
   /** Accounts: Google sign-in through the system browser, state synced to mayorly-api. */
   accountsAvailable(): Promise<boolean>
   getAccount(): Promise<Account | null>
@@ -605,6 +615,7 @@ export const IPC = {
   petMenu: 'mayorly:pet-menu',
   layout: 'mayorly:layout',
   getLayout: 'mayorly:get-layout',
+  petWay: 'mayorly:pet-way',
   setCaption: 'mayorly:set-caption',
   caption: 'mayorly:caption',
   accountsAvailable: 'mayorly:accounts-available',

@@ -1,6 +1,6 @@
 import { CaretRight, Check, Couch, Eye, LockSimple, Sparkle, SquaresFour, Storefront, Tray, type Icon } from '@phosphor-icons/react'
 import type { ArtId } from '../lib/art'
-import type { PetState } from '../hud/PetSprite'
+import type { PetState } from '../hud/petMoves'
 
 // What the art bench says about each sprite: where the app shows it, at which scales, and what shows
 // until it is drawn. Words and numbers only. This file never imports lib/art.ts, so a saved PNG
@@ -66,14 +66,35 @@ export const READOUTS: { text: string; scale: number; use: string; maxWidth?: nu
 
 const row = (id: ArtId, n = 4): ArtId[] => Array.from({ length: n }, () => id)
 
-/** The pet's states. Their ids come from PET_ART, so a state added there shows up by itself. */
-export const PET_COPY: Partial<Record<PetState, { where: string; today: string }>> = {
+const RUNS = 'your sideways run once drawn, else the tomato held.'
+
+/** What the bench says of each drawing of the pet (PET_STATES in hud/petMoves.ts). */
+export const PET_COPY: Record<PetState, { where: string; today: string }> = {
   work: { where: 'The pet while a focus block runs.', today: 'the plain tomato, breathing.' },
   rest: { where: 'The pet during a rest.', today: 'the plain tomato.' },
   couch: { where: 'The pet while a couch item runs.', today: 'the plain tomato.' },
-  hold: { where: 'The pet while the desk is on hold, or waiting to start.', today: 'the plain tomato.' },
+  hold: { where: 'The pet while the desk is on hold, or waiting to start until that is drawn.', today: 'the plain tomato.' },
   idle: { where: 'The pet while the desk is idle.', today: 'the plain tomato.' },
-  held: { where: 'The pet while you drag it.', today: 'the plain tomato.' },
+  held: { where: 'The pet picked up and not going anywhere.', today: 'what it was doing, standing still.' },
+  'work.loop': { where: 'The pet while a focus block runs: three times, then six times slower.', today: 'the two frames of pet.tomato.work.' },
+  'rest.loop': { where: 'The pet during a rest: three times, then six times slower.', today: 'pet.tomato.rest.' },
+  'couch.loop': { where: 'The pet while a couch item runs: three times, then six times slower.', today: 'pet.tomato.couch.' },
+  'hold.loop': { where: 'The pet as the desk goes on hold: three times, then it stands still.', today: 'pet.tomato.hold.' },
+  'gaming.loop': { where: 'The pet as gaming mode turns on: three times, then it stands still.', today: 'pet.tomato.gaming.' },
+  ready: { where: 'The pet when a block waits for you to start it: three times, then it stands still.', today: 'pet.tomato.hold.' },
+  look: { where: 'The pet while the pointer moves near it: the frame that looks that way.', today: 'what it was doing.' },
+  'run.right': { where: 'The pet while you drag it to the right, and up or down until those are drawn.', today: 'the tomato held.' },
+  'run.left': { where: 'The pet while you drag it to the left.', today: 'the tomato held.' },
+  'run.up': { where: 'The pet while you drag it straight up.', today: RUNS },
+  'run.down': { where: 'The pet while you drag it straight down.', today: RUNS },
+  'run.up_right': { where: 'The pet while you drag it up and to the right.', today: RUNS },
+  'run.up_left': { where: 'The pet while you drag it up and to the left.', today: RUNS },
+  'run.down_right': { where: 'The pet while you drag it down and to the right.', today: RUNS },
+  'run.down_left': { where: 'The pet while you drag it down and to the left.', today: RUNS },
+  wave: { where: 'The pet as Mayorly opens, and when the next block is yours to start.', today: 'nothing more than before.' },
+  cheer: { where: 'The pet when a task is done.', today: 'nothing more than before.' },
+  think: { where: 'The pet while an AI reads what you said to it.', today: 'a small bob.' },
+  oops: { where: 'The pet when something did not work.', today: 'the words alone.' },
   gaming: { where: 'The pet in gaming mode, Alt+Shift+G.', today: 'the plain tomato.' },
 }
 

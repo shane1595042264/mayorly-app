@@ -11,15 +11,18 @@ import { ImmersiveApp } from './hud/Immersive'
 import { EffectsApp } from './hud/Effects'
 import { EyesApp } from './hud/Eyes'
 import { ErrorBoundary } from './lib/ErrorBoundary'
+import { wearOwnFont } from './lib/ownFont'
 import './styles/base.css'
 import './styles/hud.css'
 import './styles/plus.css'
 import './styles/deck.css'
 import './styles/answer.css'
+import './styles/ownfont.css'
 
 // ?caption is the macOS caption window, ?effects its effects window, ?drawer its quick drawer
 // ?switchlog its switch log, ?chore the chore a rest asks for, ?immersive the full screen timer on either desktop, ?answer
 // the window with an AI's answer and ?eyes a black screen of the eye break: the same bundle, one job each, nothing else.
+wearOwnFont()
 const params = new URLSearchParams(location.search)
 const caption = params.has('caption')
 const effects = params.has('effects')
