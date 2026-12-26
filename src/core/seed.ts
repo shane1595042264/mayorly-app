@@ -1,5 +1,5 @@
 import type { Calendar, HoursWindow } from './model'
-import type { AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
+import type { Asker, AutoSwitchRules, HotkeyAction, MayorlyState, RuleHotkey, Settings } from './model'
 import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
 import { cleanChores, withRoutine } from './chores'
@@ -86,6 +86,9 @@ export function hotkeysOf(saved: Partial<Record<HotkeyAction, string>> | undefin
 /** Nine to five, minutes from midnight. */
 const WORKDAY: HoursWindow[] = [{ start: 9 * 60, end: 17 * 60 }]
 
+/** The AIs Mayorly knows how to ask. Skydive opens with Option+Space, unless that was changed there. */
+export const ASKERS: Asker[] = [{ id: 'claude', on: true }, { id: 'chatgpt', on: true }, { id: 'skydive', on: true, keys: 'Alt+Space' }, { id: 'gemini', on: true }]
+
 export const DEFAULT_SETTINGS: Settings = {
   focusMin: 25,
   shortRestMin: 5,
@@ -109,7 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Off until asked for: a screen that goes black unasked reads as a crash.
   eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true },
   // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
-  voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askModel: '', askWeb: true, askScreen: 'off', askPlace: 'side' },
+  voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askModel: '', askers: ASKERS, askWeb: true, askScreen: 'off', askPlace: 'side' },
   ledgerView: 'list',
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,

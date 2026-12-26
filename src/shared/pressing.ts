@@ -34,7 +34,7 @@ export type Next =
   | { do: 'press' }
   | { do: 'click'; app: string; window: string; anyway?: boolean }
   | { do: 'type'; app: string; window: string | null; into: 'field' | 'window' }
-  | { do: 'nothing'; why: 'nowhere' | 'password' | 'guard' }
+  | { do: 'nothing'; why: 'nowhere' | 'boxless' | 'password' | 'guard' }
 
 /** Where this shortcut led the last time: nowhere else is right the next. */
 export type Led = { app: string; window: string | null }
@@ -53,6 +53,8 @@ const SHY_MS = 300
 const CLICK_MS = 200
 /** One that has said nothing at all of what is in it by then is clicked in its middle. */
 const ANYWAY_MS = 2_500
+/** An app that is opened, and not brought up by a shortcut, may have to start first. */
+const STARTS_MS = 12_000
 /** Something has come up: a slow computer takes its time to say what is in it. */
 const THERE_MS = 4_000
 /** Something went with the press that had no keyboard, and nothing has come up since: it was open, and the shortcut closed it. */
@@ -64,8 +66,13 @@ const same = (a: Look, b: Look) => a.app === b.app && a.window === b.window && a
 const there = (l: Look, window: string) => l.windows.some(([w]) => w === window)
 const differ = (a: string | null, b: string | null) => a !== null && b !== null && a !== b
 
-/** One press: every look is handed to it with the time, and it says what is next. `own`: Mayorly itself, whose windows are not where a shortcut leads. */
-export function leading(o: { own: string | null; led: Led | null }) {
+/**
+ * One press: every look is handed to it with the time, and it says what is next. `own`: Mayorly itself, whose windows are
+ * not where a shortcut leads. `home`: the app it is for is known (an AI that "ask AI" goes to): it leads there or nowhere,
+ * any window of that app will do, and one that is open already is written in without a press, which would close it.
+ * `opens`: that app is opened instead, for a new chat.
+ */
+export function leading(o: { own: string | null; led: Led | null; home?: string; opens?: boolean }) {
   let stage: 'before' | 'after' | 'settles' = 'before'
   let since: number | null = null
   let before: Look | null = null
@@ -82,6 +89,14 @@ export function leading(o: { own: string | null; led: Led | null }) {
   let late = false
   /** The box from the last question, open still: until when it may take the keyboard after a click. */
   let open: number | null = null
+  /** The windows a click has been tried in, from when each was there, and how often it found no box: of several the next is tried. */
+  const seen = new Map<string, { from: number; missed: number }>()
+  let clicked: string | null = null
+  const least = (all: [string, string][]) => all.reduce<[string, string] | undefined>((a, b) => (a && (seen.get(a[0])?.missed ?? 0) <= (seen.get(b[0])?.missed ?? 0) ? a : b), undefined)
+  const click = (app: string, window: string, anyway = false): Next => {
+    clicked = window
+    return { do: 'click', app, window, ...(anyway && { anyway }) }
+  }
   let rouse: string | undefined
   const look = (wake = false): Next => {
     const now = rouse
@@ -89,8 +104,27 @@ export function leading(o: { own: string | null; led: Led | null }) {
     return { do: 'look', in: EVERY, ...(wake && { wake }), ...(now && { rouse: now }) }
   }
 
-  function next(l: Look, now: number): Next {
+  /** `missed`: the click before found no box. */
+  function next(l: Look, now: number, missed = false): Next {
     since ??= now
+    if (missed && clicked !== null) seen.set(clicked, { from: seen.get(clicked)?.from ?? now, missed: (seen.get(clicked)?.missed ?? 0) + 1 })
+    clicked = null
+    if (stage === 'before' && !again && !o.opens && l.windows.some(([, app]) => app === o.home) && !(o.led?.window && there(l, o.led.window))) {
+      // It is up already, and its shortcut would close it: it is written in as it is.
+      if (l.app === o.home && l.is === 'text') {
+        before = l
+        to = { app: o.home!, window: l.window, into: 'field' }
+        stage = 'settles'
+        return { do: 'look', in: SETTLES_MS }
+      }
+      // Each of its windows, twice at the most, and a moment for the keyboard to come after a click that found a box.
+      if (open !== null && !missed && now < open) return look()
+      const next = least(l.windows.filter(([w, app]) => app === o.home && (seen.get(w)?.missed ?? 0) < 2))
+      if (!next) return { do: 'nothing', why: 'boxless' }
+      if (!missed && open !== null) seen.set(next[0], { from: now, missed: (seen.get(next[0])?.missed ?? 0) + 1 })
+      open = now + SHY_MS
+      return click(o.home!, next[0])
+    }
     if (stage === 'before' && !again && o.led?.window && open !== -1) {
       const { app, window } = o.led
       if (there(l, window) && l.app === app && l.window === window && l.is === 'text') {
@@ -101,7 +135,7 @@ export function leading(o: { own: string | null; led: Led | null }) {
       }
       if (there(l, window) && open === null) {
         open = now + SHY_MS
-        return { do: 'click', app, window }
+        return click(app, window)
       }
       if (there(l, window) && now < open!) return look()
       // It takes no click, or lies under something: the shortcut knows how to bring it up.
@@ -136,10 +170,11 @@ export function leading(o: { own: string | null; led: Led | null }) {
       stage = 'after'
     }
 
-    const nowhere: Next | null = now - since >= (late ? THERE_MS : MOST_MS) ? { do: 'nothing', why: 'nowhere' } : null
+    const nowhere: Next | null = now - since >= (late ? THERE_MS : o.opens ? STARTS_MS : MOST_MS) ? { do: 'nothing', why: o.home && l.windows.some(([, app]) => app === o.home) ? 'boxless' : 'nowhere' } : null
     const other = l.app !== was.app
     const fresh = l.window !== null && !there(was, l.window)
-    const news = l.windows.find(([w, app]) => !there(was, w) && app !== o.own && (!o.led || app === o.led.app))
+    const only = o.home ?? o.led?.app
+    const news = least(l.windows.filter(([w, app]) => (!there(was, w) || app === o.home) && app !== o.own && (!only || app === only)))
     // What had the keyboard went with the press, or the box it led to the last time, which had it no more: that was open, and the shortcut closed it.
     if (!fresh && ([was.window, o.led?.window ?? null].some((w) => w !== null && there(was, w) && !there(l, w)) || (!news && now - since >= CLOSED_MS && was.windows.some(([w, app]) => app !== o.own && !there(l, w))))) {
       if (again) return { do: 'nothing', why: 'nowhere' }
@@ -157,15 +192,19 @@ export function leading(o: { own: string | null; led: Led | null }) {
       // The first of them has the time of a press again, however late it came.
       if (!shy && !late) since = now
       late = true
-      shy = { window: news[0], at: now + SHY_MS, from: now }
+      // One it has been to before, or that waited for its turn, has had its time.
+      const from = seen.get(news[0])?.from ?? now
+      for (const [w] of l.windows) if (!there(was, w) && !seen.has(w)) seen.set(w, { from: now, missed: 0 })
+      if (!seen.has(news[0])) seen.set(news[0], { from, missed: 0 })
+      shy = { window: news[0], at: seen.get(news[0])!.missed ? now + CLICK_MS : Math.max(now, from + SHY_MS), from }
       rouse = news[0]
     } else if (now >= shy.at) {
-      const anyway = now - shy.from >= ANYWAY_MS
+      const anyway = !o.home && now - shy.from >= ANYWAY_MS
       shy.at = anyway ? Infinity : now + CLICK_MS
-      return { do: 'click', app: news[1], window: news[0], ...(anyway && { anyway }) }
+      return click(news[1], news[0], anyway)
     }
     // Another app in front than the one it has led to is there by itself, or somebody brought it there.
-    if (l.app === null || l.app === o.own || (other && o.led && l.app !== o.led.app)) return nowhere ?? look()
+    if (l.app === null || l.app === o.own || (other && only && l.app !== only)) return nowhere ?? look()
 
     const words = l.is === 'text' || l.is === 'password'
     if (!at || at.app !== l.app || at.window !== l.window || at.words !== words) at = { app: l.app, window: l.window, from: now, words }
@@ -183,6 +222,8 @@ export function leading(o: { own: string | null; led: Led | null }) {
       if (fresh || (!elsewhere && moved)) return go('field')
       // A window that was there already has to have it for a while: it may have fallen there, when what the shortcut closed is a moment in going.
       if ((other || (elsewhere && moved)) && held >= FELL_MS) return go('field')
+      // The app it is for has the cursor in a box: that is where it goes, new or not.
+      if (l.app === o.home && held >= FELL_MS) return go('field')
       // The box it led to the last time is still open, and the shortcut only brings it to the front.
       if (o.led && o.led.window !== null && l.app === o.led.app && l.window === o.led.window && held >= FELL_MS) return go('field')
     } else if (fresh && l.is === 'blank' && (other || moved) && held >= SILENT_MS) return go('window')

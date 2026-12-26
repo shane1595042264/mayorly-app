@@ -200,8 +200,8 @@ func look() -> Look {
   if let at = (role == kAXWindowRole ? e : element(attribute(e, kAXWindowAttribute))).flatMap(frame) {
     l.window = mine.first { alike($0.bounds, at) }?.number
   }
-  // One that says it is a little larger than it is, or in no window at all: the one in front that the element lies in.
-  if l.window == nil, let at = frame(e), at.width > 0 { l.window = mine.first { $0.bounds.insetBy(dx: -2, dy: -2).contains(at) }?.number }
+  // One that says it is a little larger than it is, or in no window at all: the smallest that the element lies in. Skydive has a frame of its own round the whole screen.
+  if l.window == nil, let at = frame(e), at.width > 0 { l.window = mine.filter { $0.bounds.insetBy(dx: -2, dy: -2).contains(at) }.min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }?.number }
   return l
 }
 func alike(_ a: CGRect, _ b: CGRect) -> Bool { abs(a.minX - b.minX) < 2 && abs(a.minY - b.minY) < 2 && abs(a.width - b.width) < 2 && abs(a.height - b.height) < 2 }
@@ -225,9 +225,19 @@ func boxIn(_ window: Window, anyway: Bool) -> CGRect? {
     let both = at.intersection(window.bounds)
     return both.isNull ? 0 : both.width * both.height / max(at.width * at.height, window.bounds.width * window.bounds.height)
   }
-  guard let root = all.map({ ($0, shares($0)) }).max(by: { $0.1 < $1.1 }), root.1 > 0.8 else { return anyway ? window.bounds : nil }
+  // A panel with a shadow drawn in its window says it is as large as what one sees of it: it lies in the window whole, and is most of it.
+  func lies(_ e: AXUIElement) -> CGFloat {
+    guard let at = frame(e), at.width > 0, at.height > 0 else { return 0 }
+    let both = at.intersection(window.bounds)
+    return !both.isNull && both.width * both.height > 0.95 * at.width * at.height ? both.width * both.height / (window.bounds.width * window.bounds.height) : 0
+  }
+  func most(_ of: (AXUIElement) -> CGFloat, over least: CGFloat) -> AXUIElement? {
+    let best = all.map { (element: $0, much: of($0)) }.max { $0.much < $1.much }
+    return best.flatMap { $0.much > least ? $0.element : nil }
+  }
+  guard let root = most(shares, over: 0.8) ?? most(lies, over: 0.5) else { return anyway ? window.bounds : nil }
   let until = Date().addingTimeInterval(1)
-  var next = [root.0], i = 0, best: CGRect?, silent = true
+  var next = [root], i = 0, best: CGRect?, silent = true
   func take(_ e: AXUIElement) {
     guard attribute(e, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole, attribute(e, kAXEnabledAttribute) as? Bool ?? true, let at = frame(e)?.intersection(window.bounds), !at.isNull, at.width >= 40, at.height >= 8 else { return }
     let more = best.map { at.width * at.height - $0.width * $0.height } ?? 1

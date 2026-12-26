@@ -38,6 +38,12 @@ const WHY: Record<string, string> = {
   moved: 'Something else came up in the middle of it, so not all of it was typed and nothing was sent',
 }
 const FAILED = 'The shortcut was not pressed: Mayorly could not do it'
+/** It is up and there is nothing in it to write in: a talk that listens, for one. */
+export const BOXLESS = 'It has no box to type in just now'
+WHY.boxless = BOXLESS
+
+/** The app it is for, where that is known: by its bundle id, and how it is opened where no shortcut does that. */
+export interface Home { app: string; open?(): Promise<void> }
 
 interface Said extends Partial<Look> { id?: number; ready?: boolean; own?: string; ok?: boolean; no?: string; why?: string }
 /** A helper that runs: each thing asked of it is answered, or it is over. */
@@ -58,7 +64,7 @@ export interface Presser {
    * `at`: which key it was when it was pressed into Settings, by its place on the keyboard; one that was written goes by
    * what it types. `text`: typed where the shortcut led, and sent with Enter where `enter`. Why not, or null when it did.
    */
-  press(keys: string, at?: string, text?: string, enter?: boolean): Promise<string | null>
+  press(keys: string, at?: string, text?: string, enter?: boolean, home?: Home): Promise<string | null>
   /**
    * They pressed it themselves (MAYOR-105): what comes up and leaves the keyboard where it was gets the cursor, with a click
    * into its box. On a Mac, where a press reaches every program that asked for that shortcut. True when Mayorly clicked.
@@ -94,6 +100,9 @@ function within<T>(p: Promise<T>, ms: number, otherwise: T): Promise<T> {
     void p.then((x) => (clearTimeout(t), yes(x)))
   })
 }
+
+/** One shortcut, or one app: where it led is kept by this. */
+const idOf = (keys: string, at?: string, home?: Home) => (home?.open ? home.app : `${keys} ${at ?? ''}`)
 
 export interface PresserDeps {
   start(): ChildProcess | null
@@ -207,35 +216,39 @@ export function presser(o: PresserDeps = HERE): Presser {
   }
 
   /** Presses it, and types where that led. What it came to, and for the log. */
-  async function carry(h: Helper, id: string, key: object, text: string | undefined, enter: boolean): Promise<Said & { into?: string }> {
+  async function carry(h: Helper, id: string, key: object, text: string | undefined, enter: boolean, home?: Home): Promise<Said & { into?: string }> {
     // Right after a login it takes its time: this one is given up, and the next finds it there.
     const up = await within(h.ready, o.startMs ?? START_MS, { no: 'helper', why: 'it has not started yet' })
     if (up.no) return up
     if (!text) return h.ask({ do: 'press', ...key })
     const from = performance.now()
-    const l = leading({ own: h.own(), led: led.get(id) ?? null })
+    const l = leading({ own: h.own(), led: led.get(id) ?? null, home: home?.app, opens: !!home?.open })
     let presses = 0
-    let [clicks, missed] = [0, '']
+    let [clicks, missed, tried] = [0, '', false]
     let last: Said = {}
     let rouse: string | undefined
     for (let wake = false; ;) {
       const s = await h.ask({ do: 'look', ...(wake && { wake }), ...(rouse && { rouse }) })
       if (s.no) return s
       last = s
-      const n = l.next({ app: s.app ?? null, window: s.window ?? null, el: s.el ?? null, is: s.is ?? 'blank', windows: s.windows ?? [], guard: s.guard }, performance.now())
+      const n = l.next({ app: s.app ?? null, window: s.window ?? null, el: s.el ?? null, is: s.is ?? 'blank', windows: s.windows ?? [], guard: s.guard }, performance.now(), tried)
+      tried = false
       if (n.do === 'look') {
         wake = !!n.wake
         rouse = n.rouse
         await pause(n.in)
       } else if (n.do === 'press') {
-        const p = await h.ask({ do: 'press', ...key })
-        if (p.no) return p
+        if (home?.open) await home.open()
+        else {
+          const p = await h.ask({ do: 'press', ...key })
+          if (p.no) return p
+        }
         presses++
       } else if (n.do === 'click') {
         // It has no box, or none yet, or something lies over it: it is looked at again.
         const c = await h.ask({ do: 'click', app: n.app, window: n.window, ...(n.anyway && { anyway: true }) })
         if (c.no === 'helper' || c.no === 'admin') return c
-        if (c.no) missed = `${n.app}: ${c.no}`
+        if (c.no) [missed, tried] = [`${n.app}: ${c.no}`, true]
         else clicks++
       } else if (n.do === 'nothing') {
         // Another app has taken that shortcut, or it leads elsewhere by now: the next time anything counts again.
@@ -316,15 +329,15 @@ export function presser(o: PresserDeps = HERE): Presser {
       falls = 0
       h?.end()
     },
-    press(keys, at, text, enter = false) {
+    press(keys, at, text, enter = false, home) {
       const p = pressOf(keys, o.mac)
-      if (!p) return Promise.resolve(WHY.key)
+      if (!p && !home?.open) return Promise.resolve(WHY.key)
       if (!o.allowed()) return Promise.resolve(WHY.access)
       // One after the other: the second goes where the first led.
       presses++
       const made = line.then(async () => {
         const h = o.mac ? run() : keep(true)
-        const s = h ? await carry(h, `${keys} ${at ?? ''}`, { ...p, ...(at && { at }) }, text, enter) : { no: 'helper', why: 'this build has none, or it does not start' }
+        const s = h ? await carry(h, idOf(keys, at, home), { ...p, ...(at && { at }) }, text, enter, home) : { no: 'helper', why: 'this build has none, or it does not start' }
         if (o.mac) h?.end()
         if (s.ok) return log.info('[keys]', `pressed a shortcut for words of their own${'into' in s && s.into ? `, and typed into ${s.into}` : ''}`), null
         log[s.no === 'helper' || !s.no ? 'warn' : 'info']('[keys]', `a shortcut for words of their own came to nothing: ${s.why ?? s.no ?? 'no reason'}`)

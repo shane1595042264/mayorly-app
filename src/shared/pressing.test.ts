@@ -28,10 +28,11 @@ function desk(front: Win, others: Win[] = []) {
     clicks: 0,
     click(window: string) {
       const w = [...d.shy, ...up].find((x) => x.id === window)
-      if (!w || d.bare || w.is !== 'text') return
+      if (!w || d.bare || w.is !== 'text') return false
       d.clicks++
       d.shy = d.shy.filter((x) => x !== w)
       d.open(w)
+      return true
     },
     pass(ms: number) {
       const to = now + ms
@@ -53,11 +54,13 @@ function desk(front: Win, others: Win[] = []) {
 }
 
 /** As main/press.ts carries it out. What came of it, and how often it was pressed. */
-function press(d: ReturnType<typeof desk>, shortcut: () => void, o: { led?: Led | null; own?: string } = {}) {
-  const l = leading({ own: o.own ?? 'mayorly', led: o.led ?? null })
+function press(d: ReturnType<typeof desk>, shortcut: () => void, o: { led?: Led | null; own?: string; home?: string; opens?: boolean } = {}) {
+  const l = leading({ own: o.own ?? 'mayorly', led: o.led ?? null, home: o.home, opens: o.opens })
   let presses = 0
+  let missed = false
   for (let i = 0; i < 1000; i++) {
-    const n = l.next(d.look(), d.now())
+    const n = l.next(d.look(), d.now(), missed)
+    missed = false
     if (n.do === 'nothing') return { why: n.why, presses, ms: d.now() }
     if (n.do === 'type') {
       d.up[0].text += 'how far'
@@ -67,7 +70,7 @@ function press(d: ReturnType<typeof desk>, shortcut: () => void, o: { led?: Led 
       presses++
       shortcut()
     }
-    if (n.do === 'click') d.click(n.window)
+    if (n.do === 'click') missed = !d.click(n.window)
     d.pass(n.do === 'look' ? n.in : 40)
   }
   throw new Error('it never ends')
@@ -122,6 +125,82 @@ describe('where a shortcut led', () => {
       const d = desk(b, [m])
       d.after(50, () => d.open(m))
       expect(press(d, toggles(d, b), { led })).toMatchObject({ into: 'field', presses: 2 })
+      expect(m.text).toBe('')
+    })
+  })
+
+  // Skydive: a frame round the whole screen, a glow and the panel with its box, and the shortcut ends it while it is on.
+  describe('an app that is known, with several windows', () => {
+    const sky = () => ({ panel: win('panel', 'sky'), rest: [['frame', 'sky'], ['glow', 'sky']] as [string, string][] })
+    const o = { home: 'sky' }
+    it.each([true, false])('comes up and is written in, whether or not it takes the keyboard by itself (%s)', (takes) => {
+      const [m, { panel, rest }] = [mail(), sky()]
+      const d = desk(m)
+      const r = press(d, () => d.after(200, () => {
+        d.cards = rest
+        if (takes) d.open(panel)
+        else d.shy = [panel]
+      }), o)
+      expect(r).toMatchObject({ into: 'field', presses: 1, led: { app: 'sky', window: 'panel' } })
+      expect([m.text, panel.text]).toEqual(['', 'how far'])
+      expect(r.ms).toBeLessThan(1_300)
+    })
+    it('is on already: written in as it is, never pressed, which would end it', () => {
+      const [m, { panel, rest }] = [mail(), sky()]
+      const d = desk(m)
+      d.cards = rest
+      d.shy = [panel]
+      expect(press(d, () => { throw new Error('pressed') }, o)).toMatchObject({ into: 'field', presses: 0 })
+      expect([m.text, panel.text]).toEqual(['', 'how far'])
+      // And with the cursor in it still.
+      expect(press(d, () => { throw new Error('pressed') }, o)).toMatchObject({ into: 'field', presses: 0 })
+    })
+    it('has no box to write in, on or just up: it says so, and types nowhere', () => {
+      for (const on of [true, false]) {
+        const m = mail()
+        const d = desk(m)
+        const up = () => (d.cards = sky().rest)
+        if (on) up()
+        expect(press(d, () => d.after(100, up), o)).toMatchObject({ why: 'boxless', presses: on ? 0 : 1 })
+        expect(m.text).toBe('')
+      }
+    })
+    it('takes the words by its window where it says nothing of what is in it', () => {
+      const [m, w] = [mail(), win('panel', 'sky', 'blank', null)]
+      const d = desk(m)
+      expect(press(d, () => d.after(200, () => d.open(w)), o)).toMatchObject({ into: 'window', presses: 1 })
+      expect([m.text, w.text]).toEqual(['', 'how far'])
+    })
+    it('is not there, or another app has its shortcut: nothing is typed into that one', () => {
+      const [m, b] = [mail(), box()]
+      const d = desk(m)
+      expect(press(d, () => d.after(100, () => d.open(b)), o)).toMatchObject({ why: 'nowhere' })
+      expect([m.text, b.text]).toEqual(['', ''])
+    })
+  })
+
+  describe('an app that is opened for a new chat', () => {
+    const o = { home: 'gemini', opens: true }
+    it.each([0, 300, 7_000])('is written in once it is there, %i ms later, though it was open before', (ms) => {
+      const [m, g] = [mail(), win('chat', 'gemini')]
+      const d = desk(m, ms > 1000 ? [] : [g])
+      expect(press(d, () => d.after(ms, () => d.open(g)), o)).toMatchObject({ into: 'field', presses: 1 })
+      expect([m.text, g.text]).toEqual(['', 'how far'])
+    })
+    it('with the cursor in it already, or beside its box', () => {
+      const g = win('chat', 'gemini')
+      const d = desk(g, [mail()])
+      expect(press(d, () => {}, o)).toMatchObject({ into: 'field' })
+      const [m, a] = [mail(), win('chat', 'gemini', 'other', 'button')]
+      const e = desk(m, [a])
+      const click = e.click
+      e.click = (w) => (a.is = 'text', a.el = 'box', click(w))
+      expect(press(e, () => e.after(100, () => e.open(a)), o)).toMatchObject({ into: 'field' })
+      expect([m.text, a.text]).toEqual(['', 'how far'])
+    })
+    it('and nowhere else, however long it takes', () => {
+      const m = mail()
+      expect(press(desk(m), () => {}, o)).toMatchObject({ why: 'nowhere', presses: 1 })
       expect(m.text).toBe('')
     })
   })

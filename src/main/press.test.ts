@@ -403,6 +403,45 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       await Promise.all([mail.end(), popup.end()])
     }
   }, 90_000)
+  // Skydive's: a frame round the whole screen, a glow, a panel that is smaller than its window; and the shortcut ends it while it is on (MAYOR-125).
+  it.runIf(mac).each(['shy', 'takes'])('an app that is known is written in, off or on, and never ended for it (%s)', async (kind) => {
+    const mail = stand('mail')
+    const [file, bin] = [join(E2E_PRESS!, `panel-${kind}.json`), join(E2E_PRESS!, 'e2e-press-panel')]
+    if (!existsSync(bin)) execFileSync('swiftc', [resolve('scripts/e2e-press-panel.swift'), '-o', bin], { stdio: 'inherit' })
+    for (const x of ['', '.end']) rmSync(file + x, { force: true })
+    const child = spawn(bin, [kind, file], { stdio: 'inherit' })
+    // It has no bundle, so it goes by its process.
+    const home = { app: String(child.pid) }
+    const is = async (what: (x: { pressed: number; up: boolean; text: string; entered: number }) => boolean) => {
+      for (const from = Date.now(); ; await wait(40)) {
+        const x = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+        if (x && what(x)) return x
+        if (Date.now() - from > 15_000) throw new Error(`the panel never did: ${JSON.stringify(x)}; ${why()}`)
+      }
+    }
+    const why = () => [...vi.mocked(log.info).mock.calls, ...vi.mocked(log.warn).mock.calls].map((c) => c.join(' ')).join(' | ')
+    vi.mocked(log.info).mockClear()
+    vi.mocked(log.warn).mockClear()
+    const helper = () => spawn(resolve('build', 'mac', 'press'), ['--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] })
+    try {
+      await is((x) => x.pressed === 0)
+      mail.front()
+      await mail.until((x) => x.focused)
+      expect([await presser({ mac, allowed: () => true, start: helper }).press('Ctrl+Alt+K', 'KeyK', 'How far is the sun?', true, home), why()]).toEqual([null, expect.any(String)])
+      expect(await is((x) => x.entered === 1)).toMatchObject({ pressed: 1, up: true, text: 'How far is the sun?' })
+      mail.front()
+      await mail.until((x) => x.focused)
+      // Another run of Mayorly's, which has never been there: it is on, and not pressed.
+      expect([await presser({ mac, allowed: () => true, start: helper }).press('Ctrl+Alt+K', 'KeyK', ' And the moon?', true, home), why()]).toEqual([null, expect.stringContaining('which was open')])
+      expect(await is((x) => x.entered === 2)).toMatchObject({ pressed: 1, up: true, text: 'How far is the sun? And the moon?' })
+      expect(mail.is()).toMatchObject({ text: '', entered: 0 })
+    } finally {
+      process.stdout.write(`\n${why()}\n`)
+      writeFileSync(`${file}.end`, '')
+      await mail.end()
+      child.kill()
+    }
+  }, 60_000)
   // Aside's popup from end to end: its shortcut by hand, the question typed at once, and that is a prompt (MAYOR-104, 105).
   // Then a window as ChatGPT's app has them (MAYOR-121).
   it.runIf(mac)('gets the cursor when its shortcut is pressed by hand, and what is asked there is seen', async () => {

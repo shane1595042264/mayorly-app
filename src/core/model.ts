@@ -749,6 +749,23 @@ export interface VoiceTrigger {
   enter: boolean
   /** Pressed by hand, what it opens gets the cursor where that app leaves it out, as Aside does. Only said when it is not to. */
   cursor?: false
+  /** One of the AIs, asked by its name (`Asker`). Never kept: the words for those are made as they are listened for. */
+  to?: string
+}
+
+/**
+ * One of the AIs that "ask AI" goes round (shared/ai/round.ts): `claude`, `chatgpt`, `skydive` and `gemini`, which Mayorly
+ * knows how to ask, and any other app that opens with a shortcut and has a box to write in.
+ */
+export interface Asker {
+  id: string
+  /** It takes its turn. Off, it can still be asked by its name. */
+  on: boolean
+  /** What another app is called. */
+  name?: string
+  /** What opens it, where it answers in its own window; `at` as a trigger's. */
+  keys?: string
+  at?: string
 }
 
 export interface VoiceSettings {
@@ -784,8 +801,10 @@ export interface VoiceSettings {
   triggers: VoiceTrigger[]
   /** What answers "ask AI" where no model was picked: the quickest one, or a better one, which takes a second or two more. */
   askWith: 'quick' | 'better'
-  /** Who answers, and with which model (shared/ai/plans.ts, `pickOf`): `claude:sonnet`, `chatgpt:gpt-6.3-astra`, `keys:grok-4.7`. Empty: a plan that is signed in on this computer, and a key only where there is none. */
+  /** Who answers, and with which model (shared/ai/plans.ts, `pickOf`): `claude:sonnet`, `chatgpt:gpt-6.3-astra`, `keys:grok-4.7`. Empty: it goes round `askers`, and a key answers only where none of them can. */
   askModel: string
+  /** With none picked, whom it goes round. */
+  askers: Asker[]
   /** That may look things up on the web, where whoever answers can. */
   askWeb: boolean
   /** A picture of the screen goes along with every question: of the one in use, or of the main one. */
