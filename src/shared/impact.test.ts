@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, reduce, sampleState, sanitiseSettings, type Action, type HudEvent, type MayorlyState, type Settings } from '../core/index'
+import { THEME_COLORS } from './themes'
 import { deskSeen, framesOn, impactFor, lastImpact, momentOf, REST_COLOR, previewImpact, reachOf, sweepOf, wallsOf, withEffect, type Impact, voiceImpact } from './impact'
 
 const now = Date.parse('2026-11-24T18:00:00Z')
@@ -62,7 +63,26 @@ describe('what hits the screen', () => {
     expect(momentOf([], deskSeen(d.s), on(alpha), 'here')).toMatchObject({ moment: 'resume', kicker: 'Resumed', title: 'alpha' })
   })
 
-  it('focus ending is a rest, and the rest ending is back to work, in cool and warm colours', () => {
+  it('focus that ends, and a tomato, hit in the colour of the task they were for, not in one that is another ledger\'s', () => {
+    const d = desk()
+    const [first, second] = d.s.ledgers
+    d.act({ type: 'ledger/update', id: first.id, patch: { theme: 'coral' } })
+    d.act({ type: 'ledger/update', id: second.id, patch: { theme: 'amber' } })
+    d.act({ type: 'entry/capture', text: `${first.code}: alpha`, start: true })
+    d.act({ type: 'entry/capture', text: `${second.code}: beta` })
+    const beta = d.s.entries.find((e) => e.title === 'beta')!
+    d.wait(10 * 60_000)
+    d.act({ type: 'desk/select', entryId: beta.id, ledgerId: beta.ledgerId } as Action)
+    const mine = THEME_COLORS.amber
+    expect(d.wait(d.s.settings.focusMin * 60_000 - 10 * 60_000 + 1000)).toMatchObject({ moment: 'rest', color: mine })
+    // Its tomato ripens in the middle of a later block: ten minutes of the first one were alpha's.
+    if (d.s.desk.status === 'ready') d.act({ type: 'desk/resume' })
+    d.wait(d.s.settings.shortRestMin * 60_000 + 1000)
+    if (d.s.desk.status === 'ready') d.act({ type: 'desk/resume' })
+    expect(d.wait(11 * 60_000)).toMatchObject({ moment: 'tomato', title: 'beta', color: mine })
+  })
+
+  it('focus ending is a rest, and the rest ending is back to work', () => {
     const d = desk()
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
     const rest = d.wait(d.s.settings.focusMin * 60_000 + 1000)
@@ -72,7 +92,7 @@ describe('what hits the screen', () => {
     const work = d.wait(d.s.settings.shortRestMin * 60_000 + 1000)
     expect(work?.moment).toBe('work')
     expect(work?.title).toBe('alpha')
-    expect(work?.color).not.toBe(rest?.color)
+    expect(work?.color).toBe(rest?.color)
   })
 
   it('a rest that asks for a chore says the chore big, and one done is Done in the cool of a rest', () => {
@@ -80,7 +100,7 @@ describe('what hits the screen', () => {
     d.act({ type: 'chore/add', title: 'Dishes' })
     d.act({ type: 'chore/add', title: 'Mop' })
     d.act({ type: 'entry/capture', text: 'legal: alpha', start: true })
-    expect(d.wait(d.s.desk.block!.durationMs!)).toMatchObject({ moment: 'rest', color: REST_COLOR, title: 'Dishes' })
+    expect(d.wait(d.s.desk.block!.durationMs!)).toMatchObject({ moment: 'rest', title: 'Dishes' })
     expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'work' })
     expect(d.act({ type: 'desk/skip' })).toMatchObject({ moment: 'rest', kicker: `Focus done, rest ${d.s.settings.shortRestMin} min`, title: 'Mop' })
     const id = d.s.chores[1].id

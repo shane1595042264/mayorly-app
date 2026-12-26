@@ -1,6 +1,6 @@
 import { choresOf, onDeskId, type Block, type DeskStatus, type HudEvent, type Id, type ImpactMoment, type ImpactStyle, type MayorlyState } from '../core/index'
 import { THEME_COLORS } from './themes'
-import { COUCH_COLOR, pulseColor, switchedIn } from './pulse'
+import { COUCH_COLOR, pulseColor, switchedIn, taskColor } from './pulse'
 
 // What hits the screen when something happens on the desk, the same on the Windows overlay, a Mac's
 // effects windows and the browser: which moment one step of the reducer makes, in what colour and
@@ -41,7 +41,6 @@ export const IMPACT_MOMENTS: { id: ImpactMoment; label: string }[] = [
 export const REST_COLOR = THEME_COLORS.sky
 /** A pause or the end of a sitting: no task's colour. */
 export const QUIET_COLOR = THEME_COLORS.slate
-export const TOMATO_COLOR = THEME_COLORS.coral
 /** Voice asleep, and awake: the night, and the first light. */
 const NIGHT = THEME_COLORS.indigo
 const DAWN = THEME_COLORS.amber
@@ -114,9 +113,11 @@ export interface DeskSeen {
   kind: Block['kind'] | null
   /** The task on the desk, so a block started again is told from the next one. */
   id: Id | null
+  /** That task's colour: focus that ends is the task's it was for, whatever is on the desk by then. */
+  color: string
 }
 
-export const deskSeen = (s: MayorlyState): DeskSeen => ({ status: s.desk.status, kind: s.desk.block?.kind ?? null, id: onDeskId(s) })
+export const deskSeen = (s: MayorlyState): DeskSeen => ({ status: s.desk.status, kind: s.desk.block?.kind ?? null, id: onDeskId(s), color: pulseColor(s) })
 
 /** The task on the desk in words: the entry's title, the couch item's, else the block's (a ledger's time). */
 export function deskTitle(s: MayorlyState): string | null {
@@ -160,10 +161,12 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
     }
     if (b.kind === 'rest') {
       const len = minutes(b.durationMs)
+      // In the colour of what was worked on, not of rests: with a blue ledger or a red one, any colour of its own reads as another task's.
+      const color = before.kind === null ? pulseColor(s) : before.color
       // A rest that asks for a chore says that big, and the rest small.
       const asks = b.chore && (choresOf(s).find((c) => c.id === b.chore!.id)?.title ?? (b.chore.id === null ? 'Pick a chore' : null))
-      if (asks) return { moment: 'rest', color: REST_COLOR, kicker: len ? `Focus done, rest ${len}` : 'Focus done, rest', title: asks }
-      return { moment: 'rest', color: REST_COLOR, kicker: 'Focus done', title: len ? `Rest, ${len}` : 'Rest' }
+      if (asks) return { moment: 'rest', color, kicker: len ? `Focus done, rest ${len}` : 'Focus done, rest', title: asks }
+      return { moment: 'rest', color, kicker: 'Focus done', title: len ? `Rest, ${len}` : 'Rest' }
     }
     const color = b.kind === 'leisure' ? COUCH_COLOR : pulseColor(s)
     if (before.kind === null) return { moment: 'start', color, kicker: 'Starting', title: deskTitle(s) }
@@ -184,7 +187,7 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
   const tomato = events.find((e): e is Extract<HudEvent, { type: 'tomato' }> => e.type === 'tomato')
   if (tomato) {
     const entry = tomato.entryId ? s.entries.find((x) => x.id === tomato.entryId) : undefined
-    return { moment: 'tomato', color: TOMATO_COLOR, kicker: 'Tomato grown', title: entry?.title ?? deskTitle(s) }
+    return { moment: 'tomato', color: taskColor(s, tomato.entryId, s.desk.block?.ledgerId), kicker: 'Tomato grown', title: entry?.title ?? deskTitle(s) }
   }
   return null
 }
@@ -210,11 +213,11 @@ export function previewImpact(moment: ImpactMoment, style: ImpactStyle, s: Mayor
     switch: ['Switched to', task, pulseColor(s)],
     done: ['Done', task, pulseColor(s)],
     start: ['Starting', task, pulseColor(s)],
-    rest: ['Focus done', `Rest, ${s.settings.shortRestMin} min`, REST_COLOR],
+    rest: ['Focus done', `Rest, ${s.settings.shortRestMin} min`, pulseColor(s)],
     work: ['Back to work', task, pulseColor(s)],
     pause: ['Paused', task, QUIET_COLOR],
     resume: ['Resumed', task, pulseColor(s)],
-    tomato: ['Tomato grown', task, TOMATO_COLOR],
+    tomato: ['Tomato grown', task, pulseColor(s)],
     stop: ['Sitting over', 'Stood down', QUIET_COLOR],
     asleep: ['Voice is asleep', 'Silence', NIGHT],
     awake: ['Voice listens', 'Awake', DAWN],

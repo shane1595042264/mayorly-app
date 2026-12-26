@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Impacts in the right colour
+
+- Focus that ends, and a tomato grown, now hit the screen in the colour of the task you were on. They had a blue and a red of their own, and with a ledger in one of those colours it looked like the other task's.
+
 ## A sofa on the Shelf, and Leisure behind it
 
 - Leisure has no tab of its own any more. The Shelf's room has a sofa: click it, or press C, and there are the couch and the market. Backspace goes back to the shelf. The sofa is a stand-in until you have drawn yours; its place on the art desk is ready.
