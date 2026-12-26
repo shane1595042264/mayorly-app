@@ -17,6 +17,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   hide: 'Alt+H',
   switch: 'Alt+Q',
   clear: 'Alt+C',
+  // Another chore than the one a rest asks for: beside the key that says it is done.
+  chore: 'Alt+A',
   move: 'Alt+G',
   drawer: 'Alt+Shift+R',
   schedule: 'Alt+S',

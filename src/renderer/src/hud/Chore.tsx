@@ -55,6 +55,7 @@ export function ChoreCard({ s, style, where = 'above' }: { s: MayorlyState; styl
   const { chore, done, others } = asked
   const late = chore && lateText(chore, choreToday(s, Date.now()))
   const key = s.settings.hotkeys.clear
+  const other = s.settings.hotkeys.chore
   const choose = timersOf(s).chores.pick === 'choose'
   const later = (
     <button
@@ -118,8 +119,10 @@ export function ChoreCard({ s, style, where = 'above' }: { s: MayorlyState; styl
                         void dispatch({ type: 'chore/another' })
                       }}
                     >
-                      {choose ? <ListBullets size={13} weight="bold" aria-hidden /> : <ArrowsClockwise size={13} weight="bold" aria-hidden />}
+                      {/* With its key on it there is no room for the arrows as well. */}
+                      {choose ? <ListBullets size={13} weight="bold" aria-hidden /> : !other && <ArrowsClockwise size={13} weight="bold" aria-hidden />}
                       {choose ? 'The list' : 'Another'}
+                      {other && !choose && <kbd>{hotkeyLabel(other)}</kbd>}
                     </button>
                   )}
                   {later}

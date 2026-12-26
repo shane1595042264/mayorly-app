@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addDays, askedChore, balance, baseOf, CHORE_DONE_MS, choreFirst, choreNext, choresAhead, choresDone, choresNow, cleanRepeat, CHORE_FORGET_MS, CHORES_CAP, choreOwed, choresOf, choreToday, clearing, choreTitle, cleanChores, DEFAULT_SETTINGS, lateText, mergeStates, migrate, reduce, repeatText, sampleState, shownChore,
+  addDays, askedChore, balance, baseOf, CHORE_DONE_MS, choreFirst, choreNext, choresAhead, choresDone, choresNow, cleanRepeat, CHORE_FORGET_MS, CHORES_CAP, choreOwed, choresOf, choreToday, clearing, choreTitle, cleanChores, DEFAULT_SETTINGS, lateText, mergeStates, migrate, nextChore, reduce, repeatText, sampleState, shownChore,
   type Action, type ChoreRepeat, type Filing, type HudEvent, type MayorlyState, type Settings,
 } from './index'
 
@@ -53,6 +53,31 @@ function world(titles: string[], chores: Partial<Settings['chores']> = {}, o: { 
   w.do({ type: 'desk/deploy', mode: 'pomodoro', entryId: state.entries.at(-1)!.id })
   return w
 }
+
+describe('the key for another chore', () => {
+  const press = (w: ReturnType<typeof world>) => {
+    const c = nextChore(w.s, w.now)
+    if (c && typeof c !== 'string') w.do(c)
+    return typeof c === 'string' ? c : w.asks
+  }
+  it('goes round the whole list, whichever way one is picked', () => {
+    for (const pick of ['order', 'random', 'choose'] as const) {
+      const w = world(['Dishes', 'Mop', 'Trash'], { pick })
+      const first = w.rest()
+      const seen = [press(w), press(w), press(w)]
+      expect(new Set(seen), pick).toEqual(new Set(['Dishes', 'Mop', 'Trash']))
+      if (first) expect(seen[2], pick).toBe(first)
+    }
+  })
+  it('says why where there is none, and nothing for the moment one you did still shows', () => {
+    const w = world(['Dishes'])
+    expect(press(w)).toBe('No chore to change: a rest asks for one')
+    w.rest()
+    expect(press(w)).toBe('That is the only chore on the list')
+    w.do(clearing(w.s, w.now)!.action)
+    expect(nextChore(w.s, w.now)).toBeNull()
+  })
+})
 
 describe('the list', () => {
   it('keeps one line per chore, none twice', () => {

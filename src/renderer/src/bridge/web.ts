@@ -1,5 +1,5 @@
 import {
-  accountCopy, clearing, deskEntry, firstRunState, migrate, randomTask, reduce, scheduledNow, shownChore, SLEEP_GAP_MS, switchToAction,
+  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, scheduledNow, shownChore, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
@@ -223,8 +223,8 @@ export function createWebBridge(): Bridge {
     // By key position: with Option held, macOS reports the composed character, not the letter.
     const k = physicalKey(e)
     const combo = `Alt+${e.shiftKey ? 'Shift+' : ''}${k.length === 1 ? k.toUpperCase() : k}`
-    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk' | 'webOff'> = {
-      [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.hide]: 'hide',
+    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'chore' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk' | 'webOff'> = {
+      [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.chore]: 'chore', [hk.hide]: 'hide',
       [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk', [hk.webOff]: 'webOff',
     }
     const cmd = map[combo]
@@ -241,6 +241,10 @@ export function createWebBridge(): Bridge {
     else if (cmd === 'clear') {
       const c = clearing(state, Date.now())
       if (c) dispatch(c.action)
+    } else if (cmd === 'chore') {
+      const c = nextChore(state, Date.now())
+      if (typeof c === 'string') say(c)
+      else if (c) dispatch(c)
     } else if (cmd === 'hide') {
       // A browser tab has nothing to hide behind.
     } else if (cmd === 'scheduled') {

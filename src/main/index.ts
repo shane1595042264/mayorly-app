@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, onDeskId, shownChore, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, nextChore, onDeskId, shownChore, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
@@ -944,6 +944,12 @@ function boot() {
       if (!asked?.done) say({ phase: 'done', oops: true, text: asked && !asked.chore ? 'Pick a chore first' : 'Nothing on the desk to clear' })
     }
   }
+  /** Alt+A: another chore than the one the rest asks for, round the whole list. */
+  const otherChore = () => {
+    const c = nextChore(engine.state, Date.now())
+    if (typeof c === 'string') say({ phase: 'done', oops: true, text: c })
+    else if (c) engine.act(c)
+  }
   /**
    * Alt+I: onto what the calendar says now, the way the switcher would go there, so a parked or
    * swapped-back session keeps its clock. Nothing on the calendar: a task at random, and another
@@ -1144,6 +1150,7 @@ function boot() {
         switchLog: opens(() => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog'))),
         immersive: opens(() => overlay.toggleImmersive()),
         clear: clearDesk,
+        chore: otherChore,
         schedule: opens(() => command('schedule')),
         scheduled: goScheduled,
         gaming: toggleGaming,

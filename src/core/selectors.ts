@@ -59,6 +59,17 @@ export function clearing(s: MayorlyState, now: Epoch): Clearing | null {
   return id ? { what: 'entry', action: { type: 'entry/complete', id }, undo: { type: 'entry/reopen', id }, title: s.entries.find((e) => e.id === id)?.title ?? 'it' } : null
 }
 
+/**
+ * What the key for another chore does now: the next one on the list, round and round, the first of them where one is
+ * yours to pick. Or why there is none, in words; null for the moment one you did still shows, as for the clear key.
+ */
+export function nextChore(s: MayorlyState, now: Epoch): Action | string | null {
+  const asked = shownChore(s, now)
+  if (!asked) return 'No chore to change: a rest asks for one'
+  if (asked.done) return null
+  return asked.others[0] ? { type: 'chore/another', id: asked.others[0].id } : 'That is the only chore on the list'
+}
+
 /** The task the desk is on, the one behind a rest included. */
 export function onDeskId(s: MayorlyState): Id | null {
   const block = restSession(s)?.block ?? s.desk.block
