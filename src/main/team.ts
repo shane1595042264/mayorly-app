@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { Asker, TeamSettings } from '../core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError } from '../shared/ai/providers'
-import { folderWhy, jobView, jobWords, mates, TEAM_SERVER, TEAM_TOOLS, teamBrief, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit } from '../shared/team'
+import { folderWhy, jobView, jobWords, mates, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit } from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { AGENT_DIR, AGENT_PORT } from './agents'
 import { findNode } from './claudehook'
@@ -58,12 +58,14 @@ const TOOLS = ${JSON.stringify(TEAM_TOOLS)}
 // One of the team never leads: it was started by Mayorly itself.
 const mate = !!process.env.MAYORLY_ASKS
 const say = (x) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...x }) + '\\n')
+// Two conversations may lead at once: each hears of the work it handed over.
+const who = process.env.CLAUDE_CODE_SESSION_ID || (process.argv[2] ? '' : Math.random().toString(36).slice(2))
 function ask(name, args) {
   return new Promise((done) => {
     const closed = { text: 'Mayorly is not open on this computer, so nobody can be given work. Ask the person to open it, or do it yourself.', bad: true }
     let secret
     try { secret = fs.readFileSync(${JSON.stringify(secret)}, 'utf8').trim() } catch { return done(closed) }
-    const body = JSON.stringify({ name, args })
+    const body = JSON.stringify({ name, args, who })
     const req = http.request({ host: '127.0.0.1', port: ${port}, path: '/team', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Mayorly-Team': secret } }, (res) => {
       let out = ''
       res.setEncoding('utf8')
@@ -74,7 +76,34 @@ function ask(name, args) {
     req.end(body)
   })
 }
+// By hand, from a shell: the skill's way, for a conversation that has no tools of ours.
+async function typed(name, words) {
+  if (mate) return end('You are one of the team yourself: do it, and hand nothing on.', true)
+  const a = {}
+  for (let i = 0; i < words.length; i++) {
+    const k = words[i].replace(/^--/, '')
+    if (k === words[i]) return end('Not understood: ' + words[i], true)
+    if (k === 'changes' || k === 'internet') a[k] = true
+    else if (words[++i] === undefined) return end('--' + k + ' needs something after it.', true)
+    else if (k === 'wait') a.wait_seconds = Number(words[i])
+    else a[k] = words[i]
+  }
+  if (name === 'delegate' || name === 'follow_up') {
+    let t = ''
+    process.stdin.setEncoding('utf8')
+    if (!process.stdin.isTTY) for await (const c of process.stdin) t += c
+    a[name === 'delegate' ? 'task' : 'message'] = t
+  }
+  if (name === 'check' && a.wait_seconds === undefined) a.wait_seconds = 0
+  for (;;) {
+    const r = await ask(name === 'wait' ? 'check' : name, name === 'wait' ? { ...a, wait_seconds: 240 } : a)
+    if (name !== 'wait' || !r.more) return end(r.text, r.bad)
+  }
+}
+const end = (text, bad) => process.stdout.write(text + '\\n', () => process.exit(bad ? 1 : 0))
 let rest = ''
+if (process.argv[2]) void typed(process.argv[2], process.argv.slice(3))
+else {
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (c) => {
   rest += c
@@ -85,6 +114,7 @@ process.stdin.on('data', (c) => {
   }
 })
 process.stdin.on('end', () => process.exit(0))
+}
 async function hear(line) {
   let m
   try { m = JSON.parse(line) } catch { return }
@@ -195,10 +225,11 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   }
 
   const bad = (text: string) => ({ text, bad: true })
-  type Answer = { text: string; bad?: boolean }
+  /** `more`: nothing has ended, and something still runs. */
+  type Answer = { text: string; bad?: boolean; more?: boolean }
   const str = (x: unknown, most: number) => (typeof x === 'string' ? x.trim().slice(0, most) : '')
 
-  async function delegate(a: Json): Promise<Answer> {
+  async function delegate(a: Json, from: string): Promise<Answer> {
     const title = str(a.title, 90)
     const task = str(a.task, 60_000)
     const folder = str(a.folder, 1_000).replace(/^~(?=$|[\\/])/, homedir())
@@ -214,7 +245,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const order = whoNext(all, to)
     if (!order.length) return bad(`Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself, or tell the person.`)
     const id = `w${(Math.max(0, ...jobs.map((j) => Number(j.id.slice(1)) || 0)) + 1)}`
-    jobs = [{ id, title, by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null }, ...jobs].slice(0, KEEP)
+    jobs = [{ id, title, by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null, ...(from ? { from } : {}) }, ...jobs].slice(0, KEEP)
     tasks.set(id, { task, internet: a.internet === true })
     save()
     log.info('[team]', `${id}: to ${PLAN_NAME[order[0]]}, ${changes ? 'may change files' : 'only looks'}`)
@@ -245,12 +276,13 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     return { text: `[${j.id}] ${PLAN_NAME[order[0]]} is on it again.` }
   }
 
-  async function check(a: Json): Promise<Answer> {
+  async function check(a: Json, from: string): Promise<Answer> {
     const one = a.id === undefined ? null : job(a.id)
     if (a.id !== undefined && !one) return bad('There is no such piece of work.')
     const ms = Math.min(WAIT_MS[o.team().lead], Math.max(0, (typeof a.wait_seconds === 'number' ? a.wait_seconds : 120) * 1000))
-    const news = () => jobs.filter((j) => (one ? j.id === one.id : true) && j.state !== 'runs' && (one || !seen.has(j.id)))
-    const runs = () => jobs.filter((j) => (one ? j.id === one.id : true) && j.state === 'runs')
+    const mine = (j: TeamJob) => (one ? j.id === one.id : !from || !j.from || j.from === from)
+    const news = () => jobs.filter((j) => mine(j) && j.state !== 'runs' && (one || !seen.has(j.id)))
+    const runs = () => jobs.filter((j) => mine(j) && j.state === 'runs')
     if (!news().length && runs().length && ms) {
       await new Promise<void>((done) => {
         const over = () => (clearTimeout(t), waits.delete(is), done())
@@ -260,15 +292,16 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       })
     }
     const list = [...news(), ...runs()]
+    const more = list.length > 0 && list.every((j) => j.state === 'runs')
     for (const j of list) if (j.state !== 'runs') seen.add(j.id)
-    return { text: list.map((j) => jobWords(j, now())).join('\n\n') || 'Nothing runs, and nothing has ended since you looked last.' }
+    return { ...(more ? { more } : {}), text: list.map((j) => jobWords(j, now())).join('\n\n') || 'Nothing runs, and nothing has ended since you looked last.' }
   }
 
-  async function call(name: string, args: Json): Promise<Answer> {
+  async function call(name: string, args: Json, from: string): Promise<Answer> {
     if (!o.team().on) return bad('Orchestrator mode is off in Mayorly (its AI tab). Do it yourself, or ask the person to turn it on.')
-    if (name === 'delegate') return delegate(args)
+    if (name === 'delegate') return delegate(args, from)
     if (name === 'follow_up') return follow(args)
-    if (name === 'check') return check(args)
+    if (name === 'check') return check(args, from)
     if (name === 'stop') return stop(str(args.id, 40)) ? { text: 'It is stopping.' } : bad('That does not run.')
     if (name !== 'team') return bad('There is no such tool.')
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
@@ -321,6 +354,25 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       return ''
     }
   }
+  /** The skill, where the lead's program looks for a person's own; taken away with the mode. One of somebody else's by that name is left alone. */
+  function skill(id: LeadId, text: string | null) {
+    const root = join(homedir(), id === 'claude' ? '.claude' : '.codex')
+    const file = join(root, 'skills', 'orchestrate', 'SKILL.md')
+    const had = existsSync(file) ? readFileSync(file, 'utf8') : null
+    if (had !== null && !had.includes(SKILL_MARK)) return log.info('[team]', 'there is a skill named orchestrate already, which stays as it is')
+    if (text === null) {
+      if (had === null) return
+      rmSync(file)
+      try {
+        rmdirSync(dirname(file))
+      } catch {
+        // Something else is in there.
+      }
+    } else if (existsSync(root) && had !== text) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, text)
+    }
+  }
   let doing: Promise<void> = Promise.resolve()
   let is: string | null = null
   /** As the settings stand: the script says what the lead is told, and the lead has it only while the mode is on. */
@@ -342,8 +394,10 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
         if (ready !== 'on') ready = 'setting'
         tell(true)
       }
-      for (const id of ['claude', 'chatgpt'] as const) if (!t.on || id !== t.lead) await take(id)
+      for (const id of ['claude', 'chatgpt'] as const) if (!t.on || id !== t.lead) skill(id, null), await take(id)
       ready = t.on ? await give(t.lead) : 'off'
+      const node = t.on && ready === 'on' ? await findNode() : null
+      if (node) skill(t.lead, teamSkill(t, askers, node, at.script))
       tell(true)
     }).catch((err: unknown) => {
       ready = { not: err instanceof Error ? err.message : String(err) }
@@ -364,7 +418,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       } catch {
         // Not of the script's making.
       }
-      return call(typeof x.name === 'string' ? x.name : '', x.args && typeof x.args === 'object' ? (x.args as Json) : {})
+      return call(typeof x.name === 'string' ? x.name : '', x.args && typeof x.args === 'object' ? (x.args as Json) : {}, str(x.who, 80))
     },
     /** The lead did not take the tools: once more. */
     again(): Promise<void> {

@@ -28,10 +28,12 @@ export interface TeamJob {
   result: string
   /** What its maker's program calls the conversation, to go on in it. */
   session: string | null
+  /** Which of the lead's conversations handed it over: two may lead at once, and each hears of its own. */
+  from?: string
 }
 /** As the AI tab and the phone show it. */
-export type JobView = Omit<TeamJob, 'session' | 'before'> & { before: PlanId[] }
-export const jobView = ({ session: _s, before, ...j }: TeamJob): JobView => ({ ...j, before: before.map((b) => b.by), result: j.result.length > 6_000 ? `${j.result.slice(0, 6_000)}…` : j.result })
+export type JobView = Omit<TeamJob, 'session' | 'before' | 'from'> & { before: PlanId[] }
+export const jobView = ({ session: _s, from: _f, before, ...j }: TeamJob): JobView => ({ ...j, before: before.map((b) => b.by), result: j.result.length > 6_000 ? `${j.result.slice(0, 6_000)}…` : j.result })
 
 export type LeadId = TeamSettings['lead']
 export const LEADS: LeadId[] = ['claude', 'chatgpt']
@@ -89,6 +91,48 @@ How:
 - When a plan is at its limit Mayorly goes on with the next one by itself. Name one with \`to\` only where its role fits the piece.
 - Nobody left: do it yourself, and say so.
 - Tell the person in a line who is on what, and at the end what came of it.`
+}
+
+/** In the file itself, so that one somebody wrote under the same name is never written over or taken away. */
+export const SKILL_MARK = 'Written by Mayorly while Orchestrator mode is on'
+/**
+ * The same as a skill, for a conversation that began before the mode was on: `/orchestrate` and what they want. The tools
+ * come with a conversation's start, so here there are commands for the shell as well, of the same small program.
+ */
+export const teamSkill = (t: TeamSettings, askers: readonly Asker[], node: string, script: string): string => {
+  const run = `"${node}" "${script}"`
+  return `---
+name: orchestrate
+description: Lead the person's other AIs (ChatGPT, Gemini, Claude) through Mayorly. You plan and check, they do the work on their own plans. Use when the person types /orchestrate, makes you the leader, or says to use the team or the other AIs, or to save your own usage.
+argument-hint: what you want done
+---
+
+<!-- ${SKILL_MARK} (its AI tab). Anything changed here is written over; the roles and the order are set on that tab. -->
+
+You lead from now on, until the person says otherwise. What they want is in what they typed with this, else in the conversation so far. With neither, say in a line who is on the team and that you are ready.
+
+${teamBrief(t, askers)}
+
+## How to reach them
+
+With tools named \`mcp__${TEAM_SERVER}__*\`, use those. Without them, which is so in a conversation older than the mode, the same goes by the shell:
+
+\`\`\`bash
+${run} team
+${run} delegate --title "A few words" --folder /absolute/path --changes --to gemini <<'TASK'
+All it needs to know.
+TASK
+${run} wait
+${run} follow_up --id w1 <<'TASK'
+What to mend, or what comes next.
+TASK
+${run} stop --id w1
+\`\`\`
+
+- Leave out \`--changes\` where it only reads or looks things up, and \`--to\` where anybody will do. \`--internet\` lets what it runs reach the internet, too.
+- \`wait\` ends when one of yours is through and prints its report; \`--id w1\` waits for that one. Run it in the background where you can and go on with something else. \`check\` only looks.
+- It runs outside of a sandbox: it talks to Mayorly on this computer.
+`
 }
 
 const text = (description: string) => ({ type: 'string', description })

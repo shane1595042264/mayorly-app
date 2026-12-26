@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -139,6 +139,56 @@ describe('the lead', () => {
   })
 })
 
+describe('by hand, from a shell (/orchestrate in a conversation that has no tools of ours)', () => {
+  const typed = (t: ReturnType<typeof make>, words: string[], task = '', env: Record<string, string> = {}) => new Promise<{ code: number | null; out: string }>((done) => {
+    const p = spawn(process.execPath, [t.at.script, ...words], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'one', ...env }, stdio: ['pipe', 'pipe', 'inherit'] })
+    let out = ''
+    p.stdout.on('data', (c) => (out += c))
+    p.on('close', (code) => done({ code, out: out.trim() }))
+    p.stdin.end(task)
+  })
+
+  it('hands over, waits until it is through, says more, and looks', async () => {
+    let go: () => void = () => {}
+    const t = make({ chatgpt: async (w) => (w.session ? { result: 'Mended.', session: 'C' } : (await new Promise<void>((y) => (go = y)), { result: 'Built.', session: 'C' })) })
+    await lead(t)
+    expect((await typed(t, ['team'])).out).toMatch(/^gemini \(Gemini\): can be given work/)
+    const task = 'Build "it" with `care`.\nAnd $HOME stays as it is.'
+    expect(await typed(t, ['delegate', '--title', 'Build it', '--folder', project, '--changes', '--to', 'chatgpt'], task)).toEqual({ code: 0, out: '[w1] ChatGPT has started on it. Go on with something else, or wait with check.' })
+    expect(t.got[0]).toMatchObject({ w: { changes: true, internet: false, folder: project } })
+    expect(t.got[0].prompt.endsWith(task)).toBe(true)
+    expect((await typed(t, ['check'])).out).toContain('ChatGPT is on it')
+    const waits = typed(t, ['wait'])
+    setTimeout(() => go(), 150)
+    expect(await waits).toMatchObject({ code: 0, out: expect.stringContaining('Built.') })
+    await typed(t, ['follow_up', '--id', 'w1'], 'Mend the title.')
+    expect((await typed(t, ['wait', '--id', 'w1'])).out).toContain('Mended.')
+    expect(t.got[1].prompt).toBe('Mend the title.')
+    expect((await typed(t, ['wait'])).out).toMatch(/Nothing runs/)
+  })
+
+  it('says what is wrong and ends so, and one of the team hands nothing on', async () => {
+    const t = make({})
+    await lead(t)
+    expect(await typed(t, ['delegate', '--title'])).toEqual({ code: 1, out: '--title needs something after it.' })
+    expect(await typed(t, ['delegate', 'now'])).toEqual({ code: 1, out: 'Not understood: now' })
+    expect(await typed(t, ['delegate', '--title', 'x', '--folder', project])).toMatchObject({ code: 1, out: 'Give it a title and a task.' })
+    expect(await typed(t, ['team'], '', { MAYORLY_ASKS: '1' })).toMatchObject({ code: 1, out: expect.stringContaining('one of the team yourself') })
+    expect(t.got).toEqual([])
+  })
+
+  it('two conversations that lead at once each hear of their own work', async () => {
+    const t = make({ gemini: async (_w, p) => ({ result: p.includes('frost') ? 'Frost is on May 3.' : 'Rain on Sunday.', session: null }) })
+    await lead(t)
+    await typed(t, ['delegate', '--title', 'Frost', '--folder', project], 'Find the frost.')
+    await typed(t, ['delegate', '--title', 'Rain', '--folder', project], 'Find the rain.', { CLAUDE_CODE_SESSION_ID: 'two' })
+    const two = await typed(t, ['wait'], '', { CLAUDE_CODE_SESSION_ID: 'two' })
+    expect(two.out).toContain('Rain on Sunday.')
+    expect(two.out).not.toContain('Frost')
+    expect((await typed(t, ['wait'])).out).toContain('Frost is on May 3.')
+  })
+})
+
 describe('the work', () => {
   const key = (t: ReturnType<typeof make>) => readFileSync(t.at.key, 'utf8')
   const asks = async (t: ReturnType<typeof make>) => {
@@ -212,12 +262,14 @@ fs.writeFileSync(at, JSON.stringify(x))
     chmodSync(file, 0o755)
     return file
   }
+  const SKILL = (root: string) => join(home, root, 'skills', 'orchestrate', 'SKILL.md')
   const claude = () => (existsSync(join(home, '.claude.json')) ? (JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')) as { mcpServers: object }).mcpServers : {})
   const codex = () => (existsSync(join(dir, 'codex.json')) ? (JSON.parse(readFileSync(join(dir, 'codex.json'), 'utf8')) as { mcpServers: object }).mcpServers : {})
 
   // The stand-ins are scripts, which Windows does not run by themselves.
   it.skipIf(process.platform === 'win32')('has the tools while the mode is on, and only the one that leads', async () => {
     const files = { claude: program('claude'), chatgpt: program('codex'), gemini: null }
+    for (const d of ['.claude', '.codex']) mkdirSync(join(home, d), { recursive: true })
     let is = settings({ on: false })
     const t = make({}, { team: () => is, program: (id) => files[id] })
     await t.team.settle()
@@ -227,15 +279,36 @@ fs.writeFileSync(at, JSON.stringify(x))
     await t.team.settle()
     expect(claude()).toEqual({ 'mayorly-team': [process.execPath, t.at.script] })
     expect(t.team.view().ready).toBe('on')
+    // And /orchestrate for the conversations that are open already.
+    const skill = readFileSync(SKILL('.claude'), 'utf8')
+    expect(skill).toMatch(/^---\nname: orchestrate\ndescription: .+\nargument-hint: .+\n---\n/)
+    expect(skill).toContain(`"${process.execPath}" "${t.at.script}" delegate --title`)
+    expect(skill).toContain('- gemini (Gemini):')
     is = settings({ lead: 'chatgpt' })
     await t.team.settle()
     expect(claude()).toEqual({})
+    expect([existsSync(SKILL('.claude')), existsSync(join(home, '.claude', 'skills', 'orchestrate')), existsSync(SKILL('.codex'))]).toEqual([false, false, true])
     expect(codex()).toEqual({ 'mayorly-team': [process.execPath, t.at.script] })
     expect(readFileSync(t.at.script, 'utf8')).toContain('- claude (Claude)')
     is = settings({ on: false, lead: 'chatgpt' })
     await t.team.settle()
     expect(codex()).toEqual({})
     expect(t.team.view().ready).toBe('off')
+    expect(existsSync(SKILL('.codex'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('leaves a skill of their own by that name as it is', async () => {
+    const files = { claude: program('claude'), chatgpt: null, gemini: null }
+    mkdirSync(join(home, '.claude', 'skills', 'orchestrate'), { recursive: true })
+    writeFileSync(SKILL('.claude'), 'mine')
+    let is = settings()
+    const t = make({}, { team: () => is, program: (id) => files[id] })
+    await t.team.settle()
+    expect(t.team.view().ready).toBe('on')
+    is = settings({ on: false })
+    await t.team.settle()
+    expect(readFileSync(SKILL('.claude'), 'utf8')).toBe('mine')
+    rmSync(SKILL('.claude'))
   })
 
   it('says so where its program is not here', async () => {

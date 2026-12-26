@@ -89,7 +89,7 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
 }
 
 function Ready({ v, lead }: { v: TeamView; lead: LeadId }) {
-  if (v.ready === 'on') return <span className="ai-one-is is-ready"><Check size={14} weight="bold" aria-hidden /> Ready. Start a new {lead === 'claude' ? 'Claude Code session' : 'chat in the ChatGPT app'}; ones already open do not know of it yet.</span>
+  if (v.ready === 'on') return <span className="ai-one-is is-ready"><Check size={14} weight="bold" aria-hidden /> {lead === 'claude' ? 'Ready. New Claude Code sessions lead by themselves; in one that is open already, type /orchestrate.' : 'Ready. New chats in the ChatGPT app lead by themselves.'}</span>
   if (typeof v.ready === 'object') return <span className="ai-one-is" role="alert">{v.ready.not} <button type="button" className="btn small" onClick={() => bridge.team?.again()}>Try again</button></span>
   return <span className="ai-one-is" role="status"><ArrowsClockwise size={14} className="ai-turns" aria-hidden /> Setting it up</span>
 }

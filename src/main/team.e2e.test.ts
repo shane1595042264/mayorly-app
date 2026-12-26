@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { teamSkill } from '../shared/team'
 
 // The makers' real programs on a real plan, by hand alone (E2E_TEAM=1): each writes one small file in a folder of its own.
 // It uses a little of the plans of whoever runs it. Nobody's list of servers is touched: the door is asked, not the lead.
@@ -44,12 +45,17 @@ describe.runIf(process.env.E2E_TEAM)('the real ones', () => {
     }
   }, 150_000)
 
-  it('Claude leads, and ChatGPT does what it hands over', async () => {
+  it.each([
+    ['with its tools', 'chatgpt'],
+    // As a conversation older than the mode has it: no tools of ours, only the skill and a shell.
+    ['by /orchestrate alone', 'gemini'],
+  ] as const)('Claude leads %s, and %s does what it hands over', async (how, who) => {
     const dir = mkdtempSync(join(tmpdir(), 'team-lead-'))
     const plans = makePlans({ dir: join(dir, 'ask'), changed: () => {}, version: '0', open: () => {} })
+    const settings = { on: true, lead: 'claude' as const, roles: { claude: '', chatgpt: '', gemini: '' } }
     const at = { script: join(dir, 'team.cjs'), key: join(dir, 'team.key'), port: 0 }
     const team = makeTeam({
-      dataDir: dir, team: () => ({ on: true, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' } }), askers: () => [{ id: 'chatgpt', on: true }],
+      dataDir: dir, team: () => settings, askers: () => [{ id: who, on: true }],
       plans: { ...plans, program: async () => null }, usage: () => ({ plans: [], spells: null, reading: [] }), spent: () => {}, sessions: async () => [], changed: () => {}, say: console.log,
     }, at)
     const server = createServer((req, res) => {
@@ -61,14 +67,21 @@ describe.runIf(process.env.E2E_TEAM)('the real ones', () => {
       at.port = (server.address() as AddressInfo).port
       await team.settle()
       const file = (await plans.program('claude'))!
+      const skill = how !== 'with its tools'
+      if (skill) {
+        mkdirSync(join(dir, '.claude', 'skills', 'orchestrate'), { recursive: true })
+        writeFileSync(join(dir, '.claude', 'skills', 'orchestrate', 'SKILL.md'), teamSkill(settings, [{ id: who, on: true }], process.execPath, at.script))
+      }
+      const mcpServers = skill ? {} : { 'mayorly-team': { command: process.execPath, args: [at.script] } }
       const out = await new Promise<string>((done) => {
-        const p = execFile(file, ['-p', '--model', 'haiku', '--permission-prompts', 'none', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { 'mayorly-team': { command: process.execPath, args: [at.script] } } }), '--allowedTools', 'mcp__mayorly-team'],
+        const p = execFile(file, ['-p', '--model', 'haiku', '--permission-prompts', 'none', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers }), '--allowedTools', skill ? 'Bash' : 'mcp__mayorly-team'],
           { cwd: dir, timeout: 100_000 }, (err, o, e) => done(`${o}${err ? e : ''}`))
-        p.stdin!.end(`Have somebody on your team write two haiku about tomatoes into haiku.txt in ${dir}, and tell me in one line who did it.`)
+        p.stdin!.end(`${skill ? '/orchestrate ' : ''}Have somebody on your team write two haiku about tomatoes into haiku.txt in ${dir}, and tell me in one line who did it.`)
       })
-      expect(team.view().jobs, out).toMatchObject([{ by: 'chatgpt', state: 'done' }])
+      console.log(out)
+      expect(team.view().jobs, out).toMatchObject([{ by: who, state: 'done' }])
       expect(existsSync(join(dir, 'haiku.txt'))).toBe(true)
-      expect(out).toMatch(/chatgpt/i)
+      expect(out.toLowerCase()).toContain(who)
     } finally {
       team.end()
       plans.end()
