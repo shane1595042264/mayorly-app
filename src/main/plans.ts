@@ -397,7 +397,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
 /** A question to whoever was picked, else to whoever is there: the plans first, and the keys only where there is none. */
 export async function askWhoever(
   o: { plans: Plans; pick: string; how: 'quick' | 'better'; keys(model: string | null, tell: (b: AnswerBit | By) => void): Promise<Answered & { model: string }> },
-  q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal,
+  q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal, to: PlanId[] | null = null,
 ): Promise<Answered & { model: string; ms: number }> {
   const started = Date.now()
   let wrote = false
@@ -405,7 +405,7 @@ export async function askWhoever(
     wrote = b.kind === 'by' || b.kind === 'anew' ? false : wrote || (b.kind === 'text' && !!b.text.trim())
     tell(b)
   }
-  const all = routesOf(o.pick, o.how, o.pick ? o.plans.status() : await o.plans.look())
+  const all = routesOf(o.pick, o.how, o.pick || to ? o.plans.status() : await o.plans.look(), to)
   const fit = all.filter((r) => r.by === 'keys' || !o.plans.rests(r.by))
   const routes = fit.length ? fit : all
   let why: unknown

@@ -145,7 +145,10 @@ export function createWebBridge(): Bridge {
 
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
   // `voice('switch to the dishes')` hears a line as a computer's microphone would hand it over (voicedemo.ts).
-  const asks = scratch ? demoAsks(() => state, (patch) => dispatch({ type: 'settings/update', patch: { voice: { ...state.settings.voice, ...patch } } })) : undefined
+  const usage = demoUsage(params.get('ai'))
+  let usageNow: UsageView | null = null
+  void usage.get().then((v) => (usageNow = v))
+  const asks = scratch ? demoAsks(() => state, (patch) => dispatch({ type: 'settings/update', patch: { voice: { ...state.settings.voice, ...patch } } }), () => usageNow) : undefined
   const moment = (m: 'asleep' | 'awake') => {
     const hit = voiceImpact(m, state)
     if (!hit || state.settings.gaming) return false
@@ -267,9 +270,6 @@ export function createWebBridge(): Bridge {
 
   // The tab stands in for the Windows overlay: the window is the work area and the pet
   // goes anywhere in it. Until it is moved it sits at home on the side the settings name.
-  const usage = demoUsage(params.get('ai'))
-  let usageNow: UsageView | null = null
-  void usage.get().then((v) => (usageNow = v))
   let anchor: Point | null = null
   const layoutSubs = new Set<(l: Layout) => void>()
   const area = () => ({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight })

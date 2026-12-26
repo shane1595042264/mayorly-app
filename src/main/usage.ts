@@ -166,6 +166,9 @@ export function makeUsage(o: UsageDeps): Usage {
 export const skydiveHere = (): boolean =>
   process.platform === 'darwin' && [join(homedir(), '.codex', 'skydive', 'Skydive.app'), '/Applications/ChatGPT.app/Contents/Resources/Skydive.app', join(homedir(), 'Applications', 'ChatGPT.app', 'Contents', 'Resources', 'Skydive.app')].some((x) => existsSync(x))
 
+/** Gemini's own app is on this Mac. */
+export const geminiHere = (): boolean => process.platform === 'darwin' && ['/Applications', join(homedir(), 'Applications')].some((x) => existsSync(join(x, 'Gemini.app')))
+
 // ---- Gemini's page, in Aside ----
 
 const run = (file: string, args: string[], timeout: number): Promise<{ out: string; err: string; ok: boolean }> =>

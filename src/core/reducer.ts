@@ -2392,28 +2392,25 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
   const written = (x: string) => (/[a-z0-9]/i.test(x) && !/[^\p{Script=Latin}\p{N}\p{P}\p{S}\p{M}\p{Cf}\s]/u.test(x) ? x : '')
   const at = (t: { at?: unknown; keys?: unknown }) => (typeof t.at === 'string' && /^[A-Z][A-Za-z0-9]{1,20}$/.test(t.at) && line(t.keys, 60) ? { at: t.at } : {})
   // None is a choice as well: "ask AI" taken off stays off.
-  const typed: VoiceTrigger[] = Array.isArray(v?.triggers) ? v.triggers.slice(0, TRIGGERS_MOST).flatMap((t) => (t && typeof t.id === 'string' && t.id ? [{ id: t.id, words: written(line(t.words, 40)), does: t.does === 'keys' || t.does === 'type' ? t.does : 'ask' as const, keys: line(t.keys, 60), ...at(t), enter: t.enter !== false, ...(t.cursor === false ? { cursor: false as const } : {}) }] : [])) : DEFAULT_SETTINGS.voice.triggers
-  // From before "ask AI" went round them all (MAYOR-125): set to type into whatever one shortcut opened, it asked that one alone, for as long as that app had the shortcut. Once.
-  const typesAsk = (t: VoiceTrigger) => t.does === 'type' && !!t.keys && /^ask ai$/i.test(t.words)
-  const triggers = !v || Array.isArray(v.askers) || !typed.some(typesAsk) ? typed : typed.map((t) => (typesAsk(t) ? { id: t.id, words: t.words, does: 'ask' as const, keys: '', enter: true } : t))
+  const triggers: VoiceTrigger[] = Array.isArray(v?.triggers) ? v.triggers.slice(0, TRIGGERS_MOST).flatMap((t) => (t && typeof t.id === 'string' && t.id ? [{ id: t.id, words: written(line(t.words, 40)), does: t.does === 'keys' || t.does === 'type' ? t.does : 'ask' as const, keys: line(t.keys, 60), ...at(t), enter: t.enter !== false, ...(t.cursor === false ? { cursor: false as const } : {}) }] : [])) : DEFAULT_SETTINGS.voice.triggers
   return {
     on: v?.on === true, askBeforeClear: v?.askBeforeClear === true, talk: v?.talk !== false, speak: v?.speak === true, gaming: v?.gaming !== false,
     sure: v?.sure === 'steady' || v?.sure === 'careful' ? v.sure : 'eager',
     any: v?.any !== false, anyInCalls: v?.anyInCalls === true, mine: v?.mine !== false, phrase: written(line(v?.phrase, 40)), mic: line(v?.mic, 200),
     offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, playing: v?.playing === 'wake' || v?.playing === 'listen' ? v.playing : 'rest', awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,
-    triggers, askers: cleanAskers(v?.askers, triggers === typed ? undefined : typed.find(typesAsk)),
+    triggers, askers: cleanAskers(v?.askers),
     askWith: v?.askWith === 'quick' ? 'quick' : 'better', askModel: line(v?.askModel, 120), askWeb: v?.askWeb !== false,
     askScreen: v?.askScreen === 'active' || v?.askScreen === 'main' ? v.askScreen : 'off', askPlace: v?.askPlace === 'window' ? 'window' : 'side',
   }
 }
-/** The AIs Mayorly knows how to ask, always, and those of one's own that have a name. `had`: the shortcut "ask AI" typed behind until now, which is the window it used to open. */
-function cleanAskers(list: unknown, had?: VoiceTrigger): Asker[] {
+/** The AIs Mayorly knows how to ask, always, and those of one's own. */
+function cleanAskers(list: unknown): Asker[] {
   const text = (x: unknown, most: number) => (typeof x === 'string' ? cut(x.replace(/\s+/g, ' ').trim(), most) : '')
   const all = (Array.isArray(list) ? list : []).filter((a): a is Asker => !!a && typeof a.id === 'string' && !!a.id)
   const keysOf = (a: Partial<Asker>) => (text(a.keys, 60) ? { keys: text(a.keys, 60), ...(typeof a.at === 'string' && /^[A-Z][A-Za-z0-9]{1,20}$/.test(a.at) ? { at: a.at } : {}) } : {})
   const known = ASKERS.map((a): Asker => {
     const is = all.find((x) => x.id === a.id)
-    return { id: a.id, on: is ? is.on !== false : a.on, ...(a.keys ? (is ? keysOf(is) : had ? keysOf(had) : { keys: a.keys }) : {}) }
+    return { id: a.id, on: is ? is.on !== false : a.on, ...(a.keys ? (is ? keysOf(is) : { keys: a.keys }) : {}) }
   })
   const seen = new Set(ASKERS.map((a) => a.id))
   const own = all.flatMap((a): Asker[] => (seen.has(a.id) ? [] : (seen.add(a.id), [{ id: a.id, on: a.on !== false, name: text(a.name, 30), ...keysOf(a) }])))

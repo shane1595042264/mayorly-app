@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## "Ask AI" goes round all of your AIs
+
+- "Ask AI" no longer types into whatever Option+Space opens. It goes round Claude, ChatGPT, Skydive and Gemini, and the one with the most left before its reset gets the most of your questions. One at its limit, signed out or not there is passed over.
+- Claude and ChatGPT answer in Mayorly's window. Skydive and Gemini are opened, and your question is typed there and sent. With Skydive on already, it gets the question.
+- Say a name to ask a certain one: "ask Skydive", "ask Claude". The AI tab has a tick for each, and Settings, Voice, Ask AI has the rest: Skydive's shortcut, and any other AI app you want to add.
+
 ## Your AI plans under the tomato
 
 - A small bar each for Claude, ChatGPT and Gemini stands under the tomato: how much of the week is used, and the white mark is where you should be by now to use all of it. Point at one and it says what is left and when it resets; a click opens the AI tab. Settings, Pet and text can turn them off.

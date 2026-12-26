@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app, systemPreferences } from 'electron'
-import type { VoiceTrigger } from '../core/index'
+import type { Asker, VoiceTrigger } from '../core/index'
+import { KNOWN } from '../shared/ai/round'
 import { pressOf } from '../shared/accelerator'
 import { SHY_APPS, following, leading, piecesOf, type Led, type Look } from '../shared/pressing'
 import { AGENT_DIR } from './agents'
@@ -73,6 +74,9 @@ export interface Presser {
   /** Closes the box this one led to the last time, with Esc, if it is still there. Why not, or null. */
   close(keys: string, at?: string): Promise<string | null>
 }
+
+/** Gemini's app, at a new chat: it has a shortcut of its own, which only it knows. */
+const openApp = (app: string) => new Promise<void>((done) => void execFile('/usr/bin/open', ['-b', app, ...(app === KNOWN.gemini.app ? ['googlegemini://newchat'] : [])], { timeout: 10_000 }, () => done()))
 
 const macBin = () => (app.isPackaged ? join(process.resourcesPath, 'press') : join(app.getAppPath(), 'build', 'mac', 'press'))
 
@@ -383,8 +387,16 @@ interface Window { at(): number | null; does(what: 'close' | 'read' | 'copy'): s
 /** The window of an answer as voice knows it, Mayorly's own or else the box of another app that was typed into last. */
 export function windowsOf<A extends Window>(own: A, p: Pick<Presser, 'press' | 'close'> & Partial<Pick<Presser, 'follow'>>, o: { say(text: string): void; now?(): number }) {
   const now = o.now ?? Date.now
-  let theirs: { t: VoiceTrigger; at: number } | null = null
+  let theirs: { t: Pick<VoiceTrigger, 'keys' | 'at'>; at: number } | null = null
   return {
+    /** One of the person's AIs in its own window (shared/ai/round.ts): opened, or as it is, and the question typed there and sent. */
+    async reach(a: Asker, words: string) {
+      const app = KNOWN[a.id]?.app
+      const not = await p.press(a.keys ?? '', a.at, words, true, app ? { app, ...(a.keys ? {} : { open: () => openApp(app) }) } : undefined)
+      // Esc closes what a shortcut brought up, and is nothing to an app's own window.
+      if (!not && a.keys) theirs = { t: { keys: a.keys, at: a.at }, at: now() }
+      return not
+    },
     answers: {
       ...own,
       at: () => own.at() ?? (theirs && now() - theirs.at < THEIRS_MS ? theirs.at : null),

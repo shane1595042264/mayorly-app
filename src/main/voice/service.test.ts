@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { accountCopy, reduce, sampleState, unheld, type Action, type MayorlyState, type VoiceSettings } from '@core/index'
+import { accountCopy, ASKERS, reduce, sampleState, unheld, type Action, type MayorlyState, type VoiceSettings } from '@core/index'
 import type { VoiceBoard, VoiceLight, VoiceStatus } from '../../shared/bridge'
 import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { stepsOf, type Room as Told, type Step } from '../../shared/meaning'
@@ -10,6 +10,7 @@ import { voiceService, type VoiceDeps } from './service'
 import type { Learned } from './floor'
 import { likeness, voiceprint, type Voiceprint } from './speaker'
 import type { FromEar, FromMic, Heard, MicWant, ToEar, ToMic } from './wire'
+import { withNames } from '../../shared/ai/round'
 
 // Voice on a computer, with stand-ins for the microphone, the models and the system: when it listens and when it
 // does not, whose words count, and what is shown for them.
@@ -57,7 +58,7 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
     /** What an AI answers to a longer request, and what it was asked; words for its makers, and why they did not go. */
     longer: async (_prompt: string): Promise<string | null> => null, prompts: [] as string[], letters: [] as string[], letter: null as string | null, post: 0,
     /** Ask AI, and shortcuts of their own. */
-    asked89: [] as [string, string | null][], window: null as number | null, does: [] as string[], reads: [] as boolean[], pressed: [] as string[][], cannot: null as string | null,
+    asked89: [] as [string, string | null][], names: false, to: [] as (string | undefined)[], window: null as number | null, does: [] as string[], reads: [] as boolean[], pressed: [] as string[][], cannot: null as string | null,
     moments: [] as string[], big: false, logged: [] as string[], learned: [] as [string, number][], kept: undefined as Voiceprint | null | undefined, status: null as VoiceStatus | null, dropped: 0, grace: null as string | null, flushes: 0, pokes: 0, slept: [] as boolean[], sent: () => {}, asked: () => {},
   }
   const deps: VoiceDeps = {
@@ -125,7 +126,8 @@ function room(o: { voice?: Partial<VoiceSettings>; access?: 'granted' | 'unasked
       const answer = text === null ? null : read(text)
       return answer === null ? null : { answer, model: 'claude-haiku-5-5', ms: Date.now() - at }
     },
-    answers: { ask: (x, or) => void (w.asked89.push([x, or]), (w.window = Date.now())), at: () => w.window, does: (what) => (w.does.push(what), what === 'close' ? ((w.window = null), null) : what === 'copy' ? 'Copied the answer' : service.read(['About 8 minutes.', 'It varies.'])), said: (on) => void (w.reads.push(on), (w.window &&= Date.now())) },
+    answers: { ask: (x, or, to) => void (w.asked89.push([x, or]), w.to.push(to), (w.window = Date.now())), at: () => w.window, does: (what) => (w.does.push(what), what === 'close' ? ((w.window = null), null) : what === 'copy' ? 'Copied the answer' : service.read(['About 8 minutes.', 'It varies.'])), said: (on) => void (w.reads.push(on), (w.window &&= Date.now())) },
+    words: (own) => (w.names ? withNames(own, ASKERS, (id) => id !== 'gemini') : [...own]),
     press: async (t, x) => (w.pressed.push([t.keys, x]), w.cannot),
     tellMakers: async (text) => {
       if (w.post) await new Promise((done) => setTimeout(done, w.post))
@@ -699,6 +701,23 @@ describe('words of their own', () => {
     expect(r.w.posted.filter((m) => m.type === 'expect').at(-1)).toMatchObject({ answer: false })
     await r.hear('close it')
     expect(r.w.does).toHaveLength(3)
+  })
+
+  // Beside "ask AI", each of the AIs by its name (shared/ai/round.ts).
+  it('"ask Skydive" and a question goes to that one, and is what the ear leans toward too', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    r.w.names = true
+    await r.hear('Ask Skydive, how far is the sun?')
+    await r.hear('ask ChatGPT why cats purr')
+    await r.hear('ask AI, how far is the moon?')
+    expect([r.w.asked89.map(([x]) => x), r.w.to]).toEqual([['how far is the sun?', 'why cats purr', 'how far is the moon?'], ['skydive', 'chatgpt', undefined]])
+    const told = r.w.posted.filter((m) => m.type === 'expect').at(-1)!
+    expect(told).toMatchObject({ phrases: expect.arrayContaining(['ask AI', 'ask Skydive', 'ask Claude']) })
+    expect((told as unknown as { own: { words: string }[] }).own.map((t) => t.words)).toEqual(['ask AI', 'mute me', 'take a note', 'ask Claude', 'ask ChatGPT', 'ask Skydive'])
+    // Said about one of them, it asks nothing; one that is not here is no word at all.
+    await r.hear('just ask Claude about it')
+    await r.hear('ask Gemini how far the sun is')
+    expect(r.w.asked89).toHaveLength(3)
   })
 
   it('"ask AI" alone asks what, and takes the next thing said', async () => {

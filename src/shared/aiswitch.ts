@@ -13,15 +13,16 @@ import { reduce, switchBack, switchSession, type Action, type Block, type Ctx, t
  * `browser` for an AI in a browser's side panel; on a Mac the app watcher (ai-watch.swift) sees
  * claude-app (Claude's chat), gemini-app, claude-duet (Claude Duet, a Mac app of its own), chatgpt-app
  * (ChatGPT's, and ChatGPT Classic) and, in a browser, the three sites; the Chrome extension reports the same sites.
- * aside: the AI of the browser Aside itself, in its popup, its side panel or a new chat.
+ * aside: the AI of the browser Aside itself, in its popup, its side panel or a new chat. skydive: a question that Mayorly
+ * typed into it; what is said to it, or typed by hand, nobody tells.
  */
-export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'aside' | 'browser'
+export type AgentApp = 'claude' | 'gemini' | 'codex' | 'claude-app' | 'claude-duet' | 'chatgpt-app' | 'gemini-app' | 'claude-web' | 'chatgpt-web' | 'gemini-web' | 'aside' | 'skydive' | 'browser'
 
-export const AGENT_APPS: readonly AgentApp[] = ['claude', 'gemini', 'codex', 'claude-app', 'claude-duet', 'chatgpt-app', 'gemini-app', 'claude-web', 'chatgpt-web', 'gemini-web', 'aside', 'browser']
+export const AGENT_APPS: readonly AgentApp[] = ['claude', 'gemini', 'codex', 'claude-app', 'claude-duet', 'chatgpt-app', 'gemini-app', 'claude-web', 'chatgpt-web', 'gemini-web', 'aside', 'skydive', 'browser']
 
 export const AGENT_NAME: Record<AgentApp, string> = {
   claude: 'Claude', gemini: 'Gemini', codex: 'Codex', 'claude-app': 'Claude', 'claude-duet': 'Claude Duet', 'chatgpt-app': 'ChatGPT', 'gemini-app': 'Gemini',
-  'claude-web': 'Claude', 'chatgpt-web': 'ChatGPT', 'gemini-web': 'Gemini', aside: 'Aside', browser: 'The AI',
+  'claude-web': 'Claude', 'chatgpt-web': 'ChatGPT', 'gemini-web': 'Gemini', aside: 'Aside', skydive: 'Skydive', browser: 'The AI',
 }
 
 /**
@@ -47,6 +48,7 @@ export function aiOf(app: string): AgentApp | null {
     'com.anthropic.claudefordesktop': 'claude-app', claude: 'claude-app',
     'com.openai.chat': 'chatgpt-app', 'com.openai.codex': 'chatgpt-app', chatgpt: 'chatgpt-app',
     'com.google.geminimacos': 'gemini-app', gemini: 'gemini-app',
+    'com.openai.sky.dive': 'skydive',
   } as Record<string, AgentApp>)[app.toLowerCase()] ?? null
 }
 

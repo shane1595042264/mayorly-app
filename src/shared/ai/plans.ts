@@ -65,11 +65,13 @@ export function pickOf(x: string): { by: PlanId | 'keys'; model: string } | null
 export type Route = { by: PlanId; model: string } | { by: 'keys'; model: string | null }
 
 /**
- * Where a question goes, one after the other. A pick is that and nothing else. With none, the plans that are signed in,
- * and a key only where there is no plan: who has one does not want to pay by the question without knowing.
+ * Where a question goes, one after the other. `to`: the plans whose turn it is (round.ts), or the one that was asked by
+ * name, and those alone. Else a pick is that and nothing else. With neither, the plans that are signed in, and a key only
+ * where there is no plan: who has one does not want to pay by the question without knowing.
  */
-export function routesOf(pick: string, how: 'quick' | 'better', plans: PlanStatus[]): Route[] {
+export function routesOf(pick: string, how: 'quick' | 'better', plans: PlanStatus[], to: readonly PlanId[] | null = null): Route[] {
   const p = pickOf(pick)
+  if (to?.length) return to.map((by) => ({ by, model: p?.by === by ? p.model : plans.find((x) => x.id === by)?.[how] || planUnknown(by)[how] }))
   if (p) return [p.by === 'keys' ? { by: 'keys', model: p.model } : { by: p.by, model: p.model }]
   const ready = plans.filter((x) => x.is === 'ready' && x[how])
   return ready.length ? ready.map((x) => ({ by: x.id, model: x[how] })) : [{ by: 'keys', model: null }]

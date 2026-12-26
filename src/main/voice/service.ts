@@ -66,7 +66,8 @@ export interface VoiceDeps {
   tellMakers(text: string): Promise<string | null>
   /** Ask AI (shared/ask.ts): its window, and what is asked and done in it by voice. */
   answers: {
-    ask(words: string, or: string | null): void
+    /** `to`: the one it was put to by name (shared/ai/round.ts). */
+    ask(words: string, or: string | null, to?: string): void
     /** When it was asked for last, or came, or was read; null while it is not on the screen. */
     at(): number | null
     /** What there is to say of it, which the window does not show: that it is copied, or why it is not read. */
@@ -74,6 +75,8 @@ export interface VoiceDeps {
     /** Its answer is being read out loud, or no more. */
     said(on: boolean): void
   }
+  /** The person's own words with those that ask one of their AIs by its name. */
+  words(own: readonly VoiceTrigger[]): VoiceTrigger[]
   /** Presses the shortcut of words of the person's own, and types and sends what was said after them; why not, or null when it did. */
   press(t: VoiceTrigger, words: string): Promise<string | null>
   /** Whether Mayorly may press keys here (press.ts). */
@@ -439,10 +442,10 @@ export function voiceService(o: VoiceDeps): VoiceService {
       tell()
     },
     tellMakers: o.tellMakers,
-    options: () => ({ askBeforeClear: v().askBeforeClear, sure: v().sure, phrase: v().phrase, own: v().triggers, answer: o.answers.at(), mac: process.platform === 'darwin', ...(reads() ? { reads: (text, names, righting) => ((p) => (p >= (crowded() ? CROWDED : righting ? 0 : LINE) ? p : null))(forUs(text, names)) } : {}) }),
+    options: () => ({ askBeforeClear: v().askBeforeClear, sure: v().sure, phrase: v().phrase, own: o.words(v().triggers), answer: o.answers.at(), mac: process.platform === 'darwin', ...(reads() ? { reads: (text, names, righting) => ((p) => (p >= (crowded() ? CROWDED : righting ? 0 : LINE) ? p : null))(forUs(text, names)) } : {}) }),
     own: ({ trigger, words, or }) => {
       outside = { says: trigger.does === 'ask' ? 'Asked your AI' : 'Pressed its shortcut' }
-      if (trigger.does === 'ask') return o.answers.ask(words, or)
+      if (trigger.does === 'ask') return o.answers.ask(words, or, trigger.to)
       const mine = outside
       void o.press(trigger, words).then((not) => {
         if (!not) return
@@ -575,9 +578,9 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** What is likely to be said next, told to the recognizer when it has changed. */
   function expect() {
     if (phase !== 'on' && phase !== 'starting') return
-    const phrases = teaching ? teaching.phrases.map((p) => p.text) : expected(voice.state, engine.state, v().phrase, v().triggers, o.answers.at() !== null)
+    const phrases = teaching ? teaching.phrases.map((p) => p.text) : expected(voice.state, engine.state, v().phrase, o.words(v().triggers), o.answers.at() !== null)
     const w = voice.state.window
-    const m: ToEar = { type: 'expect', phrases, choosing: !teaching && !!w && w.kind !== 'called' && Date.now() <= w.until, open: !teaching && (w?.kind === 'more' || w?.kind === 'own') && Date.now() <= w.until, ...(teaching || voice.state.asleep ? {} : { own: v().triggers }), phrase: v().phrase, called: w?.kind === 'called' && Date.now() <= w.until, answer: !teaching && o.answers.at() !== null, names: !teaching && reads() && !voice.state.asleep ? namesOf(engine.state) : null, waits: !teaching && waits(voice.state, Date.now()), asleep: !teaching && voice.state.asleep }
+    const m: ToEar = { type: 'expect', phrases, choosing: !teaching && !!w && w.kind !== 'called' && Date.now() <= w.until, open: !teaching && (w?.kind === 'more' || w?.kind === 'own') && Date.now() <= w.until, ...(teaching || voice.state.asleep ? {} : { own: o.words(v().triggers) }), phrase: v().phrase, called: w?.kind === 'called' && Date.now() <= w.until, answer: !teaching && o.answers.at() !== null, names: !teaching && reads() && !voice.state.asleep ? namesOf(engine.state) : null, waits: !teaching && waits(voice.state, Date.now()), asleep: !teaching && voice.state.asleep }
     if (JSON.stringify(m) === told) return
     told = JSON.stringify(m)
     ears.post(m)

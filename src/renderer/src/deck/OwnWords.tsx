@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Plus, Trash } from '@phosphor-icons/react'
 import type { VoiceSettings, VoiceTrigger } from '@core/index'
-import { acceleratorKey, comboOf, shortcutOf } from '../../../shared/accelerator'
+import { comboOf } from '../../../shared/accelerator'
 import { planTitle } from '../../../shared/usage'
 import { pickOf, PLAN_BY, PLAN_NAME, routesOf, type PlanStatus } from '../../../shared/ai/plans'
-import { somebody, type AskWho } from '../../../shared/ask'
+import { somebody } from '../../../shared/ask'
 import type { Bridge, VoiceStatus } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
 import { wordsRefused } from '../../../shared/triggers'
 import { isCommand, sayable } from '../../../shared/voice'
 import { AskPick } from '../lib/AskPick'
 import { requestSettings } from '../lib/deckTab'
-import { hotkeyLabel, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
+import { IS_MAC } from '../lib/keys'
 import { useLeave } from '../lib/useLeave'
+import { useWho } from '../lib/useWho'
 import { bridge } from '../bridge'
+import { Askers } from './Askers'
 import { Check, Row, Seg } from './SettingsParts'
+import { keysOf, Shortcut, useKeyboard } from './ShortcutBox'
 import type { SetVoice } from './VoiceArea'
 
 // Settings, Voice: words of the person's own that reach outside Mayorly (MAYOR-89, shared/triggers.ts). "Ask AI" is the
@@ -28,20 +31,6 @@ const DOES: { id: VoiceTrigger['does']; label: string }[] = [
 /** As many as are kept (sanitiseVoice in the reducer). */
 const MOST = 20
 const SAMPLE = 'how far is the sun from Earth?'
-
-/** Which letter each key has on the keyboard in use: one pressed on a German keyboard is shown as it is written there. */
-function useKeyboard(): Map<string, string> | null {
-  const [keys, setKeys] = useState<Map<string, string> | null>(null)
-  useEffect(() => {
-    const k = (navigator as Navigator & { keyboard?: { getLayoutMap?(): Promise<Map<string, string>> } }).keyboard
-    k?.getLayoutMap?.().then(setKeys, () => {})
-  }, [])
-  return keys
-}
-const keysOf = (t: VoiceTrigger, keyboard: Map<string, string> | null): string => {
-  const key = t.at && keyboard?.get(t.at)
-  return hotkeyLabel(key && key !== '+' ? [...t.keys.split('+').slice(0, -1), key.toUpperCase()].join('+') : t.keys)
-}
 
 /** `mine`: the shortcuts of Mayorly's own. */
 export function OwnWords({ v, st, voice, set, again, mine }: { v: VoiceSettings; st: VoiceStatus; voice: NonNullable<Bridge['voice']>; set: SetVoice; again: () => void; mine: string[] }) {
@@ -86,7 +75,7 @@ export function OwnWords({ v, st, voice, set, again, mine }: { v: VoiceSettings;
         )}
         {presses && st.presses === null && <p className="field-help">This Mayorly cannot press keys in other apps: it came from the App Store.</p>}
       </Row>
-      {all.some((t) => t.does === 'ask') && <Asking v={v} set={set} />}
+      {all.some((t) => t.does === 'ask') && <Asking v={v} set={set} mine={mine} />}
     </>
   )
 }
@@ -166,100 +155,25 @@ function Own({ t, others, phrase, mine, fresh, change, remove }: { t: VoiceTrigg
   )
 }
 
-/**
- * A shortcut of another app, pressed into the box or written there: one that app has taken for the whole computer, as
- * Option+Space is as often as not, opens it and never reaches a box.
- */
-function Shortcut({ label, value, onChange }: { label: string; value: string; onChange: (keys: string, at?: string) => void }) {
-  const [text, setText] = useState<string | null>(null)
-  const [no, setNo] = useState(false)
-  // Mayorly's own shortcuts reach the box as well, meanwhile.
-  const [here, setHere] = useState(false)
-  useEffect(() => {
-    if (!here) return
-    bridge.holdHotkeys?.(true)
-    return () => bridge.holdHotkeys?.(false)
-  }, [here])
-  const keep = () => {
-    setHere(false)
-    if (text === null) return
-    const is = text.trim() ? shortcutOf(text, IS_MAC) : ''
-    if (is === null) return setNo(true)
-    setText(null)
-    setNo(false)
-    if (is !== value) onChange(is)
-  }
-  useLeave(keep)
-  return (
-    <label className="field">
-      <span className="field-label caps">Shortcut</span>
-      <input
-        className={`mono ${no ? 'invalid' : ''}`}
-        aria-invalid={no}
-        value={text ?? label}
-        placeholder="Press or write it"
-        maxLength={60}
-        spellCheck={false}
-        onFocus={(e) => (setHere(true), e.target.select())}
-        onChange={(e) => (setText(e.target.value), setNo(false))}
-        onBlur={keep}
-        onKeyDown={(e) => {
-          if (isEnter(e)) return (e.target as HTMLInputElement).blur()
-          const n = e.nativeEvent
-          if (MODIFIER_KEYS.has(n.key) || n.isComposing) return
-          // One with Control, Option or Cmd is the shortcut itself, and so is an F key; copying and pasting go on as ever.
-          const own = n.ctrlKey || n.altKey || n.metaKey
-          if (!own && !/^F\d{1,2}$/.test(n.key)) return
-          if ((IS_MAC ? n.metaKey && !n.ctrlKey : n.ctrlKey && !n.metaKey) && !n.altKey && !n.shiftKey && /^[acvxz]$/i.test(n.key)) return
-          const key = acceleratorKey(n)
-          if (!key) return
-          e.preventDefault()
-          e.stopPropagation()
-          setText(null)
-          setNo(false)
-          const mods = modifiersOf(n)
-          onChange(mods ? `${mods}+${key}` : key, n.code || undefined)
-        }}
-      />
-      {no && <span className="field-error" role="alert">Write it as {IS_MAC ? 'option space or cmd shift M' : 'alt space or ctrl shift M'}.</span>}
-    </label>
-  )
-}
-
-/** Who may answer, as the shell has it, looked at anew as this opens and while macOS or a sign-in is waited for. */
-function useWho(b: NonNullable<Bridge['answers']>): AskWho | null {
-  const [who, setWho] = useState<AskWho | null>(null)
-  useEffect(() => {
-    void b.who().then((w) => setWho((now) => now ?? w))
-    b.check(false)
-    return b.onWho(setWho)
-  }, [b])
-  const waits = !!who && who.screen !== 'off' && who.sees === false
-  useEffect(() => {
-    if (!waits) return
-    const t = setInterval(() => b.check(false), 2_000)
-    return () => clearInterval(t)
-  }, [b, waits])
-  return who
-}
-
 const SCREENS: { id: VoiceSettings['askScreen']; label: string }[] = [{ id: 'off', label: 'No' }, { id: 'active', label: 'The one in use' }, { id: 'main', label: 'The main one' }]
 
 /** Who answers, what that may do, and what is sent for it. */
-function Asking({ v, set }: { v: VoiceSettings; set: SetVoice }) {
+function Asking({ v, set, mine }: { v: VoiceSettings; set: SetVoice; mine: string[] }) {
   const b = bridge.answers
-  return b ? <AskingWith v={v} set={set} b={b} /> : null
+  return b ? <AskingWith v={v} set={set} b={b} mine={mine} /> : null
 }
 
-function AskingWith({ v, set, b }: { v: VoiceSettings; set: SetVoice; b: NonNullable<Bridge['answers']> }) {
-  const who = useWho(b)
+function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: NonNullable<Bridge['answers']>; mine: string[] }) {
+  const who = useWho(b, v.askers)
   const say = (words: string) => `"${v.phrase ? `${v.phrase}, ` : ''}${words}"`
-  const by = who && (pickOf(v.askModel)?.by ?? routesOf('', v.askWith, who.plans)[0].by)
+  const turns = who ? who.round.filter((r) => r.on && r.is === 'ready') : []
+  const by = who && (pickOf(v.askModel)?.by ?? (turns.length ? 'turns' : routesOf('', v.askWith, who.plans)[0].by))
+  const elsewhere = by === 'turns' && turns.some((r) => !r.here)
   return (
     <Row
       title="Ask AI"
-      desc={`The answer comes up over what you are doing and takes the keyboard from nothing. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
-      setting="ask ai, question, answer, model, subscription, plan, claude code, codex, side panel, sidebar, side browser, screenshot, picture of the screen, web search, look up, internet, claude, chatgpt, gemini, privacy, sent, no key"
+      desc={`Claude and ChatGPT answer in a window over what you are doing, which takes the keyboard from nothing. Skydive, Gemini and others are opened, and your question is typed there. Ask on, or say ${say('read it out loud')}, ${say('copy it')} or ${say('quit')}.`}
+      setting="ask ai, question, answer, skydive, router, routing, auto route, take turns, session manager, which ai, model, subscription, plan, claude code, codex, side panel, sidebar, side browser, screenshot, picture of the screen, web search, look up, internet, claude, chatgpt, gemini, privacy, sent, no key"
     >
       {who && (
         <label className="field">
@@ -267,7 +181,8 @@ function AskingWith({ v, set, b }: { v: VoiceSettings; set: SetVoice; b: NonNull
           <AskPick who={{ ...who, pick: v.askModel, with: v.askWith }} onPick={(askModel) => set({ askModel })} />
         </label>
       )}
-      {!v.askModel && <Seg label="Automatic takes" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />}
+      {who && !v.askModel && <Askers v={v} set={set} who={who} mine={mine} />}
+      {!v.askModel && <Seg label="Claude and ChatGPT take" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />}
       {who?.plans.map((p) => <Plan key={p.id} p={p} b={b} />)}
       <Seg label="Send a picture of my screen" value={v.askScreen} options={SCREENS} onChange={(askScreen) => (set({ askScreen }), askScreen !== 'off' && b.letSee())} />
       {who && v.askScreen !== 'off' && who.sees === false && (
@@ -281,8 +196,8 @@ function AskingWith({ v, set, b }: { v: VoiceSettings; set: SetVoice; b: NonNull
         <Check label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
       </div>
       <p className="field-help">
-        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : 'Nobody can answer yet: sign in to one of the two above, or add an AI key. ') : by ? 'Your plan answers, with no key. ' : ''}
-        Sent with it: your question, what you asked before in that window and what was answered, the day, the time and your time zone{v.askScreen === 'off' ? '' : ', and a picture of your screen as you ask, which is kept nowhere here'}. Nothing of your tasks.
+        {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : 'Nobody can answer yet: sign in to one of the two above, or add an AI key. ') : by === 'turns' ? 'Your plans answer, with no key. ' : by ? 'Your plan answers, with no key. ' : ''}
+        Sent with it: your question, what you asked before in that window and what was answered, the day, the time and your time zone{v.askScreen === 'off' ? '' : ', and a picture of your screen as you ask, which is kept nowhere here'}. {elsewhere && 'What is typed into another app is the question alone. '}Nothing of your tasks.
       </p>
       <div className="form-actions">
         <button type="button" className="btn" disabled={!who || !somebody(who)} onClick={() => b.ask(SAMPLE[0].toUpperCase() + SAMPLE.slice(1))}>Try it</button>

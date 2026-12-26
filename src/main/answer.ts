@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { BrowserWindow, clipboard, ipcMain, screen, shell, type Rectangle } from 'electron'
 import { makeAsks, type AsksDeps, type AskWho } from '../shared/ask'
 import { ASK, askBox, askPlace, askSide, movedTo, SIDE, sideBox, sidedTo, type AskPlace, type AskSide } from '../shared/askbox'
+import type { PlanId } from '../shared/ai/plans'
 import { IPC, type AskSet } from '../shared/bridge'
 import { log } from './log'
 
@@ -202,13 +203,13 @@ export function makeAnswers(o: AnswersDeps) {
     return w
   }
 
-  function ask(words: string, or: string | null, said: boolean) {
+  function ask(words: string, or: string | null, said: boolean, to: PlanId[] | null = null) {
     o.read(null)
     clearTimeout(gone)
     const was = up
     up = true
     at = Date.now()
-    asks.ask(words, or, said)
+    asks.ask(words, or, said, to)
     if (!asks.view().turns.length) return void (was || (up = false))
     if (!alive()) win = make()
     level()
@@ -295,7 +296,9 @@ export function makeAnswers(o: AnswersDeps) {
 
   return {
     /** Asked out loud. */
-    ask: (words: string, or: string | null) => ask(words, or, true),
+    ask: (words: string, or: string | null, to: PlanId[] | null = null) => ask(words, or, true, to),
+    /** What is asked now goes on from what is in it. */
+    follows: () => up && asks.follows(),
     /** When it was asked for last, or came, or was read; null while it is not on the screen. */
     at: () => (up ? at : null),
     close,

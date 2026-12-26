@@ -732,6 +732,15 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .teach { display: grid; gap: 12px; }
 .teach-phrase { margin: 0; font-size: 34px; font-weight: 600; line-height: 1.1; color: var(--ink); overflow-wrap: anywhere; }
 /* Words of the person's own (deck/OwnWords.tsx): each what is said, what it does, and an example under it. */
+/* The AIs that take turns: a tick, a mark, how it stands, and under it the shortcut that opens it. */
+.askers { display: grid; margin: 0; padding: 0; list-style: none; }
+.asker { display: grid; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.asker:first-child { border-top: 0; padding-top: 4px; }
+.asker-main { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.asker-main .asker-name { flex: 1 1 140px; min-width: 0; height: 34px; }
+.asker-is { margin-left: auto; font-size: 13px; color: var(--ink-2); text-align: right; }
+.asker .field { padding-left: 28px; max-width: 320px; }
+.asker > .field-help, .asker > .field-error { margin: 0; padding-left: 28px; }
 .own-words { display: grid; margin: 0; padding: 0; list-style: none; }
 .own-word { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); }
 .own-word:first-child { padding-top: 0; border-top: 0; }
@@ -1654,6 +1663,10 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-legend i { width: 10px; height: 10px; flex: none; background: var(--plan); }
 .ai-legend i.is-rest { background: #2f9e7c; }
 .ai-trouble { display: grid; gap: 10px; }
+.ai-turn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ai-turn p { margin: 0; }
+.ai-turn-all { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.ai-turn-next { margin-left: auto !important; }
 .ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; align-self: end; gap: 10px 24px; padding-top: 14px; border-top: 1px solid var(--line); }
 .ai-means { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink-2); }
 .ai-means svg { color: var(--ink); }

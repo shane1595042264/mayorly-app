@@ -1,5 +1,6 @@
 import type { AnswerBit, Answered, Picture, Question } from './ai/answer'
-import type { Named, PlanStatus } from './ai/plans'
+import type { Named, PlanId, PlanStatus } from './ai/plans'
+import type { RoundRow } from './ai/round'
 import { answerAloud } from './said'
 import { asQuestion } from './triggers'
 import { dayKey, wallClock } from './windows'
@@ -53,6 +54,9 @@ export interface AskWho {
   /** The computer lets Mayorly see the screen; null where nobody has been asked yet, or where that cannot be told. */
   sees: boolean | null
   place: 'side' | 'window'
+  /** The AIs it goes round where none is picked, how each stands, and whose turn it is. */
+  round: RoundRow[]
+  next: string | null
 }
 /** Whether there is anybody to ask. */
 export const somebody = (w: AskWho): boolean => w.keys.length > 0 || w.plans.some((p) => p.is === 'ready')
@@ -107,7 +111,8 @@ export interface AsksDeps {
   /** The rest of what the window goes by. */
   about(): { canSay: boolean; who: AskWho; text: number; sound: boolean }
   /** Whoever is asked (main/plans.ts). `by`: on what, "your Claude plan". */
-  answer(q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal): Promise<Answered & { model: string; ms: number }>
+  /** `to`: the plans whose turn it is, in this order; null, whoever there is. */
+  answer(q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal, to: PlanId[] | null): Promise<Answered & { model: string; ms: number }>
   /** What the window has to show now. */
   show(v: AskView): void
   /** It is over: what there is to say of it, or that there is none; `said`: its question was. */
@@ -121,7 +126,7 @@ export interface By { kind: 'by'; model: string; by: string }
 
 export function makeAsks(o: AsksDeps) {
   /** `sent`: as it went to the AI. */
-  let turns: (AskTurn & { sent: string; said: boolean })[] = []
+  let turns: (AskTurn & { sent: string; said: boolean; to: PlanId[] | null })[] = []
   let run: { turn: (typeof turns)[number]; stop: AbortController } | null = null
   let says = false
   let n = 0
@@ -132,7 +137,7 @@ export function makeAsks(o: AsksDeps) {
     const { canSay, ...about } = o.about()
     // None of it may be for a voice: a command to type, a table, another script.
     const can = canSay && !run && !!last()?.pieces.length
-    return { turns: turns.map(({ sent: _sent, said: _said, ...t }) => ({ ...t, sources: [...t.sources] })), says: says ? 'now' : can ? 'can' : 'cannot', ...about }
+    return { turns: turns.map(({ sent: _sent, said: _said, to: _to, ...t }) => ({ ...t, sources: [...t.sources] })), says: says ? 'now' : can ? 'can' : 'cannot', ...about }
   }
   function show(soon = false) {
     if (soon) return void (due ??= setTimeout(() => show(), SHOW_MS))
@@ -183,7 +188,7 @@ export function makeAsks(o: AsksDeps) {
           if (turn.answer) turn.at = 'writes'
         }
         show(true)
-      }, mine.stop.signal)
+      }, mine.stop.signal, turn.to)
       if (run !== mine) return
       turn.why = { whole: null, long: 'It stops here: the answer got too long', refused: 'It stops here: it would not say more', lost: 'It broke off in the middle' }[r.end]
       o.log(`answered by ${r.model} on ${turn.by} in ${r.ms} ms, ${r.inputTokens} + ${r.outputTokens} tokens${picture ? ', with the screen' : ''}${r.searches ? `, ${r.searches} looked up` : ''}${r.end === 'whole' ? '' : `, ${r.end}`}`)
@@ -203,13 +208,15 @@ export function makeAsks(o: AsksDeps) {
   }
 
   return {
-    /** Asks this, going on from what was asked just before. `or`: the other way it was heard; `said`: out loud. */
-    ask(words: string, or: string | null = null, said = false) {
+    /** What is asked now goes on from what was asked before it. */
+    follows: () => turns.length > 0 && o.now() - lastAt <= FOLLOWS_MS,
+    /** Asks this, going on from what was asked just before, and with the same one. `or`: the other way it was heard; `said`: out loud; `to`: whom. */
+    ask(words: string, or: string | null = null, said = false, to: PlanId[] | null = null) {
       const question = asQuestion(words)
       if (!question) return
       end()
       if (o.now() - lastAt > FOLLOWS_MS) turns = []
-      const turn = { id: ++n, question, sent: askWords(question, or && asQuestion(or)), said, answer: '', at: 'asks' as const, model: null, by: null, saw: null, sources: [], html: null, why: null }
+      const turn = { id: ++n, question, sent: askWords(question, or && asQuestion(or)), said, to: to ?? turns.at(-1)?.to ?? null, answer: '', at: 'asks' as const, model: null, by: null, saw: null, sources: [], html: null, why: null }
       turns.push(turn)
       void start(turn)
     },

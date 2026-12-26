@@ -1,14 +1,19 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
-import type { MayorlyState } from '@core/index'
+import type { MayorlyState, VoiceSettings } from '@core/index'
+import { standsWords } from '../../../shared/ai/round'
+import { modelName } from '../../../shared/ask'
 import { howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
+import { requestSettings } from '../lib/deckTab'
 import { IS_MAC } from '../lib/keys'
 import { useListKeys } from '../lib/listkeys'
 import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
+import { useWho } from '../lib/useWho'
 import { dispatch, useNow } from '../store'
+import { AskerMark } from './Askers'
 import { Check as Box } from './SettingsParts'
 
 // What is left of the AI plans (MAYOR-122): a card a plan, a bar a limit, and in the bar a flag where one should be by now to
@@ -70,11 +75,42 @@ export function AiTab({ s }: { s: MayorlyState }) {
         {gpt && gpt.is !== 'missing' && <SkydiveCard gpt={gpt} v={v} now={now} selected={sel === 'skydive'} />}
         {card('gemini')}
       </div>
+      <Turns s={s} />
       <footer className="ai-foot">
         <span className="ai-means"><FlagPennant size={16} weight="fill" aria-hidden /> Where you should be by now to use all of it before the reset</span>
         <Box scope="unusedNotice" label="Tell me before a week resets with a good part unused" value={s.settings.unusedNotice} onChange={(unusedNotice) => dispatch({ type: 'settings/update', patch: { unusedNotice } })} />
       </footer>
     </div>
+  )
+}
+
+/** "Ask AI" goes round these AIs (MAYOR-125): which of them take turns, and whose turn is next. The rest is in Settings, Voice. */
+function Turns({ s }: { s: MayorlyState }) {
+  const v = s.settings.voice
+  const who = useWho(bridge.answers, v.askers)
+  if (!who || !v.triggers.some((t) => t.does === 'ask')) return null
+  const set = (patch: Partial<VoiceSettings>) => dispatch({ type: 'settings/update', patch: { voice: { ...v, ...patch } } })
+  const next = who.round.find((r) => r.id === who.next)
+  return (
+    <section className="ai-turn" aria-label="Ask AI">
+      <p className="ai-turn-what"><b>Ask AI</b> {v.askModel ? <>goes to {modelName(v.askModel.replace(/^\w+:/, ''))} each time</> : 'goes round'}</p>
+      {v.askModel ? <button type="button" className="btn small" onClick={() => set({ askModel: '' })}>Let them take turns</button> : (
+        <>
+          <div className="ai-turn-all">
+            {who.round.filter((r) => r.name).map((r) => (
+              <label key={r.id} className="check" title={standsWords(r, Date.now())}>
+                <input type="checkbox" checked={r.on} onChange={(e) => set({ askers: v.askers.map((a) => (a.id === r.id ? { ...a, on: e.target.checked } : a)) })} />
+                <span className="check-box" aria-hidden />
+                <AskerMark id={r.id} />
+                <span>{r.name}{(r.is !== 'ready' || r.until !== null) && <span className="dim">: {standsWords(r, Date.now()).toLowerCase()}</span>}</span>
+              </label>
+            ))}
+          </div>
+          <p className="ai-turn-next">{!v.on ? 'Turn on Voice to say it' : next ? <>Next: <b>{next.name}</b></> : 'None of them can be asked now'}</p>
+        </>
+      )}
+      <button type="button" className="btn small" onClick={() => requestSettings('voice')}>More</button>
+    </section>
   )
 }
 

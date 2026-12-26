@@ -3,7 +3,7 @@ import type { Answered, AnswerBit, Picture, Question } from './ai/answer'
 import { planUnknown } from './ai/plans'
 import { askSystem, askWords, FOLLOWS_MS, makeAsks, modelName, somebody, type AskView, type AskWho, type By } from './ask'
 
-const WHO: AskWho = { pick: '', with: 'better', plans: [planUnknown('claude'), planUnknown('chatgpt')], keys: [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }], screen: 'off', sees: null, place: 'side' }
+const WHO: AskWho = { pick: '', with: 'better', plans: [planUnknown('claude'), planUnknown('chatgpt')], keys: [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }], screen: 'off', sees: null, place: 'side', round: [], next: null }
 type Tell = (b: AnswerBit | By) => void
 type Call = { q: Question; tell: Tell; signal: AbortSignal; end: (r?: Partial<Answered>) => void; fail: (why: string) => void }
 

@@ -65,8 +65,10 @@ import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
-import { geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
+import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
+import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
+import { makeAis } from './ais'
 import { shots as screenShots } from './shot'
 import { HERE, presser, windowsOf } from './press'
 
@@ -460,6 +462,7 @@ function boot() {
     changed: (v) => {
       send(IPC.usage, v)
       wearBars()
+      answers.look()
     },
     free: () => !quitting && !engine.away && !dark && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && powerMonitor.getSystemIdleTime() < 300,
     wants: () => engine.state.settings.unusedNotice,
@@ -483,13 +486,13 @@ function boot() {
     tz: () => engine.state.settings.calendar.tz || machineZone(),
     how: () => ({ web: asking().askWeb, screen: asking().askScreen !== 'off' }),
     look: () => pictures.take(asking().askScreen === 'main' ? 'main' : 'active'),
-    answer: (q, tell, signal) => {
+    answer: (q, tell, signal, to) => {
       const { askModel: pick, askWith: how } = asking()
-      return askWhoever({ plans, pick, how, keys: (model, on) => clerk.answer(q, how, (b) => on(b.kind === 'by' ? { ...b, by: 'your API key' } : b), signal, model) }, q, tell, signal)
+      return askWhoever({ plans, pick, how, keys: (model, on) => clerk.answer(q, how, (b) => on(b.kind === 'by' ? { ...b, by: 'your API key' } : b), signal, model) }, q, tell, signal, to ?? (asking().askModel ? null : ais.here()))
     },
     about: () => ({
       canSay: voice.status().phase === 'on' && !!voice.status().speaks, text: engine.state.settings.text.deck, sound: engine.state.settings.sound,
-      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace },
+      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace, round: ais.rows(), next: ais.next() },
     }),
     set: (patch) => {
       engine.dispatch({ type: 'settings/update', patch: { voice: { ...asking(), ...patch } } })
@@ -521,6 +524,19 @@ function boot() {
       if (ai) hearPrompt({ at: Date.now(), app: ai, manual: true, forYou: true }, false)
     },
   })
+  // Whose turn it is to be asked, and how the question gets there (ais.ts, shared/ai/round.ts).
+  const theirs = windowsOf(answers, pressing, { say: (text) => say({ phase: 'done', text, immersive: true }) })
+  const ais = makeAis({
+    dataDir, plans,
+    askers: () => asking().askers,
+    picked: () => !!asking().askModel,
+    usage: () => usage.view(),
+    apps: () => ({ skydive: skydiveHere(), gemini: geminiHere() }),
+    listens: () => Date.now() - (usage.view().spells?.at(-1)?.[1] ?? 0) < 2.5 * SKYDIVE_MS,
+    window: answers,
+    reach: (a, words) => theirs.reach(a, words),
+    say: (text) => say({ phase: 'done', text, immersive: true }),
+  })
   // Commands said out loud (voice/service.ts, shared/voice.ts). Off until it is turned on in Settings.
   let trayAgain = () => {}
   const voice = makeVoiceService({
@@ -545,7 +561,9 @@ function boot() {
     readers: () => clerk.readers(),
     understand: (room) => clerk.understand(room),
     more: (q, read) => clerk.more(q, read),
-    ...windowsOf(answers, pressing, { say: (text) => say({ phase: 'done', text, immersive: true }) }),
+    answers: { ...theirs.answers, ask: ais.ask },
+    words: (own) => withNames(own, asking().askers, (id) => ais.rows().some((r) => r.id === id && r.is !== 'missing' && r.is !== 'keys')),
+    press: theirs.press,
     presses: () => pressing.may(),
     letPress: () => openAccess(),
     tellMakers: (text) => (session ? toMakers({ text, screenshot: null }).then(() => null, (err) => (err instanceof Error ? err.message : String(err))) : Promise.resolve('sign in first, in Settings')),
@@ -1113,8 +1131,11 @@ function boot() {
   }
   const applySettings = (s: Settings) => {
     // Pressed by hand, a shortcut that types when it is said puts the cursor where it leads (MAYOR-105), voice on or off. On a Mac alone.
-    const byHand = s.gaming || process.platform !== 'darwin' ? [] : s.voice.triggers.filter((t) => t.does === 'type' && !!t.keys && t.cursor !== false)
-    pressing.ready(s.voice.on && s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys), byHand.length > 0)
+    // The AIs that open with one are among them (MAYOR-125).
+    const asks = s.voice.triggers.some((t) => t.does === 'ask') ? s.voice.askers.filter((a) => a.keys && (a.id !== 'skydive' || skydiveHere())).map((a) => ({ keys: a.keys!, at: a.at })) : []
+    const typing = s.voice.triggers.filter((t) => t.does === 'type' && !!t.keys)
+    const byHand = s.gaming || process.platform !== 'darwin' ? [] : [...typing.filter((t) => t.cursor !== false), ...asks.filter((a) => !typing.some((t) => t.keys === a.keys))]
+    pressing.ready(s.voice.on && (asks.length > 0 || s.voice.triggers.some((t) => t.does !== 'ask' && !!t.keys)), byHand.length > 0)
     answers.look()
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)

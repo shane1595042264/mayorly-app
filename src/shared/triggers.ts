@@ -193,12 +193,13 @@ export const byLetters = (words: string): boolean => !!lettersOf(spelled(words))
 /**
  * Whether the hearing that leans is believed that a line begins with these words, by what the other one made of it and
  * how far it was bent for them: what was said after them, as that other one wrote it, or null. Leaning toward them alone,
- * the recognizer writes what comes after them worse.
+ * the recognizer writes what comes after them worse. An AI's own name (`to`) is one nobody chose to listen for, and
+ * "ask what the doctor said" sounds like "ask Claude", so there it has to be something one asks an AI as well.
  */
 export function believed(b: Called, plain: string, { strain, bent = strain }: { strain: number; bent?: number }, sure: keyof typeof OWN_BENT = 'eager'): string | null {
   const most = OWN_BENT[sure]
   const rest = restOf(plain, b.rest)
-  return (byLetters(b.t.words) ? strain <= most.letters && forAnAI(plain, rest) : bent <= most.others) ? rest : null
+  return (byLetters(b.t.words) ? strain <= most.letters && forAnAI(plain, rest) : bent <= most.others && !(b.t.to && askedAs(rest) === 'person')) ? rest : null
 }
 
 /** A question as it is shown: "to explain black holes" is Explain black holes. */

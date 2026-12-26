@@ -1,6 +1,8 @@
 import type { MayorlyState } from '@core/index'
 import { CLAUDE_MODELS, codexModels, pickOf, PLAN_NAME, planUnknown, routesOf } from '../../../shared/ai/plans'
+import { goRound, rowsOf } from '../../../shared/ai/round'
 import { makeAsks, type AskView, type AskWho } from '../../../shared/ask'
+import type { UsageView } from '../../../shared/usage'
 import type { AskSet, Bridge } from '../../../shared/bridge'
 import { machineZone } from '../../../shared/windows'
 
@@ -12,7 +14,7 @@ interface Played { looks?: boolean; sources?: string[]; why?: string; cut?: bool
 
 const SAMPLE = 'About **150 million km**, or 93 million miles. Light takes **8 minutes and 20 seconds** to get here.\n\nIt varies by about 5 million km over a year: nearest in early January, farthest in early July.'
 
-export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) => void): { stand: (x: object) => void; bridge: NonNullable<Bridge['answers']>; ask: (words: string, or: string | null) => void; does: (what: 'close' | 'read' | 'copy') => string | null; at: () => number | null; answers: (text: string, how?: Played) => void } {
+export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) => void, usage: () => UsageView | null): { stand: (x: object) => void; bridge: NonNullable<Bridge['answers']>; ask: (words: string, or: string | null) => void; does: (what: 'close' | 'read' | 'copy') => string | null; at: () => number | null; answers: (text: string, how?: Played) => void } {
   const subs = new Set<(v: AskView) => void>()
   let text = SAMPLE
   let how: Played = { looks: true, sources: ['https://science.nasa.gov/sun/facts', 'https://www.esa.int/Science_Exploration'] }
@@ -23,12 +25,14 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
   const whoSubs = new Set<(w: AskWho) => void>()
   function who(): AskWho {
     const v = state().settings.voice
+    const plans = [
+      { ...planUnknown('claude'), is: stands.claude, plan: 'max', models: CLAUDE_MODELS },
+      { ...planUnknown('chatgpt'), is: stands.chatgpt, plan: 'plus', ...(stands.chatgpt === 'missing' ? {} : codexModels([{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true }, { id: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }])) },
+    ]
+    const round = rowsOf(v.askers, { plans, usage: usage(), apps: { skydive: true, gemini: true } }, Date.now())
     return {
+      round, next: goRound(round, {}).order[0]?.id ?? null, plans,
       pick: v.askModel, with: v.askWith, screen: v.askScreen, sees: stands.sees, place: v.askPlace,
-      plans: [
-        { ...planUnknown('claude'), is: stands.claude, plan: 'max', models: CLAUDE_MODELS },
-        { ...planUnknown('chatgpt'), is: stands.chatgpt, plan: 'plus', ...(stands.chatgpt === 'missing' ? {} : codexModels([{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true }, { id: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }])) },
-      ],
       keys: stands.keys ? [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }, { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] : [],
     }
   }

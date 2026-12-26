@@ -51,7 +51,7 @@ export function rowsOf(askers: readonly Asker[], s: Stands, now: number): RoundR
   const rows = askers.map((a): RoundRow => {
     const known = KNOWN[a.id]
     const usage = known && s.usage?.plans.find((p) => p.id === known.plan)
-    const is = !known ? (a.keys ? 'ready' : 'keys')
+    const is = !known ? (a.keys && a.name ? 'ready' : 'keys')
       : known.here ? s.plans.find((p) => p.id === a.id)?.is ?? 'unknown'
         : !s.apps[a.id as 'skydive' | 'gemini'] ? 'missing' : a.id === 'skydive' && !a.keys ? 'keys' : 'ready'
     return { id: a.id, name: askerName(a), on: a.on, here: !!known?.here, is, until: usage ? spentUntil(usage, now) : null, need: needOf(usage || undefined, now) }
@@ -67,16 +67,17 @@ export type Turns = Record<string, number>
 /**
  * Whose turn it is, and who comes after where that one does not answer. Each question gives every one of them what it has
  * to use up, and takes all of that from the one that is asked: over a few questions each has had its share, and they are
- * mixed as evenly as can be.
+ * mixed as evenly as can be. `up`: one that is open and listens already. It hears the question anyway, and a second AI
+ * would answer over it, so it is that one's.
  */
-export function goRound(rows: readonly RoundRow[], turns: Turns): { order: RoundRow[]; turns: Turns } {
+export function goRound(rows: readonly RoundRow[], turns: Turns, up: string | null = null): { order: RoundRow[]; turns: Turns } {
   const can = rows.filter((r) => r.on && r.is === 'ready')
   const spent = can.filter((r) => r.need <= 0).sort((a, b) => (a.until ?? 0) - (b.until ?? 0))
   const open = can.filter((r) => r.need > 0)
   if (!open.length) return { order: spent, turns }
   const all = open.reduce((n, r) => n + r.need, 0)
   const next = Object.fromEntries(open.map((r) => [r.id, (turns[r.id] ?? 0) + r.need]))
-  const order = [...open].sort((a, b) => next[b.id] - next[a.id])
+  const order = [...open].sort((a, b) => Number(b.id === up) - Number(a.id === up) || next[b.id] - next[a.id])
   next[order[0].id] -= all
   return { order: [...order, ...spent], turns: next }
 }
