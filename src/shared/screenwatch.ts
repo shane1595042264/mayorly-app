@@ -99,7 +99,7 @@ export const MAC_MENU_APPS: Record<string, { name: AgentApp; items: MenuStop[]; 
  * `host`: whose page it is, by its address. `stop`: what the button beside its message box says it does; a button that has
  * the word written on it stops something else further up in the chat, and is none. `fresh`: its pages for a new chat, as
  * patterns of what its address has after the #, or, for an app whose every page has one address (`titled`), of the title
- * of the window it is in, which is then what tells one chat from another.
+ * the page has, which is then what tells one chat from another.
  */
 export const MAC_PANELS: Record<string, { name: AgentApp; scheme: string; host: string; stop: string[]; fresh: string[]; titled?: boolean }> = {
   // A browser with an AI of its own, on a page of the browser's own extension (`host`, the extension's id): no other
@@ -112,7 +112,8 @@ export const MAC_PANELS: Record<string, { name: AgentApp; scheme: string; host: 
   // ChatGPT's app, which is also Codex. Only its Codex chats run Codex's hook, and that only once the person trusts it; an
   // ordinary chat never reaches Codex on this computer (MAYOR-121). So it is seen by its Stop button like the others, and
   // a prompt its hook tells of as well is one switch (PROMPT_ECHO_MS). Its windows and the small one over other apps are
-  // all the same page; the window has the chat's name for a title, and the app's while the chat has none.
+  // all the same page; that has the chat's name for a title, and the app's while the chat has none (the window's own title
+  // is the app's name whatever is in it).
   'com.openai.codex': { name: 'chatgpt-app', scheme: 'app', host: '-', stop: ['Stop'], titled: true, fresh: ['^(ChatGPT)?$'] },
 }
 
@@ -197,7 +198,7 @@ export interface PanelReading {
   app: AgentApp
   pid: number
   busy: boolean | null
-  /** What it shows, by a hash of its address, or of its window's title too. */
+  /** What it shows, by a hash of its address, or of its title too. */
   page: string | null
   fresh: boolean
   /** Which of its pages it is, the popup or a tab, the same for as long as that is there. */

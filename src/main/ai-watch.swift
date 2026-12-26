@@ -58,8 +58,8 @@
 // their own extension, and ChatGPT's app, every window of which is one page at one address:
 //   {"at.studio.AsideBrowser":{"name":"aside","scheme":"chrome-extension","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]},
 //    "com.openai.codex":{"name":"chatgpt-app","scheme":"app","host":"-","stop":["Stop"],"titled":true,"fresh":["^ChatGPT$"]}}
-// "titled": what tells its chats apart is the title of the window they are in, as a hash too, and "fresh" are the titles
-// of a new chat; else it is the address, and "fresh" are patterns of what that has after the #.
+// "titled": what tells its chats apart is the title the page has (its window's may never change), as a hash too, and
+// "fresh" are the titles of a new chat; else it is the address, and "fresh" are patterns of what that has after the #.
 // While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
 // is a line of its own, five times a second while somebody is at the keys, since such a popup is opened, asked and left within seconds:
 // {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null,"gone":number|null}.
@@ -130,7 +130,7 @@ struct Panel {
   let scheme: String
   /// The extension's id, or whatever the app calls itself in its pages' addresses.
   let host: String
-  /// Its chats are told apart by their window's title, their address being one and the same.
+  /// Its chats are told apart by their page's title, their address being one and the same.
   let titled: Bool
   /// Its pages for a new chat, as patterns of what the address has after the #, or of that title.
   let fresh: [String]
@@ -718,10 +718,9 @@ func panelReading() -> [String: Any]? {
     guard let url = attribute(e, kAXURLAttribute) as? URL, url.scheme == panel.scheme, url.host == panel.host else { return nil }
     return url
   }
-  // The page around the cursor and its window, and whether a menu or a dialog of the page's lies between.
+  // The page around the cursor, and whether a menu or a dialog of the page's lies between.
   var page: AXUIElement?
   var url: URL?
-  var window: AXUIElement?
   var covered = false
   let focused = element(attribute(app, kAXFocusedUIElementAttribute))
   // What you type in, where the cursor is in a box; a page may have others, to search in.
@@ -730,7 +729,6 @@ func panelReading() -> [String: Any]? {
   while let at = e, Date() < deadline {
     guard let v = read(at, around) else { return nil }
     let role = v[0] as? String ?? ""
-    if role == kAXWindowRole { window = at }
     if role == kAXWindowRole || role == kAXApplicationRole { break }
     if textRoles.contains(role), typedIn == nil, page == nil { typedIn = at }
     if role == "AXWebArea" {
@@ -750,7 +748,7 @@ func panelReading() -> [String: Any]? {
   // It went on to another page while it was looked at: what was found may be of either.
   guard isIts(page) == url else { return nil }
   let route = String((url.fragment ?? "").prefix { $0 != "?" })
-  let title = panel.titled ? window.flatMap { attribute($0, kAXTitleAttribute) as? String } ?? "" : ""
+  let title = panel.titled ? attribute(page, kAXTitleAttribute) as? String ?? "" : ""
   let named = panel.titled ? title : route
   let fresh = panel.fresh.contains { named.range(of: $0, options: .regularExpression) != nil }
   let gone = goneTab(pid)

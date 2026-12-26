@@ -552,8 +552,8 @@ describe("the chat of a browser's own AI, Aside's", () => {
       expect(sends('NNNNNNNNBBBB', { keys: '....kkkk', letters: typing, chat: { page: 'a5', fresh: true } })).toEqual(['typed 8'])
     })
   })
-  describe("in ChatGPT's app, whose every page has one address and whose window is titled as the chat is", () => {
-    const N = 'c0' // The title of a window with a new chat in it, the app's own name.
+  describe("in ChatGPT's app, whose every page has one address and is titled as the chat is", () => {
+    const N = 'c0' // The title of a page with a new chat on it, the app's own name.
     /** Looks 200 ms apart, each `<title><what>`: B answering, . not. The box holds what `letters` says; a key is pressed at each k below, and the mouse at each m. */
     const chats = (line: string, hands = '', letters: (i: number) => number = () => 1) => {
       const w = panelWatch()
@@ -593,7 +593,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
       expect(chats('a. a. a. aB aB a. a. a. aB aB', '..k..kkk')).toEqual(['typed 3'])
     })
   })
-  it("knows the pages of ChatGPT's app by their address, and a new chat by a window titled as the app is", () => {
+  it("knows the pages of ChatGPT's app by their address, and a new chat by a page titled as the app is", () => {
     const it = MAC_PANELS['com.openai.codex']
     expect([it.name, it.scheme, it.host, it.stop, it.titled]).toEqual(['chatgpt-app', 'app', '-', ['Stop'], true])
     const fresh = (x: string) => it.fresh.some((p) => new RegExp(p).test(x))

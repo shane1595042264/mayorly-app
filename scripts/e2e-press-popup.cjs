@@ -5,8 +5,8 @@
 // the box, while a button with that word written on it is there all along. And there "mail" hears the shortcut too, as
 // Mayorly does beside the app it is for (src/main/hotkeys.ts, hearAlso). Told so (`<file>.tab`), the popup's window goes on to
 // a new tab as Aside's is: a page of its own that gives way to the chat's as Enter is pressed, which comes up answering.
-// And told so (`<file>.chat`), to a page as every window of ChatGPT's app is: one address, whatever chat is in it, and the
-// window titled as the chat is, which a new one is from its first message on; `<file>.other` goes to a chat that is answering.
+// And told so (`<file>.chat`), to a page as every window of ChatGPT's app is: one address, whatever chat is in it, and
+// titled as the chat is, which a new one is from its first message on, while the window's own title never changes; `<file>.other` goes to a chat that is answering.
 const { app, BrowserWindow, globalShortcut, protocol, session } = require('electron')
 const { writeFileSync, existsSync, rmSync, mkdirSync } = require('node:fs')
 const { join } = require('node:path')
@@ -72,6 +72,7 @@ app.whenReady().then(async () => {
   const page = mac && !mail ? await panel() : { url: 'data:text/html,' + encodeURIComponent(PAGE) }
   at.host = page.id
   await w.loadURL(page.url)
+  w.on('page-title-updated', (e) => w.webContents.getURL().startsWith('app:') && (e.preventDefault(), w.setTitle('ChatGPT')))
   w.webContents.on('page-title-updated', (_, title) => {
     if (title.startsWith('entered')) at.entered++
     if (title.startsWith('escape') && !mail) w.hide()
