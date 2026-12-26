@@ -1,13 +1,13 @@
-import { PLAN_NAME, type PlanId } from './ai/plans'
+import { PLAN_IDS, PLAN_NAME, type PlanId } from './ai/plans'
 
 // What is left of the AI plans a person pays for by the month (MAYOR-122). Such a plan is no credit that keeps: what is not
 // used when a limit resets is gone. So every limit is told with where one should be by now to use all of it, and what goes
 // unused at this pace. Here is how the makers' own programs and Gemini's page of limits read, and that arithmetic, pure;
 // asking them is main/usage.ts.
 
-export type UsageId = PlanId | 'gemini'
-export const USAGE_NAME: Record<UsageId, string> = { ...PLAN_NAME, gemini: 'Gemini' }
-export const USAGE_IDS: UsageId[] = ['claude', 'chatgpt', 'gemini']
+export type UsageId = PlanId
+export const USAGE_NAME: Record<UsageId, string> = PLAN_NAME
+export const USAGE_IDS: UsageId[] = PLAN_IDS
 /** Where each maker shows the same. */
 export const USAGE_PAGE: Record<UsageId, string> = { claude: 'https://claude.ai/settings/usage', chatgpt: 'https://chatgpt.com/codex/settings/usage', gemini: 'https://gemini.google.com/usage' }
 

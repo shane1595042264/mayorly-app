@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Your AIs, in your order
+
+- The AI tab has a list of your AIs now, and "ask AI" goes to the first that can: Gemini, then ChatGPT, then Claude, then Skydive. Drag them, or use the arrows, and untick any you do not want. "Take turns" is still there, for using up every plan.
+- An AI that is not ready has its button right there: Install, then Sign in, in your browser with your own account. No key needed.
+- Gemini can answer in Mayorly's own window, through Google's program for it (Antigravity CLI, which took the place of Gemini CLI). Until you install that, Gemini answers in its app as before.
+
 ## Impacts in the right colour
 
 - Focus that ends, and a tomato grown, now hit the screen in the colour of the task you were on. They had a blue and a red of their own, and with a ledger in one of those colours it looked like the other task's.

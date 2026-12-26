@@ -1,3 +1,4 @@
+import type { PlanId } from './ai/plans'
 import type { UsageId, UsageView } from './usage'
 import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState, VoiceSettings } from '../core/index'
@@ -582,6 +583,8 @@ export interface Bridge {
     check(anew: boolean): void
     /** macOS's question whether Mayorly may see the screen, the first time, and its page for that after. */
     letSee(): void
+    /** Brings the program one of the plans is asked by onto this computer, or signs it in, whichever is next: in a terminal or the browser, where the person sees it. */
+    setUp(id: PlanId): void
     close(): void
   }
 }
@@ -726,6 +729,7 @@ export const IPC = {
   askSet: 'mayorly:ask-set',
   askCheck: 'mayorly:ask-check',
   askSee: 'mayorly:ask-see',
+  askSetUp: 'mayorly:ask-set-up',
   askWho: 'mayorly:ask-who',
   voiceLight: 'mayorly:voice-light',
   voiceLightGet: 'mayorly:voice-light-get',

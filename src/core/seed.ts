@@ -87,7 +87,7 @@ export function hotkeysOf(saved: Partial<Record<HotkeyAction, string>> | undefin
 const WORKDAY: HoursWindow[] = [{ start: 9 * 60, end: 17 * 60 }]
 
 /** The AIs Mayorly knows how to ask. Skydive opens with Option+Space, unless that was changed there. */
-export const ASKERS: Asker[] = [{ id: 'claude', on: true }, { id: 'chatgpt', on: true }, { id: 'skydive', on: true, keys: 'Alt+Space' }, { id: 'gemini', on: true }]
+export const ASKERS: Asker[] = [{ id: 'gemini', on: true }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }, { id: 'skydive', on: true, keys: 'Alt+Space' }]
 
 export const DEFAULT_SETTINGS: Settings = {
   focusMin: 25,
@@ -112,7 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Off until asked for: a screen that goes black unasked reads as a crash.
   eyes: { on: false, when: 'focus', everyScreen: true, skipped: 'full', force: false, video: true },
   // Once it is turned on, as eager as it gets (docs/voice.md, Decided).
-  voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askModel: '', askers: ASKERS, askWeb: true, askScreen: 'off', askPlace: 'side' },
+  voice: { on: false, askBeforeClear: false, talk: true, speak: false, gaming: true, sure: 'eager', any: true, anyInCalls: false, mine: true, phrase: '', mic: '', offOnBattery: false, offInCalls: false, playing: 'rest', awake: true, ownSound: null, triggers: [{ id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }], askWith: 'better', askModel: '', askers: ASKERS, askBy: 'order', askWeb: true, askScreen: 'off', askPlace: 'side' },
   ledgerView: 'list',
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,
@@ -224,6 +224,13 @@ function asksAll(v: Settings['voice'], before: boolean): Settings['voice'] {
   }
 }
 
+/** Before their order said anything they stood in another one: they are put into the one they have to begin with, once, and those of the person's own after them. */
+const inOrder = (v: Settings['voice'], before: boolean): Settings['voice'] => {
+  if (!before || !Array.isArray(v.askers)) return v
+  const at = (a: Asker) => ((i) => (i < 0 ? ASKERS.length : i))(ASKERS.findIndex((x) => x.id === a?.id))
+  return { ...v, askers: [...v.askers].sort((a, b) => at(a) - at(b)) }
+}
+
 /** Bring older or partial saves up to the current shape. Never drops user data. */
 export function migrate(raw: unknown): MayorlyState | null {
   if (!raw || typeof raw !== 'object') return null
@@ -237,7 +244,7 @@ export function migrate(raw: unknown): MayorlyState | null {
     leisure: (x.leisure ?? []).map((it) => ({ ...it, cues: Array.isArray(it.cues) ? it.cues : [] })),
     entries: (x.entries ?? []).map((e) => ({ ...e, tomatoes: Number.isFinite(e.tomatoes) ? e.tomatoes : 0 })),
     trash: (Array.isArray(x.trash) ? x.trash : []).filter((t) => t && typeof t.id === 'string' && Number.isFinite(t.deletedAt)).map((t) => ({ ...t, tomatoes: Number.isFinite(t.tomatoes) ? t.tomatoes : 0 })),
-    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, ...x.settings?.eyes }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores }, voice: asksAll({ ...base.settings.voice, ...x.settings?.voice }, !x.settings?.voice?.askers) },
+    settings: { ...base.settings, ...x.settings, autoSwitch: autoSwitchOf(x.settings), alarms: sanitiseAlarms(x.settings?.alarms), hotkeys: hotkeysOf(x.settings?.hotkeys), immersive: { ...base.settings.immersive, ...x.settings?.immersive }, eyes: { ...base.settings.eyes, ...x.settings?.eyes }, calendar: { ...base.settings.calendar, ...x.settings?.calendar }, clerk: { ...base.settings.clerk, ...x.settings?.clerk, allow: { ...base.settings.clerk.allow, ...x.settings?.clerk?.allow } }, chores: { ...base.settings.chores, ...x.settings?.chores }, voice: inOrder(asksAll({ ...base.settings.voice, ...x.settings?.voice }, !x.settings?.voice?.askers), !x.settings?.voice?.askBy) },
     calendar: { ...emptyCalendar(), ...x.calendar },
     recipes: Array.isArray(x.recipes) ? x.recipes : [],
     chores: cleanChores(x.chores).map((c) => withRoutine(c, undefined, x.settings?.calendar?.tz ?? '')),

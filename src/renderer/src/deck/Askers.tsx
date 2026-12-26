@@ -5,14 +5,16 @@ import { comboOf } from '../../../shared/accelerator'
 import { standsWords, type RoundRow } from '../../../shared/ai/round'
 import type { AskWho } from '../../../shared/ask'
 import { isEnter } from '../../../shared/ime'
+import { requestDeckTab } from '../lib/deckTab'
 import { IS_MAC } from '../lib/keys'
 import { PLAN_LOOK } from '../lib/planLook'
 import { useLeave } from '../lib/useLeave'
 import { keysOf, Shortcut, useKeyboard } from './ShortcutBox'
 import type { SetVoice } from './VoiceArea'
 
-// The AIs that "ask AI" goes round (MAYOR-125, shared/ai/round.ts): which of them take turns, how each stands, the
-// shortcut that opens one in a window of its own, and any other app the person adds.
+// The AIs that "ask AI" goes to (MAYOR-125, shared/ai/round.ts), in Settings: which of them may be asked, how each stands,
+// the shortcut that opens one in a window of its own, and any other app the person adds. Their order, and getting one ready,
+// is on the AI tab (AiOrder.tsx).
 
 /** As many of one's own as are kept (cleanAskers in the reducer). */
 const MOST = 8
@@ -36,7 +38,7 @@ export function Askers({ v, set, who, mine }: { v: VoiceSettings; set: SetVoice;
   const next = who.round.find((r) => r.id === who.next)
   return (
     <div className="field">
-      <span className="field-label caps">Automatic goes round</span>
+      <span className="field-label caps">Automatic goes to</span>
       <ul className="askers">
         {v.askers.map((a) => (
           <One
@@ -48,11 +50,12 @@ export function Askers({ v, set, who, mine }: { v: VoiceSettings; set: SetVoice;
       </ul>
       <p className="field-help">
         {next ? <>Next: <b>{next.name}</b>. </> : 'None of them can be asked just now. '}
-        They take turns, and the one with the most left before its reset gets the most of them. Say its name to ask a certain one: "ask Skydive".
+        {v.askBy === 'turns' ? 'They take turns, and the one with the most left before its reset gets the most of them.' : 'The first of these that can.'} Say a name to ask a certain one: "ask Skydive".
       </p>
-      {v.askers.filter((a) => !known(a.id)).length < MOST && (
-        <div className="form-actions"><button type="button" className="btn" onClick={add}><Plus size={14} weight="bold" aria-hidden /> Add another AI app</button></div>
-      )}
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={() => requestDeckTab('AI')}>Their order, and signing in</button>
+        {v.askers.filter((a) => !known(a.id)).length < MOST && <button type="button" className="btn" onClick={add}><Plus size={14} weight="bold" aria-hidden /> Add another AI app</button>}
+      </div>
     </div>
   )
 }

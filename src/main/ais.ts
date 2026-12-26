@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Asker } from '../core/index'
 import type { PlanId, PlanStatus } from '../shared/ai/plans'
-import { askerName, goRound, inWindow, KNOWN, rowsOf, type RoundRow, type Turns } from '../shared/ai/round'
+import { askerName, goRound, inWindow, rowsOf, type RoundRow, type Turns } from '../shared/ai/round'
 import type { UsageView } from '../shared/usage'
 import { log } from './log'
 import { BOXLESS } from './press'
@@ -15,6 +15,8 @@ import { BOXLESS } from './press'
 export interface AisDeps {
   dataDir: string
   askers(): readonly Asker[]
+  /** The first of them that can, or by turns. */
+  by(): 'order' | 'turns'
   /** Somebody has picked who answers, always. */
   picked(): boolean
   plans: { status(): PlanStatus[]; look(): Promise<PlanStatus[]> }
@@ -42,8 +44,7 @@ export function makeAis(o: AisDeps) {
     }
   })()
   const rows = (): RoundRow[] => rowsOf(o.askers(), { plans: o.plans.status(), usage: o.usage(), apps: o.apps() }, now())
-  const shows = (id: string) => KNOWN[id]?.here
-  const round = (all = rows()) => goRound(all, turns, o.listens() ? 'skydive' : null)
+  const round = (all = rows()) => goRound(all, turns, o.listens() ? 'skydive' : null, o.by())
 
   /** One question. `to`: the one it was put to by name. */
   async function ask(words: string, or: string | null, to?: string): Promise<void> {
@@ -56,7 +57,7 @@ export function makeAis(o: AisDeps) {
     else {
       const r = round(all)
       order = r.order
-      if (order.length) {
+      if (order.length && r.turns !== turns) {
         turns = r.turns
         try {
           writeFileSync(file, JSON.stringify({ turns }))
@@ -65,12 +66,12 @@ export function makeAis(o: AisDeps) {
         }
       }
     }
-    log.info('[ask]', to ? `for ${order[0]?.name ?? 'nobody'}, by name` : order.length ? `goes round: ${order.map((r) => `${r.name} ${r.need.toFixed(2)}`).join(', ')}` : 'nobody to go round: a key, if there is one')
+    log.info('[ask]', to ? `for ${order[0]?.name ?? 'nobody'}, by name` : order.length ? `${o.by() === 'order' ? 'in their order' : 'goes round'}: ${order.map((r) => `${r.name} ${r.need.toFixed(2)}`).join(', ')}` : 'nobody to go round: a key, if there is one')
     // With no plan and no app there is still a key, or the window says what is missing.
     if (!order.length) return o.window.ask(words, or, null)
     let why = ''
     for (const [i, r] of order.entries()) {
-      if (shows(r.id)) return o.window.ask(words, or, to ? [r.id as PlanId] : inWindow(order.slice(i)))
+      if (r.here) return o.window.ask(words, or, to ? [r.id as PlanId] : inWindow(order.slice(i)))
       const a = o.askers().find((x) => x.id === r.id)
       if (!a) continue
       // What is in the window is of another talk, and would lie over this one.

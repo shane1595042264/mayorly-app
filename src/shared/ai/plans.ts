@@ -1,15 +1,18 @@
 import type { Answered, AnswerBit, Asking } from './answer'
 import { ProviderError } from './providers'
 
-// "Ask AI" on a plan the person already pays for, with no key (MAYOR-101): Claude through Claude Code and ChatGPT through
-// Codex, each the maker's own program as it is installed on this computer, signed in by the person with its own sign-in.
+// An AI on a plan the person already pays for, with no key (MAYOR-101, 130): Claude through Claude Code, ChatGPT through
+// Codex and Gemini through Antigravity's command line, `agy`, each the maker's own program as it is installed on this
+// computer, signed in by the person with its own sign-in. Google's terms allow its program to be run so and given a window
+// of somebody else's, unmodified and by its own ways in (antigravity.google/docs/faq): that is `agy acp`, below.
 // Mayorly never sees that sign-in; it starts the program, gives it the question and reads what comes back. Here is what
 // they are told and how their answers read, pure; finding and running them is main/plans.ts.
 
-export type PlanId = 'claude' | 'chatgpt'
-export const PLAN_NAME: Record<PlanId, string> = { claude: 'Claude', chatgpt: 'ChatGPT' }
+export type PlanId = 'claude' | 'chatgpt' | 'gemini'
+export const PLAN_IDS: PlanId[] = ['claude', 'chatgpt', 'gemini']
+export const PLAN_NAME: Record<PlanId, string> = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini' }
 /** The program each goes through. */
-export const PLAN_BY: Record<PlanId, string> = { claude: 'Claude Code', chatgpt: 'the ChatGPT app' }
+export const PLAN_BY: Record<PlanId, string> = { claude: 'Claude Code', chatgpt: 'the ChatGPT app', gemini: "Google's Antigravity CLI" }
 
 export interface Named { id: string; name: string }
 export interface PlanStatus {
@@ -22,12 +25,30 @@ export interface PlanStatus {
   /** The model for a question where none was picked. */
   quick: string
   better: string
+  /** Its program is being put on this computer, or signed in, by the person: it is looked at again and again until it is there. */
+  doing?: 'install' | 'signIn'
 }
+
+/** What brings a program onto this computer, as its maker's own page has it: a line for a terminal, or a page. */
+export const GET_PLAN: Record<PlanId, { page: string; mac: string | null; win: string | null }> = {
+  claude: { page: 'https://claude.com/claude-code', mac: 'curl -fsSL https://claude.ai/install.sh | bash', win: 'irm https://claude.ai/install.ps1 | iex' },
+  chatgpt: { page: 'https://chatgpt.com/download', mac: null, win: null },
+  gemini: { page: 'https://antigravity.google/docs/getting-started/', mac: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', win: 'irm https://antigravity.google/cli/install.ps1 | iex' },
+}
+/** What signs it in, given to its program: that opens the browser and waits there. */
+export const SIGN_IN: Record<PlanId, string[]> = { claude: ['auth', 'login'], chatgpt: ['login'], gemini: ['login'] }
 
 /** Claude Code takes these names for the newest of each. */
 export const CLAUDE_MODELS: Named[] = [{ id: 'sonnet', name: 'Claude Sonnet' }, { id: 'opus', name: 'Claude Opus' }, { id: 'haiku', name: 'Claude Haiku' }, { id: 'fable', name: 'Claude Fable' }]
 
-export const planUnknown = (id: PlanId): PlanStatus => ({ id, is: 'unknown', plan: null, models: id === 'claude' ? CLAUDE_MODELS : [], quick: id === 'claude' ? 'haiku' : '', better: id === 'claude' ? 'sonnet' : '' })
+/** Its own choice of model, for as long as nobody knows which there are. */
+export const GEMINI_AUTO = 'gemini'
+const FIRST_GUESS: Record<PlanId, Pick<PlanStatus, 'models' | 'quick' | 'better'>> = {
+  claude: { models: CLAUDE_MODELS, quick: 'haiku', better: 'sonnet' },
+  chatgpt: { models: [], quick: '', better: '' },
+  gemini: { models: [{ id: GEMINI_AUTO, name: 'Gemini' }], quick: GEMINI_AUTO, better: GEMINI_AUTO },
+}
+export const planUnknown = (id: PlanId): PlanStatus => ({ id, is: 'unknown', plan: null, ...FIRST_GUESS[id] })
 
 /**
  * What `claude auth status` says. A plan is a sign-in with a Claude account, or the token that Claude Code makes of one
@@ -58,7 +79,7 @@ export function codexModels(data: unknown): Pick<PlanStatus, 'models' | 'quick' 
 
 /** What was picked in Settings or in the window (`askModel`): a plan or the keys, and the model; null, whichever there is. */
 export function pickOf(x: string): { by: PlanId | 'keys'; model: string } | null {
-  const [, by, model] = x.match(/^(claude|chatgpt|keys):(.+)$/) ?? []
+  const [, by, model] = x.match(/^(claude|chatgpt|gemini|keys):(.+)$/) ?? []
   return by ? { by: by as PlanId | 'keys', model } : null
 }
 
@@ -79,9 +100,8 @@ export function routesOf(pick: string, how: 'quick' | 'better', plans: PlanStatu
 
 /** Why a plan cannot be asked. */
 export const notReady = (id: PlanId, is: PlanStatus['is']): string =>
-  id === 'claude'
-    ? is === 'missing' ? 'Claude Code is not on this computer. Get it at claude.com/claude-code' : 'Claude Code is not signed in. Run claude auth login in a terminal, then ask again'
-    : is === 'missing' ? 'The ChatGPT app is not on this computer' : 'The ChatGPT app is not signed in. Open it and sign in'
+  is === 'missing' ? `${upper(PLAN_BY[id])} is not on this computer. The AI tab has a button that gets it` : `${upper(PLAN_BY[id])} is not signed in. The AI tab has a button for that`
+const upper = (x: string) => x[0].toUpperCase() + x.slice(1)
 
 // ---- what they are told ----
 
@@ -298,4 +318,78 @@ export function codexRefused(e: Json | null): ProviderError {
   if (kind === 'modelNotFound' || /model .*(?:not supported|not found|does not exist)/i.test(said)) return new ProviderError('model', 404, 'Your ChatGPT plan has no such model: pick another one')
   if (/policy/i.test(kind)) return new ProviderError('other', 451, 'It would not answer that')
   return new ProviderError('other', 500, said.slice(0, 200) || 'ChatGPT gave no answer')
+}
+
+// ---- Gemini, by the Agent Client Protocol (agentclientprotocol.com) ----
+
+/** It has no place for a system prompt of somebody else's: what it is told goes in front of the question. */
+export const acpPrompt = (q: Asking): Json[] => [
+  { type: 'text', text: `${planSystem(q)}\n\n---\n\n${planPrompt(q)}` },
+  ...(q.picture ? [{ type: 'image', mimeType: q.picture.type, data: q.picture.data }] : []),
+]
+
+export interface AcpModels {
+  models: Named[]
+  /** The one it goes by when nobody says another. */
+  current: string | null
+  /** How another one is asked for. */
+  pick(sessionId: string, model: string): { method: string; params: Json }
+}
+/** The models a new conversation can go by, in either way the protocol has of saying so; null where it says none. */
+export function acpModels(s: Json): AcpModels | null {
+  const m = s.models as Json | undefined
+  if (Array.isArray(m?.availableModels) && m!.availableModels.length) {
+    return { models: m!.availableModels.map((x: Json) => ({ id: String(x.modelId), name: String(x.name || x.modelId) })), current: m!.currentModelId ?? null, pick: (sessionId, modelId) => ({ method: 'session/set_model', params: { sessionId, modelId } }) }
+  }
+  const o = (Array.isArray(s.configOptions) ? (s.configOptions as Json[]) : []).find((x) => x?.category === 'model' || x?.id === 'model')
+  const all = (Array.isArray(o?.options) ? (o!.options as Json[]) : []).flatMap((x) => (Array.isArray(x?.options) ? (x.options as Json[]) : [x])).filter((x) => typeof x?.value === 'string')
+  return all.length ? { models: all.map((x) => ({ id: x.value as string, name: String(x.name || x.value) })), current: o!.currentValue ?? null, pick: (sessionId, value) => ({ method: 'session/set_config_option', params: { sessionId, configId: o!.id, value } }) } : null
+}
+/** Its models as a status has them: the quick one is a Flash, and the better one its own choice. */
+export const geminiModels = (all: Named[]): Pick<PlanStatus, 'models' | 'quick' | 'better'> => ({
+  models: [...FIRST_GUESS.gemini.models, ...all],
+  quick: (all.find((m) => /flash/i.test(m.id) && !/lite/i.test(m.id)) ?? all.find((m) => /flash/i.test(m.id)))?.id ?? GEMINI_AUTO,
+  better: GEMINI_AUTO,
+})
+/** The way of working in which it asks before it does anything, so that all but a look at the web can be refused. */
+export function acpMode(s: Json): string | null {
+  const all = Array.isArray(s.modes?.availableModes) ? (s.modes.availableModes as Json[]) : []
+  const is = all.find((m) => /^(?:default|ask|manual|normal|request)/i.test(String(m?.id ?? ''))) ?? all.find((m) => /\b(?:ask|manual|default)/i.test(String(m?.name ?? '')))
+  return is && is.id !== s.modes.currentModeId ? String(is.id) : null
+}
+/** Its question whether it may: the web where it is asked with that, and nothing else, ever. */
+export function acpMay(p: Json, web: boolean): Json {
+  const call = (p?.toolCall ?? {}) as Json
+  const looks = web && (call.kind === 'fetch' || (/\bweb|google|internet/i.test(String(call.title ?? '')) && !/^(?:edit|delete|move|execute)$/.test(String(call.kind ?? ''))))
+  const o = (Array.isArray(p?.options) ? (p.options as Json[]) : []).find((x) => x?.kind === (looks ? 'allow_once' : 'reject_once'))
+  return { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } }
+}
+
+/** What it says of one conversation while it answers; how that ended is in the answer to the prompt itself (`acpOver`). */
+export function acpReading(sessionId: string): Omit<Reading, 'over' | 'model'> & { searches(): number } {
+  const text = sourced()
+  let searches = 0
+  return {
+    read(line) {
+      const p = parse(line)?.params as Json | undefined
+      const u = p?.sessionId === sessionId ? (p.update as Json | undefined) : undefined
+      if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') return text.text(String(u.content.text ?? ''))
+      if (u?.sessionUpdate === 'tool_call') return searches++, [...text.rest(), { kind: 'looks' }]
+      return []
+    },
+    rest: () => text.rest(),
+    searches: () => searches,
+  }
+}
+export function acpOver(r: Json, searches: number): Answered {
+  const u = (r.usage ?? r._meta?.usage ?? {}) as Json
+  const n = (...xs: unknown[]) => Number(xs.find((x) => typeof x === 'number') ?? 0)
+  return { inputTokens: n(u.inputTokens, u.input_tokens), outputTokens: n(u.outputTokens, u.output_tokens), searches, end: r.stopReason === 'refusal' ? 'refused' : /^max_/.test(String(r.stopReason ?? '')) ? 'long' : 'whole' }
+}
+export function acpRefused(e: Json | null): ProviderError {
+  const said = [e?.message, typeof e?.data === 'string' ? e.data : e?.data?.message ?? e?.data?.details].filter((x) => typeof x === 'string' && x).join(': ').trim()
+  if (e?.code === -32000 || /auth(?:entication|orization)? (?:is )?required|not (?:logged|signed) in|unauthenticated|login/i.test(said)) return new ProviderError('auth', 401, notReady('gemini', 'out'))
+  if (/quota|usage limit|rate limit|exhausted|\b429\b/i.test(said)) return new ProviderError('rate', 429, 'Your Gemini plan is at its limit for now')
+  if (/model/i.test(said) && /not (?:found|supported|available)|unknown|invalid/i.test(said)) return new ProviderError('model', 404, 'Your Gemini plan has no such model: pick another one')
+  return new ProviderError('other', 500, said.slice(0, 200) || 'Gemini gave no answer')
 }

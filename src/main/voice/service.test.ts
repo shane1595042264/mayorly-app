@@ -713,7 +713,7 @@ describe('words of their own', () => {
     expect([r.w.asked89.map(([x]) => x), r.w.to]).toEqual([['how far is the sun?', 'why cats purr', 'how far is the moon?'], ['skydive', 'chatgpt', undefined]])
     const told = r.w.posted.filter((m) => m.type === 'expect').at(-1)!
     expect(told).toMatchObject({ phrases: expect.arrayContaining(['ask AI', 'ask Skydive', 'ask Claude']) })
-    expect((told as unknown as { own: { words: string }[] }).own.map((t) => t.words)).toEqual(['ask AI', 'mute me', 'take a note', 'ask Claude', 'ask ChatGPT', 'ask Skydive'])
+    expect((told as unknown as { own: { words: string }[] }).own.map((t) => t.words)).toEqual(['ask AI', 'mute me', 'take a note', 'ask ChatGPT', 'ask Claude', 'ask Skydive'])
     // Said about one of them, it asks nothing; one that is not here is no word at all.
     await r.hear('just ask Claude about it')
     await r.hear('ask Gemini how far the sun is')

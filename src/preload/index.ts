@@ -157,6 +157,7 @@ const bridge: Bridge = {
     set: (patch) => ipcRenderer.send(IPC.askSet, patch),
     check: (anew) => ipcRenderer.send(IPC.askCheck, anew),
     letSee: () => ipcRenderer.send(IPC.askSee),
+    setUp: (id) => ipcRenderer.send(IPC.askSetUp, id),
     close: () => ipcRenderer.send(IPC.askDo, 'close'),
   },
 }

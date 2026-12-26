@@ -54,8 +54,9 @@ export interface AskWho {
   /** The computer lets Mayorly see the screen; null where nobody has been asked yet, or where that cannot be told. */
   sees: boolean | null
   place: 'side' | 'window'
-  /** The AIs it goes round where none is picked, how each stands, and whose turn it is. */
+  /** The AIs there are where none is picked, in their order, how each stands, whether they take turns, and who is next. */
   round: RoundRow[]
+  by: 'order' | 'turns'
   next: string | null
 }
 /** Whether there is anybody to ask. */

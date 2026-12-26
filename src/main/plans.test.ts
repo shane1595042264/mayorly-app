@@ -13,7 +13,7 @@ const { askWhoever, makePlans, planEnv } = await import('./plans')
 const Q: Question = { system: () => 'Be brief.', before: [], question: 'How far is the moon?', web: false }
 
 /** Programs of a line of Node each; what they were given is written beside them. */
-function programs(claude: string, codex: string) {
+function programs(claude: string, codex: string, agy: string | null = null, opened: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'plans-'))
   const make = (name: string, body: string) => {
     const file = join(dir, name)
@@ -22,10 +22,11 @@ function programs(claude: string, codex: string) {
     return file
   }
   const [c, x] = [make('claude', claude), make('codex', codex)]
+  const a = agy === null ? null : make('agy', agy)
   const given = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null)
-  const plans = makePlans({ dir: join(dir, 'ask'), changed: () => {}, version: '0', find: { claude: async () => c, chatgpt: async () => x } })
+  const plans = makePlans({ dir: join(dir, 'ask'), changed: () => {}, version: '0', find: { claude: async () => c, chatgpt: async () => x, gemini: async () => (a && existsSync(a) ? a : null) }, open: (w) => void opened.push(w) })
   open.push(plans)
-  return { plans, given }
+  return { plans, given, dir }
 }
 const open: { end(): void }[] = []
 afterEach(() => open.splice(0).forEach((p) => p.end()))
@@ -51,6 +52,21 @@ lines((m) => {
 })`
 const TURN = (t: string) => `note('item/agentMessage/delta', { itemId: 'a', delta: ${JSON.stringify(t)} }); note('turn/completed', { turn: { status: 'completed' } })`
 const PLUS = { type: 'chatgpt', planType: 'plus' }
+/** Google's program as its pages and the Agent Client Protocol have it: `login --status` ends well or not, and `acp` speaks. */
+const AGY = (signed: boolean, onPrompt: string, session: object = {}) => `
+if (args[0] === 'login') { fs.appendFileSync(dir + '/login', args.join(' ') + '\\n'); if (args[1] === '--status') process.exit(${signed} || fs.existsSync(dir + '/signed') ? 0 : 1); fs.writeFileSync(dir + '/signed', ''); process.exit(0) }
+fs.writeFileSync(dir + '/agy.json', JSON.stringify({ args, env: Object.keys(process.env) }))
+lines((m) => {
+  fs.appendFileSync(dir + '/acp.jsonl', JSON.stringify(m) + '\\n')
+  const ok = (result) => say({ jsonrpc: '2.0', id: m.id, result }), no = (error) => say({ jsonrpc: '2.0', id: m.id, error })
+  const tell = (update) => say({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'S', update } })
+  if (m.method === 'initialize') ok({ protocolVersion: 1, agentCapabilities: { promptCapabilities: { image: true } } })
+  else if (m.method === 'session/new') ok({ sessionId: 'S', ...${JSON.stringify(session)} })
+  else if (m.method === 'session/prompt') { ${onPrompt} }
+  else if (m.method && m.id !== undefined) ok({})
+})`
+const CHUNK = (t: string) => `tell({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ${JSON.stringify(t)} } });`
+const SENT = (given: (n: string) => string | null) => (given('acp.jsonl') ?? '').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { id?: number; method?: string; params?: any; result?: any; error?: unknown })
 
 async function ask(plans: Parameters<typeof askWhoever>[0]['plans'], pick = '', signal = new AbortController().signal) {
   const told: (AnswerBit | By)[] = []
@@ -76,7 +92,7 @@ describe.skipIf(process.platform === 'win32')('asking on a plan', () => {
     // With a key in its environment it would go by that and not by the plan.
     expect([c.env.includes('ANTHROPIC_API_KEY'), c.cwd.endsWith('/ask'), c.args.includes('--safe-mode')]).toEqual([false, true, true])
     expect(given('asked.json')).toContain('How far is the moon?')
-    expect(plans.status().map((p) => [p.id, p.is, p.plan])).toEqual([['claude', 'ready', 'max'], ['chatgpt', 'ready', 'plus']])
+    expect(plans.status().map((p) => [p.id, p.is, p.plan])).toEqual([['claude', 'ready', 'max'], ['chatgpt', 'ready', 'plus'], ['gemini', 'missing', null]])
   })
 
   it('goes on to ChatGPT where Claude Code is signed out or turned away, and never to a key by itself', async () => {
@@ -95,7 +111,7 @@ describe.skipIf(process.platform === 'win32')('asking on a plan', () => {
   it('asks a key only where there is no plan', async () => {
     const { plans } = programs(CLAUDE({ loggedIn: false }, ''), CODEX(null, ''))
     expect(await ask(plans)).toMatchObject({ r: 'k', keys: 1, text: 'By a key.' })
-    expect(await ask(plans, 'claude:opus')).toMatchObject({ r: expect.stringContaining('claude auth login'), keys: 0 })
+    expect(await ask(plans, 'claude:opus')).toMatchObject({ r: expect.stringContaining('Claude Code is not signed in'), keys: 0 })
   })
 
   it('keeps Codex for the next question, refuses all it asks for, and starts none of the person\'s servers', async () => {
@@ -120,7 +136,87 @@ describe.skipIf(process.platform === 'win32')('asking on a plan', () => {
   })
 })
 
+describe.skipIf(process.platform === 'win32')('Gemini, through Google\'s own program', () => {
+  const NONE = [CLAUDE({ loggedIn: false }, ''), CODEX(null, '')] as const
+
+  it('is asked in a conversation of its own, on the plan and with no key', async () => {
+    const { plans, given } = programs(...NONE, AGY(true, `${CHUNK('About ')} ${CHUNK('384,000 km.')} ok({ stopReason: 'end_turn', usage: { inputTokens: 9, outputTokens: 5 } })`))
+    process.env.GEMINI_API_KEY = 'made-up'
+    try {
+      expect(await ask(plans)).toEqual({ r: 'gemini', keys: 0, text: 'About 384,000 km.', by: ['gemini on your Gemini plan', 'gemini on your Gemini plan'] })
+    } finally {
+      delete process.env.GEMINI_API_KEY
+    }
+    const a = JSON.parse(given('agy.json')!) as { args: string[]; env: string[] }
+    expect([a.args, a.env.includes('GEMINI_API_KEY'), a.env.includes('MAYORLY_ASKS')]).toEqual([['acp', '--sandbox'], false, true])
+    const sent = SENT(given)
+    expect(sent.map((m) => m.method)).toEqual(['initialize', 'session/new', 'session/prompt'])
+    expect(sent[2].params.prompt[0].text).toMatch(/^Be brief\.[^]*How far is the moon\?$/)
+    expect(plans.status()[2]).toMatchObject({ id: 'gemini', is: 'ready' })
+  })
+
+  it('takes the model that was picked and the way of working that asks, and refuses whatever it asks for but the web', async () => {
+    const asks = (kind: string, title: string) => `say({ jsonrpc: '2.0', id: '${kind}', method: 'session/request_permission', params: { sessionId: 'S', toolCall: { kind: '${kind}', title: '${title}' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } });`
+    const session = { models: { currentModelId: 'gemini-4-pro', availableModels: [{ modelId: 'gemini-4-pro', name: 'Gemini 4 Pro' }, { modelId: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] }, modes: { currentModeId: 'auto', availableModes: [{ id: 'auto', name: 'Auto' }, { id: 'default', name: 'Ask first' }] } }
+    const { plans, given } = programs(...NONE, AGY(true, `${asks('execute', 'rm -rf')} ${asks('fetch', 'Search the web')} ${CHUNK('Yes.')} ok({ stopReason: 'end_turn' })`, session))
+    await ask(plans)
+    // Which there are is known from then on.
+    expect(plans.status()[2]).toMatchObject({ quick: 'gemini-3.8-flash', better: 'gemini', models: [{ id: 'gemini' }, { id: 'gemini-4-pro' }, { id: 'gemini-3.8-flash' }] })
+    expect((await ask(plans, 'gemini:gemini-3.8-flash')).by.at(-1)).toBe('gemini-3.8-flash on your Gemini plan')
+    const answered = (n: number) => vi.waitFor(() => expect(SENT(given).filter((m) => m.result)).toHaveLength(n), 5_000)
+    await answered(4)
+    const sent = SENT(given)
+    expect(sent.filter((m) => m.method === 'session/set_mode').map((m) => m.params.modeId)).toEqual(['default', 'default'])
+    expect(sent.filter((m) => m.method === 'session/set_model').map((m) => m.params.modelId)).toEqual(['gemini-3.8-flash'])
+    // This question was without the web: neither is allowed.
+    expect(sent.filter((m) => m.result).map((m) => m.result.outcome.optionId)).toEqual(['no', 'no', 'no', 'no'])
+    await plans.ask('gemini', 'gemini', { ...Q, web: true }, () => {}, new AbortController().signal)
+    await answered(6)
+    expect(SENT(given).filter((m) => m.result).slice(4).map((m) => [m.id, m.result.outcome.optionId])).toEqual([['execute', 'no'], ['fetch', 'yes']])
+  })
+
+  it('says so when it is signed out or at its limit, and is left alone meanwhile', async () => {
+    const out = programs(...NONE, AGY(true, `no({ code: -32000, message: 'Authentication required' })`))
+    expect(await ask(out.plans)).toMatchObject({ r: expect.stringContaining('is not signed in'), keys: 0 })
+    expect([out.plans.status()[2].is, out.plans.rests('gemini')]).toEqual(['out', true])
+    const full = programs(...NONE, AGY(true, `no({ code: -32603, message: 'Internal error', data: { details: 'Quota exceeded for this model' } })`))
+    expect(await ask(full.plans)).toMatchObject({ r: 'Your Gemini plan is at its limit for now' })
+  })
+
+  it('is stopped in the middle, and told so', async () => {
+    const { plans, given } = programs(...NONE, AGY(true, CHUNK('Well, ')))
+    await plans.look()
+    const c = new AbortController()
+    const asked = ask(plans, '', c.signal)
+    await vi.waitFor(() => expect(given('acp.jsonl')).toContain('session/prompt'), 5_000)
+    setTimeout(() => c.abort(new Error('stopped')), 50)
+    expect(await asked).toMatchObject({ r: 'stopped' })
+    await vi.waitFor(() => expect(given('acp.jsonl')).toContain('session/cancel'), 5_000)
+  })
+
+  it('is got and signed in from the AI tab, each by its maker\'s own line, and noticed once it is there', async () => {
+    const opened: string[] = []
+    const none = programs(...NONE, null, opened)
+    await none.plans.setUp('gemini')
+    expect(none.plans.status()[2]).toMatchObject({ is: 'missing', doing: 'install' })
+    // On a Mac it is a file that Terminal runs, with that line and nothing else to it.
+    if (process.platform === 'darwin') {
+      expect(opened[0]).toMatch(/setup\/Install Antigravity CLI\.command$/)
+      expect(readFileSync(opened[0], 'utf8').split('\n').filter((l) => /^(?!echo|clear|#|$)/.test(l))).toEqual(['curl -fsSL https://antigravity.google/cli/install.sh | bash'])
+    }
+    await none.plans.setUp('chatgpt')
+    expect(none.plans.status()[1]).toMatchObject({ is: 'out', doing: 'signIn' })
+    const here = programs(...NONE, AGY(false, ''))
+    await here.plans.look()
+    expect(here.plans.status()[2].is).toBe('out')
+    await here.plans.setUp('gemini')
+    await vi.waitFor(() => expect(here.plans.status()[2]).toEqual(expect.not.objectContaining({ doing: 'signIn' })), 5_000)
+    expect(here.plans.status()[2].is).toBe('ready')
+    expect(here.given('login')).toContain('login\n')
+  })
+})
+
 it('leaves out of their environment what is Mayorly\'s, or a key', () => {
   const env = planEnv({ PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'u', OPENAI_API_KEY: 'k', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'x', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_CONFIG_DIR: '/c', CODEX_HOME: '/x' })
-  expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'PATH'])
+  expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'MAYORLY_ASKS', 'PATH'])
 })

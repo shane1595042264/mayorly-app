@@ -50,6 +50,11 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const [app = 'claude', event = 'prompt'] = process.argv.slice(2)
+// A question Mayorly itself put to one of them (main/plans.ts) is no prompt of yours.
+if (process.env.MAYORLY_ASKS) {
+  if (app === 'gemini') process.stdout.write('{}')
+  process.exit(0)
+}
 // Where a Codex session came from, by the first line of its transcript (its session record, which
 // Codex writes before the prompt reaches a hook): exec is codex exec, a script's; mcp is Codex run by
 // another program; {"subagent":...} and {"internal":...} are Codex's own agents and jobs. Anything

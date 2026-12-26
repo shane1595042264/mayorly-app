@@ -1,5 +1,5 @@
 import type { MayorlyState } from '@core/index'
-import { CLAUDE_MODELS, codexModels, pickOf, PLAN_NAME, planUnknown, routesOf } from '../../../shared/ai/plans'
+import { CLAUDE_MODELS, codexModels, geminiModels, pickOf, PLAN_NAME, planUnknown, routesOf } from '../../../shared/ai/plans'
 import { goRound, rowsOf } from '../../../shared/ai/round'
 import { makeAsks, type AskView, type AskWho } from '../../../shared/ask'
 import type { UsageView } from '../../../shared/usage'
@@ -21,17 +21,18 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
   let reading: ReturnType<typeof setTimeout> | undefined
   let at = 0
   /** How the plans and the screen stand; `__mayorly.answerers({ claude: 'out' })` changes it. */
-  let stands: { claude: AskWho['plans'][number]['is']; chatgpt: AskWho['plans'][number]['is']; keys: boolean; sees: boolean | null } = { claude: 'ready', chatgpt: 'ready', keys: true, sees: true }
+  let stands: { claude: AskWho['plans'][number]['is']; chatgpt: AskWho['plans'][number]['is']; gemini: AskWho['plans'][number]['is']; doing: AskWho['plans'][number]['doing']; keys: boolean; sees: boolean | null } = { claude: 'ready', chatgpt: 'ready', gemini: 'missing', doing: undefined, keys: true, sees: true }
   const whoSubs = new Set<(w: AskWho) => void>()
   function who(): AskWho {
     const v = state().settings.voice
     const plans = [
       { ...planUnknown('claude'), is: stands.claude, plan: 'max', models: CLAUDE_MODELS },
       { ...planUnknown('chatgpt'), is: stands.chatgpt, plan: 'plus', ...(stands.chatgpt === 'missing' ? {} : codexModels([{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true }, { id: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }])) },
+      { ...planUnknown('gemini'), is: stands.gemini, doing: stands.doing, ...(stands.gemini === 'ready' ? geminiModels([{ id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }]) : {}) },
     ]
     const round = rowsOf(v.askers, { plans, usage: usage(), apps: { skydive: true, gemini: true } }, Date.now())
     return {
-      round, next: goRound(round, {}).order[0]?.id ?? null, plans,
+      round, by: v.askBy, next: goRound(round, {}, null, v.askBy).order[0]?.id ?? null, plans,
       pick: v.askModel, with: v.askWith, screen: v.askScreen, sees: stands.sees, place: v.askPlace,
       keys: stands.keys ? [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' }, { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }] : [],
     }
@@ -141,6 +142,15 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
       letSee() {
         stands = { ...stands, sees: true }
         tell()
+      },
+      setUp(id) {
+        // As it goes on a computer: got, then signed in.
+        if (id === 'gemini') stands = { ...stands, doing: stands.gemini === 'missing' ? 'install' : 'signIn' }
+        tell()
+        setTimeout(() => {
+          stands = { ...stands, doing: undefined, [id]: stands[id] === 'missing' ? 'out' : 'ready' }
+          tell()
+        }, 1500)
       },
       close,
     },

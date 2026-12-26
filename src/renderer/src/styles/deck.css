@@ -1693,10 +1693,25 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-legend i { width: 10px; height: 10px; flex: none; background: var(--plan); }
 .ai-legend i.is-rest { background: #2f9e7c; }
 .ai-trouble { display: grid; gap: 10px; }
-.ai-turn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding-top: 14px; border-top: 1px solid var(--line); }
-.ai-turn p { margin: 0; }
-.ai-turn-all { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.ai-turn-next { margin-left: auto !important; }
+.ai-order { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ai-order header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 20px; }
+.ai-order h3 { margin: 0; font-size: 19px; font-weight: 600; }
+.ai-order header p { grid-column: 1; margin: 0; font-size: 15px; color: var(--ink-2); }
+.ai-order header .seg { grid-column: 2; grid-row: 1 / span 2; }
+.ai-order ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ai-order ol.is-off { opacity: 0.55; }
+.ai-one { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 6px; border: 1px solid var(--line); background: var(--deck-row, rgb(20 23 25)); }
+.ai-one.is-off b, .ai-one.is-off .ai-one-is { color: var(--ink-3); }
+.ai-one .check b { font-weight: 600; font-size: 16px; }
+.ai-one-n { width: 1ch; font-size: 13px; text-align: right; }
+.ai-one-n:empty { display: none; }
+.ai-one-is { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-2); text-align: right; }
+.ai-one-is em { margin-right: 10px; padding: 1px 7px; border: 1px solid var(--accent); color: var(--accent); font-size: 12px; font-style: normal; }
+.ai-one-move { display: inline-flex; }
+.ai-one-move .icon-btn { width: 26px; height: 30px; }
+.ai-one-move .icon-btn:disabled { opacity: 0.25; }
+.ai-set-up { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink); }
+.ai-picked, .ai-order-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; font-size: 14px; }
 .ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; align-self: end; gap: 10px 24px; padding-top: 14px; border-top: 1px solid var(--line); }
 .ai-means { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink-2); }
 .ai-means svg { color: var(--ink); }

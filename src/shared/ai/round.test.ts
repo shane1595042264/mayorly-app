@@ -13,10 +13,10 @@ const view = (...plans: PlanUsage[]): UsageView => ({ plans, spells: null, readi
 const signed = (id: 'claude' | 'chatgpt', is: PlanStatus['is'] = 'ready'): PlanStatus => ({ ...planUnknown(id), is, quick: `${id}-quick`, better: `${id}-better` })
 const stands = (more: Partial<Stands> = {}): Stands => ({ plans: [signed('claude'), signed('chatgpt')], usage: view(plan('claude', week(50, WEEK / 2)), plan('chatgpt', week(50, WEEK / 2)), plan('gemini', week(50, WEEK / 2))), apps: { skydive: true, gemini: true }, ...more })
 /** So many questions, one after the other: who was asked. */
-function asked(n: number, askers: readonly Asker[], s: Stands): string[] {
+function asked(n: number, askers: readonly Asker[], s: Stands, by: 'order' | 'turns' = 'turns'): string[] {
   let turns: Turns = {}
   return Array.from({ length: n }, () => {
-    const r = goRound(rowsOf(askers, s, NOW), turns)
+    const r = goRound(rowsOf(askers, s, NOW), turns, null, by)
     turns = r.turns
     return r.order[0]?.id
   })
@@ -83,10 +83,30 @@ describe('whose turn it is', () => {
   })
 })
 
+describe('in the order they put them', () => {
+  it('is the first of them that can, every time, and the next where that one cannot', () => {
+    expect(ASKERS.map((a) => a.id)).toEqual(['gemini', 'chatgpt', 'claude', 'skydive'])
+    expect(new Set(asked(9, ASKERS, stands(), 'order'))).toEqual(new Set(['gemini']))
+    const s = stands({ usage: view(plan('claude', week(50, WEEK / 2)), plan('chatgpt', week(50, WEEK / 2)), plan('gemini', week(10, DAY), week(100, HOUR, { id: '5h', windowMs: 5 * HOUR, main: false }))) })
+    // At its limit it comes last; and whose turn it was meanwhile is left as it is.
+    const r = goRound(rowsOf(ASKERS, s, NOW), { claude: 3 }, null, 'order')
+    expect([r.order.map((x) => x.id), r.turns]).toEqual([['chatgpt', 'claude', 'skydive', 'gemini'], { claude: 3 }])
+    const mine = [...ASKERS].reverse().map((a) => ({ ...a, on: a.id !== 'skydive' }))
+    expect(goRound(rowsOf(mine, stands(), NOW), {}, null, 'order').order.map((x) => x.id)).toEqual(['claude', 'chatgpt', 'gemini'])
+    // Skydive is on and hears it.
+    expect(goRound(rowsOf(ASKERS, stands(), NOW), {}, 'skydive', 'order').order[0].id).toBe('skydive')
+  })
+  it('has Gemini answer here where Google\'s program is signed in, else in its app, and says which', () => {
+    const row = (is: PlanStatus['is'], gemini: boolean) => rowsOf(ASKERS, stands({ plans: [{ ...planUnknown('gemini'), is }], apps: { skydive: true, gemini } }), NOW)[0]
+    expect([row('ready', true), row('out', true), row('missing', true), row('out', false), row('missing', false)].map((r) => [r.here, r.is])).toEqual([[true, 'ready'], [false, 'ready'], [false, 'ready'], [true, 'out'], [true, 'missing']])
+    expect(standsWords(row('missing', true), NOW)).toBe('Answers in its own app')
+  })
+})
+
 describe('words that ask a certain one', () => {
   const ask: VoiceTrigger = { id: 'ask', words: 'ask AI', does: 'ask', keys: '', enter: true }
   it('come with "ask AI", for those that are here, and never over words of their own', () => {
-    expect(withNames([ask], ASKERS, (id) => id !== 'gemini').map((t) => [t.words, t.to])).toEqual([['ask AI', undefined], ['ask Claude', 'claude'], ['ask ChatGPT', 'chatgpt'], ['ask Skydive', 'skydive']])
+    expect(withNames([ask], ASKERS, (id) => id !== 'gemini').map((t) => [t.words, t.to])).toEqual([['ask AI', undefined], ['ask ChatGPT', 'chatgpt'], ['ask Claude', 'claude'], ['ask Skydive', 'skydive']])
     const mine: VoiceTrigger = { id: 'mine', words: 'Ask Claude', does: 'type', keys: 'Alt+J', enter: true }
     expect(withNames([ask, mine], ASKERS, () => true).filter((t) => /claude/i.test(t.words))).toEqual([mine])
     expect(withNames([mine], ASKERS, () => true)).toEqual([mine])
@@ -109,8 +129,15 @@ describe('the AIs in the settings', () => {
     // The shortcut it had is the one that opens Skydive.
     expect(voice({ triggers: [{ ...types, keys: 'Alt+J', at: 'KeyJ' }] }).askers.find((a) => a.id === 'skydive')).toEqual({ id: 'skydive', on: true, keys: 'Alt+J', at: 'KeyJ' })
   })
-  it('keeps the four it knows whatever is in the save, and those of their own by their names', () => {
-    const v = voice({ askers: [{ id: 'gemini', on: false }, { id: 'skydive', on: true, keys: '' }, { id: 'a', on: true, name: '  Aside ', keys: 'Alt+J' }, { id: 'a', on: true, name: 'Twice' }, null, { name: 'none' }] })
-    expect(v.askers).toEqual([{ id: 'claude', on: true }, { id: 'chatgpt', on: true }, { id: 'skydive', on: true }, { id: 'gemini', on: false }, { id: 'a', on: true, name: 'Aside', keys: 'Alt+J' }])
+  it('keeps the four it knows whatever is in the save, and those of their own by their names, in the order they are in', () => {
+    const v = voice({ askBy: 'order', askers: [{ id: 'gemini', on: false }, { id: 'skydive', on: true, keys: '' }, { id: 'a', on: true, name: '  Aside ', keys: 'Alt+J' }, { id: 'a', on: true, name: 'Twice' }, null, { name: 'none' }] })
+    expect(v.askers).toEqual([{ id: 'gemini', on: false }, { id: 'skydive', on: true }, { id: 'a', on: true, name: 'Aside', keys: 'Alt+J' }, { id: 'chatgpt', on: true }, { id: 'claude', on: true }])
+  })
+  it('a save from before their order said anything has them put into the one to begin with, once', () => {
+    const before = [{ id: 'claude', on: true }, { id: 'a', on: true, name: 'Aside', keys: 'Alt+J' }, { id: 'chatgpt', on: false }, { id: 'skydive', on: true, keys: 'Alt+K' }, { id: 'gemini', on: true }]
+    const v = voice({ askers: before })
+    expect([v.askBy, v.askers.map((a) => a.id)]).toEqual(['order', ['gemini', 'chatgpt', 'claude', 'skydive', 'a']])
+    expect(v.askers.find((a) => a.id === 'chatgpt')!.on).toBe(false)
+    expect(voice({ ...v, askers: before }).askers.map((a) => a.id)).toEqual(['claude', 'a', 'chatgpt', 'skydive', 'gemini'])
   })
 })

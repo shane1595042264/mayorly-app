@@ -20,11 +20,12 @@ const plan = (id: PlanId, is: PlanStatus['is']): PlanStatus => ({ ...planUnknown
 let dir = ''
 beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'ais-'))))
 
-function world(more: { askers?: Asker[]; plans?: PlanStatus[]; usage?: PlanUsage[]; refuse?: Record<string, string>; picked?: boolean; follows?: boolean; listens?: boolean; gemini?: boolean } = {}) {
+function world(more: { by?: 'order' | 'turns'; askers?: Asker[]; plans?: PlanStatus[]; usage?: PlanUsage[]; refuse?: Record<string, string>; picked?: boolean; follows?: boolean; listens?: boolean; gemini?: boolean } = {}) {
   const w = { got: [] as [string, unknown][], said: [] as string[], closed: 0, looks: 0, follows: !!more.follows, listens: !!more.listens, plans: more.plans ?? [plan('claude', 'ready'), plan('chatgpt', 'ready')] }
   const make = () => makeAis({
     dataDir: dir, now: () => NOW,
     askers: () => more.askers ?? ASKERS,
+    by: () => more.by ?? 'turns',
     picked: () => !!more.picked,
     plans: { status: () => w.plans, look: async () => (w.looks++, (w.plans = w.plans.map((p) => ({ ...p, is: 'ready' as const })))) },
     usage: () => ({ plans: more.usage ?? [week('claude', 50), week('chatgpt', 50), week('gemini', 50)], spells: null, reading: [] }),

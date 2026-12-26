@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { BrowserWindow, clipboard, ipcMain, screen, shell, type Rectangle } from 'electron'
 import { makeAsks, type AsksDeps, type AskWho } from '../shared/ask'
 import { ASK, askBox, askPlace, askSide, movedTo, SIDE, sideBox, sidedTo, type AskPlace, type AskSide } from '../shared/askbox'
-import type { PlanId } from '../shared/ai/plans'
+import { PLAN_IDS, type PlanId } from '../shared/ai/plans'
 import { IPC, type AskSet } from '../shared/bridge'
 import { log } from './log'
 
@@ -35,6 +35,8 @@ export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer' | 'l
   check(anew: boolean): void
   /** The screen is to be seen: macOS's question for that. */
   letSee(): void
+  /** One of the makers' programs is to be brought here, or signed in. */
+  setUp(id: PlanId): void
   /** Reads these out loud, or no more (null). Why not, or null when it does. */
   read(pieces: string[] | null): string | null
   /** What was asked out loud is answered out loud too. */
@@ -285,6 +287,7 @@ export function makeAnswers(o: AnswersDeps) {
   })
   ipcMain.on(IPC.askCheck, (_e, anew: unknown) => o.check(anew === true))
   ipcMain.on(IPC.askSee, () => o.letSee())
+  ipcMain.on(IPC.askSetUp, (_e, id: unknown) => PLAN_IDS.includes(id as PlanId) && o.setUp(id as PlanId))
   ipcMain.on(IPC.askSay, (_e, on: unknown) => void (on ? read() : o.read(null)))
   ipcMain.on(IPC.askOpen, (_e, url: unknown) => open(url))
   ipcMain.on(IPC.askFit, (e, height: unknown) => {

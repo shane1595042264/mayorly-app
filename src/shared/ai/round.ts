@@ -2,17 +2,18 @@ import { foldSearch, type Asker, type VoiceTrigger } from '../../core/index'
 import { paceOf, spentUntil, whenOf, type PlanUsage, type UsageId, type UsageView } from '../usage'
 import type { PlanId, PlanStatus } from './plans'
 
-// "Ask AI" goes round the person's AIs (MAYOR-125): each plan is paid by the month and resets unused, so none of them
-// should be the only one that is asked. Nobody works out which would answer best: they take turns, and the one with the
-// most to use up for the time there is gets the most turns. One at its limit, signed out or not here is passed over, and
-// where one does not answer the next is asked. Pure: main/ais.ts carries it out.
+// Which of the person's AIs is asked (MAYOR-125, 130): the first in their own order that can be, or, since each plan is
+// paid by the month and resets unused, all of them by turns, and the one with the most to use up for the time there is gets
+// the most. Nobody works out which would answer best. One at its limit, signed out or not here is passed over, and where
+// one does not answer the next is asked. The clerk goes by the same order, of those that answer without a window of their
+// own. Pure: main/ais.ts carries it out.
 
-/** The ones Mayorly knows how to ask. `here`: it answers in Mayorly's own window, through its maker's program; else in its own app, `app` by its bundle id, which the question is typed into. */
+/** The ones Mayorly knows how to ask. `here`: where its maker's program is signed in, it answers in Mayorly's own window; else in its own app, `app` by its bundle id, which the question is typed into. */
 export const KNOWN: Record<string, { name: string; plan: UsageId; here: boolean; app?: string }> = {
   claude: { name: 'Claude', plan: 'claude', here: true },
   chatgpt: { name: 'ChatGPT', plan: 'chatgpt', here: true },
   skydive: { name: 'Skydive', plan: 'chatgpt', here: false, app: 'com.openai.sky.dive' },
-  gemini: { name: 'Gemini', plan: 'gemini', here: false, app: 'com.google.GeminiMacOS' },
+  gemini: { name: 'Gemini', plan: 'gemini', here: true, app: 'com.google.GeminiMacOS' },
 }
 export const KNOWN_ASKERS = Object.keys(KNOWN)
 export const askerName = (a: Asker): string => KNOWN[a.id]?.name ?? a.name ?? ''
@@ -21,6 +22,7 @@ export interface RoundRow {
   id: string
   name: string
   on: boolean
+  /** In Mayorly's own window. */
   here: boolean
   /** Can be asked now; not signed in; not on this computer; has no shortcut to open it with; or nobody has looked yet. */
   is: 'ready' | 'out' | 'missing' | 'keys' | 'unknown'
@@ -51,10 +53,12 @@ export function rowsOf(askers: readonly Asker[], s: Stands, now: number): RoundR
   const rows = askers.map((a): RoundRow => {
     const known = KNOWN[a.id]
     const usage = known && s.usage?.plans.find((p) => p.id === known.plan)
-    const is = !known ? (a.keys && a.name ? 'ready' : 'keys')
-      : known.here ? s.plans.find((p) => p.id === a.id)?.is ?? 'unknown'
-        : !s.apps[a.id as 'skydive' | 'gemini'] ? 'missing' : a.id === 'skydive' && !a.keys ? 'keys' : 'ready'
-    return { id: a.id, name: askerName(a), on: a.on, here: !!known?.here, is, until: usage ? spentUntil(usage, now) : null, need: needOf(usage || undefined, now) }
+    const plan = known?.here ? s.plans.find((p) => p.id === a.id)?.is ?? 'unknown' : null
+    // Its app answers where its program cannot, and nothing is asked of that but to be there.
+    const app = !!known?.app && s.apps[a.id as 'skydive' | 'gemini']
+    const here = plan !== null && (plan === 'ready' || !app)
+    const is = !known ? (a.keys && a.name ? 'ready' : 'keys') : here ? plan! : !app ? 'missing' : a.id === 'skydive' && !a.keys ? 'keys' : 'ready'
+    return { id: a.id, name: askerName(a), on: a.on, here, is, until: usage ? spentUntil(usage, now) : null, need: needOf(usage || undefined, now) }
   })
   // Two that draw on one plan have its turns between them.
   const plan = (id: string) => KNOWN[id]?.plan ?? id
@@ -67,14 +71,16 @@ export type Turns = Record<string, number>
 /**
  * Whose turn it is, and who comes after where that one does not answer. Each question gives every one of them what it has
  * to use up, and takes all of that from the one that is asked: over a few questions each has had its share, and they are
- * mixed as evenly as can be. `up`: one that is open and listens already. It hears the question anyway, and a second AI
+ * mixed as evenly as can be. `by` the order, it is the first of them. `up`: one that is open and listens already. It hears the question anyway, and a second AI
  * would answer over it, so it is that one's.
  */
-export function goRound(rows: readonly RoundRow[], turns: Turns, up: string | null = null): { order: RoundRow[]; turns: Turns } {
+export function goRound(rows: readonly RoundRow[], turns: Turns, up: string | null = null, by: 'order' | 'turns' = 'turns'): { order: RoundRow[]; turns: Turns } {
   const can = rows.filter((r) => r.on && r.is === 'ready')
   const spent = can.filter((r) => r.need <= 0).sort((a, b) => (a.until ?? 0) - (b.until ?? 0))
   const open = can.filter((r) => r.need > 0)
   if (!open.length) return { order: spent, turns }
+  // In the order they put them, whatever is left of each.
+  if (by === 'order') return { order: [...open.filter((r) => r.id === up), ...open.filter((r) => r.id !== up), ...spent], turns }
   const all = open.reduce((n, r) => n + r.need, 0)
   const next = Object.fromEntries(open.map((r) => [r.id, (turns[r.id] ?? 0) + r.need]))
   const order = [...open].sort((a, b) => Number(b.id === up) - Number(a.id === up) || next[b.id] - next[a.id])

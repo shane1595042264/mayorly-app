@@ -452,7 +452,10 @@ function boot() {
   const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
   // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
   // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
-  const plans = makePlans({ dir: join(dataDir, 'ask'), changed: () => answers.look(), version: app.getVersion() })
+  const plans = makePlans({
+    dir: join(dataDir, 'ask'), changed: () => answers.look(), version: app.getVersion(),
+    open: (what) => void (/^https:/.test(what) ? shell.openExternal(what) : shell.openPath(what)),
+  })
   const pictures = screenShots({ dataDir, changed: () => answers.look() })
   // How much of those plans is left, for the deck's AI tab (usage.ts), and a word before a week resets unused.
   const usage = makeUsage({
@@ -492,7 +495,7 @@ function boot() {
     },
     about: () => ({
       canSay: voice.status().phase === 'on' && !!voice.status().speaks, text: engine.state.settings.text.deck, sound: engine.state.settings.sound,
-      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace, round: ais.rows(), next: ais.next() },
+      who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace, round: ais.rows(), by: asking().askBy, next: ais.next() },
     }),
     set: (patch) => {
       engine.dispatch({ type: 'settings/update', patch: { voice: { ...asking(), ...patch } } })
@@ -504,6 +507,7 @@ function boot() {
       void pictures.check()
     },
     letSee,
+    setUp: (id) => void plans.setUp(id).catch((err: unknown) => log.warn('[ask]', 'setting it up:', err instanceof Error ? err.message : String(err))),
     tell: (who) => send(IPC.askWho, who),
     read: (pieces) => voice.read(pieces),
     reads: () => engine.state.settings.voice.talk && engine.state.settings.voice.speak,
@@ -529,6 +533,7 @@ function boot() {
   const ais = makeAis({
     dataDir, plans,
     askers: () => asking().askers,
+    by: () => asking().askBy,
     picked: () => !!asking().askModel,
     usage: () => usage.view(),
     apps: () => ({ skydive: skydiveHere(), gemini: geminiHere() }),

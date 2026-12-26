@@ -754,12 +754,12 @@ export interface VoiceTrigger {
 }
 
 /**
- * One of the AIs that "ask AI" goes round (shared/ai/round.ts): `claude`, `chatgpt`, `skydive` and `gemini`, which Mayorly
+ * One of the AIs that "ask AI" goes to (shared/ai/round.ts): `claude`, `chatgpt`, `skydive` and `gemini`, which Mayorly
  * knows how to ask, and any other app that opens with a shortcut and has a box to write in.
  */
 export interface Asker {
   id: string
-  /** It takes its turn. Off, it can still be asked by its name. */
+  /** It may be asked by itself. Off, it can still be asked by its name. */
   on: boolean
   /** What another app is called. */
   name?: string
@@ -801,10 +801,12 @@ export interface VoiceSettings {
   triggers: VoiceTrigger[]
   /** What answers "ask AI" where no model was picked: the quickest one, or a better one, which takes a second or two more. */
   askWith: 'quick' | 'better'
-  /** Who answers, and with which model (shared/ai/plans.ts, `pickOf`): `claude:sonnet`, `chatgpt:gpt-6.3-astra`, `keys:grok-4.7`. Empty: it goes round `askers`, and a key answers only where none of them can. */
+  /** Who answers, and with which model (shared/ai/plans.ts, `pickOf`): `claude:sonnet`, `chatgpt:gpt-6.3-astra`, `keys:grok-4.7`. Empty: one of `askers`, and a key answers only where none of them can. */
   askModel: string
-  /** With none picked, whom it goes round. */
+  /** The person's AIs, the first to be asked in front. The clerk goes by them too (shared/ai/service.ts). */
   askers: Asker[]
+  /** Always the first of them that can, or by turns, the one with the most to use up most often. */
+  askBy: 'order' | 'turns'
   /** That may look things up on the web, where whoever answers can. */
   askWeb: boolean
   /** A picture of the screen goes along with every question: of the one in use, or of the main one. */

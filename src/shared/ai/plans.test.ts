@@ -110,8 +110,8 @@ describe('Claude Code', () => {
       return over instanceof ProviderError ? [over.kind, over.message] : over
     }
     // As it is in 2.1.312.
-    expect(no('authentication_failed', 'Not logged in · Please run /login')).toEqual(['auth', expect.stringContaining('claude auth login')])
-    expect(no('invalid_request', 'Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile')).toEqual(['auth', expect.stringContaining('claude auth login')])
+    expect(no('authentication_failed', 'Not logged in · Please run /login')).toEqual(['auth', expect.stringContaining('Claude Code is not signed in')])
+    expect(no('invalid_request', 'Login expired · Run /login to sign in again, or re-authenticate your Anthropic profile')).toEqual(['auth', expect.stringContaining('Claude Code is not signed in')])
     expect(no('rate_limit', "You've hit your limit · resets 3pm (America/New_York)")).toEqual(['rate', 'Your Claude plan is at its limit: it resets 3pm (America/New_York)'])
     expect(no(null, 'Something broke')).toEqual(['other', 'Something broke'])
     expect(run([init]).over).toBeNull()
@@ -140,7 +140,7 @@ describe('Codex', () => {
   it('says why there is no answer', () => {
     const no = (e: object) => ((x) => [x.kind, x.message])(codexRefused(e))
     expect(no({ message: 'You have hit your usage limit. Try again at 5 PM.', codexErrorInfo: 'usageLimitExceeded' })).toEqual(['rate', 'You have hit your usage limit. Try again at 5 PM.'])
-    expect(no({ message: 'x', codexErrorInfo: 'unauthorized' })).toEqual(['auth', expect.stringContaining('sign in')])
+    expect(no({ message: 'x', codexErrorInfo: 'unauthorized' })).toEqual(['auth', expect.stringContaining('The ChatGPT app is not signed in')])
     expect(no({ message: "The 'gpt-0' model is not supported when using Codex with a ChatGPT account.", codexErrorInfo: null })).toEqual(['model', expect.stringContaining('no such model')])
     expect(no({ message: 'stream closed', codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 502 } } })).toEqual(['other', 'stream closed'])
     // One that it tries again by itself is no end.

@@ -1,11 +1,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
-import type { MayorlyState, VoiceSettings } from '@core/index'
-import { standsWords } from '../../../shared/ai/round'
-import { modelName } from '../../../shared/ask'
+import type { MayorlyState } from '@core/index'
+import { somebody, type AskWho } from '../../../shared/ask'
 import { howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
-import { requestSettings } from '../lib/deckTab'
 import { IS_MAC } from '../lib/keys'
 import { useListKeys } from '../lib/listkeys'
 import { PLAN_LOOK } from '../lib/planLook'
@@ -13,7 +11,7 @@ import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
 import { useWho } from '../lib/useWho'
 import { dispatch, useNow } from '../store'
-import { AskerMark } from './Askers'
+import { AiOrder, SetUp } from './AiOrder'
 import { Check as Box } from './SettingsParts'
 
 // What is left of the AI plans (MAYOR-122): a card a plan, a bar a limit, and in the bar a flag where one should be by now to
@@ -21,7 +19,6 @@ import { Check as Box } from './SettingsParts'
 // words say that. One colour a plan, always beside its name; the bar's own words are in ink. How the figures are read and
 // what they come to: shared/usage.ts.
 
-const LOGIN = 'claude auth login'
 const pct = (x: number) => `${Math.round(x)}%`
 
 export function AiTab({ s }: { s: MayorlyState }) {
@@ -46,6 +43,10 @@ export function AiTab({ s }: { s: MayorlyState }) {
     sfx.tick()
     void b?.look(true)
   }
+  const who = useWho(bridge.answers, s.settings.voice.askers)
+  // Signed in from this page: what is left of it is read there and then.
+  const ready = who?.plans.filter((p) => p.is === 'ready').map((p) => p.id).join()
+  useEffect(() => void (ready && b?.look()), [ready])
   const plan = (id: UsageId) => v?.plans.find((p) => p.id === id)
   const gpt = plan('chatgpt')
   const ids = ['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini']
@@ -59,8 +60,10 @@ export function AiTab({ s }: { s: MayorlyState }) {
 
   const card = (id: UsageId) => {
     const p = plan(id)!
-    return <PlanCard key={id} p={p} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} />
+    return <PlanCard key={id} p={p} now={now} busy={v.reading.includes(id)} selected={sel === id} again={again} open={() => b?.open(id)} who={who} />
   }
+  // Nobody to ask yet: that comes first.
+  const none = !!who && !somebody(who) && !who.round.some((r) => r.is === 'ready')
   return (
     <div className="ai">
       <header className="ai-head">
@@ -69,48 +72,19 @@ export function AiTab({ s }: { s: MayorlyState }) {
           <ArrowsClockwise size={14} className={v.reading.length ? 'ai-turns' : ''} /> {v.reading.length ? 'Reading' : 'Read again'}
         </button>
       </header>
+      {none && <AiOrder s={s} who={who} />}
       <div className="ai-grid">
         {card('claude')}
         {card('chatgpt')}
         {gpt && gpt.is !== 'missing' && <SkydiveCard gpt={gpt} v={v} now={now} selected={sel === 'skydive'} />}
         {card('gemini')}
       </div>
-      <Turns s={s} />
+      {who && !none && <AiOrder s={s} who={who} />}
       <footer className="ai-foot">
         <span className="ai-means"><FlagPennant size={16} weight="fill" aria-hidden /> Where you should be by now to use all of it before the reset</span>
         <Box scope="unusedNotice" label="Tell me before a week resets with a good part unused" value={s.settings.unusedNotice} onChange={(unusedNotice) => dispatch({ type: 'settings/update', patch: { unusedNotice } })} />
       </footer>
     </div>
-  )
-}
-
-/** "Ask AI" goes round these AIs (MAYOR-125): which of them take turns, and whose turn is next. The rest is in Settings, Voice. */
-function Turns({ s }: { s: MayorlyState }) {
-  const v = s.settings.voice
-  const who = useWho(bridge.answers, v.askers)
-  if (!who || !v.triggers.some((t) => t.does === 'ask')) return null
-  const set = (patch: Partial<VoiceSettings>) => dispatch({ type: 'settings/update', patch: { voice: { ...v, ...patch } } })
-  const next = who.round.find((r) => r.id === who.next)
-  return (
-    <section className="ai-turn" aria-label="Ask AI">
-      <p className="ai-turn-what"><b>Ask AI</b> {v.askModel ? <>goes to {modelName(v.askModel.replace(/^\w+:/, ''))} each time</> : 'goes round'}</p>
-      {v.askModel ? <button type="button" className="btn small" onClick={() => set({ askModel: '' })}>Let them take turns</button> : (
-        <>
-          <div className="ai-turn-all">
-            {who.round.filter((r) => r.name).map((r) => (
-              <label key={r.id} className="check" title={standsWords(r, Date.now())}>
-                <input type="checkbox" checked={r.on} onChange={(e) => set({ askers: v.askers.map((a) => (a.id === r.id ? { ...a, on: e.target.checked } : a)) })} />
-                <span className="check-box" aria-hidden />
-                <AskerMark id={r.id} />
-                <span>{r.name}{(r.is !== 'ready' || r.until !== null) && <span className="dim">: {standsWords(r, Date.now()).toLowerCase()}</span>}</span>
-              </label>
-            ))}
-          </div>
-          <p className="ai-turn-next">{!v.on ? 'Turn on Voice to say it' : next ? <>Next: <b>{next.name}</b></> : 'None of them can be asked now'}</p>
-        </>
-      )}
-      <button type="button" className="btn small" onClick={() => requestSettings('voice')}>More</button>
-    </section>
   )
 }
 
@@ -148,7 +122,7 @@ function Frame({ id, name, sub, state, selected, children }: { id: keyof typeof 
   )
 }
 
-function PlanCard({ p, now, busy, selected, again, open }: { p: PlanUsage; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void }) {
+function PlanCard({ p, now, busy, selected, again, open, who }: { p: PlanUsage; now: number; busy: boolean; selected: boolean; again: () => void; open: () => void; who: AskWho | null }) {
   const l = weekOf(p)
   const pace = l && paceOf(l, now)
   const old = p.at !== null && now - p.at > 45 * 60_000
@@ -162,7 +136,7 @@ function PlanCard({ p, now, busy, selected, again, open }: { p: PlanUsage; now: 
           {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={USAGE_NAME[p.id]} />)}</ul>}
         </>
       )}
-      <Trouble p={p} busy={busy} again={again} open={open} />
+      <Trouble p={p} busy={busy} again={again} open={open} who={who} />
       {old && <p className="ai-old dim">Read {howLong(now - p.at!)} ago.</p>}
     </Frame>
   )
@@ -232,19 +206,19 @@ function SkydiveCard({ gpt, v, now, selected }: { gpt: PlanUsage; v: UsageView; 
 }
 
 /** Why a plan has no figures, or no new ones, and what to do about it. */
-function Trouble({ p, busy, again, open }: { p: PlanUsage; busy: boolean; again: () => void; open: () => void }) {
-  const [copied, setCopied] = useState(false)
+function Trouble({ p, busy, again, open, who }: { p: PlanUsage; busy: boolean; again: () => void; open: () => void; who: AskWho | null }) {
+  const plan = p.id === 'gemini' ? undefined : who?.plans.find((x) => x.id === p.id)
   if (p.is === 'ready') return null
   if (p.is === 'unknown') return <p className="ai-say dim">{busy ? 'Reading it.' : 'Not read yet.'}</p>
   const says: ReactNode = p.is === 'failed' ? <>{p.id === 'gemini' && p.why === 'Aside is closed' ? 'Aside is closed. Gemini says this on its own page alone, which is read there.' : `Could not be read just now${p.why ? `: ${p.why}` : ''}.`}</>
-    : p.id === 'claude' ? (p.is === 'out' ? <>Claude Code is signed out. In {IS_MAC ? 'Terminal' : 'a terminal'}, run <code>{LOGIN}</code>, then read again.</> : 'Claude Code says this, and it is not on this computer.')
-      : p.id === 'chatgpt' ? (p.is === 'out' ? 'Open the ChatGPT app and sign in.' : 'The ChatGPT app says this, and it is not on this computer.')
+    : p.id === 'claude' ? (p.is === 'out' ? 'Claude Code says this, and it is signed out.' : 'Claude Code says this, and it is not on this computer.')
+      : p.id === 'chatgpt' ? (p.is === 'out' ? 'The ChatGPT app says this, and it is signed out.' : 'The ChatGPT app says this, and it is not on this computer.')
         : p.is === 'out' ? 'Sign in to Gemini in Aside, where its page is read.' : 'Gemini says this on its own page alone. It is read through Aside, which is not on this computer.'
   return (
     <div className="ai-trouble">
       <p className="ai-say">{says}</p>
       <div className="form-actions">
-        {p.id === 'claude' && p.is === 'out' && <button type="button" className="btn small" onClick={() => void navigator.clipboard.writeText(LOGIN).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy that'}</button>}
+        {plan && <SetUp p={plan} />}
         {p.is !== 'missing' && <button type="button" className="btn small" disabled={busy} onClick={again}>Read again</button>}
         <button type="button" className="btn small" onClick={open}><ArrowSquareOut size={14} /> Open its page</button>
       </div>

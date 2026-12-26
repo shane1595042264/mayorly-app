@@ -2398,23 +2398,24 @@ function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {
     sure: v?.sure === 'steady' || v?.sure === 'careful' ? v.sure : 'eager',
     any: v?.any !== false, anyInCalls: v?.anyInCalls === true, mine: v?.mine !== false, phrase: written(line(v?.phrase, 40)), mic: line(v?.mic, 200),
     offOnBattery: v?.offOnBattery === true, offInCalls: v?.offInCalls === true, playing: v?.playing === 'wake' || v?.playing === 'listen' ? v.playing : 'rest', awake: v?.awake !== false, ownSound: typeof v?.ownSound === 'boolean' ? v.ownSound : null,
-    triggers, askers: cleanAskers(v?.askers),
+    triggers, askers: cleanAskers(v?.askers), askBy: v?.askBy === 'turns' ? 'turns' : 'order',
     askWith: v?.askWith === 'quick' ? 'quick' : 'better', askModel: line(v?.askModel, 120), askWeb: v?.askWeb !== false,
     askScreen: v?.askScreen === 'active' || v?.askScreen === 'main' ? v.askScreen : 'off', askPlace: v?.askPlace === 'window' ? 'window' : 'side',
   }
 }
-/** The AIs Mayorly knows how to ask, always, and those of one's own. */
+/** The AIs Mayorly knows how to ask, always, and those of one's own, in the order they are in. */
 function cleanAskers(list: unknown): Asker[] {
   const text = (x: unknown, most: number) => (typeof x === 'string' ? cut(x.replace(/\s+/g, ' ').trim(), most) : '')
-  const all = (Array.isArray(list) ? list : []).filter((a): a is Asker => !!a && typeof a.id === 'string' && !!a.id)
   const keysOf = (a: Partial<Asker>) => (text(a.keys, 60) ? { keys: text(a.keys, 60), ...(typeof a.at === 'string' && /^[A-Z][A-Za-z0-9]{1,20}$/.test(a.at) ? { at: a.at } : {}) } : {})
-  const known = ASKERS.map((a): Asker => {
-    const is = all.find((x) => x.id === a.id)
-    return { id: a.id, on: is ? is.on !== false : a.on, ...(a.keys ? (is ? keysOf(is) : { keys: a.keys }) : {}) }
-  })
-  const seen = new Set(ASKERS.map((a) => a.id))
-  const own = all.flatMap((a): Asker[] => (seen.has(a.id) ? [] : (seen.add(a.id), [{ id: a.id, on: a.on !== false, name: text(a.name, 30), ...keysOf(a) }])))
-  return [...known, ...own.slice(0, ASKERS_MOST)]
+  const out: Asker[] = []
+  let own = 0
+  for (const a of Array.isArray(list) ? (list as Partial<Asker>[]) : []) {
+    if (!a || typeof a.id !== 'string' || !a.id || out.some((x) => x.id === a.id)) continue
+    const known = ASKERS.find((x) => x.id === a.id)
+    if (known) out.push({ id: a.id, on: a.on !== false, ...(known.keys ? keysOf(a) : {}) })
+    else if (own++ < ASKERS_MOST) out.push({ id: a.id, on: a.on !== false, name: text(a.name, 30), ...keysOf(a) })
+  }
+  return [...out, ...ASKERS.filter((k) => !out.some((x) => x.id === k.id)).map((k) => ({ ...k }))]
 }
 /** As many AIs of one's own. */
 const ASKERS_MOST = 8
