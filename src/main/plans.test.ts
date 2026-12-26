@@ -224,6 +224,32 @@ it('leaves out of their environment what is Mayorly\'s, or a key', () => {
   expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'MAYORLY_ASKS', 'PATH'])
 })
 
+describe.skipIf(process.platform === 'win32')('told no of one thing, Gemini ends its turn with nothing said', () => {
+  // As agy 1.6.4 did on 26 December 2026: the call fails, and the turn is over.
+  const REFUSED = `const n = (global.n = (global.n ?? 0) + 1); if (n === 1) { tell({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'Run ls', kind: 'execute' }); say({ jsonrpc: '2.0', id: 900, method: 'session/request_permission', params: { sessionId: 'S', toolCall: { toolCallId: 'c', title: 'Run ls', kind: 'execute' }, options: [{ optionId: 'y', kind: 'allow_once' }, { optionId: 'n', kind: 'reject_once' }] } }); setTimeout(() => ok({ stopReason: 'end_turn' }), 60) } else {`
+  const PROMPTS = (given: (n: string) => string | null) => SENT(given).filter((m) => m.method === 'session/prompt').map((m) => String(m.params.prompt[0].text))
+
+  it('is sent on without it, at a question and at a piece of work', async () => {
+    const p = programs(CLAUDE({ loggedIn: false }, ''), CODEX(null, ''), AGY(true, `${REFUSED} ${CHUNK('It is in one folder.')} ok({ stopReason: 'end_turn' }) }`))
+    await p.plans.look()
+    expect((await ask(p.plans, 'gemini:gemini')).text).toBe('It is in one folder.')
+    expect(PROMPTS(p.given).at(-1)).toMatch(/^That is not allowed here: Run ls\./)
+    const w = await p.plans.work('gemini', { folder: p.dir, changes: false, internet: false, session: null }, 'Look.', () => {}, new AbortController().signal)
+    expect(w.result).toBe('It is in one folder.')
+    expect(PROMPTS(p.given).at(-2)).toMatch(/^Look\.\n\n.*Run no command/s)
+    expect(PROMPTS(p.given).at(-1)).toMatch(/^That is not allowed here: Run ls\./)
+  })
+
+  it('is asked once more where it said nothing for no reason, and no more than that', async () => {
+    const p = programs(CLAUDE({ loggedIn: false }, ''), CODEX(null, ''), AGY(true, `ok({ stopReason: 'end_turn' })`))
+    await p.plans.look()
+    const a = await ask(p.plans, 'gemini:gemini')
+    expect([a.r, a.text]).toEqual(['Gemini ended without an answer', ''])
+    expect(PROMPTS(p.given)).toHaveLength(2)
+    expect(PROMPTS(p.given)[1]).toMatch(/^You ended without a word\./)
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('an account Google has not verified', () => {
   const SAYS_SO = `tell({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\\n⚠ Verification Required\\n' } }); ok({ stopReason: 'end_turn' })`
   it('is no plan to ask, says so, and is let in once that is done in the browser', async () => {

@@ -356,8 +356,9 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   }
   /** The skill, where the lead's program looks for a person's own; taken away with the mode. One of somebody else's by that name is left alone. */
   function skill(id: LeadId, text: string | null) {
-    const root = join(homedir(), id === 'claude' ? '.claude' : '.codex')
-    const file = join(root, 'skills', 'orchestrate', 'SKILL.md')
+    // Codex reads ~/.codex/skills too, and calls that place the old one.
+    const [root, of] = id === 'claude' ? ['.claude', '.claude'] : ['.agents', '.codex']
+    const file = join(homedir(), root, 'skills', 'orchestrate', 'SKILL.md')
     const had = existsSync(file) ? readFileSync(file, 'utf8') : null
     if (had !== null && !had.includes(SKILL_MARK)) return log.info('[team]', 'there is a skill named orchestrate already, which stays as it is')
     if (text === null) {
@@ -368,7 +369,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       } catch {
         // Something else is in there.
       }
-    } else if (existsSync(root) && had !== text) {
+    } else if (existsSync(join(homedir(), of)) && had !== text) {
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, text)
     }

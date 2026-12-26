@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Gemini finishes what it starts
+
+- When something Gemini wanted to do was not allowed, it stopped there and came back with nothing, when you asked it a question and when it was given work. Now it goes on without that and always ends with an answer.
+
 ## /orchestrate
 
 - Type /orchestrate in any Claude Code chat, with what you want done, and Claude leads your other AIs from there. It works in chats that were open before you turned Orchestrator mode on, too. Mayorly writes the skill while the mode is on, with your roles and order in it, and takes it away with the mode.

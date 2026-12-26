@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
-import { acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, claudeArgs, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { acpDenied, acpGoOn, acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, claudeArgs, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
 import { acpWork, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
@@ -275,10 +275,19 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   })
   /** The conversations of agy's in which it may look at the web. */
   const looks = new Set<string>()
+  /** And what each was told no of, since it was asked last. */
+  const denied = new Map<string, string[]>()
   const agy = warm("Google's Antigravity CLI", () => {
     const is = serve(file.gemini!, {
       args: ['acp', '--sandbox'], v2: true, name: "Google's Antigravity CLI", refused: acpRefused,
-      may: (method, p) => (method === 'session/request_permission' ? acpMay(p, looks.has(String(p.sessionId))) : null),
+      may: (method, p) => {
+        if (method !== 'session/request_permission') return null
+        const id = String(p.sessionId)
+        const a = acpMay(p, looks.has(id))
+        const no = acpDenied(p, a)
+        if (no) denied.get(id)?.push(no)
+        return a
+      },
     })
     return { is, ready: is.call('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'mayorly', title: 'Mayorly', version: o.version } }, 45_000) }
   })
@@ -451,6 +460,16 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   }
 
   /** A conversation for each question, as with the others: what was said before goes along with it. */
+  /** One prompt to its end, however often it stops short of one (`acpGoOn`). */
+  async function toItsEnd(say: (prompt?: Json[]) => Promise<Json>, silent: () => boolean, no: string[], times: number): Promise<Json> {
+    let end = await say()
+    for (let i = 0, bare = 0; silent() && i < times && end.stopReason !== 'refusal' && (no.length || !bare++); i++) {
+      log.info('[ask]', `Gemini stopped short of an answer${no.length ? ', told no of something' : ''}: sent on`)
+      end = await say([{ type: 'text', text: acpGoOn(no.splice(0)) }])
+    }
+    return end
+  }
+
   async function askGemini(model: string, q: Asking, on: (b: AnswerBit) => void, named: (model: string) => void, w: ReturnType<typeof watch>): Promise<PlanAnswer> {
     const { is, ready } = agy.get()
     const cut = new Promise<never>((_, no) => {
@@ -471,6 +490,8 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       const s = await Promise.race([is.call('session/new', { cwd: place(), mcpServers: [] }, 45_000), cut])
       id = String(s.sessionId)
       if (q.web) looks.add(id)
+      const no: string[] = []
+      denied.set(id, no)
       const m = acpModels(s)
       if (m) set({ ...known.gemini, ...geminiModels(m.models, m.current) })
       const wants = m?.models.find((x) => x.id === model)
@@ -483,15 +504,19 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       const by = (took ? wants : undefined)?.id ?? m?.current ?? GEMINI_AUTO
       named(by)
       const r = acpReading(id)
+      let heard = ''
       off = is.on((line) => {
         w.alive()
+        const b = acpWork(line, id!)
+        heard = b.does ? '' : heard + (b.bit ?? '')
         const bits = r.read(line)
         if (bits.some((b) => b.kind === 'text' && acpLocked(b.text))) locked = true
         else if (!w.signal.aborted) bits.forEach(on)
       })
-      const end = await Promise.race([is.call('session/prompt', { sessionId: id, prompt: acpPrompt(q) }, 0), cut])
+      const end = await toItsEnd((prompt) => Promise.race([is.call('session/prompt', { sessionId: id, prompt: prompt ?? acpPrompt(q) }, 0), cut]), () => !heard.trim() && !locked, no, 3)
       over = true
       if (locked) throw new ProviderError('auth', 403, VERIFY)
+      if (!heard.trim()) throw new ProviderError('other', 0, 'Gemini ended without an answer')
       r.rest().forEach(on)
       return { ...acpOver(end, r.searches()), model: by }
     } finally {
@@ -499,6 +524,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       agy.keep()
       if (id) {
         looks.delete(id)
+        denied.delete(id)
         if (!over) is.note('session/cancel', { sessionId: id })
       }
     }
@@ -572,7 +598,14 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
 
   /** Google's agy: a conversation of its own in that folder, which asks before it writes or runs anything. */
   async function workOfGemini(w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal): Promise<{ result: string; session: string | null }> {
-    const is = serve(file.gemini!, { args: ['acp', '--sandbox'], v2: true, name: "Google's Antigravity CLI", refused: acpRefused, may: (method, p) => (method === 'session/request_permission' ? workMay(p, w.changes) : null) })
+    const no: string[] = []
+    const is = serve(file.gemini!, { args: ['acp', '--sandbox'], v2: true, name: "Google's Antigravity CLI", refused: acpRefused, may: (method, p) => {
+      if (method !== 'session/request_permission') return null
+      const a = workMay(p, w.changes)
+      const it = acpDenied(p, a)
+      if (it) no.push(it)
+      return a
+    } })
     const quiet = silence(() => is.stop(), signal)
     let said = ''
     try {
@@ -589,7 +622,8 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
         if (b.does && !signal.aborted) (said = ''), tell(b)
       })
       // Its conversation is not to be gone on in: the next message brings along what was said.
-      await is.call('session/prompt', { sessionId: id, prompt: [{ type: 'text', text: prompt }] }, 0)
+      const text = w.changes ? prompt : `${prompt}\n\nHere you may read files, search and open web pages. Run no command: it would be refused.`
+      await toItsEnd((more) => is.call('session/prompt', { sessionId: id, prompt: more ?? [{ type: 'text', text }] }, 0), () => !said.trim() && !signal.aborted, no, 6)
       if (signal.aborted) throw signal.reason
       if (acpLocked(said)) throw new ProviderError('auth', 403, VERIFY)
       return { result: said.trim(), session: null }

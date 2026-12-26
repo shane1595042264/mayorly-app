@@ -384,6 +384,16 @@ export function acpReading(sessionId: string): Omit<Reading, 'over' | 'model'> &
     searches: () => searches,
   }
 }
+/** What it was just told no of, by the answer it got; null where it was let. */
+export function acpDenied(p: Json, answer: Json): string | null {
+  const o = answer.outcome as { outcome?: string; optionId?: unknown }
+  const kind = (Array.isArray(p?.options) ? (p.options as Json[]) : []).find((x) => x?.optionId === o.optionId)?.kind
+  if (o.outcome === 'selected' && !/^reject/.test(String(kind ?? ''))) return null
+  return String((p?.toolCall as Json | undefined)?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'what you just tried'
+}
+/** Told no of one thing it ends its turn there and then, with nothing said, so it is sent on; and once where it ended so by itself. */
+export const acpGoOn = (no: readonly string[]): string =>
+  `${no.length ? `That is not allowed here: ${no.join('; ')}. Do not try it again, nor another way to the same. Go on with the rest without it` : 'You ended without a word. Finish what is left'}, and end with your answer in full, saying what you had to leave out.`
 /** All it says to a question while the account is not verified, as if that were its answer. */
 export const acpLocked = (text: string): boolean => /^\W*verification required\W*$/i.test(text)
 export const VERIFY = 'Google wants your account verified first. The AI tab has a button for that'
