@@ -122,7 +122,8 @@ describe('the lead', () => {
     expect((await mate.call('tools/call', { name: 'delegate' })).error).toBeTruthy()
     expect(await t.team.door('guess', JSON.stringify({ name: 'team' }))).toBeNull()
     expect(await t.team.door(undefined, '{}')).toBeNull()
-    expect(statSync(t.at.key).mode & 0o77).toBe(0)
+    // Windows keeps a home folder to its owner by itself.
+    if (process.platform !== 'win32') expect(statSync(t.at.key).mode & 0o77).toBe(0)
     expect((await t.team.door(readFileSync(t.at.key, 'utf8'), 'rubbish'))?.bad).toBe(true)
   })
 
@@ -214,7 +215,8 @@ fs.writeFileSync(at, JSON.stringify(x))
   const claude = () => (existsSync(join(home, '.claude.json')) ? (JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8')) as { mcpServers: object }).mcpServers : {})
   const codex = () => (existsSync(join(dir, 'codex.json')) ? (JSON.parse(readFileSync(join(dir, 'codex.json'), 'utf8')) as { mcpServers: object }).mcpServers : {})
 
-  it('has the tools while the mode is on, and only the one that leads', async () => {
+  // The stand-ins are scripts, which Windows does not run by themselves.
+  it.skipIf(process.platform === 'win32')('has the tools while the mode is on, and only the one that leads', async () => {
     const files = { claude: program('claude'), chatgpt: program('codex'), gemini: null }
     let is = settings({ on: false })
     const t = make({}, { team: () => is, program: (id) => files[id] })

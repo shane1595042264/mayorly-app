@@ -221,7 +221,7 @@ it('leaves out of their environment what is Mayorly\'s, or a key', () => {
   expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'MAYORLY_ASKS', 'PATH'])
 })
 
-describe('work in a folder, for the AI that leads (shared/team.ts)', () => {
+describe.skipIf(process.platform === 'win32')('work in a folder, for the AI that leads (shared/team.ts)', () => {
   const W = { folder: '', changes: true, internet: false, session: null }
   const RUN = (body: string) => `
 if (args[0] === 'auth') { say(${JSON.stringify(SIGNED)}); process.exit(0) }
