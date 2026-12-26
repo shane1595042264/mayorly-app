@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnswerBit, Asking } from './answer'
-import { claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, pickOf, planPrompt, planUnknown, routesOf, sourced, type PlanStatus } from './plans'
+import { claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, pickOf, planPrompt, planUnknown, routesOf, sourced, type PlanStatus, acpLocked, agyLocked, geminiModels } from './plans'
 import { ProviderError } from './providers'
 
 // Asking on a plan (MAYOR-101): what Claude Code and Codex say, as they were seen to say it, in the shape of a key's answer.
@@ -146,5 +146,24 @@ describe('Codex', () => {
     // One that it tries again by itself is no end.
     const { over } = run([['error', { willRetry: true, error: { message: 'again' } }], ['error', { willRetry: false, error: { message: 'gone', codexErrorInfo: 'serverOverloaded' } }], ['turn/completed', { turn: { status: 'failed', error: null } }]])
     expect(over).toMatchObject({ kind: 'rate' })
+  })
+})
+
+describe("Google's program", () => {
+  it('goes by a Flash for a quick question, else by its own model thinking the least', () => {
+    const m = (...ids: string[]) => ids.map((id) => ({ id, name: id }))
+    expect(geminiModels(m('gemini-3.8-pro', 'gemini-3.8-flash')).quick).toBe('gemini-3.8-flash')
+    const now = m('gemini-helium-high', 'gemini-helium-xhigh', 'gemini-helium-low', 'gemini-4-hydrogen-low')
+    expect(geminiModels(now, 'gemini-helium-high')).toMatchObject({ quick: 'gemini-helium-low', better: 'gemini' })
+    expect(geminiModels(now).quick).toBe('gemini')
+    expect(geminiModels(now, 'gemini-helium-low').quick).toBe('gemini')
+  })
+
+  it('tells an account that is not verified from any other trouble', () => {
+    expect(['\n⚠ Verification Required\n', 'Verification required'].map(acpLocked)).toEqual([true, true])
+    expect(['', 'Two-step verification required a phone.', 'Ready.'].map(acpLocked)).toEqual([false, false, false])
+    expect(agyLocked('Error: Verify your account to continue.\nhttps://accounts.google.com/v3/x?a=1&b=2\n')).toEqual({ link: 'https://accounts.google.com/v3/x?a=1&b=2' })
+    expect(agyLocked('Verify your account: https://accounts.google.com.evil.test/x')).toEqual({ link: null })
+    expect(agyLocked('dial tcp: no such host')).toBeNull()
   })
 })

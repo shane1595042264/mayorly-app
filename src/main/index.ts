@@ -534,7 +534,10 @@ function boot() {
   ipcMain.on(IPC.teamAgain, () => void team.again())
   ipcMain.on(IPC.teamOpen, (_e, by: PlanId, id: string) => {
     const link = sessionLink(by, String(id))
-    if (link) void shell.openExternal(link)
+    if (link) void shell.openExternal(link).catch((err: Error) => {
+      log.warn('[team]', `a session of ${by} did not open:`, err.message)
+      say({ phase: 'done', text: `${by === 'claude' ? "Claude's app" : 'The ChatGPT app'} did not open` })
+    })
   })
   // Its bars under the tomato, where there is a plan to show.
   const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars ? planBars(usage.view(), Date.now()).length : 0 })

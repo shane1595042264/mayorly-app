@@ -77,7 +77,7 @@ function Row({ a, n, row, plan, next, now, on, drop, up, down }: { a: Asker; n: 
         <AskerMark id={a.id} size={18} />
         <b>{name}</b>
       </label>
-      <span className="ai-one-is">{next && <em>Next</em>}{row ? (app ? 'Answers in the Gemini app' : standsWords(row, now)) : ''}</span>
+      <span className="ai-one-is">{next && <em>Next</em>}{row ? (app ? 'Answers in the Gemini app' : plan?.verify ? 'Google wants your account verified' : standsWords(row, now)) : ''}</span>
       {plan && <SetUp p={plan} app={app} />}
       <span className="ai-one-move">
         <button type="button" className="icon-btn" disabled={!up} onClick={up} aria-label={`Move ${name} up`} title="Up"><CaretUp size={14} weight="bold" /></button>
@@ -99,10 +99,11 @@ export function SetUp({ p, app = false }: { p: PlanStatus; app?: boolean }) {
   if (p.doing) return (
     <span className="ai-set-up" role="status">
       <ArrowsClockwise size={14} className="ai-turns" aria-hidden />
-      {p.doing === 'signIn' ? 'Sign in in your browser' : p.id === 'chatgpt' ? 'Waiting for the app' : `${IS_MAC ? 'Terminal' : 'A terminal'} installs it`}
+      {p.doing === 'verify' ? 'Finish it in your browser' : p.doing === 'signIn' ? 'Sign in in your browser' : p.id === 'chatgpt' ? 'Waiting for the app' : `${IS_MAC ? 'Terminal' : 'A terminal'} installs it`}
       <button type="button" className="btn small" onClick={go}>Again</button>
     </span>
   )
+  if (p.verify) return <button type="button" className="btn small primary" onClick={go} title="Google asks for this once, on its own page in your browser, before its program may use your plan"><SignIn size={14} aria-hidden /> Verify with Google</button>
   return p.is === 'missing' ? (
     <button type="button" className="btn small" onClick={go} title={app ? `With ${PLAN_BY[p.id]} it answers in Mayorly's own window` : `${PLAN_BY[p.id]}, from its maker`}><DownloadSimple size={14} aria-hidden /> {GET[p.id]}</button>
   ) : (

@@ -21,14 +21,14 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
   let reading: ReturnType<typeof setTimeout> | undefined
   let at = 0
   /** How the plans and the screen stand; `__mayorly.answerers({ claude: 'out' })` changes it. */
-  let stands: { claude: AskWho['plans'][number]['is']; chatgpt: AskWho['plans'][number]['is']; gemini: AskWho['plans'][number]['is']; doing: AskWho['plans'][number]['doing']; keys: boolean; sees: boolean | null } = { claude: 'ready', chatgpt: 'ready', gemini: 'missing', doing: undefined, keys: true, sees: true }
+  let stands: { claude: AskWho['plans'][number]['is']; chatgpt: AskWho['plans'][number]['is']; gemini: AskWho['plans'][number]['is']; doing: AskWho['plans'][number]['doing']; keys: boolean; sees: boolean | null; verify?: boolean } = { claude: 'ready', chatgpt: 'ready', gemini: 'missing', doing: undefined, keys: true, sees: true }
   const whoSubs = new Set<(w: AskWho) => void>()
   function who(): AskWho {
     const v = state().settings.voice
     const plans = [
       { ...planUnknown('claude'), is: stands.claude, plan: 'max', models: CLAUDE_MODELS },
       { ...planUnknown('chatgpt'), is: stands.chatgpt, plan: 'plus', ...(stands.chatgpt === 'missing' ? {} : codexModels([{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true }, { id: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol' }, { id: 'gpt-6-luna', displayName: 'GPT-6-Luna' }])) },
-      { ...planUnknown('gemini'), is: stands.gemini, doing: stands.doing, ...(stands.gemini === 'ready' ? geminiModels([{ id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }]) : {}) },
+      { ...planUnknown('gemini'), is: stands.gemini, doing: stands.doing, verify: stands.verify, ...(stands.gemini === 'ready' ? geminiModels([{ id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }]) : {}) },
     ]
     const round = rowsOf(v.askers, { plans, usage: usage(), apps: { skydive: true, gemini: true } }, Date.now())
     return {

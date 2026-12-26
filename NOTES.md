@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Sessions open, and Gemini is found
+
+- A click on a session in the AI tab opens it in Claude's app now. It did nothing before.
+- Mayorly finds Google's program inside the Gemini app, so there is nothing to install. Where Google wants your account verified first, the AI tab says so, with a Verify with Google button. After that Gemini answers in Mayorly's own window and takes work in Orchestrator mode.
+
 ## One AI leads, the others do the work
 
 - The AI tab has Orchestrator mode. Turn it on and pick who leads, Claude or ChatGPT. Tell that one what you want in a new session of its own app: it plans, hands the pieces to your other AIs on the plans you pay for, and checks what comes back, so its own usage lasts longer.

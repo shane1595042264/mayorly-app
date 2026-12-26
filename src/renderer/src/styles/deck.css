@@ -1731,11 +1731,11 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-lead .ai-one-is { display: inline-flex; align-items: center; gap: 7px; min-width: 260px; text-align: left; }
 .ai-lead .is-ready svg { color: var(--accent); }
 .ai-order > ul, .ai-jobs ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.ai-mates li { display: grid; grid-template-columns: 1ch 18px 9ch minmax(0, 1fr) minmax(0, max-content); align-items: center; gap: 10px; min-height: 42px; padding: 4px 10px; border: 1px solid var(--line); background: var(--deck-row, rgb(20 23 25)); }
+.ai-mates li { display: grid; grid-template-columns: 1ch 18px 9ch minmax(0, 1fr) minmax(0, max-content) auto; align-items: center; gap: 10px; min-height: 42px; padding: 4px 10px; border: 1px solid var(--line); background: var(--deck-row, rgb(20 23 25)); }
 .ai-mates li:only-child.dim { display: block; line-height: 32px; }
 .ai-mates b { font-size: 16px; font-weight: 600; }
 .ai-mates input { height: 30px; font-size: 14px; }
-.ai-mates .is-off > :not(input) { opacity: 0.6; }
+.ai-mates .is-off > :not(input, .btn, .ai-set-up) { opacity: 0.6; }
 .ai-jobs { display: grid; gap: 8px; }
 .ai-jobs h4 { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--ink-2); }
 .ai-jobs > .btn, .ai-sessions > .btn { justify-self: start; }

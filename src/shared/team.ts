@@ -50,7 +50,8 @@ export interface Mate { id: PlanId; role: string; /** Can be given something now
 export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
   const order = s.askers.filter((a) => a.on).flatMap((a) => PLAN_IDS.find((id) => id === a.id) ?? [])
   return order.filter((id) => id !== s.team.lead).map((id) => {
-    const plan = s.plans.find((p) => p.id === id)?.is ?? 'unknown'
+    const at = s.plans.find((p) => p.id === id)
+    const plan = at?.is ?? 'unknown'
     const u = s.usage?.plans.find((p) => p.id === id)
     const until = u ? spentUntil(u, now) : null
     const l = u?.limits.find((x) => x.main)
@@ -58,7 +59,7 @@ export function mates(s: TeamStands, now: number, tz?: string): Mate[] {
     const left = p ? `${Math.round(p.left)}% of its ${l.name.toLowerCase()} left${p.resetsAt === null ? '' : `, resets in ${howLong(p.resetsAt - now)}`}` : 'what is left of its plan is not known'
     return {
       id, role: roleOf(s.team, id), can: plan !== 'out' && plan !== 'missing' && until === null,
-      is: plan === 'out' ? 'not signed in' : plan === 'missing' ? 'not on this computer' : until !== null ? `at its limit until ${whenOf(until, now, tz)}` : left,
+      is: at?.verify ? 'Google wants your account verified first' : plan === 'out' ? 'not signed in' : plan === 'missing' ? 'its program is not on this computer' : until !== null ? `at its limit until ${whenOf(until, now, tz)}` : left,
     }
   })
 }
@@ -270,9 +271,9 @@ export function codexSessions(list: unknown, sections: unknown): AiSession[] {
     pinned: pins.has(String((t.section as Json | null)?.id ?? t.section ?? '')), running: (t.status as Json | null)?.type === 'active',
   }))
 }
-/** The link that opens it in its own app. */
+/** The link that opens it in its own app; Claude's as that app itself writes it for others to open. */
 export const sessionLink = (by: PlanId, id: string): string | null =>
-  by === 'claude' && /^local_[\w-]+$/.test(id) ? `claude://code/${id}` : by === 'chatgpt' && /^[\w-]+$/.test(id) ? `codex://threads/${id}` : null
+  by === 'claude' && /^local_[\w-]+$/.test(id) ? `claude://claude.ai/epitaxy/${id}` : by === 'chatgpt' && /^[\w-]+$/.test(id) ? `codex://threads/${id}` : null
 
 /** What the AI tab shows of it all. */
 export interface TeamView {

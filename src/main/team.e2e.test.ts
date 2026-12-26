@@ -23,15 +23,15 @@ describe.runIf(process.env.E2E_TEAM)('the real ones', () => {
     // Each works for the other, since nobody hands work to itself.
     let lead: 'claude' | 'chatgpt' = 'claude'
     const team = makeTeam({
-      dataDir: dir, team: () => ({ on: true, lead, roles: { claude: '', chatgpt: '', gemini: '' } }), askers: () => [{ id: 'chatgpt', on: true }, { id: 'claude', on: true }],
+      dataDir: dir, team: () => ({ on: true, lead, roles: { claude: '', chatgpt: '', gemini: '' } }), askers: () => [{ id: 'chatgpt', on: true }, { id: 'claude', on: true }, { id: 'gemini', on: true }],
       plans: { ...plans, program: async () => null }, usage: () => ({ plans: [], spells: null, reading: [] }), spent: () => {}, sessions: () => allSessions({ codex: () => plans.threads() }), changed: () => {}, say: console.log,
     }, at)
     try {
       await team.settle()
       const ask = async (name: string, args: object = {}) => (await team.door(readFileSync(at.key, 'utf8'), JSON.stringify({ name, args })))!.text
       console.log(await ask('team'))
-      const only = (process.env.E2E_TEAM ?? '').split(',').filter((x) => x === 'chatgpt' || x === 'claude')
-      const who = only.length ? only : ['chatgpt', 'claude']
+      const only = (process.env.E2E_TEAM ?? '').split(',').filter((x) => x === 'chatgpt' || x === 'claude' || x === 'gemini')
+      const who = only.length ? only : ['chatgpt', 'claude', 'gemini']
       for (const to of who) (lead = to === 'claude' ? 'chatgpt' : 'claude'), console.log(await ask('delegate', { title: `A haiku by ${to}`, task: `Write a haiku about tomatoes into ${to}.txt.`, folder: dir, changes: true, to }))
       lead = 'claude'
       for (const [i] of who.entries()) console.log(await ask('check', { id: `w${i + 1}`, wait_seconds: 100 }))

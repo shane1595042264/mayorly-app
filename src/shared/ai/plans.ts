@@ -26,7 +26,9 @@ export interface PlanStatus {
   quick: string
   better: string
   /** Its program is being put on this computer, or signed in, by the person: it is looked at again and again until it is there. */
-  doing?: 'install' | 'signIn'
+  doing?: 'install' | 'signIn' | 'verify'
+  /** Signed in, but its maker wants the account verified in the browser before its program may use the plan (Google does, of some). */
+  verify?: boolean
 }
 
 /** What brings a program onto this computer, as its maker's own page has it: a line for a terminal, or a page. */
@@ -345,10 +347,11 @@ export function acpModels(s: Json): AcpModels | null {
   const all = (Array.isArray(o?.options) ? (o!.options as Json[]) : []).flatMap((x) => (Array.isArray(x?.options) ? (x.options as Json[]) : [x])).filter((x) => typeof x?.value === 'string')
   return all.length ? { models: all.map((x) => ({ id: x.value as string, name: String(x.name || x.value) })), current: o!.currentValue ?? null, pick: (sessionId, value) => ({ method: 'session/set_config_option', params: { sessionId, configId: o!.id, value } }) } : null
 }
-/** Its models as a status has them: the quick one is a Flash, and the better one its own choice. */
-export const geminiModels = (all: Named[]): Pick<PlanStatus, 'models' | 'quick' | 'better'> => ({
+/** Its models as a status has them: the quick one is a Flash, or its own choice thinking the least, and the better one its own choice. */
+export const geminiModels = (all: Named[], current: string | null = null): Pick<PlanStatus, 'models' | 'quick' | 'better'> => ({
   models: [...FIRST_GUESS.gemini.models, ...all],
-  quick: (all.find((m) => /flash/i.test(m.id) && !/lite/i.test(m.id)) ?? all.find((m) => /flash/i.test(m.id)))?.id ?? GEMINI_AUTO,
+  quick: (all.find((m) => /flash/i.test(m.id) && !/lite/i.test(m.id)) ?? all.find((m) => /flash/i.test(m.id))
+    ?? all.find((m) => !!current && m.id !== current && m.id === current.replace(/-(?:medium|x?high)$/, '-low')))?.id ?? GEMINI_AUTO,
   better: GEMINI_AUTO,
 })
 /** The way of working in which it asks before it does anything, so that all but a look at the web can be refused. */
@@ -380,6 +383,14 @@ export function acpReading(sessionId: string): Omit<Reading, 'over' | 'model'> &
     rest: () => text.rest(),
     searches: () => searches,
   }
+}
+/** All it says to a question while the account is not verified, as if that were its answer. */
+export const acpLocked = (text: string): boolean => /^\W*verification required\W*$/i.test(text)
+export const VERIFY = 'Google wants your account verified first. The AI tab has a button for that'
+/** What `agy models` says instead of its models then, and the page of Google's for it. Any other trouble is none of this. */
+export function agyLocked(out: string): { link: string | null } | null {
+  if (!/verify your account|not eligible/i.test(out)) return null
+  return { link: /https:\/\/accounts\.google\.com\/[^\s"'<>\\]+/.exec(out)?.[0] ?? null }
 }
 export function acpOver(r: Json, searches: number): Answered {
   const u = (r.usage ?? r._meta?.usage ?? {}) as Json

@@ -139,7 +139,7 @@ describe('the sessions', () => {
   it('pinned first, then what runs, then the latest; and a link only for what is an id', () => {
     const s = (id: string, at: number, pinned = false, running = false) => ({ id, by: 'claude' as const, title: id, folder: '', at, pinned, running })
     expect(sortSessions([s('old', 1), s('new', 9), s('on', 2, false, true), s('pin', 0, true)]).map((x) => x.id)).toEqual(['pin', 'on', 'new', 'old'])
-    expect(sessionLink('claude', 'local_ab-1')).toBe('claude://code/local_ab-1')
+    expect(sessionLink('claude', 'local_ab-1')).toBe('claude://claude.ai/epitaxy/local_ab-1')
     expect(sessionLink('chatgpt', '01a2-b')).toBe('codex://threads/01a2-b')
     expect([sessionLink('claude', 'x'), sessionLink('chatgpt', 'a/b?c'), sessionLink('gemini', 'a')]).toEqual([null, null, null])
   })

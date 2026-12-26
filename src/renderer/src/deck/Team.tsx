@@ -9,6 +9,7 @@ import { bridge } from '../bridge'
 import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
 import { dispatch } from '../store'
+import { SetUp } from './AiOrder'
 import { AskerMark } from './Askers'
 import { Check as Box } from './SettingsParts'
 
@@ -74,6 +75,7 @@ export function Team({ s, who, usage, v, now }: { s: MayorlyState; who: AskWho; 
                 <b>{PLAN_NAME[m.id]}</b>
                 <Role key={`${m.id}:${t.roles[m.id]}`} id={m.id} value={t.roles[m.id]} set={(role) => set({ roles: { ...t.roles, [m.id]: role } })} />
                 <span className="ai-one-is">{m.is}</span>
+                {who.plans.filter((p) => p.id === m.id).map((p) => <SetUp key={p.id} p={p} />)}
               </li>
             ))}
             {!all.length && <li className="dim">Nobody else is on in the list above, so it does all the work itself.</li>}

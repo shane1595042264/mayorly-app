@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
-import { acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, claudeArgs, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, claudeArgs, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
 import { acpWork, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
@@ -80,6 +80,12 @@ const exits = (file: string, args: string[], timeout = 15_000): Promise<boolean>
     execFile(file, args, { timeout, windowsHide: true, env: planEnv(process.env), cwd: homedir() }, (err) => done(!err))
   })
 
+/** All it printed, whether or not it ended well. */
+const printed = (file: string, args: string[], timeout = 15_000): Promise<string> =>
+  new Promise((done) => {
+    execFile(file, args, { timeout, windowsHide: true, env: planEnv(process.env), cwd: homedir() }, (_err, out, err) => done(`${out ?? ''}\n${err ?? ''}`)).stdin?.end()
+  })
+
 /** By its name, where a shell of theirs would find it: an app opened from the Dock has no PATH to speak of. */
 async function onPath(name: string): Promise<string[]> {
   const out = WIN ? await run('where.exe', [name], 5_000) : await run(process.env.SHELL || '/bin/zsh', ['-lic', `command -v ${name}`], 5_000)
@@ -124,7 +130,9 @@ async function windowsApp(): Promise<string | null> {
 async function findAgy(): Promise<string | null> {
   const home = homedir()
   const usual = WIN ? [join(process.env.LOCALAPPDATA ?? join(home, 'AppData', 'Local'), 'agy', 'bin', 'agy.exe')] : [join(home, '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']
-  return first(usual) ?? first(await onPath('agy'))
+  // Google's Gemini app for the Mac brings it along, as the ChatGPT app does Codex; one of their own is newer.
+  const app = WIN ? [] : ['/Applications', join(home, 'Applications')].map((d) => join(d, 'Gemini.app', 'Contents', 'Helpers', 'agy'))
+  return first(usual) ?? first(await onPath('agy')) ?? first(app)
 }
 
 /** One at work may think for long, or build something; after this it hangs. */
@@ -304,12 +312,18 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     // Nobody has asked anything yet: it need not stay.
     if (known.chatgpt.is !== 'ready') codex.stop()
   }
+  /** Google's page for verifying the account, as it was named last. */
+  let verifyAt: string | null = null
   async function lookGemini() {
     file.gemini = await find.gemini()
     if (!file.gemini) return set({ ...planUnknown('gemini'), is: 'missing' })
-    const ready = await exits(file.gemini, ['login', '--status'])
+    const signed = await exits(file.gemini, ['login', '--status'])
+    // Signed in is not yet let in: it says so of its models, and with no network it says nothing of the kind.
+    const locked = signed ? agyLocked(await printed(file.gemini, ['models'])) : null
+    verifyAt = locked?.link ?? null
+    const ready = signed && !locked
     // Which models there are it said when it was last asked something.
-    set({ ...(known.gemini.is === 'ready' ? known.gemini : planUnknown('gemini')), is: ready ? 'ready' : 'out' })
+    set({ ...(known.gemini.is === 'ready' ? known.gemini : planUnknown('gemini')), is: ready ? 'ready' : 'out', ...(locked ? { verify: true } : {}) })
     if (!ready) agy.stop()
   }
   const LOOK: Record<PlanId, () => Promise<void>> = { claude: lookClaude, chatgpt: lookCodex, gemini: lookGemini }
@@ -359,7 +373,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   /** The one that is asked, up to date where it was not to be asked before. */
   async function ready(id: PlanId) {
     if (known[id].is !== 'ready') await look(true)
-    if (known[id].is !== 'ready' || !file[id]) throw new ProviderError('auth', 401, notReady(id, known[id].is))
+    if (known[id].is !== 'ready' || !file[id]) throw new ProviderError('auth', 401, known[id].verify ? VERIFY : notReady(id, known[id].is))
   }
 
   async function askClaude(model: string, q: Asking, on: (b: AnswerBit) => void, named: (model: string) => void, w: ReturnType<typeof watch>): Promise<PlanAnswer> {
@@ -448,6 +462,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     agy.asked()
     let id: string | null = null
     let over = false
+    let locked = false
     let off = () => {}
     try {
       const hello = await Promise.race([ready, cut])
@@ -457,7 +472,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       id = String(s.sessionId)
       if (q.web) looks.add(id)
       const m = acpModels(s)
-      if (m) set({ ...known.gemini, ...geminiModels(m.models) })
+      if (m) set({ ...known.gemini, ...geminiModels(m.models, m.current) })
       const wants = m?.models.find((x) => x.id === model)
       const mode = acpMode(s)
       // One it does not take is no reason not to ask: it goes by its own then.
@@ -471,10 +486,12 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       off = is.on((line) => {
         w.alive()
         const bits = r.read(line)
-        if (!w.signal.aborted) bits.forEach(on)
+        if (bits.some((b) => b.kind === 'text' && acpLocked(b.text))) locked = true
+        else if (!w.signal.aborted) bits.forEach(on)
       })
       const end = await Promise.race([is.call('session/prompt', { sessionId: id, prompt: acpPrompt(q) }, 0), cut])
       over = true
+      if (locked) throw new ProviderError('auth', 403, VERIFY)
       r.rest().forEach(on)
       return { ...acpOver(end, r.searches()), model: by }
     } finally {
@@ -488,6 +505,11 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   }
 
   /** One question to one plan, and what its end says of that plan. */
+  /** Whatever its word for that is, the next question goes elsewhere; and why it was, Gemini is asked there and then. */
+  function turnedAway(id: PlanId) {
+    set({ ...known[id], is: 'out', plan: null })
+    if (id === 'gemini') void lookGemini().catch(() => {})
+  }
   async function answered(id: PlanId, model: string, asking: Asking, on: (b: AnswerBit) => void, named: (model: string) => void, signal: AbortSignal): Promise<PlanAnswer> {
     await ready(id)
     const w = watch(signal, FIRST_MS, IDLE_MS)
@@ -500,7 +522,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       const late = w.signal.aborted && w.signal.reason instanceof ProviderError
       if (late || (err instanceof ProviderError && err.kind !== 'model')) till[id] = Date.now() + REST_MS
       // Turned away, whatever its own word for that is: the next question goes elsewhere, or says so.
-      if (err instanceof ProviderError && err.kind === 'auth') set({ ...known[id], is: 'out', plan: null })
+      if (err instanceof ProviderError && err.kind === 'auth') turnedAway(id)
       throw late ? new ProviderError('other', 0, `${id === 'claude' ? 'Claude Code' : PLAN_NAME[id]} did not answer in time`) : err
     } finally {
       w.over()
@@ -569,6 +591,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       // Its conversation is not to be gone on in: the next message brings along what was said.
       await is.call('session/prompt', { sessionId: id, prompt: [{ type: 'text', text: prompt }] }, 0)
       if (signal.aborted) throw signal.reason
+      if (acpLocked(said)) throw new ProviderError('auth', 403, VERIFY)
       return { result: said.trim(), session: null }
     } catch (err) {
       if (signal.aborted) throw signal.reason
@@ -582,13 +605,13 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
 
   // ---- getting one of them ready ----
 
-  const doing: Partial<Record<PlanId, { what: 'install' | 'signIn'; stop(): void }>> = {}
+  const doing: Partial<Record<PlanId, { what: 'install' | 'signIn' | 'verify'; stop(): void }>> = {}
   function leave(id: PlanId) {
     doing[id]?.stop()
     delete doing[id]
   }
   /** It is looked for every few seconds, for as long as somebody may be at it. */
-  function begin(id: PlanId, what: 'install' | 'signIn', p?: ChildProcess) {
+  function begin(id: PlanId, what: 'install' | 'signIn' | 'verify', p?: ChildProcess) {
     leave(id)
     const until = Date.now() + SETUP_MS
     let busy = false
@@ -598,7 +621,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       void LOOK[id]().catch(() => {}).finally(() => {
         busy = false
         // Its program is here now: that part is done, and signing in is the next.
-        const done = what === 'install' && known[id].is !== 'missing'
+        const done = (what === 'install' && known[id].is !== 'missing') || (what === 'verify' && known[id].is === 'ready')
         if (doing[id] !== mine || (!done && Date.now() < until)) return
         leave(id)
         set(known[id])
@@ -619,6 +642,11 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   async function setUp(id: PlanId) {
     await LOOK[id]().catch(() => {})
     if (known[id].is === 'ready') return
+    if (known[id].verify && verifyAt) {
+      log.info('[ask]', `${PLAN_BY[id]}: the account is to be verified, in their browser`)
+      o.open?.(verifyAt)
+      return begin(id, 'verify')
+    }
     if (file[id]) {
       log.info('[ask]', `${PLAN_BY[id]}: signing in, in their browser`)
       return begin(id, 'signIn', spawn(file[id]!, SIGN_IN[id], { cwd: homedir(), env: planEnv(process.env), windowsHide: true, stdio: 'ignore' }).on('error', (err) => log.warn('[ask]', `${PLAN_BY[id]} did not start:`, err.message)))
@@ -687,7 +715,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       try {
         return await (id === 'gemini' ? workOfGemini(w, prompt, tell, signal) : workOf(id, w, prompt, tell, signal))
       } catch (err) {
-        if (!signal.aborted && err instanceof ProviderError && err.kind === 'auth') set({ ...known[id], is: 'out', plan: null })
+        if (!signal.aborted && err instanceof ProviderError && err.kind === 'auth') turnedAway(id)
         throw err
       }
     },

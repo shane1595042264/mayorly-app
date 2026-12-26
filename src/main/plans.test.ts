@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -52,9 +52,12 @@ lines((m) => {
 })`
 const TURN = (t: string) => `note('item/agentMessage/delta', { itemId: 'a', delta: ${JSON.stringify(t)} }); note('turn/completed', { turn: { status: 'completed' } })`
 const PLUS = { type: 'chatgpt', planType: 'plus' }
+/** What `agy models` said on 26 December 2026 with an account Google had not verified. */
+const LOCKED = `Fetching available models...\nError: Eligibility check failed: Your current account is not eligible for Antigravity. Verify your account to continue.\n\nAlternatively, try signing in with another personal Google account.\n\nPlease verify your account in your browser to continue:\nhttps://accounts.google.com/v3/signin/continue?a=1&b=2`
 /** Google's program as its pages and the Agent Client Protocol have it: `login --status` ends well or not, and `acp` speaks. */
 const AGY = (signed: boolean, onPrompt: string, session: object = {}) => `
 if (args[0] === 'login') { fs.appendFileSync(dir + '/login', args.join(' ') + '\\n'); if (args[1] === '--status') process.exit(${signed} || fs.existsSync(dir + '/signed') ? 0 : 1); fs.writeFileSync(dir + '/signed', ''); process.exit(0) }
+if (args[0] === 'models') { if (!fs.existsSync(dir + '/locked')) process.exit(0); console.error(${JSON.stringify(LOCKED)}); process.exit(1) }
 fs.writeFileSync(dir + '/agy.json', JSON.stringify({ args, env: Object.keys(process.env) }))
 lines((m) => {
   fs.appendFileSync(dir + '/acp.jsonl', JSON.stringify(m) + '\\n')
@@ -219,6 +222,37 @@ describe.skipIf(process.platform === 'win32')('Gemini, through Google\'s own pro
 it('leaves out of their environment what is Mayorly\'s, or a key', () => {
   const env = planEnv({ PATH: '/bin', HOME: '/h', ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'u', OPENAI_API_KEY: 'k', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'x', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_CONFIG_DIR: '/c', CODEX_HOME: '/x' })
   expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'MAYORLY_ASKS', 'PATH'])
+})
+
+describe.skipIf(process.platform === 'win32')('an account Google has not verified', () => {
+  const SAYS_SO = `tell({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\\n⚠ Verification Required\\n' } }); ok({ stopReason: 'end_turn' })`
+  it('is no plan to ask, says so, and is let in once that is done in the browser', async () => {
+    const opened: string[] = []
+    const p = programs(CLAUDE({ loggedIn: false }, ''), CODEX(null, ''), AGY(true, SAYS_SO), opened)
+    writeFileSync(join(p.dir, 'locked'), '')
+    await p.plans.look()
+    expect(p.plans.status()[2]).toMatchObject({ is: 'out', verify: true })
+    await p.plans.setUp('gemini')
+    expect(opened).toEqual(['https://accounts.google.com/v3/signin/continue?a=1&b=2'])
+    expect(p.plans.status()[2]).toMatchObject({ verify: true, doing: 'verify' })
+    // Done there: it is found by itself, and the button is gone.
+    rmSync(join(p.dir, 'locked'))
+    await vi.waitFor(() => expect(p.plans.status()[2].is).toBe('ready'), 8_000)
+    expect(p.plans.status()[2]).toEqual(expect.not.objectContaining({ verify: true }))
+  }, 12_000)
+
+  it("never takes that word for an answer or for work that is done, though it looked fine before", async () => {
+    const p = programs(CLAUDE({ loggedIn: false }, ''), CODEX(null, ''), AGY(true, SAYS_SO))
+    await p.plans.look()
+    writeFileSync(join(p.dir, 'locked'), '')
+    expect(await p.plans.work('gemini', { folder: p.dir, changes: true, internet: false, session: null }, 'Build it.', () => {}, new AbortController().signal).catch((e: Error & { kind: string }) => [e.kind, e.message])).toEqual(['auth', expect.stringContaining('verified first')])
+    await vi.waitFor(() => expect(p.plans.status()[2]).toMatchObject({ is: 'out', verify: true }), 5_000)
+    rmSync(join(p.dir, 'locked'))
+    await p.plans.look(true)
+    const a = await ask(p.plans, 'gemini:gemini')
+    expect(a.text).not.toMatch(/verification/i)
+    expect(a.r).toMatch(/verified first/)
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('work in a folder, for the AI that leads (shared/team.ts)', () => {
