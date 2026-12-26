@@ -73,10 +73,27 @@ func text(_ id: AudioObjectID, _ s: AudioObjectPropertySelector) -> String? {
 @available(macOS 14.2, *)
 func bundle(_ process: AudioObjectID) -> String { text(process, kAudioProcessPropertyBundleID) ?? "?" }
 
-/** The apps reading a microphone now; null where the system does not say whose it is. */
+/**
+ * Whether ChatGPT's Skydive is on. Its program runs all day; what is there only while it is on are its layers over
+ * the screen, above every menu bar (25), which the system tells any app, without what is in them.
+ */
+func skydiving() -> Bool {
+  let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.sky.dive").map { $0.processIdentifier })
+  guard !pids.isEmpty else { return false }
+  let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
+  return list.contains {
+    pids.contains(($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0) && (($0[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0) > 25
+  }
+}
+
+/**
+ * The apps reading a microphone now; null where the system does not say whose it is. An app that takes it with the
+ * screen (ScreenCaptureKit) has the system's own replayd read it: Skydive does, and is named here for what it is.
+ */
 func listeners() -> [String]? {
   guard #available(macOS 14.2, *), let processes = objects(kAudioHardwarePropertyProcessObjectList) else { return nil }
-  return processes.filter { flag($0, kAudioProcessPropertyIsRunningInput) }.map(bundle)
+  let ids = processes.filter { flag($0, kAudioProcessPropertyIsRunningInput) }.map(bundle)
+  return ids.contains("com.apple.replayd") && skydiving() ? ids.map { $0 == "com.apple.replayd" ? "com.openai.sky.dive" : $0 } : ids
 }
 
 struct Player: Encodable, Hashable {

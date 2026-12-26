@@ -20,6 +20,11 @@ describe('what holds an eye break', () => {
     expect(says({})).toBeNull()
   })
 
+  it('Skydive is no call; a screen recorded with a microphone holds one', () => {
+    expect(says({ mic: ['com.openai.sky.dive', 'app.mayorly.helper'], on: true })).toBeNull()
+    expect(says({ mic: ['com.apple.replayd', 'app.mayorly.helper'], on: true })).toBe('a call (com.apple.replayd is listening)')
+  })
+
   it('listening that is no call holds nothing: Mayorly itself, the system waiting for its name, dictating to an AI', () => {
     expect(says({ mic: ['app.mayorly', 'com.apple.CoreSpeech', 'com.anthropic.claudefordesktop', 'Mayorly.exe'], on: true })).toBeNull()
     expect(says({ mic: ['OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0', 'com.google.GeminiMacOS', 'superwhisper.exe', 'com.superduper.superwhisper'], on: true })).toBeNull()
