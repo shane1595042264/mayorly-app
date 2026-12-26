@@ -3,7 +3,8 @@
 // where it was; Esc closes it. "mail" is what somebody is writing in meanwhile. What came of it is written into a file.
 // On a Mac the popup's page is one of an extension's, again as Aside's: it says Stop for some seconds after Enter, beside
 // the box, while a button with that word written on it is there all along. And there "mail" hears the shortcut too, as
-// Mayorly does beside the app it is for (src/main/hotkeys.ts, hearAlso).
+// Mayorly does beside the app it is for (src/main/hotkeys.ts, hearAlso). Told so (`<file>.tab`), the popup's window goes on to
+// a new tab as Aside's is: a page of its own that gives way to the chat's as Enter is pressed, which comes up answering.
 const { app, BrowserWindow, globalShortcut, session } = require('electron')
 const { writeFileSync, existsSync, rmSync, mkdirSync } = require('node:fs')
 const { join } = require('node:path')
@@ -26,15 +27,25 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') document.title = 'escape ' + Date.now()
 })`
+const TAB = `document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); setTimeout(() => location.replace('main.html#/u/0/tasks/x1/'), 400) } })
+document.querySelector('textarea').focus()`
+const CHAT = `document.title = 'entered ' + Date.now()
+document.querySelector('textarea').focus()
+setTimeout(() => (document.querySelector('#send').ariaLabel = 'Send'), 4000)`
 /** The page as one of an extension's, and that extension's id. */
 async function panel() {
   const dir = `${file}.ext`
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'Popup', version: '1' }))
   writeFileSync(join(dir, 'popup.js'), SCRIPT)
-  writeFileSync(join(dir, 'minipopup.html'), `<!DOCTYPE html>${PAGE.replace(/<script>[^]*/, '')}<button>Stop</button><button id="send" aria-label="Send"><svg width="12" height="12"><rect width="12" height="12"/></svg></button><script src="popup.js"></script>`)
+  writeFileSync(join(dir, 'tab.js'), TAB)
+  writeFileSync(join(dir, 'chat.js'), CHAT)
+  const html = (says, script) => `<!DOCTYPE html>${PAGE.replace(/<script>[^]*/, '')}<button>Stop</button><button id="send" aria-label="${says}"><svg width="12" height="12"><rect width="12" height="12"/></svg></button><script src="${script}"></script>`
+  writeFileSync(join(dir, 'minipopup.html'), html('Send', 'popup.js'))
+  writeFileSync(join(dir, 'newtab.html'), html('Send', 'tab.js'))
+  writeFileSync(join(dir, 'main.html'), html('Stop', 'chat.js'))
   const { id } = await session.defaultSession.extensions.loadExtension(dir)
-  return { id, url: `chrome-extension://${id}/minipopup.html` }
+  return { id, url: `chrome-extension://${id}/minipopup.html#/u/0/minipopup`, tab: `chrome-extension://${id}/newtab.html` }
 }
 app.whenReady().then(async () => {
   const mail = kind === 'mail'
@@ -69,6 +80,10 @@ app.whenReady().then(async () => {
   let wants = false, asked = 0
   setInterval(async () => {
     if (existsSync(`${file}.end`)) return app.exit(0)
+    if (existsSync(`${file}.tab`)) {
+      rmSync(`${file}.tab`)
+      await w.loadURL(page.tab)
+    }
     if (existsSync(`${file}.front`)) {
       rmSync(`${file}.front`)
       wants = true
@@ -89,7 +104,7 @@ app.whenReady().then(async () => {
     at.up = w.isVisible()
     at.focused = w.isFocused()
     if (at.focused) wants = false
-    at.text = await w.webContents.executeJavaScript('t.value')
+    at.text = await w.webContents.executeJavaScript(`document.querySelector('textarea')?.value ?? ''`).catch(() => '')
     writeFileSync(file, JSON.stringify(at))
   }, 60)
 })

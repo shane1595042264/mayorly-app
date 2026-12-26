@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Asked on Aside's new tab
+
+- A question asked on Aside's new tab counts as an AI prompt now, as in its popup and its side panel. Dictated and sent with a click, too.
+
 ## No two bolts alike
 
 - Every switch is a new bolt now, grown on the spot. It comes from another part of the sky each time: one that strikes again and again, two that meet in the middle, one that jumps from thing to thing, one that crawls along the top and drops others, one that runs round the edge of your screen.

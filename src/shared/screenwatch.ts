@@ -104,7 +104,7 @@ export const MAC_MENU_APPS: Record<string, { name: AgentApp; items: MenuStop[]; 
 export const MAC_PANELS: Record<string, { name: AgentApp; host: string; stop: string[]; fresh: string[] }> = {
   'at.studio.AsideBrowser': {
     name: 'aside', host: 'fjdhphbdlfjogobdofoaagnlnkoibdge', stop: ['Stop'],
-    fresh: ['^/?$', '^/u/[^/]+/?$', '^/u/[^/]+/(tasks|tasks/new|agent/[^/]+|projects/[^/]+)/?$'],
+    fresh: ['^/?$', '^/new-tab/?$', '^/u/[^/]+/?$', '^/u/[^/]+/(tasks|tasks/new|agent/[^/]+|projects/[^/]+)/?$'],
   },
 }
 
@@ -196,6 +196,8 @@ export interface PanelReading {
   tab: string
   key: number | null
   hand: number | null
+  /** How many letters the box holds, its hint counted as some; null while it answers, or where nothing says. */
+  letters: number | null
 }
 
 /** A line from the Mac watcher, checked; null when it is neither a reading nor its hello. */
@@ -221,7 +223,7 @@ export function screenLine(line: string): ScreenReading | ScreenHello | MenuRead
   if (known(j.panel)) {
     const [pid, tab, page] = [process(j.pid), hashed(j.tab), hashed(j.page)]
     if (typeof j.t !== 'number' || !Number.isFinite(j.t) || !pid || !tab) return null
-    return { panel: true, t: j.t, app: j.panel, pid, busy: typeof j.busy === 'boolean' ? j.busy : null, page, fresh: page !== null && j.fresh === true, tab, key: count(j.key), hand: count(j.hand) }
+    return { panel: true, t: j.t, app: j.panel, pid, busy: typeof j.busy === 'boolean' ? j.busy : null, page, fresh: page !== null && j.fresh === true, tab, key: count(j.key), hand: count(j.hand), letters: count(j.letters) }
   }
   if (typeof j.trusted !== 'boolean') return null
   if (j.hello === 1) {
@@ -397,10 +399,27 @@ export function menuStep(w: MenuWatch, r: MenuReading): 'typed' | 'alone' | null
 
 /** The chats of a browser's own AI, each as it was last read. */
 export interface PanelWatch {
-  at: Map<string, { page: string | null; fresh: boolean; busy: boolean; seen: number; since: number | null; came: boolean }>
+  at: Map<string, PanelSeen>
   known: Map<string, number>
+  /** For each app the page for a new chat that somebody wrote in last, as it was last read. */
+  left: Map<number, PanelSeen>
 }
-export const panelWatch = (): PanelWatch => ({ at: new Map(), known: new Map() })
+interface PanelSeen {
+  page: string | null
+  fresh: boolean
+  busy: boolean
+  seen: number
+  since: number | null
+  came: boolean
+  letters: number | null
+  /** What its box holds changed while nothing was being answered. */
+  wrote: boolean
+  /** It took the place of the new tab the question was written in. */
+  turned: boolean
+}
+export const panelWatch = (): PanelWatch => ({ at: new Map(), known: new Map(), left: new Map() })
+/** A box may show another hint, or a draft kept from before, in the first moment of its page. */
+const SETTLES_MS = 1000
 
 /**
  * One look at such a chat: `typed` when it is a prompt of yours. As screenStep, it is one when the Stop button shows
@@ -409,10 +428,16 @@ export const panelWatch = (): PanelWatch => ({ at: new Map(), known: new Map() }
  * a moment in showing its button is a key pressed since it came up, the shortcut that opened it being before that.
  * After an answer it has to have rested (REST_MS), as everywhere, or one that works in steps would be a prompt a step.
  * `alone`: it began by itself, with nothing typed.
+ *
+ * Aside's new tab is a page of its own, and gives way to the chat's as the question is sent (MAYOR-116): another page, that
+ * comes up answering, as one does that was going before you went to it. What tells them apart is that somebody wrote in the
+ * new tab just before, and that the chat has never been seen; then the chat's page goes on where the new tab was. A
+ * question dictated and sent with a click presses no key, so there too the writing counts. `came`: a chat never seen
+ * came up answering right after a key, and was taken for one that was going: for the log.
  */
-export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | null {
+export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | 'came' | null {
   const id = `${r.pid} ${r.tab}`
-  const was = w.at.get(id)
+  let was = w.at.get(id)
   const steady = !!was && r.t - was.seen <= STEADY_MS
   if (r.busy === null) {
     // A menu is open over it, or a question of its own stands where the box was: it is still there.
@@ -425,16 +450,30 @@ export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | n
   if (w.at.size > 64) for (const [k, x] of w.at) if (r.t - x.seen > FORGET_MS) w.at.delete(k)
   if (w.known.size > 256) for (const [k, at] of w.known) if (r.t - at > FORGET_MS) w.known.delete(k)
   // The first message of a new chat gives it an address of its own; any other page was gone to.
+  const left = w.left.get(r.pid)
   if (!was || !steady || (r.page !== was.page && !(was.fresh && !known))) {
-    w.at.set(id, { page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t, since: r.busy ? null : r.t, came: true })
-    return null
+    if (left && r.page !== left.page && (r.fresh || !known) && r.t - left.seen <= TYPED_MS) was = { ...left, turned: true }
+    else {
+      w.left.delete(r.pid)
+      w.at.set(id, { page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t, since: r.busy ? null : r.t, came: true, letters: r.letters, wrote: false, turned: false })
+      return r.busy && !known && r.key !== null && r.key < TYPED_MS ? 'came' : null
+    }
   }
   const starts = r.busy && !was.busy && was.since !== null && (was.came || r.t - was.since >= REST_MS)
-  const typed = (r.key === null || (r.key < TYPED_MS && r.t - r.key >= was.since!)) && (r.hand === null || r.hand < SENT_MS)
-  w.at.set(id, {
-    page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t,
-    since: r.busy ? null : was.busy ? r.t : was.since,
+  const pressed = r.key === null || (r.key < TYPED_MS && r.t - r.key >= was.since!)
+  // A page takes its time to load, after the one it was sent from has gone.
+  const typed = (pressed || was.wrote) && (r.hand === null || r.hand < (was.turned ? TYPED_MS : SENT_MS))
+  const since = r.busy ? null : was.busy ? r.t : was.since
+  const changed = !r.busy && !was.busy && was.page === r.page && r.letters !== null && was.letters !== null && r.letters !== was.letters
+  const now: PanelSeen = {
+    page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t, since,
     came: was.came && !r.busy,
-  })
+    letters: r.letters,
+    wrote: !r.busy && !was.busy && (was.wrote || (changed && (r.t - since! >= SETTLES_MS || (r.key !== null && r.t - r.key >= since!)))),
+    turned: was.turned && !r.busy,
+  }
+  w.at.set(id, now)
+  if (now.fresh && now.wrote) w.left.set(r.pid, now)
+  else w.left.delete(r.pid)
   return starts ? (typed ? 'typed' : 'alone') : null
 }

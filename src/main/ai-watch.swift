@@ -58,7 +58,9 @@
 //   {"at.studio.AsideBrowser":{"name":"aside","host":"<the extension's id>","stop":["Stop"],"fresh":["^/?$"]}}
 // While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
 // is a line of its own, five times a second while somebody is at the keys, since such a popup is opened, asked and left within seconds:
-// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null}.
+// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null}.
+// "letters" is how many letters the box holds, its grey hint counted as some, and never which: that the number changes is
+// all that says somebody wrote there. Null while an answer is on.
 // What counts there is a button that says Stop to who cannot see it (its label), beside the box; one that has the word
 // written on it stops a task further up in the chat.
 
@@ -713,14 +715,19 @@ func panelReading() -> [String: Any]? {
   }
   guard let page = page, let url = url, Date() < deadline else { return nil }
   var busy = searchPage(page, panel.on, own: true, by: deadline)
-  if busy == false && (covered || boxOn(page) == nil) { busy = nil }
+  var letters: Int?
+  if busy == false {
+    let box = covered ? nil : boxOn(page)
+    if box == nil { busy = nil }
+    letters = box.flatMap { attribute($0, kAXNumberOfCharactersAttribute) as? Int }
+  }
   // It went on to another page while it was looked at: what was found may be of either.
   guard isIts(page) == url else { return nil }
   let route = String((url.fragment ?? "").prefix { $0 != "?" })
   return [
     "t": now(), "panel": panel.on.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": hash(url.path + "#" + route),
     "fresh": panel.fresh.contains { route.range(of: $0, options: .regularExpression) != nil }, "tab": String(CFHash(page), radix: 16),
-    "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any,
+    "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any, "letters": letters ?? NSNull() as Any,
   ]
 }
 

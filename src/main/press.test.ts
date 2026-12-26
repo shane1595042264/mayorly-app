@@ -345,7 +345,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
   const stand = (kind: string) => {
     const file = join(E2E_PRESS!, `popup-${kind}.json`)
     // The one of the test before said here what it did, and was told to go.
-    for (const x of ['', '.end', '.front']) rmSync(file + x, { force: true })
+    for (const x of ['', '.end', '.front', '.tab']) rmSync(file + x, { force: true })
     const child = spawn(electron, [resolve('scripts/e2e-press-popup.cjs'), kind, file], { stdio: 'inherit' })
     let gone = ''
     child.on('error', (err) => (gone = err.message)).on('exit', (code) => (gone = `it stopped (${code})`))
@@ -364,6 +364,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
         }
       },
       front: () => writeFileSync(`${file}.front`, ''),
+      tab: () => writeFileSync(`${file}.tab`, ''),
       async end() {
         writeFileSync(`${file}.end`, '')
         for (let i = 0; i < 50 && child.exitCode === null && child.signalCode === null; i++) await wait(100)
@@ -420,7 +421,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       const seen: string[] = []
       const lines: PanelReading[] = []
       const watch = panelWatch()
-      eye = spawn(resolve('build', 'mac', 'ai-watch'), [JSON.stringify({ parent: process.pid, every: 800, panels: { 'com.github.Electron': { name: 'aside', host, stop: ['Stop'], fresh: [] } } })], { stdio: ['ignore', 'pipe', 'inherit'] })
+      eye = spawn(resolve('build', 'mac', 'ai-watch'), [JSON.stringify({ parent: process.pid, every: 800, panels: { 'com.github.Electron': { name: 'aside', host, stop: ['Stop'], fresh: ['^/?$'] } } })], { stdio: ['ignore', 'pipe', 'inherit'] })
       createInterface({ input: eye.stdout! }).on('line', (x) => {
         const r = screenLine(x)
         if (!r || !('panel' in r)) return
@@ -447,6 +448,15 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       await until(() => seen.length > 0, 'the question was not seen')
       await until(() => lines.at(-1)?.busy === false, 'never idle again')
       expect(seen).toEqual(['typed'])
+      // Its new tab, which goes as the question is sent (MAYOR-116).
+      const before = lines.length
+      popup.tab()
+      await until(() => lines.slice(before).some((x) => x.fresh && x.busy === false && x.letters === 0), 'the new tab was never seen')
+      expect(await hands.press('Ctrl+Alt+J', 'KeyJ', 'And the moon?', true)).toBe(null)
+      expect(await popup.until((x) => x.entered === 2)).toMatchObject({ pressed: 1, up: true })
+      await until(() => seen.length > 1, 'the question on the new tab was not seen')
+      await until(() => lines.at(-1)?.busy === false && !lines.at(-1)?.fresh, 'the chat was never idle')
+      expect(seen).toEqual(['typed', 'typed'])
       expect(mail.is()).toMatchObject({ text: '', entered: 0 })
       process.stdout.write(`\n::notice title=A popup opened by hand::the cursor in it after ${took} ms; ${said()}\n`)
     } finally {

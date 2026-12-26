@@ -72,6 +72,7 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     if ('panel' in r) {
       const started = panelStep(panels, r)
       if (started === 'typed') onPrompt({ at: r.t, app: r.app, manual: true })
+      else if (started === 'came') log.info('[agents]', `${r.app} came up answering, ${Math.round((r.key ?? 0) / 1000)} s after a key: taken for a chat that was going`)
       else if (started) log.info('[agents]', `${r.app} started by itself: nothing typed there`)
       return
     }
