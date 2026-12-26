@@ -174,6 +174,27 @@ describe.skipIf(process.platform === 'win32')("the makers' own programs", () => 
     const gone = program('process.exit(1)')
     await expect(plansOf(gone.dir, gone.file, null).usage('claude')).rejects.toThrow('did not say')
   })
+  it('ask Codex once more where it went in the middle, as one does that was up for something else', async () => {
+    vi.useRealTimers()
+    const x = program("if (m.method === 'account/rateLimits/read') { if (!fs.existsSync(dir + '/fell')) { fs.writeFileSync(dir + '/fell', ''); process.exit(0) } say({ id: m.id, result: { rateLimits: 2 } }) } else if (m.id) say({ id: m.id, result: { account: null, data: [] } })")
+    const p = plansOf(x.dir, null, x.file)
+    expect(await p.usage('chatgpt')).toEqual({ rateLimits: 2 })
+    p.end()
+  })
+  it('keep a Codex that is up for a look from going before it has said it', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const x = program("if (m.method === 'initialize') fs.appendFileSync(dir + '/starts', 'x'); if (m.method === 'account/rateLimits/read') say({ id: m.id, result: { rateLimits: 3 } }); else if (m.id) say({ id: m.id, result: { account: { type: 'chatgpt', planType: 'plus' }, data: [] } })")
+    const p = plansOf(x.dir, null, x.file)
+    await p.look()
+    // Looked at, it goes after thirty seconds; asked in the last of them, it has thirty more.
+    vi.advanceTimersByTime(29_000)
+    const said = p.usage('chatgpt')
+    vi.advanceTimersByTime(2_000)
+    expect(await said).toEqual({ rateLimits: 3 })
+    expect(readFileSync(join(x.dir, 'starts'), 'utf8')).toBe('x')
+    p.end()
+  })
   it('go through Codex the same way as a question does', async () => {
     vi.useRealTimers()
     const x = program("if (m.method === 'account/rateLimits/read') say({ id: m.id, result: { rateLimits: 1 } }); else if (m.id) say({ id: m.id, result: { account: null, data: [] } })")

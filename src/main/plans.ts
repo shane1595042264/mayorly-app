@@ -380,9 +380,15 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       file[id] ??= await (o.find?.[id] ?? (id === 'claude' ? findClaude : findCodex))()
       if (!file[id]) return null
       if (id === 'claude') return usageOfClaude()
-      const { is, ready } = codex()
-      await ready
-      return is.call('account/rateLimits/read', undefined)
+      const once = async () => {
+        const { is, ready } = codex()
+        // One that is up may be about to go, since nobody had asked it anything.
+        keep()
+        await ready
+        return is.call('account/rateLimits/read', undefined)
+      }
+      // Nor does it matter if somebody else was done with it in the middle: a new one is asked.
+      return once().catch(once)
     },
     end: stop,
   }
