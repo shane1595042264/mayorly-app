@@ -26,7 +26,9 @@ export interface AnswersDeps extends Pick<AsksDeps, 'tz' | 'how' | 'answer' | 'l
   dataDir: string
   /** The tomato's screen, without its menu bar and dock. */
   home(): Rectangle
-  about(): { canSay: boolean; who: AskWho; text: number; sound: boolean }
+  about(): { canSay: boolean; hears: boolean; who: AskWho; text: number; sound: boolean }
+  /** It was opened to ask something, so what is said next is the question; or no more. */
+  listen(on: boolean): void
   /** The side the tomato is not on. */
   free(): 'left' | 'right'
   /** Something was set in the window itself. */
@@ -78,6 +80,8 @@ export function makeAnswers(o: AnswersDeps) {
   let late: NodeJS.Timeout | undefined
   let gone: NodeJS.Timeout | undefined
   let screens = 0
+  /** Opened by its shortcut: it has the keyboard as it comes up. */
+  let keys = false
   let seen = ''
   /** When it was asked for last, or came, or was read: "say that again" is of it for a while. */
   let at = 0
@@ -149,8 +153,14 @@ export function makeAnswers(o: AnswersDeps) {
     const w = alive()
     if (!w || !up || w.isVisible()) return
     stand()
-    w.showInactive()
+    if (keys) toKeys(w)
+    else w.showInactive()
     level()
+  }
+  function toKeys(w: BrowserWindow) {
+    w.show()
+    w.focus()
+    w.webContents.focus()
   }
 
   function make(): BrowserWindow {
@@ -207,6 +217,7 @@ export function makeAnswers(o: AnswersDeps) {
 
   function ask(words: string, or: string | null, said: boolean, to: PlanId[] | null = null) {
     o.read(null)
+    if (keys) o.listen(false)
     clearTimeout(gone)
     const was = up
     up = true
@@ -221,10 +232,37 @@ export function makeAnswers(o: AnswersDeps) {
     }
     if (!was) o.changed()
   }
+  /**
+   * Its shortcut (MAYOR-132): up at once with the cursor in it, and with the screen as it was when it was pressed. Pressed
+   * again with the cursor there, it goes.
+   */
+  async function toAsk() {
+    const was = up
+    if (was && alive()?.isFocused()) return close()
+    o.read(null)
+    clearTimeout(gone)
+    up = keys = true
+    at = Date.now()
+    const looked = asks.open(o.look())
+    if (!alive()) win = make()
+    // On a Mac the picture leaves Mayorly's own windows out. Elsewhere it is taken first, or this one would be on it.
+    if (!mac && !win!.isVisible()) await Promise.race([looked, new Promise((r) => setTimeout(r, SHOW_MS))])
+    if (!up || !alive()) return
+    level()
+    if (win!.isVisible()) toKeys(win!)
+    else {
+      clearTimeout(late)
+      late = setTimeout(reveal, was ? 0 : SHOW_MS)
+    }
+    o.listen(true)
+    if (!was) o.changed()
+  }
   function close() {
     if (!up) return
     byHand()
     up = false
+    if (keys) o.listen(false)
+    keys = false
     clearTimeout(late)
     o.read(null)
     asks.clear()
@@ -266,6 +304,8 @@ export function makeAnswers(o: AnswersDeps) {
       // Nothing had come yet, and nothing was asked before it: there is nothing to look at.
       if (!asks.view().turns.length) close()
     }
+    else if (what === 'leave') asks.leave()
+    else if (what === 'writes') o.listen(false)
     else if (what === 'copy') copy()
     // Settings opens over the same place, and a click on this window would close it again.
     else if (what === 'keys') {
@@ -301,7 +341,9 @@ export function makeAnswers(o: AnswersDeps) {
     /** Asked out loud. */
     ask: (words: string, or: string | null, to: PlanId[] | null = null) => ask(words, or, true, to),
     /** What is asked now goes on from what is in it. */
-    follows: () => up && asks.follows(),
+    follows: () => up && (asks.follows() || keys),
+    /** Its shortcut. */
+    open: () => void toAsk(),
     /** When it was asked for last, or came, or was read; null while it is not on the screen. */
     at: () => (up ? at : null),
     close,

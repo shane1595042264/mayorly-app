@@ -14,7 +14,7 @@ interface Played { looks?: boolean; sources?: string[]; why?: string; cut?: bool
 
 const SAMPLE = 'About **150 million km**, or 93 million miles. Light takes **8 minutes and 20 seconds** to get here.\n\nIt varies by about 5 million km over a year: nearest in early January, farthest in early July.'
 
-export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) => void, usage: () => UsageView | null): { stand: (x: object) => void; bridge: NonNullable<Bridge['answers']>; ask: (words: string, or: string | null) => void; does: (what: 'close' | 'read' | 'copy') => string | null; at: () => number | null; answers: (text: string, how?: Played) => void } {
+export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) => void, usage: () => UsageView | null): { stand: (x: object) => void; bridge: NonNullable<Bridge['answers']>; open(): void; ask: (words: string, or: string | null) => void; does: (what: 'close' | 'read' | 'copy') => string | null; at: () => number | null; answers: (text: string, how?: Played) => void } {
   const subs = new Set<(v: AskView) => void>()
   let text = SAMPLE
   let how: Played = { looks: true, sources: ['https://science.nasa.gov/sun/facts', 'https://www.esa.int/Science_Exploration'] }
@@ -43,7 +43,7 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
     how: () => ({ web: state().settings.voice.askWeb, screen: state().settings.voice.askScreen !== 'off' }),
     // No screen is looked at here.
     look: async () => (stands.sees === false ? 'macOS has not allowed Mayorly to see the screen' : { type: 'image/jpeg', data: '' }),
-    about: () => ({ canSay: state().settings.voice.on, who: who(), text: state().settings.text.deck, sound: state().settings.sound }),
+    about: () => ({ canSay: state().settings.voice.on, hears: state().settings.voice.on, who: who(), text: state().settings.text.deck, sound: state().settings.sound }),
     async answer(_q, tell, signal) {
       const w = who()
       const to = pickOf(w.pick) ?? routesOf('', w.with, w.plans)[0]
@@ -102,6 +102,8 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
       hush()
       asks.ask(words, or, true)
     },
+    /** As its shortcut does. */
+    open: () => void asks.open(new Promise((r) => setTimeout(() => r(stands.sees === false ? 'macOS has not allowed Mayorly to see the screen' : { type: 'image/jpeg', data: '' }), 400))),
     does(what) {
       if (what === 'close') close()
       else if (!asks.last()) return 'There is no answer yet'
@@ -126,6 +128,8 @@ export function demoAsks(state: () => MayorlyState, voiceSet: (patch: AskSet) =>
         asks.ask(t)
       },
       again: asks.again,
+      leave: asks.leave,
+      writes: () => {},
       stop: asks.stop,
       say: (on) => (on && asks.last() ? read(asks.last()!.pieces) : hush()),
       copy,

@@ -683,6 +683,16 @@ const TRIGGERS = [
 ]
 
 describe('words of their own', () => {
+  it('with the window opened by its shortcut, the next thing said is the question, and once they write it is not', async () => {
+    const r = listening({ voice: { triggers: TRIGGERS } })
+    r.service.asked(true)
+    await r.hear('how tall is that tower')
+    expect(r.w.asked89).toEqual([['how tall is that tower', null]])
+    r.service.asked(true)
+    r.service.asked(false)
+    await r.hear('how tall is that tower')
+    expect(r.w.asked89).toHaveLength(1)
+  })
   it('"ask AI" and a question goes to the window with its answer, which shows by itself', async () => {
     const r = listening({ voice: { triggers: TRIGGERS } })
     await r.hear('Hey, ask AI, how far is the sun from Earth?')

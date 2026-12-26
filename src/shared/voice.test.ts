@@ -533,6 +533,29 @@ describe('voice: words of the person\'s own (MAYOR-89)', () => {
     expect(hear({ ...asked, spoke: T0 + 5_000 }, 'shut up', w.s, T0 + 3_000, own).reply.kind).toBe('hush')
   })
 
+  it('hears the next thing said as the question once the window was opened by hand, and nothing after they write it', () => {
+    const w = world()
+    const now = { at: T0 }
+    const seen: string[] = []
+    const voice = makeVoice({ state: () => w.s, now: () => now.at, act: () => {}, capture: () => {}, options: () => own, show: () => {}, own: (x) => void seen.push(x.words) })
+    const line = (t: string) => voice.hear({ text: t, plain: t, strain: 0 })
+    expect(voice.asked('nobody')).toBe(false)
+    expect(voice.asked(ask.id)).toBe(true)
+    line('what does this error mean')
+    expect(seen).toEqual(['what does this error mean'])
+    // One question: what is said after it is talk again.
+    line('and I told her about it')
+    voice.asked(ask.id)
+    voice.asked(null)
+    line('what does this error mean')
+    voice.asked(ask.id)
+    now.at += 16_000
+    line('what does this error mean')
+    expect(seen).toHaveLength(1)
+    voice.sleep(true)
+    expect(voice.asked(ask.id)).toBe(false)
+  })
+
   it('waits where they stop for thought in the middle of it, and sends what there is when nobody goes on', async () => {
     let r = hear(VOICE_START, 'Ask AI, what is', w.s, T0, own)
     expect(r.reply).toEqual({ kind: 'asks', says: 'What is…', ms: 6_000, waits: true })

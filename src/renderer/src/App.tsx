@@ -58,7 +58,7 @@ const NUDGE_MS = 9000
 /** Ask AI in the browser build: in the app it is a window of its own. */
 function AnswerInPage({ b }: { b: NonNullable<Bridge['answers']> }) {
   const v = useAnswers()
-  return v?.turns.length ? <Answer v={v} b={b} /> : null
+  return v?.turns.length || v?.opened ? <Answer v={v} b={b} /> : null
 }
 
 export function App() {

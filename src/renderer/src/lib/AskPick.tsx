@@ -4,11 +4,13 @@ import { modelName, type AskWho } from '../../../shared/ask'
 
 // Who answers "ask AI" and with which model (MAYOR-101): the same choice in the window with the answer and in Settings.
 
-/** What stands beside Automatic: that they take turns, or the name of the only one there is. */
+/** What stands beside Automatic: that they take turns, or who is the first in their order. */
 export function automatic(who: AskWho): string {
   const turns = who.round.filter((r) => r.on && r.is === 'ready')
-  if (turns.length > 1) return 'they take turns'
-  if (turns[0] && !turns[0].here) return turns[0].name
+  if (turns.length > 1 && who.by === 'turns') return 'they take turns'
+  // In their order, the first that answers in the window.
+  const at = turns.find((r) => r.here) ?? turns[0]
+  if (at && (!at.here || turns.length > 1)) return at.name
   const [first] = routesOf('', who.with, who.plans, inWindow(turns))
   if (first.by === 'keys') return who.keys.length ? 'your AI keys' : 'nobody yet'
   return who.plans.find((p) => p.id === first.by)?.models.find((m) => m.id === first.model)?.name ?? PLAN_NAME[first.by]

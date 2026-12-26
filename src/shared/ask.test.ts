@@ -13,7 +13,7 @@ function world(how: { web: boolean; screen: boolean } = { web: true, screen: fal
   const done: [string[], boolean][] = []
   const logged: string[] = []
   const asks = makeAsks({
-    now: () => Date.now(), tz: () => 'America/New_York', how: () => how, look, about: () => ({ canSay: true, who: WHO, text: 1, sound: false }),
+    now: () => Date.now(), tz: () => 'America/New_York', how: () => how, look, about: () => ({ canSay: true, hears: true, who: WHO, text: 1, sound: false }),
     answer: (q, tell, signal) => new Promise((yes, no) => {
       calls.push({ q, tell, signal, end: (r) => yes({ inputTokens: 10, outputTokens: 5, searches: 0, end: 'whole', model: 'claude-sonnet-5-6', ms: 900, ...r }), fail: (why) => no(new Error(why)) })
       signal.addEventListener('abort', () => no(new Error('aborted')))
@@ -222,5 +222,58 @@ describe('what it is told', () => {
     expect(askWords('how far is the sun', 'how far is the sun')).toBe('how far is the sun')
     expect(askWords('how far is the sun', null)).toBe('how far is the sun')
     expect(askWords('how far is the sun', 'how far is the son')).toBe('how far is the sun\n\n(It was also heard as: "how far is the son")')
+  })
+})
+
+describe('its shortcut', () => {
+  const PIC: Picture = { type: 'image/jpeg', data: 'aGk=' }
+  it('opens it empty, and what is asked then goes with the screen as it was, whatever is set', async () => {
+    const w = world({ web: true, screen: false }, async () => 'not asked')
+    let took: (p: Picture) => void = () => {}
+    void w.asks.open(new Promise((yes) => (took = yes)))
+    expect(w.shown.at(-1)).toMatchObject({ turns: [], opened: 1, shot: 'takes', hears: true })
+    took(PIC)
+    await tick()
+    expect(w.shown.at(-1)!.shot).toBe(true)
+    w.asks.ask('what does this mean')
+    await tick()
+    expect(w.calls[0].q.picture).toEqual(PIC)
+    expect(w.last().saw).toBe(true)
+    expect(w.shown.at(-1)!.shot).toBeNull()
+    // Asked again it is of the same picture; the next question has none, as it is set.
+    w.calls[0].fail('busy')
+    await tick()
+    w.asks.again()
+    await tick()
+    expect(w.calls[1].q.picture).toEqual(PIC)
+    w.calls[1].tell(w.text('A warning.'))
+    w.calls[1].end()
+    await tick()
+    w.asks.ask('and what then')
+    await tick()
+    expect(w.calls[2].q.picture).toBeNull()
+  })
+  it('waits for the picture when they are quicker, says why there is none, and leaves it out when told to', async () => {
+    const w = world()
+    let took: (p: Picture | string) => void = () => {}
+    void w.asks.open(new Promise((yes) => (took = yes)))
+    w.asks.ask('what is this')
+    await tick()
+    expect(w.calls).toHaveLength(0)
+    took('macOS has not allowed Mayorly to see the screen')
+    await tick()
+    expect(w.calls[0].q.picture).toBeNull()
+    expect(w.last().saw).toBe('macOS has not allowed Mayorly to see the screen')
+    void w.asks.open(Promise.reject(new Error('no screen')))
+    await tick()
+    expect(w.shown.at(-1)!.shot).toEqual({ not: 'no screen' })
+    void w.asks.open(Promise.resolve(PIC))
+    await tick()
+    w.asks.leave()
+    w.asks.ask('how far is the moon')
+    await tick()
+    expect(w.calls[1].q.picture).toBeNull()
+    w.asks.clear()
+    expect(w.asks.view()).toMatchObject({ opened: 0, shot: null, turns: [] })
   })
 })

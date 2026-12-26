@@ -2763,6 +2763,20 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
       v = { ...v, asleep: on, window: null, spoke: undefined }
       kept(true)
     },
+    /**
+     * The window where one asks an AI was opened by hand (MAYOR-132): what is said next is the question, as if "ask AI" had
+     * been said just before. Null: no more, they write it. False where there are no such words, or it sleeps.
+     */
+    asked(id: string | null): boolean {
+      const w = v.window
+      if (id === null) {
+        if (w?.kind === 'own' && !w.begun) v = { ...v, window: null }
+        return false
+      }
+      if (v.asleep || !shell.options().own?.some((t) => t.id === id)) return false
+      v = { ...v, window: { kind: 'own', id, until: shell.now() + OPEN_MS, ms: OPEN_MS } }
+      return true
+    },
     /** What was said was done on another computer: a question that was up is no longer. */
     close() {
       v = { ...v, window: null, spoke: undefined }

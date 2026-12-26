@@ -34,6 +34,12 @@ export interface AskTurn {
 
 export interface AskView {
   turns: AskTurn[]
+  /** Opened by its shortcut to ask something: how often, so that its page puts the cursor there each time; 0 when it only shows an answer. */
+  opened: number
+  /** The picture of the screen that goes with the next question, taken as it was opened: still being taken, there, or why there is none. Null: none was, or it was left out. */
+  shot: 'takes' | true | { not: string } | null
+  /** What is said now is the question, with nothing in front of it. */
+  hears: boolean
   /** The last answer is being read out loud, could be, or cannot: nothing here has a voice while voice does not listen. */
   says: 'now' | 'can' | 'cannot'
   who: AskWho
@@ -113,7 +119,7 @@ export interface AsksDeps {
   /** The screen as it is now, or why it cannot be had. */
   look(): Promise<Picture | string>
   /** The rest of what the window goes by. */
-  about(): { canSay: boolean; who: AskWho; text: number; sound: boolean }
+  about(): { canSay: boolean; hears: boolean; who: AskWho; text: number; sound: boolean }
   /** Whoever is asked (main/plans.ts). `by`: on what, "your Claude plan". */
   /** `to`: the plans whose turn it is, in this order; null, whoever there is. */
   answer(q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal, to: PlanId[] | null): Promise<Answered & { model: string; ms: number }>
@@ -128,9 +134,15 @@ export type Asks = ReturnType<typeof makeAsks>
 /** Who is at it now; what was written before that is no part of the answer. */
 export interface By { kind: 'by'; model: string; by: string }
 
+const whyNot = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+interface Shot { is: Promise<Picture | string>; saw: 'takes' | true | { not: string } }
+
 export function makeAsks(o: AsksDeps) {
   /** `sent`: as it went to the AI. */
-  let turns: (AskTurn & { sent: string; said: boolean; to: PlanId[] | null })[] = []
+  let turns: (AskTurn & { sent: string; said: boolean; to: PlanId[] | null; shot: Shot | null })[] = []
+  /** The picture taken as the window was opened, for the question that comes next. */
+  let shot: Shot | null = null
+  let opened = 0
   let run: { turn: (typeof turns)[number]; stop: AbortController } | null = null
   let says = false
   let n = 0
@@ -141,7 +153,7 @@ export function makeAsks(o: AsksDeps) {
     const { canSay, ...about } = o.about()
     // None of it may be for a voice: a command to type, a table, another script.
     const can = canSay && !run && !!last()?.pieces.length
-    return { turns: turns.map(({ sent: _sent, said: _said, to: _to, ...t }) => ({ ...t, sources: [...t.sources] })), says: says ? 'now' : can ? 'can' : 'cannot', ...about }
+    return { turns: turns.map(({ sent: _sent, said: _said, to: _to, shot: _shot, ...t }) => ({ ...t, sources: [...t.sources] })), opened, shot: shot?.saw ?? null, says: says ? 'now' : can ? 'can' : 'cannot', ...about }
   }
   function show(soon = false) {
     if (soon) return void (due ??= setTimeout(() => show(), SHOW_MS))
@@ -170,7 +182,7 @@ export function makeAsks(o: AsksDeps) {
     const mine = (run = { turn, stop: new AbortController() })
     show()
     const { web, screen } = o.how()
-    const seen = screen ? await o.look().catch((err: unknown) => (err instanceof Error ? err.message : String(err))) : null
+    const seen = turn.shot ? await turn.shot.is : screen ? await o.look().catch(whyNot) : null
     if (run !== mine) return
     const picture = seen && typeof seen !== 'string' ? seen : null
     turn.saw = picture ? true : (seen as string | null)
@@ -212,6 +224,25 @@ export function makeAsks(o: AsksDeps) {
   }
 
   return {
+    /**
+     * Its shortcut (MAYOR-132): it is up with nothing asked yet, or to ask something more, and the picture of the screen as
+     * it was just then goes with whatever is asked next, however that is set for the others: they pressed it to ask of that.
+     */
+    open(look: Promise<Picture | string>): Promise<unknown> {
+      if (!run && o.now() - lastAt > FOLLOWS_MS) turns = []
+      const mine: Shot = (shot = { is: look.catch(whyNot), saw: 'takes' })
+      opened++
+      show()
+      return mine.is.then((x) => {
+        mine.saw = typeof x === 'string' ? { not: x } : true
+        if (shot === mine) show()
+      })
+    },
+    /** Without that picture after all. */
+    leave() {
+      shot = null
+      show()
+    },
     /** What is asked now goes on from what was asked before it. */
     follows: () => turns.length > 0 && o.now() - lastAt <= FOLLOWS_MS,
     /** Asks this, going on from what was asked just before, and with the same one. `or`: the other way it was heard; `said`: out loud; `to`: whom. */
@@ -220,7 +251,8 @@ export function makeAsks(o: AsksDeps) {
       if (!question) return
       end()
       if (o.now() - lastAt > FOLLOWS_MS) turns = []
-      const turn = { id: ++n, question, sent: askWords(question, or && asQuestion(or)), said, to: to ?? turns.at(-1)?.to ?? null, answer: '', at: 'asks' as const, model: null, by: null, saw: null, sources: [], html: null, why: null }
+      const turn = { id: ++n, question, sent: askWords(question, or && asQuestion(or)), said, to: to ?? turns.at(-1)?.to ?? null, shot, answer: '', at: 'asks' as const, model: null, by: null, saw: null, sources: [], html: null, why: null }
+      shot = null
       turns.push(turn)
       void start(turn)
     },
@@ -240,6 +272,8 @@ export function makeAsks(o: AsksDeps) {
     clear() {
       end()
       turns = []
+      shot = null
+      opened = 0
       lastAt = -Infinity
       says = false
       if (due) clearTimeout(due)

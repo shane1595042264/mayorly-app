@@ -11,6 +11,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   plus: 'Alt+T',
   capture: 'Alt+N',
   find: 'Alt+F',
+  // Ask an AI, with the screen as it is (MAYOR-132).
+  ask: 'Alt+O',
   deck: 'Alt+M',
   pause: 'Alt+P',
   skipRest: 'Alt+R',

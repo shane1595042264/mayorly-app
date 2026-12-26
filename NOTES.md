@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Ask AI with a key
+
+- Option+O (Alt+O on a PC) opens the Ask AI window with the cursor in it, and your screen goes along as it was when you pressed it. Type your question, or, with voice on, just say it: no "ask AI" in front. "Leave it out" asks without the screen, and the same keys again close it.
+
 ## The clerk works on the AI plans you pay for
 
 - No API key needed any more: where you are signed in to ChatGPT or Claude, that plan reads what you capture, sorts the tray and does what you ask in Capture. They go in the order of your AIs, and a key or a free filing steps in when neither answers. <!-- phone: No API key needed any more: a line captured here is read by a computer of yours that is signed in to ChatGPT or Claude, a second or two after it hears of it, while Mayorly is open there. -->

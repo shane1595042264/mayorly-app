@@ -39,6 +39,7 @@ export const GLOBAL_ACTIONS: [HotkeyAction, string][] = [
   ['plus', 'Swap menu'],
   ['capture', 'Capture'],
   ['find', 'Find a task, or start a new one'],
+  ['ask', 'Ask AI: type or say it, with a picture of your screen'],
   ['deck', 'Deck'],
   ['pause', 'Hold and resume'],
   ['skipRest', 'Skip rest and return to the task'],

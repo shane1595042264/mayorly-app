@@ -511,7 +511,7 @@ function boot() {
       return askWhoever({ plans, pick, how, keys: (model, on) => clerk.answer(q, how, (b) => on(b.kind === 'by' ? { ...b, by: 'your API key' } : b), signal, model) }, q, tell, signal, to ?? (asking().askModel ? null : ais.here()))
     },
     about: () => ({
-      canSay: voice.status().phase === 'on' && !!voice.status().speaks, text: engine.state.settings.text.deck, sound: engine.state.settings.sound,
+      canSay: voice.status().phase === 'on' && !!voice.status().speaks, hears: voice.status().phase === 'on' && !voice.light().deaf && asking().triggers.some((t) => t.does === 'ask' && !!t.words), text: engine.state.settings.text.deck, sound: engine.state.settings.sound,
       who: { pick: asking().askModel, with: asking().askWith, plans: plans.status(), keys: clerk.models().map((id) => ({ id, name: modelName(id) })), screen: asking().askScreen, sees: pictures.sees(), place: asking().askPlace, round: ais.rows(), by: asking().askBy, next: ais.next() },
     }),
     set: (patch) => {
@@ -524,6 +524,7 @@ function boot() {
       void pictures.check()
     },
     letSee,
+    listen: (on) => voice.asked(on),
     setUp: (id) => void plans.setUp(id).catch((err: unknown) => log.warn('[ask]', 'setting it up:', err instanceof Error ? err.message : String(err))),
     tell: (who) => send(IPC.askWho, who),
     read: (pieces) => voice.read(pieces),
@@ -1187,6 +1188,7 @@ function boot() {
         }),
         capture: opens(() => command('capture')),
         find: opens(() => command('find')),
+        ask: opens(() => answers.open()),
         deck: opens(() => command('deck')),
         pause: togglePause,
         skipRest: () => engine.act({ type: 'desk/skipRest' }),

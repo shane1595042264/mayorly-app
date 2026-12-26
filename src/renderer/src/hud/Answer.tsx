@@ -138,13 +138,15 @@ export function Answer({ v, b, style }: { v: AskView; b: Answers; style?: CSSPro
       </header>
       <div ref={body} className="answer-body" onWheel={() => (theirs.current = true)} onPointerDown={() => (theirs.current = true)}>
         <div ref={inner} className="answer-turns" role="log" aria-live="polite" aria-busy={busy}>
+          {!v.turns.length && <p className="answer-state">{v.hears ? 'Say it, or type it' : 'What do you want to know?'}</p>}
           {v.turns.map((t) => (
             <Turn key={t.id} t={t} old={t !== last} b={b} who={v.who} />
           ))}
         </div>
       </div>
+      {v.shot && <Shot shot={v.shot} who={v.who} b={b} />}
       {/* What was typed there belongs to the conversation, and goes with it. */}
-      <AskBox key={v.turns[0]?.id ?? 'none'} b={b} busy={busy} />
+      <AskBox key={v.turns[0]?.id ?? 'none'} b={b} busy={busy} opened={v.opened} first={!v.turns.length} />
       <Goes who={v.who} b={b} />
     </section>
   )
@@ -191,8 +193,11 @@ function Turn({ t, old, b, who }: { t: AskTurn; old: boolean; b: Answers; who: A
 }
 
 /** Something more to ask, for who has a hand free. */
-function AskBox({ b, busy }: { b: Answers; busy: boolean }) {
+function AskBox({ b, busy, opened, first }: { b: Answers; busy: boolean; opened: number; first: boolean }) {
   const [text, setText] = useState('')
+  const box = useRef<HTMLInputElement>(null)
+  // Its shortcut was pressed: the cursor is here, each time.
+  useEffect(() => void (opened && box.current?.focus()), [opened])
   const send = () => {
     if (!text.trim()) return
     b.ask(text.trim())
@@ -200,9 +205,20 @@ function AskBox({ b, busy }: { b: Answers; busy: boolean }) {
   }
   return (
     <form className="answer-ask" onSubmit={(e) => (e.preventDefault(), send())}>
-      <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !isEnter(e) && e.preventDefault()} placeholder={busy ? 'Ask something else' : 'Ask on: say "ask AI" again, or type'} aria-label="Ask something more" />
+      <input ref={box} value={text} maxLength={2000} onChange={(e) => (text || b.writes(), setText(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && !isEnter(e) && e.preventDefault()} placeholder={first ? 'Ask anything' : busy ? 'Ask something else' : 'Ask on: say "ask AI" again, or type'} aria-label="Ask something more" />
       <button type="submit" className="icon-btn" disabled={!text.trim()} aria-label="Ask"><ArrowElbowDownLeft size={17} weight="bold" /></button>
     </form>
+  )
+}
+
+/** The picture that goes with the next question, taken as the window was opened. */
+function Shot({ shot, who, b }: { shot: NonNullable<AskView['shot']>; who: AskWho; b: Answers }) {
+  const not = typeof shot === 'object'
+  return (
+    <p className={`answer-saw answer-shot ${not ? 'is-not' : ''}`} role="status">
+      <Monitor size={15} aria-hidden /> <span>{not ? `Without your screen: ${shot.not.replace(/[.\s]+$/, '')}.` : 'Your screen goes along, as it was just now.'}</span>
+      {not ? who.sees === false && <button type="button" onClick={() => b.letSee()}>Allow it</button> : <button type="button" onClick={() => b.leave()}>Leave it out</button>}
+    </p>
   )
 }
 

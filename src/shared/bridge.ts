@@ -566,6 +566,10 @@ export interface Bridge {
     ask(text: string): void
     /** The last one once more. */
     again(): void
+    /** The picture taken as it was opened stays behind. */
+    leave(): void
+    /** They write the question, so nothing said meanwhile is one. */
+    writes(): void
     stop(): void
     /** Read the last answer out loud, or no more of it. */
     say(on: boolean): void

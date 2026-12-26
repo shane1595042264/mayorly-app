@@ -119,6 +119,8 @@ export interface VoiceService {
   room(plays: string[] | null): void
   /** By its key: whether it asks its questions out loud. */
   talks(): void
+  /** The window to ask an AI in was opened by hand: what is said next is asked there; or they write it. */
+  asked(on: boolean): void
   /** Reads an AI's answer out loud, or no more of it (null); whether it does. */
   read(pieces: string[] | null): string | null
 }
@@ -1281,6 +1283,17 @@ export function voiceService(o: VoiceDeps): VoiceService {
       aloud.say(pieces, false)
       o.answers.said(true)
       return null
+    },
+    asked(on) {
+      if (phase !== 'on' || teaching) return
+      const t = on ? v().triggers.find((x) => x.does === 'ask' && x.words) : null
+      if (on && !t) return
+      if (voice.asked(t?.id ?? null)) {
+        // What was on the board gives way, and its window is where the question is up.
+        put(null)
+        silent()
+      }
+      expect()
     },
     talks() {
       if (!v().on) return o.say('Voice is off: turn it on in Settings')
