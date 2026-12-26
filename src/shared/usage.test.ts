@@ -187,11 +187,21 @@ describe('the bars under the tomato', () => {
     const bars = planBars(v, NOW)
     expect(bars.map((b) => b.id)).toEqual(['claude', 'chatgpt', 'skydive', 'gemini'])
     expect(bars[2].sky).toEqual({ took: 25, onMs: 1.25 * HOUR, leftMs: 0.69 * 5 * HOUR })
-    expect(barWords(bars[2], NOW, TZ)).toBe("Skydive: about 25% of ChatGPT's week, on for 1 h 15 min. 3 h 27 min left if nothing else uses it.")
-    expect(barWords(planBars({ ...v, spells: [] }, NOW)[2], NOW, TZ)).toBe("Skydive: not on this week. It shares ChatGPT's. 3 h 27 min left if nothing else uses it.")
+    expect(barWords(bars[2], NOW, TZ)).toBe('Skydive: 3 h 27 min left, ahead. Resets in 6 d.')
+    expect(barWords(planBars({ ...v, spells: [] }, NOW)[2], NOW, TZ)).toBe('Skydive: 3 h 27 min left, ahead. Resets in 6 d.')
+    // It goes by ChatGPT's own pace, and stops with it.
+    expect(bars[2].pace).toEqual(bars[1].pace)
+    expect(barWords(planBars({ ...v, plans: [plan('chatgpt', week(100, DAY))].map((p) => ({ ...p, key: 'prolite' })) }, NOW)[1], NOW, TZ)).toBe('Skydive: nothing left until tomorrow 11 AM.')
     // Nobody knows on Windows when it listens, and a plan without it has no hours of it.
     expect(planBars({ ...v, spells: null }, NOW).map((b) => b.id)).toEqual(['claude', 'chatgpt', 'gemini'])
     expect(planBars({ ...v, plans: [{ ...chatgpt, key: 'plus' }] }, NOW).map((b) => b.id)).toEqual(['chatgpt'])
+  })
+  it('have a mark at each whole day before the reset', () => {
+    const [b] = planBars({ plans: [plan('claude', week(61, 2.6 * DAY))], spells: null, reading: [] }, NOW)
+    expect(b.days.map((d) => Math.round(d))).toEqual([14, 29, 43, 57, 71, 86])
+    // Two of them are past the flag: two whole days are left.
+    expect(b.days.filter((d) => d > b.pace.by!)).toHaveLength(2)
+    expect(planBars({ plans: [plan('gemini', { ...five(10, HOUR), main: true })], spells: null, reading: [] }, NOW)[0].days).toEqual([])
   })
   it('say what is left, how that stands and when it starts over', () => {
     const say = (p: PlanUsage) => barWords(planBars({ plans: [p], spells: null, reading: [] }, NOW)[0], NOW, TZ)

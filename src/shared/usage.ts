@@ -239,22 +239,30 @@ export interface PlanBar {
   pace: Pace
   /** At a limit until then. */
   until: number | null
+  /** Where in the bar each whole day before the reset begins, 0 to 100: so many of them past the flag, so many days are left. */
+  days: number[]
   /** Skydive's own line, under ChatGPT's: its part of the week they share. */
   sky?: { took: number; onMs: number; leftMs: number }
 }
+/** Counted back from the reset, so a mark is a whole day away from it whenever the week began. */
+const daysOf = (l: Limit): number[] => Array.from({ length: Math.max(0, Math.ceil(l.windowMs / DAY) - 1) }, (_, i) => 100 - (((i + 1) * DAY) / l.windowMs) * 100).filter((x) => x > 0).reverse()
 /** The plans that have something to show under the tomato: those that were read here, by the limit that says how much is left. */
 export const planBars = (v: UsageView | null, now: number): PlanBar[] => (v?.plans ?? []).flatMap((p) => {
   const l = p.is === 'missing' || p.is === 'out' ? undefined : p.limits.find((x) => x.main)
   if (!l) return []
-  const bar: PlanBar = { id: p.id, pace: paceOf(l, now), until: spentUntil(p, now) }
-  // It has no allowance of its own, so its line is as much of ChatGPT's as it took, on the same scale and without a flag.
+  const bar: PlanBar = { id: p.id, pace: paceOf(l, now), until: spentUntil(p, now), days: daysOf(l) }
+  // It has no allowance of its own: its line is ChatGPT's week with its flag, and in it how much of that Skydive took.
   const { took, onMs, leftMs } = skydiveOf(p, v!.spells, now)
   return p.id === 'chatgpt' && took !== null && onMs !== null && leftMs !== null ? [bar, { ...bar, id: 'skydive', sky: { took, onMs, leftMs } }] : [bar]
 })
 /** "Claude: 39% left, on pace. Resets in 2 d 14 h." */
 export function barWords({ id, pace, until, sky }: PlanBar, now: number, tz?: string): string {
-  if (sky) return `Skydive: ${sky.onMs ? `about ${pct(sky.took)} of ChatGPT's week, on for ${howLong(sky.onMs)}` : "not on this week. It shares ChatGPT's"}. ${sky.leftMs >= MIN && until === null ? `${howLong(sky.leftMs)} left if nothing else uses it.` : 'Nothing left for now.'}`
-  if (id === 'skydive') return ''
+  if (id === 'skydive') {
+    if (!sky) return ''
+    if (until !== null || sky.leftMs < MIN) return `Skydive: nothing left${until === null ? '' : ` until ${whenOf(until, now, tz)}`}.`
+    const how = paceWords(pace, now, tz).short
+    return `Skydive: ${howLong(sky.leftMs)} left, ${how[0].toLowerCase()}${how.slice(1)}.${pace.resetsAt === null ? '' : ` Resets in ${howLong(pace.resetsAt - now)}.`}`
+  }
   if (until !== null && pace.is !== 'full') return `${USAGE_NAME[id]}: at its limit until ${whenOf(until, now, tz)}. ${pct(pace.left)} of the week left.`
   const how = paceWords(pace, now, tz).short
   return `${USAGE_NAME[id]}: ${pace.is === 'full' ? '' : `${pct(pace.left)} left, `}${how[0].toLowerCase()}${how.slice(1)}.${pace.resetsAt === null ? '' : ` Resets in ${howLong(pace.resetsAt - now)}.`}`

@@ -5,6 +5,8 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
+- **1.15.0 mutes YouTube TV** as the desk leaves the couch (MAYOR-135). It asks for one more site,
+  tv.youtube.com, so Chrome turns the extension off at the update until its person allows that.
 - **2026-12-25: 1.14.0 is submitted and pending review**, to be published by itself once it has passed.
   Its toolbar box turns the triggers off for a while, and a YouTube video on screen waits for an eye
   break (MAYOR-106, MAYOR-107). It asks for no new permission, so Chrome updates everybody without a
@@ -27,13 +29,13 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
   steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
-## Upload 1.14.0
+## Upload 1.15.0
 
-The package: `mayorly-chrome-extension-store-1.14.0.zip`, on the newest release at
+The package: `mayorly-chrome-extension-store-1.15.0.zip`, on the newest release at
 https://github.com/shane1595042264/mayorly-app/releases/latest.
 
 1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
-2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.14.0.
+2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.15.0.
 3. **Store listing**, **Description**: select all, delete, paste [Description](#description).
    **Save draft**.
 4. **Privacy**: replace **Single purpose** with [Single purpose](#single-purpose) and the
@@ -70,7 +72,7 @@ https://github.com/shane1595042264/mayorly-app/releases/latest.
   Open each in a private window just before you submit, and submit only when all three pass:
   - https://github.com/shane1595042264/mayorly-app/blob/main/docs/chrome-web-store/testing.md
     opens, not a 404. It is the Test instructions' Full steps link; a push of this repo puts it there.
-  - https://mayorly-api-production.up.railway.app/privacy ends "Last updated 2026-12-18" and names
+  - https://mayorly-api-production.up.railway.app/privacy ends "Last updated 2026-12-26" and names
     the Twitch and YouTube players embedded on other sites. Only `cd server && npm run deploy`
     changes it, never a push.
   - https://shanejli.com/mayorly shows Mayorly 1.13.0 and the "Where it works" paragraph in its
@@ -180,13 +182,13 @@ Used only in chrome.runtime.onInstalled, when the extension is installed or upda
 ### Host permissions
 
 ```text
-127.0.0.1:47731 is the Mayorly desktop app on the same computer. Every message goes there and nowhere else; the app passes on only feedback the user sends. Plain HTTP, since it never leaves the computer.
+127.0.0.1:47731 is the Mayorly desktop app on the same computer. Messages go there and nowhere else; the app passes on only feedback the user sends. Plain HTTP, since it never leaves the computer.
 
 chatgpt.com, claude.ai, gemini.google.com: content.js checks twice a second whether the page's Stop button shows, and reports only that a prompt was sent, and where.
 
-twitch.tv, player.twitch.tv, youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title, the game it names, whether it is live, in front or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back, and pauses a YouTube video during the app's eye breaks.
+twitch.tv, player.twitch.tv, youtube.com, tv.youtube.com, kick.com, bilibili.com, live.bilibili.com, huya.com, douyu.com, and the Twitch and YouTube players embedded on other sites: stream-eye.js reports the page title, the game it names, whether it is live, in front or showing an ad, and the player's size. Only while the user's stream task runs does it read a 32x18 grid of the video's colours (for GTA 6, two one-bit masks of the frame's middle). It mutes and unmutes the player when the app switches the user away and back, and pauses a YouTube video during the app's eye breaks.
 
-They also let the install step reach tabs already open.
+They also let the install step reach open tabs.
 ```
 
 ### Data usage

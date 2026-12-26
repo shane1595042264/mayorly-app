@@ -22,8 +22,9 @@ export const GRID_W = 32
 export const GRID_H = 18
 export const CELLS = GRID_W * GRID_H
 
-export type StreamSite = 'twitch' | 'youtube' | 'kick' | 'bilibili' | 'huya' | 'douyu'
-const SITES: readonly StreamSite[] = ['twitch', 'youtube', 'kick', 'bilibili', 'huya', 'douyu']
+/** `youtubetv`: television, which is muted and nothing else: no death, no ad break, no switch as it comes to the front. */
+export type StreamSite = 'twitch' | 'youtube' | 'youtubetv' | 'kick' | 'bilibili' | 'huya' | 'douyu'
+const SITES: readonly StreamSite[] = ['twitch', 'youtube', 'youtubetv', 'kick', 'bilibili', 'huya', 'douyu']
 
 /** One frame of the stream, cut into GRID_W x GRID_H cells, row by row. */
 export interface StreamGrid {
@@ -1096,8 +1097,17 @@ export function leftStream(before: MayorlyState, after: MayorlyState): Id | null
   return was.id
 }
 
+/**
+ * The couch item the desk just left for a task: television goes quiet then, whatever that item is called, and is heard
+ * again back on it. Null for a rest, a pause, a stand down, or from one couch item to another.
+ */
+export function leftCouch(before: MayorlyState, after: MayorlyState): Id | null {
+  const [was, now] = [onDeskId(before), onDeskId(after)]
+  return was && now && was !== now && before.leisure.some((l) => l.id === was) && after.entries.some((e) => e.id === now) ? was : null
+}
+
 /** The sites by name, for a notice and the log. */
-export const SITE_NAME: Record<StreamSite, string> = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', bilibili: 'Bilibili', huya: 'Huya', douyu: 'Douyu' }
+export const SITE_NAME: Record<StreamSite, string> = { twitch: 'Twitch', youtube: 'YouTube', youtubetv: 'YouTube TV', kick: 'Kick', bilibili: 'Bilibili', huya: 'Huya', douyu: 'Douyu' }
 
 /** A death that switched this recently keeps a stream page brought to the front from switching back. */
 export const OPEN_AFTER_DEATH_MS = 10_000

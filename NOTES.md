@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## A mark for each day, and YouTube TV
+
+- The AI bars have a grey mark for each day now. Count the grey ones after the white one: that many whole days are left before the reset.
+- Skydive has the white mark as well, at ChatGPT's pace, since they share one week. Its own part is blue, what the rest of ChatGPT used is a paler blue.
+- What a bar says as you point at it is no longer cut off, and no longer lands on the task's name.
+- YouTube TV goes quiet as you switch from the couch to a task, and is heard again as you go back. It needs the extension's version 1.15.0: once it is updated your browser asks you to allow tv.youtube.com.
+
 ## Your AIs, in your order
 
 - The AI tab has a list of your AIs now, and "ask AI" goes to the first that can: Gemini, then ChatGPT, then Claude, then Skydive. Drag them, or use the arrows, and untick any you do not want. "Take turns" is still there, for using up every plan.

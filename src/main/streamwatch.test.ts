@@ -186,3 +186,34 @@ describe('an ad on the stream being watched', () => {
     expect(d.on()).toBe('alpha')
   })
 })
+
+describe('YouTube TV', () => {
+  beforeEach(() => void vi.useFakeTimers({ now: T0 }))
+  afterEach(() => void vi.useRealTimers())
+  const TV = { site: 'youtubetv', title: 'Home - YouTube TV', category: null, live: false }
+
+  it('goes quiet as the desk leaves the couch for a task, whatever the couch item is called, and is heard again back on it', () => {
+    const d = setup()
+    d.pick({ type: 'leisure/add', title: 'Football' })
+    const football = d.engine.state.leisure.find((l) => l.title === 'Football')!.id
+    d.pick({ type: 'desk/select', leisureId: football } as Action)
+    expect(d.on()).toBe('Football')
+    expect(d.posts(5000, TV).every((r) => !r.armed && r.mute === undefined)).toBe(true)
+    d.pick({ type: 'desk/select', entryId: d.alpha } as Action)
+    expect(d.posts(3000, TV).map((r) => r.mute)).toEqual([true, undefined, undefined])
+    d.pick({ type: 'desk/select', leisureId: football } as Action)
+    expect(d.posts(3000, { ...TV, held: true }).map((r) => r.mute)).toEqual([false, undefined, undefined])
+  })
+
+  it('is no stream: nothing of it switches the desk, not even an ad, and a Twitch tab is not muted for it', () => {
+    const d = setup()
+    d.pick({ type: 'desk/select', leisureId: d.stream } as Action)
+    d.posts(4000, { ...TV, ad: true, adBy: 'player', focusAt: Date.now() })
+    expect(d.on()).toBe('Stream watch')
+    d.pick({ type: 'leisure/add', title: 'Football' })
+    d.pick({ type: 'desk/select', leisureId: d.engine.state.leisure.find((l) => l.title === 'Football')!.id } as Action)
+    d.posts(3000)
+    d.pick({ type: 'desk/select', entryId: d.alpha } as Action)
+    expect(d.posts(3000).some((r) => r.mute === true)).toBe(false)
+  })
+})

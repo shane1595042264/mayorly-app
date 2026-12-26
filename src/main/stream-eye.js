@@ -174,6 +174,8 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     var host = location.hostname
     var site = /(^|\.)twitch\.tv$/.test(host)
       ? 'twitch'
+      : host === 'tv.youtube.com'
+        ? 'youtubetv'
       : /(^|\.)youtube\.com$/.test(host)
         ? 'youtube'
         : /(^|\.)kick\.com$/.test(host)
@@ -200,6 +202,8 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
         return !!badge && badge.getClientRects().length > 0
       }
       if (site === 'bilibili') return /(^|\.)live\.bilibili\.com$/.test(host)
+      // Television is nobody's stream: it is only muted as you leave the couch, and heard again as you come back.
+      if (site === 'youtubetv') return false
       return true
     }
     // When the page last came to the front: its window gained focus with this tab showing, focus in
@@ -317,7 +321,11 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     // The player's own mute button, so its icon and remembered volume stay right; else the video itself.
     var muteButton = function () {
       if (site === 'twitch') return document.querySelector('button[data-a-target="player-mute-unmute-button"]')
-      if (site === 'youtube') return document.querySelector('.ytp-mute-button')
+      if (site === 'youtube' || site === 'youtubetv') {
+        var y = document.querySelector('.ytp-mute-button')
+        // Its television has controls of its own, and may keep these in the page unseen: then it is the video's own mute.
+        return y && (site === 'youtube' || y.getClientRects().length > 0) ? y : null
+      }
       return null
     }
     var silent = function (v) {
@@ -327,6 +335,10 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       if (silent(v) === on) return
       var b = muteButton()
       if (b) b.click()
+      else {
+        v.muted = on
+        return
+      }
       setTimeout(function () {
         // Only while the eye still holds this video for a mute; never over a change you made since.
         if (on && mutedBy !== v) return

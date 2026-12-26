@@ -751,7 +751,7 @@ function boot() {
     send(IPC.sync, sync.current())
   })
   ipcMain.handle(IPC.getLayout, () => overlay.layout())
-  ipcMain.on(IPC.setCaption, (_e, text: string | null, style?: CaptionStyle) => overlay.setCaption(text, style === 'scheduled' || style === 'notice' || style === 'must' ? style : undefined))
+  ipcMain.on(IPC.setCaption, (_e, text: string | null, style?: CaptionStyle) => overlay.setCaption(text, style === 'scheduled' || style === 'notice' || style === 'must' || style === 'bar' ? style : undefined))
   ipcMain.handle(IPC.accountsAvailable, () => accountsConfigured())
   ipcMain.handle(IPC.getAccount, () => session?.user ?? null)
   ipcMain.handle(IPC.signIn, async () => {

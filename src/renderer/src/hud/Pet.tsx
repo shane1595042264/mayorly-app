@@ -202,8 +202,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
 
   // macOS: the caption is the shell's window. Elsewhere it is drawn in the same box, in this window.
   useEffect(() => {
-    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (must ? 'must' : 'notice') : quiet ? 'scheduled' : undefined)
-  }, [compact, showCaption, text, quiet, notice, must, moving])
+    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (must ? 'must' : 'notice') : quiet ? 'scheduled' : bar ? 'bar' : undefined)
+  }, [compact, showCaption, text, quiet, notice, must, moving, barAt])
 
   // Windows: the pet's box and the caption's, from where the tomato is, as the Mac would hang its windows.
   const scale = s.settings.hudScale
@@ -212,8 +212,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const tomatoAt = box ? anchorInBox(box, side, scale, worn) : null
   // A notice or the schedule's line: under the tomato, else over the whole pet, task lines and all,
   // and never over an open drawer or switch log (then not at all, unless it must be read; the panel
-  // has your eyes). A hover hint hugs the tomato.
-  const lineUp = !moving && (!!notice || quiet)
+  // has your eyes), and so is what a plan's bar says. Any other hover hint hugs the tomato.
+  const lineUp = !moving && (!!notice || quiet || !!bar)
   const cap = !tomatoAt
     ? null
     : lineUp

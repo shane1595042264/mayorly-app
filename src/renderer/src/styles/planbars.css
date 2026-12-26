@@ -27,6 +27,11 @@ body.compact .plan-bars { -webkit-app-region: no-drag; }
 .plan-bar:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .plan-bar-track { position: relative; flex: 1; height: 6px; background: rgb(237 240 241 / 0.16); }
 .plan-bar-track i { position: absolute; inset: 0 auto 0 0; background: currentColor; }
+/* What the rest of the week they share went on, on Skydive's line. */
+.plan-bar-track i.is-rest { opacity: 0.34; }
+/* A day each: grey over the empty bar, and a cut in the filled one, so it shows on both. */
+.plan-bar-track u { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: rgb(150 158 162 / 0.75); box-shadow: 1px 0 0 rgb(11 13 14 / 0.6); }
+.plan-bar:hover .plan-bar-track u { top: -2px; bottom: -2px; background: #c3cacd; }
 /* Where one should be by now: over the bar and past it, or it would be lost in it. */
 .plan-bar-track b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px rgb(11 13 14 / 0.75); }
 /* At its limit: nothing to ask of it just now. */

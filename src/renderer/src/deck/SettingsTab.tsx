@@ -824,7 +824,7 @@ const AUTO_SWITCH: { key: keyof AutoSwitchRules; label: string; help: string }[]
   {
     key: 'streamMute',
     label: 'Mute the streams when you leave the stream task',
-    help: 'Whenever the desk leaves a task that watches streams (a death, an AI prompt, Alt+Q, a pick), every stream playing in Chrome is muted, in whatever tab it is, with the player\'s own mute button on Twitch and YouTube; coming back to that task unmutes them. A stream you muted yourself is left as it is.',
+    help: 'Whenever the desk leaves a task that watches streams (a death, an AI prompt, Alt+Q, a pick), every stream playing in Chrome is muted, in whatever tab it is, with the player\'s own mute button on Twitch and YouTube; coming back to that task unmutes them. YouTube TV goes quiet too, whenever the desk leaves the couch for a task, and is heard again back on it. What you muted yourself is left as it is.',
   },
   {
     key: 'leaguePlay',

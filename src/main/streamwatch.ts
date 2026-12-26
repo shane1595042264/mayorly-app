@@ -18,7 +18,9 @@ import {
   streamPostOf,
   TAB_STALE_MS,
   LEAGUE,
+  leftCouch,
   leftStream,
+  type StreamSite,
   openStep,
   pageOf,
   SITE_NAME,
@@ -149,7 +151,7 @@ export function streamRule(o: {
     else if (was.startsWith('on:') || a.cue) log.info('[stream]', `off: ${a.why}`)
   }
 
-  const tabList = () => [...tabs.values()].map((t) => t.seen)
+  const tabList = () => [...tabs.values()].flatMap((t) => (t.seen.site === 'youtubetv' ? [] : [t.seen]))
 
   const status = (): StreamStatus => {
     const a = arm()
@@ -308,6 +310,8 @@ export function streamRule(o: {
       }
       return r
     }
+    // Television: muted and heard again, above, and nothing else.
+    if (p.site === 'youtubetv') return answer(OFF)
     // An ad on the stream being watched: Alt+Q, and the stream muted on the way out (through
     // leftStream, with streamMute). From the break's first moment, or from the desk's arrival on the
     // stream's task while it still shows (a pre-roll, a break you came back to): the founder never
@@ -451,14 +455,14 @@ export function streamRule(o: {
   // The desk left a stream task: every stream playing goes quiet, wherever its tab is, so nobody has
   // to visit the stream (which would bring it to the front and switch back) only to mute it.
   let lastState = engine.state
-  const muteAll = (taskId: Id) => {
+  const muteAll = (taskId: Id, only?: StreamSite) => {
     const now = Date.now()
-    const live = [...tabs.values()].filter((t) => now - t.seen.at <= TAB_STALE_MS)
+    const live = [...tabs.values()].filter((t) => now - t.seen.at <= TAB_STALE_MS && (!only || t.seen.site === only))
     for (const t of live) {
       t.mute = true
       t.mutedFor = taskId
     }
-    if (live.length) log.info('[stream]', `left ${o.title(taskId)}: muting ${live.length} stream${live.length === 1 ? '' : 's'}`)
+    if (live.length) log.info('[stream]', `left ${o.title(taskId)}: muting ${only ? SITE_NAME[only] : `${live.length} stream${live.length === 1 ? '' : 's'}`}`)
   }
 
   const onAction = (action: Action, changed: boolean) => {
@@ -468,7 +472,9 @@ export function streamRule(o: {
     const before = lastState
     lastState = engine.state
     const gone = leftStream(before, engine.state)
+    const couch = gone ? null : leftCouch(before, engine.state)
     if (gone && mutes()) muteAll(gone)
+    else if (couch && mutes()) muteAll(couch, 'youtubetv')
     if (desk !== lastDesk) {
       const left = lastDesk
       lastDesk = desk

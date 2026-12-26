@@ -151,11 +151,11 @@ body.compact .pet-sign { -webkit-app-region: no-drag; }
 .pet-sign.tone-idle { color: var(--ink-3); }
 /* The couch: the one other colour, reserved by the spec for leisure. Nothing is earned here. */
 .pet-sign.tone-couch { color: var(--leisure); border-color: var(--leisure-2); }
-/* The caption: one line in the sign's dress. Above the pet in the overlay (Windows), its own
+/* The caption: a line or two in the sign's dress. Above the pet in the overlay (Windows), its own
    click-through window beside the pet on a Mac. */
 .pet-sign.is-caption {
   width: auto;
-  max-width: 300px;
+  max-width: 340px;
   margin: 0 0 6px;
   padding: 3px 8px 2px;
   text-align: left;
@@ -163,9 +163,12 @@ body.compact .pet-sign { -webkit-app-region: no-drag; }
   font-weight: 500;
   letter-spacing: 0.02em;
   line-height: 1.35;
-  white-space: nowrap;
+  /* What does not fit on one line goes on to a second, never into nothing: its window has room for two. */
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--ink-2);
   border-color: var(--line-2);
 }
