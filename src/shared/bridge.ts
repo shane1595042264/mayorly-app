@@ -1,3 +1,4 @@
+import type { UsageId, UsageView } from './usage'
 import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState, VoiceSettings } from '../core/index'
 import type { AgentApp } from './aiswitch'
@@ -547,6 +548,11 @@ export interface Bridge {
     onLight(fn: (l: VoiceLight) => void): () => void
   }
   /**
+   * What is left of the AI plans (shared/usage.ts), as it was last read; `look`: read again what is no longer fresh, or all
+   * of it; `open`: its maker's own page of it. The desktop app, and sample figures in the browser build.
+   */
+  usage?: { get(): Promise<UsageView>; look(anew?: boolean): Promise<UsageView>; onView(fn: (v: UsageView) => void): () => void; open(id: UsageId): void }
+  /**
    * Ask AI (shared/ask.ts): what the window with an answer in it shows and what its buttons do. Settings asks its sample
    * question with it. Not on a phone.
    */
@@ -691,6 +697,10 @@ export const IPC = {
   birthdaysAsk: 'mayorly:birthdays-ask',
   birthdaysOpen: 'mayorly:birthdays-open',
   birthdaysShown: 'mayorly:birthdays-shown',
+  usage: 'mayorly:usage',
+  usageGet: 'mayorly:usage-get',
+  usageLook: 'mayorly:usage-look',
+  usageOpen: 'mayorly:usage-open',
   eyes: 'mayorly:eyes',
   eyesGet: 'mayorly:eyes-get',
   eyesNow: 'mayorly:eyes-now',

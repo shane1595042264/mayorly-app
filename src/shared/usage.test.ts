@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest'
+import { claudeUsage, codexUsage, endsSoon, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, resetIn, resetWords, skydiveOf, spentIn, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const NOW = Date.UTC(2026, 11, 26, 16, 0)
+const TZ = 'America/New_York'
+const week = (used: number, inMs: number | null, more: Partial<Limit> = {}): Limit => ({ id: 'week', name: 'Week', used, resetsAt: inMs === null ? null : NOW + inMs, windowMs: WEEK, main: true, ...more })
+const plan = (id: PlanUsage['id'], ...limits: Limit[]): PlanUsage => ({ ...usageUnknown(id), is: 'ready', limits, at: NOW })
+
+describe('what Claude Code says', () => {
+  const answer = { subscription_type: 'max', rate_limits_available: true, rate_limits: { five_hour: { utilization: 12.5, resets_at: '2026-12-26T19:00:00Z' }, seven_day: { utilization: 61, resets_at: '2026-12-29T14:00:00Z' }, seven_day_opus: null, seven_day_sonnet: { utilization: null, resets_at: null }, model_scoped: [{ display_name: 'Fable', utilization: 30, resets_at: '2026-12-29T14:00:00Z' }] } }
+  it('is the week, the five hours and the models that have a week of their own', () => {
+    const u = claudeUsage(answer, NOW)
+    expect(u).toMatchObject({ is: 'ready', plan: 'Max', key: 'max', at: NOW })
+    expect(u.limits.map((l) => [l.name, l.used, l.main])).toEqual([['Week', 61, true], ['5 hours', 12.5, false], ['Week, Fable', 30, false]])
+    expect(u.limits[0].resetsAt).toBe(Date.UTC(2026, 11, 29, 14))
+  })
+  it('is told apart from a sign-in that has ended and an answer without the figures', () => {
+    expect(claudeUsage({ subscription_type: null, rate_limits_available: false, rate_limits: null }, NOW).is).toBe('out')
+    expect(claudeUsage({ subscription_type: 'max', rate_limits_available: true, rate_limits: null }, NOW)).toMatchObject({ is: 'failed', plan: 'Max' })
+    expect(claudeUsage(null, NOW).is).toBe('out')
+  })
+})
+
+describe('what Codex says', () => {
+  it('is one week for all, with the plan by its price', () => {
+    const l = { limitId: 'codex', limitName: null, primary: { usedPercent: 1, windowDurationMins: 10080, resetsAt: 1798905261 }, secondary: null, planType: 'prolite' }
+    const u = codexUsage({ rateLimits: l, rateLimitsByLimitId: { codex: l } }, NOW)
+    expect(u).toMatchObject({ is: 'ready', plan: 'Pro, $100', key: 'prolite' })
+    expect(u.limits).toEqual([{ id: 'codex-0', name: 'Week', used: 1, windowMs: WEEK, resetsAt: 1798905261000, main: true }])
+  })
+  it('puts the longest window first, and names a limit of a model of its own', () => {
+    const l = { planType: 'plus', primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: 1 }, secondary: { usedPercent: 20, windowDurationMins: 10080, resetsAt: 2 } }
+    const u = codexUsage({ rateLimits: l, rateLimitsByLimitId: { spark: { limitName: 'Spark', primary: { usedPercent: 3, windowDurationMins: 300, resetsAt: 3 } }, codex: l } }, NOW)
+    expect(u.limits.map((x) => [x.name, x.main])).toEqual([['Week', true], ['5 hours, Spark', false], ['5 hours', false]])
+    expect(codexUsage({ rateLimits: l, rateLimitsByLimitId: null }, NOW).limits).toHaveLength(2)
+    expect(codexUsage({}, NOW).is).toBe('failed')
+  })
+})
+
+describe("what Gemini's page says", () => {
+  // A time on that page is by the computer's own clock.
+  const now = new Date(2026, 11, 26, 11, 5).getTime()
+  const page = 'Usage limits\nPRO\n\nYour plan\'s limits determine how much you can use Gemini over time.\n\nCurrent usage\ninfo\n7% used\nResets at 11:50 AM\nWeekly limit\nResets Dec 26 at 7:50 PM\n64% used\nGet 5x more usage with AI Ultra'
+  it('is five hours and a week, whichever way round each is written', () => {
+    const u = geminiUsage(page, now)
+    expect(u).toMatchObject({ is: 'ready', plan: 'Pro' })
+    expect(u.limits.map((l) => [l.name, l.used, l.main])).toEqual([['Week', 64, true], ['5 hours', 7, false]])
+    expect(u.limits[0].resetsAt).toBe(new Date(2026, 11, 26, 19, 50).getTime())
+    expect(u.limits[1].resetsAt).toBe(new Date(2026, 11, 26, 11, 50).getTime())
+  })
+  it('reads a time as the next one there is', () => {
+    expect(resetIn('Resets at 2:10\u202fAM', now)).toBe(new Date(2026, 11, 27, 2, 10).getTime())
+    expect(resetIn('Resets tomorrow at 9:00 AM', now)).toBe(new Date(2026, 11, 27, 9).getTime())
+    expect(resetIn('Resets Jan 2 at 12:05 AM', now)).toBe(new Date(2027, 0, 2, 0, 5).getTime())
+    expect(resetIn('Resets at 14:30', now)).toBe(new Date(2026, 11, 26, 14, 30).getTime())
+    expect(resetIn('Resets soon', now)).toBeNull()
+  })
+  it('knows a page that wants a sign-in, and one it cannot read', () => {
+    expect(geminiUsage('Meet Gemini\nSign in', now).is).toBe('out')
+    expect(geminiUsage('Something went wrong', now).is).toBe('failed')
+  })
+})
+
+it('keeps the last good reading where a new one fails, but not of a program that is gone', () => {
+  const was = { ...plan('claude', week(10, DAY)), plan: 'Max', key: 'max' }
+  expect(newer(was, { ...usageUnknown('claude'), is: 'out' })).toMatchObject({ is: 'out', plan: 'Max', limits: was.limits, at: NOW })
+  expect(newer(was, { ...usageUnknown('claude'), is: 'missing' })).toMatchObject({ is: 'missing', limits: [], at: null })
+})
+
+describe('the pace', () => {
+  it('puts the flag where the week is', () => {
+    expect(paceOf(week(50, 3.5 * DAY), NOW)).toMatchObject({ by: 50, is: 'on', left: 50, unused: 0 })
+    expect(paceOf(week(47, 3.5 * DAY), NOW).is).toBe('on')
+  })
+  it('says what goes unused, and what a day it would take', () => {
+    const p = paceOf(week(20, 3.5 * DAY), NOW)
+    expect(p).toMatchObject({ is: 'behind', by: 50, unused: 60, dryAt: null })
+    expect(p.aDay).toBeCloseTo(80 / 3.5)
+    expect(paceWords(p, NOW, TZ)).toEqual({ short: '30% behind', long: 'At this pace 60% goes unused. 23% a day uses it all' })
+  })
+  it('says when it runs out before the reset', () => {
+    const p = paceOf(week(80, 3.5 * DAY), NOW)
+    expect(p.is).toBe('ahead')
+    expect(p.dryAt! - NOW).toBeCloseTo((20 / 80) * 3.5 * DAY, -2)
+    expect(paceWords(p, NOW, TZ).long).toBe('At this pace it runs out tomorrow 8 AM, 2 d 15 h before the reset')
+  })
+  it('does not judge a window that has only just begun, unless much is gone already', () => {
+    expect(paceOf(week(1, WEEK - HOUR), NOW)).toMatchObject({ is: 'new', unused: 0 })
+    expect(paceOf(week(20, WEEK - HOUR), NOW).is).toBe('ahead')
+  })
+  it('knows one that is used up, one that nothing was asked in, and one read before its last reset', () => {
+    expect(paceOf(week(100, DAY), NOW)).toMatchObject({ is: 'full', unused: 0, aDay: null })
+    expect(paceOf(week(0, null), NOW)).toMatchObject({ is: 'idle', by: null })
+    expect(paceOf(week(90, -HOUR), NOW)).toMatchObject({ is: 'idle', used: 0, left: 100, resetsAt: null })
+    expect(resetWords(paceOf(week(0, null), NOW), NOW, TZ)).toBe('Starts with your next question')
+  })
+  it('never says more than all or less than nothing', () => {
+    for (let used = 0; used <= 100; used += 7) for (let left = 0.01; left < 9; left += 0.31) {
+      const p = paceOf(week(used, left * DAY), NOW)
+      expect(p.by).toBeGreaterThanOrEqual(0)
+      expect(p.by).toBeLessThanOrEqual(100)
+      expect(p.unused).toBeGreaterThanOrEqual(0)
+      expect(p.unused).toBeLessThanOrEqual(100 - used)
+      if (p.dryAt) expect(p.dryAt).toBeLessThanOrEqual(p.resetsAt!)
+      expect(paceWords(p, NOW, TZ).long).not.toMatch(/NaN|Infinity|undefined|\u2014/)
+    }
+  })
+})
+
+it('says times as somebody would', () => {
+  expect([12 * 60_000, HOUR * 4 + 300_000, HOUR * 30, DAY * 6 + HOUR * 3, DAY * 2].map(howLong)).toEqual(['12 min', '4 h 5 min', '30 h', '6 d 3 h', '2 d'])
+  expect(whenOf(NOW + 2 * HOUR, NOW, TZ)).toBe('today 1 PM')
+  expect(whenOf(NOW + 20 * HOUR, NOW, TZ)).toBe('tomorrow 7 AM')
+  expect(whenOf(NOW + 3 * DAY, NOW, TZ)).toBe('Tuesday 11 AM')
+  expect(whenOf(NOW + 7 * DAY, NOW, TZ)).toBe('Jan 2, 11 AM')
+})
+
+describe('Skydive', () => {
+  const pro = (used: number, inMs: number): PlanUsage => ({ ...plan('chatgpt', week(used, inMs)), key: 'prolite' })
+  it('has what is left of the week, in hours, and a day', () => {
+    const s = skydiveOf(pro(40, 4 * DAY), null, NOW)
+    expect(s.leftMs).toBeCloseTo(3 * HOUR)
+    expect(s.aDayMs).toBeCloseTo(0.75 * HOUR)
+    expect(s.onMs).toBeNull()
+  })
+  it('counts the time it was on since the reset, and never more of the week than was used', () => {
+    const began = NOW + 4 * DAY - WEEK
+    const spells: Spell[] = [[began - HOUR, began + HOUR / 2], [NOW - HOUR, NOW - HOUR / 2]]
+    expect(skydiveOf(pro(40, 4 * DAY), spells, NOW)).toMatchObject({ onMs: HOUR, took: 20 })
+    expect(skydiveOf(pro(10, 4 * DAY), spells, NOW).took).toBe(10)
+  })
+  it('says nothing of a plan OpenAI gives no hours for', () => {
+    expect(skydiveOf({ ...pro(40, DAY), key: 'plus' }, [], NOW).leftMs).toBeNull()
+    expect(skydiveOf(usageUnknown('chatgpt'), [], NOW).leftMs).toBeNull()
+  })
+  it('is a spell for as long as it is heard', () => {
+    let s: Spell[] = []
+    for (let i = 0; i < 6; i++) s = heardOn(s, NOW + i * 10_000, 10_000)
+    expect(s).toEqual([[NOW - 10_000, NOW + 50_000]])
+    s = heardOn(s, NOW + HOUR, 10_000)
+    expect(s).toHaveLength(2)
+    expect(spentIn(s, 0, NOW + DAY)).toBe(70_000)
+    expect(heardOn(s, NOW + 10 * DAY, 10_000)).toHaveLength(1)
+    expect([isSkydive('com.openai.sky.dive'), isSkydive('com.openai.sky.dive.helper'), isSkydive('com.openai.codex')]).toEqual([true, true, false])
+  })
+})
+
+describe('the word before a reset', () => {
+  it('comes a day before and four hours before, each once', () => {
+    const at = (inMs: number, used = 40) => [{ ...plan('chatgpt', week(used, inMs)), key: 'prolite' }]
+    expect(wasteWord(at(30 * HOUR), {}, NOW, TZ)).toBeNull()
+    const a = wasteWord(at(20 * HOUR), {}, NOW, TZ)!
+    expect(a.text).toBe('ChatGPT resets tomorrow 7 AM with 60% unused, about 3 h of Skydive')
+    // A reset told a second otherwise the next time is the same one.
+    expect(wasteWord(at(20 * HOUR + 900), a.said, NOW, TZ)).toBeNull()
+    const b = wasteWord(at(3 * HOUR), {}, NOW, TZ)!
+    expect(b.text).toMatch(/^ChatGPT resets today 2 PM/)
+    expect(wasteWord(at(3 * HOUR), b.said, NOW, TZ)).toBeNull()
+    expect(wasteWord(at(20 * HOUR), a.said, NOW + 0, TZ)).toBeNull()
+  })
+  it('is of what is worth it, the nearest first, and never of the five hours', () => {
+    expect(wasteWord([plan('claude', week(85, 20 * HOUR))], {}, NOW, TZ)).toBeNull()
+    expect(wasteWord([plan('claude', week(85, 3 * HOUR))], {}, NOW, TZ)!.text).toBe('Claude resets today 2 PM with 15% unused')
+    expect(wasteWord([plan('claude', { ...week(0, 2 * HOUR), windowMs: 5 * HOUR })], {}, NOW, TZ)).toBeNull()
+    expect(wasteWord([plan('claude', week(10, 20 * HOUR)), plan('gemini', week(10, 10 * HOUR))], {}, NOW, TZ)!.text).toMatch(/^Gemini/)
+    expect(wasteWord([plan('claude', week(10, -HOUR))], {}, NOW, TZ)).toBeNull()
+  })
+  it('wants a fresh reading as a week ends', () => {
+    expect([endsSoon(plan('claude', week(10, 20 * HOUR)), NOW), endsSoon(plan('claude', week(10, 3 * DAY)), NOW), endsSoon(plan('claude', week(10, -HOUR)), NOW)]).toEqual([true, false, false])
+  })
+})

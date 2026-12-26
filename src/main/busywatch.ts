@@ -62,6 +62,18 @@ function start(every: number, sound = false): ChildProcess | null {
 /** The one voice has: it looks at the sound alone, and tells what fills the room at each look. */
 export const soundWatch = (seen: (plays: string[] | null) => void): BusyWatch => busyWatch((every) => start(every, true), 5 * EVERY_MS, undefined, (r) => seen(heardInRoom(r)))
 
+/** Which apps have a microphone, told every so many ms, or null where the system does not say whose; the AI tab counts Skydive's time by it (usage.ts). Gives how to stop it. */
+export function micWatch(every: number, seen: (mic: string[] | null) => void): () => void {
+  const w = busyWatch((ms) => start(ms, true), every, undefined, (r) => seen(r.mic))
+  w.want(true)
+  // One that fell over is started again here, as the eye break does at each look of its own.
+  const timer = setInterval(() => w.want(true), 60_000)
+  return () => {
+    clearInterval(timer)
+    w.stop()
+  }
+}
+
 /** `ours`: Mayorly's own voice has the microphone, so that a Mac which cannot say whose it is says nothing of a call. */
 export function busyWatch(spawnReader: (every: number) => ChildProcess | null = start, every = EVERY_MS, ours: () => boolean = () => false, seen: (r: BusyReading) => void = () => {}): BusyWatch {
   const tag = every === EVERY_MS ? '[eyes]' : '[voice]'

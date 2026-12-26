@@ -25,7 +25,7 @@ export interface AccountEdit {
 }
 
 export interface ComputerEdit {
-  sound?: boolean; gaming_mode?: boolean; open_at_login?: boolean; run_when_closed?: boolean; menu_bar_timer?: boolean
+  sound?: boolean; gaming_mode?: boolean; open_at_login?: boolean; run_when_closed?: boolean; unused_plan_notice?: boolean; menu_bar_timer?: boolean
   side?: Settings['hudSide']; scale?: number; text_size?: Partial<Settings['text']>; immersive_ground?: number
   alarms?: { work?: string; rest?: string }
   impact?: { styles?: Partial<Record<(typeof MOMENTS)[number], string>>; every_screen?: boolean; words?: boolean }
@@ -55,7 +55,7 @@ export function calendarOut(s: MayorlyState, x: Settings) {
 }
 export const clerkOut = (x: Settings['clerk']) => ({ may_start_ledgers: x.createLedgers, may_fold_ledgers: x.consolidate, min_confidence: x.minConfidence, instructions_settings: x.allow.settings, instructions_recipes: x.allow.recipes })
 export const computerOut = (x: Settings) => ({
-  sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
+  sound: x.sound, gaming_mode: x.gaming, open_at_login: x.openAtLogin, run_when_closed: x.runWhenClosed, unused_plan_notice: x.unusedNotice, menu_bar_timer: x.trayTimer, side: x.hudSide, scale: x.hudScale, text_size: x.text, immersive_ground: x.immersive.ground,
   alarms: { work: x.alarms.work.tone, rest: x.alarms.rest.tone }, impact: { styles: x.impact.styles, every_screen: x.impact.everyScreen, words: x.impact.words }, tips: x.tips, auto_switch: x.autoSwitch,
   eye_break: { on: x.eyes.on, when: x.eyes.when, every_screen: x.eyes.everyScreen, skipped: x.eyes.skipped, force: x.eyes.force, pause_video: x.eyes.video }, browser_triggers: { on: !webAllOff(x) }, hotkeys: x.hotkeys, hotkeys_with_control: x.controlToo,
 })
@@ -120,7 +120,7 @@ export function accountPatch(s: MayorlyState, x: Settings, p: AccountEdit): Part
 export function computerPatch(c: ComputerEdit, now: number): DeepPartial<Settings> {
   const web = c.browser_triggers
   return clean({
-    sound: c.sound, gaming: c.gaming_mode, openAtLogin: c.open_at_login, runWhenClosed: c.run_when_closed, trayTimer: c.menu_bar_timer, hudSide: c.side, hudScale: c.scale, text: c.text_size,
+    sound: c.sound, gaming: c.gaming_mode, openAtLogin: c.open_at_login, runWhenClosed: c.run_when_closed, unusedNotice: c.unused_plan_notice, trayTimer: c.menu_bar_timer, hudSide: c.side, hudScale: c.scale, text: c.text_size,
     immersive: c.immersive_ground === undefined ? undefined : { ground: c.immersive_ground },
     alarms: c.alarms && clean({ work: c.alarms.work && { tone: c.alarms.work }, rest: c.alarms.rest && { tone: c.alarms.rest } }),
     impact: c.impact && clean({ styles: c.impact.styles, everyScreen: c.impact.every_screen, words: c.impact.words }),
@@ -148,7 +148,7 @@ export const SETTINGS_FORM = {
   calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_ledgers: 'names', us_holidays_off: 'on', days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', session_min: [5, 480], session_max: [5, 480] },
   clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW },
   computer: {
-    sound: 'on', gaming_mode: 'on', open_at_login: 'on', run_when_closed: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],
+    sound: 'on', gaming_mode: 'on', open_at_login: 'on', run_when_closed: 'on', unused_plan_notice: 'on', menu_bar_timer: 'on', side: ['left', 'right'], scale: [0.7, 1.6], text_size: { pet: SIZE, deck: SIZE, plus: SIZE }, immersive_ground: [0, 1],
     alarms: { work: TONES, rest: TONES }, impact: { styles: each(MOMENTS, IMPACTS), every_screen: 'on', words: 'on' }, tips: { on: 'on', force: 'on', echo: 'on' },
     auto_switch: each(['aiPrompt', 'streamDeath', 'streamAd', 'streamOpen', 'streamMute', 'leaguePlay', 'bg3Loading'], 'on'),
     eye_break: { on: 'on', when: ['focus', 'always'], every_screen: 'on', skipped: ['full', 'part', 'never'], force: 'on', pause_video: 'on' },

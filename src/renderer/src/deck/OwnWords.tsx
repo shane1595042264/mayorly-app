@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash } from '@phosphor-icons/react'
 import type { VoiceSettings, VoiceTrigger } from '@core/index'
 import { acceleratorKey, comboOf, shortcutOf } from '../../../shared/accelerator'
+import { planTitle } from '../../../shared/usage'
 import { pickOf, PLAN_BY, PLAN_NAME, routesOf, type PlanStatus } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
 import type { Bridge, VoiceStatus } from '../../../shared/bridge'
@@ -297,7 +298,7 @@ function Plan({ p, b }: { p: PlanStatus; b: NonNullable<Bridge['answers']> }) {
   const [copied, setCopied] = useState(false)
   const name = PLAN_NAME[p.id]
   // Its maker's word for the plan: "plus", "max".
-  const kind = p.plan ? ` ${p.plan[0].toUpperCase()}${p.plan.slice(1)}` : ''
+  const kind = p.plan ? ` ${planTitle(p.id, p.plan) ?? `${p.plan[0].toUpperCase()}${p.plan.slice(1)}`}` : ''
   const again = <button type="button" className="btn" onClick={() => b.check(true)}>Look again</button>
   if (p.is === 'ready') return <p className="field-help"><b>{name}{kind}:</b> signed in, through {PLAN_BY[p.id]}.</p>
   if (p.is === 'unknown') return <p className="field-help"><b>{name}:</b> looking.</p>

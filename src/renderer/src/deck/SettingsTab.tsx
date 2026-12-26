@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
 import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
@@ -232,6 +232,14 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
                 <TextSize label="Swap menu" value={st.text.plus} onChange={(plus) => set({ text: { ...st.text, plus } })} />
               </div>
             </Row>
+            {bridge.usage && (
+              <Row title="AI plans" desc="What is left of Claude, ChatGPT, Skydive and Gemini, when each resets and whether you are on pace to use it all are on the deck's AI tab. The pet can say so before any of it is lost." setting="AI usage, limits, usage limit, quota, how much is left, reset, weekly limit, 5 hours, subscription, Claude, ChatGPT, Codex, Skydive, Gemini, waste, unused, pace, reminder, warn">
+                <div className="checks">
+                  <Check scope="unusedNotice" label="Say a word before a week resets with a good part unused" value={st.unusedNotice} onChange={(unusedNotice) => set({ unusedNotice })} />
+                </div>
+                <button type="button" className="btn" onClick={() => requestDeckTab('AI')}><Gauge size={14} /> Open the AI tab</button>
+              </Row>
+            )}
             <Row scope="immersive" title="Immersive" desc={`The screen becomes the timer${st.hotkeys.immersive ? ` (${hotkeyLabel(st.hotkeys.immersive)})` : ''}. How much its dark ground covers what is behind it.`} setting="immersive, full screen, background, ground, transparent, opacity, dim">
               <div className="rules">
                 <label className="field">

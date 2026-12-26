@@ -1599,3 +1599,63 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 }
 @keyframes admin-in { from { opacity: 0; translate: 0 6px; } }
 @keyframes admin-spin { to { rotate: 1turn; } }
+
+/* ------------------------------------------------------------ the AI plans
+   A card a plan and a bar a limit. The bar's flag is where one should be by now; hatched, between what is used and the
+   flag, is what one is behind by. A plan's colour is its bar and its mark only: words are ink. */
+
+.ai { display: grid; align-content: start; gap: 14px; min-height: 100%; grid-template-rows: auto auto 1fr; }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ai-next { margin: 0; font-size: 19px; }
+.ai-next b { font-weight: 600; }
+.ai .btn.small { display: inline-flex; align-items: center; gap: 6px; height: 28px; }
+.ai-turns { animation: ai-turn 0.9s linear infinite; }
+@keyframes ai-turn { to { transform: rotate(1turn); } }
+.ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; container-type: inline-size; }
+.ai-card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px 18px 15px; border: 1px solid var(--line); background: rgb(237 240 241 / 0.03); }
+.ai-card.sel { border-color: var(--line-2); box-shadow: inset 2px 0 0 var(--accent); }
+.ai-name { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 19px; font-weight: 600; }
+.ai-name > svg { flex: none; color: var(--plan); }
+.ai-plan { font-size: 14px; font-weight: 400; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-state { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; flex: none; font-size: 15px; font-weight: 600; color: var(--ink); }
+.ai-state.is-behind { color: var(--accent); }
+.ai-state:is(.is-new, .is-idle) { color: var(--ink-2); }
+.ai-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; font-size: 15px; color: var(--ink-2); }
+.ai-big b { font-size: 40px; font-weight: 600; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ai-reset { margin-left: auto; font-size: 15px; color: var(--ink); }
+.ai-meter { position: relative; padding-top: 20px; }
+.ai-bar { position: relative; height: 16px; background: color-mix(in srgb, var(--plan) 20%, transparent); }
+.ai-bar > * { position: absolute; top: 0; bottom: 0; }
+.ai-fill, .ai-part { left: 0; background: var(--plan); transform-origin: left; animation: ai-grow 0.6s var(--ease) backwards; }
+@keyframes ai-grow { from { transform: scaleX(0); } }
+.ai-notches { left: 0; right: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--n) - 1px), rgb(237 240 241 / 0.16) calc(100% / var(--n) - 1px) calc(100% / var(--n))); }
+.ai-gap { margin-left: 2px; background: repeating-linear-gradient(-45deg, var(--accent-2) 0 2px, transparent 2px 6px); }
+/* In Skydive's card the bar is all of ChatGPT's use, and its own part of that is on top. */
+[data-row='skydive'] .ai-fill { background: #2f9e7c; }
+.ai-part { box-shadow: 2px 0 0 var(--void); }
+.ai-flag { position: absolute; top: 2px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--void); animation: ai-plant 0.35s var(--ease) 0.35s backwards; }
+@keyframes ai-plant { from { opacity: 0; transform: translateY(-10px); } }
+.ai-flag svg { position: absolute; top: -3px; left: -1px; color: var(--ink); }
+.ai-flag.is-left svg { left: auto; right: -1px; transform: scaleX(-1); }
+.ai-meter.is-thin { padding: 4px 0; }
+.is-thin .ai-bar { height: 8px; }
+.is-thin .ai-flag { top: 0; bottom: 0; }
+.ai-tip { position: absolute; left: 50%; bottom: calc(100% + 2px); z-index: 2; padding: 3px 8px; border: 1px solid var(--line-2); background: var(--void); font-size: 12px; white-space: nowrap; opacity: 0; translate: -50% 0; pointer-events: none; transition: opacity 0.12s; }
+.ai-meter:hover .ai-tip { opacity: 1; }
+.ai-say { margin: 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.ai-say code { padding: 1px 5px; background: rgb(237 240 241 / 0.09); font-family: var(--font-data); font-size: 13px; user-select: all; }
+.ai-old { margin: 0; font-size: 13px; line-height: 1.4; }
+.ai-more { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto auto; gap: 6px 12px; align-items: center; margin: 2px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; }
+.ai-more li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.ai-more .mono { font-size: 12px; }
+.ai-more .dim { font-size: 13px; text-align: right; }
+.ai-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink-2); }
+.ai-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.ai-legend i { width: 10px; height: 10px; flex: none; background: var(--plan); }
+.ai-legend i.is-rest { background: #2f9e7c; }
+.ai-trouble { display: grid; gap: 10px; }
+.ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; align-self: end; gap: 10px 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ai-means { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink-2); }
+.ai-means svg { color: var(--ink); }
+@container (width < 720px) { .ai-card { grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { .ai-fill, .ai-part, .ai-flag, .ai-turns { animation: none; } }

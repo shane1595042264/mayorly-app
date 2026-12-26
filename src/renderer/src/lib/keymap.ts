@@ -27,7 +27,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'find', title: 'Find or start', blurb: 'While searching your tasks.' },
   { id: 'switcher', title: 'Task switcher', blurb: 'While holding the switch key. Press its letter again to step down the list; let go to switch.' },
   { id: 'deck', title: 'Deck', blurb: 'While the deck is open.' },
-  { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list. Keys act on the selected row.' },
+  { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list, the AI plans. Keys act on the selected row.' },
   { id: 'shelf', title: 'Shelf', blurb: 'The nine bays.' },
   { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk the blocks and events; Enter starts one.' },
   { id: 'move', title: 'Moving the tomato', blurb: 'After the move hotkey, until Enter.' },
@@ -97,7 +97,7 @@ export const KEYS: KeyDef[] = [
   { id: 'deck.close', scope: 'deck', label: 'Close the deck', keys: ['Escape'] },
   { id: 'deck.prevTab', scope: 'deck', label: 'Previous tab', keys: ['q'] },
   { id: 'deck.nextTab', scope: 'deck', label: 'Next tab', keys: ['e'] },
-  { id: 'deck.tab', scope: 'deck', label: 'Jump to a tab', keys: ['1', '7'], fixed: true, range: true, note: 'In tab order' },
+  { id: 'deck.tab', scope: 'deck', label: 'Jump to a tab', keys: ['1', '8'], fixed: true, range: true, note: 'In tab order' },
   { id: 'deck.keymap', scope: 'deck', label: 'Keymap', keys: ['?'] },
 
   { id: 'list.down', scope: 'list', label: 'Next row', keys: ['j', 'ArrowDown'] },
@@ -123,6 +123,7 @@ export const KEYS: KeyDef[] = [
   { id: 'list.history', scope: 'list', label: 'Open the history', keys: ['H'], note: 'Everything cleared, and the trash' },
   { id: 'list.restore', scope: 'list', label: 'Restore the row', keys: ['u'], note: 'In the history: reopen a cleared entry, or bring one back from the trash; in the market, undo the last purchase or removal; in the chores, the last thing you did' },
   { id: 'list.trash', scope: 'list', label: 'Cleared or the trash', keys: ['t'], note: 'In the history' },
+  { id: 'list.refresh', scope: 'list', label: 'Read the AI plans again', keys: ['R'], note: 'The AI tab. Enter there opens the page of whoever makes it' },
   { id: 'list.search', scope: 'list', label: 'Search', keys: ['/'], note: 'In the history' },
 
   { id: 'shelf.left', scope: 'shelf', label: 'Bay to the left', keys: ['h', 'ArrowLeft'] },

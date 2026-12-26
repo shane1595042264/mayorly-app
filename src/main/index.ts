@@ -26,7 +26,7 @@ import { streamRule } from './streamwatch'
 import { restLine } from './restline'
 import { untilText, webAllOff, webAsked, WEB_FOREVER, webNext, webOver, webToggled, webView } from '../shared/weboff'
 import { bg3Rule } from './gamewatch'
-import { busyWatch } from './busywatch'
+import { busyWatch, micWatch } from './busywatch'
 import { eyeRule } from './eyes'
 import { makeVoiceService } from './voice'
 import { EyeScreens } from './eyescreens'
@@ -65,6 +65,8 @@ import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
+import { geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
+import { USAGE_PAGE, type UsageId } from '../shared/usage'
 import { shots as screenShots } from './shot'
 import { HERE, presser, windowsOf } from './press'
 
@@ -450,6 +452,23 @@ function boot() {
   // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
   const plans = makePlans({ dir: join(dataDir, 'ask'), changed: () => answers.look(), version: app.getVersion() })
   const pictures = screenShots({ dataDir, changed: () => answers.look() })
+  // How much of those plans is left, for the deck's AI tab (usage.ts), and a word before a week resets unused.
+  const usage = makeUsage({
+    dataDir,
+    ask: (id) => plans.usage(id),
+    gemini: geminiInAside,
+    changed: (v) => send(IPC.usage, v),
+    free: () => !quitting && !engine.away && !dark && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && powerMonitor.getSystemIdleTime() < 300,
+    wants: () => engine.state.settings.unusedNotice,
+    say: (text) => sayOut({ phase: 'done', text, stay: 9000, immersive: true }),
+    listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
+  })
+  ipcMain.handle(IPC.usageGet, () => usage.view())
+  ipcMain.handle(IPC.usageLook, (_e, anew: boolean) => usage.look(anew === true))
+  ipcMain.on(IPC.usageOpen, (_e, id: UsageId) => {
+    const page = Object.hasOwn(USAGE_PAGE, id) ? USAGE_PAGE[id] : null
+    if (page) void shell.openExternal(page)
+  })
   const asking = () => engine.state.settings.voice
   const letSee = () => void pictures.ask().catch((err: unknown) => log.warn('[ask]', 'the screen:', err instanceof Error ? err.message : String(err)))
   const answers = makeAnswers({
@@ -1595,6 +1614,8 @@ function boot() {
     void plans.look()
     void pictures.check()
   }, 30_000)
+  // It starts three programs, so it waits until the launch is over.
+  setTimeout(() => usage.start(), 60_000)
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose
   // notice would otherwise go before anything listens; the later timer is in case the load came first.
   overlay.win.webContents.once('did-finish-load', () => setTimeout(() => league.start(), 2500))
@@ -1662,6 +1683,7 @@ function boot() {
   })
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
+    usage.stop()
     plans.end()
   })
   // Windows: the person logs out or shuts down. A window is told, not the app, and nothing quits. Asked first,

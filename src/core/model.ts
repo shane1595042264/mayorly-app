@@ -678,6 +678,8 @@ export interface Settings {
   gaming: boolean
   /** Closing or locking this computer leaves the timer going, on this machine: the block in progress runs to its end. Off, it pauses. */
   runWhenClosed: boolean
+  /** A word from the pet before an AI plan's week resets with a good part of it unused, on this machine (shared/usage.ts). */
+  unusedNotice: boolean
   /** Rules that move the desk on their own, each on or off, on this machine. */
   autoSwitch: AutoSwitchRules
   /** The triggers of a browser turned off for a while (shared/weboff.ts), on this machine: until when each is, 0 for one that goes. */

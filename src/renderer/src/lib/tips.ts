@@ -5,7 +5,7 @@ import { hotkeyLabel, physicalKey } from './keys'
 // Tips: a control a key also does says which, so a click on it can show that key (hud/Tips.tsx).
 // `tip(id)` goes on the control: an in-app key's id from the keymap ('deck.tab', 'list.go'), or
 // 'hotkey:<action>' for a global one. The key shown is the one bound now, so a changed key shows
-// as changed. A key with a range ('deck.tab', 1 to 7) names its own with `key`.
+// as changed. A key with a range ('deck.tab', 1 to 8) names its own with `key`.
 
 export function tip(id: string, does?: string, key?: string): Record<string, string> {
   return { 'data-tip': id, ...(does ? { 'data-tip-does': does } : {}), ...(key ? { 'data-tip-key': key } : {}) }

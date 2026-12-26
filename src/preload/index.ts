@@ -114,6 +114,12 @@ const bridge: Bridge = {
     openSettings: () => ipcRenderer.invoke(IPC.birthdaysOpen),
     shown: () => ipcRenderer.send(IPC.birthdaysShown),
   },
+  usage: {
+    get: () => ipcRenderer.invoke(IPC.usageGet),
+    look: (anew) => ipcRenderer.invoke(IPC.usageLook, anew === true),
+    onView: (fn) => sub(IPC.usage, fn),
+    open: (id) => ipcRenderer.send(IPC.usageOpen, id),
+  },
   eyes: {
     get: () => ipcRenderer.invoke(IPC.eyesGet),
     onShow: (fn) => sub(IPC.eyes, fn),

@@ -28,6 +28,8 @@ const FIRST_MS = 12_000
 const IDLE_MS = 60_000
 /** One that did not answer is not asked by itself for a while, where there is another. */
 const REST_MS = 10 * 60_000
+/** Claude Code starts, renews its sign-in and asks within a few seconds. */
+const USAGE_MS = 45_000
 /** The first Codex whose app server was tried with this: an older one on the PATH is not asked. */
 const CODEX_LEAST = 179
 
@@ -39,6 +41,8 @@ export interface Plans {
   /** It failed a moment ago. */
   rests(id: PlanId): boolean
   ask(by: PlanId, model: string, q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal): Promise<PlanAnswer>
+  /** What its program answers when asked how much of the plan is used (shared/usage.ts reads it). No model is asked, so it uses nothing up. Null: there is no such program here. */
+  usage(id: PlanId): Promise<unknown>
   end(): void
 }
 
@@ -233,6 +237,38 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     }))
   }
 
+  /**
+   * Claude Code's own request for a usage meter (`get_usage`). It may have to renew its sign-in first, and one that is
+   * killed in the middle of that has none any more: so it is left to end by itself, and stopped only when it hangs.
+   */
+  const usageOfClaude = (): Promise<unknown> => new Promise((yes, no) => {
+    const p = spawn(file.claude!, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--safe-mode', '--disable-slash-commands', '--no-session-persistence'], { cwd: place(), env: planEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+    const hung = setTimeout(() => p.kill(), USAGE_MS)
+    let said = false
+    p.stdin!.on('error', () => {})
+    p.on('error', (e) => no(new Error(`Claude Code did not start: ${e.message}`)))
+    p.on('exit', () => {
+      clearTimeout(hung)
+      if (!said) no(new Error('Claude Code did not say'))
+    })
+    createInterface({ input: p.stdout! }).on('line', (line) => {
+      let x: Json
+      try {
+        x = JSON.parse(line) as Json
+      } catch {
+        return
+      }
+      if (x.type !== 'control_response' || said) return
+      said = true
+      p.stdin!.end()
+      const r = (x.response ?? {}) as Json
+      if (r.subtype === 'success') yes(r.response)
+      // A Claude Code from before it had the request.
+      else no(new Error(String(r.error ?? 'Claude Code would not say').slice(0, 200)))
+    })
+    p.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } })}\n`)
+  })
+
   /** The one that is asked, up to date where it was not to be asked before. */
   async function ready(id: PlanId) {
     if (known[id].is !== 'ready') await look(true)
@@ -339,6 +375,14 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       } finally {
         w.over()
       }
+    },
+    async usage(id) {
+      file[id] ??= await (o.find?.[id] ?? (id === 'claude' ? findClaude : findCodex))()
+      if (!file[id]) return null
+      if (id === 'claude') return usageOfClaude()
+      const { is, ready } = codex()
+      await ready
+      return is.call('account/rateLimits/read', undefined)
     },
     end: stop,
   }

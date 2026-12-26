@@ -13,6 +13,7 @@ import { lately } from '../../../shared/lately'
 import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { demoAsks } from './askdemo'
+import { demoUsage } from './usagedemo'
 import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { physicalKey } from '../lib/keys'
@@ -298,6 +299,7 @@ export function createWebBridge(): Bridge {
       save: async () => { throw new Error('Upload custom sounds in the desktop app.') },
       read: async () => null,
     },
+    usage: demoUsage(params.get('ai')),
     getState: async () => state,
     dispatch: async (a: Action) => dispatch(a),
     onState: (fn) => sub(stateSubs, fn),

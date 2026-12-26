@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## What is left of your AI plans
+
+- The deck has an AI tab: how much is left of Claude, ChatGPT, Skydive and Gemini, when each resets, and what goes unused at the pace you are going. The flag in a bar is where you should be by now to use all of it.
+- Skydive has a card of its own. It draws on ChatGPT's week, so the card says how many hours of it are left, how much a day uses them all, and on a Mac how long it was on.
+- Before a week resets with a good part unused, the tomato says so: a day before, and four hours before. The tab has the switch.
+- Claude's figures come through Claude Code, ChatGPT's through its app, and Gemini's from its page, in Aside. Reading them uses nothing up.
+
 ## ChatGPT's app counts now
 
 - A prompt you send in ChatGPT's app on a Mac switches your task now, in its windows and in its small one over other apps. There is nothing to connect or to trust.

@@ -10,6 +10,7 @@ import { onDeckTab, takeDeckTab } from '../lib/deckTab'
 import { sfx } from '../lib/sound'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { current } from '../store'
+import { AiTab } from './AiTab'
 import { CalendarTab } from './CalendarTab'
 import { ChoresTab } from './ChoresTab'
 import { FlowTab } from './FlowTab'
@@ -23,7 +24,7 @@ import { Feedback } from './Feedback'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 
-const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Leisure', 'Record', 'Settings'] as const
+const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Leisure', 'Record', 'AI', 'Settings'] as const
 type Tab = (typeof TABS)[number]
 
 let remembered: Tab = 'Flow'
@@ -98,7 +99,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
       else if (a === 'deck.prevTab') setTab(TABS[(i + TABS.length - 1) % TABS.length])
       else if (a === 'deck.nextTab') setTab(TABS[(i + 1) % TABS.length])
       else if (a === 'deck.keymap') setKeymap(true)
-      else if (!a && !e.shiftKey && /^[1-7]$/.test(e.key)) setTab(TABS[Number(e.key) - 1])
+      else if (!a && !e.shiftKey && /^[1-8]$/.test(e.key)) setTab(TABS[Number(e.key) - 1])
       else return
       e.preventDefault()
       recordUse(a ?? 'deck.tab')
@@ -176,6 +177,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
           {tab === 'Chores' && <ChoresTab s={s} />}
           {tab === 'Leisure' && <LeisureTab s={s} />}
           {tab === 'Record' && <RecordTab s={s} />}
+          {tab === 'AI' && <AiTab s={s} />}
           {tab === 'Settings' && <SettingsTab s={s} kind={kind} openKeymap={() => setKeymap(true)} openNotes={openNotes} />}
         </motion.div>
         {keymap && <Keymap s={s} close={() => setKeymap(false)} />}
