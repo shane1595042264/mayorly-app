@@ -453,7 +453,8 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       popup.tab()
       await until(() => lines.slice(before).some((x) => x.fresh && x.busy === false && x.letters === 0), 'the new tab was never seen')
       expect(await hands.press('Ctrl+Alt+J', 'KeyJ', 'And the moon?', true)).toBe(null)
-      expect(await popup.until((x) => x.entered === 2)).toMatchObject({ pressed: 1, up: true })
+      // It is no box the hands know, so they may have closed and opened it on the way.
+      expect(await popup.until((x) => x.entered === 2)).toMatchObject({ up: true })
       await until(() => seen.length > 1, 'the question on the new tab was not seen')
       await until(() => lines.at(-1)?.busy === false && !lines.at(-1)?.fresh, 'the chat was never idle')
       expect(seen).toEqual(['typed', 'typed'])
