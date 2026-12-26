@@ -12,7 +12,8 @@ import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
 import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
-import { current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
+import { aiReads, current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
+import { readerWords } from '../../../shared/ask'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
 import { onDeckTab, requestDeckTab, takeSettingsArea } from '../lib/deckTab'
 import { useLeave } from '../lib/useLeave'
@@ -630,12 +631,22 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
   const free = ai.free
   const left = free ? Math.max(0, free.limit - free.used) : 0
 
+  const plan = ai.reads?.kind === 'plan' ? ai.reads : null
+
   return (
     <>
+      <Row title="Who reads your lines" desc="Your clerk: it files what you capture, sorts the tray and does what you ask of it in Capture." setting="AI clerk, plan, subscription, Claude, ChatGPT, model, who files">
+        <p className="field-help">
+          {ai.reads ? <><b>{readerWords(ai.reads)}</b>. </> : 'Nobody yet: lines are filed by their prefix and tag only. '}
+          {plan ? 'A plan you pay for already comes before any key. ' : 'Sign in to Claude or ChatGPT on the AI tab, and the plan you pay for reads them. No key needed. '}
+          They go in the order of your AIs. Gemini's plan is left out here: Google does not let its program work behind another app like this. A Gemini key does.
+        </p>
+        <div className="btn-row"><button type="button" className="btn" onClick={() => requestDeckTab('AI')}>Your AIs</button></div>
+      </Row>
       {free?.available && (
         <Row
           title="Free AI"
-          desc="Ten filings on Mayorly, for a signed-in account with no key of its own."
+          desc="Ten filings on Mayorly, for a signed-in account with no plan or key of its own."
           setting="free AI uses, filings, no key"
         >
           <p className="field-help num">
@@ -653,7 +664,7 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
       )}
       <Row
         title="AI keys"
-        desc={free?.available ? 'Or bring your own key. Without either, the clerk files by prefix and tag only.' : 'Bring your own key. Without one, the clerk files by prefix and tag only.'}
+        desc="Only where no plan of yours answers, and for voice, which wants its answers sooner."
         setting="AI clerk, API key, keys, Gemini, OpenAI, Anthropic, Claude, xAI, Grok, model, filing"
       >
         <p className="field-help">
@@ -742,7 +753,7 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
   const level = clerk.minConfidence ?? tuned?.threshold ?? DEFAULT_THRESHOLD
   const pct = (n: number) => `${Math.round(n * 100)}%`
   const running = busy || !!ai.tuningNow
-  const working = ai.keys.some((k) => k.status === 'ok')
+  const working = aiReads(ai)
   const tune = async () => {
     setBusy(true)
     setError(null)

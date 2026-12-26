@@ -24,6 +24,20 @@ import { oftenText } from '../chores'
 
 interface KeyRecord extends AiKeyPublic {
   key: string
+  /** Not a key at all but a plan of theirs (`planKeys`): made anew each time, and never kept with the keys. */
+  plan?: ClerkPlan
+  ask?: (input: { system: string; prompt: string }, signal: AbortSignal) => Promise<GenerateResult>
+}
+
+/** An AI plan the person pays for by the month, asked through its maker's own program on this computer (src/main/plans.ts). */
+export interface ClerkPlan {
+  id: string
+  provider: AiProvider
+  /** "your Claude plan". */
+  name: string
+  /** Its quick model. */
+  model: string
+  ask(input: { system: string; prompt: string }, signal: AbortSignal): Promise<GenerateResult>
 }
 
 interface UsageEvent {
@@ -202,6 +216,8 @@ export const FREE_USED_UP = 'The 10 free AI uses are used up. Add your own AI ke
 /** How long a capture waits on the clerk across every model and key it tries. */
 const FILE_BUDGET_MS = 15_000
 const MAX_FILE_TRIES = 4
+/** A plan's program may have to start first. All of the plans together have this long before the keys are asked. */
+const PLAN_MS = 10_000
 
 /** Where the clerk's keys and usage live. The text is the clerk's own JSON; the store seals it. */
 export interface ClerkStore {
@@ -246,12 +262,33 @@ export class AiClerk {
     void this.checkArrivals(this.data.keys.filter((k) => k.status === 'checking').map((k) => k.id))
   }
 
+  /** The person's plans come before any key (MAYOR-131): they are paid for already. Told by the shell, which knows what is signed in on this computer. */
+  private plans: () => ClerkPlan[] = () => []
+  setPlans(plans: () => ClerkPlan[]) {
+    this.plans = plans
+    this.plansChanged()
+  }
+  plansChanged() {
+    this.onChange(this.public())
+  }
+  /** Each plan that answers now, in the shape of a key, so that whoever asks need not know which it is. */
+  private planKeys(): KeyRecord[] {
+    return this.plans().map((plan) => ({
+      id: `plan:${plan.id}`, provider: plan.provider, keyHint: '', createdAt: 0, models: [plan.model], defaultModel: plan.model, preferredModel: null,
+      status: 'ok' as const, lastError: null, lastCheckedAt: 0, key: '', plan, ask: (input, signal) => plan.ask(input, signal),
+    }))
+  }
+  /** Everything of the person's own that answers, in the order it is asked. */
+  private own(): KeyRecord[] {
+    return [...this.planKeys(), ...this.data.keys.filter((k) => k.status === 'ok')]
+  }
+
   enabled(): boolean {
-    return this.data.keys.some((k) => k.status === 'ok')
+    return this.own().length > 0
   }
 
   /**
-   * The clerk can file a line a person just typed: with a key of their own, or with a free use
+   * The clerk can file a line a person just typed: with a plan or a key of their own, or with a free use
    * left on Mayorly's key. Background work (the tray sweep, tidying the shelf, the trial) asks
    * enabled() instead, so it never spends a free use behind anyone's back.
    */
@@ -325,6 +362,7 @@ export class AiClerk {
       providers: PROVIDER_LABEL,
       sync: this.sync,
       free: this.free ? { ...this.free, signedIn: !!this.freeLink?.token() } : { used: 0, limit: 0, available: false, signedIn: !!this.freeLink?.token(), unlimited: false, admin: false },
+      reads: this.reads(),
       tuning: this.tuned(),
       tuningNow: this.tuningNow !== null,
       tuningDone: this.tuningNow !== null ? this.tuningDone : undefined,
@@ -468,6 +506,33 @@ export class AiClerk {
     this.data.preferredProvider = provider && AI_PROVIDERS.includes(provider) ? provider : null
     this.save()
     return this.public()
+  }
+
+  /** Which AI the next line goes to, and by what: the capture box says so. */
+  private reads(): AiPublic['reads'] {
+    const k = this.pick()
+    if (k) return { model: k.preferredModel ?? k.defaultModel, by: k.plan ? k.plan.name : `your ${PROVIDER_LABEL[k.provider]} key`, kind: k.plan ? 'plan' : 'key' }
+    return this.freeReady() ? { model: '', by: this.free!.unlimited ? 'Mayorly' : 'one of your free uses', kind: 'free' } : null
+  }
+
+  /**
+   * One prompt, given up on after `timeoutMs`; a plan's program has a little longer, and is told to stop. What it took
+   * is written down: a plan's costs nothing beyond the plan.
+   */
+  private async put(k: KeyRecord, model: string, input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, why = 'The clerk took too long'): Promise<GenerateResult> {
+    const stop = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const r = await Promise.race([
+        k.ask ? k.ask(input, stop.signal) : generate(k.provider, k.key, model, input),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ProviderError('other', 0, why)), k.plan ? Math.max(timeoutMs, PLAN_MS) : timeoutMs) }),
+      ])
+      this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: k.plan ? 0 : costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+      return r
+    } finally {
+      clearTimeout(timer)
+      stop.abort()
+    }
   }
 
   /**
@@ -640,11 +705,7 @@ export class AiClerk {
       ? `You filed "${title}" under ${from ?? 'the tray'}; the user moved it to ${to}.`
       : `You filed "${title}" under ${to} but were not sure; the user said it is right.`
     try {
-      const r = await Promise.race([
-        generate(k.provider, k.key, model, { system, prompt, maxTokens: 60 }),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new ProviderError('other', 0, 'slow')), 6_000)),
-      ])
-      this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+      const r = await this.put(k, model, { system, prompt, maxTokens: 60 }, 6_000)
       const q = r.text.trim().split('\n')[0].replace(/^["'\s]+|["'\s]+$/g, '')
       return q && q.length <= 140 ? q : null
     } catch {
@@ -667,11 +728,7 @@ export class AiClerk {
     const system = `${ARRANGE_SYSTEM}${houseRules(rules)}`
     const prompt = `${context}\n\nRequest: ${request.trim().slice(0, 500)}`
     try {
-      const r = await Promise.race([
-        generate(k.provider, k.key, model, { system, prompt, maxTokens: 600 }),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new ProviderError('other', 0, 'The clerk took too long')), 15_000)),
-      ])
-      this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+      const r = await this.put(k, model, { system, prompt, maxTokens: 600 }, 15_000)
       return r.text.trim() ? { text: r.text, model } : null
     } catch (err) {
       console.error('[clerk] could not arrange:', err instanceof Error ? err.message : err)
@@ -819,11 +876,7 @@ export class AiClerk {
     const system = 'You choose one icon for a ledger in a personal ledger system. The icons are minimalist line icons named in the list. Pick the one that depicts what this ledger is about most specifically, not the most generic match. Reply with the icon name only, exactly as written in the list, nothing else.'
     const prompt = `Ledger: ${name}\nWhat belongs in it: ${criterion || '(not written)'}\nIcons: ${free.join(', ')}`
     try {
-      const r = await Promise.race([
-        generate(k.provider, k.key, model, { system, prompt, maxTokens: 20 }),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new ProviderError('other', 0, 'slow')), 8_000)),
-      ])
-      this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+      const r = await this.put(k, model, { system, prompt, maxTokens: 20 }, 8_000)
       const said = r.text.trim().toLowerCase().replace(/[^a-z0-9-]+/g, ' ').trim().split(/\s+/)
       return said.find((w) => free.includes(w)) ?? null
     } catch {
@@ -850,14 +903,22 @@ export class AiClerk {
     }
   }
 
-  /** What may read the person's own words (`understand`), by keys of theirs: each model and whose it is, the first to be asked in front. `limited`: every key that works is at its limit for now. */
+  /** What may read the person's own words (`understand`), by keys or a plan of theirs: each model and whose it is, the first to be asked in front. `limited`: every key that works is at its limit for now. */
   readers(): { names: string[]; limited: boolean } {
     const keys = this.ears()
-    const names = keys.flatMap((k) => ((m) => (m ? [`${m} (${PROVIDER_LABEL[k.provider]})`] : []))(this.quick(k)))
+    const names = keys.flatMap((k) => ((m) => (m ? [`${m} (${k.plan ? k.plan.name : PROVIDER_LABEL[k.provider]})`] : []))(this.quick(k)))
     return { names: [...new Set(names)], limited: !keys.length && this.data.keys.some((k) => k.status === 'ok') }
   }
-  /** The keys that may be asked, in this order: the provider picked in Settings, then the quickest lately; what failed a moment ago comes last. */
+  /**
+   * Who reads what is said: a key where there is one that works, since a room says hundreds of things a day and each is
+   * wanted within a second or two; a plan where there is none.
+   */
   private ears(): KeyRecord[] {
+    const keys = this.earKeys()
+    return keys.length ? keys : this.planKeys().filter((k) => Date.now() >= (this.limits.get(k.id)?.till ?? 0))
+  }
+  /** The keys that may be asked, in this order: the provider picked in Settings, then the quickest lately; what failed a moment ago comes last. */
+  private earKeys(): KeyRecord[] {
     const now = Date.now()
     const late = (k: KeyRecord) => Number(now - (this.stumbled.get(k.id) ?? -Infinity) < BRIEF_REST_MS)
     const picked = (k: KeyRecord) => Number(k.provider === this.data.preferredProvider)
@@ -978,7 +1039,7 @@ export class AiClerk {
   /** The keys a question goes to, in this order. */
   private toAnswer(how: 'quick' | 'better'): KeyRecord[] {
     if (how === 'quick') {
-      const first = this.ears()
+      const first = this.earKeys()
       return [...first, ...this.data.keys.filter((k) => k.status === 'ok' && !first.includes(k))]
     }
     const first = (k: KeyRecord) => (k.provider === this.data.preferredProvider ? -1 : ASKED_FIRST.indexOf(k.provider))
@@ -1015,14 +1076,14 @@ export class AiClerk {
     let tries = 0
     return {
       model: (k) => this.quick(k, tried),
-      paid: (k, model, r) => this.recordHeard(k.provider, model, r),
+      paid: (k, model, r) => this.recordHeard(k, model, r),
       read: (k, ms) => {
         this.stumbled.delete(k.id)
         this.limits.delete(k.id)
         took?.(k, ms)
       },
       failed: (k, model, err, last) => {
-        console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
+        console.error('[clerk]', `${k.plan?.name ?? k.provider} ${model}:`, err instanceof Error ? err.message : err)
         if (this.rests(k, err)) return false
         const never = notThatModel(err)
         if (never) this.refused.add(`${k.id} ${model}`)
@@ -1038,6 +1099,7 @@ export class AiClerk {
 
   /** What a key reads with: not what it files with, which may cost twenty times as much and take twice as long. Null when all of its models were `tried`; when all have refused before, it may have been the question, and they are asked again. */
   private quick(k: KeyRecord, tried?: Set<string>): string | null {
+    if (k.plan) return tried?.has(`${k.id} ${k.plan.model}`) ? null : k.plan.model
     const own = (k.models.length ? k.models : [k.defaultModel]).filter((m) => !tried?.has(`${k.id} ${m}`))
     return quickModel(k.provider, own.filter((m) => !this.refused.has(`${k.id} ${m}`))) ?? quickModel(k.provider, own)
   }
@@ -1045,7 +1107,7 @@ export class AiClerk {
   private readonly refused = new Set<string>()
   /** A key's models are listed once, as it is added; a small one that came out since is worth knowing of. Once a day, and free. */
   private async listAnew(k: KeyRecord) {
-    if (Date.now() - (this.listed.get(k.id) ?? 0) < DAY_REST_MS) return
+    if (k.plan || Date.now() - (this.listed.get(k.id) ?? 0) < DAY_REST_MS) return
     this.listed.set(k.id, Date.now())
     for (const m of k.models) this.refused.delete(`${k.id} ${m}`)
     const models = rankModels(k.provider, await listModels(k.provider, k.key).catch(() => []))
@@ -1065,17 +1127,17 @@ export class AiClerk {
 
   /**
    * One prompt for the filing calls, through every way this machine has of answering it: the
-   * key's own model, then its next cheapest, then each other working key. A model that is busy
+   * person's plans, then the key's own model, then its next cheapest, then each other working key. A model that is busy
    * or slow (Gemini's "high demand", a 5xx, a rate limit) hands over to the next; a key the
    * provider refuses is marked failing and skipped. Throws the last error when nothing answered
    * within the budget, so the caller knows the clerk was unreachable rather than undecided.
    */
   private async ask(input: { system: string; prompt: string; maxTokens: number }, timeoutMs: number, budgetMs: number, free = false, readable: (text: string) => boolean = () => true): Promise<{ r: GenerateResult; model: string }> {
-    const ok = this.data.keys.filter((k) => k.status === 'ok')
-    // No key of the person's own: a line they just typed may spend one of the free uses.
+    const ok = this.own()
+    // Nothing of the person's own: a line they just typed may spend one of the free uses.
     if (ok.length === 0 && free && this.freeReady()) return this.askFree(input, timeoutMs, readable)
-    const first = this.pick()
-    const keys = first ? [first, ...ok.filter((k) => k !== first)] : ok
+    const first = this.pickKey()
+    const keys = [...ok.filter((k) => k.plan), ...(first ? [first] : []), ...ok.filter((k) => !k.plan && k !== first)]
     const tries: { k: KeyRecord; model: string }[] = []
     for (const k of keys) {
       const own = k.preferredModel ?? k.defaultModel
@@ -1085,25 +1147,26 @@ export class AiClerk {
         if (next) tries.push({ k, model: next })
       }
     }
-    const started = Date.now()
+    let started = Date.now()
     let last: unknown = new ProviderError('other', 0, 'No working AI key')
     const refused = new Set<KeyRecord>()
-    const some = tries.slice(0, MAX_FILE_TRIES)
+    const some = tries.slice(0, MAX_FILE_TRIES + keys.filter((k) => k.plan).length)
+    let byKey = false
     for (const [i, { k, model }] of some.entries()) {
       if (refused.has(k)) continue
-      if (Date.now() - started > budgetMs) break
+      // The keys have a time of their own: a program that never came up is no reason to leave the line in the tray.
+      if (!k.plan && !byKey) [byKey, started] = [true, Date.now()]
+      if (k.plan ? i > 0 && Date.now() - started > PLAN_MS / 2 : Date.now() - started > budgetMs) continue
       try {
-        const r = await Promise.race([
-          generate(k.provider, k.key, model, input),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new ProviderError('other', 0, 'The clerk took too long')), timeoutMs)),
-        ])
-        this.record({ at: Date.now(), provider: k.provider, model, feature: 'file', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: costMicroUsd(k.provider, model, r.inputTokens, r.outputTokens) })
+        const r = await this.put(k, model, input, timeoutMs)
         // An answer that is not the JSON asked for is a miss like a busy model: the next one tries.
         if (!readable(r.text)) throw new ProviderError('other', 200, `${model} answered something that is not a filing: ${r.text.slice(0, 80)}`)
         return { r, model }
       } catch (err) {
         last = err
-        console.error('[clerk]', `${k.provider} ${model}:`, err instanceof Error ? err.message : err)
+        console.error('[clerk]', `${k.plan?.name ?? k.provider} ${model}:`, err instanceof Error ? err.message : err)
+        // Its shell knows by now that it is out, or at its limit, and leaves it off the list.
+        if (k.plan) continue
         // A limit may be the model's own, as Gemini's are: another of the key's still files the line.
         if (err instanceof ProviderError && err.status === 429 && some[i + 1]?.k === k) continue
         if (err instanceof ProviderError && (err.kind === 'auth' || err.kind === 'quota')) {
@@ -1113,7 +1176,7 @@ export class AiClerk {
         }
       }
     }
-    // Every key of the person's own failed on a line they just typed: a free use answers instead,
+    // Everything of the person's own failed on a line they just typed: a free use answers instead,
     // so a key out of credit or a model that answered nothing does not leave the line in the tray.
     if (free && this.freeReady()) {
       try {
@@ -1128,6 +1191,9 @@ export class AiClerk {
   }
 
   private pick(): KeyRecord | null {
+    return this.planKeys()[0] ?? this.pickKey()
+  }
+  private pickKey(): KeyRecord | null {
     // With several keys for one provider, the first that still works; one that fails is marked
     // failing, so the next call moves on to the next.
     const ok = this.data.keys.filter((k) => k.status === 'ok')
@@ -1162,9 +1228,9 @@ export class AiClerk {
   }
 
   /** One sum a day for each model, and saved every few minutes: each save seals the keys anew. */
-  private recordHeard(provider: AiProvider, model: string, r: { inputTokens: number; outputTokens: number }) {
+  private recordHeard({ provider, plan }: KeyRecord, model: string, r: { inputTokens: number; outputTokens: number }) {
     const now = Date.now()
-    const cost = costMicroUsd(provider, model, r.inputTokens, r.outputTokens)
+    const cost = plan ? 0 : costMicroUsd(provider, model, r.inputTokens, r.outputTokens)
     const day = this.data.usage.find((u) => u.feature === 'voice' && u.provider === provider && u.model === model && now - u.at < DAY_REST_MS)
     if (day) Object.assign(day, { n: (day.n ?? 1) + 1, inputTokens: day.inputTokens + r.inputTokens, outputTokens: day.outputTokens + r.outputTokens, costMicroUsd: day.costMicroUsd + cost })
     else this.data.usage = [...this.data.usage.slice(-(USAGE_KEEP - 1)), { at: now, provider, model, feature: 'voice', inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: cost, n: 1 }]
@@ -1279,7 +1345,7 @@ function confidenceOf(v: unknown): 'sure' | 'unsure' {
   return Number.isFinite(n) && n < UNSURE_BELOW ? 'unsure' : 'sure'
 }
 
-const tuneKey = (k: { provider: string; preferredModel?: string | null; defaultModel: string }) => `${k.provider}:${k.preferredModel ?? k.defaultModel}`
+const tuneKey = (k: { id: string; plan?: ClerkPlan; provider: string; preferredModel?: string | null; defaultModel: string }) => `${k.plan ? k.id : k.provider}:${k.preferredModel ?? k.defaultModel}`
 
 /** The model's confidence as a number from 0 to 1, or null when it gave none. */
 function confidenceValue(v: unknown): number | null {

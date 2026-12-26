@@ -411,7 +411,7 @@ export function createWebBridge(): Bridge {
     onSync: () => () => {},
     ai: {
       get: async () => {
-        const base = demoClerk ? { ...NO_AI, keys: [DEMO_KEY] } : NO_AI
+        const base = demoClerk ? { ...NO_AI, keys: [DEMO_KEY], reads: { model: 'claude-haiku', by: 'your Claude plan', kind: 'plan' as const } } : NO_AI
         return demo && params.has('admin') ? { ...base, free: { used: 214, limit: 10, available: true, signedIn: true, unlimited: true, admin: true } } : base
       },
       calibrate: async () => NO_AI,

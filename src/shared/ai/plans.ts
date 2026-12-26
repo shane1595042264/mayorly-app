@@ -115,7 +115,7 @@ export function planPrompt(q: Pick<Asking, 'before' | 'question'>): string {
   if (!q.before.length) return q.question
   return `What was asked and answered before, in this window:\n\n${q.before.map((x) => `They asked: ${x.question}\nYou answered: ${x.answer}`).join('\n\n')}\n\nNow they ask: ${q.question}`
 }
-export const planSystem = (q: Asking): string => q.system + ONLY_ANSWER(q.web)
+export const planSystem = (q: Asking): string => (q.bare ? q.system : q.system + ONLY_ANSWER(q.web))
 
 // ---- what comes back ----
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { choresOf, reduce, sampleState, type Action, type MayorlyState } from '@core/index'
-import { makeCapture, RETRY_AFTER_MS } from './capture'
+import { arrivedLines, makeCapture, RETRY_AFTER_MS } from './capture'
 import type { AiClerk } from './ai/service'
 
 // A clerk whose model is busy: the line still lands in the tray, and is tried again later.
@@ -301,5 +301,38 @@ describe('saying where a captured line went', () => {
     expect(engine.state.trash.map((t) => t.id)).toContain('t1')
     expect(engine.state.calendar.events).toEqual([expect.objectContaining({ title: 'Physio', start })])
     expect(said.at(-1)).toBe(`Clerk filed 2 of 2 from the tray: 'Physio' on the calendar, Tue, Dec 22, 9:30 AM; 'renew the lease' to ${lgl.name}`)
+  })
+})
+
+describe('a line from another device', () => {
+  const line = (id: string, more: object = {}) => ({ id, title: id, ledgerId: null, doneAt: null, ...more })
+  const with_ = (...entries: object[]) => ({ entries, ledgers: [{ id: 'l1', name: 'Applications', code: 'CAR' }], houseRules: [] }) as unknown as MayorlyState
+
+  it('is one that came into the tray, not what was there, is filed or is done', () => {
+    const before = with_(line('old'))
+    expect(arrivedLines(before, with_(line('old'), line('new'), line('filed', { ledgerId: 'l1' }), line('done', { doneAt: 5 })))).toEqual(['new'])
+    expect(arrivedLines(before, before)).toEqual([])
+  })
+
+  it('is read here after a moment, and left alone when another computer was quicker', async () => {
+    vi.useFakeTimers()
+    const { state, engine } = world()
+    const fileMany = vi.fn(async () => filed('e1'))
+    const said: string[] = []
+    const clerk = { enabled: () => true, canFile: () => true, fileMany } as unknown as AiClerk
+    const { arrived } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    const before = { ...state, entries: [] } as MayorlyState
+    state.entries.push(line('e1', { title: 'send the portfolio' }) as never)
+    arrived(before, state, 1000)
+    expect(fileMany).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(state.entries[0].ledgerId).toBe('l1')
+    expect(said).toEqual(["'send the portfolio' went to Applications"])
+    const had = { ...state } as MayorlyState
+    state.entries = [...state.entries, line('e2') as never]
+    arrived(had, state, 8000)
+    state.entries.find((e) => e.id === 'e2')!.ledgerId = 'l1'
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(fileMany).toHaveBeenCalledTimes(1)
   })
 })

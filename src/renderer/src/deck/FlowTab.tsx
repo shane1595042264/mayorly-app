@@ -9,7 +9,7 @@ import { hotkeyLabel } from '../lib/keys'
 import { cycleLedger, useListKeys } from '../lib/listkeys'
 import { noteOrigin } from '../lib/origin'
 import { ArtIcon, Pixel } from '../lib/Pixel'
-import { dispatch, useAi, useNow } from '../store'
+import { aiReads, dispatch, useAi, useNow } from '../store'
 import { ledgerVars } from '../lib/themes'
 import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
@@ -45,7 +45,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const byId = new Map(flow.map((e) => [e.id, e]))
   const live = s.desk.block?.entryId
   const ai = useAi()
-  const clerkOn = ai.keys.some((k) => k.status === 'ok')
+  const clerkOn = aiReads(ai)
   const trayCount = flow.filter((e) => e.ledgerId === null).length
   const [sorting, setSorting] = useState(false)
   const autoClassify = async () => {
@@ -123,7 +123,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
               type="button"
               className="btn"
               disabled={!clerkOn || trayCount === 0 || sorting}
-              title={!clerkOn ? 'Add an AI key in Settings for the clerk to sort the tray' : trayCount === 0 ? 'The tray is empty' : 'Send the tray to the clerk now'}
+              title={!clerkOn ? 'Sign in to an AI on the AI tab for the clerk to sort the tray' : trayCount === 0 ? 'The tray is empty' : 'Send the tray to the clerk now'}
               onClick={() => void autoClassify()}
               {...tip('list.sort', 'send the tray to the clerk')}
             >

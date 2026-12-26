@@ -30,7 +30,7 @@ export function AskClerk() {
         setProposal(p)
         setPicks({})
         setText('')
-      } else setNote(aiOn() ? 'The clerk could not read that. Try plainer words, or name the entry as it is written.' : 'Add an AI key in Settings to ask the clerk.')
+      } else setNote(aiOn() ? 'The clerk could not read that. Try plainer words, or name the entry as it is written.' : 'Sign in to an AI on the AI tab to ask the clerk.')
     } finally {
       setBusy(false)
     }
@@ -99,7 +99,7 @@ export function AskClerk() {
         ref={input}
         value={text}
         disabled={busy}
-        placeholder={aiOn() ? 'move leetcode to tomorrow 9am' : 'Add an AI key in Settings to ask'}
+        placeholder={aiOn() ? 'move leetcode to tomorrow 9am' : 'Sign in to an AI on the AI tab to ask'}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (isEnter(e)) {

@@ -18,6 +18,8 @@ export interface Asking {
   /** May look things up on the web. */
   web: boolean
   picture?: Picture | null
+  /** One prompt of Mayorly's own, the clerk's: its instructions go as they are, with nothing about how to answer a person. */
+  bare?: boolean
 }
 
 /** What is told depends on whether it may look things up, and that on who is asked in the end. */

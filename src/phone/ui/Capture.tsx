@@ -1,3 +1,4 @@
+import { readerWords } from '../../shared/ask'
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, tap } from '../feel'
@@ -29,7 +30,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const stopRef = useRef<(() => Promise<void>) | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const keys = ai?.keys.filter((k) => k.status === 'ok').length ?? 0
+  const reads = ai?.reads ?? null
   const tray = s.entries.filter((e) => e.ledgerId === null && e.doneAt === null).length
   const canTalk = dictationAvailable()
   const existing = text.trim().length >= 3 ? findTasks(s, text, 3) : []
@@ -171,10 +172,10 @@ export function Capture({ onClose }: { onClose: () => void }) {
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
         <motion.p key={notice?.text ?? 'hint'} className={`help capture-note ${notice ? 'said' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
-          {notice ? notice.text : keys > 0 ? 'The clerk files it into a ledger, onto the couch, or on the calendar when it has a time.' : 'Without an AI key, start with a ledger and a colon, like legal: call the notary, or tag it #legal; the rest waits in the tray.'}
+          {notice ? notice.text : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
         </motion.p>
       </AnimatePresence>
-      {keys > 0 && tray > 0 && (
+      {reads && reads.kind !== 'free' && tray > 0 && (
         <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => void sweepTray()}>
           <Broom size={16} />Sort the tray, {tray} waiting
         </button>

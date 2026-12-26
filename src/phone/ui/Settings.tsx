@@ -184,7 +184,7 @@ function Clerk() {
   return (
     <section>
       <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI, free">AI clerk</h2>
-      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger.</p>
+      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. A computer of yours that is signed in to Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. An iPhone cannot run their programs itself, so away from a computer it takes a free filing or a key.</p>
       {freeOn && ai.keys.length === 0 && (
         <div className="list" style={{ marginBottom: 10 }} data-setting="free AI uses">
           <div className="row">

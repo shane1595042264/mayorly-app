@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
 import { acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, type PlanId, type PlanStatus } from '../shared/ai/plans'
-import { ProviderError } from '../shared/ai/providers'
+import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
 import { log } from './log'
 
@@ -46,6 +46,8 @@ export interface Plans {
   ask(by: PlanId, model: string, q: Question, tell: (b: AnswerBit | By) => void, signal: AbortSignal): Promise<PlanAnswer>
   /** What its program answers when asked how much of the plan is used (shared/usage.ts reads it). No model is asked, so it uses nothing up. Null: there is no such program here. */
   usage(id: PlanId): Promise<unknown>
+  /** One prompt of the clerk's, answered whole by the plan's quick model. Throws a ProviderError. */
+  read(id: PlanId, input: { system: string; prompt: string }, signal: AbortSignal): Promise<GenerateResult & { model: string }>
   /** The person wants this one: its program is brought here by its maker's own line, in a terminal they see, or its page is opened; or it is signed in, in their browser. Then it is looked for until it is there. */
   setUp(id: PlanId): Promise<void>
   end(): void
@@ -462,6 +464,26 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     }
   }
 
+  /** One question to one plan, and what its end says of that plan. */
+  async function answered(id: PlanId, model: string, asking: Asking, on: (b: AnswerBit) => void, named: (model: string) => void, signal: AbortSignal): Promise<PlanAnswer> {
+    await ready(id)
+    const w = watch(signal, FIRST_MS, IDLE_MS)
+    try {
+      const a = await { claude: askClaude, chatgpt: askCodex, gemini: askGemini }[id](model, asking, on, named, w)
+      till[id] = 0
+      return a
+    } catch (err) {
+      if (signal.aborted) throw err
+      const late = w.signal.aborted && w.signal.reason instanceof ProviderError
+      if (late || (err instanceof ProviderError && err.kind !== 'model')) till[id] = Date.now() + REST_MS
+      // Turned away, whatever its own word for that is: the next question goes elsewhere, or says so.
+      if (err instanceof ProviderError && err.kind === 'auth') set({ ...known[id], is: 'out', plan: null })
+      throw late ? new ProviderError('other', 0, `${id === 'claude' ? 'Claude Code' : PLAN_NAME[id]} did not answer in time`) : err
+    } finally {
+      w.over()
+    }
+  }
+
   // ---- getting one of them ready ----
 
   const doing: Partial<Record<PlanId, { what: 'install' | 'signIn'; stop(): void }>> = {}
@@ -530,23 +552,12 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       const by = `your ${PLAN_NAME[id]} plan`
       const named = (model: string) => tell({ kind: 'by', model, by })
       named(id === 'claude' && !model.startsWith('claude-') ? `claude-${model}` : model)
-      await ready(id)
-      const w = watch(signal, FIRST_MS, IDLE_MS)
-      const asking: Asking = { ...q, system: q.system(q.web) }
-      try {
-        const a = await { claude: askClaude, chatgpt: askCodex, gemini: askGemini }[id](model, asking, telling(tell), named, w)
-        till[id] = 0
-        return a
-      } catch (err) {
-        if (signal.aborted) throw err
-        const late = w.signal.aborted && w.signal.reason instanceof ProviderError
-        if (late || (err instanceof ProviderError && err.kind !== 'model')) till[id] = Date.now() + REST_MS
-        // Turned away, whatever its own word for that is: the next question goes elsewhere, or says so.
-        if (err instanceof ProviderError && err.kind === 'auth') set({ ...known[id], is: 'out', plan: null })
-        throw late ? new ProviderError('other', 0, `${id === 'claude' ? 'Claude Code' : PLAN_NAME[id]} did not answer in time`) : err
-      } finally {
-        w.over()
-      }
+      return answered(id, model, { ...q, system: q.system(q.web) }, telling(tell), named, signal)
+    },
+    async read(id, { system, prompt }, signal) {
+      let text = ''
+      const a = await answered(id, known[id].quick || planUnknown(id).quick, { system, question: prompt, before: [], web: false, bare: true }, (b) => void (b.kind === 'text' && (text += b.text)), () => {}, signal)
+      return { text, inputTokens: a.inputTokens, outputTokens: a.outputTokens, model: a.model }
     },
     async usage(id) {
       file[id] ??= await find[id]()

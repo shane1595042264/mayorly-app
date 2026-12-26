@@ -6,6 +6,7 @@ import { Seal } from '../../main/seal'
 import { sealedClerkStore } from '../../main/ai/store'
 import type { Room } from '../meaning'
 import { claude, clerkWith, no, says, sse, stream } from './pretend.fixtures'
+import { ProviderError } from './providers'
 import { AiClerk } from './service'
 
 vi.mock('electron', () => ({ safeStorage: {} }))
@@ -545,5 +546,76 @@ describe('a question of the person\'s own', () => {
     const y = await asking(['gemini'], () => says('gemini', ''))
     await expect(y.ask()).rejects.toThrow('gave no answer')
     expect(y.asked()).toHaveLength(4)
+  })
+})
+
+describe('the plans the person pays for (MAYOR-131)', () => {
+  const ledgers = [{ id: 'l1', code: 'HOM', name: 'Home', criterion: 'The flat and everything in it' }] as never
+  const line = '{"ledgerCode":"HOM","confidence":0.9,"title":"descale the kettle","estimateMin":10}'
+  type Ask = (input: { system: string; prompt: string }, signal: AbortSignal) => Promise<{ text: string; inputTokens: number; outputTokens: number }>
+  const plan = (id: string, ask: Ask) => ({ id, provider: id === 'claude' ? ('anthropic' as const) : ('openai' as const), name: `your ${id} plan`, model: `${id}-small`, ask: vi.fn(ask) })
+  const say = (text: string): Ask => async () => ({ text, inputTokens: 900, outputTokens: 20 })
+  const bare = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-ai-test-'))
+    dirs.push(dir)
+    return new AiClerk(sealedClerkStore(dir, new Seal(dir, true)), () => {})
+  }
+
+  it('file a line with no key at all, and cost nothing beyond the plan', async () => {
+    const clerk = bare()
+    expect(clerk.enabled()).toBe(false)
+    expect(clerk.public().reads).toBeNull()
+    const claude = plan('claude', say(line))
+    clerk.setPlans(() => [claude])
+    expect(clerk.enabled()).toBe(true)
+    expect(clerk.public().reads).toEqual({ model: 'claude-small', by: 'your claude plan', kind: 'plan' })
+    expect(await clerk.fileEntry('descale the kettle', ledgers)).toMatchObject({ ledgerId: 'l1', estimateMin: 10, model: 'claude-small' })
+    expect(clerk.public()).toMatchObject({ keys: [], usage: { calls: 1, costMicroUsd: 0 } })
+  })
+
+  it('come before a key, one after the other, and the key when neither answers', async () => {
+    const { clerk, bodies } = await answering(line)
+    const tired: Ask = async () => { throw new ProviderError('quota', 429, 'at its limit') }
+    const chatgpt = plan('chatgpt', tired)
+    const claude = plan('claude', say(line))
+    clerk.setPlans(() => [chatgpt, claude])
+    expect(await clerk.fileEntry('descale the kettle', ledgers)).toMatchObject({ model: 'claude-small' })
+    expect(chatgpt.ask).toHaveBeenCalledTimes(1)
+    expect(bodies).toHaveLength(0)
+    clerk.setPlans(() => [chatgpt])
+    expect(await clerk.fileEntry('descale the kettle', ledgers)).toMatchObject({ model: 'gemini-3.1-flash-lite' })
+    expect(bodies).toHaveLength(1)
+    // What went wrong with a plan says nothing of the key.
+    expect(clerk.public().keys[0].status).toBe('ok')
+  })
+
+  it('leave the keys their time when a program never comes up, and are told to stop', async () => {
+    const { clerk } = await answering(line)
+    vi.useFakeTimers()
+    try {
+      let stopped = 0
+      const stuck: Ask = (_, signal) => new Promise((_yes, no) => signal.addEventListener('abort', () => (stopped++, no(new Error('stopped')))))
+      clerk.setPlans(() => [plan('chatgpt', stuck), plan('claude', stuck)])
+      const filed = clerk.fileEntry('descale the kettle', ledgers)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(await filed).toMatchObject({ model: 'gemini-3.1-flash-lite' })
+      expect(stopped).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('read what is said in the room only where no key does', async () => {
+    const clerk = bare()
+    const claude = plan('claude', say('nothing'))
+    clerk.setPlans(() => [claude])
+    expect(clerk.readers()).toEqual({ names: ['claude-small (your claude plan)'], limited: false })
+    const more = await clerk.more({ system: 's', prompt: 'p' }, (t) => t)
+    expect(more).toMatchObject({ answer: 'nothing', model: 'claude-small' })
+    const keyed = await answering(line)
+    keyed.clerk.setPlans(() => [claude])
+    expect(keyed.clerk.readers().names).toEqual(['gemini-3.1-flash-lite (Google Gemini)'])
+    // And a question of the person's own never comes here: those go to the plans by themselves (plans.ts).
+    expect(clerk.models()).toEqual([])
   })
 })

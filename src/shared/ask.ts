@@ -102,6 +102,9 @@ export function modelName(id: string): string {
   return maker === 'gpt' ? `${name}-${words.join(' ')}` : [name, ...words].join(' ')
 }
 
+/** Who reads the lines you write, in a few words: "Claude Haiku, your Claude plan". */
+export const readerWords = (r: { model: string; by: string }): string => (r.model ? `${modelName(r.model)}, ${r.by}` : r.by)
+
 export interface AsksDeps {
   now(): number
   tz(): string

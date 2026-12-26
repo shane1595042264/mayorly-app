@@ -13,7 +13,12 @@ export interface Reading { steps: Step[]; model: string; ms: number }
 export interface Question<T> { system: string; prompt: string; maxTokens: number; read: (text: string) => T | null }
 
 /** One of the keys that may be asked; the caller keeps whatever else it wants with it. */
-export interface ReadingKey { provider: AiProvider; key: string }
+export interface ReadingKey {
+  provider: AiProvider
+  key: string
+  /** Not a key but a plan, asked in its own way (ClerkPlan in service.ts). */
+  ask?: (input: { system: string; prompt: string }, signal: AbortSignal) => Promise<GenerateResult>
+}
 
 export interface ReadOptions<K> {
   /** What to ask this key's provider with; null when none of its models is left. Asked anew after one was refused. */
@@ -50,6 +55,7 @@ export function askAround<T, K extends ReadingKey>(q: Question<T>, keys: readonl
   const started = Date.now()
   const left = [...keys]
   const hedge = o.hedgeMs ?? UNDERSTAND_HEDGE_MS
+  const done = new AbortController()
   return new Promise((resolve) => {
     let [waiting, over] = [0, false]
     const timers: ReturnType<typeof setTimeout>[] = []
@@ -57,6 +63,7 @@ export function askAround<T, K extends ReadingKey>(q: Question<T>, keys: readonl
       if (over) return
       over = true
       for (const t of timers) clearTimeout(t)
+      done.abort()
       resolve(answer)
     }
     const ask = async () => {
@@ -68,7 +75,7 @@ export function askAround<T, K extends ReadingKey>(q: Question<T>, keys: readonl
       const at = Date.now()
       if (hedge) timers.push(setTimeout(() => void ask(), hedge))
       try {
-        const r = await generate(k.provider, k.key, model, input)
+        const r = k.ask ? await k.ask(input, done.signal) : await generate(k.provider, k.key, model, input)
         o.paid?.(k, model, r)
         const answer = q.read(r.text)
         if (answer === null) throw new ProviderError('other', 200, `${model} answered something that cannot be read`)

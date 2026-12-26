@@ -314,6 +314,8 @@ export interface AiPublic {
   sync: AiKeySync
   /** The free uses on Mayorly's own key, counted on the signed-in account. */
   free?: { used: number; limit: number; available: boolean; signedIn: boolean; unlimited?: boolean; admin?: boolean }
+  /** Which AI reads the next line that is captured here, and by what: a plan of theirs, a key, or one of the free uses (no model said). Null when none does. */
+  reads?: { model: string; by: string; kind: 'plan' | 'key' | 'free' } | null
   /** The level for starting a ledger, found by trial for the model this machine files with; null before it has been tried. */
   tuning?: { model: string; threshold: number; correct: number; total: number; at: number } | null
   /** The trial is running. */

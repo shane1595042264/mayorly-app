@@ -67,11 +67,11 @@ function reads(v: VoiceSettings, st: VoiceStatus): string {
   const until = 'it knows only the short ones below, with any task by its name.'
   const but = asked && ` ${asked[0].toUpperCase()}${asked.slice(1)} goes to an AI all the same, in a call as well.`
   if (st.limited) return `Your AI keys are at their limit for the moment. Until that is over ${until}`
-  if (!st.readers.length) return `It needs an AI key of yours that works: under Clerk, AI keys. Until then ${until}`
+  if (!st.readers.length) return `It needs an AI of yours: sign in to Claude or ChatGPT on the AI tab, or add a key under Clerk, AI keys. Until then ${until}`
   if (st.blindToCalls && !v.anyInCalls) return `This computer does not tell Mayorly whether you are in a call${IS_MAC ? ', which a Mac does from macOS 14.2 on' : ''}, so nothing is sent and ${until} Turn on "Also while I am in a call" to have it all the same.${but}`
   const [first, ...more] = st.readers
   const others = !v.mine ? 'What others in the room say may be sent as well, since they may give it commands too.' : st.knows ? 'What anybody else says is never sent.' : 'Until it knows your voice, what others in the room say may be sent as well.'
-  return `${first} reads it, with your key${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, the names of your chores and of this week's events, what is on the desk and any question on the screen; when you ask for more than the timer, the rest of what is in Mayorly goes along, such as your calendar, notes and settings. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}.${v.anyInCalls ? '' : but} ${others} Most of what a room says goes nowhere. Each reading costs you a small part of a cent.`
+  return `${first} reads it${more.length ? `, and when that one is slow ${more.join(' or ')}` : ''}. What may be meant for Mayorly is sent as text, with the titles of your open tasks and couch items, the names of your chores and of this week's events, what is on the desk and any question on the screen; when you ask for more than the timer, the rest of what is in Mayorly goes along, such as your calendar, notes and settings. Never the sound${v.anyInCalls ? '' : ', and nothing while this computer is in a call'}.${v.anyInCalls ? '' : but} ${others} Most of what a room says goes nowhere. With a key each reading costs you a small part of a cent; on a plan, a little of the plan.`
 }
 
 /** How it sounds when it asks, and where it never does. */

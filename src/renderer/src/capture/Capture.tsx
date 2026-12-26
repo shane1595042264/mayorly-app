@@ -8,7 +8,8 @@ import { bridge } from '../bridge'
 import { askCalendar } from '../lib/calendarAsk'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { ArtIcon } from '../lib/Pixel'
-import { aiOn, dispatch } from '../store'
+import { readerWords } from '../../../shared/ask'
+import { aiOn, dispatch, useAi } from '../store'
 
 // The command line. Plain text is an entry for the clerk to file. A leading slash
 // is an order:  /ss legal 25, dance 20 x3   /pomo dance   /blitz   /hold   /stand
@@ -101,7 +102,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
   }
   const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
   const est = f.estimateMin ? `   est ${f.estimateMin}m` : ''
-  // With a key, the clerk reads the line itself; the prefix is the floor, not the answer.
+  // With a plan or a key, the clerk reads the line itself; the prefix is the floor, not the answer.
   const clerk = aiOn() && !ledger
   return {
     tone: ledger ? 'file' : clerk ? 'file' : 'tray',
@@ -115,6 +116,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   const [text, setText] = useState('')
   const p = useMemo(() => plan(text, s), [text, s])
   const [flash, setFlash] = useState(0)
+  const { reads } = useAi()
   const [order, setOrder] = useState<{ line: string; plan: InstructionPlan | null } | null>(null)
 
   const instruct = async (line: string, startNow: boolean) => {
@@ -154,7 +156,11 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
       exit={{ opacity: 0, y: 16, scale: 0.96, transition: { duration: 0.15 } }}
       transition={{ type: 'spring', stiffness: 520, damping: 18 }}
     >
-      <label className="capture-label caps" htmlFor="capture-input">Capture</label>
+      <div className="capture-head">
+        <label className="capture-label caps" htmlFor="capture-input">Capture</label>
+        {/* Which AI reads the line, or that none does. */}
+        <span className="capture-reader">{reads ? `Read by ${readerWords(reads)}` : 'No AI here yet: filed by its prefix'}</span>
+      </div>
       <div className="capture-line" key={flash}>
         <ArtIcon id="icon.letter" size={18} className="capture-caret" fallback={<CaretRight size={18} weight="bold" className="capture-caret" aria-hidden />} />
         <input

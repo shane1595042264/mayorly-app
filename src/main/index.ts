@@ -65,6 +65,7 @@ import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
+import { PLAN_NAME } from '../shared/ai/plans'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
@@ -449,13 +450,29 @@ function boot() {
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidSleepNotification', () => eyes.dark(true))
     systemPreferences.subscribeWorkspaceNotification('NSWorkspaceScreensDidWakeNotification', () => eyes.dark(false))
   }
-  const { captureLine, sweepTray, consolidate } = makeCapture(engine, clerk, say)
+  const { captureLine, sweepTray, consolidate, arrived } = makeCapture(engine, clerk, say)
+  // A line from the phone with nobody there to read it is read here. The computer with the desk is the quickest to it; of
+  // any others each waits its own while, and finds it filed.
+  const lag = [...deviceId].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9, 0)
+  let hadLines = engine.state
+  engine.onAction((a, changed) => {
+    const before = hadLines
+    hadLines = engine.state
+    if (changed && (a.type === 'sync/replace' || a.type === 'sync/merge')) arrived(before, engine.state, engine.state.desk.device?.id === deviceId ? 1000 : 5000 + lag * 1500)
+  })
   // Ask AI (shared/ask.ts): asked by voice or typed in its own window, and answered in that.
   // The plans the person pays for come first, through the makers' own programs (plans.ts), their AI keys where there is none.
   const plans = makePlans({
-    dir: join(dataDir, 'ask'), changed: () => answers.look(), version: app.getVersion(),
+    dir: join(dataDir, 'ask'), changed: () => (answers.look(), clerk.plansChanged()), version: app.getVersion(),
     open: (what) => void (/^https:/.test(what) ? shell.openExternal(what) : shell.openPath(what)),
   })
+  // They read for the clerk as well, before any key, in the order the person's AIs stand in (MAYOR-131). Not Gemini's: Google's
+  // terms let its program answer the person, and be called by an agent, but not work as the model behind another app.
+  clerk.setPlans(() => engine.state.settings.voice.askers.flatMap((a) => {
+    const p = a.on ? plans.status().find((x) => x.id === a.id) : undefined
+    if (!p || p.id === 'gemini' || p.is !== 'ready' || !p.quick || plans.rests(p.id)) return []
+    return [{ id: p.id, provider: p.id === 'claude' ? 'anthropic' as const : 'openai' as const, name: `your ${PLAN_NAME[p.id]} plan`, model: p.id === 'claude' ? `claude-${p.quick}` : p.quick, ask: (input, signal) => plans.read(p.id, input, signal) }]
+  }))
   const pictures = screenShots({ dataDir, changed: () => answers.look() })
   // How much of those plans is left, for the deck's AI tab (usage.ts), and a word before a week resets unused.
   const usage = makeUsage({
@@ -640,7 +657,7 @@ function boot() {
     const text = String(request ?? '').trim()
     if (!text) return null
     if (!clerk.enabled()) {
-      say({ phase: 'done', oops: true, text: 'No working AI key: add one in Settings for the clerk to arrange the calendar' })
+      say({ phase: 'done', oops: true, text: 'Nobody to read that yet: sign in to an AI on the AI tab' })
       return null
     }
     const st = engine.state
@@ -1212,6 +1229,12 @@ function boot() {
   }
   applySettings(engine.state.settings)
   engine.on((state) => applySettings(state.settings))
+  // Another order of the AIs may be another reader.
+  let askersWere = engine.state.settings.voice.askers
+  engine.on(({ settings: { voice: { askers } } }) => {
+    if (askers !== askersWere) clerk.plansChanged()
+    askersWere = askers
+  })
   keysChanged = () => answers.look()
   const holdHotkeys = (on: boolean) => {
     if (hotkeysHeld) clearTimeout(hotkeysHeld)
@@ -1555,7 +1578,7 @@ function boot() {
       log.warn('[clerk] instruction:', err instanceof Error ? err.message : String(err))
       return none('The clerk could not be reached. Try again in a moment.')
     }
-    if (!answer) return none('The clerk needs an AI key for instructions. Add one in Settings, Clerk.')
+    if (!answer) return none('The clerk needs an AI for that: sign in to one on the AI tab.')
     const raw = parseInstruction(answer.text)
     if (!raw) return none('The clerk could not read that. Say it another way?')
     const plan = permit(resolveInstruction(raw, engine.state, now, () => randomUUID()), engine.state.settings.clerk.allow)
@@ -1647,12 +1670,13 @@ function boot() {
   eyes.start()
   // After the page is up and the launch is over with: its models take a second and a third of a gigabyte.
   setTimeout(() => voice.start(), 5000)
-  // Who can answer "ask AI", so that the first question of the day does not wait for that.
+  // Which plans answer here: the clerk files on them, and the first question of the day does not wait for that. Looked at
+  // again now and then, since somebody may have signed in or out elsewhere.
   setTimeout(() => {
-    if (!asking().on) return
     void plans.look()
-    void pictures.check()
-  }, 30_000)
+    if (asking().on) void pictures.check()
+  }, 8000)
+  setInterval(() => void plans.look(), 60 * 60_000)
   // It starts three programs, so it waits until the launch is over.
   setTimeout(() => usage.start(), 60_000)
   // Its first answer can act at once (Mayorly opened mid-match), so it waits for the page, whose

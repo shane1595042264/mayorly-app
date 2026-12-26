@@ -68,6 +68,13 @@ interface Moved {
 /** The chores a prompt is told of: they show the clerk what is one here, and how often. */
 const CHORES_TOLD = 20
 
+/** What came into the tray between the two: open, in no ledger, and not here before. */
+export const arrivedLines = (before: MayorlyState, after: MayorlyState): string[] => {
+  if (before.entries === after.entries) return []
+  const had = new Set(before.entries.map((e) => e.id))
+  return after.entries.filter((e) => e.ledgerId === null && e.doneAt === null && !had.has(e.id)).map((e) => e.id)
+}
+
 export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: ClerkNotice) => void, hooks: CaptureHooks = {}) {
   const short = (t: string) => (t.length > 36 ? `${t.slice(0, 35)}…` : t)
   const tz = () => engine.state.settings?.calendar?.tz ?? ''
@@ -136,7 +143,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (sweeping) return
     const quiet = after?.quiet === true
     if (!clerk.enabled()) {
-      if (!quiet) say({ phase: 'done', text: 'No working AI key: add one in Settings for the clerk to sort the tray' })
+      if (!quiet) say({ phase: 'done', text: 'Nobody to sort the tray yet: sign in to an AI on the AI tab' })
       return
     }
     const tray = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
@@ -437,5 +444,15 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       folding = false
     }
   }
-  return { captureLine, sweepTray, consolidate }
+  /**
+   * Lines another device of theirs put in the tray (MAYOR-133): a phone with no AI of its own, or Siri, leaves them there,
+   * and this computer reads them as they arrive, `after` a moment, so that where there are several the one in use does.
+   */
+  const arrived = (before: MayorlyState, after: MayorlyState, wait: number) => {
+    const lines = arrivedLines(before, after)
+    if (!lines.length || !clerk.enabled()) return
+    for (const id of lines) missed.add(id)
+    setTimeout(() => void retryMissed(), wait)
+  }
+  return { captureLine, sweepTray, consolidate, arrived }
 }
