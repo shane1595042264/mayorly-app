@@ -1,0 +1,34 @@
+/* The AI plans under the pet (hud/PlanBars.tsx): one plate as wide as it, the sign's own, so a bar reads over any app. */
+.plan-bars {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  padding: 0 3px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+body.compact .plan-bars { -webkit-app-region: no-drag; }
+.plan-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--plan);
+  cursor: pointer;
+  line-height: 0;
+}
+.plan-bar svg { flex: none; }
+.plan-bar:hover { background: rgb(255 255 255 / 0.07); }
+.plan-bar:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.plan-bar-track { position: relative; flex: 1; height: 5px; background: rgb(237 240 241 / 0.16); }
+.plan-bar-track i { position: absolute; inset: 0 auto 0 0; background: currentColor; }
+/* Where one should be by now: over the bar and past it, or it would be lost in it. */
+.plan-bar-track b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px rgb(11 13 14 / 0.75); }
+/* At its limit: nothing to ask of it just now. */
+.plan-bar.is-spent { color: var(--ink-3); }

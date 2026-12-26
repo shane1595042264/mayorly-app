@@ -680,6 +680,8 @@ export interface Settings {
   runWhenClosed: boolean
   /** A word from the pet before an AI plan's week resets with a good part of it unused, on this machine (shared/usage.ts). */
   unusedNotice: boolean
+  /** How much of each AI plan is used, as small bars under the pet, on this machine. */
+  planBars: boolean
   /** Rules that move the desk on their own, each on or off, on this machine. */
   autoSwitch: AutoSwitchRules
   /** The triggers of a browser turned off for a while (shared/weboff.ts), on this machine: until when each is, 0 for one that goes. */

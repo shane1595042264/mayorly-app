@@ -129,14 +129,27 @@ describe('the stats over the tomato', () => {
   it('have room in a Mac\'s window while the eye break is on, and the tomato does not move for it', async () => {
     const { o, win } = await overlay('darwin')
     const before = win.getBounds()
-    o.setEye(true)
+    o.setWorn({ over: true })
     const with_ = win.getBounds()
     expect(with_).toEqual({ ...before, y: before.y - 30, height: before.height + 30 })
     // A bigger pet has bigger ones, and the room goes with them.
     o.setScale(1.5)
     expect(win.getBounds().height).toBe(Math.ceil(102 * 1.5) + 24)
     o.setScale(1)
-    o.setEye(false)
+    o.setWorn({ over: false })
+    expect(win.getBounds()).toEqual(before)
+  })
+
+  it('and the AI plans\' bars under it have theirs, each by itself', async () => {
+    const { o, win } = await overlay('darwin')
+    const before = win.getBounds()
+    o.setWorn({ under: true })
+    // It stood 28 from the foot of the screen, 16 of them its own to give: it comes up by the rest.
+    expect(win.getBounds()).toEqual({ ...before, y: before.y - 7, height: before.height + 23 })
+    o.setWorn({ over: true })
+    expect(win.getBounds()).toEqual({ ...before, y: before.y - 37, height: before.height + 53 })
+    o.setWorn({ under: false })
+    o.setWorn({ over: false })
     expect(win.getBounds()).toEqual(before)
   })
 
@@ -144,16 +157,16 @@ describe('the stats over the tomato', () => {
     const { o, win } = await overlay('win32')
     const bounds = win.getBounds()
     const told = win.webContents.sent.length
-    o.setEye(true)
+    o.setWorn({ over: true })
     expect(win.getBounds()).toEqual(bounds)
     expect(win.webContents.sent.length).toBe(told + 1)
-    o.setEye(true)
+    o.setWorn({ over: true })
     expect(win.webContents.sent.length).toBe(told + 1)
   })
 
   it('leave what lies beside them on a Mac to be clicked, once the pointer rests there, and never the tomato', async () => {
     const { o, win } = await overlay('darwin')
-    o.setEye(true)
+    o.setWorn({ over: true })
     const b = win.getBounds()
     const rest = async (x: number, y: number) => {
       h.cursor = { x, y }
@@ -172,7 +185,7 @@ describe('the stats over the tomato', () => {
     expect(await rest(b.x + 60, b.y + b.height - 30)).toBe(false)
     expect(await rest(300, 300)).toBe(false)
     // Without the eye there is no such place.
-    o.setEye(false)
+    o.setWorn({ over: false })
     const plain = win.getBounds()
     expect(await rest(plain.x + 40, plain.y + 10)).toBe(false)
   })

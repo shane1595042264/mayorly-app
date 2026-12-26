@@ -66,7 +66,7 @@ import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
 import { geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
-import { USAGE_PAGE, type UsageId } from '../shared/usage'
+import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
 import { shots as screenShots } from './shot'
 import { HERE, presser, windowsOf } from './press'
 
@@ -457,12 +457,17 @@ function boot() {
     dataDir,
     ask: (id) => plans.usage(id),
     gemini: geminiInAside,
-    changed: (v) => send(IPC.usage, v),
+    changed: (v) => {
+      send(IPC.usage, v)
+      wearBars()
+    },
     free: () => !quitting && !engine.away && !dark && !engine.state.settings.gaming && ownLeagueMatchNow() !== true && powerMonitor.getSystemIdleTime() < 300,
     wants: () => engine.state.settings.unusedNotice,
     say: (text) => sayOut({ phase: 'done', text, stay: 9000, immersive: true }),
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
+  // Its bars under the tomato, where there is a plan to show.
+  const wearBars = () => overlay.setWorn({ under: engine.state.settings.planBars && planBars(usage.view(), Date.now()).length > 0 })
   ipcMain.handle(IPC.usageGet, () => usage.view())
   ipcMain.handle(IPC.usageLook, (_e, anew: boolean) => usage.look(anew === true))
   ipcMain.on(IPC.usageOpen, (_e, id: UsageId) => {
@@ -1113,7 +1118,8 @@ function boot() {
     answers.look()
     overlay.setScale(s.hudScale)
     overlay.setTextSize(s.text.pet)
-    overlay.setEye(s.eyes.on)
+    overlay.setWorn({ over: s.eyes.on })
+    wearBars()
     overlay.setEveryScreen(s.impact.everyScreen && Object.values(s.impact.styles).some((v) => v !== 'off'))
     if (hotkeysHeld) return
     const recipes = JSON.stringify(recipeKeys(engine.state))

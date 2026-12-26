@@ -120,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gaming: false,
   runWhenClosed: false,
   unusedNotice: true,
+  planBars: true,
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },

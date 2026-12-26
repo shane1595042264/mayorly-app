@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, Asterisk, Check, FlagPennant, Hourglass, OpenAiLogo, Parachute, StarFour, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDown, TrendUp, type Icon } from '@phosphor-icons/react'
 import type { MayorlyState } from '@core/index'
 import { howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
 import { useListKeys } from '../lib/listkeys'
+import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
 import { dispatch, useNow } from '../store'
@@ -15,12 +16,6 @@ import { Check as Box } from './SettingsParts'
 // words say that. One colour a plan, always beside its name; the bar's own words are in ink. How the figures are read and
 // what they come to: shared/usage.ts.
 
-const LOOK: Record<UsageId | 'skydive', { icon: Icon; color: string }> = {
-  claude: { icon: Asterisk, color: '#d9744f' },
-  chatgpt: { icon: OpenAiLogo, color: '#2f9e7c' },
-  skydive: { icon: Parachute, color: '#4b9be6' },
-  gemini: { icon: StarFour, color: '#cf6bb0' },
-}
 const LOGIN = 'claude auth login'
 const pct = (x: number) => `${Math.round(x)}%`
 
@@ -107,8 +102,8 @@ function State({ p, now }: { p: Pace; now: number }) {
   return <span className={`ai-state is-${p.is}`}><I size={14} weight="bold" aria-hidden /> {paceWords(p, now).short}</span>
 }
 
-function Frame({ id, name, sub, state, selected, children }: { id: keyof typeof LOOK; name: string; sub?: string | null; state?: ReactNode; selected: boolean; children: ReactNode }) {
-  const { icon: I, color } = LOOK[id]
+function Frame({ id, name, sub, state, selected, children }: { id: keyof typeof PLAN_LOOK; name: string; sub?: string | null; state?: ReactNode; selected: boolean; children: ReactNode }) {
+  const { icon: I, color } = PLAN_LOOK[id]
   return (
     <section className={`ai-card ${selected ? 'sel' : ''}`} data-row={id} style={{ '--plan': color } as CSSProperties} aria-label={name}>
       <h3 className="ai-name"><I size={20} weight="fill" aria-hidden /> {name}{sub && <span className="ai-plan">{sub}</span>}{state}</h3>

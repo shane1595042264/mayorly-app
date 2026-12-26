@@ -226,6 +226,27 @@ export function paceWords(p: Pace, now: number, tz?: string): PaceWords {
   }
 }
 
+/** A limit on all that a plan does, not one model of it. */
+const onAll = (l: Limit): boolean => l.main || l.id === '5h' || l.id.startsWith('codex-')
+/** Until when a plan answers nothing, one of its limits being used up; null while it does. */
+export function spentUntil(p: PlanUsage, now: number): number | null {
+  const until = p.limits.filter((l) => onAll(l) && l.used >= 99.5 && l.resetsAt !== null && l.resetsAt > now).map((l) => l.resetsAt!)
+  return until.length ? Math.max(...until) : null
+}
+
+export interface PlanBar { id: UsageId; pace: Pace; /** At a limit until then. */ until: number | null }
+/** The plans that have something to show under the tomato: those that were read here, by the limit that says how much is left. */
+export const planBars = (v: UsageView | null, now: number): PlanBar[] => (v?.plans ?? []).flatMap((p) => {
+  const l = p.is === 'missing' || p.is === 'out' ? undefined : p.limits.find((x) => x.main)
+  return l ? [{ id: p.id, pace: paceOf(l, now), until: spentUntil(p, now) }] : []
+})
+/** "Claude: 39% left, on pace. Resets in 2 d 14 h." */
+export function barWords({ id, pace, until }: PlanBar, now: number, tz?: string): string {
+  if (until !== null && pace.is !== 'full') return `${USAGE_NAME[id]}: at its limit until ${whenOf(until, now, tz)}. ${pct(pace.left)} of the week left.`
+  const how = paceWords(pace, now, tz).short
+  return `${USAGE_NAME[id]}: ${pace.is === 'full' ? '' : `${pct(pace.left)} left, `}${how[0].toLowerCase()}${how.slice(1)}.${pace.resetsAt === null ? '' : ` Resets in ${howLong(pace.resetsAt - now)}.`}`
+}
+
 // ---- Skydive ----
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claudeUsage, codexUsage, endsSoon, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, resetIn, resetWords, skydiveOf, spentIn, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
+import { barWords, claudeUsage, codexUsage, endsSoon, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, planBars, resetIn, resetWords, skydiveOf, spentIn, spentUntil, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -169,5 +169,31 @@ describe('the word before a reset', () => {
   })
   it('wants a fresh reading as a week ends', () => {
     expect([endsSoon(plan('claude', week(10, 20 * HOUR)), NOW), endsSoon(plan('claude', week(10, 3 * DAY)), NOW), endsSoon(plan('claude', week(10, -HOUR)), NOW)]).toEqual([true, false, false])
+  })
+})
+
+describe('the bars under the tomato', () => {
+  const five = (used: number, inMs: number): Limit => week(used, inMs, { id: '5h', name: '5 hours', windowMs: 5 * HOUR, main: false })
+  it('are of the plans that were read here, each by the limit that says how much is left', () => {
+    const v = { plans: [plan('claude', five(10, HOUR), week(61, 2.6 * DAY)), { ...plan('chatgpt', week(24, 3 * DAY)), is: 'failed' as const }, usageUnknown('gemini')], spells: null, reading: [] }
+    expect(planBars(v, NOW).map((b) => [b.id, b.pace.used, b.until])).toEqual([['claude', 61, null], ['chatgpt', 24, null]])
+    // Signed out, or its program gone: nothing to show, whatever was read before.
+    expect(planBars({ ...v, plans: [{ ...plan('claude', week(61, DAY)), is: 'out' }, { ...plan('chatgpt', week(24, DAY)), is: 'missing' }] }, NOW)).toEqual([])
+    expect(planBars(null, NOW)).toEqual([])
+  })
+  it('say what is left, how that stands and when it starts over', () => {
+    const say = (p: PlanUsage) => barWords(planBars({ plans: [p], spells: null, reading: [] }, NOW)[0], NOW, TZ)
+    expect(say(plan('claude', week(61, 2.6 * DAY)))).toBe('Claude: 39% left, on pace. Resets in 2 d 14 h.')
+    expect(say(plan('chatgpt', week(24, 3 * DAY)))).toBe('ChatGPT: 76% left, 33% behind. Resets in 3 d.')
+    expect(say(plan('gemini', week(0, null)))).toBe('Gemini: 100% left, not started.')
+    expect(say(plan('claude', week(100, DAY)))).toBe('Claude: all used. Resets in 24 h.')
+    expect(say(plan('claude', week(40, 3 * DAY), five(100, 2 * HOUR)))).toBe('Claude: at its limit until today 1 PM. 60% of the week left.')
+  })
+  it('know a plan that answers nothing for now, and not by the limit of one model of it', () => {
+    expect(spentUntil(plan('claude', week(40, DAY), five(100, HOUR)), NOW)).toBe(NOW + HOUR)
+    expect(spentUntil(plan('claude', week(100, DAY), five(100, HOUR)), NOW)).toBe(NOW + DAY)
+    expect(spentUntil(plan('claude', week(40, DAY), week(100, DAY, { id: 'week-opus', name: 'Week, Opus', main: false })), NOW)).toBeNull()
+    // It has started over since.
+    expect(spentUntil(plan('claude', week(40, DAY), five(100, -HOUR)), NOW)).toBeNull()
   })
 })

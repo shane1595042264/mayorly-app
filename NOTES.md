@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Your AI plans under the tomato
+
+- A small bar each for Claude, ChatGPT and Gemini stands under the tomato: how much of the week is used, and the white mark is where you should be by now to use all of it. Point at one and it says what is left and when it resets; a click opens the AI tab. Settings, Pet and text can turn them off.
+- Option+A (Alt+A on a PC) brings up another chore than the one a rest asks for, beside Option+C for done.
+
 ## What is left of your AI plans
 
 - The deck has an AI tab: how much is left of Claude, ChatGPT, Skydive and Gemini, when each resets, and what goes unused at the pace you are going. The flag in a bar is where you should be by now to use all of it.

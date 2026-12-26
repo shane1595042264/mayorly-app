@@ -13,6 +13,7 @@ import { lately } from '../../../shared/lately'
 import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { demoAsks } from './askdemo'
+import { planBars, type UsageView } from '../../../shared/usage'
 import { demoUsage } from './usagedemo'
 import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
@@ -266,6 +267,9 @@ export function createWebBridge(): Bridge {
 
   // The tab stands in for the Windows overlay: the window is the work area and the pet
   // goes anywhere in it. Until it is moved it sits at home on the side the settings name.
+  const usage = demoUsage(params.get('ai'))
+  let usageNow: UsageView | null = null
+  void usage.get().then((v) => (usageNow = v))
   let anchor: Point | null = null
   const layoutSubs = new Set<(l: Layout) => void>()
   const area = () => ({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight })
@@ -273,7 +277,7 @@ export function createWebBridge(): Bridge {
     const a = anchor ? clampAnchor(anchor, area(), state.settings.hudScale) : homeAnchor(area(), state.settings.hudScale, state.settings.hudSide)
     const side = sideOf(area(), a)
     const asked = state.settings.gaming ? null : shownChore(state, Date.now())
-    const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, state.settings.eyes.on), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
+    const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, { over: state.settings.eyes.on, under: state.settings.planBars && planBars(usageNow, Date.now()).length > 0 }), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
     return { compact: false, side, dragging: false, pet: a, chore }
   }
   // The shell's part on a desktop: the card comes with the rest, and one you did goes after a moment.
@@ -303,7 +307,7 @@ export function createWebBridge(): Bridge {
       save: async () => { throw new Error('Upload custom sounds in the desktop app.') },
       read: async () => null,
     },
-    usage: demoUsage(params.get('ai')),
+    usage,
     getState: async () => state,
     dispatch: async (a: Action) => dispatch(a),
     onState: (fn) => sub(stateSubs, fn),

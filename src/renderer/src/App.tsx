@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Action, FoundTask, HudEvent } from '@core/index'
 import type { Bridge, ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
+import { planBars, type UsageView } from '../../shared/usage'
 import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
 import { ChoreCard } from './hud/Chore'
@@ -72,6 +73,13 @@ export function App() {
   const [eyes, setEyes] = useState<EyeShow | null>(null)
   useEffect(() => (bridge.kind === 'web' ? bridge.eyes?.onShow(setEyes) : undefined), [])
   const [petAway, setPetAway] = useState(false)
+  // What is left of the AI plans, for the bars under the tomato (hud/PlanBars.tsx).
+  const [usage, setUsage] = useState<UsageView | null>(null)
+  useEffect(() => {
+    void bridge.usage?.get().then((v) => setUsage((had) => had ?? v))
+    return bridge.usage?.onView(setUsage)
+  }, [])
+  const plans = s?.settings.planBars ? usage : null
   const modeRef = useRef<UiMode>('field')
   // Browsing the Plus menu is temporary. Only its final choice reaches the engine on close.
   const plusChoice = useRef<Action | null>(null)
@@ -659,10 +667,11 @@ export function App() {
   if (!s) return null
   const close = () => setMode('field')
   // Windows: the drawer in the box the Mac gives its window, under the pet or over it.
-  const drawerRect = anchor ? drawerBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, !!eye), whole, petSide) : null
+  const worn = { over: !!eye, under: planBars(plans, Date.now()).length > 0 }
+  const drawerRect = anchor ? drawerBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, worn), whole, petSide) : null
   const drawerAt = drawerRect ? { left: drawerRect.x + 4, top: drawerRect.y + 4, right: 'auto', bottom: 'auto' } : undefined
   // The switch log: under the pet, over it or beside it, wherever it stays whole on this screen.
-  const logRect = anchor ? panelBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, !!eye), whole, petSide, LOG) : null
+  const logRect = anchor ? panelBox(petBox(anchor, whole, s.settings.hudScale, s.settings.text.pet, worn), whole, petSide, LOG) : null
   const logAt = logRect ? { left: logRect.x + 4, top: logRect.y + 4, width: logRect.width - 8, height: logRect.height - 8 } : undefined
   // What a notice keeps clear of: the panel open beside the pet.
   // On a Mac the chore has a window of its own.
@@ -725,6 +734,7 @@ export function App() {
         card={!!card}
         voice={voice}
         eye={eye}
+        plans={plans}
       />}
       <Feed />
       <Callout quiet={mode !== 'field'} />

@@ -4,15 +4,18 @@ import { AnimatePresence, motion, useReducedMotion, type TransformProperties } f
 import { afterRest, blockView, clock, dayStats, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
-import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, type Point, type Rect } from '../../../shared/pet'
+import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
+import { barWords, planBars, type UsageId, type UsageView } from '../../../shared/usage'
 import { art } from '../lib/art'
 import { PixelZoom } from '../lib/Pixel'
 import { PixelNumber } from '../lib/PixelNumber'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { ledgerVars } from '../lib/themes'
-import { useHudEvents, useSecond } from '../store'
+import { useHudEvents, useNow, useSecond } from '../store'
+import { requestDeckTab } from '../lib/deckTab'
 import { EyeMeter } from './EyeMeter'
+import { PlanBars } from './PlanBars'
 import { Stats } from './Stat'
 import { PetSprite, petDrawn } from './PetSprite'
 import { drawnPlay, petPlays, type PetMoment, type PetTone } from './petMoves'
@@ -70,6 +73,8 @@ interface Props {
   voice?: VoiceLight | null
   /** The eye break: how rested the eyes are, a stat over the tomato; null while the break is off. */
   eye?: EyeRing | null
+  /** What is left of the AI plans, for the bars under it; null where they are off. */
+  plans?: UsageView | null
 }
 
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
@@ -101,11 +106,17 @@ function wholePixels(t: TransformProperties, scaled = true): string {
   return parts.filter(Boolean).join(' ') || 'none'
 }
 
-export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye }: Props) {
+export function Pet({ s, away, moving, open, side, dragging, compact, notice, must, oops, nudge, here, anchor, area, onDrag, onPlace, onGrab, onScale, panel, card, voice, eye, plans }: Props) {
   const now = useSecond(s)
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
   const v = blockView(s, now)
+  // The AI plans' bars, looked at once a minute; the one pointed at says itself in the caption.
+  const minute = useNow(60_000)
+  const bars = planBars(plans ?? null, minute)
+  const [barAt, setBarAt] = useState<UsageId | null>(null)
+  const bar = bars.find((b) => b.id === barAt)
+  const worn = { over: !!eye, under: bars.length > 0 }
   const right = side === 'right'
 
   // It heard you: one hop, seen from across the room, and a ring that spreads from under it.
@@ -170,7 +181,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const nextEntry = next && next.start - now < 2 * 3_600_000 ? s.entries.find((e) => e.id === next.entryId) : null
   const nextAt = next ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: s.settings.calendar.tz || undefined }).format(Math.max(next.start, now)) : ''
   // How gaming mode is left and whose desk this is come first; voice's not hearing has its mark as well.
-  const hint = gaming
+  const hint = bar
+    ? barWords(bar, minute)
+    : gaming
     ? eye?.waits && !s.settings.eyes.force
       ? `Gaming mode: the eye break waits. ${hotkeyLabel(s.settings.hotkeys.gaming)} ends it.`
       : `Gaming mode: shortcuts off. ${hotkeyLabel(s.settings.hotkeys.gaming)} turns them on.`
@@ -195,8 +208,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   // Windows: the pet's box and the caption's, from where the tomato is, as the Mac would hang its windows.
   const scale = s.settings.hudScale
   const whole = { x: 0, y: 0, ...area }
-  const box = !compact && anchor ? petBox(anchor, whole, scale, s.settings.text.pet, !!eye) : null
-  const tomatoAt = box ? anchorInBox(box, side, scale) : null
+  const box = !compact && anchor ? petBox(anchor, whole, scale, s.settings.text.pet, worn) : null
+  const tomatoAt = box ? anchorInBox(box, side, scale, worn) : null
   // A notice or the schedule's line: under the tomato, else over the whole pet, task lines and all,
   // and never over an open drawer or switch log (then not at all, unless it must be read; the panel
   // has your eyes). A hover hint hugs the tomato.
@@ -204,13 +217,15 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const cap = !tomatoAt
     ? null
     : lineUp
-      ? lineBox(tomatoAt, whole, side, scale, s.settings.text.pet, panel ?? null, card, !!eye, must)
-      : captionBox(tomatoAt, whole, side, scale, 'above', s.settings.text.pet, !!eye)
+      ? lineBox(tomatoAt, whole, side, scale, s.settings.text.pet, panel ?? null, card, worn, must)
+      : captionBox(tomatoAt, whole, side, scale, 'above', s.settings.text.pet, worn)
+  // It stands on the tomato's foot, so what is under that does not move it.
+  const foot = INSET.y + petFoot(scale, worn)
   const placed = box
     ? right
-      ? { right: area.width - (box.x + box.width - INSET.x), bottom: area.height - (box.y + box.height - INSET.y) }
-      : { left: box.x + INSET.x, bottom: area.height - (box.y + box.height - INSET.y) }
-    : {}
+      ? { right: area.width - (box.x + box.width - INSET.x), bottom: area.height - (box.y + box.height - foot) }
+      : { left: box.x + INSET.x, bottom: area.height - (box.y + box.height - foot) }
+    : compact ? { bottom: foot } : {}
 
   // Windows: the page drags the tomato. On a Mac it is the window's drag region instead. The drag is
   // kept in desktop coordinates and followed on the window, not the element: the overlay moves
@@ -404,6 +419,12 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
           </motion.div>
           {/* On its own over the tomato, which hops under it. */}
           {eye && <Stats side={side}><EyeMeter ring={eye} /></Stats>}
+          {bars.length > 0 && (
+            <PlanBars bars={bars} side={side} now={minute} point={setBarAt} open={() => {
+              requestDeckTab('AI')
+              open('deck')
+            }} />
+          )}
           {/* Beside the tomato, so neither moves with it. */}
           {hop > 0 ? <i key={hop} className="pet-ring" aria-hidden /> : voice?.thinking && <i className="pet-ring is-thinking" aria-hidden />}
           {voice?.deaf && (
