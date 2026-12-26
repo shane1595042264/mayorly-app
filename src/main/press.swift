@@ -293,11 +293,20 @@ func click(_ number: String, anyway: Bool) -> String? {
   return nil
 }
 
-/** Whether the keyboard is still there. */
+/**
+ * Whether the keyboard is still there. An app that is busy gives no answer in time now and then, or none of its window:
+ * that says nothing, so it is looked at again, where somebody else having the keyboard is told at once.
+ */
 func still(_ ask: [String: Any]) -> String? {
-  let l = look()
-  if l.kind == "password" { return "password" }
-  return l.app == ask["app"] as? String && l.window == ask["window"] as? String ? nil : "moved"
+  let (app, window) = (ask["app"] as? String, ask["window"] as? String)
+  for again in 0..<4 {
+    if again > 0 { pause(0.08) }
+    let l = look()
+    if l.kind == "password" { return "password" }
+    if l.app == app && l.window == window { return nil }
+    if l.app != nil && (l.app != app || l.window != nil) { return "moved" }
+  }
+  return "moved"
 }
 
 say(["ready": true, "own": parent.map(appOf) ?? ""])
