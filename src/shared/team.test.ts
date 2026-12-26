@@ -116,6 +116,11 @@ describe('the sessions', () => {
     expect(claudeSession(f, NOW)).toEqual({ id: 'local_ab-1', by: 'claude', title: 'Garden', folder: 'garden', at: NOW - H, pinned: true, running: false })
     expect(claudeSession({ ...f, turnOpenAt: NOW - H }, NOW)?.running).toBe(true)
     expect(claudeSession({ ...f, turnOpenAt: NOW - 20 * H }, NOW)?.running).toBe(false)
+    // Its conversation grows after its last turn was over: something else set it to work.
+    const done = { ...f, lastTurnEdgeAt: NOW - 60_000 }
+    expect(claudeSession(done, NOW, NOW - 2_000)).toMatchObject({ running: true, at: NOW - 2_000 })
+    expect(claudeSession(done, NOW, NOW - 59_000)?.running).toBe(false)
+    expect(claudeSession({ ...done, lastTurnEdgeAt: NOW - 9 * H }, NOW, NOW - 5 * 60_000)?.running).toBe(false)
     expect(claudeSession({ ...f, isArchived: true }, NOW)).toBeNull()
     for (const odd of [null, 4, {}, { ...f, sessionId: 'x; y' }, { sessionId: 'local_1' }]) expect(claudeSession(odd, NOW)).toBeNull()
   })

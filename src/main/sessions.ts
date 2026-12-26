@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { claudeSession, codexSessions, sortSessions, type AiSession } from '../shared/team'
 
 // The conversations of the person's AIs on this computer, for the AI tab (MAYOR-138): their titles, folders and whether
-// they run, never a word of what was said in one. Claude's app keeps a small file for each session of its Code tab, and
+// they run, never a word of what was said in one. Claude's app keeps a small file for each session of its Code tab (and
+// Claude Code its conversation, of which only the time it was written to is looked at), and
 // the ChatGPT app's Codex gives its list when asked. Neither is written to; either may change its shape, and then its
 // part of the list is empty.
 
@@ -13,10 +14,16 @@ const CLAUDE_APP = process.platform === 'win32' ? join(process.env.APPDATA ?? jo
 const MOST = 15
 const OLD_MS = 14 * 86_400_000
 
-/** Read again only where a file has changed: most never do. */
-const known = new Map<string, { at: number; is: AiSession | null }>()
+/** What is looked at of it, kept until the file changes: most never do. */
+const KEEP = ['sessionId', 'cliSessionId', 'title', 'cwd', 'originCwd', 'isArchived', 'isStarred', 'createdAt', 'lastActivityAt', 'lastTurnEdgeAt', 'latestUserFrameAt', 'turnOpenAt'] as const
+type Kept = Partial<Record<(typeof KEEP)[number], unknown>>
+const known = new Map<string, { at: number; is: Kept }>()
+/** Claude Code's own name for the folder it keeps a project's conversations in. */
+const wroteAt = async (d: Kept, projects: string): Promise<number> =>
+  typeof d.cwd === 'string' && typeof d.cliSessionId === 'string' && /^[\w-]+$/.test(d.cliSessionId)
+    ? stat(join(projects, d.cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${d.cliSessionId}.jsonl`)).then((s) => s.mtimeMs, () => 0) : 0
 
-export async function claudeSessions(now: number, dir = join(CLAUDE_APP, 'claude-code-sessions')): Promise<AiSession[]> {
+export async function claudeSessions(now: number, dir = join(CLAUDE_APP, 'claude-code-sessions'), projects = join(homedir(), '.claude', 'projects')): Promise<AiSession[]> {
   // One folder for each account, in it one for each organization.
   const list = async (d: string) => (await readdir(d, { withFileTypes: true }).catch(() => [])).filter((e) => !e.name.startsWith('.'))
   const files: string[] = []
@@ -30,11 +37,13 @@ export async function claudeSessions(now: number, dir = join(CLAUDE_APP, 'claude
   const all = await Promise.all(files.map(async (f) => {
     try {
       const at = (await stat(f)).mtimeMs
-      const had = known.get(f)
-      if (had?.at === at) return had.is
-      const is = claudeSession(JSON.parse(await readFile(f, 'utf8')), now)
-      known.set(f, { at, is })
-      return is
+      let had = known.get(f)
+      if (had?.at !== at) {
+        const d = JSON.parse(await readFile(f, 'utf8')) as Kept
+        had = { at, is: Object.fromEntries(KEEP.map((k) => [k, d[k]])) }
+        known.set(f, had)
+      }
+      return had.is.isArchived === true ? null : claudeSession(had.is, now, await wroteAt(had.is, projects))
     } catch {
       return null
     }

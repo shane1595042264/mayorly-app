@@ -248,16 +248,17 @@ export interface AiSession {
 /** Pinned first, then running, then the latest. */
 export const sortSessions = (all: AiSession[]): AiSession[] => [...all].sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(b.running) - Number(a.running) || b.at - a.at)
 
-/** Claude's app keeps a file for each session of its Code tab; null for one that is put away or not to be shown. */
-export function claudeSession(x: unknown, now: number): AiSession | null {
+/** Claude's app keeps a file for each session of its Code tab; null for one that is put away or not to be shown. `wrote`: when its conversation was written to last, which shows one at work that nobody's message began. */
+export function claudeSession(x: unknown, now: number, wrote = 0): AiSession | null {
   const d = x && typeof x === 'object' ? (x as Json) : null
   if (!d || typeof d.sessionId !== 'string' || !/^local_[\w-]+$/.test(d.sessionId) || d.isArchived === true) return null
   const at = Math.max(...[d.lastActivityAt, d.lastTurnEdgeAt, d.latestUserFrameAt, d.createdAt].filter((n): n is number => typeof n === 'number'), 0)
   if (!at) return null
   return {
-    id: d.sessionId, by: 'claude', title: short(d.title, 90) || 'A session with no name', folder: nameOf(String(d.originCwd ?? d.cwd ?? '').replace(/[\\/]+$/, '')), at,
-    // One left open when the app went is no session that runs.
-    pinned: d.isStarred === true, running: typeof d.turnOpenAt === 'number' && now - d.turnOpenAt < 12 * 3_600_000,
+    id: d.sessionId, by: 'claude', title: short(d.title, 90) || 'A session with no name', folder: nameOf(String(d.originCwd ?? d.cwd ?? '').replace(/[\\/]+$/, '')), at: Math.max(at, wrote),
+    pinned: d.isStarred === true,
+    // One left open when the app went is no session that runs, and the last line of one that is through comes with its end.
+    running: (typeof d.turnOpenAt === 'number' && now - d.turnOpenAt < 12 * 3_600_000) || (now - wrote < 2 * 60_000 && wrote > Number(d.lastTurnEdgeAt ?? 0) + 5_000),
   }
 }
 /** Codex's own list of threads, which the ChatGPT app shows. Its times are in seconds. */
