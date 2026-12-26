@@ -2,6 +2,7 @@ import {
   accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, scheduledNow, shownChore, SLEEP_GAP_MS, switchToAction,
   type Action, type HudEvent, type MayorlyState,
 } from '@core/index'
+import type { GoogleAccount } from '../../../shared/gcal'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
 import { eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNow, eyeRing, eyeSays, eyeSkipped, eyeStep, sameRing, type EyeClock, type EyeLook, type EyeRing } from '../../../shared/eyes'
 import { deskSeen, impactFor, nextStrike, previewImpact, voiceImpact, type Impact, type Strike } from '../../../shared/impact'
@@ -141,6 +142,13 @@ export function createWebBridge(): Bridge {
 
   // The clerk's words on the pet; here only voice speaks, through the same caption.
   const clerkSubs = new Set<(n: ClerkNotice) => void>()
+  // A Google account signed in to in ?demo, as Settings shows one.
+  let gcals: GoogleAccount[] = []
+  const gcalSubs = new Set<(a: GoogleAccount[]) => void>()
+  const tellGcals = (a: GoogleAccount[]) => {
+    gcals = a
+    gcalSubs.forEach((f) => f(a))
+  }
   const say = (text: string) => clerkSubs.forEach((f) => f({ phase: 'done', text, at: Date.now(), immersive: true }))
 
   // ?demo and ?fresh: a handle for driving the HUD from the console or a screenshot script.
@@ -450,6 +458,28 @@ export function createWebBridge(): Bridge {
       addSource: async () => ({ ok: false, message: 'Outside calendars are read by the desktop app.' }),
       removeSource: async () => {},
       refreshSources: async () => {},
+      google: async () => gcals,
+      onGoogle: (fn) => (gcalSubs.add(fn), () => void gcalSubs.delete(fn)),
+      async connectGoogle() {
+        if (!demo) return { ok: false, message: 'Outside calendars are read by the desktop app.' }
+        await new Promise((r) => setTimeout(r, 600))
+        dispatch({ type: 'calendar/feed-add', id: 'g1', label: 'dana@example.com', titles: true })
+        const t = Date.now()
+        dispatch({ type: 'calendar/external', feedId: 'g1', fetchedAt: t, error: null, events: [{ id: 'g1:a:1', feedId: 'g1', title: 'Dentist', start: t + 86_400_000, end: t + 86_400_000 + 3_600_000, allDay: false, free: false }] })
+        tellGcals([{ id: 'a', email: 'dana@example.com', error: null, cals: [{ id: 'dana@example.com', name: 'dana@example.com', primary: true, feedId: 'g1' }, { id: 'f', name: 'Family', primary: false, feedId: null }, { id: 'c', name: 'Climbing club', primary: false, feedId: null }] }])
+        return { ok: true, message: 'Reading 1 calendar, 1 event.' }
+      },
+      async pickGoogle(account, cal, on) {
+        const c = gcals.find((a) => a.id === account)?.cals.find((x) => x.id === cal)
+        if (!c) return
+        const id = c.feedId ?? `g-${cal}`
+        dispatch(on ? { type: 'calendar/feed-add', id, label: c.name, titles: true } : { type: 'calendar/feed-remove', id })
+        tellGcals(gcals.map((a) => ({ ...a, cals: a.cals.map((x) => (x.id === cal ? { ...x, feedId: on ? id : null } : x)) })))
+      },
+      async dropGoogle(account) {
+        for (const c of gcals.find((a) => a.id === account)?.cals ?? []) if (c.feedId) dispatch({ type: 'calendar/feed-remove', id: c.feedId })
+        tellGcals(gcals.filter((a) => a.id !== account))
+      },
       feed: async (op) => (demo && op !== 'drop' ? 'https://api.mayorly.example/cal/demo-token-demo-token-demo-tok.ics' : null),
     },
     onClerk: (fn) => {

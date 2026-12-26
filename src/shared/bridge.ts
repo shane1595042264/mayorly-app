@@ -1,3 +1,4 @@
+import type { GoogleAccount } from './gcal'
 import type { PlanId } from './ai/plans'
 import type { UsageId, UsageView } from './usage'
 import type { SyncStatus } from './sync-client'
@@ -467,6 +468,13 @@ export interface Bridge {
     addSource(url: string, label: string, titles: boolean): Promise<{ ok: boolean; message: string }>
     removeSource(id: string): Promise<void>
     refreshSources(): Promise<void>
+    /** The Google accounts signed in to on this computer, with their calendars (shared/gcal.ts). */
+    google(): Promise<GoogleAccount[]>
+    onGoogle(fn: (accounts: GoogleAccount[]) => void): () => void
+    /** Google's sign-in in the browser; its calendars are read as it is through. */
+    connectGoogle(): Promise<{ ok: boolean; message: string }>
+    pickGoogle(account: string, cal: string, on: boolean): Promise<void>
+    dropGoogle(account: string): Promise<void>
     /** The plan's own feed address on the server, for Google to subscribe to. get: the address or null; create: made if missing; rotate: a fresh one; drop: none. Needs an account. */
     feed(op: 'get' | 'create' | 'rotate' | 'drop'): Promise<string | null>
   }
@@ -672,6 +680,11 @@ export const IPC = {
   calAddSource: 'mayorly:cal-add-source',
   calRemoveSource: 'mayorly:cal-remove-source',
   calRefresh: 'mayorly:cal-refresh',
+  calGoogle: 'mayorly:cal-google',
+  calGoogleView: 'mayorly:cal-google-view',
+  calGoogleConnect: 'mayorly:cal-google-connect',
+  calGooglePick: 'mayorly:cal-google-pick',
+  calGoogleDrop: 'mayorly:cal-google-drop',
   calFeed: 'mayorly:cal-feed',
   aiApplyArrangement: 'mayorly:ai-apply-arrangement',
   aiDiscardArrangement: 'mayorly:ai-discard-arrangement',

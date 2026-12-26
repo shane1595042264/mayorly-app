@@ -15,6 +15,7 @@ import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keym
 import { aiReads, current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { readerWords } from '../../../shared/ask'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
+import type { GoogleAccount } from '../../../shared/gcal'
 import { onDeckTab, requestDeckTab, takeSettingsArea } from '../lib/deckTab'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
@@ -1613,58 +1614,121 @@ function PlanFeed() {
   )
 }
 
-/** Google calendars read as busy time, through their secret iCal address. */
+/** Outside calendars read as busy time: Google's by signing in, any other by its secret iCal address. */
 function OutsideCalendars({ s }: { s: MayorlyState }) {
   const [url, setUrl] = useState('')
   const [label, setLabel] = useState('')
   const [titles, setTitles] = useState(true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [other, setOther] = useState(false)
+  const [accounts, setAccounts] = useState<GoogleAccount[]>([])
+  const [waits, setWaits] = useState(false)
+  useEffect(() => {
+    void bridge.calendar.google().then(setAccounts).catch(() => {})
+    return bridge.calendar.onGoogle(setAccounts)
+  }, [])
   const feeds = s.calendar.feeds
-  const add = async () => {
-    setBusy(true)
+  const run = async (what: () => Promise<{ ok: boolean; message: string }>, wait: (on: boolean) => void) => {
+    wait(true)
     setMsg(null)
     try {
-      const r = await bridge.calendar.addSource(url, label, titles)
+      const r = await what()
       setMsg(r.message)
-      if (r.ok) {
-        setUrl('')
-        setLabel('')
-      }
+      return r.ok
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err))
+      return false
     } finally {
-      setBusy(false)
+      wait(false)
     }
   }
+  const add = async () => {
+    if (!(await run(() => bridge.calendar.addSource(url, label, titles), setBusy))) return
+    setUrl('')
+    setLabel('')
+  }
+  const connect = () => void run(() => bridge.calendar.connectGoogle(), setWaits)
   const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
+  const google = new Set(accounts.flatMap((a) => a.cals.flatMap((c) => c.feedId ?? [])))
+  const stand = (f: (typeof feeds)[number]) => {
+    const n = s.calendar.external.filter((x) => x.feedId === f.id).length
+    return f.error ? f.error : f.lastFetchedAt ? `${n} ${n === 1 ? 'event' : 'events'}, read ${fmt(f.lastFetchedAt)}` : 'not read yet'
+  }
+  const keepTitles = (f: (typeof feeds)[number]) => (
+    <label className="check" title="Keep the event titles in your account, or only Busy">
+      <input type="checkbox" checked={f.titles} onChange={(e) => dispatch({ type: 'calendar/feed-update', id: f.id, patch: { titles: e.target.checked } })} />
+      <span className="check-box" aria-hidden />
+      <span>Titles</span>
+    </label>
+  )
   return (
     <Row
       title="Outside calendars"
-      desc="Your Google calendar, read as busy time so the planner routes around it."
-      setting="google calendar, ical, ics, busy, outside calendar, secret address"
+      desc="Your Google calendars, read as busy time so the planner routes around it. Mayorly only reads them."
+      setting="google calendar, sign in with google, connect calendar, ical, ics, busy, outside calendar, secret address"
     >
-      <p className="field-help">In Google Calendar, Settings, your calendar, copy the secret address in iCal format. The address stays on this machine; the events go into your account, with their titles unless you keep them out.</p>
-      {feeds.map((f) => (
+      {accounts.map((a) => (
+        <div key={a.id} className="gcal">
+          <div className="gcal-head">
+            <GoogleLogo size={16} weight="bold" aria-hidden />
+            <span className="source-label">{a.email || 'Google account'}</span>
+            <button type="button" className="btn ghost" onClick={() => void bridge.calendar.refreshSources()}>Refresh</button>
+            <button type="button" className="btn ghost" title="Its calendars go from Mayorly, and Google forgets that you let it in" onClick={() => void bridge.calendar.dropGoogle(a.id)}>Disconnect</button>
+          </div>
+          {a.error && (
+            <div className="gcal-error">
+              <span className="field-help field-error">{a.error.says}</span>
+              {a.error.again && <button type="button" className="btn" disabled={waits} onClick={connect}>Sign in again</button>}
+              {a.error.fix && <button type="button" className="btn" onClick={() => bridge.answers?.open(a.error!.fix!)}>Open Google's page</button>}
+            </div>
+          )}
+          {a.cals.map((c) => {
+            const f = feeds.find((x) => x.id === c.feedId)
+            return (
+              <div key={c.id} className="gcal-cal">
+                <label className="check grow">
+                  <input type="checkbox" checked={!!f} disabled={!f && feeds.length >= 8} onChange={(e) => void bridge.calendar.pickGoogle(a.id, c.id, e.target.checked)} />
+                  <span className="check-box" aria-hidden />
+                  <span>{c.primary ? 'Your calendar' : c.name}</span>
+                </label>
+                {f && <span className="field-help">{stand(f)}</span>}
+                {f && keepTitles(f)}
+              </div>
+            )
+          })}
+        </div>
+      ))}
+      {feeds.filter((f) => !google.has(f.id)).map((f) => (
         <div key={f.id} className="source-row">
           <span className="source-label">{f.label}</span>
-          <span className="field-help">{f.error ? f.error : f.lastFetchedAt ? `${s.calendar.external.filter((x) => x.feedId === f.id).length} events, read ${fmt(f.lastFetchedAt)}` : 'not read yet'}</span>
-          <label className="check" title="Keep the event titles in your account, or only Busy">
-            <input type="checkbox" checked={f.titles} onChange={(e) => dispatch({ type: 'calendar/feed-update', id: f.id, patch: { titles: e.target.checked } })} />
-            <span className="check-box" aria-hidden />
-            <span>Titles</span>
-          </label>
+          <span className="field-help">{stand(f)}</span>
+          {keepTitles(f)}
           <button type="button" className="btn ghost" onClick={() => void bridge.calendar.refreshSources()}>Refresh</button>
           <button type="button" className="btn ghost" onClick={() => void bridge.calendar.removeSource(f.id)}>Remove</button>
         </div>
       ))}
-      <div className="form-row source-add">
-        <label className="field grow"><span className="field-label caps">Secret address</span><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/.../private-.../basic.ics" spellCheck={false} /></label>
-        <label className="field"><span className="field-label caps">Name</span><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Google" maxLength={60} /></label>
-      </div>
       <div className="form-actions">
-        <label className="check"><input type="checkbox" checked={titles} onChange={(e) => setTitles(e.target.checked)} /><span className="check-box" aria-hidden /><span>Keep titles</span></label>
-        <button type="button" className="btn" disabled={busy || !url.trim()} onClick={() => void add()}>{busy ? 'Reading' : 'Add calendar'}</button>
+        <button type="button" className={`btn ${accounts.length ? '' : 'primary'}`} disabled={waits} onClick={connect}>
+          <GoogleLogo size={16} weight="bold" aria-hidden />
+          {waits ? 'Waiting for the browser' : accounts.length ? 'Add another Google account' : 'Connect Google Calendar'}
+        </button>
+        {!other && <button type="button" className="btn ghost" onClick={() => setOther(true)}>Another calendar, by its address</button>}
         {msg && <span className="field-help">{msg}</span>}
       </div>
+      {other && (
+        <>
+          <p className="field-help">For any calendar with an address in iCal format, such as the secret one of Outlook or iCloud. The address stays on this machine.</p>
+          <div className="form-row source-add">
+            <label className="field grow"><span className="field-label caps">Address</span><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://.../basic.ics" spellCheck={false} /></label>
+            <label className="field"><span className="field-label caps">Name</span><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Outside" maxLength={60} /></label>
+          </div>
+          <div className="form-actions">
+            <label className="check"><input type="checkbox" checked={titles} onChange={(e) => setTitles(e.target.checked)} /><span className="check-box" aria-hidden /><span>Keep titles</span></label>
+            <button type="button" className="btn" disabled={busy || !url.trim()} onClick={() => void add()}>{busy ? 'Reading' : 'Add calendar'}</button>
+          </div>
+        </>
+      )}
     </Row>
   )
 }

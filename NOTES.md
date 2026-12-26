@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Google Calendar by signing in
+
+- Settings, Calendar, Outside calendars: press Connect Google Calendar and sign in. Your calendars are read from then on, no secret address to look for, and you tick which ones count. Mayorly only reads them.
+
 ## Ask AI with a key
 
 - Option+O (Alt+O on a PC) opens the Ask AI window with the cursor in it, and your screen goes along as it was when you pressed it. Type your question, or, with voice on, just say it: no "ask AI" in front. "Leave it out" asks without the screen, and the same keys again close it.

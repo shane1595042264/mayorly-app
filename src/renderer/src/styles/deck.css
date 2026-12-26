@@ -501,6 +501,14 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .source-label { font-weight: 600; }
 .source-row .field-help { flex: 1; }
 .source-add { align-items: end; }
+.gcal { border: 1px solid var(--line); }
+.gcal-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.gcal-head .source-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gcal-error { display: flex; align-items: center; gap: 12px; padding: 8px 10px; }
+.gcal-error .field-help { flex: 1; }
+.gcal-error .btn { flex: none; }
+.gcal-cal { display: flex; align-items: center; gap: 14px; min-height: 38px; padding: 4px 10px; font-size: 14px; }
+.gcal-cal .grow { flex: 1; min-width: 0; }
 .hours-grid { display: grid; gap: 6px; margin-top: 10px; }
 .hours-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .hours-row .check { width: 86px; }

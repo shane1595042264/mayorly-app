@@ -322,10 +322,19 @@ function boot() {
   // one, and arrives at the reducer with its filing. Any failure files by prefix.
   installReplanner(engine)
   const seal = new Seal(dataDir)
-  const feeds = new Feeds(engine, seal, dataDir)
+  const feeds: Feeds = new Feeds(engine, seal, dataDir, () => send(IPC.calGoogleView, feeds.accounts()))
   ipcMain.handle(IPC.calAddSource, (_e, url: string, label: string, titles: boolean) => feeds.add(String(url ?? ''), String(label ?? ''), !!titles))
   ipcMain.handle(IPC.calRemoveSource, (_e, id: string) => feeds.remove(String(id)))
   ipcMain.handle(IPC.calRefresh, () => feeds.refresh())
+  ipcMain.handle(IPC.calGoogle, () => feeds.accounts())
+  ipcMain.handle(IPC.calGoogleConnect, async () => {
+    const r = await feeds.connect()
+    // The browser took the screen and the deck closed with it: the pet says how it went.
+    say({ phase: 'done', text: r.ok ? `Google Calendar: ${r.message.charAt(0).toLowerCase()}${r.message.slice(1)}` : `Google Calendar: ${r.message}`, oops: !r.ok, stay: 9_000 })
+    return r
+  })
+  ipcMain.handle(IPC.calGooglePick, (_e, account: string, cal: string, on: boolean) => feeds.pick(String(account), String(cal), on === true))
+  ipcMain.handle(IPC.calGoogleDrop, (_e, account: string) => feeds.drop(String(account)))
   // Birthdays from this Mac's Contacts (birthdays.ts): macOS is asked once, when the Calendar tab
   // first opens. A reading is the app's, not a person's, so it never takes the desk.
   const birthdays = birthdayReader({
