@@ -7,7 +7,7 @@ import { telling, watch, type Answered, type AnswerBit, type Asking, type Questi
 import { acpDenied, acpGoOn, acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, agyModels, claudeArgs, claudeModels, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
-import { acpWork, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
+import { acpWork, GEMINI_SEES, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
 import { log } from './log'
 
 // An AI on a plan the person pays for already (MAYOR-101, 130, shared/ai/plans.ts): the makers' own programs on this
@@ -605,7 +605,7 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
           // One that ended well has nothing left to fail at.
           if (b.failed && !done) failed = b.failed
           if (b.over) (done = true), (failed = null)
-          if (!signal.aborted && (b.session || b.does)) tell(b)
+          if (!signal.aborted && (b.session || b.does || b.words)) tell(b)
         }).on('close', yes)
       })
       if (signal.aborted) throw signal.reason
@@ -651,10 +651,10 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
         quiet.alive()
         const b = acpWork(line, id)
         if (b.bit) said += b.bit
-        if (b.does && !signal.aborted) (said = ''), tell(b)
+        if (b.does && !signal.aborted) tell({ ...b, ...(said.trim() ? { words: said.trim() } : {}) }), (said = '')
       })
       // Its conversation is not to be gone on in: the next message brings along what was said.
-      const text = w.changes ? prompt : `${prompt}\n\nHere you may read files, search and open web pages. Run no command: it would be refused.`
+      const text = `${prompt}\n\n${w.changes ? '' : 'Here you may read files, search and open web pages. Run no command: it would be refused. '}${GEMINI_SEES(w.changes)}`
       await toItsEnd((more) => is.call('session/prompt', { sessionId: id, prompt: more ?? [{ type: 'text', text }] }, 0), () => !said.trim() && !signal.aborted, no, 6)
       if (signal.aborted) throw signal.reason
       if (acpLocked(said)) throw new ProviderError('auth', 403, VERIFY)

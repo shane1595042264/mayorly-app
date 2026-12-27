@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, chmodSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Asker, TeamSettings } from '../core/index'
@@ -334,6 +334,51 @@ describe('the work', () => {
     expect((await ask('stop', { id: 'w2' })).text).toBe('It is stopping.')
     expect((await ask('check', { id: 'w2' })).text).toContain('stopped, ChatGPT had it')
     expect((await ask('stop', { id: 'w2' })).bad).toBe(true)
+  })
+
+  it('says of one stopped what it had done, said and written, and brings that along when somebody goes on', async () => {
+    let tells = (_b: WorkBit) => {}
+    const t = make({ gemini: (w, _p, tell, signal) => {
+      tells = tell
+      mkdirSync(join(w.folder, 'notes', 'node_modules'), { recursive: true })
+      writeFileSync(join(w.folder, 'notes', 'half.md'), 'x')
+      writeFileSync(join(w.folder, 'notes', 'node_modules', 'no.js'), 'x')
+      return until(signal)
+    } })
+    writeFileSync(join(project, 'old.md'), 'x')
+    utimesSync(join(project, 'old.md'), 1, 1)
+    const ask = await asks(t)
+    await ask('delegate', { title: 'Listen', task: 'Listen to all of it.', folder: project, changes: true })
+    tells({ does: 'reads part1.mp4', words: 'The first voice is clear.' })
+    expect((await ask('check', { wait_seconds: 0 })).text).toContain('Just now: reads part1.mp4. 1 file changed in its folder so far')
+    await ask('stop', { id: 'w1' })
+    const { text } = await ask('check', { id: 'w1' })
+    expect(text).toContain('It was stopped.\nIt had taken 1 steps; the last: reads part1.mp4.\nChanged in its folder in that time: notes/half.md.\nWhat it had said on the way:\nThe first voice is clear.'.replace('notes/', `notes${sep}`))
+    expect(t.team.view().jobs[0].wrote).toEqual({ files: [join('notes', 'half.md')], n: 1, others: false })
+    await ask('follow_up', { id: 'w1', message: 'Go on.' })
+    expect(t.got[1].prompt).toMatch(/Go on\.\n\nWhat was asked before:\nListen to all of it\.\n\nWhat came of it:\nIt was stopped\.\nThe first voice is clear\./)
+  })
+
+  it('has the lead hear of one that goes in circles while there is time, once', async () => {
+    let tells = (_b: WorkBit) => {}
+    const t = make({ gemini: (_w, _p, tell, signal) => ((tells = tell), until(signal)) })
+    const ask = await asks(t)
+    const empty = join(project, 'review')
+    mkdirSync(empty)
+    await ask('delegate', { title: 'Listen', task: 'a', folder: empty, changes: true })
+    const heard = ask('check', { wait_seconds: 20 })
+    for (let i = 0; i < 24; i++) tells({ does: 'reads part1.mp4', key: `part1 ${i % 6}` })
+    const { text, more } = await heard
+    expect(text).toMatch(/seems to go in circles: \d+ of its \d+ steps it had done before, and no file is changed/)
+    expect(more).toBeUndefined()
+    expect(t.team.view().jobs[0].circles).toBe(true)
+    expect((await ask('check', { wait_seconds: 0 })).more).toBe(true)
+    // One that writes is getting somewhere, however often it looks at the same thing.
+    await ask('delegate', { title: 'Build', task: 'b', folder: project, changes: true })
+    writeFileSync(join(project, 'made.md'), 'x')
+    for (let i = 0; i < 24; i++) tells({ does: 'runs npm test' })
+    await new Promise((r) => setTimeout(r, 60))
+    expect(t.team.view().jobs[0].circles).toBeUndefined()
   })
 
   it('refuses what makes no sense, and says why', async () => {

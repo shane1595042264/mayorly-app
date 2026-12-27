@@ -3,7 +3,7 @@ import { ArrowsClockwise, CaretRight, Check, Play, PushPin, Stop, Warning, X, ty
 import type { MayorlyState, TeamSettings } from '@core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId } from '../../../shared/ai/plans'
 import type { AskWho } from '../../../shared/ask'
-import { LEADS, mates, ROLE, type AiSession, type JobView, type LeadId, type TeamState, type TeamView } from '../../../shared/team'
+import { LEADS, mates, ROLE, wroteWords, type AiSession, type JobView, type LeadId, type TeamState, type TeamView } from '../../../shared/team'
 import { howLong, spentUntil, whenOf, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { PLAN_LOOK } from '../lib/planLook'
@@ -129,10 +129,10 @@ function Job({ j, now }: { j: JobView; now: number }) {
         <summary>
           <CaretRight size={13} weight="bold" className="ai-job-caret" aria-hidden />
           <AskerMark id={j.by} size={18} />
-          <span className="ai-job-title"><b>{j.title}</b><span className="dim">{PLAN_NAME[j.by]}{j.model ? ` · ${j.modelName || j.model}` : ''}{after} · {nameOf(j.folder)}{runs ? (j.does ? ` · ${j.does}` : '') : j.changes ? '' : ' · only looks'}</span></span>
+          <span className="ai-job-title"><b>{j.title}</b><span className="dim">{PLAN_NAME[j.by]}{j.model ? ` · ${j.modelName || j.model}` : ''}{after} · {nameOf(j.folder)}{runs ? (j.does ? ` · ${j.circles ? 'going in circles? ' : ''}${j.does}` : '') : j.changes ? '' : ' · only looks'}</span></span>
           <span className="ai-job-state"><I size={13} weight="bold" aria-hidden /> {says}{runs ? `, ${howLong(now - j.at)}` : j.state === 'done' && j.endedAt ? ` in ${howLong(j.endedAt - j.at)}` : ''}</span>
         </summary>
-        <p className="ai-job-says">{runs ? j.does || 'Starting.' : j.result || 'It said nothing.'}</p>
+        <p className="ai-job-says">{runs ? j.does || 'Starting.' : [j.result || 'It said nothing.', j.state !== 'done' && j.wrote ? wroteWords(j.wrote) : '', j.notes ?? ''].filter(Boolean).join('\n')}</p>
       </details>
       {runs && <button type="button" className="btn small" onClick={() => bridge.team?.stop(j.id)}><Stop size={13} aria-hidden /> Stop</button>}
     </li>

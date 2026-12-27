@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import type { Asker, TeamSettings } from '../core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError } from '../shared/ai/providers'
-import { folderWhy, jobModel, jobView, jobWords, mates, teamModels, workChoice, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit } from '../shared/team'
+import { folderWhy, goesRound, jobModel, jobView, jobWords, mates, teamModels, workChoice, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit, type Wrote } from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { AGENT_DIR, AGENT_PORT } from './agents'
 import { findNode } from './claudehook'
@@ -24,6 +25,8 @@ const TEAM_KEY = join(AGENT_DIR, 'team.key')
 /** So many are kept, and so many run at a time. */
 const KEEP = 40
 const AT_ONCE = 6
+/** So much of what one said on the way is kept, its end. */
+const NOTES = 6_000
 /** The lead waits no longer than this in one go: Codex gives up on a tool after a minute. */
 const WAIT_MS: Record<LeadId, number> = { claude: 240_000, chatgpt: 50_000 }
 
@@ -136,7 +139,28 @@ const run = (file: string, args: string[]): Promise<{ ok: boolean; out: string }
     execFile(file, args, { timeout: 30_000, windowsHide: true, cwd: homedir() }, (err, out, e) => done({ ok: !err, out: `${out ?? ''}${e ?? ''}`.trim() }))
   })
 
-const CLOSED = 'Mayorly was closed in the middle of it. What it had written is still there.'
+const CLOSED = 'Mayorly was closed in the middle of it.'
+
+/** What was changed in a folder in a time, for whoever has to go on from there; undefined where it is too much to look through. */
+export async function changedIn(folder: string, from: number, to: number): Promise<{ files: string[]; n: number } | undefined> {
+  const got: { file: string; at: number }[] = []
+  let seen = 0
+  const into = async (dir: string, deep: number): Promise<boolean> => {
+    for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      if (++seen > 20_000) return false
+      const file = join(dir, e.name)
+      if (e.isDirectory()) {
+        if (deep < 8 && !['node_modules', '.git'].includes(e.name) && !(await into(file, deep + 1))) return false
+      } else if (e.isFile()) {
+        const at = (await stat(file).catch(() => null))?.mtimeMs ?? 0
+        if (at >= from && at <= to) got.push({ file: relative(folder, file), at })
+      }
+    }
+    return true
+  }
+  if (!(await into(folder, 0))) return undefined
+  return { files: got.sort((a, b) => b.at - a.at).slice(0, 12).map((x) => x.file), n: got.length }
+}
 
 export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, port: AGENT_PORT }) {
   const now = o.now ?? Date.now
@@ -147,6 +171,10 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   const tasks = new Map<string, { task: string; internet: boolean }>()
   /** The lead has read how these ended. */
   const seen = new Set(jobs.map((j) => j.id))
+  /** Those of which the lead has heard that they go in circles. */
+  const told = new Set<string>()
+  /** What each that runs has done. */
+  const done = new Map<string, Set<string>>()
   const waits = new Set<() => void>()
   let sessions: AiSession[] = []
   let ready: TeamView['ready'] = 'off'
@@ -185,14 +213,53 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   const job = (id: unknown) => jobs.find((j) => j.id === id)
   const team = () => mates({ team: o.team(), askers: o.askers(), plans: o.plans.status(), usage: o.usage() }, now())
 
+  /** What it left in its folder, or has changed there so far. */
+  async function wroteOf(j: TeamJob): Promise<Wrote | undefined> {
+    // One that ran as Mayorly fell over: nobody knows until when.
+    if (!j.changes || j.endedAt === j.at) return undefined
+    const to = j.endedAt ?? now()
+    const w = await changedIn(j.folder, j.at, to + 1_000)
+    const near = (a: string, b: string) => a === b || a.startsWith(b + sep) || b.startsWith(a + sep)
+    return w && { ...w, others: jobs.some((k) => k.id !== j.id && k.changes && near(k.folder, j.folder) && k.at < to && (k.endedAt ?? Infinity) > j.at) }
+  }
+  /** One thing it does. Whoever does the same ones over and over is looked at, and the lead hears of it while there is time. */
+  function step(id: string, b: WorkBit) {
+    const key = b.key ?? b.does!
+    const had = done.get(id) ?? done.set(id, new Set()).get(id)!
+    const s = job(id)!.steps ?? { n: 0, again: 0 }
+    const steps = { n: s.n + 1, again: s.again + Number(had.has(key)) }
+    had.add(key)
+    put(id, { does: b.does, steps })
+    if (!goesRound(steps) || job(id)!.circles || steps.again % 5) return
+    void wroteOf(job(id)!).then((w) => {
+      const j = job(id)
+      if (j?.state !== 'runs' || (j.changes && (!w || w.n))) return
+      put(id, { circles: true })
+      log.info('[team]', `${id}: ${PLAN_NAME[j.by]} seems to go in circles, ${steps.again} of ${steps.n} steps done before`)
+      tell(true)
+      for (const f of [...waits]) f()
+    })
+  }
+
+  /** The same, kept with one that is over. */
+  async function left(j: TeamJob): Promise<Wrote | undefined> {
+    const wrote = await wroteOf(j).catch(() => undefined)
+    if (j.state !== 'runs' && wrote && job(j.id)?.endedAt === j.endedAt) {
+      put(j.id, { wrote })
+      save()
+      tell(true)
+    }
+    return wrote
+  }
   function ended(id: string, patch: Partial<TeamJob>) {
-    put(id, { ...patch, endedAt: now(), does: '' })
+    put(id, { ...patch, endedAt: now(), last: job(id)?.does, does: '', ...(patch.state === 'done' ? { notes: undefined, steps: undefined, last: undefined } : {}), circles: undefined })
     running.delete(id)
-    tasks.delete(id)
+    done.delete(id)
     save()
     tell(true)
     const j = job(id)!
     log.info('[team]', `${j.id}: ${j.state}, ${PLAN_NAME[j.by]}, ${Math.round((j.endedAt! - j.at) / 1000)} s`)
+    if (j.state !== 'done' && !closing) void left(j)
     for (const f of [...waits]) f()
   }
 
@@ -203,18 +270,20 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const { task, internet } = tasks.get(id)!
     let before: { by: PlanId; does: string } | null = null
     for (const [n, by] of order.entries()) {
-      put(id, { by, does: '', ...(n ? { model: undefined, modelName: undefined, effort: undefined } : {}) })
+      put(id, { by, does: '', steps: undefined, notes: undefined, circles: undefined, ...(n ? { model: undefined, modelName: undefined, effort: undefined } : {}) })
+      done.delete(id)
       const j = job(id)!
       tell(true)
       try {
-        const done = await o.plans.work(by, { folder: j.folder, changes: j.changes, internet, session: n ? null : session, ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}) }, session && !n ? task : workPrompt(j, task, before), (b) => {
+        const is = await o.plans.work(by, { folder: j.folder, changes: j.changes, internet, session: n ? null : session, ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}) }, session && !n ? task : workPrompt(j, task, before), (b) => {
           if (b.session) put(id, { session: b.session })
-          if (b.does) put(id, { does: b.does })
+          if (b.words) put(id, { notes: `${job(id)!.notes ?? ''}\n\n${b.words}`.trim().slice(-NOTES) })
+          if (b.does) step(id, b)
           tell()
         }, stop.signal)
-        return ended(id, { state: 'done', result: done.result, session: done.session ?? job(id)!.session })
+        return ended(id, { state: 'done', result: is.result, session: is.session ?? job(id)!.session })
       } catch (err) {
-        if (stop.signal.aborted) return ended(id, { state: 'stopped', result: closing ? CLOSED : 'It was stopped. What it had written is still there.' })
+        if (stop.signal.aborted) return ended(id, { state: 'stopped', result: closing ? CLOSED : 'It was stopped.' })
         const why = err instanceof Error ? err.message : String(err)
         log.warn('[team]', `${id}: ${PLAN_NAME[by]}: ${why}`)
         const next = order[n + 1]
@@ -255,6 +324,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const id = `w${(Math.max(0, ...jobs.map((j) => Number(j.id.slice(1)) || 0)) + 1)}`
     jobs = [{ id, title, ...(to === order[0] ? picked : {}), by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null, ...(from ? { from } : {}) }, ...jobs].slice(0, KEEP)
     tasks.set(id, { task, internet: a.internet === true })
+    for (const k of tasks.keys()) if (!job(k)) tasks.delete(k)
     save()
     log.info('[team]', `${id}: to ${PLAN_NAME[order[0]]}, ${changes ? 'may change files' : 'only looks'}`)
     void carry(id, order, null)
@@ -279,10 +349,12 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const order = whoNext(all, j.by)
     if (!order.length) return bad('Nobody is left to do it.')
     // Whoever takes it from another has heard nothing of it.
-    const task = can && j.session ? message : `${message}\n\nWhat was asked before, and reported:\n${j.title}\n${j.result.slice(0, 8_000)}`
+    const asked = tasks.get(j.id)?.task ?? j.title
+    const task = can && j.session ? message : `${message}\n\nWhat was asked before:\n${asked.slice(0, 20_000)}\n\nWhat came of it:\n${j.result.slice(0, 8_000)}${j.notes ? `\n${j.notes}` : ''}`
     tasks.set(j.id, { task, internet: false })
-    put(j.id, { session: can ? j.session : null, model: can ? choice.model : undefined, modelName: can ? choice.modelName : undefined, effort: can ? choice.effort : undefined, state: 'runs', at: now(), endedAt: null, result: '', does: '', before: [] })
+    put(j.id, { session: can ? j.session : null, model: can ? choice.model : undefined, modelName: can ? choice.modelName : undefined, effort: can ? choice.effort : undefined, state: 'runs', at: now(), endedAt: null, result: '', does: '', before: [], last: undefined, wrote: undefined })
     seen.delete(j.id)
+    told.delete(j.id)
     save()
     void carry(j.id, order, can ? j.session : null)
     return { text: `[${j.id}] ${PLAN_NAME[order[0]]}${jobModel(job(j.id)!)} is on it again.` }
@@ -293,7 +365,8 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (a.id !== undefined && !one) return bad('There is no such piece of work.')
     const ms = Math.min(WAIT_MS[o.team().lead], Math.max(0, (typeof a.wait_seconds === 'number' ? a.wait_seconds : 120) * 1000))
     const mine = (j: TeamJob) => (one ? j.id === one.id : !from || !j.from || j.from === from)
-    const news = () => jobs.filter((j) => mine(j) && j.state !== 'runs' && (one || !seen.has(j.id)))
+    // One that goes in circles is news as well, once.
+    const news = () => jobs.filter((j) => mine(j) && (j.state !== 'runs' ? one || !seen.has(j.id) : j.circles && !told.has(j.id)))
     const runs = () => jobs.filter((j) => mine(j) && j.state === 'runs')
     if (!news().length && runs().length && ms) {
       await new Promise<void>((done) => {
@@ -303,10 +376,13 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
         waits.add(is)
       })
     }
-    const list = [...news(), ...runs()]
-    const more = list.length > 0 && list.every((j) => j.state === 'runs')
+    const fresh = news()
+    const list = [...new Set([...fresh, ...runs()])]
+    const more = list.length > 0 && !fresh.length
     for (const j of list) if (j.state !== 'runs') seen.add(j.id)
-    return { ...(more ? { more } : {}), text: list.map((j) => jobWords(j, now())).join('\n\n') || 'Nothing runs, and nothing has ended since you looked last.' }
+    for (const j of fresh) if (j.state === 'runs') told.add(j.id)
+    const text = await Promise.all(list.map(async (j) => jobWords(j, now(), j.state === 'done' ? undefined : j.wrote ?? (await left(j)))))
+    return { ...(more ? { more } : {}), text: text.join('\n\n') || 'Nothing runs, and nothing has ended since you looked last.' }
   }
 
   async function call(name: string, args: Json, from: string): Promise<Answer> {

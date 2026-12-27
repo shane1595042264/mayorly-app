@@ -33,7 +33,19 @@ export interface TeamJob {
   session: string | null
   /** Which of the lead's conversations handed it over: two may lead at once, and each hears of its own. */
   from?: string
+  /** How many things it did, and how many of those it had done before, word for word. */
+  steps?: { n: number; again: number }
+  /** The last of them, where it did not get to its end. */
+  last?: string
+  /** What it said on the way: all there is to go by of one that was stopped. */
+  notes?: string
+  /** It does the same things over and over and nothing comes of it. */
+  circles?: boolean
+  /** What changed in its folder while it was at it, looked up once it had stopped. */
+  wrote?: Wrote
 }
+/** The files changed in a folder in a time, the latest first; `others`: somebody else worked there then too. */
+export interface Wrote { files: string[]; n: number; others: boolean }
 /** As the AI tab and the phone show it. */
 export type JobView = Omit<TeamJob, 'session' | 'before' | 'from'> & { before: PlanId[] }
 export const jobView = ({ session: _s, from: _f, before, ...j }: TeamJob): JobView => ({ ...j, before: before.map((b) => b.by), result: j.result.length > 6_000 ? `${j.result.slice(0, 6_000)}…` : j.result })
@@ -187,7 +199,7 @@ ${run} stop --id w1
 
 - Leave out \`--changes\` where it only reads or looks things up, and \`--to\` where anybody will do. \`--internet\` lets what it runs reach the internet, too.
 - \`--model\` and \`--effort\` are yours to choose, on \`follow_up\` too; \`team\` lists what each AI has.
-- \`wait\` ends when one of yours is through and prints its report; \`--id w1\` waits for that one. Run it in the background where you can and go on with something else. \`check\` only looks.
+- \`wait\` ends when one of yours is through and prints its report, or when one seems to go in circles; \`--id w1\` waits for that one. Run it in the background where you can and go on with something else. \`check\` only looks.
 - It runs outside of a sandbox: it talks to Mayorly on this computer.
 `
 }
@@ -215,7 +227,7 @@ export const TEAM_TOOLS = [
   },
   { name: 'check', description: 'How the work stands, with the report of what is done. Waits until one of them is through, or `wait_seconds` are over.', inputSchema: obj({ id: text('One piece of work; left out, all that run and what ended since you looked last.'), wait_seconds: { type: 'integer', minimum: 0, maximum: 240, description: 'How long to wait for one to end; 120 unless you say. 0 looks and returns.' } }), annotations: { title: 'See how it stands', readOnlyHint: true } },
   { name: 'follow_up', description: 'Say something more to whoever did a piece of work, in the same conversation: what to mend, or what comes next. It starts at once, as `delegate` does.', inputSchema: obj({ id: text('The piece of work.'), message: text('What to do now.'), model: MODEL, effort: EFFORT }, ['id', 'message']), annotations: { title: 'Say something more', ...NOTE } },
-  { name: 'stop', description: 'Stop a piece of work that runs. What it has written stays.', inputSchema: obj({ id: text('The piece of work.') }, ['id']), annotations: { title: 'Stop it', ...NOTE } },
+  { name: 'stop', description: 'Stop a piece of work that runs. Files it has changed stay as they are; `check` then says which, how far it got and what it had said.', inputSchema: obj({ id: text('The piece of work.') }, ['id']), annotations: { title: 'Stop it', ...NOTE } },
 ]
 
 /** In front of the task: what whoever gets it has to know of where it stands. */
@@ -227,17 +239,35 @@ ${PLAN_NAME[before.by]} had this before you and ran out in the middle${before.do
 
 ${task}`
 
+/**
+ * Google's program keeps only the last few films, sounds and pictures it has opened in front of the model and drops the earlier
+ * ones without a word. On 2026-12-26 three reviews of a film opened the same clips again and again for twenty minutes and
+ * more, each time what they had just forgotten, and wrote nothing.
+ */
+export const GEMINI_SEES = (changes: boolean): string => `Of the films, sounds and pictures you open, only the last two or three stay in front of you; earlier ones are dropped without a word. So open one at a time, a film in pieces of 30 seconds at most, and before you open the next, write down what you saw and heard in it, with the seconds, ${changes ? 'in the file you are to write or in your own words' : 'in your own words'}. Open no piece twice: go by your notes, and say in the report what you are not sure of.`
+
 /** How long ago, or how long it took. */
 const took = (j: TeamJob, now: number) => howLong((j.endedAt ?? now) - j.at)
 const REPORT = 24_000
 /** One piece of work as the lead reads it. */
-export function jobWords(j: TeamJob, now: number): string {
+/** `wrote`: what is changed in its folder up to now. */
+export function jobWords(j: TeamJob, now: number, wrote: Wrote | undefined = j.wrote): string {
   const who = `${PLAN_NAME[j.by]}${jobModel(j)}${j.before.length ? ` (after ${j.before.map((b) => `${PLAN_NAME[b.by]}: ${b.why}`).join('; ')})` : ''}`
-  if (j.state === 'runs') return `[${j.id}] ${j.title}: ${who} is on it, ${took(j, now)} so far. ${j.does ? `Just now: ${j.does}` : 'Starting.'}`
+  if (j.state === 'runs') return `[${j.id}] ${j.title}: ${who} is on it, ${took(j, now)} so far. ${j.does ? `Just now: ${j.does}` : 'Starting.'}${
+    j.circles ? `. It seems to go in circles: ${j.steps?.again ?? 0} of its ${j.steps?.n ?? 0} steps it had done before${j.changes ? ', and no file is changed' : ''}. Stop it, and give it in smaller pieces or to another one`
+      : j.changes && wrote && j.does ? `. ${wrote.n ? `${wrote.n} ${wrote.n === 1 ? 'file' : 'files'} changed in its folder so far` : 'No file changed in its folder yet'}` : ''}`
+  const left = j.state === 'done' ? '' : [
+    j.steps?.n ? `It had taken ${j.steps.n} steps${j.steps.again > 4 ? `, ${j.steps.again} of them the same as before` : ''}${j.last ? `; the last: ${j.last}` : ''}.` : '',
+    j.changes && wrote ? wroteWords(wrote) : '', j.notes ? `What it had said on the way:\n${j.notes}` : '',
+  ].filter(Boolean).map((x) => `\n${x}`).join('')
   const how = j.state === 'done' ? `done by ${who} in ${took(j, now)}` : j.state === 'stopped' ? `stopped, ${who} had it` : `not done, ${who} had it`
   const cut = j.result.length > REPORT ? `${j.result.slice(0, REPORT)}\n[cut here: ${j.result.length - REPORT} characters more]` : j.result
-  return `[${j.id}] ${j.title}: ${how}.\n${j.state === 'done' ? 'Its report' : 'Why'}: ${cut || (j.state === 'done' ? 'it said nothing' : 'nothing was said')}`
+  return `[${j.id}] ${j.title}: ${how}.\n${j.state === 'done' ? 'Its report' : 'Why'}: ${cut || (j.state === 'done' ? 'it said nothing' : 'nothing was said')}${left}`
 }
+/** What a piece of work left in its folder. */
+export const wroteWords = (w: Wrote): string => w.n ? `Changed in its folder in that time: ${w.files.join(', ')}${w.n > w.files.length ? ` and ${w.n - w.files.length} more` : ''}.${w.others ? ' Somebody else worked there too.' : ''}` : 'No file in its folder was changed.'
+/** Ten things done over, and more than half of it: by then three reviews of a film had been at it for a quarter of an hour. */
+export const goesRound = (s: { n: number; again: number }): boolean => s.again >= 10 && s.again * 2 >= s.n
 
 // ---- how the programs tell of their work ----
 
@@ -256,8 +286,8 @@ const short = (x: unknown, n = 110): string => {
 }
 const nameOf = (path: unknown) => String(path ?? '').split(/[\\/]/).at(-1) ?? ''
 
-/** One line of a program's own telling: the conversation's id, what it does, what it said last, and how it ended. */
-export interface WorkBit { session?: string; does?: string; says?: string; over?: 'done'; failed?: string }
+/** One line of a program's own telling: the conversation's id, what it does (`key`: with all that tells it from another like it), what it says on the way and at the end, and how it ended. */
+export interface WorkBit { session?: string; does?: string; key?: string; words?: string; says?: string; over?: 'done'; failed?: string }
 
 /** `codex exec --json`. */
 export function codexWork(line: string): WorkBit {
@@ -269,9 +299,9 @@ export function codexWork(line: string): WorkBit {
   if (x.type === 'turn.failed') return { failed: String(x.error?.message ?? 'it gave up') }
   if (x.type === 'error') return { failed: String(x.message ?? 'it gave up') }
   if (x.type !== 'item.started' && x.type !== 'item.completed') return {}
-  if (i?.type === 'agent_message' && typeof i.text === 'string') return i.phase === 'commentary' ? { does: short(i.text) } : { says: i.text.trim() }
+  if (i?.type === 'agent_message' && typeof i.text === 'string') return i.phase === 'commentary' ? { does: short(i.text), words: i.text.trim() } : { says: i.text.trim() }
   if (x.type === 'item.completed') return {}
-  if (i?.type === 'command_execution') return { does: `runs ${short(i.command, 90)}` }
+  if (i?.type === 'command_execution') return { does: `runs ${short(i.command, 90)}`, key: `runs ${i.command}` }
   if (i?.type === 'file_change') return { does: `writes ${short((Array.isArray(i.changes) ? (i.changes as Json[]) : []).map((c) => nameOf(c.path)).join(', '), 90) || 'files'}` }
   if (i?.type === 'web_search') return { does: i.query ? `looks up ${short(i.query, 90)}` : 'looks something up' }
   return {}
@@ -284,15 +314,19 @@ export function claudeWork(line: string): WorkBit {
   if (x.type === 'system' && x.subtype === 'init') return { session: String(x.session_id) }
   if (x.type === 'result') return x.is_error || (x.subtype && x.subtype !== 'success') ? { failed: String(x.result ?? (Array.isArray(x.errors) ? x.errors.join(' ') : '') ?? '').trim() || String(x.subtype) } : { says: String(x.result ?? '').trim(), over: 'done' }
   if (x.type !== 'assistant' || x.parent_tool_use_id) return {}
-  const use = (Array.isArray(x.message?.content) ? (x.message.content as Json[]) : []).filter((c) => c?.type === 'tool_use').at(-1)
-  if (!use) return {}
+  const all = Array.isArray(x.message?.content) ? (x.message.content as Json[]) : []
+  const said = all.filter((c) => c?.type === 'text').map((c) => String(c.text ?? '')).join('\n').trim()
+  const words = said ? { words: said } : {}
+  const use = all.filter((c) => c?.type === 'tool_use').at(-1)
+  if (!use) return words
   const i = (use.input ?? {}) as Json
   const n = String(use.name)
-  if (n === 'Bash') return { does: `runs ${short(i.description ?? i.command, 90)}` }
-  if (/^(?:Edit|Write|NotebookEdit)$/.test(n)) return { does: `writes ${short(nameOf(i.file_path ?? i.notebook_path), 90)}` }
-  if (n === 'WebSearch') return { does: `looks up ${short(i.query, 90)}` }
-  if (n === 'Read' || n === 'Grep' || n === 'Glob') return { does: `reads ${short(nameOf(i.file_path ?? i.path) || i.pattern, 90)}` }
-  return { does: `uses ${short(n.replace(/^mcp__/, '').replace(/__/g, ' '), 90)}` }
+  const more = { ...words, key: `${n} ${JSON.stringify(i)}` }
+  if (n === 'Bash') return { does: `runs ${short(i.description ?? i.command, 90)}`, ...more }
+  if (/^(?:Edit|Write|NotebookEdit)$/.test(n)) return { does: `writes ${short(nameOf(i.file_path ?? i.notebook_path), 90)}`, ...more }
+  if (n === 'WebSearch') return { does: `looks up ${short(i.query, 90)}`, ...more }
+  if (n === 'Read' || n === 'Grep' || n === 'Glob') return { does: `reads ${short(nameOf(i.file_path ?? i.path) || i.pattern, 90)}`, ...more }
+  return { does: `uses ${short(n.replace(/^mcp__/, '').replace(/__/g, ' '), 90)}`, ...more }
 }
 
 /** An update of a conversation over the Agent Client Protocol (Google's agy). */
@@ -300,7 +334,11 @@ export function acpWork(line: string, sessionId: string): WorkBit & { bit?: stri
   const p = parse(line)?.params as Json | undefined
   const u = p?.sessionId === sessionId ? (p.update as Json | undefined) : undefined
   if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') return { bit: String(u.content.text ?? '') }
-  if (u?.sessionUpdate === 'tool_call') return { does: short(u.title, 90) || 'uses a tool' }
+  if (u?.sessionUpdate === 'tool_call') {
+    // A file it opens is told by the whole way to it.
+    const file = /^File (.+)$/.exec(String(u.title ?? ''))?.[1]
+    return { does: file ? `reads ${short(nameOf(file), 90)}` : short(u.title, 90) || 'uses a tool', key: `${u.title} ${JSON.stringify(u.rawInput ?? null)}` }
+  }
   return {}
 }
 /** What it asks leave for: looking always, writing and running where the work may change files, and nothing thrown away. */

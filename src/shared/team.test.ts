@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState } from '../core/index'
 import { agyModels, codexModels, geminiModels, planUnknown, type PlanStatus } from './ai/plans'
-import { acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, jobView, jobWords, teamModels, workChoice, teamSkill, mates, roleOf, sessionLink, sortSessions, teamBrief, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob } from './team'
+import { acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, goesRound, jobView, jobWords, teamModels, workChoice, teamSkill, mates, roleOf, sessionLink, sortSessions, teamBrief, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob } from './team'
 import type { PlanUsage, UsageView } from './usage'
 
 const NOW = Date.UTC(2026, 11, 26, 20)
@@ -84,7 +84,7 @@ describe('where they work', () => {
 it('reads how each program tells of its work', () => {
   const c = (x: object) => codexWork(JSON.stringify(x))
   expect(c({ type: 'thread.started', thread_id: 'T' })).toEqual({ session: 'T' })
-  expect(c({ type: 'item.completed', item: { type: 'agent_message', text: 'I start.', phase: 'commentary' } })).toEqual({ does: 'I start.' })
+  expect(c({ type: 'item.completed', item: { type: 'agent_message', text: 'I start.', phase: 'commentary' } })).toEqual({ does: 'I start.', words: 'I start.' })
   expect(c({ type: 'item.completed', item: { type: 'agent_message', text: 'All done.', phase: 'final_answer' } })).toEqual({ says: 'All done.' })
   expect(c({ type: 'item.started', item: { type: 'file_change', changes: [{ path: '/p/a.ts' }, { path: '/p/b.ts' }] } })).toEqual({ does: 'writes a.ts, b.ts' })
   expect(c({ type: 'turn.failed', error: { message: 'no' } })).toEqual({ failed: 'no' })
@@ -92,13 +92,18 @@ it('reads how each program tells of its work', () => {
   expect(codexWork('not json')).toEqual({})
   const l = (x: object) => claudeWork(JSON.stringify(x))
   expect(l({ type: 'system', subtype: 'init', session_id: 'S' })).toEqual({ session: 'S' })
-  expect(l({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }] } })).toEqual({ does: 'runs Run the tests' })
-  expect(l({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: '/p/x.md' } }] } })).toEqual({ does: 'writes x.md' })
+  expect(l({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test', description: 'Run the tests' } }] } })).toEqual({ does: 'runs Run the tests', key: 'Bash {"command":"npm test","description":"Run the tests"}' })
+  expect(l({ type: 'assistant', message: { content: [{ type: 'text', text: 'It fails at the date.' }] } })).toEqual({ words: 'It fails at the date.' })
+  expect(l({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: '/p/x.md' } }] } })).toMatchObject({ does: 'writes x.md' })
   expect(l({ type: 'result', subtype: 'success', result: 'Done.' })).toEqual({ says: 'Done.', over: 'done' })
   expect(l({ type: 'result', subtype: 'success', is_error: true, result: 'limit' })).toEqual({ failed: 'limit' })
   const a = (update: object, sessionId = 'S') => acpWork(JSON.stringify({ method: 'session/update', params: { sessionId, update } }), 'S')
   expect(a({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } })).toEqual({ bit: 'hi' })
-  expect(a({ sessionUpdate: 'tool_call', title: 'Search' })).toEqual({ does: 'Search' })
+  expect(a({ sessionUpdate: 'tool_call', title: 'Search' })).toMatchObject({ does: 'Search' })
+  // Two pieces of one film are two things done; the same one again is not.
+  const film = (EndTime: number) => a({ sessionUpdate: 'tool_call', title: 'File ../../p/part1.mp4', rawInput: { EndTime } })
+  expect(film(30).does).toBe('reads part1.mp4')
+  expect([film(30).key === film(60).key, film(30).key === film(30).key]).toEqual([false, true])
   expect(a({ sessionUpdate: 'tool_call', title: 'Search' }, 'other')).toEqual({})
 })
 
@@ -108,6 +113,17 @@ it('tells the lead how a piece of work stands, and a report is never cut without
   const long = jobWords({ ...j, state: 'done', endedAt: NOW, result: 'x'.repeat(30_000) }, NOW)
   expect(long).toMatch(/\[cut here: 6000 characters more\]$/)
   expect(jobWords({ ...j, state: 'failed', endedAt: NOW, result: '' }, NOW)).toMatch(/not done.*\nWhy: nothing was said$/)
+})
+
+it('tells the lead what one left that did not get to its end, and of one that goes in circles', () => {
+  const j: TeamJob = { id: 'w3', title: 'Listen', by: 'gemini', before: [], folder: '/p', changes: true, state: 'runs', at: NOW - 20 * 60_000, endedAt: null, does: 'reads part1.mp4', result: '', session: null, steps: { n: 44, again: 32 } }
+  const none = { files: [], n: 0, others: false }
+  expect(jobWords(j, NOW, none)).toBe('[w3] Listen: Gemini is on it, 20 min so far. Just now: reads part1.mp4. No file changed in its folder yet')
+  expect(jobWords({ ...j, circles: true }, NOW, none)).toContain('It seems to go in circles: 32 of its 44 steps it had done before, and no file is changed. Stop it, and')
+  const over = { ...j, state: 'stopped' as const, endedAt: NOW, does: '', last: 'reads part1.mp4', result: 'It was stopped.', notes: 'The first voice is clear.' }
+  expect(jobWords({ ...over, wrote: none }, NOW)).toBe('[w3] Listen: stopped, Gemini had it.\nWhy: It was stopped.\nIt had taken 44 steps, 32 of them the same as before; the last: reads part1.mp4.\nNo file in its folder was changed.\nWhat it had said on the way:\nThe first voice is clear.')
+  expect(jobWords({ ...over, wrote: { files: ['b.md', 'a.md'], n: 5, others: true } }, NOW)).toContain('Changed in its folder in that time: b.md, a.md and 3 more. Somebody else worked there too.')
+  expect([goesRound({ n: 44, again: 32 }), goesRound({ n: 12, again: 9 }), goesRound({ n: 60, again: 12 })]).toEqual([true, false, false])
 })
 
 describe('the sessions', () => {

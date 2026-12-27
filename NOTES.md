@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## The leader sees what a stopped AI left
+
+- When work is stopped or cut off, the leading AI now reads how far it got, which files it changed, if any, and what it said on the way. Before, it only heard that it was stopped.
+- An AI that does the same few things over and over with nothing to show for it is pointed out to the leader while there is still time.
+- Gemini gets through films and long recordings now. It used to forget the first part while opening the next, and started over until somebody stopped it.
+
 ## Whose usage it is
 
 - Gemini's bar shows what Gemini does in Mayorly and for your other AIs now. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app, and only the app's page was read. The AI tab shows both. <!-- phone: Gemini's bar shows what Gemini does in Mayorly and for your other AIs. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app. -->
