@@ -33,6 +33,20 @@ APP=$(ls -d dist/mac*/Mayorly.app 2>/dev/null | head -1)
 # Wait until it is really gone; a new instance started while the old one is still quitting
 # loses the lock and exits, leaving the old build running from a bundle that no longer exists.
 running() { pgrep -f "Mayorly.app/Contents/MacOS/Mayorly|electron-vite dev|Mayorly/node_modules/electron/dist/Electron.app" >/dev/null 2>&1; }
+# Work that one AI handed to another (Orchestrator mode) stops for good as the app quits: wait for a moment without any.
+# After an hour it gives up and changes nothing. SHIP_NOW=1 goes ahead.
+WORK="$HOME/Library/Application Support/Mayorly/team.json"
+working() { [ -z "${SHIP_NOW:-}" ] && running && grep -q '"state": *"runs"' "$WORK" 2>/dev/null; }
+if working; then
+  echo "ship-mac: built. AIs are at work in Mayorly; it is installed as soon as they are through"
+  LEFT=1200
+  while working; do
+    LEFT=$((LEFT - 1))
+    [ "$LEFT" -gt 0 ] || { echo "ship-mac: they are still at work after an hour; nothing was installed" >&2; exit 1; }
+    sleep 3
+  done
+fi
+
 # A release the app has downloaded is installed by Squirrel's ShipIt as the app quits, which would
 # put that older build over this one, or race the copy below. Drop it before quitting, and again
 # after in case a download finished in between; the app fetches a newer release again by itself.
