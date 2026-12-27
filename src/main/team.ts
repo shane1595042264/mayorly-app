@@ -153,7 +153,8 @@ export async function changedIn(folder: string, from: number, to: number): Promi
         if (deep < 8 && !['node_modules', '.git'].includes(e.name) && !(await into(file, deep + 1))) return false
       } else if (e.isFile()) {
         const at = (await stat(file).catch(() => null))?.mtimeMs ?? 0
-        if (at >= from && at <= to) got.push({ file: relative(folder, file), at })
+        // Linux stamps a file by a clock that ticks every few milliseconds, so one written at once seems older than the work.
+        if (at >= from - 20 && at <= to) got.push({ file: relative(folder, file), at })
       }
     }
     return true

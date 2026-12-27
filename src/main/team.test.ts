@@ -19,7 +19,7 @@ vi.mock('./log', () => ({ log: { info: () => {}, warn: () => {} } }))
 vi.mock('./agents', () => ({ AGENT_DIR: join(home, '.mayorly'), AGENT_PORT: 0 }))
 vi.mock('./claudehook', () => ({ findNode: async () => process.execPath }))
 vi.mock('node:os', async (real) => ({ ...(await real<typeof import('node:os')>()), homedir: () => home }))
-const { makeTeam } = await import('./team')
+const { changedIn, makeTeam } = await import('./team')
 
 type Do = (w: Work, prompt: string, tell: (b: WorkBit) => void, signal: AbortSignal) => Promise<{ result: string; session: string | null }>
 const settings = (over: Partial<TeamSettings> = {}): TeamSettings => ({ on: true, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' }, ...over })
@@ -357,6 +357,16 @@ describe('the work', () => {
     expect(t.team.view().jobs[0].wrote).toEqual({ files: [join('notes', 'half.md')], n: 1, others: false })
     await ask('follow_up', { id: 'w1', message: 'Go on.' })
     expect(t.got[1].prompt).toMatch(/Go on\.\n\nWhat was asked before:\nListen to all of it\.\n\nWhat came of it:\nIt was stopped\.\nThe first voice is clear\./)
+  })
+
+  it('counts a file written in the first instant, whose time is a little behind the clock, and none from before', async () => {
+    const at = Date.now()
+    const own = mkdtempSync(join(project, 'own-'))
+    for (const [name, before] of [['now.md', 6], ['before.md', 500]] as const) {
+      writeFileSync(join(own, name), 'x')
+      utimesSync(join(own, name), (at - before) / 1000, (at - before) / 1000)
+    }
+    expect(await changedIn(own, at, at + 1_000)).toEqual({ files: ['now.md'], n: 1 })
   })
 
   it('has the lead hear of one that goes in circles while there is time, once', async () => {
