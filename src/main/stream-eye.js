@@ -222,6 +222,8 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     var first = true
     // A mute asked for while no video played: done on the first one that does.
     var pendingMute = false
+    // Sound asked back while the muted video was gone: the same.
+    var pendingSound = false
     var hadFocus = false
     var wasLive = false
     var noteFocus = function () {
@@ -345,10 +347,11 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
         if (silent(v) !== on) v.muted = on
       }, 400)
     }
-    // A change of sound that is not the eye's own (within a moment of its click) is yours: the
-    // eye lets go, and never unmutes what you set. The mark in sessionStorage outlives a reload of
-    // the tab, since Twitch and YouTube keep the button's mute as the page's own choice.
-    var ownAt = 0
+    // Sound back on the video it muted is yours: the eye lets go, and never unmutes what you set
+    // from then on. A change that leaves it silent says nothing of you: Twitch sets the volume anew
+    // for each ad, and taken for yours that had the stream stay muted as you came back to it. The
+    // mark in sessionStorage outlives a reload of the tab, since Twitch and YouTube keep the
+    // button's mute as the page's own choice.
     var KEY = 'mayorly-muted'
     var remember = function (on) {
       try {
@@ -357,10 +360,7 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       } catch (e) {}
     }
     var onVolume = function () {
-      // Sound back on the held video is never the eye's doing: you took it over.
-      if (mutedBy && !silent(mutedBy)) return letGo()
-      if (Date.now() - ownAt < 1500) return
-      letGo()
+      if (mutedBy && !silent(mutedBy)) letGo()
     }
     var letGo = function () {
       if (mutedBy) mutedBy.removeEventListener('volumechange', onVolume)
@@ -374,7 +374,6 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
     }
     var mute = function (v) {
       if (!v || silent(v) || mutedBy) return
-      ownAt = Date.now()
       setMuted(v, true)
       hold(v)
     }
@@ -382,8 +381,17 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
       var v = mutedBy
       if (!v) return
       letGo()
-      ownAt = Date.now()
-      if (v.isConnected && silent(v)) setMuted(v, false)
+      // Gone from the page with none in its place yet: the next one that plays is heard again.
+      if (!v.isConnected) pendingSound = true
+      else if (silent(v)) setMuted(v, false)
+    }
+    // The player may be loaded anew with another video and stay muted: the mute goes along, or there
+    // is nothing to undo as you come back. Never while the old one is there: a page has muted
+    // previews of its own.
+    var follow = function (v) {
+      if (!mutedBy || v === mutedBy || mutedBy.isConnected) return
+      letGo()
+      if (silent(v)) hold(v)
     }
     var post = function (m) {
       return new Promise(function (resolve) {
@@ -456,9 +464,14 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
           }
         } catch (e) {}
       }
+      if (found) follow(found.v)
       if (pendingMute && found) {
         pendingMute = false
         mute(found.v)
+      }
+      if (pendingSound && found) {
+        pendingSound = false
+        if (silent(found.v)) setMuted(found.v, false)
       }
       var now = Date.now()
       var r = null
@@ -501,6 +514,7 @@ if (typeof chrome === 'object' && chrome && chrome.runtime && chrome.runtime.id)
         // Muted by a death that switched you away; Mayorly says when to unmute (back on its task, or
         // the rule or muting turned off), and being read again means the same.
         if (r.mute === true) {
+          pendingSound = false
           // No video the eye reads (an ad in another shape): whatever plays, else the next that does.
           var mv = found ? found.v : anyVideo()
           if (mv) mute(mv)

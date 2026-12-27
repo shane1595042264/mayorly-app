@@ -5,6 +5,9 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
+- **1.16.0 gives a stream its sound back** as you return to it: Twitch sets the volume anew for each
+  ad, which the extension took for a change of yours and then left the stream muted. 1.15.0 was
+  never uploaded; 1.16.0 has what is new in it as well, and asks for no more than it did.
 - **1.15.0 mutes YouTube TV** as the desk leaves the couch (MAYOR-135). It asks for one more site,
   tv.youtube.com, so Chrome turns the extension off at the update until its person allows that.
 - **2026-12-25: 1.14.0 is submitted and pending review**, to be published by itself once it has passed.
@@ -29,13 +32,13 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
   steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
-## Upload 1.15.0
+## Upload 1.16.0
 
-The package: `mayorly-chrome-extension-store-1.15.0.zip`, on the newest release at
+The package: `mayorly-chrome-extension-store-1.16.0.zip`, on the newest release at
 https://github.com/shane1595042264/mayorly-app/releases/latest.
 
 1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
-2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.15.0.
+2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.16.0.
 3. **Store listing**, **Description**: select all, delete, paste [Description](#description).
    **Save draft**.
 4. **Privacy**: replace **Single purpose** with [Single purpose](#single-purpose) and the

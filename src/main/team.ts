@@ -217,7 +217,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   /** What it left in its folder, or has changed there so far. */
   async function wroteOf(j: TeamJob): Promise<Wrote | undefined> {
     // One that ran as Mayorly fell over: nobody knows until when.
-    if (!j.changes || j.endedAt === j.at) return undefined
+    if (!j.changes || (j.result === CLOSED && j.endedAt === j.at)) return undefined
     const to = j.endedAt ?? now()
     const w = await changedIn(j.folder, j.at, to + 1_000)
     const near = (a: string, b: string) => a === b || a.startsWith(b + sep) || b.startsWith(a + sep)

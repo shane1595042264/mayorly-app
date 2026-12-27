@@ -275,7 +275,7 @@ describe('the hook', { timeout: 30_000 }, () => {
 
 describe('the extension', () => {
   it('carries the stream eye beside the prompt watcher, and both scripts parse', () => {
-    expect(MANIFEST.version).toBe('1.15.0')
+    expect(MANIFEST.version).toBe('1.16.0')
     expect(MANIFEST.content_scripts[1]).toMatchObject({ js: ['stream-eye.js'], matches: STREAM_MATCHES, all_frames: true })
     expect(STREAM_MATCHES).toContain('https://www.twitch.tv/*')
     expect(() => new Script(BACKGROUND)).not.toThrow()
@@ -308,7 +308,7 @@ describe('the extension', () => {
   it('makes a copy for anyone with no token, which pairs before it posts', () => {
     const files = extensionFiles('// eye', '')
     expect(files['config.js']).toBe('self.MAYORLY = {"port":47731,"token":""}\n')
-    expect(JSON.parse(files['manifest.json']).version).toBe('1.15.0')
+    expect(JSON.parse(files['manifest.json']).version).toBe('1.16.0')
     expect(files['background.js']).toContain("fetch(base + '/pair', { method: 'POST' })")
     expect(extensionFiles('// eye', 'tok')['config.js']).toContain('"token":"tok"')
   })
@@ -323,11 +323,11 @@ describe('the extension', () => {
         calls.push({ url, token: init?.headers?.['X-Mayorly-Token'] })
         expect(init?.method).toBe('POST')
         // Every post but the pairing names the version, so a missed hello costs the app nothing.
-        if (!url.endsWith('/pair')) expect(init?.headers?.['X-Mayorly-Version']).toBe('1.15.0')
+        if (!url.endsWith('/pair')) expect(init?.headers?.['X-Mayorly-Version']).toBe('1.16.0')
         if (url.endsWith('/pair')) return { ok: true, status: 200, json: async () => ({ token: 'tok' }) }
         return { ok: true, status: 204, json: async () => null }
       },
-      chrome: { runtime: { getManifest: () => ({ version: '1.15.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+      chrome: { runtime: { getManifest: () => ({ version: '1.16.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
     }
     new Script(BACKGROUND).runInNewContext(sandbox)
     listener!({ app: 'chatgpt-web', event: 'prompt' }, {}, () => {})
@@ -351,12 +351,12 @@ describe('the extension', () => {
         if (url.endsWith('/feedback')) bodies.push(JSON.parse(init!.body!))
         return { ok: true, status: 200, json: async () => ({ key: 'MAYOR-99' }) }
       },
-      chrome: { runtime: { getManifest: () => ({ version: '1.15.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+      chrome: { runtime: { getManifest: () => ({ version: '1.16.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
     }
     new Script(BACKGROUND).runInNewContext(sandbox)
     const ask = (m: unknown) => new Promise((ok) => expect(listener!(m, {}, ok)).toBe(true))
     expect(await ask({ mayorly: 'feedback', text: 'the popup works', site: 'gemini.google.com' })).toEqual({ key: 'MAYOR-99' })
-    expect(bodies).toEqual([{ text: 'the popup works', screenshot: null, site: 'gemini.google.com', version: '1.15.0' }])
+    expect(bodies).toEqual([{ text: 'the popup works', screenshot: null, site: 'gemini.google.com', version: '1.16.0' }])
     up = false
     expect(await ask({ mayorly: 'feedback', text: 'and now?' })).toEqual({ error: 'Mayorly is not running on this computer' })
   })
@@ -374,7 +374,7 @@ describe('the extension', () => {
         if (answer === 'refused') return { ok: false, status: url.endsWith('/pair') ? 403 : 403, json: async () => null }
         return { ok: true, status: 204, json: async () => null }
       },
-      chrome: { runtime: { getManifest: () => ({ version: '1.15.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
+      chrome: { runtime: { getManifest: () => ({ version: '1.16.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } } },
     }
     new Script(BACKGROUND).runInNewContext(sandbox)
     const ask = (m: unknown) => new Promise((ok) => expect(listener!(m, {}, ok)).toBe(true))
@@ -403,7 +403,7 @@ describe('the extension', () => {
         return door in answer ? { ok: true, status: 200, json: async () => answer![door] } : { ok: false, status: 403, json: async () => null }
       },
       chrome: {
-        runtime: { getManifest: () => ({ version: '1.15.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } },
+        runtime: { getManifest: () => ({ version: '1.16.0' }), onInstalled: { addListener: () => {} }, onMessage: { addListener: (f: typeof listener) => { listener = f } } },
         tabs: { onActivated: { addListener: (f: typeof turned) => { turned = f } } },
         action: { setBadgeText: (b: { text: string }) => badges.push(b.text), setBadgeBackgroundColor: () => {} },
       },
@@ -436,7 +436,7 @@ describe('the extension', () => {
       importScripts: () => { sandbox.self.MAYORLY = { port: 47731, token: 'tok' } },
       fetch: async () => ({ ok: true, status: 204, json: async () => null }),
       chrome: {
-        runtime: { getManifest: () => ({ version: '1.15.0' }), onInstalled: { addListener: (f: typeof installed) => { installed = f } }, onMessage: { addListener: () => {} } },
+        runtime: { getManifest: () => ({ version: '1.16.0' }), onInstalled: { addListener: (f: typeof installed) => { installed = f } }, onMessage: { addListener: () => {} } },
         tabs: { query: (_q: unknown, f: (tabs: { id: number }[]) => void) => f([{ id: 7 }]) },
         scripting: { executeScript: async (o: { files: string[] }) => { injected.push(...o.files) } },
       },

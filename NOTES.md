@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## A stream you come back to is heard again
+
+- A Twitch stream that Mayorly muted when an ad began could stay muted as you came back to it. Twitch changes the volume by itself for each ad, and Mayorly took that for you. It needs the browser extension's version 1.16.0, which your browser gets by itself once Google has approved it.
+
 ## The leader sees what a stopped AI left
 
 - When work is stopped or cut off, the leading AI now reads how far it got, which files it changed, if any, and what it said on the way. Before, it only heard that it was stopped.
@@ -65,7 +69,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - The AI bars have a grey mark for each day now. Count the grey ones after the white one: that many whole days are left before the reset.
 - Skydive has the white mark as well, at ChatGPT's pace, since they share one week. Its own part is blue, what the rest of ChatGPT used is a paler blue.
 - What a bar says as you point at it is no longer cut off, and no longer lands on the task's name.
-- YouTube TV goes quiet as you switch from the couch to a task, and is heard again as you go back. It needs the extension's version 1.15.0: once it is updated your browser asks you to allow tv.youtube.com.
+- YouTube TV goes quiet as you switch from the couch to a task, and is heard again as you go back. It needs the extension's version 1.16.0: once it is updated your browser asks you to allow tv.youtube.com.
 
 ## Your AIs, in your order
 
