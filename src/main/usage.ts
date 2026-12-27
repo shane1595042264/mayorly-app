@@ -100,7 +100,11 @@ export function makeUsage(o: UsageDeps): Usage {
     tried[id] = now()
     const p = ask(id).catch((err: unknown): PlanUsage => ({ ...usageUnknown(id), is: 'failed', why: err instanceof Error ? err.message : String(err) })).then((is) => {
       const was = plans[id]
-      plans = { ...plans, [id]: newer(was, is) }
+      const next = newer(was, is)
+      plans = { ...plans, [id]: next }
+      for (const l of next.limits) {
+        if (l.early && l.early.at !== was.limits.find((x) => x.id === l.id)?.early?.at) log.info('[usage]', `${USAGE_NAME[id]}'s ${l.name.toLowerCase()} began anew early, ${Math.round(l.early.used)}% was used.`)
+      }
       if (is.is !== was.is || is.why !== was.why) log.info('[usage]', `${USAGE_NAME[id]}: ${is.is}${is.plan ? ` (${is.plan})` : ''}${is.why ? `, ${is.why}` : ''}`)
       reading.delete(id)
       save()

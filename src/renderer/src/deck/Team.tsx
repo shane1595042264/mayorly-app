@@ -129,7 +129,7 @@ function Job({ j, now }: { j: JobView; now: number }) {
         <summary>
           <CaretRight size={13} weight="bold" className="ai-job-caret" aria-hidden />
           <AskerMark id={j.by} size={18} />
-          <span className="ai-job-title"><b>{j.title}</b><span className="dim">{PLAN_NAME[j.by]}{after} · {nameOf(j.folder)}{runs ? (j.does ? ` · ${j.does}` : '') : j.changes ? '' : ' · only looks'}</span></span>
+          <span className="ai-job-title"><b>{j.title}</b><span className="dim">{PLAN_NAME[j.by]}{j.model ? ` · ${j.modelName || j.model}` : ''}{after} · {nameOf(j.folder)}{runs ? (j.does ? ` · ${j.does}` : '') : j.changes ? '' : ' · only looks'}</span></span>
           <span className="ai-job-state"><I size={13} weight="bold" aria-hidden /> {says}{runs ? `, ${howLong(now - j.at)}` : j.state === 'done' && j.endedAt ? ` in ${howLong(j.endedAt - j.at)}` : ''}</span>
         </summary>
         <p className="ai-job-says">{runs ? j.does || 'Starting.' : j.result || 'It said nothing.'}</p>

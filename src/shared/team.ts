@@ -1,5 +1,5 @@
 import type { Asker, TeamSettings } from '../core/index'
-import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from './ai/plans'
+import { PLAN_IDS, PLAN_NAME, type Named, type PlanId, type PlanStatus } from './ai/plans'
 import { howLong, paceOf, spentUntil, whenOf, type UsageView } from './usage'
 
 // One AI leads and the others do the work (MAYOR-138). The person tells the lead what they want, in its own app as ever;
@@ -14,6 +14,9 @@ export interface TeamJob {
   title: string
   /** Who has it now, or had it last. */
   by: PlanId
+  model?: string
+  modelName?: string
+  effort?: string
   /** Who had it before, and why they no longer have it. */
   before: { by: PlanId; why: string }[]
   folder: string
@@ -72,6 +75,58 @@ export function whoNext(all: Mate[], to: PlanId | null, had: PlanId[] = []): Pla
   return to && can.includes(to) ? [to, ...can.filter((id) => id !== to)] : can
 }
 
+const modelKey = (s: string) => s.toLowerCase().replace(/[\s-]+/g, '')
+const geminiFamily = (id: string) => id.replace(/-(?:low|medium|high|xhigh)$/, '')
+const defaultModel = (p: PlanStatus) => p.models?.find((m) => m.isDefault)?.id
+
+export type WorkChoice = { to: PlanId | null; model?: string; modelName?: string; effort?: string } | { why: string }
+/** Resolve only choices its maker offers, before any work starts. */
+export function workChoice(plans: PlanStatus[], to: PlanId | null, model?: string, effort?: string): WorkChoice {
+  const all = plans.flatMap((p) => (p.models ?? []).map((m) => ({ p, m })))
+  const available = (id: PlanId | null) => all.filter(({ p }) => !id || p.id === id).map(({ m }) => `${m.id}${m.efforts?.length ? ` (${m.efforts.join(', ')})` : ''}`).join('; ') || 'no models are known yet'
+  const wanted = model?.trim()
+  const level = effort?.trim().toLowerCase()
+  let found = wanted ? all.find(({ m }) => modelKey(m.id) === modelKey(wanted) || modelKey(m.name) === modelKey(wanted)) : undefined
+  if (wanted && !found) {
+    const family = all.filter(({ p, m }) => p.id === 'gemini' && m.id !== geminiFamily(m.id) && (modelKey(geminiFamily(m.id)) === modelKey(wanted) || modelKey(m.name.replace(/\s*\((?:low|medium|high|xhigh)\)$/i, '')) === modelKey(wanted)))
+    found = family.find(({ m }) => level ? m.id.endsWith(`-${level}`) : m.id === defaultModel(family[0].p)) ?? (!level ? family.find(({ m }) => m.id.endsWith('-high')) ?? family[0] : undefined)
+  }
+  if (wanted && !found) return { why: `Unknown model or effort: ${wanted}${level ? `, ${level}` : ''}. Available: ${available(to)}.` }
+  if (found && to && found.p.id !== to) return { why: `${found.m.name} belongs to ${PLAN_NAME[found.p.id]}, not ${PLAN_NAME[to]}. Available for ${PLAN_NAME[to]}: ${available(to)}.` }
+  const by = found?.p.id ?? to
+  const p = plans.find((p) => p.id === by)
+  const m = found?.m ?? p?.models?.find((m) => m.id === defaultModel(p)) ?? p?.models?.find((m) => m.efforts?.length)
+  if (!wanted && level && p?.id === 'gemini' && m && geminiFamily(m.id) !== m.id) return workChoice(plans, p.id, geminiFamily(m.id), level)
+  // A full Gemini id already states its effort, and wins over a separate one.
+  const encoded = found?.p.id === 'gemini' ? found.m.id.match(/-(low|medium|high|xhigh)$/)?.[1] : undefined
+  if (encoded) return { to: by, model: found!.m.id, modelName: found!.m.name.replace(/\s*\((?:low|medium|high|xhigh)\)$/i, ''), effort: encoded }
+  if (level && (!m?.efforts?.includes(level) || level === 'persistent')) return { why: `${m?.name ?? (by ? PLAN_NAME[by] : 'This model')} does not offer effort ${level}. Available: ${available(by)}.` }
+  return { to: by, ...(found ? { model: found.m.id, modelName: found.m.name } : {}), ...(level ? { effort: level } : {}) }
+}
+
+/** The compact catalogue the lead sees, with Gemini's effort variants together. */
+export function teamModels(p: PlanStatus): string {
+  const models = p.models ?? []
+  const groups = new Map<string, Named[]>()
+  for (const m of models) {
+    if (p.id === 'gemini' && m.id === 'gemini' && models.length > 1) continue
+    const key = p.id === 'gemini' ? geminiFamily(m.id) : m.id
+    groups.set(key, [...(groups.get(key) ?? []), m])
+  }
+  return [...groups].map(([id, ms]) => {
+    const first = ms[0]
+    const name = p.id === 'gemini' ? first.name.replace(/\s*\((?:low|medium|high|xhigh)\)$/i, '') : first.name
+    const chosen = ms.find((m) => m.id === defaultModel(p))
+    const efforts = [...new Set(ms.flatMap((m) => m.efforts ?? []))].filter((e) => e !== 'persistent')
+    return `  ${id} (${name})${chosen ? ` [default${p.id === 'gemini' && chosen.efforts?.length ? `: ${chosen.efforts[0]}` : ''}]` : ''}${first.about ? `: ${first.about}` : ''}${efforts.length ? `${first.about && /[.!]$/.test(first.about) ? '' : ';'} efforts: ${efforts.join(', ')}` : ''}`
+  }).join('\n')
+}
+
+export const jobModel = (j: Pick<TeamJob, 'model' | 'modelName' | 'effort'>): string => {
+  const words = [j.modelName || j.model, j.effort].filter(Boolean).join(', ')
+  return words ? ` (${words})` : ''
+}
+
 // ---- what the lead is told ----
 
 export const TEAM_SERVER = 'mayorly-team'
@@ -88,7 +143,8 @@ How:
 - They see nothing of this conversation. Give each the goal, what it has to know, the files and what done looks like, and what to leave alone.
 - Hand over pieces that do not need each other at the same time, and never two that write in the same files.
 - \`check\` waits until one of them is through. Look at what came back yourself before you build on it; \`follow_up\` has the same one mend it.
-- When a plan is at its limit Mayorly goes on with the next one by itself. Name one with \`to\` only where its role fits the piece.
+- When a plan is at its limit Mayorly goes on with the next one by itself.
+- The order and the roles are where the person would start. Who does it (\`to\`), with which \`model\` and how much \`effort\`, is your call each time: the strongest for what is hard or costly to get wrong, a quick one for small things. \`team\` lists them.
 - Nobody left: do it yourself, and say so.
 - Tell the person in a line who is on what, and at the end what came of it.`
 }
@@ -130,6 +186,7 @@ ${run} stop --id w1
 \`\`\`
 
 - Leave out \`--changes\` where it only reads or looks things up, and \`--to\` where anybody will do. \`--internet\` lets what it runs reach the internet, too.
+- \`--model\` and \`--effort\` are yours to choose, on \`follow_up\` too; \`team\` lists what each AI has.
 - \`wait\` ends when one of yours is through and prints its report; \`--id w1\` waits for that one. Run it in the background where you can and go on with something else. \`check\` only looks.
 - It runs outside of a sandbox: it talks to Mayorly on this computer.
 `
@@ -137,13 +194,16 @@ ${run} stop --id w1
 
 const text = (description: string) => ({ type: 'string', description })
 const obj = (properties: object, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
+const MODEL = text('Yours to choose, from what team lists: the strongest for what is hard or costly to get wrong, a quick one for small things. By id or name. Gemini takes a family with effort, or a full id. It also chooses the AI if to is left out. Left out, its own default; on follow_up, the previous model.')
+const EFFORT = text('How hard it thinks, from the efforts team lists for that model. Choose freely for the task. Left out, its own default; on follow_up, the previous effort. A full Gemini model id wins over this.')
 const NOTE = { destructiveHint: false, openWorldHint: true }
 export const TEAM_TOOLS = [
-  { name: 'team', description: 'Who is on the team just now: each one\'s role, how much of its plan is left, and what they are on. Look before you split a bigger piece of work.', inputSchema: obj({}), annotations: { title: 'Look at the team', readOnlyHint: true } },
+  { name: 'team', description: 'Who is on the team just now: each one\'s models, efforts, role, how much of its plan is left, and what they are on. Look before you split a bigger piece of work.', inputSchema: obj({}), annotations: { title: 'Look at the team', readOnlyHint: true } },
   {
     name: 'delegate',
     description: 'Hand a piece of work to another of the person\'s AIs, on its own plan. It starts at once and this returns right away with its id; several can run side by side. It knows nothing but what `task` says.',
     inputSchema: obj({
+      model: MODEL, effort: EFFORT,
       title: text('What it is in a few words, for the person\'s list.'),
       task: text('All it needs: the goal, what it has to know, files by name, what done looks like, what to leave alone, and what to report back.'),
       folder: text('The folder it works in, as an absolute path: the project\'s, as a rule.'),
@@ -154,7 +214,7 @@ export const TEAM_TOOLS = [
     annotations: { title: 'Hand work to another AI', ...NOTE },
   },
   { name: 'check', description: 'How the work stands, with the report of what is done. Waits until one of them is through, or `wait_seconds` are over.', inputSchema: obj({ id: text('One piece of work; left out, all that run and what ended since you looked last.'), wait_seconds: { type: 'integer', minimum: 0, maximum: 240, description: 'How long to wait for one to end; 120 unless you say. 0 looks and returns.' } }), annotations: { title: 'See how it stands', readOnlyHint: true } },
-  { name: 'follow_up', description: 'Say something more to whoever did a piece of work, in the same conversation: what to mend, or what comes next. It starts at once, as `delegate` does.', inputSchema: obj({ id: text('The piece of work.'), message: text('What to do now.') }, ['id', 'message']), annotations: { title: 'Say something more', ...NOTE } },
+  { name: 'follow_up', description: 'Say something more to whoever did a piece of work, in the same conversation: what to mend, or what comes next. It starts at once, as `delegate` does.', inputSchema: obj({ id: text('The piece of work.'), message: text('What to do now.'), model: MODEL, effort: EFFORT }, ['id', 'message']), annotations: { title: 'Say something more', ...NOTE } },
   { name: 'stop', description: 'Stop a piece of work that runs. What it has written stays.', inputSchema: obj({ id: text('The piece of work.') }, ['id']), annotations: { title: 'Stop it', ...NOTE } },
 ]
 
@@ -172,7 +232,7 @@ const took = (j: TeamJob, now: number) => howLong((j.endedAt ?? now) - j.at)
 const REPORT = 24_000
 /** One piece of work as the lead reads it. */
 export function jobWords(j: TeamJob, now: number): string {
-  const who = `${PLAN_NAME[j.by]}${j.before.length ? ` (after ${j.before.map((b) => `${PLAN_NAME[b.by]}: ${b.why}`).join('; ')})` : ''}`
+  const who = `${PLAN_NAME[j.by]}${jobModel(j)}${j.before.length ? ` (after ${j.before.map((b) => `${PLAN_NAME[b.by]}: ${b.why}`).join('; ')})` : ''}`
   if (j.state === 'runs') return `[${j.id}] ${j.title}: ${who} is on it, ${took(j, now)} so far. ${j.does ? `Just now: ${j.does}` : 'Starting.'}`
   const how = j.state === 'done' ? `done by ${who} in ${took(j, now)}` : j.state === 'stopped' ? `stopped, ${who} had it` : `not done, ${who} had it`
   const cut = j.result.length > REPORT ? `${j.result.slice(0, REPORT)}\n[cut here: ${j.result.length - REPORT} characters more]` : j.result
@@ -251,11 +311,11 @@ export function workMay(p: Json, changes: boolean): Json {
   return { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } }
 }
 
-export interface Work { folder: string; changes: boolean; internet: boolean; /** The conversation to go on in. */ session: string | null }
+export interface Work { model?: string; effort?: string; folder: string; changes: boolean; internet: boolean; /** The conversation to go on in. */ session: string | null }
 /** Codex keeps to the folder by its own sandbox, asks nobody, and has the web's search. */
 export const codexWorkArgs = (w: Work): string[] => {
   const box = w.changes ? 'workspace-write' : 'read-only'
-  const more = [...(w.changes && w.internet ? ['-c', 'sandbox_workspace_write.network_access=true'] : [])]
+  const more = [...(w.model ? ['-m', w.model] : []), ...(w.effort ? ['--effort', w.effort] : []), ...(w.changes && w.internet ? ['-c', 'sandbox_workspace_write.network_access=true'] : [])]
   return w.session ? ['exec', 'resume', '--json', '--skip-git-repo-check', '--web-search', 'live', '-c', `sandbox_mode="${box}"`, ...more, w.session, '-']
     : ['exec', '--json', '--skip-git-repo-check', '--web-search', 'live', '-C', w.folder, '-s', box, ...more, '-']
 }
@@ -263,6 +323,7 @@ export const codexWorkArgs = (w: Work): string[] => {
 export const claudeWorkArgs = (w: Work): string[] => [
   '-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none',
   ...(w.changes ? ['--permission-mode', 'auto'] : ['--permission-mode', 'dontAsk', '--tools', 'Read,Grep,Glob,WebSearch,WebFetch', '--allowedTools', 'Read,Grep,Glob,WebSearch,WebFetch']),
+  ...(w.model ? ['--model', w.model] : []), ...(w.effort ? ['--effort', w.effort] : []),
   ...(w.session ? ['--resume', w.session] : []),
 ]
 

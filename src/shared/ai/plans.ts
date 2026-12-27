@@ -14,7 +14,7 @@ export const PLAN_NAME: Record<PlanId, string> = { claude: 'Claude', chatgpt: 'C
 /** The program each goes through. */
 export const PLAN_BY: Record<PlanId, string> = { claude: 'Claude Code', chatgpt: 'the ChatGPT app', gemini: "Google's Antigravity CLI" }
 
-export interface Named { id: string; name: string }
+export interface Named { id: string; name: string; about?: string; efforts?: string[]; isDefault?: boolean }
 export interface PlanStatus {
   id: PlanId
   /** Signed in and there to be asked; not signed in; not on this computer; or nobody has looked yet. */
@@ -41,7 +41,7 @@ export const GET_PLAN: Record<PlanId, { page: string; mac: string | null; win: s
 export const SIGN_IN: Record<PlanId, string[]> = { claude: ['auth', 'login'], chatgpt: ['login'], gemini: ['login'] }
 
 /** Claude Code takes these names for the newest of each. */
-export const CLAUDE_MODELS: Named[] = [{ id: 'sonnet', name: 'Claude Sonnet' }, { id: 'opus', name: 'Claude Opus' }, { id: 'haiku', name: 'Claude Haiku' }, { id: 'fable', name: 'Claude Fable' }]
+export const CLAUDE_MODELS: Named[] = ['sonnet', 'opus', 'haiku', 'fable'].map((id) => ({ id, name: `Claude ${id[0].toUpperCase()}${id.slice(1)}`, efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }))
 
 /** Its own choice of model, for as long as nobody knows which there are. */
 export const GEMINI_AUTO = 'gemini'
@@ -72,7 +72,12 @@ export function codexStatus(account: unknown, models: unknown): PlanStatus {
 /** The models Codex names, and which of them answers when none was picked: its own first choice, and the smallest there is. */
 export function codexModels(data: unknown): Pick<PlanStatus, 'models' | 'quick' | 'better'> {
   const all = (Array.isArray(data) ? data : []).filter((m) => m && typeof m.id === 'string' && !m.hidden)
-  const models = all.map((m) => ({ id: m.id as string, name: String(m.displayName || m.id).replace(/-(?=\D)/g, ' ').replace(/^GPT /, 'GPT-') }))
+  const models: Named[] = all.map((m) => ({
+    id: m.id as string, name: String(m.displayName || m.id).replace(/-(?=\D)/g, ' ').replace(/^GPT /, 'GPT-'),
+    ...(typeof m.description === 'string' && m.description.trim() ? { about: m.description.replace(/\s+/g, ' ').trim().slice(0, 110) } : {}),
+    ...(Array.isArray(m.supportedReasoningEfforts) ? { efforts: [...new Set<string>(m.supportedReasoningEfforts.flatMap((e: Json) => typeof e?.reasoningEffort === 'string' && e.reasoningEffort !== 'persistent' ? [e.reasoningEffort] : []))] } : {}),
+    ...(m.isDefault ? { isDefault: true } : {}),
+  }))
   const better = all.find((m) => m.isDefault)?.id ?? models[0]?.id ?? ''
   return { models, better, quick: models.find((m) => /luna|mini|nano|flash/i.test(m.id))?.id ?? better }
 }
@@ -337,6 +342,28 @@ export interface AcpModels {
   /** How another one is asked for. */
   pick(sessionId: string, model: string): { method: string; params: Json }
 }
+/** What Claude Code says of the models this plan has, as it starts: its aliases and the versions beside them, with its own word on each. */
+export function claudeModels(data: unknown): Named[] {
+  const all = (Array.isArray(data) ? (data as Json[]) : []).filter((m) => typeof m?.value === 'string' && typeof m.displayName === 'string')
+  const own = all.find((m) => m.value === 'default')?.resolvedModel
+  const models = all.filter((m) => m.value !== 'default')
+  const first = models.find((m) => own && m.resolvedModel === own)
+  return models.map((m) => ({
+    id: m.value as string, name: /^claude/i.test(m.displayName) ? m.displayName : `Claude ${m.displayName}`,
+    ...(typeof m.description === 'string' && m.description.trim() ? { about: m.description.replace(/\s+/g, ' ').trim().slice(0, 110) } : {}),
+    ...(Array.isArray(m.supportedEffortLevels) ? { efforts: (m.supportedEffortLevels as unknown[]).filter((e): e is string => typeof e === 'string') } : {}),
+    ...(m === first ? { isDefault: true } : {}),
+  }))
+}
+/** The tab-separated list from `agy models`; notices and errors are no models. */
+export function agyModels(out: string): Named[] {
+  const models = new Map<string, Named>()
+  for (const line of out.split(/\r?\n/)) {
+    const m = line.trim().match(/^(gemini-[a-z0-9]+(?:-[a-z0-9]+)*-(low|medium|high|xhigh))\t([^\t]+)$/)
+    if (m) models.set(m[1], { id: m[1], name: m[3].trim(), efforts: [m[2]] })
+  }
+  return [...models.values()]
+}
 /** The models a new conversation can go by, in either way the protocol has of saying so; null where it says none. */
 export function acpModels(s: Json): AcpModels | null {
   const m = s.models as Json | undefined
@@ -349,7 +376,7 @@ export function acpModels(s: Json): AcpModels | null {
 }
 /** Its models as a status has them: the quick one is a Flash, or its own choice thinking the least, and the better one its own choice. */
 export const geminiModels = (all: Named[], current: string | null = null): Pick<PlanStatus, 'models' | 'quick' | 'better'> => ({
-  models: [...FIRST_GUESS.gemini.models, ...all],
+  models: [...FIRST_GUESS.gemini.models, ...all.map((m) => ({ ...m, ...(m.id.match(/-(low|medium|high|xhigh)$/) ? { efforts: [m.id.split('-').at(-1)!] } : {}), ...(m.id === current ? { isDefault: true } : {}) }))],
   quick: (all.find((m) => /flash/i.test(m.id) && !/lite/i.test(m.id)) ?? all.find((m) => /flash/i.test(m.id))
     ?? all.find((m) => !!current && m.id !== current && m.id === current.replace(/-(?:medium|x?high)$/, '-low')))?.id ?? GEMINI_AUTO,
   better: GEMINI_AUTO,

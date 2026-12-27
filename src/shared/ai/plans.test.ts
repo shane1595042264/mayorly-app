@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnswerBit, Asking } from './answer'
-import { claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, pickOf, planPrompt, planUnknown, routesOf, sourced, type PlanStatus, acpLocked, agyLocked, geminiModels } from './plans'
+import { claudeArgs, claudeMessage, claudeReading, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, pickOf, planPrompt, planUnknown, routesOf, sourced, type PlanStatus, acpLocked, agyLocked, agyModels, codexModels, CLAUDE_MODELS, geminiModels } from './plans'
 import { ProviderError } from './providers'
 
 // Asking on a plan (MAYOR-101): what Claude Code and Codex say, as they were seen to say it, in the shape of a key's answer.
@@ -165,5 +165,34 @@ describe("Google's program", () => {
     expect(agyLocked('Error: Verify your account to continue.\nhttps://accounts.google.com/v3/x?a=1&b=2\n')).toEqual({ link: 'https://accounts.google.com/v3/x?a=1&b=2' })
     expect(agyLocked('Verify your account: https://accounts.google.com.evil.test/x')).toEqual({ link: null })
     expect(agyLocked('dial tcp: no such host')).toBeNull()
+  })
+})
+
+
+describe('models for delegated work', () => {
+  it('keeps the maker descriptions and efforts, except persistent, without changing quick and better', () => {
+    const p = codexModels([
+      { id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', description: 'A '.repeat(90), isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'ultra' }, { reasoningEffort: 'persistent' }, {}] },
+      { id: 'gpt-6-luna', displayName: 'GPT-6-Luna', supportedReasoningEfforts: [{ reasoningEffort: 'max' }] },
+      { id: 'hidden', hidden: true },
+    ])
+    expect(p).toMatchObject({ quick: 'gpt-6-luna', better: 'gpt-6.3-astra', models: [
+      { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', isDefault: true, efforts: ['low', 'ultra'] },
+      { id: 'gpt-6-luna', efforts: ['max'] },
+    ] })
+    expect(p.models[0].about).toHaveLength(110)
+    expect(CLAUDE_MODELS.map((m) => m.id)).toEqual(['sonnet', 'opus', 'haiku', 'fable'])
+    for (const m of CLAUDE_MODELS) expect(m.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+  })
+
+  it('reads only model lines from agy and adds the effort encoded in each id', () => {
+    expect(agyModels('Fetching models...\ngemini-helium-high\tGemini Helium (High)\r\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)')).toEqual([
+      { id: 'gemini-helium-high', name: 'Gemini Helium (High)', efforts: ['high'] },
+      { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)', efforts: ['low'] },
+    ])
+    for (const out of ['', 'hello', 'Error:\tno models', 'gemini-helium-high', 'gemini-helium-high\t', '{}']) expect(agyModels(out)).toEqual([])
+    const models = agyModels(['low', 'medium', 'high', 'xhigh'].map((e) => `gemini-helium-${e}\tGemini Helium (${e})`).join('\n'))
+    expect(models.map((m) => m.efforts)).toEqual([['low'], ['medium'], ['high'], ['xhigh']])
+    expect(geminiModels(models, 'gemini-helium-high')).toMatchObject({ quick: 'gemini-helium-low', better: 'gemini', models: expect.arrayContaining([expect.objectContaining({ id: 'gemini-helium-high', isDefault: true })]) })
   })
 })

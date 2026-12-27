@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { telling, watch, type Answered, type AnswerBit, type Asking, type Question } from '../shared/ai/answer'
-import { acpDenied, acpGoOn, acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, claudeArgs, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
+import { acpDenied, acpGoOn, acpLocked, acpMay, acpMode, acpModels, acpOver, acpPrompt, acpReading, acpRefused, agyLocked, agyModels, claudeArgs, claudeModels, claudeMessage, claudeReading, claudeRefused, claudeStatus, codexReading, codexRefused, codexStatus, codexThread, codexTurn, GEMINI_AUTO, geminiModels, GET_PLAN, notReady, planUnknown, PLAN_BY, PLAN_IDS, PLAN_NAME, routesOf, SIGN_IN, VERIFY, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError, type GenerateResult } from '../shared/ai/providers'
 import type { By } from '../shared/ask'
 import { acpWork, claudeWork, claudeWorkArgs, codexWork, codexWorkArgs, workMay, type Work, type WorkBit } from '../shared/team'
@@ -31,6 +31,7 @@ const IDLE_MS = 60_000
 const REST_MS = 10 * 60_000
 /** Claude Code starts, renews its sign-in and asks within a few seconds. */
 const USAGE_MS = 45_000
+const OFFERS_MS = 6 * 60 * 60_000
 /** Somebody who installs one, or signs in, is at it for as long as this at most; and so often it is looked whether it is there. */
 const SETUP_MS = 15 * 60_000
 const SETUP_LOOK_MS = 3_000
@@ -293,18 +294,34 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   })
 
   function set(p: PlanStatus) {
-    const was = JSON.stringify(known[p.id])
+    const before = known[p.id]
+    const was = JSON.stringify(before)
     // What somebody is at with it goes on until it is there, or they have left it.
     const { doing: _, ...is } = p
     known = { ...known, [p.id]: { ...is, ...(doing[p.id] && p.is !== 'ready' ? { doing: doing[p.id]!.what } : {}) } }
     if (p.is === 'ready') leave(p.id)
     if (was === JSON.stringify(known[p.id])) return
-    log.info('[ask]', `${PLAN_NAME[p.id]}'s plan: ${p.is}${p.plan ? ` (${p.plan})` : ''}${file[p.id] ? '' : ', no program found'}`)
+    if (before.is !== p.is || before.plan !== p.plan) log.info('[ask]', `${PLAN_NAME[p.id]}'s plan: ${p.is}${p.plan ? ` (${p.plan})` : ''}${file[p.id] ? '' : ', no program found'}`)
     o.changed()
   }
+  /** Which models it said there are, and when it was asked. */
+  let offers: PlanStatus['models'] = []
+  let offered = 0
   async function lookClaude() {
     file.claude = await find.claude()
-    set(file.claude ? claudeStatus(await run(file.claude, ['auth', 'status']), !!process.env.CLAUDE_CODE_OAUTH_TOKEN) : { ...planUnknown('claude'), is: 'missing' })
+    if (!file.claude) return set({ ...planUnknown('claude'), is: 'missing' })
+    const is = claudeStatus(await run(file.claude, ['auth', 'status']), !!process.env.CLAUDE_CODE_OAUTH_TOKEN)
+    set({ ...is, ...(offers.length ? { models: offers } : {}) })
+    if (is.is !== 'ready' || Date.now() - offered < OFFERS_MS) return
+    offered = Date.now()
+    // Nobody waits for it: one from before it had the request says nothing at all.
+    void claudeSays({ subtype: 'initialize' }).then((r) => {
+      const models = claudeModels((r as Json | null)?.models)
+      // The quick and the better one go by the short names, which every version of it has.
+      if (!models.some((m) => m.id === is.quick) || !models.some((m) => m.id === is.better)) return
+      offers = models
+      if (known.claude.is === 'ready') set({ ...known.claude, models })
+    }, () => {})
   }
   async function lookCodex() {
     file.chatgpt = await find.chatgpt()
@@ -328,11 +345,15 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
     if (!file.gemini) return set({ ...planUnknown('gemini'), is: 'missing' })
     const signed = await exits(file.gemini, ['login', '--status'])
     // Signed in is not yet let in: it says so of its models, and with no network it says nothing of the kind.
-    const locked = signed ? agyLocked(await printed(file.gemini, ['models'])) : null
+    const out = signed ? await printed(file.gemini, ['models']) : ''
+    const locked = agyLocked(out)
+    const models = agyModels(out)
+    // It lists its own choice first, and says which that is when it is asked something.
+    const own = known.gemini.models.find((m) => m.isDefault)?.id
     verifyAt = locked?.link ?? null
     const ready = signed && !locked
-    // Which models there are it said when it was last asked something.
-    set({ ...(known.gemini.is === 'ready' ? known.gemini : planUnknown('gemini')), is: ready ? 'ready' : 'out', ...(locked ? { verify: true } : {}) })
+    // Keep the last known list when its program only prints a notice.
+    set({ ...(known.gemini.is === 'ready' ? known.gemini : planUnknown('gemini')), is: ready ? 'ready' : 'out', ...(models.length ? geminiModels(models, own && models.some((m) => m.id === own) ? own : models[0].id) : {}), ...(locked ? { verify: true } : {}) })
     if (!ready) agy.stop()
   }
   const LOOK: Record<PlanId, () => Promise<void>> = { claude: lookClaude, chatgpt: lookCodex, gemini: lookGemini }
@@ -348,10 +369,11 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
   }
 
   /**
-   * Claude Code's own request for a usage meter (`get_usage`). It may have to renew its sign-in first, and one that is
+   * One request of Claude Code's own that asks no model: its usage meter (`get_usage`), or what it starts with
+   * (`initialize`, its models among it). It may have to renew its sign-in first, and one that is
    * killed in the middle of that has none any more: so it is left to end by itself, and stopped only when it hangs.
    */
-  const usageOfClaude = (): Promise<unknown> => new Promise((yes, no) => {
+  const claudeSays = (request: Json): Promise<unknown> => new Promise((yes, no) => {
     const p = spawn(file.claude!, ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--safe-mode', '--disable-slash-commands', '--no-session-persistence'], { cwd: place(), env: planEnv(process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
     const hung = setTimeout(() => p.kill(), USAGE_MS)
     let said = false
@@ -376,8 +398,9 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       // A Claude Code from before it had the request.
       else no(new Error(String(r.error ?? 'Claude Code would not say').slice(0, 200)))
     })
-    p.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } })}\n`)
+    p.stdin!.write(`${JSON.stringify({ type: 'control_request', request_id: 'usage', request })}\n`)
   })
+  const usageOfClaude = () => claudeSays({ subtype: 'get_usage', skip_behaviors: true })
 
   /** The one that is asked, up to date where it was not to be asked before. */
   async function ready(id: PlanId) {
@@ -614,6 +637,15 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       const id = String(s.sessionId)
       const mode = acpMode(s)
       if (mode) await is.call('session/set_mode', { sessionId: id, modeId: mode }).catch(() => ({}))
+      const models = acpModels(s)
+      if (w.model && w.model !== GEMINI_AUTO && w.model !== models?.current) {
+        if (models) {
+          const pick = models.pick(id, w.model)
+          await is.call(pick.method, pick.params).catch((err: unknown) => {
+            log.warn('[team]', 'Gemini would not take the model; using its own:', err instanceof Error ? err.message : String(err))
+          })
+        } else log.warn('[team]', 'Gemini did not offer model selection; using its own.')
+      }
       // What it says before it does something is on its way; what it says last is the report.
       is.on((line) => {
         quiet.alive()

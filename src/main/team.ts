@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import type { Asker, TeamSettings } from '../core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError } from '../shared/ai/providers'
-import { folderWhy, jobView, jobWords, mates, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit } from '../shared/team'
+import { folderWhy, jobModel, jobView, jobWords, mates, teamModels, workChoice, SKILL_MARK, TEAM_SERVER, TEAM_TOOLS, teamBrief, teamSkill, whoNext, workPrompt, type AiSession, type LeadId, type TeamJob, type TeamView, type Work, type WorkBit } from '../shared/team'
 import type { UsageView } from '../shared/usage'
 import { AGENT_DIR, AGENT_PORT } from './agents'
 import { findNode } from './claudehook'
@@ -199,11 +199,11 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const { task, internet } = tasks.get(id)!
     let before: { by: PlanId; does: string } | null = null
     for (const [n, by] of order.entries()) {
+      put(id, { by, does: '', ...(n ? { model: undefined, modelName: undefined, effort: undefined } : {}) })
       const j = job(id)!
-      put(id, { by, does: '' })
       tell(true)
       try {
-        const done = await o.plans.work(by, { folder: j.folder, changes: j.changes, internet, session: n ? null : session }, session && !n ? task : workPrompt(j, task, before), (b) => {
+        const done = await o.plans.work(by, { folder: j.folder, changes: j.changes, internet, session: n ? null : session, ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}) }, session && !n ? task : workPrompt(j, task, before), (b) => {
           if (b.session) put(id, { session: b.session })
           if (b.does) put(id, { does: b.does })
           tell()
@@ -239,19 +239,23 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (why) return bad(`Not started: ${why}.`)
     if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
-    const to = PLAN_IDS.find((id) => id === a.to) ?? null
-    if (to && to === o.team().lead) return bad('That is you. Name another one, or leave `to` out.')
+    const namedTo = PLAN_IDS.find((id) => id === a.to) ?? null
+    if (a.to !== undefined && !namedTo) return bad(`Unknown AI. Available: ${PLAN_IDS.join(', ')}.`)
     const all = team()
+    const choice = workChoice(o.plans.status(), namedTo ?? (!a.model && a.effort ? whoNext(all, null)[0] ?? null : null), str(a.model, 200), str(a.effort, 40))
+    if ('why' in choice) return bad(choice.why)
+    const { to, ...picked } = choice
+    if (to && to === o.team().lead) return bad('That is you. Name another one, or leave `to` out.')
     const order = whoNext(all, to)
     if (!order.length) return bad(`Nobody is left to do it: ${all.map((m) => `${PLAN_NAME[m.id]} is ${m.is}`).join(', ') || 'no other AI is on in Mayorly'}. Do it yourself, or tell the person.`)
     const id = `w${(Math.max(0, ...jobs.map((j) => Number(j.id.slice(1)) || 0)) + 1)}`
-    jobs = [{ id, title, by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null, ...(from ? { from } : {}) }, ...jobs].slice(0, KEEP)
+    jobs = [{ id, title, ...(to === order[0] ? picked : {}), by: order[0], before: [], folder, changes, state: 'runs' as const, at: now(), endedAt: null, does: '', result: '', session: null, ...(from ? { from } : {}) }, ...jobs].slice(0, KEEP)
     tasks.set(id, { task, internet: a.internet === true })
     save()
     log.info('[team]', `${id}: to ${PLAN_NAME[order[0]]}, ${changes ? 'may change files' : 'only looks'}`)
     void carry(id, order, null)
     const named = to && order[0] !== to ? ` ${PLAN_NAME[to]} cannot just now: ${all.find((m) => m.id === to)?.is ?? 'it is off in Mayorly'}.` : ''
-    return { text: `[${id}] ${PLAN_NAME[order[0]]} has started on it.${named} Go on with something else, or wait with check.` }
+    return { text: `[${id}] ${PLAN_NAME[order[0]]}${jobModel(job(id)!)} has started on it.${named} Go on with something else, or wait with check.` }
   }
 
   async function follow(a: Json): Promise<Answer> {
@@ -262,18 +266,22 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (j.state === 'runs') return bad(`${PLAN_NAME[j.by]} is still on it. Wait with check, or stop it.`)
     if (!existsSync(j.folder)) return bad('Its folder is gone.')
     if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
+    if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
+    const model = a.model === undefined ? (a.effort !== undefined && j.by === 'gemini' ? j.model?.replace(/-(?:low|medium|high|xhigh)$/, '') : j.model) : str(a.model, 200)
     const all = team()
     const can = all.find((m) => m.id === j.by)?.can
+    const choice = !can && a.model === undefined && a.effort === undefined ? { to: j.by } : workChoice(o.plans.status(), j.by, model, a.effort === undefined ? j.effort : str(a.effort, 40))
+    if ('why' in choice) return bad(choice.why)
     const order = whoNext(all, j.by)
     if (!order.length) return bad('Nobody is left to do it.')
     // Whoever takes it from another has heard nothing of it.
     const task = can && j.session ? message : `${message}\n\nWhat was asked before, and reported:\n${j.title}\n${j.result.slice(0, 8_000)}`
     tasks.set(j.id, { task, internet: false })
-    put(j.id, { state: 'runs', at: now(), endedAt: null, result: '', does: '', before: [] })
+    put(j.id, { session: can ? j.session : null, model: can ? choice.model : undefined, modelName: can ? choice.modelName : undefined, effort: can ? choice.effort : undefined, state: 'runs', at: now(), endedAt: null, result: '', does: '', before: [] })
     seen.delete(j.id)
     save()
     void carry(j.id, order, can ? j.session : null)
-    return { text: `[${j.id}] ${PLAN_NAME[order[0]]} is on it again.` }
+    return { text: `[${j.id}] ${PLAN_NAME[order[0]]}${jobModel(job(j.id)!)} is on it again.` }
   }
 
   async function check(a: Json, from: string): Promise<Answer> {
@@ -307,7 +315,11 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
     const runs = jobs.filter((j) => j.state === 'runs')
     return { text: [
-      ...team().map((m) => `${m.id} (${PLAN_NAME[m.id]}): ${m.can ? 'can be given work' : 'cannot just now'}, ${m.is}. ${m.role}`),
+      ...team().map((m) => {
+        const p = o.plans.status().find((p) => p.id === m.id)
+        const models = m.can && p ? teamModels(p) : ''
+        return `${m.id} (${PLAN_NAME[m.id]}): ${m.can ? 'can be given work' : 'cannot just now'}, ${m.is}. ${m.role}${models ? `\n${models}` : ''}`
+      }),
       runs.length ? `\nOn it now:\n${runs.map((j) => jobWords(j, now())).join('\n')}` : '\nNothing is handed over just now.',
     ].join('\n') || 'Nobody but you.' }
   }

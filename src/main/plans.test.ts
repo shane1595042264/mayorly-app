@@ -7,7 +7,7 @@ import type { By } from '../shared/ask'
 
 // Asking on a plan, with stand-ins for the two programs that speak as the real ones do (Claude Code 2.1.312, Codex 0.179).
 
-vi.mock('./log', () => ({ log: { info: () => {}, warn: () => {} } }))
+vi.mock('./log', () => ({ log: { info: () => {}, warn: vi.fn() } }))
 const { askWhoever, makePlans, planEnv } = await import('./plans')
 
 const Q: Question = { system: () => 'Be brief.', before: [], question: 'How far is the moon?', web: false }
@@ -16,7 +16,7 @@ const Q: Question = { system: () => 'Be brief.', before: [], question: 'How far 
 function programs(claude: string, codex: string, agy: string | null = null, opened: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'plans-'))
   const make = (name: string, body: string) => {
-    const file = join(dir, name)
+    const file = join(dir, `${name}.cjs`)
     writeFileSync(file, `#!${process.execPath}\nconst fs = require('node:fs'), dir = ${JSON.stringify(dir)}, args = process.argv.slice(2), say = (x) => console.log(JSON.stringify(x))\nconst lines = (fn) => require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => fn(JSON.parse(l)))\n${body}`)
     chmodSync(file, 0o755)
     return file
@@ -33,8 +33,11 @@ afterEach(() => open.splice(0).forEach((p) => p.end()))
 
 const CLAUDE = (status: object, answer: string) => `
 if (args[0] === 'auth') { say(${JSON.stringify(status)}); process.exit(0) }
-fs.writeFileSync(dir + '/claude.json', JSON.stringify({ args, env: Object.keys(process.env), cwd: process.cwd() }))
-lines((m) => { fs.writeFileSync(dir + '/asked.json', JSON.stringify(m)); say({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-6' }); ${answer} })`
+const MODELS = [['default', 'Default (recommended)', 'claude-opus-5-5'], ['opus', 'Opus 5.5', 'claude-opus-5-5'], ['claude-fable-5-2', 'Fable 5.2', 'claude-fable-5-2'], ['sonnet', 'Sonnet 5.5', 'claude-sonnet-5-5'], ['haiku', 'Haiku 5.5', 'claude-haiku-5-5']]
+lines((m) => {
+  if (m.type === 'control_request') return say({ type: 'control_response', response: m.request.subtype === 'initialize' ? { subtype: 'success', response: { models: MODELS.map(([value, displayName, resolvedModel]) => ({ value, displayName, resolvedModel, description: 'For  ' + value, supportedEffortLevels: ['low', 'high'] })) } } : { subtype: 'error', error: 'no' } })
+  fs.writeFileSync(dir + '/claude.json', JSON.stringify({ args, env: Object.keys(process.env), cwd: process.cwd() }))
+  fs.writeFileSync(dir + '/asked.json', JSON.stringify(m)); say({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-6' }); ${answer} })`
 const SAYS = (t: string) => `say({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: ${JSON.stringify(t)} } } }); say({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 3, output_tokens: 4 } }); process.exit(0)`
 const SIGNED = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max' }
 
@@ -45,7 +48,7 @@ lines((m) => {
   const ok = (result) => say({ id: m.id, result }), note = (method, params) => say({ method, params: { threadId: 'T', ...params } })
   if (m.method === 'initialize') ok({})
   if (m.method === 'account/read') ok({ account: ${JSON.stringify(account)} })
-  if (m.method === 'model/list') ok({ data: [{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true }] })
+  if (m.method === 'model/list') ok({ data: [{ id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true, description: 'For difficult work.', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }, { reasoningEffort: 'ultra' }, { reasoningEffort: 'persistent' }], defaultReasoningEffort: 'high' }] })
   if (m.method === 'config/read') ok({ config: { mcp_servers: { mail: {} } } })
   if (m.method === 'thread/start') ok({ thread: { id: 'T' } })
   if (m.method === 'turn/start') { ok({ turn: { id: 'U' } }); ${onTurn} }
@@ -55,9 +58,9 @@ const PLUS = { type: 'chatgpt', planType: 'plus' }
 /** What `agy models` said on 26 December 2026 with an account Google had not verified. */
 const LOCKED = `Fetching available models...\nError: Eligibility check failed: Your current account is not eligible for Antigravity. Verify your account to continue.\n\nAlternatively, try signing in with another personal Google account.\n\nPlease verify your account in your browser to continue:\nhttps://accounts.google.com/v3/signin/continue?a=1&b=2`
 /** Google's program as its pages and the Agent Client Protocol have it: `login --status` ends well or not, and `acp` speaks. */
-const AGY = (signed: boolean, onPrompt: string, session: object = {}) => `
+const AGY = (signed: boolean, onPrompt: string, session: object = {}, models = '') => `
 if (args[0] === 'login') { fs.appendFileSync(dir + '/login', args.join(' ') + '\\n'); if (args[1] === '--status') process.exit(${signed} || fs.existsSync(dir + '/signed') ? 0 : 1); fs.writeFileSync(dir + '/signed', ''); process.exit(0) }
-if (args[0] === 'models') { if (!fs.existsSync(dir + '/locked')) process.exit(0); console.error(${JSON.stringify(LOCKED)}); process.exit(1) }
+if (args[0] === 'models') { if (!fs.existsSync(dir + '/locked')) { console.log(${JSON.stringify(models)}); process.exit(0) }; console.error(${JSON.stringify(LOCKED)}); process.exit(1) }
 fs.writeFileSync(dir + '/agy.json', JSON.stringify({ args, env: Object.keys(process.env) }))
 lines((m) => {
   fs.appendFileSync(dir + '/acp.jsonl', JSON.stringify(m) + '\\n')
@@ -224,6 +227,25 @@ it('leaves out of their environment what is Mayorly\'s, or a key', () => {
   expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'MAYORLY_ASKS', 'PATH'])
 })
 
+describe.skipIf(process.platform === 'win32')('which models there are', () => {
+  it('is what each program says itself, with its own default', async () => {
+    const p = programs(CLAUDE(SIGNED, ''), CODEX(PLUS, ''), null)
+    await p.plans.look()
+    await vi.waitFor(() => expect(p.plans.status()[0].models[0].about).toBe('For opus'), 5_000)
+    const claude = p.plans.status()[0]
+    expect(claude).toMatchObject({ is: 'ready', quick: 'haiku', better: 'sonnet' })
+    expect(claude.models).toEqual([
+      { id: 'opus', name: 'Claude Opus 5.5', about: 'For opus', efforts: ['low', 'high'], isDefault: true },
+      { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', about: 'For claude-fable-5-2', efforts: ['low', 'high'] },
+      { id: 'sonnet', name: 'Claude Sonnet 5.5', about: 'For sonnet', efforts: ['low', 'high'] },
+      { id: 'haiku', name: 'Claude Haiku 5.5', about: 'For haiku', efforts: ['low', 'high'] },
+    ])
+    // Not asked again at every look, and what it said stays.
+    await p.plans.look(true)
+    expect(p.plans.status()[0].models).toHaveLength(4)
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('told no of one thing, Gemini ends its turn with nothing said', () => {
   // As agy 1.6.4 did on 26 December 2026: the call fails, and the turn is over.
   const REFUSED = `const n = (global.n = (global.n ?? 0) + 1); if (n === 1) { tell({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'Run ls', kind: 'execute' }); say({ jsonrpc: '2.0', id: 900, method: 'session/request_permission', params: { sessionId: 'S', toolCall: { toolCallId: 'c', title: 'Run ls', kind: 'execute' }, options: [{ optionId: 'y', kind: 'allow_once' }, { optionId: 'n', kind: 'reject_once' }] } }); setTimeout(() => ok({ stopReason: 'end_turn' }), 60) } else {`
@@ -303,6 +325,44 @@ else { let t = ''; process.stdin.on('data', (c) => (t += c)).on('end', () => { f
     expect(run.args.join(' ')).toContain('-s workspace-write')
     // Nobody's hook takes it for a prompt somebody typed, and it hands nothing on.
     expect(run.asks).toBeTruthy()
+  })
+
+  it('sends model and effort on new and resumed work', async () => {
+    const p = programs(RUN(`say({ type: 'result', subtype: 'success', result: 'Done.' })`), RUN(`say({ type: 'item.completed', item: { type: 'agent_message', text: 'Done.' } }); say({ type: 'turn.completed' })`))
+    for (const session of [null, 'S']) {
+      const c = await work('chatgpt', p, { model: 'gpt-6.3-astra', effort: 'ultra', session })
+      expect(c.run.args.join(' ')).toContain('-m gpt-6.3-astra --effort ultra')
+      expect(c.run.args.slice(0, session ? 2 : 1)).toEqual(session ? ['exec', 'resume'] : ['exec'])
+      const a = await work('claude', p, { model: 'opus', effort: 'max', session })
+      expect(a.run.args.join(' ')).toContain('--model opus --effort max')
+      expect(a.run.args.includes('--resume')).toBe(!!session)
+    }
+  })
+
+  it('discovers model details before any work is given', async () => {
+    const p = programs(CLAUDE(SIGNED, ''), CODEX(PLUS, ''), AGY(true, '', {}, 'gemini-helium-high\tGemini Helium (High)\ngemini-helium-low\tGemini Helium (Low)'))
+    await p.plans.look()
+    expect(p.plans.status().find((s) => s.id === 'gemini')).toMatchObject({ quick: 'gemini-helium-low', better: 'gemini', models: [
+      { id: 'gemini' }, { id: 'gemini-helium-high', efforts: ['high'], isDefault: true }, { id: 'gemini-helium-low', efforts: ['low'] },
+    ] })
+    expect(p.plans.status().find((s) => s.id === 'chatgpt')?.models[0]).toMatchObject({ about: 'For difficult work.', efforts: ['low', 'high', 'ultra'] })
+  })
+
+  it('sets Gemini models before prompting by either ACP form, and continues if refused', async () => {
+    for (const config of [false, true]) for (const refused of [false, true]) {
+      const session = config
+        ? { configOptions: [{ id: 'model', category: 'model', currentValue: 'gemini-helium-high', options: [{ value: 'gemini-helium-low', name: 'Gemini Helium (Low)' }] }] }
+        : { models: { currentModelId: 'gemini-helium-high', availableModels: [{ modelId: 'gemini-helium-low', name: 'Gemini Helium (Low)' }] } }
+      const method = config ? 'session/set_config_option' : 'session/set_model'
+      const agy = AGY(true, `${CHUNK('Done.')} ok({ stopReason: 'end_turn' })`, session).replace("else if (m.method && m.id !== undefined) ok({})", `else if (m.method === '${method}' && ${refused}) no({ code: -32602, message: 'No model changes' }); else if (m.method && m.id !== undefined) ok({})`)
+      const p = programs(CLAUDE(SIGNED, ''), CODEX(PLUS, ''), agy)
+      const { r } = await work('gemini', p, { model: 'gemini-helium-low', effort: 'low' })
+      expect(r).toEqual({ result: 'Done.', session: null })
+      const sent = SENT(p.given)
+      expect(sent.find((m) => m.method === method)?.params).toMatchObject(config ? { sessionId: 'S', configId: 'model', value: 'gemini-helium-low' } : { sessionId: 'S', modelId: 'gemini-helium-low' })
+      expect(sent.findIndex((m) => m.method === method)).toBeLessThan(sent.findIndex((m) => m.method === 'session/prompt'))
+      if (refused) expect((await import('./log')).log.warn).toHaveBeenCalledWith('[team]', 'Gemini would not take the model; using its own:', expect.any(String))
+    }
   })
 
   it('Claude Code the same, and a plan at its limit is told from other trouble', async () => {

@@ -16,6 +16,8 @@ const { makePlans } = await import('./plans')
 const { makeTeam } = await import('./team')
 const { allSessions } = await import('./sessions')
 
+/** A quick one of each maker's, chosen as a lead would. */
+const QUICK = { chatgpt: { model: 'GPT-6-Luna', effort: 'low' }, claude: { model: 'haiku', effort: 'low' }, gemini: { model: 'gemini-helium', effort: 'low' } }
 describe.runIf(process.env.E2E_TEAM)('the real ones', () => {
   it('each does a small piece of work, side by side', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'team-e2e-'))
@@ -33,7 +35,7 @@ describe.runIf(process.env.E2E_TEAM)('the real ones', () => {
       console.log(await ask('team'))
       const only = (process.env.E2E_TEAM ?? '').split(',').filter((x) => x === 'chatgpt' || x === 'claude' || x === 'gemini')
       const who = only.length ? only : ['chatgpt', 'claude', 'gemini']
-      for (const to of who) (lead = to === 'claude' ? 'chatgpt' : 'claude'), console.log(await ask('delegate', { title: `A haiku by ${to}`, task: `Write a haiku about tomatoes into ${to}.txt.`, folder: dir, changes: true, to }))
+      for (const to of who) (lead = to === 'claude' ? 'chatgpt' : 'claude'), console.log(await ask('delegate', { ...QUICK[to as keyof typeof QUICK], title: `A haiku by ${to}`, task: `Write a haiku about tomatoes into ${to}.txt.`, folder: dir, changes: true, to }))
       lead = 'claude'
       for (const [i] of who.entries()) console.log(await ask('check', { id: `w${i + 1}`, wait_seconds: 100 }))
       for (const to of who) expect(existsSync(join(dir, `${to}.txt`)), to).toBe(true)

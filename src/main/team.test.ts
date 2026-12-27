@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Asker, TeamSettings } from '../core/index'
-import type { PlanId, PlanStatus } from '../shared/ai/plans'
+import { agyModels, codexModels, geminiModels, planUnknown, type PlanId, type PlanStatus } from '../shared/ai/plans'
 import { ProviderError } from '../shared/ai/providers'
 import type { Work, WorkBit } from '../shared/team'
 
@@ -36,7 +36,7 @@ beforeEach(() => {
 })
 afterEach(() => open.splice(0).forEach((f) => f()))
 
-function make(does: Partial<Record<PlanId, Do>>, o: { team?: () => TeamSettings; program?: (id: PlanId) => string | null; data?: string } = {}) {
+function make(does: Partial<Record<PlanId, Do>>, o: { team?: () => TeamSettings; program?: (id: PlanId) => string | null; data?: string; plans?: () => PlanStatus[] } = {}) {
   const got: { id: PlanId; w: Work; prompt: string }[] = []
   const said: string[] = []
   let spent = 0
@@ -44,7 +44,7 @@ function make(does: Partial<Record<PlanId, Do>>, o: { team?: () => TeamSettings;
   const team = makeTeam({
     dataDir: o.data ?? dir, team: o.team ?? (() => settings()), askers: () => ALL,
     plans: {
-      status: () => (['claude', 'chatgpt', 'gemini'] as const).map((id) => ({ id, is: 'ready' }) as PlanStatus), look: async () => [],
+      status: o.plans ?? (() => (['claude', 'chatgpt', 'gemini'] as const).map((id) => ({ ...planUnknown(id), is: 'ready' }))), look: async () => [],
       program: async (id) => o.program?.(id) ?? null,
       work: (id, w, prompt, tell, signal) => (got.push({ id, w, prompt }), (does[id] ?? (async () => ({ result: `${id} did it`, session: `${id}-1` })))(w, prompt, tell, signal)),
     },
@@ -83,6 +83,15 @@ async function lead(t: ReturnType<typeof make>, env: Record<string, string> = {}
   return { call, tool, server }
 }
 
+const choices = (): PlanStatus[] => [
+  { ...planUnknown('claude'), is: 'ready' },
+  { ...planUnknown('chatgpt'), is: 'ready', ...codexModels([
+    { id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true, description: 'For difficult work.', supportedReasoningEfforts: ['low', 'high', 'ultra', 'persistent'].map((reasoningEffort) => ({ reasoningEffort })) },
+    { id: 'gpt-6-luna', displayName: 'GPT-6-Luna', supportedReasoningEfforts: ['low', 'high', 'max'].map((reasoningEffort) => ({ reasoningEffort })) },
+  ]) },
+  { ...planUnknown('gemini'), is: 'ready', ...geminiModels(agyModels(['gemini-helium', 'gemini-4-hydrogen'].flatMap((id) => ['low', 'medium', 'high', 'xhigh'].map((e) => `${id}-${e}\t${id} (${e})`)).join('\n')), 'gemini-helium-high') },
+]
+
 describe('the lead', () => {
   it('is told how to lead, sees five tools, hands work over, and reads the report', async () => {
     const t = make({ gemini: async (_w, _p, tell) => (tell({ does: 'looks up frost' }), { result: 'Frost is on May 3.', session: null }) })
@@ -97,6 +106,100 @@ describe('the lead', () => {
     expect((await l.tool('check', { wait_seconds: 0 })).text).toMatch(/Nothing runs/)
     expect(t.got).toMatchObject([{ id: 'gemini', w: { folder: project, changes: false, internet: false, session: null } }])
     expect(t.got[0].prompt).toMatch(/Only look: change no file[\s\S]*Find the last frost\.$/)
+  })
+
+  it('lists the catalogue, infers the AI, remembers choices and lets follow-ups change them', async () => {
+    const t = make({}, { plans: choices })
+    const l = await lead(t)
+    const catalogue = (await l.tool('team')).text
+    expect(catalogue).toContain('GPT-6.3 Astra) [default]: For difficult work. efforts: low, high, ultra')
+    expect(catalogue).not.toContain('persistent')
+    expect(catalogue.split('\n').filter((line) => line.startsWith('  gemini-'))).toHaveLength(2)
+    expect((await l.tool('delegate', { title: 'Build', task: 'Build it.', folder: project, model: 'GPT 6.3 ASTRA', effort: 'high' })).text).toContain('ChatGPT (GPT-6.3 Astra, high) has started')
+    await l.tool('check')
+    expect(t.got[0]).toMatchObject({ id: 'chatgpt', w: { model: 'gpt-6.3-astra', effort: 'high' } })
+    expect(t.team.view().jobs[0]).toMatchObject({ model: 'gpt-6.3-astra', modelName: 'GPT-6.3 Astra', effort: 'high' })
+    expect(make({}, { data: dir, plans: choices }).team.view().jobs[0]).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high' })
+    await l.tool('follow_up', { id: 'w1', message: 'Mend it.' })
+    await l.tool('check')
+    expect(t.got[1].w).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high', session: 'chatgpt-1' })
+    expect((await l.tool('follow_up', { id: 'w1', message: 'Mend it.', model: 'gpt-6-luna', effort: 'max' })).text).toContain('GPT-6 Luna, max')
+    await l.tool('check')
+    expect(t.got[2].w).toMatchObject({ model: 'gpt-6-luna', effort: 'max' })
+  })
+
+  it('resolves Gemini families and can change just the effort in a follow-up', async () => {
+    const t = make({}, { plans: choices })
+    const l = await lead(t)
+    await l.tool('delegate', { title: 'Look', task: 'Look it up.', folder: project, model: 'gemini-helium', effort: 'low' })
+    await l.tool('check')
+    expect(t.got[0].w).toMatchObject({ model: 'gemini-helium-low', effort: 'low' })
+    await l.tool('follow_up', { id: 'w1', message: 'More.', effort: 'xhigh' })
+    await l.tool('check')
+    expect(t.got[1].w).toMatchObject({ model: 'gemini-helium-xhigh', effort: 'xhigh' })
+    await l.tool('follow_up', { id: 'w1', message: 'More.', model: 'gemini-helium-high', effort: 'low' })
+    await l.tool('check')
+    expect(t.got[2].w).toMatchObject({ model: 'gemini-helium-high', effort: 'high' })
+  })
+
+  it('can follow up elsewhere when the former AI no longer lists its models', async () => {
+    let gone = false
+    const t = make({}, { plans: () => choices().map((p) => gone && p.id === 'chatgpt' ? { ...p, is: 'out', models: [] } : p) })
+    const l = await lead(t)
+    await l.tool('delegate', { title: 'Build', task: 'Build it.', folder: project, model: 'gpt-6.3-astra', effort: 'high' })
+    await l.tool('check')
+    gone = true
+    expect((await l.tool('follow_up', { id: 'w1', message: 'More.' })).bad).toBe(false)
+    await l.tool('check')
+    expect(t.got[1].id).toBe('gemini')
+    expect(t.got[1].w.model).toBeUndefined()
+    expect(t.got[1].w.effort).toBeUndefined()
+    expect(t.got[1].w.session).toBeNull()
+  })
+
+  it('refuses invalid choices before starting or changing work', async () => {
+    const t = make({}, { plans: choices })
+    const l = await lead(t)
+    for (const pick of [{ model: 'missing' }, { model: 'opus', to: 'chatgpt' }, { model: 'gpt-6-luna', effort: 'ultra' }, { model: 'gpt-6.3-astra', effort: 'persistent' }]) {
+      expect(await l.tool('delegate', { title: 'Build', task: 'Build it.', folder: project, ...pick })).toMatchObject({ bad: true, text: expect.stringContaining('Available') })
+    }
+    expect(t.got).toHaveLength(0)
+    expect(t.team.view().jobs).toHaveLength(0)
+    await l.tool('delegate', { title: 'Build', task: 'Build it.', folder: project, model: 'gpt-6-luna', effort: 'max' })
+    await l.tool('check')
+    expect(await l.tool('follow_up', { id: 'w1', message: 'More.', effort: 'ultra' })).toMatchObject({ bad: true })
+    expect(t.got).toHaveLength(1)
+    expect(t.team.view().jobs[0]).toMatchObject({ state: 'done', effort: 'max' })
+  })
+
+  it('drops choices when another plan takes over, both now and on a follow-up', async () => {
+    let spent = false
+    const t = make({ chatgpt: async () => { if (spent) throw new ProviderError('rate', 429, 'At its limit'); return { result: 'Done.', session: 'S' } } }, { plans: choices })
+    const l = await lead(t)
+    await l.tool('delegate', { title: 'Build', task: 'Build it.', folder: project, model: 'gpt-6.3-astra', effort: 'high' })
+    await l.tool('check')
+    spent = true
+    await l.tool('follow_up', { id: 'w1', message: 'More.' })
+    await l.tool('check')
+    expect(t.got[1].w).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high', session: 'S' })
+    expect(t.got[2]).toMatchObject({ id: 'gemini', w: { session: null } })
+    expect(t.got[2].w.model).toBeUndefined()
+    expect(t.got[2].w.effort).toBeUndefined()
+    expect(t.team.view().jobs[0].model).toBeUndefined()
+    await l.tool('delegate', { title: 'Again', task: 'Build it.', folder: project, model: 'gpt-6.3-astra', effort: 'high' })
+    await l.tool('check')
+    expect(t.got.at(-1)?.id).toBe('gemini')
+    expect(t.got.at(-1)?.w.model).toBeUndefined()
+    expect(t.got.at(-1)?.w.effort).toBeUndefined()
+  })
+
+  it('drops choices when the requested AI is already unavailable', async () => {
+    const t = make({}, { plans: () => choices().map((p) => p.id === 'chatgpt' ? { ...p, is: 'out' } : p) })
+    const l = await lead(t)
+    await l.tool('delegate', { title: 'Build', task: 'Build it.', folder: project, model: 'gpt-6.3-astra', effort: 'high' })
+    expect(t.got[0].id).toBe('gemini')
+    expect(t.got[0].w.model).toBeUndefined()
+    expect(t.got[0].w.effort).toBeUndefined()
   })
 
   it('goes on in the same conversation, and waits for one that still works', async () => {
@@ -165,6 +268,16 @@ describe('by hand, from a shell (/orchestrate in a conversation that has no tool
     expect((await typed(t, ['wait', '--id', 'w1'])).out).toContain('Mended.')
     expect(t.got[1].prompt).toBe('Mend the title.')
     expect((await typed(t, ['wait'])).out).toMatch(/Nothing runs/)
+  })
+
+  it('passes model and effort through shell flags, including follow-ups', async () => {
+    const t = make({}, { plans: choices })
+    await lead(t)
+    expect((await typed(t, ['delegate', '--title', 'Build', '--folder', project, '--model', 'GPT-6.3 Astra', '--effort', 'high'], 'Build it.')).code).toBe(0)
+    await typed(t, ['wait'])
+    expect(t.got[0].w).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high' })
+    expect((await typed(t, ['follow_up', '--id', 'w1', '--model', 'gpt-6-luna', '--effort', 'max'], 'More.')).code).toBe(0)
+    expect(t.got[1].w).toMatchObject({ model: 'gpt-6-luna', effort: 'max', session: 'chatgpt-1' })
   })
 
   it('says what is wrong and ends so, and one of the team hands nothing on', async () => {
@@ -248,7 +361,7 @@ describe('the work', () => {
 describe("the lead's own list of servers", () => {
   /** A `claude` and a `codex` that keep what they are told in a file, as the real ones do. */
   const program = (name: string) => {
-    const file = join(dir, name)
+    const file = join(dir, `${name}.cjs`)
     writeFileSync(file, `#!${process.execPath}
 const fs = require('node:fs'), a = process.argv.slice(2), at = ${JSON.stringify(name === 'claude' ? join(home, '.claude.json') : join(dir, 'codex.json'))}
 fs.appendFileSync(${JSON.stringify(join(dir, 'calls'))}, ${JSON.stringify(name)} + ' ' + a.join(' ') + '\\n')

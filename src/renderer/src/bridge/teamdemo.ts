@@ -9,7 +9,7 @@ export function demoTeam(how: string | null, on: () => boolean): NonNullable<Bri
   const at = Date.now()
   const job = (id: string, title: string, by: JobView['by'], j: Partial<JobView>): JobView => ({ id, title, by, before: [], folder: '/Users/sam/Projects/garden-site', changes: true, state: 'done', at: at - 20 * MIN, endedAt: at - 13 * MIN, does: '', result: '', ...j })
   let jobs: JobView[] = how === 'none' ? [] : [
-    job('w4', 'Build the planting calendar page', 'chatgpt', { state: 'runs', at: at - 6 * MIN, endedAt: null, does: 'writes calendar.tsx, frost-dates.ts' }),
+    job('w4', 'Build the planting calendar page', 'chatgpt', { model: 'gpt-6.3-astra', modelName: 'GPT-6.3 Astra', effort: 'high', state: 'runs', at: at - 6 * MIN, endedAt: null, does: 'writes calendar.tsx, frost-dates.ts' }),
     job('w3', 'Collect frost dates for twelve cities', 'gemini', { changes: false, at: at - 14 * MIN, endedAt: at - 8 * MIN, result: 'Last and first frost for twelve cities, each with the page it comes from. Two sources disagree about Denver by nine days; both are listed.' }),
     job('w2', 'Set up the project and its tests', 'chatgpt', { at: at - 31 * MIN, endedAt: at - 22 * MIN, before: ['gemini'], result: 'The project builds and its six tests pass.' }),
   ]

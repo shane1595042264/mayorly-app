@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState } from '../core/index'
-import type { PlanStatus } from './ai/plans'
-import { acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, jobWords, mates, roleOf, sessionLink, sortSessions, teamBrief, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob } from './team'
+import { agyModels, codexModels, geminiModels, planUnknown, type PlanStatus } from './ai/plans'
+import { acpWork, claudeSession, claudeWork, claudeWorkArgs, codexSessions, codexWork, codexWorkArgs, folderWhy, jobView, jobWords, teamModels, workChoice, teamSkill, mates, roleOf, sessionLink, sortSessions, teamBrief, TEAM_TOOLS, whoNext, workMay, workPrompt, type TeamJob } from './team'
 import type { PlanUsage, UsageView } from './usage'
 
 const NOW = Date.UTC(2026, 11, 26, 20)
@@ -142,5 +142,66 @@ describe('the sessions', () => {
     expect(sessionLink('claude', 'local_ab-1')).toBe('claude://claude.ai/epitaxy/local_ab-1')
     expect(sessionLink('chatgpt', '01a2-b')).toBe('codex://threads/01a2-b')
     expect([sessionLink('claude', 'x'), sessionLink('chatgpt', 'a/b?c'), sessionLink('gemini', 'a')]).toEqual([null, null, null])
+  })
+})
+
+
+describe('choosing a model and effort', () => {
+  const all: PlanStatus[] = [
+    planUnknown('claude'),
+    { ...planUnknown('chatgpt'), ...codexModels([
+      { id: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: true, description: 'For difficult work.', supportedReasoningEfforts: ['low', 'high', 'ultra', 'persistent'].map((reasoningEffort) => ({ reasoningEffort })) },
+      { id: 'gpt-6-luna', displayName: 'GPT-6-Luna', supportedReasoningEfforts: ['low', 'max'].map((reasoningEffort) => ({ reasoningEffort })) },
+    ]) },
+    { ...planUnknown('gemini'), ...geminiModels(agyModels(['gemini-helium', 'gemini-4-hydrogen'].flatMap((id) => ['low', 'medium', 'high', 'xhigh'].map((e) => `${id}-${e}\t${id} (${e})`)).join('\n')), 'gemini-helium-high') },
+  ]
+
+  it('matches ids and names and infers whose model it is', () => {
+    for (const name of ['GPT-6.3 Astra', 'gpt-6.3-astra', ' GPT 6.3 ASTRA ']) expect(workChoice(all, null, name, ' High ')).toEqual({ to: 'chatgpt', model: 'gpt-6.3-astra', modelName: 'GPT-6.3 Astra', effort: 'high' })
+    expect(workChoice(all, null, 'opus')).toMatchObject({ to: 'claude', model: 'opus' })
+    expect(workChoice(all, null)).toEqual({ to: null })
+    expect(workChoice(all, 'chatgpt')).toEqual({ to: 'chatgpt' })
+    expect(workChoice(all, 'chatgpt', undefined, 'ultra')).toEqual({ to: 'chatgpt', effort: 'ultra' })
+  })
+
+  it('resolves Gemini families, while a full id wins over the separate effort', () => {
+    expect(workChoice(all, null, 'Gemini Helium', 'low')).toMatchObject({ to: 'gemini', model: 'gemini-helium-low', effort: 'low' })
+    expect(workChoice(all, null, 'gemini-helium')).toMatchObject({ model: 'gemini-helium-high', effort: 'high' })
+    expect(workChoice(all, null, 'gemini-helium-high', 'low')).toMatchObject({ model: 'gemini-helium-high', effort: 'high' })
+    expect(workChoice(all, 'gemini', undefined, 'low')).toMatchObject({ model: 'gemini-helium-low', effort: 'low' })
+  })
+
+  it('refuses unknown models, the wrong AI and unsupported efforts with the available choices', () => {
+    for (const [to, model, effort] of [['chatgpt', 'opus', 'high'], [null, 'unknown', undefined], ['chatgpt', 'gpt-6-luna', 'ultra'], ['chatgpt', undefined, 'persistent'], ['gemini', 'gemini-helium', 'max']] as const) {
+      expect(workChoice(all, to, model, effort)).toEqual({ why: expect.stringContaining('Available') })
+    }
+    expect(workChoice(all, 'chatgpt', 'opus')).toEqual({ why: expect.stringMatching(/belongs to Claude.*gpt-6.3-astra.*low.*high/) })
+  })
+
+  it('lists descriptions, defaults and effort choices, with one line per Gemini family', () => {
+    expect(teamModels(all[1])).toContain('gpt-6.3-astra (GPT-6.3 Astra) [default]: For difficult work. efforts: low, high, ultra')
+    expect(teamModels(all[1])).not.toContain('persistent')
+    const g = teamModels(all[2])
+    expect(g.split('\n')).toHaveLength(2)
+    expect(g).toContain('[default: high]; efforts: low, medium, high, xhigh')
+  })
+
+  it('passes choices to both programs, including a resumed conversation', () => {
+    for (const session of [null, 'S']) {
+      const w = { folder: '/p', changes: false, internet: false, session, model: 'gpt-6.3-astra', effort: 'high' }
+      expect(codexWorkArgs(w).join(' ')).toContain('-m gpt-6.3-astra --effort high')
+      expect(claudeWorkArgs({ ...w, model: 'opus' }).join(' ')).toContain('--model opus --effort high')
+    }
+  })
+
+  it('keeps choices on views and reports, and explains them in the tools and skill', () => {
+    const j: TeamJob = { id: 'w1', title: 'Build', by: 'chatgpt', model: 'gpt-6.3-astra', modelName: 'GPT-6.3 Astra', effort: 'high', before: [], folder: '/p', changes: true, state: 'done', at: NOW - 60_000, endedAt: NOW, does: '', result: 'Done.', session: 'S' }
+    expect(jobView(j)).toMatchObject({ model: j.model, modelName: j.modelName, effort: 'high' })
+    expect(jobWords(j, NOW)).toContain('done by ChatGPT (GPT-6.3 Astra, high) in 1 min')
+    for (const name of ['delegate', 'follow_up']) expect(TEAM_TOOLS.find((t) => t.name === name)?.inputSchema.properties).toMatchObject({ model: { type: 'string' }, effort: { type: 'string' } })
+    expect(teamSkill(team, [], '/node', '/team')).toContain('`--model` and `--effort`')
+    const b = teamBrief({ ...team, roles: { claude: 'x'.repeat(200), chatgpt: 'x'.repeat(200), gemini: 'x'.repeat(200) } }, [{ id: 'chatgpt', on: true }, { id: 'gemini', on: true }])
+    expect(b).toContain('is your call each time')
+    expect(b.length).toBeLessThan(2_000)
   })
 })

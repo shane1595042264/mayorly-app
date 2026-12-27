@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barWords, claudeUsage, codexUsage, endsSoon, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, planBars, resetIn, resetWords, skydiveOf, spentIn, spentUntil, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
+import { barWords, claudeUsage, codexUsage, earlyUsage, earlyWords, endsSoon, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, planBars, resetIn, resetWords, skydiveOf, spentIn, spentUntil, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -69,6 +69,79 @@ it('keeps the last good reading where a new one fails, but not of a program that
   expect(newer(was, { ...usageUnknown('claude'), is: 'missing' })).toMatchObject({ is: 'missing', limits: [], at: null })
 })
 
+describe('a window that began anew early', () => {
+  const was = { ...plan('chatgpt', week(36, WEEK)), key: 'prolite' }
+  const read = (used: number, at = NOW + HOUR, more: Partial<Limit> = {}): PlanUsage => ({ ...was, at, limits: [week(used, WEEK, more)] })
+  const early = { at: NOW + HOUR, after: NOW, used: 36 }
+  it('notices a drop of at least three points, by limit id, without changing either reading', () => {
+    const is = read(0)
+    expect(earlyUsage(was, is).limits[0].early).toEqual(early)
+    expect(earlyUsage(was, read(33)).limits[0].early).toEqual(early)
+    expect(was.limits[0].early).toBeUndefined()
+    expect(is.limits[0].early).toBeUndefined()
+    const before = { ...was, limits: [...was.limits, week(80, DAY, { id: 'other', main: false })] }
+    const after = { ...read(0), limits: [week(75, DAY, { id: 'other', main: false }), week(0, WEEK), week(0, DAY, { id: 'new', main: false })] }
+    expect(earlyUsage(before, after).limits.map((l) => l.early?.used)).toEqual([80, 36, undefined])
+  })
+  it('ignores a small wobble, a normal reset and the ten minutes before it', () => {
+    expect(earlyUsage(was, read(35)).limits[0].early).toBeUndefined()
+    expect(earlyUsage(was, read(33.1)).limits[0].early).toBeUndefined()
+    for (const at of [NOW + WEEK - 10 * 60_000, NOW + WEEK - 1, NOW + WEEK, NOW + WEEK + HOUR]) {
+      expect(earlyUsage(was, read(0, at)).limits[0].early).toBeUndefined()
+    }
+    expect(earlyUsage(was, read(0, NOW + WEEK - 10 * 60_000 - 1)).limits[0].early).toBeDefined()
+  })
+  it('needs an earlier reading, a reset date and the same plan', () => {
+    expect(earlyUsage(usageUnknown('chatgpt'), read(0)).limits[0].early).toBeUndefined()
+    expect(earlyUsage(was, read(0, NOW)).limits[0].early).toBeUndefined()
+    expect(earlyUsage(was, read(0, NOW - HOUR)).limits[0].early).toBeUndefined()
+    expect(earlyUsage({ ...was, limits: [week(36, null)] }, read(0)).limits[0].early).toBeUndefined()
+    expect(earlyUsage(was, { ...read(0), key: 'pro' }).limits[0].early).toBeUndefined()
+    expect(earlyUsage(was, { ...read(0), at: null }).limits[0].early).toBeUndefined()
+  })
+  it('uses the last good reading across a failure and never treats a failure as a drop', () => {
+    const failed = newer(was, { ...read(0), is: 'failed' })
+    expect(failed).toMatchObject({ is: 'failed', at: NOW, limits: was.limits })
+    expect(earlyUsage(was, { ...read(0), is: 'failed' }).limits[0].early).toBeUndefined()
+    expect(newer(failed, read(0, NOW + 2 * HOUR)).limits[0].early).toEqual({ ...early, at: NOW + 2 * HOUR })
+  })
+  it('keeps the identity of the last good reading when a changed plan fails to give figures', () => {
+    const failed = newer(was, { ...read(0), key: 'pro', plan: 'Pro, $200', is: 'failed' })
+    expect(failed.key).toBe('prolite')
+    expect(newer(failed, { ...read(0, NOW + 2 * HOUR), key: 'pro' }).limits[0].early).toBeUndefined()
+  })
+  it('keeps the note over readings and failures, until that window resets normally', () => {
+    const first = newer(was, read(0))
+    const next = newer(first, read(5, NOW + 2 * HOUR))
+    const lower = newer(next, read(0, NOW + 3 * HOUR))
+    const failed = newer(lower, { ...usageUnknown('chatgpt'), is: 'failed' })
+    const later = newer(failed, read(10, NOW + WEEK - 1))
+    for (const p of [first, next]) expect(p.limits[0].early).toEqual(early)
+    // A second gift the same week is the one that is said.
+    for (const p of [lower, failed, later]) expect(p.limits[0].early?.used).toBe(5)
+    expect(newer(later, read(0, NOW + WEEK, { resetsAt: NOW + 2 * WEEK })).limits[0].early).toBeUndefined()
+    expect(newer(first, { ...read(0, NOW + 2 * HOUR), key: 'pro' }).limits[0].early).toBeUndefined()
+  })
+  it('follows the reset of the new window when its end moved', () => {
+    const first = newer(was, read(0, NOW + HOUR, { resetsAt: NOW + WEEK + HOUR }))
+    const next = newer(first, read(5, NOW + WEEK, { resetsAt: NOW + WEEK + HOUR }))
+    expect(next.limits[0].early).toEqual(early)
+    expect(newer(next, read(0, NOW + WEEK + HOUR, { resetsAt: NOW + 2 * WEEK + HOUR })).limits[0].early).toBeUndefined()
+  })
+  it('says who started it over and the two times, today or on a weekday', () => {
+    const l = week(0, WEEK, { early: { at: Date.UTC(2026, 11, 26, 22, 39), after: Date.UTC(2026, 11, 26, 21, 31), used: 36 } })
+    expect(earlyWords('chatgpt', l, l.early!.at, TZ)).toBe('OpenAI started this week over early, between 4:31 PM and 5:39 PM today. 36% was used before that.')
+    expect(earlyWords('claude', l, NOW + DAY, TZ)).toBe('Anthropic started this week over early, between 4:31 PM and 5:39 PM Saturday. 36% was used before that.')
+    expect(earlyWords('gemini', { ...l, windowMs: 5 * HOUR }, NOW + DAY, TZ)).toBe('Google started this window over early, between 4:31 PM and 5:39 PM Saturday. 36% was used before that.')
+    expect(earlyWords('chatgpt', week(0, WEEK), NOW, TZ)).toBe('')
+  })
+  it('dates both ends when the readings straddle midnight, using the usual clock', () => {
+    const at = Date.UTC(2026, 11, 27, 5)
+    const l = week(0, WEEK, { early: { at, after: at - HOUR, used: 36 } })
+    expect(earlyWords('chatgpt', l, at, TZ)).toBe('OpenAI started this week over early, between 11 PM Saturday and 12 AM today. 36% was used before that.')
+  })
+})
+
 describe('the pace', () => {
   it('puts the flag where the week is', () => {
     expect(paceOf(week(50, 3.5 * DAY), NOW)).toMatchObject({ by: 50, is: 'on', left: 50, unused: 0 })
@@ -130,6 +203,16 @@ describe('Skydive', () => {
     const spells: Spell[] = [[began - HOUR, began + HOUR / 2], [NOW - HOUR, NOW - HOUR / 2]]
     expect(skydiveOf(pro(40, 4 * DAY), spells, NOW)).toMatchObject({ onMs: HOUR, took: 20 })
     expect(skydiveOf(pro(10, 4 * DAY), spells, NOW).took).toBe(10)
+  })
+  it('counts only listening since the early reset, whether or not its end moved', () => {
+    const at = NOW - HOUR
+    const spells: Spell[] = [[NOW - 3 * HOUR, NOW - 2 * HOUR], [at - HOUR / 2, at + HOUR / 2], [NOW - HOUR / 4, NOW]]
+    for (const resetsAt of [NOW + 4 * DAY, at + WEEK]) {
+      const before = { ...pro(36, 4 * DAY), at: at - HOUR }
+      const first = newer(before, { ...pro(0, 4 * DAY), at, limits: [week(0, 4 * DAY, { resetsAt })] })
+      const after = newer(first, { ...pro(30, 4 * DAY), limits: [week(30, 4 * DAY, { resetsAt })] })
+      expect(skydiveOf(after, spells, NOW)).toMatchObject({ onMs: 0.75 * HOUR, took: 15 })
+    }
   })
   it('says nothing of a plan OpenAI gives no hours for', () => {
     expect(skydiveOf({ ...pro(40, DAY), key: 'plus' }, [], NOW).leftMs).toBeNull()

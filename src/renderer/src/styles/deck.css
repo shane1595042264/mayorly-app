@@ -1692,6 +1692,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-say { margin: 0; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
 .ai-say code { padding: 1px 5px; background: rgb(237 240 241 / 0.09); font-family: var(--font-data); font-size: 13px; user-select: all; }
 .ai-old { margin: 0; font-size: 13px; line-height: 1.4; }
+.ai-early { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
 .ai-more { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto auto; gap: 6px 12px; align-items: center; margin: 2px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; }
 .ai-more li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
 .ai-more .mono { font-size: 12px; }

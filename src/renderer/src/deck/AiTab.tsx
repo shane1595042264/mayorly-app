@@ -3,7 +3,7 @@ import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDo
 import type { MayorlyState } from '@core/index'
 import type { PlanId } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
-import { howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
+import { earlyWords, howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
 import { useListKeys } from '../lib/listkeys'
@@ -145,8 +145,9 @@ function PlanCard({ p, now, busy, selected, again, open, who, sessions }: { p: P
         <>
           <Big value={pct(pace.left)} unit={`left of the ${l.name.toLowerCase()}`} aside={resetWords(pace, now)} />
           <Meter l={l} p={pace} now={now} what={`${USAGE_NAME[p.id]}, ${l.name}`} />
+          {l.early && <p className="ai-early">{earlyWords(p.id, l, now)}</p>}
           <p className="ai-say">{paceWords(pace, now).long}.</p>
-          {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={USAGE_NAME[p.id]} />)}</ul>}
+          {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={p.id} />)}</ul>}
         </>
       )}
       <Trouble p={p} busy={busy} again={again} open={open} who={who} />
@@ -161,14 +162,15 @@ const Big = ({ value, unit, aside }: { value: string; unit: string; aside: strin
 )
 
 /** A limit beside the one that counts: its name, a thin bar, what is left and when it starts over. */
-function Small({ l, now, of }: { l: Limit; now: number; of: string }) {
+function Small({ l, now, of }: { l: Limit; now: number; of: UsageId }) {
   const p = paceOf(l, now)
   return (
     <li>
       <span className="ai-more-name">{l.name}</span>
-      <Meter l={l} p={p} now={now} what={`${of}, ${l.name}`} thin />
+      <Meter l={l} p={p} now={now} what={`${USAGE_NAME[of]}, ${l.name}`} thin />
       <span className="mono num">{pct(p.left)} left</span>
       <span className="dim">{p.resetsAt ? `in ${howLong(p.resetsAt - now)}` : 'not started'}</span>
+      {l.early && <p className="ai-early">{earlyWords(of, l, now)}</p>}
     </li>
   )
 }
@@ -207,6 +209,7 @@ function SkydiveCard({ gpt, v, now, selected }: { gpt: PlanUsage; v: UsageView; 
         <>
           <Big value={howLong(x.leftMs)} unit="left to talk" aside={resetWords(p, now)} />
           <Meter l={l} p={p} now={now} what="Skydive, from ChatGPT's week" part={x.took ?? undefined} />
+          {l.early && <p className="ai-early">{earlyWords(gpt.id, l, now)}</p>}
           <p className="ai-say">{x.aDayMs !== null ? `${howLong(x.aDayMs)} a day uses it all.` : p.left > 0 ? `${howLong(x.leftMs)} of it before the reset uses it all.` : 'All used.'}</p>
           <ul className="ai-legend">
             {x.onMs !== null && <li><i className="is-part" /> Skydive, on for {howLong(x.onMs)} on this {IS_MAC ? 'Mac' : 'computer'}{x.took ? `: about ${pct(x.took)}` : ''}</li>}

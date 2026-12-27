@@ -6,7 +6,8 @@ import { WEEK, type UsageView } from '../shared/usage'
 
 // The reader behind the AI tab, with stand-ins for whoever is asked.
 
-vi.mock('./log', () => ({ log: { info: () => {}, warn: () => {} } }))
+vi.mock('./log', () => ({ log: { info: vi.fn(), warn: vi.fn() } }))
+const { log } = await import('./log')
 const { makePlans } = await import('./plans')
 const { makeUsage } = await import('./usage')
 
@@ -31,7 +32,10 @@ function shell(more: Partial<Parameters<typeof makeUsage>[0]> = {}, dataDir = mk
   return { u, said, views, answers, ask, gemini, dataDir, hear: (mic: string[] | null) => ear?.(mic), deaf: () => ear === null }
 }
 const open: { stop(): void }[] = []
-beforeEach(() => void vi.useFakeTimers({ now: T0 }))
+beforeEach(() => {
+  vi.useFakeTimers({ now: T0 })
+  vi.clearAllMocks()
+})
 afterEach(() => {
   open.splice(0).forEach((u) => u.stop())
   vi.useRealTimers()
@@ -71,6 +75,34 @@ describe('what is left of the plans', () => {
     const s = shell()
     writeFileSync(join(s.dataDir, 'usage.json'), '{"plans":[{')
     expect(shell({}, s.dataDir).u.view().plans.map((p) => p.is)).toEqual(['unknown', 'unknown', 'unknown'])
+  })
+  it('keeps an early reset on disk and over a restart, and logs it just once', async () => {
+    const s = shell()
+    s.answers.chatgpt = chatgpt(36, WEEK)
+    await s.u.look()
+    const saved = (): UsageView['plans'] => JSON.parse(readFileSync(join(s.dataDir, 'usage.json'), 'utf8')).plans
+    expect(saved()[1].limits[0].early).toBeUndefined()
+    s.answers.chatgpt = new Error('no network')
+    await pass(HOUR)
+    await s.u.look()
+    s.answers.chatgpt = chatgpt(0, WEEK)
+    await pass(HOUR)
+    await s.u.look()
+    const early = { at: T0 + 2 * HOUR, after: T0, used: 36 }
+    expect(saved()[1].limits[0].early).toEqual(early)
+    expect(log.info).toHaveBeenCalledWith('[usage]', "ChatGPT's week began anew early, 36% was used.")
+    s.u.stop()
+    const again = shell({}, s.dataDir)
+    expect(again.u.view().plans[1].limits[0].early).toEqual(early)
+    again.answers.chatgpt = chatgpt(5, WEEK)
+    await pass(HOUR)
+    await again.u.look()
+    expect(saved()[1].limits[0].early).toEqual(early)
+    vi.setSystemTime(T0 + WEEK)
+    again.answers.chatgpt = chatgpt(0, 2 * WEEK)
+    await again.u.look()
+    expect(saved()[1].limits[0].early).toBeUndefined()
+    expect(vi.mocked(log.info).mock.calls.filter(([, text]) => String(text).includes('began anew early'))).toHaveLength(1)
   })
   it('says where there is nobody to ask', async () => {
     const s = shell({ ask: async () => null, gemini: async () => null, listen: undefined })
@@ -148,7 +180,7 @@ describe('Skydive', () => {
 describe.skipIf(process.platform === 'win32')("the makers' own programs", () => {
   function program(body: string) {
     const dir = mkdtempSync(join(tmpdir(), 'usage-'))
-    const file = join(dir, 'it')
+    const file = join(dir, 'it.cjs')
     writeFileSync(file, `#!${process.execPath}\nconst fs = require('node:fs'), dir = ${JSON.stringify(dir)}, say = (x) => console.log(JSON.stringify(x))\nrequire('node:readline').createInterface({ input: process.stdin }).on('line', (l) => { const m = JSON.parse(l); fs.appendFileSync(dir + '/asked', l + '\\n'); ${body} }).on('close', () => setTimeout(() => { fs.writeFileSync(dir + '/ended', process.argv.slice(2).join(' ')); process.exit(0) }, 150))\n`)
     chmodSync(file, 0o755)
     mkdirSync(join(dir, 'ask'))

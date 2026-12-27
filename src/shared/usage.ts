@@ -28,6 +28,8 @@ export interface Limit {
   windowMs: number
   /** The one that says how much of the plan is left: its longest, for everything it does. */
   main: boolean
+  /** Seen starting over before its reset, between two good readings. */
+  early?: { at: number; after: number; used: number }
 }
 export interface PlanUsage {
   id: UsageId
@@ -144,8 +146,27 @@ export function geminiUsage(text: string, at: number): PlanUsage {
   return { ...none, key, plan: key && key[0].toUpperCase() + key.slice(1), is: limits.length ? 'ready' : 'failed', limits, at: limits.length ? at : null }
 }
 
+/** A drop before the reset, kept until a good reading reaches that window's end. */
+export function earlyUsage(was: PlanUsage, is: PlanUsage): PlanUsage {
+  if (is.is !== 'ready' || is.at === null || was.at === null || is.at <= was.at || is.id !== was.id || is.key !== was.key) return is
+  const at = is.at
+  const after = was.at
+  return { ...is, limits: is.limits.map((l) => {
+    const last = was.limits.find((x) => x.id === l.id)
+    if (!last || (last.resetsAt !== null && at >= last.resetsAt)) return l
+    // OpenAI gave two such gifts on two days running: the last one is what is on the screen.
+    const early = last.resetsAt !== null && last.resetsAt - at > 10 * MIN && last.used - l.used >= 3 ? { at, after, used: last.used } : last.early
+    return early ? { ...l, early } : l
+  }) }
+}
+
 /** A new reading over what was known: one that failed leaves the last good one, which says when it was read. */
-export const newer = (was: PlanUsage, is: PlanUsage): PlanUsage => (is.is === 'ready' ? is : { ...is, plan: is.plan ?? was.plan, key: is.key ?? was.key, limits: is.is === 'missing' ? [] : was.limits, at: is.is === 'missing' ? null : was.at })
+export function newer(was: PlanUsage, is: PlanUsage): PlanUsage {
+  if (is.is === 'ready') return earlyUsage(was, is)
+  // The kept figures still belong to the plan they were read from.
+  const keeps = is.is !== 'missing' && was.at !== null
+  return { ...is, plan: keeps ? was.plan : is.plan ?? was.plan, key: keeps ? was.key : is.key ?? was.key, limits: is.is === 'missing' ? [] : was.limits, at: is.is === 'missing' ? null : was.at }
+}
 
 // ---- the pace ----
 
@@ -202,6 +223,16 @@ export function howLong(ms: number): string {
 }
 const clock = (at: number, tz?: string) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(at).replace(/\s/g, ' ').replace(':00 ', ' ')
 const dayKey = (at: number, tz?: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(at)
+const MAKER: Record<UsageId, string> = { claude: 'Anthropic', chatgpt: 'OpenAI', gemini: 'Google' }
+export function earlyWords(id: UsageId, l: Limit, now: number, tz?: string): string {
+  if (!l.early) return ''
+  const { at, after, used } = l.early
+  const day = (time: number) => dayKey(time, tz) === dayKey(now, tz) ? 'today' : new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: tz }).format(time)
+  const between = dayKey(after, tz) === dayKey(at, tz)
+    ? `${clock(after, tz)} and ${clock(at, tz)} ${day(at)}`
+    : `${clock(after, tz)} ${day(after)} and ${clock(at, tz)} ${day(at)}`
+  return `${MAKER[id]} started this ${l.windowMs === WEEK ? 'week' : 'window'} over early, between ${between}. ${pct(used)} was used before that.`
+}
 /** "today 7:50 PM", "tomorrow 3 PM", "Tuesday 3 PM", "Jan 2, 10:54 AM". */
 export function whenOf(at: number, now: number, tz?: string): string {
   const day = dayKey(at, tz)
@@ -307,7 +338,8 @@ export function skydiveOf(chatgpt: PlanUsage, spells: Spell[] | null, now: numbe
   const p = paceOf(l, now)
   const weekMs = hours * HOUR * (l.windowMs / WEEK)
   const leftMs = (p.left / 100) * weekMs
-  const began = p.resetsAt === null ? (l.resetsAt ?? now) : p.resetsAt - l.windowMs
+  // A gift can start it over without moving the reset date. Count from when that was seen.
+  const began = Math.max(p.resetsAt === null ? (l.resetsAt ?? now) : p.resetsAt - l.windowMs, l.early?.at ?? 0)
   const onMs = spells && spentIn(spells, began, now)
   const days = p.resetsAt === null ? null : (p.resetsAt - now) / DAY
   return { leftMs, weekMs, onMs, took: onMs === null ? null : Math.min(p.used, (onMs / weekMs) * 100), aDayMs: days !== null && days >= 1 ? leftMs / days : null }

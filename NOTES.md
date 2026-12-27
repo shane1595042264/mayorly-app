@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## The leader picks the model
+
+- In Orchestrator mode the leading AI now chooses which model does each piece of work and how hard it thinks, from what each of your plans really has: the strongest for the hard parts, a quick one for small things. The AI tab says which model is on what.
+- When a maker starts your week over early, the AI tab says so. OpenAI did that on December 26 as a holiday gift, and the 0% looked like a mistake.
+
 ## Gemini finishes what it starts
 
 - When something Gemini wanted to do was not allowed, it stopped there and came back with nothing, when you asked it a question and when it was given work. Now it goes on without that and always ends with an answer.
