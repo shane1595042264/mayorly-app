@@ -2,7 +2,7 @@ import { PLAN_IDS, PLAN_NAME, type PlanId } from './ai/plans'
 
 // What is left of the AI plans a person pays for by the month (MAYOR-122). Such a plan is no credit that keeps: what is not
 // used when a limit resets is gone. So every limit is told with where one should be by now to use all of it, and what goes
-// unused at this pace. Here is how the makers' own programs and Gemini's page of limits read, and that arithmetic, pure;
+// unused at this pace. Here is how the makers' own programs and the Gemini app's page of limits read, and that arithmetic, pure;
 // asking them is main/usage.ts.
 
 export type UsageId = PlanId
@@ -127,7 +127,54 @@ export function resetIn(text: string, now: number): number | null {
   // A time alone is the next time the clock says so.
   return !day && at < now - 5 * MIN ? on(d.getFullYear(), d.getMonth(), d.getDate() + 1) : at
 }
-/** What Gemini's page of usage limits says, in English: a part for the 5 hours it goes by and one for the week, each with its share used and its reset in either order. */
+/**
+ * What Google's own program, `agy usage --json`, says is left: a week and five hours for each group of models, Gemini's the
+ * plan's own. It asks no model. The Gemini app has an allowance beside this one, which only its page tells (`geminiUsage`).
+ */
+export function agyUsage(answer: unknown, at: number): PlanUsage {
+  const x = part(answer) ? answer : {}
+  const none = usageUnknown('gemini')
+  if (x.signed === false) return { ...none, is: 'out' }
+  const groups: unknown = part(x.command) && part(x.command.data) ? x.command.data.groups : null
+  const limits = (Array.isArray(groups) ? groups : []).flatMap((g): Limit[] => {
+    if (!part(g) || !Array.isArray(g.buckets)) return []
+    const called = typeof g.name === 'string' ? g.name.slice(0, 30) : ''
+    const own = g.buckets.some((b: unknown) => part(b) && /^gemini-/.test(String(b.id)))
+    return g.buckets.flatMap((b: unknown): Limit[] => {
+      const windowMs = !part(b) ? 0 : b.window === 'weekly' ? WEEK : Number(/^(\d+)h$/.exec(String(b.window))?.[1] ?? 0) * HOUR
+      const left = part(b) ? share(typeof b.remaining_fraction === 'number' ? b.remaining_fraction * 100 : null) : null
+      if (!part(b) || !windowMs || left === null) return []
+      const resets = typeof b.reset_time === 'string' ? Date.parse(b.reset_time) : NaN
+      const id = windowMs === WEEK ? 'week' : `${windowMs / HOUR}h`
+      return [{ id: own ? id : `${id}-${called.toLowerCase()}`, name: own ? span(windowMs) : `${span(windowMs)}, ${called}`, used: 100 - left, resetsAt: Number.isFinite(resets) ? resets : null, windowMs, main: own && windowMs === WEEK }]
+    })
+  }).sort((a, b) => Number(b.main) - Number(a.main))
+  if (limits.length && !limits[0].main) limits[0].main = true
+  return { ...none, is: limits.length ? 'ready' : 'failed', limits, at: limits.length ? at : null }
+}
+
+const ofApp = (l: Limit): boolean => l.id.startsWith('app-')
+/**
+ * Google counts its app apart from its program: on 2026-12-26 the app's page said that nothing was used while the program,
+ * which answers in Mayorly's window and works for the others, had used most of its five hours. So the program's word is the
+ * plan's and the app's allowance stands beside it, as it was read last (`page` null: not looked at now). Without the program
+ * the app's is all there is.
+ */
+export function geminiOf(program: PlanUsage, page: PlanUsage | null, was: PlanUsage): PlanUsage {
+  if (program.is === 'ready') {
+    const app = page?.is === 'ready' ? page.limits : was.limits.filter(ofApp)
+    return { ...program, plan: page?.plan ?? was.plan, key: page?.key ?? was.key, limits: [...program.limits, ...app.map((l) => ({ ...l, name: l.name.endsWith(APP) ? l.name : l.name + APP, main: false }))] }
+  }
+  if (!page) return program.is === 'missing' || was.limits.some((l) => l.main && ofApp(l)) ? was : program
+  return page.is === 'ready' || program.is === 'missing' ? page : program
+}
+const APP = ', Gemini app'
+/** Said under the figures of both. */
+export const APART = 'Google counts the Gemini app apart from what answers in Mayorly and works for your other AIs.'
+/** Whether the app's own allowance stands beside the one that Mayorly and the others use. */
+export const appApart = (p: PlanUsage): boolean => p.limits.some((l) => ofApp(l) && !l.main) && p.limits.some((l) => l.main && !ofApp(l))
+
+/** What the Gemini app's page of usage limits says, in English: a part for the 5 hours it goes by and one for the week, each with its share used and its reset in either order. */
 export function geminiUsage(text: string, at: number): PlanUsage {
   const none = usageUnknown('gemini')
   const from = text.search(/current usage/i)
@@ -140,8 +187,8 @@ export function geminiUsage(text: string, at: number): PlanUsage {
     return used ? [{ ...l, used: share(Number(used[1].replace(',', '.'))) ?? 0, resetsAt: resetIn(part, at) }] : []
   }
   const limits = [
-    ...(cut < 0 ? [] : read(rest.slice(cut), { id: 'week', name: 'Week', windowMs: WEEK, main: true })),
-    ...read(cut < 0 ? rest : rest.slice(0, cut), { id: '5h', name: '5 hours', windowMs: 5 * HOUR, main: cut < 0 }),
+    ...(cut < 0 ? [] : read(rest.slice(cut), { id: 'app-week', name: 'Week', windowMs: WEEK, main: true })),
+    ...read(cut < 0 ? rest : rest.slice(0, cut), { id: 'app-5h', name: '5 hours', windowMs: 5 * HOUR, main: cut < 0 }),
   ]
   return { ...none, key, plan: key && key[0].toUpperCase() + key.slice(1), is: limits.length ? 'ready' : 'failed', limits, at: limits.length ? at : null }
 }
@@ -258,10 +305,10 @@ export function paceWords(p: Pace, now: number, tz?: string): PaceWords {
 }
 
 /** A limit on all that a plan does, not one model of it. */
-const onAll = (l: Limit): boolean => l.main || l.id === '5h' || l.id.startsWith('codex-')
+const onAll = (p: PlanUsage) => (l: Limit): boolean => l.main || l.id === '5h' || l.id.startsWith('codex-') || (l.id === 'app-5h' && !appApart(p))
 /** Until when a plan answers nothing, one of its limits being used up; null while it does. */
 export function spentUntil(p: PlanUsage, now: number): number | null {
-  const until = p.limits.filter((l) => onAll(l) && l.used >= 99.5 && l.resetsAt !== null && l.resetsAt > now).map((l) => l.resetsAt!)
+  const until = p.limits.filter(onAll(p)).filter((l) => l.used >= 99.5 && l.resetsAt !== null && l.resetsAt > now).map((l) => l.resetsAt!)
   return until.length ? Math.max(...until) : null
 }
 
@@ -291,8 +338,14 @@ export function barWords({ id, pace, until, sky }: PlanBar, now: number, tz?: st
   if (id === 'skydive') {
     if (!sky) return ''
     if (until !== null || sky.leftMs < MIN) return `Skydive: nothing left${until === null ? '' : ` until ${whenOf(until, now, tz)}`}.`
-    const how = paceWords(pace, now, tz).short
-    return `Skydive: ${howLong(sky.leftMs)} left, ${how[0].toLowerCase()}${how.slice(1)}.${pace.resetsAt === null ? '' : ` Resets in ${howLong(pace.resetsAt - now)}.`}`
+    // Who used it, since the bar is as full as ChatGPT's while Skydive may not have been on at all.
+    const rest = Math.round(pace.used - sky.took)
+    const took = Math.round(sky.took)
+    const who = took && rest ? `Of the week they share, Skydive used ${took}% and ChatGPT ${rest}%`
+      : rest ? `ChatGPT used ${rest}% of the week they share, Skydive none`
+        : took ? `It used ${took}% of the week it shares with ChatGPT`
+          : 'Nothing is used of the week it shares with ChatGPT'
+    return `Skydive: ${howLong(sky.leftMs)} left. ${who}.`
   }
   if (until !== null && pace.is !== 'full') return `${USAGE_NAME[id]}: at its limit until ${whenOf(until, now, tz)}. ${pct(pace.left)} of the week left.`
   const how = paceWords(pace, now, tz).short

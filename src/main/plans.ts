@@ -753,6 +753,16 @@ export function makePlans(o: { /** A folder of Mayorly's own for them to stand i
       file[id] ??= await find[id]()
       if (!file[id]) return null
       if (id === 'claude') return usageOfClaude()
+      if (id === 'gemini') {
+        // Signed out it might begin a sign-in of its own.
+        if (!(await exits(file[id]!, ['login', '--status']))) return { signed: false }
+        const out = await printed(file[id]!, ['usage', '--json'])
+        try {
+          return JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+        } catch {
+          throw new Error(`${PLAN_BY[id]} did not say`)
+        }
+      }
       const once = async () => {
         const { is, ready } = codex.get()
         // One that is up may be about to go, since nobody had asked it anything.

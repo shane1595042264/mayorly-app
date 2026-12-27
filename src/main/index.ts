@@ -492,6 +492,8 @@ function boot() {
     dataDir,
     ask: (id) => plans.usage(id),
     gemini: geminiInAside,
+    // Looked at once more after the last of it, or the bars would say for half an hour what was so in the middle.
+    busy: () => team.view().jobs.filter((j) => j.state === 'runs' || Date.now() - (j.endedAt ?? 0) < 6 * 60_000).map((j) => j.by),
     changed: (v) => {
       send(IPC.usage, v)
       wearBars()
@@ -513,7 +515,7 @@ function boot() {
     askers: () => engine.state.settings.voice.askers,
     plans,
     usage: () => usage.view(),
-    spent: () => void usage.look(true),
+    spent: () => void usage.look('plans'),
     sessions: () => allSessions({ codex: () => plans.threads() }),
     changed: (v) => {
       send(IPC.team, v)

@@ -3,23 +3,26 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { PlanId } from '../shared/ai/plans'
-import { claudeUsage, codexUsage, endsSoon, geminiUsage, heardOn, isSkydive, newer, USAGE_IDS, USAGE_NAME, usageUnknown, wasteWord, type PlanUsage, type Said, type Spell, type UsageId, type UsageView } from '../shared/usage'
+import { agyUsage, claudeUsage, codexUsage, endsSoon, geminiOf, geminiUsage, heardOn, isSkydive, newer, USAGE_IDS, USAGE_NAME, usageUnknown, wasteWord, type PlanUsage, type Said, type Spell, type UsageId, type UsageView } from '../shared/usage'
 import { log } from './log'
 
-// What is left of the AI plans (MAYOR-122, shared/usage.ts), read here: Claude's and ChatGPT's from the makers' own programs
-// (plans.ts), Gemini's from its page of usage limits, in Aside, where the person is signed in: Gemini has no program that
-// says it. None of it asks a model, so none of it uses anything up. And when Skydive listens, since nobody says how much of
+// What is left of the AI plans (MAYOR-122, shared/usage.ts), read here from the makers' own programs (plans.ts), and what is
+// left in the Gemini app, which Google counts apart, from its page of usage limits, in Aside, where the person is signed in.
+// None of it asks a model, so none of it uses anything up. And when Skydive listens, since nobody says how much of
 // ChatGPT's week that took: which apps have the microphone is what the eye break's reader tells anyway (busywatch.ts).
-// Read when the AI tab opens, else every half hour while somebody is there, and more often as a week ends. What was read
-// is kept beside the save (usage.json), on this computer alone.
+// Read when the AI tab opens, else every half hour while somebody is there, and more often as a week ends or while one of
+// them works for another (team.ts). What was read is kept beside the save (usage.json), on this computer alone.
 
 const MIN = 60_000
 /** The tab is open, or Read again was pressed: a reading this old is made again. */
-const OPEN_MS: Record<UsageId, number> = { claude: 3 * MIN, chatgpt: MIN, gemini: 10 * MIN }
-/** By itself: Gemini's opens a tab for a few seconds, in the back, so that is seldom. */
-const ALONE_MS: Record<UsageId, number> = { claude: 30 * MIN, chatgpt: 30 * MIN, gemini: 6 * 60 * MIN }
-/** The same as a week ends. */
-const SOON_MS: Record<UsageId, number> = { claude: 15 * MIN, chatgpt: 15 * MIN, gemini: 90 * MIN }
+const OPEN_MS: Record<UsageId, number> = { claude: 3 * MIN, chatgpt: MIN, gemini: MIN }
+/** By itself, and as a week ends. */
+const ALONE_MS = 30 * MIN
+const SOON_MS = 15 * MIN
+/** While it works for another one: a good part of a week can go in an hour. A little under the round, which comes a moment early now and then. */
+const BUSY_MS = 4 * MIN
+/** The Gemini app's page opens a tab for a few seconds, in the back, so that is seldom: the tab is open, by itself, as its week ends. */
+const PAGE_MS = { open: 10 * MIN, alone: 6 * 60 * MIN, soon: 90 * MIN }
 /** Pressed again and again it reads no oftener. */
 const PRESSED_MS = 10_000
 const LOOK_MS = 5 * MIN
@@ -30,9 +33,11 @@ export interface UsageDeps {
   dataDir: string
   /** A plan's program, asked; null where there is none. */
   ask(id: PlanId): Promise<unknown>
-  /** What Gemini's page says; null where there is nobody here to open it. */
+  /** What the Gemini app's page says; null where there is nobody here to open it. */
   gemini?(): Promise<{ text: string } | { why: string } | null>
   changed(v: UsageView): void
+  /** Those that work for another one now, or did a moment ago. */
+  busy?(): UsageId[]
   /** Somebody is there and may be told something now. */
   free(): boolean
   /** They want a word before a week resets unused. */
@@ -44,8 +49,8 @@ export interface UsageDeps {
 }
 export interface Usage {
   view(): UsageView
-  /** The tab shows it: what is no longer fresh is read again. `anew`: all of it. */
-  look(anew?: boolean): Promise<UsageView>
+  /** The tab shows it: what is no longer fresh is read again. `anew`: all of it; 'plans': but for the page, which opens a tab. */
+  look(anew?: boolean | 'plans'): Promise<UsageView>
   start(): void
   stop(): void
 }
@@ -61,6 +66,8 @@ export function makeUsage(o: UsageDeps): Usage {
   let said: Said = kept.said && typeof kept.said === 'object' ? kept.said : {}
   const tried: Record<UsageId, number> = { claude: -Infinity, chatgpt: -Infinity, gemini: -Infinity }
   const reading = new Map<UsageId, Promise<void>>()
+  /** When the Gemini app's page was opened last. */
+  let paged = -Infinity
   let timer: NodeJS.Timeout | undefined
   let deaf: (() => void) | undefined
   let savedAt = 0
@@ -83,22 +90,26 @@ export function makeUsage(o: UsageDeps): Usage {
   const view = (): UsageView => ({ plans: USAGE_IDS.map((id) => plans[id]), spells: o.listen ? spells : null, reading: [...reading.keys()] })
   const tell = () => o.changed(view())
 
-  async function ask(id: UsageId): Promise<PlanUsage> {
-    const none = usageUnknown(id)
-    if (id === 'gemini') {
-      const page = o.gemini ? await o.gemini() : null
-      if (!page) return { ...none, is: 'missing' }
-      return 'why' in page ? { ...none, is: 'failed', why: page.why } : geminiUsage(page.text, now())
-    }
-    const answer = await o.ask(id)
-    if (answer === null) return { ...none, is: 'missing' }
-    return id === 'claude' ? claudeUsage(answer, now()) : codexUsage(answer, now())
+  const READ = { claude: claudeUsage, chatgpt: codexUsage, gemini: agyUsage }
+  const program = (id: UsageId): Promise<PlanUsage> => o.ask(id).then((a): PlanUsage => (a === null ? { ...usageUnknown(id), is: 'missing' } : READ[id](a, now())))
+    .catch((err: unknown): PlanUsage => ({ ...usageUnknown(id), is: 'failed', why: err instanceof Error ? err.message : String(err) }))
+  /** The Gemini app's allowance, where it was last read longer ago than this; null where it was not looked at. */
+  async function app(after: number): Promise<PlanUsage | null> {
+    if (now() - paged < after) return null
+    paged = now()
+    const page = await o.gemini?.().catch((err: unknown) => ({ why: err instanceof Error ? err.message : String(err) }))
+    return !page ? { ...usageUnknown('gemini'), is: 'missing' } : 'why' in page ? { ...usageUnknown('gemini'), is: 'failed', why: page.why } : geminiUsage(page.text, now())
   }
-  function one(id: UsageId): Promise<void> {
+  async function ask(id: UsageId, page: number): Promise<PlanUsage> {
+    if (id !== 'gemini') return program(id)
+    const [by, beside] = await Promise.all([program(id), app(page)])
+    return geminiOf(by, beside, plans.gemini)
+  }
+  function one(id: UsageId, page: number): Promise<void> {
     const at = reading.get(id)
     if (at) return at
     tried[id] = now()
-    const p = ask(id).catch((err: unknown): PlanUsage => ({ ...usageUnknown(id), is: 'failed', why: err instanceof Error ? err.message : String(err) })).then((is) => {
+    const p = ask(id, page).then((is) => {
       const was = plans[id]
       const next = newer(was, is)
       plans = { ...plans, [id]: next }
@@ -115,16 +126,17 @@ export function makeUsage(o: UsageDeps): Usage {
   }
   /** Those that were last tried longer ago than this. */
   const stale = (after: (id: UsageId) => number) => USAGE_IDS.filter((id) => now() - tried[id] >= after(id))
-  async function some(ids: UsageId[]) {
+  async function some(ids: UsageId[], page: number) {
     if (!ids.length) return
-    const all = ids.map(one)
+    const all = ids.map((id) => one(id, page))
     tell()
     await Promise.all(all)
   }
 
   async function round() {
     if (!o.free()) return
-    await some(stale((id) => (endsSoon(plans[id], now()) ? SOON_MS : ALONE_MS)[id]))
+    const busy = o.busy?.() ?? []
+    await some(stale((id) => (busy.includes(id) ? BUSY_MS : endsSoon(plans[id], now()) ? SOON_MS : ALONE_MS)), byItself())
     if (!o.free() || !o.wants()) return
     // Never by a reading that is hours old: it may all have been used since.
     const fresh = USAGE_IDS.map((id) => plans[id]).filter((p) => p.is === 'ready' && p.at !== null && now() - p.at < 2 * 60 * MIN)
@@ -135,12 +147,17 @@ export function makeUsage(o: UsageDeps): Usage {
     log.info('[usage]', word.text)
     o.say(word.text)
   }
+  /** How old the page may be with nobody looking. */
+  const byItself = () => {
+    const l = plans.gemini.limits.find((x) => x.id === 'app-week')
+    return l && endsSoon({ ...plans.gemini, limits: [{ ...l, main: true }] }, now()) ? PAGE_MS.soon : PAGE_MS.alone
+  }
   const again = () => void round().catch((err: unknown) => log.warn('[usage]', err instanceof Error ? err.message : String(err)))
 
   return {
     view,
     async look(anew = false) {
-      await some(stale((id) => (anew ? PRESSED_MS : OPEN_MS[id])))
+      await some(stale((id) => (anew ? PRESSED_MS : OPEN_MS[id])), anew === true ? PRESSED_MS : anew ? byItself() : PAGE_MS.open)
       return view()
     },
     start() {
@@ -173,7 +190,7 @@ export const skydiveHere = (): boolean =>
 /** Gemini's own app is on this Mac. */
 export const geminiHere = (): boolean => process.platform === 'darwin' && ['/Applications', join(homedir(), 'Applications')].some((x) => existsSync(join(x, 'Gemini.app')))
 
-// ---- Gemini's page, in Aside ----
+// ---- the Gemini app's page, in Aside ----
 
 const run = (file: string, args: string[], timeout: number): Promise<{ out: string; err: string; ok: boolean }> =>
   new Promise((done) => {

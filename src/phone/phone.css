@@ -999,7 +999,7 @@ body:has(.toast) .cal-scroll, body.toasted .cal-scroll { padding-bottom: 110px; 
 .ais-key { display: grid; justify-items: end; font-size: 12px; color: var(--meta); }
 .ais-track { position: relative; display: block; height: 10px; border-radius: 2px; background: rgb(255 255 255 / 0.13); color: var(--plan); }
 .ais-track i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: currentColor; }
-.ais-track i.is-rest { opacity: 0.34; }
+.ais-track i.is-rest { background: var(--rest); opacity: 0.5; }
 .ais-track u { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: rgb(170 170 170 / 0.8); box-shadow: 1px 0 0 rgb(14 13 12 / 0.6); }
 .ais-track b { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1px rgb(14 13 12 / 0.75); }
 .ais { display: grid; gap: 12px; }

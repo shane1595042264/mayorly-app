@@ -111,7 +111,7 @@ function sample(): AiComputer[] {
     plans: [
       { id: 'claude', is: 'ready', plan: 'Max', key: 'max', at: at - 9 * 60_000, limits: [week(61, 62), { id: '5h', name: '5 hours', used: 34, resetsAt: at + 1.7 * H, windowMs: 5 * H, main: false }] },
       { id: 'chatgpt', is: 'ready', plan: 'Pro, $100', key: 'prolite', at: at - 9 * 60_000, limits: [week(24, 77)] },
-      { id: 'gemini', is: 'ready', plan: 'Pro', key: 'pro', at: at - 70 * 60_000, limits: [week(8, 9.3), { id: '5h', name: '5 hours', used: 0, resetsAt: at + 0.8 * H, windowMs: 5 * H, main: false }] },
+      { id: 'gemini', is: 'ready', plan: 'Pro', key: 'pro', at: at - 70 * 60_000, limits: [week(8, 9.3), { id: '5h', name: '5 hours', used: 46, resetsAt: at + 1.4 * H, windowMs: 5 * H, main: false }, { ...week(0, 163), id: 'app-week', name: 'Week, Gemini app', main: false }, { id: 'app-5h', name: '5 hours, Gemini app', used: 0, resetsAt: at + 4 * H, windowMs: 5 * H, main: false }] },
     ],
   }]
 }

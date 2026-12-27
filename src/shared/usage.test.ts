@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barWords, claudeUsage, codexUsage, earlyUsage, earlyWords, endsSoon, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, planBars, resetIn, resetWords, skydiveOf, spentIn, spentUntil, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
+import { agyUsage, appApart, barWords, claudeUsage, codexUsage, earlyUsage, earlyWords, endsSoon, geminiOf, geminiUsage, heardOn, howLong, isSkydive, newer, paceOf, paceWords, planBars, resetIn, resetWords, skydiveOf, spentIn, spentUntil, usageUnknown, wasteWord, WEEK, whenOf, type Limit, type PlanUsage, type Spell } from './usage'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -39,7 +39,64 @@ describe('what Codex says', () => {
   })
 })
 
-describe("what Gemini's page says", () => {
+describe("what Google's program says", () => {
+  // As `agy usage --json` put it on 2026-12-26.
+  const bucket = (id: string, window: string, remaining_fraction: number, reset_time?: string) => ({ id, name: 'Limit Remaining', window, remaining_fraction, reset_time })
+  const answer = (...groups: object[]) => ({ status: 'SUCCESS', response: '', command: { name: 'usage', data: { groups } } })
+  const own = { name: 'Gemini Models', buckets: [bucket('gemini-5h', '5h', 0.297, '2026-12-26T18:00:00Z'), bucket('gemini-weekly', 'weekly', 0.8178, '2027-01-02T23:12:03Z')] }
+  it('is what is used of the week and the five hours, from what is left of them', () => {
+    const u = agyUsage(answer(own), NOW)
+    expect(u).toMatchObject({ id: 'gemini', is: 'ready', at: NOW })
+    expect(u.limits.map((l) => [l.id, l.name, Math.round(l.used), l.main])).toEqual([['week', 'Week', 18, true], ['5h', '5 hours', 70, false]])
+    expect(u.limits[0].resetsAt).toBe(Date.UTC(2027, 0, 2, 23, 12, 3))
+  })
+  it("names other makers' models apart, and never takes theirs for Gemini's", () => {
+    const u = agyUsage(answer({ name: 'Other Models', buckets: [bucket('other-weekly', 'weekly', 0)] }, own), NOW)
+    expect(u.limits.map((l) => [l.name, l.main])).toEqual([['Week', true], ['Week, Other Models', false], ['5 hours', false]])
+    expect(spentUntil(u, NOW)).toBeNull()
+  })
+  it('knows a sign-in that has ended, and an answer it cannot read', () => {
+    expect(agyUsage({ signed: false }, NOW).is).toBe('out')
+    for (const odd of [null, {}, { status: 'ERROR', response: 'Not now' }, answer({ name: 'Gemini Models', buckets: [null, { window: 'weekly' }, bucket('gemini-x', 'soon', 1)] })]) expect(agyUsage(odd, NOW)).toMatchObject({ is: 'failed', limits: [] })
+  })
+})
+
+describe('Gemini, which Google counts twice', () => {
+  const both = (program: PlanUsage, page: PlanUsage | null, was = usageUnknown('gemini')) => geminiOf(program, page, was)
+  const app = (used: number): PlanUsage => ({ ...plan('gemini', week(used, 6 * DAY, { id: 'app-week' }), week(0, HOUR, { id: 'app-5h', name: '5 hours', windowMs: 5 * HOUR, main: false })), plan: 'Pro', key: 'pro' })
+  const program = plan('gemini', week(18, 6 * DAY), week(70, HOUR, { id: '5h', name: '5 hours', windowMs: 5 * HOUR, main: false }))
+  it("goes by the program, with the app's own allowance beside it", () => {
+    const u = both(program, app(3))
+    expect(u).toMatchObject({ is: 'ready', plan: 'Pro', key: 'pro' })
+    expect(u.limits.map((l) => [l.name, l.used, l.main])).toEqual([['Week', 18, true], ['5 hours', 70, false], ['Week, Gemini app', 3, false], ['5 hours, Gemini app', 0, false]])
+    expect(appApart(u)).toBe(true)
+    // Not looked at, or closed: what the app's page said last stays, under the same names.
+    for (const page of [null, { ...usageUnknown('gemini'), is: 'failed' as const }]) expect(both({ ...program, at: NOW + HOUR }, page, u)).toMatchObject({ is: 'ready', plan: 'Pro', at: NOW + HOUR, limits: u.limits })
+  })
+  it("is not at its limit where only the app is", () => {
+    const full = { ...app(3), limits: app(3).limits.map((l) => ({ ...l, used: 100 })) }
+    expect(spentUntil(both(program, full), NOW)).toBeNull()
+    expect(spentUntil({ ...full, limits: [app(3).limits[0], full.limits[1]] }, NOW)).toBe(NOW + HOUR)
+  })
+  it('is the app alone where there is no program, and says of the program why it is silent', () => {
+    const missing: PlanUsage = { ...usageUnknown('gemini'), is: 'missing' }
+    const out: PlanUsage = { ...missing, is: 'out' }
+    expect(both(missing, app(3))).toEqual(app(3))
+    expect(both(out, app(3)).limits[0]).toMatchObject({ id: 'app-week', name: 'Week', main: true })
+    expect(both(missing, null, app(3))).toEqual(app(3))
+    expect(both(out, null, app(3))).toEqual(app(3))
+    expect(both(out, missing).is).toBe('out')
+    expect(both(missing, { ...missing, is: 'failed', why: 'Aside is closed' }).why).toBe('Aside is closed')
+    // It had the word once: that it has none now is news.
+    expect(both(out, null, both(program, app(3))).is).toBe('out')
+  })
+  it('never takes the one for the other beginning anew', () => {
+    const was = app(64)
+    expect(newer(was, both({ ...program, at: NOW + HOUR }, null, was)).limits.some((l) => l.early)).toBe(false)
+  })
+})
+
+describe("what the Gemini app's page says", () => {
   // A time on that page is by the computer's own clock.
   const now = new Date(2026, 11, 26, 11, 5).getTime()
   const page = 'Usage limits\nPRO\n\nYour plan\'s limits determine how much you can use Gemini over time.\n\nCurrent usage\ninfo\n7% used\nResets at 11:50 AM\nWeekly limit\nResets Dec 26 at 7:50 PM\n64% used\nGet 5x more usage with AI Ultra'
@@ -270,8 +327,12 @@ describe('the bars under the tomato', () => {
     const bars = planBars(v, NOW)
     expect(bars.map((b) => b.id)).toEqual(['claude', 'chatgpt', 'skydive', 'gemini'])
     expect(bars[2].sky).toEqual({ took: 25, onMs: 1.25 * HOUR, leftMs: 0.69 * 5 * HOUR })
-    expect(barWords(bars[2], NOW, TZ)).toBe('Skydive: 3 h 27 min left, ahead. Resets in 6 d.')
-    expect(barWords(planBars({ ...v, spells: [] }, NOW)[2], NOW, TZ)).toBe('Skydive: 3 h 27 min left, ahead. Resets in 6 d.')
+    expect(barWords(bars[2], NOW, TZ)).toBe('Skydive: 3 h 27 min left. Of the week they share, Skydive used 25% and ChatGPT 6%.')
+    // The founder took ChatGPT's use for Skydive's: it says whose it was.
+    expect(barWords(planBars({ ...v, spells: [] }, NOW)[2], NOW, TZ)).toBe('Skydive: 3 h 27 min left. ChatGPT used 31% of the week they share, Skydive none.')
+    const alone = (used: number, spells: Spell[]) => barWords(planBars({ plans: [{ ...chatgpt, limits: [week(used, 6 * DAY)] }], spells, reading: [] }, NOW)[1], NOW, TZ)
+    expect(alone(25, v.spells)).toBe('Skydive: 3 h 45 min left. It used 25% of the week it shares with ChatGPT.')
+    expect(alone(0, [])).toBe('Skydive: 5 h left. Nothing is used of the week it shares with ChatGPT.')
     // It goes by ChatGPT's own pace, and stops with it.
     expect(bars[2].pace).toEqual(bars[1].pace)
     expect(barWords(planBars({ ...v, plans: [plan('chatgpt', week(100, DAY))].map((p) => ({ ...p, key: 'prolite' })) }, NOW)[1], NOW, TZ)).toBe('Skydive: nothing left until tomorrow 11 AM.')

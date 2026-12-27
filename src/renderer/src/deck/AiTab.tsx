@@ -3,7 +3,7 @@ import { ArrowSquareOut, ArrowsClockwise, Check, FlagPennant, Hourglass, TrendDo
 import type { MayorlyState } from '@core/index'
 import type { PlanId } from '../../../shared/ai/plans'
 import { somebody, type AskWho } from '../../../shared/ask'
-import { earlyWords, howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
+import { APART, appApart, earlyWords, howLong, paceOf, paceWords, resetWords, skydiveOf, USAGE_NAME, whenOf, type Limit, type Pace, type PlanUsage, type UsageId, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { IS_MAC } from '../lib/keys'
 import { useListKeys } from '../lib/listkeys'
@@ -148,6 +148,7 @@ function PlanCard({ p, now, busy, selected, again, open, who, sessions }: { p: P
           {l.early && <p className="ai-early">{earlyWords(p.id, l, now)}</p>}
           <p className="ai-say">{paceWords(pace, now).long}.</p>
           {p.limits.length > 1 && <ul className="ai-more">{p.limits.filter((x) => x !== l).map((x) => <Small key={x.id} l={x} now={now} of={p.id} />)}</ul>}
+          {appApart(p) && <p className="ai-old dim">{APART}</p>}
         </>
       )}
       <Trouble p={p} busy={busy} again={again} open={open} who={who} />
@@ -204,15 +205,15 @@ function SkydiveCard({ gpt, v, now, selected }: { gpt: PlanUsage; v: UsageView; 
   const p = l && paceOf(l, now)
   const x = skydiveOf(gpt, v.spells, now)
   return (
-    <Frame id="skydive" name="Skydive" sub="from ChatGPT's week" selected={selected} state={p && x.leftMs !== null && <State p={p} now={now} />}>
+    <Frame id="skydive" name="Skydive" sub="shares ChatGPT's week" selected={selected} state={p && x.leftMs !== null && (x.onMs === null || x.onMs >= 60_000) && <State p={p} now={now} />}>
       {l && p && x.leftMs !== null ? (
         <>
           <Big value={howLong(x.leftMs)} unit="left to talk" aside={resetWords(p, now)} />
-          <Meter l={l} p={p} now={now} what="Skydive, from ChatGPT's week" part={x.took ?? undefined} />
+          <Meter l={l} p={p} now={now} what="Skydive, in the week it shares with ChatGPT" part={x.took ?? undefined} />
           {l.early && <p className="ai-early">{earlyWords(gpt.id, l, now)}</p>}
           <p className="ai-say">{x.aDayMs !== null ? `${howLong(x.aDayMs)} a day uses it all.` : p.left > 0 ? `${howLong(x.leftMs)} of it before the reset uses it all.` : 'All used.'}</p>
           <ul className="ai-legend">
-            {x.onMs !== null && <li><i className="is-part" /> Skydive, on for {howLong(x.onMs)} on this {IS_MAC ? 'Mac' : 'computer'}{x.took ? `: about ${pct(x.took)}` : ''}</li>}
+            {x.onMs !== null && <li><i className="is-part" /> {x.onMs < 60_000 ? 'Skydive: not used since the reset' : `Skydive, on for ${howLong(x.onMs)} on this ${IS_MAC ? 'Mac' : 'computer'}${x.took ? `: about ${pct(x.took)}` : ''}`}</li>}
             <li><i className="is-rest" /> {x.onMs === null ? 'All that ChatGPT did' : 'ChatGPT Work and Codex'}: {x.onMs === null ? pct(p.used) : `about ${pct(p.used - (x.took ?? 0))}`}</li>
           </ul>
           <p className="ai-old dim">By the {howLong(x.weekMs!)} a week OpenAI gives for {gpt.plan}. It counts while Skydive listens, in silence too.</p>
@@ -224,13 +225,13 @@ function SkydiveCard({ gpt, v, now, selected }: { gpt: PlanUsage; v: UsageView; 
 
 /** Why a plan has no figures, or no new ones, and what to do about it. */
 function Trouble({ p, busy, again, open, who }: { p: PlanUsage; busy: boolean; again: () => void; open: () => void; who: AskWho | null }) {
-  const plan = p.id === 'gemini' ? undefined : who?.plans.find((x) => x.id === p.id)
+  const plan = who?.plans.find((x) => x.id === p.id)
   if (p.is === 'ready') return null
   if (p.is === 'unknown') return <p className="ai-say dim">{busy ? 'Reading it.' : 'Not read yet.'}</p>
-  const says: ReactNode = p.is === 'failed' ? <>{p.id === 'gemini' && p.why === 'Aside is closed' ? 'Aside is closed. Gemini says this on its own page alone, which is read there.' : `Could not be read just now${p.why ? `: ${p.why}` : ''}.`}</>
+  const says: ReactNode = p.is === 'failed' ? <>{p.id === 'gemini' && p.why === 'Aside is closed' ? 'Aside is closed. Without Google\'s program Gemini says this on its own page alone, which is read there.' : `Could not be read just now${p.why ? `: ${p.why}` : ''}.`}</>
     : p.id === 'claude' ? (p.is === 'out' ? 'Claude Code says this, and it is signed out.' : 'Claude Code says this, and it is not on this computer.')
       : p.id === 'chatgpt' ? (p.is === 'out' ? 'The ChatGPT app says this, and it is signed out.' : 'The ChatGPT app says this, and it is not on this computer.')
-        : p.is === 'out' ? 'Sign in to Gemini in Aside, where its page is read.' : 'Gemini says this on its own page alone. It is read through Aside, which is not on this computer.'
+        : p.is !== 'out' ? 'Google\'s program says this, and it is not on this computer.' : plan?.is === 'missing' ? 'Sign in to Gemini in Aside, where its page is read.' : 'Google\'s program says this, and it is signed out.'
   return (
     <div className="ai-trouble">
       <p className="ai-say">{says}</p>

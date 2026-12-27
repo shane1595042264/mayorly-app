@@ -3,7 +3,7 @@ import { PushPin } from '@phosphor-icons/react'
 import type { AiJob } from '../../shared/aireport'
 import { PLAN_NAME } from '../../shared/ai/plans'
 import type { AiSession } from '../../shared/team'
-import { barWords, howLong, paceOf, paceWords, planBars, resetWords, USAGE_NAME, type Limit, type PlanBar, type PlanUsage } from '../../shared/usage'
+import { APART, appApart, barWords, howLong, paceOf, paceWords, planBars, resetWords, USAGE_NAME, type Limit, type PlanBar, type PlanUsage } from '../../shared/usage'
 import { PLAN_LOOK } from '../../renderer/src/lib/planLook'
 import { useAis } from '../ais'
 import { useNow } from '../store'
@@ -28,7 +28,7 @@ function Bar({ bar }: { bar: PlanBar }) {
     </span>
   )
 }
-const colorOf = (id: PlanBar['id']) => ({ '--plan': PLAN_LOOK[id].color }) as CSSProperties
+const colorOf = (id: PlanBar['id']) => ({ '--plan': PLAN_LOOK[id].color, '--rest': PLAN_LOOK.chatgpt.color }) as CSSProperties
 /** "in 3 d 5 h" is never broken over two lines. */
 const whole = (t: string) => t.replace(/in \d.*$/, (m) => m.replace(/ /g, '\u00a0'))
 const leftOf = (b: PlanBar) => (b.sky ? howLong(b.sky.leftMs) : pct(b.pace.left))
@@ -84,12 +84,14 @@ function Card({ b, plan, now }: { b: PlanBar; plan: PlanUsage; now: number }) {
   const main = plan.limits.find((l) => l.main)
   return (
     <section className="ais-card" style={colorOf(b.id)} aria-label={nameOf(b.id)}>
-      <h3><Mark size={20} weight="fill" aria-hidden />{nameOf(b.id)}<span>{b.sky ? "from ChatGPT's week" : plan.plan}</span></h3>
+      <h3><Mark size={20} weight="fill" aria-hidden />{nameOf(b.id)}<span>{b.sky ? "shares ChatGPT's week" : plan.plan}</span></h3>
       <p className="ais-big num"><b>{leftOf(b)}</b> {b.sky ? 'left to talk' : `left of the ${main?.name.toLowerCase() ?? 'week'}`}</p>
       <Bar bar={b} />
-      <p className="ais-say"><b>{words.short}.</b> {whole(resetWords(b.pace, now))}.</p>
+      <p className="ais-say">{(!b.sky || b.sky.onMs >= 60_000) && <b>{words.short}. </b>}{whole(resetWords(b.pace, now))}.</p>
       {!b.sky && <p className="ais-say dim">{words.long}.</p>}
+      {b.sky && <p className="ais-say dim">{barWords(b, now).split('. ').slice(1).join('. ')}</p>}
       {!b.sky && plan.limits.filter((l) => !l.main).map((l) => <Small key={l.id} l={l} now={now} />)}
+      {!b.sky && appApart(plan) && <p className="ais-say dim">{APART}</p>}
     </section>
   )
 }

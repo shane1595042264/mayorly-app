@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Whose usage it is
+
+- Gemini's bar shows what Gemini does in Mayorly and for your other AIs now. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app, and only the app's page was read. The AI tab shows both. <!-- phone: Gemini's bar shows what Gemini does in Mayorly and for your other AIs. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app. -->
+- Skydive has no limit of its own: it shares one week with ChatGPT and Codex. What ChatGPT used of it is in ChatGPT's green on Skydive's bar now, and blue is Skydive alone. Point at the bar and it says how much each took. <!-- phone: Skydive shares one week with ChatGPT and Codex. On its bar green is what ChatGPT used, and blue is Skydive alone. -->
+- While an AI works for another one, its bar is read every few minutes.
+
 ## The leader picks the model
 
 - In Orchestrator mode the leading AI now chooses which model does each piece of work and how hard it thinks, from what each of your plans really has: the strongest for the hard parts, a quick one for small things. The AI tab says which model is on what.

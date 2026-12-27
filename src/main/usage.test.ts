@@ -14,13 +14,14 @@ const { makeUsage } = await import('./usage')
 const HOUR = 3_600_000
 const T0 = new Date(2026, 11, 26, 11, 0).getTime()
 const claude = (used: number, inMs: number) => ({ subscription_type: 'max', rate_limits_available: true, rate_limits: { seven_day: { utilization: used, resets_at: new Date(T0 + inMs).toISOString() } } })
+const agy = (week: number, five: number) => ({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', window: 'weekly', remaining_fraction: week / 100, reset_time: new Date(T0 + 160 * HOUR).toISOString() }, { id: 'gemini-5h', window: '5h', remaining_fraction: five / 100, reset_time: new Date(T0 + HOUR).toISOString() }] }] } } })
 const chatgpt = (used: number, inMs: number) => ({ rateLimits: { planType: 'prolite', primary: { usedPercent: used, windowDurationMins: WEEK / 60_000, resetsAt: (T0 + inMs) / 1000 } } })
 
 function shell(more: Partial<Parameters<typeof makeUsage>[0]> = {}, dataDir = mkdtempSync(join(tmpdir(), 'usage-'))) {
   const said: string[] = []
   const views: UsageView[] = []
-  const answers = { claude: claude(40, 60 * HOUR) as unknown, chatgpt: chatgpt(10, 100 * HOUR) as unknown }
-  const ask = vi.fn(async (id: 'claude' | 'chatgpt') => {
+  const answers = { claude: claude(40, 60 * HOUR) as unknown, chatgpt: chatgpt(10, 100 * HOUR) as unknown, gemini: null as unknown }
+  const ask = vi.fn(async (id: 'claude' | 'chatgpt' | 'gemini') => {
     const a = answers[id]
     if (a instanceof Error) throw a
     return a
@@ -48,14 +49,32 @@ describe('what is left of the plans', () => {
     const v = await s.u.look()
     expect(v.plans.map((p) => [p.id, p.is, p.limits[0].used])).toEqual([['claude', 'ready', 40], ['chatgpt', 'ready', 10], ['gemini', 'ready', 30]])
     await s.u.look()
-    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([2, 1])
+    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([3, 1])
     await pass(2 * 60_000)
     await s.u.look()
-    expect(s.ask.mock.calls.map(([id]) => id)).toEqual(['claude', 'chatgpt', 'chatgpt'])
+    expect(s.ask.mock.calls.map(([id]) => id)).toEqual(['claude', 'chatgpt', 'gemini', 'chatgpt', 'gemini'])
+    // Its page opens a tab, so that is looked at less.
+    expect([s.gemini.mock.calls.length, s.u.view().plans[2].limits[0].used]).toEqual([1, 30])
     // Read again, by hand: all of them; pressed twice, once.
+    await pass(10_000)
     await Promise.all([s.u.look(true), s.u.look(true)])
     await s.u.look(true)
-    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([4, 2])
+    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([8, 2])
+    // A plan came to its limit: they are asked again, and no tab is opened for it.
+    await pass(60_000)
+    await s.u.look('plans')
+    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([11, 2])
+  })
+  it("has Gemini from Google's program, and the app's own allowance beside it", async () => {
+    const s = shell()
+    s.answers.gemini = agy(82, 30)
+    const [, , g] = (await s.u.look()).plans
+    expect([g.is, g.plan]).toEqual(['ready', 'Pro'])
+    expect(g.limits.map((l) => [l.name, Math.round(l.used)])).toEqual([['Week', 18], ['5 hours', 70], ['Week, Gemini app', 30], ['5 hours, Gemini app', 0]])
+    s.answers.gemini = agy(70, 10)
+    s.gemini.mockRejectedValue(new Error('Aside fell over'))
+    await pass(11 * 60_000)
+    expect((await s.u.look()).plans[2].limits.map((l) => Math.round(l.used))).toEqual([30, 90, 30, 0])
   })
   it('is kept over a restart, and a reading that fails leaves the last one', async () => {
     const s = shell()
@@ -112,17 +131,28 @@ describe('what is left of the plans', () => {
 })
 
 describe('by itself', () => {
-  it('reads every half hour, Gemini seldom, and not at all with nobody there', async () => {
+  it('reads oftener who works for another one, and nobody else for it', async () => {
+    let busy: ('chatgpt' | 'gemini')[] = ['chatgpt', 'gemini']
+    const s = shell({ busy: () => busy })
+    s.u.start()
+    await pass(21 * 60_000)
+    const times = (id: string) => s.ask.mock.calls.filter(([x]) => x === id).length
+    expect([times('claude'), times('chatgpt'), times('gemini'), s.gemini.mock.calls.length]).toEqual([1, 5, 5, 1])
+    busy = []
+    await pass(20 * 60_000)
+    expect([times('claude'), times('chatgpt')]).toEqual([2, 5])
+  })
+  it("reads every half hour, the Gemini app's page seldom, and not at all with nobody there", async () => {
     let there = true
     const s = shell({ free: () => there })
     s.u.start()
     await pass(1000)
-    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([2, 1])
+    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([3, 1])
     await pass(61 * 60_000)
-    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([6, 1])
+    expect([s.ask.mock.calls.length, s.gemini.mock.calls.length]).toEqual([9, 1])
     there = false
     await pass(10 * HOUR)
-    expect(s.ask.mock.calls.length).toBe(6)
+    expect(s.ask.mock.calls.length).toBe(9)
   })
   it('says once a day before a week ends unused, and once more four hours before', async () => {
     const s = shell()
@@ -205,6 +235,21 @@ describe.skipIf(process.platform === 'win32')("the makers' own programs", () => 
     await expect(plansOf(c.dir, c.file, null).usage('claude')).rejects.toThrow('Unsupported')
     const gone = program('process.exit(1)')
     await expect(plansOf(gone.dir, gone.file, null).usage('claude')).rejects.toThrow('did not say')
+  })
+  it("ask Google's for its figures only where it is signed in", async () => {
+    vi.useRealTimers()
+    const dir = mkdtempSync(join(tmpdir(), 'usage-'))
+    const file = join(dir, 'agy.cjs')
+    writeFileSync(file, `#!${process.execPath}\nconst fs = require('node:fs'), a = process.argv.slice(2).join(' '); fs.appendFileSync(${JSON.stringify(join(dir, 'asked'))}, a + '\\n')\nif (a === 'login --status') process.exit(fs.existsSync(${JSON.stringify(join(dir, 'in'))}) ? 0 : 1)\nconsole.error('a word of its own')\nconsole.log(fs.existsSync(${JSON.stringify(join(dir, 'odd'))}) ? 'Something else' : JSON.stringify({ status: 'SUCCESS', command: { name: 'usage' } }))\n`)
+    chmodSync(file, 0o755)
+    const p = makePlans({ dir, changed: () => {}, version: '0', find: { claude: async () => null, chatgpt: async () => null, gemini: async () => file } })
+    expect(await p.usage('gemini')).toEqual({ signed: false })
+    writeFileSync(join(dir, 'in'), '')
+    expect(await p.usage('gemini')).toEqual({ status: 'SUCCESS', command: { name: 'usage' } })
+    writeFileSync(join(dir, 'odd'), '')
+    await expect(p.usage('gemini')).rejects.toThrow('did not say')
+    expect(readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n')).toEqual(['login --status', 'login --status', 'usage --json', 'login --status', 'usage --json'])
+    p.end()
   })
   it('ask Codex once more where it went in the middle, as one does that was up for something else', async () => {
     vi.useRealTimers()
