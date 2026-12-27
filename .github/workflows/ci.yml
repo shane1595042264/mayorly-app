@@ -299,6 +299,11 @@ jobs:
         env:
           E2E_SHOT: '1'
           E2E_SHOT_OUT: shots
+      # Whether Gemini is answering, read in a window like its own (src/main/ai-watch.swift).
+      - run: npx vitest run src/main/macwatch.test.ts -t 'for real'
+        if: always()
+        env:
+          E2E_WATCH: '1'
       # The rest of that word: a popup that has to be clicked into.
       - run: npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
         env:

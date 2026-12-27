@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
+import { MAC_APPS, MAC_BOXES, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
 import { log } from './log'
 
 // macOS: ChatGPT's app, the Claude app's chat, Gemini's app and Claude Duet tell no hook of a prompt typed in them, and
@@ -59,7 +59,7 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
   const panels = panelWatch()
   // The watched app in front at the last reading (null: another app); undefined before the first.
   let front: AgentApp | null | undefined
-  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers, sites: MAC_SITES, panels: MAC_PANELS })
+  const config = JSON.stringify({ parent: process.pid, every: SCREEN_EVERY_MS, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers, sites: MAC_SITES, panels: MAC_PANELS, boxes: MAC_BOXES })
   const hear = (line: string) => {
     const r = screenLine(line)
     if (!r) return

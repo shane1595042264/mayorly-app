@@ -5,9 +5,13 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
-- **2026-12-27: 1.16.0 is submitted and pending review**, to be published by itself once it has passed.
-  1.14.0 is what the store serves until then. Google wanted a sign-in again before it opened the
-  dashboard; Aside's vault filled it.
+- **2026-12-27: 1.16.0 is published**, a quarter of an hour after it was submitted. Google wanted a sign-in
+  again before it opened the dashboard; Aside's vault filled it.
+- **It came up turned off for everybody who had 1.14.0**, since it asks for a site more (tv.youtube.com): the browser
+  takes the update, turns the extension off and leaves it out of the toolbar's list until its person turns it on again
+  under Extensions and allows the site. It says so nowhere they would look, and to them it is gone. The next new site goes
+  into `optional_host_permissions`, asked for from the toolbar's box, never into `host_permissions` or a content
+  script's `matches`; where that cannot be, tell people before it is out, with the clicks.
 - **1.16.0 gives a stream its sound back** as you return to it: Twitch sets the volume anew for each
   ad, which the extension took for a change of yours and then left the stream muted. 1.15.0 was
   never uploaded; 1.16.0 has what is new in it as well, and asks for no more than it did.

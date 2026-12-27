@@ -10,22 +10,29 @@ import { AGENT_APPS, type AgentApp } from './aiswitch'
 /**
  * The Mac apps the watcher reads, by bundle id: the name Mayorly gives each and the labels of the
  * button that stops its answer, matched whole and in any case against the button's label, title and
- * help. `page`: the button is on the app's web page, which the watcher searches whole whatever has
- * the focus, and it tells the app's pages apart; else it is one of the app's own controls, looked for
- * near the box you type in. `fresh`: paths of its pages for a new chat, which a first message turns
+ * help. The button is on the app's web page, which the watcher searches whole whatever has
+ * the focus, and it tells the app's pages apart. `fresh`: paths of its pages for a new chat, which a first message turns
  * into a page of its own (one ending in / is every page under it). Every other app is never read.
  */
-export const MAC_APPS: Record<string, { name: AgentApp; stop: string[]; page?: boolean; fresh?: string[] }> = {
+export const MAC_APPS: Record<string, { name: AgentApp; stop: string[]; fresh?: string[] }> = {
   // Claude's app is claude.ai in a window. Its chat labels the button Stop response. Its Code tab's
   // says Stop, and is left to Claude Code's hook, which knows whether you typed the prompt: a Code
   // session you go back to while it works shows its Stop button with nothing typed. So a Mac's
   // claude-app prompt is always the chat's, and switches at once, with no wait for a hook. A new chat
   // is claude.ai/new, or a project's page, until its first message makes it /chat/<id>.
-  'com.anthropic.claudefordesktop': { name: 'claude-app', stop: ['Stop response'], page: true, fresh: ['/new', '/project/'] },
-  // Gemini's app has controls of its own: its message box (Stop response), its floating chat (help:
-  // Stop generating), its image editor (Stop generating) and Your Gemini (Stop, with the help Stops
-  // Gemini’s reply, its own apostrophe). Its other plain Stops are for its agent browser and
-  // background tasks, which nobody typed. Its chats are not told apart.
+  'com.anthropic.claudefordesktop': { name: 'claude-app', stop: ['Stop response'], fresh: ['/new', '/project/'] },
+}
+
+/**
+ * Apps with controls of their own, by bundle id: the Stop button stands with the box you type in, so only what is beside
+ * that box is read, wherever the cursor is, also in a small chat over another app that is in front. One reading is a
+ * PanelReading, its window the `tab`; their chats are not told apart. Searching the whole window instead never came to an
+ * end where the sidebar was full of chats, so nothing ever said that Gemini was idle, and no prompt there was heard.
+ */
+export const MAC_BOXES: Record<string, { name: AgentApp; stop: string[] }> = {
+  // Its message box says Stop response, its floating chat (help) and its image editor Stop generating, and Your Gemini Stop,
+  // with the help Stops Gemini’s reply, its own apostrophe. Its other plain Stops are for its agent browser and background
+  // tasks, which nobody typed.
   'com.google.GeminiMacOS': { name: 'gemini-app', stop: ['Stop response', 'Stop generating', 'Stops Gemini’s reply', "Stops Gemini's reply"] },
   // The ChatGPT app from before the one that runs on Codex, "ChatGPT (Classic)" since: native, and it tells no
   // hook. The new one (com.openai.codex) is in MAC_PANELS.
@@ -191,7 +198,7 @@ export interface MenuReading {
   hand: number | null
 }
 
-/** One look at a chat on a page of its app's own (MAC_PANELS), taken while the cursor is in it, whatever is in front. */
+/** One look at a chat on a page of its app's own (MAC_PANELS), or beside its message box (MAC_BOXES), taken while the cursor is in it, whatever is in front. */
 export interface PanelReading {
   panel: true
   t: number

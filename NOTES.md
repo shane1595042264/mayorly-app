@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Gemini's app counts now
+
+- A question you send in Gemini's app on a Mac switches your task, as in the others. It never did where Gemini's sidebar was full of chats: Mayorly looked for its Stop button through all of them and ran out of time. The small Gemini chat over other apps counts too.
+- Browser extension 1.16.0 is out. It also mutes YouTube TV, so your browser turns it off until you allow that one new site: Extensions, Mayorly, turn it on.
+
 ## A stream you come back to is heard again
 
 - A Twitch stream that Mayorly muted when an ad began could stay muted as you came back to it. Twitch changes the volume by itself for each ad, and Mayorly took that for you. It needs the browser extension's version 1.16.0, which your browser gets by itself once Google has approved it.

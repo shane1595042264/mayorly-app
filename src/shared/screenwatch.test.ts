@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_APPS, HOOK_OF } from './aiswitch'
-import { EXTENSION_ALIVE_MS, MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, REST_MS, SCREEN_EVERY_MS, SENT_MS, STEADY_MS, TYPED_MS, browsersToRead, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenStep, screenWatch, type MenuReading, type PanelReading, type ScreenReading } from './screenwatch'
+import { EXTENSION_ALIVE_MS, MAC_APPS, MAC_BOXES, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, REST_MS, SCREEN_EVERY_MS, SENT_MS, STEADY_MS, TYPED_MS, browsersToRead, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenStep, screenWatch, type MenuReading, type PanelReading, type ScreenReading } from './screenwatch'
 
 /** Reads every 800 ms: B busy, . idle, - not in front (not read). How many prompts fire. */
 function prompts(reads: string, id = 7, w = screenWatch(), start = 1_000_000): number {
@@ -201,14 +201,15 @@ describe('the Mac apps', () => {
     // Code's hook; a Mac's is the chat's, and index.ts hears it without the wait.
     expect(HOOK_OF[claude.name]).toBe('claude')
   })
-  it("searches Claude's page for its Stop button and knows its pages for a new chat; Gemini's is its own control", () => {
-    expect(MAC_APPS['com.anthropic.claudefordesktop']).toMatchObject({ page: true, fresh: ['/new', '/project/'] })
-    expect(MAC_APPS['com.google.GeminiMacOS'].page).toBeFalsy()
+  it("searches Claude's page for its Stop button and knows its pages for a new chat; Gemini's stands beside its message box", () => {
+    expect(MAC_APPS['com.anthropic.claudefordesktop']).toMatchObject({ fresh: ['/new', '/project/'] })
+    expect(Object.keys(MAC_APPS)).toHaveLength(1)
+    expect(MAC_BOXES['com.google.GeminiMacOS']).toMatchObject({ name: 'gemini-app' })
   })
   it("reads ChatGPT's older app here, and the one that is also Codex where the cursor is (MAC_PANELS)", () => {
     expect(Object.keys(MAC_APPS)).not.toContain('com.openai.codex')
     expect(MAC_PANELS['com.openai.codex']).toMatchObject({ name: 'chatgpt-app', titled: true })
-    expect(MAC_APPS['com.openai.chat']).toMatchObject({ name: 'chatgpt-app', stop: ['Stop generating'] })
+    expect(MAC_BOXES['com.openai.chat']).toMatchObject({ name: 'chatgpt-app', stop: ['Stop generating'] })
   })
 })
 
@@ -336,7 +337,7 @@ describe("an AI's page in a browser", () => {
       expect(s.find).toEqual(['Stop'])
       expect(s.stop).toEqual(expect.arrayContaining(['Stop', 'Stop response', 'Stop generating', 'Stop streaming', 'Stop answering']))
     }
-    expect(Object.values(MAC_APPS).map((a) => [a.name, a.stop[0]])).toEqual([['claude-app', 'Stop response'], ['gemini-app', 'Stop response'], ['chatgpt-app', 'Stop generating']])
+    expect(Object.values({ ...MAC_APPS, ...MAC_BOXES }).map((a) => [a.name, a.stop[0]])).toEqual([['claude-app', 'Stop response'], ['gemini-app', 'Stop response'], ['chatgpt-app', 'Stop generating']])
   })
 
   it('leaves Chrome to the extension while it is heard from, and never the others', () => {
@@ -614,5 +615,42 @@ describe("the chat of a browser's own AI, Aside's", () => {
     expect(screenLine(JSON.stringify(line))).toEqual({ panel: true, t: 5, app: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48, gone: '6b71' })
     expect(screenLine(JSON.stringify({ ...line, busy: null, page: null, key: null, hand: null }))).toMatchObject({ busy: null, page: null, key: null })
     expect([{ ...line, tab: null }, { ...line, pid: 0 }, { ...line, t: 'x' }, { ...line, panel: 'other' }].map((x) => screenLine(JSON.stringify(x)))).toEqual([null, null, null, null])
+  })
+})
+
+describe("Gemini's app, read beside its message box wherever the cursor is", () => {
+  // Five looks a second: `idle`, `busy` or null, in the window `tab`; `pressed` is how long ago a key was.
+  const at = (w: ReturnType<typeof panelWatch>, t: number, busy: boolean | null, pressed: number, tab = 'a1', letters: number | null = 0) =>
+    panelStep(w, { panel: true, t, app: 'gemini-app', pid: 9, busy, page: null, fresh: false, tab, key: pressed, hand: pressed, letters, gone: null })
+  /** Looks from `from` to `to`; what they said, but nothing. */
+  const run = (w: ReturnType<typeof panelWatch>, from: number, to: number, busy: boolean, keyAt: number, tab = 'a1') => {
+    const said: string[] = []
+    for (let t = from; t < to; t += 200) {
+      const is = at(w, t, busy, t - keyAt, tab)
+      if (is) said.push(is)
+    }
+    return said
+  }
+
+  it('hears a question asked in the small chat a second after it came up over another app', () => {
+    const w = panelWatch()
+    // The shortcut at 0; it is up at 300, and Enter comes at 1400.
+    expect(run(w, 300, 1400, false, 0)).toEqual([])
+    expect(run(w, 1500, 6000, true, 1400)).toEqual(['typed'])
+  })
+  it('hears each question in a chat, once each, however long the answer takes', () => {
+    const w = panelWatch()
+    expect(run(w, 0, 3000, false, -20_000)).toEqual([])
+    expect(run(w, 3000, 30_000, true, 2900)).toEqual(['typed'])
+    expect(run(w, 30_000, 40_000, false, 39_900)).toEqual([])
+    expect(run(w, 40_000, 45_000, true, 39_900)).toEqual(['typed'])
+  })
+  it('lets go of a chat gone to while it answers, and of the same answer in the big window', () => {
+    const w = panelWatch()
+    run(w, 0, 3000, false, -20_000)
+    // Clicked in the sidebar, with nothing typed.
+    expect(run(w, 3000, 6000, true, -20_000)).toEqual(['alone'])
+    // Opened up into another window while it answers.
+    expect(run(w, 6000, 9000, true, 5900, 'b2').filter((x) => x === 'typed')).toEqual([])
   })
 })

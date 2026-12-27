@@ -8,20 +8,20 @@
 // in front for a button with that label, as VoiceOver's rotor searches it, the page's address, made
 // into a hash before it leaves this program, and, when no Stop button shows, the roles of the
 // containers around the focused element, since a menu or dialog open on the page hides the rest of it;
-// in an app with controls of its own (Gemini's), the roles of the elements a few containers up from the
-// focused one and the labels of the buttons among them; and in an app that says in its own menu bar
+// in an app with controls of its own (Gemini's), the roles of what stands beside its message box and the
+// labels of the buttons there; and in an app that says in its own menu bar
 // whether it is answering (Claude Duet: Stop Claude, in its Chat menu, is on only while Claude
 // answers), whether those menu items are on and its window's title, made into a hash too. And how long
 // ago a key was last pressed or the mouse clicked, as macOS keeps it for every app (never which key,
 // never where). Quits when Mayorly does.
 //
-//   ai-watch '{"parent":123,"every":800,"apps":{"com.anthropic.claudefordesktop":{"name":"claude-app","stop":["Stop response"],"page":true,"fresh":["/new","/project/"]}}}'
+//   ai-watch '{"parent":123,"every":800,"apps":{"com.anthropic.claudefordesktop":{"name":"claude-app","stop":["Stop response"],"fresh":["/new","/project/"]}}}'
 //   ai-watch --once '<the same>'     one reading of the app in front, then quit
 //   ai-watch --once --pid 456 '<the same>'     one reading of that app, in front or not
 //
 // Each line: {"t":ms,"trusted":bool,"app":name|null,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"key":ms|null}.
 // busy is null when the reading cannot tell (no page to search, a menu or dialog open on it, an app
-// that did not answer, the focus away from the box you type in, in an app with controls of its own) or
+// that did not answer) or
 // Mayorly may not read the app (System Settings, Privacy & Security, Accessibility); never false for
 // a search that did not finish. page names the web page in front of an app whose Stop button is on its
 // page (a chat, the Code tab) by a hash of its address without the query, never the address; null
@@ -68,6 +68,11 @@
 // that page is no more: one in another tab still answers when it is asked, one that gave way to a chat's does not.
 // What counts there is a button that says Stop to who cannot see it (its label), beside the box; one that has the word
 // written on it stops a task further up in the chat.
+//
+// "boxes" names the apps with controls of their own, and the labels of the Stop button beside their message box:
+//   {"com.google.GeminiMacOS":{"name":"gemini-app","stop":["Stop response"]}}
+// They are read as those are, in whichever window has the cursor, a small one over another app too, and on a line of the
+// same kind; "tab" is the window, and "page" is null, their chats not being told apart.
 
 import AppKit
 import ApplicationServices
@@ -78,9 +83,6 @@ struct Watched {
   let labels: [String]
   /// The same, lowercased, for matching a label read.
   let stop: Set<String>
-  /// The Stop button is on the app's web page, searched whole; else it is one of the app's own
-  /// controls, looked for near the focused element.
-  let inPage: Bool
   /// Paths of its pages for a new chat: one ending in / is every page under it, another just that page.
   let fresh: [String]
   /// Only a button that shows a picture and has the word as its label counts, not one with the word written on it.
@@ -94,7 +96,7 @@ let only = given.firstIndex(of: "--pid").flatMap { given.indices.contains($0 + 1
 guard let json = given.last(where: { $0.hasPrefix("{") }),
   let config = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
 else {
-  FileHandle.standardError.write(Data("usage: ai-watch [--once] '{\"parent\":pid,\"every\":ms,\"apps\":{bundle id:{\"name\":...,\"stop\":[labels],\"page\":bool,\"fresh\":[paths]}}}'\n".utf8))
+  FileHandle.standardError.write(Data("usage: ai-watch [--once] '{\"parent\":pid,\"every\":ms,\"apps\":{bundle id:{\"name\":...,\"stop\":[labels],\"fresh\":[paths]}}}'\n".utf8))
   exit(2)
 }
 let parent = (config["parent"] as? NSNumber)?.int32Value ?? 0
@@ -105,7 +107,13 @@ for (bundle, value) in (config["apps"] as? [String: Any]) ?? [:] {
   let labels = ((o["stop"] as? [String]) ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
   apps[bundle] = Watched(
     name: name, labels: labels, stop: Set(labels.map { $0.lowercased() }),
-    inPage: (o["page"] as? Bool) ?? false, fresh: ((o["fresh"] as? [String]) ?? []).filter { $0.hasPrefix("/") })
+    fresh: ((o["fresh"] as? [String]) ?? []).filter { $0.hasPrefix("/") })
+}
+/// The apps with controls of their own.
+var boxes: [String: Watched] = [:]
+for (bundle, value) in (config["boxes"] as? [String: Any]) ?? [:] {
+  guard let o = value as? [String: Any], let name = o["name"] as? String, let stop = o["stop"] as? [String] else { continue }
+  boxes[bundle] = Watched(name: name, labels: stop, stop: Set(stop.map { $0.lowercased() }), fresh: [])
 }
 
 /// An AI's page in a browser.
@@ -120,7 +128,7 @@ struct Site {
 let browsers = (config["browsers"] as? [String: String]) ?? [:]
 let sites: [Site] = ((config["sites"] as? [[String: Any]]) ?? []).compactMap { o in
   guard let name = o["name"] as? String, let hosts = o["hosts"] as? [String], let stop = o["stop"] as? [String] else { return nil }
-  let on = Watched(name: name, labels: (o["find"] as? [String]) ?? stop, stop: Set(stop.map { $0.lowercased() }), inPage: true, fresh: [])
+  let on = Watched(name: name, labels: (o["find"] as? [String]) ?? stop, stop: Set(stop.map { $0.lowercased() }), fresh: [])
   return Site(on: on, hosts: hosts, title: (o["title"] as? String) ?? "", fresh: (o["fresh"] as? [String]) ?? [])
 }
 
@@ -139,7 +147,7 @@ var panels: [String: Panel] = [:]
 for (bundle, value) in (config["panels"] as? [String: Any]) ?? [:] {
   guard let o = value as? [String: Any], let name = o["name"] as? String, let scheme = o["scheme"] as? String, let host = o["host"] as? String, let stop = o["stop"] as? [String] else { continue }
   panels[bundle] = Panel(
-    on: Watched(name: name, labels: stop, stop: Set(stop.map { $0.lowercased() }), inPage: true, fresh: [], pictured: true),
+    on: Watched(name: name, labels: stop, stop: Set(stop.map { $0.lowercased() }), fresh: [], pictured: true),
     scheme: scheme, host: host, titled: (o["titled"] as? Bool) ?? false, fresh: (o["fresh"] as? [String]) ?? [])
 }
 
@@ -329,82 +337,64 @@ func inPopup(_ app: AXUIElement, from: AXUIElement? = nil, by deadline: Date) ->
   return false
 }
 
-/// A Stop button among the app's own controls near the focused element (the box you type in), looking
-/// a few containers up from it, not through the whole window, and not into a web page in it. True when
-/// found; false only from the box you type in, after a search that finished, since the app's Stop
-/// button sits beside that box and from anywhere else it may be out of reach; else nil.
-func nearFocus(_ focused: AXUIElement, _ w: Watched, by deadline: Date) -> Bool? {
-  var level: AXUIElement? = focused
-  var came: AXUIElement? = nil
-  var inBox = false
-  // Elements read in one reading at most.
-  var budget = 1000
+/// A list: what is in it is chats or messages, as many as there are, never a control of the message box.
+let listRoles: Set<String> = [kAXRowRole, kAXOutlineRole, kAXTableRole, kAXListRole, "AXWebArea"]
+
+/// A Stop button among the app's own controls that stand with its message box: in the containers around the
+/// box, up to the first with buttons in it and no further than its half of the window. Never through a list: a search of
+/// the whole window took longer than it had wherever the sidebar was full of chats, and so could never say that nothing
+/// was being answered (Gemini, whose every element takes two milliseconds to read). False only after all of it was read.
+func beside(_ box: AXUIElement, _ w: Watched, by deadline: Date) -> Bool? {
+  var came = box
   var whole = true
-  walk: for depth in 0..<7 {
-    guard let top = level else { break }
-    guard let first = read(top, shape) else {
-      whole = false
-      break
-    }
+  var buttons = 0
+  for _ in 0..<8 {
+    let (up, answered) = parentOf(came)
+    guard answered else { return nil }
+    guard let top = up, let first = read(top, shape) else { return up == nil && buttons > 0 && whole ? false : nil }
     let role = first[0] as? String ?? ""
-    if depth == 0 { inBox = textRoles.contains(role) }
-    if role == kAXWindowRole || role == kAXApplicationRole { break }
-    // This container's elements, less the one searched a level down.
-    var queue: [(AXUIElement, [AnyObject?]?)] = [(top, first)]
+    if role == kAXApplicationRole || role == kAXSplitGroupRole { break }
+    var queue = ((first[1] as? [AXUIElement]) ?? []).filter { !CFEqual($0, came) }
     var i = 0
     while i < queue.count {
-      if budget <= 0 || Date() >= deadline {
-        whole = false
-        break walk
-      }
-      let (e, known) = queue[i]
+      guard Date() < deadline, i < 200 else { return nil }
+      let e = queue[i]
       i += 1
-      budget -= 1
-      guard let values = known ?? read(e, shape) else {
+      guard let v = read(e, shape) else {
         whole = false
         continue
       }
-      let r = values[0] as? String
+      let r = v[0] as? String ?? ""
       if r == kAXButtonRole {
+        buttons += 1
         switch says(e, w) {
         case true?: return true
         case nil: whole = false
         default: break
         }
+        continue
       }
-      // A web page in the window holds none of the app's own controls.
-      if r == "AXWebArea" { continue }
-      for child in (values[1] as? [AXUIElement]) ?? [] {
-        if let below = came, CFEqual(child, below) { continue }
-        queue.append((child, nil))
-      }
+      let kids = (v[1] as? [AXUIElement]) ?? []
+      // One look at the first of them is enough to know a list by, however long it is.
+      if listRoles.contains(r) || (kids.first.flatMap { read($0, shape) }?[0] as? String).map({ listRoles.contains($0) }) ?? false { continue }
+      queue.append(contentsOf: kids)
     }
+    if buttons > 0 || role == kAXWindowRole { break }
     came = top
-    let (up, answered) = parentOf(top)
-    if !answered {
-      whole = false
-      break
-    }
-    level = up
   }
-  return whole && inBox ? false : nil
+  return whole && buttons > 0 ? false : nil
 }
 
-/// Is an answer being written, on which page, and is it a page for a new chat. Pages are named only in
-/// an app whose Stop button is on its page; an app with controls of its own is one page.
+/// Is an answer being written, on which page, and is it a page for a new chat.
 func look(_ pid: pid_t, _ w: Watched) -> (Bool?, String?, Bool) {
   // Well inside the time between readings.
   let deadline = Date().addingTimeInterval(0.5)
   let app = AXUIElementCreateApplication(pid)
-  if w.inPage {
-    let page = pageIn(app, by: deadline)
-    let (name, fresh) = page.map { describe($0, w) } ?? (nil, false)
-    var busy = searchPage(page, w, by: deadline)
-    if busy == false && inPopup(app, by: deadline) { busy = nil }
-    return (busy, name, fresh)
-  }
-  guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return (nil, nil, false) }
-  return (nearFocus(focused, w, by: deadline), nil, false)
+  let page = pageIn(app, by: deadline)
+  let (name, fresh) = page.map { describe($0, w) } ?? (nil, false)
+  var busy = searchPage(page, w, by: deadline)
+  if busy == false && inPopup(app, by: deadline) { busy = nil }
+  return (busy, name, fresh)
 }
 
 /// Which site's page an address is; nil for any other.
@@ -702,13 +692,53 @@ func goneTab(_ pid: pid_t) -> String? {
   }
   return String(CFHash(it.page), radix: 16)
 }
+/// The message box of each such window, once the cursor was in it.
+var boxOf: [pid_t: (window: AXUIElement, box: AXUIElement)] = [:]
+/// The same line for an app with controls of its own. The cursor may be elsewhere in the window by now, on a message or
+/// in the sidebar's search: the box it was in last still says where the Stop button is.
+func boxReading(_ pid: pid_t, _ w: Watched) -> [String: Any]? {
+  let deadline = Date().addingTimeInterval(0.5)
+  let app = AXUIElementCreateApplication(pid)
+  guard let focused = element(attribute(app, kAXFocusedUIElementAttribute)) else { return nil }
+  var window: AXUIElement?
+  var typedIn: AXUIElement?
+  var covered = false
+  var e: AXUIElement? = focused
+  while let at = e {
+    guard Date() < deadline, let v = read(at, around) else { return nil }
+    let role = v[0] as? String ?? ""
+    if role == kAXTextAreaRole, CFEqual(at, focused) { typedIn = at }
+    // A message in the chat is text to select, not the box.
+    if listRoles.contains(role) { typedIn = nil }
+    if popupRoles.contains(role) { covered = true }
+    if role == kAXWindowRole {
+      window = at
+      break
+    }
+    e = element(v[2])
+  }
+  guard let window = window else { return nil }
+  if let known = boxOf[pid], CFEqual(known.window, window), attribute(known.box, kAXRoleAttribute) != nil { typedIn = known.box }
+  else { boxOf[pid] = typedIn.map { (window, $0) } }
+  let busy = covered ? nil : typedIn.flatMap { beside($0, w, by: deadline) }
+  let letters = busy == false ? typedIn.flatMap { attribute($0, kAXNumberOfCharactersAttribute) as? Int } : nil
+  return [
+    "t": now(), "panel": w.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": NSNull(), "fresh": false,
+    "tab": String(CFHash(window), radix: 16), "gone": NSNull(),
+    "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any, "letters": letters ?? NSNull() as Any,
+  ]
+}
+
 /// A line for a chat on such a page, while the cursor is in it; nil anywhere else.
 func panelReading() -> [String: Any]? {
-  guard !panels.isEmpty, AXIsProcessTrusted() else { return nil }
+  guard !panels.isEmpty || !boxes.isEmpty, AXIsProcessTrusted() else { return nil }
   // Who has the keyboard is asked only while one of them runs at all.
-  guard panels.keys.contains(where: { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }), let pid = only ?? keyboardApp(),
-    let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, let panel = panels[bundle]
+  let runs = { (id: String) in !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty }
+  guard panels.keys.contains(where: runs) || boxes.keys.contains(where: runs), let pid = only ?? keyboardApp(),
+    let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
   else { return nil }
+  if let w = boxes[bundle] { return boxReading(pid, w) }
+  guard let panel = panels[bundle] else { return nil }
   let deadline = Date().addingTimeInterval(0.5)
   let app = AXUIElementCreateApplication(pid)
   // Its pages can be read only once it has been asked to say what is in them, and what it is.
@@ -774,9 +804,9 @@ func reading() -> [String: Any] {
     // Read by its menu bar (menuReadings): here only that it is the one in front.
     return ["t": now(), "trusted": trusted, "app": m.name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
   }
-  if let front = front, let id = front.bundleIdentifier, browsers[id] == nil, let p = panels[id] {
+  if let front = front, let id = front.bundleIdentifier, browsers[id] == nil, let name = panels[id]?.on.name ?? boxes[id]?.name {
     // An app of its own whose chat is read while the cursor is in it (panelReading): the same.
-    return ["t": now(), "trusted": trusted, "app": p.on.name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
+    return ["t": now(), "trusted": trusted, "app": name, "pid": Int(front.processIdentifier), "busy": NSNull(), "page": NSNull(), "fresh": false, "key": NSNull()]
   }
   if let front = front, let id = front.bundleIdentifier, browsers[id] != nil {
     // Any other page than an AI's is as any other app.
@@ -827,7 +857,7 @@ if once {
   }
   exit(0)
 }
-let named = apps.mapValues { $0.name }.merging(menued.mapValues { $0.name }) { a, _ in a }.merging(panels.mapValues { $0.on.name }) { a, _ in a }
+let named = apps.mapValues { $0.name }.merging(menued.mapValues { $0.name }) { a, _ in a }.merging(panels.mapValues { $0.on.name }) { a, _ in a }.merging(boxes.mapValues { $0.name }) { a, _ in a }
 func isHere(_ bundle: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil }
 say([
   "hello": 1, "trusted": AXIsProcessTrusted(), "installed": named.filter { isHere($0.key) }.map { $0.value }.sorted(),

@@ -1,9 +1,10 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPrompt } from '../shared/aiswitch'
-import { MAC_APPS, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES } from '../shared/screenwatch'
+import { MAC_APPS, MAC_BOXES, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES } from '../shared/screenwatch'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' } }))
 const { startMacWatch } = await import('./macwatch')
@@ -58,7 +59,7 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     expect(w?.browsers()).toEqual(['Firefox', 'Safari'])
     expect(w?.trusted()).toBe(true)
     // It was told its apps, the browsers and sites, and Mayorly's process, so it quits when Mayorly does.
-    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers: MAC_BROWSERS, sites: MAC_SITES, panels: MAC_PANELS })
+    expect(h.config()).toEqual({ parent: process.pid, every: 800, apps: MAC_APPS, menus: MAC_MENU_APPS, browsers: MAC_BROWSERS, sites: MAC_SITES, panels: MAC_PANELS, boxes: MAC_BOXES })
   })
 
   it("makes a prompt of a question in Aside's popup over another app, and says nothing of that app", async () => {
@@ -213,5 +214,58 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     w?.stop()
     expect(untrusted).toEqual(['gemini-app'])
     expect(prompts).toEqual([])
+  })
+})
+
+// The helper itself (npm run build has it made: node scripts/mac-watch.mjs) against a window as Gemini's, which nobody
+// sees: E2E_WATCH=1 on a Mac where whatever runs this may read other apps, as on CI's.
+describe.skipIf(!process.env.E2E_WATCH)('the Mac app watcher, for real', () => {
+  it("knows when Gemini is idle with a sidebar full of chats, and that it answers wherever the cursor is", { timeout: 90_000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-watchbox-'))
+    dirs.push(dir)
+    const macos = join(dir, 'Standin.app', 'Contents', 'MacOS')
+    mkdirSync(macos, { recursive: true })
+    writeFileSync(join(macos, '..', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>app.mayorly.standin</string></dict></plist>')
+    execFileSync('swiftc', [resolve('scripts/e2e-watch-box.swift'), '-o', join(macos, 'Standin')], { stdio: 'inherit' })
+    const standin = spawn(join(macos, 'Standin'), { stdio: ['pipe', 'pipe', 'inherit'] })
+    const heard = () => new Promise<void>((r) => standin.stdout.once('data', () => r()))
+    await heard()
+    const config = { parent: process.pid, every: 800, apps: {}, boxes: { 'app.mayorly.standin': MAC_BOXES['com.google.GeminiMacOS'] } }
+    const eye = spawn(resolve('build/mac/ai-watch'), ['--pid', String(standin.pid), JSON.stringify(config)], { stdio: ['ignore', 'pipe', 'inherit'] })
+    let rest = ''
+    const looks: (boolean | null)[] = []
+    let trusted: unknown = null
+    eye.stdout.on('data', (d) => {
+      rest += String(d)
+      for (let i = rest.indexOf('\n'); i >= 0; i = rest.indexOf('\n')) {
+        const r = JSON.parse(rest.slice(0, i)) as { hello?: number; trusted?: boolean; panel?: string; busy?: boolean | null }
+        rest = rest.slice(i + 1)
+        if (r.hello) trusted = r.trusted
+        else if (r.panel === 'gemini-app') looks.push(r.busy ?? null)
+      }
+    })
+    const next = async (say?: string) => {
+      if (say) {
+        const done = heard()
+        standin.stdin.write(`${say}\n`)
+        await done
+      }
+      // The look that was on as it changed may be of either.
+      const from = looks.length + 1
+      await until(() => looks.length >= from + 2, 15_000)
+      return looks.slice(from, from + 2)
+    }
+    try {
+      await until(() => trusted !== null, 10_000)
+      expect(trusted, 'whatever runs this may not read other apps').toBe(true)
+      expect(await next()).toEqual([false, false])
+      expect(await next('busy')).toEqual([true, true])
+      expect(await next('message')).toEqual([true, true])
+      expect(await next('idle')).toEqual([false, false])
+      expect(await next('box')).toEqual([false, false])
+    } finally {
+      eye.kill()
+      standin.kill()
+    }
   })
 })
