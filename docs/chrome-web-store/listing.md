@@ -5,6 +5,9 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
+- **2026-12-27: 1.16.0 is submitted and pending review**, to be published by itself once it has passed.
+  1.14.0 is what the store serves until then. Google wanted a sign-in again before it opened the
+  dashboard; Aside's vault filled it.
 - **1.16.0 gives a stream its sound back** as you return to it: Twitch sets the volume anew for each
   ad, which the extension took for a change of yours and then left the stream muted. 1.15.0 was
   never uploaded; 1.16.0 has what is new in it as well, and asks for no more than it did.
@@ -32,7 +35,7 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
   steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
-## Upload 1.16.0
+## Upload 1.16.0 (done 2026-12-27)
 
 The package: `mayorly-chrome-extension-store-1.16.0.zip`, on the newest release at
 https://github.com/shane1595042264/mayorly-app/releases/latest.
