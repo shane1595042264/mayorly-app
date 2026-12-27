@@ -36,7 +36,9 @@ running() { pgrep -f "Mayorly.app/Contents/MacOS/Mayorly|electron-vite dev|Mayor
 # Work that one AI handed to another (Orchestrator mode) stops for good as the app quits: wait for a moment without any.
 # After an hour it gives up and changes nothing. SHIP_NOW=1 goes ahead.
 WORK="$HOME/Library/Application Support/Mayorly/team.json"
-working() { [ -z "${SHIP_NOW:-}" ] && running && grep -q '"state": *"runs"' "$WORK" 2>/dev/null; }
+runs() { grep -q '"state": *"runs"' "$WORK" 2>/dev/null; }
+# Looked at twice: Mayorly writes that file anew each time, and in the middle of that it is empty.
+working() { [ -z "${SHIP_NOW:-}" ] && running && { runs || { sleep 1; runs; }; }; }
 if working; then
   echo "ship-mac: built. AIs are at work in Mayorly; it is installed as soon as they are through"
   LEFT=1200

@@ -8,7 +8,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 - Gemini's bar shows what Gemini does in Mayorly and for your other AIs now. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app, and only the app's page was read. The AI tab shows both. <!-- phone: Gemini's bar shows what Gemini does in Mayorly and for your other AIs. It said 0 while Gemini was hard at work, because Google counts that apart from the Gemini app. -->
 - Skydive has no limit of its own: it shares one week with ChatGPT and Codex. What ChatGPT used of it is in ChatGPT's green on Skydive's bar now, and blue is Skydive alone. Point at the bar and it says how much each took. <!-- phone: Skydive shares one week with ChatGPT and Codex. On its bar green is what ChatGPT used, and blue is Skydive alone. -->
-- While an AI works for another one, its bar is read every few minutes.
+- While an AI works for another one, its bar is read every few minutes, and Mayorly holds its updates back until they are through. An update used to stop them in the middle.
 
 ## The leader picks the model
 

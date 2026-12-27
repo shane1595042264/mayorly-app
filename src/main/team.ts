@@ -136,6 +136,8 @@ const run = (file: string, args: string[]): Promise<{ ok: boolean; out: string }
     execFile(file, args, { timeout: 30_000, windowsHide: true, cwd: homedir() }, (err, out, e) => done({ ok: !err, out: `${out ?? ''}${e ?? ''}`.trim() }))
   })
 
+const CLOSED = 'Mayorly was closed in the middle of it. What it had written is still there.'
+
 export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, port: AGENT_PORT }) {
   const now = o.now ?? Date.now
   const file = join(o.dataDir, 'team.json')
@@ -150,10 +152,12 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   let ready: TeamView['ready'] = 'off'
   let telling: NodeJS.Timeout | undefined
 
+  /** Mayorly goes down: whoever leads is not to think that the person stopped it. */
+  let closing = false
   function read(): TeamJob[] {
     try {
       const x = JSON.parse(readFileSync(file, 'utf8')) as { jobs?: TeamJob[] }
-      return (Array.isArray(x.jobs) ? x.jobs : []).filter((j) => j && typeof j.id === 'string' && PLAN_IDS.includes(j.by)).map((j) => (j.state === 'runs' ? { ...j, state: 'stopped', endedAt: j.endedAt ?? j.at, result: 'Mayorly was closed in the middle of it.' } : j))
+      return (Array.isArray(x.jobs) ? x.jobs : []).filter((j) => j && typeof j.id === 'string' && PLAN_IDS.includes(j.by)).map((j) => (j.state === 'runs' ? { ...j, state: 'stopped', endedAt: j.endedAt ?? j.at, result: CLOSED } : j))
     } catch {
       return []
     }
@@ -210,7 +214,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
         }, stop.signal)
         return ended(id, { state: 'done', result: done.result, session: done.session ?? job(id)!.session })
       } catch (err) {
-        if (stop.signal.aborted) return ended(id, { state: 'stopped', result: 'It was stopped. What it had written is still there.' })
+        if (stop.signal.aborted) return ended(id, { state: 'stopped', result: closing ? CLOSED : 'It was stopped. What it had written is still there.' })
         const why = err instanceof Error ? err.message : String(err)
         log.warn('[team]', `${id}: ${PLAN_NAME[by]}: ${why}`)
         const next = order[n + 1]
@@ -399,6 +403,8 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     // A computer that never had it on is not looked into.
     if (first && !t.on) return doing
     doing = doing.then(async () => {
+      // Turned round again meanwhile: each program would be told each time, half a second apiece.
+      if (want !== is) return
       if (t.on) {
         mkdirSync(AGENT_DIR, { recursive: true })
         if (!key()) writeFileSync(at.key, randomBytes(24).toString('hex'), { mode: 0o600 })
@@ -446,6 +452,7 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
       return view()
     },
     end() {
+      closing = true
       for (const c of running.values()) c.abort()
       save()
     },

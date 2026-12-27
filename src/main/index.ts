@@ -520,6 +520,8 @@ function boot() {
     changed: (v) => {
       send(IPC.team, v)
       plansOnPhone.changed()
+      // An update may have waited for the last of them.
+      if (!v.jobs.some((j) => j.state === 'runs')) onFieldMode?.()
     },
     say: (text) => sayOut({ phase: 'done', text, stay: 6000 }),
   })
@@ -1666,14 +1668,26 @@ function boot() {
   // floats above everything, so a prompt shown under an open deck froze both; while it is up the
   // overlay also yields, so a panel opened meanwhile (a hotkey) still sits under it. Later leaves
   // it for the next launch. Never while quitting, whose own pause stops the block, nor with the
-  // screen locked or the computer going to sleep, when nobody is there to answer.
+  // screen locked or the computer going to sleep, when nobody is there to answer. Nor while an AI
+  // works for another one (team.ts): that stops for good as Mayorly goes down, and on 2026-12-26 a
+  // yes to this question cut off two pieces of twenty minutes each. Said yes to meanwhile, it is
+  // installed once they are through.
   let offered: string | null = null
+  let agreed = false
+  const atWork = () => team.view().jobs.some((j) => j.state === 'runs')
+  const updateNow = async () => {
+    agreed = atWork()
+    if (!agreed) return updates.install()
+    log.info('[updates] waits for the AIs that are at work')
+    sayOut({ phase: 'done', text: 'Mayorly updates once your AIs are through', stay: 6000 })
+  }
   const offerUpdate = async () => {
     const version = updates.ready()
-    if (!version || version === offered || dialogOpen || quitting || engine.away || eyes.up()) return
+    if (!version || (version === offered && !agreed) || dialogOpen || quitting || engine.away || eyes.up() || atWork()) return
     const { status, block } = engine.state.desk
     if (status === 'running' && block?.kind === 'focus') return
     if (overlay.mode !== 'field') return
+    if (agreed) return updateNow()
     offered = version
     dialogOpen = true
     try {
@@ -1690,7 +1704,7 @@ function boot() {
       // A menu bar app is not frontmost by itself, and off macOS only a dialog the overlay owns stays above it.
       if (process.platform === 'darwin') app.focus({ steal: true })
       const { response } = await (process.platform === 'darwin' ? underMacDialog(() => dialog.showMessageBox(options)) : dialog.showMessageBox(overlay.win, options))
-      if (response === 0) await updates.install()
+      if (response === 0) await updateNow()
     } finally {
       dialogOpen = false
     }
@@ -1698,7 +1712,7 @@ function boot() {
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())
   engine.on(() => void offerUpdate())
-  const tray = createTray(engine, overlay, { command, togglePause, dataDir, updates, voice })
+  const tray = createTray(engine, overlay, { command, togglePause, dataDir, updates: { ...updates, install: updateNow }, voice })
   trayAgain = tray.again
   // A right click on the tomato: the tray's menu, Quit included, where the pointer is.
   ipcMain.on(IPC.petMenu, () => tray.popup(overlay.win))

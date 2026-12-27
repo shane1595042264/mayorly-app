@@ -354,7 +354,10 @@ describe('the work', () => {
     writeFileSync(kept, readFileSync(kept))
     // As it falls over: nobody told it to stop.
     const again = make({}, { data: dir })
-    expect(again.team.view().jobs[0]).toMatchObject({ title: 'Long', state: 'stopped', result: 'Mayorly was closed in the middle of it.' })
+    expect(again.team.view().jobs[0]).toMatchObject({ title: 'Long', state: 'stopped', result: expect.stringMatching(/^Mayorly was closed in the middle of it\./) })
+    // As it quits, or for an update: no word that somebody stopped it.
+    t.team.end()
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(kept, 'utf8')).jobs[0]).toMatchObject({ state: 'stopped', result: expect.stringMatching(/^Mayorly was closed/) }))
   })
 })
 
@@ -403,6 +406,12 @@ fs.writeFileSync(at, JSON.stringify(x))
     expect([existsSync(SKILL('.claude')), existsSync(join(home, '.claude', 'skills', 'orchestrate')), existsSync(SKILL('.agents'))]).toEqual([false, false, true])
     expect(codex()).toEqual({ 'mayorly-team': [process.execPath, t.at.script] })
     expect(readFileSync(t.at.script, 'utf8')).toContain('- claude (Claude)')
+    // Turned round and round at once: only where it came to rest counts.
+    writeFileSync(join(dir, 'calls'), '')
+    for (const id of ['claude', 'chatgpt', 'claude', 'chatgpt'] as const) (is = settings({ lead: id })), void t.team.settle()
+    await t.team.settle()
+    expect(readFileSync(join(dir, 'calls'), 'utf8')).not.toMatch(/add|remove/)
+    expect([claude(), t.team.view().ready]).toEqual([{}, 'on'])
     is = settings({ on: false, lead: 'chatgpt' })
     await t.team.settle()
     expect(codex()).toEqual({})
