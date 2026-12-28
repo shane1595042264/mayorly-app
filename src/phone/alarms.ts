@@ -49,7 +49,7 @@ export function courseOf(s: MayorlyState, device: string): string {
   return JSON.stringify([d.status, d.block, d.runStartedAt, d.bankMs, d.plan?.step, d.plan?.round, here, d.heldAt, d.away, ownTimers(s), timersOf(s), s.chores, s.settings.eyes.on && eyeRun(s, []), s.pushes?.siri])
 }
 
-/** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, which takes a tenth of a second on a full save. */
+/** The plan that follows, with what will ring by it; null while the one there is stands. The desk is run forward for it, up to a dozen blocks. */
 export function planned(was: Plan, s: MayorlyState, now: number, device: string, forced = false): (Plan & { notifications: Alarm[] }) | null {
   const key = courseOf(s, device) + (forced ? ' forced' : '')
   if (key === was.key && !(was.open && now - was.at >= RENEW_MS)) return null

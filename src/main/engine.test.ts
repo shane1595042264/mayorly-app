@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '@core/frozen.setup'
 import { awaySince, reduce, sampleState, type Action, type HudEvent, type MayorlyState, type Settings } from '@core/index'
 import { Engine } from './engine'
 import type { Store } from './store'

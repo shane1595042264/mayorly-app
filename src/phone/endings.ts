@@ -30,10 +30,30 @@ export interface Ahead {
   blocks: Stretch[]
 }
 
-/** Every block end from now on, as the desk will run it. `max`: how many it looks for; each is a step of the whole state. */
+/** Every block end from now on, as the desk will run it. `max`: how many it looks for; each is a step of the state. */
 export const endings = (s: MayorlyState, now: number, device: string, max = MAX): Ending[] => ahead(s, now, device, max).ends
 
-export function ahead(s: MayorlyState, now: number, device: string, max = MAX): Ahead {
+/** The same with its blocks. Run on what can matter to it, or every start and every switch on a phone would copy years, a dozen times over. */
+export const ahead = (s: MayorlyState, now: number, device: string, max = MAX): Ahead => forward(light(s), now, device, max)
+
+/**
+ * The state without the years behind it: the tasks that are done, and the time that went to them. What the desk may come
+ * to stays, each with all of its time, since their tomatoes and coins are counted from that: the open tasks, the couch,
+ * and whatever the desk and the supersets name. So does every coin, since the couch stops at the last one.
+ */
+export function light(s: MayorlyState): MayorlyState {
+  const named = new Set<unknown>()
+  JSON.stringify([s.desk, s.supersets], (_key, v: unknown) => (named.add(v), v))
+  const entries = s.entries.filter((e) => e.doneAt === null || named.has(e.id))
+  const tasks = new Set([...entries, ...s.leisure.filter((x) => x.archivedAt === null || named.has(x.id))].map((x) => x.id))
+  const segments = s.segments.filter((x) => x.end === null || named.has(x.sittingId) || tasks.has(x.entryId ?? x.leisureId ?? ''))
+  // How long a tomato was goes by the sitting.
+  const sat = new Set(segments.map((x) => x.sittingId))
+  return { ...s, entries, segments, sittings: s.sittings.filter((x) => named.has(x.id) || sat.has(x.id)) }
+}
+
+/** The run itself, on the state it is given. */
+export function forward(s: MayorlyState, now: number, device: string, max = MAX): Ahead {
   const out: Ending[] = []
   const blocks: Stretch[] = []
   let st = s
