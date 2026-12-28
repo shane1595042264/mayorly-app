@@ -4,6 +4,29 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Your own calendars, Reminders, and nothing half typed lost
+
+- The calendar can show what your Mac's own Calendar app has: iCloud, Google, Exchange. The first time you open the calendar, macOS asks you once. Which ones are read is in Settings, Calendar, Calendars on this Mac. The plan goes around them, and nothing on them is ever changed.
+- Your iPhone's own calendars show in Mayorly too, on every device. iOS asks once, as you first open the calendar. Settings, Calendars on this iPhone has a switch for each. <!-- phone -->
+- Bring in Apple Reminders: Settings, Your data, From another app. You see where each list goes before anything is made, and nothing in Reminders is changed. <!-- phone: Bring in your Apple Reminders: Settings, Bring tasks in. You see where each list goes before anything is made, and nothing in Reminders is changed. -->
+- Capture does what you say to it: make my blocks 45 minutes, turn off the sounds, delete the dentist task. The answer stands in the box with Undo, and a line that is a task is still a task. <!-- phone -->
+- What Mayorly reads in a line stands under it as chips: Fri, every Friday, 20 min, a ledger, a tag. Press the x, or Backspace right after the word, and it stays a word. <!-- phone: What Mayorly reads in a line stands under it as chips: Fri, every Friday, 20 min, a ledger, a tag. Tap one and its words stay as you wrote them. -->
+- A day in words Mayorly could not read, such as before the end of the quarter, is now read by your AI and kept. <!-- phone -->
+- Type / in Capture or in Find to see every order with what it does. Do anything knows Rest now, Stand down and Start the flow by the words you would use.
+- Many at once on the phone: tap Select in the flow, a ledger or the tray, tap the tasks you mean, and give them a day, file them, clear or delete them. One Undo takes it all back. <!-- phone -->
+- The notification at the end of a block has buttons: start the rest, done with it, 5 more minutes, or another chore. They work with the phone locked. <!-- phone -->
+- The words are as big as your iPhone's own text size until you set a size in Settings, and go up to twice as big. <!-- phone -->
+- The phone's calendar shows what you really worked, and a ledger can have the hours a week you would like it to have. <!-- phone -->
+- A list you paste into Capture on the phone can be tasks, one task with a checklist, or one line. <!-- phone -->
+- Nothing half typed is lost when the deck closes: a title, a number, a ledger's fields, a superset you have not saved.
+- A task you open again or bring back from the trash stands where it stood, in its supersets and with the time you had pinned. One deleted for good by mistake comes back with Undo. <!-- phone: A task you open again or bring back from the trash stands where it stood. -->
+- F files a task: a small list of your ledgers, picked by a number or a letter, for all marked tasks too. Or drag it by its grip onto a ledger. Inside a ledger the rows can be dragged into another order.
+- Shift+B puts your flow into the order of the calendar's plan, once. Cmd+P, Ctrl+P on Windows, prints the flow, today or a ledger with boxes to tick.
+- The plan can go by how long things really take: Settings, Calendar. It is off until you turn it on. <!-- phone: The plan can go by how long things really take: Calendar, the sliders button. It is off until you turn it on. -->
+- Settings, About this Mayorly: which version it is, whether there is a newer one, Check now, and Privacy. A small cloud shows at the top of the deck when nothing has gone through to your account for an hour, with Try now.
+- Your list can be used from Shortcuts, Zapier or a script of your own: Settings, Your data, API makes a token for it, to read or to read and change, and can tell an address of yours what was added or cleared. <!-- phone: Your list can be used from Shortcuts, Zapier or a script: Settings, In and out, API makes a token for it. -->
+- When you connect Claude, ChatGPT or another assistant you choose whether it may change your tasks or only read them.
+
 ## What must not be missed, and your plan in Google Calendar
 
 - A reminder can be an alarm. On an iPhone with iOS 26 it rings through silent mode and Focus until you answer it, with Mayorly closed too. Turn on As an alarm under Remind me in a task, or write it: alarm at 7 to take the pills, wake me at 6:30. <!-- phone -->

@@ -162,6 +162,18 @@ export const HOW: readonly How[] = [
     also: 'filter, smart list, saved search, perspective, view, query, quick tasks, short tasks',
   },
   {
+    id: 'many', title: 'Change many at once',
+    says: 'In a list, {list.mark} marks the row the keys are on. Whatever you press then is done to all that is marked: {list.file} files them to a ledger, {list.due} gives them a day, {list.clear} clears them. Undo takes it back in one.',
+    phone: 'In the flow, a ledger or the tray tap Select, then the tasks, and choose at the foot of the screen: a day, a ledger, up next, clear, delete. Undo takes it back in one.',
+    also: 'bulk, batch, select, multiple, several, edit all, mark',
+  },
+  {
+    id: 'print', title: 'Print a list',
+    says: 'Press {list.print} in the flow, its Today or a ledger. It prints what is on the screen, or only what is marked, with a box to tick for each.',
+    phone: 'Printing is on a computer: the flow, today or a ledger, with a box to tick for each task.',
+    also: 'paper, pdf, checklist on paper, hand out',
+  },
+  {
     id: 'share', title: 'Share a list with somebody',
     says: 'Open the ledger on the Shelf and press {shelf.share}: a link comes up to copy. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them, say "I will do it", and write under a task; you answer in its sheet.',
     phone: 'Open the ledger under Ledgers and tap Share: a link to send. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them, say "I will do it", and write under a task; you answer in its sheet.',
