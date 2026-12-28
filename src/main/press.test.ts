@@ -257,9 +257,10 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
     await until(`${kind} is there`, () => existsSync(`${file}.ready`))
     return {
       async front() {
+        rmSync(`${file}.front`, { force: true })
         writeFileSync(`${file}.do`, 'front')
-        await until('mail is in front', () => existsSync(`${file}.front`))
-        await wait(150)
+        await until(`${kind} is in front`, () => existsSync(`${file}.front`))
+        await wait(200)
       },
       async end() {
         writeFileSync(`${file}.do`, 'end')
@@ -293,7 +294,7 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
     const ms: number[] = []
     const before = vi.mocked(log.warn).mock.calls.length
     for (const who of has) {
-      if (who === 'mail') await mail.front()
+      await (who === 'mail' ? mail : box).front()
       const from = Date.now()
       why.push(await p.press('Ctrl+Alt+J', 'KeyJ', text || undefined, enter))
       ms.push(Date.now() - from)

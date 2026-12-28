@@ -13,6 +13,7 @@ class Box : Form {
   [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr w, int id, uint mods, uint key);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint what, uint x, IntPtr value, uint how);
   readonly string kind, file;
   readonly int late;
@@ -20,6 +21,8 @@ class Box : Form {
   readonly StringBuilder raw = new StringBuilder();
   Form shown;
   int pressed, entered;
+  /** Since how many looks it has been on its way to the front; -1: it is not to go there. */
+  int coming = -1;
   Box(string kind, int late, string file) {
     this.kind = kind; this.late = late; this.file = file;
     StartPosition = FormStartPosition.Manual;
@@ -30,18 +33,33 @@ class Box : Form {
     if (kind == "mail") { text.Multiline = true; text.Dock = DockStyle.Fill; Controls.Add(text); }
     var t = new Timer { Interval = 30 };
     t.Tick += delegate {
+      if (coming >= 0) ToFront();
       string asked = file + ".do";
       if (!File.Exists(asked)) return;
       string what;
       try { what = File.ReadAllText(asked); File.Delete(asked); } catch (IOException) { return; }
-      if (what == "front") {
-        SetForegroundWindow(Handle);
-        Activate();
-        text.Focus();
-        File.WriteAllText(file + ".front", GetForegroundWindow() == Handle ? "yes" : "no");
-      } else { t.Stop(); Tell(); Application.Exit(); }
+      if (what == "front") coming = 0;
+      else { t.Stop(); Tell(); Application.Exit(); }
     };
     t.Start();
+  }
+  /** The window somebody is in: what they write in, or the box that is open. It says so once it really has the front. */
+  void ToFront() {
+    Form of = kind != "mail" && shown != null ? shown : this;
+    if (coming > 0 && GetForegroundWindow() == of.Handle) {
+      coming = -1;
+      File.WriteAllText(file + ".front", "yes");
+      return;
+    }
+    if (coming++ % 8 != 0) return;
+    SetForegroundWindow(of.Handle);
+    of.Activate();
+    text.Focus();
+    if (GetForegroundWindow() == of.Handle) return;
+    // Windows gives it only to whom somebody has just used: then it is clicked, as they would.
+    Cursor.Position = of.PointToScreen(new Point(of.ClientSize.Width / 2, of.ClientSize.Height - 12));
+    mouse_event(2, 0, 0, 0, IntPtr.Zero);
+    mouse_event(4, 0, 0, 0, IntPtr.Zero);
   }
   protected override void OnShown(EventArgs e) {
     base.OnShown(e);
