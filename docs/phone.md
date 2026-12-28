@@ -25,6 +25,8 @@ native folder (below).
 | `src/phone/siri.ts`, `SiriIntents.swift`, `SiriDesk.swift`, `SiriPlugin.swift` | Siri: her phrases, who carries a command out, and the page's side of it; iOS 17 and later (docs/voice.md, section 3) |
 | `src/phone/ui/Task.tsx`, `tasks.ts`, `taskacts.ts` | a task: its sheet, its row, and what a tap or a swipe does with Undo |
 | `src/phone/rings.ts` | reminders as notifications, with Start, Done and In 10 minutes |
+| `src/phone/alarmkit.ts`, `AlarmPlugin.swift` | a task's alarm, which iOS rings itself through silent mode and a Focus, with its two buttons; iOS 26 and later |
+| `src/phone/places.ts`, `PlacePlugin.swift`, `ui/AtPlace.tsx` | a task that rings at a place: iOS's own watch, Apple's search, one look at where the phone is, and the sheet a place is picked in |
 | `src/phone/savefile.ts`, `drawn.ts`, `ui/Boundary.tsx`, `ui/Stopped.tsx`, `ui/SaveNote.tsx` | the save and its copies, and what shows when Mayorly cannot go on |
 | `src/phone/focus.ts`, `textsize.ts` | VoiceOver and keys in and out of a sheet; the size of the words |
 | `src/phone/updater.ts` | the web layer over the air from GitHub releases, tried before it is kept |
@@ -114,6 +116,18 @@ What the tests hold: the shapes the page and the Swift files hand each other, th
 ## What is set up there
 
 Settings has two sections for what was only set up on a computer before. What runs by itself: recipes, supersets and house rules, made, changed and removed with Undo; a recipe that is due is made by the phone too while Mayorly is open on it, once it has heard the account (`src/phone/recipes.ts`). In and out: tasks brought in from a file or a pasted list and taken out for a spreadsheet or as text, the plan's address for another calendar, the address that adds a task ([adding.md](adding.md)), and how Claude and ChatGPT get in ([connector.md](connector.md)). A ledger's Share is on its own page ([sharing.md](sharing.md)).
+
+## What must not be missed
+
+A task can ring as an alarm and it can ring at a place. Both are on the task in the account (`alarm`, `place` in `src/core/model.ts`), so any device can set them, and both are rung by iOS with Mayorly closed.
+
+- **An alarm** (`AlarmKit`, iOS 26). `loudOf` in `alarms.ts` lists the ones to come, each with an id worked out of what it is (`uuidOf`), so the page, the server and the native part mean the same one and only what changed is set anew. `AlarmList` makes iOS's own list that one: it takes away what is no longer wanted, but for one that rings right now. Such a ring is then no notification as well. iOS is asked once, as somebody turns an alarm on (`askAlarm`), never at launch.
+- **Without it**, before iOS 26, refused or not asked yet, an alarm is a notification like the others, time sensitive, and rings again every five minutes until it is answered, three times at most. The task's sheet says so. One that iOS would not take, or that came through the share sheet, which can set none, is a notification of its own (`alarm-<id>`) until the app has set it.
+- **Its buttons.** Stop (iOS names it) is heard: it rings nowhere else any more, and the task stays. In 10 minutes sets an alarm there and then and tells the account, where it is the task's next reminder. Either is a command of the kind `ring` through Siri's desk: the page in front, else the server. Nobody reached, it is kept (`AlarmAnswer`), told before the account is asked next, and nothing takes the alarm away meanwhile.
+- **A place** is a notification with a circle for its trigger (`UNLocationNotificationTrigger`): iOS watches for it and never tells the app. That needs leave for while Mayorly is in use alone, and Precise Location. Twelve at most, the newest tasks first, and only in the room of iOS's 64 that the timed ones leave: a long run of blocks with eye breaks can take most of it. It rings each time, until the task is cleared or has no place any more. One that is there already is left alone, since set anew iOS would have to learn first on which side of the circle the phone is.
+- **A closed phone** gets both from the server: `siri.json` says what its app can do (`loud`, `places`), and `ring` then has them beside the notifications (`ringOf` in `outside.ts`). The server has to be deployed before an app that says so.
+
+What only a real iPhone shows, so try it there after a change: an alarm with the phone silent and locked, both its buttons with Mayorly swiped away, an alarm written on a computer with the phone closed, and arriving somewhere.
 
 ## While Mayorly is closed
 
@@ -229,7 +243,7 @@ Capacitor Android serves from. Nothing in `src/core` or `src/shared` changes.
 ## Checking it
 
 ```
-npm run phone                      the app at localhost:5200 (?demo, ?fresh, &tab=, &pick; ?refused with notifications off, ?signedin with a made-up list of devices)
+npm run phone                      the app at localhost:5200 (?demo, ?fresh, &tab=, &pick; ?refused with notifications off, ?alarm=allowed, refused or unasked for what iOS says to alarms, ?signedin with a made-up list of devices)
 IOS_SIM=1 npm run ship:ios         build and run in the booted simulator
 npm run ship:ios                   on the phone
 ```

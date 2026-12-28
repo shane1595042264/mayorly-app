@@ -120,10 +120,16 @@ export const HOW: readonly How[] = [
     also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, gmail, link, url, shortcuts, raycast, zapier, ifttt, webhook, api',
   },
   {
+    id: 'alarm', title: 'Have it ring until you answer',
+    says: 'Say it in the line: "alarm at 7 to take the pills", or "wake me at 6:30". For a task with a time already, open it and tick As an alarm. It rings here until you answer it, and on an iPhone through silent mode.',
+    phone: 'Say it in the line: "alarm at 7 to take the pills", or "wake me at 6:30". For a task with a time already, tap it and turn on As an alarm. It rings through silent mode and a Focus, on an iPhone with iOS 26. On an older one it is a notification like any other.',
+    also: 'alarm, wake up, loud, silent mode, do not disturb, focus, medicine, ring, urgent, miss',
+  },
+  {
     id: 'place', title: 'Be reminded at a place',
-    says: 'An iPhone does it: in its Shortcuts app, under Automation, choose Arrive and the place, set it to run at once, and pick Add Task of Mayorly with a line such as "remind me in 1 minute to buy milk". Switch Task there puts a task on the timer as you arrive.',
-    phone: 'In the Shortcuts app, under Automation, choose Arrive and the place, set it to run at once, and pick Add Task of Mayorly with a line such as "remind me in 1 minute to buy milk". Switch Task there puts a task on the timer as you arrive.',
-    also: 'location, geofence, when i get home, at the store, arrive, leave, gps, where',
+    says: 'On your iPhone, tap the task and pick a place under At a place. The iPhone rings as you arrive there, or as you leave. From then on the place is known here too: open a task and write its name beside At a place.',
+    phone: 'Tap the task and pick a place under At a place: a shop, an address or where you are now. It rings as you arrive, or as you leave, with Mayorly closed too. Your iPhone watches for the place by itself, and Mayorly is not told where you are.',
+    also: 'location, geofence, when i get home, at the store, arrive, leave, gps, where, shortcuts',
   },
   {
     id: 'files', title: 'Put a picture or a file on a task',
