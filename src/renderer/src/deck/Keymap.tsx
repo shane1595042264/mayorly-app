@@ -10,11 +10,14 @@ import { conflictsOf, GLOBAL_ACTIONS, KEYS, keyLabel, keyOf, keysFor, SCOPES, se
 import { reveal } from '../lib/listkeys'
 import { dispatch } from '../store'
 import { ScopeMark, ScopeMarks } from './ScopeMark'
+import { say as tell, useDialog } from '../lib/a11y'
+import { KeySets } from './KeySets'
 import { ui9Frame } from './ui9'
 
 // The Keymap screen, after Minecraft's controls: sections of rows, each a thing you can do
 // and the key that does it, bevelled keycaps you press and then press a key into. Sections
 // and rows rank by how often this machine has used them. Everything here works by keyboard.
+// At its top, whole sets of the global ones (KeySets).
 
 interface Row {
   id: string
@@ -49,6 +52,10 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
   const [flash, setFlash] = useState<string | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const search = useRef<HTMLInputElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  useDialog(wrap, { hold: !!waiting })
+  /** Tab went to a control, so Enter is that one's until the list is used again. */
+  const tabbed = useRef(false)
 
   useEffect(() => {
     setKeymapOpen(true)
@@ -122,7 +129,9 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
   }, [sel])
 
   const say = (text: string) => {
+    if (!text) return
     setFlash(text)
+    tell(text)
     setTimeout(() => setFlash(null), 2500)
   }
   const setLocal = (r: Row, keys: string[]) => {
@@ -165,6 +174,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
   }
   const bind = (r: Row, slot: Slot) => {
     if (r.fixed || r.range) return
+    tell(`Press the new key for ${r.label}, or Escape`)
     setSel(r.id)
     setWaiting({ id: r.id, slot })
   }
@@ -200,19 +210,28 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
         return
       }
       if (e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.key === 'Tab') tabbed.current = true
       const k = keyOf(e)
-      // A button reached with Tab keeps its own Enter.
-      if (k === 'Enter' && (e.target as HTMLElement).closest?.('.keymap-foot, .scope-mark')) return
+      // A button reached with Tab keeps its own Enter, and a list that has the focus its own arrows.
+      const on = e.target as HTMLElement
+      if (k === 'Enter' && (on.closest?.('.keymap-foot, .scope-mark, .keymap-sets') || (tabbed.current && on.closest?.('button')))) return
+      if (/^Arrow/.test(k ?? '') && on.closest?.('.keyset-list')) return
+      const go = (to: number) => {
+        tabbed.current = false
+        const r = visible[to]
+        setSel(r?.id ?? '')
+        if (r) tell(`${r.label}, ${wordsOf(r)}`)
+      }
       const i = visible.findIndex((r) => r.id === selRef.current)
       const row = visible[i]
       if (k === 'Escape') close()
       else if (k === '/') {
         search.current?.focus()
         search.current?.select()
-      } else if (k === 'j' || k === 'ArrowDown') setSel(visible[Math.min(i + 1, visible.length - 1)]?.id ?? '')
-      else if (k === 'k' || k === 'ArrowUp') setSel(visible[Math.max(i - 1, 0)]?.id ?? '')
-      else if (k === 'g') setSel(visible[0]?.id ?? '')
-      else if (k === 'G') setSel(visible[visible.length - 1]?.id ?? '')
+      } else if (k === 'j' || k === 'ArrowDown') go(Math.min(i + 1, visible.length - 1))
+      else if (k === 'k' || k === 'ArrowUp') go(Math.max(i - 1, 0))
+      else if (k === 'g') go(0)
+      else if (k === 'G') go(visible.length - 1)
       else if (k === 'Enter' || k === 'Shift+Enter') {
         if (row) bind(row, k === 'Enter' ? 0 : 1)
       } else if (k === 'Backspace') {
@@ -236,7 +255,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
   // On the page, not in the deck: the deck can sit partly off the window, and this screen is
   // sized to the window so it always fits whole.
   return createPortal(
-    <div className="keymap-wrap" role="dialog" aria-label="Keymap" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div ref={wrap} className="keymap-wrap" role="dialog" aria-modal="true" aria-label="Keymap" tabIndex={-1} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`keymap ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="keymap-head">
           <Keyboard size={22} />
@@ -247,7 +266,8 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
           </label>
           <span className="keymap-hint dim">{flash ?? 'j k select   Enter rebind   Backspace default   Del remove   Esc done'}</span>
         </header>
-        <div className="keymap-list">
+        <div className="keymap-list" onPointerDown={() => (tabbed.current = false)}>
+          {!needle && <KeySets s={s} />}
           {sections.map((sc) => (
             <section key={sc.id} className="keymap-section">
               <h3 className="keymap-section-title caps">
@@ -277,6 +297,9 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
   )
 }
 
+/** The keys of a row in words. */
+const wordsOf = (r: Row) => r.keys.map((k) => (!k ? 'no key' : r.global || r.own ? hotkeyLabel(k) : keyLabel(k))).join(r.range ? ' to ' : ' or ')
+
 function KeyRow({ r, selected, waiting, onSelect, onBind, onReset }: {
   r: Row
   selected: boolean
@@ -295,13 +318,14 @@ function KeyRow({ r, selected, waiting, onSelect, onBind, onReset }: {
         className={`keycap ${isWaiting ? 'is-waiting' : ''} ${!k ? 'is-empty' : ''} ${k && r.conflicts.length ? 'is-conflict' : ''}`}
         onClick={() => onBind(slot)}
         title={k ? 'Press, then the new key' : 'A second key'}
+        aria-label={`${r.label}: ${isWaiting ? 'waiting for the new key' : k ? `${text}, change it` : slot ? 'give it a second key' : 'give it a key'}`}
       >
         {text}
       </button>
     )
   }
   return (
-    <div className={`keymap-row ${selected ? 'is-selected' : ''}`} data-krow={r.id} onClick={onSelect}>
+    <div className={`keymap-row ${selected ? 'is-selected' : ''}`} data-krow={r.id} onClick={onSelect} onFocus={onSelect}>
       <div className="keymap-what">
         <span className="keymap-label">{r.label}</span>
         {r.note && <span className="keymap-note">{r.note}</span>}
