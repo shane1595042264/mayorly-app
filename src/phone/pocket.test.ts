@@ -123,7 +123,7 @@ describe('the native part', () => {
     const [refresh, server] = [swift('Refresh'), readFileSync('server/src/pocket.ts', 'utf8')]
     const outside = /export interface Outside \{([\s\S]*?)\n\}/.exec(server)![1]
     for (const [, key] of outside.matchAll(/^ {2}(\w+)\??:/gm)) expect(refresh).toMatch(new RegExp(`let ${key}: `))
-    const bell = /export interface Bell \{([\s\S]*?)\n\}/.exec(server)![1]
+    const bell = /export interface Bell \{([\s\S]*?)\n\}/.exec(readFileSync('src/phone/outside.ts', 'utf8'))![1]
     const alarm = /struct Alarm:[\s\S]*?\n    \}/.exec(swift('SiriServer'))![0]
     for (const [, key] of bell.matchAll(/^ {2}(\w+)\??:/gm)) expect(alarm).toMatch(new RegExp(`(let|var) ${key}: `))
     for (const key of Object.keys(ferns)) expect(swift('Found')).toMatch(new RegExp(`let ${key}: String`))

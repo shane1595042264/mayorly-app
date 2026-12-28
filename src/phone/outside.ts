@@ -1,10 +1,12 @@
 import { dayEdges, findTasks, onDeskId, prefixClerk, todayOf, type Entry, type MayorlyState } from '../core/index'
 import { DAY_MIN, timeLabel, wallMinutes } from '../shared/daylayout'
 import { COUCH_COLOR, taskColor } from '../shared/pulse'
+import { alarmsOf, EYE_IDS, IDS, RING_IDS, ringAlarms, type Alarm } from './alarms'
 import { shownOf, titled, type Shown } from './course'
 
-// What the iPhone shows of Mayorly outside its app, for the server, which works it out while the app is closed
-// (server/src/pocket.ts): the widgets' file as widgets.ts has it, and the open tasks as the phone's own search has them.
+// What the iPhone rings and shows of Mayorly outside its app, for the server, which works it out while the app is closed
+// (server/src/pocket.ts): the notifications as the page sets them, the widgets' file as widgets.ts has it, and the open
+// tasks as the phone's own search has them.
 // The server bundles this, so no import here has an alias; widgets.ts and what it goes by have some. What the two make is
 // held to be the same by outside.test.ts. Pure.
 
@@ -74,3 +76,26 @@ export const foundOf = (s: MayorlyState): FoundTask[] => {
   const name = new Map(s.ledgers.map((l) => [l.id, l.name]))
   return findTasks(s, '', FOUND_MOST * 2).flatMap((f) => (f.kind === 'entry' ? [{ id: f.entry.id, title: titled(f.entry.title), place: name.get(f.entry.ledgerId ?? '') ?? 'Tray' }] : [])).slice(0, FOUND_MOST)
 }
+
+/** One that rings, as the page sets it (Alarm in alarms.ts), in words that go over a wire. */
+export interface Bell {
+  id: number
+  title: string
+  body: string
+  at: number
+  sound: string
+  thread?: string
+  /** The buttons it has, and what they are about (rings.ts). */
+  action?: string
+  extra?: { kind: string; of?: string; when: number }
+}
+const bell = ({ id, title, body, schedule, sound, threadIdentifier: thread, actionTypeId: action, extra: about }: Alarm): Bell => ({
+  id, title, body, at: schedule.at.getTime(), sound, ...(thread ? { thread } : {}), ...(action ? { action } : {}),
+  ...(about ? { extra: { kind: about.kind, when: about.when, ...(about.of ? { of: about.of } : {}) } } : {}),
+})
+
+/** All that rings on a phone for the desk, the eyes and the reminders: every one of `clear` goes, and these are set. `forced`: its force mode has the eye breaks. */
+export const ringOf = (s: MayorlyState, now: number, device: string, forced = false): { clear: number[]; alarms: Bell[] } => ({
+  clear: [...IDS, ...EYE_IDS, ...RING_IDS],
+  alarms: [...alarmsOf(s, now, device, null, forced).notifications, ...ringAlarms(s, now)].map(bell),
+})

@@ -1,8 +1,8 @@
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { alarmsOf, EYE_IDS, IDS, RING_IDS, ringAlarms, type Alarm } from '../../src/phone/alarms'
+import { EYE_IDS, IDS, RING_IDS } from '../../src/phone/alarms'
 import { COURSE, shownOf, titled, type Shown } from '../../src/phone/course'
-import { foundOf, widgetFile, type FoundTask, type WidgetFile } from '../../src/phone/outside'
+import { foundOf, ringOf, widgetFile, type Bell, type FoundTask, type WidgetFile } from '../../src/phone/outside'
 import { siriTasks, type SiriTask } from '../../src/shared/siri'
 import { apnsOf, type Apns, type Push } from './apns.js'
 import { requireAuth, type AuthVars } from './auth.js'
@@ -57,19 +57,6 @@ const PHONE = 200 * 1024
 /** The phone, as its page wrote it down for Siri (siriFile in src/shared/siri.ts). */
 export interface Phone { id: string; name: string; settings: unknown; here?: unknown; orders?: unknown; told?: unknown; force?: number }
 
-/** One that rings, as the phone's page would set it. */
-export interface Bell {
-  id: number
-  title: string
-  body: string
-  at: number
-  sound: string
-  thread?: string
-  /** The buttons it has, and what they are about (rings.ts). */
-  action?: string
-  extra?: { kind: string; of?: string; when: number }
-}
-
 /** All that a closed phone rings and shows. */
 export interface Outside {
   /** All of `clear` go, and these are set. */
@@ -94,11 +81,6 @@ export function phoneOf(text: unknown): Phone | null {
   }
 }
 
-const bell = ({ id, title, body, schedule, sound, threadIdentifier: thread, actionTypeId: action, extra: about }: Alarm): Bell => ({
-  id, title, body, at: schedule.at.getTime(), sound, ...(thread ? { thread } : {}), ...(action ? { action } : {}),
-  ...(about ? { extra: { kind: about.kind, when: about.when, ...(about.of ? { of: about.of } : {}) } } : {}),
-})
-
 /**
  * What a phone rings and shows for the account as it is. 'ahead': something was done on that phone which the account has
  * not heard of, so what is set there is right and this is not. Null: a document from a newer Mayorly.
@@ -111,7 +93,7 @@ export function outside(raw: unknown, phone: Phone, now: number): Outside | 'ahe
   const s = reduce(start, { type: 'desk/tick' }, ctxAt(now, phone.id)).state
   const forced = phone.force ?? null
   return {
-    ring: { clear: [...IDS, ...EYE_IDS, ...RING_IDS], alarms: [...alarmsOf(s, now, phone.id, null, forced !== null).notifications, ...ringAlarms(s, now)].map(bell) },
+    ring: ringOf(s, now, phone.id, forced !== null),
     glance: shownOf(s, now, phone.id, null, forced)?.show ?? null,
     widgets: widgetFile(s, now, phone.id),
     tasks: siriTasks(s),
