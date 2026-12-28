@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
 import { ArrowCounterClockwise, Cake, NotePencil, PencilSimple, Play, Plus, PushPin, PushPinSlash, Repeat, SlidersHorizontal, Sparkle, SunHorizon, Trash, Warning, X } from '@phosphor-icons/react'
-import { birthdayIndex, openFlow, span, type BirthdayIndex, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WeekBegins, type WorkSchedule } from '@core/index'
+import { birthdayIndex, openFlow, span, usualTimesSaid, type BirthdayIndex, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WeekBegins, type WorkSchedule } from '@core/index'
 import { comesBack, comesText, eventAt, type EventOn, type Reach } from '@core/calevents'
 import { dayAt } from '@core/when'
 import { sameValue } from '@core/same'
@@ -1137,6 +1137,7 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
         <SettingRow title="Shortest"><Stepper label="shortest session" value={c.sessionMin} min={5} max={480} step={5} unit="min" onChange={(n) => set({ sessionMin: n, sessionMax: Math.max(n, current().settings.calendar.sessionMax) })} /></SettingRow>
         <SettingRow title="Longest"><Stepper label="longest session" value={c.sessionMax} min={5} max={480} step={5} unit="min" onChange={(n) => set({ sessionMax: n, sessionMin: Math.min(n, current().settings.calendar.sessionMin) })} /></SettingRow>
         <SettingRow title="Keep placing past a due" sub="Marked late. Off, what cannot fit before its due waits."><Toggle label="Keep placing past a due" on={c.spill} onChange={(spill) => set({ spill })} /></SettingRow>
+        <SettingRow title="Plan by how long things really take" sub={usualTimesSaid(s)}><Toggle label="Plan by how long things really take" on={c.asTaken} onChange={(asTaken) => set({ asTaken })} /></SettingRow>
       </div>
       <p className="help">Planned time comes in sessions, back to back. An entry without an estimate gets the shortest.</p>
       <h3 className="section-title">Your hours</h3>

@@ -120,6 +120,54 @@ describe('saying where a captured line went', () => {
     expect(said.at(-1)).toBe("A chore holds no picture or file: 'wipe the pot' is a task in the tray")
   })
 
+  it('asks the clerk for a day only where the line has none that can be read, and takes what it says', async () => {
+    const engine = real()
+    const [lgl, due] = [ledger(engine, 'LGL').id, Date.now() + 40 * 86_400_000]
+    const clerk = clerkFiling({ title: 'Send the form', ledgerId: lgl, estimateMin: null, log: 'x', model: 'm', confidence: 'sure', due })
+    const said: string[] = []
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('send the form before the end of the quarter')
+    expect(engine.state.entries.at(-1)).toMatchObject({ title: 'Send the form', due })
+    expect(said.at(-1)).toMatch(/^'Send the form' went to .+, due /)
+    await captureLine('send the form by friday')
+    expect(engine.state.entries.at(-1)!.due).not.toBe(due)
+    // Started, it is on the desk at once, and its day comes as the clerk answers.
+    await captureLine('sign the lease before the end of the quarter', true)
+    await vi.waitFor(() => expect(engine.state.entries.at(-1)).toMatchObject({ title: 'sign the lease before the end of the quarter', due }))
+    const asked = (clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls.map((c) => !!c[3].days)
+    expect(asked).toEqual([true, false, true])
+  })
+
+  it('leaves words that are meant as they are written alone, whatever the clerk makes of them', async () => {
+    const engine = real()
+    const lgl = ledger(engine, 'LGL').id
+    const clerk = clerkFiling({ title: 'Finish the report', ledgerId: lgl, estimateMin: 20, log: 'x', model: 'm', confidence: 'sure', due: Date.now() + 86_400_000 })
+    const { captureLine } = makeCapture(engine, clerk, () => {})
+    for (const start of [false, true]) {
+      await captureLine('finish the report friday 20m', start, undefined, undefined, { asIs: ['friday', '20m'] })
+      await vi.waitFor(() => expect(((e) => [e.title, e.ledgerId, e.due ?? null, e.estimateMin])(engine.state.entries.at(-1)!)).toEqual(['finish the report friday 20m', lgl, null, null]))
+    }
+    for (const c of (clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls) expect([c[3].days, c[3].calendar]).toEqual([undefined, undefined])
+    // Its place too: then it is no line for the couch, and the clerk is asked.
+    await captureLine('couch: buy a new one', false, undefined, undefined, { asIs: ['couch:'] })
+    expect(engine.state.entries.at(-1)).toMatchObject({ title: 'couch: buy a new one', ledgerId: lgl })
+  })
+
+  it('tells the clerk how long such tasks took, where the line does not say', async () => {
+    const engine = real((s) => {
+      for (let i = 0; i < 5; i++) {
+        const [id, at] = [`fern${i}`, T0 - (i + 1) * 86_400_000]
+        s.entries.push({ ...s.entries[0], id, title: 'water the ferns', doneAt: at, order: 100 + i })
+        s.segments = [{ id: `run${i}`, sittingId: `sit${i}`, kind: 'focus', start: at - 25 * 60_000, end: at, entryId: id, ledgerId: s.entries[0].ledgerId, leisureId: null, taken: true } as never, ...s.segments]
+      }
+    })
+    const clerk = clerkFiling({ title: 'x', ledgerId: null, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' })
+    const { captureLine } = makeCapture(engine, clerk, () => {})
+    for (const l of ['water the ferns', 'water the ferns 10m', 'call the vet']) await captureLine(l)
+    const told = (clerk.fileEntry as ReturnType<typeof vi.fn>).mock.calls.map((c) => [...c[3].usual])
+    expect(told).toEqual([[['water the ferns', { min: 25, n: 5 }]], [], []])
+  })
+
   it('tells who asked how to take the line back, whatever it became', async () => {
     const start = Date.UTC(2026, 11, 22, 21, 0)
     const lists = (e: ReturnType<typeof real>) => [e.state.entries, e.state.leisure.filter((x) => x.archivedAt === null), e.state.calendar.events, choresOf(e.state)].map((x) => x.length)

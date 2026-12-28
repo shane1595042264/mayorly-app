@@ -190,6 +190,18 @@ export function tookOf(s: MayorlyState): Took[] {
     .sort((a, b) => (place.get(a.ledgerId ?? '') ?? Infinity) - (place.get(b.ledgerId ?? '') ?? Infinity))
 }
 
+/** What a plan makes of an estimate, by ledger (`calendar.asTaken`): never under half of what was said, nor over three times that. */
+export const usualTimes = (s: MayorlyState): Map<Id | null, number> => new Map(tookOf(s).map((x) => [x.ledgerId, Math.min(3, Math.max(0.5, x.times))]))
+
+/** What that comes to now, under its switch: "Legal is planned at 1.4 times its estimates, Home at half." */
+export function usualTimesSaid(s: MayorlyState): string {
+  const off = [...usualTimes(s)].flatMap(([id, times]) => ((x) => (x === 1 ? [] : [{ name: s.ledgers.find((l) => l.id === id)?.name ?? 'The tray', x }]))(Math.round(times * 10) / 10))
+  if (!off.length) return 'For a ledger with five cleared tasks that had an estimate. What you typed stays, only the plan gives it more room or less.'
+  const at = (x: number) => (x === 2 ? 'twice' : x === 0.5 ? 'half' : `${x} times`)
+  const [first, ...rest] = off.slice(0, 3)
+  return `${first.name} is planned at ${at(first.x)} its estimates${rest.map((l) => `, ${l.name} at ${at(l.x)}`).join('')}${off.length > 3 ? `, and ${off.length - 3} more` : ''}.`
+}
+
 /** "Legal takes about 1.4 times what you say." */
 export function tookSaid(name: string, { times }: Pick<Took, 'times'>): string {
   const x = Math.round(times * 10) / 10

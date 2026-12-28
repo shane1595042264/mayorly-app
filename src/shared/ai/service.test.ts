@@ -2,12 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { epochOf } from '@core/index'
 import { Seal } from '../../main/seal'
 import { sealedClerkStore } from '../../main/ai/store'
 import type { Room } from '../meaning'
 import { claude, clerkWith, no, says, sse, stream } from './pretend.fixtures'
 import { ProviderError } from './providers'
-import { AiClerk } from './service'
+import { AiClerk, dayRead } from './service'
 
 vi.mock('electron', () => ({ safeStorage: {} }))
 const dirs: string[] = []
@@ -178,6 +179,71 @@ describe('a line for the calendar', () => {
     expect(out.get('a')).toMatchObject({ ledgerId: null, title: 'Physio', event: { start, end: start + 45 * 60_000 } })
     expect(out.get('b')).toMatchObject({ ledgerId: null, eventAsk: { day: '2026-12-23', minutes: 60 } })
     expect(out.get('c')).toMatchObject({ ledgerId: 'l1' })
+  })
+})
+
+describe('a day no reader here knows', () => {
+  const ledgers = [{ id: 'l1', code: 'HOM', name: 'Home', criterion: 'The flat, and what it needs' }] as never
+  const TZ = 'America/Chicago'
+  /** Monday, December 21, 2026, 9 AM. */
+  const days = { now: Date.UTC(2026, 11, 21, 15, 0), tz: TZ }
+  const line = 'send the form before the end of the quarter'
+  const said = (when: object | null, text = line) => dayRead(when, text, days)
+  const day = (d: string, min: number | null = null, whole: 'start' | 'end' = 'end') => epochOf({ day: d, min }, TZ, whole)
+
+  it('counts only with its words in the line, as a real day from today on', () => {
+    const words = 'before the end of the quarter'
+    expect(said({ words, due: '2026-12-31' })).toEqual({ due: day('2026-12-31'), words })
+    expect(said({ words: 'Before the end of the quarter.', due: '2026-12-31', from: null, time: '17:00' })?.due).toBe(day('2026-12-31', 17 * 60))
+    expect(said({ words, due: '2027-01-10', from: '2027-01-09' })).toEqual({ due: day('2027-01-10'), notBefore: day('2027-01-09', null, 'start'), words })
+    expect(said({ words, due: null, from: '2027-01-09' })).toEqual({ notBefore: day('2027-01-09', null, 'start'), words })
+    for (const no of [
+      null, {}, 'friday', { due: '2026-12-31' }, { words: 'by friday', due: '2026-12-25' }, { words: line, due: '2026-12-31' }, { words, due: '2026-02-30' }, { words, due: '2026-12-20' }, { words, due: 'soon' }, { words, due: '2126-12-31' },
+      { words, due: null, from: null }, { words, due: '2026-12-21', time: '08:00' }, { words, due: null, from: '2026-12-21' },
+    ]) expect(said(no as object)).toBeNull()
+    // Said to begin after it is due: the due counts.
+    expect(dayRead({ words: 'soon', due: '2026-12-23' }, 'answer the landlord soon', days)).toBeNull()
+    expect(said({ words, due: '2026-12-31', from: '2027-01-05' })).toEqual({ due: day('2026-12-31'), words })
+  })
+
+  it('comes with the filing, out of the title, and is asked for only where it is wanted', async () => {
+    const answer = (title: string, when: object | null) => JSON.stringify({ ledgerCode: 'HOM', confidence: 0.9, title, estimateMin: null, when })
+    const words = 'before the end of the quarter'
+    const { clerk, bodies } = await answering(answer(line, { words, due: '2026-12-31', from: null, time: null }))
+    const f = await clerk.fileEntry(line, ledgers, [], { days })
+    expect(f).toMatchObject({ title: 'send the form', due: day('2026-12-31'), ledgerId: 'l1' })
+    expect(f?.log).toContain('due 2026-12-31 23:59')
+    expect(bodies[0]).toContain('Now: Mon 2026-12-21 09:00 (America/Chicago)')
+    expect(bodies[0]).toContain('Tue 12-22, Wed 12-23')
+    expect((await clerk.fileEntry(line, ledgers))?.due).toBeUndefined()
+    expect(bodies[1]).not.toContain('The days ahead')
+    // One that does not hold leaves the line as it was written, also where the title came without the words.
+    const wrong = await (await answering(answer('Send the form', { words, due: '2025-12-31' }))).clerk.fileEntry(`#home ${line}`, ledgers, [], { days })
+    expect([wrong?.title, wrong?.due]).toEqual([line, undefined])
+  })
+
+  it('is a chore\'s day where the line is one', async () => {
+    const { clerk } = await answering(JSON.stringify({ ledgerCode: 'CHORE', confidence: 0.9, title: 'Oil the hinges', estimateMin: null, chore: { repeat: 'once', addsUp: false }, when: { words: 'over the long weekend', due: '2027-01-03', from: '2027-01-01' } }))
+    expect((await clerk.fileEntry('oil the hinges over the long weekend', ledgers, [], { days, chores: { today: '2026-12-21', list: [] } }))?.chore).toEqual({ repeat: null, due: '2027-01-01', adds: false })
+    // A rhythm it makes up gives way to the day the line says; one the line says stays.
+    const often = (when: string) => answering(JSON.stringify({ ledgerCode: 'CHORE', confidence: 0.9, title: 'Test the smoke alarm', estimateMin: null, chore: { repeat: 'every month', addsUp: false }, when: { words: when, due: '2027-02-28' } }))
+    const file = async (line: string, when: string) => (await (await often(when)).clerk.fileEntry(line, ledgers, [], { days, chores: { today: '2026-12-21', list: [] } }))?.chore
+    expect(await file('test the smoke alarm on the last day of february', 'on the last day of february')).toEqual({ repeat: null, due: '2027-02-28', adds: false })
+    expect((await file('test the smoke alarm monthly until the last day of february', 'until the last day of february'))?.repeat).toMatchObject({ every: 'month' })
+  })
+
+  it('comes to a line in the tray, whose title stays', async () => {
+    const { clerk } = await answering(JSON.stringify([{ n: 1, ledgerCode: 'HOM', confidence: 0.9, estimateMin: null, when: { words: 'before the end of the quarter', due: '2026-12-31' } }, { n: 2, ledgerCode: 'HOM', confidence: 0.9, estimateMin: null, when: null }]))
+    const out = await clerk.fileMany([{ id: 'a', title: line }, { id: 'b', title: 'new curtains' }], ledgers, [], { days })
+    expect([out.get('a')?.due, out.get('b')?.due]).toEqual([day('2026-12-31'), undefined])
+  })
+
+  it('and how long such tasks took stands behind the line, where it picks a sitting', async () => {
+    const { clerk, bodies } = await answering(JSON.stringify({ ledgerCode: 'HOM', confidence: 0.9, title: 'Water the ferns', estimateMin: null, sessionMin: 25 }))
+    const usual = new Map([['water the ferns', { min: 25, n: 6 }]])
+    await clerk.fileEntry('water the ferns', ledgers, [], { usual, sessions: { min: 10, max: 120 } })
+    await clerk.fileEntry('water the ferns', ledgers, [], { usual })
+    expect(bodies.map((b) => b.includes('6 done like it took about 25 minutes each'))).toEqual([true, false])
   })
 })
 

@@ -1,4 +1,4 @@
-import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type FileRef, type Filing, type MayorlyState, dueText, readLine, titleSaid, hourCycle } from '@core/index'
+import { asMeant, asWritten, brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -35,6 +35,8 @@ export interface TimeAsk extends EventAsk {
   text: string
   /** The event's name. */
   title: string
+  /** Words of it that are meant as they are written. */
+  asIs?: string[]
 }
 
 export interface CaptureHooks {
@@ -75,9 +77,14 @@ export const arrivedLines = (before: MayorlyState, after: MayorlyState): string[
   return after.entries.filter((e) => e.ledgerId === null && e.doneAt === null && !had.has(e.id)).map((e) => e.id)
 }
 
+/** The day the clerk read in a line, for the entry it is filed as; the reducer takes it only where there is none. */
+const dayFrom = (f: { due?: number | null; notBefore?: number | null }) => ({ ...(f.due ? { due: f.due } : {}), ...(f.notBefore ? { notBefore: f.notBefore } : {}) })
+
 export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: ClerkNotice) => void, hooks: CaptureHooks = {}) {
   const short = (t: string) => (t.length > 36 ? `${t.slice(0, 35)}…` : t)
   const tz = () => engine.state.settings?.calendar?.tz ?? ''
+  const morning = () => engine.state.settings?.reminders?.morningMin ?? 9 * 60
+  const dueSaid = (e: Entry | undefined) => (e?.due ? `, due ${dueText(e.due, Date.now(), tz()).text}` : '')
   /** Up to three moves by name, then how many more: 'a' to Legal; 'b' on the couch. */
   const listed = (moved: Moved[]) => `${moved.slice(0, 3).map((m) => `'${short(m.title)}' ${m.to}`).join('; ')}${moved.length > 3 ? `; and ${moved.length - 3} more` : ''}`
   const rules = () => engine.state.houseRules.map((r) => r.text)
@@ -85,15 +92,22 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   /** How sure the clerk must be to start or fold a ledger. */
   const bar = () => own().minConfidence ?? clerk.tuned()?.threshold ?? DEFAULT_THRESHOLD
   /** `files`: with pictures or files on it, which neither an event nor a chore holds, so it is a task and nothing else is asked about. */
-  const opts = (lines: string[] = [], files = false) => {
+  const opts = (lines: string[] = [], files = false, asIs: string[] = []) => {
     const cal = engine.state.settings?.calendar
+    const read = lines.map((l) => ({ line: l, ...readLine(l, engine.state.ledgers, Date.now(), tz(), morning(), asIs) }))
+    // Its day is meant as it is written: then it is no event either, and nobody looks for another one.
+    const meant = lines.length === 1 && keptOf(lines[0], asIs, engine.state.ledgers, Date.now(), tz(), morning()).day
+    const usual = new Map(cal ? read.flatMap((r) => { const u = r.estimateMin === null ? usualLength(engine.state, r.title) : null; return u ? [[r.line, u] as const] : [] }) : [])
     return {
       newLedgers: own().createLedgers && engine.state.ledgers.length < LEDGER_CAP,
       sessions: cal ? { min: cal.sessionMin, max: cal.sessionMax } : undefined,
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
       // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
       // One that comes back is no single event: it is a task on its days.
-      calendar: files || lines.some((l) => readLine(l, [], Date.now(), tz()).repeat) ? undefined : { now: Date.now(), tz: tz() },
+      calendar: files || meant || read.some((r) => r.repeat) ? undefined : { now: Date.now(), tz: tz() },
+      // The day of a line is asked only where nothing here could read one.
+      days: cal && !meant && read.some((r) => !r.said) ? { now: Date.now(), tz: tz() } : undefined,
+      usual,
       chores: files ? undefined : cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
@@ -260,7 +274,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         if (c && !engine.state.entries.some((e) => e.id === id)) moved.push({ title: c.title, to: `to the chores${c.repeat ? `, ${oftenText(c)}` : ''}` })
         continue
       }
-      engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin })
+      engine.dispatch({ type: 'entry/file', id, ledgerId: f.ledgerId, estimateMin: f.estimateMin, log: f.log, model: f.model, confidence: f.confidence, sessionMin: f.sessionMin, ...dayFrom(f) })
       const ledger = engine.state.ledgers.find((l) => l.id === engine.state.entries.find((x) => x.id === id)?.ledgerId)
       if (ledger) moved.push({ title, to: `to ${ledger.name}${f.confidence === 'unsure' ? ', best guess' : ''}` })
     }
@@ -351,27 +365,30 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       say({ phase: 'done', text: started ? `'${short(e.title)}' reads as something for the calendar on ${day}. You started it, so it stays a task` : noTime(filing.title, day, now()) })
       return
     }
-    // Not one that somebody filed by hand meanwhile.
-    if (filing?.ledgerId && filing.ledgerId !== e.ledgerId && now()?.ledgerId === e.ledgerId) {
-      engine.dispatch({ type: 'entry/file', id: e.id, ledgerId: filing.ledgerId, estimateMin: filing.estimateMin, log: filing.log, model: filing.model, confidence: filing.confidence, sessionMin: filing.sessionMin })
+    // Not one that somebody filed by hand meanwhile. Its day comes to it wherever it is, unless it has one by now.
+    const elsewhere = !!filing?.ledgerId && filing.ledgerId !== e.ledgerId && now()?.ledgerId === e.ledgerId
+    if (filing && (elsewhere || filing.due || filing.notBefore)) {
+      engine.dispatch({ type: 'entry/file', id: e.id, ledgerId: elsewhere ? filing.ledgerId : now()!.ledgerId, estimateMin: filing.estimateMin, log: filing.log, model: filing.model, confidence: filing.confidence, sessionMin: filing.sessionMin, ...dayFrom(filing) })
     }
     const ledger = engine.state.ledgers.find((l) => l.id === now()?.ledgerId)
-    say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${short(e.title)}' stays in the tray` })
+    say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}${dueSaid(now())}` : `'${short(e.title)}' stays in the tray${dueSaid(now())}` })
   }
   /** The clerk's answer for a line, any ledger it proposed started. */
-  const file = async (text: string, files = false) => {
-    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text], files))
-    return filing && settle(filing, filing.title)
+  const file = async (text: string, files = false, asIs: string[] = []) => {
+    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text], files, asIs))
+    return filing && settle(asMeant(filing, text, asIs, engine.state.ledgers, Date.now(), tz(), morning()), filing.title)
   }
   const noTime = (title: string, day: string, e: Entry | undefined) => `'${short(title)}' is for the calendar on ${day}, with no time said: it waits ${e?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.`
   /**
    * `landed`: told how to take the line back once it is in, as an entry, a couch item, a chore or an event. `within`: for a line
    * that was said to Siri. Nobody is at a sheet that could ask for a time, and she waits only so long: then the line is
    * in, by its prefix, and the clerk moves it when it answers. `more`: the day it is for where the line says none, and what it is
-   * about, for its notes.
+   * about, for its notes; `asIs`: words of it that are meant as they are written.
    */
-  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number, more: { day?: string; notes?: string; files?: FileRef[] } = {}) => {
-    const action: Action = { type: 'entry/capture', text, start, ...(more.day ? { day: more.day } : {}), ...(more.notes ? { notes: more.notes } : {}), ...(more.files?.length ? { files: more.files } : {}) }
+  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number, more: { day?: string; notes?: string; files?: FileRef[]; asIs?: string[] } = {}) => {
+    const asIs = more.asIs ?? []
+    const kept = asWritten(asIs)
+    const action: Action = { type: 'entry/capture', text, start, ...(more.day ? { day: more.day } : {}), ...(more.notes ? { notes: more.notes } : {}), ...(more.files?.length ? { files: more.files } : {}), ...(asIs.length ? { asIs } : {}) }
     const lands = (a: Action) => {
       const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id })), ...chores().map((x) => ({ type: 'chore/remove' as const, id: x.id }))]
       const had = new Set(landed && made().map((x) => x.id))
@@ -380,7 +397,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       return r
     }
     // Named for the couch or the chores in so many words: there is nothing for the clerk to read.
-    const named = prefixClerk.file(text, engine.state.ledgers)
+    const named = ((f) => ({ ...f, title: kept.back(f.title) }))(prefixClerk.file(kept.hide(text), engine.state.ledgers))
     if (named.chore) {
       const had = new Set(chores().map((c) => c.id))
       const r = lands(action)
@@ -396,12 +413,12 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const added = engine.state.entries.find((x) => !before.has(x.id))
       if (added) {
         say({ phase: 'working', text: `Clerk is filing '${short(added.title)}'` })
-        void fileLater(added, file(text, !!more.files?.length))
+        void fileLater(added, file(text, !!more.files?.length, asIs))
       }
       return r
     }
     say({ phase: 'working', text: `Clerk is filing '${short(text.trim())}'` })
-    const asked = file(text, !!more.files?.length)
+    const asked = file(text, !!more.files?.length, asIs)
     let filing: Awaited<typeof asked> = null
     try {
       const answer = await (within === undefined ? asked : Promise.race([asked, new Promise<'late'>((yes) => setTimeout(() => yes('late'), within))]))
@@ -433,7 +450,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (filing?.eventAsk) {
       const day = dayLabel(filing.eventAsk.day, tz())
       if (hooks.askTime && within === undefined) {
-        hooks.askTime({ text: text.trim(), title: filing.title, ...filing.eventAsk })
+        hooks.askTime({ text: text.trim(), title: filing.title, ...filing.eventAsk, ...(asIs.length ? { asIs } : {}) })
         say({ phase: 'done', text: `'${short(filing.title)}' goes on the calendar on ${day}: what time?` })
         return
       }
@@ -453,7 +470,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const said = filing?.leisure ? `'${title}' is entertainment: on the couch list`
       : filing?.chore && !added ? choreSaid(filing.title, had)
       : event ? `'${title}' is on the calendar, ${whenLabel(event.start, tz())}`
-      : `${ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${added?.due ? `, due ${dueText(added.due, Date.now(), tz()).text}` : ''}`
+      : `${ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${dueSaid(added)}`
     say({ phase: 'done', text: said })
     void sweepTray({ quiet: true, said, skip: added?.id })
     return r

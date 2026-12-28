@@ -93,7 +93,7 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   set({ ai: clerk.public() })
   // Lines the clerk was still reading as iOS ended the page: in by their prefix now, and the clerk goes over the tray after.
   const left = leftOver()
-  for (const text of left) engine.dispatch({ type: 'entry/capture', text })
+  for (const { text, asIs } of left) engine.dispatch({ type: 'entry/capture', text, ...(asIs?.length ? { asIs } : {}) })
   if (left.length) sweepLater(3000)
   // Its recipes too: this phone makes what is due while Mayorly is open on it.
   startRecipes(engine)
@@ -113,16 +113,16 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
 let asking: (() => void) | null = null
 
 /**
- * A line typed or said into the inbox. With start, it goes on the desk at once. Answers with the ids of what it became, none
+ * A line typed or said into the inbox, `asIs` the words of it that are meant as they are written. With start, it goes on the desk at once. Answers with the ids of what it became, none
  * while its time is still asked for. Several may be read at the same time, so each is known by what it was told of itself.
  */
-export async function captureLine(text: string, start = false, files: FileRef[] = []): Promise<string[]> {
+export async function captureLine(text: string, start = false, files: FileRef[] = [], asIs: string[] = []): Promise<string[]> {
   if (!capture || !text.trim() || !engineRef) return []
   const asked = Date.now()
-  const done = reading(text.trim())
+  const done = reading(text.trim(), asIs)
   let made: string[] = []
   try {
-    await capture.captureLine(text.trim(), start, (undo) => { made = undo.flatMap((a) => ('id' in a && typeof a.id === 'string' ? [a.id] : [])) }, undefined, { files })
+    await capture.captureLine(text.trim(), start, (undo) => { made = undo.flatMap((a) => ('id' in a && typeof a.id === 'string' ? [a.id] : [])) }, undefined, { files, asIs })
   } finally {
     if (view.ask?.text === text.trim()) asking = done
     else done()
@@ -201,7 +201,7 @@ export function keepAsTask() {
   if (!engineRef || !a) return
   set({ ask: null })
   const before = new Set(engineRef.state.entries.map((e) => e.id))
-  engineRef.act({ type: 'entry/capture', text: a.text })
+  engineRef.act({ type: 'entry/capture', text: a.text, ...(a.asIs?.length ? { asIs: a.asIs } : {}) })
   asking?.()
   asking = null
   const e = engineRef.state.entries.find((x) => !before.has(x.id))

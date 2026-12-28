@@ -1,6 +1,6 @@
 import { ARRANGE_SYSTEM } from './arrange'
 import { chooseThreshold, describeTrials, TRIAL_LEDGERS, TRIALS, type Trial } from './tuning'
-import { brief, whenOf, type Filing, type Ledger } from '@core/index'
+import { addDays, brief, cleanDay, epochOf, prefixClerk, whenOf, type Filing, type Ledger } from '@core/index'
 import type { AiKeyPublic, AiKeySync, AiPublic } from '../bridge'
 import { ask, type AnswerBit, type Answered, type Question } from './answer'
 import { betterModel, costMicroUsd, pickable, quickModel, rankModels } from './catalog'
@@ -122,6 +122,9 @@ export interface TrayFiling {
   eventAsk?: EventAsk
   /** A chore: it goes on the chore list, so often, under the name in `title`. */
   chore?: NonNullable<Filing['chore']>
+  /** The day its words say, where no reader of ours could make one out (`dayRead`). */
+  due?: number
+  notBefore?: number
 }
 
 /** A line the clerk read as something for the calendar on a day, with no time said. */
@@ -147,6 +150,10 @@ export interface FileOptions {
   calendar?: { now: number; tz: string }
   /** With it a line may go on the chore list. `today`: the chores' day, which "tomorrow" is told by. `list`: what is on the list, each with how often. */
   chores?: { today: string; list: string[] }
+  /** With it the clerk says which day a line is for, in the account's zone. Only where `readLine` found none: what it reads is never asked about. */
+  days?: { now: number; tz: string }
+  /** How long tasks like a line took before, in minutes, by the line: what the clerk picks its sitting by. */
+  usual?: Map<string, { min: number; n: number }>
 }
 
 /** How often a chore is done, in words `whenOf` reads: whatever else a model says is once. */
@@ -170,13 +177,74 @@ const calendarField = (o: FileOptions) => (o.calendar ? ', "event": {"date": str
 /** In a sweep, a calendar row names its event: the entry's title is the line as typed. */
 const calendarTitle = (o: FileOptions) => (o.calendar ? `, "title": for CALENDAR the event\'s short name without the day, the time or the words about the calendar, ${o.chores ? 'for CHORE what to do without how often, ' : ''}else null` : '')
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-/** The day and time now, as the clerk reads a line's "tomorrow at 3". */
+/** The day and time now, as the clerk reads a line's "tomorrow at 3"; and where it says a line's day, the next three weeks, since small models count weekdays badly. */
 const calendarNow = (o: FileOptions) => {
-  if (!o.calendar) return ''
-  const { now, tz } = o.calendar
+  const at = o.calendar ?? o.days
+  if (!at) return ''
+  const { now, tz } = at
   const w = wallClock(now, tz)
-  return `\nNow: ${DAY_NAMES[w.weekday]} ${dayKey(now, tz)} ${String(Math.floor(w.minutes / 60)).padStart(2, '0')}:${String(w.minutes % 60).padStart(2, '0')} (${tz || 'local time'}).`
+  const today = dayKey(now, tz)
+  const ahead = o.days ? `\nThe days ahead: ${Array.from({ length: 21 }, (_, i) => `${DAY_NAMES[(w.weekday + i + 1) % 7]} ${addDays(today, i + 1).slice(5)}`).join(', ')}.` : ''
+  return `\nNow: ${DAY_NAMES[w.weekday]} ${today} ${String(Math.floor(w.minutes / 60)).padStart(2, '0')}:${String(w.minutes % 60).padStart(2, '0')} (${tz || 'local time'}).${ahead}`
 }
+
+/** A day no reader of ours knows ("before the end of the quarter", "el viernes"). It has to show the words it read it from, or a small model finds a day in anything. */
+const DAY_RULE = [
+  'when: null, unless the line itself names the day, the date or the days on which or by which the thing is to be done, in any language. Most lines name none.',
+  'words: the very words of the line that name it, copied letter for letter. due: the last day it may be done, worked out from Now. from: the first day it may be begun. time: "HH:MM" when a time of day is said, else null.',
+  'On a day, both due and from are that day; on several days or a weekend, from is the first and due the last of them. By a day, or before the end of a week, a month, a quarter or a year, due is that last day and from is null; before anything else, due is the day before it. Only once or after something begins, from is that day and due is null.',
+  'It is null for a name or a title with a day, a month or a season in it, for what the thing is about or comes from (a report on last year, the notes of Tuesday), for a day gone by, for how long it takes or how often it is done, and for words that name no day, such as soon, later or when there is time: never guess a day for those.',
+].join(' ')
+/** Words that say no day, whatever a model makes of them. */
+const VAGUE = /^(?:(?:very|quite|as) )?(?:soon|asap|later|eventually|some ?day|sometime|some time|at some point|when(?:ever)? (?:there is|i have) time)(?: as possible)?$/
+const dayField = (o: FileOptions) => (o.days ? ', "when": {"words": string, "due": "YYYY-MM-DD" or null, "from": "YYYY-MM-DD" or null, "time": "HH:MM" or null} or null' : '')
+const plain = (x: string) => x.toLowerCase().replace(/[\s"'\u2018\u2019\u201c\u201d]+/g, ' ').replace(/^[ ,.;:!()-]+|[ ,.;:!()-]+$/g, '')
+/** No further off than anybody plans a task. */
+const FAR_DAYS = 5 * 366
+/**
+ * The day the clerk read in a line, checked: its words are the line's own and not all of it, it is a real day, today or
+ * later, by the clock of the account's zone. Null for anything else, and the line stays as it was written.
+ */
+export function dayRead(v: unknown, line: string, days: { now: number; tz: string }): { due?: number; notBefore?: number; words: string } | null {
+  const j = v && typeof v === 'object' ? (v as { words?: unknown; due?: unknown; from?: unknown; time?: unknown }) : null
+  const words = typeof j?.words === 'string' ? j.words.trim() : ''
+  const [said, all] = [plain(words), plain(line)]
+  if (!j || !said || said === all || !all.includes(said) || VAGUE.test(said)) return null
+  const today = dayKey(days.now, days.tz)
+  const real = (x: unknown) => ((d) => (d && d >= today && d <= addDays(today, FAR_DAYS) ? d : null))(typeof x === 'string' ? cleanDay(x.trim()) : null)
+  const [due, from] = [real(j.due), real(j.from)]
+  const t = /^(\d{1,2}):(\d{2})$/.exec(typeof j.time === 'string' ? j.time.trim() : '')
+  const min = t && Number(t[1]) < 24 && Number(t[2]) < 60 ? Number(t[1]) * 60 + Number(t[2]) : null
+  const at = due ? epochOf({ day: due, min }, days.tz) : null
+  const begins = from && from > today && (!due || from <= due) ? epochOf({ day: from, min: due ? null : min }, days.tz, 'start') : null
+  // A time gone by today already is no due.
+  if ((at !== null && at <= days.now) || (at === null && begins === null)) return null
+  return { ...(at !== null ? { due: at } : {}), ...(begins !== null ? { notBefore: begins } : {}), words }
+}
+/** A title without the words its day was read from, where they stand at its end or its beginning. */
+function withoutWords(title: string, words: string): string {
+  const [t, w] = [title.toLowerCase(), words.toLowerCase()]
+  const rest = t.endsWith(w) ? title.slice(0, title.length - words.length) : t.startsWith(w) ? title.slice(words.length) : title
+  const left = rest.replace(/^[\s,;:.()\u2013\u2014-]+|[\s,;:(\u2013\u2014-]+$/g, '')
+  return /[\p{L}\p{N}]/u.test(left) ? left : title
+}
+/** What the clerk made of a line's day, and the title that goes with it: one whose day does not hold has its words back. */
+function dayAndTitle(when: unknown, title: string, text: string, ledgers: Ledger[], o: FileOptions): { title: string; day: { due?: number; notBefore?: number }; log: string } {
+  if (!o.days || !when) return { title, day: {}, log: '' }
+  const read = dayRead(when, text, o.days)
+  if (!read) {
+    const words = plain(String((when as { words?: unknown }).words ?? ''))
+    return { title: words && plain(text).includes(words) && !plain(title).includes(words) ? prefixClerk.file(text, ledgers).title || title : title, day: {}, log: '' }
+  }
+  const { words, ...day } = read
+  return { title: withoutWords(title, words), day, log: `${day.due ? ` due ${eventStamp(day.due, o.days.tz)}` : ''}${day.notBefore ? ` from ${dayKey(day.notBefore, o.days.tz)}` : ''}` }
+}
+const SAYS_OFTEN = /\b(?:every|each|daily|weekly|biweekly|fortnightly|monthly|quarterly|yearly|annually)\b/i
+/** A chore whose day the clerk gave as a task's is for the first of them, once: a rhythm the line does not say itself is only its guess, and the day is not. */
+const choreOn = (c: NonNullable<Filing['chore']>, day: { due?: number; notBefore?: number }, line: string, o: FileOptions): NonNullable<Filing['chore']> =>
+  c.due || (c.repeat && SAYS_OFTEN.test(line)) || !o.days || !(day.notBefore ?? day.due) ? c : { repeat: null, due: dayKey((day.notBefore ?? day.due)!, o.days.tz), adds: false }
+/** How long tasks like this one took, told with the line it is for. */
+const usualOf = (line: string, o: FileOptions) => ((u) => (u && o.sessions ? ` (${u.n} done like it took about ${u.min} minutes each: sessionMin is near that)` : ''))(o.usual?.get(line))
 
 /** The model's event, as an event in the calendar's zone, or a day still wanting a time; null when it named no day. */
 export function eventOf(v: unknown, tz: string): { event: { start: number; end: number } } | { ask: EventAsk } | null {
@@ -544,7 +612,7 @@ export class AiClerk {
   async fileEntry(text: string, ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<ClerkFiling | null> {
     if (!this.canFile()) return null
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts) + calendarField(opts) + choreField(opts)
+    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + dayField(opts)
     const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. The user typed one line into the capture tray.',
@@ -558,23 +626,24 @@ export class AiClerk {
       opts.calendar ? CALENDAR_RULE : '',
       opts.chores ? CHORE_RULE : '',
       CONFIDENCE_RULE,
-      `title: the entry as a short line in the user\'s own words, without the ledger name, tags such as #dance, or the time estimate${opts.calendar ? ', and for CALENDAR without the day, the time or the words about the calendar' : ''}${opts.chores ? ', and for CHORE without how often it is done or that it is a chore' : ''}.`,
+      `title: the entry as a short line in the user\'s own words and in the language of the line, never translated, without the ledger name, tags such as #dance, or the time estimate${opts.calendar ? ', and for CALENDAR without the day, the time or the words about the calendar' : ''}${opts.chores ? ', and for CHORE without how often it is done or that it is a chore' : ''}${opts.days ? ', and without the words of when' : ''}.`,
       'estimateMin: the minutes if the line states a duration (~20, 20 min, 1h), otherwise null.',
       opts.sessions ? SESSION_RULE : '',
+      opts.days ? DAY_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nLine: ${text}`
-    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nLine: ${text}${usualOf(text, opts)}`
+    const { r, model } = await this.ask({ system, prompt, maxTokens: (opts.newLedgers ? 260 : 160) + (opts.sessions ? 20 : 0) + (opts.calendar ? 40 : 0) + (opts.chores ? 30 : 0) + (opts.days ? 50 : 0) }, FILE_TIMEOUT_MS, FILE_BUDGET_MS, true, (t) => parseFiling(t) !== null)
     {
       const parsed = parseFiling(r.text)
       if (!parsed) return null
       const sessionMin = sessionOf(parsed.sessionMin, opts)
-      const title = parsed.title.trim() || text.trim()
+      const { title, day, log: dayLog } = dayAndTitle(parsed.when, parsed.title.trim() || text.trim(), text, ledgers, opts)
       const quoted = `'${brief(title)}'`
       if (parsed.ledgerCode?.toUpperCase() === 'LEISURE') {
         return { title, ledgerId: null, estimateMin: parsed.estimateMin, log: `couch ${quoted}: entertainment (clerk, ${model})`, model, confidence: confidenceOf(parsed.confidence), leisure: true }
       }
       if (parsed.ledgerCode?.toUpperCase() === 'CHORE' && opts.chores) {
-        const chore = choreOf(parsed.chore, opts.chores.today)
+        const chore = choreOn(choreOf(parsed.chore, opts.chores.today), day, text, opts)
         return { title, ledgerId: null, estimateMin: null, log: `chore ${quoted}: ${oftenText(chore)} (clerk, ${model})`, model, confidence: confidenceOf(parsed.confidence), chore }
       }
       // On the calendar, at its time: an event, never an entry. With no day the clerk could read, it is filed as a task.
@@ -593,11 +662,12 @@ export class AiClerk {
           title,
           ledgerId: fallback?.id ?? null,
           estimateMin: parsed.estimateMin,
-          log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, unsure; proposes ledger ${proposal.name})${est}`,
+          log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, unsure; proposes ledger ${proposal.name})${est}${dayLog}`,
           model,
           confidence: 'unsure',
           newLedger: proposal,
           sessionMin,
+          ...day,
         }
       }
       const named = parsed.ledgerCode ? ledgers.find((l) => l.code.toLowerCase() === parsed.ledgerCode!.toLowerCase()) ?? null : null
@@ -608,10 +678,11 @@ export class AiClerk {
         title,
         ledgerId: ledger?.id ?? null,
         estimateMin: parsed.estimateMin,
-        log: ledger ? `filed ${quoted} -> ${ledger.code} (clerk, ${model}${confidence === 'unsure' ? ', unsure' : ''})${est}${sessionMin ? ` sessions ${sessionMin}m` : ''}` : `tray ${quoted}: clerk found no ledger (${model})${est}`,
+        log: ledger ? `filed ${quoted} -> ${ledger.code} (clerk, ${model}${confidence === 'unsure' ? ', unsure' : ''})${est}${sessionMin ? ` sessions ${sessionMin}m` : ''}${dayLog}` : `tray ${quoted}: clerk found no ledger (${model})${est}${dayLog}`,
         model,
         confidence,
         sessionMin,
+        ...day,
       }
     }
   }
@@ -627,7 +698,7 @@ export class AiClerk {
     const out = new Map<string, TrayFiling>()
     if (!this.pick() || entries.length === 0) return out
     const codes = ledgers.map((l) => l.code).join(', ')
-    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + calendarTitle(opts)
+    const sess = sessionField(opts) + calendarField(opts) + choreField(opts) + calendarTitle(opts) + dayField(opts)
     const cal = `${opts.calendar ? ', CALENDAR' : ''}${opts.chores ? ', CHORE' : ''}`
     const system = [
       'You are the clerk of Mayorly, a personal ledger system. Here are entries waiting in the tray, each with a number.',
@@ -643,10 +714,11 @@ export class AiClerk {
       CONFIDENCE_RULE,
       'estimateMin: the minutes if the entry states a duration, otherwise null.',
       opts.sessions ? SESSION_RULE : '',
+      opts.days ? DAY_RULE : '',
     ].join(' ')
-    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}`).join('\n')}`
+    const prompt = `${ledgerList(ledgers)}${houseRules(rules)}${precedentList(opts)}${choreList(opts)}${calendarNow(opts)}\nEntries:\n${entries.map((e, i) => `- ${i + 1}: ${e.title}${usualOf(e.title, opts)}`).join('\n')}`
     // An answer with no rows in it (an empty one, prose) hands over to the next model, as a single line's does.
-    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
+    const { r, model } = await this.ask({ system, prompt, maxTokens: 200 + ((opts.newLedgers ? 80 : 40) + (opts.sessions ? 12 : 0) + (opts.calendar ? 30 : 0) + (opts.chores ? 25 : 0) + (opts.days ? 30 : 0)) * entries.length }, FILE_TIMEOUT_MS * 2, FILE_BUDGET_MS * 2, false, (t) => parseRows(t) !== null)
     {
       if (process.env.MAYORLY_DEBUG) console.error('[clerk] sweep answer:', r.text.slice(0, 600))
       const rows = parseRows(r.text)
@@ -664,7 +736,7 @@ export class AiClerk {
           continue
         }
         if (code?.toUpperCase() === 'CHORE' && opts.chores) {
-          const chore = choreOf(row.chore, opts.chores.today)
+          const chore = choreOn(choreOf(row.chore, opts.chores.today), dayAndTitle(row.when, entry.title, entry.title, ledgers, opts).day, entry.title, opts)
           out.set(entry.id, { ledgerId: null, estimateMin: null, log: `chore '${brief(entry.title)}': ${oftenText(chore)} (clerk, ${model}, from the tray)`, model, confidence: 'sure', chore, title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 160) : undefined })
           continue
         }
@@ -677,11 +749,12 @@ export class AiClerk {
           continue
         }
         const proposal = opts.newLedgers && code?.toUpperCase() === 'NEW' ? proposedLedger(row.newLedger, row.confidence) : null
+        const { day, log: dayLog } = dayAndTitle(row.when, entry.title, entry.title, ledgers, opts)
         if (proposal) {
           const fb = typeof row.fallbackCode === 'string' ? row.fallbackCode.toLowerCase() : ''
           const fallback = ledgers.find((l) => l.code.toLowerCase() === fb) ?? bestGuess(entry.title, ledgers)
           const quoted = `'${brief(entry.title)}'`
-          out.set(entry.id, { ledgerId: fallback?.id ?? null, estimateMin: null, log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, from the tray, unsure; proposes ledger ${proposal.name})`, model, confidence: 'unsure', newLedger: proposal, sessionMin: sessionOf(row.sessionMin, opts) })
+          out.set(entry.id, { ledgerId: fallback?.id ?? null, estimateMin: null, log: `${fallback ? `filed ${quoted} -> ${fallback.code}` : `tray ${quoted}`} (clerk, ${model}, from the tray, unsure; proposes ledger ${proposal.name})${dayLog}`, model, confidence: 'unsure', newLedger: proposal, sessionMin: sessionOf(row.sessionMin, opts), ...day })
           continue
         }
         const named = code ? ledgers.find((l) => l.code.toLowerCase() === code.toLowerCase()) ?? null : null
@@ -690,7 +763,7 @@ export class AiClerk {
         const est = typeof row.estimateMin === 'number' && row.estimateMin > 0 ? Math.round(row.estimateMin) : null
         const confidence = named ? confidenceOf(row.confidence) : 'unsure'
         const quoted = `'${brief(entry.title)}'`
-        out.set(entry.id, { ledgerId: ledger.id, estimateMin: est, log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, from the tray${confidence === 'unsure' ? ', unsure' : ''})${est ? ` est ${est}m` : ''}`, model, confidence, sessionMin: sessionOf(row.sessionMin, opts) })
+        out.set(entry.id, { ledgerId: ledger.id, estimateMin: est, log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, from the tray${confidence === 'unsure' ? ', unsure' : ''})${est ? ` est ${est}m` : ''}${dayLog}`, model, confidence, sessionMin: sessionOf(row.sessionMin, opts), ...day })
       }
       return out
     }
@@ -1316,7 +1389,7 @@ const houseRules = (rules: string[]) => (rules.length ? `\nHouse rules:\n${rules
 const precedentList = (o: FileOptions) => (o.precedents?.length ? `\nEarlier lines filed by the user that start the same way; file alike unless a house rule says otherwise:\n${o.precedents.map((p) => `- ${p}`).join('\n')}\n` : '')
 
 /** The array of rows, whether it came bare, wrapped in an object, or fenced in markdown. */
-function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; title?: unknown }[] | null {
+function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown; title?: unknown }[] | null {
   const body = text.replace(/```(?:json)?/gi, '').trim()
   const start = body.search(/[[{]/)
   if (start < 0) return null
@@ -1391,14 +1464,14 @@ function proposedLedger(raw: unknown, confidence: unknown): { name: string; crit
   return { name: name.charAt(0).toUpperCase() + name.slice(1), criterion, confidence: confidenceValue(confidence) ?? 0 }
 }
 
-function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown; chore?: unknown } | null {
+function parseFiling(text: string): { ledgerCode: string | null; title: string; estimateMin: number | null; confidence: unknown; newLedger?: unknown; fallbackCode?: string; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown } | null {
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
   try {
-    const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown }
+    const j = JSON.parse(m[0]) as { ledgerCode?: unknown; title?: unknown; estimateMin?: unknown; confidence?: unknown; newLedger?: unknown; fallbackCode?: unknown; sessionMin?: unknown; event?: unknown; chore?: unknown; when?: unknown }
     if (typeof j.title !== 'string') return null
     const est = typeof j.estimateMin === 'number' && j.estimateMin > 0 ? Math.round(j.estimateMin) : null
-    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event, chore: j.chore }
+    return { ledgerCode: typeof j.ledgerCode === 'string' ? j.ledgerCode : null, title: j.title, estimateMin: est, confidence: j.confidence, newLedger: j.newLedger, fallbackCode: typeof j.fallbackCode === 'string' ? j.fallbackCode : undefined, sessionMin: j.sessionMin, event: j.event, chore: j.chore, when: j.when }
   } catch {
     return null
   }

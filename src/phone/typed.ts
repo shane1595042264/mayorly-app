@@ -8,7 +8,9 @@ const KEY = 'mayorly.typed'
 /** A line half written is worth an hour, as the box itself keeps it (useDraft.ts). */
 const DRAFT_MS = 60 * 60_000
 
-interface Typed { draft: string; at: number; lines: { id: number; text: string }[] }
+/** `asIs`: the words of a line that are meant as they are written. */
+export interface TypedLine { id: number; text: string; asIs?: string[] }
+interface Typed { draft: string; at: number; lines: TypedLine[] }
 /** ?demo and ?fresh leave nothing behind. */
 const off = !native && typeof location !== 'undefined' && /[?&](demo|fresh)\b/.test(location.search)
 let is: Typed = read()
@@ -42,17 +44,17 @@ export function keepTyped(draft: string): void {
 }
 
 /** A line handed to the clerk: kept until what comes back is called. */
-export function reading(text: string): () => void {
+export function reading(text: string, asIs: string[] = []): () => void {
   const id = ++made
-  write({ lines: [...is.lines, { id, text }] })
+  write({ lines: [...is.lines, { id, text, ...(asIs.length ? { asIs } : {}) }] })
   return () => write({ lines: is.lines.filter((l) => l.id !== id) })
 }
 
 /** As Mayorly starts: the box has its line again, and what never came back from the clerk is handed over, once. */
-export function leftOver(now = Date.now()): string[] {
+export function leftOver(now = Date.now()): TypedLine[] {
   const { draft, at, lines } = is
   if (draft && now - at < DRAFT_MS) keepDraft('capture', draft, at)
   else if (draft) write({ draft: '' })
   if (lines.length) write({ lines: [] })
-  return lines.map((l) => l.text)
+  return lines
 }

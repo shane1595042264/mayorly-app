@@ -161,6 +161,7 @@ export const KNOBS: Record<string, Knob> = {
     title: 'Longest session', area: 'calendar', is: number(5, 480, 5, 'min'), words: 'calendar, plan, chunk, block, schedule',
     put: (s, v) => ({ calendar: { ...s.calendar, sessionMax: Number(v), sessionMin: Math.min(Number(v), s.calendar.sessionMin) } }),
   },
+  'calendar.asTaken': { title: 'Plan by how long things really take', area: 'calendar', is: on, words: 'calendar, estimate, usual length, longer than I think, twice as long, realistic, schedule' },
   'calendar.work.usHolidays': { title: 'US holidays off', area: 'calendar', is: on, words: 'calendar, work, federal, days off' },
   birthdays: { title: "Birthdays from this Mac's Contacts", area: 'calendar', is: on, words: 'calendar, contacts, address book', only: 'mac' },
 

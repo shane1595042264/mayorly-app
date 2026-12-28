@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { HoursWindow, MayorlyState, PlanMode, WorkSchedule } from '@core/index'
+import { usualTimesSaid, type HoursWindow, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
 import { firstWeekday } from '../../../shared/daylayout'
 import { dispatch } from '../store'
 
@@ -164,6 +164,12 @@ export function PlanFields({ s }: { s: MayorlyState }) {
         <span className="check-box" aria-hidden />
         <span>Keep placing past a due, marked late</span>
       </label>
+      <label className="check" title="An estimate counts for what the last tasks of its ledger really took of theirs. What was typed on a task stays as it is.">
+        <input type="checkbox" checked={c.asTaken} onChange={(e) => set({ asTaken: e.target.checked })} />
+        <span className="check-box" aria-hidden />
+        <span>Plan by how long things really take</span>
+      </label>
+      <span className="field-help">{usualTimesSaid(s)}</span>
     </>
   )
 }
