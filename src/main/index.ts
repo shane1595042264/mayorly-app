@@ -2182,7 +2182,8 @@ function boot() {
     setConsent: (crashReports) => engine.dispatch({ type: 'settings/update', patch: { crashReports } }),
     ask: askCrash,
   })
-  onFault((f) => crashes.heard(f))
+  // What breaks while the app goes down breaks nothing for anybody, and is in the log: nobody is asked about it at the next launch.
+  onFault((f) => { if (!quitting) crashes.heard(f) })
   ipcMain.handle(IPC.crashed, (_e, report: unknown, send: unknown) => crashes.crashed(report, send === true))
   let crashWord = engine.state.settings.crashReports
   engine.on(() => {

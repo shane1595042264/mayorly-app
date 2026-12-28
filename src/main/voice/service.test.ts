@@ -232,6 +232,17 @@ describe('when it listens', () => {
     expect(r.w.runs).toBe(1)
   })
 
+  it('stopped as Mayorly goes down, it is not started again by whatever still changes', async () => {
+    const r = listening()
+    const runs = r.w.runs
+    expect(runs).toBeGreaterThan(0)
+    r.service.stop()
+    r.set({ gaming: true })
+    r.service.look()
+    await pass(3 * MIN)
+    expect([r.w.runs, r.service.status().phase]).toEqual([runs, 'off'])
+  })
+
   it('locked, on its battery, in a call or in a game it stops, each only if it is to, and goes on after', async () => {
     const r = listening({ voice: { offOnBattery: true, offInCalls: true, gaming: false } })
     const rests = async (on: () => void, off: () => void, why: RegExp) => {

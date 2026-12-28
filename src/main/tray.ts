@@ -40,6 +40,8 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
   /** Looks again once the chore just done has stopped showing: that is no change of the desk, so nothing else would. */
   let again: ReturnType<typeof setTimeout> | null = null
   const rebuild = (s: MayorlyState) => {
+    // Both are gone in the last moments of a quit, when something may still have changed.
+    if (tray.isDestroyed() || overlay.win.isDestroyed()) return
     const d = trayDesk(s, Date.now(), time)
     if (again) clearTimeout(again)
     again = d.soon ? setTimeout(() => rebuild(engine.state), 4500) : null

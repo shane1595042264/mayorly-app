@@ -1119,7 +1119,10 @@ export function voiceService(o: VoiceDeps): VoiceService {
 
   /** Whether it said things out loud when that was last looked at. */
   let talked = false
+  /** Mayorly goes down: whatever still has it look, the pause of the desk among it, does not start it again. */
+  let over = false
   function look() {
+    if (over) return
     const s = v()
     if (!s.on) return halt('off')
     const unable = o.unable()
@@ -1226,6 +1229,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       look()
     },
     stop() {
+      over = true
       if (timer) clearInterval(timer)
       if (soon) clearTimeout(soon)
       clearTimeout(sends)
