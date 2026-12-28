@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
 } from './model'
 import { advance, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, nextOfFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -29,6 +29,7 @@ import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from
 import { wallClock } from './zone'
 import { dayMeant } from './day'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
+import { cleanFileName, cleanFiles, filesBack, withFiles } from './files'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -55,12 +56,16 @@ export type Action =
    * `start` puts the new entry on the desk at once: a focus block swaps to it with the clock where it is
    * (and comes off hold), anything else deploys a pomodoro on it.
    */
-  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string }
+  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string; /** Pictures and files that came with the line. */ files?: FileRef[] }
   | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
   /** Where you left off on it, or what comes next: a line; empty takes it away. */
   | { type: 'entry/next'; id: Id; text: string }
+  /** A picture or a file on an entry or a couch item: what it is called and the id of its bytes, which are kept elsewhere (core/files.ts). `to`: back at this place. */
+  | { type: 'task/file-add'; id: Id; file: FileRef; to?: number }
+  | { type: 'task/file-remove'; id: Id; fileId: string }
+  | { type: 'task/file-rename'; id: Id; fileId: string; name: string }
   /** A copy right under it: the same words, days, notes, rules and checklist, unticked, with no time or coins on it. */
   | { type: 'entry/duplicate'; id: Id }
   /** `subId`: a line put back is the line it was. */
@@ -259,6 +264,16 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
   if (local.calendar.events.some((e) => e.repeat !== undefined)) {
     const here = new Map(local.calendar.events.map((e) => [e.id, e]))
     migrated.calendar = { ...migrated.calendar, events: migrated.calendar.events.map((e) => withSeries(e, here.get(e.id))) }
+  }
+  // And for files on a task, by an app from before those: of what it wrote anew it left them out.
+  if ([local.entries, local.leisure, local.trash].some((list) => list.some((x) => x.files !== undefined))) {
+    const back = <T extends { id: Id; files?: FileRef[] }>(theirs: T[], here: T[]) => {
+      const mine = new Map(here.flatMap((x) => (x.files ? [[x.id, x]] : [])))
+      return mine.size ? theirs.map((x) => filesBack(x, mine.get(x.id))) : theirs
+    }
+    migrated.entries = back(migrated.entries, [...local.trash, ...local.entries])
+    migrated.trash = back(migrated.trash, [...local.entries, ...local.trash] as typeof migrated.trash)
+    migrated.leisure = back(migrated.leisure, local.leisure)
   }
   // A device's own choices are never another's: from a save somebody imports, the account's come, not what it kept.
   const incoming = accountCopy(migrated)
@@ -555,8 +570,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const filing = byClerk ? action.filing! : clerk.file(text, s.ledgers)
       if (!filing.title) break
       const notes = cut((action.notes ?? '').trim(), 2000)
-      // Something at a set time: an event of yours on the calendar, never an entry in a ledger.
-      if (filing.event) {
+      const files = cleanFiles(action.files)
+      // Something at a set time: an event of yours on the calendar, never an entry in a ledger. An event holds no picture, so one with a picture stays a task.
+      if (filing.event && !files.length) {
         s.calendar.events.push({ id: ctx.newId(), title: cut(filing.title, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, ...(remindsOf(s, text, now) ? { remindMin: 0 } : {}), seq: 0 })
         log(s, now, filing.log)
         break
@@ -565,6 +581,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         // Entertainment never enters the flow: it goes straight to the couch list.
         const item = couchItem(s, ctx, filing.title)
         if (notes) item.notes = item.notes?.trim() && !item.notes.includes(notes) ? cut(`${item.notes.trimEnd()}\n${notes}`, 2000) : item.notes?.trim() ? item.notes : notes
+        if (files.length) item.files = withFiles(item.files, files)
         log(s, now, filing.log)
         if (action.start && sharesClock(s)) {
           if (s.desk.block?.leisureId === item.id) { if (s.desk.status !== 'running') resumeDesk(s, ctx, ev) }
@@ -572,8 +589,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         } else if (action.start) deploy(s, ctx, ev, { mode: 'couch', supersetId: null, entryId: null, ledgerId: null, leisureId: item.id })
         break
       }
-      // A chore has no notes: what came with a page or an address stays a task, unless a person said chore.
-      if (filing.chore && !(byClerk && notes)) {
+      // A chore has no notes: what came with a page or an address stays a task, unless a person said chore. What came with a picture stays one in any case.
+      if (filing.chore && !files.length && !(byClerk && notes)) {
         // Read by the clerk, how often is its pick; `chore:` typed by hand is what the line says, and nothing is guessed.
         const it = byClerk ? { title: filing.title, ...filing.chore } : saidChore(s, filing.title, now)
         if (addChore(s, ctx, it, byClerk) || choreNamed(choresOf(s), choreTitle(it.title))) {
@@ -592,6 +609,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
       if (when.repeat) e.repeat = when.repeat
       if (notes) e.notes = notes
+      if (files.length) e.files = files
       if (action.day && cleanDay(action.day) && !e.due && !e.notBefore && !e.remindAt) planPatch(e, putOffTo(e, action.day, s.settings.calendar.tz), s.settings.calendar.tz)
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
@@ -627,6 +645,24 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const text = cut(action.text.replace(/\s+/g, ' ').trim(), 160)
       if (text) e.next = text
       else delete e.next
+      break
+    }
+    case 'task/file-add': {
+      const e = taskOf(s, action.id)
+      const to = e && withFiles(e.files, [action.file], action.to)
+      if (to && to.length > (e.files?.length ?? 0)) e.files = to
+      break
+    }
+    case 'task/file-remove': {
+      const e = taskOf(s, action.id)
+      // The list stays though it is empty: a task with none at all is one an older app wrote (filesBack).
+      if (e?.files?.some((f) => f.id === action.fileId)) e.files = e.files.filter((f) => f.id !== action.fileId)
+      break
+    }
+    case 'task/file-rename': {
+      const e = taskOf(s, action.id)
+      const name = cleanFileName(action.name)
+      if (name && e?.files?.some((f) => f.id === action.fileId && f.name !== name)) e.files = e.files.map((f) => (f.id === action.fileId ? { ...f, name } : f))
       break
     }
     case 'entry/duplicate': {
@@ -2485,8 +2521,12 @@ function dropForCouch(s: MayorlyState, e: Entry, now: number) {
 function couchItem(s: MayorlyState, ctx: Ctx, title: string, from?: Entry): LeisureItem {
   const key = title.toLowerCase()
   const have = s.leisure.find((x) => x.archivedAt === null && x.title.toLowerCase() === key)
-  if (have) return have
+  if (have) {
+    if (from?.files?.length) have.files = withFiles(have.files, from.files)
+    return have
+  }
   const item: LeisureItem = { id: ctx.newId(), title, createdAt: ctx.now, archivedAt: null, cues: from?.cues ?? [], notes: from?.notes, subtasks: from?.subtasks }
+  if (from?.files) item.files = from.files
   if (typeof from?.watch === 'boolean') item.watch = from.watch
   s.leisure.push(item)
   return item
