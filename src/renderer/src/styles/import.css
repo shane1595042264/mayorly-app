@@ -1,0 +1,52 @@
+/* What an import comes to (deck/ImportCard.tsx): the What changed card's frame, with a list of projects and where each goes.
+   On the page and not in the deck, as that card is, so its boxes are dressed here. */
+.whatsnew.import-card { display: flex; flex-direction: column; gap: 12px; width: min(720px, 100%); outline: none; }
+.import-card .import-what { margin: 6px 0 0; font-size: 20px; font-weight: 600; line-height: 1.25; }
+.import-card .field-help { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.import-card .import-from { margin-top: -8px; }
+.import-card select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  background: rgb(237 240 241 / 0.05);
+  color: var(--ink);
+  font-size: 14px;
+  transition: border-color 0.15s;
+}
+.import-card select:focus { border-color: var(--accent); }
+.import-card select option { background: #15181a; color: var(--ink); }
+
+.import-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-height: 96px; max-height: 44vh; overflow: auto; }
+.import-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(150px, 210px);
+  align-items: center;
+  gap: 2px 14px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  background: rgb(237 240 241 / 0.03);
+}
+.import-group:hover { border-color: var(--line); }
+.import-group.is-selected { border-color: var(--accent); background: rgb(240 174 60 / 0.07); }
+.import-name { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.import-count { font-size: 13px; color: var(--ink-2); }
+.import-first { grid-column: 1 / -1; font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-group.is-out .import-name, .import-group.is-out .import-count { color: var(--ink-3); }
+
+.import-ticks { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.import-more { display: grid; gap: 8px; justify-items: start; }
+.import-more > .btn { margin-left: -10px; }
+.import-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: end; gap: 12px; width: 100%; }
+.import-unread { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; max-height: 180px; overflow: auto; font-size: 14px; }
+.import-unread li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; color: var(--ink-2); overflow-wrap: anywhere; }
+.import-unread li > .mono { font-size: 12px; line-height: 1.7; color: var(--ink-3); text-align: right; }
+.import-unread em { display: block; font-style: normal; font-size: 13px; color: var(--ink-3); }
+.import-card .whatsnew-foot { margin-top: 8px; }
+.import-acts { display: flex; flex: none; gap: 8px; }
+
+@media (max-width: 560px) {
+  .import-group { grid-template-columns: minmax(0, 1fr) auto; }
+  .import-group .import-to { grid-column: 1 / -1; }
+}

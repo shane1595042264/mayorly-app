@@ -18,6 +18,13 @@ export const isList = (text: string): boolean => /\S[^\S\r\n]*\r?\n\s*\S/.test(t
 /** One line without its bullet, number and box; '' for a line that is nothing else. */
 export const unmarked = (line: string): string => (RULE.test(line) ? '' : line.replace(MARK, ''))
 
+/** What stands before a line, whether its box is ticked, and the line itself. */
+function markOf(line: string): { marked: boolean; box: boolean | null; text: string } {
+  const [mark] = MARK.exec(line)!
+  const box = new RegExp(`${BOX}$`).exec(mark)
+  return { marked: mark.trim().length > 0, box: box ? TICKED.test(box[0]) : null, text: line.slice(mark.length).trim() }
+}
+
 export interface Step {
   text: string
   done: boolean
@@ -66,9 +73,20 @@ function rawOf(line: string, n: number, apart: boolean): Raw {
   const boxed = /^\u3010([^\u3011]+)\u3011$/.exec(rest)
   if (boxed) return { ...raw, level: 7, text: boxed[1].trim() }
   if (/^>/.test(rest)) return { ...raw, quote: true, text: rest.replace(/^>\s?/, '') }
-  const [mark] = MARK.exec(rest)!
-  const box = new RegExp(`${BOX}$`).exec(mark)
-  return { ...raw, marked: mark.length > 0, box: box ? TICKED.test(box[0]) : null, text: rest.slice(mark.length).trim() }
+  return { ...raw, ...markOf(rest) }
+}
+
+/** A checklist written one step a line, further in for one under another: every line is a step, whatever it reads as. */
+export function stepsOf(text: string): Step[] {
+  const over: number[] = []
+  return text.split(/\r\n|\n|\r/).flatMap((line) => {
+    if (RULE.test(line)) return []
+    const indent = width(/^[\s\u3000]*/.exec(line)![0])
+    while (over.length && over.at(-1)! >= indent) over.pop()
+    over.push(indent)
+    const { text: step, box } = markOf(line)
+    return step ? [{ text: step, done: box === true, depth: over.length - 1 }] : []
+  })
 }
 
 /** The words of a heading: without the colon it ends in, and what a Markdown file makes it bold with. */
