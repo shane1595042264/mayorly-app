@@ -38,7 +38,7 @@ const AGAIN_MS = 12_000
 
 type Shown = TipCard & { seq: number; forced: boolean; state: 'tip' | 'nice' | 'off' | 'force-off' | 'force-on' }
 
-export function Tips({ enabled, tips, hotkeys, rules, talk }: { enabled: boolean; tips: Settings['tips']; hotkeys: Settings['hotkeys']; rules: AutoSwitchRules; talk: boolean }) {
+export function Tips({ enabled, tips, hotkeys, rules, talk, eyes }: { enabled: boolean; tips: Settings['tips']; hotkeys: Settings['hotkeys']; rules: AutoSwitchRules; talk: boolean; eyes: boolean }) {
   const reduce = useReducedMotion()
   const [shown, setShown] = useState<Shown | null>(null)
   const shownRef = useRef<Shown | null>(null)
@@ -128,17 +128,17 @@ export function Tips({ enabled, tips, hotkeys, rules, talk }: { enabled: boolean
     }
   }, [])
 
-  // A rule's key pressed with its tip up, or the one for voice's own voice: that turned, so Nice.
-  const turned = useRef({ rules, talk })
+  // A rule's key pressed with its tip up, or the one for voice's own voice or the eye break: that turned, so Nice.
+  const turned = useRef({ rules, talk, eyes })
   useEffect(() => {
     const before = turned.current
-    turned.current = { rules, talk }
+    turned.current = { rules, talk, eyes }
     const s = shownRef.current
     const rule = s?.hotkey ? RULE_OF[s.hotkey] : undefined
-    if (!s || !(rule ? before.rules[rule] !== rules[rule] : s.hotkey === 'voiceTalk' && before.talk !== talk)) return
+    if (!s || !(rule ? before.rules[rule] !== rules[rule] : (s.hotkey === 'voiceTalk' && before.talk !== talk) || (s.hotkey === 'eyes' && before.eyes !== eyes))) return
     if (!s.forced && Date.now() - shownAt.current < CLICK_MS) return
     nice()
-  }, [rules, talk])
+  }, [rules, talk, eyes])
 
   // Force mode or tips turned off (or on) with a tip up: it says so, and goes.
   const was = useRef(tips)

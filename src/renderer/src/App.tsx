@@ -739,7 +739,7 @@ export function App() {
       <Feed />
       <Callout quiet={mode !== 'field'} />
       {/* Tips for the mouse, big in the middle; not in a Mac's pet-sized window, which has no middle. */}
-      {s && <Tips enabled={!layout.compact} tips={s.settings.tips} hotkeys={s.settings.hotkeys} rules={s.settings.autoSwitch} talk={s.settings.voice.talk} />}
+      {s && <Tips enabled={!layout.compact} tips={s.settings.tips} hotkeys={s.settings.hotkeys} rules={s.settings.autoSwitch} talk={s.settings.voice.talk} eyes={s.settings.eyes.on} />}
       {/* The keys pressed in a panel, echoed, with a combo; the field hears no keys. */}
       <KeyCast enabled={!!s?.settings.tips.echo && shown !== 'field' && !layout.compact} />
 

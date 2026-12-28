@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, sampleState, type Action, type MayorlyState } from '@core/index'
-import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
+import { EYE, eyeBreaks, eyeClock, eyeDesk, eyeForced, eyeFrom, eyeNear, eyeNow, eyeRing, eyeRingOf, eyeRun, eyeSkipped, eyeStep, eyeTold, ringAt, sameRing, type EyeClock, type EyeDo, type EyeLook, type EyeRing, type Stretch } from './eyes'
 
 const MIN = 60_000
 type See = Partial<Omit<EyeLook, 'now'>>
@@ -350,6 +350,14 @@ describe('the desk as the 20 minutes see it', () => {
     d.act({ type: 'desk/resume' }, 40 * MIN)
     expect(eyeRun(d.s, [{ kind: 'focus', start: 40 * MIN, end: 57 * MIN }])).toEqual([{ kind: 'focus', start: 40 * MIN, end: 57 * MIN }])
   })
+})
+
+it('says how it is when its key turns it on or off', () => {
+  expect([eyeTold({ on: true, force: false }), eyeTold({ on: true, force: true }), eyeTold({ on: false, force: true })]).toEqual([
+    'Eye break on: look away for 20 seconds, every 20 minutes.',
+    'Eye break on, in force mode: black every 20 minutes, whatever you do.',
+    'Eye break off.',
+  ])
 })
 
 describe('force mode', () => {

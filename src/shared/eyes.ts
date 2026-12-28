@@ -1,4 +1,4 @@
-import { blockEndsAt, type MayorlyState } from '../core/index'
+import { blockEndsAt, type EyeSettings, type MayorlyState } from '../core/index'
 
 /**
  * The 20-20-20 eye break (MAYOR-76 on the computers, MAYOR-78 on the iPhone): after 20 minutes at the
@@ -199,6 +199,9 @@ export function eyeSays(c: EyeClock, l: Pick<EyeLook, 'on' | 'counts' | 'soon' |
   if (l.hold && l.hold !== 'checking') return `Due, and waiting: ${l.hold}.`
   return l.soon ? 'Due, but this block is about to end, so its rest comes first.' : 'Due at your next pause.'
 }
+
+/** What the pet says as its key turns it on or off. */
+export const eyeTold = (e: Pick<EyeSettings, 'on' | 'force'>): string => (!e.on ? 'Eye break off.' : e.force ? 'Eye break on, in force mode: black every 20 minutes, whatever you do.' : 'Eye break on: look away for 20 seconds, every 20 minutes.')
 
 /** What the desk says to the eye break on this device: whether the time counts, whether it is a rest, whether one is close. */
 export function eyeDesk(s: MayorlyState, now: number, device: string): Pick<EyeLook, 'counts' | 'rests' | 'soon'> {

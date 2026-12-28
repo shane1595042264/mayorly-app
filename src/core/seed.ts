@@ -38,6 +38,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   voiceTalk: 'Alt+Shift+V',
   // Every trigger of the browser off, and on again (MAYOR-106).
   webOff: 'Alt+Shift+X',
+  // The eye break on, and off again.
+  eyes: 'Alt+Shift+E',
   // The auto switch rules, each on and off from anywhere. The AI prompt rule is Alt+Q's own, with
   // Shift; the others wait for a key of your choosing.
   ruleAiPrompt: 'Alt+Shift+Q',

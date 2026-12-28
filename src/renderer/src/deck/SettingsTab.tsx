@@ -178,7 +178,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               </Row>
             )}
             <ChoresRow s={s} set={(chores) => set({ chores })} />
-            <EyesRow eyes={st.eyes} set={(eyes) => set({ eyes })} />
+            <EyesRow eyes={st.eyes} set={(eyes) => set({ eyes })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
           </Area>
 
           {kind === 'electron' && (
@@ -311,7 +311,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               }
             >
               <div className="hotkeys">
-                {GLOBAL_ACTIONS.filter(([action]) => !RULE_HOTKEYS.has(action) && action !== 'webOff').map(([action, label]) => (
+                {GLOBAL_ACTIONS.filter(([action]) => !RULE_HOTKEYS.has(action) && action !== 'webOff' && action !== 'eyes').map(([action, label]) => (
                   <HotkeyField key={action} action={action} label={label} hotkeys={st.hotkeys} onCommit={(v) => set({ hotkeys: { ...st.hotkeys, [action]: v } })} />
                 ))}
               </div>
@@ -1276,7 +1276,8 @@ function KeySyncRow({ sync }: { sync: AiKeySync }) {
   )
 }
 
-function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => void }) {
+function EyesRow({ eyes, set, hotkeys, setHotkeys }: { eyes: EyeSettings; set: (e: EyeSettings) => void; hotkeys: Settings['hotkeys']; setHotkeys: (h: Settings['hotkeys']) => void }) {
+  const key = useHotkeyCapture('eyes', hotkeys, (v) => setHotkeys({ ...hotkeys, eyes: v }))
   const [says, setSays] = useState('')
   useEffect(() => {
     if (!eyes.on) return setSays('')
@@ -1294,10 +1295,20 @@ function EyesRow({ eyes, set }: { eyes: EyeSettings; set: (e: EyeSettings) => vo
     <Row
       title="Eye break"
       desc={`The 20-20-20 rule: every 20 minutes the screen goes black for 20 seconds, so your eyes can rest on something 20 feet away. The eye over the tomato is how rested they are: its bar runs out over the 20 minutes. ${how} Esc or Skip ends one, unless you choose No skipping. The video you are watching waits for it to be over, whatever plays it${IS_MAC ? '; music goes on' : '; so does music in a browser'}.`}
-      setting="eye break, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, film, movie, stream, netflix, twitch, pause, resume, play"
+      setting="eye break, ibreak, hotkey, shortcut, eyes, eye over the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, blackout, look away, eye strain, rest my eyes, force mode, mute, sound off, no matter what, no skipping, Esc, way out, youtube, video, film, movie, stream, netflix, twitch, pause, resume, play"
     >
       <div className="checks">
-        <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} />
+        <div className="switch-rule-head">
+          <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} tip={hotkeys.eyes ? tip('hotkey:eyes') : undefined} />
+          <button
+            type="button"
+            {...key.box}
+            className={`${key.box.className} hotkey-box-rule`}
+            aria-label={`The key that turns the eye break on and off: ${key.value ? hotkeyLabel(key.value) : 'none'}. Click and press the new keys`}
+            title="Turns the eye break on and off from any app. Click, then press the keys"
+          />
+        </div>
+        {key.note && <div className="switch-rule-key-note">{key.note}</div>}
         <Check scope="eyes.force" label="Force mode: whatever you are doing, and with the sound off" value={force} onChange={(force) => set({ ...eyes, force, on: eyes.on || force })} />
         <Check scope="eyes.video" label="Pause the video you are watching" value={eyes.video} onChange={(video) => set({ ...eyes, video })} />
       </div>

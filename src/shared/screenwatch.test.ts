@@ -459,7 +459,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
       if (keys[i] === 'k') key = t
       if (c === '-') return
       const ago = key === null ? 60_000 : t - key
-      const is = panelStep(w, { panel: true, t, app: 'aside', pid: 7, busy: c === '?' ? null : c === 'B', page: 'a1', fresh: false, tab: 'f0', key: ago, hand: ago, letters: null, gone: null, ...more(i) })
+      const is = panelStep(w, { panel: true, t, app: 'aside', pid: 7, busy: c === '?' ? null : c === 'B', page: 'a1', fresh: false, tab: 'f0', key: ago, hand: ago, letters: null, hidden: false, gone: null, ...more(i) })
       if (is) got.push(`${is} ${i}`)
     })
     return got
@@ -491,7 +491,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
     // Its new tab: a new chat's address turns into the chat's own as you send.
     const sent = (known: boolean) => {
       const w = panelWatch()
-      const at = (i: number, page: string, busy: boolean, fresh: boolean, key: number) => panelStep(w, { panel: true, t: 1_000_000 + i * 200, app: 'aside', pid: 7, busy, page, fresh, tab: 'f0', key, hand: key, letters: null, gone: null })
+      const at = (i: number, page: string, busy: boolean, fresh: boolean, key: number) => panelStep(w, { panel: true, t: 1_000_000 + i * 200, app: 'aside', pid: 7, busy, page, fresh, tab: 'f0', key, hand: key, letters: null, hidden: false, gone: null })
       if (known) for (let i = -30; i < -28; i++) at(i, 'c2', true, false, 60_000)
       return [at(0, 'a0', false, true, 60_000), at(1, 'a0', false, true, 60_000), at(2, 'a0', false, true, 0), at(3, 'c2', true, false, 200)]
     }
@@ -509,7 +509,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
       const got: string[] = []
       let key: number | null = null
       let t = 1_000_000
-      const base = { panel: true, app: 'aside', pid: 7 } as const
+      const base = { panel: true, app: 'aside', pid: 7, hidden: false } as const
       if (o.known) panelStep(w, { ...base, t: t - 60_000, busy: true, page: 'c2', fresh: false, tab: 'e9', key: null, hand: null, letters: null, gone: null })
       ;[...line].forEach((c, i) => {
         t += 200
@@ -555,7 +555,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
   })
   describe("in ChatGPT's app, whose every page has one address and is titled as the chat is", () => {
     const N = 'c0' // The title of a page with a new chat on it, the app's own name.
-    /** Looks 200 ms apart, each `<title><what>`: B answering, . not. The box holds what `letters` says; a key is pressed at each k below, and the mouse at each m. */
+    /** Looks 200 ms apart, each `<title><what>`: B answering, . not, ~ not and its box hidden. The box holds what `letters` says; a key is pressed at each k below, and the mouse at each m. */
     const chats = (line: string, hands = '', letters: (i: number) => number = () => 1) => {
       const w = panelWatch()
       const got: string[] = []
@@ -565,7 +565,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
         if (hands[i] === 'k') key = hand = t
         if (hands[i] === 'm') hand = t
         const page = c[0] === 'N' ? N : c[0]
-        const is = panelStep(w, { panel: true, t, app: 'chatgpt-app', pid: 7, busy: c[1] === 'B', page, fresh: page === N, tab: 'f0', key: t - Math.max(key, 0), hand: t - Math.max(hand, 0), letters: c[1] === 'B' ? null : letters(i), gone: null })
+        const is = panelStep(w, { panel: true, t, app: 'chatgpt-app', pid: 7, busy: c[1] === '~' ? null : c[1] === 'B', page, fresh: page === N, tab: 'f0', key: t - Math.max(key, 0), hand: t - Math.max(hand, 0), letters: '.' === c[1] ? letters(i) : null, hidden: c[1] === '~', gone: null })
         if (is) got.push(`${is} ${i}`)
       })
       return got
@@ -580,6 +580,28 @@ describe("the chat of a browser's own AI, Aside's", () => {
       expect(chats('N. N. N. N. NB NB aB aB a. a.', '..kk')).toEqual(['typed 4'])
       // Written so fast that no look saw the box with a word in it.
       expect(chats('N. N. aB aB', '.k')).toEqual(['typed 2'])
+    })
+    it('is one when it was dictated and sent from there, its words never in the box', () => {
+      // Its box is hidden while one talks; the click on Finish dictation and submit, then a while until the words are made out.
+      const talk = (page: string, ticks: number) => `${page}~ `.repeat(ticks)
+      expect(chats(`N. N. N. N. ${talk('N', 40)}NB NB aB`, `...m${'.'.repeat(30)}m`)).toEqual(['typed 44'])
+      expect(chats(`a. a. a. a. ${talk('a', 60)}aB aB`, `...m${'.'.repeat(30)}m`)).toEqual(['typed 64'])
+      // The chat has its name at once, or the box is back a moment before the answer begins.
+      expect(chats(`N. N. N. N. ${talk('N', 40)}aB aB`, `...m${'.'.repeat(30)}m`)).toEqual(['typed 44'])
+      expect(chats(`N. N. N. N. ${talk('N', 40)}N. N. N. NB aB`, `...m${'.'.repeat(30)}m`)).toEqual(['typed 47'])
+    })
+    it('is one however long the answer takes to begin once it was sent', () => {
+      expect(chats(`N. N. N. N. ${'N. '.repeat(35)}NB aB`, '..kk')).toEqual(['typed 39'])
+      expect(chats(`a. a. a. a. a. a. a. a. ${'a. '.repeat(90)}aB`, '.....kkk', written(5, 8))).toEqual(['typed 98'])
+    })
+    it('is one for a suggestion clicked in a new chat, and for Try again', () => {
+      expect(chats(`${'N. '.repeat(10)}NB NB`, '.........m')).toEqual(['typed 10'])
+      expect(chats(`${'a. '.repeat(20)}aB aB`, '..................m')).toEqual(['typed 20'])
+    })
+    it('is none when a chat starts by itself while nobody is at it', () => {
+      expect(chats(`${'a. '.repeat(80)}aB aB`, 'm')).toEqual(['alone 80'])
+      // A page that takes a moment to show its box is nobody talking.
+      expect(chats(`${'a. '.repeat(20)}a~ a~ a~ ${'a. '.repeat(80)}aB aB`, 'm')).toEqual(['alone 103'])
     })
     it('is none for a chat you go to that is still answering, from another or from a new one', () => {
       expect(chats('a. a. a. a. bB bB bB', '...m')).toEqual([])
@@ -612,7 +634,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
   })
   it('reads its line, and refuses a broken one', () => {
     const line = { t: 5, panel: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48, gone: '6b71' }
-    expect(screenLine(JSON.stringify(line))).toEqual({ panel: true, t: 5, app: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48, gone: '6b71' })
+    expect(screenLine(JSON.stringify(line))).toEqual({ panel: true, t: 5, app: 'aside', pid: 81, busy: false, page: 'dd4a', fresh: false, tab: '6b70', key: 12, hand: 12, letters: 48, hidden: false, gone: '6b71' })
     expect(screenLine(JSON.stringify({ ...line, busy: null, page: null, key: null, hand: null }))).toMatchObject({ busy: null, page: null, key: null })
     expect([{ ...line, tab: null }, { ...line, pid: 0 }, { ...line, t: 'x' }, { ...line, panel: 'other' }].map((x) => screenLine(JSON.stringify(x)))).toEqual([null, null, null, null])
   })
@@ -621,7 +643,7 @@ describe("the chat of a browser's own AI, Aside's", () => {
 describe("Gemini's app, read beside its message box wherever the cursor is", () => {
   // Five looks a second: `idle`, `busy` or null, in the window `tab`; `pressed` is how long ago a key was.
   const at = (w: ReturnType<typeof panelWatch>, t: number, busy: boolean | null, pressed: number, tab = 'a1', letters: number | null = 0) =>
-    panelStep(w, { panel: true, t, app: 'gemini-app', pid: 9, busy, page: null, fresh: false, tab, key: pressed, hand: pressed, letters, gone: null })
+    panelStep(w, { panel: true, t, app: 'gemini-app', pid: 9, busy, page: null, fresh: false, tab, key: pressed, hand: pressed, letters, hidden: false, gone: null })
   /** Looks from `from` to `to`; what they said, but nothing. */
   const run = (w: ReturnType<typeof panelWatch>, from: number, to: number, busy: boolean, keyAt: number, tab = 'a1') => {
     const said: string[] = []

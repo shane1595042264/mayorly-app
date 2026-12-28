@@ -214,6 +214,8 @@ export interface PanelReading {
   hand: number | null
   /** How many letters the box holds, its hint counted as some; null while it answers, or where nothing says. */
   letters: number | null
+  /** Its box is not there, and no menu or dialog of the page's lies over it: ChatGPT's app hides it for as long as one dictates. */
+  hidden: boolean
   /** The `tab` of the page for a new chat the cursor was in last, once that page is no more. */
   gone: string | null
 }
@@ -241,7 +243,7 @@ export function screenLine(line: string): ScreenReading | ScreenHello | MenuRead
   if (known(j.panel)) {
     const [pid, tab, page] = [process(j.pid), hashed(j.tab), hashed(j.page)]
     if (typeof j.t !== 'number' || !Number.isFinite(j.t) || !pid || !tab) return null
-    return { panel: true, t: j.t, app: j.panel, pid, busy: typeof j.busy === 'boolean' ? j.busy : null, page, fresh: page !== null && j.fresh === true, tab, key: count(j.key), hand: count(j.hand), letters: count(j.letters), gone: hashed(j.gone) }
+    return { panel: true, t: j.t, app: j.panel, pid, busy: typeof j.busy === 'boolean' ? j.busy : null, page, fresh: page !== null && j.fresh === true, tab, key: count(j.key), hand: count(j.hand), letters: count(j.letters), hidden: j.hidden === true, gone: hashed(j.gone) }
   }
   if (typeof j.trusted !== 'boolean') return null
   if (j.hello === 1) {
@@ -273,10 +275,11 @@ export function screenLine(line: string): ScreenReading | ScreenHello | MenuRead
 const isPage = (app: AgentApp) => MAC_SITES.some((s) => s.name === app)
 
 /**
- * On an AI's page in a browser the Stop button shows this soon after the key or the click that sent the message. Later,
- * somebody only pressed something while it started by itself (a task of the site's own, a session that goes on).
+ * On an AI's page in a browser the Stop button shows this soon after the key or the click that sent the message, a
+ * dictation being put into words first. Later, somebody only pressed something while it started by itself (a task of the
+ * site's own, a session that goes on).
  */
-export const SENT_MS = 4000
+export const SENT_MS = 10_000
 
 /**
  * A reading that cannot tell, of the page read last: a menu or a dialog is open over it. Had it sat idle until then,
@@ -433,12 +436,18 @@ interface PanelSeen {
   letters: number | null
   /** What its box holds changed while nothing was being answered. */
   wrote: boolean
+  /** Its box went away while nothing was being answered: since when, null while it is there. */
+  hid: number | null
+  /** And stayed away for as long as it takes to say something. */
+  spoke: boolean
   /** It took the place of the new tab the question was written in. */
   turned: boolean
 }
 export const panelWatch = (): PanelWatch => ({ at: new Map(), known: new Map(), left: new Map() })
 /** A box may show another hint, or a draft kept from before, in the first moment of its page. */
 const SETTLES_MS = 1000
+/** What was written or said shows the Stop button this soon after the last key or click: a long dictation is put into words first. */
+const HANDED_MS = 60_000
 
 /**
  * One look at such a chat: `typed` when it is a prompt of yours. As screenStep, it is one when the Stop button shows
@@ -452,7 +461,11 @@ const SETTLES_MS = 1000
  * comes up answering, as one does that was going before you went to it. What tells them apart is that the new tab's page is
  * no more, which one left in another tab still is (`gone`), and that the chat has never been seen; then the chat's page goes
  * on where the new tab was. A chat picked from the list on the new tab has it go too, but nothing was typed there. A
- * question dictated and sent with a click presses no key either, but it was written: that counts as well. `came`: a chat never seen
+ * question dictated and sent with a click presses no key either, but it was written: that counts as well. ChatGPT's app
+ * hides its box for as long as one dictates, and Finish dictation and submit sends the words without their ever standing in
+ * it: a box that went away over an idle chat for a second is somebody talking (`spoke`), and the answer may begin well
+ * after the click, once the words are made out. On 2026-12-27 such a question was taken for a chat that began by itself.
+ * A click alone counts too, on a page that had stood there before it (a suggestion, Try again). `came`: a chat never seen
  * came up answering right after a key, and was taken for one that was going: for the log.
  */
 export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | 'came' | null {
@@ -461,7 +474,11 @@ export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | '
   const steady = !!was && r.t - was.seen <= STEADY_MS
   if (r.busy === null) {
     // A menu is open over it, or a question of its own stands where the box was: it is still there.
-    if (was && steady && r.page === was.page) was.seen = r.t
+    if (was && steady && r.page === was.page) {
+      was.seen = r.t
+      was.hid = r.hidden ? (was.hid ?? r.t) : null
+      if (was.hid !== null && !was.busy && r.t - was.hid >= SETTLES_MS) was.spoke = true
+    }
     return null
   }
   const name = `${r.pid} ${r.page}`
@@ -477,7 +494,7 @@ export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | '
       // Back on a new tab: what is in its box now was written meanwhile, however quick that was.
       const back = !!was && was.fresh && !was.busy && !r.busy && was.page === r.page
       const wrote = back && (was!.wrote || (r.letters !== null && was!.letters !== null && r.letters !== was!.letters))
-      const now: PanelSeen = { tab: r.tab, page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t, since: r.busy ? null : r.t, came: true, letters: r.letters, wrote, turned: false }
+      const now: PanelSeen = { tab: r.tab, page: r.page, fresh: r.fresh, busy: r.busy, seen: r.t, since: r.busy ? null : r.t, came: true, letters: r.letters, wrote, hid: null, spoke: back && was!.spoke, turned: false }
       w.at.set(id, now)
       if (now.fresh && !now.busy) w.left.set(r.pid, now)
       else w.left.delete(r.pid)
@@ -486,8 +503,9 @@ export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | '
   }
   const starts = r.busy && !was.busy && was.since !== null && (was.came || r.t - was.since >= REST_MS)
   const pressed = r.key === null || (r.key < TYPED_MS && r.t - r.key >= was.since!)
-  // A page takes its time to load, after the one it was sent from has gone.
-  const typed = (pressed || was.wrote) && (r.hand === null || r.hand < (was.turned ? TYPED_MS : SENT_MS))
+  // A suggestion, Try again: on the page as it stood there, never the click that went to it.
+  const clicked = r.page !== null && r.page === was.page && r.hand !== null && r.hand < TYPED_MS && r.t - r.hand >= was.since! + (was.fresh ? SETTLES_MS : REST_MS)
+  const typed = was.wrote || was.spoke ? r.hand === null || r.hand < HANDED_MS : pressed || clicked
   const since = r.busy ? null : was.busy ? r.t : was.since
   const changed = !r.busy && !was.busy && was.page === r.page && r.letters !== null && was.letters !== null && r.letters !== was.letters
   const now: PanelSeen = {
@@ -495,6 +513,8 @@ export function panelStep(w: PanelWatch, r: PanelReading): 'typed' | 'alone' | '
     came: was.came && !r.busy,
     letters: r.letters,
     wrote: !r.busy && !was.busy && (was.wrote || (changed && (r.t - since! >= SETTLES_MS || (r.key !== null && r.t - r.key >= since!)))),
+    hid: null,
+    spoke: !r.busy && !was.busy && was.spoke,
     turned: was.turned && !r.busy,
   }
   w.at.set(id, now)

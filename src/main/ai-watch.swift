@@ -62,7 +62,8 @@
 // "fresh" are the titles of a new chat; else it is the address, and "fresh" are patterns of what that has after the #.
 // While the cursor is on such a page, also over another app that is in front (Aside's popup only takes the keyboard), that
 // is a line of its own, five times a second while somebody is at the keys, since such a popup is opened, asked and left within seconds:
-// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null,"gone":number|null}.
+// {"t":ms,"panel":name,"pid":n,"busy":bool|null,"page":hash|null,"fresh":bool,"tab":number,"key":ms|null,"hand":ms|null,"letters":n|null,"hidden":bool,"gone":number|null}.
+// "hidden": there is no box on it, and no menu or dialog over it, as while one dictates in ChatGPT's app.
 // "letters" is how many letters the box holds, its grey hint counted as some, and never which: that the number changes is
 // all that says somebody wrote there. Null while an answer is on. "gone" is the tab of the last page for a new chat, once
 // that page is no more: one in another tab still answers when it is asked, one that gave way to a chat's does not.
@@ -770,9 +771,11 @@ func panelReading() -> [String: Any]? {
   guard let page = page, let url = url, Date() < deadline else { return nil }
   var busy = searchPage(page, panel.on, own: true, by: deadline)
   var letters: Int?
+  var hidden = false
   if busy == false {
     let box = covered ? nil : typedIn ?? boxOn(page)
     if box == nil { busy = nil }
+    hidden = box == nil && !covered
     letters = box.flatMap { attribute($0, kAXNumberOfCharactersAttribute) as? Int }
   }
   // It went on to another page while it was looked at: what was found may be of either.
@@ -785,7 +788,7 @@ func panelReading() -> [String: Any]? {
   if fresh { startedOn[pid] = (page, false) }
   return [
     "t": now(), "panel": panel.on.name, "pid": Int(pid), "busy": busy ?? NSNull() as Any, "page": hash(url.path + "#" + route + (panel.titled ? "\n" + title : "")),
-    "fresh": fresh, "tab": String(CFHash(page), radix: 16), "gone": gone ?? NSNull() as Any,
+    "fresh": fresh, "tab": String(CFHash(page), radix: 16), "hidden": hidden, "gone": gone ?? NSNull() as Any,
     "key": keyAgo() ?? NSNull() as Any, "hand": handAgo() ?? NSNull() as Any, "letters": letters ?? NSNull() as Any,
   ]
 }

@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Spoken questions to ChatGPT count, and a key for the eye break
+
+- A question you dictate in ChatGPT's Mac app and send from there switches your task now. ChatGPT hides its message box while you talk, so Mayorly saw nothing written and took the answer for one that began by itself. A suggestion you click counts too, and so does a question that takes ChatGPT a while to start on.
+- Option+Shift+E (Alt+Shift+E on a PC) turns the eye break on and off from anywhere. Change the key beside the eye break in Settings.
+
 ## Flow is a normal Pomodoro
 
 - Starting the flow used to count up from zero and never rested. Now it runs like any Pomodoro: focus counts down, then a rest. It works down your whole list: clear a task and the next one is on, with the clock where it was. <!-- phone: Flow, called Blitz until now, runs like any Pomodoro: focus counts down, then a rest. Clear a task and the next one on your list is on, with the clock where it was. -->

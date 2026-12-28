@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme,
 import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, nextChore, onDeskId, shownChore, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
+import { eyeTold } from '../shared/eyes'
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
 import { BUILD } from '../shared/build'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
@@ -1124,6 +1125,16 @@ function boot() {
     log.info('[rules]', `${rule} ${on ? 'on' : 'off'} by its key ${accel}`)
     say({ phase: 'done', text: `${RULE_NAME[rule]}: ${on ? 'on' : 'off'}. ${keyName(accel)} turns it ${on ? 'off' : 'on'}.` })
   }
+  // The eye break, on and off. While it is black the key is a way out like Esc, so No skipping holds for it too.
+  const toggleEyes = () => {
+    const was = engine.state.settings.eyes
+    if (eyes.up() && was.skipped === 'never') return
+    const on = !was.on
+    engine.dispatch({ type: 'settings/update', patch: { eyes: { ...was, on } } })
+    const accel = engine.state.settings.hotkeys.eyes
+    log.info('[eyes]', `${on ? 'on' : 'off'} by its key ${accel}`)
+    say({ phase: 'done', text: `${eyeTold(engine.state.settings.eyes)} ${keyName(accel)} turns it ${on ? 'off' : 'on'}.` })
+  }
   // The triggers of the browser (shared/weboff.ts), off for a while or until they are turned on again: by the shortcut
   // here, in the extension's popup, in Settings or by voice. The rules themselves stay as they are set.
   const webOffKey = () => keyName(engine.state.settings.hotkeys.webOff)
@@ -1265,6 +1276,7 @@ function boot() {
         voice: () => voice.toggle(),
         voiceTalk: () => voice.talks(),
         webOff: toggleWeb,
+        eyes: toggleEyes,
         ...ruleHandlers,
       }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
       withControl()

@@ -236,9 +236,9 @@ export function createWebBridge(): Bridge {
     // By key position: with Option held, macOS reports the composed character, not the letter.
     const k = physicalKey(e)
     const combo = `Alt+${e.shiftKey ? 'Shift+' : ''}${k.length === 1 ? k.toUpperCase() : k}`
-    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'chore' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk' | 'webOff' | 'ask'> = {
+    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'chore' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk' | 'webOff' | 'eyes' | 'ask'> = {
       [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.ask]: 'ask', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.chore]: 'chore', [hk.hide]: 'hide',
-      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk', [hk.webOff]: 'webOff',
+      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk', [hk.webOff]: 'webOff', [hk.eyes]: 'eyes',
     }
     const cmd = map[combo]
     if (!cmd) return
@@ -247,6 +247,7 @@ export function createWebBridge(): Bridge {
     e.preventDefault()
     if (cmd === 'gaming') dispatch({ type: 'settings/update', patch: { gaming: !state.settings.gaming } })
     else if (cmd === 'ask') asks?.open()
+    else if (cmd === 'eyes') dispatch({ type: 'settings/update', patch: { eyes: { ...state.settings.eyes, on: !state.settings.eyes.on } } })
     else if (cmd === 'webOff') dispatch({ type: 'settings/update', patch: { webOff: webToggled(state.settings).webOff } })
     else if (cmd === 'pause') {
       const st = state.desk.status

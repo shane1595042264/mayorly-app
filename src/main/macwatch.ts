@@ -42,6 +42,9 @@ export interface MacWatchEvents {
   untrusted?: (app: AgentApp) => void
 }
 
+/** How long ago that was, for the log. */
+const ago = (ms: number | null) => (ms === null ? 'unknown' : `${Math.round(ms / 1000)} s ago`)
+
 /** Starts the helper, with the browsers it is to look at; null when this build has none. */
 export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEvents = {}, bin = macWatchBin(), browsers = MAC_BROWSERS): MacWatch | null {
   if (!existsSync(bin)) {
@@ -73,7 +76,7 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
       const started = panelStep(panels, r)
       if (started === 'typed') onPrompt({ at: r.t, app: r.app, manual: true })
       else if (started === 'came') log.info('[agents]', `${r.app} came up answering, ${Math.round((r.key ?? 0) / 1000)} s after a key: taken for a chat that was going`)
-      else if (started) log.info('[agents]', `${r.app} started by itself: nothing typed there`)
+      else if (started) log.info('[agents]', `${r.app} started by itself: nothing typed there (the last key ${ago(r.key)}, the last key or click ${ago(r.hand)})`)
       return
     }
     if ('hello' in r) {
