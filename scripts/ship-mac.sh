@@ -23,6 +23,19 @@ elif security find-identity -v -p codesigning | grep -q '"Mayorly Local"'; then 
 else SIGN="-c.mac.identity=-"; fi
 echo "ship-mac: signing with ${SIGN#-c.mac.}"
 
+# macOS keeps a list of every app it has seen, by its bundle id, and Spotlight, a mayorly:// link and "open Mayorly" go
+# by it. The build is a second Mayorly.app of the same id, and one opened from dist/ is an old build before long. So once
+# it is installed, and before the next one is made, it is taken off that list and off the disk.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+unfind() {
+  for a in "$PWD"/dist/mac/Mayorly.app "$PWD"/dist/mac-arm64/Mayorly.app; do
+    [ -d "$a" ] || continue
+    "$LSREGISTER" -u "$a" >/dev/null 2>&1 || true
+    rm -rf "$a"
+  done
+}
+
+unfind
 rm -rf dist/mac dist/mac-arm64
 npm run build
 npx electron-builder --mac dir "$FLAG" "$SIGN" --publish never
@@ -71,6 +84,8 @@ ditto "$APP" /Applications/Mayorly.app
 open -a /Applications/Mayorly.app
 for _ in $(seq 1 40); do pgrep -f "/Applications/Mayorly.app/Contents/MacOS/Mayorly" >/dev/null 2>&1 && break; sleep 0.25; done
 if pgrep -f "/Applications/Mayorly.app/Contents/MacOS/Mayorly" >/dev/null 2>&1; then
+  # Only now: had the copy gone wrong, the build in dist/ would be the one good one. The next build makes it anew.
+  unfind
   echo "ship-mac: /Applications/Mayorly.app installed and launched"
 else
   echo "ship-mac: installed, but the app is not running; check the log in the data folder" >&2
