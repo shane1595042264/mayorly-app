@@ -690,8 +690,16 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .scope-mark:hover { color: var(--ink); border-color: var(--line-2); }
 .scope-mark:focus-visible { outline: none; color: var(--ink); border-color: var(--accent); }
 .scope-mark.is-turned { color: var(--accent); }
+/* A setting's shortcut stands in front of that word (SettingsParts.tsx, KeyMark): Key until it has one. */
+.marks { display: inline-flex; flex-wrap: wrap; align-items: center; }
+.marks .scope-mark + .scope-mark { margin-left: 0; }
+.key-mark.is-listening { color: var(--accent); border-color: var(--accent); animation: hotkey-listen 1.1s ease-in-out infinite; }
+.key-mark.is-turned { font-family: var(--font-data); }
+.scoped .marks { justify-content: flex-end; }
 .scoped { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; }
-.scoped .scope-mark, .switch-rule-foot .scope-mark { margin: 0 -8px 0 0; }
+.scoped .marks { margin-right: -8px; }
+.scoped .scope-mark { margin: 0; }
+.switch-rule-foot .scope-mark { margin: 0 -8px 0 0; }
 .scoped-field { display: grid; gap: 4px; align-content: start; min-width: 0; }
 /* Side by side, the words stand on one line whatever the help above them wraps to. */
 .rules .scoped-field { grid-template-rows: 1fr auto; align-content: stretch; }
@@ -746,7 +754,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 @keyframes hotkey-listen { 50% { box-shadow: 0 0 0 3px rgb(240 174 60 / 0.2); } }
 .hotkey-reset { justify-self: start; padding: 0; border: 0; background: none; font-size: 13px; color: rgb(237 240 241 / 0.6); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .hotkey-reset:hover { color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .hotkey-box.is-listening { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hotkey-box.is-listening, .key-mark.is-listening { animation: none; } }
 .settings .rules .field:nth-last-child(-n + 2) { grid-column: auto; }
 .setting-panel .alarm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .alarm-row .field-label { flex: 0 0 96px; }

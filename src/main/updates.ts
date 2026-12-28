@@ -20,9 +20,17 @@ export interface Updates {
   /** Set by the shell: what has to happen before the app goes down. */
   beforeInstall: (() => Promise<void>) | null
   install: () => Promise<void>
+  /** Looks now, because somebody asked, and says in a line what came of it. */
+  check: () => Promise<string>
   /** An update put off at the last launch, to install before this one gets going (Mac). */
   atLaunch?: boolean
 }
+
+/** What Check for updates says in a copy that does not update itself: a run from the code, the portable exe. */
+export const NO_UPDATES = 'This copy does not update itself'
+export const NEWEST = 'This is the newest version'
+export const NO_ANSWER = 'Could not look for an update. Are you online?'
+export const updateReady = (v: string) => `Version ${v} is here and waits for you to install it`
 
 const CHECK_AFTER_MS = 30_000
 const CHECK_EVERY_MS = 30 * 60_000
@@ -39,6 +47,7 @@ export function installUpdates(dataDir: string): Updates {
       // Silent, and back up afterwards: the installer's own pages are for a first install.
       autoUpdater.quitAndInstall(true, true)
     },
+    check: async () => NO_UPDATES,
   }
   // The portable Windows exe is packed from the same folder as the installer and so carries the
   // feed; left alone it would download the setup and run it on quit. Portable means portable.
@@ -71,6 +80,7 @@ export function installUpdates(dataDir: string): Updates {
   autoUpdater.logger = null
   autoUpdater.on('error', (err) => console.warn('[updates]', err.message))
   let passed: string | null = null
+  let coming: string | null = null
   autoUpdater.on('update-available', (info) => {
     if (mac) {
       const commit = (info as { commit?: unknown }).commit
@@ -82,6 +92,7 @@ export function installUpdates(dataDir: string): Updates {
       }
       autoUpdater.downloadUpdate().catch((err: unknown) => console.warn('[updates]', err instanceof Error ? err.message : String(err)))
     }
+    coming = info.version
     log.info('[updates] downloading', info.version)
   })
   autoUpdater.on('update-downloaded', (info) => {
@@ -90,6 +101,11 @@ export function installUpdates(dataDir: string): Updates {
     for (const fn of subs) fn(info.version)
   })
   const check = () => autoUpdater.checkForUpdates().catch((err: unknown) => console.warn('[updates]', err instanceof Error ? err.message : String(err)))
+  updates.check = async () => {
+    if (ready) return updateReady(ready)
+    const got = await check()
+    return ready ? updateReady(ready) : coming ? `Version ${coming} is on its way` : got ? NEWEST : NO_ANSWER
+  }
   setTimeout(() => void check(), CHECK_AFTER_MS)
   setInterval(() => void check(), CHECK_EVERY_MS)
   return updates

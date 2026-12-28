@@ -19,6 +19,7 @@ const COMMAND_OF: Partial<Record<HotkeyAction, Command>> = {
   plus: 'plus',
   capture: 'capture',
   find: 'find',
+  palette: 'palette',
   deck: 'deck',
   switch: 'switcher',
   move: 'move',

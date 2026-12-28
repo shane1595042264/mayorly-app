@@ -6,7 +6,7 @@ import type { BuildInfo } from '../../../shared/bridge'
 import { bridge } from '../bridge'
 import { useShownCoins } from '../lib/coinView'
 import { hasCalendarAsk, onCalendarAsk } from '../lib/calendarAsk'
-import { onDeckTab, takeDeckTab } from '../lib/deckTab'
+import { onDeckTab, takeDeckTab, takeNews } from '../lib/deckTab'
 import { sfx } from '../lib/sound'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { current } from '../store'
@@ -50,7 +50,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   useEffect(() => {
     let on = true
     void bridge.whatsNew().then(async (fresh) => {
-      if (!fresh || !on) return
+      if (!(takeNews() || fresh) || !on) return
       bridge.seenBuild()
       setNews(await bridge.getBuild())
     })
@@ -63,6 +63,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   useEffect(() => onDeckTab((t) => {
     takeDeckTab()
     if (isTab(t)) setTab(t)
+    if (takeNews()) openNotes()
   }), [])
   const closeNotes = () => setNews(null)
   // Feedback: the header's button, the tray's Send feedback, or a screenshot taken while the deck is open.
@@ -173,6 +174,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
           layoutScroll
           key={tab}
           className="deck-body"
+          data-tab={tab}
           role="tabpanel"
           id="deck-panel"
           aria-labelledby={`tab-${under(tab)}`}

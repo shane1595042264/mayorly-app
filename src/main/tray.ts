@@ -8,7 +8,7 @@ import type { Updates } from './updates'
 import type { VoiceService } from './voice/service'
 
 export interface TrayActions {
-  command: (cmd: 'plus' | 'capture' | 'deck' | 'feedback') => void
+  command: (cmd: 'plus' | 'capture' | 'palette' | 'deck' | 'feedback') => void
   togglePause: () => void
   dataDir: string
   updates: Updates
@@ -49,6 +49,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
       { type: 'separator' },
       { label: 'Swap', accelerator: hk.plus, click: () => act.command('plus') },
       { label: 'Capture', accelerator: hk.capture, click: () => act.command('capture') },
+      { label: 'Do anything', accelerator: hk.palette || undefined, click: () => act.command('palette') },
       { label: 'Deck', accelerator: hk.deck, click: () => act.command('deck') },
       { label: 'Immersive', accelerator: hk.immersive || undefined, click: () => overlay.toggleImmersive() },
       { label: 'Send feedback', click: () => act.command('feedback') },

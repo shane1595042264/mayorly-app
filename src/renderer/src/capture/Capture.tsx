@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { useDraft } from '../lib/useDraft'
 import { CaretRight, Check, Prohibit, Question, Sparkle } from '@phosphor-icons/react'
 import { choreLine, choreToday, matchLedger, parseSuperset, prefixClerk, type Action, type MayorlyState } from '@core/index'
 import { oftenText } from '../../../shared/chores'
@@ -114,7 +115,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
 }
 
 export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
-  const [text, setText] = useState('')
+  const [text, setText] = useDraft('capture', 'capture-input')
   const p = useMemo(() => plan(text, s), [text, s])
   const [flash, setFlash] = useState(0)
   const { reads } = useAi()

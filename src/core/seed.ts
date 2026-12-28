@@ -11,6 +11,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   plus: 'Alt+T',
   capture: 'Alt+N',
   find: 'Alt+F',
+  // Everything there is to do or set, in one box.
+  palette: 'Alt+K',
   // Ask an AI, with the screen as it is (MAYOR-132).
   ask: 'Alt+O',
   deck: 'Alt+M',
@@ -107,7 +109,9 @@ export const DEFAULT_SETTINGS: Settings = {
     words: true,
     made: 3,
   },
-  tips: { on: true, force: true, echo: true },
+  // Force mode is for whoever turns it on: a first click that does nothing reads as a broken app. A save from before that
+  // had it on keeps it (sanitiseSettings).
+  tips: { on: true, force: false, echo: true },
   alarms: DEFAULT_ALARMS,
   hudSide: 'right',
   hudScale: 1,
@@ -121,6 +125,7 @@ export const DEFAULT_SETTINGS: Settings = {
   calendar: { tz: '', hours: [[], WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, []], breakMin: 0, minChunkMin: 25, horizonDays: 7, spill: true, defaultMin: 30, mode: 'done', work: { hours: [[], [], [], [], [], [], []], ledgerIds: [], usHolidays: true }, sessionMin: 30, sessionMax: 120 },
   trayTimer: false,
   hotkeys: DEFAULT_HOTKEYS,
+  ownKeys: {},
   controlToo: 'guarded',
   keymap: {},
   openAtLogin: false,

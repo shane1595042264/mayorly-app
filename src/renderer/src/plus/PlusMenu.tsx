@@ -16,7 +16,7 @@ import { ArtIcon, PixelZoom } from '../lib/Pixel'
 import { ledgerVars } from '../lib/themes'
 import { sfx } from '../lib/sound'
 import { useHudEvents, useNow } from '../store'
-import { ARM_OF_ACTION, onArm, onPick, pointArm, takeArmHint, takePickHint, type Arm } from './arms'
+import { ARM_OF_ACTION, onArm, onPick, pointArm, takeArmHint, takePickHint, type Arm, digitOf } from './arms'
 import { tip } from '../lib/tips'
 
 interface Opt {
@@ -264,7 +264,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
   const pickDigit = useCallback(
     (n: number) => {
       const a: Arm = n === 0 ? 'ledger' : arm
-      const i = arms[a].findIndex((o) => o.n === n)
+      const i = arms[a].findIndex((o, i) => digitOf(o, i) === n)
       if (i < 0) return
       setCursor((c) => ({ ...c, [a]: i }))
       applyOpt(arms[a][i])
@@ -488,9 +488,9 @@ function ArmView(props: {
             className={`opt ${o.current ? 'current' : ''} ${active && i === cursor ? 'cursor' : ''}`}
             onMouseEnter={() => onHover(i)}
             onClick={() => onApply(o)}
-            {...((o.n ?? i + 1) <= 9 ? tip('plus.pick', `pick ${o.label}`, String(o.n ?? i + 1)) : tip('plus.apply', `pick ${o.label}; the arrows reach it`))}
+            {...(digitOf(o, i) <= 9 ? tip('plus.pick', `pick ${o.label}`, String(digitOf(o, i))) : tip('plus.apply', `pick ${o.label}; the arrows reach it`))}
           >
-            {(o.n ?? i + 1) <= 9 && <span className="opt-n mono num" aria-hidden="true">{o.n ?? i + 1}</span>}
+            {digitOf(o, i) <= 9 && <span className="opt-n mono num" aria-hidden="true">{digitOf(o, i)}</span>}
             {o.icon && <span className="opt-icon">{o.icon}</span>}
             <span className="opt-label">{o.label}</span>
             {o.meta && <span className="opt-meta mono">{o.meta}</span>}

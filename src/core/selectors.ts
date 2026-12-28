@@ -172,7 +172,7 @@ export function oneEdit(a: string, b: string): boolean {
 }
 
 /** A search word of four letters or more that is one edit from a word in the text, or from its start. */
-function nearWord(text: string, w: string): boolean {
+export function nearWord(text: string, w: string): boolean {
   if (w.length < 4 || NUMBERED.test(w)) return false
   // Against the word, and against its start one letter either side, so a letter dropped from
   // "followup" (folow) or added still lands.

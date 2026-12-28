@@ -525,6 +525,29 @@ body.switchlog-page .switch-log { position: fixed; inset: 4px; width: auto !impo
 }
 .find-row.is-on { background: var(--accent-3); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
 .find-code { font-family: var(--font-data); font-size: 12px; color: var(--ink-2); }
+/* Do anything (capture/Palette.tsx): what it is and which part of Mayorly it belongs to, what it stands at, its shortcut. */
+.palette-row { grid-template-columns: 18px minmax(0, 1fr) minmax(0, max-content); }
+.palette-row .find-code { justify-self: center; }
+.palette-row .find-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.palette-group { margin-left: 10px; font-size: 12px; color: var(--ink-3); }
+.palette-row.is-on .palette-group { color: var(--ink-2); }
+.palette-value { display: inline-flex; align-items: center; gap: 5px; }
+.palette-value b { font-weight: 600; color: var(--ink); }
+.palette-value.is-true { color: var(--accent); }
+.palette-key { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 64px; padding: 6px 12px; animation: palette-key 0.3s var(--ease); }
+.palette-key svg { color: var(--accent); }
+.palette-key p { display: grid; gap: 3px; margin: 0; font-size: 16px; }
+.palette-key span:not(.palette-key-for) { font-size: 13px; }
+/* What was asked for in a sentence, and what came of it. */
+.palette-told { display: grid; gap: 4px; padding: 6px 12px 4px; animation: palette-key 0.25s var(--ease); }
+.palette-told p { margin: 0; font-size: 19px; line-height: 1.35; text-wrap: pretty; }
+.palette-said { font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-at-it i { display: inline-block; width: 5px; height: 5px; margin-left: 5px; background: var(--accent); animation: at-it 0.9s steps(2, jump-none) infinite; }
+.is-at-it i:nth-child(2) { animation-delay: 0.15s; }
+.is-at-it i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes at-it { from { opacity: 0.15; } to { opacity: 1; } }
+@keyframes palette-key { from { translate: 0 6px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .palette-key, .palette-told, .is-at-it i { animation: none; } }
 .find-title { min-width: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .find-meta { min-width: 0; max-width: 340px; font-family: var(--font-data); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

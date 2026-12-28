@@ -1,6 +1,6 @@
 import {
-  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, scheduledNow, shownChore, SLEEP_GAP_MS, switchToAction,
-  type Action, type HudEvent, type MayorlyState,
+  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction,
+  type Action, type HotkeyAction, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { GoogleAccount } from '../../../shared/gcal'
 import type { Bridge, ClerkNotice, Command, Effect, EyeShow, Layout, UiMode } from '../../../shared/bridge'
@@ -19,7 +19,9 @@ import { demoTeam } from './teamdemo'
 import { demoUsage } from './usagedemo'
 import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
-import { physicalKey } from '../lib/keys'
+import { ownKeysOf, stepOf, type On } from '../../../shared/commands'
+import { makeTell } from '../../../shared/tell'
+import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
 import { demoState } from './demo'
 
@@ -27,6 +29,9 @@ import { demoState } from './demo'
 // plain browser for development and screenshots. Persists to localStorage.
 
 const KEY = 'mayorly.web.v1'
+const ON: On = { mac: IS_MAC, app: false }
+/** What the page calls a shortcut's work, where that is another word. */
+const COMMAND: Partial<Record<HotkeyAction, string>> = { switch: 'switcher' }
 const SEEN = 'mayorly.web.seen'
 function readSeen(): string | null {
   try {
@@ -236,15 +241,17 @@ export function createWebBridge(): Bridge {
     // By key position: with Option held, macOS reports the composed character, not the letter.
     const k = physicalKey(e)
     const combo = `Alt+${e.shiftKey ? 'Shift+' : ''}${k.length === 1 ? k.toUpperCase() : k}`
-    const map: Record<string, Command | 'pause' | 'skipRest' | 'clear' | 'chore' | 'hide' | 'scheduled' | 'gaming' | 'voiceTalk' | 'webOff' | 'eyes' | 'ask'> = {
-      [hk.plus]: 'plus', [hk.capture]: 'capture', [hk.find]: 'find', [hk.ask]: 'ask', [hk.deck]: 'deck', [hk.drawer]: 'drawer', [hk.pause]: 'pause', [hk.move]: 'move', [hk.switch]: 'switcher', [hk.clear]: 'clear', [hk.chore]: 'chore', [hk.hide]: 'hide',
-      [hk.skipRest]: 'skipRest', [hk.schedule]: 'schedule', [hk.scheduled]: 'scheduled', [hk.gaming]: 'gaming', [hk.switchLog]: 'switchLog', [hk.immersive]: 'immersive', [hk.voiceTalk]: 'voiceTalk', [hk.webOff]: 'webOff', [hk.eyes]: 'eyes',
-    }
-    const cmd = map[combo]
-    if (!cmd) return
+    const action = (Object.keys(hk) as HotkeyAction[]).find((a) => hk[a] === combo)
+    const own = action ? undefined : ownKeysOf(state, ON).find((x) => x.key === combo)
     // Gaming mode: only its own key, as on the desktop.
-    if (state.settings.gaming && cmd !== 'gaming') return
+    if ((!action && !own) || (state.settings.gaming && action !== 'gaming')) return
     e.preventDefault()
+    if (own) run(own.id)
+    else if (action) press(action)
+  })
+  /** A shortcut's work, as the shell does it. */
+  const press = (action: HotkeyAction) => {
+    const cmd = COMMAND[action] ?? action
     if (cmd === 'gaming') dispatch({ type: 'settings/update', patch: { gaming: !state.settings.gaming } })
     else if (cmd === 'ask') asks?.open()
     else if (cmd === 'eyes') dispatch({ type: 'settings/update', patch: { eyes: { ...state.settings.eyes, on: !state.settings.eyes.on } } })
@@ -271,8 +278,34 @@ export function createWebBridge(): Bridge {
       const v = state.settings.voice
       if (v.on) dispatch({ type: 'settings/update', patch: { voice: { ...v, talk: !v.talk } } })
       say(!v.on ? 'Voice is off: turn it on in Settings' : v.talk ? 'Narration off: voice asks without a sound' : 'Narration on: voice asks out loud')
-    } else cmdSubs.forEach((f) => f(cmd))
-  })
+    } else if (cmd === 'tips' || cmd === 'tipsForce') {
+      const t = state.settings.tips
+      dispatch({ type: 'settings/update', patch: { tips: cmd === 'tips' ? { ...t, on: !t.on } : { ...t, force: !t.force } } })
+    } else {
+      const rule = (Object.keys(RULE_HOTKEY) as (keyof typeof RULE_HOTKEY)[]).find((r) => RULE_HOTKEY[r] === cmd)
+      if (rule) dispatch({ type: 'settings/update', patch: { autoSwitch: { ...state.settings.autoSwitch, [rule]: !state.settings.autoSwitch[rule] } } })
+      else cmdSubs.forEach((f) => f(cmd as Command))
+    }
+  }
+  /** Anything out of the list of everything (shared/commands.ts), as the shell does it. */
+  const run = (id: string, value?: unknown) => {
+    const step = stepOf(state, id, ON, Date.now(), value)
+    if (!step) return
+    if (step.do === 'no') say(step.why)
+    else if (step.do === 'key') press(step.action)
+    else if (step.do === 'act') {
+      dispatch(step.action)
+      if (step.says) say(`${step.says}.`)
+    } else if (step.do === 'task') {
+      const entry = state.entries.find((x) => x.id === step.id)
+      const item = state.leisure.find((x) => x.id === step.id)
+      const act = step.kind === 'e' ? entry && switchToAction(state, { kind: 'entry', entry }) : item && switchToAction(state, { kind: 'leisure', item })
+      if (act) dispatch(act)
+    } else if (step.do === 'shell') {
+      if (step.shell.startsWith('corner-')) place(cornerAnchor(area(), Number(step.shell.at(-1)) as 1 | 2 | 3 | 4, state.settings.hudScale))
+      else say('Only in the desktop app')
+    } else cmdSubs.forEach((f) => f(`run:${id}`))
+  }
 
   const sub = <T,>(set: Set<(v: T) => void>, fn: (v: T) => void) => {
     set.add(fn)
@@ -325,6 +358,17 @@ export function createWebBridge(): Bridge {
     onState: (fn) => sub(stateSubs, fn),
     onEvents: (fn) => sub(eventSubs, fn),
     onCommand: (fn) => sub(cmdSubs, fn),
+    run,
+    // No AI here, so only what the commands know.
+    tell: makeTell({
+      state: () => state, now: Date.now, pickTask: async () => null, tellMakers: async () => 'only in the desktop app',
+      act: (actions) => actions.forEach((a) => dispatch(a)),
+      capture: async (line, landed) => {
+        const had = new Set(state.entries.map((e) => e.id))
+        dispatch({ type: 'entry/capture', text: line })
+        landed(state.entries.filter((e) => !had.has(e.id)).map((e) => ({ type: 'entry/delete', id: e.id })))
+      },
+    }),
     setMode: (_mode: UiMode) => {},
     setHit: () => {},
     onHit: () => () => {},

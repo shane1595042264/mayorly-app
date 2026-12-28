@@ -8,7 +8,7 @@ import { app, net } from 'electron'
 import { BUILD } from '../shared/build'
 import { log } from './log'
 import { parseFeed, pickZip, shouldOffer, type MacFeed } from './macfeed'
-import type { Updates } from './updates'
+import { NEWEST, NO_ANSWER, NO_UPDATES, updateReady, type Updates } from './updates'
 
 // Updates for a Mac build without a Developer ID. Squirrel refuses those, so this does what it
 // would: read the release feed, download the zip for this Mac, check its sha512 against the
@@ -81,6 +81,7 @@ export function installMacUpdates(dataDir: string): Updates {
       swap()
       app.quit()
     },
+    check: async () => (ready ? updateReady(ready) : NO_UPDATES),
   }
 
   // Somewhere this process can replace itself: not a disk image, not a translocated copy.
@@ -110,8 +111,10 @@ export function installMacUpdates(dataDir: string): Updates {
   }
   rmSync(root, { recursive: true, force: true })
 
+  let answered = false
   const check = async () => {
     if (busy || staged) return
+    answered = false
     busy = true
     try {
       const res = await net.fetch(FEED, { cache: 'no-store' })
@@ -119,6 +122,7 @@ export function installMacUpdates(dataDir: string): Updates {
         if (res.status !== 404) console.warn('[updates] feed', res.status)
         return
       }
+      answered = true
       const feed = parseFeed(await res.text())
       if (!feed || !shouldOffer(feed, BUILD)) return
       const file = pickZip(feed, process.arch)
@@ -161,6 +165,11 @@ export function installMacUpdates(dataDir: string): Updates {
     }
   }
 
+  updates.check = async () => {
+    if (busy) return 'An update is on its way'
+    await check()
+    return ready ? updateReady(ready) : answered ? NEWEST : NO_ANSWER
+  }
   setTimeout(() => void check(), CHECK_AFTER_MS)
   setInterval(() => void check(), CHECK_EVERY_MS)
   return updates

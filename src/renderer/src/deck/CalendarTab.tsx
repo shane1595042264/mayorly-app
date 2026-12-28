@@ -7,6 +7,7 @@ import { askCalendar } from '../lib/calendarAsk'
 import { ArtIcon } from '../lib/Pixel'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { useListKeys } from '../lib/listkeys'
+import { draftOf, keepDraft } from '../lib/useDraft'
 import { ledgerVars } from '../lib/themes'
 import { current, dispatch, useNow } from '../store'
 import { AskClerk } from './AskClerk'
@@ -428,20 +429,27 @@ function Knobs({ s, entryId, tz }: { s: MayorlyState; entryId: string; tz: strin
 /** A new event of your own: the planner routes around it from the moment it is saved. */
 function EventForm({ tz, now, done }: { tz: string; now: number; done: () => void }) {
   const startDefault = Math.ceil(now / (30 * MIN)) * 30 * MIN
-  const [title, setTitle] = useState('')
-  const [start, setStart] = useState(toLocal(startDefault, tz))
-  const [end, setEnd] = useState(toLocal(startDefault + 60 * MIN, tz))
-  const [note, setNote] = useState('')
+  // One begun and left, the deck closing as another app is looked at, is there again.
+  const [was] = useState(() => draftOf<{ title: string; start: string; end: string; note: string }>('event'))
+  const [title, setTitle] = useState(was?.title ?? '')
+  const [start, setStart] = useState(was?.start ?? toLocal(startDefault, tz))
+  const [end, setEnd] = useState(was?.end ?? toLocal(startDefault + 60 * MIN, tz))
+  const [note, setNote] = useState(was?.note ?? '')
+  useEffect(() => { if (title || note) keepDraft('event', { title, start, end, note }) }, [title, start, end, note])
   const a = fromLocal(start, tz)
   const b = fromLocal(end, tz)
   const ok = title.trim() && a !== null && b !== null && b > a
+  const leave = () => {
+    keepDraft('event', null)
+    done()
+  }
   const save = () => {
     if (!ok || a === null || b === null) return
     dispatch({ type: 'calendar/event-add', title, start: a, end: b, note: note || undefined })
-    done()
+    leave()
   }
   return (
-    <form className="cal-sel" onSubmit={(ev) => { ev.preventDefault(); save() }} onKeyDown={(ev) => { if (ev.key === 'Escape') done(); ev.stopPropagation() }}>
+    <form className="cal-sel" onSubmit={(ev) => { ev.preventDefault(); save() }} onKeyDown={(ev) => { if (ev.key === 'Escape') leave(); ev.stopPropagation() }}>
       <h3 className="side-title caps">New event</h3>
       <p className="field-help">Yours: the planner routes around it and never moves it.</p>
       <label className="field"><span className="field-label caps">Title</span><input autoFocus value={title} onChange={(ev) => setTitle(ev.target.value)} placeholder="Dentist" maxLength={160} /></label>
@@ -450,7 +458,7 @@ function EventForm({ tz, now, done }: { tz: string; now: number; done: () => voi
       <label className="field"><span className="field-label caps">Note</span><input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="optional" maxLength={400} /></label>
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={!ok}>Save</button>
-        <button type="button" className="btn ghost" onClick={done}>Cancel</button>
+        <button type="button" className="btn ghost" onClick={leave}>Cancel</button>
       </div>
     </form>
   )

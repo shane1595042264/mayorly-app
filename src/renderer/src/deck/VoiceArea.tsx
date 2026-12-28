@@ -128,7 +128,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         setting="voice, speech, microphone, listen, talk, say, commands, hands free, speak, privacy"
       >
         <div className="checks">
-          <Check label="Listen for commands on this computer" value={v.on} onChange={(on) => set({ on })} />
+          <Check knob="voice.on" label="Listen for commands on this computer" value={v.on} onChange={(on) => set({ on })} />
         </div>
         {(v.on || cannot) && <Stands st={st} voice={voice} phrase={v.phrase} />}
         {!v.on && !cannot && (
@@ -145,8 +145,8 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
         setting="any wording, ai, claude, gemini, chatgpt, semantic, natural, understand, meaning, privacy, sent"
       >
         <div className="checks">
-          <Check label="Let my AI work out what I mean" value={v.any} onChange={(any) => set({ any })} />
-          {v.any && <Check label="Also while I am in a call" value={v.anyInCalls} onChange={(anyInCalls) => set({ anyInCalls })} />}
+          <Check knob="voice.any" label="Let my AI work out what I mean" value={v.any} onChange={(any) => set({ any })} />
+          {v.any && <Check knob="voice.anyInCalls" label="Also while I am in a call" value={v.anyInCalls} onChange={(anyInCalls) => set({ anyInCalls })} />}
         </div>
         <p className="field-help">{reads(v, st)}</p>
       </Row>
@@ -182,8 +182,8 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
 
       <Row title="Narration" desc="When it does not know which one you mean it asks out loud, and reads you the choices. Talk over it whenever you like: it stops and listens. From the next room, let it finish first." setting="narration, narrate, narrator, talk, speak, ask out loud, questions, voice, shut up, quiet, mute, answers, read aloud, interrupt">
         <div className="checks">
-          <Check label="Narration: ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
-          {v.talk && <Check label="Narrate its answers too" value={v.speak} onChange={(speak) => set({ speak })} />}
+          <Check knob="voice.talk" label="Narration: ask its questions out loud" value={v.talk} onChange={(talk) => set({ talk })} tip={s.settings.hotkeys.voiceTalk ? tip('hotkey:voiceTalk') : undefined} />
+          {v.talk && <Check knob="voice.speak" label="Narrate its answers too" value={v.speak} onChange={(speak) => set({ speak })} />}
         </div>
         <p className="field-help">{asks(v, st, hotkeyLabel(s.settings.hotkeys.voiceTalk))}</p>
       </Row>
@@ -194,10 +194,10 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
 
       <Row title="How it acts" desc="As eager and as quiet as you want it." setting="ask before clearing, confirm, gaming mode, sensitivity, how sure, wake phrase, wake word">
         <div className="checks">
-          <Check label="Ask for a yes before it clears a task" value={v.askBeforeClear} onChange={(askBeforeClear) => set({ askBeforeClear })} />
-          <Check label="Listen in gaming mode too" value={v.gaming} onChange={(gaming) => set({ gaming })} />
+          <Check knob="voice.askBeforeClear" label="Ask for a yes before it clears a task" value={v.askBeforeClear} onChange={(askBeforeClear) => set({ askBeforeClear })} />
+          <Check knob="voice.gaming" label="Listen in gaming mode too" value={v.gaming} onChange={(gaming) => set({ gaming })} />
         </div>
-        <Seg label="How sure before it acts" value={v.sure} options={SURE} onChange={(sure) => set({ sure })} />
+        <Seg knob="voice.sure" label="How sure before it acts" value={v.sure} options={SURE} onChange={(sure) => set({ sure })} />
         <p className="field-help">{SURE.find((x) => x.id === v.sure)!.says}</p>
         <Phrase value={v.phrase} own={v.triggers} onChange={(phrase) => set({ phrase })} />
       </Row>
@@ -212,18 +212,18 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
           {st.mics.length === 0 && <span className="field-help">The list comes once it listens.</span>}
         </label>
         <div className="checks">
-          <Check label="Do not hear what this computer plays" value={v.ownSound ?? !IS_MAC} onChange={(ownSound) => set({ ownSound })} />
+          <Check knob="voice.ownSound" label="Do not hear what this computer plays" value={v.ownSound ?? !IS_MAC} onChange={(ownSound) => set({ ownSound })} />
         </div>
         <p className="field-help">With it on, a stream or music out of this {IS_MAC ? 'Mac' : 'computer'}'s own speakers is easier told from you.{IS_MAC && ' macOS asks once whether Mayorly may record system audio; it is used for this alone and never kept.'} What Mayorly says itself is taken out while it talks, whatever this says.</p>
       </Row>
 
       <Row title="When it rests" desc="It never listens while the screen is locked. To keep hearing you from the kitchen it can keep the screen on." setting="battery, call, meeting, zoom, screen, sleep, lock, stream, film, movie, music, speakers, playing, mute">
         <div className="checks">
-          <Check label="Keep the screen on while it listens and is plugged in, for an hour after you were last here" value={v.awake} onChange={(awake) => set({ awake })} />
-          <Check label="Stop while this computer runs on its battery" value={v.offOnBattery} onChange={(offOnBattery) => set({ offOnBattery })} />
-          <Check label={`Stop while you are in a call${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.offInCalls} onChange={(offInCalls) => set({ offInCalls })} />
+          <Check knob="voice.awake" label="Keep the screen on while it listens and is plugged in, for an hour after you were last here" value={v.awake} onChange={(awake) => set({ awake })} />
+          <Check knob="voice.offOnBattery" label="Stop while this computer runs on its battery" value={v.offOnBattery} onChange={(offOnBattery) => set({ offOnBattery })} />
+          <Check knob="voice.offInCalls" label={`Stop while you are in a call${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.offInCalls} onChange={(offInCalls) => set({ offInCalls })} />
         </div>
-        <Seg label={`While a stream, a film or music plays${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.playing} options={PLAYING} onChange={(playing) => set({ playing })} />
+        <Seg knob="voice.playing" label={`While a stream, a film or music plays${IS_MAC ? ' (macOS 14.2 or later)' : ''}`} value={v.playing} options={PLAYING} onChange={(playing) => set({ playing })} />
         <p className="field-help">{PLAYING.find((x) => x.id === v.playing)!.says}</p>
       </Row>
 
@@ -305,7 +305,7 @@ function YourVoice({ v, st, voice, set }: { v: VoiceSettings; st: VoiceStatus; v
     <>
       {st.knows > 0 && (
         <div className="checks">
-          <Check label="Take commands from my voice only" value={v.mine} onChange={(mine) => set({ mine })} />
+          <Check knob="voice.mine" label="Take commands from my voice only" value={v.mine} onChange={(mine) => set({ mine })} />
           <p className="field-help">A TV, a stream and nearly everybody else go unheard. A voice much like yours may still get through.</p>
         </div>
       )}

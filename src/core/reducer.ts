@@ -2382,6 +2382,7 @@ export function sanitiseSettings(x: Settings): Settings {
     hudScale: Math.min(1.6, Math.max(0.7, Number(x.hudScale) || 1)),
     hudSide: x.hudSide === 'left' ? 'left' : 'right',
     hotkeys: hotkeysOf(x.hotkeys),
+    ownKeys: ownKeysOf(x.ownKeys),
     controlToo: x.controlToo === 'always' || x.controlToo === 'never' ? x.controlToo : 'guarded',
     text: { pet: textSize(x.text?.pet), deck: textSize(x.text?.deck), plus: textSize(x.text?.plus) },
     calendar: sanitiseCalendar(x.calendar),
@@ -2403,6 +2404,12 @@ export function sanitiseSettings(x: Settings): Settings {
     webOff: Object.fromEntries(Object.keys(DEFAULT_SETTINGS.webOff).map((k) => [k, Math.max(0, Number(x.webOff?.[k as WebTrigger]) || 0)])) as WebOff,
     voice: sanitiseVoice(x.voice),
   }
+}
+
+/** The shortcuts of a person's own: a modifier or an F key in each, a hundred at most. */
+function ownKeysOf(x: unknown): Record<string, string> {
+  if (!isGroup(x)) return {}
+  return Object.fromEntries(Object.entries(x).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1] && e[1].length <= 60 && !!e[0] && e[0].length <= 200).slice(0, 100))
 }
 
 function sanitiseVoice(v: Partial<VoiceSettings> | undefined): VoiceSettings {

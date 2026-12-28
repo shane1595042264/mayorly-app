@@ -45,8 +45,8 @@ describe('tips', () => {
     expect(pressesTip(key('k'), ['j', 'k'])).toBe(true)
   })
 
-  it('force mode, tips and the key echo are on by default, each on its own key', () => {
-    expect(settings.tips).toEqual({ on: true, force: true, echo: true })
+  it('tips and the key echo are on by default and force mode waits to be asked for, each on its own key', () => {
+    expect(settings.tips).toEqual({ on: true, force: false, echo: true })
     expect(settings.hotkeys.tipsForce).toBe('Ctrl+Alt+.')
     expect(settings.hotkeys.tips).toBe('Ctrl+Alt+,')
   })

@@ -1,5 +1,6 @@
 import { readerWords } from '../../shared/ask'
 import { useEffect, useRef, useState } from 'react'
+import { useDraft } from '../../renderer/src/lib/useDraft'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, tap } from '../feel'
 import { Broom, CalendarPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
@@ -24,7 +25,8 @@ import { Glyph } from '../../renderer/src/lib/glyphs'
 export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
   const { ai, notice, ask } = useClerk()
-  const [text, setText] = useState('')
+  // A sheet swiped away with a line in it has it again when it is opened.
+  const [text, setText] = useDraft('capture')
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,6 +50,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
     const onDesk = (f.kind === 'entry' ? f.entry.id : f.item.id) === onDeskId(s)
     act(f.kind === 'entry' ? { type: 'desk/select', entryId: f.entry.id, ledgerId: f.entry.ledgerId } : { type: 'desk/select', leisureId: f.item.id })
     if (onDesk) announce('start')
+    setText('')
     onClose()
   }
 

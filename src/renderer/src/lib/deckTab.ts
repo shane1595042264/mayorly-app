@@ -17,10 +17,42 @@ export function takeDeckTab(): string | null {
 }
 
 let area: string | null = null
-/** The deck on Settings, at one of its areas ('voice'): the window with an AI's answer has nobody to ask. */
-export function requestSettings(id: string) {
+let section: string | null = null
+/** The deck on Settings, at one of its areas ('voice'): the window with an AI's answer has nobody to ask. `title`: the section to show there. */
+export function requestSettings(id: string, title?: string) {
   area = id
+  section = title ?? null
   requestDeckTab('Settings')
+}
+/** The section asked for, once. */
+export function takeSettingsSection(): string | null {
+  const t = section
+  section = null
+  return t
+}
+
+let ledger: string | null = null
+/** The Shelf, with that ledger open. */
+export function requestLedger(id: string) {
+  ledger = id
+  requestDeckTab('Shelf')
+}
+export function takeLedger(): string | null {
+  const l = ledger
+  ledger = null
+  return l
+}
+
+let news = false
+/** The card with what changed. */
+export function requestNews() {
+  news = true
+  requestDeckTab('Settings')
+}
+export function takeNews(): boolean {
+  const n = news
+  news = false
+  return n
 }
 export function takeSettingsArea(): string | null {
   const a = area

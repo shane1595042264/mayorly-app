@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowCounterClockwise, Keyboard, MagnifyingGlass } from '@phosphor-icons/react'
 import { DEFAULT_HOTKEYS, type HotkeyAction, type MayorlyState } from '@core/index'
+import { keyTaken, ownKeysOf, withKey } from '../../../shared/commands'
+import { HERE } from '../lib/keyCapture'
 import { MODIFIER_KEYS, acceleratorOf, hotkeyLabel, hotkeyRefusal } from '../lib/keys'
 import { bridge } from '../bridge'
 import { conflictsOf, GLOBAL_ACTIONS, KEYS, keyLabel, keyOf, keysFor, SCOPES, setKeymapOpen, usesOf, type Scope } from '../lib/keymap'
@@ -24,6 +26,8 @@ interface Row {
   fixed: boolean
   range: boolean
   global: HotkeyAction | null
+  /** One a person gave to something out of the list of everything, by its id there. */
+  own?: string
   changed: boolean
   uses: number
   conflicts: string[]
@@ -65,7 +69,11 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
       changed: hk[a] !== DEFAULT_HOTKEYS[a],
       uses: usesOf(`global.${a}`),
       // Keys left unset ('') are no clash with each other.
-      conflicts: hk[a] ? GLOBAL_ACTIONS.filter(([b]) => b !== a && hk[b] === hk[a]).map(([, l]) => l) : [],
+      conflicts: hk[a] ? [keyTaken(s, hk[a], { id: `key:${a}`, hotkey: a }, HERE) ?? []].flat() : [],
+    }))
+    const own: Row[] = ownKeysOf(s, HERE).map(({ id, key, title }) => ({
+      id: `own.${id}`, scope: 'own', label: title, keys: [key], defaults: [''], fixed: false, range: false, global: null, own: id,
+      changed: true, uses: usesOf(id), conflicts: [keyTaken(s, key, { id }, HERE) ?? []].flat(),
     }))
     const local: Row[] = KEYS.map((d) => {
       const keys = keysFor(d.id, s.settings)
@@ -84,14 +92,14 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
         conflicts: d.range ? [] : conflictsOf(d.id, keys, s.settings).map((c) => `${scopeTitle(c.scope)}: ${c.label}`),
       }
     })
-    return [...global, ...local]
-  }, [s.settings])
+    return [...global, ...own, ...local]
+  }, [s])
 
   const needle = q.trim().toLowerCase()
   const sections = useMemo(() => {
     const matches = (r: Row) =>
       !needle ||
-      [r.label, r.note ?? '', scopeTitle(r.scope), ...r.keys.map((k) => (r.global ? hotkeyLabel(k) : keyLabel(k)))].some((t) => t.toLowerCase().includes(needle))
+      [r.label, r.note ?? '', scopeTitle(r.scope), ...r.keys.map((k) => (r.global || r.own ? hotkeyLabel(k) : keyLabel(k)))].some((t) => t.toLowerCase().includes(needle))
     const by = SCOPES.map((sc, i) => ({
       ...sc,
       i,
@@ -125,14 +133,16 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
     dispatch({ type: 'settings/update', patch: { keymap: next } })
   }
   const setGlobal = (a: HotkeyAction, accel: string) => dispatch({ type: 'settings/update', patch: { hotkeys: { ...s.settings.hotkeys, [a]: accel } } })
+  const setOwn = (id: string, accel: string) => dispatch({ type: 'settings/update', patch: withKey(s.settings, { id }, accel) })
   const assign = (r: Row, slot: Slot, e: KeyboardEvent) => {
-    if (r.global) {
+    if (r.global || r.own) {
       const accel = acceleratorOf(e)
       if (!accel) {
         say(hotkeyRefusal(e) ?? '')
         return
       }
-      setGlobal(r.global, accel)
+      if (r.global) setGlobal(r.global, accel)
+      else setOwn(r.own!, accel)
       return
     }
     const k = keyOf(e)
@@ -142,6 +152,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
   }
   const reset = (r: Row) => {
     if (r.global) setGlobal(r.global, DEFAULT_HOTKEYS[r.global])
+    else if (r.own) setOwn(r.own, '')
     else if (!r.fixed) setLocal(r, r.defaults)
   }
   const resetAll = () => {
@@ -158,7 +169,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
     setWaiting({ id: r.id, slot })
   }
   // Waiting on a global hotkey: the shell lets go of its shortcuts, so one already in use reaches here.
-  const waitingGlobal = !!waiting && waiting.id.startsWith('global.')
+  const waitingGlobal = !!waiting && /^(global|own)\./.test(waiting.id)
   useEffect(() => {
     if (!waitingGlobal) return
     bridge.holdHotkeys?.(true)
@@ -209,6 +220,7 @@ export function Keymap({ s, close }: { s: MayorlyState; close: () => void }) {
       } else if (k === 'Delete') {
         // A global key goes altogether; an in-app one keeps its first key.
         if (row?.global) setGlobal(row.global, '')
+        else if (row?.own) setOwn(row.own, '')
         else if (row && !row.fixed) setLocal(row, row.keys.slice(0, 1))
       } else return
       e.preventDefault()
@@ -275,7 +287,7 @@ function KeyRow({ r, selected, waiting, onSelect, onBind, onReset }: {
 }) {
   const cap = (k: string | undefined, slot: Slot) => {
     const isWaiting = waiting?.id === r.id && waiting.slot === slot
-    const text = isWaiting ? '> ? <' : k ? (r.global ? hotkeyLabel(k) : keyLabel(k)) : '+'
+    const text = isWaiting ? '> ? <' : k ? (r.global || r.own ? hotkeyLabel(k) : keyLabel(k)) : '+'
     if (r.fixed) return <span className="keycap fixed">{text}</span>
     return (
       <button
@@ -296,9 +308,9 @@ function KeyRow({ r, selected, waiting, onSelect, onBind, onReset }: {
         {r.conflicts.length > 0 && <span className="keymap-conflict">Also {r.conflicts.join(', ')}</span>}
       </div>
       {r.range ? <span className="keycap fixed">{keyLabel(r.keys[0])} to {keyLabel(r.keys[1])}</span> : cap(r.keys[0], 0)}
-      {r.range || r.global || (r.fixed && !r.keys[1]) ? <span /> : cap(r.keys[1], 1)}
+      {r.range || r.global || r.own || (r.fixed && !r.keys[1]) ? <span /> : cap(r.keys[1], 1)}
       {r.changed ? (
-        <button type="button" className="icon-btn" title="Back to the default" aria-label={`Reset ${r.label}`} onClick={onReset}>
+        <button type="button" className="icon-btn" title={r.own ? 'Take the key away' : 'Back to the default'} aria-label={r.own ? `Take the key of ${r.label} away` : `Reset ${r.label}`} onClick={onReset}>
           <ArrowCounterClockwise size={14} />
         </button>
       ) : (

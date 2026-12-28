@@ -1,0 +1,73 @@
+import { stepOf, valueOf, KNOBS, type Command, type Page, type Tab } from '../../../shared/commands'
+import type { UiMode } from '../../../shared/bridge'
+import { bridge } from '../bridge'
+import { current } from '../store'
+import { requestDeckTab, requestLedger, requestNews, requestSettings } from './deckTab'
+import { requestFeedback } from './feedback'
+import { HERE } from './keyCapture'
+import { keysFor } from './keymap'
+
+// A thing out of the list of everything, done (shared/commands.ts). What is a page of the deck, or a line of the box
+// itself, this page does; all else is the shell's, which has the shortcuts too and says on the pet what came of it.
+
+/** A key as the page would hear it, by its name in the keymap ('n', 'H', '?', 'Shift+Enter'). */
+export function keyEvent(name: string): KeyboardEvent {
+  const parts = name.split('+')
+  const key = parts.pop() || '+'
+  const shift = parts.includes('Shift') || (key.length === 1 && key !== key.toLowerCase())
+  return new KeyboardEvent('keydown', {
+    key: key === 'Space' ? ' ' : key, bubbles: true, cancelable: true, shiftKey: shift,
+    ctrlKey: parts.includes('Ctrl'), altKey: parts.includes('Alt'), metaKey: parts.includes('Cmd'),
+  })
+}
+
+/** What shows that a page's other side is up already, where its key would turn it back. */
+const THERE: Record<string, string> = { 'list.market': '.supersets, .market', 'list.history': '[aria-label="History"]' }
+/** A key of the deck, pressed as soon as its page is up. */
+function press(tab: Tab, action: string) {
+  const until = Date.now() + 2500
+  const look = () => {
+    const up = document.querySelector<HTMLElement>('.deck-body')?.dataset.tab === tab
+    if (!up) return void (Date.now() < until && setTimeout(look, 30))
+    // The page is drawn; its listeners come a moment after.
+    setTimeout(() => {
+      const st = current()
+      if (st && !(THERE[action] && document.querySelector(THERE[action]))) window.dispatchEvent(keyEvent(keysFor(action, st.settings)[0]))
+    }, 60)
+  }
+  look()
+}
+
+function goTo(page: Page, open: (m: UiMode) => void) {
+  if (page.card === 'feedback') requestFeedback()
+  else if (page.card === 'news') requestNews()
+  else if (page.area) requestSettings(page.area, page.title)
+  else requestDeckTab(page.tab)
+  open('deck')
+  if (page.card === 'keymap') press(page.tab, 'deck.keymap')
+  else if (page.press) press(page.tab, page.press)
+}
+
+let wanted: string | null = null
+/** The line the box opens on, once. */
+export function takeWanted(): string | null {
+  const w = wanted
+  wanted = null
+  return w
+}
+
+/** `open`: another panel comes up instead of the one that is. False where that was done, so the box need not close. */
+export function run(id: string, value: unknown, open: (m: UiMode) => void): boolean {
+  const s = current()
+  const step = s && stepOf(s, id, HERE, Date.now(), value)
+  if (!step) return true
+  if (step.do === 'page') return goTo(step.page, open), false
+  if (step.do === 'ledger') return requestLedger(step.id), open('deck'), false
+  if (step.do === 'ask') return (wanted = step.id), open('palette'), false
+  bridge.run(id, value)
+  return true
+}
+
+/** A setting's value here and now. */
+export const valueNow = (c: Command) => (c.is ? valueOf(current()!.settings, c.id.slice(4), HERE) : undefined)
+export const knobOf = (id: string) => (id.startsWith('set:') ? KNOBS[id.slice(4)] : undefined)

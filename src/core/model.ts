@@ -628,7 +628,7 @@ export interface ClerkLine {
   text: string
 }
 
-export type HotkeyAction = 'plus' | 'capture' | 'find' | 'ask' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'chore' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | 'webOff' | 'eyes' | RuleHotkey
+export type HotkeyAction = 'plus' | 'capture' | 'find' | 'palette' | 'ask' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'chore' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | 'webOff' | 'eyes' | RuleHotkey
 
 /** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
 export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay' | 'ruleBg3Loading'
@@ -671,6 +671,8 @@ export interface Settings {
   /** macOS: the running block's clock beside the menu bar tomato. */
   trayTimer: boolean
   hotkeys: Record<HotkeyAction, string>
+  /** A global shortcut of its own for anything else that can be done or set, by its id in shared/commands.ts: a setting, a page, a ledger, a task. */
+  ownKeys: Record<string, string>
   /** On a Mac, when a shortcut made of Option, or Option and Shift, answers with Control added as well: while macOS guards the keyboard and holds it back (shared/accelerator.ts), always, or never. */
   controlToo: 'guarded' | 'always' | 'never'
   /** In-app keys the user changed, by action id, up to two keys each. Missing ids use the HUD's defaults; syncs with the account. */

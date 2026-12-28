@@ -6,6 +6,7 @@ import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { dispatch } from '../store'
 import { plan } from './Capture'
 import { tip } from '../lib/tips'
+import { useDraft } from '../lib/useDraft'
 
 // Search and capture in one line. Typing narrows the open tasks and the couch list; Enter starts
 // the one selected. A line nothing matches is a new task, read the way the capture box reads it.
@@ -17,7 +18,7 @@ const rowId = (i: number) => `find-row-${i}`
 const titleOf = (f: FoundTask) => (f.kind === 'entry' ? f.entry.title : f.item.title)
 
 export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
-  const [text, setText] = useState('')
+  const [text, setText] = useDraft('find', 'find-input')
   const [picked, setPicked] = useState(0)
   const query = text.trim()
   // Always a task here: Find starts what it makes, or adds it with Shift+Enter; orders to the clerk go to Capture.
@@ -41,6 +42,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
       if (!go) return
       go()
     }
+    setText('')
     close()
   }
 
@@ -48,6 +50,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
   const add = () => {
     if (!query || !create.run) return
     create.run()
+    setText('')
     close()
   }
 

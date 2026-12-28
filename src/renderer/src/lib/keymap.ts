@@ -1,10 +1,11 @@
 // The keymap: every in-app key, by scope, with its default; what the user changed lives in
 // settings.keymap and syncs with the account. The global hotkeys (settings.hotkeys) stay
 // Electron accelerators owned by the shell; the Keymap screen shows them under Anywhere.
-import { RULE_HOTKEY, RULE_NAME, type AutoSwitchRules, type HotkeyAction, type RuleHotkey, type Settings } from '@core/index'
+import { RULE_HOTKEY, type HotkeyAction, type RuleHotkey, type Settings } from '@core/index'
+import { HOTKEY_LABELS } from '../../../shared/commands'
 import { IS_MAC, MODIFIER_KEYS, physicalKey } from './keys'
 
-export type Scope = 'global' | 'plus' | 'capture' | 'find' | 'switcher' | 'deck' | 'list' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
+export type Scope = 'global' | 'own' | 'plus' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'list' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
 
 export interface KeyDef {
   id: string
@@ -22,9 +23,11 @@ export interface KeyDef {
 
 export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'global', title: 'Anywhere', blurb: 'System-wide, with a modifier, so no other app sees them.' },
+  { id: 'own', title: 'Keys of your own', blurb: 'System-wide too, for anything in Do anything: Tab on a line there gives it one.' },
   { id: 'plus', title: 'Swap menu', blurb: 'While the swap menu is open, with the swap key\'s modifier still held or not. Keys by position.' },
   { id: 'capture', title: 'Capture box', blurb: 'While typing a line.' },
   { id: 'find', title: 'Find or start', blurb: 'While searching your tasks.' },
+  { id: 'palette', title: 'Do anything', blurb: 'While the box with everything in it is open.' },
   { id: 'switcher', title: 'Task switcher', blurb: 'While holding the switch key. Press its letter again to step down the list; let go to switch.' },
   { id: 'deck', title: 'Deck', blurb: 'While the deck is open.' },
   { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list, the AI plans. Keys act on the selected row.' },
@@ -35,34 +38,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'keymap', title: 'This screen', blurb: '' },
 ]
 
-export const GLOBAL_ACTIONS: [HotkeyAction, string][] = [
-  ['plus', 'Swap menu'],
-  ['capture', 'Capture'],
-  ['find', 'Find a task, or start a new one'],
-  ['ask', 'Ask AI: type or say it, with a picture of your screen'],
-  ['deck', 'Deck'],
-  ['pause', 'Hold and resume'],
-  ['skipRest', 'Skip rest and return to the task'],
-  ['hide', 'Hide the HUD'],
-  ['switch', 'Switch tasks: tap for the last one, hold for the list'],
-  ['clear', 'Clear what is on the desk, a task or a couch item; in a rest, its chore is done'],
-  ['chore', 'Another chore than the one a rest asks for'],
-  ['move', 'Move the tomato by keyboard'],
-  ['drawer', 'Quick drawer for what is on the desk'],
-  ['schedule', 'The schedule: the deck on the Calendar'],
-  ['scheduled', 'Switch to what the schedule says now'],
-  ['gaming', 'Gaming mode: every other shortcut off, and on again'],
-  ['switchLog', 'Switch log: what moved the desk, and why'],
-  ['immersive', 'Immersive: this screen becomes the timer, and back'],
-  ['tipsForce', 'Force mode: a click a key does waits for the key, on and off'],
-  ['tips', 'Tips for the mouse, on and off'],
-  ['voice', 'Voice asleep and awake, while it is on'],
-  ['voiceTalk', 'Narration: voice asks out loud, on and off'],
-  ['webOff', "The browser's triggers, off and on again"],
-  ['eyes', 'Eye break, on and off'],
-  // Each auto switch rule, set beside its switch under Settings, Auto switch.
-  ...(Object.keys(RULE_HOTKEY) as (keyof AutoSwitchRules)[]).map((r): [HotkeyAction, string] => [RULE_HOTKEY[r], `${RULE_NAME[r]}, on and off`]),
-]
+export const GLOBAL_ACTIONS = HOTKEY_LABELS
 
 /** The auto switch rules' hotkeys, which Settings shows beside each rule rather than with the others. */
 export const RULE_HOTKEYS = new Set<HotkeyAction>(Object.values(RULE_HOTKEY) as RuleHotkey[])
@@ -92,6 +68,14 @@ export const KEYS: KeyDef[] = [
   { id: 'find.add', scope: 'find', label: 'Create the line as a task, without starting it', keys: ['Shift+Enter'], note: 'Whatever is selected: the typed line becomes a new task, filed as the capture box files it, and the desk stays as it is.' },
   { id: 'find.down', scope: 'find', label: 'Next result', keys: ['ArrowDown'] },
   { id: 'find.up', scope: 'find', label: 'Previous result', keys: ['ArrowUp'] },
+
+  { id: 'palette.run', scope: 'palette', label: 'Do it', keys: ['Enter'], note: 'A switch turns the other way; a choice or a number opens' },
+  { id: 'palette.stay', scope: 'palette', label: 'Do it and keep the box open', keys: ['Shift+Enter'] },
+  { id: 'palette.key', scope: 'palette', label: 'Give the line a shortcut of its own', keys: ['Tab'], note: 'Then press the keys. Backspace takes it away' },
+  { id: 'palette.down', scope: 'palette', label: 'Next line', keys: ['ArrowDown'] },
+  { id: 'palette.up', scope: 'palette', label: 'Previous line', keys: ['ArrowUp'] },
+  { id: 'palette.more', scope: 'palette', label: 'A setting on, up or to its next choice', keys: ['ArrowRight'] },
+  { id: 'palette.less', scope: 'palette', label: 'A setting off, down or to the choice before', keys: ['ArrowLeft'] },
 
   { id: 'switcher.down', scope: 'switcher', label: 'Older task', keys: ['ArrowDown'] },
   { id: 'switcher.up', scope: 'switcher', label: 'Newer task', keys: ['ArrowUp'] },

@@ -182,18 +182,18 @@ function AskingWith({ v, set, b, mine }: { v: VoiceSettings; set: SetVoice; b: N
         </label>
       )}
       {who && !v.askModel && <Askers v={v} set={set} who={who} mine={mine} />}
-      {!v.askModel && <Seg label="Claude and ChatGPT take" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />}
+      {!v.askModel && <Seg knob="voice.askWith" label="Claude and ChatGPT take" value={v.askWith} options={[{ id: 'better', label: 'The better model' }, { id: 'quick', label: 'The quickest' }]} onChange={(askWith) => set({ askWith })} />}
       {who?.plans.map((p) => <Plan key={p.id} p={p} b={b} />)}
-      <Seg label="Send a picture of my screen" value={v.askScreen} options={SCREENS} onChange={(askScreen) => (set({ askScreen }), askScreen !== 'off' && b.letSee())} />
+      <Seg knob="voice.askScreen" label="Send a picture of my screen" value={v.askScreen} options={SCREENS} onChange={(askScreen) => (set({ askScreen }), askScreen !== 'off' && b.letSee())} />
       {who && v.askScreen !== 'off' && who.sees === false && (
         <div className="voice-stands" role="status">
           <span>macOS lets Mayorly see no screen yet. Turn Mayorly on in System Settings, Privacy & Security, Screen & System Audio Recording.</span>
           <button type="button" className="btn primary" onClick={() => b.letSee()}>Open that page</button>
         </div>
       )}
-      <Seg label="The answer comes up" value={v.askPlace} options={[{ id: 'side', label: 'Down the side' }, { id: 'window', label: 'In a window' }]} onChange={(askPlace) => set({ askPlace })} />
+      <Seg knob="voice.askPlace" label="The answer comes up" value={v.askPlace} options={[{ id: 'side', label: 'Down the side' }, { id: 'window', label: 'In a window' }]} onChange={(askPlace) => set({ askPlace })} />
       <div className="checks">
-        <Check label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
+        <Check knob="voice.askWeb" label="Let it look things up on the web" value={v.askWeb} onChange={(askWeb) => set({ askWeb })} />
       </div>
       <p className="field-help">
         {by === 'keys' ? (who!.keys.length ? 'Your AI key answers, which is paid by use. ' : 'Nobody can answer yet: sign in to one of the two above, or add an AI key. ') : by === 'turns' ? 'Your plans answer, with no key. ' : by ? 'Your plan answers, with no key. ' : ''}

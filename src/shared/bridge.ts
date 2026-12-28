@@ -1,3 +1,4 @@
+import type { Told } from './tell'
 import type { GoogleAccount } from './gcal'
 import type { PlanId } from './ai/plans'
 import type { TeamView } from './team'
@@ -22,13 +23,14 @@ import type { PanelWhere, Rect } from './pet'
 /** field: the passive HUD, clicks fall through to your apps. The rest take focus. */
 /** drawer: the quick drawer beside the pet, for what is on the desk. On a Mac it is the shell's own window (?drawer), never this one. */
 /** switchLog: the recent switches of the desk under the pet, the same way (?switchlog on a Mac). */
-export type UiMode = 'field' | 'plus' | 'deck' | 'capture' | 'find' | 'switcher' | 'drawer' | 'switchLog'
+export type UiMode = 'field' | 'plus' | 'deck' | 'capture' | 'find' | 'palette' | 'switcher' | 'drawer' | 'switchLog'
 
 /** Hotkey-driven requests from the shell to the HUD. `close` returns to field mode (the window lost focus). */
 /** Option+digit while the Plus menu is open: pick that number in the arm you are on; 0 is the couch. */
 export type PickCommand = `pick-${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
 /** arm-* and pick-*: Option+arrow or digit while the Plus menu is open, taken by the shell so they land even before the window has the keyboard. */
-export type Command = 'plus' | 'aiKeys' | 'capture' | 'find' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
+/** `run:` and an id out of shared/commands.ts: what only the page can do of it, for a shortcut of one's own. */
+export type Command = `run:${string}` | 'plus' | 'aiKeys' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'feedback' | 'schedule' | 'drawer' | 'switchLog' | 'immersive' | 'close' | 'move' | 'arm-up' | 'arm-down' | 'arm-left' | 'arm-right' | PickCommand
 
 /** How the pet's caption reads: plain, the schedule's quiet breathing line, or a notice (a switch, a failure), which sits clear of the task's name, and one that must be read over an open panel too. */
 export type CaptionStyle = 'scheduled' | 'notice' | 'must' | 'bar'
@@ -479,6 +481,10 @@ export interface Bridge {
     /** The plan's own feed address on the server, for Google to subscribe to. get: the address or null; create: made if missing; rotate: a fresh one; drop: none. Needs an account. */
     feed(op: 'get' | 'create' | 'rotate' | 'drop'): Promise<string | null>
   }
+  /** Anything out of the list of everything (shared/commands.ts), by its id; `value`: what a setting should be. The pet says what came of it. */
+  run(id: string, value?: unknown): void
+  /** Asked for in one's own words, typed (shared/tell.ts); `picked`: a task out of those it asked about. */
+  tell(text: string, picked?: string): Promise<Told>
   /** What the clerk is doing right now, for the pet to say. */
   onClerk(fn: (n: ClerkNotice) => void): () => void
   onClerkAsk(fn: (q: ClerkQuestion) => void): () => void
@@ -719,6 +725,8 @@ export const IPC = {
   immersiveToggle: 'mayorly:immersive-toggle',
   hotkeyFailures: 'mayorly:hotkey-failures',
   hotkeysHold: 'mayorly:hotkeys-hold',
+  run: 'mayorly:run',
+  tell: 'mayorly:tell',
   keyGuard: 'mayorly:key-guard',
   keyGuardGet: 'mayorly:key-guard-get',
   birthdaysGet: 'mayorly:birthdays-get',

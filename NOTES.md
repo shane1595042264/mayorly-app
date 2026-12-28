@@ -4,6 +4,15 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## One key for everything
+
+- Option+K (Alt+K on a PC) opens Do anything: every setting, page, ledger, task and action in one box. Type what you want. "focus 45" sets it, "sound off" turns it off, and other words find it too: "make the letters bigger".
+- It takes a whole sentence as well, "move the dentist to Friday", and answers there. Undo is right under the answer.
+- Any line in that box can have its own shortcut, from any app: press Tab on it, then the keys. In Settings every setting has a Key mark that does the same, and the Keymap lists them all.
+- The numbers in the swap menu work in every arm now. In Mode and Orders they did nothing.
+- A line you had begun in Capture, Find or a form is still there when the box closes on you and you open it again. <!-- phone: A line you had begun in Capture is still there when the sheet closes and you open it again. -->
+- Force mode for tips starts off for new people, whose first clicks it swallowed. Yours stays as you have it.
+
 ## Spoken questions to ChatGPT count, and a key for the eye break
 
 - A question you dictate in ChatGPT's Mac app and send from there switches your task now. ChatGPT hides its message box while you talk, so Mayorly saw nothing written and took the answer for one that began by itself. A suggestion you click counts too, and so does a question that takes ChatGPT a while to start on.

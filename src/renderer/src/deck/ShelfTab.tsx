@@ -6,6 +6,7 @@ import {
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../lib/glyphs'
 import { ArtIcon } from '../lib/Pixel'
 import { bridge } from '../bridge'
+import { onDeckTab, takeLedger } from '../lib/deckTab'
 import { distinctTheme, ledgerVars, THEME_COLORS } from '../lib/themes'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { cycleLedger, useListKeys } from '../lib/listkeys'
@@ -36,7 +37,9 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
   const now = useNow(10_000)
   const today = dayStats(s, startOfDay(now), now)
   const [editing, setEditing] = useState<string | null>(null)
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(() => takeLedger())
+  // Asked for by its name from the box with everything in it.
+  useEffect(() => onDeckTab(() => { const id = takeLedger(); if (id) setOpen(id) }), [])
   const slots = Array.from({ length: LEDGER_CAP }, (_, i) => s.ledgers[i] ?? null)
   const firstEmpty = slots.findIndex((l) => l === null)
 

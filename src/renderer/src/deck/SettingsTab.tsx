@@ -4,19 +4,21 @@ import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, R
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
+import type { AreaId } from '../../../shared/commands'
 import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
 import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB_TRIGGERS, webUntil } from '../../../shared/weboff'
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
-import { acceleratorOf, hotkeyLabel, hotkeyRefusal, IS_MAC, MODIFIER_KEYS, modifiersOf } from '../lib/keys'
+import { hotkeyLabel, IS_MAC } from '../lib/keys'
+import { useHotkeyCapture } from '../lib/keyCapture'
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
 import { aiReads, current, dispatch, useAccount, useAi, useNow, useSyncStatus } from '../store'
 import { readerWords } from '../../../shared/ask'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
 import type { GoogleAccount } from '../../../shared/gcal'
-import { onDeckTab, requestDeckTab, takeSettingsArea } from '../lib/deckTab'
+import { onDeckTab, requestDeckTab, takeSettingsArea, takeSettingsSection } from '../lib/deckTab'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
 import { ArtIcon } from '../lib/Pixel'
@@ -24,16 +26,14 @@ import type { ArtId } from '../lib/art'
 import { SoundSearch } from './SoundSearch'
 import { HoursFields, PLAN_HELP, PlanFields, SessionFields, WorkFields } from './PlanSettings'
 import { dayKey } from '../../../shared/windows'
-import { SettingsSearch } from '../lib/settingsSearch'
+import { jumpTo, SettingsSearch } from '../lib/settingsSearch'
 import { tip } from '../lib/tips'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
-import { Check, Row, Seg } from './SettingsParts'
+import { Check, KeyMark, Row, Seg } from './SettingsParts'
 import { VoiceArea } from './VoiceArea'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
-
-type AreaId = 'timer' | 'switch' | 'voice' | 'sound' | 'pet' | 'calendar' | 'clerk' | 'keys' | 'account' | 'admin'
 
 /**
  * Settings is one view per area, picked from the rail, so a section is never lost in a long page.
@@ -73,11 +73,21 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
     const asked = takeSettingsArea()
     return areas.find((a) => a.id === asked)?.id ?? (areas.some((a) => a.id === lastArea) ? lastArea : 'timer')
   })
+  // One of its sections, by its title: shown as a result of the search is.
+  const showSection = () => {
+    const title = takeSettingsSection()
+    if (title) window.setTimeout(() => {
+      const at = [...(page.current?.querySelectorAll<HTMLElement>('.side-title') ?? [])].find((x) => x.textContent === title)
+      if (at) jumpTo(at.closest<HTMLElement>('.setting-row') ?? at)
+    }, 120)
+  }
   useEffect(() => onDeckTab(() => {
     const asked = takeSettingsArea()
     const to = AREAS.find((a) => a.id === asked)
     if (to) go(to.id)
+    showSection()
   }), [])
+  useEffect(showSection, [])
   useEffect(() => {
     lastArea = area
   }, [area])
@@ -178,13 +188,13 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               </Row>
             )}
             <ChoresRow s={s} set={(chores) => set({ chores })} />
-            <EyesRow eyes={st.eyes} set={(eyes) => set({ eyes })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
+            <EyesRow eyes={st.eyes} set={(eyes) => set({ eyes })} hotkeys={st.hotkeys} />
           </Area>
 
           {kind === 'electron' && (
             <Area id="switch" title="Auto switch" lede="Rules that change the task on the desk for you." open={area}>
               <BrowserRow st={st} set={set} />
-              <AutoSwitchRows off={st.webOff} setOff={(webOff) => set({ webOff })} rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} setHotkeys={(hotkeys) => set({ hotkeys })} />
+              <AutoSwitchRows off={st.webOff} setOff={(webOff) => set({ webOff })} rules={st.autoSwitch} set={(autoSwitch) => set({ autoSwitch })} hotkeys={st.hotkeys} />
             </Area>
           )}
 
@@ -197,7 +207,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           <Area id="sound" title="Sound and impact" open={area}>
             <Row scope="sound" title="Sound cues" desc="Every sound off or on, the alarms included: the switch's thud, a task's ding, a tomato." setting="sound, sound cues, switch sound, thud, mute, audio">
               <div className="checks">
-                <Check label="Sound cues" value={st.sound} onChange={(sound) => set({ sound })} />
+                <Check knob="sound" label="Sound cues" value={st.sound} onChange={(sound) => set({ sound })} />
               </div>
             </Row>
             <ImpactRow impact={st.impact} set={(impact) => set({ impact })} />
@@ -223,15 +233,15 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
                     <input type="range" min={0.7} max={1.6} step={0.05} value={st.hudScale} onChange={(e) => set({ hudScale: Number(e.target.value) })} />
                     <span className="field-help mono num">{Math.round(st.hudScale * 100)}%</span>
                   </label>
-                  <ScopeMark k="hudScale" what="Scale" />
+                  <span className="marks"><KeyMark knob="hudScale" /><ScopeMark k="hudScale" what="Scale" /></span>
                 </div>
               </div>
             </Row>
             <Row scope="text" title="Text size" desc="Per area. The pet grows with its task line." setting="text size, font, zoom, bigger, smaller">
               <div className="rules rules-3">
-                <TextSize label="Pet" value={st.text.pet} onChange={(pet) => set({ text: { ...st.text, pet } })} />
-                <TextSize label="Deck" value={st.text.deck} onChange={(deck) => set({ text: { ...st.text, deck } })} />
-                <TextSize label="Swap menu" value={st.text.plus} onChange={(plus) => set({ text: { ...st.text, plus } })} />
+                <TextSize knob="text.pet" label="Pet" value={st.text.pet} onChange={(pet) => set({ text: { ...st.text, pet } })} />
+                <TextSize knob="text.deck" label="Deck" value={st.text.deck} onChange={(deck) => set({ text: { ...st.text, deck } })} />
+                <TextSize knob="text.plus" label="Swap menu" value={st.text.plus} onChange={(plus) => set({ text: { ...st.text, plus } })} />
               </div>
             </Row>
             {bridge.usage && (
@@ -294,9 +304,9 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               setting="tips, force mode, mouse, learn the keys, shortcuts"
             >
               <div className="checks">
-                <Check label={`Tips when you click something a key does (${hotkeyLabel(st.hotkeys.tips)})`} value={st.tips.on} onChange={(on) => set({ tips: { ...st.tips, on } })} />
-                <Check label={`Force mode: the click waits for the key (${hotkeyLabel(st.hotkeys.tipsForce)})`} value={st.tips.force} onChange={(force) => set({ tips: { ...st.tips, force } })} />
-                <Check label="Echo the keys you press, with a combo for keys in a row" value={st.tips.echo} onChange={(echo) => set({ tips: { ...st.tips, echo } })} />
+                <Check knob="tips.on" label={`Tips when you click something a key does (${hotkeyLabel(st.hotkeys.tips)})`} value={st.tips.on} onChange={(on) => set({ tips: { ...st.tips, on } })} />
+                <Check knob="tips.force" label={`Force mode: the click waits for the key (${hotkeyLabel(st.hotkeys.tipsForce)})`} value={st.tips.force} onChange={(force) => set({ tips: { ...st.tips, force } })} />
+                <Check knob="tips.echo" label="Echo the keys you press, with a combo for keys in a row" value={st.tips.echo} onChange={(echo) => set({ tips: { ...st.tips, echo } })} />
               </div>
             </Row>
             <Row
@@ -312,7 +322,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             >
               <div className="hotkeys">
                 {GLOBAL_ACTIONS.filter(([action]) => !RULE_HOTKEYS.has(action) && action !== 'webOff' && action !== 'eyes').map(([action, label]) => (
-                  <HotkeyField key={action} action={action} label={label} hotkeys={st.hotkeys} onCommit={(v) => set({ hotkeys: { ...st.hotkeys, [action]: v } })} />
+                  <HotkeyField key={action} action={action} label={label} onCommit={(v) => set({ hotkeys: { ...st.hotkeys, [action]: v } })} />
                 ))}
               </div>
             </Row>
@@ -381,8 +391,8 @@ function ImpactRow({ impact, set }: { impact: ImpactSettings; set: (i: ImpactSet
         })}
       </div>
       <div className="checks">
-        <Check label="On every screen" value={impact.everyScreen} onChange={(everyScreen) => set({ ...impact, everyScreen })} />
-        <Check label="Say it big in the middle of the screen: Switched to, Done, Rest" value={impact.words} onChange={(words) => set({ ...impact, words })} />
+        <Check knob="impact.everyScreen" label="On every screen" value={impact.everyScreen} onChange={(everyScreen) => set({ ...impact, everyScreen })} />
+        <Check knob="impact.words" label="Say it big in the middle of the screen: Switched to, Done, Rest" value={impact.words} onChange={(words) => set({ ...impact, words })} />
       </div>
     </Row>
   )
@@ -882,7 +892,7 @@ function BrowserRow({ st, set }: { st: Settings; set: (p: Partial<Settings>) => 
   const off = webAllOff(st)
   const some = WEB_TRIGGERS.filter((t) => st.autoSwitch[t.rule] && st.webOff[t.id])
   const next = webNext(st.webOff)
-  const key = useHotkeyCapture('webOff', st.hotkeys, (v) => set({ hotkeys: { ...st.hotkeys, webOff: v } }))
+  const key = useHotkeyCapture('webOff')
   const turn = (min: number | null) => set({ webOff: webSet(st.webOff, webUntil(min, Date.now())) })
   return (
     <Row
@@ -913,13 +923,12 @@ function BrowserRow({ st, set }: { st: Settings; set: (p: Partial<Settings>) => 
   )
 }
 
-function AutoSwitchRows({ off, setOff, rules, set, hotkeys, setHotkeys }: {
+function AutoSwitchRows({ off, setOff, rules, set, hotkeys }: {
   off: WebOff
   setOff: (o: WebOff) => void
   rules: AutoSwitchRules
   set: (r: AutoSwitchRules) => void
   hotkeys: Settings['hotkeys']
-  setHotkeys: (h: Settings['hotkeys']) => void
 }) {
   return (
     <>
@@ -936,7 +945,6 @@ function AutoSwitchRows({ off, setOff, rules, set, hotkeys, setHotkeys }: {
               setOff={setOff}
               onChange={(on) => set({ ...rules, [r.key]: on })}
               hotkeys={hotkeys}
-              onKey={(v) => setHotkeys({ ...hotkeys, [RULE_HOTKEY[r.key]]: v })}
             />
           ))}
         </Row>
@@ -950,7 +958,7 @@ function AutoSwitchRows({ off, setOff, rules, set, hotkeys, setHotkeys }: {
  * does, two lines of that until More opens the rest. With a key set, the switch carries a tip, so a
  * click on it shows the key (and in force mode waits for it).
  */
-function SwitchRule({ rule, label, help, value, off, setOff, onChange, hotkeys, onKey }: {
+function SwitchRule({ rule, label, help, value, off, setOff, onChange, hotkeys }: {
   rule: keyof AutoSwitchRules
   label: string
   help: string
@@ -959,11 +967,10 @@ function SwitchRule({ rule, label, help, value, off, setOff, onChange, hotkeys, 
   setOff: (o: WebOff) => void
   onChange: (v: boolean) => void
   hotkeys: Settings['hotkeys']
-  onKey: (v: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const action = RULE_HOTKEY[rule]
-  const key = useHotkeyCapture(action, hotkeys, onKey)
+  const key = useHotkeyCapture(action)
   const web = webOf(rule)
   const until = value && web ? off[web] : 0
   return (
@@ -1276,8 +1283,8 @@ function KeySyncRow({ sync }: { sync: AiKeySync }) {
   )
 }
 
-function EyesRow({ eyes, set, hotkeys, setHotkeys }: { eyes: EyeSettings; set: (e: EyeSettings) => void; hotkeys: Settings['hotkeys']; setHotkeys: (h: Settings['hotkeys']) => void }) {
-  const key = useHotkeyCapture('eyes', hotkeys, (v) => setHotkeys({ ...hotkeys, eyes: v }))
+function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettings) => void; hotkeys: Settings['hotkeys'] }) {
+  const key = useHotkeyCapture('eyes')
   const [says, setSays] = useState('')
   useEffect(() => {
     if (!eyes.on) return setSays('')
@@ -1299,7 +1306,7 @@ function EyesRow({ eyes, set, hotkeys, setHotkeys }: { eyes: EyeSettings; set: (
     >
       <div className="checks">
         <div className="switch-rule-head">
-          <Check scope="eyes.on" label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} tip={hotkeys.eyes ? tip('hotkey:eyes') : undefined} />
+          <Check scope="eyes.on" knob={null} label="Black out the screen for 20 seconds every 20 minutes" value={eyes.on} onChange={(on) => set({ ...eyes, on })} tip={hotkeys.eyes ? tip('hotkey:eyes') : undefined} />
           <button
             type="button"
             {...key.box}
@@ -1337,11 +1344,11 @@ function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) =
       setting="chores, chore list, housework, rest, prompt, cleaning, dishes, laundry, routine, habit, every day, weekly, repeat, next chore, one after another, keep asking, overdue, missed, add up, accumulate, chore debt"
     >
       <div className="checks">
-        <Check scope="chores" label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
-        <Check label="Once it is done, ask for the next, until the rest is over" value={c.keep} onChange={(keep) => set({ ...c, keep })} />
+        <Check scope="chores" knob="chores.on" label="Ask for a chore when a rest starts" value={c.on} onChange={(on) => set({ ...c, on })} />
+        <Check knob="chores.keep" label="Once it is done, ask for the next, until the rest is over" value={c.keep} onChange={(keep) => set({ ...c, keep })} />
       </div>
       <div className="rules chore-how">
-        <Seg label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
+        <Seg knob="chores.pick" label="Which one" value={c.pick} options={[{ id: 'order', label: 'In turn' }, { id: 'random', label: 'Random' }, { id: 'choose', label: 'I pick' }]} onChange={(pick) => set({ ...c, pick })} />
       </div>
       <p className="field-help">{n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`} One you add while a rest is on is asked for in that rest. What is on the list, how often each comes up and whether missed ones add up is on the Chores tab. The list is the same on all your devices.</p>
       <button type="button" className="btn" onClick={() => requestDeckTab('Chores')}><Broom size={14} /> Open the chores</button>
@@ -1407,105 +1414,6 @@ function HouseRuleRow({ id, text, learned }: { id: string; text: string; learned
   )
 }
 
-/** A label's first word in lower case, unless it is an acronym: "Auto switch" is "auto switch", "AI" stays. */
-const lowerFirst = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)
-
-/**
- * Listening for a global hotkey: click the box (or Enter on it), press the new combo, and it is
- * kept. While the box listens the shell lets go of every global shortcut (`holdHotkeys`), so a combo
- * already in use reaches the box instead of running. Esc, or a click away, keeps the old one;
- * Backspace or Delete leaves the action without a key. Returns the box's props and the line under it.
- */
-function useHotkeyCapture(action: HotkeyAction, hotkeys: Settings['hotkeys'], onCommit: (v: string) => void) {
-  const value = hotkeys[action]
-  const [listening, setListening] = useState(false)
-  const [held, setHeld] = useState('')
-  const [say, setSay] = useState<string | null>(null)
-  // The keys are read through a ref, so the listener (and the shell's hold) lasts the whole press.
-  const now = useRef({ value, hotkeys, onCommit })
-  now.current = { value, hotkeys, onCommit }
-  useEffect(() => {
-    if (!listening) return
-    bridge.holdHotkeys?.(true)
-    const stop = () => {
-      setListening(false)
-      setHeld('')
-    }
-    const onKey = (e: KeyboardEvent) => {
-      // Nothing else in the app hears these keys while the box listens.
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      // The modifiers held so far show in the box as they go down and up.
-      if (MODIFIER_KEYS.has(e.key)) {
-        // A modifier let go is no longer held, whatever its own keyup event says.
-        const gone = e.type === 'keyup' ? ({ Control: 'Ctrl', Alt: 'Alt', Shift: 'Shift', Meta: IS_MAC ? 'Cmd' : 'Super' } as Record<string, string>)[e.key] : undefined
-        setHeld(modifiersOf(e).split('+').filter((m) => m && m !== gone).join('+'))
-        return
-      }
-      if (e.type === 'keyup') return
-      const bare = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
-      if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        setSay(null)
-        stop()
-        return
-      }
-      const { value: was, hotkeys: all, onCommit: commit } = now.current
-      if (bare && (e.key === 'Backspace' || e.key === 'Delete')) {
-        setSay(null)
-        stop()
-        if (was) {
-          sfx.tick()
-          commit('')
-        }
-        return
-      }
-      const accel = acceleratorOf(e)
-      if (!accel) {
-        setSay(hotkeyRefusal(e))
-        return
-      }
-      const other = GLOBAL_ACTIONS.find(([a]) => a !== action && all[a] === accel)
-      if (other) {
-        setSay(`${hotkeyLabel(accel)} is already ${lowerFirst(other[1].split(/[,:]/)[0])}. Press another`)
-        return
-      }
-      setSay(null)
-      stop()
-      if (accel !== was) {
-        sfx.tick()
-        commit(accel)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    window.addEventListener('keyup', onKey, true)
-    return () => {
-      window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('keyup', onKey, true)
-      bridge.holdHotkeys?.(false)
-    }
-  }, [listening, action])
-  const box = {
-    className: `hotkey-box mono ${listening ? 'is-listening' : ''} ${say ? 'invalid' : ''} ${!value && !listening ? 'is-empty' : ''}`,
-    onClick: () => {
-      setSay(null)
-      setHeld('')
-      setListening((on) => !on)
-    },
-    onBlur: () => {
-      setListening(false)
-      setHeld('')
-      setSay(null)
-    },
-    children: listening ? (held ? `${hotkeyLabel(held)}+` : 'Press the new keys') : value ? hotkeyLabel(value) : 'No key',
-  }
-  const note = say ? (
-    <span className="field-error">{say}</span>
-  ) : listening ? (
-    <span className="field-help">{value ? `Esc keeps ${hotkeyLabel(value)}, Backspace leaves it without a key` : 'Esc leaves it without a key'}</span>
-  ) : null
-  return { value, listening, box, note }
-}
-
 /** A Mac beside a password box, where macOS holds back every shortcut made of Option and a letter: when the same with Control added answers, and whether that is so now. */
 function KeyGuardRow({ s, set }: { s: MayorlyState; set: (patch: Partial<Settings>) => void }) {
   const st = s.settings
@@ -1535,7 +1443,7 @@ function KeyGuardRow({ s, set }: { s: MayorlyState; set: (patch: Partial<Setting
       desc={`While any app guards what is typed, for a password box even in a browser without a window, or by Terminal's Secure Keyboard Entry, macOS keeps shortcuts made of Option and a letter from every other app: ${hotkeyLabel(held)} does nothing. With Control added they get through.`}
       setting="shortcuts do nothing, not working, dead keys, password, secure input, control, option"
     >
-      <Seg label="They answer with Control added" value={st.controlToo} options={[{ id: 'guarded', label: 'Only then' }, { id: 'always', label: 'Always' }, { id: 'never', label: 'Never' }]} onChange={(controlToo) => set({ controlToo })} />
+      <Seg knob="controlToo" label="They answer with Control added" value={st.controlToo} options={[{ id: 'guarded', label: 'Only then' }, { id: 'always', label: 'Always' }, { id: 'never', label: 'Never' }]} onChange={(controlToo) => set({ controlToo })} />
       <p className="field-help">{one || st.controlToo === 'never' ? says : `${others.join(' and ') || 'Something else'} uses Control and Option with these keys itself, so none is added while it runs.`}</p>
       {is?.on !== undefined && is?.on !== null && <p className="field-help">{is.on ? 'macOS is holding them back right now.' : 'Nothing is held back right now.'}</p>}
       {one && st.controlToo !== 'never' && others.length > 0 && <p className="field-help">{others.join(' and ')} {others.length > 1 ? 'use' : 'uses'} Control and Option too: keys of {others.length > 1 ? 'theirs' : 'its own'} stay with {others.length > 1 ? 'them' : 'it'}.</p>}
@@ -1544,13 +1452,12 @@ function KeyGuardRow({ s, set }: { s: MayorlyState; set: (patch: Partial<Setting
 }
 
 /** A global hotkey in the Hotkeys area: its name, its box, and the way back to its default. */
-function HotkeyField({ action, label, hotkeys, onCommit }: {
+function HotkeyField({ action, label, onCommit }: {
   action: HotkeyAction
   label: string
-  hotkeys: Settings['hotkeys']
   onCommit: (v: string) => void
 }) {
-  const key = useHotkeyCapture(action, hotkeys, onCommit)
+  const key = useHotkeyCapture(action)
   const def = DEFAULT_HOTKEYS[action]
   return (
     <div className="field">
@@ -1744,13 +1651,16 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
   )
 }
 
-function TextSize({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+function TextSize({ knob, label, value, onChange }: { knob: string; label: string; value: number; onChange: (n: number) => void }) {
   return (
+    <div className="scoped-field">
     <label className="field">
       <span className="field-label caps">{label}</span>
       <input type="range" min={TEXT_MIN} max={TEXT_MAX} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} />
       <span className="field-help mono num">{Math.round(value * 100)}%</span>
     </label>
+    <span className="marks"><KeyMark knob={knob} /></span>
+    </div>
   )
 }
 
@@ -1782,7 +1692,7 @@ function Num({ label, help, value, min, max, step = 1, scope, onChange }: { labe
         />
         <span className="field-help">{help}</span>
       </label>
-      <ScopeMark k={scope} what={label} />
+      <span className="marks"><KeyMark knob={scope} /><ScopeMark k={scope} what={label} /></span>
     </div>
   )
 }
@@ -1815,7 +1725,7 @@ function BirthdayRow({ s }: { s: MayorlyState }) {
       desc="Birthdays saved in Contacts on your Mac or iPhone show on the calendar every year. Only each card's name and birthday are read; the year of birth stays out."
       setting="birthdays, contacts, birthday calendar, address book, anniversaries"
     >
-      {reads && <Check label="Read this Mac's Contacts" value={on} onChange={(v) => dispatch({ type: 'settings/update', patch: { birthdays: v } })} />}
+      {reads && <Check knob="birthdays" label="Read this Mac's Contacts" value={on} onChange={(v) => dispatch({ type: 'settings/update', patch: { birthdays: v } })} />}
       {reads && on && st && (
         <div className="switch-rule-link" role="status">
           {st.error ? (

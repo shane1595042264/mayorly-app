@@ -9,6 +9,7 @@ import { ChoreCard } from './hud/Chore'
 import { bridge } from './bridge'
 import { Capture } from './capture/Capture'
 import { Find } from './capture/Find'
+import { Palette } from './capture/Palette'
 import { Switcher } from './hud/Switcher'
 import { ClerkAsk } from './deck/ClerkAsk'
 import { Deck } from './deck/Deck'
@@ -37,6 +38,7 @@ import { onCalendarAsk } from './lib/calendarAsk'
 import { requestFeedback } from './lib/feedback'
 import { Answer, useAnswers } from './hud/Answer'
 import { requestDeckTab, requestSettings } from './lib/deckTab'
+import { run } from './lib/run'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { PlusMenu } from './plus/PlusMenu'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
@@ -507,6 +509,8 @@ export function App() {
           setMode('switcher')
           return
         }
+        // A shortcut of one's own on something this page does: a page of the deck, a number to choose.
+        if (cmd.startsWith('run:')) return void run(cmd.slice(4), undefined, setMode)
         recordUse(`global.${cmd}`)
         // Send feedback (the tray): the deck, with its feedback card open.
         if (cmd === 'feedback') {
@@ -547,7 +551,7 @@ export function App() {
           setMode('plus')
           return
         }
-        setMode(cur === cmd ? 'field' : cmd)
+        setMode(cur === cmd ? 'field' : (cmd as UiMode))
       }),
     [setMode],
   )
@@ -700,7 +704,7 @@ export function App() {
         {shown !== 'field' && shown !== 'drawer' && shown !== 'switcher' && shown !== 'switchLog' && (
           <motion.div
             key="vignette"
-            className={`vignette ${shown === 'capture' || shown === 'find' ? 'light' : ''}`}
+            className={`vignette ${shown === 'capture' || shown === 'find' || shown === 'palette' ? 'light' : ''}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -748,6 +752,7 @@ export function App() {
         {shown === 'deck' && <Deck key="deck" s={s} close={close} kind={bridge.kind} />}
         {shown === 'capture' && <Capture key="capture" s={s} close={close} />}
         {shown === 'find' && <Find key="find" s={s} close={close} />}
+        {shown === 'palette' && <Palette key="palette" s={s} close={close} open={setMode} />}
         {shown === 'switcher' && switcher && <Switcher key="switcher" s={s} rows={switcher.rows} at={switcher.at} point={pointSwitcher} pick={(i) => finishSwitcher(true, i)} />}
         {shown === 'drawer' && <Drawer key="drawer" s={s} close={close} style={drawerAt} />}
         {card && <ChoreCard key="chore" s={s} where={card.where} style={{ left: card.x + 4, top: card.y + 4, width: card.width - 8, height: card.height - 8 }} />}

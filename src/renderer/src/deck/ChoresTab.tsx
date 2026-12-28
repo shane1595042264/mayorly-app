@@ -12,6 +12,7 @@ import { requestSettings } from '../lib/deckTab'
 import { reveal, useListKeys } from '../lib/listkeys'
 import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
+import { useDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
 import { current, dispatch, useNow } from '../store'
 
@@ -158,7 +159,7 @@ export function ChoresTab({ s }: { s: MayorlyState }) {
 
 /** The line, and how often it comes up: what the words say, until you pick it yourself. */
 function Composer({ s, today, say }: { s: MayorlyState; today: string; say: (text: string | null) => void }) {
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useDraft('chore')
   const [picked, setPicked] = useState<When | null>(null)
   const [adds, setAdds] = useState(false)
   const line = choreLine(draft, today)

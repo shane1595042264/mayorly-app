@@ -16,6 +16,9 @@ export function isPick(c: Command): c is PickCommand {
   return c.startsWith('pick-')
 }
 
+/** The number on a tile, and the key that picks it: its own (0 is the couch), or its place in the arm. */
+export const digitOf = (o: { n?: number }, i: number): number => o.n ?? i + 1
+
 let hint: Arm | null = null
 const subs = new Set<(a: Arm) => void>()
 

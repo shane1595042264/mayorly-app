@@ -82,6 +82,8 @@ const bridge: Bridge = {
     dropGoogle: (account) => ipcRenderer.invoke(IPC.calGoogleDrop, account),
     feed: (op) => ipcRenderer.invoke(IPC.calFeed, op),
   },
+  run: (id, value) => ipcRenderer.send(IPC.run, id, value),
+  tell: (text, picked) => ipcRenderer.invoke(IPC.tell, text, picked),
   onClerk: (fn) => sub(IPC.clerk, fn),
   onClerkAsk: (fn) => sub(IPC.clerkAsk, fn),
   setMoving: (on) => ipcRenderer.send(IPC.moving, on),

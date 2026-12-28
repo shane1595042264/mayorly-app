@@ -1,17 +1,20 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, nextChore, onDeskId, shownChore, type Birthday, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
 import { BUILD } from '../shared/build'
+import { KNOBS, ownKeysOf, stepOf, valueOf, type On, type Shell } from '../shared/commands'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { modelName } from '../shared/ask'
 import { makeCapture } from '../shared/capture'
+import type { Room } from '../shared/meaning'
+import { makeTell } from '../shared/tell'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
@@ -658,6 +661,27 @@ function boot() {
     flush: () => void sync.flush(),
     poke: () => sync.poke(),
   })
+  // The same typed into Do anything: whoever types it means Mayorly, so all of it counts (shared/tell.ts).
+  const tell = makeTell({
+    state: () => engine.state,
+    now: Date.now,
+    act: (actions) => {
+      for (const a of actions) {
+        if (isDeviceOnly(a, engine.state)) engine.dispatch(a)
+        else engine.act(a, { cause: 'you', via: 'Asked for in words' })
+      }
+    },
+    capture: (line, landed) => captureLine(line, false, landed),
+    pickTask: (words, options) => clerk.pickTask(words, options),
+    get understand() {
+      return clerk.readers().names.length ? async (room: Room) => (await clerk.understand(room))?.steps ?? null : undefined
+    },
+    get more() {
+      return clerk.readers().names.length ? async <T>(q: { system: string; prompt: string }, read: (text: string) => T | null) => (await clerk.more(q, read))?.answer ?? null : undefined
+    },
+    tellMakers: (text) => (session ? toMakers({ text, screenshot: null }).then(() => null, (err) => (err instanceof Error ? err.message : String(err))) : Promise.resolve('sign in first, in Settings, Account')),
+  })
+  ipcMain.handle(IPC.tell, (_e, text: unknown, picked: unknown) => tell(String(text ?? '').slice(0, 1000), typeof picked === 'string' ? picked : undefined))
   // The trial that sets the level for starting a ledger goes to the log, line by line.
   clerk.onTuned = (lines) => {
     for (const line of lines) log.info('[clerk]', line)
@@ -920,7 +944,7 @@ function boot() {
   ipcMain.handle(IPC.getBuild, () => BUILD)
   ipcMain.handle(IPC.whatsNew, () => app.isPackaged && seenBuild() !== BUILD.commit)
   ipcMain.on(IPC.seenBuild, markSeen)
-  ipcMain.handle(IPC.exportState, async () => {
+  const exportState = async () => {
     dialogOpen = true
     try {
       const r = await saveDialog({ title: 'Export Mayorly data', defaultPath: `Mayorly-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] })
@@ -930,8 +954,9 @@ function boot() {
     } finally {
       dialogOpen = false
     }
-  })
-  ipcMain.handle(IPC.importState, async () => {
+  }
+  ipcMain.handle(IPC.exportState, exportState)
+  const importState = async () => {
     dialogOpen = true
     try {
       const r = await openDialog({ title: 'Import Mayorly data', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] })
@@ -948,7 +973,8 @@ function boot() {
     } finally {
       dialogOpen = false
     }
-  })
+  }
+  ipcMain.handle(IPC.importState, importState)
 
   const hear = (events: HudEvent[]) => {
     send(IPC.events, events)
@@ -1218,6 +1244,89 @@ function boot() {
     const said = `${twinned.length} shortcuts answer with Control added ${controlToo === 'always' ? 'at any time' : 'while macOS guards the keyboard'}${others.length ? `, none of them a key of ${others.join(' or ')}` : ''}`
     if (all && said !== saidTwins) log.info('[keys]', (saidTwins = said))
   }
+  // Nothing opens under the black of a forced eye break, where it would have the keyboard unseen.
+  const opens = (run: () => void) => () => void (eyes.forced() || run())
+  /** What each shortcut does. */
+  const handlers: Record<HotkeyAction, () => void> = {
+    plus: opens(() => {
+      command('plus')
+      if (overlay.mode !== 'plus') armsOn()
+    }),
+    capture: opens(() => command('capture')),
+    find: opens(() => command('find')),
+    palette: opens(() => command('palette')),
+    ask: opens(() => answers.open()),
+    deck: opens(() => command('deck')),
+    pause: togglePause,
+    skipRest: () => engine.act({ type: 'desk/skipRest' }),
+    hide: () => overlay.toggleVisible(),
+    switch: opens(() => command('switcher')),
+    move: opens(() => command('move')),
+    // macOS: the drawer is the shell's own window beside the pet. Elsewhere the overlay draws it.
+    drawer: opens(() => (process.platform === 'darwin' ? overlay.toggleDrawer() : command('drawer'))),
+    // The switch log, the same way: a window of its own under the pet on a Mac.
+    switchLog: opens(() => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog'))),
+    immersive: opens(() => overlay.toggleImmersive()),
+    clear: clearDesk,
+    chore: otherChore,
+    schedule: opens(() => command('schedule')),
+    scheduled: goScheduled,
+    gaming: toggleGaming,
+    tipsForce: () => toggleTips('force'),
+    tips: () => toggleTips('on'),
+    voice: () => voice.toggle(),
+    voiceTalk: () => voice.talks(),
+    webOff: toggleWeb,
+    eyes: toggleEyes,
+    ...ruleHandlers,
+  }
+  const ON: On = { mac: process.platform === 'darwin', app: true }
+  const shellDoes: Record<Shell, () => void> = {
+    sync: () => {
+      sync.poke()
+      say({ phase: 'done', text: session ? 'Syncing' : 'Sign in first: Settings, Account', oops: !session })
+    },
+    update: () => {
+      say({ phase: 'working', text: 'Looking for an update' })
+      void updates.check().then((text) => say({ phase: 'done', text }))
+    },
+    export: () => void exportState().then((file) => file && say({ phase: 'done', text: `Exported to ${basename(file)}` })),
+    import: () => void importState().then((x) => x.message && say({ phase: 'done', text: x.message, oops: !x.ok })),
+    folder: () => void shell.openPath(dataDir),
+    quit: () => app.quit(),
+    eyes: () => eyes.now(),
+    sort: () => void sweepTray(),
+    'corner-1': () => overlay.snap(1), 'corner-2': () => overlay.snap(2), 'corner-3': () => overlay.snap(3), 'corner-4': () => overlay.snap(4),
+  }
+  /** Anything out of the list of everything (shared/commands.ts): from the box, or from a shortcut of its own. */
+  const runCommand = (id: string, value?: unknown) => {
+    const st = engine.state
+    const step = stepOf(st, id, ON, Date.now(), value)
+    if (!step) return log.warn('[do]', `nothing is called ${id}`)
+    const knob = id.startsWith('set:') ? KNOBS[id.slice(4)] : undefined
+    if (step.do === 'no') return say({ phase: 'done', oops: true, text: step.why })
+    if (step.do === 'key') return handlers[step.action]()
+    if (step.do === 'shell') return shellDoes[step.shell]()
+    if (step.do === 'page' || step.do === 'ledger' || step.do === 'ask') return command(`run:${id}`)
+    if (step.do === 'task') {
+      const entry = st.entries.find((e) => e.id === step.id)
+      const item = st.leisure.find((l) => l.id === step.id)
+      const to = step.kind === 'e' ? entry && switchToAction(st, { kind: 'entry', entry }) : item && switchToAction(st, { kind: 'leisure', item })
+      if (to) return void engine.act(to, { cause: 'you', via: 'A shortcut of its own' })
+      return say({ phase: 'done', text: 'It is on the desk already' })
+    }
+    // One with a shortcut by nature goes as that does, words and all, when it is to turn round.
+    if (knob?.hotkey && knob.is.kind === 'on' && (value === undefined || value !== valueOf(st.settings, id.slice(4), ON))) return handlers[knob.hotkey]()
+    if (isDeviceOnly(step.action, st)) engine.dispatch(step.action)
+    else engine.act(step.action, { cause: 'you', via: 'Do anything' })
+    if (step.action.type === 'settings/update' && step.action.patch.voice?.askScreen && step.action.patch.voice.askScreen !== 'off') letSee()
+    const key = engine.state.settings.ownKeys[id]
+    if (step.says) say({ phase: 'done', text: `${step.says}.${key && knob?.is.kind === 'on' ? ` ${keyName(key)} turns it back.` : ''}` })
+  }
+  ipcMain.on(IPC.run, (_e, id: unknown, value: unknown) => {
+    if (typeof id === 'string' && id.length < 300 && (value === undefined || ['string', 'number', 'boolean'].includes(typeof value))) runCommand(id, value)
+  })
+
   const applySettings = (s: Settings) => {
     // Pressed by hand, a shortcut that types when it is said puts the cursor where it leads (MAYOR-105), voice on or off. On a Mac alone.
     // The AIs that open with one are among them (MAYOR-125).
@@ -1232,8 +1341,9 @@ function boot() {
     wearBars()
     overlay.setEveryScreen(s.impact.everyScreen && Object.values(s.impact.styles).some((v) => v !== 'off'))
     if (hotkeysHeld) return
-    const recipes = JSON.stringify(recipeKeys(engine.state))
-    const sameKeys = applied && JSON.stringify(applied.hotkeys) === JSON.stringify(s.hotkeys) && applied.controlToo === s.controlToo && applied.gaming === s.gaming && recipes === appliedRecipes
+    // Whatever a key of one's own was for may be gone since, and with it the key.
+    const recipes = JSON.stringify([recipeKeys(engine.state), ownKeysOf(engine.state, ON).map((x) => x.id)])
+    const sameKeys = applied && JSON.stringify(applied.hotkeys) === JSON.stringify(s.hotkeys) && JSON.stringify(applied.ownKeys) === JSON.stringify(s.ownKeys) && applied.controlToo === s.controlToo && applied.gaming === s.gaming && recipes === appliedRecipes
     const follow = JSON.stringify(byHand.map((t) => [t.keys, t.at]))
     const hearThem = () => {
       appliedFollow = follow
@@ -1245,40 +1355,7 @@ function boot() {
       appliedRecipes = recipes
       // In gaming mode only the gaming key is held; every other combo goes to the game.
       const keys = s.gaming ? { ...Object.fromEntries(Object.keys(s.hotkeys).map((k) => [k, ''])), gaming: s.hotkeys.gaming } as Settings['hotkeys'] : s.hotkeys
-      // Nothing opens under the black of a forced eye break, where it would have the keyboard unseen.
-      const opens = (run: () => void) => () => void (eyes.forced() || run())
-      const failed = registerHotkeys(keys, {
-        plus: opens(() => {
-          command('plus')
-          if (overlay.mode !== 'plus') armsOn()
-        }),
-        capture: opens(() => command('capture')),
-        find: opens(() => command('find')),
-        ask: opens(() => answers.open()),
-        deck: opens(() => command('deck')),
-        pause: togglePause,
-        skipRest: () => engine.act({ type: 'desk/skipRest' }),
-        hide: () => overlay.toggleVisible(),
-        switch: opens(() => command('switcher')),
-        move: opens(() => command('move')),
-        // macOS: the drawer is the shell's own window beside the pet. Elsewhere the overlay draws it.
-        drawer: opens(() => (process.platform === 'darwin' ? overlay.toggleDrawer() : command('drawer'))),
-        // The switch log, the same way: a window of its own under the pet on a Mac.
-        switchLog: opens(() => (process.platform === 'darwin' ? overlay.toggleSwitchLog() : command('switchLog'))),
-        immersive: opens(() => overlay.toggleImmersive()),
-        clear: clearDesk,
-        chore: otherChore,
-        schedule: opens(() => command('schedule')),
-        scheduled: goScheduled,
-        gaming: toggleGaming,
-        tipsForce: () => toggleTips('force'),
-        tips: () => toggleTips('on'),
-        voice: () => voice.toggle(),
-        voiceTalk: () => voice.talks(),
-        webOff: toggleWeb,
-        eyes: toggleEyes,
-        ...ruleHandlers,
-      }, s.gaming ? [] : recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })))
+      const failed = registerHotkeys(keys, handlers, s.gaming ? [] : [...recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })), ...ownKeysOf(engine.state, ON).map((x) => ({ key: x.key, run: opens(() => runCommand(x.id)) }))])
       withControl()
       hearThem()
       if (failed.length) {
