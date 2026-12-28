@@ -22,6 +22,18 @@ A push to `main` is on every computer within the hour, with nobody in between, s
 
 Only `publish` may write to the repository. The builds, which install and run some 500 packages of other people's, have a token that can read and nothing more, and no checkout keeps it.
 
+## Newer packages
+
+`.github/dependabot.yml` has Dependabot propose newer versions each Monday, for the app and for `server/`, as a few pull requests that `ci.yml` runs on. It merges nothing, and neither should anything else: a merge into `main` that touches the app is a release. A version is a week old before it is proposed; one that closes a known hole comes at once.
+
+- **small**: minor and patch versions together. Green, and nothing in it that the app is made of (React, Motion, Vite)? Merge it. Otherwise look at the app first: `npm run ship:mac` from that branch.
+- **electron**: with everything Electron is packed and updated with. Never by its green checks alone. Ship it to one computer, leave it a day, and see that an update still goes in, since it is the updater that would have to bring the way back.
+- **phone**: the iPhone's native part. Phones take no web layer built for another one (`shell` in `mayorly-phone.json`), so from the release after it every phone stays at what it has until the app is installed anew. Take it with a `ship:ios`, not before.
+- One major version alone: read what it breaks. `sherpa-onnx-node` goes with the voice's models, so a new one means the checks on both systems (`docs/voice.md`).
+- **server**: merged, it does nothing until `npm run deploy`.
+
+Several may touch the same line of `package-lock.json`. Merge one, and Dependabot makes the others again.
+
 ## Taking a release back
 
 No installed app ever goes to a lower version: not Windows, not a Mac, not a phone's web layer. So a release is taken back in two steps: nobody else gets it, and those who have it get a newer one.
@@ -65,8 +77,10 @@ No installed app ever goes to a lower version: not Windows, not a Mac, not a pho
 
 ## What the app does for a release already
 
-- One log a user can send: `logs/mayorly.log` in the data folder (Open data folder in the tray, or the menu bar on a Mac). Uncaught errors are written there, and a renderer that dies is reloaded.
-- Backups: `backups/` beside the save, one copy a day (14 kept) and one before a sync or an import replaces the state (6 kept). A save that cannot be read falls back to the newest backup that can.
+- One log a user can send: `logs/mayorly.log` in the data folder (Open data folder in the tray, or the menu bar on a Mac). Uncaught errors are written there. A page that dies or stands still for 15 seconds is started again, however often it does: at once three times, then after a while that grows to ten minutes, and it is said once (`src/main/log.ts`).
+- A report of what broke, where somebody says yes to it (`src/main/crashes.ts`): `docs/operations.md`, Crash reports.
+- A save that a power cut cannot leave empty: it is on the disk before it takes the last one's place (`replace` in `src/main/store.ts`; 9 ms for a small save and 33 for one of 20 MB, on a Mac).
+- Backups: `backups/` beside the save, one copy a day (14 kept) and one before a sync or an import replaces the state (6 kept). A save that cannot be read falls back to the newest backup that can. With none that can, or with the save gone, it says so (`store.trouble`) and never looks like a first run.
 - Export and import in Settings, account deletion in Settings (Apple guideline 5.1.1(v)), and the server removes the account's document the moment it is asked.
 - Updates: the direct-download build checks GitHub releases after launch and every half hour, downloads quietly, then asks Update now or Later (never over a running focus block). Later leaves Restart to update in the tray (the menu bar on a Mac), and it installs on quit on Windows, on the next launch on a Mac. An update that does not go in within 30 seconds of Update now, or says that it cannot, gives the app back as it was (`goingDown` in `updates.ts`). A Mac build without a Developer ID updates itself (`src/main/macupdate.ts`): it reads `mayorly-mac.yml` from the latest release, downloads the zip for its architecture, checks the sha512 and the signature, and a small script swaps the bundle after the app quits; `logs/update.log` in the data folder says what it did, and one that failed twice is dropped. A Developer ID build goes through electron-updater like Windows, with three Mac rules in `updates.ts`: a release is offered only once macOS's own updater has taken it, since it may turn one down that electron-updater calls downloaded; a ship:mac build, which has no `app-update.yml` (electron-builder writes it only for a dmg or a zip), writes its own beside the save (`APP_UPDATE_YML` in `macfeed.ts`; `setFeedURL` alone answers the check but the download still reads the file), and a release is downloaded only when `shouldOffer` (`macfeed.ts`) passes, so never one from the commit the Mac runs (the signed CI path stamps `latest-mac.yml` with it) or one published before its build. Squirrel installs a downloaded release as the app quits, so `ship:mac` drops a staged one before it quits the app. The portable Windows exe never checks: it would install the setup on quit.
 - `mayorly://capture?text=...`, `mayorly://deck`, `plus`, `capture`, `pause` for Shortcuts, Raycast and browsers.

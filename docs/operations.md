@@ -40,6 +40,12 @@ The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
 
+What is in one is made in the app (`src/shared/crash.ts`) and read again by the same rules at the server: no message, no folder. A computer keeps it (`crashes.json` beside the save, eight at most, two weeks) and sends it once somebody has said yes: always, or this once. The iPhone and the browser send none yet. So a crash seen once may have happened to many who said nothing, and one that never comes is not a crash that never was.
+
+To find the place: of the main process a frame has the function's own name and the line of `out/main/index.js`, which `git checkout <commit> && npm ci && npx electron-vite build` makes again. The page's code is packed into short names, so there a frame is a file, a line and a column of `out/renderer/assets/`, and the lines round that column say what it is. One that begins with `Page` was no error in the code but a page that ended (`PageCrashed`, `PageOom`: out of memory) or stood still for 15 seconds (`PageHung`); its one frame, such as `page.deck`, only says which page.
+
+Mostly the log on that computer says more, `logs/mayorly.log` in the data folder: ask whoever wrote for the lines round the time. It may hold the names of tasks, so by mail or as feedback, never in an issue.
+
 ## Backups, and how to put one back
 
 There are three, for three kinds of trouble.
@@ -81,6 +87,9 @@ Devices that were ahead of the backup notice that the server went back, and merg
 | Connections to the database | 5 | requests wait: `pool.waiting` |
 | Sign-ins; link codes | 30; 20 in ten minutes from one address | 429 |
 | Crash reports | 16 kB, 20 an hour from one address, 2,000 an hour and 2,000 different ones in all | 413 or 429 |
+| Feedback | 12 MB with its picture; 20 an hour and 60 a day from one account, or from one address where nobody is signed in; 100 an hour from one address in all; 60 an hour and 200 a day from everybody who is not signed in together | 413 or 429, with a sentence that says which |
+
+An address is what Railway's edge saw (`x-real-ip`), and of an IPv6 one the first half, which is one home (`addressOf`, `server/src/limits.ts`). The counts are in memory: a restart forgets them. Whoever is signed in is never kept out by what others send without an account.
 
 A document over 64 kB goes packed (gzip) both ways, about a sixth of its size. An older app sends and gets it as it is.
 
@@ -111,6 +120,14 @@ A document of 27 MB takes the server about 160 MB of memory for a third of a sec
 **An account is wrong on every device.** Its copies, above. A single task needs none of it: History on the Flow tab has everything cleared and the trash, and brings either back.
 
 **Somebody lost a device.** `GET /auth/sessions` lists who is signed in to an account and `DELETE /auth/sessions/:id` signs one out, both as that person. Until the apps show the list: Settings, Account, Sign out everywhere on a computer.
+
+**The board fills up with nonsense.** The limits above hold it to 200 a day from people without an account and 60 from one with. To stop it altogether for a while, take `JIRA_TOKEN` out of `mayorly-api`'s variables: feedback then answers that it is not set up, and nothing else changes. An account that does it can be deleted by its id in the table `users`; its feedback goes with it, the tickets stay.
+
+**Somebody reports a hole.** It comes as a ticket labelled `private` (feedback that begins with Private) or, once that is turned on, as a report on GitHub, Security, Advisories. Answer that it was read. Mend it on `main` with a commit message that says what is now so and not how it could be used, since the repository is public and the release takes some 13 minutes to go out. A hole in the server is deployed first, then pushed.
+
+**Somebody says that all their tasks are gone.** They are on that computer still, or in the account. A save that cannot be read, or that is missing where there was one, is put aside or looked for in `backups/`, and Mayorly says which copy it opened with (`trouble` in `src/main/store.ts`). In the data folder: `mayorly.json` is the save, `mayorly.unreadable-<time>.json` one it could not read, `backups/` the copies. With an account, signing in again brings everything back. Never delete that folder to put it right.
+
+**A window of Mayorly that is gone.** A page that dies or stands still is started again by itself: at once the first three times, then after 1, 2, 4, 8 and 10 minutes, and a notification says so once. The log has `render-process-gone` with the reason. Reasons that come again and again are `oom` (no memory left) and `launch-failed` (often a security program on Windows).
 
 **A key was seen by somebody.** Change it at whoever gave it out, then in Railway, `mayorly-api`, Variables. A new `JWT_SECRET` signs everybody out. The AI keys people sync are sealed under `ESCROW_SECRET`, or under `JWT_SECRET` where there is no such variable: then set `ESCROW_SECRET` to the old `JWT_SECRET` at the same time, or no device can open the synced ones any more. The keys on each computer stay there either way.
 
@@ -156,6 +173,14 @@ Railway does not tell anybody that a service is down, and a server cannot say so
 4. Name: `mayorly-api`. Interval: 5 minutes.
 5. Alert contact: your mail. Save.
 6. A second one of type **Keyword**, only if you want to be told of a wrong answer as well: the same address, alert when `"ok":true` is not there.
+
+### Turn on what GitHub looks after
+
+All three were off on 2026-12-28. On github.com, the repository, **Settings**, then **Advanced Security** in the list on the left:
+
+1. **Private vulnerability reporting**: Enable. `SECURITY.md` sends people there, and without it the button they look for is missing.
+2. **Dependabot alerts**: Enable. Tells of a package with a known hole.
+3. **Dependabot security updates**: Enable. Makes the pull request that mends it, without waiting for the week. The weekly ones (`.github/dependabot.yml`) come without any of this once the file is on `main`.
 
 ### Hear of a failed deploy
 
