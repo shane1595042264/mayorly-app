@@ -303,15 +303,17 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
   type Answer = { text: string; bad?: boolean; more?: boolean }
   const str = (x: unknown, most: number) => (typeof x === 'string' ? x.trim().slice(0, most) : '')
 
+  /** Why nobody works in this folder, also by where it leads: a link to the home folder is the home folder. */
+  const unfit = (folder: string, changes: boolean): string | null =>
+    folderWhy(folder, homedir(), changes) ?? (existsSync(folder) && statSync(folder).isDirectory() ? folderWhy(realpathSync(folder), realpathSync(homedir()), changes) : 'there is no such folder')
+
   async function delegate(a: Json, from: string): Promise<Answer> {
     const title = str(a.title, 90)
     const task = str(a.task, 60_000)
     const folder = str(a.folder, 1_000).replace(/^~(?=$|[\\/])/, homedir())
     const changes = a.changes === true
     if (!title || !task) return bad('Give it a title and a task.')
-    const there = existsSync(folder) && statSync(folder).isDirectory()
-    // Also by where it leads: a link into the home folder is the home folder.
-    const why = folderWhy(folder, homedir(), changes) ?? (there ? folderWhy(realpathSync(folder), realpathSync(homedir()), changes) : 'there is no such folder')
+    const why = unfit(folder, changes)
     if (why) return bad(`Not started: ${why}.`)
     if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
@@ -342,6 +344,9 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     if (!message) return bad('Say what to do.')
     if (j.state === 'runs') return bad(`${PLAN_NAME[j.by]} is still on it. Wait with check, or stop it.`)
     if (!existsSync(j.folder)) return bad('Its folder is gone.')
+    // One of an app from before may have been given more than anybody is now.
+    const why = unfit(j.folder, j.changes)
+    if (why) return bad(`Not in its folder any more: ${why}. Hand it over anew with delegate.`)
     if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()
     const model = a.model === undefined ? (a.effort !== undefined && j.by === 'gemini' ? j.model?.replace(/-(?:low|medium|high|xhigh)$/, '') : j.model) : str(a.model, 200)
