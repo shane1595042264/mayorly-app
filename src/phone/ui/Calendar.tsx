@@ -11,7 +11,7 @@ import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
-import { textScale } from '../textsize'
+import { textScale, useTextSize } from '../textsize'
 import { announce, tap } from '../feel'
 import { showToast } from '../toast'
 import { visitPage } from '../pages'
@@ -91,6 +91,8 @@ const PAGE: Variants = {
 export function Calendar({ home = 0 }: { home?: number }) {
   const s = useMayorly()
   const now = useNow(30_000)
+  // The iPhone's own size may change behind it, and the hours are as tall as the words in them.
+  useTextSize()
   const tz = s.settings.calendar.tz
   const today = startOfDayIn(now, tz)
   const [picked, setPicked] = useState(() => (kept && kept.today === today ? kept.day : today))

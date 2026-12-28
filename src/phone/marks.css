@@ -10,7 +10,8 @@
 .mark-box > i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--meta); border-radius: 8px; color: transparent; transition: background 120ms, color 120ms, border-color 120ms; }
 .row.chore-line.mark-row.is-marked { background: var(--raised); }
 .is-marked > .mark-box > i { background: var(--text); border-color: var(--text); color: var(--on); }
-.chore-line.mark-row .row-end b { color: var(--accent); font-size: calc(14 * var(--px)); }
+/* Amber as in the list, in the light look too, whose own rule for these rows names as much. */
+.row.row.chore-line.mark-row .row-end b { color: var(--accent); font-size: calc(14 * var(--px)); }
 
 /* A row of the app's own grid, over the places: the list ends above it. */
 .mark-bar { padding: 6px var(--gutter) 6px; background: var(--ground); border-top: 1px solid var(--surface); }

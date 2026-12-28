@@ -197,7 +197,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
 
       <AnimatePresence initial={false}>
         {back && !elsewhere && (
-          <motion.button key="switch" type="button" className="switch" onClick={() => act({ type: 'desk/switch' })} initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: 48, marginTop: 10 }} exit={{ opacity: 0, height: 0, marginTop: 0 }} whileTap={{ scale: 0.98 }} transition={spring}>
+          <motion.button key="switch" type="button" className="switch" onClick={() => act({ type: 'desk/switch' })} initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: 'auto', marginTop: 10 }} exit={{ opacity: 0, height: 0, marginTop: 0 }} whileTap={{ scale: 0.98 }} transition={spring}>
             <ArrowsLeftRight size={18} aria-hidden />
             Switch to <b>{back}</b>
           </motion.button>

@@ -1,0 +1,86 @@
+/*
+  Big words (textsize.ts): up to twice their size, as an iPhone's own setting goes, on a screen 375 px wide or less.
+  What sits in a bar of a fixed width stops growing where the longest word just fits; from 140 percent on, `data-text`
+  on the page, what stood in a row goes under one another, and what was cut at its end goes on to the next line.
+  Loaded after the rest (main.tsx).
+*/
+
+/* ------------------------------------------------------------------ where the room is the screen's */
+
+.tab { font-size: min(calc(11 * var(--px)), 4vw); }
+.sheet-head h2 { font-size: min(calc(24 * var(--px)), 9.6vw); }
+.cal-strip-num { font-size: min(calc(19 * var(--px)), 6.6vw); }
+.weekdays button { font-size: min(calc(14 * var(--px)), 4.8vw); }
+/* As wide as the longest of its numbers with its word, so the buttons beside it never move. */
+.stepper > span { width: max(92px, calc(70 * var(--px))); min-width: max(92px, calc(70 * var(--px))); }
+/* A page's name is never smaller than the words under it. */
+.title { font-size: max(28px, calc(19 * var(--px))); }
+.cal-top .title { font-size: min(max(28px, calc(19 * var(--px))), max(28px, 8.4vw)); }
+.field[type='datetime-local'], .when-box.is-empty::before { font-size: min(calc(17 * var(--px)), max(17px, 6.4vw)); }
+.cal-time { font-size: min(calc(16 * var(--px)), max(16px, 6.4vw)); }
+/* A hint that does not fit says so, rather than stopping in the middle of a letter. */
+.field:placeholder-shown, .add-line input:placeholder-shown { text-overflow: ellipsis; }
+
+/* ------------------------------------------------------------------ from 140 percent on */
+
+/* A head of a page: its buttons keep their size, and one too many goes to a line of its own. */
+:root[data-text='big'] .top { flex-wrap: wrap; row-gap: 6px; }
+:root[data-text='big'] .top .btn { flex: none; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; font-size: min(calc(15 * var(--px)), 6vw); }
+:root[data-text='big'] .top > .btn:last-child { margin-left: auto; }
+:root[data-text='big'] .top .icon-btn { min-height: 0; height: 40px; padding: 0; }
+:root[data-text='big'] .sheet-head .btn { height: auto; min-height: 40px; }
+
+/* Buttons are as tall as their words, but for the round ones, which have none. */
+:root[data-text='big'] :is(.btn, .primary, .mk-small) { line-height: 1.2; }
+:root[data-text='big'] .btn:not(.icon-btn, .setup-go) { height: auto; min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
+:root[data-text='big'] .chore-line > .btn { height: 44px; padding: 0; }
+:root[data-text='big'] :is(.btn-row, .capture-actions, .task-acts, .chore-acts, .cal-form-actions, .stopped-ways, .menu) > .btn,
+:root[data-text='big'] .primary { height: auto; min-height: 52px; padding: 8px 18px; }
+:root[data-text='big'] .menu button { padding: 10px 16px; line-height: 1.25; }
+
+/* A row: its words whole, and what stands at its end under them where both do not fit. */
+:root[data-text='big'] .row { flex-wrap: wrap; row-gap: 6px; }
+:root[data-text='big'] .row > .row-main { flex: 1 1 56%; }
+:root[data-text='big'] :is(.row-title, .row-sub) { white-space: normal; overflow-wrap: break-word; -webkit-line-clamp: 5; }
+:root[data-text='big'] .row > :is(.stepper, .toggle, .btn, .seg) { margin-left: auto; }
+:root[data-text='big'] .row > .stepper { flex: none; white-space: nowrap; gap: 8px; }
+:root[data-text='big'] .row > .field.lead { width: 100%; max-width: 100%; }
+:root[data-text='big'] .seg button { height: auto; min-height: 36px; padding: 4px 6px; line-height: 1.15; border-radius: 18px; }
+/* One that ends in a small mark alone, or begins with a circle, stays the line it is. */
+:root[data-text='big'] :is(.row.chore-line, .row.add-line, .row.setup-line, .row.setup-rule) { flex-wrap: nowrap; }
+:root[data-text='big'] .chore-open { flex-wrap: wrap; row-gap: 2px; }
+:root[data-text='big'] .chore-open > .row-main { flex: 1 1 62%; }
+:root[data-text='big'] .chore-line.mark-row { flex-wrap: wrap; }
+:root[data-text='big'] .chore-line.mark-row > .row-main { flex: 1 1 56%; }
+:root[data-text='big'] .row-end.flow-end { flex-direction: row; align-items: baseline; gap: 10px; }
+
+/* The Desk. */
+:root[data-text='big'] :is(.task-title, .mk-title, .mk-note) { -webkit-line-clamp: 5; }
+:root[data-text='big'] .switch { display: block; padding: 11px 16px; white-space: normal; text-align: left; }
+:root[data-text='big'] .switch > svg { margin-right: 6px; vertical-align: -2px; }
+:root[data-text='big'] .switch b { white-space: normal; overflow-wrap: break-word; }
+:root[data-text='big'] .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root[data-text='big'] .stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+:root[data-text='big'] .ais-line { grid-template-columns: 16px minmax(0, 1fr); row-gap: 4px; }
+:root[data-text='big'] .ais-line > .ais-left { grid-column: 2; }
+:root[data-text='big'] .ais-small { flex-wrap: wrap; gap: 0 12px; }
+:root[data-text='big'] .toast > span { -webkit-line-clamp: 4; }
+:root[data-text='big'] .toast > button { height: auto; min-height: 44px; }
+:root[data-text='big'] textarea.field { field-sizing: content; }
+
+/* The calendar: what stands over the hours takes a third of them at most, and scrolls. */
+:root[data-text='big'] .cal-dayhead .cal-chips { max-height: 26vh; overflow-y: auto; }
+:root[data-text='big'] .cal-chip { padding-top: 5px; padding-bottom: 5px; border-radius: 18px; text-align: left; }
+:root[data-text='big'] .cal-chip > span { white-space: normal; overflow-wrap: break-word; }
+:root[data-text='big'] .cal-dayline { flex-wrap: wrap; row-gap: 0; }
+:root[data-text='big'] .cal-daydate { white-space: normal; }
+:root[data-text='big'] :is(.cal-when-fields, .task-pair) { grid-template-columns: minmax(0, 1fr); }
+:root[data-text='big'] .cal-due { flex-wrap: wrap; }
+:root[data-text='big'] .cal-due > .btn { height: auto; min-height: 48px; }
+:root[data-text='big'] .cal-hours { flex-wrap: wrap; }
+:root[data-text='big'] .cal-hours-day { flex: 1; width: auto; }
+:root[data-text='big'] .cal-hours-times { flex: 1 1 100%; order: 3; }
+:root[data-text='big'] .cal-time { height: 44px; }
+
+/* The market: the button under the words, not over the card's corner. */
+:root[data-text='big'] .mk-stand { padding: 6px 0 66px; }

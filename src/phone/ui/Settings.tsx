@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
-import { AppleLogo, ArrowsClockwise, Broom, ChatCircleText, GoogleLogo, Question, SignOut, Sparkle, X } from '@phosphor-icons/react'
+import { AppleLogo, ArrowCounterClockwise, ArrowsClockwise, ArrowSquareOut, Broom, ChatCircleText, GoogleLogo, Question, SignOut, Sparkle, X } from '@phosphor-icons/react'
 import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
@@ -9,18 +9,19 @@ import { setEyesOn } from '../eyes'
 import { nextForced, pickForced, setForce, useForce } from '../force'
 import { birthdayCount, choresNow, dayTime, hourCycle, type Settings as S } from '@core/index'
 import { BUILD } from '../../shared/build'
+import { privacyAt } from '../../shared/words'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { hasNews, openNews } from '../news'
 import { openHelp } from '../welcome'
 import { tap } from '../feel'
-import { native, thisDevice, web } from '../platform'
+import { API_URL, native, thisDevice, web } from '../platform'
 import { ThisBrowser } from './Browser'
 import { openShortcuts, siriAvailable } from '../siri'
 import { act, deviceId, useMayorly, useNow } from '../store'
 import { LOOKS, setLook, useLook } from '../look'
-import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../textsize'
+import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useOwnTextSize, useTextSize } from '../textsize'
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 import { againsWith, leadsWith, leadWord } from '../../shared/ringer'
 import { ScopedRow, useScopes } from './ScopedRow'
@@ -80,15 +81,17 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
 /** This phone's own, and never another's: whose eyes they are is who holds it. */
 function TextSize() {
   const size = useTextSize()
+  const own = useOwnTextSize() !== null
   const look = useLook()
   return (
     <section>
-      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, zoom, hard to read, small print, accessibility, eyesight, light mode, dark mode, theme, bright, white, colours, appearance, clock, 24 hour, 12 hour, am, pm, time format">Look and text</h2>
+      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, dynamic type, 200, zoom, hard to read, small print, accessibility, eyesight, light mode, dark mode, theme, bright, white, colours, appearance, clock, 24 hour, 12 hour, am, pm, time format">Look and text</h2>
       <div className="seg" role="radiogroup" aria-label="Look">
         {LOOKS.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={look === v} onClick={() => { tap(); setLook(v) }}>{text}</button>)}
       </div>
       <div className="list" style={{ marginTop: 10 }}>
-        <SettingRow title="Text size"><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
+        <SettingRow title="Text size" sub={own ? 'Set here' : `As ${thisDevice} has it`}><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
+        {own && <button type="button" className="row" data-setting="automatic text size, dynamic type" onClick={() => { tap(); setTextSize(null) }}><span className="row-main"><span className="row-title">Go with {thisDevice}'s own size</span></span><ArrowCounterClockwise size={18} /></button>}
         <ClockRow />
       </div>
       <p className="help">For {thisDevice} only. The calendar's hours grow with the words.</p>
@@ -522,7 +525,7 @@ function About() {
             <button type="button" className="btn" style={{ height: 36 }} aria-label="Check for an update" disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void checkForUpdate()}><ArrowsClockwise size={16} /></button>
           ))}
         </div>
-        <div className="row" data-setting="help, how to, what the words mean, glossary, tutorial, manual, privacy policy">
+        <div className="row" data-setting="help, how to, what the words mean, glossary, tutorial, manual">
           <span className="row-main">
             <span className="row-title">Help</span>
             <span className="row-sub wrap">How things are done here, and what the words mean.</span>
@@ -545,6 +548,13 @@ function About() {
           </span>
           <button type="button" className="btn" style={{ height: 36 }} aria-label="Send feedback" onClick={() => openFeedback()}><ChatCircleText size={16} /></button>
         </div>
+        <a className="row" href={privacyAt(API_URL)} target="_blank" rel="noreferrer" data-setting="privacy, policy, data, what is kept, what is sent, who sees it, gdpr">
+          <span className="row-main">
+            <span className="row-title">Privacy</span>
+            <span className="row-sub wrap">What Mayorly keeps, where, and who can see it.</span>
+          </span>
+          <ArrowSquareOut size={18} />
+        </a>
       </div>
     </section>
   )

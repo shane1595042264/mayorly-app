@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import { ArrowBendUpRight, CalendarBlank, Check, Lightning, Sun, Trash } from '@phosphor-icons/react'
 import type { Entry } from '@core/index'
-import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { dayKey, startOfDayIn, zonedEpoch } from '../../shared/windows'
 import { titleShown } from '../../shared/links'
 import { addDays, DAY, midDate } from '../calendar'
@@ -34,14 +33,13 @@ export function SelectButton({ ids }: { ids: string[] }) {
 
 /** An open task as a row while one marks: all of it is one box to tick. */
 export function MarkRow({ e, on, now, children }: { e: Entry; on: boolean; now: number; children?: ReactNode }) {
-  const s = useMayorly()
-  const ledger = s.ledgers.find((l) => l.id === e.ledgerId)
+  const { tz } = useMayorly().settings.calendar
   return (
-    <button type="button" role="checkbox" aria-checked={on} className={`row chore-line mark-row ${on ? 'is-marked' : ''}`} style={{ '--rest': ledger ? THEME_COLORS[ledger.theme ?? 'amber'] : 'var(--meta)' } as CSSProperties} onClick={() => { tap(); toggleMark(e.id) }}>
+    <button type="button" role="checkbox" aria-checked={on} className={`row chore-line mark-row ${on ? 'is-marked' : ''}`} onClick={() => { tap(); toggleMark(e.id) }}>
       <span className="mark-box" aria-hidden><i><Check size={15} weight="bold" /></i></span>
       <span className="row-main">
         <span className="row-title">{titleShown(e.title)}</span>
-        <TaskMarks t={e} now={now} tz={s.settings.calendar.tz} />
+        <TaskMarks t={e} now={now} tz={tz} />
       </span>
       {children}
     </button>
