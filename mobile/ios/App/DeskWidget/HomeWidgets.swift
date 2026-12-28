@@ -348,7 +348,14 @@ private struct TodayList: View {
                 VStack(alignment: .leading, spacing: wide ? 7 : 8) {
                     ForEach(entry.tasks.prefix(most)) { t in
                         // A small widget has one place to tap.
-                        if wide { Link(destination: Opens.task(t.id)) { row(t) } } else { row(t) }
+                        if wide {
+                            HStack(spacing: 10) {
+                                Link(destination: Opens.task(t.id)) { row(t) }
+                                if #available(iOS 17.0, *), t.id == entry.tasks.first?.id { StartButton(task: t) }
+                            }
+                        } else {
+                            row(t)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -365,6 +372,26 @@ private struct TodayList: View {
                 Text(at).font(.system(size: 12, weight: .semibold)).foregroundColor(Ground.muted).lineLimit(1).fixedSize()
             }
         }
+    }
+}
+
+/// The first of them on the desk, with its clock on.
+@available(iOS 17.0, *)
+private struct StartButton: View {
+    let task: WidgetFile.Task
+    var body: some View {
+        Button(intent: StartTaskIntent(task)) {
+            Text("Start")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 26)
+                .background(Capsule().fill(.white.opacity(0.16)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Start \(task.title)")
     }
 }
 

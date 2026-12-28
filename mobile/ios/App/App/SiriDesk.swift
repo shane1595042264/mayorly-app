@@ -67,7 +67,7 @@ actor SiriDesk {
     }
 
     @MainActor
-    private static func inFront() -> Bool {
+    static func inFront() -> Bool {
         UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
     }
 
@@ -127,13 +127,20 @@ actor SiriDesk {
 
     // MARK: The server
 
-    /// The command done there, and here what it sets on this phone.
-    private func atServer(_ c: SiriCommand) async -> SiriServer.Asked {
+    /// Waits until nobody else is at the server, and is that one then. Whoever took a turn gives it back (`over`).
+    func turn() async {
         if asking { await withCheckedContinuation { next.append($0) } }
         asking = true
-        defer {
-            if next.isEmpty { asking = false } else { next.removeFirst().resume() }
-        }
+    }
+
+    func over() {
+        if next.isEmpty { asking = false } else { next.removeFirst().resume() }
+    }
+
+    /// The command done there, and here what it sets on this phone.
+    private func atServer(_ c: SiriCommand) async -> SiriServer.Asked {
+        await turn()
+        defer { over() }
         guard let server = Self.reach() else { return .refused }
         await settleShared(server)
         let a = await server.ask(c, talk: UserDefaults.standard.string(forKey: Self.talkKey), within: Self.server, again: Self.again)
@@ -157,22 +164,25 @@ actor SiriDesk {
             await ring.set()
             await Self.show(a.glance)
         }
-        if let tasks = a.tasks, var file = Self.file(), file.tasks != tasks {
-            file.tasks = tasks
-            if let data = try? JSONEncoder().encode(file), let at = Self.path("siri.json") {
-                try? data.write(to: at, options: .atomic)
-                Self.share()
-                MayorlyShortcuts.updateAppShortcutParameters()
-            }
-        }
+        if let tasks = a.tasks { Self.name(tasks) }
         NotificationCenter.default.post(name: Self.moved, object: nil)
+    }
+
+    /// The tasks by the names she goes by next.
+    static func name(_ tasks: [SiriTask]) {
+        guard var file = file(), file.tasks != tasks else { return }
+        file.tasks = tasks
+        guard let data = try? JSONEncoder().encode(file), let at = path("siri.json") else { return }
+        try? data.write(to: at, options: .atomic)
+        share()
+        MayorlyShortcuts.updateAppShortcutParameters()
     }
 
     /// The desk on the lock screen and in the widgets, or nothing. One that cannot be put up is no reason to say nothing.
     private static func show(_ glance: DeskShown?) async {
         if var file = WidgetFile.read() {
             file.desk = glance
-            if let data = try? JSONEncoder().encode(file), (try? Kept.put(Kept.widgets, data)) == true { WidgetCenter.shared.reloadAllTimelines() }
+            if let data = try? JSONEncoder().encode(file), (try? Kept.put(Kept.widgets, data)) == true { Self.drawAnew() }
         }
         guard let glance else { return await DeskActivity.end() }
         do {
@@ -182,9 +192,15 @@ actor SiriDesk {
         }
     }
 
+    /// The widgets, and the controls in Control Center, by what was just written down for them.
+    static func drawAnew() {
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+    }
+
     // MARK: What the page wrote
 
-    private static func path(_ name: String) -> URL? {
+    static func path(_ name: String) -> URL? {
         FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?.appendingPathComponent("mayorly/\(name)")
     }
 
@@ -202,7 +218,7 @@ actor SiriDesk {
     }
 
     /// The server, as this phone. Nil: signed out, or never opened.
-    private static func reach() -> SiriServer? {
+    static func reach() -> SiriServer? {
         guard let file = file(), let token = token() else { return nil }
         return SiriServer(url: file.url, phone: file.phone, token: token)
     }
