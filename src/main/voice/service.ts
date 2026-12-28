@@ -9,6 +9,7 @@ import { CROWDED, forUs, LIKELY, LINE } from '../../shared/gate'
 import { boardOf, showing } from '../../shared/voiceboard'
 import type { BusyWatch } from '../busywatch'
 import type { Engine } from '../engine'
+import { helpers } from '../helpers'
 import type { Speaker } from '../speak'
 import { type During, makeAloud, spokenBy, withoutOwn } from './aloud'
 import { isMine, learned, likeness, voiceprint, type Voiceprint } from './speaker'
@@ -197,6 +198,12 @@ export function voiceService(o: VoiceDeps): VoiceService {
   /** After a failure: not before then, unless somebody asks for it. */
   let retryAt = 0
   let falls: number[] = []
+  // It tries again by itself, and Settings, Voice says why it does not listen: here it stands with the others.
+  const ear = helpers.known('ear', () => {
+    retryAt = 0
+    falls = []
+    look()
+  })
   let misses = 0
   /** Turned on a moment ago: it says so once it listens, which may be minutes later. */
   let greets = false
@@ -971,6 +978,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       fetching = null
     }
     if (p === 'off' || p === 'refused' || p === 'unable') o.calls.want(false)
+    if (p !== 'failed') ear.rests()
     set(p, because)
   }
 
@@ -986,6 +994,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     } else if (m.type === 'broken') {
       log.warn('[voice]', `its models did not load: ${m.why.replace(/\s+/g, ' ').slice(0, 300)}`)
       fail('its models did not load', 30 * MIN)
+      ear.over('its models did not load')
       void o.models.check().then((wrong) => {
         if (!wrong || phase !== 'failed') return
         log.warn('[voice]', `${words(wrong, 'model')} damaged on the disk, fetched again`)
@@ -997,6 +1006,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
       const now = Date.now()
       falls = [...falls.filter((t) => now - t < 10 * MIN), now]
       fail(`it stopped (${m.why})`, falls.length > 3 ? 30 * MIN : 2 * SEC)
+      ear[falls.length > 3 ? 'over' : 'falls'](`it stopped (${m.why})`)
     } else if (m.type === 'trouble') log.warn('[voice]', `something heard was lost: ${m.why}`)
     else if (m.type === 'level') {
       if (!teaching) return
@@ -1151,6 +1161,7 @@ export function voiceService(o: VoiceDeps): VoiceService {
     } else if (phase === 'resting' || Date.now() >= retryAt) {
       // After a rest at once, whatever failed before it: a new failure says its own why.
       running = true
+      ear.runs()
       set('starting')
       giveUpAfter(LOAD_MS, 'its models did not load in two minutes', 5 * MIN)
       ears.start(fromEar)

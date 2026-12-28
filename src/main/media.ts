@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app } from 'electron'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './media.ps1?raw'
 
@@ -43,6 +44,10 @@ export function pauser(spawnHelper: () => ChildProcess | null = startMedia): Med
   let asked = false
   /** One that cannot run will not run better a second later: tried again with the next break. */
   let failed = false
+  const at = helpers.known('media', () => {
+    failed = false
+    at.rests()
+  })
 
   const run = () => {
     if (helper || failed) return helper
@@ -50,13 +55,16 @@ export function pauser(spawnHelper: () => ChildProcess | null = startMedia): Med
     try {
       c = spawnHelper()
     } catch (err) {
-      log.warn('[eyes]', `what pauses a video cannot run: ${err instanceof Error ? err.message : String(err)}`)
+      const why = err instanceof Error ? err.message : String(err)
+      log.warn('[eyes]', `what pauses a video cannot run: ${why}`)
+      at.over(why)
     }
     if (!c) {
       failed = true
       return null
     }
     helper = c
+    at.runs()
     let errors = ''
     c.stdin!.on('error', () => {})
     c.stderr!.on('data', (d: Buffer) => (errors = (errors + d.toString()).slice(-400)))
@@ -79,6 +87,7 @@ export function pauser(spawnHelper: () => ChildProcess | null = startMedia): Med
       if (helper !== c) return
       helper = null
       failed = true
+      at.over(how)
       log.warn('[eyes]', `what pauses a video is gone: ${how}${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}`)
     }
     c.on('error', (err) => gone(err.message))
@@ -89,6 +98,7 @@ export function pauser(spawnHelper: () => ChildProcess | null = startMedia): Med
   const go = () => {
     const c = helper
     helper = null
+    if (c) at.rests()
     c?.stdin!.end()
   }
   return {

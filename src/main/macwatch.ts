@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { AgentApp, AgentPrompt } from '../shared/aiswitch'
 import { MAC_APPS, MAC_BOXES, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES, SCREEN_EVERY_MS, menuStep, menuWatch, panelStep, panelWatch, readingStep, screenLine, screenWatch } from '../shared/screenwatch'
+import { helpers } from './helpers'
 import { log } from './log'
 import { pace as here, type Pace } from './pace'
 
@@ -57,8 +58,14 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
   /** Somebody can be there, so it is to run. */
   let wanted = false
   let restarts = 0
-  /** Fallen over too often: not again until the next launch. */
+  /** Fallen over too often: left alone until it is tried again (helpers.ts). */
   let over = false
+  const at = helpers.known('apps', () => {
+    over = false
+    restarts = 0
+    if (wanted) run()
+    else at.rests()
+  })
   let trusted: boolean | null = null
   let installed: AgentApp[] | null = null
   let there: string[] = []
@@ -110,10 +117,14 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     } catch (err) {
       // A file that is there but cannot be run (a broken build, another processor): Node throws
       // rather than saying so in 'error', and it will not run better in half a minute.
-      console.warn('[agents] the app watcher cannot run:', err instanceof Error ? err.message : String(err))
+      const why = err instanceof Error ? err.message : String(err)
+      console.warn('[agents] the app watcher cannot run:', why)
+      over = true
+      at.over(why)
       return
     }
     child = c
+    at.runs()
     let rest = ''
     c.stdout?.setEncoding('utf8')
     c.stdout?.on('data', (chunk: string) => {
@@ -128,22 +139,26 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
     })
     c.stderr?.setEncoding('utf8')
     c.stderr?.on('data', (chunk: string) => console.warn('[agents] the app watcher:', chunk.trim().slice(0, 300)))
-    c.on('error', (err) => console.warn('[agents] the app watcher did not start:', err.message))
-    c.on('exit', (code, signal) => {
+    const gone = (how: string) => {
       if (child !== c) return
       child = null
       if (restarts >= 5) {
         // Nothing reads any more, and Settings must not say that something does.
-        console.warn(`[agents] the app watcher stopped (${code ?? signal}) once too often: not started again`)
+        console.warn(`[agents] the app watcher stopped (${how}) once too often: left alone for a while`)
         over = true
+        at.over(how)
         installed = []
         there = []
         return
       }
       restarts++
-      console.warn(`[agents] the app watcher stopped (${code ?? signal}); starting it again`)
+      console.warn(`[agents] the app watcher stopped (${how}); starting it again`)
+      at.falls(how)
       setTimeout(run, 30_000)
-    })
+    }
+    // One that never started says so here, and has no exit.
+    c.on('error', (err) => gone(err.message))
+    c.on('exit', (code, signal) => gone(String(code ?? signal)))
   }
   const stop = pace.whileHere(
     () => {
@@ -154,11 +169,13 @@ export function startMacWatch(onPrompt: (e: AgentPrompt) => void, on: MacWatchEv
       wanted = false
       const c = child
       child = null
+      if (!over) at.rests()
       c?.kill()
     },
   )
   return {
-    stop,
+    // The rule was turned off: whatever became of it, nothing is missing.
+    stop: () => (stop(), at.rests()),
     trusted: () => trusted,
     installed: () => installed,
     browsers: () => there,

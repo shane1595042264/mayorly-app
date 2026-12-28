@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app } from 'electron'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './mute.ps1?raw'
 
@@ -74,6 +75,12 @@ export function muter(note: string, spawnHelper: () => ChildProcess | null = () 
   /** The sound was asked off, and not back yet. */
   let asked = false
   let cannot = false
+  const at = helpers.known('mute', () => {
+    tries = falls = 0
+    // Something is off yet: it gives that back as it starts. Otherwise the next break has it start.
+    if (left()) helper ??= run()
+    if (!helper) at.rests()
+  })
 
   const left = () => existsSync(note)
   /** The helper goes once nothing is off by it. */
@@ -81,6 +88,7 @@ export function muter(note: string, spawnHelper: () => ChildProcess | null = () 
     if (!helper || asked || left()) return
     helper.proc.stdin!.end()
     helper = null
+    at.rests()
   }
 
   function run(): Helper | null {
@@ -88,9 +96,12 @@ export function muter(note: string, spawnHelper: () => ChildProcess | null = () 
     try {
       proc = spawnHelper()
     } catch (err) {
-      log.warn('[eyes]', `the sound's helper cannot run: ${err instanceof Error ? err.message : String(err)}`)
+      const why = err instanceof Error ? err.message : String(err)
+      log.warn('[eyes]', `the sound's helper cannot run: ${why}`)
+      at.over(why)
     }
     if (!proc) return null
+    at.runs()
     const h: Helper = { proc, back: () => {}, spoke: true }
     let errors = ''
     proc.stdin!.on('error', () => {})
@@ -118,6 +129,7 @@ export function muter(note: string, spawnHelper: () => ChildProcess | null = () 
       if (helper === h) {
         helper = null
         log.warn('[eyes]', `the sound's helper is gone: ${how}`)
+        at[tries >= 3 || (left() && falls >= 3) ? 'over' : 'falls'](how)
         // With something still off: another gives it back. What three cannot, the next break or launch does.
         if (left() && falls < 3) setTimeout(() => (helper ??= run()), 5000 * falls++)
       }

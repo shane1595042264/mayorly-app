@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BirthdayAccess, BirthdayStatus } from '../shared/bridge'
+import { helpers } from './helpers'
 
 // A Mac's Contacts on the calendar (MAYOR-58). A small reader (contacts.swift, built into the app's
 // Resources by scripts/mac-watch.mjs) gives each card's name and birthday, and this keeps them as this
@@ -126,13 +127,16 @@ export function birthdayReader(deps: BirthdayDeps): Birthdays {
     deps.keep([])
     if (had) deps.log('[birthdays]', `this Mac's birthdays taken out of the account: ${why}`)
   }
+  // It runs once a reading, and six hours are long to wait for the next where one came to nothing.
+  const at = helpers.known('contacts', () => void refresh('tried again'))
   const granted = (a: BirthdayAccess | null) => a === 'authorized' || a === 'limited'
   const apply = (r: ContactsReading | null, why: string) => {
     if (!r) {
       error = 'The Contacts reader did not answer'
       deps.log('[birthdays]', `the reader did not answer (${why})`)
-      return
+      return at.over('it did not answer')
     }
+    at.rests()
     access = r.access
     if (r.error) {
       error = r.error
@@ -157,7 +161,7 @@ export function birthdayReader(deps: BirthdayDeps): Birthdays {
   const refresh = (why: string) =>
     serial(async () => {
       if (!reads) return
-      if (!deps.on()) return takeOut('turned off in Settings')
+      if (!deps.on()) return at.rests(), takeOut('turned off in Settings')
       triedAt = now()
       apply(await run('read', READ_TIMEOUT_MS), why)
     })

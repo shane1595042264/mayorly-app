@@ -6,6 +6,7 @@ import { onDeskId, type Id } from '@core/index'
 import type { ClerkNotice } from '../shared/bridge'
 import { BG3_POLL_MS, isLoading, LOAD_GPU, loadStep, loadWatch, NO_LOAD, onBg3, readingOf, type GameReading, type LoadMemory } from '../shared/gameload'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import { pace } from './pace'
 import type { Engine } from './engine'
@@ -31,7 +32,7 @@ const GAME_WATCH = join(AGENT_DIR, 'game-watch.ps1')
 const LINGER_MS = 10 * 60_000
 /** How often the shell checks whether the reader is wanted. */
 const CHECK_MS = 2000
-/** Restarts of a reader that fell over, before giving up until the next launch. */
+/** Restarts of a reader that fell over, before it is left alone for a while (helpers.ts). */
 const RESTARTS = 5
 
 const pct = (r: GameReading) => (r.gpu === null ? 'unknown' : `${r.gpu}%`)
@@ -57,6 +58,11 @@ export function bg3Rule(o: {
   let sampleAt = 0
   let nearAt = 0
   let errAt = 0
+  const at = helpers.known('game', () => {
+    restarts = restartAt = 0
+    // Started at the next look, if it is wanted then.
+    at.rests()
+  })
 
   const ruleOn = () => engine.state.settings.autoSwitch.bg3Loading
   /** The desk is on the game's task, or a loading screen that switched it away is still on. */
@@ -130,19 +136,23 @@ export function bg3Rule(o: {
     }
     const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', GAME_WATCH, '-Parent', String(process.pid), '-Every', String(BG3_POLL_MS)], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     child = c
+    at.runs()
     let errors = ''
     createInterface({ input: c.stdout! }).on('line', onLine)
     c.stderr!.on('data', (d: Buffer) => (errors = (errors + d.toString()).slice(-600)))
-    c.on('error', (err) => log.warn('[bg3]', `the GPU reader did not start: ${err.message}`))
-    c.on('exit', (code) => {
+    const gone = (how: string) => {
       if (child !== c) return
       child = null
       watching = 0
       if (stopped) return
       restarts++
       restartAt = restarts > RESTARTS ? Infinity : Date.now() + 30_000
-      log.warn('[bg3]', `the GPU reader stopped (${code})${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}${restarts > RESTARTS ? '; not starting it again until Mayorly restarts' : ''}`)
-    })
+      log.warn('[bg3]', `the GPU reader stopped (${how})${errors.trim() ? `: ${errors.trim().replace(/\s+/g, ' ')}` : ''}${restarts > RESTARTS ? '; it is left alone for a while' : ''}`)
+      at[restarts > RESTARTS ? 'over' : 'falls'](how)
+    }
+    // One that never started says so here, and has no exit.
+    c.on('error', (err) => gone(err.message))
+    c.on('exit', (code) => gone(String(code)))
     log.info('[bg3]', "reading the game's GPU use")
   }
 
@@ -151,6 +161,7 @@ export function bg3Rule(o: {
     if (!c) return
     child = null
     watching = 0
+    at.rests()
     c.kill()
     log.info('[bg3]', `stopped reading: ${why}`)
   }

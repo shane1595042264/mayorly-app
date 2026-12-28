@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app } from 'electron'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './speak.ps1?raw'
 
@@ -73,6 +74,11 @@ export function speaker(spawnHelper: () => ChildProcess | null = start, lateMs =
   /** Since when it has been asked and has not said a thing. */
   let mute: number | null = null
   let ids = 0
+  const at = helpers.known('talk', () => {
+    falls = 0
+    if (wanted) run()
+    else at.rests()
+  })
   let voice: { name: string; plain: boolean } | null = null
   const waiting = new Map<number, (p: Piece | null) => void>()
   const kept = new Map<string, Promise<Piece | null>>()
@@ -102,10 +108,13 @@ export function speaker(spawnHelper: () => ChildProcess | null = start, lateMs =
     try {
       h = spawnHelper()
     } catch (err) {
-      log.warn('[voice]', `its own voice cannot run: ${err instanceof Error ? err.message : String(err)}`)
+      const why = err instanceof Error ? err.message : String(err)
+      log.warn('[voice]', `its own voice cannot run: ${why}`)
+      at.over(why)
     }
     if (!h) return void (falls = FALLS)
     helper = h
+    at.runs()
     mute = null
     let errors = ''
     h.stdin!.on('error', () => {})
@@ -115,6 +124,7 @@ export function speaker(spawnHelper: () => ChildProcess | null = start, lateMs =
       if (helper !== h) return
       helper = null
       falls++
+      at[falls >= FALLS ? 'over' : 'falls'](how)
       log.warn('[voice]', `its own voice is gone: ${how}${errors.trim() ? `, ${errors.trim().replace(/\s+/g, ' ')}` : ''}`)
       for (const done of [...waiting.values()]) done(null)
     }
@@ -164,6 +174,8 @@ export function speaker(spawnHelper: () => ChildProcess | null = start, lateMs =
       if (on === wanted) return
       wanted = on
       if (on) return run()
+      // One that was given up is not well for being needed no longer.
+      if (falls < FALLS) at.rests()
       falls = 0
       const h = helper
       helper = null

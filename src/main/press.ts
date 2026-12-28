@@ -8,6 +8,7 @@ import { KNOWN } from '../shared/ai/round'
 import { pressOf } from '../shared/accelerator'
 import { SHY_APPS, following, leading, piecesOf, type Led, type Look } from '../shared/pressing'
 import { AGENT_DIR } from './agents'
+import { helpers } from './helpers'
 import { log } from './log'
 import SCRIPT from './press.ps1?raw'
 
@@ -128,6 +129,12 @@ export function presser(o: PresserDeps = HERE): Presser {
   /** Kept: Windows' takes a second to start, and a Mac's has to be there when a shortcut is pressed by hand. `falls`: how often it went without having been told to. */
   let kept: Helper | null = null
   let falls = 0
+  /** One is to be there all the time. */
+  let wants = false
+  const at = helpers.known('press', () => {
+    falls = 0
+    if (!wants || !keep()) at.rests()
+  })
   let line: Promise<unknown> = Promise.resolve()
   /** Where each shortcut led the last time, for as long as Mayorly runs. */
   const led = new Map<string, Led>()
@@ -213,9 +220,12 @@ export function presser(o: PresserDeps = HERE): Presser {
       kept = null
       falls++
       log.warn('[keys]', `what presses a shortcut stopped by itself${falls >= FALLS ? ', and is left alone until it is needed' : ''}`)
+      at[falls >= FALLS ? 'over' : 'falls']('it stopped by itself')
     })
-    if (!mine) falls++
-    else void mine.ready.then((s) => s.ready && (falls = 0))
+    if (mine) {
+      at.runs()
+      void mine.ready.then((s) => s.ready && (falls = 0))
+    } else if (++falls >= FALLS && o.there?.() !== false) at.over('it does not start')
     return (kept = mine)
   }
 
@@ -327,10 +337,12 @@ export function presser(o: PresserDeps = HERE): Presser {
     may: () => (o.there && !o.there() ? null : o.allowed()),
     ready(on, hand = false) {
       // A Mac's is there in a moment, a run a press, but one that follows a press by hand has to be there already.
-      if (o.mac ? hand && (kept || o.allowed()) : on) return void keep()
+      wants = o.mac ? hand && (!!kept || o.allowed()) : on
+      if (wants) return void keep()
       const h = kept
       kept = null
       falls = 0
+      at.rests()
       h?.end()
     },
     press(keys, at, text, enter = false, home) {
