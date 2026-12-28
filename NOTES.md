@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Pictures and files
+
+- Paste a screenshot or a copied file on a task's row or in its notes, drop one on it, or press Add a picture or file. In Capture it goes onto the task the line becomes. A press shows it large. <!-- phone: Put a photo or a file on a task: tap the task, then Add a picture or file under its notes. Tap it to see it large, pinch to zoom, and Share to hand it on. -->
+- Signed in, they are on your other devices too: up to 10 MB each and 100 MB together. A larger one stays on the device you added it on, and says so. <!-- phone -->
+- Where and when a photo was taken is taken out of it before it is kept. <!-- phone -->
+- An assistant you connected is told what they are called, never what is in them.
+
 ## The iPhone with Mayorly closed
 
 - What rings on the iPhone, its widgets and its lock screen follow what you change on a computer, without Mayorly being opened there. <!-- phone: What rings here, the widgets and the lock screen follow what you change on a computer, without Mayorly being opened. iOS decides how often it may look. -->

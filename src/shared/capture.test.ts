@@ -105,6 +105,21 @@ describe('saying where a captured line went', () => {
     expect(said.at(-1)).toBe("'Dentist' is on the calendar, Tue, Dec 22, 3:00 PM")
   })
 
+  it('with a picture on it is a task: the clerk is not asked about the calendar or the chores, for the line or for the tray', async () => {
+    const fern = { id: 'a'.repeat(64), name: 'fern.jpg', type: 'image/jpeg', size: 900, at: T0 }
+    const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'waiting', title: 'which pot', ledgerId: null, doneAt: null, files: [{ ...fern, id: 'b'.repeat(64) }] }))
+    const lgl = ledger(engine, 'LGL')
+    const clerk = clerkFiling({ title: 'Repot the fern', ledgerId: lgl.id, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' })
+    const { captureLine } = makeCapture(engine, clerk, () => {})
+    await captureLine('repot the fern', false, undefined, undefined, { files: [fern] })
+    expect(engine.state.entries.find((e) => e.title === 'Repot the fern')?.files).toEqual([fern])
+    const asked = [clerk.fileEntry, clerk.fileMany].map((f) => (f as ReturnType<typeof vi.fn>).mock.calls[0][3])
+    for (const o of asked) expect([o.calendar, o.chores]).toEqual([undefined, undefined])
+    const said: string[] = []
+    await makeCapture(engine, clerk, (n) => said.push(n.text)).captureLine('chore: wipe the pot', false, undefined, undefined, { files: [fern] })
+    expect(said.at(-1)).toBe("A chore holds no picture or file: 'wipe the pot' is a task in the tray")
+  })
+
   it('tells who asked how to take the line back, whatever it became', async () => {
     const start = Date.UTC(2026, 11, 22, 21, 0)
     const lists = (e: ReturnType<typeof real>) => [e.state.entries, e.state.leisure.filter((x) => x.archivedAt === null), e.state.calendar.events, choresOf(e.state)].map((x) => x.length)

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { grabbedNotes, keepDraft, useDraft } from '../lib/useDraft'
-import { CaretRight, Check, Note, Prohibit, Question, Sparkle, X } from '@phosphor-icons/react'
-import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type MayorlyState } from '@core/index'
+import { CaretRight, Check, Note, Paperclip, Prohibit, Question, Sparkle, X } from '@phosphor-icons/react'
+import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type FileRef, type MayorlyState } from '@core/index'
 import { oftenText } from '../../../shared/chores'
 import { pasted, takenBack, type Pasted, type PlanAction } from '../../../shared/import'
 import { isList } from '../../../shared/lines'
 import { looksLikeInstruction, stripInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { bridge } from '../bridge'
+import { FilesHeld } from '../lib/Files'
+import { useHeldFiles } from '../lib/filesDesk'
 import { askCalendar } from '../lib/calendarAsk'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { ArtIcon } from '../lib/Pixel'
@@ -34,11 +36,11 @@ interface Plan {
  * `tasks`: the line is a task whatever it looks like (Find, which starts or adds, never instructs). `notes`: it was selected in
  * another app, and this is where it came from; a slash in front of it is then only a slash.
  */
-export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; notes?: string | null }): Plan {
+export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; notes?: string | null; files?: FileRef[] }): Plan {
   const text = raw.trim()
   if (!text) return { tone: 'idle', text: `Type an entry. Begin with a ledger like ${EXAMPLES.prefix}, or couch: for the couch list, and add ~30 for an estimate.` }
 
-  const from = opts?.notes ? { notes: opts.notes } : {}
+  const from = { ...(opts?.notes ? { notes: opts.notes } : {}), ...(opts?.files?.length ? { files: opts.files } : {}) }
 
   if (text.startsWith('/') && typeof opts?.notes !== 'string') {
     const [cmd, ...rest] = text.slice(1).split(/\s+/)
@@ -126,7 +128,9 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   // Something selected in another app has the box until it is used, with where it came from; a line of one's own begun before waits.
   const [notes, setNotes] = useState(grabbedNotes)
   const [text, setText] = useDraft(notes === null ? 'capture' : 'grab', 'capture-input')
-  const p = useMemo(() => plan(text, s, notes === null ? undefined : { tasks: true, notes }), [text, s, notes])
+  // Pictures and files pasted, dropped or chosen here go onto the task the line becomes.
+  const held = useHeldFiles()
+  const p = useMemo(() => plan(text, s, { tasks: notes !== null || held.files.length > 0, notes: notes ?? undefined, files: held.files }), [text, s, notes, held.files])
   const [flash, setFlash] = useState(0)
   const { reads } = useAi()
   const [order, setOrder] = useState<{ line: string; plan: InstructionPlan | null } | null>(null)
@@ -152,8 +156,10 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
       return
     }
     const go = startNow && p.start ? p.start : p.run
-    if (!go) return
+    // A picture that is still being made smaller comes along: a moment, and Enter again.
+    if (!go || held.coming) return
     go()
+    if (p.tone !== 'order') held.clear()
     setText('')
     setNotes(null)
     setFlash((n) => n + 1)
@@ -166,6 +172,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   return (
     <motion.div
       className="capture"
+      data-files-held
       initial={{ opacity: 0, y: 24, scale: 0.86, rotate: -2 }}
       animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
       exit={{ opacity: 0, y: 16, scale: 0.96, transition: { duration: 0.15 } }}
@@ -215,6 +222,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           <button type="button" className="icon-btn" aria-label="Leave out where it came from" title="Leave it out" onClick={() => { keepDraft('grab-notes', ''); setNotes(''); document.getElementById('capture-input')?.focus() }}><X size={13} /></button>
         </p>
       )}
+      <FilesHeld held={held} />
       <div className="capture-under">
         <p className={`capture-preview tone-${p.tone}`} aria-live="polite">{p.text}</p>
         <footer className="hint-row">
@@ -222,6 +230,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           <span><i className="key">{keysFor('capture.file', s.settings).map(keyLabel).join(' / ')}</i> File only</span>
           <span><i className="key">{keysFor('capture.keep', s.settings).map(keyLabel).join(' / ')}</i> Keep open</span>
           <span><i className="key">Esc</i> Close</span>
+          <button type="button" className="files-add" title="Or paste a picture, or drop a file here" onClick={held.add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>
         </footer>
       </div>
     </motion.div>

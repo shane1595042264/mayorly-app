@@ -69,6 +69,8 @@ export function entryOut(s: MayorlyState, e: Entry, now: number, onDesk: Set<str
     ...(e.next ? { next_step: e.next } : {}),
     tomatoes: Math.floor(entryTomatoes(s, e.id, now) * 10) / 10,
     on_desk: onDesk.has(e.id),
+    // What they are called and no more: nobody outside the account is handed a picture or a file.
+    ...(e.files?.length ? { files: e.files.map((f) => f.name) } : {}),
     ...(e.notes ? { notes: e.notes.length > 300 ? `${e.notes.slice(0, 299)}…` : e.notes } : {}),
     ...(e.subtasks?.length ? { checklist: `${e.subtasks.filter((x) => x.done).length} of ${e.subtasks.length} done` } : {}),
   }
@@ -88,6 +90,7 @@ const drawerOut = (x: Entry | LeisureItem) => ({
   switch_rules: x.cues ?? [],
   watch_stream: x.watch ?? 'by the rules',
   next_step: x.next ?? '',
+  ...(x.files?.length ? { files: x.files.map((f) => f.name) } : {}),
 })
 
 /** Everything mayorly_update_entry can change, as it is now. */

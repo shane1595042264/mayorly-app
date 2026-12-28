@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
+import { ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Paperclip, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
   RECIPE_CAP,
   entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
@@ -225,7 +225,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
-        {(e.by || e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length || e.wait || e.tags?.length || linksOf(e).length) ? (
+        {(e.by || e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.tags?.length || linksOf(e).length) ? (
           <span className="row-facts">
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
@@ -235,6 +235,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
             {rings && <span className="row-fact" title="It rings then"><Bell size={12} weight="fill" aria-hidden /> {ringSaid(e.remindAt, now, tz).replace(/^, rings /, '')}</span>}
             {steps.length > 0 && <span className="row-fact mono num" title="Its checklist"><ListChecks size={12} aria-hidden /> {steps.filter((t) => t.done).length}/{steps.length}</span>}
             {e.notes && <span className="row-fact" title={e.notes.slice(0, 200)}><Note size={12} aria-label="Has notes" /></span>}
+            {!!e.files?.length && <span className="row-fact mono num" title={e.files.map((f) => f.name).join('\n')}><Paperclip size={12} aria-label={e.files.length === 1 ? 'Picture or file' : 'Pictures and files'} /> {e.files.length}</span>}
             <CueCount cues={e.cues} />
           </span>
         ) : null}

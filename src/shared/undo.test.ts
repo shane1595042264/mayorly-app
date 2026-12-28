@@ -58,6 +58,35 @@ describe('undo of what is done by hand', () => {
     expect([w.open().sort(), one.tags ?? [], one.wait ?? null, w.s.entries.find((e) => e.title === 'two')!.subtasks ?? []]).toEqual([['one', 'two'], [], null, []])
   })
 
+  it('puts a picture back where it stood, takes one off that was put on, and gives one its name back', async () => {
+    const w = world('ferns')
+    const file = (n: number) => ({ id: n.toString(16).padStart(64, '0'), name: `fern ${n}.jpg`, type: 'image/jpeg', size: 9, at: T0 })
+    const names = () => w.s.entries[0].files?.map((f) => f.name)
+    await w.act({ type: 'task/file-add', id: w.id('ferns'), file: file(1) })
+    expect(w.says()).toBe('Added: fern 1.jpg on ferns')
+    await w.act({ type: 'task/file-add', id: w.id('ferns'), file: file(2) })
+    await w.act({ type: 'task/file-remove', id: w.id('ferns'), fileId: file(1).id })
+    expect([w.notes.at(-1)!.loud, w.says(), names()]).toEqual([true, 'Taken off: fern 1.jpg', ['fern 2.jpg']])
+    await w.act({ type: 'task/file-rename', id: w.id('ferns'), fileId: file(2).id, name: 'sink.jpg' })
+    expect(w.undo.undo()).toBe('Undone: renamed sink.jpg')
+    expect(w.undo.undo()).toBe('Undone: taken off fern 1.jpg')
+    expect(names()).toEqual(['fern 1.jpg', 'fern 2.jpg'])
+    expect(w.undo.redo()).toBe('Done again: taken off fern 1.jpg')
+    expect(names()).toEqual(['fern 2.jpg'])
+    w.undo.undo()
+    // Taken off elsewhere meanwhile: nothing is left to take back.
+    w.run({ type: 'task/file-remove', id: w.id('ferns'), fileId: file(2).id })
+    expect(w.undo.undo()).toBe('Changed since, so it stays: added fern 2.jpg on ferns')
+    // Together with something else in one moment.
+    const before = w.s
+    w.run({ type: 'entry/update', id: w.id('ferns'), patch: { rush: true } })
+    w.undo.acted({ type: 'entry/update', id: w.id('ferns'), patch: { rush: true } }, before)
+    w.run({ type: 'task/file-add', id: w.id('ferns'), file: file(3) })
+    w.undo.acted({ type: 'task/file-add', id: w.id('ferns'), file: file(3) }, before)
+    await Promise.resolve()
+    w.undo.undo()
+    expect([names(), !!w.s.entries[0].rush]).toEqual([['fern 1.jpg'], false])
+  })
   it('puts back one of an event that comes back, the later ones, or all of them', async () => {
     const w = world()
     await w.act({ type: 'calendar/event-add', title: 'Standup', start: epochOf({ day: '2026-12-28', min: 570 }, TZ), end: epochOf({ day: '2026-12-28', min: 585 }, TZ), entryId: null, repeat: { every: 'week', n: 1, days: [1, 2, 3, 4, 5] } })

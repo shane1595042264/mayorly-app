@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type Bridge } from '../shared/bridge'
 import type { StateLine } from '../shared/patch'
+import { KEEP_MAX } from '../shared/files'
 
 // A page comes in pieces (main.tsx), and the shell speaks to it as soon as its first one is there: a caption's words, an
 // effect, where the tomato is, a command. What is said before anybody in the page listens is kept for whoever is first
@@ -32,6 +33,19 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
     pick: () => ipcRenderer.invoke(IPC.alarmPick),
     save: (kind, name, dataUrl) => ipcRenderer.invoke(IPC.alarmSave, kind, name, dataUrl),
     read: (id) => ipcRenderer.invoke(IPC.alarmRead, id),
+  },
+  files: {
+    most: KEEP_MAX.computer,
+    keep: (bytes) => ipcRenderer.invoke(IPC.filesKeep, bytes),
+    read: (id) => ipcRenderer.invoke(IPC.filesRead, id),
+    stands: (ids) => ipcRenderer.invoke(IPC.filesStands, ids),
+    onStands: (fn) => sub(IPC.filesMoved, fn),
+    pick: () => ipcRenderer.invoke(IPC.filesPick),
+    retry: () => ipcRenderer.send(IPC.filesRetry),
+    save: (f) => ipcRenderer.invoke(IPC.filesSave, f),
+    show: (f) => ipcRenderer.invoke(IPC.filesShow, f),
+    open: (f) => ipcRenderer.invoke(IPC.filesOpen, f),
+    folder: () => ipcRenderer.invoke(IPC.filesFolder),
   },
   states: { whole: () => ipcRenderer.invoke(IPC.getState), onPatch: (fn) => sub(IPC.state, fn) },
   dispatch: (action) => ipcRenderer.invoke(IPC.dispatch, action),

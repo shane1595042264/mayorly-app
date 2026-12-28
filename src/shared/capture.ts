@@ -1,4 +1,4 @@
-import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, readLine, titleSaid } from '@core/index'
+import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type FileRef, type Filing, type MayorlyState, dueText, readLine, titleSaid } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -84,7 +84,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   const own = () => engine.state.settings?.clerk ?? { createLedgers: false, consolidate: false, minConfidence: null }
   /** How sure the clerk must be to start or fold a ledger. */
   const bar = () => own().minConfidence ?? clerk.tuned()?.threshold ?? DEFAULT_THRESHOLD
-  const opts = (lines: string[] = []) => {
+  /** `files`: with pictures or files on it, which neither an event nor a chore holds, so it is a task and nothing else is asked about. */
+  const opts = (lines: string[] = [], files = false) => {
     const cal = engine.state.settings?.calendar
     return {
       newLedgers: own().createLedgers && engine.state.ledgers.length < LEDGER_CAP,
@@ -92,8 +93,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
       // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
       // One that comes back is no single event: it is a task on its days.
-      calendar: lines.some((l) => readLine(l, [], Date.now(), tz()).repeat) ? undefined : { now: Date.now(), tz: tz() },
-      chores: cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
+      calendar: files || lines.some((l) => readLine(l, [], Date.now(), tz()).repeat) ? undefined : { now: Date.now(), tz: tz() },
+      chores: files ? undefined : cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
   const chores = (): Chore[] => (engine.state.chores ? choresOf(engine.state) : [])
@@ -141,8 +142,9 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
    * begun, since every model has been asked by then. `landed` hears how many are through.
    */
   const readTray = async (tray: Entry[], landed?: (through: number) => void) => {
-    // What comes back is read by itself, since the calendar is no place for it.
-    const batches = [tray.filter((e) => e.repeat), tray.filter((e) => !e.repeat)].flatMap((l) => Array.from({ length: Math.ceil(l.length / TRAY_BATCH) }, (_, i) => l.slice(i * TRAY_BATCH, (i + 1) * TRAY_BATCH)))
+    // What comes back is read by itself, since the calendar is no place for it, and so is what has a file on it.
+    const files = (e: Entry) => !!e.files?.length
+    const batches = [tray.filter(files), tray.filter((e) => e.repeat && !files(e)), tray.filter((e) => !e.repeat && !files(e))].flatMap((l) => Array.from({ length: Math.ceil(l.length / TRAY_BATCH) }, (_, i) => l.slice(i * TRAY_BATCH, (i + 1) * TRAY_BATCH)))
     const out = { moved: [] as Moved[], waiting: [] as Moved[], answered: 0, unsure: 0, unread: [] as string[], error: null as unknown }
     let [next, misses, through] = [0, 0, 0]
     const hand = async () => {
@@ -154,7 +156,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
           let filed: Awaited<ReturnType<typeof clerk.fileMany>>
           try {
             const said = open.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) }))
-            filed = await clerk.fileMany(said, engine.state.ledgers, rules(), opts(said.map((x) => x.title)))
+            filed = await clerk.fileMany(said, engine.state.ledgers, rules(), opts(said.map((x) => x.title), files(open[0])))
           } catch (err) {
             misses++
             out.error = err
@@ -357,8 +359,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${short(e.title)}' stays in the tray` })
   }
   /** The clerk's answer for a line, any ledger it proposed started. */
-  const file = async (text: string) => {
-    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text]))
+  const file = async (text: string, files = false) => {
+    const filing = await clerk.fileEntry(text, engine.state.ledgers, rules(), opts([text], files))
     return filing && settle(filing, filing.title)
   }
   const noTime = (title: string, day: string, e: Entry | undefined) => `'${short(title)}' is for the calendar on ${day}, with no time said: it waits ${e?.ledgerId ? 'in its ledger' : 'in the tray'}. Capture it again with a time to put it on the calendar.`
@@ -368,8 +370,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
    * in, by its prefix, and the clerk moves it when it answers. `more`: the day it is for where the line says none, and what it is
    * about, for its notes.
    */
-  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number, more: { day?: string; notes?: string } = {}) => {
-    const action: Action = { type: 'entry/capture', text, start, ...(more.day ? { day: more.day } : {}), ...(more.notes ? { notes: more.notes } : {}) }
+  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number, more: { day?: string; notes?: string; files?: FileRef[] } = {}) => {
+    const action: Action = { type: 'entry/capture', text, start, ...(more.day ? { day: more.day } : {}), ...(more.notes ? { notes: more.notes } : {}), ...(more.files?.length ? { files: more.files } : {}) }
     const lands = (a: Action) => {
       const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id })), ...chores().map((x) => ({ type: 'chore/remove' as const, id: x.id }))]
       const had = new Set(landed && made().map((x) => x.id))
@@ -384,7 +386,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const r = lands(action)
       const added = chores().find((c) => !had.has(c.id))
       const is = added ?? choreCalled(named.title)
-      say({ phase: 'done', text: added ? `'${short(added.title)}' ${filedText(added)}` : is ? choreSaid(is.title, true) : `The chore list is full: '${short(named.title)}' is in the tray` })
+      say({ phase: 'done', text: added ? `'${short(added.title)}' ${filedText(added)}` : more.files?.length ? `A chore holds no picture or file: '${short(named.title)}' is a task in the tray` : is ? choreSaid(is.title, true) : `The chore list is full: '${short(named.title)}' is in the tray` })
       return r
     }
     if (!clerk.canFile() || named.leisure) return lands(action)
@@ -394,12 +396,12 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const added = engine.state.entries.find((x) => !before.has(x.id))
       if (added) {
         say({ phase: 'working', text: `Clerk is filing '${short(added.title)}'` })
-        void fileLater(added, file(text))
+        void fileLater(added, file(text, !!more.files?.length))
       }
       return r
     }
     say({ phase: 'working', text: `Clerk is filing '${short(text.trim())}'` })
-    const asked = file(text)
+    const asked = file(text, !!more.files?.length)
     let filing: Awaited<typeof asked> = null
     try {
       const answer = await (within === undefined ? asked : Promise.race([asked, new Promise<'late'>((yes) => setTimeout(() => yes('late'), within))]))

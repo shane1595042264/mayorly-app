@@ -1,4 +1,4 @@
-import { againId, cut, dueText, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type Id, type MayorlyState } from '../core/index'
+import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState } from '../core/index'
 import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
 import { deskEnd } from './switchlog'
@@ -23,7 +23,9 @@ interface Step {
   says: string
   at: number
   loud: boolean
-  changed: Changed
+  /** Null where it was pictures and files alone, which are told of by themselves. */
+  changed: Changed | null
+  files: FileChange[]
   /** Put on the desk by the very act that made it, so it may have been worked on. */
   own: boolean
   /** Typed on into the same box, it is one change. */
@@ -93,6 +95,26 @@ function patchSays(p: EntryPatch, what: string, s: MayorlyState, now: number): {
   return { says: `Changed: ${what}`, loud: false }
 }
 
+/** What was done to the pictures and files on tasks, in a few words. */
+export function filesDid(files: FileChange[]): { says: string; loud: boolean } {
+  const f = files[0]
+  const one = files.length === 1
+  const on = files.every((x) => x.task === f.task) ? ` on ${named(f.title)}` : ''
+  if (files.every((x) => x.did === 'named')) return { says: `Renamed: ${one ? named(f.file.name) : plural(files.length, 'file')}`, loud: false }
+  const what = one ? named(f.file.name) : plural(files.length, 'file')
+  return { says: files.every((x) => x.did === 'on') ? `Added: ${what}${on}` : files.every((x) => x.did === 'off') ? `Taken off: ${what}` : `Changed: files${on}`, loud: true }
+}
+/** The way back from each of them, of those that are still as they were left. */
+function filesBackFrom(files: FileChange[], s: MayorlyState): Action[] {
+  return [...files].reverse().flatMap((f): Action[] => {
+    const at = s.entries.find((x) => x.id === f.task) ?? s.leisure.find((x) => x.id === f.task)
+    const has = at?.files?.find((x) => x.id === f.file.id)
+    if (f.did === 'off') return at && !has ? [{ type: 'task/file-add', id: f.task, file: f.file, to: f.at }] : []
+    if (!has) return []
+    return f.did === 'on' ? [{ type: 'task/file-remove', id: f.task, fileId: f.file.id }] : has.name === f.file.name ? [{ type: 'task/file-rename', id: f.task, fileId: f.file.id, name: f.was! }] : []
+  })
+}
+
 /** What these acts are is no change of a list: the timer, a setting, what another device sent, the planner. */
 const NOT_OURS = /^(?:desk|settings|sync|schedule|birthdays|voice)\/|^(?:chore\/another|chore\/later|calendar\/external|trash\/(?:drop|empty)|market\/(?:buy|undo)|entry\/(?:file|confirm|watch))$/
 /** Of what is new only what a person wrote counts as changed since: the clerk files it a moment later. */
@@ -115,18 +137,20 @@ export function makeUndo(shell: UndoShell) {
     const key = keyOf(o.first)
     const goesOn = !o.many && key !== '' && last?.key === key && last.before && now - last.at < GOES_ON_MS
     const before = goesOn ? last!.before! : o.before
-    const c = changedIn(before, after, now)
-    if (c) delete c.settings
-    if (!c || (!c.things.length && !c.order && !c.marks)) {
+    const all = changedIn(before, after, now)
+    if (all) delete all.settings
+    const c = all && (all.things.length || all.order || all.marks) ? all : null
+    const files = filesChanged(before, after)
+    if (!c && !files.length) {
       if (goesOn) done.pop()
       return
     }
-    for (const x of c.things) if (!x.was && x.is) x.is = Object.fromEntries(Object.entries(x.is).filter(([k]) => WRITTEN.includes(k)))
-    const { says, loud } = o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
+    for (const x of c?.things ?? []) if (!x.was && x.is) x.is = Object.fromEntries(Object.entries(x.is).filter(([k]) => WRITTEN.includes(k)))
+    const { says, loud } = !c ? filesDid(files) : o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
     const was = o.before.desk
     const id = was.status === 'running' ? was.block?.entryId ?? was.block?.leisureId ?? null : null
     const step: Step = {
-      says, loud, at: now, changed: c, key, before, own: 'start' in o.first && !!o.first.start,
+      says, loud, at: now, changed: c, files, key, before, own: 'start' in o.first && !!o.first.start,
       ...(id && after.desk.status === 'running' && deskEnd(after)?.key !== deskEnd(o.before)?.key ? { desk: { id, to: deskEnd(after)?.key ?? null } } : {}),
     }
     if (goesOn) done.pop()
@@ -143,10 +167,11 @@ export function makeUndo(shell: UndoShell) {
     const step = from.pop()
     if (!step) return redo ? 'Nothing to do again' : 'Nothing to undo'
     const before = shell.state()
-    const { actions, kept } = backFrom(step.changed, before, shell.ctx(), step.own)
+    const { actions, kept } = step.changed ? backFrom(step.changed, before, shell.ctx(), step.own) : { actions: [], kept: [] }
     quiet = true
     try {
       for (const a of actions) shell.act(a)
+      for (const a of filesBackFrom(step.files, shell.state())) shell.act(a)
       // It was taken off the running desk by this, and the desk is still on what came after it: back to it, the clock where it is.
       const s = shell.state()
       const e = step.desk && !redo && s.desk.status === 'running' && deskEnd(s)?.key === step.desk.to ? found(s, step.desk.id) : null
@@ -157,9 +182,11 @@ export function makeUndo(shell: UndoShell) {
     const now = shell.ctx().now
     const c = changedIn(before, after, now)
     if (c) delete c.settings
+    const files = filesChanged(before, after)
+    const any = c || files.length > 0
     const what = step.says.replace(/^([A-Z][a-z ]+): /, (_, did: string) => `${did.toLowerCase()} `)
-    const says = !c ? `Changed since, so it stays: ${what}` : `${redo ? 'Done again' : 'Undone'}: ${what}${kept.length ? `. Stays: ${kept.slice(0, 2).join(', ')}` : ''}`
-    if (c) to.push({ says: step.says, loud: step.loud, at: now, changed: c, own: false, key: '' })
+    const says = !any ? `Changed since, so it stays: ${what}` : `${redo ? 'Done again' : 'Undone'}: ${what}${kept.length ? `. Stays: ${kept.slice(0, 2).join(', ')}` : ''}`
+    if (any) to.push({ says: step.says, loud: step.loud, at: now, changed: c, files, own: false, key: '' })
     shell.note({ says, at: now, next: redo ? 'undo' : 'redo', loud: true })
     return says
   }

@@ -56,6 +56,8 @@ export interface Entry {
   /** The quick drawer: a few lines of your own, and a checklist under the entry. */
   notes?: string
   subtasks?: Subtask[]
+  /** Pictures and files on it, by name: the bytes are never in here (core/files.ts). */
+  files?: FileRef[]
   /** Where you left off, or what comes next on it, in a line: the pet says it as the desk comes back to this. */
   next?: string
   /** Words that go across ledgers, without their #: phone, errand (core/facts.ts). */
@@ -94,6 +96,21 @@ export interface Entry {
   offCalendar?: boolean
   /** Who added it, by the name they gave: somebody the ledger is shared with by a link (shared/share.ts). Missing is the person themselves. */
   by?: string
+}
+
+/** A picture or a file on a task. Its bytes lie beside the save and on the server, under its id, which is their sha256. */
+export interface FileRef {
+  id: string
+  name: string
+  /** What kind it is, such as image/jpeg. */
+  type: string
+  /** In bytes. */
+  size: number
+  /** When it was put there. */
+  at: Epoch
+  /** Of a picture, in pixels. */
+  w?: number
+  h?: number
 }
 
 /** What a task waits for: another task (`on`), which brings it back once it is done; words of your own; or nothing at all. Since `at`. */
@@ -689,6 +706,7 @@ export interface LeisureItem {
   notes?: string
   next?: string
   subtasks?: Subtask[]
+  files?: FileRef[]
   /** Context switch rules: cues, in your words, for when to leave this and go do something else. No logic, just the reminder. */
   cues: string[]
   /** Whether Mayorly watches a stream for these rules (the streamer dies): on, off, or, when absent, by the rules' words. */

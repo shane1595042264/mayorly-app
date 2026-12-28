@@ -20,6 +20,7 @@ import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
 import { demoUsage } from './usagedemo'
 import { demoVoice } from './voicedemo'
+import { webFiles } from './files'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { ownKeysOf, stepOf, type On } from '../../../shared/commands'
 import { makeTell } from '../../../shared/tell'
@@ -434,6 +435,7 @@ export function createWebBridge(): Bridge {
 
   return {
     kind: 'web',
+    files: webFiles(() => state, scratch),
     alarms: {
       pick: async () => null,
       save: async () => { throw new Error('Upload custom sounds in the desktop app.') },

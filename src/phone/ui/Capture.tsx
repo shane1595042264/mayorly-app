@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDraft } from '../../renderer/src/lib/useDraft'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, refuse, tap } from '../feel'
-import { Broom, CalendarPlus, ListPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
+import { Broom, CalendarPlus, ListPlus, Microphone, Paperclip, Play, Stop } from '@phosphor-icons/react'
 import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepLater, sweepTray, useClerk } from '../ai'
 import type { TimeAsk } from '../../shared/capture'
 import { isEnter } from '../../shared/ime'
@@ -17,10 +17,12 @@ import { addList, LIST_UNDO_MS } from '../taskacts'
 import { listLines, newLines } from '../tasks'
 import { setSaid, slotsSaid } from '../supersets'
 import { keepTyped } from '../typed'
-import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid } from '@core/index'
+import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid, type FileRef } from '@core/index'
 import { OrderCard } from './Order'
 import { CouchArt, LedgerDot, Sheet, TrayArt } from './parts'
 import { marked } from './Picker'
+import { FilesHeld } from '../../renderer/src/lib/Files'
+import { useHeldFiles } from '../../renderer/src/lib/addFiles'
 import { JustAdded, type Added } from './Recent'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 
@@ -41,6 +43,8 @@ export function Capture({ onClose }: { onClose: () => void }) {
   // A sheet swiped away with a line in it has it again when it is opened.
   const [text, setDraft] = useDraft('capture')
   const setText = (t: string) => { setDraft(t); keepTyped(t) }
+  // A photo, a picture or a file for the task the line becomes.
+  const held = useHeldFiles()
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
   const [added, setAdded] = useState<Added[]>([])
@@ -137,16 +141,19 @@ export function Capture({ onClose }: { onClose: () => void }) {
     const typed = text.trim().replace(/\s*\n\s*/g, ' ')
     const line = asTask ? stripInstruction(typed) : typed
     // One press is one line: nothing is added twice while the microphone is on its way down.
-    if (!line || busy || acting.current) return
-    if (same) { setLeaving(existing); deskAtLeave.current = onDeskId(s); return startExisting(same) }
-    if (set && !asTask) return startSet()
+    if (!line || busy || acting.current || held.coming) return
+    const { files } = held
+    if (same && !files.length) { setLeaving(existing); deskAtLeave.current = onDeskId(s); return startExisting(same) }
+    if (set && !asTask && !files.length) return startSet()
     // What the clerk answered to the line before this one has been read; one it still asks about stays.
     closeOrder()
     acting.current = true
     if (listening) await stopRef.current?.()
     setText('')
+    held.clear()
     captured()
-    if (told && !asTask) {
+    // With a picture or a file it is something to do, never an instruction.
+    if (told && !asTask && !files.length) {
       acting.current = false
       // One that turns out to be something to do is filed like any other.
       if (!(await giveOrder(line))) await file(stripInstruction(line))
@@ -154,17 +161,17 @@ export function Capture({ onClose }: { onClose: () => void }) {
     }
     if (start) {
       setBusy(true)
-      await captureLine(line, true).finally(() => setBusy(false))
+      await captureLine(line, true, files).finally(() => setBusy(false))
       return onClose()
     }
     // The next line may be written while the clerk reads this one, and the one before it.
     acting.current = false
-    await file(line)
+    await file(line, files)
   }
-  const file = async (line: string) => {
+  const file = async (line: string, files: FileRef[] = []) => {
     const n = ++count.current
     setAdded((all) => [{ n, text: line, ids: null }, ...all])
-    const ids = await captureLine(line).catch(() => [])
+    const ids = await captureLine(line, false, files).catch(() => [])
     setAdded((all) => all.flatMap((x) => (x.n !== n ? [x] : ids.length ? [{ ...x, ids }] : [])))
   }
   const startSet = () => {
@@ -226,6 +233,8 @@ export function Capture({ onClose }: { onClose: () => void }) {
         : told ? <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>The clerk does it, or asks first.</p>
           : !lines && read && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{read}</p>}
       {!lines && !read && isOrderUnread(text) && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{UNREAD}</p>}
+      <FilesHeld held={held} />
+      <button type="button" className="files-add" onClick={held.add}><Paperclip size={18} aria-hidden /> Add a picture or file</button>
       {lines && <p className="help" style={{ marginTop: 10, marginBottom: 0 }}>{listWords(lines.length, fresh)}</p>}
       {error && <p className="error">{error}</p>}
       <AnimatePresence initial={false}>

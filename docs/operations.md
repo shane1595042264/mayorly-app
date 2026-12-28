@@ -36,7 +36,7 @@ curl -s https://mayorly-api-production.up.railway.app/health/deep
 
 An answer is shared for five seconds, so asking often costs nothing. Neither page says anything about anybody.
 
-The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[feedback]`, `[apns]`, `[pocket]`.
+The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[feedback]`, `[apns]`, `[pocket]`, `[files]`.
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
 
@@ -83,6 +83,7 @@ Devices that were ahead of the backup notice that the server went back, and merg
 |---|---|---|
 | An account's document | 32 MB, counted unpacked (`STATE_LIMIT`, `server/src/document.ts`) | a push is refused with 413; the app says how large it is and what to do, keeps everything on the device, and sends it once it fits |
 | What the connector or Siri writes | the same, less 256 kB, so that the devices always have room to say something | the agent is told that the account is full; Siri opens Mayorly |
+| A picture or a file on a task | 10 MB each, 100 MB an account (`FILE_MAX` and `ACCOUNT_MAX`, `src/shared/files.ts`), 20 a task, 4 of an account going up at once | 413 or 429; the file stays on the device it was added on, which says so under the task and tries again now and then |
 | Documents read at once | 4 | the others wait their turn |
 | Connections to the database | 5 | requests wait: `pool.waiting` |
 | What a closed iPhone asks for (`POST /pocket`) | 30 a minute for a phone | 429; it keeps what it has set and asks another time |
@@ -118,6 +119,39 @@ How it works and how the key is made is in `docs/phone.md`, While Mayorly is clo
 - **Deploy it again after a change** to `src/phone/alarms.ts`, `course.ts`, `glance.ts` or `outside.ts`: the server has them bundled, and would set on a closed phone what the page no longer does.
 - **Turning it off** for a while: take `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` out. Phones go on by looking for themselves.
 
+## Pictures and files
+
+What people put on their tasks is in the table `files`: one row for each file of an account, with its bytes in `data` (`bytea`), its size in `bytes`, when it came and since when no task names it. The document only names them. They are the one thing here that grows by megabytes, so they are what fills the disk first.
+
+What they take: up to 100 MB an account. Ten full accounts are a gigabyte, a hundred are ten. Railway's backups hold them too, so each costs its size again for every backup that has it. An account's copies of the last 30 days (`state_history`) hold names only.
+
+Three things keep it down. The same file twice in an account is one row. Once a day, and at every start, the server looks which files a document still names; one that has been without a task for 30 days goes (the trash counts as a task, so what is in it can always be put back). And with an account all of its files go at once.
+
+How it is counted: the same look writes a line to the log.
+
+```
+[files] 412 files, 380 MB, of 23 accounts
+```
+
+Past 2 GB together it is written as a warning and says so (`ALARM`, `server/src/files.ts`), which is the time to look at the disk. Railway tells nobody of a line in the log, so look at it when you look at the disk: Railway, Postgres, the volume, its size.
+
+To see more, without looking into any:
+
+```sql
+-- What the table takes on the disk, and what the files in it add up to.
+SELECT pg_size_pretty(pg_total_relation_size('files')) AS on_disk, pg_size_pretty(sum(bytes)::bigint) AS files, count(*) FROM files;
+-- The largest accounts, by their ids.
+SELECT user_id, count(*), pg_size_pretty(sum(bytes)::bigint) AS together FROM files GROUP BY user_id ORDER BY sum(bytes) DESC LIMIT 10;
+-- What goes by itself within the next 30 days.
+SELECT count(*), pg_size_pretty(sum(bytes)::bigint) AS together FROM files WHERE unnamed_since IS NOT NULL;
+```
+
+`on_disk` stays as it was after files went: Postgres keeps the room and uses it for the next ones. Only `VACUUM FULL files` gives it back, and nobody can send or get a file while that runs.
+
+When the disk gets full: make the volume larger first, since that takes a minute and nothing is refused meanwhile. If it is one account, look whether it is a person (`GET /files`, as that person, lists ids and sizes and nothing else). If people really use it, the bytes belong in a store for files (Railway's buckets, or any that speaks S3) under the same ids, and the table keeps the sizes; only `server/src/files.ts` would change. Never delete rows by hand to make room: a device that has the file sends it again only when it finds it missing, and one that does not has lost it.
+
+A file somebody is missing: it is on the device it was added on until that says it was sent (nothing under the task means that it was). `SELECT bytes, created_at, unnamed_since FROM files WHERE id = '...'` says whether it got here; its id stands in the export of that person, under `files` of the task.
+
 ## When something breaks
 
 **`/health` does not answer, or is not 200.**
@@ -125,7 +159,7 @@ How it works and how the key is made is in `docs/phone.md`, While Mayorly is clo
 2. View logs. `[db]` lines saying that it tries again mean that Postgres is not there: look at Postgres first. The server goes on trying, a minute apart at most, and is up by itself once the database is.
 3. Crashed with nothing wrong at the database: **Restart**. If it came with the last deploy, open the one before it in the list and choose **Redeploy** or **Rollback** from its menu. The tables are only ever added to, so an older server runs on them.
 
-**`/health` is fine and `/health/deep` is 503.** The database can be read and not written, which is most often a full disk: Railway, Postgres, the volume, its size. Volumes can be made larger there while they run, never smaller.
+**`/health` is fine and `/health/deep` is 503.** The database can be read and not written, which is most often a full disk: Railway, Postgres, the volume, its size. What took it is most likely the pictures and files, above. Volumes can be made larger there while they run, never smaller.
 
 **People say that their devices do not agree.** Ask what Settings, Account says on each. "Signed out": sign in again. "This account is ... MB": the limit, above. Anything else: the log at that time, then the account's copies, above.
 

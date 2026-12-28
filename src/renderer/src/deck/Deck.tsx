@@ -25,6 +25,7 @@ import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 import { openHelp } from '../lib/welcome'
 import { dropMarks } from '../lib/marks'
+import { useFilesCaught } from '../lib/filesDesk'
 import { UndoBar } from './UndoBar'
 import { stepIn, useDialog } from '../lib/a11y'
 
@@ -41,6 +42,8 @@ let remembered: Tab = 'Flow'
 export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; kind: 'electron' | 'web' }) {
   // The header's coin count: while coins fly to or from it, it counts as they land.
   const shownCoins = useShownCoins(balance(s))
+  // A picture or a file pasted or dropped on a row goes onto that task.
+  useFilesCaught()
   // A shelf with no ledgers is where a new install starts.
   const [tab, setTabState] = useState<Tab>(() => {
     const asked = takeDeckTab()

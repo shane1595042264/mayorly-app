@@ -622,6 +622,13 @@ function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 
   const pick = () => bridge.pickImport().then((f) => f?.length && setFiles(f)).catch((e: unknown) => setMsg(plain(e)))
   const save = (k: ExportKind) => bridge.exportAs(k).then((p) => setMsg(p ? `Exported to ${p}` : null)).catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))
   useEffect(() => void bridge.getInfo().then(setInfo), [])
+  const withFiles = [s.entries, s.leisure, s.trash].some((all) => all.some((x) => x.files?.length))
+  const exported = async () => {
+    const to = await bridge.exportState()
+    if (!to) return setMsg(null)
+    const folder = withFiles ? await bridge.files.folder?.() : null
+    setMsg(`Exported to ${to}${folder ? `. Pictures and files are only named in it: they are in ${folder}` : ''}`)
+  }
   return (
     <>
       <Row
@@ -633,10 +640,10 @@ function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 
       >
         {kind === 'electron' && info?.dataDir && <p className="field-help mono setting-path">{info.dataDir}</p>}
         <div className="form-actions">
-          <button className="btn" onClick={() => void bridge.exportState().then((p) => setMsg(p ? `Exported to ${p}` : null)).catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))}>Export</button>
+          <button className="btn" onClick={() => void exported().catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))}>Export</button>
           {kind === 'electron' && <button className="btn ghost" onClick={() => void pick()}>Import</button>}
         </div>
-        <p className="field-help">Not in it: AI keys, sign-ins to calendars and accounts, and sounds you uploaded. They stay on this computer.</p>
+        <p className="field-help">Not in it: AI keys, sign-ins to calendars and accounts, and sounds you uploaded. They stay on this computer.{withFiles && ' Pictures and files on tasks are only named in it.'}</p>
       </Row>
       <Row title="From another app" desc="Todoist, TickTick, Microsoft To Do, Things, Google Tasks, Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made." setting="import, move in, todoist, ticktick, outlook, microsoft to do, things, google tasks, reminders, csv, markdown, ics, json">
         <div className="form-actions"><button className="btn" onClick={() => void pick()}>Choose files</button></div>

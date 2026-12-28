@@ -125,6 +125,12 @@ export const HOW: readonly How[] = [
     also: 'location, geofence, when i get home, at the store, arrive, leave, gps, where',
   },
   {
+    id: 'files', title: 'Put a picture or a file on a task',
+    says: 'Paste it on the row, or in the notes of the task: a screenshot, or a file you copied. Dropping it on the row works too, and Add a picture or file under the notes. In Capture it goes onto the task the line becomes. A press on it shows it large.',
+    phone: 'Tap the task, then Add a picture or file under its notes: a photo, one you take now, or a file. Tap it to see it large and to share it.',
+    also: 'photo, image, screenshot, attachment, attach, upload, pdf, document, camera, drag, drop, paste',
+  },
+  {
     id: 'waits', title: 'Put away what cannot go on',
     says: 'Press {list.wait} on its row and type what it waits for: "a reply", the name of another task, or "someday". It is out of the flow until then, and back by itself once that other task is done. Look back on the Record has them all, once a week.',
     phone: 'Tap it and write what it waits for: "a reply", the name of another task, or "someday". It is out of the way until then, and back by itself once that other task is done.',

@@ -5,6 +5,7 @@ import { dropOldCrashes } from './crash.js'
 import { migrateWithRetry, pool } from './db.js'
 import { watchFaults } from './faults.js'
 import { startFeedback } from './feedback.js'
+import { dropUnnamedFiles } from './files.js'
 import { commitOf } from './health.js'
 import { letGo } from './live.js'
 import { dropOldSessions } from './sessions.js'
@@ -45,7 +46,7 @@ void startPocket()
 
 const DAY_MS = 86_400_000
 const sweep = () => {
-  for (const [what, drop] of [['crash', dropOldCrashes], ['auth', dropOldSessions], ['ais', dropOldReports]] as const) drop().catch((err) => console.error(`[${what}] could not drop the old ones:`, err instanceof Error ? err.message : err))
+  for (const [what, drop] of [['crash', dropOldCrashes], ['auth', dropOldSessions], ['ais', dropOldReports], ['files', dropUnnamedFiles]] as const) drop().catch((err) => console.error(`[${what}] could not drop the old ones:`, err instanceof Error ? err.message : err))
 }
 sweep()
 setInterval(sweep, DAY_MS).unref()

@@ -4,7 +4,7 @@ import type { StreamStatus } from '../../../shared/streamdeath'
 import { isEnter } from '../../../shared/ime'
 import { bridge } from '../bridge'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Couch, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Couch, Paperclip, Play, Stop, Storefront, Trash } from '@phosphor-icons/react'
 import { balance, blockView, clock, couchTomatoes, leisureList, marketList, leisureSpentMs, leisureTokensSpent, COUCH_COINS_PER_TOMATO, span, type LeisureItem, type MayorlyState } from '@core/index'
 import { art } from '../lib/art'
 import { ArtIcon, Pixel } from '../lib/Pixel'
@@ -278,6 +278,7 @@ function CouchList({ s }: { s: MayorlyState }) {
                         {live && <span className="couch-now caps">Playing</span>}
                         {it.title}
                         <CueCount cues={it.cues} />
+                        {!!it.files?.length && <span className="row-fact mono num" title={it.files.map((f) => f.name).join('\n')}><Paperclip size={12} aria-label={it.files.length === 1 ? 'Picture or file' : 'Pictures and files'} /> {it.files.length}</span>}
                       </span>
                     )}
                     <span className="row-time mono num" title="Time on the couch, and the coins it cost: one for each whole tomato of it. The bar fills toward the next coin.">

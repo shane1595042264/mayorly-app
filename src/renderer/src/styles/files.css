@@ -1,0 +1,82 @@
+/* The pictures and files of a task (lib/Files.tsx), on the deck and on the phone: a strip under its notes. */
+.files { display: grid; gap: 8px; min-width: 0; }
+.files > p:empty { display: none; }
+.files-squares { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.file-square { flex: none; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; overflow: hidden; border: 1px solid rgb(237 240 241 / 0.14); background: rgb(237 240 241 / 0.045); color: inherit; cursor: pointer; }
+.file-square img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.files-named { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.file-named { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 32px; padding: 4px 10px 4px 8px; border: 1px solid rgb(237 240 241 / 0.14); background: rgb(237 240 241 / 0.045); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.file-named > svg { flex: none; color: var(--accent); }
+.file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-size { flex: none; opacity: 0.68; }
+.file-square:hover, .file-square:focus-visible, .file-named:hover, .file-named:focus-visible { border-color: var(--accent); }
+/* Not on this device yet. The words for it stand under the strip. */
+.file-square.is-away, .file-named.is-away { border-style: dashed; }
+.files-stand, .files-said { margin: 0; font-size: 13px; line-height: 1.35; opacity: 0.78; }
+.files-again, .files-add { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.files-again { margin-left: 8px; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 0.18em; }
+.files-add { justify-self: start; min-height: 28px; padding: 2px 8px 2px 0; opacity: 0.78; }
+.files-add:hover, .files-add:focus-visible { opacity: 1; }
+.files-add > svg { color: var(--accent); }
+
+/* Dragged over a task: round what it would go to. */
+.files-over { position: fixed; z-index: 70; display: grid; place-items: center end; padding: 0 12px; border: 2px dashed var(--accent); background: rgb(11 13 14 / 0.42); pointer-events: none; }
+.files-over > span { max-width: 100%; padding: 3px 10px; overflow: hidden; background: var(--accent); color: #15130e; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.files-foot { position: fixed; left: 50%; bottom: 40px; z-index: 70; max-width: min(560px, 92vw); margin: 0; padding: 9px 14px; translate: -50% 0; border: 1px solid var(--accent); background: #15181a; color: #edf0f1; font-size: 14px; line-height: 1.4; pointer-events: none; }
+
+/* What a line in Capture takes along, under it. */
+.files-held { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px 8px 20px; background: var(--glass-2); font-size: 13px; }
+.files-held .files-said:empty { display: none; }
+.file-held { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 44px; padding-right: 26px; border: 1px solid rgb(237 240 241 / 0.14); background: rgb(237 240 241 / 0.045); }
+.file-held > img { width: 44px; height: 42px; object-fit: cover; }
+.file-held > svg { flex: none; margin-left: 8px; color: var(--accent); }
+.file-drop { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 24px; height: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.file-drop:hover, .file-drop:focus-visible { color: var(--accent); }
+
+/* One of them large, over the deck or the drawer. */
+.file-view-wrap { position: fixed; inset: 0; z-index: 55; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: min(28px, 3vw); background: rgb(11 13 14 / 0.74); }
+.file-view { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(1100px, 100%); height: min(860px, 100%); min-width: 0; border: 1px solid var(--line-2); background: #0f1213; color: var(--ink); outline: none; }
+.file-view-head { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.file-view-name { flex: 1 1 auto; min-width: 60px; padding: 4px 6px; border: 1px solid transparent; background: none; color: inherit; font: inherit; font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
+.file-view-name:hover { border-color: var(--line); }
+.file-view-name:focus { border-color: var(--accent); }
+.file-view-facts { flex: none; color: var(--ink-2); font-size: 13px; }
+.file-view-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+.file-view-picture { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.file-view-plain { display: grid; justify-items: center; gap: 12px; max-width: 100%; padding: 24px 56px; color: var(--ink-2); }
+.file-view-plain > svg { color: var(--accent); }
+.file-view-plain > p { max-width: 100%; margin: 0; font-size: 15px; overflow-wrap: anywhere; text-align: center; }
+.file-view-step { position: absolute; top: 50%; display: grid; place-items: center; width: 40px; height: 56px; margin-top: -28px; padding: 0; border: 1px solid var(--line-2); background: rgb(11 13 14 / 0.72); color: var(--ink); cursor: pointer; }
+.file-view-step.is-back { left: 10px; }
+.file-view-step.is-on { right: 10px; }
+.file-view-step:hover, .file-view-step:focus-visible { border-color: var(--accent); color: var(--accent); }
+.file-view-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
+.file-view-acts .btn { display: inline-flex; align-items: center; gap: 6px; }
+.file-view-said { flex: 1 1 160px; min-width: 0; color: var(--ink-2); font-size: 13px; }
+/* In the quick drawer's own small window there is room for the picture first. */
+@media (max-width: 480px) {
+  .file-view-wrap { padding: 4px; }
+  .file-view-facts { display: none; }
+  .file-view-head, .file-view-acts { padding: 6px 8px; }
+}
+
+/* On the phone, and in its page in a browser: a finger presses all of it, and the words are as large as somebody has them there. */
+.sheet-layer .files { gap: 10px; }
+.sheet-layer .files-squares { gap: 8px; }
+.sheet-layer .file-square { width: 76px; height: 76px; border-radius: 14px; }
+.sheet-layer .file-named { min-height: 48px; padding: 8px 14px 8px 12px; border-radius: 14px; font-size: calc(15 * var(--px)); }
+.sheet-layer :is(.files-stand, .files-said, .files-add, .files-again) { font-size: calc(14 * var(--px)); }
+.sheet-layer :is(.files-add, .files-again) { min-height: 44px; }
+.sheet-layer .files-held { padding: 10px 0 0; background: none; }
+.sheet-layer .file-held { height: 56px; max-width: 100%; padding-right: 44px; overflow: hidden; border-radius: 14px; font-size: calc(14 * var(--px)); }
+.sheet-layer .file-held > img { width: 56px; height: 54px; }
+.sheet-layer .file-drop { width: 44px; }
+.task-sheet .files { margin-top: 10px; }
+.file-look-frame { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; height: min(52vh, 560px); margin: 0 calc(-1 * var(--gutter, 16px)); overflow: hidden; background: #000; touch-action: none; }
+.file-look-frame > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; will-change: transform; }
+.file-look-plain { display: grid; justify-items: center; gap: 12px; padding: 32px 0 20px; text-align: center; }
+.file-look-plain > svg { color: var(--accent); }
+.file-look-plain > p { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
+.file-look-line { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 44px; margin: 14px 0 6px; }
+.file-look-line .btn.icon { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; }
+.file-look-name { margin: 0 0 10px; text-align: center; overflow-wrap: anywhere; }

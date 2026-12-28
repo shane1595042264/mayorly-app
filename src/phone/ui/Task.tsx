@@ -1,14 +1,14 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
+import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
 import { isList } from '../../shared/chores'
 import { tasksMarkdown } from '../../shared/export'
 import { startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { dayTimeLabel, fromFields, MIN, runningOn, shortDate, toFields } from '../calendar'
 import { onFeel, refuse, tap } from '../feel'
-import { act, actAll, current, useMayorly, useNow } from '../store'
+import { act, actAll, current, currentEngine, useMayorly, useNow } from '../store'
 import { showToast } from '../toast'
 import type { Seen } from '../flowlist'
 import { daysLeft, daysLeftSaid, tookOf } from '../past'
@@ -16,7 +16,10 @@ import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skip
 import { RepeatPicker } from './Chores'
 import { KeepAsRecipe } from './Recipes'
 import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
+import { Files } from '../../renderer/src/lib/Files'
 import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
+import { startFiles } from '../files'
+import { FileLook, lookAt, lookAway, useLook } from './FileLook'
 import { spring } from './motion'
 import { ByGuest } from './ShareLedger'
 import { AddLine, Kept, LedgerDot, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
@@ -31,8 +34,16 @@ import { titleShown } from '../../shared/links'
 export function TaskHost() {
   const open = useOpenTask()
   // A start takes you to the timer, from wherever it was asked for.
-  useEffect(() => onFeel((f) => { if (f === 'start') closeTask() }), [])
-  return <AnimatePresence>{open && <TaskSheet key={`task-${open.n}`} id={open.id} seen={open.seen} onClose={closeTask} />}</AnimatePresence>
+  useEffect(() => onFeel((f) => { if (f === 'start') { closeTask(); lookAway() } }), [])
+  // Where its pictures and files are kept is known by the time a strip of them is drawn.
+  useState(() => void startFiles(currentEngine()))
+  const file = useLook()
+  return (
+    <>
+      <AnimatePresence>{open && <TaskSheet key={`task-${open.n}`} id={open.id} seen={open.seen} onClose={closeTask} />}</AnimatePresence>
+      <AnimatePresence>{file && <FileLook key={`file-${file.n}`} task={file.task} />}</AnimatePresence>
+    </>
+  )
 }
 
 // ------------------------------------------------------------------ rows
@@ -44,11 +55,11 @@ const Said = ({ show, say, icon, className }: { show?: string; say: string; icon
 )
 
 /** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
-export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait'> & { estimateMin?: number | null }; now: number; tz: string }) {
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files'> & { estimateMin?: number | null }; now: number; tz: string }) {
   const s = useMayorly()
   const has = hasOf(t, now, tz)
   const tags = t.tags ?? []
-  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait) return null
+  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length) return null
   const waits = t.wait ? waitSaid(s, t.wait) : ''
   return (
     <span className="row-sub marks">
@@ -60,6 +71,7 @@ export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' |
       {t.estimateMin ? <Said show={span(t.estimateMin * MIN)} say={span(t.estimateMin * MIN)} /> : null}
       {has.steps && <Said show={`${has.steps.done}/${has.steps.of}`} say={`${has.steps.done} of ${has.steps.of} steps done`} icon={<ListChecks size={14} />} />}
       {has.notes && <Said say="has notes" icon={<NoteBlank size={13} />} />}
+      {!!t.files?.length && <Said show={String(t.files.length)} say={t.files.length === 1 ? '1 picture or file' : `${t.files.length} pictures and files`} icon={<Paperclip size={13} />} />}
       {tags.map((x) => <Said key={x} show={x} say={`tagged ${x}`} icon={<Hash size={12} />} />)}
     </span>
   )
@@ -228,6 +240,7 @@ function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
           <ul className="past-steps">{steps.map((x) => <li key={x.id} className={x.done ? 'is-done' : ''}>{x.done ? <Check size={14} weight="bold" /> : <Minus size={14} />}<span>{x.text}{x.done && <span className="sr-only">, done</span>}</span></li>)}</ul>
         </>
       )}
+      {!!e.files?.length && <><h3 className="section-title">Pictures and files</h3><Files task={e} onLook={(f) => lookAt(e.id, f)} fixed /></>}
       <div className="menu task-end">
         {/* Out of the trash there is no way back, so that one asks; into it there is an Undo. */}
         <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (!thrown) return go(deleteTask)(); if (yes()) go((id) => act({ type: 'trash/drop', id }))() }}>
@@ -278,7 +291,7 @@ function Title({ value, max, onKeep }: { value: string; max: number; onKeep: (ti
   return <Kept className="field task-name" label="Title" value={value} max={max} onKeep={(v) => { const title = v.replace(/\s+/g, ' ').trim(); if (!title) return false; onKeep(title) }} />
 }
 
-type Has = { id: string; title: string; notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string }
+type Has = { id: string; title: string; files?: FileRef[]; notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string }
 
 /** Where one left off, in a line. The timer says it the next time this is on. */
 function Next({ t }: { t: Has }) {
@@ -333,6 +346,7 @@ function Notes({ t }: { t: Has }) {
       <h3 className="section-title">Notes</h3>
       <Kept className="field task-notes" label="Notes" lines value={t.notes ?? ''} max={NOTES_MAX} placeholder="Anything to know about it" onKeep={(text) => act({ type: 'entry/note', id: t.id, text })} />
       <LinkStrip of={[t.title, t.notes, ...(t.subtasks ?? []).map((x) => x.text)]} />
+      <Files task={t} onLook={(f) => lookAt(t.id, f)} />
     </>
   )
 }

@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, ringsAgain, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
@@ -81,6 +81,9 @@ import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
+import { shaOf, TaskFiles } from './files'
+import { FileSync } from '../shared/filesync'
+import { FILES_ELSEWHERE, KEEP_MAX, safeName, type FileStands } from '../shared/files'
 import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
 import { PLAN_NAME, type PlanId } from '../shared/ai/plans'
@@ -777,7 +780,10 @@ function boot() {
   })
   // Everything the pages send is something a person did here.
   ipcMain.handle(IPC.dispatch, (_e, action: Action) => {
-    if (action.type === 'entry/capture') return captureLine(action.text, !!action.start, undefined, undefined, { day: action.day, notes: action.notes })
+    if (action.type === 'entry/capture') {
+      const more = { day: action.day, notes: action.notes, files: action.files }
+      return captureLine(action.text, !!action.start, undefined, undefined, more)
+    }
     // You saw the streamer die too and pressed Alt+Q a beat after the rule switched: one switch.
     const g = stream.grace(action)
     if (g.drop) {
@@ -913,6 +919,7 @@ function boot() {
     else sessions.clear()
     sync.setSession(s?.token ?? null)
     keySync.setSession(s?.token ?? null)
+    taskFiles.session()
     void clerk.refreshFree()
     plansOnPhone.changed()
     send(IPC.account, s?.user ?? null)
@@ -932,6 +939,66 @@ function boot() {
   }
   // What the other devices and the agents did while this one slept, without waiting for the poll.
   powerMonitor.on('resume', () => sync.poke())
+  // The pictures and files on tasks: kept beside the save, sent and fetched by themselves (shared/filesync.ts).
+  const fileStore = new TaskFiles(dataDir)
+  const taskFiles: FileSync = new FileSync({
+    store: fileStore, api: config.apiUrl, token: () => session?.token ?? null, state: () => engine.state, sha: shaOf,
+    expired: () => sync.expired(), changed: () => send(IPC.filesMoved, null),
+  })
+  engine.on(() => taskFiles.look())
+  taskFiles.look()
+  powerMonitor.on('resume', () => taskFiles.look())
+  const tidyFiles = () => void taskFiles.tidy().then((n) => n && log.info('[files]', `${n} no task has named for a month: gone`), (err) => log.warn('[files]', 'could not tidy up:', err instanceof Error ? err.message : String(err)))
+  setTimeout(tidyFiles, 5 * 60_000)
+  setInterval(tidyFiles, 24 * 3_600_000)
+  ipcMain.handle(IPC.filesKeep, (_e, bytes: Uint8Array) => {
+    if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > KEEP_MAX.computer) throw new Error('This file cannot be kept.')
+    return taskFiles.keep(bytes)
+  })
+  ipcMain.handle(IPC.filesRead, (_e, id: string) => taskFiles.read(String(id)))
+  ipcMain.handle(IPC.filesStands, async (_e, ids: string[]): Promise<{ signedIn: boolean; of: Record<string, FileStands> }> => {
+    await taskFiles.ready
+    return { signedIn: !!session, of: taskFiles.stands(ids.filter(isFileId)) }
+  })
+  ipcMain.on(IPC.filesRetry, () => taskFiles.hurry())
+  ipcMain.handle(IPC.filesPick, async () => {
+    dialogOpen = true
+    try {
+      const r = await openDialog({ title: 'Add pictures or files', properties: ['openFile', 'multiSelections'] })
+      if (r.canceled || !r.filePaths.length) return null
+      return await Promise.all(r.filePaths.slice(0, FILES_MOST + 1).map(async (path) => {
+        const { size } = statSync(path)
+        return { name: basename(path), size, bytes: size > KEEP_MAX.computer ? null : await readFile(path) }
+      }))
+    } finally {
+      dialogOpen = false
+    }
+  })
+  ipcMain.handle(IPC.filesSave, async (_e, f: FileRef) => {
+    const bytes = await taskFiles.read(f.id)
+    dialogOpen = true
+    try {
+      const r = await saveDialog({ title: 'Save a copy', defaultPath: join(app.getPath('downloads'), safeName(f.name)) })
+      if (r.canceled || !r.filePath) return false
+      await writeFile(r.filePath, bytes)
+      return true
+    } finally {
+      dialogOpen = false
+    }
+  })
+  ipcMain.handle(IPC.filesShow, async (_e, f: FileRef) => {
+    const at = await fileStore.copy(f, await taskFiles.read(f.id), false)
+    if (at) shell.showItemInFolder(at)
+  })
+  // Never a program: opened as what its bytes are, whatever it is called (openAs in shared/files.ts).
+  ipcMain.handle(IPC.filesOpen, async (_e, f: FileRef) => {
+    const at = await fileStore.copy(f, await taskFiles.read(f.id), true)
+    if (!at) throw new Error('Only pictures, PDFs and text are opened from here. Save it, and open it from there.')
+    const why = await shell.openPath(at)
+    if (why) throw new Error(why)
+  })
+  const filesFolder = () => (filesNamed(engine.state).size ? fileStore.dir : null)
+  ipcMain.handle(IPC.filesFolder, filesFolder)
   overlay.win.webContents.on('did-finish-load', () => {
     send(IPC.account, session?.user ?? null)
     send(IPC.sync, sync.current())
@@ -1071,7 +1138,7 @@ function boot() {
     try {
       const r = await saveDialog({ title: 'Export Mayorly data', defaultPath: `Mayorly-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] })
       if (r.canceled || !r.filePath) return null
-      writeFileSync(r.filePath, JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), state: accountCopy(engine.state) }, null, 2))
+      writeFileSync(r.filePath, JSON.stringify({ app: 'mayorly', exportedAt: new Date().toISOString(), ...(filesFolder() ? { files: FILES_ELSEWHERE } : {}), state: accountCopy(engine.state) }, null, 2))
       return r.filePath
     } finally {
       dialogOpen = false
@@ -1523,7 +1590,7 @@ function boot() {
       say({ phase: 'working', text: 'Looking for an update' })
       void updates.check().then((text) => say({ phase: 'done', text }))
     },
-    export: () => void exportState().then(saidExport),
+    export: () => void exportState().then((file) => (file && filesFolder() ? say({ phase: 'done', stay: 12_000, text: `Exported to ${basename(file)}. Pictures and files are not in it: they are in the folder ${basename(fileStore.dir)}, beside the save` }) : saidExport(file))),
     'export-tasks': () => void exportAs('tasks').then(saidExport),
     'export-markdown': () => void exportAs('markdown').then(saidExport),
     'export-time': () => void exportAs('time').then(saidExport),

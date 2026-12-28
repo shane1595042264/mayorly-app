@@ -29,7 +29,7 @@ describe('the words', () => {
     for (const w of WORDS) expect(w.means.toLowerCase().replace(/[^a-z ]/g, '')).not.toBe(w.word.toLowerCase())
   })
   it('names only shortcuts and keys there are', () => {
-    expect(HOW).toHaveLength(19)
+    expect(HOW).toHaveLength(20)
     const keys = HOW.flatMap((h) => withKeys(h.says)).flatMap((x) => (typeof x === 'string' ? [] : [x.key]))
     expect(keys.length).toBeGreaterThan(12)
     for (const k of keys) expect(k in DEFAULT_HOTKEYS || KEYS.some((d) => d.id === k), k).toBe(true)

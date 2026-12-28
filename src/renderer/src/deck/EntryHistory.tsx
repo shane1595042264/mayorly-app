@@ -3,6 +3,8 @@ import { ArrowCounterClockwise, ArrowLeft, Check, Trash } from '@phosphor-icons/
 import { entryActivity, entrySpentMs, entryTomatoes, hitOf, searchEntries, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { Linked } from '../lib/Linked'
+import { Files } from '../lib/Files'
+import { FileView } from '../lib/FileView'
 import { useListKeys } from '../lib/listkeys'
 import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
@@ -229,6 +231,8 @@ function Detail({ s, e, now }: { s: MayorlyState; e: Entry; now: number }) {
       <div>
         <h4 className="field-label caps">Notes</h4>
         <p className="history-notes">{e.notes?.trim() ? <Linked text={e.notes} /> : 'None.'}</p>
+        {!!e.files?.length && <h4 className="field-label caps">Pictures and files</h4>}
+        <Files task={e} View={FileView} fixed />
         <h4 className="field-label caps">Checklist</h4>
         <Checklist subtasks={e.subtasks} />
       </div>

@@ -115,11 +115,13 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   /** The drawer: whole where the words may be about it, else only that there is one. */
   const drawer = (x: Entry | LeisureItem): string[] => {
     const subs = x.subtasks ?? []
-    if (!full.has(x.id)) return [x.notes ? 'has notes' : '', subs.length ? `checklist ${subs.filter((t) => t.done).length} of ${subs.length}` : '', x.cues?.length ? 'has switch rules' : '']
+    if (!full.has(x.id)) return [x.notes ? 'has notes' : '', subs.length ? `checklist ${subs.filter((t) => t.done).length} of ${subs.length}` : '', x.cues?.length ? 'has switch rules' : '', x.files?.length ? `${x.files.length} ${x.files.length === 1 ? 'picture or file' : 'pictures and files'}` : '']
     return [
       x.notes ? `notes: ${quoted(x.notes, 600)}` : '',
       subs.length ? `checklist: ${subs.slice(0, 40).map((t) => `[${t.done ? 'x' : ' '}] ${line(t.text, 100)}`).join('; ')}` : '',
       x.cues?.length ? `switch away when: ${x.cues.map((c) => line(c, 100)).join('; ')}` : '',
+      // By name alone: what is in one is never sent.
+      x.files?.length ? `pictures and files: ${x.files.map((f) => line(f.name, 80)).join('; ')}` : '',
     ]
   }
   const facts = (list: (string | number | boolean | null | undefined)[]) => list.filter(Boolean).map((x) => `, ${x}`).join('')

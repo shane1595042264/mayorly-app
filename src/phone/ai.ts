@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Action } from '@core/index'
+import type { Action, FileRef } from '@core/index'
 import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
@@ -116,13 +116,13 @@ let asking: (() => void) | null = null
  * A line typed or said into the inbox. With start, it goes on the desk at once. Answers with the ids of what it became, none
  * while its time is still asked for. Several may be read at the same time, so each is known by what it was told of itself.
  */
-export async function captureLine(text: string, start = false): Promise<string[]> {
+export async function captureLine(text: string, start = false, files: FileRef[] = []): Promise<string[]> {
   if (!capture || !text.trim() || !engineRef) return []
   const asked = Date.now()
   const done = reading(text.trim())
   let made: string[] = []
   try {
-    await capture.captureLine(text.trim(), start, (undo) => { made = undo.flatMap((a) => ('id' in a && typeof a.id === 'string' ? [a.id] : [])) })
+    await capture.captureLine(text.trim(), start, (undo) => { made = undo.flatMap((a) => ('id' in a && typeof a.id === 'string' ? [a.id] : [])) }, undefined, { files })
   } finally {
     if (view.ask?.text === text.trim()) asking = done
     else done()

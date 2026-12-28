@@ -59,7 +59,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Mayorly opens the camera only when you choose Take Photo to add a picture to your feedback.</string>
+	<string>Mayorly opens the camera only when you choose Take Photo, to add a picture to a task or to your feedback.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Mayorly saves your contacts' names and birthdays, without the year, to your Mayorly account so its calendar, here and on your Mac or PC, can show them. It reads nothing else from your contacts.</string>
 	<key>NSMicrophoneUsageDescription</key>

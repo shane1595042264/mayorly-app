@@ -27,6 +27,7 @@ import { Capacitor } from '@capacitor/core'
 import { native, platformName, web } from './platform'
 import { keepSafeArea } from './safearea'
 import { setEngine } from './store'
+import { startFiles } from './files'
 import { drawn } from './drawn'
 import { applyTextSize } from './textsize'
 import { keepLook } from './look'
@@ -108,6 +109,8 @@ async function start(goOn = false) {
   try {
     startNews(engine)
     await startAccount(engine)
+    // After the account: what was put on a task and has not gone up goes now.
+    startFiles(engine)
     await startClerk(engine)
     // After the two: somebody signed in has an account to wait for, and the first task goes through capture.
     startWelcome(engine)

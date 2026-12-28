@@ -225,4 +225,15 @@ export const SCHEMA = `
       PRIMARY KEY (user_id, device)
     );
     CREATE INDEX IF NOT EXISTS pockets_token ON pockets (token);
+    -- The bytes of the pictures and files on people's tasks (files.ts), under their sha256; what they are called is in the
+    -- document alone. unnamed_since: from when no task has named it.
+    CREATE TABLE IF NOT EXISTS files (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id text NOT NULL,
+      bytes integer NOT NULL,
+      data bytea NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      unnamed_since timestamptz,
+      PRIMARY KEY (user_id, id)
+    );
 `
