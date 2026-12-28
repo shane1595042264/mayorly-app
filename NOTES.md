@@ -4,6 +4,16 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Shared, and all of it on the phone
+
+- Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Press S on a ledger. <!-- phone: Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Open a ledger and tap Share. -->
+- You choose whether they can add and tick off, or only look. They see that one ledger and nothing else of yours. What somebody adds says who it was. <!-- phone -->
+- A new link ends the old one at once. Stop sharing, deleting the ledger and Sign out everywhere end it too. <!-- phone -->
+- Settings, AI clerk says how Claude and ChatGPT get into Mayorly from outside: the address they ask for, and three steps for each. <!-- phone: Settings says how Claude and ChatGPT get into Mayorly: the address they ask for, and three steps for each. -->
+- What was only set up on a computer is on the phone too now: recipes, supersets, house rules, bringing tasks in and taking them out, and your plan's address for another calendar. <!-- phone: Settings has what only a computer had: recipes, supersets, house rules, bringing tasks in from another app and taking yours out, your plan's address for another calendar, and an address that adds a task. -->
+- <!-- phone: A recipe that is due is made by the phone too while Mayorly is open on it, so no computer has to be on. -->
+- <!-- phone: Tell the clerk in Capture how Mayorly is to work, such as "set work to weekdays 7am to 4pm". It does it or asks first, with Undo. This needs an AI on the phone. -->
+
 ## Your own views
 
 - Keep a list you look at often: search the flow, press S and give it a name. It stands beside All and Today on every device, Option+K finds it, and it can have a shortcut. <!-- phone: Keep a list you look at often: on the Flow page, tap the plus beside the views. It is there on every device. -->

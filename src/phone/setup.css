@@ -1,0 +1,129 @@
+/*
+  What is set up on the phone as on a computer (ui/Setup.tsx and the sheets it opens: Recipes, Supersets, Rules, MoveIn,
+  Outside), and the clerk's answer to an instruction in Capture (ui/Order.tsx). The rest is phone.css, which comes after this
+  file on the page: a rule that changes one of its own names it too (.btn.setup-new).
+*/
+
+/* ------------------------------------------------------------------ a row that opens something */
+
+/* As tall as a finger, its words whole: what is written here is a sentence, and a name nobody can read twice. */
+.row.setup-line { padding: 0 14px 0 0; gap: 6px; }
+.setup-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0 10px 16px; text-align: left; }
+.setup-open:last-child { margin-right: -14px; padding-right: 14px; }
+.setup-open .row-main { gap: 2px; }
+.setup-open .row-title, .setup-open .row-sub { white-space: normal; overflow-wrap: anywhere; }
+.setup-open .row-sub { line-height: 1.35; }
+.setup-open > svg { flex: none; color: var(--meta); }
+.setup-open > .setup-mark { color: var(--muted); }
+.setup-open.juice-press { scale: 0.985; }
+.setup-open.juice-release { animation-name: juice-release-cal; animation-duration: 320ms; }
+.row.setup-line:active { background: var(--surface); }
+.setup-next { color: var(--muted); }
+.setup-line > .btn { flex: none; }
+.setup-line > .setup-go { width: 44px; height: 44px; padding: 0; justify-content: center; background: var(--raised); }
+.setup-line > .setup-go:active { background: var(--press); }
+/* What one that waits to be asked is for, under its words and part of it. */
+.setup-item { display: grid; background: var(--surface); }
+.setup-make { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 6px; font-size: calc(15 * var(--px)); font-weight: 500; color: var(--text); }
+.setup-make svg { flex: none; color: var(--muted); }
+
+/* ------------------------------------------------------------------ a sheet of them */
+
+.help.setup-lead { padding: 0 4px 12px; }
+.btn.setup-new { width: 100%; justify-content: center; height: auto; min-height: 48px; margin-top: 12px; white-space: normal; }
+/* What was just done in a sheet, and its way back: a toast waits until every sheet has gone. It stays in sight however far down that was. */
+.setup-said { position: sticky; top: 10px; z-index: 3; display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 8px 8px 8px 16px; border-radius: var(--r-row); background: var(--raised); font-size: calc(15 * var(--px)); line-height: 1.35; }
+.setup-said > span { flex: 1; min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
+.setup-said > .btn { flex: none; background: var(--press); }
+.setup-pick { position: relative; display: block; min-width: 0; }
+.setup-pick .field { padding-right: 36px; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
+.setup-pick > svg { position: absolute; right: 14px; bottom: 15px; color: var(--meta); pointer-events: none; }
+/* A few lines of words in a box, which grows with them. */
+textarea.field.setup-box { field-sizing: content; min-height: 74px; max-height: 40dvh; }
+textarea.field.setup-box.is-line { min-height: 48px; }
+.setup-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(128 * var(--px)), 1fr)); gap: 0 10px; align-items: end; }
+.setup-pair .field { min-width: 0; }
+.cal-chips.setup-chips { margin: 10px 0 8px; }
+.setup-makes { margin-top: 14px; padding: 12px 16px; border-radius: var(--r-row); box-shadow: inset 0 0 0 1px var(--press); color: var(--text); font-size: calc(15 * var(--px)); line-height: 1.4; overflow-wrap: anywhere; }
+.setup-makes.is-missing { color: var(--muted); }
+.setup-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.setup-acts .btn { flex: 1 1 calc(130 * var(--px)); justify-content: center; height: auto; min-height: 48px; padding: 6px 14px; line-height: 1.2; }
+.btn.setup-save { width: 100%; justify-content: center; min-height: 52px; height: auto; margin-top: 16px; }
+.setup-end { margin-top: 22px; }
+.setup-end .btn { min-height: 48px; height: auto; }
+
+/* ------------------------------------------------------------------ a slot of a superset */
+
+/* A number beside its words, and under them where the letters are big. */
+.row.setup-num { flex-wrap: wrap; justify-content: flex-end; }
+.setup-num > .row-main { flex: 1 1 calc(116 * var(--px)); }
+
+.setup-slot { background: var(--surface); }
+.setup-slot > .row { padding: 0 12px 0 0; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.setup-slot .setup-open { flex: 1 1 calc(150 * var(--px)); gap: 10px; padding-left: 14px; }
+.setup-letter { flex: none; display: grid; place-items: center; width: calc(26 * var(--px)); height: calc(26 * var(--px)); border-radius: 8px; background: var(--raised); color: var(--muted); font-size: calc(14 * var(--px)); font-weight: 600; }
+.setup-slot .row-sub { display: flex; align-items: center; gap: 6px; }
+.setup-slot .row-sub .dot { flex: none; }
+.setup-caret { transition: rotate 180ms; }
+.setup-slot.is-open .setup-caret { rotate: 180deg; }
+.setup-slot .stepper { padding: 4px 0; }
+.setup-slot-more { display: grid; gap: 8px; padding: 2px 12px 12px; }
+.setup-slot-more .field { background: var(--raised); height: auto; min-height: 48px; }
+.setup-slot-more .btn { background: var(--raised); min-height: 44px; flex: 1 1 calc(92 * var(--px)); }
+.hold-row.is-lifted .setup-slot { background: var(--press); }
+
+/* ------------------------------------------------------------------ a house rule, in its own box */
+
+.row.setup-rule { align-items: flex-start; padding: 0 4px 0 0; gap: 0; }
+.setup-rule .row-main { padding-bottom: 0; }
+.setup-rule .row-sub { padding: 0 16px 12px; margin-top: -8px; white-space: normal; }
+.setup-rule-text { display: block; width: 100%; min-height: 52px; padding: 15px 6px 13px 16px; border: 0; outline: none; background: none; color: var(--text); font: calc(16 * var(--px)) / 1.4 var(--ui); resize: none; overflow: hidden; -webkit-appearance: none; }
+.row.setup-rule:focus-within { background: var(--raised); }
+.setup-x { flex: none; display: grid; place-items: center; width: 44px; height: 52px; color: var(--meta); }
+.setup-allow { padding-bottom: 6px; }
+
+/* ------------------------------------------------------------------ what a file comes to, before it is made */
+
+textarea.field.setup-box.is-paste { min-height: 104px; }
+.setup-what { padding: 4px 4px 0; font-size: calc(17 * var(--px)); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.setup-group { display: grid; gap: 4px; padding: 12px 12px 12px 16px; background: var(--surface); }
+.setup-group-name { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; }
+.setup-group .row-title, .setup-group .row-sub { white-space: normal; overflow-wrap: anywhere; }
+.setup-group .row-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.setup-group-name > .num { flex: none; padding-right: 4px; color: var(--muted); font-size: calc(15 * var(--px)); }
+.setup-group .field, .setup-columns .field { height: auto; min-height: 44px; margin-top: 6px; background: var(--raised); }
+.setup-group.is-out .row-title, .setup-group.is-out .num { color: var(--meta); }
+.setup-more { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 10px; padding: 0 4px; color: var(--muted); font-size: calc(15 * var(--px)); font-weight: 500; }
+.setup-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(128 * var(--px)), 1fr)); gap: 0 10px; align-items: end; }
+.setup-columns > label { min-width: 0; }
+.setup-columns > .list { grid-column: 1 / -1; margin-top: 12px; }
+.setup-columns .label { padding-top: 10px; }
+.setup-columns .field { margin-top: 0; }
+.setup-unread { display: grid; gap: 10px; padding: 4px 4px 8px; font-size: calc(14 * var(--px)); line-height: 1.4; list-style: none; overflow-wrap: anywhere; }
+.setup-unread em { display: block; color: var(--meta); font-style: normal; }
+
+/* ------------------------------------------------------------------ an address, and the steps to where it goes */
+
+.setup-address .label { padding-top: 0; }
+.setup-url { padding: 12px 16px; border-radius: var(--r-row) var(--r-row) 6px 6px; background: var(--surface); font-size: calc(15 * var(--px)); line-height: 1.45; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.setup-address .btn { width: 100%; justify-content: center; min-height: 48px; height: auto; margin-top: 2px; border-radius: 6px 6px var(--r-row) var(--r-row); }
+.setup-steps { counter-reset: step; display: grid; gap: 12px; margin: 0; padding: 14px 16px; border-radius: var(--r-row); background: var(--surface); list-style: none; font-size: calc(15 * var(--px)); line-height: 1.45; }
+.setup-steps li { counter-increment: step; display: grid; grid-template-columns: calc(22 * var(--px)) 1fr; }
+.setup-steps li::before { content: counter(step); color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.setup-says { display: grid; gap: 8px; margin: 0; padding: 14px 16px; border-radius: var(--r-row); background: var(--surface); list-style: none; font-size: calc(15 * var(--px)); line-height: 1.4; }
+.setup-how { display: grid; gap: 12px; margin: 0; padding: 14px 16px; border-radius: var(--r-row); background: var(--surface); font-size: calc(15 * var(--px)); line-height: 1.45; }
+.setup-how dt { font-weight: 600; }
+.setup-how dd { margin: 0; color: var(--muted); }
+
+/* ------------------------------------------------------------------ the clerk's answer to an instruction, in Capture */
+
+.setup-order { padding: 12px 16px 14px; border-radius: var(--r-row); background: var(--surface); }
+.setup-order-line { font-size: calc(16 * var(--px)); line-height: 1.35; overflow-wrap: anywhere; }
+.setup-order .help { padding-left: 0; padding-right: 0; }
+.setup-order ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; font-size: calc(15 * var(--px)); line-height: 1.4; }
+.setup-order li { display: grid; grid-template-columns: 24px 1fr; overflow-wrap: anywhere; }
+.setup-order li > svg { margin-top: 0.15em; color: var(--accent); }
+.setup-order li.is-never, .setup-order li.is-undone { color: var(--muted); }
+.setup-order li.is-never > svg, .setup-order li.is-undone > svg { color: var(--meta); }
+.capture-actions.setup-acts { gap: 8px; }
+.capture-actions.setup-acts .btn { height: auto; min-height: 48px; flex: 1 1 calc(110 * var(--px)); }

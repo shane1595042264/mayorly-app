@@ -2,19 +2,23 @@ import { readerWords } from '../../shared/ask'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDraft } from '../../renderer/src/lib/useDraft'
 import { AnimatePresence, motion } from 'motion/react'
-import { announce, captured, tap } from '../feel'
+import { announce, captured, refuse, tap } from '../feel'
 import { Broom, CalendarPlus, ListPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
 import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepLater, sweepTray, useClerk } from '../ai'
 import type { TimeAsk } from '../../shared/capture'
 import { isEnter } from '../../shared/ime'
 import { isList } from '../../shared/chores'
+import { stripInstruction } from '../../shared/instruct'
 import { fromFields } from '../calendar'
 import { dictationAvailable, listen } from '../dictation'
-import { act, useMayorly } from '../store'
+import { closeOrder, giveOrder, isOrder, isOrderUnread, supersetIn, UNREAD, useOrder } from '../orders'
+import { act, actAll, useMayorly } from '../store'
 import { addList, LIST_UNDO_MS } from '../taskacts'
 import { listLines, newLines } from '../tasks'
+import { setSaid, slotsSaid } from '../supersets'
 import { keepTyped } from '../typed'
 import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid } from '@core/index'
+import { OrderCard } from './Order'
 import { CouchArt, LedgerDot, Sheet, TrayArt } from './parts'
 import { marked } from './Picker'
 import { JustAdded, type Added } from './Recent'
@@ -28,6 +32,8 @@ import { Glyph } from '../../renderer/src/lib/glyphs'
 // with a time goes straight on as an event; with only a day, the sheet asks for the time, and a
 // sheet closed before it was given keeps the line as a task. Several lines, pasted from another app,
 // are offered as so many tasks, with one Undo for all of them; the clerk reads them in one go after.
+// A line that says how Mayorly is to work goes to the clerk as an instruction (orders.ts), and `/ss study 25, home 10 x3`
+// starts a superset, both as on a computer.
 
 export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
@@ -51,7 +57,11 @@ export function Capture({ onClose }: { onClose: () => void }) {
   // When, as the words say it: "due Fri 5 PM", "rings tomorrow 9 AM".
   const tz = s.settings.calendar.tz
   const read = text.trim() ? whenSaid(readLine(text, s.ledgers, Date.now(), tz, s.settings.reminders.morningMin), Date.now(), tz).replace(/^, (.)/, (_, c: string) => c.toUpperCase()) : ''
-  const existing = !lines && text.trim().length >= 3 ? findTasks(s, text, 3) : []
+  // Said to the clerk, not to be done by hand; and a superset in a line, which starts as it is added.
+  const order = useOrder()
+  const told = !lines && isOrder(text)
+  const set = lines ? null : supersetIn(text, s, () => crypto.randomUUID())
+  const existing = !lines && !told && !set && text.trim().length >= 3 ? findTasks(s, text, 3) : []
   // Under the buttons, so they never move as you type; held as they were once one is tapped.
   const [leaving, setLeaving] = useState<typeof existing | null>(null)
   const shown = leaving ?? existing
@@ -72,12 +82,14 @@ export function Capture({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     clearNotice()
+    closeOrder()
     captureShown(true)
     // The keyboard is up from the tap that opened this (App's stand-in took it), and the microphone stands over it.
     field.current?.focus({ preventScroll: true })
     return () => {
       void stopRef.current?.()
       captureShown(false)
+      closeOrder()
       // Closed without a time for the calendar: the line is kept as a task, and a toast says where.
       keepAsTask()
     }
@@ -120,16 +132,26 @@ export function Capture({ onClose }: { onClose: () => void }) {
     onClose()
   }
 
-  const add = async (start: boolean) => {
+  const add = async (start: boolean, asTask = false) => {
     // Lines kept together are one line: a title has no line breaks in it.
-    const line = text.trim().replace(/\s*\n\s*/g, ' ')
+    const typed = text.trim().replace(/\s*\n\s*/g, ' ')
+    const line = asTask ? stripInstruction(typed) : typed
     // One press is one line: nothing is added twice while the microphone is on its way down.
     if (!line || busy || acting.current) return
     if (same) { setLeaving(existing); deskAtLeave.current = onDeskId(s); return startExisting(same) }
+    if (set && !asTask) return startSet()
+    // What the clerk answered to the line before this one has been read; one it still asks about stays.
+    closeOrder()
     acting.current = true
     if (listening) await stopRef.current?.()
     setText('')
     captured()
+    if (told && !asTask) {
+      acting.current = false
+      // One that turns out to be something to do is filed like any other.
+      if (!(await giveOrder(line))) await file(stripInstruction(line))
+      return
+    }
     if (start) {
       setBusy(true)
       await captureLine(line, true).finally(() => setBusy(false))
@@ -137,10 +159,20 @@ export function Capture({ onClose }: { onClose: () => void }) {
     }
     // The next line may be written while the clerk reads this one, and the one before it.
     acting.current = false
+    await file(line)
+  }
+  const file = async (line: string) => {
     const n = ++count.current
     setAdded((all) => [{ n, text: line, ids: null }, ...all])
     const ids = await captureLine(line).catch(() => [])
     setAdded((all) => all.flatMap((x) => (x.n !== n ? [x] : ids.length ? [{ ...x, ids }] : [])))
+  }
+  const startSet = () => {
+    if (!set?.ok) return refuse()
+    acting.current = true
+    setText('')
+    actAll([{ type: 'superset/save', superset: set.superset }, { type: 'desk/deploy', mode: 'superset', supersetId: set.superset.id }])
+    onClose()
   }
   // A tap on a button leaves the cursor, and so the keyboard, where it is.
   const stays = { onMouseDown: (e: { preventDefault(): void }) => e.preventDefault() }
@@ -184,16 +216,23 @@ export function Capture({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            <motion.button type="button" className="btn white" {...stays} disabled={!text.trim() || busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : 'Add'}</motion.button>
-            {!same && <motion.button type="button" className="btn" {...stays} disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
+            <motion.button type="button" className="btn white" {...stays} disabled={!text.trim() || busy || (!!set && !set.ok)} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : told ? 'Tell the clerk' : set ? 'Start it' : 'Add'}</motion.button>
+            {told && <motion.button type="button" className="btn" {...stays} disabled={busy} onClick={() => void add(false, true)} whileTap={{ scale: 0.94 }}>Add as a task</motion.button>}
+            {!same && !told && !set && <motion.button type="button" className="btn" {...stays} disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
           </>
         )}
       </div>
-      {!lines && read && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{read}</p>}
+      {set ? <p className={set.ok ? 'help' : 'error'} role="status" style={{ marginTop: 10, marginBottom: 0 }}>{set.ok ? `${slotsSaid(s, set.superset)}. ${setSaid(set.superset)}.` : set.error}</p>
+        : told ? <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>The clerk does it, or asks first.</p>
+          : !lines && read && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{read}</p>}
+      {!lines && !read && isOrderUnread(text) && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{UNREAD}</p>}
       {lines && <p className="help" style={{ marginTop: 10, marginBottom: 0 }}>{listWords(lines.length, fresh)}</p>}
       {error && <p className="error">{error}</p>}
       <AnimatePresence initial={false}>
         {ask && <WhenCard key={`${ask.text}|${ask.day}`} ask={ask} />}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {order && <OrderCard key={order.n} order={order} onTask={(line) => { captured(); void file(line) }} onAgain={(line) => { setText(line); field.current?.focus() }} />}
       </AnimatePresence>
       {/* A line that is already a task offers that task, so Capture never makes a second copy. */}
       <AnimatePresence initial={false}>
@@ -223,8 +262,8 @@ export function Capture({ onClose }: { onClose: () => void }) {
         )}
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.p key={notice?.text ?? 'hint'} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
-          {notice ? notice.text : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
+        <motion.p key={notice?.text ?? (told || set || order ? 'none' : 'hint')} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
+          {notice ? notice.text : told || set || order ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
         </motion.p>
       </AnimatePresence>
       <JustAdded lines={added} />

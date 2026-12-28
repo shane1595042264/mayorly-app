@@ -28,7 +28,7 @@ export const WORDS: readonly Word[] = [
   { word: 'Tray', means: 'Where a task is while it is in no ledger yet. It is on the flow like any other.', also: 'inbox, unfiled, unsorted' },
   { word: 'Clerk', means: 'An AI of yours that reads what you write and files it: which ledger, how long it takes, what day. Without one a task goes where the word in front of it says, or into the tray.', also: 'ai, assistant, filing, auto-classify' },
   { word: 'House rule', means: 'What the clerk learned when you moved something it had filed. Each one is a sentence you can change or take out.', also: 'learn, correction, teach' },
-  { word: 'Recipe', means: 'A task that is written down for you on the days you choose, or when you press a key.', also: 'daily task, automation, template' },
+  { word: 'Recipe', means: 'A task that is written down for you on its days, when you press a key, or when you ask for one.', also: 'daily task, automation, template' },
   { word: 'Clear', means: 'To be done with a task. It is kept in the history, and can be opened again.', also: 'finish, complete, done, check off, tick' },
   { word: 'Coin', means: 'What focus earns: one for each tomato. Coins pay for time on the couch and for what you put in the market. No money is ever involved.', also: 'token, points, reward, balance' },
   { word: 'Harvest', means: 'The coins a task has earned, paid all at once as you clear it.', also: 'coins, reward, paid' },
@@ -109,13 +109,13 @@ export const HOW: readonly How[] = [
   {
     id: 'template', title: 'Keep a task to make again',
     says: 'Open it and press Keep as a recipe: its notes and its checklist come along. {palette}, then "make" and its name, has a new one there. A recipe can also make one by itself on its days, or with a key of its own.',
-    phone: 'Make a copy, on the task itself. Recipes, which make the same task again with its notes and checklist, are set up on a computer.',
+    phone: 'Open it and press Keep as a recipe: its notes and its checklist come along. Settings, Recipes has them all: make one there when you want it, or have it make itself on its days.',
     also: 'template, recipe, checklist, copy, duplicate, packing list, routine',
   },
   {
     id: 'anywhere', title: 'Add something from another app',
     says: 'Mark the words there and press {grab}: Capture opens with them, and where they are from in the notes. In Chrome the Mayorly extension adds the page, a link or a selection. A link such as mayorly://add?title=Water the ferns works from Shortcuts, Raycast or a note. A mail label, a form or a script can add as well: Settings, Account and data, Add from anywhere.',
-    phone: 'Press Share in any app and choose Mayorly. If it is not in the row, More has it.',
+    phone: 'Press Share in any app and choose Mayorly. If it is not in the row, More has it. A mail label, a form or a script can add as well: Settings, Add from anywhere.',
     also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, gmail, link, url, shortcuts, raycast, zapier, ifttt, webhook, api',
   },
   {
@@ -143,6 +143,12 @@ export const HOW: readonly How[] = [
     also: 'filter, smart list, saved search, perspective, view, query, quick tasks, short tasks',
   },
   {
+    id: 'share', title: 'Share a list with somebody',
+    says: 'Open the ledger on the Shelf and press {shelf.share}: a link comes up to copy. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them.',
+    phone: 'Open the ledger under Ledgers and tap Share: a link to send. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them.',
+    also: 'family, partner, household, groceries, shopping list, together, collaborate, invite, link',
+  },
+  {
     id: 'next', title: 'Leave a note for when you come back',
     says: 'Press {drawer} and write where you left off under Next. The tomato says it the next time this task is on.',
     phone: 'Tap the task and write where you left off under Next. It stands under the timer the next time this task is on.',
@@ -163,7 +169,7 @@ export const HOW: readonly How[] = [
   {
     id: 'import', title: 'Bring your tasks in from another app',
     says: 'In the deck, Settings, Account and data, From another app: drop in what Todoist, TickTick, Things, Microsoft To Do, Google Tasks or a spreadsheet gave you. You see what it comes to before anything is made. A list you copied can be pasted into any box.',
-    phone: 'Do it on a computer, signed in to the same account. A list you copied can be pasted into the box for a new task.',
+    phone: 'Settings, Bring tasks in: choose the file another app gave you, or paste a list. You see what it comes to before anything is made.',
     also: 'todoist, ticktick, things, reminders, csv, move, migrate, export',
   },
   {

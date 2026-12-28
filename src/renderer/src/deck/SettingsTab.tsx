@@ -37,6 +37,7 @@ import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 import { againsWith, leadsWith, leadWord } from '../../../shared/ringer'
 import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
 import { RecipesRow } from './RecipeForm'
+import { ConnectorRow } from './ConnectorRow'
 import { VoiceArea } from './VoiceArea'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
@@ -293,6 +294,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             {kind === 'electron' && <AiRows clerk={st.clerk} setClerk={(p) => set({ clerk: { ...st.clerk, ...p } })} />}
             <HouseRulesRow s={s} />
             <RecipesRow s={s} />
+            <ConnectorRow />
           </Area>
 
           <Area id="keys" title="Hotkeys" open={area}>

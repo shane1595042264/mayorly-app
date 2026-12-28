@@ -38,6 +38,13 @@ describe('the phone engine', () => {
     expect(planned(engine, 'deep work')).toBe(true)
   })
 
+  it('plans what a recipe makes as any other task', async () => {
+    const engine = await engineAt('2026-12-21T09:00:00-06:00')
+    engine.act({ type: 'recipe/add', recipe: { id: 'r', name: 'Ferns', line: 'Water the ferns ~30', when: { kind: 'key', key: 'Alt+1' }, estimateMin: null, start: false, enabled: true, createdAt: 0 } })
+    engine.act({ type: 'recipe/run', id: 'r', day: '2026-12-21' })
+    expect(planned(engine, 'Water the ferns')).toBe(true)
+  })
+
   it('lets what came on its own (a sync, the clerk) wait a moment, and then plans it', async () => {
     const engine = await engineAt('2026-12-21T09:00:00-06:00')
     engine.dispatch({ type: 'entry/capture', text: 'from the computer ~45' })
