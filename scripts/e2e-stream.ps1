@@ -15,7 +15,7 @@
 # 50 s must, once, and mute. A fourth plays an ad break at 20 s with Twitch's banner: the ad rule
 # must switch, once, mute, and say when the break is over. The first three keep the ad rule off
 # (their ad is no death). A fifth, with no Chrome, starts a match of yours on a save with a couch
-# item named League of Legends: the desk must go onto it from Stream watch, once, within seconds.
+# item named League of Legends: the desk must go onto it from Stream watch, once, within twenty seconds.
 #
 # CI runs it on a Windows runner (.github/workflows/ci.yml, job stream), never on anyone's own
 # computer. It takes about eight minutes.
@@ -175,7 +175,9 @@ function Run-Stream([string]$name, [string]$plan, [int]$until, [string]$adRule =
 # A line on the run's page, which is all that can be read of it without signing in: what one run saw, its last lines.
 function Say-Run([string]$level, $run) {
   $about = ($run.said | Select-Object -Last 14) -join "`n"
-  $text = "deaths $(@($run.deaths).Count), ads $(@($run.ads).Count), first mutes $((@($run.mutes) | Select-Object -First 3) -join ' '), on $($run.onDesk)`n$about"
+  # What a run does not count is no list, and a list of nothing would count as one.
+  $n = { param($of) @($of | Where-Object { $null -ne $_ }).Count }
+  $text = "deaths $(& $n $run.deaths), ads $(& $n $run.ads), matches $(& $n $run.starts), first mutes $((@($run.mutes) | Select-Object -First 3) -join ' '), on $($run.onDesk)`n$about"
   Write-Host ("::{0} title=stream {1}::{2}" -f $level, $run.name, $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
 }
 
@@ -251,14 +253,15 @@ try {
   }
 
   # 5. A League match of yours starts while the desk is on Stream watch: onto the couch item named
-  # League, once, within a few seconds, and the switch log says the game did it. No Chrome.
+  # League, once, within twenty seconds, and the switch log says the game did it. No Chrome.
   $okPlay = Try-Run 'play' {
     param($name)
     $up = Start-App $name 'off' 'on'
     $league = ($up.seed.leisure | Where-Object { $_.title -eq 'League of Legends' }).id
     $began = (Get-Date).ToUniversalTime()
     $script:fake = Start-Match
-    Start-Sleep -Seconds 12
+    # Nobody touches the keys here, and after ten minutes of that Mayorly looks every 15 s, not every 3 (LEAGUE_STILL_MS).
+    Start-Sleep -Seconds 22
     Stop-Match $script:fake
     $script:fake = $null
     Start-Sleep -Seconds 1
@@ -276,7 +279,7 @@ try {
       status = $desk.status
       said = $said
     }
-    $play.pass = $starts.Count -eq 1 -and $starts[0].text -match 'switched \(League of Legends\)$' -and $starts[0].s -le 8 -and $byGame.Count -eq 1 -and $byGame[0].to.title -eq 'League of Legends' -and $byGame[0].from.title -eq 'Stream watch' -and $play.onDesk -eq 'League of Legends' -and $play.status -eq 'running'
+    $play.pass = $starts.Count -eq 1 -and $starts[0].text -match 'switched \(League of Legends\)$' -and $starts[0].s -le 21 -and $byGame.Count -eq 1 -and $byGame[0].to.title -eq 'League of Legends' -and $byGame[0].from.title -eq 'Stream watch' -and $play.onDesk -eq 'League of Legends' -and $play.status -eq 'running'
     $play
   }
 
