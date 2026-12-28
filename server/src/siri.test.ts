@@ -355,7 +355,7 @@ describe('Siri behind a locked screen: what the phone sets by itself', () => {
     // The phone, on its next sync.
     const phone = as(w.phone, { type: 'sync/replace', state: doc }, now, PHONE)
     const alarms = alarmsOf(phone, now, PHONE).notifications
-    expect(answer.ring!.alarms).toEqual(alarms.map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })))
+    expect(answer.ring!.alarms).toEqual(alarms.map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}), ...(n.actionTypeId ? { action: n.actionTypeId } : {}), ...(n.extra ? { extra: { kind: n.extra.kind, when: n.extra.when, ...(n.extra.of ? { of: n.extra.of } : {}) } } : {}) })))
     expect(answer.ring!.alarms[0]).toMatchObject({ id: 1001, title: 'Focus done', at: T0 + 25 * MIN, sound: 'focus-done.wav' })
     expect(answer.ring!.alarms.some((a) => a.thread === 'eyes')).toBe(true)
     expect(alarms.every((n) => answer.ring!.clear.includes(n.id))).toBe(true)

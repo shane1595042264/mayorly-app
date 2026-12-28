@@ -49,10 +49,14 @@ async function kept(request) {
   return res
 }
 
+// A block's end has its buttons in its kind (alarms.ts); a browser shows two of them. Their words are ended.ts's.
+const ENDS = { rest: 'Start the rest', start: 'Start', more: '5 more minutes', done: 'Done with it', chore: 'Another chore' }
+const ended = (d) => (d.extra?.kind.startsWith('end.') ? d.extra.kind.split('.').slice(1).filter((a) => ENDS[a]).map((action) => ({ action, title: ENDS[action] })) : null)
+
 const show = (d) => self.registration.showNotification(d.title, {
   body: d.body, tag: d.tag, timestamp: d.at, icon: './icon-192.png', badge: './icon-192.png', data: d,
   // A reminder stays until it is dealt with; where a system shows no buttons, a tap opens the task.
-  ...(d.act ? { requireInteraction: true, actions: [{ action: 'done', title: 'Done' }, { action: 'later', title: 'In 10 minutes' }] } : {}),
+  ...(!d.act ? {} : ended(d) ? { actions: ended(d).slice(0, 2) } : { requireInteraction: true, actions: [{ action: 'done', title: 'Done' }, { action: 'later', title: 'In 10 minutes' }] }),
 })
 
 self.addEventListener('push', (e) => e.waitUntil((async () => {

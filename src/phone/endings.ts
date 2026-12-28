@@ -1,4 +1,4 @@
-import { askedChore, reduce, stopsAt, type Block, type MayorlyState } from '../core/index'
+import { askedChore, balance, COUCH_COINS_PER_TOMATO, reduce, stopsAt, type Block, type Id, type MayorlyState } from '../core/index'
 import type { Stretch } from '../shared/eyes'
 
 // Every block end from now on, as the desk will really run it: the reducer is run forward,
@@ -14,6 +14,29 @@ export interface Ending {
   body: string
   /** What kind of block ended, which picks the sound. */
   ended: 'focus' | 'rest' | 'leisure'
+  /** What can be done about it there and then, the likeliest first (ended.ts); none for one that goes on by itself with nothing to choose. */
+  acts?: EndAct[]
+  /** The task or couch item the block was on, for one of them. */
+  of?: Id
+}
+
+/** Start the rest that waits, start the block that waits, go on for five minutes, clear what the block was on, ask for another chore. */
+export type EndAct = 'rest' | 'start' | 'more' | 'done' | 'chore'
+
+/** What a block's end can be answered with, `then` being the desk as it is once it has turned over. */
+function actsOf(ended: Block, then: MayorlyState): EndAct[] {
+  const { block: next, plan, status } = then.desk
+  const waits = status === 'ready'
+  if (ended.kind === 'rest') return next && waits ? ['start'] : []
+  const rests = next?.kind === 'rest'
+  const has = ended.kind === 'leisure' ? then.leisure.some((x) => x.id === ended.leisureId && x.archivedAt === null) : then.entries.some((e) => e.id === ended.entryId && e.doneAt === null)
+  return [
+    ...(rests && waits ? ['rest' as const] : []),
+    // The rest after a superset's block leads to its next slot, so there is no going on with that one.
+    ...(rests && plan?.mode !== 'superset' && (ended.kind === 'focus' || balance(then) >= COUCH_COINS_PER_TOMATO) ? ['more' as const] : []),
+    ...(has ? ['done' as const] : []),
+    ...(rests && askedChore(then)?.others.length ? ['chore' as const] : []),
+  ]
 }
 
 const minutes = (b: Block | null) => (b?.durationMs ? Math.round(b.durationMs / 60_000) : 0)
@@ -28,6 +51,8 @@ function nameOf(s: MayorlyState, b: Block | null): string {
 export interface Ahead {
   ends: Ending[]
   blocks: Stretch[]
+  /** The desk runs on past the last of them: more would ring than was looked for. */
+  goesOn: boolean
 }
 
 /** Every block end from now on, as the desk will run it. `max`: how many it looks for; each is a step of the state. */
@@ -79,8 +104,11 @@ export function forward(s: MayorlyState, now: number, device: string, max = MAX)
     }
     else if (next.kind === 'leisure') body = going ? `${nameOf(st, next)}, ${minutes(next)} min.` : `Next: ${nameOf(st, next)}.`
     else body = going ? `Back to ${nameOf(st, next)}.` : `Next: ${nameOf(st, next)}. Start when you are ready.`
-    if (end > now) out.push({ at: end, title, body, ended: ended?.kind === 'rest' ? 'rest' : ended?.kind === 'leisure' ? 'leisure' : 'focus' })
+    if (end <= now) continue
+    const acts = actsOf(ended, st)
+    const of = ended.kind === 'leisure' ? ended.leisureId : ended.entryId
+    out.push({ at: end, title, body, ended: ended.kind, ...(acts.length ? { acts } : {}), ...(acts.includes('done') && of ? { of } : {}) })
   }
-  return { ends: out, blocks }
+  return { ends: out, blocks, goesOn: st.desk.status === 'running' && stopsAt(st) !== null }
 }
 

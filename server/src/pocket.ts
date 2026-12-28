@@ -1,6 +1,6 @@
 import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { EYE_IDS, IDS, RING_IDS } from '../../src/phone/alarms'
+import { EYE_IDS, IDS, RING_IDS, saidPlain } from '../../src/phone/alarms'
 import { COURSE, shownOf, titled, type Shown } from '../../src/phone/course'
 import { foundOf, ringOf, widgetFile, type Bell, type FoundTask, type WidgetFile } from '../../src/phone/outside'
 import { siriTasks, type SiriTask } from '../../src/shared/siri'
@@ -124,7 +124,7 @@ function apart(was: Bell[], is: Bell[], now: number): number | null {
     // The eye breaks go on for as long as the blocks do.
     const full = had.length >= ids.length || (ids === EYE_IDS && blocks.length >= IDS.length)
     const to = full ? Math.max(...had.map((b) => b.at), 0) : Infinity
-    const line = (all: Bell[]) => new Map(all.filter((b) => b.at > now + 1000 && b.at <= to).map((b) => [`${second(b.at)} ${b.title} ${b.body}`, b.at]))
+    const line = (all: Bell[]) => new Map(all.filter((b) => b.at > now + 1000 && b.at <= to).map((b) => [`${second(b.at)} ${b.title} ${saidPlain(b.body)}`, b.at]))
     const [a, b] = [line(had), line(of(is, ids))]
     return [...[...a].filter(([k]) => !b.has(k)), ...[...b].filter(([k]) => !a.has(k))].map(([, t]) => t)
   })

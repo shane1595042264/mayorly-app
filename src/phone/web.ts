@@ -4,6 +4,7 @@ import { keepDraft } from '../renderer/src/lib/useDraft'
 import { onAhead, type Who } from './ahead'
 import type { Alarm } from './alarms'
 import { claimSignIn, onSessionToken } from './account'
+import { noticeOf } from './ended'
 import type { PhoneEngine } from './engine'
 import { API_URL, web } from './platform'
 import { showToast } from './toast'
@@ -201,7 +202,7 @@ async function say(a: Alarm, who: Who): Promise<void> {
   if (front) showToast(`${a.title}. ${a.body}`, { ms: 12_000 })
   if (front || !view.on || view.closed) return
   const reg = await navigator.serviceWorker.ready
-  await reg.showNotification(a.title, { body: a.body, tag: `mayorly-${a.id}`, icon: './icon-192.png', data: { extra: a.extra ?? null } }).catch(() => {})
+  await reg.showNotification(a.title, noticeOf(a)).catch(() => {})
 }
 
 /* The page's own start. */
