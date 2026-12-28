@@ -86,6 +86,7 @@ import { updateWords } from '../shared/updateview'
 import { petOfSync } from '../shared/synctrouble'
 import { about } from './about'
 import { guardPages } from './guard'
+import { firstAsks } from './firstasks'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
@@ -2172,15 +2173,15 @@ function boot() {
   }
   // What falls over is written down as places in the code, and sent once somebody has said yes (crashes.ts). Asked like an
   // update is, where it is in nobody's way.
-  const askCrash = async (r: Parameters<typeof crashQuestion>[0]): Promise<CrashAnswer | null> => {
+  const askCrash = async (r: Parameters<typeof crashQuestion>[0]): Promise<CrashAnswer | null> => CRASH_ANSWERS[(await askQuietly(crashQuestion(r))) ?? -1] ?? null
+  const askQuietly = async (options: MessageBoxOptions): Promise<number | null> => {
     const { status, block } = engine.state.desk
     if (dialogOpen || quitting || engine.away || eyes.up() || overlay.mode !== 'field' || engine.state.settings.gaming || ownLeagueMatchNow() === true || (status === 'running' && block?.kind === 'focus')) return null
     dialogOpen = true
     try {
-      const options = crashQuestion(r)
       if (process.platform === 'darwin') app.focus({ steal: true })
       const { response } = await (process.platform === 'darwin' ? underMacDialog(() => dialog.showMessageBox(options)) : dialog.showMessageBox(overlay.win, options))
-      return CRASH_ANSWERS[response] ?? null
+      return response
     } finally {
       dialogOpen = false
     }
@@ -2201,6 +2202,15 @@ function boot() {
     void crashes.look()
   })
   about({ updates, install: updateNow, send })
+  firstAsks({
+    file: join(dataDir, 'asks.json'), fresh: engine.fresh, lastBeat: engine.before, opens: () => engine.state.settings.openAtLogin, ask: askQuietly,
+    under: async (fn) => {
+      dialogOpen = true
+      return underMacDialog(fn).finally(() => (dialogOpen = false))
+    },
+    setOpens: () => void engine.dispatch({ type: 'settings/update', patch: { openAtLogin: true } }),
+    say: (text, oops) => say({ phase: 'done', text, oops, stay: 9000 }),
+  })
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())
   engine.on(() => void offerUpdate())

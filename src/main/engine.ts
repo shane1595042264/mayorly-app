@@ -32,6 +32,8 @@ export class Engine {
   readonly fresh: boolean
   /** The save could not be read and this backup stood in. */
   readonly restoredFrom: string | null
+  /** When this computer's Mayorly was last seen running before this start; null on a first run. */
+  readonly before: number | null
   private lastBeat: number | null
   private listeners = new Set<Listener>()
   private actionListeners = new Set<ActionListener>()
@@ -57,6 +59,7 @@ export class Engine {
     this.state = ownSettings(saved.state, device.id)
     this.fresh = !!saved.fresh
     this.restoredFrom = saved.restoredFrom ?? null
+    this.before = saved.lastBeat ?? null
     this.lastBeat = Date.now()
     if (awaySince(this.state.desk) !== null && this.mine) {
       // Left going with nobody there, and it died or was started again. A launch is nobody coming back: it may be an
