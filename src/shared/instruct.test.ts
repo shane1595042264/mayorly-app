@@ -112,6 +112,17 @@ describe('a recipe', () => {
     expect(s.entries.find((e) => e.id === 'recipe:k:2026-11-17')?.title).toBe('standup 11/17')
   })
 
+  it('runs on other days than every day, read by the words a person types', () => {
+    const s = base()
+    const ask = (when: unknown, more = {}) => resolveInstruction({ kind: 'ops', ops: [{ op: 'recipe', name: 'Ferns', when, line: 'Water the ferns', ...more }] }, s, now, () => 'r')
+    const plan = ask({ kind: 'repeat', often: 'every friday', at: '08:00' }, { steps: ['Fill the can', ''], notes: ' The green one ' })
+    expect(plan.steps[0].says).toBe('Every Friday at 8 AM: add "Water the ferns", with 1 step')
+    const made = apply(s, plan.steps[0].actions).recipes[0]
+    expect(made).toMatchObject({ when: { kind: 'repeat', repeat: { every: 'week', n: 1, days: [5] }, at: 480 }, notes: 'The green one', steps: ['Fill the can'], start: false })
+    expect(ask({ kind: 'repeat', often: 'every month on the 1st' }).steps[0].says).toBe('Every month on the 1st at 6 AM: add "Water the ferns"')
+    expect(ask({ kind: 'repeat', often: 'when it suits' }).refused).toEqual(['a recipe I could not read'])
+  })
+
   it('refuses a recipe it could not run', () => {
     let s = base()
     s = reduce(s, { type: 'recipe/add', recipe: { id: 'b', name: '', when: { kind: 'key', key: 'H' }, line: 'x', estimateMin: null, start: true, enabled: true, createdAt: now } }, ctx).state

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
@@ -28,7 +28,6 @@ import { ArtIcon } from '../lib/Pixel'
 import type { ArtId } from '../lib/art'
 import { SoundSearch } from './SoundSearch'
 import { HoursFields, PLAN_HELP, PlanFields, SessionFields, WorkFields } from './PlanSettings'
-import { dayKey } from '../../../shared/windows'
 import { jumpTo, SettingsSearch } from '../lib/settingsSearch'
 import { percent, Slider } from '../lib/Slider'
 import { tip } from '../lib/tips'
@@ -36,6 +35,7 @@ import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 import { leadsWith, leadWord } from '../../../shared/ringer'
 import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
+import { RecipesRow } from './RecipeForm'
 import { VoiceArea } from './VoiceArea'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
@@ -1232,46 +1232,9 @@ function ClerkAllowance({ clerk, set }: { clerk: ClerkSettings; set: (p: Partial
     >
       <div className="form-row">
         {row('settings', 'Settings', 'Work hours, days off, session lengths.')}
-        {row('recipes', 'Recipes and shortcuts', 'Entries it adds every day, or on a key.')}
+        {row('recipes', 'Recipes and shortcuts', 'Entries it adds on their days, or on a key.')}
       </div>
       <p className="field-help">Do it: done at once, with Undo in the box. Ask first: the box shows Apply.</p>
-    </Row>
-  )
-}
-
-const recipeWhen = (r: Recipe) => {
-  if (r.when.kind === 'key') return hotkeyLabel(r.when.key)
-  const at = `${String(Math.floor(r.when.at / 60)).padStart(2, '0')}:${String(r.when.at % 60).padStart(2, '0')}`
-  const days = r.when.days === 'workdays' ? 'Workdays' : r.when.days === 'weekdays' ? 'Weekdays' : 'Every day'
-  return `${days}${r.when.days !== 'everyday' && !r.when.holidays ? ', not holidays' : ''}, ${at}`
-}
-
-/** Standing orders the clerk set up: when each runs, what it adds; pause, run now, remove. */
-function RecipesRow({ s }: { s: MayorlyState }) {
-  return (
-    <Row
-      title="Recipes"
-      desc={<>Entries the clerk adds on its own, every day or on a key. Ask for one in Capture: "every workday, not on holidays, add Water the ferns {'{date}'}", or "Alt+H makes Water the ferns {'{date}'}, 16 tomatoes". {'{date}'} is the month and day.</>}
-      setting="recipes, shortcuts, recurring, daily, every day, automation"
-    >
-      {s.recipes.length === 0 ? (
-        <p className="field-help">None yet.</p>
-      ) : (
-        <div className="sources">
-          {s.recipes.map((r) => (
-            <div key={r.id} className={`source-row ${r.enabled ? '' : 'dim'}`}>
-              <label className="check" title={r.enabled ? 'On' : 'Paused'}>
-                <input type="checkbox" checked={r.enabled} onChange={(e) => dispatch({ type: 'recipe/update', id: r.id, patch: { enabled: e.target.checked } })} aria-label={`${r.name} on`} />
-                <span className="check-box" aria-hidden />
-              </label>
-              <span className="source-label">{r.name}</span>
-              <span className="field-help"><span className="mono">{recipeWhen(r)}</span>: {r.line}{r.estimateMin ? `, ${r.estimateMin} min` : ''}{r.when.kind === 'key' && r.start ? ', started' : ''}</span>
-              <button type="button" className="btn ghost small" title="Make today's entry now" onClick={() => dispatch({ type: 'recipe/run', id: r.id, day: dayKey(Date.now(), s.settings.calendar.tz) })}><Play size={12} /> Today</button>
-              <button type="button" className="icon-btn" aria-label={`Remove ${r.name}`} title="Remove" onClick={() => dispatch({ type: 'recipe/remove', id: r.id })}><Trash size={14} /></button>
-            </div>
-          ))}
-        </div>
-      )}
     </Row>
   )
 }

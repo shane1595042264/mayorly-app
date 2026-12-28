@@ -1,4 +1,5 @@
 import { type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
+import { recipeSaid, recipeWhen } from './recipes'
 import { dayKey, wallClock } from './windows'
 
 // An instruction typed into Alt+N: the clerk reads it into a few typed steps, and this file
@@ -75,8 +76,8 @@ export const INSTRUCT_SYSTEM = [
   '{"op": "work", "days": [weekday numbers, 0 is Sunday], "start": "HH:MM", "end": "HH:MM", "ledgers": [ledger codes] or null}: the job\'s work hours; days not listed have no work; ledgers are the work ledgers, null keeps them.',
   '{"op": "dayOff", "date": "YYYY-MM-DD", "off": true or false}: no work that day, or work back on.',
   '{"op": "sessions", "min": minutes or null, "max": minutes or null}: the shortest and longest planned session.',
-  '{"op": "recipe", "name": a few words, "when": {"kind": "daily", "days": "workdays", "weekdays" or "everyday", "at": "HH:MM", "holidays": true or false} or {"kind": "key", "key": "Alt+H"}, "line": the entry as typed into the capture line, "estimateMin": minutes or null, "start": true or false}: something to add again on its own.',
-  'For a recipe: line keeps a ledger prefix such as "PRO: " when the user gave one, and writes the date as {date} wherever the user wants today\'s date (date.today(), today, the date). workdays means the work schedule\'s days (Monday to Friday without one); holidays false skips US federal holidays. at is when the entry is added; without a time given use 06:00. A key recipe has start true unless the user says otherwise, and its key is written like Alt+H. One tomato is the focus length given below; an estimate in tomatoes is that many times it, in minutes.',
+  '{"op": "recipe", "name": a few words, "when": {"kind": "daily", "days": "workdays", "weekdays" or "everyday", "at": "HH:MM", "holidays": true or false} or {"kind": "repeat", "often": "every friday", "at": "HH:MM"} or {"kind": "key", "key": "Alt+H"}, "line": the entry as typed into the capture line, "estimateMin": minutes or null, "start": true or false, "notes": text or left out, "steps": [the checklist, one text each] or left out}: something to add again on its own.',
+  'For a recipe: line keeps a ledger prefix such as "PRO: " when the user gave one, and writes the date as {date} wherever the user wants today\'s date (date.today(), today, the date). workdays means the work schedule\'s days (Monday to Friday without one); holidays false skips US federal holidays. Any other days are kind repeat, with often in words such as "every friday", "every mon and thu", "every 3 days", "every 2 weeks on mon", "every month on the 1st", "every year". at is when the entry is added; without a time given use 06:00. A key recipe has start true unless the user says otherwise, and its key is written like Alt+H. One tomato is the focus length given below; an estimate in tomatoes is that many times it, in minutes.',
   '{"op": "calendar", "ask": the request in the user\'s words}: anything about placing, moving or blocking time on the calendar.',
   'Use only these operations. When part of the instruction cannot be done with them, leave it out and say so in say.',
 ].join(' ')
@@ -180,14 +181,16 @@ export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number,
       steps.push({ scope: 'settings', says: `Sessions ${min} to ${max} minutes`, actions: [calendarAction(next)], undo: [calendarAction(working)] })
       working = next
     } else if (o.op === 'recipe') {
-      const r = recipeOf(o, now, newId)
+      const r = recipeOf(o, now, s.settings.calendar.tz, newId)
       if (!r) {
         refused.push('a recipe I could not read')
         continue
       }
       let says = r.when.kind === 'daily'
         ? `${r.when.days === 'workdays' ? 'Every workday' : r.when.days === 'weekdays' ? 'Every weekday' : 'Every day'}${r.when.days !== 'everyday' && !r.when.holidays ? ', not on holidays,' : ''} at ${clock(r.when.at)}: add "${r.line}"`
-        : `${r.when.key.replace(/^Alt\+/, 'Alt+')}: add "${r.line}"${r.start ? ' and start it' : ''}`
+        : r.when.kind === 'repeat' ? `${recipeSaid(r.when)}: add "${r.line}"`
+          : `${r.when.key.replace(/^Alt\+/, 'Alt+')}: add "${r.line}"${r.start ? ' and start it' : ''}`
+      if (r.steps?.length) says += `, with ${r.steps.length} ${r.steps.length === 1 ? 'step' : 'steps'}`
       if (r.estimateMin) says += `, ${r.estimateMin % s.settings.focusMin === 0 ? `${r.estimateMin / s.settings.focusMin} tomatoes` : `${r.estimateMin} minutes`}`
       if (r.when.kind === 'key') {
         const owner = keyOwner(s, r.when.key)
@@ -203,19 +206,26 @@ export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number,
   return { kind, say, steps, calendarAsk, refused }
 }
 
-function recipeOf(o: Record<string, unknown>, now: number, newId: () => string): Recipe | null {
+function recipeOf(o: Record<string, unknown>, now: number, tz: string, newId: () => string): Recipe | null {
   const line = String(o.line ?? '').trim().slice(0, 160)
   const w = o.when as Record<string, unknown> | undefined
   let when: RecipeWhen | null = null
   if (w?.kind === 'daily') {
     const at = minutesOf(w.at) ?? 6 * 60
     when = { kind: 'daily', days: w.days === 'weekdays' || w.days === 'everyday' ? w.days : 'workdays', at: Math.min(at, 1439), holidays: !!w.holidays }
+  } else if (w?.kind === 'repeat') {
+    // Read by the same words a person types into the box; a time in them is only for one that has none of its own.
+    const at = minutesOf(w.at)
+    const x = recipeWhen(String(w.often ?? ''), now, tz, Math.min(at ?? 6 * 60, 1439))
+    if (x) when = at === null ? x : { ...x, at: Math.min(at, 1439) }
   } else if (w?.kind === 'key') {
     const key = normaliseKey(String(w.key ?? ''))
     if (key) when = { kind: 'key', key }
   }
   if (!line || !when) return null
   const est = Number(o.estimateMin)
+  const notes = typeof o.notes === 'string' ? o.notes.trim() : ''
+  const steps = Array.isArray(o.steps) ? o.steps.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []
   return {
     id: newId(),
     name: String(o.name ?? '').trim().slice(0, 80) || line,
@@ -225,6 +235,7 @@ function recipeOf(o: Record<string, unknown>, now: number, newId: () => string):
     start: when.kind === 'key' ? o.start !== false : false,
     enabled: true,
     createdAt: now,
+    ...(notes ? { notes } : {}), ...(steps.length ? { steps } : {}),
   }
 }
 
