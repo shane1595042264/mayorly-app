@@ -92,6 +92,8 @@ export function leading(o: { own: string | null; led: Led | null; home?: string;
   /** The windows a click has been tried in, from when each was there, and how often it found no box: of several the next is tried. */
   const seen = new Map<string, { from: number; missed: number }>()
   let clicked: string | null = null
+  /** The window that said nothing and was clicked in its middle: the keyboard it has is the one it was given here. */
+  let given: string | null = null
   const least = (all: [string, string][]) => all.reduce<[string, string] | undefined>((a, b) => (a && (seen.get(a[0])?.missed ?? 0) <= (seen.get(b[0])?.missed ?? 0) ? a : b), undefined)
   const click = (app: string, window: string, anyway = false): Next => {
     clicked = window
@@ -108,6 +110,8 @@ export function leading(o: { own: string | null; led: Led | null; home?: string;
   function next(l: Look, now: number, missed = false): Next {
     since ??= now
     if (missed && clicked !== null) seen.set(clicked, { from: seen.get(clicked)?.from ?? now, missed: (seen.get(clicked)?.missed ?? 0) + 1 })
+    // That comes late: it has its time from then on.
+    if (given !== null && given === clicked) missed ? (given = null) : (since = now)
     clicked = null
     if (stage === 'before' && !again && !o.opens && l.windows.some(([, app]) => app === o.home) && !(o.led?.window && there(l, o.led.window))) {
       // It is up already, and its shortcut would close it: it is written in as it is.
@@ -201,6 +205,7 @@ export function leading(o: { own: string | null; led: Led | null; home?: string;
     } else if (now >= shy.at) {
       const anyway = !o.home && now - shy.from >= ANYWAY_MS
       shy.at = anyway ? Infinity : now + CLICK_MS
+      if (anyway) given = news[0]
       return click(news[1], news[0], anyway)
     }
     // Another app in front than the one it has led to is there by itself, or somebody brought it there.
@@ -226,7 +231,7 @@ export function leading(o: { own: string | null; led: Led | null; home?: string;
       if (l.app === o.home && held >= FELL_MS) return go('field')
       // The box it led to the last time is still open, and the shortcut only brings it to the front.
       if (o.led && o.led.window !== null && l.app === o.led.app && l.window === o.led.window && held >= FELL_MS) return go('field')
-    } else if (fresh && l.is === 'blank' && (other || moved) && held >= SILENT_MS) return go('window')
+    } else if (fresh && l.is === 'blank' && (other || moved || l.window === given) && held >= SILENT_MS) return go('window')
     // In the app they were in a tooltip or a menu is a new window too, with the cursor where it was: never that.
     return nowhere ?? look(other && !words)
   }

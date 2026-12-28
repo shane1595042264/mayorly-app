@@ -255,6 +255,21 @@ describe('where a shortcut led', () => {
       }
       expect([asked.at(-1), asked.filter(Boolean).length, d.up[0]]).toEqual([true, 1, b])
     })
+    it('and it has its time from that click on, also where a window of that same app that says nothing had the keyboard before', () => {
+      const [main, b] = [win('main', 'chat', 'blank', null), win('ai', 'chat', 'blank', null)]
+      const d = desk(main)
+      const l = leading({ own: 'mayorly', led: null })
+      let n = l.next(d.look(), d.now())
+      let miss = false
+      for (; n.do !== 'type' && n.do !== 'nothing'; n = l.next(d.look(), d.now(), miss)) {
+        miss = false
+        if (n.do === 'press') shows(d, b)()
+        // A slow computer: the keyboard is there a good while after the click.
+        if (n.do === 'click') n.anyway ? d.after(1_600, () => ((d.shy = []), d.open(b))) : (miss = true)
+        d.pass(n.do === 'look' ? n.in : 40)
+      }
+      expect(n).toMatchObject({ do: 'type', window: 'ai', into: 'window' })
+    })
     it('nothing where no box is in it, nor in a window of another app than it has led to, nor in Mayorly\'s own', () => {
       const tries: [Win, { led?: Led; own?: string }][] = [[win('toast', 'chat', 'other'), {}], [win('call', 'facetime'), { led: { app: 'chat', window: 'ai' } }], [win('deck', 'mayorly'), {}], [win('login', 'chat', 'password'), {}]]
       for (const [b, o] of tries) {
