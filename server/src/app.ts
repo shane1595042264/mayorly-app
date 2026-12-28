@@ -19,6 +19,7 @@ import { mountHealth } from './health.js'
 import { mountCrash } from './crash.js'
 import { mountWebApp } from './webapp.js'
 import { mountPush } from './push.js'
+import { mountShare } from './share.js'
 import { addressOf, limited, type Counts } from './limits.js'
 import { endSession, signedIn } from './sessions.js'
 import { stored } from './stored.js'
@@ -55,6 +56,7 @@ mountHealth(app)
 mountCrash(app)
 mountWebApp(app)
 mountPush(app)
+mountShare(app)
 
 app.post('/auth/google', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   if (limited(addressOf(c), attempts, RATE_MAX)) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)

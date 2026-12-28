@@ -67,6 +67,18 @@ export const SCHEMA = `
       token text NOT NULL UNIQUE,
       created_at timestamptz NOT NULL DEFAULT now()
     );
+    -- Ledgers shared by a link (share.ts), one link each: what its guests may do, and how many tasks were added by it today.
+    CREATE TABLE IF NOT EXISTS shares (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      ledger_id text NOT NULL,
+      token text NOT NULL UNIQUE,
+      can_edit boolean NOT NULL DEFAULT true,
+      notes boolean NOT NULL DEFAULT false,
+      added integer NOT NULL DEFAULT 0,
+      added_on date NOT NULL DEFAULT CURRENT_DATE,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, ledger_id)
+    );
     -- AI keys, encrypted on the user's computers with a key made from their sync passphrase.
     -- Nothing here can be read without it: the salt and scrypt settings let each computer make
     -- the same key, the check is a known phrase sealed with it so a wrong passphrase is caught.
