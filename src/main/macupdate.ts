@@ -8,7 +8,7 @@ import { app, net } from 'electron'
 import { BUILD } from '../shared/build'
 import { log } from './log'
 import { parseFeed, pickZip, shouldOffer, type MacFeed } from './macfeed'
-import { goingDown, NEWEST, NO_ANSWER, NO_UPDATES, takeFailed, updateReady, type Updates } from './updates'
+import { goingDown, NEWEST, NO_ANSWER, NO_UPDATES, onItsWay, takeFailed, updateReady, updateTeller, type Updates } from './updates'
 
 // Updates for a Mac build without a Developer ID. Squirrel refuses those, so this does what it
 // would: read the release feed, download the zip for this Mac, check its sha512 against the
@@ -76,6 +76,7 @@ export function installMacUpdates(dataDir: string): Updates {
   /** The script at work, waiting for this process to be gone. */
   let waiting: ChildProcess | null = null
   const subs = new Set<(version: string) => void>()
+  const tell = updateTeller(null)
 
   /** One more try, written down before it is made: what cannot be counted is not tried. */
   const count = (s: Staged) => {
@@ -105,6 +106,8 @@ export function installMacUpdates(dataDir: string): Updates {
     onFailed: null,
     failedBefore: takeFailed(dataDir),
     check: async () => (ready ? updateReady(ready) : NO_UPDATES),
+    view: tell.view,
+    onView: tell.onView,
   }
   const going = goingDown(dataDir, updates, undefined, () => {
     // Left alone it would put the new app in under the one that comes back.
@@ -120,6 +123,7 @@ export function installMacUpdates(dataDir: string): Updates {
     accessSync(bundle, constants.W_OK)
   } catch (err) {
     log.info('[updates] off:', err instanceof Error ? err.message : String(err))
+    tell.set({ off: 'place' })
     return updates
   }
   // What an earlier launch left: an update put off with Later is installed now, unless this
@@ -130,11 +134,13 @@ export function installMacUpdates(dataDir: string): Updates {
     if (existsSync(left.app) && shouldOffer(left.feed, BUILD)) {
       if ((left.tries ?? 0) >= STAGED_TRIES) {
         updates.failedBefore = gaveUp = left.feed.version
+        tell.set({ went: 'held', version: gaveUp })
         log.warn('[updates] dropped', gaveUp, `after ${left.tries} tries: see update.log`)
       } else {
         count(left)
         staged = left
         ready = left.feed.version
+        tell.set({ went: 'ready', version: ready })
         updates.atLaunch = true
         log.info('[updates] installing', ready, 'left from the last launch')
         return updates
@@ -145,22 +151,40 @@ export function installMacUpdates(dataDir: string): Updates {
   }
   rmSync(root, { recursive: true, force: true })
 
-  let answered = false
-  const check = async () => {
-    if (busy || staged) return
-    answered = false
-    busy = true
+  /** The one that is being fetched and looked over. */
+  let coming: string | null = null
+  /** What there is to fetch, asked for now; null when there is nothing, or nobody said. */
+  const look = async (): Promise<{ feed: MacFeed; file: ReturnType<typeof pickZip> & object } | null> => {
+    tell.set({ looking: true })
     try {
       const res = await net.fetch(FEED, { cache: 'no-store' })
       if (!res.ok) {
         if (res.status !== 404) console.warn('[updates] feed', res.status)
-        return
+        tell.failed(String(res.status))
+        return null
       }
-      answered = true
       const feed = parseFeed(await res.text())
-      if (!feed || feed.version === gaveUp || !shouldOffer(feed, BUILD)) return
-      const file = pickZip(feed, process.arch)
-      if (!file) return
+      if (!feed) tell.failed('the release does not say which version it is')
+      else if (feed.version === gaveUp) tell.set({ went: 'held', version: gaveUp, why: null })
+      else if (!shouldOffer(feed, BUILD)) tell.set({ went: 'newest', version: null, why: null })
+      else {
+        const file = pickZip(feed, process.arch)
+        tell.set({ went: 'coming', version: feed.version, why: null })
+        if (file) return { feed, file }
+        tell.failed('there is none for the processor of this Mac')
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.warn('[updates]', message)
+      tell.failed(message)
+    } finally {
+      tell.set({ looking: false, at: Date.now() })
+    }
+    return null
+  }
+  const take = async ({ feed, file }: NonNullable<Awaited<ReturnType<typeof look>>>) => {
+    coming = feed.version
+    try {
       log.info('[updates] downloading', feed.version)
       const dir = join(root, feed.version)
       rmSync(root, { recursive: true, force: true })
@@ -190,20 +214,34 @@ export function installMacUpdates(dataDir: string): Updates {
       writeFileSync(meta, JSON.stringify(here))
       staged = here
       ready = feed.version
+      tell.set({ went: 'ready', version: ready, why: null })
       log.info('[updates] ready', feed.version)
       for (const fn of subs) fn(feed.version)
     } catch (err) {
-      console.warn('[updates]', err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      console.warn('[updates]', message)
+      tell.failed(message)
       rmSync(root, { recursive: true, force: true })
     } finally {
+      coming = null
       busy = false
     }
   }
+  const check = async () => {
+    if (busy || staged) return
+    busy = true
+    const found = await look()
+    // Whoever asked hears that it is on its way, and is not kept until it is here.
+    if (found) void take(found)
+    else busy = false
+  }
 
   updates.check = async () => {
-    if (busy) return 'An update is on its way'
     await check()
-    return ready ? updateReady(ready) : gaveUp ? `Version ${gaveUp} did not install. The download page has it to put in by hand` : answered ? NEWEST : NO_ANSWER
+    if (ready) return updateReady(ready)
+    if (coming) return onItsWay(coming)
+    const { went, version } = tell.view()
+    return went === 'held' ? `Version ${version} did not install. The download page has it to put in by hand` : went === 'newest' ? NEWEST : NO_ANSWER
   }
   setTimeout(() => void check(), CHECK_AFTER_MS)
   setInterval(() => void check(), CHECK_EVERY_MS)

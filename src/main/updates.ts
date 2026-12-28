@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, autoUpdater as squirrel } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { BUILD } from '../shared/build'
+import { NOT_LOOKED, whyNoUpdate, type NoUpdates, type UpdateView } from '../shared/updateview'
 import { log } from './log'
 import { APP_UPDATE_YML, shouldOffer } from './macfeed'
 import { bundlePath, installMacUpdates, signedWithDeveloperId } from './macupdate'
@@ -11,7 +12,7 @@ import { bundlePath, installMacUpdates, signedWithDeveloperId } from './macupdat
 // after launch and every half hour, downloaded quietly, installed when the user says so. The
 // shell does the asking. The Mac App Store build updates through the store, and a Mac build
 // without a Developer ID signature, which Squirrel refuses, updates through macupdate.ts.
-// Failures are logged, never shown.
+// Failures are logged, and stand in Settings, About this Mayorly (shared/updateview.ts); nothing else says them.
 
 export interface Updates {
   /** The version downloaded and waiting, or null. */
@@ -29,6 +30,9 @@ export interface Updates {
   failedBefore: string | null
   /** Looks now, because somebody asked, and says in a line what came of it. */
   check: () => Promise<string>
+  /** How it stands: when it last looked, what came of it, and why not. */
+  view: () => UpdateView
+  onView: (fn: (v: UpdateView) => void) => void
   /** An update put off at the last launch, to install before this one gets going (Mac). */
   atLaunch?: boolean
 }
@@ -37,7 +41,7 @@ export interface Updates {
 export const NO_UPDATES = 'This copy does not update itself'
 export const NEWEST = 'This is the newest version'
 export const NO_ANSWER = 'Could not look for an update. Are you online?'
-const onItsWay = (v: string) => `Version ${v} is on its way`
+export const onItsWay = (v: string) => `Version ${v} is on its way`
 export const updateReady = (v: string) => `Version ${v} is here and waits for you to install it`
 
 const CHECK_AFTER_MS = 30_000
@@ -120,8 +124,28 @@ export function goingDown(dataDir: string, updates: Updates, limit: () => number
   }
 }
 
+/** What Settings says of it, kept up by whichever updater runs. */
+export function updateTeller(off: NoUpdates | null) {
+  let v: UpdateView = { ...NOT_LOOKED, off }
+  const subs = new Set<(v: UpdateView) => void>()
+  return {
+    view: () => v,
+    onView: (fn: (v: UpdateView) => void) => void subs.add(fn),
+    set(p: Partial<UpdateView>) {
+      v = { ...v, ...p }
+      for (const fn of subs) fn(v)
+    },
+    /** A look, or a fetch, that came to nothing. One that is here already stays here. */
+    failed(message: string) {
+      const why = whyNoUpdate(message)
+      this.set(v.went === 'ready' ? { looking: false } : { looking: false, went: 'failed', version: v.went === 'coming' ? v.version : null, why })
+    },
+  }
+}
+
 export function installUpdates(dataDir: string): Updates {
   const mac = process.platform === 'darwin'
+  const tell = updateTeller(process.mas ? 'store' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : app.isPackaged ? null : 'code')
   let ready: string | null = null
   const subs = new Set<(version: string) => void>()
   const updates: Updates = {
@@ -133,6 +157,8 @@ export function installUpdates(dataDir: string): Updates {
     onFailed: null,
     failedBefore: null,
     check: async () => NO_UPDATES,
+    view: tell.view,
+    onView: tell.onView,
   }
   const going = goingDown(dataDir, updates, () => (mac && !mayReplace() ? PASSWORD_MS : INSTALL_MS))
   // The portable Windows exe is packed from the same folder as the installer and so carries the
@@ -147,12 +173,16 @@ export function installUpdates(dataDir: string): Updates {
     // a dmg or a zip. On Windows there is then no feed to ask; a Mac with the Developer ID (since
     // 2026-12-02) reads one of our own, written beside the save. setFeedURL is not enough: it
     // answers the check, but the download reads the file itself for its cache folder's name.
-    if (!mac) return updates
+    if (!mac) {
+      tell.set({ off: 'feed' })
+      return updates
+    }
     const config = join(dataDir, 'app-update.yml')
     try {
       writeFileSync(config, APP_UPDATE_YML)
     } catch (err) {
       console.warn('[updates] off:', err instanceof Error ? err.message : String(err))
+      tell.set({ off: 'feed' })
       return updates
     }
     autoUpdater.updateConfigPath = config
@@ -161,16 +191,19 @@ export function installUpdates(dataDir: string): Updates {
   // the commit this build was made from, nor one published before it, so a ship:mac ahead of CI
   // is not undone by the release CI is still notarizing. dist.yml stamps latest-mac.yml with the
   // commit.
+  let coming: string | null = null
   autoUpdater.autoDownload = !mac
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.logger = null
   autoUpdater.on('error', (err) => {
     console.warn('[updates]', err.message)
+    // What was on its way is no longer: the next look finds it again.
+    coming = null
+    tell.failed(err.message)
     // Nothing is looked for or fetched while one goes in, so this is the installer giving up.
     going.failed(err.message)
   })
   let passed: string | null = null
-  let coming: string | null = null
   autoUpdater.on('update-available', (info) => {
     if (mac) {
       // Here already: asked for again, it would be handed to macOS again every half hour.
@@ -185,12 +218,14 @@ export function installUpdates(dataDir: string): Updates {
       autoUpdater.downloadUpdate().catch((err: unknown) => console.warn('[updates]', err instanceof Error ? err.message : String(err)))
     }
     coming = info.version
+    tell.set({ went: 'coming', version: info.version, why: null })
     log.info('[updates] downloading', info.version)
   })
   const isReady = (version: string) => {
     if (version === ready) return
     log.info('[updates] ready', version)
     ready = version
+    tell.set({ went: 'ready', version, why: null })
     for (const fn of subs) fn(version)
   }
   let fetched: string | null = null
@@ -205,7 +240,11 @@ export function installUpdates(dataDir: string): Updates {
   if (mac) squirrel.on('update-downloaded', () => fetched && isReady(fetched))
   const check = async () => {
     if (going.now()) return null
-    return autoUpdater.checkForUpdates().catch((err: unknown) => console.warn('[updates]', err instanceof Error ? err.message : String(err)))
+    tell.set({ looking: true })
+    // Why it could not is told by the event above, which comes with every one of these.
+    const got = await autoUpdater.checkForUpdates().catch((err: unknown) => console.warn('[updates]', err instanceof Error ? err.message : String(err)))
+    tell.set({ looking: false, at: Date.now(), ...(ready || coming ? {} : got ? { went: 'newest', version: null, why: null } : tell.view().went === 'failed' ? {} : { went: 'failed', version: null, why: whyNoUpdate('') }) })
+    return got
   }
   updates.check = async () => {
     if (ready) return updateReady(ready)
