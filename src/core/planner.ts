@@ -1,4 +1,4 @@
-import { segmentMs } from './accounting'
+import { spentOn } from './logindex'
 import type { Block, Entry, Id, MayorlyState, Mode, Plan, Superset } from './model'
 import { timersOf } from './scope'
 
@@ -38,12 +38,7 @@ export function nextOfFlow(s: MayorlyState, id: Id | null, now?: number): Entry 
 }
 
 export function entrySpentMs(s: MayorlyState, entryId: Id, now: number): number {
-  let ms = 0
-  for (const seg of s.segments) {
-    if (seg.entryId !== entryId || seg.kind !== 'focus') continue
-    ms += segmentMs(seg, now)
-  }
-  return ms
+  return spentOn(s, { focus: entryId }, now)
 }
 
 export function supersetOf(s: MayorlyState, plan: Plan | null): Superset | null {

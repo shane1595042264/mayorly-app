@@ -1,47 +1,26 @@
 import type { Id, MayorlyState, Segment, TokenTx } from './model'
 import { COUCH_COINS_PER_TOMATO, tokensForTomato } from './rules'
+import { coinsOf, harvestsOf, intervalsIn, intervalsOf, lengths, tomatoesIn, tomatoesOn } from './logindex'
 
-/** Both time and tomatoes come from the same start/end intervals. */
-export function segmentMs(seg: Segment, now: number): number {
-  return Math.max(0, (seg.end ?? now) - seg.start)
-}
+export { segmentMs } from './logindex'
 
 export function wholeTomatoes(n: number): number {
   return Math.floor(n + 1e-9)
 }
 
-/** How long a tomato is in each interval: as long as the focus block it grew in, whatever Settings say now. */
-function lengths(s: MayorlyState): (seg: Segment) => number {
-  const sat = new Map(s.sittings.map(x => [x.id, x.tomatoMs]))
-  return seg => seg.tomatoMs ?? sat.get(seg.sittingId) ?? s.settings.focusMin * 60_000
-}
-
-/** Tomatoes in these intervals. Focus time unless told otherwise. */
-function units(s: MayorlyState, now: number, match: (seg: Segment) => boolean, kind: Segment['kind'] = 'focus'): number {
-  const length = lengths(s)
-  const time = new Map<number, number>()
-  for (const seg of s.segments) {
-    if (seg.kind !== kind || !match(seg)) continue
-    const interval = length(seg)
-    if (interval <= 0) continue
-    time.set(interval, (time.get(interval) ?? 0) + segmentMs(seg, now))
-  }
-  return [...time].reduce((n, [interval, ms]) => n + ms / interval, 0)
-}
-
 /** Lifetime work on this entry, including partial tomatoes while away from the desk. */
 export function entryTomatoes(s: MayorlyState, entryId: Id, now: number): number {
-  return units(s, now, seg => seg.entryId === entryId)
+  return tomatoesOn(s, { focus: entryId }, now)
 }
 
 /** Lifetime time on a couch item in tomatoes, each as long as in the block it was spent in, as for a task. */
 export function couchTomatoes(s: MayorlyState, leisureId: Id, now: number): number {
-  return units(s, now, seg => seg.leisureId === leisureId, 'leisure')
+  return tomatoesOn(s, { couch: leisureId }, now)
 }
 
 /** Coins a couch item has paid, under this rule or the per-block one before it. */
 export function couchCoinsPaid(s: MayorlyState, leisureId: Id): number {
-  return s.tokens.filter(t => t.reason === 'leisure' && t.leisureId === leisureId).reduce((n, t) => n - t.amount, 0)
+  return coinsOf(s, leisureId).reduce((n, t) => (t.reason === 'leisure' ? n - t.amount : n), 0)
 }
 
 export type CouchCharge = { k: number; at: number; sittingId: Id }
@@ -70,7 +49,7 @@ function completed(s: MayorlyState, segs: Segment[], now: number): CouchCharge[]
  */
 export function couchCharges(s: MayorlyState, leisureId: Id, now: number): CouchCharge[] {
   const paid = couchCoinsPaid(s, leisureId)
-  return completed(s, s.segments.filter(seg => seg.kind === 'leisure' && seg.leisureId === leisureId), now).filter(c => c.k > paid)
+  return completed(s, intervalsOf(s, { couch: leisureId }), now).filter(c => c.k > paid)
 }
 
 /** The coin record for a couch tomato. Its id is the item and the count, so two computers that settle the same time make one record. */
@@ -93,8 +72,7 @@ export function settleCouch(s: MayorlyState): MayorlyState {
 
 /** The tomatoes on an entry that its harvests have paid for. */
 export function harvestedTomatoes(s: MayorlyState, entryId: Id): number {
-  return s.tokens.filter(t => t.reason === 'harvest' && t.entryId === entryId)
-    .reduce((n, t) => n + (t.tomatoes ?? Math.max(0, t.amount)), 0)
+  return harvestsOf(s, entryId).reduce((n, t) => n + (t.tomatoes ?? Math.max(0, t.amount)), 0)
 }
 
 /** Only whole, unpaid tomatoes can be harvested. Existing coin records stay unchanged. */
@@ -105,7 +83,7 @@ export function unharvestedTomatoes(s: MayorlyState, entryId: Id, now: number): 
 export const ledgerKey = (ledgerId: Id | null): string => ledgerId ?? ''
 
 export function ledgerTomatoes(s: MayorlyState, sittingId: Id, ledgerId: Id | null, now: number): number {
-  return units(s, now, seg => seg.sittingId === sittingId && seg.entryId === null && seg.ledgerId === ledgerId)
+  return tomatoesIn(s, intervalsIn(s, sittingId).filter(seg => seg.kind === 'focus' && seg.entryId === null && seg.ledgerId === ledgerId), now)
 }
 
 /** Whether desk time in this ledger mints coins; the tray and a missing ledger do. */
@@ -287,18 +265,30 @@ export function focusFromLog(s: MayorlyState): MayorlyState {
  * interval is open keeps what its clock has counted so far, or the next tick would count the same tomatoes again.
  */
 export function reconcileTomatoes(s: MayorlyState): MayorlyState {
-  const closed = { ...s, segments: s.segments.filter(seg => seg.end !== null) }
+  const closed = s.segments.some(seg => seg.end === null) ? { ...s, segments: s.segments.filter(seg => seg.end !== null) } : s
   const running = s.segments.find(seg => seg.end === null && seg.kind === 'focus')?.entryId
+  // The coins of each sitting, for one from before sittings kept their own count.
+  let coins: Map<Id, TokenTx[]> | undefined
+  const ripened = () => {
+    if (coins) return coins
+    coins = new Map()
+    for (const tx of s.tokens) {
+      if (tx.reason !== 'tomato') continue
+      const list = coins.get(tx.sittingId)
+      if (list) list.push(tx)
+      else coins.set(tx.sittingId, [tx])
+    }
+    return coins
+  }
   return {
     ...s,
     entries: s.entries.map(e => ({ ...e, tomatoes: e.doneAt === null ? Math.max(unharvestedTomatoes(closed, e.id, 0), e.id === running ? e.tomatoes ?? 0 : 0) : 0 })),
     sittings: s.sittings.map(sitting => {
       if (sitting.ledgerTomatoes) return sitting
-      const segments = s.segments.filter(seg => seg.sittingId === sitting.id && seg.kind === 'focus' && seg.entryId === null)
+      const segments = intervalsIn(s, sitting.id).filter(seg => seg.kind === 'focus' && seg.entryId === null)
       const ledgerIds = new Set(segments.map(seg => seg.ledgerId))
       const paid = new Map<Id | null, number>()
-      for (const tx of s.tokens) {
-        if (tx.sittingId !== sitting.id || tx.reason !== 'tomato') continue
+      for (const tx of ripened().get(sitting.id) ?? []) {
         const seg = segments.find(seg => seg.start < tx.at && (seg.end === null || seg.end >= tx.at))
         if (seg) paid.set(seg.ledgerId, (paid.get(seg.ledgerId) ?? 0) + (tx.tomatoes ?? 1))
       }

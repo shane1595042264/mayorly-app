@@ -1,4 +1,5 @@
 import { choreNamed, choresOf, choreTitle, type Entry, type MayorlyState } from '@core/index'
+import { everOn } from '@core/logindex'
 import { dispatch } from '../store'
 
 const COUCH = '@couch'
@@ -24,7 +25,7 @@ export function LedgerSelect({ e, s }: { e: Entry; s: MayorlyState }) {
       <option value="">TRAY</option>
       {s.ledgers.map((l) => <option key={l.id} value={l.id}>{l.code}</option>)}
       {/* Its time on the desk belongs to a task, and no two chores have one name. */}
-      <option value={CHORES} disabled={s.desk.block?.entryId === e.id || s.segments.some((x) => x.entryId === e.id) || !!choreNamed(choresOf(s), choreTitle(e.title))}>CHORES</option>
+      <option value={CHORES} disabled={s.desk.block?.entryId === e.id || everOn(s, e.id) || !!choreNamed(choresOf(s), choreTitle(e.title))}>CHORES</option>
       <option value={COUCH}>COUCH</option>
     </select>
   )

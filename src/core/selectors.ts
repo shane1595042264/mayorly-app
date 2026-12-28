@@ -1,5 +1,6 @@
 import type { Block, Entry, Epoch, Id, Ledger, LeisureItem, MayorlyState, Ms, TokenTx } from './model'
 import { couchTomatoes, entryTomatoes } from './accounting'
+import { coinsBetween, coinsOf, focusBetween, latest, spentOn } from './logindex'
 import { shownChore } from './chores'
 import { openFlow, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
@@ -15,19 +16,19 @@ const idOf = (f: FoundTask): Id => (f.kind === 'entry' ? f.entry.id : f.item.id)
 /** The tasks last worked on, newest first, read off the interval log. Finished or removed ones are left out. */
 export function recentTasks(s: MayorlyState, limit = 10): FoundTask[] {
   const out: FoundTask[] = []
-  const seen = new Set<Id>()
-  for (let i = s.segments.length - 1; i >= 0 && out.length < limit; i--) {
-    const seg = s.segments[i]
-    const id = seg.kind === 'leisure' ? seg.leisureId : seg.kind === 'focus' ? seg.entryId : null
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    if (seg.kind === 'leisure') {
+  if (limit <= 0) return out
+  // Of years of tasks worked on nearly all are cleared, and each of those was looked for in the whole list.
+  const open = new Map<Id, Entry>()
+  for (const e of s.entries) if (e.doneAt === null && !open.has(e.id)) open.set(e.id, e)
+  for (const { id, couch } of latest(s)) {
+    if (couch) {
       const item = s.leisure.find((x) => x.id === id && x.archivedAt === null)
       if (item) out.push({ kind: 'leisure', item })
     } else {
-      const entry = s.entries.find((x) => x.id === id && x.doneAt === null)
+      const entry = open.get(id)
       if (entry) out.push({ kind: 'entry', entry })
     }
+    if (out.length >= limit) break
   }
   return out
 }
@@ -412,8 +413,7 @@ export function dayStats(s: MayorlyState, dayStart: number, now: number): DaySta
   const dayEnd = dayStart + 86_400_000
   const by = new Map<Id | null, Ms>()
   let focusMs = 0
-  for (const seg of s.segments) {
-    if (seg.kind !== 'focus') continue
+  for (const seg of focusBetween(s, dayStart, dayEnd)) {
     const a = Math.max(seg.start, dayStart)
     const b = Math.min(seg.end ?? now, dayEnd)
     if (b <= a) continue
@@ -421,7 +421,7 @@ export function dayStats(s: MayorlyState, dayStart: number, now: number): DaySta
     by.set(seg.ledgerId, (by.get(seg.ledgerId) ?? 0) + (b - a))
   }
   const inDay = (t: number) => t >= dayStart && t < dayEnd
-  const txs = s.tokens.filter((t) => inDay(t.at))
+  const txs = coinsBetween(s, dayStart, dayEnd)
   return {
     focusMs,
     tomatoes: txs.reduce((n, t) => n + tomatoesOf(t), 0),
@@ -476,18 +476,13 @@ export function objectives(s: MayorlyState) {
 
 /** Time consumed on the couch for one entertainment, all time. */
 export function leisureSpentMs(s: MayorlyState, leisureId: Id, now: number): Ms {
-  let ms = 0
-  for (const seg of s.segments) {
-    if (seg.kind !== 'leisure' || seg.leisureId !== leisureId) continue
-    // Begun by a clock that runs ahead of this one, it has not run yet.
-    ms += Math.max(0, (seg.end ?? now) - seg.start)
-  }
-  return ms
+  // One begun by a clock that runs ahead of this one has not run yet.
+  return spentOn(s, { couch: leisureId }, now)
 }
 
 /** Coins paid for one entertainment, net of refunds. */
 export function leisureTokensSpent(s: MayorlyState, leisureId: Id): number {
-  return -s.tokens.filter((t) => t.leisureId === leisureId).reduce((n, t) => n + t.amount, 0)
+  return -coinsOf(s, leisureId).reduce((n, t) => n + t.amount, 0)
 }
 
 /**

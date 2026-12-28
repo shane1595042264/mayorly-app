@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowCounterClockwise, ArrowLeft, Check, Trash } from '@phosphor-icons/react'
 import { entryActivity, entrySpentMs, entryTomatoes, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
@@ -15,32 +15,50 @@ import { Tomatoes } from './Tomatoes'
 type View = 'cleared' | 'trash'
 const DAY = 86_400_000
 
-const when = (at: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at)
-const whenFull = (at: number) => new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at)
+/** A few years of it are thousands of rows: a hundred are drawn, and more as you get near the last of them. */
+const PAGE = 100
+const NEAR = 20
+
+/** How many rows are drawn once the one at `picked` is: never fewer than there were, and never one short of where the keys go next. */
+export const drawnFor = (had: number, picked: number): number => (picked + NEAR < had ? had : (Math.floor((picked + NEAR) / PAGE) + 1) * PAGE)
+
+// One a page and not one a row: a formatter costs more than all the rest of the row.
+const useFormat = (year = false) => useMemo(() => {
+  const f = new Intl.DateTimeFormat(undefined, { ...(year ? { year: 'numeric' } : {}), month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return (at: number) => f.format(at)
+}, [year])
 
 export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlyState; ledgerId?: string; initialOpen?: string; back: () => void }) {
-  const now = useNow(5000)
+  // Only the trash has a clock, which counts days. What was cleared stands as it is in this state.
+  const now = useNow(60_000)
+  const asOf = useMemo(() => Date.now(), [s])
+  const when = useFormat()
   const [view, setView] = useState<View>('cleared')
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(initialOpen || null)
   const search = useRef<HTMLInputElement>(null)
 
   const inLedger = (e: Entry) => !ledgerId || e.ledgerId === ledgerId
-  const cleared = s.entries.filter((e) => e.doneAt !== null && inLedger(e)).sort((a, b) => b.doneAt! - a.doneAt!)
-  const trash = s.trash.filter(inLedger).sort((a, b) => b.deletedAt - a.deletedAt)
+  const cleared = useMemo(() => s.entries.filter((e) => e.doneAt !== null && inLedger(e)).sort((a, b) => b.doneAt! - a.doneAt!), [s.entries, ledgerId])
+  const trash = useMemo(() => s.trash.filter(inLedger).sort((a, b) => b.deletedAt - a.deletedAt), [s.trash, ledgerId])
   const rows: Entry[] = view === 'cleared' ? cleared : trash
   const needle = query.trim().toLowerCase()
-  const shown = needle ? rows.filter((e) => [e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text)].join(' ').toLowerCase().includes(needle)) : rows
+  // The search goes through all of it, drawn or not.
+  const shown = useMemo(
+    () => (needle ? rows.filter((e) => [e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text)].join(' ').toLowerCase().includes(needle)) : rows),
+    [rows, needle],
+  )
+  const ids = useMemo(() => shown.map((e) => e.id), [shown])
   const ledger = ledgerId ? s.ledgers.find((l) => l.id === ledgerId) : null
 
-  const restore = (e: Entry) => dispatch(view === 'trash' ? { type: 'entry/restore', id: e.id } : { type: 'entry/reopen', id: e.id })
-  const remove = (e: Entry) => dispatch(view === 'trash' ? { type: 'trash/drop', id: e.id } : { type: 'entry/delete', id: e.id })
+  const restore = useCallback((e: Entry) => dispatch(view === 'trash' ? { type: 'entry/restore', id: e.id } : { type: 'entry/reopen', id: e.id }), [view])
+  const remove = useCallback((e: Entry) => dispatch(view === 'trash' ? { type: 'trash/drop', id: e.id } : { type: 'entry/delete', id: e.id }), [view])
   const show = (v: View) => {
     setView(v)
     setOpen(null)
   }
 
-  const { sel, setSel } = useListKeys(shown.map((e) => e.id), ({ action, id }) => {
+  const { sel, setSel } = useListKeys(ids, ({ action, id }) => {
     const e = id ? shown.find((x) => x.id === id) : undefined
     if (action === 'list.trash') {
       show(view === 'trash' ? 'cleared' : 'trash')
@@ -61,6 +79,28 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
     if (initialOpen) setSel(initialOpen)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const pick = useCallback((id: string) => {
+    setSel(id)
+    setOpen((o) => (o === id ? null : id))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Another list starts at its top again; the row the keys are on is drawn in the same go, so it can be scrolled to.
+  const list = `${view} ${needle}`
+  const [drawn, setDrawn] = useState({ list, n: PAGE })
+  const n = drawnFor(drawn.list === list ? drawn.n : PAGE, sel ? ids.indexOf(sel) : -1)
+  if (drawn.list !== list || drawn.n !== n) setDrawn({ list, n })
+  // And as the end of what is drawn comes near on screen.
+  const end = useRef<HTMLLIElement>(null)
+  const more = shown.length > n
+  useEffect(() => {
+    const el = end.current
+    const root = el?.closest('.deck-body')
+    if (!el || !root) return
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setDrawn({ list, n: n + PAGE }) }, { root, rootMargin: '0px 0px 800px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [list, n, more])
 
   // Backspace goes back, as from inside a ledger; not while typing in the search box.
   useEffect(() => {
@@ -112,49 +152,71 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
       </p>
       {shown.length === 0 && <p className="dim small">{needle ? 'Nothing matches.' : view === 'trash' ? 'The trash is empty.' : 'Nothing cleared yet.'}</p>}
       <ol className="flow-list history-list">
-        {shown.map((e) => {
+        {shown.slice(0, n).map((e) => {
           const t = view === 'trash' ? (e as TrashedEntry) : null
-          const code = s.ledgers.find((l) => l.id === e.ledgerId)?.code ?? 'TRY'
-          const isOpen = open === e.id
-          const left = t ? Math.max(0, Math.ceil((t.deletedAt + TRASH_KEEP_MS - now) / DAY)) : 0
           return (
-            <li
+            <Row
               key={e.id}
-              className={`row done history-row ${sel === e.id ? 'is-selected' : ''} ${isOpen ? 'is-open' : ''}`}
-              data-row={e.id}
-              aria-current={sel === e.id ? 'true' : undefined}
-              onClick={() => {
-                setSel(e.id)
-                setOpen(isOpen ? null : e.id)
-              }}
-            >
-              <span className="mono dim row-n">{code}</span>
-              <span className="row-title">{e.title}</span>
-              <span className="history-when mono num dim">{t ? `deleted ${when(t.deletedAt)}, ${left} ${left === 1 ? 'day' : 'days'} left` : `cleared ${when(e.doneAt!)}`}</span>
-              <span className="row-time mono num">
-                <Tomatoes n={entryTomatoes(s, e.id, now)} showZero />
-                {span(entrySpentMs(s, e.id, now))}
-              </span>
-              <span className="row-actions">
-                <button type="button" className="icon-btn" aria-label={t ? `Restore ${e.title}` : `Reopen ${e.title}`} title={t ? 'Restore (u)' : 'Reopen into the flow (u)'} onClick={(ev) => { ev.stopPropagation(); restore(e) }}>
-                  <ArrowCounterClockwise size={14} />
-                </button>
-                <button type="button" className="icon-btn" aria-label={t ? `Drop ${e.title} for good` : `Delete ${e.title}`} title={t ? 'Gone for good (x)' : 'To the trash (x)'} onClick={(ev) => { ev.stopPropagation(); remove(e) }}>
-                  <Trash size={14} />
-                </button>
-              </span>
-              {isOpen && <Detail s={s} e={e} now={now} />}
-            </li>
+              s={s}
+              e={e}
+              now={asOf}
+              left={t ? Math.max(0, Math.ceil((t.deletedAt + TRASH_KEEP_MS - now) / DAY)) : null}
+              when={when}
+              selected={sel === e.id}
+              isOpen={open === e.id}
+              pick={pick}
+              restore={restore}
+              remove={remove}
+            />
           )
         })}
+        {more && <li ref={end} className="dim small" aria-hidden="true">{(shown.length - n).toLocaleString()} more</li>}
       </ol>
     </section>
   )
 }
 
+/** One entry. `left`: the days it has in the trash, or null for one that was cleared. Drawn again only as something in it changes. */
+const Row = memo(function Row({ s, e, now, left, when, selected, isOpen, pick, restore, remove }: {
+  s: MayorlyState
+  e: Entry
+  now: number
+  left: number | null
+  when: (at: number) => string
+  selected: boolean
+  isOpen: boolean
+  pick: (id: string) => void
+  restore: (e: Entry) => void
+  remove: (e: Entry) => void
+}) {
+  const t = left !== null
+  const code = s.ledgers.find((l) => l.id === e.ledgerId)?.code ?? 'TRY'
+  return (
+    <li className={`row done history-row ${selected ? 'is-selected' : ''} ${isOpen ? 'is-open' : ''}`} data-row={e.id} aria-current={selected ? 'true' : undefined} onClick={() => pick(e.id)}>
+      <span className="mono dim row-n">{code}</span>
+      <span className="row-title">{e.title}</span>
+      <span className="history-when mono num dim">{t ? `deleted ${when((e as TrashedEntry).deletedAt)}, ${left} ${left === 1 ? 'day' : 'days'} left` : `cleared ${when(e.doneAt!)}`}</span>
+      <span className="row-time mono num">
+        <Tomatoes n={entryTomatoes(s, e.id, now)} showZero />
+        {span(entrySpentMs(s, e.id, now))}
+      </span>
+      <span className="row-actions">
+        <button type="button" className="icon-btn" aria-label={t ? `Restore ${e.title}` : `Reopen ${e.title}`} title={t ? 'Restore (u)' : 'Reopen into the flow (u)'} onClick={(ev) => { ev.stopPropagation(); restore(e) }}>
+          <ArrowCounterClockwise size={14} />
+        </button>
+        <button type="button" className="icon-btn" aria-label={t ? `Drop ${e.title} for good` : `Delete ${e.title}`} title={t ? 'Gone for good (x)' : 'To the trash (x)'} onClick={(ev) => { ev.stopPropagation(); remove(e) }}>
+          <Trash size={14} />
+        </button>
+      </span>
+      {isOpen && <Detail s={s} e={e} now={now} />}
+    </li>
+  )
+})
+
 /** What the entry says and what the desk recorded on it, oldest at the bottom. */
 function Detail({ s, e, now }: { s: MayorlyState; e: Entry; now: number }) {
   const activity = entryActivity(s, e)
+  const whenFull = useFormat(true)
   return (
     <div className="history-detail" onClick={(ev) => ev.stopPropagation()}>
       <div>
