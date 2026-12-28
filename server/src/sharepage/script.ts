@@ -239,20 +239,29 @@ function fillTask(done) {
     if (more) more.setAttribute('aria-label', 'Take or write about ' + x.title)
     set(words.firstElementChild, x.title)
     checked(li, done, tick)
-    let due = words.querySelector('.due')
-    if (x.due) {
-      if (!due) {
-        due = el('span', 'due')
-        due.id = 'd' + ++ids
-        words.firstElementChild.after(due)
-        if (tick) tick.setAttribute('aria-describedby', due.id)
+    // Read out with the circle: how much it matters, and when it is due.
+    const also = (cls, text, spoken) => {
+      let one = words.querySelector('.' + cls)
+      if (!text) return void (one && one.remove())
+      if (!one) {
+        one = el('span', cls)
+        one.id = 'd' + ++ids
+        one.append(el('span'))
+        if (spoken) {
+          one.firstChild.setAttribute('aria-hidden', 'true')
+          one.append(el('span', 'sr'))
+        }
+        words.insertBefore(one, cls === 'level' ? words.children[1] : words.querySelector('.does, .note, .talk'))
       }
-      due.classList.toggle('late', !!x.late)
-      set(due, x.due)
-    } else if (due) {
-      due.remove()
-      if (tick) tick.removeAttribute('aria-describedby')
+      set(one.firstChild, text)
+      if (spoken) set(one.lastChild, spoken)
+      return one
     }
+    const level = also('level', x.level && 'p' + x.level, 'Priority ' + x.level)
+    const due = also('due', x.due)
+    if (due) due.classList.toggle('late', !!x.late)
+    const told = [level, due].filter(Boolean).map((y) => y.id).join(' ')
+    if (tick) told ? tick.setAttribute('aria-describedby', told) : tick.removeAttribute('aria-describedby')
     bit(words, 'does', x.who && x.who + ' does it', '.note, .talk')
     bit(words, 'note', x.notes, '.talk')
     talked(words, x.talk)
@@ -278,6 +287,24 @@ function fillTask(done) {
   }
 }
 
+/** The headings of the ledger, each with its tasks under it. A name is there once, so it is known by that. */
+function headed(next) {
+  const all = (next.sections || []).map((name, i) => ({ id: name, tasks: next.open.filter((x) => x.under === i) }))
+  fit($('under'), all, () => {
+    const box = el('section')
+    const h = el('h2')
+    h.id = 't' + ++ids
+    h.dir = 'auto'
+    const ul = el('ul', 'rows')
+    ul.setAttribute('aria-labelledby', h.id)
+    box.append(h, ul)
+    return box
+  }, (box, x) => {
+    set(box.firstChild, x.id)
+    fit(box.lastChild, x.tasks, taskRow(false), fillTask(false))
+  })
+}
+
 let edits = false
 /** The ledger's colour, and the same as a veil and dark enough to be seen by daylight. */
 function colours(hex) {
@@ -295,7 +322,7 @@ function draw(next) {
   const on = document.activeElement
   const rows = [...document.querySelectorAll('.tick')]
   const at = rows.indexOf(on)
-  if (list && list.edit !== next.edit) for (const id of ['open', 'done']) $(id).replaceChildren()
+  if (list && list.edit !== next.edit) empty()
   edits = next.edit
   document.title = next.name
   set($('name'), next.name)
@@ -303,7 +330,8 @@ function draw(next) {
   const n = next.open.length + next.more
   set($('count'), n ? n + ' to do' : 'Nothing to do')
   document.body.classList.toggle('look', !next.edit)
-  fit($('open'), next.open, taskRow(false), fillTask(false))
+  fit($('open'), next.open.filter((x) => x.under === undefined), taskRow(false), fillTask(false))
+  headed(next)
   fit($('done'), next.done, taskRow(true), fillTask(true))
   set($('more'), 'and ' + next.more + ' more that are not shown here.')
   $('more').hidden = !next.more
@@ -320,12 +348,13 @@ function draw(next) {
   }
 }
 
+const empty = () => { for (const id of ['open', 'under', 'done']) $(id).replaceChildren() }
 /** A link that is no link any more: nothing of the list stays on the page. */
 function gone() {
   loop++
   list = null
   v = ''
-  for (const id of ['open', 'done']) $(id).replaceChildren()
+  empty()
   hush()
   $('page').hidden = true
   $('none').hidden = false
@@ -524,7 +553,7 @@ window.addEventListener('scroll', place, { passive: true })
 window.addEventListener('resize', place)
 window.addEventListener('pageshow', (e) => { if (e.persisted) again() })
 window.addEventListener('online', again)
-window.addEventListener('hashchange', () => { list = last = null; undo = null; for (const id of ['open', 'done']) $(id).replaceChildren(); again() })
+window.addEventListener('hashchange', () => { list = last = null; undo = null; empty(); again() })
 if (token()) listen()
 else gone()
 })()

@@ -61,6 +61,23 @@ describe('what a link shows', () => {
     expect(Object.keys(list.open[0]).filter((k) => ['alarm', 'place', 'remindAt'].includes(k))).toEqual([])
     expect(JSON.stringify(list)).not.toMatch(/Lake|40\.75|10\.25|alarm/)
   })
+  it('has the headings of the ledger that something stands under, in their order, and how much a task matters as its number', () => {
+    let s = world('groceries: milk', 'groceries: soap', 'groceries: eggs', 'groceries: sponge', 'groceries: ferns', 'private: call the dentist')
+    const at = idOf(s)
+    s = run(s, NOW, ...['Bath', 'Freezer', 'Kitchen'].map((name): Action => ({ type: 'section/add', ledgerId: at, name })), { type: 'section/add', ledgerId: idOf(s, 'Private'), name: 'Teeth' }, { type: 'section/rename', ledgerId: at, id: `section:${at}:bath`, name: 'Bathroom' })
+    const [bath, , kitchen] = s.ledgers.find((l) => l.id === at)!.sections!
+    s = run(s, NOW, { type: 'entry/batch', ids: [of(s, 'eggs').id], patch: { sectionId: kitchen.id, level: 1 } }, { type: 'entry/batch', ids: [of(s, 'soap').id, of(s, 'sponge').id], patch: { sectionId: bath.id } }, { type: 'entry/update', id: of(s, 'soap').id, patch: { notBefore: NOW + 2 * DAY } })
+    const list = seen(s)!
+    expect(list.sections).toEqual(['Bathroom', 'Kitchen'])
+    // In each what is put off stands behind what is for now, as without headings.
+    expect(list.open.map((t) => [t.title, t.under ?? null, t.level ?? null])).toEqual([['milk', null, null], ['ferns', null, null], ['sponge', 0, null], ['soap', 0, null], ['eggs', 1, 1]])
+    // Neither an empty one, nor what one was called before, nor the ledger's own ids.
+    for (const word of ['Freezer', 'Teeth', 'section:', at]) expect(JSON.stringify(list)).not.toContain(word)
+    // What a guest adds stands above them, its words as they are written.
+    const after = does(s, { act: 'add', text: 'bin bags p1', id: key('a') })
+    expect(seen(after.s)!.open.find((t) => t.title === 'bin bags p1')).toEqual({ id: key('a'), title: 'bin bags p1', free: true })
+    expect(seen(after.s, EDIT, NOW, 'Private')!.sections).toBeUndefined()
+  })
   it('has notes only where the owner said so', () => {
     let s = world('groceries: milk')
     s = run(s, NOW, { type: 'entry/note', id: of(s, 'milk').id, text: 'the blue one' })

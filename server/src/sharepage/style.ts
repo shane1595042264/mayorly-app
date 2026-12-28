@@ -33,6 +33,7 @@ ul { list-style: none; }
 .words { flex: 1; min-width: 0; padding: 14px 14px 13px 0; }
 .look .words, .still .words { padding-left: 16px; }
 .title, .note, .does { overflow-wrap: anywhere; }
+.level { margin-left: 8px; padding: 1px 5px; border-radius: 6px; background: var(--raised); color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .due { display: block; color: var(--meta); font-size: 14px; }
 .due.late { color: var(--late); }
 .note { color: var(--muted); font-size: 15px; white-space: pre-wrap; padding-top: 5px; }
