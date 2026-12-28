@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'n
 import { readFile, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain, clockHere } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
@@ -81,6 +81,9 @@ import { speakLike, startWays, systemSays } from './ways'
 import { createTray } from './tray'
 import { bootGuard, safeMode, type BootGuard } from './bootguard'
 import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
+import { updateWords } from '../shared/updateview'
+import { petOfSync } from '../shared/synctrouble'
+import { about } from './about'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
@@ -908,19 +911,20 @@ function boot() {
   // What stands between this computer and the account is said once by the pet too, since nobody opens Settings to look.
   const syncTold = join(dataDir, 'sync-told.json')
   const tellSync = (st: SyncStatus) => {
-    const what = st.endedAt ? `ended:${st.endedAt}` : st.refusedSince && Date.now() - st.refusedSince > 86_400_000 ? `refused:${st.refusedSince}` : null
-    if (!what || !st.message) return
+    const tell = petOfSync(st, Date.now())
+    if (!tell) return
+    const what = tell.key
     try {
       if (existsSync(syncTold) && JSON.parse(readFileSync(syncTold, 'utf8')).told === what) return
       writeFileSync(syncTold, JSON.stringify({ told: what }))
     } catch { /* said once more */ }
     log.warn('[sync]', what.split(':')[0], st.message)
-    setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: st.message! }), 3000)
+    setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: tell.text }), 3000)
   }
   const sync = new Sync(engine, config.apiUrl, dataDir, (st) => {
     send(IPC.sync, st)
     tellSync(st)
-  }, hostname().replace(/\.local$/, ''))
+  }, hostname().replace(/\.local$/, ''), () => net.isOnline())
   let session = accountsConfigured() ? sessions.load() : null
   const setSession = (s: typeof session) => {
     session = s
@@ -1606,7 +1610,7 @@ function boot() {
     },
     update: () => {
       say({ phase: 'working', text: 'Looking for an update' })
-      void updates.check().then((text) => say({ phase: 'done', text }))
+      void updates.check().then(() => say({ phase: 'done', text: updateWords(updates.view()).replace(/\.$/, ''), oops: updates.view().went === 'failed', stay: 8000 }))
     },
     export: () => void exportState().then((file) => (file && filesFolder() ? say({ phase: 'done', stay: 12_000, text: `Exported to ${basename(file)}. Pictures and files are not in it: they are in the folder ${basename(fileStore.dir)}, beside the save` }) : saidExport(file))),
     'export-tasks': () => void exportAs('tasks').then(saidExport),
@@ -2190,6 +2194,7 @@ function boot() {
     crashWord = engine.state.settings.crashReports
     void crashes.look()
   })
+  about({ updates, install: updateNow, send })
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())
   engine.on(() => void offerUpdate())

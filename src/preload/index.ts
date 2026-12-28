@@ -84,6 +84,8 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   log: (level, message) => ipcRenderer.send(IPC.log, level, message),
   crashed: (report, send) => ipcRenderer.invoke(IPC.crashed, report, send),
   getInfo: () => ipcRenderer.invoke(IPC.getInfo),
+  updates: { get: () => ipcRenderer.invoke(IPC.updateGet), onView: (fn) => sub(IPC.updateView, fn), check: () => ipcRenderer.invoke(IPC.updateCheck), install: () => ipcRenderer.send(IPC.updateInstall) },
+  helpers: { get: () => ipcRenderer.invoke(IPC.helpersGet), onView: (fn) => sub(IPC.helpersView, fn), again: (id) => ipcRenderer.send(IPC.helperAgain, id) },
   getBuild: () => ipcRenderer.invoke(IPC.getBuild),
   whatsNew: () => ipcRenderer.invoke(IPC.whatsNew),
   seenBuild: () => ipcRenderer.send(IPC.seenBuild),

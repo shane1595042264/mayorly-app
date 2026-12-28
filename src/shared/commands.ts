@@ -335,9 +335,10 @@ export const DEEDS: Record<string, Deed> = {
   'spot:library': spot('Sound library', 'sound', 'find a sound, alarm, freesound'),
   'spot:add': spot('Add from anywhere', 'account', 'email to task, gmail, api, webhook, zapier, ifttt, shortcuts, form, script, address', 'app'),
   'spot:account': spot('Account', 'account', 'google, sign in, sign out, link a phone, iphone', 'app'),
+  'spot:about': spot('About this Mayorly', 'account', 'version, build, update, what changed, privacy policy'),
 
   'do:sync': { title: 'Sync now', group: 'App', words: 'refresh, account, devices', only: 'app', shell: 'sync' },
-  'do:update': { title: 'Check for an update', group: 'App', words: 'version, upgrade, new build', only: 'app', shell: 'update' },
+  'do:update': { title: 'Check for updates', group: 'App', words: 'an update, version, upgrade, newest, latest, new build, restart into it', only: 'app', shell: 'update' },
   'do:export': { title: 'Export my data', group: 'App', words: 'backup, download, save, json', shell: 'export' },
   'do:import': { title: 'Import tasks', group: 'App', words: 'move in, restore, backup, json, csv, todoist, ticktick, things, outlook, microsoft to do, google tasks, reminders, mayorly export', page: { tab: 'Settings', area: 'account', title: 'From another app' } },
   'do:exportTasks': { title: 'Export my tasks as CSV', group: 'App', words: 'spreadsheet, excel, numbers, download, move out', shell: 'export-tasks' },

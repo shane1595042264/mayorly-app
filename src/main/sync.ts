@@ -9,7 +9,7 @@ import type { Engine } from './engine'
 // a sha1 of what the state has to say, and the mark kept in the save itself.
 
 export class Sync extends SyncClient {
-  constructor(engine: Engine, apiUrl: string, dataDir: string, onStatus: (s: SyncStatus) => void, /** What this computer is called in the account's list of who is signed in. */ name?: string) {
+  constructor(engine: Engine, apiUrl: string, dataDir: string, onStatus: (s: SyncStatus) => void, /** What this computer is called in the account's list of who is signed in. */ name?: string, /** Whether it has a network at all. */ online?: () => boolean) {
     // Where the mark was before it went into the save: that of a save an older app wrote last.
     const file = join(dataDir, 'sync.json')
     super(engine, apiUrl, {
@@ -23,6 +23,7 @@ export class Sync extends SyncClient {
       newDevice: () => `${process.platform}-${randomUUID().slice(0, 8)}`,
       live: true,
       name,
+      online,
     }, onStatus)
   }
 }

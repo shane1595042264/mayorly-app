@@ -21,6 +21,7 @@ import { SettingsTab } from './SettingsTab'
 import { ShelfTab } from './ShelfTab'
 import { WhatsNew } from './WhatsNew'
 import { Feedback } from './Feedback'
+import { SyncMark } from './SyncMark'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 import { openHelp } from '../lib/welcome'
@@ -177,6 +178,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
             ))}
             <span className="key" aria-hidden="true">{keyLabel(keysFor('deck.nextTab', s.settings)[0] ?? '')}</span>
           </div>
+          <SyncMark />
           <button className="deck-feedback" onClick={openHelp} aria-label="Help" {...tip('deck.help')}>
             <Question size={16} />
             <span className="caps">Help</span>

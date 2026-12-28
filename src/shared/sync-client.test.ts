@@ -366,7 +366,7 @@ describe('a desk moved here', () => {
  * there (off), left on the wire until let go (hang), or left there by a system that does not listen when it is called
  * off (deaf). `takes`: what a server of today says it does, with the size of what it has.
  */
-function wire({ live = false }: { live?: boolean } = {}) {
+function wire({ live = false, online }: { live?: boolean; online?: () => boolean } = {}) {
   type Fate = 'ok' | 'lost' | 'down' | 'big' | 'over' | 'off' | 'hang' | 'deaf'
   let n = 0
   const at = (s: MayorlyState, a: Action, device = 'mac', now = Date.now()) => reduce(s, a, { now, newId: () => `w${++n}`, random: () => 0.5, device }).state
@@ -425,7 +425,7 @@ function wire({ live = false }: { live?: boolean } = {}) {
   const open = () => {
     const raw = JSON.parse(JSON.stringify(mac.state)) as MayorlyState
     const state = (mac.state = migrate(JSON.parse(JSON.stringify(raw)))!)
-    const c = new SyncClient(mac, 'http://api.test', { hash: (t) => t, loadMark: () => mark, loadSave: () => ({ raw, state }), saveMark: (m) => void (mark = JSON.parse(JSON.stringify(m))), newDevice: () => 'mac-sync', live }, (x) => void said.push(x))
+    const c = new SyncClient(mac, 'http://api.test', { hash: (t) => t, loadMark: () => mark, loadSave: () => ({ raw, state }), saveMark: (m) => void (mark = JSON.parse(JSON.stringify(m))), newDevice: () => 'mac-sync', live, online }, (x) => void said.push(x))
     clients.push(c)
     return c
   }
@@ -1388,6 +1388,79 @@ describe('what the server takes', () => {
     expect(c.current()).toMatchObject({ phase: 'idle' })
     expect(c.current()).not.toHaveProperty('refusedSince')
     expect(w.puts).toHaveLength(0)
+  })
+})
+
+describe('nothing getting through', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0 + 60_000)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('is said once it has been an hour, since the first try that failed, and no more once one has not', async () => {
+    const w = wire()
+    const c = await w.launch()
+    w.server.get = w.server.put = 'off'
+    const since = Date.now()
+    await vi.advanceTimersByTimeAsync(55 * 60_000)
+    expect(c.current()).toMatchObject({ phase: 'error' })
+    expect(c.current()).not.toHaveProperty('failingSince')
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    const is = c.current().failingSince!
+    expect(is - since).toBeLessThan(61_000)
+    // A restart in the middle of it: nothing is said before it has failed there too, and then since when it was.
+    w.quit()
+    const again = await w.launch()
+    expect(again.current()).not.toHaveProperty('failingSince')
+    await vi.advanceTimersByTimeAsync(12 * 60_000)
+    expect(again.current().failingSince).toBe(is)
+    w.server.get = w.server.put = 'ok'
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(again.current()).toMatchObject({ phase: 'idle' })
+    expect(again.current()).not.toHaveProperty('failingSince')
+    expect(w.mark().failingSince ?? null).toBeNull()
+  })
+
+  it('is not a night with the lid closed, nor a laptop with no network', async () => {
+    let online = true
+    const w = wire({ online: () => online })
+    const c = await w.launch()
+    w.server.get = w.server.put = 'off'
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    // Asleep: no try is made, and the clock is nine hours on at the next one.
+    vi.setSystemTime(Date.now() + 9 * 3_600_000)
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    expect(c.current()).not.toHaveProperty('failingSince')
+    online = false
+    await vi.advanceTimersByTimeAsync(5 * 3_600_000)
+    expect(c.current()).not.toHaveProperty('failingSince')
+    online = true
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(c.current()).toHaveProperty('failingSince')
+  })
+
+  it('is over with the session: the next account starts with nothing', async () => {
+    const w = wire()
+    const c = await w.launch()
+    w.server.get = w.server.put = 'down'
+    await vi.advanceTimersByTimeAsync(70 * 60_000)
+    expect(c.current()).toHaveProperty('failingSince')
+    c.setSession(null)
+    expect(c.current()).toEqual({ phase: 'off', at: null, revision: 0 })
+    expect(w.mark().failingSince ?? null).toBeNull()
+  })
+
+  it('says of a document from a newer Mayorly that this one has to be updated', async () => {
+    const w = wire()
+    w.server.state = { ...w.server.state, schema: 99 as never }
+    w.server.revision++
+    const c = await w.launch()
+    expect(c.current()).toMatchObject({ phase: 'error', newer: true })
   })
 })
 

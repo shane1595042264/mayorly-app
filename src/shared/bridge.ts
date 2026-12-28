@@ -10,6 +10,8 @@ import type { PlanId } from './ai/plans'
 import type { TeamView } from './team'
 import type { UsageId, UsageView } from './usage'
 import type { SyncStatus } from './sync-client'
+import type { HelperId, HelperView } from './helpers'
+import type { UpdateView } from './updateview'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState, VoiceSettings } from '../core/index'
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
@@ -456,6 +458,10 @@ export interface Bridge {
   crashed?(report: import('./crash').CrashReport, send?: boolean): Promise<import('./crash').CrashWord>
   /** Version, platform and where the data lives. */
   getInfo(): Promise<AppInfo>
+  /** Whether this Mayorly is the newest (updateview.ts), a look now, and the one that is here put in with a restart. Absent in a browser. */
+  updates?: { get(): Promise<UpdateView>; onView(fn: (v: UpdateView) => void): () => void; check(): Promise<UpdateView>; install(): void }
+  /** The helper programs and how each stands (helpers.ts), told as one is given up or runs again; `again` starts one of those. Absent in a browser. */
+  helpers?: { get(): Promise<HelperView[]>; onView(fn: (all: HelperView[]) => void): () => void; again(id: HelperId): void }
   /** This build: version, commit, build time and its notes. */
   getBuild(): Promise<BuildInfo>
   /** True the first time this build runs on this machine, until seenBuild. */
@@ -740,6 +746,13 @@ export const IPC = {
   log: 'mayorly:log',
   crashed: 'mayorly:crashed',
   getInfo: 'mayorly:get-info',
+  updateGet: 'mayorly:update-get',
+  updateView: 'mayorly:update-view',
+  updateCheck: 'mayorly:update-check',
+  updateInstall: 'mayorly:update-install',
+  helpersGet: 'mayorly:helpers-get',
+  helpersView: 'mayorly:helpers-view',
+  helperAgain: 'mayorly:helper-again',
   getBuild: 'mayorly:get-build',
   whatsNew: 'mayorly:whats-new',
   seenBuild: 'mayorly:seen-build',
