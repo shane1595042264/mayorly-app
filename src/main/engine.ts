@@ -11,6 +11,11 @@ import type { Store } from './store'
 /** `late`: the step only caught up with what ended a while ago, which is told in a line and rings and hits nothing now. */
 type Listener = (state: MayorlyState, events: HudEvent[], late: boolean) => void
 type ActionListener = (action: Action, changed: boolean) => void
+/** Whether what there is to save is on the disk, and why not. */
+type SavedListener = (saved: boolean, why: string | null) => void
+
+/** A step that takes longer is felt: a key that answers late, a clock that skips. */
+const SLOW_MS = 50
 
 /** This computer as the desk knows it: an id kept beside the save, and its host name. */
 export interface Device {
@@ -32,14 +37,22 @@ export class Engine {
   private actionListeners = new Set<ActionListener>()
   private actListeners = new Set<(action: Action, before: MayorlyState) => void>()
   private switchListeners = new Set<(r: SwitchRecord) => void>()
+  private savedListeners = new Set<SavedListener>()
   private beat: NodeJS.Timeout | null = null
   private lastPersistedBeat = 0
   private gone = new Set<Gone>()
   private missed: Missed[] = []
+  private slowAt = -Infinity
+  /** Why nothing has reached the disk for a while; null while all is well. */
+  unsaved: string | null = null
   /** A setting changed here and then kept to this computer goes back to what it was on the others. */
   private meant = lately()
 
   constructor(private store: Store, private device: Device) {
+    store.onSaved = (saved, why) => {
+      this.unsaved = why
+      for (const fn of this.savedListeners) fn(saved, why)
+    }
     const saved = store.load(randomUUID)
     this.state = ownSettings(saved.state, device.id)
     this.fresh = !!saved.fresh
@@ -136,6 +149,12 @@ export class Engine {
     return () => this.switchListeners.delete(fn)
   }
 
+  /** When the save stops reaching the disk, and why, and when it does again. It is tried every ten seconds meanwhile. */
+  onSaved(fn: SavedListener): () => void {
+    this.savedListeners.add(fn)
+    return () => this.savedListeners.delete(fn)
+  }
+
   /**
    * The computer is going to sleep, or its screen locks. A running desk pauses, or with settings.runWhenClosed
    * goes on to the end of its block. Written at once: it may be gone in a moment, and its battery with it.
@@ -183,6 +202,7 @@ export class Engine {
   private run(actions: Action[], action: Action, why?: SwitchWhy) {
     this.caughtUp()
     const ctx = { now: Date.now(), newId: randomUUID, random: Math.random, device: this.device.id }
+    const began = performance.now()
     const before = this.state
     const events: HudEvent[] = []
     const said = this.meant(before, action, ctx.now)
@@ -191,6 +211,7 @@ export class Engine {
       this.state = r.state
       events.push(...r.events)
     }
+    const reduced = performance.now()
     const changed = this.state !== before
     if (changed) this.store.save(this.state, this.lastBeat)
     const ended = changed && (action.type === 'desk/tick' || action.type === 'desk/back') ? endedIn(before, events, this.state) : []
@@ -202,7 +223,18 @@ export class Engine {
     }
     if (changed || events.length) for (const fn of this.listeners) fn(this.state, events, late.length > 0)
     for (const fn of this.actionListeners) fn(action, changed)
+    this.timed(action.type, reduced - began, performance.now() - began)
     this.agree()
+  }
+
+  /** A slow step goes into the log, once a minute at most: what it was and how much there is, never a word of it. */
+  private timed(type: Action['type'], rules: number, all: number) {
+    const now = performance.now()
+    if (all <= SLOW_MS || now - this.slowAt < 60_000) return
+    this.slowAt = now
+    const { entries, segments } = this.state
+    const size = this.store.size ? `, ${(this.store.size / 1e6).toFixed(1)} MB` : ''
+    console.warn(`[slow] ${type} took ${Math.round(all)} ms, ${Math.round(rules)} of them the rules: ${entries.length} entries, ${segments.length} intervals${size}`)
   }
 
   /**
@@ -235,7 +267,8 @@ export class Engine {
     const now = Date.now()
     this.lastBeat = now
     this.dispatch({ type: 'desk/tick' })
-    if (now - this.lastPersistedBeat > 15_000 && this.state.desk.status === 'running') {
+    // Either way: a clock set back would have no beat written until it caught up.
+    if (Math.abs(now - this.lastPersistedBeat) > 15_000 && this.state.desk.status === 'running') {
       this.lastPersistedBeat = now
       this.store.save(this.state, now)
     }

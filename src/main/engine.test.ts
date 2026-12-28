@@ -441,3 +441,23 @@ it('a rule turned by its own key, away from Settings, and then kept to this comp
   engine.dispatch({ type: 'settings/scope', key: 'autoSwitch.aiPrompt', scope: 'device' })
   expect([engine.state.settings.autoSwitch.aiPrompt, engine.state.common!['autoSwitch.aiPrompt']]).toEqual([!was, was])
 })
+
+describe('a step that takes long', () => {
+  it('is in the log with what it was and how much there is, once a minute at most and with no word of it', () => {
+    const { engine } = boot(new Disk(account()))
+    const said: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation((line: string) => void said.push(line))
+    let takes = 0
+    engine.on(() => vi.advanceTimersByTime(takes))
+    engine.act({ type: 'entry/capture', text: 'legal: Water the ferns' })
+    expect(said).toEqual([])
+    takes = 80
+    engine.act({ type: 'entry/capture', text: 'legal: Call the dentist' })
+    engine.act({ type: 'entry/capture', text: 'legal: Sort the socks' })
+    expect(said).toEqual(['[slow] entry/capture took 80 ms, 0 of them the rules: 4 entries, 0 intervals'])
+    awake(MIN)
+    engine.act({ type: 'entry/capture', text: 'legal: Mend the lamp' })
+    expect(said).toHaveLength(2)
+    warn.mockRestore()
+  })
+})
