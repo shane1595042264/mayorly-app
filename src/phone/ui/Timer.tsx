@@ -23,6 +23,7 @@ import { Chore } from './Chore'
 import { DayWays } from './DayWays'
 import { SilentNote } from './Silent'
 import { TaskMarks, TaskRow } from './Task'
+import { titleShown } from '../../shared/links'
 
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
 const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round(parseFloat(String(y ?? 0)) || 0)}px)`
@@ -178,7 +179,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         {resting ? (
           <>
             <span className="ledger-line"><i className="dot rest-dot" aria-hidden />Rest, then</span>
-            <span className={`task-title ${after ? '' : 'placeholder'}`}>{after ? after.title : afterLedger ? `${afterLedger.name}, ledger time` : 'Back to the desk'}</span>
+            <span className={`task-title ${after ? '' : 'placeholder'}`}>{after ? titleShown(after.title) : afterLedger ? `${afterLedger.name}, ledger time` : 'Back to the desk'}</span>
             <span className="crop num">{timersOf(s).autoStartFocus ? 'Starts on its own when the rest ends' : 'Starts when you tap Start'}</span>
           </>
         ) : (<>
@@ -186,7 +187,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
           {leisure ? <><i className="dot" aria-hidden />Couch</> : ledger ? <><LedgerDot ledger={ledger} /><span className="code">{ledger.code}</span>{idle && nextUp ? `${ledger.name}, next up` : ledger.name}</> : entry ? <><i className="dot" aria-hidden />{idle && nextUp ? 'Tray, next up' : 'Tray'}</> : <><i className="dot" aria-hidden />Free focus</>}
         </span>}
         <span className={`task-title ${(idle && !entry) || (!idle && !entry && !leisure && !ledger) ? 'placeholder' : ''}`}>
-          {leisure ? leisure.title : entry ? entry.title : idle ? 'Your desk is clear' : ledger ? 'Ledger time' : 'Nothing picked'}
+          {leisure ? titleShown(leisure.title) : entry ? titleShown(entry.title) : idle ? 'Your desk is clear' : ledger ? 'Ledger time' : 'Nothing picked'}
         </span>
         {!idle && (entry?.next ?? leisure?.next) && <span className="task-next">Next: {entry?.next ?? leisure?.next}</span>}
         {crop === null ? <span className="crop num">{idle ? (nextUp ? 'Tap Start, or tap here for another' : 'Tap here to choose one') : ledger ? 'Time on this ledger counts' : 'The time counts; tap here to pick a task'}</span> : (

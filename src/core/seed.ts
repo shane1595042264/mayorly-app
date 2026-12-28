@@ -12,6 +12,8 @@ import { cleanHere, isGroup } from './scope'
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   plus: 'Alt+T',
   capture: 'Alt+N',
+  // What is selected in the app in use, as a task: beside Capture.
+  grab: 'Alt+Shift+N',
   find: 'Alt+F',
   // Everything there is to do or set, in one box.
   palette: 'Alt+K',

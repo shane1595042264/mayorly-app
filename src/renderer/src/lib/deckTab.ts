@@ -43,6 +43,19 @@ export function takeLedger(): string | null {
   return l
 }
 
+const whole = new Set<() => void>()
+let wholeAt = 0
+/** The flow with all of it on the page, whatever view, search or card was up there; the page may only be on its way. */
+export function requestWholeFlow() {
+  wholeAt = Date.now()
+  for (const f of whole) f()
+}
+export function onWholeFlow(fn: () => void): () => void {
+  if (Date.now() - wholeAt < 3000) fn()
+  whole.add(fn)
+  return () => void whole.delete(fn)
+}
+
 let news = false
 /** The card with what changed. */
 export function requestNews() {

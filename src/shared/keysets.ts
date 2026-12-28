@@ -23,6 +23,8 @@ const CONTROL_PC: Hotkeys = {
   ...none(),
   plus: 'Ctrl+Alt+W', // swap
   capture: 'Ctrl+Alt+J', // jot
+  // The twelve letters are all taken twice: beside the two of the tips.
+  grab: 'Ctrl+Alt+Shift+.',
   find: 'Ctrl+Alt+F',
   palette: 'Ctrl+Alt+K',
   undo: 'Ctrl+Alt+Y',

@@ -11,6 +11,7 @@ import { pasted, type Pasted } from '../../../shared/import'
 import { ListCard, plan } from './Capture'
 import { tip } from '../lib/tips'
 import { useDraft } from '../lib/useDraft'
+import { titleShown } from '../../../shared/links'
 import '../styles/find.css'
 
 // Search and capture in one line. Typing narrows the open tasks and the couch list; Enter starts
@@ -203,7 +204,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
                 return titled(
                   <li {...props}>
                     <span className="find-code">COUCH</span>
-                    <span className="find-title">{row.item.title}</span>
+                    <span className="find-title">{titleShown(row.item.title)}</span>
                     <span className={`find-meta ${coins < COUCH_COINS_PER_TOMATO ? 'tone-error' : ''}`}>
                       {onCouch ? 'On the desk' : coins < COUCH_COINS_PER_TOMATO ? 'No coin' : `${COUCH_COINS_PER_TOMATO} coin`}
                     </span>
@@ -226,7 +227,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
                   <li {...props} className={`${props.className} ${f.hit ? 'has-hit' : ''}`} {...tip('find.start', 'open the highlighted one; the arrows move it')}>
                     {Mark ? <Mark size={15} className="find-code" aria-hidden /> : <span className="find-code">{f.kind === 'couch' ? 'COUCH' : s.ledgers.find((l) => l.id === f.ledgerId)?.code ?? 'TRAY'}</span>}
                     <span className="find-both">
-                      <span className="find-title">{f.title}</span>
+                      <span className="find-title">{titleShown(f.title)}</span>
                       {f.hit && <span className="find-hit">{UNDER[f.hit.in]}: {f.hit.pieces.map((p, n) => (p.on ? <mark key={n}>{p.text}</mark> : p.text))}</span>}
                     </span>
                     <span className="find-meta">{placeOf(f)}</span>
@@ -238,7 +239,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
               return titled(
                 <li {...props}>
                   <span className="find-code">{ledger?.code ?? 'TRAY'}</span>
-                  <span className="find-title">{row.entry.title}</span>
+                  <span className="find-title">{titleShown(row.entry.title)}</span>
                   <span className="find-meta">{onDesk ? 'On the desk' : [row.entry.due ? dueText(row.entry.due, Date.now(), s.settings.calendar.tz).text : '', row.entry.estimateMin ? `${row.entry.estimateMin}m` : ''].filter(Boolean).join(', ')}</span>
                 </li>,
               )

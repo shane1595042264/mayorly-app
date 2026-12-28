@@ -88,7 +88,19 @@ A superset takes `x3` for three rounds or `loop` until you stop, `rest 5` betwee
 
 ![The box with a task in it, and what it will come to](docs/screenshots/capture.jpg)
 
-`mayorly://capture?text=...`, `mayorly://deck`, `mayorly://plus` and `mayorly://pause` do the same from Shortcuts, Raycast or a browser. A link can never clear a task or switch the timer, since any page can open one.
+Links do it from Shortcuts, Raycast, a note in another app or a browser:
+
+```
+mayorly://capture?text=call the dentist friday        read as if you had typed it
+mayorly://add?title=Water the ferns&due=2026-12-30T17:00&ledger=home&notes=https://example.com/ferns
+mayorly://start?task=water the ferns                  onto the timer, by its name
+mayorly://open?tab=calendar                           a page, or task= and ledger= for one of those
+mayorly://deck      mayorly://plus      mayorly://pause
+```
+
+Any page can open a link, so none clears, deletes or spends anything.
+
+What you find elsewhere comes in by itself: `Alt+Shift+N` takes the words selected in the app you are in, and the Chrome extension the page you are on, a link or a selection, each with where it is from in the notes.
 
 ## Install
 

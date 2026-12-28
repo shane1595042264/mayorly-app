@@ -20,6 +20,7 @@ import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
 import { afterEvents } from './feel'
 import { startJuice } from './juice'
+import { startLinks } from './links'
 import { setSoundEnabled, warmAudio } from '../renderer/src/lib/sfx'
 import { Capacitor } from '@capacitor/core'
 import { native, platformName, web } from './platform'
@@ -107,6 +108,8 @@ async function start(goOn = false) {
     startWelcome(engine)
     // After the two: a command may need the account as it is by now, and the clerk.
     startSiri(engine)
+    // After the clerk too: a link may bring a line for it to file.
+    startLinks()
     // After the account: iOS is asked for Contacts only while signed in.
     startBirthdays(engine)
     await startWeb(engine, (action, about) => answered(engine, action, about))

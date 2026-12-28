@@ -365,10 +365,11 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
   /**
    * `landed`: told how to take the line back once it is in, as an entry, a couch item, a chore or an event. `within`: for a line
    * that was said to Siri. Nobody is at a sheet that could ask for a time, and she waits only so long: then the line is
-   * in, by its prefix, and the clerk moves it when it answers.
+   * in, by its prefix, and the clerk moves it when it answers. `more`: the day it is for where the line says none, and what it is
+   * about, for its notes.
    */
-  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number) => {
-    const action: Action = { type: 'entry/capture', text, start }
+  const captureLine = async (text: string, start = false, landed?: (undo: Action[]) => void, within?: number, more: { day?: string; notes?: string } = {}) => {
+    const action: Action = { type: 'entry/capture', text, start, ...(more.day ? { day: more.day } : {}), ...(more.notes ? { notes: more.notes } : {}) }
     const lands = (a: Action) => {
       const made = () => [...engine.state.entries.map((x) => ({ type: 'entry/delete' as const, id: x.id })), ...engine.state.leisure.map((x) => ({ type: 'leisure/delete' as const, id: x.id })), ...engine.state.calendar.events.map((x) => ({ type: 'calendar/event-delete' as const, id: x.id })), ...chores().map((x) => ({ type: 'chore/remove' as const, id: x.id }))]
       const had = new Set(landed && made().map((x) => x.id))

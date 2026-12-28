@@ -1624,10 +1624,10 @@ function PlanFeed() {
   return (
     <Row
       title="Your plan in Google Calendar"
-      desc="A calendar address Google can subscribe to: the planned blocks and the events made here."
+      desc="A calendar address Google can subscribe to: the planned blocks, the events made here, and each task on the moment it is due."
       setting="feed, subscribe, google calendar, ical, share the plan"
     >
-      <p className="field-help">In Google Calendar, Other calendars, plus, From URL. Google reads it on its own clock, often hours apart; the plan here is always current. Anyone with the address can read your plan, so keep it to yourself or make a new one.</p>
+      <p className="field-help">In Google Calendar, Other calendars, plus, From URL. Google reads it on its own clock, often hours apart; the plan here is always current. Reminders go along for a calendar app that rings those of an address, as Apple's does when you allow it; Google's leaves them out. Anyone with the address can read your plan, so keep it to yourself or make a new one.</p>
       {url ? (
         <>
           <div className="form-row">

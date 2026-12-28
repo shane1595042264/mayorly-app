@@ -38,6 +38,8 @@ import { onCalendarAsk } from './lib/calendarAsk'
 import { requestFeedback } from './lib/feedback'
 import { requestDeckTab, requestSettings } from './lib/deckTab'
 import { run } from './lib/run'
+import { openTask } from './lib/found'
+import { keepGrabbed } from './lib/useDraft'
 import { coach, endWelcome, openHelp, openWelcome, putAside, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
 import { allThings, firstNew } from '../../shared/welcome'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
@@ -555,6 +557,9 @@ export function App() {
     }
   }, [finishSwitcher])
 
+  // Selected elsewhere (main/grab.ts): kept until it is used, so the box finds it as it opens, and again after a look at the app it is from.
+  useEffect(() => bridge.onGrabbed(keepGrabbed), [])
+
   // Hotkeys from the shell. Holding the swap key auto-repeats, so ignore repeats until it is released.
   useEffect(
     () =>
@@ -607,7 +612,14 @@ export function App() {
           return
         }
         // A shortcut of one's own on something this page does: a page of the deck, a number to choose.
-        if (cmd.startsWith('run:')) return void run(cmd.slice(4), undefined, setMode)
+        if (cmd.startsWith('run:')) {
+          // A link to a task: its page of the deck, and the task open there.
+          const of = /^run:open:([ec]):(.+)$/.exec(cmd)
+          if (!of) return void run(cmd.slice(4), undefined, setMode)
+          requestDeckTab(of[1] === 'e' ? 'Flow' : 'Leisure')
+          if (cur !== 'deck') setMode('deck')
+          return openTask(of[1] as 'e' | 'c', of[2])
+        }
         recordUse(`global.${cmd}`)
         // The welcome asked for this very press: the box comes with a word beside it, and the deck comes back after.
         if (cmd === 'capture' && cur === 'deck' && welcomeNow().card === 'welcome' && welcomeNow().step === 'keys') return writeFirst()

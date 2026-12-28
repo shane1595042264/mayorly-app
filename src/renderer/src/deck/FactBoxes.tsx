@@ -3,14 +3,15 @@ import { ArrowSquareOut, Hash, HourglassMedium, MoonStars } from '@phosphor-icon
 import { foldSearch, tagsOf, typedTags, typedWait, waitSaid, type Entry, type EntryPatch, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { linkName, linksIn } from '../../../shared/links'
-import { openLink } from '../lib/openLink'
+import { openLink } from '../lib/Linked'
 import { useLeave } from '../lib/useLeave'
 import { Pop } from './DueBox'
 
 // What stands on a task beside its days: its tags, what it waits for, and the addresses written on it. Each is a chip on
 // the row and a box one types in, in the row's sheet or under the row at a key.
 
-const linksOf = (t: Pick<Entry, 'title' | 'notes' | 'subtasks'>) => linksIn(t.title, t.notes, ...(t.subtasks ?? []).map((x) => x.text))
+/** The addresses in its notes and checklist; one in the title opens from there. */
+const linksOf = (t: Pick<Entry, 'title' | 'notes' | 'subtasks'>) => linksIn(t.notes, ...(t.subtasks ?? []).map((x) => x.text)).filter((x) => !linksIn(t.title).includes(x))
 
 /** Its tags, or those that all that is marked have. */
 export function TagsField({ s, tags, set, autoFocus = false, done }: { s: MayorlyState; tags: string[]; set: (tags: string[]) => void; autoFocus?: boolean; done?: () => void }) {

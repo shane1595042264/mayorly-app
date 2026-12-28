@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { extensionIdOf } from '../shared/chromecopy'
+import { handedOver, type Handed } from '../shared/source'
 import type { StreamReply } from '../shared/streamdeath'
 import type { WebView } from '../shared/weboff'
 import type { RestLine } from './restline'
@@ -217,7 +218,8 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
     let over = false
     // A frame of a GTA stream carries two word masks (about 4.6 kB) on top of its grid.
     // Feedback may carry a picture of the tab: too big, it hears why rather than a cut line.
-    const limit = req.url === '/stream' ? 16384 : req.url === '/feedback' ? 6 * 1024 * 1024 : 2048
+    // A page added from it comes with the words selected there.
+    const limit = req.url === '/stream' || req.url === '/capture' ? 16384 : req.url === '/feedback' ? 6 * 1024 * 1024 : 2048
     req.setEncoding('utf8')
     req.on('data', (c: string) => {
       if (over) return
@@ -254,6 +256,19 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
         if (!ext) return void res.writeHead(503).end()
         const drop = ext.rest(safeJson(body).rest === true, (r) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(r)))
         res.on('close', drop)
+        return
+      }
+      // A page, a link or some words as a task (shared/source.ts checks it). It keeps the line until it hears that it is in.
+      if (req.url === '/capture') {
+        const reply = (status: number, json: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(json))
+        const x = handedOver(safeJson(body))
+        if ('error' in x) return reply(400, x)
+        if (!ext) return reply(503, {})
+        try {
+          reply(200, { says: ext.capture(x) })
+        } catch (err) {
+          reply(500, { error: err instanceof Error ? err.message : String(err) })
+        }
         return
       }
       if (req.url === '/feedback') {
@@ -354,8 +369,8 @@ export function newLines(file: string, onLine: (line: string) => void, pace: Pac
   }
 }
 
-/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello, /feedback, /rules for the popup's switches and /rest for the eye break. */
-export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback', '/rules', '/rest']
+/** The extension's doors, and only with the token: /agent for a prompt, /stream for the stream eye, /hello, /feedback, /capture for a page added as a task, /rules for the popup's switches and /rest for the eye break. */
+export const EXTENSION_DOORS = ['/agent', '/stream', '/hello', '/feedback', '/capture', '/rules', '/rest']
 export function agentRoute(method: string | undefined, url: string | undefined, token: string, given: unknown): boolean {
   return method === 'POST' && EXTENSION_DOORS.includes(url ?? '') && typeof given === 'string' && given === token
 }
@@ -373,6 +388,8 @@ export interface ExtensionHandlers {
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
   /** The browser's triggers as they stand, after what the popup asked, if anything (shared/weboff.ts). */
   rules: (asked: unknown) => WebView
+  /** A page, a link or some words added from the browser; what the box there says of it. The same line twice, its answer having been lost, is one task. */
+  capture: (x: Handed) => string
   /** What the leading AI asks of the team; null without its key. */
   team: (key: unknown, body: string) => Promise<{ text: string; bad?: boolean } | null>
   /** A page's question about the eye break (RestLine.ask). */

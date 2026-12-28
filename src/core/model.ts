@@ -692,7 +692,7 @@ export interface ClerkLine {
   text: string
 }
 
-export type HotkeyAction = 'plus' | 'capture' | 'find' | 'palette' | 'undo' | 'ask' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'chore' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | 'webOff' | 'eyes' | RuleHotkey
+export type HotkeyAction = 'plus' | 'capture' | 'grab' | 'find' | 'palette' | 'undo' | 'ask' | 'deck' | 'pause' | 'skipRest' | 'hide' | 'switch' | 'clear' | 'chore' | 'move' | 'drawer' | 'schedule' | 'scheduled' | 'gaming' | 'switchLog' | 'immersive' | 'tipsForce' | 'tips' | 'voice' | 'voiceTalk' | 'webOff' | 'eyes' | RuleHotkey
 
 /** An auto switch rule's own hotkey, which turns it on and off from anywhere; '' is no key. */
 export type RuleHotkey = 'ruleAiPrompt' | 'ruleStreamDeath' | 'ruleStreamAd' | 'ruleStreamOpen' | 'ruleStreamMute' | 'ruleLeaguePlay' | 'ruleBg3Loading'

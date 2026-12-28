@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowRight, CalendarBlank, Check, Moon, Play, SunHorizon, Trash } from '@phosphor-icons/react'
-import { entryTomatoes, toClose, tomorrowIn, toPlan, todayOf, type Entry, type Id, type MayorlyState } from '@core/index'
+import { cut, entryTomatoes, toClose, tomorrowIn, toPlan, todayOf, type Entry, type Id, type MayorlyState } from '@core/index'
 import { answered, cardFacts, closed, planned, whyAsked, type Answer, type Run } from '../../../shared/dayrun'
 import { todaySaid } from '../../../shared/flowview'
 import { bridge } from '../bridge'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
+import { Linked } from '../lib/Linked'
 import { sfx } from '../lib/sfx'
 import { ledgerVars } from '../lib/themes'
 import { dispatch, useNow } from '../store'
@@ -170,14 +171,14 @@ function Card({ s, e, now, count }: { s: MayorlyState; e: Entry; now: number; co
   return (
     <>
       <p className="day-card-top"><span className="mono">{l?.code ?? 'TRY'}</span> {l?.name ?? 'The tray'}<span className="day-card-left mono num">{count} to go</span></p>
-      <h3>{e.title}</h3>
+      <h3><Linked text={e.title} /></h3>
       <p className={`day-card-why ${why.late ? 'is-late' : ''}`}>{why.text}</p>
       <p className="day-card-facts mono num">
         {has.estimate}
         {has.spent && <span>, {has.spent} in <Tomatoes n={entryTomatoes(s, e.id, now)} /></span>}
         {has.steps && <span>, {has.steps}</span>}
       </p>
-      {e.notes && <p className="day-card-notes">{e.notes.slice(0, 280)}</p>}
+      {e.notes && <p className="day-card-notes"><Linked text={cut(e.notes, 280)} /></p>}
     </>
   )
 }

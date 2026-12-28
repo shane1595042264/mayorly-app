@@ -1,4 +1,5 @@
 import { choresOf, onDeskId, type Block, type DeskStatus, type HudEvent, type Id, type ImpactMoment, type ImpactStyle, type MayorlyState } from '../core/index'
+import { titleShown } from './links'
 import { THEME_COLORS } from './themes'
 import { COUCH_COLOR, pulseColor, switchedIn, taskColor } from './pulse'
 
@@ -123,9 +124,9 @@ export const deskSeen = (s: MayorlyState): DeskSeen => ({ status: s.desk.status,
 export function deskTitle(s: MayorlyState): string | null {
   const id = onDeskId(s)
   const entry = id ? s.entries.find((e) => e.id === id) : undefined
-  if (entry) return entry.title
+  if (entry) return titleShown(entry.title, 36)
   const couch = id ? s.leisure.find((l) => l.id === id) : undefined
-  if (couch) return couch.title
+  if (couch) return titleShown(couch.title, 36)
   const b = s.desk.block
   return b && b.kind !== 'rest' ? b.label : null
 }
@@ -147,7 +148,7 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
   const cleared = events.find((e): e is Extract<HudEvent, { type: 'cleared' }> => e.type === 'cleared')
   if (cleared) {
     const entry = cleared.entryId ? s.entries.find((x) => x.id === cleared.entryId) : undefined
-    return { moment: 'done', color: cleared.leisureId ? COUCH_COLOR : ledgerColor(s, entry?.ledgerId), kicker: 'Done', title: cleared.title }
+    return { moment: 'done', color: cleared.leisureId ? COUCH_COLOR : ledgerColor(s, entry?.ledgerId), kicker: 'Done', title: titleShown(cleared.title, 36) }
   }
   const chore = events.find((e): e is Extract<HudEvent, { type: 'chore' }> => e.type === 'chore')
   if (chore) return { moment: 'done', color: REST_COLOR, kicker: 'Chore done', title: chore.title }

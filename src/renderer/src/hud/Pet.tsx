@@ -22,6 +22,7 @@ import { drawnPlay, petPlays, type PetMoment, type PetTone } from './petMoves'
 import { usePetWay } from './usePetWay'
 import { tip } from '../lib/tips'
 import { deskWords, say, useDeskSaid } from '../lib/a11y'
+import { titleShown } from '../../../shared/links'
 
 // The resting HUD is the founder's tomato holding one sign: the clock while a block
 // runs, with the tomatoes finished on that task in a small number beside it, and today's
@@ -173,7 +174,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     sign = String(dayStats(s, startOfDay(now), now).tomatoes)
     tone = 'idle'
   } else {
-    task = v.block.kind === 'leisure' ? v.block.label : v.block.kind === 'rest' ? v.block.label : v.entry ? `${v.ledger?.code ?? 'FREE'}  ${v.entry.title}` : v.block.label
+    task = v.block.kind === 'leisure' ? v.block.label : v.block.kind === 'rest' ? v.block.label : v.entry ? `${v.ledger?.code ?? 'FREE'}  ${titleShown(v.entry.title, 40)}` : v.block.label
     sign = v.remainingMs === null ? clock(v.elapsedMs, false) : v.overtimeMs > 0 ? `+${clock(v.overtimeMs, false)}` : clock(v.remainingMs)
     // A hold shows as a hold wherever the desk is, the couch included: the colour is the state.
     tone = v.status === 'paused' ? 'hold' : v.status === 'ready' ? 'ready' : v.block.kind === 'leisure' ? 'couch' : v.block.kind === 'focus' ? 'live' : 'rest'
@@ -401,7 +402,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             {then ? (
               <span className={`pet-task is-next tone-${tone}`} title={`${task}, then ${then.title}`} aria-label={`${task}, then ${then.title}${done === null ? '' : `, ${done} ${done === '1' ? 'tomato' : 'tomatoes'} so far`}`}>
                 <span className="pet-next-name">
-                  {task} <ArrowRight className="pet-next-arrow" weight="bold" aria-hidden /> {then.title}
+                  {task} <ArrowRight className="pet-next-arrow" weight="bold" aria-hidden /> {titleShown(then.title, 40)}
                 </span>
                 {done !== null && <b className="pet-next-n num">{done}</b>}
               </span>

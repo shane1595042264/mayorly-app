@@ -148,6 +148,11 @@ jobs:
         env:
           E2E_PRESS: ${{ runner.temp }}
         run: npx vitest run src/main/press.test.ts -t 'for real' --disable-console-intercept
+      - name: Read what is selected
+        shell: bash
+        env:
+          E2E_GRAB: ${{ runner.temp }}
+        run: npx vitest run src/main/grab.test.ts -t 'for real' --disable-console-intercept
   # Somebody says it and the desk does it: scripts/e2e-voice.ps1, on the packaged app with its voice engine and models.
   # First what says whether there is a call, which is asked before anything goes to an AI: Windows' own reader.
   voice:

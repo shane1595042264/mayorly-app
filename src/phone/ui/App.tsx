@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
-import { onVisit, setPage } from '../pages'
+import { onShown } from '../links'
+import { onVisit, setPage, visitPage } from '../pages'
 import { DayHost } from './DayRun'
 import { onOpened } from '../shared'
 import { onShowCalendar, openTask } from '../taskacts'
@@ -156,6 +157,18 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     closeCapture()
     setTab('desk')
     if (o.to === 'task' && taskById(current(), o.id)) openTask(o.id)
+  }), [])
+  // A link from another app, or in a task's notes (links.ts).
+  useEffect(() => onShown((to) => {
+    closePicker()
+    if (to === 'capture') return openCapture(true)
+    if (to === 'ai') return openAis(true)
+    setSettingsOpen(to === 'settings')
+    if (to === 'settings') return
+    if (typeof to === 'object') return visitPage({ kind: 'ledger', id: to.ledger })
+    if (to === 'chores' || to === 'ledgers') showShelfSide(to)
+    else if (to === 'market' || to === 'couch') showCouchSide(to)
+    setTab(to === 'chores' ? 'ledgers' : to === 'market' ? 'couch' : to)
   }), [])
   useEffect(() => onFeel((f) => {
     if (f === 'start') setDir(-1)

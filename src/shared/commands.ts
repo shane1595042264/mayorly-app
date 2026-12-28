@@ -199,6 +199,7 @@ export const NOT_HERE: Record<string, string> = {
 export const HOTKEY_LABELS: readonly (readonly [HotkeyAction, string])[] = [
   ['plus', 'Swap menu'],
   ['capture', 'Capture'],
+  ['grab', 'Selected text as a task: what is selected in the app you are in, with where it came from'],
   ['find', 'Find a task, or start a new one'],
   ['palette', 'Do anything: every action, setting and task in one box'],
   ['ask', 'Ask AI: type or say it, with a picture of your screen'],
@@ -229,7 +230,7 @@ export const HOTKEY_LABELS: readonly (readonly [HotkeyAction, string])[] = [
 
 /** What else one would call them. */
 const HOTKEY_WORDS: Partial<Record<HotkeyAction, string>> = {
-  plus: 'wheel, change task, pick', capture: 'add a task, new task, inbox, quick add, write down', find: 'search, look for', ask: 'claude, chatgpt, gemini, question', deck: 'open mayorly, main window, dashboard',
+  grab: 'clip, selection, highlight, quote, from a web page, email to task', plus: 'wheel, change task, pick', capture: 'add a task, new task, inbox, quick add, write down', find: 'search, look for', ask: 'claude, chatgpt, gemini, question', deck: 'open mayorly, main window, dashboard',
   pause: 'pause, stop the timer, continue, unpause', skipRest: 'break, back to work', hide: 'hide the tomato, show, disappear', switch: 'last task, go back, alt tab, previous', clear: 'done, finish, complete, check off',
   chore: 'next chore, different', undo: 'take back, bring back, restore, mistake, oops', move: 'drag, position', drawer: 'notes, subtasks, checklist, details', schedule: 'calendar, plan, week', scheduled: 'what now, what should I do, next',
   switchLog: 'history, why did it switch', immersive: 'full screen, zen, focus mode', voice: 'sleep, wake up, microphone, mute me', webOff: 'browser, chrome, extension', palette: 'command palette, commands, anything',

@@ -17,6 +17,15 @@ export function keepDraft(key: string, value: unknown, now = Date.now()): void {
   else kept.set(key, { value, at: now })
 }
 
+/** What was selected in another app, for Capture to open on: the line, and where it came from, for its notes. */
+export interface Grabbed { line: string; notes: string }
+export function keepGrabbed(g: Grabbed): void {
+  keepDraft('grab', g.line)
+  keepDraft('grab-notes', g.notes)
+}
+/** Its notes while the line has not been used, else null: then Capture opens on its own. */
+export const grabbedNotes = (): string | null => (draftOf('grab') ? draftOf<string>('grab-notes') ?? '' : null)
+
 /** As useState for a line of text, over a closing. `input`: the id of the box, whose old words are selected as it opens. Set it to '' once the line is used. */
 export function useDraft(key: string, input?: string): [string, (text: string) => void] {
   const [text, set] = useState(() => draftOf<string>(key) ?? '')

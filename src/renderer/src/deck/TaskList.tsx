@@ -17,7 +17,7 @@ import { tip } from '../lib/tips'
 import { dispatch } from '../store'
 import { CueCount, CueToggle, Cues } from './Cues'
 import { DueChip, DuePop, OftenField, OftenPop, WhenField } from './DueBox'
-import { openLink } from '../lib/openLink'
+import { Linked, openLink } from '../lib/Linked'
 import { FactChips, TagsField, TagsPop, WaitField, WaitPop } from './FactBoxes'
 import { LedgerSelect } from './LedgerSelect'
 import { NotesAndSteps } from '../hud/Drawer'
@@ -55,6 +55,9 @@ export interface TaskList {
   press: (e: ReactMouseEvent, id: Id) => void
   /** What a key or a button of the strip acts on. */
   targets: Id[]
+  /** What is marked, else all of the list, as text on the clipboard; and whether that was just done. */
+  copy: () => void
+  copied: boolean
 }
 
 /** `more`: what this list does with a key itself; false for one it leaves to every list of tasks. */
@@ -73,6 +76,18 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
   const byId = (id: Id) => s.entries.find((e) => e.id === id)
   const many = ids.filter((id) => marks.has(id))
   const mark = (on: Id[], off = false) => setMarked((m) => { const next = new Set(m); for (const id of on) off ? next.delete(id) : next.add(id); return next })
+
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    const { ids: list, marks } = now.current
+    const only = marks.size ? list.filter((x) => marks.has(x)) : list
+    if (!only.length) return
+    void navigator.clipboard.writeText(tasksMarkdown(s, { only, days: false })).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+      say(only.length === 1 ? 'Copied one task as text' : `Copied ${only.length} tasks as text`)
+    }, () => {})
+  }
 
   const { sel, setSel } = useListKeys(ids, (k) => {
     if (more(k) !== false) return true
@@ -140,6 +155,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
 
   return {
     s, ids, sel, marks, open, rename, due, setDue, often, setOften, tags, setTags, wait, setWait, onTag, targets: many.length ? many : sel ? [sel] : [],
+    copy, copied,
     toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
     toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
     unmark: () => setMarked(new Set()),
@@ -251,7 +267,7 @@ function Title({ e, tick }: { e: Entry; tick: number }) {
   const [title, setTitle] = useState<string | null>(null)
   const start = () => setTitle(e.title)
   useEffect(() => { if (tick) start() }, [tick])
-  if (title === null) return <span className="row-title ellipsis" onDoubleClick={start} title="Double-click to rename">{e.title}</span>
+  if (title === null) return <span className="row-title ellipsis" onDoubleClick={start} title="Double-click to rename"><Linked text={e.title} /></span>
   return (
     <input
       className="row-edit"
@@ -370,6 +386,7 @@ export function MarkStrip({ l }: { l: TaskList }) {
       </span>
       <label className="mark-est"><EstimateBox value={same((e) => e.estimateMin) ?? null} set={(estimateMin) => change(ids, { estimateMin })} label="Estimate for each, in minutes" /> min</label>
       <span className="grow" />
+      <button type="button" className="icon-btn" aria-label="Copy them as text" title="Copy them as text" onClick={l.copy} {...tip('list.copy', 'copy them as text')}>{l.copied ? <Check size={15} /> : <Copy size={15} />}</button>
       <button type="button" className="mark-do" onClick={(ev) => { noteOrigin(ev.currentTarget); done(ids, 'clear') }} {...tip('list.clear', 'clear them')}><Check size={14} /> Clear {key('list.clear')}</button>
       <button type="button" className="mark-do is-warn" onClick={() => done(ids, 'delete')} {...tip('list.delete', 'delete them')}><Trash size={14} /> Delete {key('list.delete')}</button>
       <button type="button" className="icon-btn" aria-label="Let go of them" title="Let go of them (Esc)" onClick={l.unmark}><X size={15} /></button>

@@ -13,6 +13,7 @@ import { Coin, SwipeRow, type RowAct } from './parts'
 import { clearSwipe, TaskMarks, Tick } from './Task'
 import { clearTask, deleteTask, openTask, startTask } from '../taskacts'
 import { isEnter } from '../../shared/ime'
+import { titleShown } from '../../shared/links'
 
 // Where coins go: the couch, which sells time by the tomato, and the market, which sells a thing at
 // once at the price you set (Market.tsx). Their two names are the title, the one you are on lit;
@@ -100,7 +101,7 @@ function CouchList() {
                 <Tick title={x.title} onDone={() => clearTask(x.id)} />
                 <button type="button" className="chore-open" onClick={() => { tap(); openTask(x.id) }}>
                   <span className="row-main">
-                    <span className="row-title">{x.title}</span>
+                    <span className="row-title">{titleShown(x.title)}</span>
                     <span className="row-sub">{sitting ? 'On the desk now, ' : ''}{spent > 0 ? `${span(spent)} so far, ${paid} ${paid === 1 ? 'coin' : 'coins'}` : sitting ? 'just begun' : 'Not yet'}</span>
                     <TaskMarks t={x} now={now} tz={s.settings.calendar.tz} />
                   </span>

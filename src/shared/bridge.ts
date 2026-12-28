@@ -393,6 +393,10 @@ export interface Bridge {
   onState(fn: (state: MayorlyState) => void): () => void
   onEvents(fn: (events: HudEvent[]) => void): () => void
   onCommand(fn: (cmd: Command) => void): () => void
+  /** What was selected in the app in use, as Capture opens on it (main/grab.ts): the line, and where it came from for the notes. */
+  onGrabbed(fn: (taken: { line: string; notes: string }) => void): () => void
+  /** An address somebody wrote into a task, opened outside Mayorly; one of Mayorly's own is followed here. */
+  openLink(href: string): void
   /** Tell the shell which mode the HUD is in so it can make the window clickable and focused. */
   setMode(mode: UiMode): void
   /** Field mode only: the pointer is over an interactive HUD element. */
@@ -680,6 +684,8 @@ export const IPC = {
   state: 'mayorly:state',
   events: 'mayorly:events',
   command: 'mayorly:command',
+  grabbed: 'mayorly:grabbed',
+  openLink: 'mayorly:open-link',
   setMode: 'mayorly:set-mode',
   setHit: 'mayorly:set-hit',
   hit: 'mayorly:hit',

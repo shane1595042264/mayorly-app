@@ -15,6 +15,7 @@ import { EXAMPLES } from '../../shared/words'
 import { visitPage } from '../pages'
 import { clearedOnes, withWords } from '../past'
 import { openTask } from '../taskacts'
+import { titleShown } from '../../shared/links'
 
 // Picking what the desk is on: every ledger's open entries, the tray, the couch, the saved
 // supersets, and a search that adds what it cannot find. A pick sends one desk/select: from an
@@ -114,7 +115,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
       <WithMore key={e.id} id={e.id} title={e.title} className="arrives">
         <button type="button" className={`row ${e.id === onDesk ? 'on' : ''}`} onClick={() => pickEntry(e)}>
           <span className="row-main">
-            <span className="row-title">{e.title}</span>
+            <span className="row-title">{titleShown(e.title)}</span>
             {e.id === onDesk ? <span className="row-sub">On the desk now</span> : e.estimateMin ? <span className="row-sub">{e.estimateMin} min</span> : null}
           </span>
           {crop >= 0.1 && <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span>}

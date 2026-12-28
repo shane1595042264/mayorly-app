@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { onDeskId, type FoundTask, type MayorlyState } from '@core/index'
 import { useDialog } from '../lib/a11y'
 import { hotkeyLabel } from '../lib/keys'
+import { titleShown } from '../../../shared/links'
 
 // Alt+Tab for tasks. The shell's key opens it and steps it; letting go of the modifier takes
 // the one highlighted. App owns the keys and the choice, since a quick tap can be over before
@@ -40,7 +41,7 @@ export function Switcher({ s, rows, at, point, pick }: Props) {
           return (
             <li key={id} id={`switch-to-${i}`} role="option" aria-selected={i === at} className={`find-row ${i === at ? 'is-on' : ''}`} onPointerMove={(e) => point(i, e.clientX, e.clientY)} onClick={() => pick(i)}>
               <span className="find-code">{code}</span>
-              <span className="find-title">{row.kind === 'entry' ? row.entry.title : row.item.title}</span>
+              <span className="find-title">{titleShown(row.kind === 'entry' ? row.entry.title : row.item.title)}</span>
               <span className="find-meta">{id === here ? 'On the desk' : ''}</span>
             </li>
           )

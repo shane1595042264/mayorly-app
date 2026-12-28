@@ -16,6 +16,7 @@ import { useDraft } from '../lib/useDraft'
 import { aiReads, dispatch, useAi } from '../store'
 import { readerWords } from '../../../shared/ask'
 import { plan } from './Capture'
+import { titleShown } from '../../../shared/links'
 
 // Do anything (Option+K): every action, setting, page, ledger and task in one box, by its name or by what one means. Enter
 // does it. A setting shows what it is and takes a value as it is typed ("focus 45", "sound off") or with the arrows; Tab
@@ -251,7 +252,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
     return (
       <li key={c.id} {...props}>
         <I size={16} className="find-code" aria-hidden />
-        <span className="find-title">{asks ? <span className="tone-order">{c.sure}</span> : r.kind === 'task' ? titleOf(r.f) : c.title}{!asks && <span className="palette-group">{c.group}</span>}</span>
+        <span className="find-title">{asks ? <span className="tone-order">{c.sure}</span> : r.kind === 'task' ? titleShown(titleOf(r.f)) : c.title}{!asks && <span className="palette-group">{c.group}</span>}</span>
         <span className="find-meta">
           {c.is && <span className={`palette-value ${c.is.kind === 'on' && now ? 'is-true' : ''}`}>{saidOf(c.is, now!)}{to !== undefined && to !== now && <> <ArrowRight size={11} aria-label="to" /> <b>{saidOf(c.is, to)}</b></>}</span>}
           {key && <i className="key">{hotkeyLabel(key)}</i>}

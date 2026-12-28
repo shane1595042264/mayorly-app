@@ -4,6 +4,7 @@ import { current, dispatch } from '../store'
 import { keysFor } from './keymap'
 import { reveal } from './listkeys'
 import { pointed } from './pointed'
+import { requestWholeFlow } from './deckTab'
 import { keyEvent } from './run'
 
 // A thing that was found (Find, core/search.ts), opened where it lives: the deck turns to its page, and once the page
@@ -33,7 +34,7 @@ const RING: Keyframe[] = typeof matchMedia === 'function' && matchMedia('(prefer
   : [{ ...off, outlineOffset: '10px' }, { ...on, offset: 0.12 }, { ...off, offset: 0.38 }, { ...on, offset: 0.55 }, off]
 
 /** `look` finds it on the page of the deck with this name, as soon as that is there. */
-function point(tab: string, look: (page: HTMLElement) => HTMLElement | null, id?: Id) {
+function point(tab: string, look: (page: HTMLElement) => HTMLElement | null, id?: Id, then?: () => void) {
   const until = Date.now() + WAIT_MS
   const see = () => {
     const page = document.querySelector<HTMLElement>('.deck-body')
@@ -45,11 +46,27 @@ function point(tab: string, look: (page: HTMLElement) => HTMLElement | null, id?
       reveal(el)
       // An animation of its own: a class would be gone as the page draws the row again.
       el.animate(RING, { duration: 1900, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+      // The row is the one the keys are on by the next frame.
+      if (then) setTimeout(then, 60)
     }, 140)
   }
   see()
 }
 const row = (tab: string, id: Id) => point(tab, (page) => page.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`), id)
+
+/** A task or a couch item with everything about it open under its row: a mayorly:// link, from another app or out of a note. */
+export function openTask(kind: 'e' | 'c', id: Id) {
+  const tab = kind === 'e' ? 'Flow' : 'Leisure'
+  if (kind === 'e') requestWholeFlow()
+  const its = () => document.querySelector<HTMLElement>(`.deck-body [data-row="${CSS.escape(id)}"]`)
+  const open = () => {
+    const s = current()
+    const up = its()
+    // The couch has what is under a row beside it.
+    if (s && up && !up.querySelector('.row-sheet') && !up.nextElementSibling?.matches('.cues-band')) window.dispatchEvent(keyEvent(keysFor('list.cues', s.settings)[0]))
+  }
+  point(tab, (page) => page.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`), id, open)
+}
 
 const WEEK = 7 * 86_400_000
 /** The calendar turned to the week of a moment, by its own keys. */

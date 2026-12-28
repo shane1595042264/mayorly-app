@@ -8,6 +8,7 @@ import { byDay, clearedOnes, daysLeft, daysLeftSaid, thrownOnes, tookOf, withWor
 import { act, useMayorly, useNow } from '../store'
 import { deleteTask, openTask, reopenTask, restoreTask } from '../taskacts'
 import { CouchArt, Seg, SwipeRow, Tomato, useArm } from './parts'
+import { titleShown } from '../../shared/links'
 
 // What is over: everything cleared, day by day, with what it took, and what was deleted for as long as it can be had
 // back. The filled circle opens one again, a swipe does it as well, a tap shows all of it. Every one of them has an Undo.
@@ -79,7 +80,7 @@ function PastRow({ s, x, side, now }: { s: MayorlyState; x: Gone; side: PastSide
         <button type="button" className="chore-tick" aria-label={trash ? `Put ${x.title} back` : `Open ${x.title} again`} onClick={back}><i>{trash ? <ArrowCounterClockwise size={15} weight="bold" /> : <Check size={15} weight="bold" />}</i></button>
         <button type="button" className="chore-open" onClick={() => { tap(); openTask(x.id) }}>
           <span className="row-main">
-            <span className="row-title">{x.title}</span>
+            <span className="row-title">{titleShown(x.title)}</span>
             <span className="row-sub wrap">{x.kind === 'couch' && <CouchArt size={13} />}{where}, {when}{took.ms >= 60_000 ? `, ${span(took.ms)}` : ''}</span>
           </span>
           {took.tomatoes >= 0.1 && x.kind === 'entry' && <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(took.tomatoes)}</b><span className="sr-only"> {tomatoLabel(took.tomatoes) === '1' ? 'tomato' : 'tomatoes'}</span></span>}

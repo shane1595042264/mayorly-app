@@ -29,6 +29,7 @@ import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
 import { isEnter } from '../../shared/ime'
 import { EXAMPLES } from '../../shared/words'
+import { titleShown } from '../../shared/links'
 
 // The shelf: the whole flow, what was added lately and where each thing went, every ledger with what is
 // open in it and today's time, the tray of unfiled entries, what is over and the record; and inside a ledger
@@ -220,7 +221,7 @@ function RecentlyAdded({ now, onShow }: { now: number; onShow?: ShowPlace }) {
               <>
                 <span className="glyph">{icon}</span>
                 <span className="row-main">
-                  <span className="row-title">{r.title}</span>
+                  <span className="row-title">{titleShown(r.title)}</span>
                   {/* An event says when it is; the rest say when they came in. */}
                   <span className="row-sub">{r.kind === 'event' ? sub : `${sub}, ${agoLabel(r.at, now)}`}</span>
                 </span>

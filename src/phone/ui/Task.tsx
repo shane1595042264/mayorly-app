@@ -4,7 +4,6 @@ import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, 
 import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
 import { isList } from '../../shared/chores'
 import { tasksMarkdown } from '../../shared/export'
-import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
 import { startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { dayTimeLabel, fromFields, MIN, runningOn, shortDate, toFields } from '../calendar'
@@ -16,8 +15,10 @@ import { daysLeft, daysLeftSaid, tookOf } from '../past'
 import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
 import { RepeatPicker } from './Chores'
 import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
+import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
 import { spring } from './motion'
 import { AddLine, Kept, LedgerDot, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
+import { titleShown } from '../../shared/links'
 
 // A task, whole: everything the account keeps of one, on one sheet, whichever row or card it was opened
 // from. The same sheet for a thing on the couch, which has notes, a checklist and rules like a task and no
@@ -91,7 +92,7 @@ export function TaskRow({ e, i, now, onTap, still, children }: { e: Entry; i: nu
         <Tick title={e.title} onDone={() => clearTask(e.id)} />
         <button type="button" className="chore-open" onClick={onTap}>
           <span className="row-main">
-            <span className="row-title">{e.title}</span>
+            <span className="row-title">{titleShown(e.title)}</span>
             <TaskMarks t={e} now={now} tz={s.settings.calendar.tz} />
           </span>
           {children}
@@ -205,7 +206,7 @@ function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
   const count = tomatoLabel(took.tomatoes)
   return (
     <>
-      <p className="task-name">{e.title}</p>
+      <p className="task-name"><Linked text={e.title} /></p>
       <p className="ledger-line over-ledger"><LedgerDot ledger={ledger} />{ledger?.name ?? 'Tray'}</p>
       <p className="help">
         {thrown ? `Deleted ${at(e.deletedAt)}, ${daysLeftSaid(daysLeft(e.deletedAt, now))}.` : `Cleared ${at(e.doneAt!)}.`}{' '}
@@ -239,7 +240,7 @@ function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
   if (x.archivedAt !== null) {
     return (
       <>
-        <p className="task-name">{x.title}</p>
+        <p className="task-name"><Linked text={x.title} /></p>
         <p className="help">{x.doneAt ? `Cleared ${dayTimeLabel(x.doneAt, s.settings.calendar.tz)}.` : 'Taken off the list.'}</p>
         <div className="task-acts"><button type="button" className="btn white" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Back on the list</button></div>
       </>

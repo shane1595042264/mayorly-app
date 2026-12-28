@@ -1,4 +1,3 @@
-import { tasksMarkdown } from '../../../shared/export'
 import { pasted, takenBack, type Pasted } from '../../../shared/import'
 import { isEnter } from '../../../shared/ime'
 import { isList } from '../../../shared/lines'
@@ -19,7 +18,7 @@ import { DayRun, type Run } from './DayRun'
 import { EntryHistory } from './EntryHistory'
 import { Supersets } from './Supersets'
 import { tip } from '../lib/tips'
-import { requestDeckTab } from '../lib/deckTab'
+import { onWholeFlow, requestDeckTab } from '../lib/deckTab'
 import { MarkStrip, rowProps, TaskCells, useTaskList, type TaskList } from './TaskList'
 import { EXAMPLES } from '../../../shared/words'
 
@@ -52,6 +51,14 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     return next
   })
   const [words, setWords] = useState('')
+  // Somebody is brought to one of them: all of the flow is on the page then.
+  useEffect(() => onWholeFlow(() => {
+    look({ view: 'all' })
+    setWords('')
+    setHistory(null)
+    setSets(null)
+    setRun(null)
+  }), [])
   const box = useRef<HTMLInputElement>(null)
   const flow = openFlow(s)
   const counts = flowCounts(s, now)
@@ -80,8 +87,6 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const [sorting, setSorting] = useState(false)
   /** The list just pasted, for as long as it can be taken back here. */
   const [came, setCame] = useState<Pasted | null>(null)
-  const [copied, setCopied] = useState(false)
-  const copy = () => void navigator.clipboard.writeText(tasksMarkdown(s, { only: flow.map((e) => e.id), days: false })).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))
   /** From four in the afternoon closing the day is the likelier of the two. */
   const evening = wallClock(now, s.settings.calendar.tz).minutes >= 16 * 60
   const autoClassify = async () => {
@@ -161,7 +166,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <button type="button" className="btn" disabled={(view === 'today' ? counts.today : flow.length) === 0} onClick={start} title={view === 'today' ? 'Down today\'s tasks on the pomodoro timer: clear one and the next is on' : 'Works down this list on the pomodoro timer: clear a task and the next one is on'} {...tip('list.blitz', 'start down the list')}>
               <Play size={16} /> {view === 'today' ? 'Start on today' : 'Start the flow'}
             </button>
-            <button type="button" className="icon-btn flow-copy" disabled={flow.length === 0} onClick={copy} aria-label="Copy the list as text" title="Copy the list as text">{copied ? <Check size={16} /> : <Copy size={16} />}</button>
+            <button type="button" className="icon-btn flow-copy" disabled={shown.length === 0} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
           </div>
           {came && (
             <p className="field-help" role="status">

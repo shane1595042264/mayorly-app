@@ -54,7 +54,7 @@ export type Action =
    * `start` puts the new entry on the desk at once: a focus block swaps to it with the clock where it is
    * (and comes off hold), anything else deploys a pomodoro on it.
    */
-  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string }
+  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string }
   | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
@@ -543,6 +543,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const byClerk = !!(action.filing && validFiling(s, action.filing))
       const filing = byClerk ? action.filing! : clerk.file(text, s.ledgers)
       if (!filing.title) break
+      const notes = cut((action.notes ?? '').trim(), 2000)
       // Something at a set time: an event of yours on the calendar, never an entry in a ledger.
       if (filing.event) {
         s.calendar.events.push({ id: ctx.newId(), title: cut(filing.title, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, ...(remindsOf(s, text, now) ? { remindMin: 0 } : {}), seq: 0 })
@@ -552,6 +553,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (filing.leisure) {
         // Entertainment never enters the flow: it goes straight to the couch list.
         const item = couchItem(s, ctx, filing.title)
+        if (notes) item.notes = item.notes?.trim() && !item.notes.includes(notes) ? cut(`${item.notes.trimEnd()}\n${notes}`, 2000) : item.notes?.trim() ? item.notes : notes
         log(s, now, filing.log)
         if (action.start && sharesClock(s)) {
           if (s.desk.block?.leisureId === item.id) { if (s.desk.status !== 'running') resumeDesk(s, ctx, ev) }
@@ -559,7 +561,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         } else if (action.start) deploy(s, ctx, ev, { mode: 'couch', supersetId: null, entryId: null, ledgerId: null, leisureId: item.id })
         break
       }
-      if (filing.chore) {
+      // A chore has no notes: what came with a page or an address stays a task, unless a person said chore.
+      if (filing.chore && !(byClerk && notes)) {
         // Read by the clerk, how often is its pick; `chore:` typed by hand is what the line says, and nothing is guessed.
         const it = byClerk ? { title: filing.title, ...filing.chore } : saidChore(s, filing.title, now)
         if (addChore(s, ctx, it, byClerk) || choreNamed(choresOf(s), choreTitle(it.title))) {
@@ -577,6 +580,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (words.length && rest) e.tags = words
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
       if (when.repeat) e.repeat = when.repeat
+      if (notes) e.notes = notes
       if (action.day && cleanDay(action.day) && !e.due && !e.notBefore && !e.remindAt) planPatch(e, putOffTo(e, action.day, s.settings.calendar.tz), s.settings.calendar.tz)
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }

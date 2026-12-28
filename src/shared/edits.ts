@@ -46,7 +46,7 @@ export function parseTime(text: string, tz: string, dayMeans: 'start' | 'end' = 
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
   const real = new Date(Date.UTC(y, mo - 1, d))
   if (real.getUTCMonth() !== mo - 1 || real.getUTCDate() !== d) throw bad()
-  if (m[7]) {
+  if (m[6]) {
     const t = m[4] ? Date.parse(text.trim().replace(' ', 'T')) : NaN
     if (!Number.isFinite(t)) throw bad()
     return t

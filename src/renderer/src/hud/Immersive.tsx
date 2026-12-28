@@ -10,6 +10,7 @@ import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 import { dispatch, useEyeRing, useMayorly, useNow, useVoiceLight } from '../store'
 import { EyeMeter } from './EyeMeter'
+import { titleShown } from '../../../shared/links'
 import '../styles/immersive.css'
 
 // Immersive: the whole screen is the timer. One very large thing, the time; one large thing, what
@@ -131,7 +132,7 @@ function Layer({ f, keys, ink, code, tall, deaf, eye }: { f: Face; keys: string;
         </p>
         <p className="imm-keys">{keys}</p>
       </div>
-      <h1 className="imm-title">{f.title}</h1>
+      <h1 className="imm-title">{titleShown(f.title)}</h1>
       <Time time={f.time} tall={tall} />
     </div>
   )

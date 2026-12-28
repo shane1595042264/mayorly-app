@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { useDraft } from '../lib/useDraft'
-import { CaretRight, Check, Prohibit, Question, Sparkle } from '@phosphor-icons/react'
+import { grabbedNotes, keepDraft, useDraft } from '../lib/useDraft'
+import { CaretRight, Check, Note, Prohibit, Question, Sparkle, X } from '@phosphor-icons/react'
 import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type MayorlyState } from '@core/index'
 import { oftenText } from '../../../shared/chores'
 import { pasted, takenBack, type Pasted, type PlanAction } from '../../../shared/import'
@@ -30,12 +30,17 @@ interface Plan {
   instruct?: string
 }
 
-/** `tasks`: the line is a task whatever it looks like (Find, which starts or adds, never instructs). */
-export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): Plan {
+/**
+ * `tasks`: the line is a task whatever it looks like (Find, which starts or adds, never instructs). `notes`: it was selected in
+ * another app, and this is where it came from; a slash in front of it is then only a slash.
+ */
+export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; notes?: string | null }): Plan {
   const text = raw.trim()
   if (!text) return { tone: 'idle', text: `Type an entry. Begin with a ledger like ${EXAMPLES.prefix}, or couch: for the couch list, and add ~30 for an estimate.` }
 
-  if (text.startsWith('/')) {
+  const from = opts?.notes ? { notes: opts.notes } : {}
+
+  if (text.startsWith('/') && typeof opts?.notes !== 'string') {
     const [cmd, ...rest] = text.slice(1).split(/\s+/)
     const arg = rest.join(' ')
     const go = (a: Action) => () => dispatch(a)
@@ -96,13 +101,13 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
     return {
       tone: 'file',
       text: `Couch   ${f.title}`,
-      run: () => dispatch({ type: 'entry/capture', text }),
-      start: () => dispatch({ type: 'entry/capture', text, start: true }),
+      run: () => dispatch({ type: 'entry/capture', text, ...from }),
+      start: () => dispatch({ type: 'entry/capture', text, start: true, ...from }),
     }
   }
   if (f.chore) {
     const line = choreLine(f.title, choreToday(s, Date.now()))
-    const run = () => dispatch({ type: 'entry/capture', text })
+    const run = () => dispatch({ type: 'entry/capture', text, ...from })
     return { tone: 'file', text: `Chore   ${line.title}${line.when?.repeat ? `, ${oftenText({ repeat: line.when.repeat })}` : ''}`, run, start: run }
   }
   const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
@@ -112,14 +117,16 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
   return {
     tone: ledger ? 'file' : clerk ? 'file' : 'tray',
     text: ledger ? `${ledger.code}  ${ledger.name}   ${f.title}${est}` : clerk ? `Clerk files   ${f.title}${est}` : `Tray   ${f.title}${est}`,
-    run: () => dispatch({ type: 'entry/capture', text }),
-    start: () => dispatch({ type: 'entry/capture', text, start: true }),
+    run: () => dispatch({ type: 'entry/capture', text, ...from }),
+    start: () => dispatch({ type: 'entry/capture', text, start: true, ...from }),
   }
 }
 
 export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
-  const [text, setText] = useDraft('capture', 'capture-input')
-  const p = useMemo(() => plan(text, s), [text, s])
+  // Something selected in another app has the box until it is used, with where it came from; a line of one's own begun before waits.
+  const [notes, setNotes] = useState(grabbedNotes)
+  const [text, setText] = useDraft(notes === null ? 'capture' : 'grab', 'capture-input')
+  const p = useMemo(() => plan(text, s, notes === null ? undefined : { tasks: true, notes }), [text, s, notes])
   const [flash, setFlash] = useState(0)
   const { reads } = useAi()
   const [order, setOrder] = useState<{ line: string; plan: InstructionPlan | null } | null>(null)
@@ -148,6 +155,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
     if (!go) return
     go()
     setText('')
+    setNotes(null)
     setFlash((n) => n + 1)
     if (!keepOpen) close()
   }
@@ -200,6 +208,13 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           placeholder={EXAMPLES.capture}
         />
       </div>
+      {notes && (
+        <p className="capture-from">
+          <Note size={14} aria-hidden />
+          <span title={notes}>{notes.split('\n').filter(Boolean).join('  ')}</span>
+          <button type="button" className="icon-btn" aria-label="Leave out where it came from" title="Leave it out" onClick={() => { keepDraft('grab-notes', ''); setNotes(''); document.getElementById('capture-input')?.focus() }}><X size={13} /></button>
+        </p>
+      )}
       <div className="capture-under">
         <p className={`capture-preview tone-${p.tone}`} aria-live="polite">{p.text}</p>
         <footer className="hint-row">

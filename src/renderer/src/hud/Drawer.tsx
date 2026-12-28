@@ -2,14 +2,13 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { motion } from 'motion/react'
 import { ArrowElbowDownRight, Check, Plus, X } from '@phosphor-icons/react'
 import { blockView, type Entry, type MayorlyState } from '@core/index'
-import { LinkStrip } from '../lib/Linked'
 import { CueClock } from '../lib/CueClock'
-import '../lib/openLink'
 import { bridge } from '../bridge'
 import { dispatch, useMayorly } from '../store'
 import { isEnter } from '../../../shared/ime'
 import { isList, unmarked } from '../../../shared/lines'
 import { useDialog } from '../lib/a11y'
+import { Linked, LinkStrip } from '../lib/Linked'
 import { useDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
 
@@ -58,7 +57,7 @@ export function Drawer({ s, close, style }: { s: MayorlyState; close: () => void
         <>
           <header className="drawer-head">
             <span className="drawer-kicker caps">Couch</span>
-            <h2 className="drawer-title">{leisure.title}</h2>
+            <h2 className="drawer-title"><Linked text={leisure.title} /></h2>
           </header>
           <SwitchWhen task={leisure} example="one game, then the desk" />
           <NotesAndSteps task={leisure} />
@@ -67,7 +66,7 @@ export function Drawer({ s, close, style }: { s: MayorlyState; close: () => void
         <>
           <header className="drawer-head">
             <span className="drawer-kicker caps">{ledger?.code ?? 'Tray'}</span>
-            <h2 className="drawer-title">{entry.title}</h2>
+            <h2 className="drawer-title"><Linked text={entry.title} /></h2>
           </header>
           <SwitchWhen task={entry} example="stuck 20 minutes, read the hint" />
           <NotesAndSteps task={entry} />

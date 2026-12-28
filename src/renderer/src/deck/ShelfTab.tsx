@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, Couch, LockSimple, PencilSimple, Play, Plus } from '@phosphor-icons/react'
+import { ArrowLeft, Check, Copy, Couch, LockSimple, PencilSimple, Play, Plus } from '@phosphor-icons/react'
 import {
   completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, openFlow, span, startOfDay, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
@@ -421,6 +421,7 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
             <Play size={14} /> Focus here
           </button>
           <button className="btn ghost" onClick={edit}><PencilSimple size={14} /> Edit ledger</button>
+          <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
         </span>
       </div>
       <p className="shelf-note dim">{ledger.criterion || 'What belongs in it is not written yet.'}</p>

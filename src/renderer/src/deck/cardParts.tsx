@@ -34,7 +34,7 @@ export function Line({ text, s }: { text: string; s: MayorlyState }) {
 /** The same as plain text, to search in. */
 export const lineText = (text: string, s: MayorlyState): string => withKeys(text).map((x) => (typeof x === 'string' ? x : keyNow(x.key, s.settings) ?? '')).join('')
 
-export { openLink } from '../lib/openLink'
+export { openLink } from '../lib/Linked'
 
 const REACHED = 'button:not(:disabled), a[href], input:not(:disabled), textarea, select, [tabindex="0"]'
 

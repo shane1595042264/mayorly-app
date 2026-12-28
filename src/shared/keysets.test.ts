@@ -35,7 +35,7 @@ describe('the sets', () => {
 describe('what a keyboard could not type with them', () => {
   it("says which letters today's take on a Mac", () => {
     const by = Object.fromEntries(lossesOf(DEFAULT_HOTKEYS, true).map((l) => [l.name, l.keys]))
-    expect(by.Polish.map((k) => k.types)).toEqual(['ą', 'ć', 'Ę', 'ń', 'ó', 'ś', 'Ź', 'Ż'])
+    expect(by.Polish.map((k) => k.types)).toEqual(['ą', 'ć', 'Ę', 'ń', 'Ń', 'ó', 'ś', 'Ź', 'Ż'])
     expect(by.Polish.find((k) => k.types === 'ń')!.key).toBe('Alt+N')
     expect(by.German.map((k) => k.types)).toEqual(['ñ'])
     expect(by['US and British'].map((k) => k.types)).toContain('ü')

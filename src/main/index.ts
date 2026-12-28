@@ -20,11 +20,15 @@ import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
 import { makeUndo } from '../shared/undo'
 import { cueStep, type CueWatch } from '../shared/cuetime'
+import { asItem } from '../shared/source'
+import { openable } from '../shared/links'
+import { DECK_PLACE, parseLink, stepOfLink } from '../shared/deeplink'
 import { laterMin, mainAnswer, Ringer, type RingAnswer, type RingsShow } from '../shared/ringer'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
 import { openInChrome } from './chrome'
+import { grabber } from './grab'
 import { STORE_URL, chromeStatus, copiesOf, copyName, heardFrom, pairing, pairQuestion, refusedOf, type ChromeCopy, type Refused } from '../shared/chromecopy'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { codexHookStatus, connectCodexHook } from './codexhook'
@@ -763,7 +767,7 @@ function boot() {
   })
   // Everything the pages send is something a person did here.
   ipcMain.handle(IPC.dispatch, (_e, action: Action) => {
-    if (action.type === 'entry/capture') return captureLine(action.text, !!action.start)
+    if (action.type === 'entry/capture') return captureLine(action.text, !!action.start, undefined, undefined, { day: action.day, notes: action.notes })
     // You saw the streamer die too and pressed Alt+Q a beat after the rule switched: one switch.
     const g = stream.grace(action)
     if (g.drop) {
@@ -1434,12 +1438,20 @@ function boot() {
   // Nothing opens under the black of a forced eye break, where it would have the keyboard unseen.
   const opens = (run: () => void) => () => void (eyes.forced() || run())
   /** What each shortcut does. */
+  const grabbing = grabber()
+  /** What is selected in the app in use, into Capture. Read before anything of Mayorly shows, or Mayorly would be that app. */
+  const grab = () => void grabbing.grab().then((g) => {
+    if (g.line) send(IPC.grabbed, { line: g.line, notes: g.notes })
+    command('capture')
+    if (g.why) say({ phase: 'done', text: g.why })
+  })
   const handlers: Record<HotkeyAction, () => void> = {
     plus: opens(() => {
       command('plus')
       if (overlay.mode !== 'plus') armsOn()
     }),
     capture: opens(() => command('capture')),
+    grab: opens(() => (overlay.mode === 'capture' ? command('capture') : grab())),
     find: opens(() => command('find')),
     palette: opens(() => command('palette')),
     ask: opens(() => answers.open()),
@@ -1852,6 +1864,8 @@ function boot() {
       else onPrompt(e)
     }, PAIR_WAIT_MS)
   }
+  /** The last lines handed over from a browser: one whose answer was lost comes again under the same id. */
+  let handed: string[] = []
   const stopAgents = watchAgents(hearPrompt, (post) => ({ ...stream.onStream(post), off: webAllOff(engine.state.settings) }), {
     // The popup's switches: what it asked is done first, and it shows what is then so.
     rules: (asked) => {
@@ -1860,6 +1874,18 @@ function boot() {
       return webView(engine.state.settings, Date.now(), webOffKey())
     },
     rest: rests.ask,
+    // A page as it is called there, or a link, stands as it is: read as a line, "How to file taxes by April 15" would lose its day.
+    // What was typed or selected is read as one typed here.
+    capture: (x) => {
+      if (handed.includes(x.id)) return 'Added to Mayorly.'
+      handed = [...handed.slice(-99), x.id]
+      log.info('[capture] from the Chrome extension', `${x.line.length} letters${x.exact ? ', as it is called' : ''}`)
+      if (x.exact) {
+        engine.act({ type: 'entry/import', items: [asItem(x, randomUUID())] }, { cause: 'you', via: 'Chrome' })
+        void sweepTray({ quiet: true })
+      } else void captureLine(x.line, false, undefined, undefined, { notes: x.notes })
+      return 'Added to Mayorly.'
+    },
     team: team.door,
     heard: (said, id) => {
       const now = Date.now()
@@ -2132,24 +2158,39 @@ function boot() {
   // The tray is sorted once at every launch, after the window is up, saying only what it moved.
   setTimeout(() => void sweepTray({ quiet: true }), 4000)
 
-  // mayorly://capture?text=..., mayorly://deck, plus, capture, pause, clear, switch.
+  // What a mayorly:// link may do, and what it comes to now, is in shared/deeplink.ts: it adds, opens and starts, and clears nothing.
   const handleUrl = (raw: string) => {
-    let u: URL
-    try {
-      u = new URL(raw)
-    } catch {
+    const link = parseLink(raw)
+    if (!link) return
+    const step = stepOfLink(engine.state, link, Date.now(), randomUUID)
+    // Never its words: a title may be private.
+    log.info('url', link.is, step.do)
+    if (step.do === 'no') return say({ phase: 'done', oops: true, text: step.why })
+    if (step.do === 'capture') return void captureLine(step.text)
+    if (step.do === 'pause') return togglePause()
+    if (step.do === 'add') {
+      engine.act(step.action, { cause: 'you', via: 'A link' })
+      say({ phase: 'done', text: step.says })
+      if (step.tray) void sweepTray({ quiet: true })
       return
     }
-    if (u.protocol !== 'mayorly:') return
-    const what = (u.hostname || u.pathname.replace(/^\/+/, '')).toLowerCase()
-    const text = (u.searchParams.get('text') ?? '').trim().slice(0, 500)
-    log.info('url', what, text ? `${text.length} chars` : '')
-    // Opening things and capturing are what a link may do; clearing an entry or switching the
-    // desk is not, since any page can open a link.
-    if (what === 'capture' && text) void captureLine(text)
-    else if (what === 'capture' || what === 'deck' || what === 'plus') command(what)
-    else if (what === 'pause') togglePause()
+    if (step.do === 'start') {
+      if (step.action) engine.act(step.action, { cause: 'you', via: 'A link' })
+      return say({ phase: 'done', text: step.says })
+    }
+    // Nothing opens under the black of a forced eye break.
+    if (eyes.forced()) return
+    // The deck is asked for only while it is not up: the same word again puts it away.
+    if (step.do === 'show') return void (step.what === 'deck' && overlay.mode === 'deck' ? undefined : command(step.what))
+    command(step.do === 'openTask' ? `run:open:${step.kind}:${step.id}` : step.do === 'openLedger' ? `run:open:l:${step.id}` : `run:${DECK_PLACE[step.place] ?? 'go:Flow'}`)
   }
+  // An address pressed in a task: one of ours is followed here, any other opens in the browser or in the mail.
+  ipcMain.on(IPC.openLink, (_e, raw: unknown) => {
+    const href = typeof raw === 'string' ? openable(raw) : null
+    if (!href) return
+    if (href.startsWith('mayorly:')) handleUrl(href)
+    else void shell.openExternal(href).catch((err: Error) => log.warn('[link] could not be opened:', err.message))
+  })
   // The portable Windows exe unpacks to a fresh temp folder each run, so registering it would
   // point every mayorly:// link at a path that is gone by the next launch.
   if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) app.setAsDefaultProtocolClient('mayorly')
@@ -2184,6 +2225,7 @@ function boot() {
     stopWork()
     engine.stop()
     stopAgents()
+    grabbing.stop()
     macWatchOn(false)
     if (flushed || sync.current().phase === 'off') return
     // One bounded push so the last seconds of desk time reach the server.

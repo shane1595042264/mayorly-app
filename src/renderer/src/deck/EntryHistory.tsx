@@ -200,7 +200,7 @@ const Row = memo(function Row({ s, e, now, left, when, needle, selected, isOpen,
   return (
     <li className={`row done history-row ${selected ? 'is-selected' : ''} ${isOpen ? 'is-open' : ''}`} data-row={e.id} aria-current={selected ? 'true' : undefined} onClick={() => pick(e.id)}>
       <span className="mono dim row-n">{code}</span>
-      <span className="row-title">{e.title}</span>
+      <span className="row-title"><Linked text={e.title} /></span>
       <span className="history-when mono num dim">{t ? `deleted ${when((e as TrashedEntry).deletedAt)}, ${left} ${left === 1 ? 'day' : 'days'} left` : `cleared ${when(e.doneAt!)}`}</span>
       <span className="row-time mono num">
         <Tomatoes n={entryTomatoes(s, e.id, now)} showZero />
@@ -266,7 +266,7 @@ function Checklist({ subtasks }: { subtasks?: Subtask[] }) {
       {subtasks.map((t) => (
         <li key={t.id} className={t.done ? 'done' : ''}>
           <span className="history-tick" aria-label={t.done ? 'Done' : 'Open'}>{t.done ? <Check size={12} /> : null}</span>
-          <span>{t.text}</span>
+          <span><Linked text={t.text} /></span>
         </li>
       ))}
     </ul>

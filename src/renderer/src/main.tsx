@@ -32,7 +32,8 @@ async function open() {
   if (body) document.body.classList.add(body)
   // Before any page: whatever it imports finds its bridge there (bridge/index.ts).
   window.mayorly ??= (await import('./bridge/web')).createWebBridge()
-  const [Page, { ErrorBoundary }] = await Promise.all([load(), import('./lib/ErrorBoundary')])
+  const [Page, { ErrorBoundary }, { openLinksWith }] = await Promise.all([load(), import('./lib/ErrorBoundary'), import('./lib/Linked')])
+  openLinksWith((href) => window.mayorly?.openLink(href))
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <MotionConfig reducedMotion="user">

@@ -25,6 +25,8 @@ import { ownKeysOf, stepOf, type On } from '../../../shared/commands'
 import { makeTell } from '../../../shared/tell'
 import { makeUndo, type UndoNote } from '../../../shared/undo'
 import { cueStep, type CueWatch } from '../../../shared/cuetime'
+import { DECK_PLACE, parseLink, stepOfLink } from '../../../shared/deeplink'
+import { takenFrom } from '../../../shared/source'
 import { laterMin, Ringer, type RingAnswer, type RingsShow } from '../../../shared/ringer'
 import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
@@ -273,6 +275,11 @@ export function createWebBridge(): Bridge {
       const c = nextChore(state, Date.now())
       if (typeof c === 'string') say(c)
       else if (c) dispatch(c)
+    } else if (cmd === 'grab') {
+      // A page sees only what is selected on itself.
+      const taken = takenFrom({ text: String(getSelection() ?? ''), app: '', title: document.title, url: '' })
+      if (taken.line) grabSubs.forEach((f) => f(taken))
+      cmdSubs.forEach((f) => f('capture'))
     } else if (cmd === 'hide') {
       // A browser tab has nothing to hide behind.
     } else if (cmd === 'scheduled') {
@@ -292,6 +299,21 @@ export function createWebBridge(): Bridge {
       if (rule) dispatch({ type: 'settings/update', patch: { autoSwitch: { ...state.settings.autoSwitch, [rule]: !state.settings.autoSwitch[rule] } } })
       else cmdSubs.forEach((f) => f(cmd as Command))
     }
+  }
+  const grabSubs = new Set<(taken: { line: string; notes: string }) => void>()
+  /** A mayorly:// link pressed in a task: the shell's own way with them (main/index.ts), as far as a page can. */
+  const follow = (href: string) => {
+    const link = parseLink(href)
+    const step = link && stepOfLink(state, link, Date.now(), newId)
+    if (!step) return
+    if (step.do === 'no') say(step.why)
+    else if (step.do === 'capture') byHand({ type: 'entry/capture', text: step.text })
+    else if (step.do === 'pause') press('pause')
+    else if (step.do === 'add' || step.do === 'start') {
+      if (step.action) byHand(step.action)
+      say(step.says)
+    } else if (step.do === 'show') cmdSubs.forEach((f) => f(step.what))
+    else cmdSubs.forEach((f) => f(step.do === 'openTask' ? `run:open:${step.kind}:${step.id}` : step.do === 'openLedger' ? `run:open:l:${step.id}` : `run:${DECK_PLACE[step.place] ?? 'go:Flow'}`))
   }
   // What is done by hand can be taken back, as on a computer.
   const undoSubs = new Set<(n: UndoNote) => void>()
@@ -423,6 +445,11 @@ export function createWebBridge(): Bridge {
     onState: (fn) => sub(stateSubs, fn),
     onEvents: (fn) => sub(eventSubs, fn),
     onCommand: (fn) => sub(cmdSubs, fn),
+    onGrabbed: (fn) => sub(grabSubs, fn),
+    openLink: (href) => {
+      if (href.startsWith('mayorly:')) follow(href)
+      else window.open(href, '_blank', 'noopener')
+    },
     run,
     // No AI here, so only what the commands know.
     tell: makeTell({

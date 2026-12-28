@@ -10,6 +10,7 @@ import { useMayorly } from '../store'
 import { openTask } from '../taskacts'
 import { spring } from './motion'
 import { CouchArt, LedgerDot, TrayArt } from './parts'
+import { titleShown } from '../../shared/links'
 
 // Something that was just added, drawn as what it is now: the ledger the clerk gave it, the tray while it waits.
 
@@ -48,7 +49,7 @@ export function JustAdded({ lines }: { lines: Added[] }) {
             const face = (
               <>
                 <span className="glyph">{f ? f.icon : <CircleNotch size={18} className="turns" />}</span>
-                <span className="row-main"><span className="row-title">{x.r ? x.r.title : x.text}</span><span className="row-sub">{f ? `${f.sub}${due ? `, due ${dueText(due, Date.now(), s.settings.calendar.tz).text}` : ''}` : 'The clerk is reading it'}</span></span>
+                <span className="row-main"><span className="row-title">{x.r ? titleShown(x.r.title) : x.text}</span><span className="row-sub">{f ? `${f.sub}${due ? `, due ${dueText(due, Date.now(), s.settings.calendar.tz).text}` : ''}` : 'The clerk is reading it'}</span></span>
                 {f?.go && <CaretRight size={16} className="row-end" />}
               </>
             )
