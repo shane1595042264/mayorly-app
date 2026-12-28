@@ -7,8 +7,8 @@ interface Open { id: symbol; layer: HTMLElement | null }
 const open: Open[] = []
 const whenNone = new Set<() => void>()
 
-/** The page under all of them: the places' screens and their bar. */
-const UNDER = '.stage, .tabbar'
+/** The page under all of them: the places' screens, their bar, and what stands over it while rows are marked. */
+const UNDER = '.stage, .tabbar, .mark-bar'
 
 /** Under the top sheet nothing is reached; with none open the page is again. Asked for anew each time, so whichever way a sheet went, the last one leaves nothing behind. */
 function settle() {

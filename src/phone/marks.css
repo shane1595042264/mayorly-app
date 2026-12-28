@@ -1,0 +1,27 @@
+/* Marking many tasks (marks.ts, ui/MarkBar.tsx): Select in a list's head, the rows while one marks, the bar at the foot. */
+.title-row { display: flex; align-items: center; gap: 12px; padding: 6px 0 14px; }
+.title-row > .title { flex: 1; min-width: 0; padding: 0; overflow-wrap: anywhere; }
+.title-row > .select-btn { flex: none; min-height: 40px; height: auto; padding: 6px 16px; }
+
+.row.chore-line.mark-row { width: 100%; min-height: 56px; padding: 8px 14px 8px 0; text-align: left; }
+.row.chore-line.mark-row > .row-main { margin-right: 10px; }
+.flow-said + section > .mark-list, .flow-start + section > .mark-list { margin-top: 14px; }
+.mark-box { flex: none; display: grid; place-items: center; width: 52px; align-self: stretch; }
+.mark-box > i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--meta); border-radius: 8px; color: transparent; transition: background 120ms, color 120ms, border-color 120ms; }
+.row.chore-line.mark-row.is-marked { background: var(--raised); }
+.is-marked > .mark-box > i { background: var(--text); border-color: var(--text); color: var(--on); }
+.chore-line.mark-row .row-end b { color: var(--accent); font-size: calc(14 * var(--px)); }
+
+/* A row of the app's own grid, over the places: the list ends above it. */
+.mark-bar { padding: 6px var(--gutter) 6px; background: var(--ground); border-top: 1px solid var(--surface); }
+.mark-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mark-head > p { font-size: calc(15 * var(--px)); color: var(--muted); }
+.mark-head b { font-weight: 600; color: var(--text); }
+.mark-head > .btn { min-height: 40px; height: auto; padding: 4px 14px; }
+.mark-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(52 * var(--px)), 1fr)); gap: 2px; margin-top: 6px; border-radius: var(--r-row); overflow: hidden; }
+.mark-acts > button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 56px; padding: 6px 2px; background: var(--surface); font-size: calc(12 * var(--px)); font-weight: 500; line-height: 1.2; }
+.mark-acts > button:active { background: var(--raised); }
+.mark-acts > button:disabled { color: var(--meta); }
+.mark-acts > .is-danger:not(:disabled) { color: var(--danger); }
+.menu.mark-ledgers .dot { width: 12px; height: 12px; margin: 0 4px; }
+.btn.mark-go { width: 100%; justify-content: center; min-height: 52px; height: auto; margin-top: 12px; }

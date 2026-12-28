@@ -17,12 +17,14 @@ import { flowSaid, placeAt } from '../flowlist'
 import { landOn } from '../focus'
 import { justVisited, pageKey, setPage, usePage, type Page } from '../pages'
 import { hoursTyped } from '../record'
+import { useMarks } from '../marks'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { Aim, AimField } from './Aim'
 import { Chores } from './Chores'
 import { Flow } from './Flow'
 import { HoldList } from './HoldList'
+import { MarkRow, SelectButton } from './MarkBar'
 import { Past } from './Past'
 import { Record } from './Record'
 import { LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
@@ -317,6 +319,7 @@ const PUSH: Variants = {
 function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | null; back: () => void; edit: () => void; share: () => void; onSearch?: (ledgerId?: string | null) => void }) {
   const s = useMayorly()
   const now = useNow(10_000)
+  const marks = useMarks()
   const [title, setTitle] = useState('')
   const id = ledger?.id ?? null
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
@@ -339,18 +342,21 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
         {ledger && canShare && <motion.button type="button" className="btn icon-btn" aria-label={`Share ${ledger.name}`} aria-haspopup="dialog" onClick={() => { tap(); share() }} whileTap={{ scale: 0.9 }}><UsersThree size={18} /></motion.button>}
         {ledger && <button type="button" className="btn" onClick={edit}><PencilSimple size={16} />Edit</button>}
       </header>
-      <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
-      </h1>
+      <div className="title-row">
+        <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
+        </h1>
+        <SelectButton ids={entries.map((e) => e.id)} />
+      </div>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
       {ledger && <Aim s={s} ledger={ledger} now={now} />}
       <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
       <div className="ledger-open">
-        <HoldList
+        {marks ? <div className="list">{entries.map((e) => <MarkRow key={e.id} e={e} on={marks.has(e.id)} now={now}><ByGuest e={e} /><RowCrop e={e} now={now} /></MarkRow>)}</div> : <HoldList
           ids={entries.map((e) => e.id)}
           onMove={(id, over) => { const toIndex = placeAt(current(), over); if (toIndex !== null) act({ type: 'entry/move', id, toIndex }) }}
           row={(id, i, still) => <TaskRow e={entries[i]} i={i} now={now} still={still} onTap={() => { tap(); openTask(id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (e) => e.ledgerId === (ledger?.id ?? null) }) }}><ByGuest e={entries[i]} /><RowCrop e={entries[i]} now={now} /></TaskRow>}
-        />
+        />}
         {entries.length === 0 && <p className="empty">Nothing open here.</p>}
       </div>
       {cleared.length > 0 && (
