@@ -134,6 +134,18 @@ describe('what is done to all of them', () => {
     expect(said.text).toBe('Nothing to change')
   })
 
+  it('gives them a priority, all alike, and each its own back', () => {
+    act({ type: 'entry/update', id: id('wash the car'), patch: { level: 3 } })
+    mark('water the ferns', 'wash the car')
+    doToMarked({ level: 1 })
+    expect([said.text, ALL.map((t) => entry(t).level ?? null), flow()]).toEqual(['2 tasks with priority 1', [1, null, null, 1], ALL])
+    said.undo()
+    expect(ALL.map((t) => entry(t).level ?? null)).toEqual([null, null, null, 3])
+    mark('wash the car', 'book the dentist')
+    doToMarked({ level: null })
+    expect([said.text, entry('wash the car').level ?? null]).toEqual(['1 task with no priority', null])
+  })
+
   it('takes back only what is still as it was left', () => {
     mark('water the ferns', 'book the dentist')
     doToMarked({ ledgerId: 'home' })

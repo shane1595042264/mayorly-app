@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { overAt, pace, restsAt, wayOf } from './hold'
+import { movedTo, overAt, pace, restsAt, wayOf } from './hold'
 
 // Four rows with a gap of two under each; the third is twice as tall.
 const ROWS = [{ top: 0, height: 50 }, { top: 52, height: 50 }, { top: 104, height: 100 }, { top: 206, height: 50 }]
@@ -19,6 +19,10 @@ describe('a row that is carried', () => {
     expect(restsAt(ROWS, 0, 2)).toBe(154)
     expect(restsAt(ROWS, 3, 1)).toBe(-154)
     expect(restsAt(ROWS, 1, 1)).toBe(0)
+  })
+  it('stands between the two it was put down between', () => {
+    const rows = ['a', 'b', 'c', 'd']
+    expect([movedTo(rows, 0, 2), movedTo(rows, 3, 1), movedTo(rows, 1, 1)].map((x) => x.join(''))).toEqual(['bcad', 'adbc', 'abcd'])
   })
   it('takes the page along at its edges alone', () => {
     expect(pace(400, 100, 700)).toBe(0)

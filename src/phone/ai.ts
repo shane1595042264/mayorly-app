@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Action, FileRef } from '@core/index'
+import { placeInShelf, type Action, type FileRef } from '@core/index'
 import type { AiPublic, ClerkNotice } from '../shared/bridge'
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { KeySync } from '../shared/ai/keysync'
@@ -141,8 +141,7 @@ export async function captureLine(text: string, start = false, files: FileRef[] 
   if (view.notice?.phase === 'done' && view.notice.at && view.notice.at >= asked) return made
   if (couch) set({ notice: { phase: 'done', text: `“${short(couch.title)}” is on the couch list`, at: Date.now() } })
   else if (entry) {
-    const ledger = s.ledgers.find((l) => l.id === entry.ledgerId)
-    set({ notice: { phase: 'done', text: ledger ? `“${short(entry.title)}” went to ${ledger.name}` : `“${short(entry.title)}” is in the tray`, at: Date.now() } })
+    set({ notice: { phase: 'done', text: entry.ledgerId ? `“${short(entry.title)}” went to ${placeInShelf(s, entry)}` : `“${short(entry.title)}” is in the tray`, at: Date.now() } })
   }
   return made
 }
@@ -207,8 +206,7 @@ export function keepAsTask() {
   asking?.()
   asking = null
   const e = engineRef.state.entries.find((x) => !before.has(x.id))
-  const ledger = engineRef.state.ledgers.find((l) => l.id === e?.ledgerId)
-  if (e) tell({ phase: 'done', text: `“${e.title.slice(0, 34)}” is a task ${ledger ? `in ${ledger.name}` : 'in the tray'}` })
+  if (e) tell({ phase: 'done', text: `“${e.title.slice(0, 34)}” is a task in ${placeInShelf(engineRef.state, e, 'the tray')}` })
 }
 export const clerkEnabled = () => clerk?.canFile() ?? false
 

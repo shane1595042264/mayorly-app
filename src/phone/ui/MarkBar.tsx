@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, useIsPresent } from 'motion/react'
-import { ArrowBendUpRight, CalendarBlank, Check, Lightning, Sun, Trash } from '@phosphor-icons/react'
-import type { Entry } from '@core/index'
+import { ArrowBendUpRight, CalendarBlank, Check, Flag, Lightning, Sun, Trash } from '@phosphor-icons/react'
+import { LEVELS, type Entry, type Level } from '@core/index'
 import { dayKey, startOfDayIn, zonedEpoch } from '../../shared/windows'
 import { titleShown } from '../../shared/links'
 import { addDays, DAY, midDate } from '../calendar'
@@ -50,7 +50,7 @@ export function MarkRow({ e, on, now, children }: { e: Entry; on: boolean; now: 
 export function MarkBar() {
   const marks = useMarks()
   const s = useMayorly()
-  const [asked, ask, close] = useOpen<'day' | 'ledger'>()
+  const [asked, ask, close] = useOpen<'day' | 'ledger' | 'level'>()
   useEffect(() => {
     if (!marks) return
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !anySheet()) stopMarks() }
@@ -74,6 +74,7 @@ export function MarkBar() {
             {button('Today', 'For today', <Sun size={21} />, go({ day: today }))}
             {button('Day', 'For a day', <CalendarBlank size={21} />, () => { tap(); ask('day') })}
             {button('Ledger', 'File to a ledger', <ArrowBendUpRight size={21} />, () => { tap(); ask('ledger') })}
+            {button('Priority', 'A priority', <Flag size={21} />, () => { tap(); ask('level') })}
             {button('Up next', rush ? 'No longer up next' : 'Up next', <Lightning size={21} weight={rush ? 'fill' : 'regular'} />, go({ rush: !rush }))}
             {button('Clear', 'Clear them', <Check size={21} />, go({ to: 'clear' }))}
             {button('Delete', 'Delete them', <Trash size={21} />, go({ to: 'delete' }), 'is-danger')}
@@ -83,6 +84,7 @@ export function MarkBar() {
       <AnimatePresence>
         {asked?.it === 'day' && <DaySheet key={`mark-day-${asked.n}`} onClose={close} />}
         {asked?.it === 'ledger' && <LedgerSheet key={`mark-ledger-${asked.n}`} onClose={close} />}
+        {asked?.it === 'level' && <LevelSheet key={`mark-level-${asked.n}`} onClose={close} />}
       </AnimatePresence>
     </>
   )
@@ -126,6 +128,26 @@ function LedgerSheet({ onClose }: { onClose: () => void }) {
         <button type="button" onClick={pick({ ledgerId: null })}><TrayArt size={20} />Tray</button>
         <button type="button" onClick={pick({ to: 'couch' })}><CouchArt size={20} />Couch</button>
       </div>
+    </Sheet>
+  )
+}
+
+/** How much they matter, all alike; what they have now is said where it is one and the same. */
+function LevelSheet({ onClose }: { onClose: () => void }) {
+  const s = useWhileUp(useMayorly())
+  const { n, all } = useWhileUp({ n: markedOnes().length, all: new Set(markedOnes().map((id) => s.entries.find((e) => e.id === id)?.level ?? null)) })
+  const pick = (level: Level | null) => () => { tap(); onClose(); doToMarked({ level }) }
+  return (
+    <Sheet title={`Priority for ${tasksSaid(n)}`} short onClose={onClose}>
+      <div className="menu mark-levels">
+        {[...LEVELS, null].map((l) => (
+          <button key={String(l)} type="button" onClick={pick(l)}>
+            <Flag size={20} weight={l ? 'fill' : 'regular'} className={l ? `is-p${l}` : ''} /><span>{l ? `Priority ${l}` : 'No priority'}</span>
+            {all.size === 1 && all.has(l) && <><Check size={18} /><span className="sr-only">as it is now</span></>}
+          </button>
+        ))}
+      </div>
+      <p className="help">1 matters most. The calendar goes by it between two that are due at the same time.</p>
     </Sheet>
   )
 }

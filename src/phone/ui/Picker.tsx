@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowCounterClockwise, CalendarBlank, ClockCounterClockwise, KeyReturn, MagnifyingGlass, NotePencil, Plus, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
-  findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, todayFrom, leisureList, matchLedger, onDeskId, openFlow, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
-  type Entry, type FoundTask, type Mode,
+  findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, todayFrom, leisureList, matchLedger, onDeskId, openFlow, prefixClerk, recentTasks, tomatoLabel, entryTomatoes, placeInShelf, sectionOf,
+  type Entry, type FoundTask, type Level, type Mode,
 } from '@core/index'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 import { act, useMayorly, useNow } from '../store'
 import { captureLine, useClerk } from '../ai'
-import { CouchArt, LedgerDot, Sheet, Tomato, TrayArt, useOpen } from './parts'
+import { CouchArt, LedgerDot, LevelFlag, Sheet, Tomato, TrayArt, useOpen } from './parts'
 import { Over } from './SetupParts'
 import { SupersetSheet } from './Supersets'
 import { AnimatePresence, motion } from 'motion/react'
@@ -124,7 +124,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
         <button type="button" className={`row ${e.id === onDesk ? 'on' : ''}`} onClick={() => pickEntry(e)}>
           <span className="row-main">
             <span className="row-title">{titleShown(e.title)}</span>
-            {e.id === onDesk ? <span className="row-sub">On the desk now</span> : e.estimateMin ? <span className="row-sub">{e.estimateMin} min</span> : null}
+            {e.id === onDesk ? <span className="row-sub">On the desk now</span> : e.level || e.estimateMin ? <span className="row-sub"><LevelFlag level={e.level} />{e.estimateMin ? `${e.estimateMin} min` : ''}</span> : null}
           </span>
           {crop >= 0.1 && <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span>}
         </button>
@@ -194,7 +194,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
     const f = prefixClerk.file(q.trim(), s.ledgers)
     const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
     const named = !!ledger || !!f.leisure || !!f.chore
-    const where = f.chore ? 'Goes to the chores' : f.leisure ? 'Goes to the couch, one coin a block' : ledger ? `Goes to ${ledger.name}` : keys ? 'The clerk files it' : 'Goes to the tray'
+    const where = f.chore ? 'Goes to the chores' : f.leisure ? 'Goes to the couch, one coin a block' : ledger ? `Goes to ${placeInShelf(s, f)}` : keys ? 'The clerk files it' : 'Goes to the tray'
     // How to file by ledger is a line of its own under the list, shown when nothing matched.
     // A first word that names a ledger, typed without its colon, gets the hint for that ledger.
     // The hint shows only when the first word is (nearly) a ledger's name or code, typed without
@@ -267,13 +267,13 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
     setFlash(go[0])
     setTimeout(go[1], 60)
   }
-  const resultRow = (key: string, i: number, icon: ReactNode, title: string, sub: string | ReactNode[], onClick: () => void, opts: { on?: boolean; end?: ReactNode; add?: boolean; more?: string | (() => void) } = {}) => {
+  const resultRow = (key: string, i: number, icon: ReactNode, title: string, sub: string | ReactNode[], onClick: () => void, opts: { on?: boolean; end?: ReactNode; add?: boolean; level?: Level | null; more?: string | (() => void) } = {}) => {
     const face = <motion.button type="button" key={key} className={`row search-row ${opts.on ? 'on' : ''} ${opts.add ? 'add' : ''} ${flash === key ? 'pressing' : ''} ${opts.end === returnMark ? 'target' : ''}`} onClick={onClick} initial={{ opacity: 0.3, y: 6 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.18, delay: Math.min(i, 8) * 0.02, ease: [0.22, 1, 0.36, 1] } }} whileTap={{ scale: 0.98 }}>
       <span className="glyph">{icon}</span>
       <span className="row-main">
         <span className="row-title">{opts.add ? title : marked(title, words)}</span>
         {/* The subtitle is marked only for a word the title does not show (a ledger name, "tray"). */}
-        <span className="row-sub">{opts.add || typeof sub !== 'string' ? sub : marked(sub, words.filter((w) => w.length >= 2 && !holdsWord(title, w)))}</span>
+        <span className="row-sub"><LevelFlag level={opts.level} />{opts.add || typeof sub !== 'string' ? sub : marked(sub, words.filter((w) => w.length >= 2 && !holdsWord(title, w)))}</span>
       </span>
       {opts.end}
     </motion.button>
@@ -292,7 +292,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
       : f.kind === 'cleared' && e ? () => reopen(e)
       : f.kind === 'couch' && !f.off ? () => pickLeisure(f.id)
       : () => { tap(); openTask(f.id) }
-    return resultRow(`under-${f.id}`, i, icon, f.title, sub, go, f.kind === 'event' ? {} : { more: f.id, on: f.id === onDesk })
+    return resultRow(`under-${f.id}`, i, icon, f.title, sub, go, f.kind === 'event' ? {} : { more: f.id, on: f.id === onDesk, level: f.kind === 'entry' ? e?.level : null })
   }
   const returnMark = <span className="return-mark" aria-label="Return picks this"><KeyReturn size={16} /></span>
 
@@ -381,11 +381,12 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
                 const e = f.entry
                 const l = s.ledgers.find((x) => x.id === e.ledgerId)
                 const crop = entryTomatoes(s, e.id, now)
+                const under = sectionOf(s, e)
                 // A search by ledger code (lgl) shows the code, so the mark shows why the row is here.
                 const byCode = !!l && words.some((w) => w.length >= 2 && l.code.toLowerCase().startsWith(w) && !foldSearch(e.title).includes(w))
-                const sub = e.id === onDesk ? 'On the desk now' : `${l ? `${l.name}${byCode ? ` (${l.code})` : ''}` : 'Tray'}${e.estimateMin ? `, ${e.estimateMin} min` : ''}`
+                const sub = e.id === onDesk ? 'On the desk now' : `${l ? `${l.name}${byCode ? ` (${l.code})` : ''}${under ? `, ${under.name}` : ''}` : 'Tray'}${e.estimateMin ? `, ${e.estimateMin} min` : ''}`
                 const end = top === f || (target === 'desk' && i === 0) ? returnMark : crop >= 0.1 ? <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span> : null
-                return resultRow(e.id, i, l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />, e.title, sub, () => pick(f), { more: e.id, on: e.id === onDesk, end })
+                return resultRow(e.id, i, l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />, e.title, sub, () => pick(f), { more: e.id, on: e.id === onDesk, level: e.id === onDesk ? null : e.level, end })
               })}
               {sets.map((x, i) => resultRow(`set-${x.id}`, found.length + i, <Repeat size={18} />, x.name || 'Superset', x.id === runningSet?.id ? 'Superset, running now' : 'Superset, starts at its first slot', () => (x.id === runningSet?.id ? toTimer() : deploySet(x.id)), { more: () => showSet(x.id), end: target === 'set' && i === 0 ? returnMark : null }))}
               {cleared.map((e, i) => resultRow(`done-${e.id}`, found.length + sets.length + i, <ArrowCounterClockwise size={18} />, e.title, `Cleared ${e.doneAt! >= todayFrom(s, now) ? 'today' : dayOf(e.doneAt!, now)}, reopens it`, () => reopen(e), { more: e.id, end: target === 'cleared' && i === 0 ? returnMark : null }))}

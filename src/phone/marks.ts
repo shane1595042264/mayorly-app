@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { BATCH_MAX, onDeskId, switchToAction, type Action, type Id, type MayorlyState } from '@core/index'
+import { BATCH_MAX, levelSaid, onDeskId, switchToAction, type Action, type Id, type Level, type MayorlyState } from '@core/index'
 import { dayKey, startOfDayIn } from '../shared/windows'
 import { backFrom, changedIn } from '../shared/more'
 import { deskEnd } from '../shared/switchlog'
@@ -56,13 +56,13 @@ export function hideMarkable(list: object) {
 }
 
 /** What the bar does to them. A day is any moment of it. */
-export type ToAll = { to: 'clear' | 'delete' | 'couch' } | { day: number } | { ledgerId: Id | null } | { rush: boolean }
+export type ToAll = { to: 'clear' | 'delete' | 'couch' } | { day: number } | { ledgerId: Id | null } | { rush: boolean } | { level: Level | null }
 
 /** The one act it is: the plan is made again once, the account is written once, and one Undo has all of it. */
 export function batchOf(ids: Id[], what: ToAll, tz: string): Action {
   if ('to' in what) return { type: 'entry/batch', ids, to: what.to }
   if ('day' in what) return { type: 'entry/batch', ids, to: { day: dayKey(startOfDayIn(what.day, tz) + DAY / 2, tz) } }
-  return { type: 'entry/batch', ids, patch: 'rush' in what ? { rush: what.rush } : { ledgerId: what.ledgerId } }
+  return { type: 'entry/batch', ids, patch: what }
 }
 
 /** "3 tasks", in what is said of them. */
@@ -72,6 +72,7 @@ export function saidOf(n: number, what: ToAll, s: MayorlyState, now: number): st
   if ('to' in what) return what.to === 'clear' ? `Cleared ${all}` : what.to === 'delete' ? `Deleted ${all}` : `${all} moved to the couch list`
   if ('ledgerId' in what) return `${all} moved to ${s.ledgers.find((l) => l.id === what.ledgerId)?.name ?? 'the tray'}`
   if ('rush' in what) return what.rush ? `${all} up next` : `${all} no longer up next`
+  if ('level' in what) return `${all} with ${levelSaid(what.level)}`
   const tz = s.settings.calendar.tz
   return `${all} for ${dayWord(startOfDayIn(what.day, tz), startOfDayIn(now, tz), tz)}`
 }

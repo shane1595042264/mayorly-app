@@ -22,7 +22,7 @@ import { listLines, newLines } from '../tasks'
 import { setSaid, slotsSaid } from '../supersets'
 import { closeTalk, giveLine, talkLeft, useTalk, wayOf } from '../told'
 import { keepTyped } from '../typed'
-import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid, type FileRef } from '@core/index'
+import { findTasks, foldSearch, levelSaid, onDeskId, placeInShelf, prefixClerk, readLine, whenSaid, type FileRef } from '@core/index'
 import { OrderCard } from './Order'
 import { CouchArt, LedgerDot, Sheet, TrayArt } from './parts'
 import { marked } from './Picker'
@@ -76,9 +76,11 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const way = several || held.files.length ? null : wayOf(text, s)
   const set = several ? null : supersetIn(text, s, () => crypto.randomUUID())
   const read = useLineRead(s, text, 'capture', !several && !way && !set)
-  // When, as the words say it, for whoever hears the page: "due Fri 5 PM", "rings tomorrow 9 AM".
+  // When, as the words say it, for whoever hears the page: "due Fri 5 PM", "rings tomorrow 9 AM"; how much it matters, and under which heading.
   const tz = s.settings.calendar.tz
-  const when = !several && !way && text.trim() ? whenSaid(readLine(text, s.ledgers, Date.now(), tz, s.settings.reminders.morningMin, read.asIs), Date.now(), tz).replace(/^, (.)/, (_, c: string) => c.toUpperCase()) : ''
+  const is = !several && !way && text.trim() ? readLine(text, s.ledgers, Date.now(), tz, s.settings.reminders.morningMin, read.asIs) : null
+  const when = is ? whenSaid(is, Date.now(), tz).slice(2) : ''
+  const heard = [when, is?.level ? levelSaid(is.level) : '', is?.sectionId ? `in ${placeInShelf(s, is)}` : ''].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())
   const existing = !several && !way && !set && text.trim().length >= 3 ? findTasks(s, text, 3) : []
   // Under the buttons, so they never move as you type; held as they were once one is tapped.
   const [leaving, setLeaving] = useState<typeof existing | null>(null)
@@ -257,7 +259,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
       </div>
       {set ? <p className={set.ok ? 'help' : 'error'} role="status" style={{ marginTop: 10, marginBottom: 0 }}>{set.ok ? `${slotsSaid(s, set.superset)}. ${setSaid(set.superset)}.` : set.error}</p>
         : way ? <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{wayWords(way)}</p>
-          : when && <p className="sr-only" role="status">{when}</p>}
+          : heard && <p className="sr-only" role="status">{heard}</p>}
       <PartChips line={read} size={16} onPress={tap} />
       {!several && !way && !when && isOrderUnread(text) && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{UNREAD}</p>}
       <FilesHeld held={held} />

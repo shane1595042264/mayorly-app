@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { animate, motion, useDragControls, useIsPresent, useMotionValue, useMotionValueEvent, useTransform, type HTMLMotionProps, type PanInfo } from 'motion/react'
-import { Couch, Minus, Plus, Tray } from '@phosphor-icons/react'
-import type { Ledger } from '@core/index'
+import { Couch, Flag, Minus, Plus, Tray } from '@phosphor-icons/react'
+import { levelSaid, type Ledger, type Level } from '@core/index'
 import { art } from '../../renderer/src/lib/art'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
@@ -35,6 +35,13 @@ export function TrayArt({ size = 16 }: { size?: number }) {
 export function LedgerDot({ ledger }: { ledger: Ledger | null | undefined }) {
   return <i className="dot" style={ledger ? { background: THEME_COLORS[ledger.theme ?? 'amber'] } : undefined} aria-hidden />
 }
+
+/** What a task's row says to the eye, and the same in words to somebody who hears it. */
+export const Said = ({ show, say, icon, className }: { show?: string; say: string; icon?: ReactNode; className?: string }) => (
+  <span className={`mark ${className ?? ''}`}><span aria-hidden>{icon}{show}</span><span className="sr-only">{say}, </span></span>
+)
+/** How much a task matters, first on its row: a small flag with its number. A task with none has none. */
+export const LevelFlag = ({ level }: { level: Level | null | undefined }) => (level ? <Said show={String(level)} say={levelSaid(level)} icon={<Flag size={13} weight="fill" />} className={`is-level is-p${level}`} /> : null)
 
 /**
  * A panel from the bottom: the picker, a form, a menu. Done closes it; a form whose own button

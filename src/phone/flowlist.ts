@@ -28,8 +28,8 @@ export function flowSaid(s: MayorlyState, now: number): string {
   return [`${n.all} open`, ...(today ? [`${today} for today`] : []), ...(late ? [`${late} late`] : [])].join(', ')
 }
 
-/** A list a task's sheet was opened from: how it is said ("in Home") and whether a task stands in it, asked of the task as it is by then. */
-export interface Seen { said: string; holds: (e: Entry) => boolean }
+/** A list a task's sheet was opened from: how it is said ("in Home") and whether a task stands in it, asked of the task as it is by then. `ledgerId`: the page of that ledger, whose sections it is moved by. */
+export interface Seen { said: string; holds: (e: Entry) => boolean; ledgerId?: string | null }
 
 /** The list a row of a group is seen in; null where that is the whole flow, or one that goes by something else than the flow's order. */
 export function seenIn(s: MayorlyState, g: FlowGroup): Seen | null {

@@ -35,6 +35,15 @@ describe('recently added', () => {
     expect(recentlyAdded(moved, NOW).find((r) => r.id === 'sorted')).toMatchObject({ guess: false })
   })
 
+  it('knows how much a task matters and what it stands under', () => {
+    const ctx = { now: NOW, newId: () => 'fern', random: () => 0.5, device: 'here' }
+    const s = state()
+    const under = reduce(s, { type: 'section/add', ledgerId: s.ledgers[0].id, name: 'Garden' }, ctx).state
+    const sectionId = under.ledgers[0].sections![0].id
+    const now = reduce(under, { type: 'entry/add', title: 'water the ferns', ledgerId: s.ledgers[0].id, estimateMin: null, level: 2, sectionId }, ctx).state
+    expect(recentlyAdded(now, NOW)[0]).toMatchObject({ title: 'water the ferns', level: 2, sectionId })
+  })
+
   it('looks back a week, at most as many as asked', () => {
     const s = state()
     expect(recentlyAdded(s, NOW)).toEqual([])

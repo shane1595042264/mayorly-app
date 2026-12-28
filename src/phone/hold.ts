@@ -29,6 +29,12 @@ export function restsAt(rows: Stood[], from: number, to: number): number {
   return is.top - was.top
 }
 
+/** The rows as they stand with that one put down. */
+export function movedTo(ids: string[], from: number, to: number): string[] {
+  const rest = ids.filter((_, i) => i !== from)
+  return [...rest.slice(0, to), ids[from], ...rest.slice(to)]
+}
+
 /** Pixels a frame the page goes along with a finger near its edges: faster the nearer, still in the middle. */
 export function pace(y: number, top: number, bottom: number, edge = 96, most = 14): number {
   if (y < top + edge) return -Math.ceil(most * Math.min(1, (top + edge - y) / edge))

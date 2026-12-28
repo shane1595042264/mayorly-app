@@ -19,8 +19,9 @@
 .mark-head > p { font-size: calc(15 * var(--px)); color: var(--muted); }
 .mark-head b { font-weight: 600; color: var(--text); }
 .mark-head > .btn { min-height: 40px; height: auto; padding: 4px 14px; }
-.mark-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(52 * var(--px)), 1fr)); gap: 2px; margin-top: 6px; border-radius: var(--r-row); overflow: hidden; }
-.mark-acts > button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 56px; padding: 6px 2px; background: var(--surface); font-size: calc(12 * var(--px)); font-weight: 500; line-height: 1.2; }
+/* All seven in one row for as long as each has 46 px, which a phone 375 px wide just gives them; else four and three, and both rows are full. */
+.mark-acts { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; border-radius: var(--r-row); overflow: hidden; }
+.mark-acts > button { flex: 1 1 clamp(0px, calc((334 * var(--px) - 100%) * 999), 24%); min-width: 0; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 56px; padding: 6px 0; background: var(--surface); font-size: min(calc(11 * var(--px)), 5.6vw); font-weight: 500; line-height: 1.2; white-space: nowrap; }
 .mark-acts > button:active { background: var(--raised); }
 .mark-acts > button:disabled { color: var(--meta); }
 .mark-acts > .is-danger:not(:disabled) { color: var(--danger); }
