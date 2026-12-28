@@ -3,7 +3,10 @@ import {
   type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset, cleanTags, NOTES_MAX, typedWait,
 } from '../core/index'
 import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
+import { afterChange, comesText, eventAt, eventOften, seriesOf, type EventOn, type EventPatch, type Reach } from '../core/calevents'
+import { dayAt } from '../core/when'
 import { GLYPH_NAMES } from './glyph-names'
+import { recipeAgain, recipeTyped, recipeWhen } from './recipes'
 import { couchFull, entryFull, findLedger, ledgerOf, local, minutes, taskTitle, ToolError, when, zoneOf } from './views'
 import { choresOut } from './settingsform'
 import { dayKey, startOfDayIn, zonedEpoch } from './windows'
@@ -580,17 +583,24 @@ export function market(d: Draft, p: MarketEdit) {
 
 // ---- The calendar ----
 
-export interface EventEdit { title?: string; start?: string; end?: string; minutes?: number; entry_id?: string | null; note?: string; /** Rings so many minutes ahead; null never. */ remind_min?: number | null }
+export interface EventEdit {
+  title?: string; start?: string; end?: string; minutes?: number; entry_id?: string | null; note?: string; /** Rings so many minutes ahead; null never. */ remind_min?: number | null
+  /** How often it comes back, in words, "once" or null for no more; the last day it may, or so many times. */
+  repeat?: string | null; until?: string | null; times?: number
+  /** Of one that comes back: this one alone, it and the later ones, or all of them. */
+  which?: Reach
+}
 
-const eventOr = (s: MayorlyState, id: string) => {
-  const e = s.calendar.events.find((x) => x.id === id)
+/** One made in Mayorly by its id, or one day of one that comes back by the id that says both. */
+const eventOr = (s: MayorlyState, id: string): EventOn => {
+  const e = eventAt(s, id)
   if (!e) throw new ToolError(`No event made in Mayorly has the id ${id}. mayorly_get_plan gives event ids. Busy time from an outside calendar can only be changed in that calendar.`)
   return e
 }
-const eventOut = (s: MayorlyState, id: string) => {
-  const e = eventOr(s, id)
+const eventOut = (s: MayorlyState, e: EventOn, now: number) => {
   const tz = zoneOf(s)
-  return { event_id: e.id, title: e.title, start: local(e.start, tz), end: local(e.end, tz), entry_id: e.entryId, note: e.note ?? null, ...(e.remindMin === undefined ? {} : { remind_min: e.remindMin }), time_zone: tz }
+  const repeats = comesText(e, dayAt(now, tz))
+  return { event_id: e.id, title: e.title, start: local(e.start, tz), end: local(e.end, tz), entry_id: e.entryId, note: e.note ?? null, ...(e.remindMin === undefined ? {} : { remind_min: e.remindMin }), ...(repeats ? { repeats } : {}), time_zone: tz }
 }
 function span(s: MayorlyState, p: EventEdit, was?: { start: number; end: number }) {
   const tz = zoneOf(s)
@@ -603,6 +613,22 @@ function span(s: MayorlyState, p: EventEdit, was?: { start: number; end: number 
   if (end - start > 86_400_000) throw new ToolError('An event lasts a day at most. Make one for each day.')
   return { start, end }
 }
+/** How often it comes, and until when, as it was said. A time said along is the start's to say. */
+function often(s: MayorlyState, p: EventEdit, start: number): Pick<EventPatch, 'repeat' | 'until' | 'times'> {
+  const out: ReturnType<typeof often> = {}
+  if (p.repeat !== undefined) {
+    const x = eventOften(p.repeat ?? 'once', start, zoneOf(s))
+    if (!x) throw new ToolError(`"${p.repeat}" is not a repeat Mayorly can read. Say it as ${OFTEN_HOW}.`)
+    Object.assign(out, { repeat: x.repeat, ...(x.until ? { until: x.until } : {}), ...(x.times ? { times: x.times } : {}) })
+  }
+  if (p.until != null && p.times !== undefined) throw new ToolError('Give until or times, not both.')
+  if (p.until !== undefined) {
+    out.until = p.until === null ? null : cleanDay(p.until.trim())
+    if (p.until !== null && !out.until) throw new ToolError(`"${p.until}" is not a day. until is YYYY-MM-DD, the last day it may come.`)
+  }
+  if (p.times !== undefined) out.times = p.times
+  return out
+}
 
 export function addEvent(d: Draft, p: EventEdit) {
   const { start, end } = span(d.s, p)
@@ -610,26 +636,48 @@ export function addEvent(d: Draft, p: EventEdit) {
   if (e && e.doneAt !== null) throw new ToolError(`"${e.title}" is cleared.`)
   if (e && end <= d.ctx.now) throw new ToolError('That time has passed, so no work can be planned there.')
   if (!e && !p.title?.trim()) throw new ToolError('An event needs a title, or an entry_id to plan work on.')
-  d.do({ type: 'calendar/event-add', title: p.title ?? '', start, end, entryId: e?.id ?? null, note: p.note, ...(p.remind_min === undefined ? {} : { remindMin: p.remind_min }) })
-  const ev = eventOut(d.s, d.s.calendar.events.at(-1)!.id)
-  return { summary: `${e ? 'Pinned' : 'Added'} "${ev.title}", ${when(start, ev.time_zone)} to ${when(end, ev.time_zone)}. The planner works around it.`, event: ev }
+  const { repeat, ...ends } = often(d.s, p, start)
+  if (e && repeat) throw new ToolError('Time for an entry is planned once. An entry that comes back has a repeat of its own (mayorly_update_entry); an event that comes back is not for an entry.')
+  if (!repeat && (ends.until || ends.times)) throw new ToolError('until and times are for an event with a repeat.')
+  d.do({ type: 'calendar/event-add', title: p.title ?? '', start, end, entryId: e?.id ?? null, note: p.note, ...(p.remind_min === undefined ? {} : { remindMin: p.remind_min }), ...(repeat ? { repeat, ...ends } : {}) })
+  const ev = eventOut(d.s, d.s.calendar.events.at(-1)!, d.ctx.now)
+  // The first of its days may be a later one than the day that was said.
+  const made = d.s.calendar.events.at(-1)!
+  return { summary: `${e ? 'Pinned' : 'Added'} "${ev.title}", ${ev.repeats ? `${ev.repeats}, first ` : ''}${when(made.start, ev.time_zone)} to ${when(made.end, ev.time_zone)}. The planner works around it.`, event: ev }
 }
 
-export function updateEvent(d: Draft, id: string, p: EventEdit) {
+export function updateEvent(d: Draft, id: string, { which, ...p }: EventEdit) {
   if (!given(p)) throw new ToolError(NOTHING)
   const e = eventOr(d.s, id)
   const moved = p.start !== undefined || p.end !== undefined || p.minutes !== undefined
   const entryId = p.entry_id === undefined ? undefined : p.entry_id === null ? null : openOr(d.s, p.entry_id).id
-  d.do({ type: 'calendar/event-update', id, patch: { title: p.title, note: p.note, ...(entryId === undefined ? {} : { entryId }), ...(moved ? span(d.s, p, e) : {}), ...(p.remind_min === undefined ? {} : { remindMin: p.remind_min }) } })
-  const ev = eventOut(d.s, id)
-  return { summary: `Updated "${ev.title}": ${ev.start} to ${ev.end}.`, event: ev }
+  const to = moved ? span(d.s, p, e) : undefined
+  const comes = often(d.s, p, to?.start ?? e.start)
+  const again = Object.keys(comes).length > 0
+  if (which && !seriesOf(d.s, id)) throw new ToolError(`"${e.title}" comes once, so which is not for it.`)
+  if (which === 'one' && again) throw new ToolError('One of them alone cannot come more often, or longer. Give which: "later" or "all".')
+  if (entryId && (comes.repeat || (seriesOf(d.s, id) && which && which !== 'one'))) throw new ToolError('Time for an entry is planned once, so an event that comes back is not for an entry.')
+  if (e.entryId && comes.repeat && entryId !== null) throw new ToolError('Time for an entry is planned once. An entry that comes back has a repeat of its own (mayorly_update_entry).')
+  // What was before is as it was, unless all of them were meant.
+  const scope = which ?? (again && e.series ? 'later' : undefined)
+  d.do({ type: 'calendar/event-update', id, ...(scope ? { scope } : {}), patch: { title: p.title, note: p.note, ...(entryId === undefined ? {} : { entryId }), ...(to ?? {}), ...comes, ...(p.remind_min === undefined ? {} : { remindMin: p.remind_min }) } })
+  const is = scope === 'later' || scope === 'all' ? afterChange(d.s, id, to?.start ?? e.start) : eventAt(d.s, id)
+  if (!is) throw new ToolError(`Mayorly did not change "${e.title}" that way.`)
+  const ev = eventOut(d.s, is, d.ctx.now)
+  const said = !e.series || !scope ? (e.series ? ', this one alone' : '') : scope === 'one' ? ', this one alone' : scope === 'later' ? ', it and the later ones' : ', all of them'
+  return { summary: `Updated "${ev.title}": ${ev.start} to ${ev.end}${ev.repeats && scope !== 'one' ? `, ${ev.repeats}` : ''}${said}.`, event: ev }
 }
 
-export function deleteEvent(d: Draft, id: string) {
+export function deleteEvent(d: Draft, id: string, which?: Reach) {
   // Events have no trash, so the whole event is said back.
-  const ev = eventOut(d.s, id)
-  d.do({ type: 'calendar/event-delete', id })
-  return { summary: `Deleted "${ev.title}" (${ev.start} to ${ev.end}) from the calendar.`, deleted: ev }
+  const e = eventOr(d.s, id)
+  const ev = eventOut(d.s, e, d.ctx.now)
+  const series = seriesOf(d.s, id)
+  if (which && !series) throw new ToolError(`"${e.title}" comes once, so which is not for it.`)
+  const scope = which ?? (series ? (e.series ? 'one' : 'all') : undefined)
+  d.do({ type: 'calendar/event-delete', id, ...(scope ? { scope } : {}) })
+  const what = scope === 'one' ? `, this one alone; it still comes ${ev.repeats}` : scope === 'later' ? ', it and the later ones' : scope === 'all' ? ', all of them' : ''
+  return { summary: `Deleted "${ev.title}" (${ev.start} to ${ev.end}) from the calendar${what}.`, deleted: ev }
 }
 
 export function setWorkDay(d: Draft, day: string, off: boolean) {
@@ -657,7 +705,8 @@ export function outsideCalendar(d: Draft, id: string, p: { label?: string; keep_
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const recipeOut = (r: Recipe) => ({
   id: r.id, name: r.name, line: r.line, estimate_min: r.estimateMin, start: r.start, enabled: r.enabled,
-  ...(r.when.kind === 'daily' ? { daily: { days: r.when.days, at: clock(r.when.at), on_holidays: r.when.holidays } } : { key: r.when.key }),
+  ...(r.when.kind === 'daily' ? { daily: { days: r.when.days, at: clock(r.when.at), on_holidays: r.when.holidays } } : r.when.kind === 'repeat' ? { repeat: recipeTyped(r.when), at: clock(r.when.at) } : { key: r.when.key }),
+  ...(r.notes ? { notes: r.notes } : {}), ...(r.steps ? { steps: r.steps } : {}),
 })
 export const rulesView = (s: MayorlyState) => ({
   summary: `${s.houseRules.length} house rules and ${s.recipes.length} recipes.`,
@@ -797,7 +846,7 @@ export function chore(d: Draft, p: ChoreEdit) {
   }
 }
 
-export interface RecipeEdit { action: 'add' | 'update' | 'delete' | 'run'; id?: string; name?: string; line?: string; estimate_min?: number | null; start?: boolean; enabled?: boolean; daily?: { days: 'workdays' | 'weekdays' | 'everyday'; at: string; on_holidays?: boolean }; key?: string }
+export interface RecipeEdit { action: 'add' | 'update' | 'delete' | 'run'; id?: string; name?: string; line?: string; estimate_min?: number | null; start?: boolean; enabled?: boolean; daily?: { days: 'workdays' | 'weekdays' | 'everyday'; at: string; on_holidays?: boolean }; /** On other days, in words, at a time of the day. */ repeat?: string; at?: string; key?: string; notes?: string; steps?: string[] }
 
 export function recipe(d: Draft, p: RecipeEdit) {
   const old = p.action === 'add' ? null : d.s.recipes.find((r) => r.id === p.id)
@@ -814,19 +863,34 @@ export function recipe(d: Draft, p: RecipeEdit) {
     if (!e) throw new ToolError(`"${old!.name}" made nothing: today's entry was deleted, or its line has no title.`)
     return { summary: `Today's "${e.title}" is ${e.doneAt === null ? 'in the flow' : 'already cleared'}.`, entry: entryFull(d.s, e, d.ctx.now) }
   }
-  if (p.daily && p.key) throw new ToolError('A recipe runs daily or on a key, not both.')
-  const at = p.daily ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(p.daily.at) : null
-  if (p.daily && !at) throw new ToolError('at is a time of day, such as 09:00.')
-  const when = p.daily ? { kind: 'daily' as const, days: p.daily.days, at: Number(at![1]) * 60 + Number(at![2]), holidays: p.daily.on_holidays ?? false } : p.key ? { kind: 'key' as const, key: p.key } : old?.when
-  if (!when || !(p.line ?? old?.line)?.trim()) throw new ToolError('A new recipe needs a line, and when it runs: daily or key.')
+  if ([p.daily, p.repeat, p.key].filter((x) => x !== undefined).length > 1) throw new ToolError('A recipe runs daily, on a repeat or on a key: one of them.')
+  const minute = (text: string) => {
+    const at = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text)
+    if (!at) throw new ToolError('at is a time of day, such as 09:00.')
+    return Number(at[1]) * 60 + Number(at[2])
+  }
+  const had = old?.when.kind === 'key' ? undefined : old?.when
+  const at = p.at !== undefined ? minute(p.at) : undefined
+  let made: Recipe['when'] | undefined = p.daily ? { kind: 'daily', days: p.daily.days, at: minute(p.daily.at), holidays: p.daily.on_holidays ?? false } : p.key ? { kind: 'key', key: p.key.trim() } : undefined
+  if (p.repeat !== undefined) {
+    const w = recipeWhen(p.repeat, d.ctx.now, zoneOf(d.s), at ?? had?.at ?? 9 * 60)
+    if (!w) throw new ToolError(`"${p.repeat}" is not a repeat a recipe can have. Say it as every friday, weekdays, every 3 days, every 2 weeks on mon, or monthly on the 1st.`)
+    // The time by itself, where both were said.
+    made = recipeAgain(had, at === undefined ? w : { ...w, at })
+  } else if (at !== undefined && !made) {
+    if (!had) throw new ToolError('at goes with a repeat.')
+    made = { ...had, at }
+  }
+  const when = made ?? old?.when
+  if (!when || !(p.line ?? old?.line)?.trim()) throw new ToolError('A new recipe needs a line, and when it runs: daily, a repeat or a key.')
   const id = old?.id ?? d.ctx.newId()
-  const r: Recipe = { id, name: p.name ?? old?.name ?? '', line: p.line ?? old!.line, when, estimateMin: p.estimate_min !== undefined ? p.estimate_min : old?.estimateMin ?? null, start: p.start ?? old?.start ?? false, enabled: p.enabled ?? old?.enabled ?? true, createdAt: old?.createdAt ?? d.ctx.now }
-  // Adding one again under its id replaces it; the plain update cannot change when it runs. Taken off first, so a full list still takes it back.
-  if (old && (p.daily || p.key)) {
-    d.do({ type: 'recipe/remove', id })
-    d.do({ type: 'recipe/add', recipe: r })
-  } else d.do(old ? { type: 'recipe/update', id, patch: { name: r.name, line: r.line, estimateMin: r.estimateMin, start: r.start, enabled: r.enabled } } : { type: 'recipe/add', recipe: r })
+  const r: Recipe = {
+    id, name: p.name ?? old?.name ?? '', line: p.line ?? old!.line, when, estimateMin: p.estimate_min !== undefined ? p.estimate_min : old?.estimateMin ?? null, start: p.start ?? old?.start ?? false, enabled: p.enabled ?? old?.enabled ?? true, createdAt: old?.createdAt ?? d.ctx.now,
+    notes: p.notes ?? old?.notes, steps: p.steps ?? old?.steps,
+  }
+  const { id: _id, createdAt: _at, ...patch } = r
+  d.do(old ? { type: 'recipe/update', id, patch } : { type: 'recipe/add', recipe: r })
   const out = d.s.recipes.find((x) => x.id === id)
-  if (!out) throw new ToolError('Mayorly did not take that recipe. A key needs a modifier and one letter or digit, such as Alt+Shift+W, and there is room for 40 recipes.')
+  if (!out || out.when.kind !== when.kind || (out.when.kind === 'key' && out.when.key !== (when as { key: string }).key)) throw new ToolError('Mayorly did not take that recipe. A key needs a modifier and one letter or digit, such as Alt+Shift+W, and there is room for 40 recipes.')
   return { summary: `${old ? 'Updated' : 'Added'} the recipe "${out.name}".`, recipe: recipeOut(out) }
 }

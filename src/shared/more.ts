@@ -8,10 +8,12 @@
  * undoes it. voice.ts runs it. Every sentence about what was done is made here from the state, never by the AI.
  */
 import {
-  againId, askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, oftenSaid, onItsDay, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
+  againId, askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cleanDay, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, oftenSaid, onItsDay, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
   type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings, openTasks, waitSaid,
 } from '../core/index'
+import { comesBack, comesText, eventAt, eventsIn, linkOf, nextOn, type EventOn, type Reach } from '../core/calevents'
 import { sameValue } from '../core/same'
+import { dayAt } from '../core/when'
 import * as edits from './edits'
 import { Sketch, type Draft } from './edits'
 import { GLYPH_NAMES } from './glyph-names'
@@ -19,6 +21,7 @@ import { choreLine, lateText, oftenText } from './chores'
 import { IMPACT_STYLES } from './impact'
 import { accountPatch, calendarOut, choresOut, remindersOut, clerkOut, computerOut, computerPatch, SETTINGS_FORM, ACCELERATOR, DAYS, timerOut, type AccountEdit, type ComputerEdit, type Field, type Form } from './settingsform'
 import { plain } from './meaning'
+import { recipeTyped, recipeWhen } from './recipes'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
 import { startOfDayIn, wallClock, workOn } from './windows'
 
@@ -149,11 +152,14 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   put('t', `In the trash${s.trash.length > MOST.trash ? ` (${s.trash.length} in all, the newest)` : ''}`, [...s.trash].sort((x, y) => y.deletedAt - x.deletedAt).slice(0, MOST.trash), (x) => `${title(x.title)} ${code(x.ledgerId)}, deleted ${dayText(x.deletedAt, tz)}`)
 
   const until = ahead.at(-1)! + DAY
-  const events = [...s.calendar.events].filter((e) => e.end > week[5]).sort((x, y) => x.start - y.start)
+  // One that comes back is told once, as it comes next, and one of it that was changed by itself beside it.
+  const events = s.calendar.events.flatMap((e) => ((on) => (on ? [{ ...on, id: e.id, title: e.title, again: comesBack(e) ? comesText(e, dayAt(now, tz)) : '' }] : []))(comesBack(e) ? nextOn(s, e, now) : e.end > week[5] ? e : null)).sort((x, y) => x.start - y.start)
+  const itsOff = (e: CalEvent) => (e.skip ?? []).filter((d) => d >= dayAt(now, tz)).slice(0, 5)
+  const itsSeries = (e: CalEvent) => ((l) => (l ? events.findIndex((x) => x.id === l.series && x.again) + 1 : 0))(linkOf(e.id))
   const heard = new Set(foldSearch(a.words ?? '').split(' ').filter((w) => w.length > 2))
   // Its note goes along only where the words may be about it.
   const about = (e: CalEvent) => foldSearch(e.title).split(' ').some((w) => w.length > 2 && heard.has(w))
-  put('v', 'Events on the calendar', events.slice(0, MOST.events), (e) => `${title(e.title)} ${stamp(e.start, tz)} to ${dayText(e.end, tz) === dayText(e.start, tz) ? clockText(e.end, tz) : stamp(e.end, tz)}${facts([e.entryId && called.get(e.entryId) && `work on ${called.get(e.entryId)}`, e.note && (about(e) ? `note: ${quoted(e.note, 200)}` : 'has a note')])}`)
+  put('v', 'Events on the calendar', events.slice(0, MOST.events), (e) => `${title(e.title)} ${stamp(e.start, tz)} to ${dayText(e.end, tz) === dayText(e.start, tz) ? clockText(e.end, tz) : stamp(e.end, tz)}${facts([e.again && `comes back ${e.again}; this is the next one`, e.again && itsOff(e).length > 0 && `not on ${itsOff(e).join(', ')}`, !e.again && itsSeries(e) > 0 && `the ${linkOf(e.id)!.day} one of v${itsSeries(e)}, changed by itself`, e.entryId && called.get(e.entryId) && `work on ${called.get(e.entryId)}`, e.note && (about(e) ? `note: ${quoted(e.note, 200)}` : 'has a note')])}`)
   /** What there was no room for: a day further on would read as free. */
   const rest = (list: { start: number }[], most: number) => (list.length > most ? [`and ${list.length - most} more from ${dayText(list[most].start, tz)} on, not shown`] : [])
   out.push(...rest(events, MOST.events))
@@ -177,7 +183,7 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   if (bought.length) out.push(`Bought last: ${bought.map((p) => `${title(p.title)} ${stamp(p.at, tz)}${now - p.at <= MARKET_UNDO_MS ? ' (can be given back)' : ''}`).join('; ')}`)
 
   put('s', 'Supersets', s.supersets, (x) => `${title(x.name)}: ${x.slots.map((sl) => `${sl.target.kind === 'ledger' ? code(sl.target.ledgerId) : called.get(sl.target.entryId) ?? 'a task that is gone'} ${sl.minutes} min`).join(', ')}; ${x.rounds} rounds, rest ${x.restMin} min, ${x.roundRestMin} after a round`)
-  put('r', 'Daily tasks, which make themselves', s.recipes, (r) => `${title(r.name)}: makes ${quoted(r.line, 100)}${facts([r.when.kind === 'daily' ? `${r.when.days} at ${two(Math.floor(r.when.at / 60))}:${two(r.when.at % 60)}` : `on the key ${r.when.key}`, r.estimateMin && `${r.estimateMin} min`, !r.enabled && 'turned off'])}`)
+  put('r', 'Daily tasks, which make themselves', s.recipes, (r) => `${title(r.name)}: makes ${quoted(r.line, 100)}${facts([r.when.kind === 'key' ? `on the key ${r.when.key}` : `${r.when.kind === 'daily' ? r.when.days : recipeTyped(r.when)} at ${two(Math.floor(r.when.at / 60))}:${two(r.when.at % 60)}`, r.steps && `${r.steps.length} in its checklist`, r.estimateMin && `${r.estimateMin} min`, !r.enabled && 'turned off'])}`)
   put('u', 'Rules for filing new tasks', s.houseRules.slice(-20), (r) => quoted(r.text, 200))
   put('o', 'Outside calendars', s.calendar.feeds, (f) => `${title(f.label)}${f.titles ? '' : ', shown as Busy'}`)
   const days = time.days.map((d, i) => ({ d, i })).filter(({ d }) => d.focus + d.couch >= 30_000)
@@ -323,25 +329,25 @@ ask: only when a change cannot be made without something they did not say and yo
 {"op": "edit", "id": ...} and only what changes:
 - of a task (e): title, next_step (where they left off with it, or what to begin with next time: "I stopped at page 40", "start with the red one"; one line, never the notes, and "" takes it away), ledger, estimate_min, due, not_before, remind_at (when it rings: a time, or a day alone for that morning), repeat (how often it comes back, as in add_chores, with a time where one was said: "every friday at 17:00"; "once" when it is to stop), skip: true (of one that comes back: not this time, only the next), up_next (ahead of everything), position ("first", "last" or a number), one_piece (never split up), off_calendar, add_tags [...] or remove_tags [...] (words that go across ledgers, such as phone or errand), waiting_for (it cannot go on until then: "the bank's reply", another task's title, or "someday" for one day, maybe; it is out of the way meanwhile, and null brings it back), and all that a couch item has. null takes estimate_min, due, not_before or remind_at away, and "" the notes
 - of a couch item (c): title, notes (writes over all of them), append_notes (a line more), add_checklist [...], check [...], uncheck [...], remove_checklist [...], add_switch_rules [...] (when to switch away from it), remove_switch_rules [...], watch_stream, next_step
-- of an event (v): title, start, end or minutes, note, later_min, remind_min (it rings so many minutes ahead; null: never)
+- of an event (v): title, start, end or minutes, note, later_min, remind_min (it rings so many minutes ahead; null: never), repeat (as in add_event; "once" when it is to come no more after this one), until. Of one that comes back also which are meant: "which": "one" with "day", the date of that one; "later" with "day", that one and all after it; or "all"
 - of a chore (h): title, repeat (as in add_chores, or "once"), day (the day it comes onto the list: "not today" is tomorrow's date), adds_up (as in add_chores), ledger (it is no chore but a task there; "tray" for none); of a market item (m): title, price, note; of a filing rule (u): text; of an outside calendar (o): label, keep_titles
 - of a superset (s): name, slots, rounds, rest_min, round_rest_min, order ("fixed" or "shuffle")
 - of a daily task (r): name, line, ledger, daily, estimate_min, start, enabled
 - of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours), weekly_hours (of focus they would like it to have; null for none)
 "later_min" moves an event, or when a task is due, by so many minutes from the time it is set for: "an hour later" is 60, "half an hour earlier" -30, "a day later" 1440
 {"op": "done", "id": ...} a task or a chore is finished. {"op": "not_done", "id": ...} it is not after all (d, h)
-{"op": "delete", "id": ...} anything with an id. A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
+{"op": "delete", "id": ...} anything with an id. Of an event that comes back also "which" and "day", as in edit: "cancel the standup tomorrow" is "one". A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
 {"op": "restore", "id": ...} back from the trash (t), or on sale again (g). {"op": "empty_trash"}
 {"op": "to_couch", "id": ...} a task becomes a couch item. {"op": "to_chores", "id": ...} a task becomes a chore. Also: repeat, day, adds_up
 {"op": "start", "id": ...} on the desk, with the clock running. Or in place of id: "ledger" to work through one, "superset", or "blitz": true for the flow, all tasks one after another, or "today": true for today's alone, one after another
 {"op": "pause"} {"op": "resume"} {"op": "skip"} (to what comes next) {"op": "skip_rest"} {"op": "switch_back"} {"op": "stand_down"} (finished for today)
-{"op": "add_event", "title": ..., "start": ...} with end or minutes; without either it takes an hour. A whole day, such as a birthday, has the day without a time as start and again as end; of several days, end is the last one. Also: note, remind_min, task (an e, when it is time to work on that)
+{"op": "add_event", "title": ..., "start": ...} with end or minutes; without either it takes an hour. A whole day, such as a birthday, has the day without a time as start and again as end; of several days, end is the last one. Also: note, remind_min, task (an e, when it is time to work on that); repeat, how often it comes back at that time: "every day", "every weekday", "every tue and thu", "every 2 weeks on mon", "every month on the 1st", "every year", with start on the first of its days; and until, its last day, or times, how many there are
 {"op": "day_off", "day": "2026-12-24", "off": true} no work that day; false: work after all. Of several days in a row also the last, "to". Only whole days: no part of one can be taken off, and the hours in the settings are those of every week
 {"op": "add_ledger", "name": ..., "criterion": ...} a new list. Also: color, icon, code, pays_coins, work
 {"op": "add_chores", "titles": [...]} small things to do around the house, for the rests; each is done once and off the list. Also: repeat, for what has to be done again and again: "every day", "every 3 days", "every week", "every 2 weeks", "every sunday", "every mon, wed and fri", "every other saturday", "every month on the 1st", "every 3 months"; day, the date it comes onto the list when that is not today and no repeat says it; adds_up: true when each one missed is still to be done by itself, as practice and study are, or when they want missed ones to pile up, count double or be made up for, and only with a repeat (missed laundry is one laundry: false)
 {"op": "sell", "title": ..., "price": ...} something new in the market. {"op": "buy", "id": ...} {"op": "give_back"} the last thing bought
 {"op": "add_superset", "name": ..., "slots": [{"ledger": "WRK", "minutes": 25}, {"task": "e2", "minutes": 20}]} Also: rounds, rest_min, round_rest_min
-{"op": "add_daily", only when they ask for a recipe or a daily task by that name (what they do or are reminded of again and again is a task with repeat), "line": the title of the task it makes, "daily": {"days": "everyday", "weekdays" or "workdays", "at": "09:00"}} Also: ledger, estimate_min, start, name. {"op": "run", "id": ...} makes today's now
+{"op": "add_daily", only when they ask for a recipe or a daily task by that name (what they do or are reminded of again and again is a task with repeat), "line": the title of the task it makes, "daily": {"days": "everyday", "weekdays", "workdays" or other days in words ("every friday", "every month on the 1st"), "at": "09:00"}} Also: ledger, estimate_min, start, name, notes, checklist [...]. {"op": "run", "id": ...} makes today's now
 {"op": "add_rule", "text": ...} how new tasks are to be filed from now on
 {"op": "settings", ...} only what changes, in the groups and names you are given: {"op": "settings", "timer": {"focus_min": 45}}. Hours are by day, "calendar": {"work_hours": {"monday": ["09:00-12:00", "13:00-17:00"], "sunday": []}}, and days left out stay as they are
 {"op": "feedback", "text": ...} a message to the people who make Mayorly: a bug, a wish, praise. In the person's words, as whole sentences
@@ -409,14 +415,17 @@ const DRAWER: Record<string, Take> = {
 const TASK: Record<string, Take> = { title: 'text', ledger: 'text', estimate_min: 'number', due: 'text', not_before: 'text', remind_at: 'text', repeat: 'text', skip: 'on', up_next: 'on', one_piece: 'on', off_calendar: 'on', session_min: 'number', session_max: 'number', position: 'any', tags: 'list', add_tags: 'list', remove_tags: 'list', waiting_for: 'text', ...DRAWER }
 const LEDGER: Record<string, Take> = { name: 'text', criterion: 'text', color: 'text', icon: 'text', code: 'text', pays_coins: 'on', work: 'on', weekly_hours: 'number' }
 const SUPERSET: Record<string, Take> = { name: 'text', slots: 'any', rounds: 'number', rest_min: 'number', round_rest_min: 'number', order: 'text', when_cleared: 'text' }
-const DAILY: Record<string, Take> = { name: 'text', line: 'text', daily: 'any', estimate_min: 'number', start: 'on', enabled: 'on' }
+const DAILY: Record<string, Take> = { name: 'text', line: 'text', daily: 'any', estimate_min: 'number', start: 'on', enabled: 'on', notes: 'text', checklist: 'list' }
+/** How an event comes back, and which of them a change is for. */
+const SERIES: Record<string, Take> = { repeat: 'text', until: 'text', times: 'number' }
+const MEANT: Record<string, Take> = { which: 'text', day: 'text' }
 /** What may be given with each, and what it cannot do without. */
 const TAKES: Record<string, { of?: true; takes?: Record<string, Take>; needs?: string }> = {
   add: { takes: { ...TASK, start: 'on' }, needs: 'title' }, add_couch: { takes: { title: 'text', start: 'on', ...DRAWER }, needs: 'title' },
-  edit: { of: true, takes: { ...TASK, ...LEDGER, ...SUPERSET, ...DAILY, later_min: 'number', start: 'any', end: 'text', minutes: 'number', note: 'text', price: 'number', text: 'text', label: 'text', keep_titles: 'on', repeat: 'text', day: 'text', adds_up: 'on', remind_min: 'number' } },
-  done: { of: true }, not_done: { of: true }, delete: { of: true, takes: { into: 'text' } }, restore: { of: true }, to_couch: { of: true }, to_chores: { of: true, takes: { repeat: 'text', day: 'text', adds_up: 'on' } }, empty_trash: {},
+  edit: { of: true, takes: { ...TASK, ...LEDGER, ...SUPERSET, ...DAILY, later_min: 'number', start: 'any', end: 'text', minutes: 'number', note: 'text', price: 'number', text: 'text', label: 'text', keep_titles: 'on', repeat: 'text', day: 'text', adds_up: 'on', remind_min: 'number', ...SERIES, ...MEANT } },
+  done: { of: true }, not_done: { of: true }, delete: { of: true, takes: { into: 'text', ...MEANT } }, restore: { of: true }, to_couch: { of: true }, to_chores: { of: true, takes: { repeat: 'text', day: 'text', adds_up: 'on' } }, empty_trash: {},
   start: { of: true, takes: { ledger: 'text', superset: 'text', blitz: 'on', today: 'on' } }, pause: {}, resume: {}, skip: {}, skip_rest: {}, switch_back: {}, stand_down: {},
-  add_event: { takes: { title: 'text', name: 'text', start: 'text', end: 'text', minutes: 'number', note: 'text', task: 'text', remind_min: 'number' } }, day_off: { takes: { day: 'text', to: 'text', off: 'on' }, needs: 'day' },
+  add_event: { takes: { title: 'text', name: 'text', start: 'text', end: 'text', minutes: 'number', note: 'text', task: 'text', remind_min: 'number', ...SERIES } }, day_off: { takes: { day: 'text', to: 'text', off: 'on' }, needs: 'day' },
   add_ledger: { takes: LEDGER, needs: 'name' }, add_chores: { takes: { titles: 'list', title: 'text', repeat: 'text', day: 'text', adds_up: 'on' } }, sell: { takes: { title: 'text', price: 'number', note: 'text' }, needs: 'title' }, buy: { of: true }, give_back: {},
   add_superset: { takes: SUPERSET, needs: 'name' }, add_daily: { takes: { ...DAILY, ledger: 'text', on_holidays: 'on' }, needs: 'line' }, run: { of: true }, add_rule: { takes: { text: 'text' }, needs: 'text' },
   settings: { takes: { timer: 'any', chores: 'any', reminders: 'any', calendar: 'any', clerk: 'any', computer: 'any', voice: 'any', phone: 'any' } }, feedback: { takes: { text: 'text' }, needs: 'text' },
@@ -424,13 +433,13 @@ const TAKES: Record<string, { of?: true; takes?: Record<string, Take>; needs?: s
 export const OPS = Object.keys(TAKES)
 /** What of an edit belongs to which kind of thing. */
 const EDITS: Partial<Record<Kind, Record<string, Take>>> = {
-  e: { ...TASK, later_min: 'number' }, d: { ...TASK, later_min: 'number' }, t: { ...TASK, later_min: 'number' }, c: DRAWER, v: { start: 'text', end: 'text', minutes: 'number', note: 'text', later_min: 'number', remind_min: 'number' }, h: { repeat: 'text', day: 'text', due: 'text', adds_up: 'on', ledger: 'text' }, m: { price: 'number', note: 'text' }, g: { price: 'number', note: 'text' },
+  e: { ...TASK, later_min: 'number' }, d: { ...TASK, later_min: 'number' }, t: { ...TASK, later_min: 'number' }, c: DRAWER, v: { start: 'text', end: 'text', minutes: 'number', note: 'text', later_min: 'number', remind_min: 'number', ...SERIES, ...MEANT }, h: { repeat: 'text', day: 'text', due: 'text', adds_up: 'on', ledger: 'text' }, m: { price: 'number', note: 'text' }, g: { price: 'number', note: 'text' },
   s: SUPERSET, r: { ...DAILY, ledger: 'text', on_holidays: 'on' }, u: { text: 'text' }, o: { label: 'text', keep_titles: 'on' }, l: LEDGER,
 }
 
 const truth = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : /^(?:true|yes|on)$/i.test(String(v)) ? true : /^(?:false|no|off)$/i.test(String(v)) ? false : undefined)
 /** What null takes away. Next to a null for anything else it only fills a field in, as small models do. */
-const CLEARS = new Set(['remind_at', 'remind_min', 'estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day', 'waiting_for', 'weekly_hours'])
+const CLEARS = new Set(['remind_at', 'remind_min', 'estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day', 'until', 'waiting_for', 'weekly_hours'])
 /** What of a change is given as null, and means it. */
 function cleared(op: string, x: Record<string, unknown>, takes: Record<string, Take>): Record<string, unknown> {
   const given = Object.keys(takes).filter((k) => x[k] !== undefined)
@@ -747,7 +756,7 @@ function fits(f: Field, v: unknown, at: string, s: MayorlyState): unknown {
 // ---- What it says of itself ----
 
 /** Something done to one thing, `as` with {} for its name; `ask`, where the question for it is worded otherwise. `note`: no change, but what has to be said beside it. */
-interface Did { what: string; as: string; ask?: string; note?: true }
+interface Did { what: string; as: string; ask?: string; note?: true; /** Never without a yes. */ yes?: true }
 const note = (as: string): Did => ({ what: '', as, note: true })
 
 const names = (list: string[]): string => (list.length > 4 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''))
@@ -784,6 +793,8 @@ export function sayDay(t: number, now: number, tz: string): string {
   const date = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][w.m - 1]} ${w.d}`
   return days > 0 && days < 7 ? WEEK[w.weekday] : days < 0 && days > -7 ? `${WEEK[w.weekday]}, ${date}` : date
 }
+/** The series an event is one of now, or is. */
+const seriesNow = (s: MayorlyState, e: EventOn): CalEvent | null => s.calendar.events.find((x) => x.id === (e.series ?? e.id) && comesBack(x)) ?? null
 /** When an event is. */
 const span = (e: Pick<CalEvent, 'start' | 'end'>, now: number, tz: string): string => ([e.start, e.end].every((t) => wallClock(t, tz).minutes === 0) ? `${sayDay(e.start, now, tz)}, all day` : hours(e, now, tz))
 const hours = (e: Pick<CalEvent, 'start' | 'end'>, now: number, tz: string) => `${((day) => (day === 'today' ? 'today, ' : `${day}, `))(sayDay(e.start, now, tz))}${sayClock(e.start, tz)} to ${sayClock(e.end, tz)}`
@@ -1009,16 +1020,19 @@ function carriedOut(d: Draft, op: Op): Did[] {
       return [{ skip: { what: '', as: 'On to the next', ask: 'Skip this block' }, skip_rest: { what: '', as: 'Back to work', ask: 'Skip the rest' }, switch_back: { what: '', as: 'Switched back', ask: 'Switch back' }, stand_down: { what: '', as: 'The session is over', ask: 'End the session' } }[op.op]]
     case 'add_event': {
       const task = typeof op.task === 'string' ? d.s.entries.find((e) => e.id === op.task && e.doneAt === null) : undefined
+      const more = pick<edits.EventEdit>(op, { ...(op.note ? { note: 1 } : {}), remind_min: 1, ...SERIES })
       // Whole days: an event lasts one at most, so one for each.
       if (DAY_ALONE.test(op.start as string) && DAY_ALONE.test(String(op.end))) {
         const days = daysTo(op.start as string, op.end as string, tz)
-        for (const t of days) edits.addEvent(d, { title: (op.title as string) || undefined, ...wholeDay(t, tz), ...(task ? { entry_id: task.id } : {}), ...(op.note ? { note: op.note as string } : {}), ...(op.remind_min !== undefined ? { remind_min: op.remind_min as number | null } : {}) })
-        const on = `${sayDay(days[0], now, tz)}${days.length > 1 ? ` to ${sayDay(days.at(-1)!, now, tz)}` : ', all day'}`
-        return [{ what: d.s.calendar.events.at(-1)!.title, as: `On the calendar: {}, ${on}`, ask: `Put {} on the calendar, ${on}` }]
+        for (const t of days) edits.addEvent(d, { title: (op.title as string) || undefined, ...wholeDay(t, tz), ...(task ? { entry_id: task.id } : {}), ...more })
+        const e = d.s.calendar.events.at(-1)!
+        const on = `${comesBack(e) ? `${comesText(e, dayAt(now, tz))}, first ` : ''}${sayDay(days.length > 1 ? days[0] : e.start, now, tz)}${days.length > 1 ? ` to ${sayDay(days.at(-1)!, now, tz)}` : ', all day'}`
+        return [{ what: e.title, as: `On the calendar: {}, ${on}`, ask: `Put {} on the calendar, ${on}` }]
       }
-      edits.addEvent(d, { title: (op.title as string) || undefined, start: op.start as string, ...(op.end ? { end: op.end as string } : { minutes: (op.minutes as number) || 60 }), ...(task ? { entry_id: task.id } : {}), ...(op.note ? { note: op.note as string } : {}) })
+      edits.addEvent(d, { title: (op.title as string) || undefined, start: op.start as string, ...(op.end ? { end: op.end as string } : { minutes: (op.minutes as number) || 60 }), ...(task ? { entry_id: task.id } : {}), ...more })
       const e = d.s.calendar.events.at(-1)!
-      return [{ what: e.title, as: `On the calendar: {}, ${span(e, now, tz)}`, ask: `Put {} on the calendar, ${span(e, now, tz)}` }]
+      const on = `${comesBack(e) ? `${comesText(e, dayAt(now, tz))}, first ` : ''}${span(e, now, tz)}`
+      return [{ what: e.title, as: `On the calendar: {}, ${on}`, ask: `Put {} on the calendar, ${on}` }]
     }
     case 'day_off': {
       const off = op.off !== false
@@ -1079,7 +1093,7 @@ function carriedOut(d: Draft, op: Op): Did[] {
       return [{ what: x.name, as: `A new superset, {}: ${slotWords(d.s, x.id)}, ${x.rounds} ${x.rounds === 1 ? 'round' : 'rounds'}`, ask: 'Make a superset called {}' }]
     }
     case 'add_daily': {
-      const x = edits.recipe(d, { action: 'add', name: (op.name as string) || line(op.line as string, 60), line: filedLine(d.s, op.line as string, op.ledger), estimate_min: (op.estimate_min as number) ?? null, start: op.start === true, daily: daily(op.daily ?? {}, op.on_holidays) }) as { recipe: { name: string; id: Id } }
+      const x = edits.recipe(d, { action: 'add', name: (op.name as string) || line(op.line as string, 60), line: filedLine(d.s, op.line as string, op.ledger), estimate_min: (op.estimate_min as number) ?? null, start: op.start === true, ...daily(op.daily ?? {}, d, op.on_holidays), ...(op.notes ? { notes: op.notes as string } : {}), ...(op.checklist ? { steps: op.checklist as string[] } : {}) }) as { recipe: { name: string; id: Id } }
       return [{ what: x.recipe.name, as: `A new daily task: {}, ${dailyWords(d, x.recipe.id)}`, ask: `Make {} ${dailyWords(d, x.recipe.id)}` }]
     }
     case 'run': {
@@ -1149,28 +1163,60 @@ function filedLine(s: MayorlyState, text: string, ledger: unknown): string {
 /** What a superset goes round: "Legal 25 min, Dance 30 min". */
 const slotWords = (s: MayorlyState, id: Id): string => (s.supersets.find((x) => x.id === id)?.slots ?? []).map(({ target: t, minutes }) => `${(t.kind === 'ledger' ? ledgerOf(s, t.ledgerId)?.name : s.entries.find((e) => e.id === t.entryId)?.title) ?? 'a task that is gone'} ${minutes} min`).join(', ')
 /** When a daily task is made, however that was written; what was not said stays as it `was`. */
-function daily(raw: unknown, holidays?: unknown, was?: Recipe['when']): NonNullable<edits.RecipeEdit['daily']> {
+function daily(raw: unknown, d: Draft, holidays?: unknown, was?: Recipe['when']): Pick<edits.RecipeEdit, 'daily' | 'repeat' | 'at'> {
   const x = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : raw === undefined || raw === null ? {} : minutesOf(raw) !== null ? { at: raw } : { days: raw }) as { days?: unknown; at?: unknown; on_holidays?: unknown }
-  const old = was?.kind === 'daily' ? was : null
-  const days = x.days === undefined || x.days === null ? old?.days ?? 'everyday' : dailyOn(x.days)
+  const old = was?.kind === 'key' ? null : was
   const at = x.at === undefined || x.at === null ? old?.at ?? 540 : minutesOf(x.at)
-  if (!days) throw new ToolError('A daily task can be made every day, Monday to Friday, or on work days')
   if (at === null) throw new ToolError('That time was not clear')
-  return { days, at: `${two(Math.floor((at % 1440) / 60))}:${two(at % 60)}`, on_holidays: truth(x.on_holidays ?? holidays) ?? old?.holidays ?? false }
+  const time = `${two(Math.floor((at % 1440) / 60))}:${two(at % 60)}`
+  const said = x.days === undefined || x.days === null ? null : (Array.isArray(x.days) ? x.days.join(', ') : String(x.days)).trim()
+  if (!said && old?.kind === 'repeat') return { at: time }
+  const days = said ? dailyOn(said) : old?.kind === 'daily' ? old.days : 'everyday'
+  if (days) return { daily: { days, at: time, on_holidays: truth(x.on_holidays ?? holidays) ?? (old?.kind === 'daily' && old.holidays) } }
+  // Other days, by the same words as everywhere: "every friday", or the days alone.
+  const repeat = [said!, `every ${said}`].find((w) => recipeWhen(w, d.ctx.now, zoneOf(d.s), at % 1440))
+  if (!repeat) throw new ToolError('Say its days like every Friday, every 3 days or every month on the 1st')
+  return { repeat, at: time }
 }
 /** The days a daily task may be made on; null for others, as Mondays. */
-function dailyOn(v: unknown): 'everyday' | 'weekdays' | 'workdays' | null {
-  const text = (Array.isArray(v) ? v.join(', ') : String(v)).trim()
+function dailyOn(text: string): 'everyday' | 'weekdays' | 'workdays' | null {
   if (/\bwork/i.test(text)) return 'workdays'
   const on = new Set(daysNamed(text.replace(/^(?:every|each) (?=week)/i, '')))
   return on.size === 7 ? 'everyday' : on.size === 5 && !on.has('sunday') && !on.has('saturday') ? 'weekdays' : null
 }
 function dailyWords(d: Draft, id: Id): string {
   const r = d.s.recipes.find((x) => x.id === id)
-  if (r?.when.kind !== 'daily') return 'on its key'
+  if (!r || r.when.kind === 'key') return 'on its key'
   const at = `${Math.floor(r.when.at / 60) % 12 || 12}${r.when.at % 60 ? `:${two(r.when.at % 60)}` : ''} ${r.when.at < 12 * 60 ? 'AM' : 'PM'}`
-  return `${{ workdays: 'every work day', weekdays: 'Monday to Friday', everyday: 'every day' }[r.when.days]} at ${at}`
+  return `${r.when.kind === 'repeat' ? recipeTyped(r.when) : { workdays: 'every work day', weekdays: 'Monday to Friday', everyday: 'every day' }[r.when.days]} at ${at}`
 }
+
+/**
+ * Of an event that comes back, the one that is meant and how far a change goes from there: the one of the day that was
+ * said, else of the day it is to begin on, else the next. One that comes once is itself. `otherwise`: where it was not said.
+ */
+function meantOf(d: Draft, id: Id, op: Op, otherwise: Reach): { on: EventOn; which?: Reach; dated: boolean } {
+  const [tz, now] = [zoneOf(d.s), d.ctx.now]
+  const e = d.s.calendar.events.find((x) => x.id === id) ?? (() => { throw gone() })()
+  if (!comesBack(e)) return { on: e, dated: true }
+  const which = (['one', 'later', 'all'] as const).find((x) => x === String(op.which).toLowerCase().trim())
+  const onDay = (day: string | null) => {
+    if (!day) return null
+    const from = startOfDayIn(edits.parseTime(day, tz), tz)
+    return eventsIn(d.s, from, startOfDayIn(from + DAY + DAY / 2, tz)).find((x) => x.series === id && x.start >= from) ?? null
+  }
+  const day = cleanDay(typeof op.day === 'string' ? op.day.trim().slice(0, 10) : null)
+  const on = onDay(day)
+  if (day && !on && which !== 'all') throw new ToolError(`${e.title} does not come ${/^\d|^[A-Z][a-z]{2} \d/.test(sayDay(edits.parseTime(day, tz), now, tz)) ? 'on ' : ''}${sayDay(edits.parseTime(day, tz), now, tz)}`)
+  const next = on ?? onDay(cleanDay(typeof op.start === 'string' ? op.start.trim().slice(0, 10) : null)) ?? nextOn(d.s, e, now)
+  // One that is over is there as a whole.
+  if (!next) return { on: e, which: 'all', dated: false }
+  // What comes on several days of the week keeps them, whatever date was written before the time.
+  const several = e.repeat?.every === 'day' || (e.repeat?.every === 'week' && e.repeat.days.length > 1)
+  const reach = which ?? (day ? 'one' : otherwise)
+  return { on: next, which: reach, dated: reach === 'one' || !!on || !several }
+}
+const REACHED = { one: 'this one alone', later: 'it and the later ones', all: 'all of them' } as const
 
 function reopened(d: Draft, id: Id): Did[] {
   const couch = d.s.leisure.find((x) => x.id === id)
@@ -1210,16 +1256,25 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
       return [{ what: was.title, as: `{}: ${taskWords(d, p, isTask ? entryOf(d, r.id) : couchOf(d, r.id)).join(', ')}` }]
     }
     case 'v': {
-      const p = pick<edits.EventEdit>(op, { title: 1, start: 1, end: 1, minutes: 1, note: 1 })
-      const was = d.s.calendar.events.find((e) => e.id === r.id) ?? (() => { throw gone() })()
+      const p = pick<edits.EventEdit>(op, { title: 1, start: 1, end: 1, minutes: 1, note: 1, remind_min: 1, ...SERIES })
+      const again = p.repeat !== undefined || p.until !== undefined || p.times !== undefined
+      const timed = p.start !== undefined || p.end !== undefined || p.minutes !== undefined || !!op.later_min
+      const { on: was, which: said, dated } = meantOf(d, r.id, op, again ? 'later' : timed ? 'one' : 'all')
+      // One alone comes no more often than once.
+      const which = again && said === 'one' ? 'later' : said
       if (op.later_min && p.start === undefined) p.start = laterBy(was.start, op.later_min as number, tz)
       if (!Object.keys(p).length) throw nothing
-      if (p.start !== undefined) p.start = keptTime(p.start, was.start, tz) as string
-      if (p.end !== undefined) p.end = keptTime(p.end, was.end, tz) as string
-      edits.updateEvent(d, r.id, p.end !== undefined && p.minutes !== undefined ? { ...p, minutes: undefined } : p)
-      const e = d.s.calendar.events.find((x) => x.id === r.id)!
-      const moved = p.start !== undefined || p.end !== undefined || p.minutes !== undefined
-      return [{ what: was.title, as: `{}: ${[p.title ? `now called ${e.title}` : '', moved ? span(e, now, tz) : '', p.note !== undefined ? (p.note ? noted(p.note) : 'no note') : ''].filter(Boolean).join(', ')}` }]
+      const itsDay = (to: string, t: number) => (dated ? to : to.replace(/^\s*\d{4}-\d{2}-\d{2}(?=T)/, dayText(t, tz).slice(4)))
+      if (p.start !== undefined) p.start = itsDay(keptTime(p.start, was.start, tz) as string, was.start)
+      if (p.end !== undefined) p.end = itsDay(keptTime(p.end, was.end, tz) as string, was.end)
+      const { event_id } = edits.updateEvent(d, was.id, { ...p, ...(p.end !== undefined && p.minutes !== undefined ? { minutes: undefined } : {}), ...(which ? { which } : {}) }).event
+      const e = eventAt(d.s, event_id) ?? was
+      const is = seriesNow(d.s, e)
+      return [{ what: was.title, as: `{}: ${[
+        p.title ? `now called ${e.title}` : '', timed ? span(e, now, tz) : '', again ? (is ? comesText(is, dayAt(now, tz)) : 'comes once') : '',
+        p.remind_min !== undefined ? (p.remind_min === null ? 'no reminder' : p.remind_min ? `rings ${long(p.remind_min * 60_000)} before` : 'rings as it begins') : '',
+        p.note !== undefined ? (p.note ? noted(p.note) : 'no note') : '', which && !again ? REACHED[which] : '',
+      ].filter(Boolean).join(', ')}` }]
     }
     case 'h': {
       const was = choresOf(d.s).find((x) => x.id === r.id) ?? (() => { throw gone() })()
@@ -1258,10 +1313,10 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
     case 'r': {
       const was = d.s.recipes.find((x) => x.id === r.id) ?? (() => { throw gone() })()
       const p = pick<Record<string, unknown>>(op, DAILY)
-      const at = p.daily !== undefined || op.on_holidays !== undefined ? daily(p.daily, op.on_holidays, was.when) : null
+      const at = p.daily !== undefined || op.on_holidays !== undefined ? daily(p.daily, d, op.on_holidays, was.when) : null
       if (op.ledger !== undefined) p.line = filedLine(d.s, (p.line as string) ?? was.line, op.ledger)
       if (!Object.keys(p).length && !at) throw nothing
-      edits.recipe(d, { action: 'update', id: r.id, ...(p.name ? { name: p.name as string } : {}), ...(p.line ? { line: p.line as string } : {}), ...(p.estimate_min !== undefined ? { estimate_min: p.estimate_min as number | null } : {}), ...(typeof p.start === 'boolean' ? { start: p.start } : {}), ...(typeof p.enabled === 'boolean' ? { enabled: p.enabled } : {}), ...(at ? { daily: at } : {}) })
+      edits.recipe(d, { action: 'update', id: r.id, ...(p.name ? { name: p.name as string } : {}), ...(p.line ? { line: p.line as string } : {}), ...(p.estimate_min !== undefined ? { estimate_min: p.estimate_min as number | null } : {}), ...(typeof p.start === 'boolean' ? { start: p.start } : {}), ...(typeof p.enabled === 'boolean' ? { enabled: p.enabled } : {}), ...(at ?? {}), ...(typeof p.notes === 'string' ? { notes: p.notes } : {}), ...(Array.isArray(p.checklist) ? { steps: p.checklist as string[] } : {}) })
       return [{ what: was.name, as: `{}: ${[p.name ? `now called ${p.name}` : '', p.line ? `makes ${p.line}` : '', at ? dailyWords(d, r.id) : '', p.estimate_min !== undefined ? ((m) => (m ? `${m} min` : 'no estimate'))(d.s.recipes.find((x) => x.id === r.id)?.estimateMin) : '', typeof p.enabled === 'boolean' ? (p.enabled ? 'on again' : 'turned off') : ''].filter(Boolean).join(', ') || 'changed'}` }]
     }
     case 'u':
@@ -1308,9 +1363,11 @@ function deleted(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
       return [{ what: t.title, as: 'Gone for good: {}', ask: 'Delete {} for good' }]
     }
     case 'v': {
-      const e = d.s.calendar.events.find((x) => x.id === r.id) ?? (() => { throw gone() })()
-      d.do({ type: 'calendar/event-delete', id: e.id })
-      return [{ what: e.title, as: `Off the calendar: {}, ${sayTime(e.start, now, tz)}`, ask: `Take {} off the calendar, ${sayTime(e.start, now, tz)}` }]
+      const { on: e, which } = meantOf(d, r.id, op, 'all')
+      // A whole row of them goes with one word, so it is asked about.
+      const words = !which || which === 'one' ? sayTime(e.start, now, tz) : which === 'later' ? `from ${sayDay(e.start, now, tz)} on` : `all of them, ${comesText(e, dayAt(now, tz))}`
+      d.do({ type: 'calendar/event-delete', id: e.id, ...(which ? { scope: which } : {}) })
+      return [{ what: e.title, as: `Off the calendar: {}, ${words}`, ask: `Take {} off the calendar, ${words}`, ...(which && which !== 'one' ? { yes: true } : {}) }]
     }
     case 'h': {
       const c = choresOf(d.s).find((x) => x.id === r.id) ?? (() => { throw gone() })()
@@ -1412,7 +1469,7 @@ export function tryOps(s: MayorlyState, ctx: Ctx, ops: Op[], phone = false, mac 
       if (no) throw new ToolError(no)
       const did = runOp(d, { ...op, ...(op.of ? { of: open } : {}) })
       const task = op.op === 'done' && open[0]?.kind !== 'h'
-      can.push({ op, did, asks: FIRST.has(op.op) || (clears && task) || (op.op === 'delete' && 'tlo'.includes(open[0].kind)) || (op.op === 'settings' && asksOf(op)), lot: op.op === 'delete' || task })
+      can.push({ op, did, asks: FIRST.has(op.op) || did.some((x) => x.yes) || (clears && task) || (op.op === 'delete' && 'tlo'.includes(open[0].kind)) || (op.op === 'settings' && asksOf(op)), lot: op.op === 'delete' || task })
     } catch (err) {
       d.s = before
       not.push(human(err, s))
@@ -1464,7 +1521,7 @@ function called(s: MayorlyState, r: Ref, now: number): { title: string; where: s
   const x = by(s.leisure)
   if (x) return { title: x.title, where: 'Couch' }
   const v = by(s.calendar.events)
-  if (v) return { title: v.title, where: sayTime(v.start, now, zoneOf(s)) }
+  if (v) return { title: v.title, where: comesBack(v) ? comesText(v, dayAt(now, zoneOf(s))) : sayTime(v.start, now, zoneOf(s)) }
   const h = by(s.chores) ?? by(s.market)
   if (h) return { title: h.title, where: 'price' in h ? coins(h.price as number) : 'Chores' }
   const n = by(s.supersets) ?? by(s.recipes) ?? by(s.ledgers)
@@ -1524,6 +1581,8 @@ export function settingsBack({ was, is }: SettingsChanged, now: Settings): { pat
   return { patch: Object.keys(back).length ? Object.fromEntries(Object.keys(back).map((k) => [k, next[k as keyof Settings]])) : null, kept }
 }
 
+/** When an event is, with how it comes back: changed and taken back as one. */
+const WHEN = ['start', 'end', 'repeat', 'tz', 'until'] as const
 const PLAN = ['title', 'ledgerId', 'estimateMin', 'due', 'notBefore', 'rush', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'remindAt', 'repeat', 'tags', 'wait'] as const
 /** What a field that was not there is when it is set back. */
 const UNSET: Record<string, unknown> = { title: '', ledgerId: null, estimateMin: null, due: null, notBefore: null, rush: false, splittable: true, minChunkMin: 0, maxChunkMin: 0, offCalendar: false, remindAt: null, repeat: null, tags: [], wait: null, next: '', aimMin: null }
@@ -1538,14 +1597,15 @@ const LISTS = {
   chores: { of: (s: MayorlyState) => s.chores as unknown[], by: ['title', 'doneAt', 'removedAt', 'repeat', 'due', 'off', 'adds'] },
   market: { of: (s: MayorlyState) => s.market as unknown[], by: ['title', 'price', 'note', 'archivedAt'] },
   supersets: { of: (s: MayorlyState) => s.supersets as unknown[], by: ['name', 'slots', 'rounds', 'restMin', 'roundRestMin', 'order', 'onClear'] },
-  recipes: { of: (s: MayorlyState) => s.recipes as unknown[], by: ['name', 'when', 'line', 'estimateMin', 'start', 'enabled', 'createdAt'] },
-  events: { of: (s: MayorlyState) => s.calendar.events as unknown[], by: ['title', 'start', 'end', 'entryId', 'note', 'remindMin'] },
+  recipes: { of: (s: MayorlyState) => s.recipes as unknown[], by: ['name', 'when', 'line', 'estimateMin', 'start', 'enabled', 'createdAt', 'notes', 'steps'] },
+  events: { of: (s: MayorlyState) => s.calendar.events as unknown[], by: ['title', ...WHEN, 'skip', 'entryId', 'note', 'remindMin'] },
   feeds: { of: (s: MayorlyState) => s.calendar.feeds as unknown[], by: ['label', 'titles'] },
 }
 type ListName = keyof typeof LISTS
 type Thing = Fields & { id: Id }
 const listed = (s: MayorlyState, list: ListName) => LISTS[list].of(s) as Thing[]
 const valueOf = (x: Fields, k: string) => x[k] ?? UNSET[k] ?? null
+const days = (v: unknown): string[] => (Array.isArray(v) ? v : [])
 const nameOf = (x: Fields): string => line(String(x.title ?? x.name ?? x.label ?? x.text ?? ''), 60)
 
 /**
@@ -1581,7 +1641,7 @@ export function changedIn(was: MayorlyState, is: MayorlyState, now: number, sent
       const x = A.get(y.id)
       const keys = x === y ? [] : by.filter((k) => !x || !alike(valueOf(x, k), valueOf(y, k)))
       // An event is moved as a whole.
-      if (x && list === 'events' && (keys.includes('start') || keys.includes('end'))) keys.push(...['start', 'end'].filter((k) => !keys.includes(k)))
+      if (x && list === 'events' && WHEN.some((k) => keys.includes(k))) keys.push(...(x.repeat || y.repeat ? WHEN : WHEN.slice(0, 2)).filter((k) => !keys.includes(k)))
       if (keys.length) things.push({ list, id: y.id, title: nameOf(x ?? y), was: x ? only(x, keys) : null, is: only(y, keys) })
     }
     for (const x of a) {
@@ -1626,6 +1686,7 @@ export function changedIn(was: MayorlyState, is: MayorlyState, now: number, sent
 const FIELD: Record<string, string> = {
   title: 'name', name: 'name', label: 'name', ledgerId: 'ledger', estimateMin: 'estimate', due: 'due day', notBefore: 'first day', rush: 'place in line', splittable: 'sessions', minChunkMin: 'sessions', maxChunkMin: 'sessions', offCalendar: 'place on the calendar',
   notes: 'notes', next: 'next step', tags: 'tags', wait: 'wait', aimMin: 'weekly hours', note: 'note', watch: 'stream', cues: 'switch rules', subtasks: 'checklist', price: 'price', text: 'words', code: 'code', criterion: 'purpose', glyph: 'icon', pays: 'coins', theme: 'color', start: 'time', end: 'time', slots: 'slots', when: 'time', line: 'line', titles: 'titles',
+  repeat: 'time', tz: 'time', until: 'time', steps: 'checklist', remindMin: 'reminder',
 }
 const CHANGED = 'changed since'
 /** Lines of a checklist, or rules, as they were before a request, but for what was done to them since; `kept`: one that it wrote stays as somebody changed it. */
@@ -1692,7 +1753,8 @@ export function backFrom(c: Changed, s: MayorlyState, ctx: Ctx, own = false): { 
     }
     const next: Thing = { ...y }
     const { was, is } = x
-    const moved = x.list === 'events' && 'start' in was && !(alike(y.start, is.start) && alike(y.end, is.end))
+    const when = (k: string) => x.list === 'events' && (WHEN as readonly string[]).includes(k)
+    const moved = x.list === 'events' && 'start' in was && WHEN.some((k) => k in was && !alike(valueOf(y, k), is[k]))
     const lines = <T>(k: string, key: (x: T) => unknown, same: (a: T, b: T) => boolean) => {
       const back = linesBack((was[k] ?? []) as T[], (is[k] ?? []) as T[], (y[k] ?? []) as T[], key, same)
       next[k] = back.lines
@@ -1701,11 +1763,13 @@ export function backFrom(c: Changed, s: MayorlyState, ctx: Ctx, own = false): { 
     for (const k of Object.keys(was)) {
       if (k === 'subtasks') lines<Line>(k, (t) => t.id, (a, b) => a.text === b.text && a.done === b.done)
       else if (k === 'cues') lines<string>(k, (t) => t, () => true)
+      // The days it does not come on: those that were taken off by this come back, and any taken off since stay off.
+      else if (k === 'skip' && x.list === 'events') next[k] = ((a, b, c) => [...new Set([...c.filter((q) => a.includes(q) || !b.includes(q)), ...a.filter((q) => !b.includes(q))])].sort())(days(was[k]), days(is[k]), days(y[k]))
       // Its list is gone, so it stays where it went.
       else if (k === 'ledgerId' && was[k] && !s.ledgers.some((l) => l.id === was[k])) continue
       // Nor does a superset go round what is gone.
       else if (k === 'slots' && (was[k] as { target: { kind: string; ledgerId?: Id } }[]).some(({ target: t }) => t.kind === 'ledger' && !s.ledgers.some((l) => l.id === t.ledgerId))) continue
-      else if (alike(valueOf(y, k), is[k]) && !(moved && (k === 'start' || k === 'end'))) next[k] = was[k]
+      else if (alike(valueOf(y, k), is[k]) && !(moved && when(k))) next[k] = was[k]
       else if (!alike(valueOf(y, k), was[k])) kept.push(FIELD[k] ? `the ${FIELD[k]} of ${x.title} (${CHANGED})` : `${x.title} (${CHANGED})`)
     }
     all[i] = next
@@ -1792,7 +1856,11 @@ function takenBack(was: MayorlyState, is: MayorlyState): Action[] {
   both(was.recipes, is.recipes, (x) => [{ type: 'recipe/remove', id: x.id }], (x) => [{ type: 'recipe/add', recipe: x }], (x) => [{ type: 'recipe/add', recipe: x }])
   const own = (s: MayorlyState) => s.calendar.events.map(({ seq: _seq, origin: _origin, ...e }) => e as CalEvent)
   const origin = by(was.calendar.events)
-  both(own(was), own(is), (x) => [{ type: 'calendar/event-delete', id: x.id }], (x) => [{ type: 'calendar/event-add', title: x.title, start: x.start, end: x.end, entryId: x.entryId, note: x.note ?? undefined, origin: origin.get(x.id)?.origin, ...(x.remindMin === undefined ? {} : { remindMin: x.remindMin }) }], (x) => [{ type: 'calendar/event-update', id: x.id, patch: { title: x.title, start: x.start, end: x.end, note: x.note ?? '', entryId: x.entryId, remindMin: x.remindMin === undefined ? 'default' : x.remindMin } }])
+  // What comes back, and one of it that was changed by itself, is put back whole under its own id, by which they find each other.
+  const series = new Set([...was.calendar.events, ...is.calendar.events].filter(comesBack).map((e) => e.id))
+  const linked = (x: CalEvent) => series.has(x.id) || series.has(linkOf(x.id)?.series ?? '')
+  const put = (x: CalEvent): Action[] => [{ type: 'calendar/event-put', event: { ...x, origin: origin.get(x.id)?.origin } }]
+  both(own(was), own(is), (x) => [{ type: 'calendar/event-delete', id: x.id, ...(linked(x) ? { bare: true } : {}) }], (x) => linked(x) ? put(x) : [{ type: 'calendar/event-add', title: x.title, start: x.start, end: x.end, entryId: x.entryId, note: x.note ?? undefined, origin: origin.get(x.id)?.origin, ...(x.remindMin === undefined ? {} : { remindMin: x.remindMin }) }], (x) => linked(x) ? put(x) : [{ type: 'calendar/event-update', id: x.id, patch: { title: x.title, start: x.start, end: x.end, note: x.note ?? '', entryId: x.entryId, remindMin: x.remindMin === undefined ? 'default' : x.remindMin } }])
   both(was.calendar.feeds, is.calendar.feeds, () => [], () => [], (x, y) => (x.label !== y.label || x.titles !== y.titles ? [{ type: 'calendar/feed-update', id: x.id, patch: { label: x.label, titles: x.titles } }] : []))
   return out
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { balance, choresOf, onDeskId, openFlow, reduce, sampleState, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { eventsIn, onId } from '../core/calevents'
 import { Sketch } from './edits'
 import { answerOf, askFor, backFrom, changedIn, OPS, opNames, runOps, sayTime, tryOps, viewOf, type Op, type Refs } from './more'
 
@@ -150,7 +151,7 @@ describe('what it answers', () => {
 
   it('says that a part was not clear where Mayorly has nothing of the kind', () => {
     for (const [op, says] of [
-      [{ op: 'add_event', title: 'Yoga', start: '2026-12-25T18:00', repeat: 'weekly' }, 'On the calendar: Yoga, Fri, 6 PM to 7 PM. One part of it was not clear'],
+      [{ op: 'add_event', title: 'Yoga', start: '2026-12-25T18:00', place: 'The studio' }, 'On the calendar: Yoga, Fri, 6 PM to 7 PM. One part of it was not clear'],
       [{ op: 'edit', id: 'e2', due: '2026-12-25', priority: 1 }, 'Fix the sink: due Fri. One part of it was not clear'],
       [{ op: 'start', id: 'e2', minutes: 25 }, 'On Fix the sink. One part of it was not clear'],
       [{ op: 'edit', id: 'e2', assignee: 'Sam' }, 'One part of it was not clear'],
@@ -373,9 +374,9 @@ describe('doing it', () => {
     expect(w.run({ do: [{ op: 'add_superset', name: 'Morning', slots: [{ ledger: w.s.ledgers[0].code, minutes: 25 }, { task: 'e2', minutes: 20 }] }] })).toBe(`A new superset, Morning: ${w.s.ledgers[0].name} 25 min, Fix the sink 20 min, 3 rounds`)
     expect(w.run({ do: [{ op: 'add_daily', name: 'Meds', line: 'Take the meds', daily: { days: 'everyday', at: '8:30' } }] })).toBe('A new daily task: Meds, every day at 8:30 AM')
     expect(w.run({ do: [{ op: 'edit', id: 'r1', daily: { at: '10:00', days: 'weekdays' } }] })).toBe('Standup: Monday to Friday at 10 AM')
-    // Another time makes it anew, at the end of the list.
-    expect(w.run({ do: [{ op: 'edit', id: 'r2', enabled: false }] })).toBe('Standup: turned off')
-    expect(w.run({ do: [{ op: 'run', id: 'r2' }] })).toBe('In your list: Write the standup notes')
+    // Changed, it stays where it stood in the list.
+    expect(w.run({ do: [{ op: 'edit', id: 'r1', enabled: false }] })).toBe('Standup: turned off')
+    expect(w.run({ do: [{ op: 'run', id: 'r1' }] })).toBe('In your list: Write the standup notes')
     expect(w.run({ do: [{ op: 'add_rule', text: 'Emails to Ana are work' }] })).toBe('A new filing rule: Emails to Ana are work')
     expect(w.run({ do: [{ op: 'delete', id: 'e2' }] })).toBe('Deleted Fix the sink')
     expect(w.run({ do: [{ op: 'restore', id: 't1' }] })).toBe('Back from the trash: Fix the sink')
@@ -567,7 +568,8 @@ describe('what an AI gets wrong', () => {
     for (const [at, says] of [['9 PM', '9 PM'], ['8:30pm', '8:30 PM'], ['21', '9 PM'], ['21:15', '9:15 PM'], ['noon', '12 PM'], ['7 a.m.', '7 AM']]) expect(made({ at }), at).toBe(`A new daily task: Take out the bins, every day at ${says}`)
     expect(made('6 PM')).toBe('A new daily task: Take out the bins, every day at 6 PM')
     expect(made({ days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] })).toBe('A new daily task: Take out the bins, Monday to Friday at 9 AM')
-    for (const days of ['monday', ['monday', 'wednesday'], 'weekends', 'weekly']) expect(made({ days }), String(days)).toBe('A daily task can be made every day, Monday to Friday, or on work days')
+    for (const [days, says] of [['monday', 'every Monday'], [['monday', 'wednesday'], 'every Mon and Wed'], ['every month on the 1st', 'every month on the 1st']]) expect(made({ days }), String(days)).toBe(`A new daily task: Take out the bins, ${says} at 9 AM`)
+    expect(made({ days: 'when it is full' })).toBe('Say its days like every Friday, every 3 days or every month on the 1st')
     expect(made({ at: 'when I wake up' })).toBe('That time was not clear')
     expect(w.run({ do: [{ op: 'edit', id: 'r1', daily: { at: '6 PM' } }] })).toBe('Standup: every work day at 6 PM')
   })
@@ -680,6 +682,86 @@ describe('why something cannot be done', () => {
     }
     const w = world()
     expect(w.run({ do: [{ op: 'start', superset: 'Nowhere' }] })).toBe('No superset is called "Nowhere"')
+  })
+})
+
+describe('an event that comes back', () => {
+  /** Yoga every Friday at six, and a standup on weekdays: v2 and v3 behind the dentist. */
+  const weekly = () => {
+    const w = world()
+    expect(w.run({ do: [{ op: 'add_event', title: 'Standup', start: '2026-12-24T09:30', minutes: 15, repeat: 'every weekday' }] })).toBe('On the calendar: Standup, weekdays, first tomorrow, 9:30 AM to 9:45 AM')
+    expect(w.run({ do: [{ op: 'add_event', title: 'Yoga', start: '2026-12-25T18:00', repeat: 'every friday', until: '2027-01-29' }] })).toMatch(/^On the calendar: Yoga, every Friday, until Jan 29, first Fri, 6 PM to 7 PM$/)
+    return w
+  }
+  const told = (w: ReturnType<typeof world>) => viewOf(w.s, T0, { desk: () => '', about: [] }).text
+  const days = (w: ReturnType<typeof world>, title: string) => eventsIn(w.s, T0, at('2027-01-09T00:00')).filter((e) => e.title === title).map((e) => new Date(e.start - 5 * 3_600_000).toISOString().slice(5, 16).replace('T', ' '))
+
+  it('is told once, as it comes next, and one of it that was changed by itself beside it', () => {
+    const w = weekly()
+    expect(told(w)).toContain('v1 "Standup" Thu 2026-12-24 09:30 to 09:45, comes back weekdays; this is the next one')
+    expect(told(w)).toContain('v3 "Yoga" Fri 2026-12-25 18:00 to 19:00, comes back every Friday, until Jan 29; this is the next one')
+    w.run({ do: [{ op: 'edit', id: 'v1', which: 'one', day: '2026-12-28', start: '2026-12-28T11:00' }, { op: 'delete', id: 'v1', which: 'one', day: '2026-12-25' }] })
+    expect(told(w)).toContain('comes back weekdays; this is the next one, not on 2026-12-25\n')
+    expect(told(w)).toMatch(/v4 "Standup" Mon 2026-12-28 11:00 to 11:15, the 2026-12-28 one of v1, changed by itself\n/)
+  })
+
+  it('changes the one that was meant, it and the later ones, or all of them', () => {
+    const w = weekly()
+    expect(w.run({ do: [{ op: 'edit', id: 'v1', day: '2026-12-28', start: '2026-12-28T11:00' }] })).toBe('Standup: Mon, 11 AM to 11:15 AM, this one alone')
+    expect(days(w, 'Standup').slice(0, 4)).toEqual(['12-24 09:30', '12-25 09:30', '12-28 11:00', '12-29 09:30'])
+    // The date in front of the time is not what is asked for: it stays on its days.
+    expect(w.run({ do: [{ op: 'edit', id: 'v1', which: 'all', start: '2026-12-23T10:00' }] })).toBe('Standup: tomorrow, 10 AM to 10:15 AM, all of them')
+    expect(days(w, 'Standup').slice(0, 4)).toEqual(['12-24 10:00', '12-25 10:00', '12-28 11:00', '12-29 10:00'])
+    expect(w.run({ do: [{ op: 'edit', id: 'v3', which: 'later', day: '2027-01-01', start: '2027-01-02T18:00' }] })).toBe('Yoga: Jan 2, 6 PM to 7 PM, it and the later ones')
+    expect(days(w, 'Yoga')).toEqual(['12-25 18:00', '01-02 18:00'])
+    expect(w.run({ do: [{ op: 'edit', id: 'v1', title: 'Morning standup' }] })).toBe('Standup: now called Morning standup, all of them')
+    expect(w.run({ do: [{ op: 'edit', id: 'v1', repeat: 'every monday' }] })).toMatch(/every Monday/)
+  })
+
+  it('takes one of them off by a word, and asks before a whole row of them goes', () => {
+    const w = weekly()
+    const one = w.tried({ do: [{ op: 'delete', id: 'v1', day: '2026-12-24' }] })
+    expect(one).toMatchObject({ first: false, says: 'Off the calendar: Standup, tomorrow, 9:30 AM' })
+    expect(w.tried({ do: [{ op: 'delete', id: 'v1' }] })).toMatchObject({ first: true, ask: 'Take Standup off the calendar, all of them, weekdays?' })
+    expect(w.tried({ do: [{ op: 'delete', id: 'v3', which: 'later', day: '2027-01-01' }] })).toMatchObject({ first: true, ask: 'Take Yoga off the calendar, from Jan 1 on?' })
+    expect(w.tried({ do: [{ op: 'delete', id: 'v1', day: '2026-12-26' }] })).toMatchObject({ kind: 'no', says: 'Standup does not come Sat' })
+  })
+
+  it('rings when it was asked to', () => {
+    const w = weekly()
+    expect(w.run({ do: [{ op: 'edit', id: 'v2', remind_min: 60 }] })).toBe('Dentist: rings 1 h before')
+    expect(w.run({ do: [{ op: 'edit', id: 'v1', remind_min: null }] })).toBe('Standup: no reminder, all of them')
+    expect(w.s.calendar.events.map((e) => e.remindMin)).toEqual([60, null, undefined])
+  })
+
+  it('goes back to what it was, whatever was done to it', () => {
+    for (const op of [
+      { op: 'edit', id: 'v1', day: '2026-12-28', start: '2026-12-28T11:00' }, { op: 'delete', id: 'v1', day: '2026-12-28' }, { op: 'edit', id: 'v1', which: 'later', day: '2026-12-29', title: 'Short standup', start: '2026-12-29T09:00' },
+      { op: 'delete', id: 'v1', which: 'later', day: '2026-12-29' }, { op: 'delete', id: 'v1', which: 'all' }, { op: 'edit', id: 'v1', which: 'all', start: '2026-12-24T08:00' }, { op: 'edit', id: 'v3', repeat: 'every tuesday' }, { op: 'edit', id: 'v3', repeat: 'once' },
+      { op: 'edit', id: 'v2', repeat: 'every month' },
+    ]) {
+      const w = weekly()
+      // One that was changed by itself before comes back with it.
+      w.run({ do: [{ op: 'edit', id: 'v1', day: '2026-12-31', start: '2026-12-31T12:00' }, { op: 'delete', id: 'v1', day: '2026-12-30' }] })
+      const bare = () => w.s.calendar.events.map(({ seq: _s, createdAt: _c, ...e }) => JSON.parse(JSON.stringify(e))).sort((a, b) => (a.id < b.id ? -1 : 1))
+      const [was, before] = [w.s, bare()]
+      w.run({ do: [op] })
+      expect(bare(), JSON.stringify(op)).not.toEqual(before)
+      const back = backFrom(changedIn(was, w.s, T0)!, w.s, w.ctx)
+      w.do(...back.actions)
+      expect([back.kept, back.lost], JSON.stringify(op)).toEqual([[], []])
+      expect(eventsIn(w.s, T0, at('2027-02-20T00:00')).map((e) => [e.id, e.title, e.start, e.end]), JSON.stringify(op)).toEqual(eventsIn(was, T0, at('2027-02-20T00:00')).map((e) => [e.id, e.title, e.start, e.end]))
+    }
+  })
+
+  it('keeps what somebody did to it by hand since', () => {
+    const w = weekly()
+    const was = w.s
+    w.run({ do: [{ op: 'delete', id: 'v1', day: '2026-12-28' }] })
+    const c = changedIn(was, w.s, T0)!
+    w.do({ type: 'calendar/event-delete', id: onId(w.s.calendar.events[1].id, '2026-12-29'), scope: 'one' })
+    w.do(...backFrom(c, w.s, w.ctx).actions)
+    expect(days(w, 'Standup').slice(0, 4)).toEqual(['12-24 09:30', '12-25 09:30', '12-28 09:30', '12-30 09:30'])
   })
 })
 

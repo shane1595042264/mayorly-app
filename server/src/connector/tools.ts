@@ -2,6 +2,7 @@ import * as z from 'zod/v4'
 import type { McpServer } from '@modelcontextprotocol/server'
 import type { MayorlyState } from './core.js'
 import { LEDGER_THEMES } from './core.js'
+import { TIMES_MAX } from '../../../src/core/calevents'
 import { type Written } from './account.js'
 import {
   addEvent, chore, choresView, controlDesk, createEntry, createLedger, deleteEntry, deleteEvent, deleteLedger, deleteSuperset, emptyTrash, historyView, houseRule, market, marketView, moveToCouch, outsideCalendar, recipe, recordView,
@@ -31,6 +32,11 @@ const id = (what: string) => z.string().min(1).max(200).describe(what)
 const line = z.string().min(1).max(160)
 const time = (what: string) => z.string().max(40).describe(`${what} YYYY-MM-DDTHH:MM in the person's time zone, such as 2026-12-14T17:00.`)
 const mins = (lo: number) => z.number().int().min(lo).max(1440)
+/** Of an event that comes back: how often, how long, and which of them a change is for. */
+const repeats = z.string().min(1).max(80).describe('How often it comes back, for something at the same time again and again: "every day", "every weekday", "every tue and thu", "every 2 weeks on mon", "every month on the 1st", "every year"; "once" or null when it does not. Work to be done again and again is an entry with a repeat instead.')
+const until = z.string().max(10).describe('The last day it may come, YYYY-MM-DD; null for no end.')
+const times = z.number().int().min(1).max(TIMES_MAX).describe('Or how many times it comes in all.')
+const which = z.enum(['one', 'later', 'all']).describe('Of an event that comes back: the one of that day alone, it and the later ones, or all of them.')
 const page = {
   limit: z.number().int().min(1).max(200).default(50).describe('How many to return.'),
   offset: z.number().int().min(0).default(0).describe('How many to skip, for the next page.'),
@@ -244,24 +250,24 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
 
   server.registerTool('mayorly_add_event', {
     title: 'Add to the calendar',
-    description: 'Adds an event to Mayorly\'s calendar, which the planner works around; with entry_id it plans work on that entry at that time instead (a pin). Example: title="Dentist", start="2026-12-14T15:00", minutes=45.',
-    inputSchema: z.strictObject({ title: z.string().trim().min(1).max(160).optional().describe('Needed unless entry_id is given.'), start: time('When it starts:'), end: time('When it ends, or give minutes:').optional(), minutes: mins(1).optional(), entry_id: id('Plan work on this entry.').optional(), note: z.string().max(400).optional(), remind_min: z.number().int().min(0).max(10_080).nullable().optional().describe('Mayorly rings so many minutes ahead of it; null for never. Left out, it goes by the settings, ten minutes to begin with.') }),
+    description: 'Adds an event to Mayorly\'s calendar, which the planner works around; with entry_id it plans work on that entry at that time instead (a pin). With repeat it comes back by itself and is kept once. Examples: title="Dentist", start="2026-12-14T15:00", minutes=45; title="Standup", start="2026-12-14T09:30", minutes=15, repeat="every weekday".',
+    inputSchema: z.strictObject({ title: z.string().trim().min(1).max(160).optional().describe('Needed unless entry_id is given.'), start: time('When it starts:'), end: time('When it ends, or give minutes:').optional(), minutes: mins(1).optional(), entry_id: id('Plan work on this entry.').optional(), note: z.string().max(400).optional(), remind_min: z.number().int().min(0).max(10_080).nullable().optional().describe('Mayorly rings so many minutes ahead of it; null for never. Left out, it goes by the settings, ten minutes to begin with.'), repeat: repeats.optional(), until: until.optional(), times: times.optional() }),
     annotations: ADD,
   }, async (p) => guarded('mayorly_add_event', () => write((raw, now) => addEvent(raw, p, now))))
 
   server.registerTool('mayorly_update_event', {
     title: 'Move or edit an event',
-    description: 'Changes an event or pin made in Mayorly. A new start alone keeps its length. Event ids come from mayorly_get_plan. Planned work has no event id: the planner places it, so pin it with mayorly_add_event and its entry_id. Busy time from outside calendars cannot be changed here.',
-    inputSchema: z.strictObject({ event_id: id('The event id.'), title: z.string().trim().min(1).max(160).optional(), start: time('New start:').optional(), end: time('New end:').optional(), minutes: mins(1).optional().describe('New length.'), entry_id: z.string().max(200).nullable().optional().describe('The entry it is work on; null for a plain event.'), note: z.string().max(400).optional(), remind_min: z.number().int().min(0).max(10_080).nullable().optional().describe('Mayorly rings so many minutes ahead of it; null for never. Left out, it goes by the settings, ten minutes to begin with.') }),
+    description: 'Changes an event or pin made in Mayorly. A new start alone keeps its length. Event ids come from mayorly_get_plan. Of an event that comes back each day has an id of its own, and a change is for that one alone unless which says otherwise; a new repeat, until or times is for it and the later ones. Planned work has no event id: the planner places it, so pin it with mayorly_add_event and its entry_id. Busy time from outside calendars cannot be changed here.',
+    inputSchema: z.strictObject({ event_id: id('The event id.'), title: z.string().trim().min(1).max(160).optional(), start: time('New start:').optional(), end: time('New end:').optional(), minutes: mins(1).optional().describe('New length.'), entry_id: z.string().max(200).nullable().optional().describe('The entry it is work on; null for a plain event.'), note: z.string().max(400).optional(), remind_min: z.number().int().min(0).max(10_080).nullable().optional().describe('Mayorly rings so many minutes ahead of it; null for never. Left out, it goes by the settings, ten minutes to begin with.'), repeat: repeats.nullable().optional(), until: until.nullable().optional(), times: times.optional(), which: which.optional() }),
     annotations: EDIT,
   }, async ({ event_id, ...p }) => guarded('mayorly_update_event', () => write((raw, now) => updateEvent(raw, event_id, p, now))))
 
   server.registerTool('mayorly_delete_event', {
     title: 'Delete an event',
-    description: 'Deletes an event or pin made in Mayorly; the planner may use the time again. Answers with what it was, so it can be added again.',
-    inputSchema: z.strictObject({ event_id: id('The event id, from mayorly_get_plan.') }),
+    description: 'Deletes an event or pin made in Mayorly; the planner may use the time again. Of an event that comes back it deletes the one of that day, unless which says more. Answers with what it was, so it can be added again.',
+    inputSchema: z.strictObject({ event_id: id('The event id, from mayorly_get_plan.'), which: which.optional() }),
     annotations: REMOVE,
-  }, async ({ event_id }) => guarded('mayorly_delete_event', () => write((raw, now) => deleteEvent(raw, event_id, now))))
+  }, async ({ event_id, which }) => guarded('mayorly_delete_event', () => write((raw, now) => deleteEvent(raw, event_id, which, now))))
 
   server.registerTool('mayorly_set_work_day', {
     title: 'Take a day off work, or put it back',
@@ -316,11 +322,14 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
 
   server.registerTool('mayorly_recipe', {
     title: 'Change or run a recipe',
-    description: 'A recipe files the same line every day at a time, or when a shortcut is pressed. {date} in the line becomes the day. add and update take the fields; delete removes it; run makes today\'s entry now. Example: action="add", line="WRK: stand-up {date}", daily={"days":"workdays","at":"09:00"}.',
+    description: 'A recipe files the same line on its days at a time, or when a shortcut is pressed: daily for work days, weekdays or every day, repeat for any others. {date} in the line becomes the day. Notes and a checklist go onto each entry it makes. add and update take the fields; delete removes it; run makes today\'s entry now. Examples: action="add", line="WRK: stand-up {date}", daily={"days":"workdays","at":"09:00"}; action="add", line="Water the ferns", repeat="every friday", at="08:00", steps=["Fill the can","Turn the pots"].',
     inputSchema: z.strictObject({
       action: z.enum(['add', 'update', 'delete', 'run']), recipe_id: z.string().max(200).optional().describe('For update, delete and run.'),
       name: z.string().max(120).optional(), line: line.optional().describe('The line to file, with an optional ledger prefix.'), estimate_min: mins(1).nullable().optional(),
       daily: z.strictObject({ days: z.enum(['workdays', 'weekdays', 'everyday']), at: z.string().max(5).describe('HH:MM'), on_holidays: z.boolean().optional() }).optional(),
+      repeat: z.string().min(1).max(80).optional().describe('How often, for days daily has not: "every friday", "every 3 days", "every 2 weeks on mon", "every month on the 1st".'),
+      at: z.string().max(5).optional().describe('HH:MM, the time of the day with repeat; 09:00 when left out.'),
+      notes: z.string().max(2000).optional(), steps: z.array(z.string().trim().min(1).max(160)).max(60).optional().describe('The checklist of each entry it makes; [] for none.'),
       key: z.string().max(40).optional().describe('A global shortcut instead of a time, such as Alt+Shift+W.'),
       start: z.boolean().optional().describe('Put the entry on the desk too (on a key, or with run).'), enabled: z.boolean().optional(),
     }),

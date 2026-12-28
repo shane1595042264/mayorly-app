@@ -5,6 +5,8 @@ import {
   SLEEP_GAP_MS, startAction, switchBack, switchSession, unheld, wordsOf,
   type Action, type Ctx, type FoundTask, type LeisureItem, type MayorlyState,
 } from './core.js'
+import { comesText, eventsIn } from '../../../src/core/calevents'
+import { dayAt } from '../../../src/core/when'
 import { alsoPrompted, beforePrompt } from '../../../src/shared/aiswitch'
 import { oftenText } from '../../../src/shared/chores'
 import { offered, taskAsked, titled, MAX_CHOICES, type Choice } from '../../../src/shared/voice'
@@ -263,7 +265,7 @@ export function planView(s: MayorlyState, now: number, date?: string, days = 1) 
       const e = s.entries.find((x) => x.id === b.entryId)
       return { kind: 'planned work', start: b.start, end: b.end, title: e?.title ?? 'An entry', entry_id: b.entryId, ledger: ledgerOf(s, e?.ledgerId ?? null)?.code ?? null, ...(b.late ? { late: true } : {}), ...(b.of > 1 ? { part: `${b.chunk + 1} of ${b.of}` } : {}) }
     }),
-    ...s.calendar.events.filter(inDay).map((ev) => ({ kind: ev.entryId ? 'pinned work' : 'event', start: ev.start, end: ev.end, title: ev.title, event_id: ev.id, entry_id: ev.entryId, ...(ev.note ? { note: ev.note } : {}) })),
+    ...eventsIn(s, from, to).map((ev) => ({ kind: ev.entryId ? 'pinned work' : 'event', start: ev.start, end: ev.end, title: ev.title, event_id: ev.id, entry_id: ev.entryId, ...(ev.note ? { note: ev.note } : {}), ...(ev.series ? { repeats: comesText(ev, dayAt(now, tz)) } : {}) })),
     ...(s.calendar.external ?? []).filter((ev) => inDay(ev) && !ev.free).map((ev) => ({ kind: 'busy elsewhere', start: ev.start, end: ev.end, title: ev.title || 'Busy' })),
   ].sort((a, b) => a.start - b.start)
   const day = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(from + 12 * 3_600_000))

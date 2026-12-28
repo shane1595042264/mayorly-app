@@ -77,7 +77,7 @@ export const deleteSuperset = (raw: unknown, ref: string, now: number) => change
 export const market = (raw: unknown, p: edits.MarketEdit, now: number) => change(raw, now, (d) => edits.market(d, p))
 export const addEvent = (raw: unknown, p: edits.EventEdit, now: number) => change(raw, now, (d) => edits.addEvent(d, p))
 export const updateEvent = (raw: unknown, id: string, p: edits.EventEdit, now: number) => change(raw, now, (d) => edits.updateEvent(d, id, p))
-export const deleteEvent = (raw: unknown, id: string, now: number) => change(raw, now, (d) => edits.deleteEvent(d, id))
+export const deleteEvent = (raw: unknown, id: string, which: edits.EventEdit['which'], now: number) => change(raw, now, (d) => edits.deleteEvent(d, id, which))
 export const setWorkDay = (raw: unknown, day: string, off: boolean, now: number) => change(raw, now, (d) => edits.setWorkDay(d, day, off))
 export const outsideCalendar = (raw: unknown, id: string, p: { label?: string; keep_titles?: boolean; remove?: boolean }, now: number) => change(raw, now, (d) => edits.outsideCalendar(d, id, p))
 export const houseRule = (raw: unknown, p: { action: 'add' | 'update' | 'delete'; id?: string; text?: string }, now: number) => change(raw, now, (d) => edits.houseRule(d, p))

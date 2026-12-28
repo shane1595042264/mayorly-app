@@ -34,7 +34,7 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'chore/add': 'mayorly_chore', 'chore/update': 'mayorly_chore', 'chore/remove': 'mayorly_chore', 'chore/restore': { not: 'an undo in Settings; an agent adds it again' }, 'chore/done': 'mayorly_chore',
   'chore/another': { not: 'answers the rest on the screen that shows it' }, 'chore/later': { not: 'answers the rest on the screen that shows it' },
   'recipe/add': 'mayorly_recipe', 'recipe/update': 'mayorly_recipe', 'recipe/remove': 'mayorly_recipe', 'recipe/run': 'mayorly_recipe',
-  'calendar/event-add': 'mayorly_add_event', 'calendar/event-update': 'mayorly_update_event', 'calendar/event-delete': 'mayorly_delete_event', 'calendar/work-day': 'mayorly_set_work_day', 'calendar/pin': { not: 'mayorly_add_event with entry_id is a pin' },
+  'calendar/event-add': 'mayorly_add_event', 'calendar/event-update': 'mayorly_update_event', 'calendar/event-delete': 'mayorly_delete_event', 'calendar/event-put': { not: 'an undo puts an event back as it was; an agent changes it' }, 'calendar/work-day': 'mayorly_set_work_day', 'calendar/pin': { not: 'mayorly_add_event with entry_id is a pin' },
   'calendar/feed-update': 'mayorly_outside_calendar', 'calendar/feed-remove': 'mayorly_outside_calendar', 'calendar/feed-add': { not: 'its secret address stays on the computer' }, 'calendar/external': { not: "a computer's reading of a feed" }, 'birthdays/read': { not: "a Mac's or iPhone's reading of its own Contacts" },
   'ledger/create': 'mayorly_create_ledger', 'ledger/update': 'mayorly_update_ledger', 'ledger/delete': 'mayorly_delete_ledger', 'ledger/merge': 'mayorly_delete_ledger',
   'superset/save': 'mayorly_save_superset', 'superset/delete': 'mayorly_delete_superset',
@@ -355,6 +355,32 @@ describe('the calendar', () => {
     expect((await call('mayorly_add_event', { title: 'x', start: '2026-12-15T15:00', end: '2026-12-15T14:00' })).error).toBe(true)
   })
 
+  it('comes back by itself, kept once, one of them or all changed', async () => {
+    const { event, summary } = await ok('mayorly_add_event', { title: 'Standup', start: '2026-12-15T09:30', minutes: 15, repeat: 'every weekday' })
+    expect(event).toMatchObject({ repeats: 'weekdays', start: '2026-12-15T09:30' })
+    expect(summary).toContain('weekdays, first')
+    expect((await doc()).state.calendar.events).toHaveLength(1)
+    const days = async () => (await ok('mayorly_get_plan', { date: '2026-12-15', days: 7 })).items.filter((x: any) => /^Standup/.test(x.title))
+    const was = await days()
+    expect(was).toHaveLength(5)
+    // One alone, by the id its day has.
+    const one = await ok('mayorly_update_event', { event_id: was[1].event_id, start: '2026-12-16T11:00' })
+    expect(one.summary).toContain('this one alone')
+    expect((await days()).filter((x: any) => /11:00/.test(x.start)).map((x: any) => x.event_id)).toEqual([was[1].event_id])
+    // It and the later ones, then the end of it all.
+    const later = await ok('mayorly_update_event', { event_id: was[3].event_id, title: 'Standup, short', which: 'later' })
+    expect(later.event).toMatchObject({ title: 'Standup, short', repeats: 'weekdays' })
+    expect((await days()).map((x: any) => x.title)).toEqual(['Standup', 'Standup', 'Standup', 'Standup, short', 'Standup, short'])
+    expect((await ok('mayorly_update_event', { event_id: later.event.event_id, until: '2026-12-18' })).event.repeats).toContain('until')
+    expect((await days()).map((x: any) => x.title)).toEqual(['Standup', 'Standup', 'Standup', 'Standup, short'])
+    expect((await ok('mayorly_delete_event', { event_id: was[0].event_id })).summary).toContain('this one alone')
+    expect(await days()).toHaveLength(3)
+    for (const bad of [
+      { event_id: was[1].event_id, repeat: 'every day', which: 'one' }, { event_id: was[1].event_id, repeat: 'now and then' }, { event_id: was[1].event_id, until: 'soon' },
+    ]) expect((await call('mayorly_update_event', bad)).error, JSON.stringify(bad)).toBe(true)
+    expect((await call('mayorly_add_event', { entry_id: idOf('fix the sink'), start: '2026-12-16T10:00', minutes: 30, repeat: 'every day' })).error).toBe(true)
+  })
+
   it('pins work on an entry, and takes a day off', async () => {
     const r = await ok('mayorly_add_event', { entry_id: idOf('fix the sink'), start: '2026-12-16T10:00', minutes: 30 })
     expect(r.event).toMatchObject({ title: 'fix the sink', entry_id: idOf('fix the sink') })
@@ -384,6 +410,20 @@ describe('the clerk\'s rules', () => {
     await ok('mayorly_recipe', { action: 'delete', recipe_id: recipe.id })
     await ok('mayorly_house_rule', { action: 'delete', rule_id: rule.id })
     expect((await call('mayorly_recipe', { action: 'add', line: 'x', key: 'W' })).error).toBe(true)
+  })
+})
+
+describe('a recipe', () => {
+  it('runs on other days, with notes and a checklist', async () => {
+    const { recipe } = await ok('mayorly_recipe', { action: 'add', line: 'Water the ferns', repeat: 'every friday', at: '08:00', steps: ['Fill the can', 'Turn the pots'], notes: 'The green one' })
+    expect(recipe).toMatchObject({ repeat: 'every Friday', at: '08:00', steps: ['Fill the can', 'Turn the pots'], notes: 'The green one' })
+    expect((await ok('mayorly_recipe', { action: 'update', recipe_id: recipe.id, at: '09:15' })).recipe).toMatchObject({ id: recipe.id, repeat: 'every Friday', at: '09:15' })
+    expect((await ok('mayorly_recipe', { action: 'update', recipe_id: recipe.id, repeat: 'every month on the 1st at 7am' })).recipe).toMatchObject({ at: '07:00' })
+    await ok('mayorly_recipe', { action: 'run', recipe_id: recipe.id })
+    const made = (await doc()).state.entries.find((e: any) => e.title === 'Water the ferns')!
+    expect(made.subtasks).toHaveLength(2)
+    expect((await call('mayorly_recipe', { action: 'add', line: 'x', repeat: 'now and then' })).error).toBe(true)
+    expect((await call('mayorly_recipe', { action: 'add', line: 'x', repeat: 'every day', key: 'Alt+W' })).error).toBe(true)
   })
 })
 
