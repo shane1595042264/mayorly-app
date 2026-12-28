@@ -330,6 +330,7 @@ export const DEEDS: Record<string, Deed> = {
   'spot:hours': spot('Your hours', 'calendar', 'available, free time, evenings, weekend'),
   'spot:feed': spot('Your plan in Google Calendar', 'calendar', 'subscribe, address, ics, export the plan', 'app'),
   'spot:outside': spot('Outside calendars', 'calendar', 'google calendar, connect, sign in, ics, ical, outlook', 'app'),
+  'spot:gcalout': { ...spot('Outside calendars', 'calendar', 'google calendar, two way sync, both ways, export the plan, see my plan in google', 'app'), title: 'Put my plan into Google Calendar' },
   'spot:rules': spot('House rules', 'clerk', 'clerk, ai, filing, teach'),
   'spot:recipes': spot('Recipes', 'clerk', 'daily task, repeat every day, automatic'),
   'spot:keys': spot('AI keys', 'clerk', 'api key, claude, openai, gemini, grok'),

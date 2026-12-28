@@ -2,7 +2,8 @@ import { comesBack, linkOf, nextOn, seriesOf } from './calevents'
 import { matchLedger, parseEstimate } from './clerk'
 import { choreOver } from './chores'
 import { latest } from './logindex'
-import type { CalEvent, Entry, Epoch, ExternalEvent, FileRef, Id, Ledger, MayorlyState, Said, Subtask, Wait } from './model'
+import type { CalEvent, Entry, Epoch, ExternalEvent, FileRef, Id, Ledger, MayorlyState, Said, Subtask, TaskPlace, Wait } from './model'
+import { placeSaid } from './place'
 import { openTasks } from './planner'
 import { foldSearch, nearWord, searchWords } from './selectors'
 
@@ -67,10 +68,11 @@ interface Text { title: string; rest: string }
 /** And kept with the thing itself, so what stays as it is is not even looked up. */
 const texts = new WeakMap<object, Text>()
 
-const drawer = (x: { notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string; tags?: string[]; wait?: Wait; files?: FileRef[]; talk?: Said[] }): Written[] => [
+const drawer = (x: { notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string; tags?: string[]; wait?: Wait; files?: FileRef[]; talk?: Said[]; place?: TaskPlace | null }): Written[] => [
   ...(x.next ? [{ in: 'notes' as const, text: x.next }] : []),
   ...(x.tags?.length ? [{ in: 'about' as const, text: x.tags.map((t) => `#${t}`).join(' ') }] : []),
   ...(x.wait?.said ? [{ in: 'about' as const, text: `waiting for ${x.wait.said}` }] : []),
+  ...(x.place ? [{ in: 'about' as const, text: placeSaid(x.place) }] : []),
   ...(x.notes ? [{ in: 'notes' as const, text: x.notes }] : []),
   ...(x.subtasks ?? []).map((t) => ({ in: 'checklist' as const, text: t.text })),
   ...(x.files ?? []).map((f) => ({ in: 'about' as const, text: f.name })),

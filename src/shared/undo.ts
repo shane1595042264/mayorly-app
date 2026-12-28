@@ -1,4 +1,4 @@
-import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, fromText } from '../core/index'
+import { againId, cut, dueText, filesChanged, oftenSaid, placeSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, fromText } from '../core/index'
 import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
 import { deskEnd } from './switchlog'
@@ -90,6 +90,8 @@ function patchSays(p: EntryPatch, what: string, s: MayorlyState, now: number): {
   if (p.wait !== undefined) return { says: p.wait ? `${what}: ${p.wait.kind === 'someday' ? 'someday' : 'waiting'}` : `${what} back in the flow`, loud: true }
   if (p.tags !== undefined) return { says: p.tags.length ? `${what}: ${p.tags.map((t) => `#${t}`).join(' ')}` : `${what}: no tags`, loud: true }
   if (p.offCalendar !== undefined) return { says: `${what} ${p.offCalendar ? 'off' : 'on'} the calendar`, loud: true }
+  if (p.alarm !== undefined) return { says: `${what}: ${p.alarm ? 'rings as an alarm' : 'no alarm'}`, loud: true }
+  if (p.place !== undefined) return { says: `${what}: ${p.place ? `rings ${placeSaid(p.place)}` : 'rings at no place'}`, loud: true }
   if (p.title !== undefined) return { says: `Renamed: ${what}`, loud: false }
   if (p.estimateMin !== undefined) return { says: `${what}: ${p.estimateMin ? `${p.estimateMin} min` : 'no estimate'}`, loud: false }
   return { says: `Changed: ${what}`, loud: false }

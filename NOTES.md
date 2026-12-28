@@ -4,6 +4,16 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## What must not be missed, and your plan in Google Calendar
+
+- A reminder can be an alarm. On an iPhone with iOS 26 it rings through silent mode and Focus until you answer it, with Mayorly closed too. Turn on As an alarm under Remind me in a task, or write it: alarm at 7 to take the pills, wake me at 6:30. <!-- phone -->
+- Where the iPhone may not set alarms, or has an older iOS, an alarm comes as a notification, and the task says so. <!-- phone: Where this iPhone may not set alarms, an alarm comes as a notification, and the task says so. -->
+- A task can ring at a place: as you arrive at the shop, or as you leave home. Look a place up, take one you used before, or press Where I am now. The iPhone watches for it by itself, and Mayorly is not told where you are. <!-- phone -->
+- On a computer an alarm strikes its bell four times and comes back every five minutes until you answer it, three times more at most.
+- Your plan can stand in Google Calendar, both ways: Settings, Calendar, under your Google account, Put my plan into Google Calendar. It gets a calendar of its own there, named Mayorly, and is there within half a minute of a change.
+- Move a session or an event in that calendar, on your phone or anywhere, and it moves here too. A new event you write there becomes one of yours, and one you delete there is deleted here. Undo takes any of it back.
+- Mayorly can change that one calendar alone, never your own ones. Turn it off and you choose whether the calendar stays in Google or goes.
+
 ## Who does it, and what is said about it
 
 - On a list you share, people can take a task, "I will do it", and write under it. You read that in the task's sheet and answer there, and the tomato tells you: "Sam on Milk: only the small ones left". <!-- phone -->
