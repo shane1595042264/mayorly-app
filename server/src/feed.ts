@@ -1,5 +1,7 @@
 import ical, { ICalAlarmType, ICalCalendarMethod, ICalEventStatus, ICalEventTransparency, type ICalAlarmData } from 'ical-generator'
 import { DAY_LAST, wallClock } from '../../src/core/zone'
+import { eventsIn } from '../../src/core/calevents'
+import type { MayorlyState } from '../../src/core/model'
 
 // The plan as a calendar Google can subscribe to. No rule of the product is worked out here: it
 // reads the account's document as data, the planner's blocks, the events made in Mayorly, by the
@@ -8,14 +10,15 @@ import { DAY_LAST, wallClock } from '../../src/core/zone'
 // is the reducer's, so a subscriber updates the entry in place instead of growing a duplicate.
 
 interface Block { id: string; entryId: string; chunk: number; of: number; late: boolean; seq: number; start: number; end: number }
-interface Event { id: string; title: string; origin: string; start: number; end: number; seq: number; note?: string; entryId?: string | null; remindMin?: number | null }
 interface Entry { id: string; title: string; ledgerId: string | null; doneAt?: number | null; due?: number | null; remindAt?: number | null; offCalendar?: boolean }
 interface Ledger { id: string; name?: string; code?: string }
 interface Reminders { on?: boolean; eventMin?: number | null; dueMin?: number | null; plan?: boolean }
-interface Doc { entries?: Entry[]; ledgers?: Ledger[]; calendar?: { blocks?: Block[]; events?: Event[] }; settings?: { calendar?: { tz?: string }; reminders?: Reminders } }
+interface Doc { entries?: Entry[]; ledgers?: Ledger[]; calendar?: { blocks?: Block[]; events?: unknown[] }; settings?: { calendar?: { tz?: unknown }; reminders?: Reminders } }
 
 /** Events that ended longer ago than this are left out; a feed is the plan, not the record. */
 const KEEP_PAST_MS = 30 * 86_400_000
+/** An event that comes back is told each time it comes, so far ahead; the feed is read again long before that is over. */
+const AHEAD_MS = 400 * 86_400_000
 /** How often a subscriber is asked to read again (Google follows its own clock anyway). */
 const TTL_SECONDS = 15 * 60
 const MIN = 60_000
@@ -80,8 +83,22 @@ export function buildFeed(doc: unknown, now: Date): string {
     })
   }
 
-  for (const ev of Array.isArray(d.calendar?.events) ? d.calendar.events : []) {
-    if (!ev || typeof ev.id !== 'string' || !num(ev.start) || !num(ev.end) || ev.end <= ev.start || ev.end < floor) continue
+  // One that comes back as the app itself works it out, each time under its own id, those changed by themselves included.
+  type Kept = MayorlyState['calendar']['events'][number]
+  const events = (Array.isArray(d.calendar?.events) ? d.calendar.events : []).filter((x): x is Kept => {
+    const e = x as Partial<Kept> | null
+    return !!e && typeof e.id === 'string' && num(e.start) && num(e.end) && e.end > e.start
+  }).map((e) => ({ ...e, entryId: e.entryId ?? null }))
+  const until = now.getTime() + AHEAD_MS
+  const seen = (some: Kept[]) => eventsIn({ calendar: { events: some }, settings: { calendar: { tz } } } as unknown as Pick<MayorlyState, 'calendar' | 'settings'>, floor, until)
+  let comes: Kept[]
+  try {
+    comes = seen(events)
+  } catch {
+    // One that says how often in no way there is costs those that come back, not the feed.
+    comes = seen(events.filter((e) => !e.repeat))
+  }
+  for (const ev of [...comes, ...events.filter((e) => e.start >= until && !e.repeat)]) {
     const by = ev.origin === 'clerk' ? 'Made by the Mayorly clerk.' : 'Made in Mayorly.'
     const note = str(ev.note, 2000)
     const title = str(ev.title, 200) || 'Event'

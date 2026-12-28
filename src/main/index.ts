@@ -25,7 +25,8 @@ import { openable } from '../shared/links'
 import { DECK_PLACE, parseLink, stepOfLink } from '../shared/deeplink'
 import { laterMin, mainAnswer, Ringer, type RingAnswer, type RingsShow } from '../shared/ringer'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
-import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
+import { recipesDue } from '../shared/recipes'
+import { dayKey, machineZone } from '../shared/windows'
 import { watchAgents } from './agents'
 import { openInChrome } from './chrome'
 import { grabber } from './grab'
@@ -1639,22 +1640,11 @@ function boot() {
     overlay.windowsNow = () => helper.windows()
   }
 
-  // Daily recipes: each enabled one makes its entry once a day, from its time on, on the days
-  // it names. Any computer may; the entry's id is the recipe and the day, so a merge keeps one.
+  // Recipes: each enabled one makes its entry once for each of its days, from its time on (recipesDue).
+  // Any computer may; the entry's id is the recipe and the day, so a merge keeps one.
   const runRecipes = () => {
-    const st = engine.state
-    const cal = st.settings.calendar
-    if (!cal.tz) return
-    const now = Date.now()
-    const day = dayKey(now, cal.tz)
-    const minutes = wallClock(now, cal.tz).minutes
-    for (const r of st.recipes) {
-      if (!r.enabled || r.when.kind !== 'daily' || minutes < r.when.at) continue
-      const id = `recipe:${r.id}:${day}`
-      if (st.entries.some((e) => e.id === id) || st.trash.some((e) => e.id === id)) continue
-      if (!recipeRunsOn(cal, st.calendar.workMarks, r.when, now)) continue
-      engine.dispatch({ type: 'recipe/run', id: r.id, day })
-    }
+    if (!engine.state.settings.calendar.tz) return
+    for (const { id, day } of recipesDue(engine.state, Date.now())) engine.dispatch({ type: 'recipe/run', id, day })
   }
   setTimeout(runRecipes, 15_000)
   setInterval(runRecipes, 60_000)

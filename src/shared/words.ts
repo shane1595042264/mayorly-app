@@ -102,9 +102,21 @@ export const HOW: readonly How[] = [
   },
   {
     id: 'often', title: 'Have a task come back',
-    says: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, press {list.often} on its row.',
-    phone: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, tap it and choose under Comes back.',
-    also: 'repeat, recurring, every day, weekly, routine',
+    says: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, press {list.often} on its row. An event in the calendar comes back the same way: "standup every weekday at 9:30" as its title.',
+    phone: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, tap it and choose under Comes back. An event in the calendar has How often in its form.',
+    also: 'repeat, recurring, every day, weekly, routine, event, series, meeting',
+  },
+  {
+    id: 'template', title: 'Keep a task to make again',
+    says: 'Open it and press Keep as a recipe: its notes and its checklist come along. {palette}, then "make" and its name, has a new one there. A recipe can also make one by itself on its days, or with a key of its own.',
+    phone: 'Make a copy, on the task itself. Recipes, which make the same task again with its notes and checklist, are set up on a computer.',
+    also: 'template, recipe, checklist, copy, duplicate, packing list, routine',
+  },
+  {
+    id: 'anywhere', title: 'Add something from another app',
+    says: 'Mark the words there and press {grab}: Capture opens with them, and where they are from in the notes. In Chrome the Mayorly extension adds the page, a link or a selection. A link such as mayorly://add?title=Water the ferns works from Shortcuts, Raycast or a note.',
+    phone: 'Press Share in any app and choose Mayorly. If it is not in the row, More has it.',
+    also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, link, url, shortcuts, raycast',
   },
   {
     id: 'waits', title: 'Put away what cannot go on',
@@ -169,7 +181,8 @@ export const STORED: readonly Stored[] = [
   { what: 'Your tasks, ledgers, time and settings', where: 'In one file on this computer, with a copy for each of the last days beside it. Open data folder in the tray menu shows it, and Settings can write it out for you.', phone: 'In one file on this iPhone, with a copy for each of the last days beside it.', also: 'data, file, backup, export, folder, local' },
   { what: 'The same on our server', where: 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is on this computer stays yours.', phone: 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is on this iPhone stays yours.', also: 'account, sync, cloud, google, delete' },
   { what: 'What the clerk reads', where: 'The line you write goes to the AI you chose, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.', phone: 'The line you write goes to the AI you chose, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.', also: 'ai, privacy, claude, chatgpt, gemini' },
-  { what: 'AI keys and other sign-ins', where: 'Sealed on this computer. Signed in, your AI keys go to your other devices too, sealed on the way.', phone: 'In the app\'s own storage on this iPhone. Signed in, your AI keys go to your other devices too, sealed on the way.', also: 'api key, password, token, secret' },
+  { what: 'AI keys and other sign-ins', where: 'Sealed on this computer. Signed in, your AI keys go to your other devices too, sealed on the way.', phone: 'In this iPhone\'s keychain. Signed in, your AI keys go to your other devices too, sealed on the way.', also: 'api key, password, token, secret' },
+  { what: 'What goes out when Mayorly breaks', where: 'Nothing until you say so. Then the version, the kind of system and the place in the code: no titles, no names, no folders.', phone: 'Nothing. This iPhone sends no reports.', also: 'crash, error, report, diagnostics, telemetry, tracking, analytics' },
   { what: 'What the microphone hears', where: 'Nothing of it is kept or sent. Voice is off until you turn it on.', phone: 'Mayorly keeps the words you said, never the sound.', also: 'voice, recording, listening, microphone' },
 ]
 

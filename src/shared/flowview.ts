@@ -2,6 +2,7 @@ import {
   addDays, agendaOf, comingDays, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip, waitingOf, waitSaid,
   type Entry, type Epoch, type MayorlyState,
 } from '../core/index'
+import { eventsIn } from '../core/calevents'
 import { windowsFor, workWindowsFor } from './windows'
 
 // The flow, looked at in the ways one looks at a to-do list: all of it, today, what comes up day by day, and what has no
@@ -132,7 +133,7 @@ export function roomToday(s: MayorlyState, now: Epoch): number | null {
   const hours = clip(normalize([...windowsFor(cal, now, 0), ...workWindowsFor(cal, s.calendar.workMarks, now, 0)]), start, end)
   if (!hours.length) return null
   const busy = normalize([
-    ...s.calendar.events.filter((x) => x.entryId === null),
+    ...eventsIn(s, now, end).filter((x) => x.entryId === null),
     ...s.calendar.external.filter((x) => !x.allDay && !x.free),
   ].map((x) => ({ start: x.start, end: x.end })))
   return Math.round(subtract(clip(hours, now, end), busy).reduce((n, x) => n + (x.end - x.start), 0) / 60_000)

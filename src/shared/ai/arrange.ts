@@ -1,4 +1,5 @@
 import { entrySpentMs, openFlow, reduce, type ClerkCommand, type Ctx, type Id, type MayorlyState } from '@core/index'
+import { eventsIn } from '@core/calevents'
 import type { Arrangement, ArrangementLine } from '../bridge'
 import { horizonEndFor, replanAction, wallClock, zonedEpoch } from '../windows'
 
@@ -70,7 +71,7 @@ export function describeForClerk(s: MayorlyState, now: number): string {
     lines.push(`- "${e.title}" ${bits.join(', ')}`)
   }
   if (flow.length > 40) lines.push(`- and ${flow.length - 40} more`)
-  const fixed = [...s.calendar.events.filter((x) => x.end > now && x.start < horizonEnd).map((x) => `- "${x.title}" ${stamp(x.start)}-${hhmm(wallClock(x.end, tz).minutes)} [${x.origin === 'user' ? 'yours' : 'clerk'}${x.entryId ? ', pin' : ''}]`), ...s.calendar.external.filter((x) => !x.allDay && !x.free && x.end > now && x.start < horizonEnd).map((x) => `- "${x.title}" ${stamp(x.start)}-${hhmm(wallClock(x.end, tz).minutes)} [outside]`)]
+  const fixed = [...eventsIn(s, now, horizonEnd).map((x) => `- "${x.title}" ${stamp(x.start)}-${hhmm(wallClock(x.end, tz).minutes)} [${x.origin === 'user' ? 'yours' : 'clerk'}${x.entryId ? ', pin' : ''}]`), ...s.calendar.external.filter((x) => !x.allDay && !x.free && x.end > now && x.start < horizonEnd).map((x) => `- "${x.title}" ${stamp(x.start)}-${hhmm(wallClock(x.end, tz).minutes)} [outside]`)]
   if (fixed.length) lines.push('Fixed events in the planning range (cannot be moved):', ...fixed.slice(0, 40))
   if (s.calendar.overflow.length) {
     lines.push('Not fitting:')

@@ -1,4 +1,5 @@
 import { startOfDayIn } from './zone'
+import { eventsIn } from './calevents'
 import { addDays } from './chores'
 import { dayAt, epochOf } from './when'
 import { openFlow } from './planner'
@@ -80,7 +81,7 @@ export function comingDays(s: MayorlyState, now: Epoch): { day: string; tasks: E
 /** Your events and the ones of outside calendars that are still to come today or are on now; all day ones first. */
 export function agendaOf(s: MayorlyState, now: Epoch): { id: string; title: string; start: Epoch; end: Epoch; allDay: boolean }[] {
   const { start, end } = dayEdges(now, s.settings.calendar.tz)
-  const yours = s.calendar.events.filter((x) => x.entryId === null && x.end > now && x.start < end).map((x) => ({ id: x.id, title: x.title, start: x.start, end: x.end, allDay: false }))
+  const yours = eventsIn(s, now, end).filter((x) => x.entryId === null).map((x) => ({ id: x.id, title: x.title, start: x.start, end: x.end, allDay: false }))
   const theirs = s.calendar.external.filter((x) => x.end > (x.allDay ? start : now) && x.start < end).map((x) => ({ id: x.id, title: x.title, start: x.start, end: x.end, allDay: !!x.allDay }))
   const seen = new Set<string>()
   return [...yours, ...theirs]

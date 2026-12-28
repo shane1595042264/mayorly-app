@@ -84,6 +84,9 @@ describe('today', () => {
     const x = { feedId: 'f', title: 'Lunch', start: NOW + 90 * MIN, end: NOW + 150 * MIN }
     s = { ...s, calendar: { ...s.calendar, external: [{ id: 'x1', ...x }, { id: 'x2', feedId: 'f', title: 'Fair', start: start('2026-12-28'), end: start('2026-12-29'), allDay: true }] as MayorlyState['calendar']['external'] } }
     expect(agendaOf(s, NOW).map((e) => e.title)).toEqual(['Fair', 'Lunch'])
+    // And one that began days ago and comes back.
+    s = run(s, NOW, { type: 'calendar/event-add', title: 'Walk', start: NOW - 5 * 1440 * MIN + 180 * MIN, end: NOW - 5 * 1440 * MIN + 210 * MIN, repeat: { every: 'day', n: 1 } } as Action)
+    expect(agendaOf(s, NOW).map((e) => e.title)).toEqual(['Fair', 'Lunch', 'Walk'])
   })
 })
 

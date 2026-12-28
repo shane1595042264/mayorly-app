@@ -134,6 +134,17 @@ describe('one search over everything', () => {
     expect(searchAll(s, 'standup', { now: NOW + 30 * DAY }).found.map((x) => x.id)).toEqual(['f1:standup:14'])
   })
 
+  it('finds an event of yours that comes back once, at its next day, and one of it that was given words of its own', () => {
+    const s = house()
+    const start = NOW - 3 * DAY
+    s.calendar.events.push({ id: 'choir', title: 'Choir practice', start, end: start + 3_600_000, origin: 'user', entryId: null, createdAt: 0, seq: 0, repeat: { every: 'week', n: 1, days: [2] }, tz: 'America/Chicago' } as MayorlyState['calendar']['events'][number])
+    const found = ask(s, 'choir')
+    expect(found).toHaveLength(1)
+    expect(found[0].id).toMatch(/^choir@2026-10-13$/)
+    s.calendar.events.push({ ...s.calendar.events.at(-1)!, id: 'choir@2026-10-20', start: NOW + 11 * DAY, end: NOW + 11 * DAY + 3_600_000, repeat: undefined, note: 'Bring the red folder' })
+    expect(ask(s, 'folder').map((x) => x.id)).toEqual(['choir@2026-10-20'])
+  })
+
   it('counts them all and gives so many of a kind, without what is shown already', () => {
     const s = house()
     const { found, total } = searchAll(s, 'water ferns', { now: NOW, each: 1 })

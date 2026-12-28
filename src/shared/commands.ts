@@ -1,5 +1,5 @@
 import {
-  ALARM_TONES, foldSearch, nearWord, RULE_HOTKEY, RULE_NAME, searchWords,
+  ALARM_TONES, dayAt, foldSearch, nearWord, RULE_HOTKEY, RULE_NAME, searchWords,
   type Action, type AutoSwitchRules, type HotkeyAction, type MayorlyState, type Settings,
 } from '../core/index'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from './impact'
@@ -378,6 +378,7 @@ export function commandsOf(s: MayorlyState, o: On): Command[] {
       { id: `open:l:${l.id}`, title: `Open ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, list, tasks` },
     ]),
     ...s.supersets.map((x): Command => ({ id: `start:s:${x.id}`, title: `Start ${x.name}`, group: 'Superset', words: 'superset, rotation, rounds' })),
+    ...s.recipes.map((r): Command => ({ id: `make:${r.id}`, title: `Make: ${r.name}`, group: 'Recipe', words: 'recipe, template, checklist, add, new' })),
   ]
 }
 
@@ -473,6 +474,17 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
     if (kind === 's') return s.supersets.some((y) => y.id === x) ? { do: 'act', action: { type: 'desk/deploy', mode: 'superset', supersetId: x } } : { do: 'no', why: 'That superset is gone' }
     if (!s.ledgers.some((l) => l.id === x)) return { do: 'no', why: 'That ledger is gone' }
     return how === 'open' ? { do: 'ledger', id: x } : { do: 'act', action: { type: 'desk/select', entryId: null, ledgerId: x } }
+  }
+  if (id.startsWith('make:')) {
+    const r = s.recipes.find((x) => x.id === id.slice(5))
+    if (!r) return { do: 'no', why: 'That recipe is gone' }
+    const day = dayAt(now, s.settings.calendar.tz)
+    // One a day, on every computer (recipe/run): what is there is there, and one thrown away stays away.
+    const made = `recipe:${r.id}:${day}`
+    const start = r.when.kind === 'key' && r.start
+    if (s.trash.some((x) => x.id === made)) return { do: 'no', why: 'Today\'s one is in the trash' }
+    if (!start && s.entries.some((x) => x.id === made)) return { do: 'no', why: 'Today\'s one is there already' }
+    return { do: 'act', action: { type: 'recipe/run', id: r.id, day, ...(start ? { start } : {}) }, says: `Made: ${r.name}` }
   }
   const d = Object.hasOwn(DEEDS, id) ? DEEDS[id] : null
   if (!d || !here(d, o)) return null

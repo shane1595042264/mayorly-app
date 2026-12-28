@@ -104,6 +104,17 @@ describe('doing it', () => {
     expect(stepOf(s, `start:l:${ledger.id}`, MAC, NOW)).toMatchObject({ do: 'act', action: { type: 'desk/select', ledgerId: ledger.id } })
     expect(stepOf(s, `start:s:${s.supersets[0].id}`, MAC, NOW)).toMatchObject({ do: 'act', action: { type: 'desk/deploy', mode: 'superset' } })
     expect(stepOf(s, 'start:l:gone', MAC, NOW)).toEqual({ do: 'no', why: 'That ledger is gone' })
+    // A recipe at any time, whatever its days are; one a day, and one thrown away that day stays away.
+    const packed = act(s, { type: 'recipe/add', recipe: { id: 'pack', name: 'Pack for a trip', when: { kind: 'repeat', repeat: { every: 'month', n: 1, day: 1 }, from: '2026-01-01', at: 540 }, line: 'Pack for a trip', estimateMin: 20, start: false, enabled: true, createdAt: NOW, steps: ['charger', 'towel'] } })
+    expect(commandOf(packed, 'make:pack', MAC)?.title).toBe('Make: Pack for a trip')
+    const step = stepOf(packed, 'make:pack', MAC, NOW)
+    expect(step).toMatchObject({ do: 'act', says: 'Made: Pack for a trip' })
+    const made = act(packed, (step as { action: Action }).action)
+    const pack = made.entries.find((x) => x.title === 'Pack for a trip')!
+    expect([pack.estimateMin, pack.subtasks?.map((x) => x.text)]).toEqual([20, ['charger', 'towel']])
+    expect(stepOf(made, 'make:pack', MAC, NOW)).toEqual({ do: 'no', why: "Today's one is there already" })
+    expect(stepOf(act(made, { type: 'entry/delete', id: pack.id }), 'make:pack', MAC, NOW)?.do).toBe('no')
+    expect(stepOf(s, 'make:pack', MAC, NOW)).toEqual({ do: 'no', why: 'That recipe is gone' })
     const with1 = act(s, { type: 'entry/capture', text: 'water the ferns' })
     const e = with1.entries[0]
     expect(commandOf(with1, `start:e:${e.id}`, MAC)?.title).toBe('Switch to water the ferns')

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ArrowBendUpRight, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
+import { ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
+  RECIPE_CAP,
   entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
@@ -21,6 +22,8 @@ import { Linked, openLink } from '../lib/Linked'
 import { FactChips, TagsField, TagsPop, WaitField, WaitPop } from './FactBoxes'
 import { LedgerSelect } from './LedgerSelect'
 import { NotesAndSteps } from '../hud/Drawer'
+import { hotkeyLabel } from '../lib/keys'
+import { RecipeForm } from './RecipeForm'
 import { Tomatoes } from './Tomatoes'
 
 // A list of tasks, wherever one stands: the flow, a ledger, a day. One row, one set of keys, and one way to change many
@@ -308,6 +311,8 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
   const tz = s.settings.calendar.tz
   const patch = (p: EntryPatch) => dispatch({ type: 'entry/update', id: e.id, patch: p })
   const box = useRef<HTMLDivElement>(null)
+  const ledger = s.ledgers.find((l) => l.id === e.ledgerId)
+  const [recipe, setRecipe] = useState<'open' | 'kept' | null>(null)
   // What the last ones like it took, for one nobody has said it of (core/record.ts); nothing with fewer than five.
   const usual = useMemo(() => (e.estimateMin ? null : usualLength(s, e.title, e.ledgerId)), [s, e.title, e.ledgerId, e.estimateMin])
   // The foot of it into view first, then its row, which matters more where the two do not fit.
@@ -332,8 +337,11 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         <span className="sheet-acts">
           <button type="button" className="btn ghost small" onClick={() => dispatch({ type: 'entry/duplicate', id: e.id })} {...tip('list.twin', 'make a copy of the row')}><CopySimple size={13} aria-hidden /> Make a copy</button>
           <button type="button" className="btn ghost small" onClick={() => copyTasks(s, [e.id])} {...tip('list.copy', 'copy the row as text')}><Copy size={13} aria-hidden /> Copy as text</button>
+          {!recipe && <button type="button" className="btn ghost small" title="One like it, with its notes and steps, on days of its own or with a key" disabled={s.recipes.length >= RECIPE_CAP} onClick={() => setRecipe('open')}><CookingPot size={13} aria-hidden /> Keep as a recipe</button>}
+          {recipe === 'kept' && <span className="field-help" role="status">Kept as a recipe. Do anything ({hotkeyLabel(s.settings.hotkeys.palette)}) makes one at any time, and Settings, Clerk has it.</span>}
         </span>
       </div>
+      {recipe === 'open' && <RecipeForm s={s} like={{ line: `${ledger ? `${ledger.code}: ` : ''}${e.title}`, estimateMin: e.estimateMin, notes: e.notes, steps: (e.subtasks ?? []).map((x) => x.text) }} done={(kept) => setRecipe(kept ? 'kept' : null)} />}
       <Cues inRow id={e.id} title={e.title} cues={e.cues ?? []} live={live} example="stuck 20 minutes: read the hint" />
     </div>
   )

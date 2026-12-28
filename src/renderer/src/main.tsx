@@ -31,7 +31,11 @@ async function open() {
   const [, load, body] = PAGES.find(([name]) => params.has(name)) ?? HUD
   if (body) document.body.classList.add(body)
   // Before any page: whatever it imports finds its bridge there (bridge/index.ts).
-  window.mayorly ??= (await import('./bridge/web')).createWebBridge()
+  // Asked again once it is loaded: built in one file (vite.web.config.ts) the bridge has made its own meanwhile, and two would be two accounts.
+  if (!window.mayorly) {
+    const { createWebBridge } = await import('./bridge/web')
+    window.mayorly ??= createWebBridge()
+  }
   const [Page, { ErrorBoundary }, { openLinksWith }] = await Promise.all([load(), import('./lib/ErrorBoundary'), import('./lib/Linked')])
   openLinksWith((href) => window.mayorly?.openLink(href))
   createRoot(document.getElementById('root')!).render(

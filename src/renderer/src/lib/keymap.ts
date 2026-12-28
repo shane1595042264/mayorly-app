@@ -167,6 +167,8 @@ export const KEYS: KeyDef[] = [
   { id: 'cal.dayOff', scope: 'cal', label: 'No work on the day, or work again', keys: ['o'], note: 'The day you are on; h and l pick it' },
   { id: 'cal.longer', scope: 'cal', label: 'A quarter hour longer', keys: ['>'], note: 'An event of yours, or a pin' },
   { id: 'cal.shorter', scope: 'cal', label: 'A quarter hour shorter', keys: ['<'] },
+  { id: 'cal.later', scope: 'cal', label: 'The same for this and the later ones', keys: ['i'], note: 'Right after a change to one event of those that come back' },
+  { id: 'cal.all', scope: 'cal', label: 'The same for all of them', keys: ['e'], note: 'Right after a change to one event of those that come back' },
   { id: 'cal.settings', scope: 'cal', label: "The plan's settings", keys: [','] },
 
   { id: 'move.left', scope: 'move', label: 'Left', keys: ['h', 'ArrowLeft'], note: 'Shift goes far' },

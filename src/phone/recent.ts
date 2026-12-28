@@ -1,4 +1,5 @@
 export { agoLabel } from '../shared/ago'
+import { linkOf } from '@core/calevents'
 import { choresOf, type MayorlyState } from '@core/index'
 import { oftenText } from '../shared/chores'
 
@@ -34,7 +35,7 @@ function listed(s: MayorlyState, is: (x: { id: string; createdAt: number }) => b
   }
   for (const x of s.leisure) if (x.archivedAt === null && is(x)) out.push({ kind: 'couch', id: x.id, title: x.title, at: x.createdAt })
   for (const c of choresOf(s)) if (is(c)) out.push({ kind: 'chore', id: c.id, title: c.title, at: c.createdAt, often: c.repeat ? oftenText(c) : '' })
-  // Pins are blocks moved by hand, not things added; the clerk's placements are its own.
-  for (const ev of s.calendar.events) if (ev.origin === 'user' && ev.entryId === null && is(ev)) out.push({ kind: 'event', id: ev.id, title: ev.title, at: ev.createdAt, start: ev.start })
+  // Pins are blocks moved by hand, not things added, and so is one of a series that was changed; the clerk's placements are its own.
+  for (const ev of s.calendar.events) if (ev.origin === 'user' && ev.entryId === null && is(ev) && !linkOf(ev.id)) out.push({ kind: 'event', id: ev.id, title: ev.title, at: ev.createdAt, start: ev.start })
   return out.sort((a, b) => b.at - a.at || a.title.localeCompare(b.title))
 }

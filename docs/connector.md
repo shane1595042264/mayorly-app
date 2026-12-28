@@ -54,9 +54,9 @@ Writes (closed world; the ones that delete are marked destructive, so an assista
 | `mayorly_control_desk`, `mayorly_start_mode` | skip, skip a rest, switch back, stand down; a ledger, the flow (`blitz`) or a superset |
 | `mayorly_save_superset`, `mayorly_delete_superset` | supersets |
 | `mayorly_market` | add, update, remove, restore, buy, undo a purchase |
-| `mayorly_add_event`, `mayorly_update_event`, `mayorly_delete_event` | the calendar; with `entry_id` an event is a pin. Planned blocks are derived, so moving one is pinning its entry |
+| `mayorly_add_event`, `mayorly_update_event`, `mayorly_delete_event` | the calendar; an event may come back (`repeats` in words, with `until` or `times`), and `which` says whether one of them, that one and the later ones, or all are meant; with `entry_id` an event is a pin. Planned blocks are derived, so moving one is pinning its entry |
 | `mayorly_set_work_day`, `mayorly_outside_calendar` | a day off or on; rename, hide titles of, or stop reading an outside calendar |
-| `mayorly_house_rule`, `mayorly_recipe` | the clerk's house rules, and recipes (`run` makes today's entry) |
+| `mayorly_house_rule`, `mayorly_recipe` | the clerk's house rules, and recipes: a task that makes itself on any days a task comes back on, or with a key, with its notes and checklist (`run` makes today's entry) |
 | `mayorly_chore` | add chores (several in one call), reword, delete, done and not done. One is done once and off the list, unless `repeat` says how often in words ("every sunday", "every 3 days", "every month on the 1st"; "once" ends it); `day` puts it off to a day, or has it come up on one; `adds_up` has each one missed done by itself. `from_task` makes a chore of a task nobody has worked on, `to_task` a task of a chore. Done from a chat answers the rest that asked, and never moves the desk |
 | `mayorly_update_settings` | the account's settings, and a computer's own (below) |
 | `mayorly_add_api_key`, `mayorly_remove_api_key` | AI keys, through the key vault (below) |

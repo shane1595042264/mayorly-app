@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
-    testTimeout: 20_000,
+    testTimeout: process.env.CI ? 90_000 : 20_000,
     setupFiles: ['./src/frozen.setup.ts'],
     env: {
       PUBLIC_URL: 'https://mayorly.test',

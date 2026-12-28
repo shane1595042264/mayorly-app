@@ -1,3 +1,4 @@
+import { comesBack, linkOf, nextOn, seriesOf } from './calevents'
 import { matchLedger, parseEstimate } from './clerk'
 import { choreOver } from './chores'
 import { latest } from './logindex'
@@ -123,8 +124,15 @@ function* things(s: MayorlyState, now: Epoch): Generator<Thing> {
 
   for (const [i, c] of s.chores.entries()) if (c.removedAt === null && !choreOver(c)) yield { kind: 'chore', id: c.id, it: c, title: c.title, place: 'Chores', at: null, more: () => [], group: 'chores', stage: 1, near: i }
   const event = (x: CalEvent | ExternalEvent, place: string, more: () => Written[]): Thing => ({ kind: 'event', id: x.id, it: x, title: x.title, place, at: x.start, more, group: 'calendar event', stage: x.end > now ? 1 : 2, near: x.end > now ? x.start : -x.start })
-  // A pin is its task, which is here already.
-  for (const x of s.calendar.events) if (x.entryId === null) yield event(x, 'Calendar', () => (x.note ? [{ in: 'notes', text: x.note }] : []))
+  // A pin is its task, which is here already. One that comes back is found once, where it comes next; one of it that was
+  // changed by itself only by words of its own.
+  for (const x of s.calendar.events) {
+    if (x.entryId !== null) continue
+    const of = linkOf(x.id) && seriesOf(s, x.id)
+    if (of && of !== x && of.title === x.title && (of.note ?? '') === (x.note ?? '')) continue
+    const on = comesBack(x) ? nextOn(s, x, now) ?? x : x
+    yield { ...event(on, 'Calendar', () => (x.note ? [{ in: 'notes', text: x.note }] : [])), it: x, title: x.title }
+  }
   for (const x of series(s, now)) yield event(x, s.calendar.feeds.find((f) => f.id === x.feedId)?.label || 'Calendar', () => [])
 
   const page = (kind: FoundKind, i: number, x: { id: Id }, title: string, place: string, group: string, more: () => Written[]): Thing => ({ kind, id: x.id, it: x, title, place, at: null, more, group, stage: 1, near: i })

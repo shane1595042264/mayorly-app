@@ -41,6 +41,22 @@ const feed = (s: unknown, now = NOW) => eventsOf(buildFeed(s, new Date(now)))
 const utc = (t: number) => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '')
 
 describe('the plan as a calendar', () => {
+  it('tells an event that comes back each time it comes, one that was moved in its place and one that was taken out not at all', () => {
+    let s = account({ type: 'calendar/event-add', title: 'Standup', start: NOW, end: NOW + 15 * MIN, repeat: { every: 'week', n: 1, days: [1, 2, 3, 4, 5] } } as Action)
+    const id = s.calendar.events[0].id
+    s = run([
+      { type: 'calendar/event-update', id: `${id}@2026-12-30`, patch: { start: NOW + 2 * DAY + HOUR, end: NOW + 2 * DAY + HOUR + 15 * MIN } },
+      { type: 'calendar/event-delete', id: `${id}@2026-12-31` },
+    ], s)
+    const said = feed(s).filter((e) => e.SUMMARY === 'Standup')
+    expect(said.slice(0, 4).map((e) => [e.UID, e.DTSTART])).toEqual([['28', 0], ['29', 0], ['30', HOUR], ['01', 0]].map(([d, late], i) => [`${id}@${d === '01' ? '2027-01-01' : `2026-12-${d}`}@mayorly`, utc(NOW + [0, 1, 2, 4][i] * DAY + (late as number))]))
+    expect(new Set(said.map((e) => e.UID)).size).toBe(said.length)
+    // Over a year of them, and one that makes no sense costs itself alone.
+    expect(said.length).toBeGreaterThan(250)
+    const broken = { ...s, calendar: { ...s.calendar, events: [...s.calendar.events, { ...s.calendar.events[0], id: 'x', repeat: { every: 'week', n: 0, days: null } }, { ...s.calendar.events[0], id: 'y', title: 'Dentist', repeat: undefined }] } }
+    expect(feed(broken).some((e) => e.SUMMARY === 'Dentist')).toBe(true)
+  })
+
   it('names the ledger a planned block is in, and when its task is due', () => {
     const due = NOW + DAY + 8 * HOUR
     const s = run([{ type: 'schedule/replan', windows: [{ start: NOW, end: NOW + 8 * HOUR }], horizonEnd: NOW + 7 * DAY }], account(task('t1', 'Fix the tap', { due })))

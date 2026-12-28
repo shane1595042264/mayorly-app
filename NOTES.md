@@ -4,6 +4,30 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## It comes back, from anywhere
+
+- An event can come back: every day, on weekdays, every other Friday, on the 1st of the month, every year. Say so in its form, or write it all in the title: standup every weekday at 9:30. <!-- phone -->
+- Move, change or delete one of them, that one and the later ones, or all of them, each with Undo. <!-- phone -->
+- Recipes are made by hand too: what is added, on which days, with which key, its notes and its checklist. Keep as a recipe on any task makes a template of it, and Option+K, then "make", has one there at any time.
+- Selected text in any app becomes a task: Option+Shift+N opens Capture with the words in it and where they are from. On a Mac it needs Accessibility, as the other apps' Stop buttons do.
+- The Chrome extension adds the page you are on, a link or a selection: from its button, a right click, or Option+Shift+M. While Mayorly is closed it keeps the line.
+- An address opens with a press wherever it stands, and a title that is only an address is shown by its site and page. <!-- phone -->
+- Links from Shortcuts, Raycast or a note can add a task with its notes and day, start one by its name, or open a page. None can clear, delete or spend.
+- A button copies the whole list as text, or what you marked.
+- Plan the day and close it with a thumb: one task at a time, thrown to the right for today and to the left for tomorrow, and each can be taken back. It is under the flow's Today and at the foot of the Desk. <!-- phone -->
+- Your plan in another calendar also has each task on the moment it is due, and every time an event comes back.
+
+## Quick, and never lost
+
+- Mayorly stays quick with years in it. What you do reaches each window as a few hundred bytes, where it was the whole account, and the small windows come up about twice as fast.
+- Two devices that ended a block in one very rare way could stop syncing with each other. Mended. <!-- phone -->
+- When a part of Mayorly breaks it draws itself again, and if that does not help it says so in a small card, with Try again and a report you can send. It asks once whether reports may go to its maker: they hold the version and the place in the code, no titles, no names.
+- A power cut in the middle of saving leaves your last save, your sign-in and your AI keys whole. A save that is lost is said before anything opens, never taken for a first run.
+- Sign out everywhere now also ends your calendar address. Make a new one in Settings if a calendar app was reading it. <!-- phone -->
+- A browser extension Mayorly does not know is asked about before it is let in. The titles of your AI sessions go to the server only when a phone or a browser is signed in to show them.
+- Behind a locked screen nothing is looked for, and it all starts again as you are back. On a battery the AI plans are read less often.
+- The privacy policy says all that is kept, where, and for how long. <!-- phone -->
+
 ## The iPhone, whole
 
 - Widgets for the home screen and the lock screen: what is on the desk with its clock, what is for today, and one that opens Capture. Press and hold the home screen to add them. <!-- phone -->
@@ -12,7 +36,6 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - The whole flow is a list there: everything, today, late, later and what waits. Hold a task and carry it to another place. <!-- phone -->
 - History, trash and the record, by day, week and month. A search shows a task as well as starting it, and finds everything you ever cleared. <!-- phone -->
 - A task's sheet has where you left off, tags, what it waits for and its links; the timer says where you left off. <!-- phone -->
-- Plan the day and close it with a thumb: one task at a time, thrown to the right for today and to the left for tomorrow, and each can be taken back. It is under the flow's Today and at the foot of the Desk. <!-- phone -->
 - Capture comes up with the keyboard, Return adds a line and the next one can be typed at once. <!-- phone -->
 - Settings say who is signed in to your account and can sign any of them out, and the iPhone says so when its notifications are off. Your sign-in and AI keys are in the iPhone's keychain now. <!-- phone -->
 

@@ -13,6 +13,7 @@
  * `makeVoice` at the foot runs it for a platform: it acts, captures, asks the AI, and shows the reply.
  */
 import { askedChore, blockElapsed, blockView, choresAhead, choresNow, clearing, dayStats, findTasks, foldSearch, onDeskId, openFlow, quickSwitch, recentTasks, reduce, scheduledNow, searchWords, startAction, startOfDay, switchBack, switchSession, switchToAction, type Action, type Clearing, type FoundTask, type Id, type Ledger, type MayorlyState, type VoiceSettings, type VoiceTrigger } from '../core/index'
+import { eventsIn } from '../core/calevents'
 import { sameValue } from '../core/same'
 import type { Draft } from './edits'
 import { deskTitle } from './impact'
@@ -1786,7 +1787,7 @@ const MOST_COUCH = 30
 /** What is on the calendar from this morning on, for a week, each with its day. Outside calendars are not told: nothing there can be changed. */
 function eventsTold(s: MayorlyState, now: number): string[] {
   const from = startOfDayIn(now, s.settings.calendar.tz)
-  return s.calendar.events.filter((e) => e.end > from && e.start < from + 8 * 86_400_000).sort((a, b) => a.start - b.start).slice(0, 12).map((e) => `${e.title}, ${sayDay(e.start, now, s.settings.calendar.tz)}`)
+  return eventsIn(s, from, from + 8 * 86_400_000).slice(0, 12).map((e) => `${e.title}, ${sayDay(e.start, now, s.settings.calendar.tz)}`)
 }
 /** The tasks it is told of, the last used first. */
 function toldOf(s: MayorlyState, words: string[]): FoundTask[] {
