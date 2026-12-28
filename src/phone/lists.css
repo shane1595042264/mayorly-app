@@ -103,7 +103,7 @@ button.stats:active > .stat { background: var(--raised); }
 /* The ring of what Return starts goes round the whole of the row, its end too. */
 .with-more { position: relative; }
 .with-more > .search-row.target, .with-more > .search-row.pressing { box-shadow: none; }
-.with-more:has(> .search-row.target)::after, .with-more:has(> .search-row.pressing)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+.with-more:has(> .search-row.target)::after, .with-more:has(> .search-row.pressing)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(var(--veil) / 0.16); }
 .with-more:has(> .search-row.pressing)::after { box-shadow: inset 0 0 0 1.5px var(--text); }
 
 /* ------------------------------------------------------------------ Capture, with the keyboard up */
@@ -132,7 +132,7 @@ button.stats:active > .stat { background: var(--raised); }
 
 /* Where one left off, under the task on the timer; and what keeps a task out of the flow, on its row. */
 .task-next { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: calc(15 * var(--px)); line-height: 1.35; }
-.mark.is-wait { color: #7fd6e8; }
+.mark.is-wait { color: var(--wait); }
 .mark.is-wait { min-width: 0; max-width: 100%; }
 .mark.is-wait > span:first-child { max-width: min(100%, calc(210 * var(--px))); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .task-sheet .link-strip { margin-top: 8px; }

@@ -19,6 +19,7 @@ import { native, thisDevice, web } from '../platform'
 import { ThisBrowser } from './Browser'
 import { openShortcuts, siriAvailable } from '../siri'
 import { act, deviceId, useMayorly, useNow } from '../store'
+import { LOOKS, setLook, useLook } from '../look'
 import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../textsize'
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 import { againsWith, leadsWith, leadWord } from '../../shared/ringer'
@@ -74,13 +75,17 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
 /** This phone's own, and never another's: whose eyes they are is who holds it. */
 function TextSize() {
   const size = useTextSize()
+  const look = useLook()
   return (
     <section>
-      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, zoom, hard to read, small print, accessibility, eyesight">Text</h2>
-      <div className="list">
+      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, zoom, hard to read, small print, accessibility, eyesight, light mode, dark mode, theme, bright, white, colours, appearance">Look and text</h2>
+      <div className="seg" role="radiogroup" aria-label="Look">
+        {LOOKS.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={look === v} onClick={() => { tap(); setLook(v) }}>{text}</button>)}
+      </div>
+      <div className="list" style={{ marginTop: 10 }}>
         <SettingRow title="Text size"><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
       </div>
-      <p className="help">For {thisDevice} only. The calendar's hours grow with it.</p>
+      <p className="help">For {thisDevice} only. The calendar's hours grow with the words.</p>
     </section>
   )
 }

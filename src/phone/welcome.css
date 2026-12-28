@@ -9,7 +9,7 @@
 .welc-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .welc-steps li { width: 22px; height: 4px; border-radius: 2px; background: var(--press); transition: background 200ms; }
 .welc-steps .is-done { background: color-mix(in srgb, var(--accent) 45%, var(--press)); }
-.welc-steps .is-on { background: var(--accent); }
+.welc-steps .is-on { background: var(--fill); }
 
 .welc-page { grid-row: 2; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; width: 100%; background: var(--ground); }
 .welc-body { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px var(--gutter) 24px; }

@@ -1,0 +1,35 @@
+/*
+  Mayorly on a light screen (look.ts), for eyes or a room that a dark one is hard on. Only names from phone.css get other
+  values here, so a colour written there as a number is one that has to be right on both. Words keep 4.5 to 1 on all three
+  grounds (light.test.ts). What the founder drew is shown as it is, on either.
+*/
+:root[data-look='light'] {
+  --ground: #f3efe7;
+  --surface: #fffdf9;
+  --raised: #e9e3d8;
+  --press: #d9d1c3;
+  --text: #1b1815;
+  --muted: #524c44;
+  --meta: #625b51;
+  --accent: #805300;
+  --danger: #a8281c;
+  --on: #fffdf9;
+  --veil: 40 30 15;
+  --fill: #f0ae3c;
+  --soft: #35302a;
+  --float: #fffdf9;
+  --late: #a8281c;
+  --wait: #0b5f74;
+  --bday: #a83f1c;
+  color-scheme: light;
+}
+/* A colour of a ledger's or a plan's that is drawn with, a glyph or a mark, is deepened: most are made for a dark ground. */
+:root[data-look='light'] :is(.welc-part > svg:first-child) { color: color-mix(in oklab, var(--c) 62%, #000); }
+:root[data-look='light'] .chore-line .row-end b { color: color-mix(in oklab, var(--rest) 48%, #000); }
+:root[data-look='light'] :is(.ais-card h3 svg, .ais-list svg, .ais-line) { color: color-mix(in oklab, var(--plan) 70%, #000); }
+:root[data-look='light'] .toast { box-shadow: 0 0 0 1px var(--press), 0 0 0 10px var(--ground), 0 10px 30px rgb(40 30 15 / 0.25); }
+:root[data-look='light'] .sheet { box-shadow: 0 -12px 40px rgb(40 30 15 / 0.22); }
+:root[data-look='light'] .juice-count { text-shadow: 0 2px 0 #fff, 0 0 12px rgb(240 174 60 / 0.5); }
+/* On the dark one a word turns over as the pill passes behind it (difference, which needs a black ground); here it changes as it is picked. */
+:root[data-look='light'] .cal-strip-num > span { mix-blend-mode: normal; }
+:root[data-look='light'] .cal-strip-day[aria-pressed='true'] .cal-strip-num > span { color: var(--on); }

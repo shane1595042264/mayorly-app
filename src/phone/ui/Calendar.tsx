@@ -46,7 +46,7 @@ const AFTER_SWIPE_MS = 400
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 /** Birthdays the day's head names; past this, one fewer and how many more. */
 const BIRTHDAYS_SHOWN = 3
-const BIRTHDAY = '#ff8c69'
+const BIRTHDAY = 'var(--bday)'
 /** Room at the foot of the hours a toast takes: what a save brings into view is shown above it. */
 const TOAST_ROOM = 100
 /** A name in a toast is cut to this, so what happened to it always shows. */

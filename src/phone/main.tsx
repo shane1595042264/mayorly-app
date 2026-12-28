@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { IconContext } from '@phosphor-icons/react'
 import { MotionConfig } from 'motion/react'
 import { createRoot } from 'react-dom/client'
-import { StatusBar, Style } from '@capacitor/status-bar'
 import { PhoneEngine } from './engine'
 import { startAccount } from './account'
 import { demoClerk, startClerk } from './ai'
@@ -28,6 +27,7 @@ import { keepSafeArea } from './safearea'
 import { setEngine } from './store'
 import { drawn } from './drawn'
 import { applyTextSize } from './textsize'
+import { keepLook } from './look'
 import { SaveTrouble } from './savefile'
 import { applyStagedAtLaunch, checkForUpdate, markBooted } from './updater'
 import { App } from './ui/App'
@@ -37,9 +37,11 @@ import './phone.css'
 import './lists.css'
 import './dayrun.css'
 import './web.css'
+import './light.css'
 
 const root = createRoot(document.getElementById('root')!)
 applyTextSize()
+keepLook()
 
 async function boot() {
   // A bundle downloaded last session goes in first; the page reloads into it.
@@ -67,7 +69,6 @@ async function start(goOn = false) {
     return void checkForUpdate()
   }
   setEngine(engine)
-  if (native) void StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
   engine.onEvents(afterEvents)
   // Followed as it changes: another device may turn it, where it is the same on all of them (core/scope.ts).

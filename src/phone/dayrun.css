@@ -1,7 +1,7 @@
 /* Planning a day and closing it (ui/DayRun.tsx): one card at a time, thrown to a side or answered below. */
 .sheet.day-sheet { overflow-x: clip; }
 .day-bar { height: 4px; margin: 2px 4px 16px; border-radius: 2px; background: var(--surface); overflow: hidden; }
-.day-bar > i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform 0.3s ease; }
+.day-bar > i { display: block; height: 100%; background: var(--fill); transform-origin: 0 50%; transition: transform 0.3s ease; }
 .day-stage { position: relative; min-height: calc(230 * var(--px)); }
 .day-card { position: relative; min-height: calc(230 * var(--px)); padding: 20px 20px 18px; border-radius: 22px; background: var(--surface); }
 .day-card.is-thrown { touch-action: pan-y; }
@@ -10,11 +10,11 @@
 .day-top .dot { background: var(--rest); }
 .day-top .num { margin-left: auto; }
 .day-why { color: var(--text); font-size: calc(16 * var(--px)); line-height: 1.35; }
-.day-why.is-late { color: #ff9b8c; }
+.day-why.is-late { color: var(--late); }
 .day-facts { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; color: var(--muted); font-size: calc(14 * var(--px)); line-height: 1.4; white-space: pre-wrap; }
 .day-crop { display: inline-flex; align-items: center; gap: 4px; margin-left: 5px; }
 .day-notes { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--press); color: var(--muted); font-size: calc(15 * var(--px)); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.day-to { position: absolute; top: 16px; z-index: 1; padding: 6px 12px; border-radius: 999px; background: #fff; color: #000; font-size: calc(16 * var(--px)); font-weight: 600; pointer-events: none; }
+.day-to { position: absolute; top: 16px; z-index: 1; padding: 6px 12px; border-radius: 999px; background: var(--text); color: var(--on); font-size: calc(16 * var(--px)); font-weight: 600; pointer-events: none; }
 .day-to.is-right { left: 16px; }
 .day-to.is-left { right: 16px; }
 .day-list { display: grid; gap: 8px; margin-top: 14px; padding: 0; list-style: none; font-size: calc(16 * var(--px)); line-height: 1.3; }

@@ -8,6 +8,10 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 
 - A task's reminder can ring again after 5, 10, 15 or 30 minutes, three times at most, until you answer it on any device. It is off until you choose it: Settings, Calendar, Reminders. <!-- phone: A task's reminder can ring again until you answer it, here or on a computer: Settings, Reminders. -->
 
+## In the light
+
+- Mayorly on the iPhone and in a browser can be light, dark, or as the device is: Settings, Look and text. <!-- phone: Mayorly can be light too, or as your phone is: Settings, Look and text. It stays dark unless you choose. -->
+
 ## An address of your own
 
 - A web address that adds a task, for a mail label, a shortcut, a form or a script: Settings, Account and data, Add from anywhere. With the script there, whatever you label Mayorly in Gmail becomes a task with its link.
