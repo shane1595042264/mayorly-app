@@ -130,7 +130,14 @@ $f.Controls.Add($t)
 $f.Add_Shown({ [void][W]::SystemParametersInfo(0x2001, 0, [IntPtr]::Zero, 2); [void][W]::SetForegroundWindow($f.Handle); $f.Activate(); $t.Focus(); $t.Select(${kind === 'none' ? '0, 0' : '7, 17'}); [IO.File]::WriteAllText('${join(dir, `grab-${kind}`)}', 'up') })
 [System.Windows.Forms.Application]::Run($f)
 `
-  const g = grabber()
+  // What Windows says of the helper itself, a line of C# it will not take included: the app throws that away.
+  const g = grabber({
+    start: () => {
+      const file = join(dir, 'grab.ps1')
+      writeFileSync(file, readFileSync(new URL('./grab.ps1', import.meta.url), 'utf8').replace(/\r?\n/g, '\r\n'))
+      return spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file, '-Not', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
+    },
+  })
   for (const [kind, is] of [['words', { line: 'water the ferns \u00e9', why: null }], ['none', { line: '', why: expect.stringContaining('Nothing is selected in') as string }], ['password', { line: '', why: expect.stringContaining('password box') as string }]] as const) {
     it(`reads ${kind}`, async () => {
       const file = join(dir, `grab-${kind}.ps1`)

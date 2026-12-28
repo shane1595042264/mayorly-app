@@ -30,7 +30,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Text;
 
 /** What was found. Asked for from here and not from the script: Windows' readers of the older kinds of boxes are found by who asks first (press.ps1). */
-public static class Seen {
+public sealed class Seen {
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
   [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int cbSize; public uint flags; public IntPtr hwndActive; public IntPtr hwndFocus; public IntPtr hwndCapture; public IntPtr hwndMenuOwner; public IntPtr hwndMoveSize; public IntPtr hwndCaret; public RECT rcCaret; }
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
