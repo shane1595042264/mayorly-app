@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
+import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, NotePencil, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
   balance, blockView, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAccount } from '../account'
-import { Pop, RollingText, rowIn, spring, useFeelKey } from './motion'
+import { Pop, RollingText, spring, useFeelKey } from './motion'
 import { phaseOf } from '../glance'
 import { upcoming } from '../next'
 import { act, current, deviceId, useMayorly, useNow } from '../store'
-import { onFeel } from '../feel'
+import { onFeel, tap } from '../feel'
 import { showToast } from '../toast'
+import { clearTask, openTask } from '../taskacts'
+import { firstUp, isPutOff } from '../tasks'
 import { openFeedback } from '../feedback'
 import { useEyeRing } from '../eyes'
 import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
 import { AiBars } from './Ais'
 import { Chore } from './Chore'
+import { TaskMarks, TaskRow } from './Task'
 
 /** The hop moves the drawing in whole pixels only, so its pixels stay square on the way up and down. */
 const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round(parseFloat(String(y ?? 0)) || 0)}px)`
@@ -53,7 +56,8 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
 
   const deskId = onDeskId(s)
   const flow = openFlow(s)
-  const nextUp = idle ? flow[0] ?? null : null
+  // Passing over what is put off until a later day, which would wait under Start all of today.
+  const nextUp = idle ? firstUp(s, now) : null
   const entry = idle ? nextUp : s.entries.find((e) => e.id === deskId) ?? null
   const leisure = !idle && v?.block.kind === 'leisure' ? s.leisure.find((x) => x.id === v.block.leisureId) ?? null : null
   const ledger = s.ledgers.find((l) => l.id === (entry?.ledgerId ?? v?.block.ledgerId)) ?? null
@@ -69,7 +73,8 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   const peek = useMemo(() => (d.status !== 'idle' && d.block ? upcoming(s, Date.now(), 4) : []), [s]) // eslint-disable-line react-hooks/exhaustive-deps
   const planned = !idle && d.plan?.mode === 'superset'
     ? peek.map((u) => s.entries.find((e) => e.id === u.entryId)).filter((e): e is NonNullable<typeof e> => !!e)
-    : flow
+    // The flow goes down the whole of it, put off or not, so that is what is shown while one runs.
+    : !idle && d.plan?.mode === 'blitz' ? flow : flow.filter((e) => !isPutOff(e, now))
   const today = dayStats(s, startOfDay(now), now)
   const eye = useEyeRing()
 
@@ -116,18 +121,13 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   // Clear acts on what the card shows. Until the card shows the next task, a second tap does nothing.
   const clearedAt = useRef(0)
   const clear = () => {
-    if (!entry || Date.now() - clearedAt.current < 900) return
+    const it = leisure ?? entry
+    if (!it || Date.now() - clearedAt.current < 900) return
     clearedAt.current = Date.now()
-    const { id, ledgerId } = entry
-    const place = flow.findIndex((x) => x.id === id)
-    act({ type: 'entry/complete', id })
-    // Undo opens it again and puts it back on the desk, on the same block.
-    showToast(`Cleared ${entry.title}`, () => {
-      act({ type: 'entry/reopen', id })
-      act({ type: 'entry/move', id, toIndex: place })
-      act({ type: 'desk/select', entryId: id, ledgerId })
-    })
+    clearTask(it.id)
   }
+  /** What the card is about, for the line under it that opens its sheet. */
+  const about = resting ? after : leisure ?? entry
   const taskKey = resting ? `rest-${deskId ?? ''}` : leisure?.id ?? entry?.id ?? (idle ? 'idle' : `ledger-${v?.block.ledgerId ?? ''}`)
 
   let syncLine = ''
@@ -143,7 +143,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}
         <motion.button type="button" className="feedback-btn" aria-label="Send feedback" onClick={() => openFeedback()} whileTap={{ scale: 0.88 }}><ChatCircleText size={20} /></motion.button>
         <motion.button type="button" className="feedback-btn" aria-label="Settings" onClick={openSettings} whileTap={{ scale: 0.88 }}><GearSix size={20} /></motion.button>
-        <span className="coins num" aria-label={`${balance(s)} coins`}><Coin scale={1} /><Pop value={balance(s)} /></span>
+        <span className="coins num"><Coin scale={1} /><Pop value={balance(s)} /><span className="sr-only">{balance(s) === 1 ? ' coin' : ' coins'}</span></span>
       </header>
 
       <section className="dial" aria-live="off">
@@ -161,13 +161,14 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         >
           <RollingText text={shown} />
         </motion.h1>
-        <div className={`track ${v?.block.kind === 'rest' ? 'rest' : ''} ${!running ? 'still' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+        <div className={`track ${v?.block.kind === 'rest' ? 'rest' : ''} ${!running ? 'still' : ''}`} role="progressbar" aria-label="This block" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-valuetext={idle ? 'Not started' : remaining === null ? `${span(elapsed)} so far` : `${span(remaining)} left`}>
           <motion.i key={`${launch}-${blockKey}`} initial={launch ? { scaleX: 0 } : false} animate={{ scaleX: 1 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }} style={{ width: `${idle ? 0 : progress * 100}%`, transformOrigin: 'left', transition: drop ? 'none' : undefined }} />
         </div>
         <p className="sub num">{sub}</p>
       </section>
 
-      <motion.button type="button" className="task" onClick={openPicker} aria-label="Pick a task" whileTap={{ scale: 0.98 }} transition={spring}>
+      <motion.button type="button" className={`task ${about ? 'has-more' : ''}`} onClick={openPicker} whileTap={{ scale: 0.98 }} transition={spring}>
+        <span className="sr-only">Pick another task. </span>
         {/* The new task replaces the old at once and slides in from a little way off: never empty, never two at once. */}
         <motion.span key={taskKey} className={`task-body ${idle && !nextUp ? 'blank' : ''}`} initial={{ opacity: 0.3, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 36 }}>
         {resting ? (
@@ -197,6 +198,13 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         </motion.span>
         <CaretRight className="caret" size={18} weight="bold" aria-hidden />
       </motion.button>
+      {about && (
+        <button type="button" className="task-more" onClick={() => { tap(); openTask(about.id) }}>
+          <NotePencil size={18} aria-hidden />
+          <span className="row-main"><span>Details<span className="sr-only"> of {about.title}</span></span></span>
+          <TaskMarks t={about} now={now} tz={s.settings.calendar.tz} />
+        </button>
+      )}
 
       <div className="controls">
         <motion.button type="button" className="primary" onClick={primary} whileTap={{ scale: 0.95 }} transition={spring}>
@@ -209,7 +217,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <motion.button type="button" className="round" aria-label="Skip to the next block" disabled={idle || !!elsewhere} onClick={() => act({ type: 'desk/skip' })} whileTap={{ scale: 0.88, rotate: 8 }} transition={spring}>
           <SkipForward size={22} />
         </motion.button>
-        <motion.button type="button" className="round clear-btn" aria-label="Clear this task" disabled={idle || !!elsewhere || !entry || resting} onClick={clear} whileTap={{ scale: 0.88 }} transition={spring}>
+        <motion.button type="button" className="round clear-btn" aria-label="Clear this task" disabled={idle || !!elsewhere || !(entry || leisure) || resting} onClick={clear} whileTap={{ scale: 0.88 }} transition={spring}>
           <Check size={22} />
           <AnimatePresence>
             {cleared > 0 && <motion.i key={cleared} className="burst" initial={{ scale: 0.4, opacity: 0.9 }} animate={{ scale: 2.4, opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.55, ease: 'easeOut' }} />}
@@ -240,15 +248,14 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <>
           <h2 className="section-title">Up next</h2>
           <div className="list">
-            <AnimatePresence initial={false}>
+            <AnimatePresence initial={false} mode="popLayout">
               {upNext.map((e, i) => {
                 const l = s.ledgers.find((x) => x.id === e.ledgerId)
                 return (
-                  <motion.button type="button" key={e.id} className="row" onClick={() => act({ type: 'desk/select', entryId: e.id, ledgerId: e.ledgerId })} {...rowIn(i)}>
-                    <LedgerDot ledger={l} />
-                    <span className="row-main"><span className="row-title">{e.title}</span></span>
-                    <span className="row-end">{l?.code ?? 'Tray'}</span>
-                  </motion.button>
+                  <TaskRow key={e.id} e={e} i={i} now={now} onTap={() => act({ type: 'desk/select', entryId: e.id, ledgerId: e.ledgerId })}>
+                    <span className="sr-only">Tap to start it</span>
+                    <span className="row-end">{l?.code ?? 'Tray'}<Play size={13} weight="fill" aria-hidden /></span>
+                  </TaskRow>
                 )
               })}
             </AnimatePresence>

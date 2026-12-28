@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AnimatePresence, motion, useIsPresent, type PanInfo, type Variants } from 'motion/react'
-import { ArrowCounterClockwise, Cake, PencilSimple, Play, Plus, PushPin, PushPinSlash, SlidersHorizontal, Sparkle, Trash, Warning, X } from '@phosphor-icons/react'
+import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
+import { ArrowCounterClockwise, Cake, NotePencil, PencilSimple, Play, Plus, PushPin, PushPinSlash, SlidersHorizontal, Sparkle, SunHorizon, Trash, Warning, X } from '@phosphor-icons/react'
 import { birthdayIndex, openFlow, span, type BirthdayIndex, type CalEvent, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
 import { dayKey, startOfDayIn } from '../../shared/windows'
 import { isEnter } from '../../shared/ime'
@@ -9,8 +9,10 @@ import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
 import { announce, tap } from '../feel'
 import { showToast } from '../toast'
+import { openTask, putOff } from '../taskacts'
+import { isPutOff } from '../tasks'
 import { sfx } from '../../renderer/src/lib/sfx'
-import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm } from './parts'
+import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm, useLast, useWhileUp } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
@@ -41,17 +43,6 @@ const BIRTHDAY = '#ff8c69'
 const TOAST_ROOM = 100
 /** A name in a toast is cut to this, so what happened to it always shows. */
 const clip = (t: string, n = 30) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t)
-
-/**
- * What a sheet shows as it leaves: how it looked while it was up, not what its own act just did
- * (an event deleted, a block pinned), which would flash a wrong note as it slides away.
- */
-function useWhileUp<T>(value: T): T {
-  const present = useIsPresent()
-  const last = useRef(value)
-  if (present) last.current = value
-  return last.current
-}
 
 // Each sheet opened is a new one (n), so one opened while the last is still sliding away never
 // takes over that one's state: its edits, its Undo, a title typed and thrown away. An 'entry' is
@@ -502,13 +493,6 @@ function startFromCalendar(entryId: string) {
   if (a.type === 'desk/resume' || a.type === 'desk/skipRest') announce('start')
 }
 
-/** The latest of a thing a sheet shows: a replan can move or drop it under the open sheet, which keeps showing it. */
-function useLast<T>(live: T | null): T | null {
-  const last = useRef(live)
-  if (live) last.current = live
-  return last.current
-}
-
 /** What would make room for an entry the plan cannot place, naming only what it has: a later due for one late, a shorter estimate, a longer plan. */
 function roomFor(entry: { due?: number | null; estimateMin: number | null }, late: boolean): string {
   const ways = [late && entry.due != null ? 'a later due' : null, entry.estimateMin ? 'a shorter estimate' : null, 'a longer plan'].filter((w): w is string => w !== null)
@@ -593,6 +577,16 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
     startFromCalendar(entry.id)
     if (ch) showToast(`${name}: ${ch.words}`, { undo: ch.undo, still: ch.still, name })
   }
+  const later = () => {
+    saveEstimate(true)
+    onClose()
+    putOff(entry.id)
+  }
+  // The task's own sheet takes this one's place; what changed here is said once both have gone.
+  const whole = () => {
+    close()
+    openTask(entry.id)
+  }
   const pin = () => {
     if (!b) return
     saveEstimate(true)
@@ -654,6 +648,8 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
           <button type="button" disabled={!open} onClick={start}><Play size={20} weight="fill" />Start now</button>
         )}
         {b && <button type="button" disabled={!live || !open} onClick={pin}><PushPin size={20} />Pin it here</button>}
+        <button type="button" disabled={!open || running} onClick={later}><SunHorizon size={20} />{isPutOff(entry, Date.now()) ? 'Let it start today' : 'Put it off until tomorrow'}</button>
+        <button type="button" onClick={whole}><NotePencil size={20} />Notes, checklist and the rest</button>
         <button type="button" disabled={!open || entry.offCalendar} onClick={offCalendar}><X size={20} />{entry.offCalendar ? 'Off the calendar' : 'Keep it off the calendar'}</button>
       </div>
       {b && <p className="help">A pin keeps this time for it; the plan moves the rest around the pin.</p>}

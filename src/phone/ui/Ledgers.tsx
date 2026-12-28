@@ -1,29 +1,31 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowUp, Broom, CalendarBlank, CaretRight, Check, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, Broom, CalendarBlank, CaretRight, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import {
-  choreNamed, choresOf, choreTitle, dayStats, deriveCode, parseEstimate, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, onDeskId, openFlow, span, startOfDay, tomatoLabel,
-  type Entry, type Ledger, type LedgerTheme,
+  dayStats, deriveCode, parseEstimate, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
+  type Ledger, type LedgerTheme,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib/glyphs'
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
-import { act, actAll, current, useMayorly, useNow } from '../store'
-import { filedText, movedBack } from '../../shared/chores'
-import { dismissToast, showToast } from '../toast'
+import { act, useMayorly, useNow } from '../store'
+import { dismissToast } from '../toast'
+import { openTask } from '../taskacts'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { Chores } from './Chores'
-import { CouchArt, LedgerDot, Sheet, Toggle, Tomato, TrayArt, useArm, useOpen } from './parts'
+import { CouchArt, LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
+import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
 import { dayTimeLabel } from '../calendar'
 import { isEnter } from '../../shared/ime'
 
 // The shelf: what was added lately and where each thing went, every ledger with what is open in
 // it and today's time, the tray of unfiled entries, and inside a ledger its entries in the flow's
-// order. A tap on an entry offers what can be done with it; adding is the line at the top.
+// order. A tap on an entry opens its sheet (Task.tsx), its circle clears it and a swipe does what is
+// done most; adding is the line at the top.
 
 /** The tab's two sides, as the couch and the market are: what there is to work on, and the chores. */
 type Side = 'ledgers' | 'chores'
@@ -41,7 +43,7 @@ const useSide = () => useSyncExternalStore((f) => (sideSubs.add(f), () => void s
 type Open = { kind: 'ledger'; id: string | null } | null
 let lastOpen: Open = null
 
-/** Where a row in Recently added takes you: the couch, or the calendar at an event's day. */
+/** Where a row in Recently added takes you: the calendar at an event's day. */
 export type ShowPlace = (where: 'calendar' | 'couch', at?: number) => void
 
 export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearch?: (ledgerId?: string | null) => void; onShow?: ShowPlace }) {
@@ -64,7 +66,6 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   const firstHome = useRef(home)
   useEffect(() => { if (home !== firstHome.current) setOpen(null) }, [home]) // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, edit, closeForm] = useOpen<Ledger | 'new'>()
-  const [menu, openMenu, closeMenu] = useOpen<Entry>()
   const flow = openFlow(s)
   const today = dayStats(s, startOfDay(now), now)
   const todayOf = (id: string | null) => today.byLedger.find((b) => b.ledgerId === id)?.focusMs ?? 0
@@ -109,7 +110,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
       </header>
       <motion.div key={side} id="shelf-side" role="tabpanel" aria-labelledby={`shelf-${side}`} initial={{ opacity: 0.2, x: side === 'chores' ? 28 : -28 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
       {side === 'chores' ? <Chores /> : <>
-      <RecentlyAdded now={now} onEntry={openMenu} onShow={onShow} />
+      <RecentlyAdded now={now} onShow={onShow} />
       {icons ? (
         <LedgerIcons ledgers={s.ledgers} count={(id) => flow.filter((e) => e.ledgerId === id).length} today={todayOf} tray={tray.length} open={(id) => setOpen({ kind: 'ledger', id })} />
       ) : (
@@ -137,11 +138,10 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
           )}
         </div>
       )}
-      {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Legal, Dance, Career.</p>}
+      {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Home, Study, Work.</p>}
       </>}
       </motion.div>
       {form}
-      <AnimatePresence>{menu && <EntryMenu key={`entry-menu-${menu.n}`} entry={menu.it} onClose={closeMenu} />}</AnimatePresence>
     </motion.div>
         )}
       </AnimatePresence>
@@ -152,9 +152,9 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
 /**
  * What was added in the last week, newest first, and where each thing is now: a line the clerk
  * sorted out of the tray shows its ledger as soon as it moves, an appointment its time on the
- * calendar. An open entry opens its menu (to move it), a couch item the couch, an event its day.
+ * calendar. An open entry and a couch item open their sheet (Task.tsx), an event its day.
  */
-function RecentlyAdded({ now, onEntry, onShow }: { now: number; onEntry: (e: Entry) => void; onShow?: ShowPlace }) {
+function RecentlyAdded({ now, onShow }: { now: number; onShow?: ShowPlace }) {
   const s = useMayorly()
   const items = recentlyAdded(s, now)
   if (items.length === 0) return null
@@ -173,7 +173,7 @@ function RecentlyAdded({ now, onEntry, onShow }: { now: number; onEntry: (e: Ent
               const entry = s.entries.find((x) => x.id === r.id)
               icon = l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />
               sub = r.done ? `${l?.name ?? 'Tray'}, cleared` : l ? `${l.name}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet'
-              if (entry && !r.done) go = () => { tap(); onEntry(entry) }
+              if (entry && !r.done) go = () => { tap(); openTask(entry.id) }
             } else if (r.kind === 'chore') {
               icon = <Broom size={18} />
               sub = r.often ? `Chores, ${r.often}` : 'Chores'
@@ -181,7 +181,7 @@ function RecentlyAdded({ now, onEntry, onShow }: { now: number; onEntry: (e: Ent
             } else if (r.kind === 'couch') {
               icon = <CouchArt size={18} />
               sub = 'Couch'
-              if (onShow) go = () => onShow('couch')
+              go = () => { tap(); openTask(r.id) }
             } else {
               const start = r.start
               icon = <CalendarBlank size={18} />
@@ -280,7 +280,6 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
   const s = useMayorly()
   const now = useNow(10_000)
   const [title, setTitle] = useState('')
-  const [menu, openMenu, closeMenu] = useOpen<Entry>()
   const id = ledger?.id ?? null
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
   const day = startOfDay(now)
@@ -308,18 +307,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
       <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
       <div className="list" style={{ marginTop: 10 }}>
         <AnimatePresence initial={false} mode="popLayout">
-          {entries.map((e, i) => {
-            const crop = entryTomatoes(s, e.id, now)
-            return (
-              <motion.button type="button" key={e.id} className="row" onClick={() => openMenu(e)} {...rowIn(i)}>
-                <span className="row-main">
-                  <span className="row-title">{e.title}</span>
-                  {e.estimateMin ? <span className="row-sub">{e.estimateMin} min</span> : null}
-                </span>
-                {crop >= 0.1 && <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b></span>}
-              </motion.button>
-            )
-          })}
+          {entries.map((e, i) => <TaskRow key={e.id} e={e} i={i} now={now} onTap={() => { tap(); openTask(e.id) }}><RowCrop e={e} now={now} /></TaskRow>)}
         </AnimatePresence>
         {entries.length === 0 && <p className="empty">Nothing open here.</p>}
       </div>
@@ -336,75 +324,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
           </div>
         </>
       )}
-      <AnimatePresence>{menu && <EntryMenu key={`entry-menu-${menu.n}`} entry={menu.it} onClose={closeMenu} />}</AnimatePresence>
     </>
-  )
-}
-
-/** What the ledger list calls the chores. */
-const CHORES = '@chores'
-/** A task that is a chore: onto the chore list, which rests ask from. */
-function toChores(entry: Entry) {
-  const was = current()
-  act({ type: 'entry/toChore', id: entry.id })
-  const c = choresOf(current()).find((x) => !choresOf(was).some((y) => y.id === x.id))
-  if (!c) return
-  const back = movedBack(was, current())
-  showToast(`${c.title} ${filedText(c)}.`, { name: c.title, undo: () => actAll(back), still: () => choresOf(current()).some((x) => x.id === c.id) })
-}
-
-function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
-  const s = useMayorly()
-  const [title, setTitle] = useState(entry.title)
-  const [estimate, setEstimate] = useState(entry.estimateMin ? String(entry.estimateMin) : '')
-  const [confirm, yes] = useArm()
-  const live = s.entries.find((e) => e.id === entry.id)
-  const goneNow = !live || live.doneAt !== null
-  // Once the entry is cleared or deleted the sheet keeps what it showed while it slides away.
-  // What it says about the desk is read once, as it opens: a Start now from here must not turn into
-  // On the desk now as the sheet leaves.
-  const kept = useRef({ flow: openFlow(s), onDesk: onDeskId(s) === entry.id && s.desk.status !== 'idle' })
-  if (!goneNow) kept.current = { ...kept.current, flow: openFlow(s) }
-  const flow = kept.current.flow
-  const index = flow.findIndex((e) => e.id === entry.id)
-  const done = (a: () => void) => () => {
-    a()
-    onClose()
-  }
-  const saveText = () => {
-    const patch: { title?: string; estimateMin?: number | null } = {}
-    if (title.trim() && title.trim() !== entry.title) patch.title = title.trim()
-    const est = estimate.trim() ? Math.round(Number(estimate)) : null
-    if (est !== entry.estimateMin && (est === null || (Number.isFinite(est) && est > 0))) patch.estimateMin = est
-    if (Object.keys(patch).length) act({ type: 'entry/update', id: entry.id, patch })
-  }
-  // Once cleared or deleted the sheet keeps drawing what it had while it slides away.
-  const gone = goneNow
-  const onDesk = kept.current.onDesk
-  const crop = entryTomatoes(s, entry.id, Date.now())
-  return (
-    <Sheet title="Entry" short onClose={() => { saveText(); onClose() }}>
-      <label className="label" htmlFor="et">Title</label>
-      <textarea id="et" className="field entry-title" rows={2} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveText} />
-      <label className="label" htmlFor="ee">Estimate, minutes</label>
-      <input id="ee" className="field num" inputMode="numeric" value={estimate} onChange={(e) => setEstimate(e.target.value.replace(/[^0-9]/g, ''))} onBlur={saveText} placeholder="None" />
-      <label className="label" htmlFor="el">Ledger</label>
-      <select id="el" className="field" value={entry.ledgerId ?? ''} onChange={(e) => { if (e.target.value === CHORES) toChores(entry); else act({ type: 'entry/update', id: entry.id, patch: { ledgerId: e.target.value || null } }); onClose() }}>
-        <option value="">Tray</option>
-        {s.ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        {/* Its time on the desk belongs to a task, and no two chores have one name. */}
-        {!onDesk && !s.segments.some((x) => x.entryId === entry.id) && !choreNamed(choresOf(s), choreTitle(entry.title)) && <option value={CHORES}>Chores</option>}
-      </select>
-      <div className="menu" style={{ marginTop: 16 }}>
-        {onDesk ? <button type="button" disabled><Play size={20} />On the desk now</button> : <button type="button" disabled={gone} onClick={done(() => { saveText(); act({ type: 'desk/select', entryId: entry.id, ledgerId: entry.ledgerId }) })}><Play size={20} />Start now</button>}
-        <button type="button" onClick={done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/complete', id: entry.id }); showToast(`Cleared ${entry.title}`, () => { act({ type: 'entry/reopen', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })}><Check size={20} />Clear</button>
-        {index > 0 && <button type="button" onClick={() => act({ type: 'entry/move', id: entry.id, toIndex: index - 1 })}><ArrowUp size={20} />Earlier in the flow</button>}
-        {index >= 0 && index < flow.length - 1 && <button type="button" onClick={() => act({ type: 'entry/move', id: entry.id, toIndex: index + 1 })}><ArrowDown size={20} />Later in the flow</button>}
-        <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => { if (yes()) done(() => { const place = openFlow(s).findIndex((x) => x.id === entry.id); act({ type: 'entry/delete', id: entry.id }); showToast(`Deleted ${entry.title}`, () => { act({ type: 'entry/restore', id: entry.id }); act({ type: 'entry/move', id: entry.id, toIndex: place }) }) })() }}>
-          <Trash size={20} />{confirm ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
-        </button>
-      </div>
-    </Sheet>
   )
 }
 

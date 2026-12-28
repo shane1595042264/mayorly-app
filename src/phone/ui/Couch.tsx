@@ -1,15 +1,17 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Pop, rowIn, spring } from './motion'
+import { Pop, spring } from './motion'
 import { MagnifyingGlass, Play, Trash } from '@phosphor-icons/react'
-import { balance, onDeskId, leisureList, leisureSpentMs, leisureTokensSpent, span, type LeisureItem } from '@core/index'
+import { balance, onDeskId, leisureList, leisureSpentMs, leisureTokensSpent, span } from '@core/index'
 import { useShownCoins } from '../../renderer/src/lib/coinView'
 import { act, useMayorly, useNow } from '../store'
-import { captured } from '../feel'
+import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { dismissToast } from '../toast'
 import { Market } from './Market'
-import { Coin, Sheet, useArm } from './parts'
+import { Coin, SwipeRow, type RowAct } from './parts'
+import { clearSwipe, TaskMarks, Tick } from './Task'
+import { clearTask, deleteTask, openTask, startTask } from '../taskacts'
 import { isEnter } from '../../shared/ime'
 
 // Where coins go: the couch, which sells time by the tomato, and the market, which sells a thing at
@@ -63,15 +65,17 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
   )
 }
 
+/** What a swipe to the left opens on a couch item; one you are sitting on is not taken off the list under you. */
+const couchSwipes = (id: string, sitting: boolean): RowAct[] => (sitting ? [] : [
+  { label: 'Sit down', icon: <Play size={20} weight="fill" />, act: () => startTask(id), tone: 'go' },
+  { label: 'Remove', icon: <Trash size={20} />, act: () => deleteTask(id), tone: 'danger' },
+])
+
 /** What you would like to spend a coin on: every tomato of time costs one, however it is split up, and nothing is earned here. */
 function CouchList() {
   const s = useMayorly()
   const now = useNow(30_000)
   const [title, setTitle] = useState('')
-  const [menu, setMenu] = useState<LeisureItem | null>(null)
-  // Removing asks for a second tap, as deleting an entry does.
-  const [removing, removeYes, disarmRemove] = useArm()
-  const sitting = !!menu && s.desk.status !== 'idle' && onDeskId(s) === menu.id
   const items = leisureList(s)
   const coins = balance(s)
   const add = () => {
@@ -89,33 +93,25 @@ function CouchList() {
         {items.map((x, i) => {
           const spent = leisureSpentMs(s, x.id, now)
           const paid = leisureTokensSpent(s, x.id)
+          const sitting = s.desk.status !== 'idle' && onDeskId(s) === x.id
           return (
-            <motion.button type="button" key={x.id} className="row" onClick={() => { disarmRemove(); setMenu(x) }} {...rowIn(i)}>
-              <span className="row-main">
-                <span className="row-title">{x.title}</span>
-                <span className="row-sub">{spent > 0 ? `${span(spent)} so far, ${paid} ${paid === 1 ? 'coin' : 'coins'}` : 'Not yet'}</span>
-              </span>
-            </motion.button>
+            <SwipeRow key={x.id} i={i} right={clearSwipe(x.id)} acts={couchSwipes(x.id, sitting)} style={{ '--rest': 'var(--accent)' } as CSSProperties}>
+              <div className="row chore-line">
+                <Tick title={x.title} onDone={() => clearTask(x.id)} />
+                <button type="button" className="chore-open" onClick={() => { tap(); openTask(x.id) }}>
+                  <span className="row-main">
+                    <span className="row-title">{x.title}</span>
+                    <span className="row-sub">{sitting ? 'On the desk now, ' : ''}{spent > 0 ? `${span(spent)} so far, ${paid} ${paid === 1 ? 'coin' : 'coins'}` : sitting ? 'just begun' : 'Not yet'}</span>
+                    <TaskMarks t={x} now={now} tz={s.settings.calendar.tz} />
+                  </span>
+                </button>
+              </div>
+            </SwipeRow>
           )
         })}
         </AnimatePresence>
         {items.length === 0 && title.length === 0 && <p className="empty">Nothing on the couch list yet.</p>}
       </div>
-      <AnimatePresence>{menu && (
-        <Sheet key="couch-menu" title={menu.title} short onClose={() => setMenu(null)}>
-          <div className="menu">
-            {sitting ? <button type="button" disabled><Play size={20} />On the desk now</button> : <button type="button" onClick={() => { act({ type: 'desk/select', leisureId: menu.id }); setMenu(null) }}><Play size={20} />Sit down now</button>}
-            {/* What is on the desk is not taken off the list under it; stand down first. */}
-            <button type="button" className="danger" disabled={sitting} data-armed={removing || undefined} onClick={() => { if (removeYes()) { act({ type: 'leisure/delete', id: menu.id }); setMenu(null); disarmRemove() } }}><Trash size={20} />{sitting ? 'Stand down to remove it' : removing ? 'Tap again to remove it' : 'Remove from the list'}</button>
-          </div>
-          {menu.cues.length > 0 && (
-            <>
-              <h3 className="section-title">Switch when</h3>
-              <div className="list">{menu.cues.map((c, i) => <div key={i} className="row"><span className="row-title">{c}</span></div>)}</div>
-            </>
-          )}
-        </Sheet>
-      )}</AnimatePresence>
     </>
   )
 }

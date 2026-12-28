@@ -188,6 +188,11 @@ export function weekdayName(day: number, tz: string): string {
   return format(tz, { weekday: 'long' }).format(day + DAY / 2)
 }
 
+/** Mon, in the person's language. */
+export function weekdayShort(day: number, tz: string): string {
+  return format(tz, { weekday: 'short' }).format(day + DAY / 2)
+}
+
 /** December 21. */
 export function monthDay(day: number, tz: string): string {
   return format(tz, { month: 'long', day: 'numeric' }).format(day + DAY / 2)

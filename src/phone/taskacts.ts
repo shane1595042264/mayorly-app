@@ -1,0 +1,136 @@
+import { useSyncExternalStore } from 'react'
+import { choresOf, onDeskId, openFlow, startAction, type Action } from '@core/index'
+import { filedText, movedBack } from '../shared/chores'
+import { announce } from './feel'
+import { act, actAll, current } from './store'
+import { isPutOff, taskById, tomorrowOf } from './tasks'
+import { showToast } from './toast'
+
+// What can be done to a task from wherever it shows: its sheet, its row in a ledger, the Desk, the calendar.
+// Each act says what happened in a toast with the name of the thing, and Undo puts back exactly that.
+
+/** The task whose sheet is up (ui/Task.tsx, drawn once by App); each opening is a new sheet, as with useOpen. */
+let open: { id: string; n: number } | null = null
+let opened = 0
+const subs = new Set<() => void>()
+const set = (to: typeof open) => {
+  open = to
+  subs.forEach((f) => f())
+}
+export const openTask = (id: string) => set({ id, n: ++opened })
+export const closeTask = () => set(null)
+export const useOpenTask = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => open)
+
+const titleOf = (id: string) => taskById(current(), id)?.it.title ?? ''
+const openEntry = (id: string) => current().entries.find((e) => e.id === id && e.doneAt === null) ?? null
+
+/** Start now, or sit down: as a pick anywhere else, so a task the desk came from has its clock back. */
+export function startTask(id: string) {
+  const s = current()
+  const t = taskById(s, id)
+  if (!t) return
+  const a = startAction(s, t.kind === 'entry' ? { kind: 'entry', entry: t.it } : { kind: 'leisure', item: t.it })
+  // The desk is running it already: the tap still takes you to it.
+  if (!a) return announce('start')
+  act(a)
+  // A resume or the end of a rest is not a pick, so it says start itself: the timer comes forward.
+  if (a.type === 'desk/resume' || a.type === 'desk/skipRest') announce('start')
+}
+
+/** On the desk, and not only behind a rest: clearing it moves the desk on, and Undo puts it back there. */
+const timed = (id: string) => {
+  const s = current()
+  return s.desk.status !== 'idle' && s.desk.block?.kind !== 'rest' && onDeskId(s) === id
+}
+
+/** Done with it. Undo opens it again in its old place, and on the desk where it was there, on the same block. */
+export function clearTask(id: string) {
+  const s = current()
+  const t = taskById(s, id)
+  if (!t || (t.kind === 'entry' ? t.it.doneAt !== null : t.it.archivedAt !== null)) return
+  const { title } = t.it
+  const onDesk = timed(id)
+  if (t.kind === 'couch') {
+    act({ type: 'leisure/clear', id })
+    return showToast(`Cleared ${title}`, {
+      name: title,
+      undo: () => {
+        act({ type: 'leisure/restore', id })
+        if (onDesk) act({ type: 'desk/select', leisureId: id })
+      },
+      still: () => current().leisure.some((x) => x.id === id && x.archivedAt !== null),
+    })
+  }
+  const place = openFlow(s).findIndex((x) => x.id === id)
+  const { ledgerId } = t.it
+  act({ type: 'entry/complete', id })
+  showToast(`Cleared ${title}`, {
+    name: title,
+    undo: () => {
+      actAll([{ type: 'entry/reopen', id }, { type: 'entry/move', id, toIndex: place }])
+      if (onDesk) act({ type: 'desk/select', entryId: id, ledgerId })
+    },
+    still: () => current().entries.some((x) => x.id === id && x.doneAt !== null),
+  })
+}
+
+/** Into the trash, or off the couch list. */
+export function deleteTask(id: string) {
+  const s = current()
+  const t = taskById(s, id)
+  if (!t) return
+  const { title } = t.it
+  if (t.kind === 'couch') {
+    act({ type: 'leisure/delete', id })
+    return showToast(`Took ${title} off the couch list`, { name: title, undo: () => act({ type: 'leisure/restore', id }), still: () => current().leisure.some((x) => x.id === id && x.archivedAt !== null) })
+  }
+  const place = openFlow(s).findIndex((x) => x.id === id)
+  act({ type: 'entry/delete', id })
+  showToast(`Deleted ${title}`, {
+    name: title,
+    undo: () => actAll([{ type: 'entry/restore', id }, { type: 'entry/move', id, toIndex: place }]),
+    still: () => current().trash.some((x) => x.id === id),
+  })
+}
+
+/** Off the calendar until tomorrow, its due along with it where that came sooner; or, put off already, back to today. */
+export function putOff(id: string) {
+  const e = openEntry(id)
+  if (!e) return
+  const s = current()
+  if (isPutOff(e, Date.now())) {
+    const was = e.notBefore ?? null
+    act({ type: 'entry/update', id, patch: { notBefore: null } })
+    return showToast(`${e.title} can start today`, { name: e.title, undo: () => act({ type: 'entry/update', id, patch: { notBefore: was } }), still: () => { const x = openEntry(id); return !!x && x.notBefore == null } })
+  }
+  const { patch, back, dueToo } = tomorrowOf(e, Date.now(), s.settings.calendar.tz)
+  act({ type: 'entry/update', id, patch })
+  showToast(`${e.title} is off until tomorrow${dueToo ? ', and due then' : ''}`, {
+    name: e.title,
+    undo: () => act({ type: 'entry/update', id, patch: back }),
+    still: () => openEntry(id)?.notBefore === patch.notBefore,
+  })
+}
+
+/** A task that is a chore: onto the chore list, which rests ask from. */
+export function toChores(id: string) {
+  const was = current()
+  act({ type: 'entry/toChore', id })
+  const c = choresOf(current()).find((x) => !choresOf(was).some((y) => y.id === x.id))
+  if (!c) return
+  const back = movedBack(was, current())
+  showToast(`${c.title} ${filedText(c)}.`, { name: c.title, undo: () => actAll(back), still: () => choresOf(current()).some((x) => x.id === c.id) })
+}
+
+/** A task that is entertainment: onto the couch list, with its notes, its checklist and its rules. */
+export function toCouch(id: string) {
+  const was = current()
+  const title = titleOf(id)
+  const onDesk = onDeskId(was) === id && was.desk.status !== 'idle'
+  act({ type: 'entry/toLeisure', id, start: onDesk, log: `couch '${title.length > 40 ? `${title.slice(0, 39)}…` : title}': moved by hand` })
+  const made = current().leisure.find((x) => !was.leisure.some((y) => y.id === x.id))
+  if (!made) return
+  // From the desk the clock went along with it, and there is no taking that back.
+  const back: Action[] = [{ type: 'leisure/delete', id: made.id }, { type: 'entry/restore', id }]
+  showToast(`${title} is on the couch list`, onDesk ? { name: title } : { name: title, undo: () => actAll(back), still: () => current().leisure.some((x) => x.id === made.id && x.archivedAt === null) })
+}

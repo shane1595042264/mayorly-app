@@ -13,6 +13,7 @@ import { Picker, type PickerScope } from './Picker'
 import { ac } from '../../renderer/src/lib/sfx'
 import { Settings } from './Settings'
 import { Sheet, useOpen } from './parts'
+import { TaskHost } from './Task'
 import { Timer } from './Timer'
 import { Ais } from './Ais'
 import { EyeCover } from '../../renderer/src/hud/EyeCover'
@@ -199,6 +200,7 @@ export function App() {
           for a focus a touch made, and keeps it up as focus moves on to the picker's search. */}
       <input ref={kbProxy} className="kb-proxy" aria-hidden tabIndex={-1} />
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
+      <TaskHost />
       <AnimatePresence>{capturing && <Capture key={`capture-${capturing.n}`} onClose={closeCapture} />}</AnimatePresence>
       <AnimatePresence>{ais && <Ais key={`ais-${ais.n}`} onClose={closeAis} />}</AnimatePresence>
       <AnimatePresence>{feedback && <Feedback key={`feedback-${feedback.n}`} shot={feedback.shot} />}</AnimatePresence>

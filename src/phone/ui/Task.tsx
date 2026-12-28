@@ -1,0 +1,352 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowDown, ArrowLineUp, ArrowUp, CalendarBlank, Check, ListChecks, NoteBlank, Play, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, entryTomatoes, onDeskId, openFlow, span, tomatoLabel, type Entry, type LeisureItem, type Subtask } from '@core/index'
+import { isList } from '../../shared/chores'
+import { startOfDayIn } from '../../shared/windows'
+import { THEME_COLORS } from '../../renderer/src/lib/themes'
+import { dayTimeLabel, fromFields, MIN, runningOn, shortDate, toFields } from '../calendar'
+import { onFeel, refuse, tap } from '../feel'
+import { act, actAll, current, useMayorly, useNow } from '../store'
+import { clearTask, closeTask, deleteTask, putOff, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
+import { daysOffered, dueLabel, endOf, hasOf, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
+import { spring } from './motion'
+import { AddLine, Kept, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
+
+// A task, whole: everything the account keeps of one, on one sheet, whichever row or card it was opened
+// from. The same sheet for a thing on the couch, which has notes, a checklist and rules like a task and no
+// day, no ledger and no place in the flow. And a task as a row: its circle clears it, a swipe does what is
+// done most, a tap opens the sheet.
+
+/** The task's sheet over whatever is up, drawn once by App. */
+export function TaskHost() {
+  const open = useOpenTask()
+  // A start takes you to the timer, from wherever it was asked for.
+  useEffect(() => onFeel((f) => { if (f === 'start') closeTask() }), [])
+  return <AnimatePresence>{open && <TaskSheet key={`task-${open.n}`} id={open.id} onClose={closeTask} />}</AnimatePresence>
+}
+
+// ------------------------------------------------------------------ rows
+
+const colorOf = (s: ReturnType<typeof current>, e: Entry) => THEME_COLORS[s.ledgers.find((l) => l.id === e.ledgerId)?.theme ?? 'amber']
+/** What a task's row says to the eye, and the same in words to somebody who hears it. */
+const Said = ({ show, say, icon, className }: { show?: string; say: string; icon?: ReactNode; className?: string }) => (
+  <span className={`mark ${className ?? ''}`}><span aria-hidden>{icon}{show}</span><span className="sr-only">{say}, </span></span>
+)
+
+/** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks'> & { estimateMin?: number | null }; now: number; tz: string }) {
+  const has = hasOf(t, now, tz)
+  if (!has.due && !has.from && !has.notes && !has.steps && !t.estimateMin) return null
+  return (
+    <span className="row-sub marks">
+      {has.due && <Said show={has.due.text} say={has.due.said} icon={<CalendarBlank size={13} />} className={has.due.late ? 'is-late' : ''} />}
+      {has.from && <Said show={has.from} say={has.from} icon={<SunHorizon size={13} />} />}
+      {t.estimateMin ? <Said show={span(t.estimateMin * MIN)} say={span(t.estimateMin * MIN)} /> : null}
+      {has.steps && <Said show={`${has.steps.done}/${has.steps.of}`} say={`${has.steps.done} of ${has.steps.of} steps done`} icon={<ListChecks size={14} />} />}
+      {has.notes && <Said say="has notes" icon={<NoteBlank size={13} />} />}
+    </span>
+  )
+}
+
+/** What a swipe to the left opens on a task: all three are on its sheet as well. */
+export const taskSwipes = (id: string): RowAct[] => {
+  const s = current()
+  const e = s.entries.find((x) => x.id === id)
+  const live = s.desk.status !== 'idle' && onDeskId(s) === id
+  return [
+    ...(live ? [] : [
+      { label: 'Start', icon: <Play size={20} weight="fill" />, act: () => startTask(id), tone: 'go' as const },
+      { label: e && isPutOff(e, Date.now()) ? 'Today' : 'Tomorrow', icon: <SunHorizon size={20} />, act: () => { tap(); putOff(id) } },
+    ]),
+    { label: 'Delete', icon: <Trash size={20} />, act: () => deleteTask(id), tone: 'danger' as const },
+  ]
+}
+export const clearSwipe = (id: string): RowAct => ({ label: 'Clear', icon: <Check size={20} weight="bold" />, act: () => clearTask(id) })
+
+/** The circle that clears a task, in its ledger's colour. */
+export const Tick = ({ title, onDone }: { title: string; onDone: () => void }) => (
+  <button type="button" className="chore-tick" aria-label={`Clear ${title}`} onClick={onDone}><i><Check size={15} weight="bold" /></i></button>
+)
+
+/** An open task as a row: the circle clears it, the words open its sheet, a swipe is quicker. */
+export function TaskRow({ e, i, now, onTap, children }: { e: Entry; i: number; now: number; onTap: () => void; children?: ReactNode }) {
+  const s = useMayorly()
+  return (
+    <SwipeRow i={i} right={clearSwipe(e.id)} acts={taskSwipes(e.id)} style={{ '--rest': colorOf(s, e) } as CSSProperties}>
+      <div className="row chore-line">
+        <Tick title={e.title} onDone={() => clearTask(e.id)} />
+        <button type="button" className="chore-open" onClick={onTap}>
+          <span className="row-main">
+            <span className="row-title">{e.title}</span>
+            <TaskMarks t={e} now={now} tz={s.settings.calendar.tz} />
+          </span>
+          {children}
+        </button>
+      </div>
+    </SwipeRow>
+  )
+}
+
+/** What has ripened on a task so far, at its row's end. */
+export function RowCrop({ e, now }: { e: Entry; now: number }) {
+  const crop = entryTomatoes(useMayorly(), e.id, now)
+  return crop >= 0.1 ? <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only">tomatoes</span></span> : null
+}
+
+// ------------------------------------------------------------------ the sheet
+
+/** What the ledger list calls the two places a task can go that are no ledger. */
+const CHORES = '@chores'
+const COUCH = '@couch'
+const TITLE_MAX = 160
+
+function TaskSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const s = useWhileUp(useMayorly())
+  const live = taskById(s, id)
+  const t = useLast(live)
+  // A box still being typed in keeps what is in it first, so what is done next is done to the task as it reads.
+  const leave = () => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    onClose()
+  }
+  const go = (what: (id: string) => void) => () => {
+    leave()
+    what(id)
+  }
+  const title = t?.kind === 'couch' ? 'On the couch' : 'Task'
+  if (!t || !live) return <Sheet title={title} short onClose={onClose}><p className="empty">This one is gone: it was deleted on another device.</p></Sheet>
+  return (
+    <Sheet title={title} short className="task-sheet" onClose={leave}>
+      {t.kind === 'entry' ? <EntryBody s={s} e={t.it} go={go} /> : <CouchBody s={s} x={t.it} go={go} />}
+    </Sheet>
+  )
+}
+
+type State = ReturnType<typeof current>
+type Go = (what: (id: string) => void) => () => void
+
+function EntryBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
+  const now = useNow(30_000)
+  const [armed, yes] = useArm()
+  // What it says about the desk is read as it opens: a Start here must not read On the desk now as the sheet leaves.
+  const onDesk = s.desk.status !== 'idle' && onDeskId(s) === e.id
+  const update = (patch: Extract<Parameters<typeof act>[0], { type: 'entry/update' }>['patch']) => act({ type: 'entry/update', id: e.id, patch })
+  if (e.doneAt !== null) {
+    return (
+      <>
+        <p className="task-name">{e.title}</p>
+        <p className="help">Cleared {dayTimeLabel(e.doneAt, s.settings.calendar.tz)}.</p>
+        <div className="btn-row"><button type="button" className="btn white" onClick={() => act({ type: 'entry/reopen', id: e.id })}>Open it again</button></div>
+      </>
+    )
+  }
+  const crop = entryTomatoes(s, e.id, now)
+  return (
+    <>
+      <Title value={e.title} max={TITLE_MAX} onKeep={(title) => update({ title })} />
+      <div className="task-acts">
+        {runningOn(s, e.id)
+          ? <button type="button" className="btn white" disabled><Play size={18} weight="fill" />On the desk now</button>
+          : <button type="button" className="btn white" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Start now'}</button>}
+        <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
+        {!onDesk && <button type="button" className="btn" onClick={go(putOff)}><SunHorizon size={18} />{isPutOff(e, now) ? 'Today' : 'Tomorrow'}</button>}
+      </div>
+      <Checklist t={e} />
+      <Notes t={e} />
+      <Days e={e} now={now} tz={s.settings.calendar.tz} update={update} />
+      <div className="task-pair">
+        <div>
+          <label className="label" htmlFor="task-ledger">Ledger</label>
+          <select id="task-ledger" className="field" value={e.ledgerId ?? ''} onChange={(ev) => { const to = ev.target.value; if (to === CHORES) go(toChores)(); else if (to === COUCH) go(toCouch)(); else update({ ledgerId: to || null }) }}>
+            <option value="">Tray</option>
+            {s.ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            <option value={COUCH}>Couch</option>
+            {/* Its time on the desk belongs to a task, and no two chores have one name. */}
+            {!onDesk && !s.segments.some((x) => x.entryId === e.id) && !choreNamed(choresOf(s), choreTitle(e.title)) && <option value={CHORES}>Chores</option>}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="task-est">Estimate, minutes</label>
+          <Kept id="task-est" className="field num" numeric value={e.estimateMin ? String(e.estimateMin) : ''} placeholder="None" onKeep={(v) => update({ estimateMin: Number(v) > 0 ? Number(v) : null })} />
+        </div>
+      </div>
+      <Cues t={e} hint="stuck 20 minutes, read the hint" />
+      <Place s={s} e={e} />
+      <div className="menu task-end">
+        <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
+          <Trash size={20} />{armed ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
+  const [armed, yes] = useArm()
+  const onDesk = s.desk.status !== 'idle' && onDeskId(s) === x.id
+  if (x.archivedAt !== null) {
+    return (
+      <>
+        <p className="task-name">{x.title}</p>
+        <p className="help">{x.doneAt ? `Cleared ${dayTimeLabel(x.doneAt, s.settings.calendar.tz)}.` : 'Taken off the list.'}</p>
+        <div className="btn-row"><button type="button" className="btn white" onClick={() => act({ type: 'leisure/restore', id: x.id })}>Back on the list</button></div>
+      </>
+    )
+  }
+  return (
+    <>
+      <Title value={x.title} max={120} onKeep={(title) => act({ type: 'leisure/update', id: x.id, patch: { title } })} />
+      <div className="task-acts">
+        {runningOn(s, x.id)
+          ? <button type="button" className="btn white" disabled><Play size={18} weight="fill" />On the desk now</button>
+          : <button type="button" className="btn white" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Sit down now'}</button>}
+        <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
+      </div>
+      <Checklist t={x} />
+      <Notes t={x} />
+      <Cues t={x} hint="one game, then the desk" />
+      <div className="menu task-end">
+        {/* What is on the desk is not taken off the list under it; stand down first. */}
+        <button type="button" className="danger" disabled={onDesk} data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
+          <Trash size={20} />{onDesk ? 'Stand down to remove it' : armed ? 'Tap again to remove it' : 'Remove from the list'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+/** The name, as large as a heading and typed in where it stands. */
+function Title({ value, max, onKeep }: { value: string; max: number; onKeep: (title: string) => void }) {
+  return <Kept className="field task-name" label="Title" value={value} max={max} onKeep={(v) => { const title = v.replace(/\s+/g, ' ').trim(); if (!title) return false; onKeep(title) }} />
+}
+
+type Has = { id: string; notes?: string; subtasks?: Subtask[]; cues?: string[] }
+
+function Notes({ t }: { t: Has }) {
+  return (
+    <>
+      <h3 className="section-title">Notes</h3>
+      <Kept className="field task-notes" label="Notes" lines value={t.notes ?? ''} max={2000} placeholder="Anything to know about it" onKeep={(text) => act({ type: 'entry/note', id: t.id, text })} />
+    </>
+  )
+}
+
+function Checklist({ t }: { t: Has }) {
+  const steps = t.subtasks ?? []
+  const done = steps.filter((x) => x.done).length
+  const add = (lines: string[]) => actAll(lines.map((text) => ({ type: 'entry/subtask-add', id: t.id, text })))
+  return (
+    <>
+      <h3 className="section-title">Checklist{steps.length > 0 && <span className="num" aria-label={`${done} of ${steps.length} done`}>{done}/{steps.length}</span>}</h3>
+      <div className="list steps">
+        <AnimatePresence initial={false}>
+          {steps.map((x) => (
+            <Line key={x.id} className={x.done ? 'is-done' : ''}>
+              <button type="button" className="chore-tick" role="checkbox" aria-checked={x.done} aria-label={x.text} onClick={() => act({ type: 'entry/subtask-toggle', id: t.id, subId: x.id })}><i><Check size={15} weight="bold" /></i></button>
+              {/* Emptied, it is a step nobody wants any more. */}
+              <Kept className="line-box" label={`Step: ${x.text}`} value={x.text} max={160} onKeep={(text) => act(text.trim() ? { type: 'entry/subtask-edit', id: t.id, subId: x.id, text } : { type: 'entry/subtask-delete', id: t.id, subId: x.id })} />
+              <button type="button" className="btn" aria-label={`Delete the step ${x.text}`} onClick={() => act({ type: 'entry/subtask-delete', id: t.id, subId: x.id })}><X size={16} /></button>
+            </Line>
+          ))}
+        </AnimatePresence>
+        <AddLine label="A new step" placeholder="A step" onAdd={(text) => add([text])} onPaste={(text) => { if (!isList(text)) return false; add(listLines(text)); return true }} />
+      </div>
+    </>
+  )
+}
+
+/** Context switch rules: when to leave this for something else, in the person's own words. */
+function Cues({ t, hint }: { t: Has; hint: string }) {
+  const cues = t.cues ?? []
+  return (
+    <>
+      <h3 className="section-title">Switch when</h3>
+      <div className="list">
+        {cues.map((c, i) => (
+          <Line key={`${i}-${c}`} className="is-cue">
+            <Kept className="line-box" label={`Rule: ${c}`} value={c} max={160} onKeep={(text) => act(text.trim() ? { type: 'entry/cue-edit', id: t.id, index: i, text } : { type: 'entry/cue-delete', id: t.id, index: i })} />
+            <button type="button" className="btn" aria-label={`Delete the rule ${c}`} onClick={() => act({ type: 'entry/cue-delete', id: t.id, index: i })}><X size={16} /></button>
+          </Line>
+        ))}
+        <AddLine label="A new rule" placeholder={`A rule: ${hint}`} onAdd={(text) => act({ type: 'entry/cue-add', id: t.id, text })} />
+      </div>
+    </>
+  )
+}
+
+const Line = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <motion.div className={`row chore-line ${className ?? ''}`} initial={{ opacity: 0.3, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0, minHeight: 0, transition: { duration: 0.18 } }} transition={spring}>{children}</motion.div>
+)
+
+/** iOS's own picker for a day, saying what it is for while it is empty. */
+const When = ({ type, label, hint, value, onChange }: { type: 'date' | 'datetime-local'; label: string; hint: string; value: string; onChange: (value: string) => void }) => (
+  <div className={`when-box ${value ? '' : 'is-empty'}`} data-hint={hint}><input className="field num" type={type} aria-label={label} value={value} onChange={(ev) => onChange(ev.target.value)} /></div>
+)
+
+/** When it is due and the first day it may be planned on: a tap for the days said most, a field for the rest. */
+function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; rush?: boolean; offCalendar?: boolean }) => void }) {
+  const [no, setNo] = useState<string | null>(null)
+  const days = daysOffered(now, tz)
+  const today = days[0].day
+  const due = e.due != null ? toFields(e.due, tz) : null
+  const first = isPutOff(e, now) ? e.notBefore! : null
+  const chip = (label: string, on: boolean, act: () => void) => <button key={label} type="button" className="cal-chip pick" aria-pressed={on} onClick={() => { tap(); setNo(null); act() }}>{label}</button>
+  const setDue = (value: string) => {
+    const [date, time] = value.split('T')
+    const at = value ? fromFields(date ?? '', time ?? '', tz, e.due ?? undefined) : null
+    if (value && at === null) return
+    if (at !== (e.due ?? null)) update({ due: at })
+  }
+  // A first day past its due is one the account would drop: the due goes along with a tap on a day, and a date typed says why not.
+  const setFirst = (value: string) => {
+    const day = value ? fromFields(value, '00:00', tz) : null
+    if (value && day === null) return
+    if (day !== null && e.due != null && day > e.due) {
+      refuse()
+      return setNo(`It is due before that, ${dueLabel(e.due, now, tz)}. Move the due first.`)
+    }
+    setNo(null)
+    update({ notBefore: day !== null && day <= today ? null : day })
+  }
+  return (
+    <>
+      <h3 className="section-title" id="task-due">Due{e.due != null && <span className={e.due < now ? 'chore-late' : undefined}>{dueLabel(e.due, now, tz)}{e.due < now ? ', late' : ''}</span>}</h3>
+      <div className="cal-chips" role="group" aria-labelledby="task-due">
+        {days.map((d) => chip(d.label, e.due === endOf(d.day, tz), () => update({ due: endOf(d.day, tz) })))}
+        {chip('None', e.due == null, () => update({ due: null }))}
+      </div>
+      <When type="datetime-local" label="Due, day and time" hint="Another day, or a time" value={due ? `${due.date}T${due.time}` : ''} onChange={setDue} />
+      <h3 className="section-title" id="task-first">Not before{first !== null && <span>{shortDate(startOfDayIn(first, tz), tz)}</span>}</h3>
+      <div className="cal-chips" role="group" aria-labelledby="task-first">
+        {chip('Any day', first === null, () => update({ notBefore: null }))}
+        {days.slice(1).map((d) => chip(d.label, first !== null && startOfDayIn(first, tz) === d.day, () => update(putOffTo(e, d.day, tz).patch)))}
+      </div>
+      <When type="date" label="Not before, a day" hint="Another day" value={first !== null ? toFields(first, tz).date : ''} onChange={setFirst} />
+      {no && <p className="error" role="status">{no}</p>}
+      <div className="list task-switches">
+        <div className="row"><span className="row-main"><span className="row-title">Up next</span><span className="row-sub wrap">Planned ahead of everything that is due</span></span><Toggle on={!!e.rush} onChange={(rush) => update({ rush })} label="Up next, ahead of every due" /></div>
+        <div className="row"><span className="row-main"><span className="row-title">On the calendar</span><span className="row-sub wrap">Off, the plan gives it no time</span></span><Toggle on={!e.offCalendar} onChange={(on) => update({ offCalendar: !on })} label="On the calendar" /></div>
+      </div>
+    </>
+  )
+}
+
+/** Where it stands among everything there is to do, and its way up and down. */
+function Place({ s, e }: { s: State; e: Entry }) {
+  const flow = openFlow(s)
+  const p = placeOf(flow, e.id)
+  if (!p || p.of < 2) return null
+  const to = (toIndex: number) => { tap(); act({ type: 'entry/move', id: e.id, toIndex }) }
+  return (
+    <>
+      <h3 className="section-title">In the flow</h3>
+      <p className="help task-place" aria-live="polite">{p.words}</p>
+      <div className="task-acts even">
+        <button type="button" className="btn" disabled={p.index === 0} onClick={() => to(0)}><ArrowLineUp size={18} />First</button>
+        <button type="button" className="btn" disabled={p.index === 0} onClick={() => to(p.index - 1)}><ArrowUp size={18} />Earlier</button>
+        <button type="button" className="btn" disabled={p.index === p.of - 1} onClick={() => to(p.index + 1)}><ArrowDown size={18} />Later</button>
+      </div>
+    </>
+  )
+}

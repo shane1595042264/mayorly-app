@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
-import { animate, motion, useDragControls, useIsPresent, useMotionValue, type PanInfo } from 'motion/react'
+import { animate, motion, useDragControls, useIsPresent, useMotionValue, useMotionValueEvent, useTransform, type HTMLMotionProps, type PanInfo } from 'motion/react'
 import { Couch, Minus, Plus, Tray } from '@phosphor-icons/react'
 import type { Ledger } from '@core/index'
 import { art } from '../../renderer/src/lib/art'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
+import { useLeave } from '../../renderer/src/lib/useLeave'
+import { isEnter } from '../../shared/ime'
 import { refuse, tap, waiting } from '../feel'
 import { holdToast } from '../toast'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
+import { rowIn, spring } from './motion'
 
 /** The founder's 16px drawings, only ever at whole multiples. */
 export function Tomato({ scale = 1 }: { scale?: number }) {
@@ -297,4 +300,211 @@ export function useArm(): [armed: boolean, yes: () => boolean, disarm: () => voi
     setArmed(false)
   }
   return [armed, yes, disarm]
+}
+
+/**
+ * What a sheet shows as it leaves: how it looked while it was up, not what its own act just did
+ * (an event deleted, a block pinned), which would flash a wrong note as it slides away.
+ */
+export function useWhileUp<T>(value: T): T {
+  const present = useIsPresent()
+  const last = useRef(value)
+  if (present) last.current = value
+  return last.current
+}
+
+/** The latest of a thing a sheet shows: a replan or a sync can move or drop it under the open sheet, which keeps showing it. */
+export function useLast<T>(live: T | null): T | null {
+  const last = useRef(live)
+  if (live) last.current = live
+  return last.current
+}
+
+// ------------------------------------------------------------------ boxes that keep what is typed
+
+type Box = HTMLInputElement | HTMLTextAreaElement
+/** A box as tall as what is in it: the words wrap instead of running out of sight. */
+function useTall(box: { current: Box | null }, text: string) {
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!(el instanceof HTMLTextAreaElement)) return
+    el.style.height = '0px'
+    el.style.height = `${el.scrollHeight}px`
+  }, [box, text])
+}
+
+/**
+ * A box with something of the account's in it, kept as it is left: on a blur, on Return where one line is
+ * all it holds, and as it goes off the page with the cursor still in it. `onKeep` answers false to words it
+ * will not take (a title of nothing), and the box shows what it had.
+ */
+export function Kept({ value, onKeep, label, id, className = 'field', placeholder, lines = false, numeric = false, max }: {
+  value: string; onKeep: (text: string) => boolean | void; label?: string; id?: string; className?: string; placeholder?: string; lines?: boolean; numeric?: boolean; max?: number
+}) {
+  const [typed, setTyped] = useState<string | null>(null)
+  // What is still to be kept, apart from what shows: a blur and the leaving that follows it keep it once.
+  const owed = useRef<string | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const shown = typed ?? value
+  useTall(box, shown)
+  // The box goes on showing what was typed until the account has it, so a sheet that slides away with it never flashes the old words.
+  useEffect(() => { if (owed.current === null) setTyped(null) }, [value])
+  const keep = () => {
+    const v = owed.current
+    owed.current = null
+    if (v !== null && v !== value && onKeep(v) === false) setTyped(null)
+  }
+  useLeave(keep)
+  const props = {
+    id, className, placeholder, maxLength: max, 'aria-label': label, value: shown, autoComplete: 'off', onBlur: keep,
+    onChange: (e: { target: { value: string } }) => {
+      const v = numeric ? e.target.value.replace(/[^0-9]/g, '').slice(0, 4) : e.target.value
+      owed.current = v
+      setTyped(v)
+    },
+    onKeyDown: (e: ReactKeyboardEvent<Box>) => {
+      if (lines || !isEnter(e)) return
+      e.preventDefault()
+      e.currentTarget.blur()
+    },
+  }
+  return numeric
+    ? <input {...props} inputMode="numeric" enterKeyHint="done" />
+    : <textarea {...props} ref={box} rows={1} enterKeyHint={lines ? undefined : 'done'} />
+}
+
+/** The empty line at the foot of a list: Return adds what is in it and stays for the next one, and so does leaving it. */
+export function AddLine({ label, placeholder, onAdd, onPaste }: { label: string; placeholder: string; onAdd: (text: string) => void; onPaste?: (text: string) => boolean }) {
+  const [text, setText] = useState('')
+  const owed = useRef('')
+  const add = () => {
+    const v = owed.current.trim()
+    owed.current = ''
+    setText('')
+    if (v) onAdd(v)
+  }
+  useLeave(add)
+  return (
+    <label className="row add-line">
+      <Plus size={16} aria-hidden />
+      <input
+        value={text} aria-label={label} placeholder={placeholder} maxLength={160} enterKeyHint="next" autoComplete="off" onBlur={add}
+        onChange={(e) => { owed.current = e.target.value; setText(e.target.value) }}
+        onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); add() } }}
+        onPaste={(e) => { if (onPaste?.(e.clipboardData.getData('text'))) e.preventDefault() }}
+      />
+    </label>
+  )
+}
+
+// ------------------------------------------------------------------ a row that is swiped
+
+/** What a row pulled to the left has under it. */
+export interface RowAct { label: string; icon: ReactNode; act: () => void; tone?: 'go' | 'danger' }
+/** Each of them is this wide. */
+const ACT_W = 78
+/** Pulled right this far, or flicked, it does what is written there. */
+const PULL_PX = 84
+/** A tap this soon after a swipe ended is the swipe's own release, not a tap. */
+const AFTER_SWIPE_MS = 400
+/** The one row that stands open: another one pulled, a scroll or a tap elsewhere shuts it. */
+let shutOpen: (() => void) | null = null
+
+/**
+ * A row of a list that can be swiped, as a phone's lists are: to the right it does one thing as it is let go,
+ * to the left it opens on a few. What it does is on its sheet too, for whoever has no finger for a swipe, so
+ * what lies under it is out of VoiceOver's way until it is open. A finger that goes up or down scrolls: Motion's
+ * direction lock decides, once, by the first few points.
+ */
+export function SwipeRow({ i = 0, right, acts, className = '', style, children }: { i?: number; right?: RowAct; acts: RowAct[]; className?: string; style?: CSSProperties; children: ReactNode }) {
+  const x = useMotionValue(0)
+  const room = acts.length * ACT_W
+  const [open, setOpen] = useState(false)
+  // Far enough to do it as it is let go: said by the colour behind it and a tick in the hand.
+  const [ripe, setRipe] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // Which way this touch went: the click that ends a swipe comes before Motion says that the drag is over.
+  const axis = useRef<'x' | 'y' | null>(null)
+  const swiped = useRef(-Infinity)
+  const underRight = useTransform(x, (v) => (v > 0 ? 1 : 0))
+  const underLeft = useTransform(x, (v) => (v < 0 ? 1 : 0))
+  useMotionValueEvent(x, 'change', (v) => {
+    const now = !!right && v >= PULL_PX
+    if (now === ripe) return
+    if (now) tap()
+    setRipe(now)
+  })
+  const settle = (to: number) => void animate(x, to, spring)
+  const shut = useRef(() => {})
+  shut.current = () => {
+    setOpen(false)
+    settle(0)
+  }
+  useEffect(() => {
+    if (!open) return
+    const me = () => shut.current()
+    shutOpen?.()
+    shutOpen = me
+    const away = (e: Event) => { if (e.type === 'scroll' || !box.current?.contains(e.target as Node)) me() }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('scroll', away, true)
+    return () => {
+      if (shutOpen === me) shutOpen = null
+      document.removeEventListener('pointerdown', away, true)
+      document.removeEventListener('scroll', away, true)
+    }
+  }, [open])
+  // Brought back by Undo while it was still folding shut, it is the same row and stands where it was let go.
+  const present = useIsPresent()
+  useEffect(() => { if (present) x.set(0) }, [present, x])
+  const pulled = (a: RowAct) => {
+    setOpen(false)
+    a.act()
+    // One that stays on the list after all (the act was refused) slides back.
+    setTimeout(() => { if (box.current?.isConnected) settle(0) }, 450)
+  }
+  const release = (_: unknown, info: PanInfo) => {
+    if (axis.current === 'x') swiped.current = performance.now()
+    const v = info.velocity.x
+    const at = x.get()
+    if (right && (at >= PULL_PX || (v > 700 && at > 36))) {
+      void animate(x, box.current?.clientWidth ?? 400, { duration: 0.16, ease: 'easeOut' })
+      return pulled(right)
+    }
+    const stay = room > 0 && v < 420 && (at < -room / 2 || (v < -420 && at < -20))
+    setOpen(stay)
+    settle(stay ? -room : 0)
+  }
+  return (
+    <motion.div ref={box} className={`swipe ${className}`} style={style} {...(rowIn(i) as HTMLMotionProps<'div'>)} whileTap={undefined}>
+      {right && <motion.span className={`swipe-right ${ripe ? 'is-ripe' : ''}`} style={{ opacity: underRight }} aria-hidden>{right.icon}{right.label}</motion.span>}
+      {acts.length > 0 && (
+        <motion.span className="swipe-acts" style={{ opacity: underLeft, width: room }} inert={!open}>
+          {acts.map((a) => <button key={a.label} type="button" className={a.tone ? `is-${a.tone}` : undefined} onClick={() => { shut.current(); a.act() }}>{a.icon}{a.label}</button>)}
+        </motion.span>
+      )}
+      <motion.div
+        className="swipe-face"
+        style={{ x }}
+        drag="x"
+        dragDirectionLock
+        dragMomentum={false}
+        dragConstraints={{ left: -room, right: 0 }}
+        dragElastic={{ left: 0.12, right: right ? 0.92 : 0.06 }}
+        onPointerDownCapture={() => { axis.current = null }}
+        onDirectionLock={(a) => { axis.current = a }}
+        onDragEnd={release}
+        // A tap on an open row shuts it, and the click that ends a swipe is no tap at all.
+        onClickCapture={(e) => {
+          const swipe = axis.current === 'x' || performance.now() - swiped.current < AFTER_SWIPE_MS
+          if (!open && !swipe) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (open && !swipe) shut.current()
+        }}
+      >
+        {children}
+      </motion.div>
+    </motion.div>
+  )
 }
