@@ -1,6 +1,6 @@
 import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, titleSaid } from '@core/index'
 import type { ClerkNotice } from './bridge'
-import { FREE_USED_UP, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
+import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
 import { DEFAULT_THRESHOLD } from './ai/tuning'
 import { precedents } from './ai/precedent'
@@ -134,11 +134,54 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const quoted = `'${brief(title)}'`
     return { ...f, ledgerId: ledger.id, confidence: 'sure', log: `filed ${quoted} -> ${ledger.code} (clerk, ${model}, in the ledger it started)` }
   }
-  // Everything still in the tray goes to the clerk in one call; what fits a ledger moves. Asked
-  // for (Sort the tray), it says what it did either way. On its own (after a capture, at launch, a
-  // key added) it is quiet and speaks only when it moved something; after a capture it speaks after
-  // the line's own word, which it never hides, and leaves that line to the clerk's answer for it.
+  /**
+   * Tray entries read by the clerk, a batch at a time and two at once, each carried out as it lands: what was filed stays
+   * filed whatever becomes of the rest. A batch nobody answers is left where it is, and after two in a row no other is
+   * begun, since every model has been asked by then. `landed` hears how many are through.
+   */
+  const readTray = async (lines: Entry[], landed?: (through: number) => void) => {
+    const out = { moved: [] as Moved[], waiting: [] as Moved[], answered: 0, unsure: 0, unread: [] as string[], error: null as unknown }
+    let [next, misses, through] = [0, 0, 0]
+    const hand = async () => {
+      while (next < lines.length && misses < 2) {
+        const batch = lines.slice(next, (next += TRAY_BATCH))
+        // One that was filed or cleared by hand meanwhile has its answer.
+        const open = batch.filter((e) => engine.state.entries.some((x) => x.id === e.id && x.ledgerId === null && x.doneAt === null))
+        if (open.length) {
+          let filed: Awaited<ReturnType<typeof clerk.fileMany>>
+          try {
+            filed = await clerk.fileMany(open.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) })), engine.state.ledgers, rules(), opts(open.map((e) => e.title)))
+          } catch (err) {
+            misses++
+            out.error = err
+            out.unread.push(...open.map((e) => e.id))
+            continue
+          }
+          misses = 0
+          const { moved, waiting } = await apply(filed)
+          out.moved.push(...moved)
+          out.waiting.push(...waiting)
+          out.answered += filed.size
+          out.unsure += [...filed.values()].filter((f) => f.confidence === 'unsure' && !f.eventAsk).length
+        }
+        through += batch.length
+        landed?.(through)
+      }
+    }
+    await Promise.all([hand(), hand()])
+    out.unread.push(...lines.slice(next).map((e) => e.id))
+    return out
+  }
+
+  // Everything still in the tray goes to the clerk; what fits a ledger moves. Asked for (Sort the
+  // tray), it says how far it is and what it did either way. On its own (after a capture, at launch,
+  // a key added) it is quiet, takes one batch, and speaks only when it moved something; after a
+  // capture it speaks after the line's own word, which it never hides, and leaves that line to the
+  // clerk's answer for it.
   let sweeping = false
+  /** When each entry was last read, by the count of quiet sweeps: a big tray is gone through in turn, never the same twenty again. */
+  const looked = new Map<string, number>()
+  let sweeps = 0
   const sweepTray = async (after?: { quiet: true; said?: string; skip?: string }) => {
     if (sweeping) return
     const quiet = after?.quiet === true
@@ -146,24 +189,22 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       if (!quiet) say({ phase: 'done', text: 'Nobody to sort the tray yet: sign in to an AI on the AI tab' })
       return
     }
-    const tray = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
-    if (tray.length === 0) {
+    const all = engine.state.entries.filter((e) => e.ledgerId === null && e.doneAt === null && e.id !== after?.skip)
+    if (all.length === 0) {
       if (!quiet) say({ phase: 'done', text: 'The tray is empty' })
       return
     }
+    const tray = quiet && all.length > TRAY_BATCH ? [...all].sort((a, b) => (looked.get(a.id) ?? 0) - (looked.get(b.id) ?? 0)).slice(0, TRAY_BATCH) : all
+    sweeps++
+    for (const e of tray) looked.set(e.id, sweeps)
     sweeping = true
     try {
-      if (!quiet) say({ phase: 'working', text: `Clerk is sorting the tray, ${tray.length} ${tray.length === 1 ? 'entry' : 'entries'}` })
-      let filed: Awaited<ReturnType<typeof clerk.fileMany>>
-      try {
-        filed = await clerk.fileMany(tray.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) })), engine.state.ledgers, rules(), opts(tray.map((e) => e.title)))
-      } catch (err) {
-        console.warn('[clerk] could not sort the tray:', err instanceof Error ? err.message : String(err))
-        if (!quiet) say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
-        return
-      }
-      const { moved, waiting } = await apply(filed)
-      const unsure = [...filed.values()].filter((f) => f.confidence === 'unsure' && !f.eventAsk).length
+      const many = `${tray.length} ${tray.length === 1 ? 'entry' : 'entries'}`
+      if (!quiet) say({ phase: 'working', text: `Clerk is sorting the tray, ${many}` })
+      const { moved, waiting, answered, unsure, unread, error } = await readTray(tray, (through) => {
+        if (!quiet && through < tray.length) say({ phase: 'working', text: `Clerk is sorting the tray, ${through} of ${many}` })
+      })
+      if (unread.length) console.warn(`[clerk] could not sort ${unread.length} of ${many} in the tray:`, error instanceof Error ? error.message : String(error))
       const waits = waiting.length ? `. Waiting for a time: ${listed(waiting)}` : ''
       if (quiet) {
         if (!moved.length && !waiting.length) return
@@ -171,7 +212,9 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
         say({ phase: 'done', text: after.said ? `${after.said}. From the tray: ${what}${waits}` : `Clerk filed ${moved.length} from the tray: ${what}${waits}` })
         return
       }
-      say({ phase: 'done', text: filed.size === 0 ? 'The clerk could not read the tray this time' : moved.length === 0 ? `The clerk left the tray as it is${waits}` : `Clerk filed ${moved.length} of ${tray.length} from the tray${unsure ? `, ${unsure} with a question mark` : ''}: ${listed(moved)}${waits}` })
+      if (unread.length === tray.length) return say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
+      const rest = unread.length ? `. It could not reach its model for ${unread.length}, which ${unread.length === 1 ? 'stays' : 'stay'} in the tray` : ''
+      say({ phase: 'done', text: `${answered === 0 ? 'The clerk could not read the tray this time' : moved.length === 0 ? `The clerk left the tray as it is${waits}` : `Clerk filed ${moved.length} of ${tray.length} from the tray${unsure ? `, ${unsure} with a question mark` : ''}: ${listed(moved)}${waits}`}${rest}` })
     } finally {
       sweeping = false
     }
@@ -238,17 +281,17 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (sweeping) return scheduleRetry()
     sweeping = true
     try {
-      const filed = await clerk.fileMany(waiting.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) })), engine.state.ledgers, rules(), opts(waiting.map((e) => e.title)))
-      const done = await apply(filed)
+      const done = await readTray(waiting)
       // Said by name, as a captured line is: where each one went once the model answered.
       if (done.moved.length === 1 && done.waiting.length === 0) say({ phase: 'done', text: `'${short(done.moved[0].title)}' went ${done.moved[0].to}` })
       else if (done.moved.length || done.waiting.length) say({ phase: 'done', text: `The clerk filed what waited in the tray: ${done.moved.length ? listed(done.moved) : 'nothing moved'}${done.waiting.length ? `. Waiting for a time: ${listed(done.waiting)}` : ''}` })
-      // The model answered; whatever it left in the tray is its answer, not a missed call.
-      missed.clear()
-      retryStep = 0
-    } catch (err) {
-      console.warn('[clerk] still cannot file the tray:', err instanceof Error ? err.message : String(err))
-      scheduleRetry()
+      // Where the model answered, whatever it left in the tray is its answer, not a missed call. What came in meanwhile waits its turn.
+      for (const e of waiting) if (!done.unread.includes(e.id)) missed.delete(e.id)
+      if (done.unread.length < waiting.length) retryStep = 0
+      if (done.unread.length) {
+        console.warn(`[clerk] still cannot file ${done.unread.length} in the tray:`, done.error instanceof Error ? done.error.message : String(done.error))
+        scheduleRetry()
+      }
     } finally {
       sweeping = false
     }

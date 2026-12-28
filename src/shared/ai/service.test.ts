@@ -215,6 +215,24 @@ describe('a line that is a chore', () => {
   })
 })
 
+describe('a tray answer that is not whole', () => {
+  const ledgers = [{ id: 'l1', code: 'HOM', name: 'Home', criterion: 'the household' }, { id: 'l2', code: 'GRD', name: 'Garden', criterion: 'plants' }] as never
+  const tray = ['new curtains', 'water the ferns', 'fix the "old" [back] gate', 'sweep the yard'].map((title, i) => ({ id: 'abcd'[i], title }))
+  const row = (n: number, ledgerCode: string, more: object = {}) => JSON.stringify({ n, ledgerCode, confidence: 0.9, estimateMin: null, ...more })
+  const got = async (text: string) => [...(await (await answering(text)).clerk.fileMany(tray, ledgers))].map(([id, f]) => [id, f.ledgerId])
+
+  it('gives the rows before the place it was cut', async () => {
+    expect(await got(`[${row(1, 'HOM')}, ${row(2, 'GRD', { newLedger: { name: 'a "}" in it' } })},\n ${row(3, 'HOM').slice(0, 25)}`)).toEqual([['a', 'l1'], ['b', 'l2']])
+    expect(await got(`\`\`\`json\n{"entries": [${row(1, 'HOM')}, ${row(2, 'GRD')}, {"n": 3`)).toEqual([['a', 'l1'], ['b', 'l2']])
+  })
+  it('and all of them when something was written behind it', async () => {
+    expect(await got(`[${row(1, 'HOM')}, ${row(4, 'GRD')}]\nThat is all {of them}.`)).toEqual([['a', 'l1'], ['d', 'l2']])
+  })
+  it('and none of an answer in words', async () => {
+    await expect(got('They all look like [household] things to me.')).rejects.toThrow(/not a filing/)
+  })
+})
+
 describe('a spoken name nothing matched', () => {
   const tasks = [{ title: 'Review lease renewal', where: 'Legal' }, { title: "Baldur's Gate 3", where: 'Couch' }]
   const answering = async (text: string) => {

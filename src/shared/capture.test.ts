@@ -337,3 +337,87 @@ describe('a line from another device', () => {
     expect(fileMany).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('a big tray', () => {
+  const answer = { ledgerId: 'l1', estimateMin: null, log: 'filed', model: 'm', confidence: 'sure' as const }
+  const all = async (rows: { id: string }[]) => new Map(rows.map((r) => [r.id, answer]))
+  const tray = (n: number) => {
+    const w = world()
+    for (let i = 1; i <= n; i++) w.state.entries.push({ id: `t${i}`, title: `line ${i}`, ledgerId: null, doneAt: null } as never)
+    return w
+  }
+  const clerkWith = (fileMany: object) => ({ enabled: () => true, canFile: () => true, fileMany }) as unknown as AiClerk
+  const left = (s: MayorlyState) => s.entries.filter((e) => e.ledgerId === null).length
+
+  it('is sorted twenty at a time, two at once, each filed as it lands', async () => {
+    const { state, engine } = tray(50)
+    let [now, most] = [0, 0]
+    const answers: (() => void)[] = []
+    const fileMany = vi.fn(async (rows: { id: string }[]) => {
+      most = Math.max(most, ++now)
+      await new Promise<void>((yes) => answers.push(yes))
+      now--
+      return all(rows)
+    })
+    const said: string[] = []
+    const done = makeCapture(engine, clerkWith(fileMany), (n) => said.push(`${n.phase}: ${n.text}`)).sweepTray()
+    expect(fileMany.mock.calls.map((c) => c[0].length)).toEqual([20, 20])
+    answers[1]()
+    await vi.waitFor(() => expect(left(state)).toBe(30))
+    expect(fileMany).toHaveBeenCalledTimes(3)
+    // Filed by hand meanwhile, before its turn or not: it is left alone.
+    state.entries[0].ledgerId = 'mine'
+    answers[0]()
+    answers[2]()
+    await done
+    expect(most).toBe(2)
+    expect(state.entries[0].ledgerId).toBe('mine')
+    expect(left(state)).toBe(0)
+    expect(said.slice(0, 2)).toEqual(['working: Clerk is sorting the tray, 50 entries', 'working: Clerk is sorting the tray, 20 of 50 entries'])
+    expect(said.at(-1)).toBe("done: Clerk filed 49 of 50 from the tray: 'line 21' to Applications; 'line 22' to Applications; 'line 23' to Applications; and 46 more")
+  })
+
+  it('keeps what was filed when a batch gets no answer, and says how many are left', async () => {
+    const { state, engine } = tray(70)
+    let n = 0
+    const said: string[] = []
+    await makeCapture(engine, clerkWith(vi.fn((rows: { id: string }[]) => (++n === 2 ? busy() : all(rows)))), (x) => said.push(x.text)).sweepTray()
+    expect(left(state)).toBe(20)
+    expect(said.at(-1)).toMatch(/^Clerk filed 50 of 70 from the tray: .*It could not reach its model for 20, which stay in the tray$/)
+  })
+
+  it('gives up after two in a row that nobody answered', async () => {
+    const { engine } = tray(200)
+    const fileMany = vi.fn(busy)
+    const said: string[] = []
+    await makeCapture(engine, clerkWith(fileMany), (x) => said.push(x.text)).sweepTray()
+    // The third was on its way when the second came to nothing.
+    expect(fileMany).toHaveBeenCalledTimes(3)
+    expect(said.at(-1)).toBe('The clerk could not reach its model. The tray stays as it is.')
+  })
+
+  it('is gone through a batch at a time by quiet sweeps, never the same lines again while others wait', async () => {
+    const { engine } = tray(45)
+    // A clerk that reads them and leaves them where they are.
+    const fileMany = vi.fn(async (_: { id: string }[]) => new Map())
+    const { sweepTray } = makeCapture(engine, clerkWith(fileMany), () => {})
+    for (let i = 0; i < 3; i++) await sweepTray({ quiet: true })
+    const asked = fileMany.mock.calls.map((c) => c[0].map((r) => r.id))
+    expect(asked.map((x) => x.length)).toEqual([20, 20, 20])
+    expect(new Set(asked.flat()).size).toBe(45)
+  })
+
+  it('that came from another device is tried again only for what nobody answered', async () => {
+    vi.useFakeTimers()
+    const { state, engine } = tray(60)
+    let n = 0
+    const fileMany = vi.fn((rows: { id: string }[]) => (++n === 3 ? busy() : all(rows)))
+    const { arrived } = makeCapture(engine, clerkWith(fileMany), () => {})
+    arrived({ ...state, entries: [] } as MayorlyState, state, 1000)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(left(state)).toBe(20)
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS[0])
+    expect(fileMany.mock.calls[3][0].map((r) => r.id)).toEqual(state.entries.slice(40).map((e) => e.id))
+    expect(left(state)).toBe(0)
+  })
+})

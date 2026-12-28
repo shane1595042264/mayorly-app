@@ -215,6 +215,8 @@ const FILE_TIMEOUT_MS = 9_000
 export const FREE_USED_UP = 'The 10 free AI uses are used up. Add your own AI key in Settings to keep the clerk filing.'
 /** How long a capture waits on the clerk across every model and key it tries. */
 const FILE_BUDGET_MS = 15_000
+/** How many tray entries go into one question. */
+export const TRAY_BATCH = 20
 const MAX_FILE_TRIES = 4
 /** A plan's program may have to start first. All of the plans together have this long before the keys are asked. */
 const PLAN_MS = 10_000
@@ -617,7 +619,9 @@ export class AiClerk {
   /**
    * Files several existing tray entries in one call. Titles are kept as they are;
    * only the ledger and a missing estimate come back. Entries the model leaves out
-   * or answers nonsense for stay where they are.
+   * or answers nonsense for stay where they are. A tray is handed over `TRAY_BATCH`
+   * at a time (`readTray` in `shared/capture.ts`): three hundred in one answer were cut
+   * in the middle or came too late, and none of them was filed.
    */
   async fileMany(entries: { id: string; title: string }[], ledgers: Ledger[], rules: string[] = [], opts: FileOptions = {}): Promise<Map<string, TrayFiling>> {
     const out = new Map<string, TrayFiling>()
@@ -1326,7 +1330,31 @@ function parseRows(text: string): { n?: unknown; ledgerCode?: unknown; estimateM
   } catch {
     /* fall through */
   }
-  return null
+  // An answer that was cut, or has something behind it: the rows that are whole count, the one it broke off in does not.
+  const whole = wholeRows(body)
+  return whole.length ? whole : null
+}
+
+/** The objects of the first array in a text, each one that is there from its first brace to its last. */
+function wholeRows(body: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = []
+  let [depth, from, quoted] = [0, -1, false]
+  for (let i = body.indexOf('['); i >= 0 && i < body.length; i++) {
+    const c = body[i]
+    if (quoted) {
+      if (c === '\\') i++
+      else if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '{' && depth++ === 0) from = i
+    else if (c === '}' && --depth === 0) {
+      try {
+        out.push(JSON.parse(body.slice(from, i + 1)) as Record<string, unknown>)
+      } catch {
+        /* that one is not a row */
+      }
+    } else if (c === ']' && depth === 0) break
+  }
+  return out
 }
 
 /**
