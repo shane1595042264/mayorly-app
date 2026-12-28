@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { ChatCircleText, X } from '@phosphor-icons/react'
+import { ChatCircleText, Question, X } from '@phosphor-icons/react'
 import { balance, type MayorlyState } from '@core/index'
 import type { BuildInfo } from '../../../shared/bridge'
 import { bridge } from '../bridge'
@@ -23,6 +23,7 @@ import { WhatsNew } from './WhatsNew'
 import { Feedback } from './Feedback'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
+import { openHelp } from '../lib/welcome'
 import { dropMarks } from '../lib/marks'
 import { UndoBar } from './UndoBar'
 import { stepIn, useDialog } from '../lib/a11y'
@@ -173,6 +174,10 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
             ))}
             <span className="key" aria-hidden="true">{keyLabel(keysFor('deck.nextTab', s.settings)[0] ?? '')}</span>
           </div>
+          <button className="deck-feedback" onClick={openHelp} aria-label="Help" {...tip('deck.help')}>
+            <Question size={16} />
+            <span className="caps">Help</span>
+          </button>
           <button className="deck-feedback" onClick={() => setFeedback({ shot: null })} aria-label="Send feedback">
             <ChatCircleText size={16} />
             <span className="caps">Feedback</span>

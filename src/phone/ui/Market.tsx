@@ -464,7 +464,7 @@ function ItemForm({ item, first, onClose, onAdded }: { item: MarketItem | null; 
       <PriceField value={price} set={setPrice} onTyping={setTyping} />
       <p className="help mk-price-help">{price} {price === 1 ? 'tomato' : 'tomatoes'} at the desk, about {span(price * s.settings.focusMin * 60_000)}. You have {have} {coinsWord(have)}.</p>
       <label className="label" htmlFor="mk-note">When it is allowed</label>
-      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after a LeetCode solved in time" />
+      <textarea id="mk-note" className="field" rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} enterKeyHint="done" onKeyDown={(e) => { if (isEnter(e)) { e.preventDefault(); e.currentTarget.blur() } }} placeholder="Optional: after the essay is handed in" />
       <div className="btn-row cal-form-actions">
         <button type="button" className="btn white" onClick={save}>{item ? 'Save' : 'Put it up for sale'}</button>
       </div>

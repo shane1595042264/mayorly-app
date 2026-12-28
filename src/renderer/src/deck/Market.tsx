@@ -718,7 +718,7 @@ function AddItem() {
         <PriceInput key={round} value={price} set={setPrice} onDraft={setPriceOk} />
         <button type="submit" className="btn" disabled={!title.trim() || !priceOk}><Plus size={14} /> Add</button>
       </div>
-      <input className="market-add-note" value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} placeholder="When it is allowed, in your words (optional): after a LeetCode solved in time" spellCheck={false} autoComplete="off" />
+      <input className="market-add-note" value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} placeholder="When it is allowed, in your words (optional): after the essay is handed in" spellCheck={false} autoComplete="off" />
     </form>
   )
 }

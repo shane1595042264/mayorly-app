@@ -6,6 +6,7 @@ import {
 } from '@core/index'
 import { tip } from '../lib/tips'
 import { current, dispatch } from '../store'
+import { EXAMPLES } from '../../../shared/words'
 
 // Superset = your own rotation rule. The desk moves through the slots by itself:
 // legal, then dance, then career, rest between, round after round. Part of the Flow tab, whose place it takes while
@@ -122,7 +123,7 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
       {draft ? <Editor s={s} draft={draft} setDraft={setDraft} dirty={dirty} isNew={!saved} running={running === draft.id} /> : (
         <div className="empty">
           <p className="empty-title">No superset selected.</p>
-          <p>A superset rotates the desk through ledgers on its own. Make one, or type /ss legal 25, dance 25 x3 in capture.</p>
+          <p>A superset is a round of ledgers or tasks, each for its own minutes, that the timer goes through by itself. Make one, or type /ss {EXAMPLES.superset} in the capture box.</p>
         </div>
       )}
     </div>
@@ -257,7 +258,7 @@ function Editor({ s, draft, setDraft, dirty, isNew, running }: {
           save()
           dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: draft.id })
         }}>
-          <Rocket size={16} /> {running ? 'Redeploy' : 'Deploy'}
+          <Rocket size={16} /> {running ? 'Start over' : 'Start'}
         </button>
         <button className="btn" disabled={!dirty || draft.slots.length === 0} onClick={save}>Save</button>
         {!isNew && (

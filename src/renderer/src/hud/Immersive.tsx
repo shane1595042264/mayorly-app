@@ -53,7 +53,7 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
     const entry = next ? s.entries.find((e) => e.id === next.entryId) : null
     // The wall clock and the next block in one format, the clock's.
     const plus = s.settings.hotkeys.plus
-    const how = plus ? `${hotkeyLabel(plus)} to deploy.` : 'Nothing runs.'
+    const how = plus ? `${hotkeyLabel(plus)} to start something.` : 'Nothing runs.'
     const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: s.settings.calendar.tz || undefined }).format(t)
     return {
       time: fmt(now),

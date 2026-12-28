@@ -21,6 +21,7 @@ export const IDEAS: Idea[] = [
   { title: 'Empower the next game', price: 10, note: 'Play the next match all in' },
   { title: 'Empower the next LeetCode', price: 10, note: 'Solve it in time and it unlocks a reward' },
   { title: 'A movie night', price: 6 },
+  { title: 'A slice of cake', price: 4 },
   { title: 'Takeout dinner', price: 8 },
   { title: 'Sleep in tomorrow', price: 12 },
 ]

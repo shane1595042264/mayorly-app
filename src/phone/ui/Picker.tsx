@@ -11,6 +11,7 @@ import { CouchArt, LedgerDot, Sheet, Tomato, TrayArt } from './parts'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, softConfirm, tap } from '../feel'
 import { isEnter } from '../../shared/ime'
+import { EXAMPLES } from '../../shared/words'
 
 // Picking what the desk is on: every ledger's open entries, the tray, the couch, the saved
 // supersets, and a search that adds what it cannot find. A pick sends one desk/select: from an
@@ -203,7 +204,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
             {s.supersets.length === 0 && <p className="empty">No supersets yet. Write one below.</p>}
           </div>
           <label className="label" htmlFor="ss">New superset</label>
-          <input id="ss" className="field" value={ssLine} onChange={(e) => { setSsLine(e.target.value); setSsError(null) }} onKeyDown={(e) => isEnter(e) && saveSuperset()} placeholder="legal 25, dance 20 x3" enterKeyHint="done" autoCapitalize="none" />
+          <input id="ss" className="field" value={ssLine} onChange={(e) => { setSsLine(e.target.value); setSsError(null) }} onKeyDown={(e) => isEnter(e) && saveSuperset()} placeholder={EXAMPLES.superset} enterKeyHint="done" autoCapitalize="none" />
           {ssError ? <p className="error">{ssError}</p> : <p className="help">Ledger codes or names with minutes, then the rounds.</p>}
         </>
   )

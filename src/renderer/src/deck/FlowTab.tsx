@@ -21,6 +21,7 @@ import { Supersets } from './Supersets'
 import { tip } from '../lib/tips'
 import { requestDeckTab } from '../lib/deckTab'
 import { MarkStrip, rowProps, TaskCells, useTaskList, type TaskList } from './TaskList'
+import { EXAMPLES } from '../../../shared/words'
 
 /** The view and the order the flow was left in, while the app runs and on this computer after. */
 const KEPT = 'mayorly.flowview'
@@ -154,7 +155,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
               onClick={() => void autoClassify()}
               {...tip('list.sort', 'send the tray to the clerk')}
             >
-              <ArtIcon id="icon.clerk" size={16} fallback={<Sparkle size={16} />} /> {sorting ? 'Sorting' : 'Auto-classify'}
+              <ArtIcon id="icon.clerk" size={16} fallback={<Sparkle size={16} />} /> {sorting ? 'Sorting' : 'File the tray'}
             </button>
             <button type="button" className="btn" disabled={(view === 'today' ? counts.today : flow.length) === 0} onClick={start} title={view === 'today' ? 'Down today\'s tasks on the pomodoro timer: clear one and the next is on' : 'Works down this list on the pomodoro timer: clear a task and the next one is on'} {...tip('list.blitz', 'start down the list')}>
               <Play size={16} /> {view === 'today' ? 'Start on today' : 'Start the flow'}
@@ -168,7 +169,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             </p>
           )}
           {!came && <p className="field-help">
-            {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : 'Prefix a ledger (legal:) or tag one (#dnc). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.'}
+            {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : `Begin with a ledger (${EXAMPLES.prefix}) or tag one (${EXAMPLES.tag}). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.`}
             {filing?.estimateMin ? `, est ${filing.estimateMin}m` : ''}
             {filing ? whenSaid(filing, now, s.settings.calendar.tz) || (view === 'today' && !filing.chore && !filing.leisure ? ', for today' : '') : ''}
           </p>}
@@ -207,8 +208,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <Pixel id="prop2x2.desk.idle" scale={2} className="empty-art" />
             <p className="empty-title">The flow is empty.</p>
             <p>Capture anything from anywhere{s.settings.hotkeys.capture && ` with ${hotkeyLabel(s.settings.hotkeys.capture)}`}. It lands here in order, and Start the flow works down it.</p>
-            <p>{s.settings.hotkeys.plus && `${hotkeyLabel(s.settings.hotkeys.plus)} deploys the desk, `}{s.settings.hotkeys.deck ? hotkeyLabel(s.settings.hotkeys.deck) : 'A click on the tomato'} opens this deck, and ? lists every key.</p>
-            {s.ledgers.length === 0 && <p>No ledgers yet: write one or three on the Shelf (press 3) so the clerk has somewhere to file.</p>}
+            <p>{s.settings.hotkeys.plus && `${hotkeyLabel(s.settings.hotkeys.plus)} starts or switches a task, `}{s.settings.hotkeys.deck ? hotkeyLabel(s.settings.hotkeys.deck) : 'A click on the tomato'} opens this deck, and i has Help.</p>
+            {s.ledgers.length === 0 && <p>No ledgers yet: a ledger is a part of your life that tasks are filed under. Write one or three on the Shelf (press 3).</p>}
           </div>
         ) : whole ? (
           <Reorder.Group axis="y" values={ids} onReorder={setIds} className="flow-list" as="ol">
@@ -307,7 +308,7 @@ function SupersetList({ s, open }: { s: MayorlyState; open: (id: Id | 'new') => 
         <button type="button" className="btn ghost small" disabled={s.ledgers.length === 0} title={s.ledgers.length ? 'Make a superset' : 'A superset goes round ledgers; write one on the Shelf first'} onClick={() => open('new')}>New</button>
       </div>
       {s.supersets.length === 0 ? (
-        <p className="dim small">One goes round ledgers by itself: legal, then dance, a rest between.</p>
+        <p className="dim small">One goes round ledgers by itself: {EXAMPLES.supersetSays}.</p>
       ) : (
         <ul className="flow-sets-list">
           {s.supersets.map((x) => (
@@ -316,7 +317,7 @@ function SupersetList({ s, open }: { s: MayorlyState; open: (id: Id | 'new') => 
                 <span className="flow-set-name">{x.name}{running === x.id && <span className="live-tag caps">Live</span>}</span>
                 <span className="mono dim">{formatSuperset(x, s.ledgers, s.entries)}</span>
               </button>
-              <button type="button" className="icon-btn" aria-label={`Deploy ${x.name}`} title={running === x.id ? 'Start it over' : 'Deploy'} disabled={x.slots.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: x.id })}>
+              <button type="button" className="icon-btn" aria-label={`Start ${x.name}`} title={running === x.id ? 'Start it over' : 'Start'} disabled={x.slots.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: x.id })}>
                 <Rocket size={15} />
               </button>
             </li>

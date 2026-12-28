@@ -13,6 +13,7 @@ import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { ArtIcon } from '../lib/Pixel'
 import { readerWords } from '../../../shared/ask'
 import { aiOn, current, dispatch, useAi } from '../store'
+import { EXAMPLES } from '../../../shared/words'
 
 // The command line. Plain text is an entry for the clerk to file. A leading slash
 // is an order:  /ss legal 25, dance 20 x3   /pomo dance   /flow   /hold   /stand
@@ -32,7 +33,7 @@ interface Plan {
 /** `tasks`: the line is a task whatever it looks like (Find, which starts or adds, never instructs). */
 export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): Plan {
   const text = raw.trim()
-  if (!text) return { tone: 'idle', text: 'Type an entry. Prefix a ledger like legal:, or couch: for the couch list, and add ~30 for an estimate.' }
+  if (!text) return { tone: 'idle', text: `Type an entry. Begin with a ledger like ${EXAMPLES.prefix}, or couch: for the couch list, and add ~30 for an estimate.` }
 
   if (text.startsWith('/')) {
     const [cmd, ...rest] = text.slice(1).split(/\s+/)
@@ -47,7 +48,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
         const total = ss.slots.reduce((n, sl) => n + sl.minutes, 0)
         return {
           tone: 'order',
-          text: `Deploy superset ${ss.name}: ${ss.slots.length} slots, ${total}m a round, ${ss.rounds ? `${ss.rounds} rounds` : 'loops until you stand down'}`,
+          text: `Start superset ${ss.name}: ${ss.slots.length} slots, ${total}m a round, ${ss.rounds ? `${ss.rounds} rounds` : 'loops until you stand down'}`,
           run: () => {
             dispatch({ type: 'superset/save', superset: ss })
             dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: ss.id })
@@ -60,7 +61,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
         if (arg && !ledger) return { tone: 'error', text: `No ledger called "${arg}"` }
         return {
           tone: 'order',
-          text: `Deploy pomodoro${ledger ? ` on ${ledger.name}` : ''}, ${s.settings.focusMin}m focus`,
+          text: `Start the timer${ledger ? ` on ${ledger.name}` : ''}, ${s.settings.focusMin}m focus`,
           run: go({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger?.id ?? null }),
         }
       }
@@ -78,7 +79,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
         return { tone: 'order', text: 'Stand down and end the sitting', run: go({ type: 'desk/standDown' }) }
       case 'cal':
       case 'calendar':
-        if (!arg) return { tone: 'error', text: 'Ask the clerk about the calendar: /cal move leetcode to tomorrow 9am' }
+        if (!arg) return { tone: 'error', text: `Ask the clerk about the calendar: /cal ${EXAMPLES.calendar}` }
         return { tone: 'order', text: `Ask the clerk: ${arg}`, run: () => askCalendar(arg) }
       default:
         return { tone: 'error', text: 'Orders: /ss  /pomo  /flow  /hold  /go  /skip  /stand  /cal' }
@@ -196,7 +197,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
               submit(action === 'capture.keep', action === 'capture.start')
             }
           }}
-          placeholder="legal: reply to the landlord ~20"
+          placeholder={EXAMPLES.capture}
         />
       </div>
       <div className="capture-under">

@@ -53,7 +53,7 @@ describe('an instruction', () => {
     ] }, s, now, () => ids.shift()!)
     expect(plan.steps.map((x) => x.scope)).toEqual(['recipes', 'recipes'])
     expect(plan.steps[0].says).toBe('Every workday, not on holidays, at 6 AM: add "PRO: CWILL {date}"')
-    expect(plan.steps[1].says).toContain('Alt+H is Hide the HUD on this computer now')
+    expect(plan.steps[1].says).toContain('Alt+H is Hide the tomato on this computer now')
     expect(plan.steps[1].actions[0]).toMatchObject({ type: 'recipe/add', recipe: { id: 'r2', when: { kind: 'key', key: 'Alt+H' }, start: true, estimateMin: 400 } })
     const after = apply(s, plan.steps.flatMap((x) => x.actions))
     expect(after.recipes.map((r) => r.id)).toEqual(['r1', 'r2'])

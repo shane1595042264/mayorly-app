@@ -21,7 +21,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     if (!this.state.error) return this.props.children
     return (
       <div className="hud-error" role="alert">
-        <p className="hud-error-title">The HUD hit an error and stopped drawing.</p>
+        <p className="hud-error-title">Mayorly hit an error and stopped drawing.</p>
         <p className="hud-error-text mono">{this.state.error.message}</p>
         <button type="button" className="btn primary" onClick={() => location.reload()}>Reload</button>
       </div>

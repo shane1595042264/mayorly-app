@@ -22,6 +22,7 @@ import { EyeCover } from '../../renderer/src/hud/EyeCover'
 import { skipEyes, useEyes } from '../eyes'
 import { closeNews, useNews } from '../news'
 import { WhatsNew } from './WhatsNew'
+import { WelcomeHost } from './Welcome'
 import { SaveNote } from './SaveNote'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
@@ -229,6 +230,8 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
           </Sheet>
         )}
       </AnimatePresence>
+      {/* The welcome of a first run, and Help, over the sheet they were asked for in. */}
+      <WelcomeHost />
       {/* Over any sheet, also the one it was asked for in. */}
       <AnimatePresence>{news && <WhatsNew key={`news-${news.n}`} card={news} close={closeNews} />}</AnimatePresence>
       {/* The eye break, over everything. */}

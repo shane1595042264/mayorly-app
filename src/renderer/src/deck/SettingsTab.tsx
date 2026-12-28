@@ -754,7 +754,7 @@ function AiRows({ clerk, setClerk }: { clerk: ClerkSettings; setClerk: (p: Parti
       >
         <p className="field-help">
           Paste it and the provider is read from the key itself; the cheapest text model that answers is chosen.
-          The clerk then files whatever you capture: it picks the ledger from your criteria, trims the title and reads the estimate.
+          The clerk then files whatever you capture: it picks the ledger by what each says belongs in it, trims the title and reads the estimate.
           Keys stay on this machine unless you sync them below.
         </p>
 
@@ -1233,7 +1233,7 @@ function ClerkAllowance({ clerk, set }: { clerk: ClerkSettings; set: (p: Partial
     <Row
       scope="clerk.allow"
       title="Instructions"
-      desc={<>Type an instruction into Capture, like "set work to weekdays 7am to 4pm" or "every workday add PRO: CWILL {'{date}'}". Start a line with ! to make sure it is read as one.</>}
+      desc={<>Type an instruction into Capture, like "set work to weekdays 7am to 4pm" or "every workday add Water the ferns {'{date}'}". Start a line with ! to make sure it is read as one.</>}
       setting="permissions, instructions, auto approve, ask first, what the clerk may do"
     >
       <div className="form-row">
@@ -1257,7 +1257,7 @@ function RecipesRow({ s }: { s: MayorlyState }) {
   return (
     <Row
       title="Recipes"
-      desc={<>Entries the clerk adds on its own, every day or on a key. Ask for one in Capture: "every workday, not on holidays, add PRO: CWILL {'{date}'}", or "Alt+H makes PRO: CWILL {'{date}'}, 16 tomatoes". {'{date}'} is the month and day.</>}
+      desc={<>Entries the clerk adds on its own, every day or on a key. Ask for one in Capture: "every workday, not on holidays, add Water the ferns {'{date}'}", or "Alt+H makes Water the ferns {'{date}'}, 16 tomatoes". {'{date}'} is the month and day.</>}
       setting="recipes, shortcuts, recurring, daily, every day, automation"
     >
       {s.recipes.length === 0 ? (
@@ -1494,7 +1494,7 @@ function HouseRulesRow({ s }: { s: MayorlyState }) {
   return (
     <Row
       title="House rules"
-      desc="What the clerk reads before every filing, ahead of the ledger criteria. When you move an entry the clerk filed, the correction is written here on its own."
+      desc="What the clerk reads before every filing, ahead of what each ledger says belongs in it. When you move an entry the clerk filed, the correction is written here on its own."
       setting="house rules, rules, corrections, correct the clerk, mistakes, learned"
     >
       {s.houseRules.length === 0 ? (

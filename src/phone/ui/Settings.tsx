@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { SettingsSearch } from '../../renderer/src/lib/settingsSearch'
-import { AppleLogo, ArrowsClockwise, Broom, ChatCircleText, GoogleLogo, SignOut, Sparkle, X } from '@phosphor-icons/react'
+import { AppleLogo, ArrowsClockwise, Broom, ChatCircleText, GoogleLogo, Question, SignOut, Sparkle, X } from '@phosphor-icons/react'
 import { appleAvailable } from '../apple'
 import { openFeedback } from '../feedback'
 import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
@@ -13,6 +13,7 @@ import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signIn
 import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { hasNews, openNews } from '../news'
+import { openHelp } from '../welcome'
 import { tap } from '../feel'
 import { native, thisDevice, web } from '../platform'
 import { ThisBrowser } from './Browser'
@@ -494,6 +495,13 @@ function About() {
           ) : (
             <button type="button" className="btn" style={{ height: 36 }} aria-label="Check for an update" disabled={u.phase === 'checking' || u.phase === 'downloading'} onClick={() => void checkForUpdate()}><ArrowsClockwise size={16} /></button>
           ))}
+        </div>
+        <div className="row" data-setting="help, how to, what the words mean, glossary, tutorial, manual, privacy policy">
+          <span className="row-main">
+            <span className="row-title">Help</span>
+            <span className="row-sub wrap">How things are done here, and what the words mean.</span>
+          </span>
+          <button type="button" className="btn" style={{ height: 36 }} aria-label="Help" onClick={() => { tap(); openHelp() }}><Question size={16} /></button>
         </div>
         {hasNews && (
           <div className="row" data-setting="what changed, what's new, notes, release notes, changelog">

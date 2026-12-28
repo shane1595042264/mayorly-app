@@ -74,7 +74,7 @@ export function Drawer({ s, close, style }: { s: MayorlyState; close: () => void
             <span className="drawer-kicker caps">Desk</span>
             <h2 className="drawer-title">{v ? v.block.label : 'Nothing on the desk'}</h2>
           </header>
-          <p className="drawer-empty">{v ? 'Ledger time, no entry: nothing to write under.' : 'Deploy something first; the drawer is for what is on the desk.'}</p>
+          <p className="drawer-empty">{v ? 'Ledger time, no entry: nothing to write under.' : 'Start something first; the drawer is for what is on the desk.'}</p>
         </>
       )}
       <footer className="drawer-foot hint-row">

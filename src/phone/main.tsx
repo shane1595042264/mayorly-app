@@ -11,6 +11,7 @@ import { startSiri } from './siri'
 import { startEyes } from './eyes'
 import { demoForce, onForce, startForce } from './force'
 import { startNews } from './news'
+import { startWelcome } from './welcome'
 import { startAlarms } from './notify'
 import { answered, startRings } from './rings'
 import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
@@ -98,6 +99,8 @@ async function start(goOn = false) {
     startNews(engine)
     await startAccount(engine)
     await startClerk(engine)
+    // After the two: somebody signed in has an account to wait for, and the first task goes through capture.
+    startWelcome(engine)
     // After the two: a command may need the account as it is by now, and the clerk.
     startSiri(engine)
     // After the account: iOS is asked for Contacts only while signed in.

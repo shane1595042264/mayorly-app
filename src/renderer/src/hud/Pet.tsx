@@ -201,7 +201,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const leave = key('gaming') || hotkeyLabel(DEFAULT_HOTKEYS.gaming)
   const click = onTomato && (!compact || !!carryPet)
   // How one starts something: by its key, by a click on the tomato, or by the sign, which is always there.
-  const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to deploy` : ''}.` : key('plus') ? `${key('plus')} to deploy.` : 'The sign starts something.'
+  const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to start something` : ''}.` : key('plus') ? `${key('plus')} to start something.` : 'The sign starts something.'
   const hint = bar
     ? barWords(bar, minute)
     : gaming
@@ -416,7 +416,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
                 type="button"
                 className={`pet-sign num tone-${tone} ${tone === 'hold' ? 'pulse' : ''}`}
                 onClick={() => open('plus')}
-                title={v ? 'Swap' : 'Deploy'}
+                title={v ? 'Swap' : 'Start something'}
                 // Whole minutes, or a reader standing on it would read every second out.
                 aria-label={`${v ? 'Swap menu' : 'Start something'}. ${deskWords(s, now)}`}
                 {...tip('hotkey:plus', v ? 'open the swap menu' : 'open the menu to start something')}

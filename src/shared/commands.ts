@@ -204,7 +204,7 @@ export const HOTKEY_LABELS: readonly (readonly [HotkeyAction, string])[] = [
   ['deck', 'Deck'],
   ['pause', 'Hold and resume'],
   ['skipRest', 'Skip rest and return to the task'],
-  ['hide', 'Hide the HUD'],
+  ['hide', 'Hide the tomato'],
   ['switch', 'Switch tasks: tap for the last one, hold for the list'],
   ['clear', 'Clear what is on the desk, a task or a couch item; in a rest, its chore is done'],
   ['chore', 'Another chore than the one a rest asks for'],
@@ -239,7 +239,7 @@ const HOTKEY_WORDS: Partial<Record<HotkeyAction, string>> = {
 /** What only the shell of a computer can do. */
 export type Shell = 'sync' | 'update' | 'export' | 'export-tasks' | 'export-markdown' | 'export-time' | 'folder' | 'quit' | 'eyes' | 'sort' | 'redo' | 'corner-1' | 'corner-2' | 'corner-3' | 'corner-4'
 /** Somewhere in the deck, a key pressed once it is there, and a section of Settings looked for by its title. */
-export interface Page { tab: Tab; area?: AreaId; press?: string; title?: string; card?: 'keymap' | 'news' | 'feedback' }
+export interface Page { tab: Tab; area?: AreaId; press?: string; title?: string; card?: 'keymap' | 'news' | 'feedback' | 'help' | 'welcome' }
 
 interface Deed {
   title: string
@@ -300,6 +300,8 @@ export const DEEDS: Record<string, Deed> = {
   'go:lookback': go('Look back over the week', { tab: 'Record', press: 'list.market' }, 'weekly review, review, late, overdue, what comes up, what waits'),
   'go:history': go('Cleared tasks and the trash', { tab: 'Record', press: 'list.history' }, 'history, done, completed, deleted, restore, bring back'),
   'go:AI': go('AI plans', { tab: 'AI' }, 'usage, limits, claude, chatgpt, gemini, sessions, orchestrator'),
+  'go:help': go('Help', { tab: 'Flow', card: 'help' }, 'how to, what the words mean, glossary, manual, tutorial, docs, guide, privacy policy, where is my data'),
+  'go:welcome': go('Show the welcome again', { tab: 'Flow', card: 'welcome' }, 'first run, tour, introduction, set up, start over, onboarding'),
   'go:keymap': go('Keymap', { tab: 'Flow', card: 'keymap' }, 'every key, shortcuts, controls, cheat sheet, help'),
   'go:news': go('What changed', { tab: 'Settings', area: 'account', card: 'news' }, 'release notes, new, version, update'),
   'go:feedback': go('Send feedback', { tab: 'Settings', card: 'feedback' }, 'bug, idea, report, jira, ticket, contact, help'),

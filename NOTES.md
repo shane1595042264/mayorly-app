@@ -4,6 +4,27 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## A first minute, and Help
+
+- Somebody new is shown round in about a minute: what Mayorly is, a few ledgers for the parts of a life, when they get things done, signing in or not, and a first task written with the real shortcut. Every step can be skipped. The iPhone has its own three screens. <!-- phone: Somebody new gets a short welcome that ends with a first task on the timer. -->
+- Help: press i or F1 in the deck, or choose it in the menu bar. What every word means, how to do the ten most common things, your keys as they are set now, and what is kept where, with one search over all of it. <!-- phone: Help in Settings: how things are done, and what every word means. -->
+- The menu bar says what is on the desk and until when. Its Switch and Done do exactly what Option+Q and Option+C do.
+- A click on the tomato opens the deck. Dragging it still moves it, a right click is still the menu.
+
+## The whole week, and what came of it
+
+- The calendar shows the whole day, midnight to midnight, and things at the same time stand side by side. Days that are over show what you really worked, in your ledgers' colours.
+- Everything about a task can be changed in the calendar, and it works from the keys alone: h and l change the day, J and K move a thing by a quarter hour, < and > make it shorter or longer, z puts it off, o takes a day off work, a comma opens the plan's settings.
+- The Record shows a day, a week, a month or a year, by ledger, with the couch apart, and says how long things take you against what you thought.
+- Look back (m on the Record): what is late, what has waited for a long time and what comes up, each a key away from tomorrow, another day, done or gone.
+- Find (Option+F) looks through everything you have written: what you cleared or threw away, the couch, chores, the calendar, notes and checklists. Your open tasks still come first and Enter still starts them.
+
+## Keys and eyes
+
+- Three whole sets of shortcuts to choose from, at the top of the Keymap: the usual ones, a set with Control held too so that every letter types again, and only the essentials. Each says what it would change before it does.
+- Mayorly works with a screen reader and from the keyboard alone: you see and hear where you are, and a panel gives the cursor back as it closes.
+- No more tiny or faint words. A computer set to more contrast gets more.
+
 ## In any browser
 
 - Mayorly opens in any browser now, on Linux, a Chromebook, Android or a computer that is not yours: mayorly-api-production.up.railway.app/app. Sign in with Google and your tasks, your calendar and your timer are there, and what you do there is on your computers in a second. <!-- phone -->

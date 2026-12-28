@@ -21,6 +21,7 @@ import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
 import { dayTimeLabel } from '../calendar'
 import { isEnter } from '../../shared/ime'
+import { EXAMPLES } from '../../shared/words'
 
 // The shelf: what was added lately and where each thing went, every ledger with what is open in
 // it and today's time, the tray of unfiled entries, and inside a ledger its entries in the flow's
@@ -372,8 +373,8 @@ function LedgerForm({ ledger, onClose }: { ledger: Ledger | null; onClose: () =>
       <label className="label" htmlFor="lc">Code</label>
       <input id="lc" className="field" value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))} placeholder={codeHint} autoCapitalize="characters" />
       {taken && <p className="error">{code} is already on the shelf.</p>}
-      <label className="label" htmlFor="lk">Criterion</label>
-      <textarea id="lk" className="field" value={criterion} onChange={(e) => setCriterion(e.target.value)} placeholder="What belongs in this ledger, in one sentence." />
+      <label className="label" htmlFor="lk">What belongs in it</label>
+      <textarea id="lk" className="field" value={criterion} onChange={(e) => setCriterion(e.target.value)} placeholder={EXAMPLES.belongs} />
       <span className="label">Colour</span>
       <div className="swatches" role="radiogroup" aria-label="Colour">
         {LEDGER_THEMES.map((t) => (

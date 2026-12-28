@@ -17,7 +17,7 @@
   text-transform: none;
   white-space: nowrap;
 }
-.btn .wel-key { margin-left: 2px; font-size: 11px; }
+.btn .wel-key { margin-left: 2px; font-size: 12px; }
 .btn.primary .wel-key { border-color: rgb(11 13 14 / 0.4); background: rgb(11 13 14 / 0.08); color: var(--void); }
 .wel-key.is-wide { min-width: 128px; padding: 4px 10px; font-size: 14px; }
 

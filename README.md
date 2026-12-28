@@ -29,6 +29,7 @@ Help in the app (`i` in the deck, or the tray menu) has all of them. These are e
 - **Coins.** One for each tomato, paid when the task is cleared. An hour on the couch costs what an hour at the desk earns, rests are free, and the market sells whatever treats you put a price on. No streaks, no penalties, nothing decays.
 - **Chores in the rests.** A rest can ask for a small job from a list of your own: the dishes, the ferns on Saturdays.
 - **Files by itself, if you like.** With an AI of yours the clerk picks the ledger, the length and the day, and learns from every correction.
+- **In any browser too**, for Linux, a Chromebook, Android or a computer that is not yours: [open it](https://mayorly-api-production.up.railway.app/app/), or [try it with sample tasks](https://mayorly-api-production.up.railway.app/app/?demo).
 - **Undo for everything done by hand**, a trash that keeps thirty days, and a history of what was cleared.
 - **Bring your tasks along.** Settings reads files from Todoist, TickTick, Microsoft To Do, Things, Google Tasks and Reminders, or any CSV, JSON, ICS, Markdown or text file, and shows what comes in before anything is made. What is in Mayorly can be written out again as JSON, CSV or Markdown.
 - **More, all of it off until you turn it on**: spoken commands heard on the computer itself, and a break for your eyes every twenty minutes.
