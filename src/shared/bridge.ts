@@ -464,6 +464,8 @@ export interface Bridge {
   seenBuild(): void
   /** Writes the whole state as JSON where the user says; the path, or null when cancelled. */
   exportState(): Promise<string | null>
+  /** A page of its own (shared/printpage.ts) to the system's print dialog. Absent in a browser, which prints a frame. */
+  print?(html: string): Promise<void>
   /** Replaces the state with a JSON export the user picks, after a backup. */
   /** Files of another app, picked by the person and read as text; null when they picked none. */
   pickImport(): Promise<ImportFile[] | null>
@@ -744,6 +746,7 @@ export const IPC = {
   whatsNew: 'mayorly:whats-new',
   seenBuild: 'mayorly:seen-build',
   exportState: 'mayorly:export-state',
+  print: 'mayorly:print',
   pickImport: 'mayorly:pick-import',
   runImport: 'mayorly:run-import',
   importOwn: 'mayorly:import-own',

@@ -1154,6 +1154,22 @@ function boot() {
     }
   }
   ipcMain.handle(IPC.exportState, exportState)
+  // A list on paper: a page of its own that is never shown and runs nothing, so neither the deck nor the pet is printed. Off a Mac it is the overlay's, or its dialog would open beneath that.
+  ipcMain.handle(IPC.print, async (_e, html: string) => {
+    if (dialogOpen) return
+    const page = new BrowserWindow({ show: false, ...(process.platform === 'darwin' ? {} : { parent: overlay.win }), webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } })
+    const print = () => new Promise<void>((done, no) => page.webContents.print({}, (ok, why) => (ok || /cancel/i.test(why) ? done() : no(new Error(why)))))
+    dialogOpen = true
+    try {
+      await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+      await (process.platform === 'darwin' ? underMacDialog(print) : print())
+    } catch (err) {
+      say({ phase: 'done', oops: true, must: true, text: `Could not print: ${err instanceof Error ? err.message : err}` })
+    } finally {
+      dialogOpen = false
+      page.destroy()
+    }
+  })
   // Files of another app: read here, looked over in the card (deck/ImportCard.tsx), carried out below.
   ipcMain.handle(IPC.pickImport, async (): Promise<ImportFile[] | null> => {
     dialogOpen = true
