@@ -6,6 +6,7 @@ import { planBars, type UsageView } from '../../shared/usage'
 import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
 import { ChoreCard } from './hud/Chore'
+import { RingCard, useRings } from './hud/Ring'
 import { bridge } from './bridge'
 import { Capture } from './capture/Capture'
 import { Find } from './capture/Find'
@@ -75,6 +76,7 @@ export function App() {
   const [eyes, setEyes] = useState<EyeShow | null>(null)
   useEffect(() => (bridge.kind === 'web' ? bridge.eyes?.onShow(setEyes) : undefined), [])
   const [petAway, setPetAway] = useState(false)
+  const rings = useRings(true)
   // What is left of the AI plans, for the bars under the tomato (hud/PlanBars.tsx).
   const [usage, setUsage] = useState<UsageView | null>(null)
   useEffect(() => {
@@ -687,7 +689,7 @@ export function App() {
     if (modeRef.current === 'field') return
     // .keymap-wrap: the Keymap and the What changed card are portalled to the body, outside the
     // deck in the page, while React still bubbles their presses through here.
-    const inside = (e.target as Element | null)?.closest?.('.plus, .deck-wrap, .keymap-wrap, .capture, .switcher, .clerk-ask, .drawer, .switch-log, .chore, .pet, .pet-caption-box')
+    const inside = (e.target as Element | null)?.closest?.('.plus, .deck-wrap, .keymap-wrap, .capture, .switcher, .clerk-ask, .drawer, .switch-log, .chore, .ring-bar-place, .pet, .pet-caption-box')
     if (!inside) close()
   }
 
@@ -755,7 +757,10 @@ export function App() {
         {shown === 'palette' && <Palette key="palette" s={s} close={close} open={setMode} />}
         {shown === 'switcher' && switcher && <Switcher key="switcher" s={s} rows={switcher.rows} at={switcher.at} point={pointSwitcher} pick={(i) => finishSwitcher(true, i)} />}
         {shown === 'drawer' && <Drawer key="drawer" s={s} close={close} style={drawerAt} />}
-        {card && <ChoreCard key="chore" s={s} where={card.where} style={{ left: card.x + 4, top: card.y + 4, width: card.width - 8, height: card.height - 8 }} />}
+        {card && rings.up.length > 0 && <RingCard key="ring" s={s} show={rings} where={card.where} style={{ left: card.x + 4, top: card.y + 4, width: card.width - 8, height: card.height - 8 }} />}
+        {/* Over whatever is open, where the card beside the pet does not show. */}
+        {!card && rings.up.length > 0 && shown !== 'field' && shown !== 'drawer' && shown !== 'switchLog' && !layout.compact && !s.settings.gaming && <RingCard key="ring-bar" s={s} show={rings} bar />}
+        {card && !rings.up.length && <ChoreCard key="chore" s={s} where={card.where} style={{ left: card.x + 4, top: card.y + 4, width: card.width - 8, height: card.height - 8 }} />}
         {shown === 'switchLog' && <SwitchLog key="switchLog" close={close} hotkey={s.settings.hotkeys.switchLog} style={logAt} where={logRect?.where} />}
       </AnimatePresence>
 

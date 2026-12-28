@@ -21,6 +21,8 @@ export interface Filing {
   newLedger?: { name: string; criterion: string; confidence: number }
   /** When it is to be done, where the line says so. The reducer reads that itself (`readLine`), so a clerk that leaves it out loses nothing. */
   due?: Epoch | null
+  /** It was asked to be reminded of: when it rings. */
+  remindAt?: Epoch | null
   notBefore?: Epoch | null
   /** The AI clerk's pick for one sitting on it, minutes: the entry's longest session on the calendar. */
   sessionMin?: number | null

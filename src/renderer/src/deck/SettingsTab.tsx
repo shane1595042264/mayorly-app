@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type Recipe, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
@@ -30,7 +30,8 @@ import { jumpTo, SettingsSearch } from '../lib/settingsSearch'
 import { tip } from '../lib/tips'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
-import { Check, KeyMark, Row, Seg } from './SettingsParts'
+import { leadsWith, leadWord } from '../../../shared/ringer'
+import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
 import { VoiceArea } from './VoiceArea'
 
 const EXAMPLE = IS_MAC ? 'Option+T' : 'Alt+T'
@@ -273,6 +274,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
           </Area>
 
           <Area id="calendar" title="Calendar" lede="The clerk plans open entries into these hours automatically, from now. What does not fit waits beyond the plan. It is one plan, the same on all your devices." open={area}>
+            <RemindersRow s={s} set={(reminders) => set({ reminders })} />
             <Row title="Work hours" desc={PLAN_HELP.work} setting="work schedule, work hours, job, holidays, day off, work ledgers">
               <WorkFields s={s} />
             </Row>
@@ -1334,6 +1336,55 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
 }
 
 /** Whether rests ask, and how one is picked. The list itself, and how often each comes up, is the Chores tab's. */
+const hourWord = (min: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(min * 60_000)
+function Lead({ label, value, now, knob, onChange }: { label: string; value: number | null; now: string; knob: string; onChange: (min: number | null) => void }) {
+  return (
+    <div className="field">
+      <span className="field-label caps">{label}<Marks knob={knob} what={label} /></span>
+      <select aria-label={label} value={value ?? 'never'} onChange={(e) => onChange(e.target.value === 'never' ? null : Number(e.target.value))}>
+        {leadsWith(value).map((min) => <option key={min} value={min}>{leadWord(min, now)}</option>)}
+        <option value="never">Never</option>
+      </select>
+    </div>
+  )
+}
+
+function RemindersRow({ s, set }: { s: MayorlyState; set: (r: ReminderSettings) => void }) {
+  const r = s.settings.reminders
+  const mornings = [...new Set([...Array.from({ length: 15 }, (_, i) => (5 + i / 2) * 60), ...(r.morningMin === null ? [] : [r.morningMin])])].sort((a, b) => a - b)
+  return (
+    <Row
+      title="Reminders"
+      desc={'What rings on this computer. Say it as you add a task: "remind me to call the plumber at 5pm". A card comes up beside the tomato with Start, Done and later.'}
+      setting="reminders, remind me, notification, notify, alert, ring, alarm for a task, before an event, due, snooze, later, morning, daily summary"
+    >
+      <div className="checks">
+        <Check scope="reminders" knob="reminders.on" label="Ring for reminders, events and what is due" value={r.on} onChange={(on) => set({ ...r, on })} />
+      </div>
+      {r.on && (
+        <>
+          <div className="lead-fields">
+            <Lead label="An event begins" knob="reminders.eventMin" now="As it begins" value={r.eventMin} onChange={(eventMin) => set({ ...r, eventMin })} />
+            <Lead label="A task is due at a time" knob="reminders.dueMin" now="When it is due" value={r.dueMin} onChange={(dueMin) => set({ ...r, dueMin })} />
+            <div className="field">
+              <span className="field-label caps">What the day holds<Marks knob="reminders.morningMin" what="What the day holds" /></span>
+              <select aria-label="What the day holds" value={r.morningMin ?? 'never'} onChange={(e) => set({ ...r, morningMin: e.target.value === 'never' ? null : Number(e.target.value) })}>
+                {mornings.map((m) => <option key={m} value={m}>Once, at {hourWord(m)}</option>)}
+                <option value="never">Never</option>
+              </select>
+            </div>
+          </div>
+          <div className="checks">
+            <Check knob="reminders.outside" label="Events of your outside calendars too" value={r.outside} onChange={(outside) => set({ ...r, outside })} />
+            <Check knob="reminders.plan" label="As a session the calendar planned begins" value={r.plan} onChange={(plan) => set({ ...r, plan })} />
+          </div>
+          <p className="field-help">In a game, in Immersive and with the tomato hidden it is a line and a sound, and the card waits. What rang while this computer slept shows as missed when you are back.</p>
+        </>
+      )}
+    </Row>
+  )
+}
+
 function ChoresRow({ s, set }: { s: MayorlyState; set: (chores: ChoreSettings) => void }) {
   const c = s.settings.chores
   const n = choresNow(s, Date.now()).length

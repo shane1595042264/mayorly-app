@@ -22,6 +22,7 @@ import { permit, resolveInstruction, type InstructionPlan } from '../../../share
 import { ownKeysOf, stepOf, type On } from '../../../shared/commands'
 import { makeTell } from '../../../shared/tell'
 import { makeUndo, type UndoNote } from '../../../shared/undo'
+import { laterMin, Ringer, type RingAnswer, type RingsShow } from '../../../shared/ringer'
 import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
 import { demoState } from './demo'
@@ -323,6 +324,42 @@ export function createWebBridge(): Bridge {
     } else cmdSubs.forEach((f) => f(`run:${id}`))
   }
 
+  // What rings, as on a computer (shared/ringer.ts). `?demo` keeps nothing of it.
+  const remindSubs = new Set<(r: RingsShow) => void>()
+  let ringsNow: RingsShow = { up: [], fresh: null, keys: null }
+  const RINGS = 'mayorly.rings'
+  const ringer = new Ringer({
+    state: () => state, now: () => Date.now(), free: () => !eyeShow(), log: () => {},
+    load: () => {
+      try {
+        return !scratch ? JSON.parse(localStorage.getItem(RINGS) ?? 'null') : null
+      } catch {
+        return null
+      }
+    },
+    keep: (k) => void (scratch || localStorage.setItem(RINGS, JSON.stringify(k))),
+    clock: (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    show: (up, fresh) => {
+      ringsNow = { up, fresh: fresh?.id ?? null, keys: null }
+      remindSubs.forEach((f) => f(ringsNow))
+      ringsNow = { ...ringsNow, fresh: null }
+    },
+  })
+  setInterval(() => ringer.tick(), 1000)
+  const answerRing = (id: string, how: RingAnswer) => {
+    const r = ringsNow.up.find((x) => x.id === id)
+    if (!r) return
+    const entry = r.kind === 'event' ? undefined : state.entries.find((e) => e.id === r.of && e.doneAt === null)
+    if (how === 'later') {
+      if (!entry) return ringer.later(id, laterMin(r))
+      byHand({ type: 'entry/update', id: entry.id, patch: { remindAt: Date.now() + laterMin(r) * 60_000 } })
+    }
+    ringer.answer(id)
+    const to = how === 'start' && entry ? switchToAction(state, { kind: 'entry', entry }) : how === 'done' && entry ? { type: 'entry/complete' as const, id: entry.id } : null
+    if (to) byHand(to)
+    else if (how === 'see') run('go:Flow')
+  }
+
   const sub = <T,>(set: Set<(v: T) => void>, fn: (v: T) => void) => {
     set.add(fn)
     return () => void set.delete(fn)
@@ -337,7 +374,7 @@ export function createWebBridge(): Bridge {
     const a = anchor ? clampAnchor(anchor, area(), state.settings.hudScale) : homeAnchor(area(), state.settings.hudScale, state.settings.hudSide)
     const side = sideOf(area(), a)
     const asked = state.settings.gaming ? null : shownChore(state, Date.now())
-    const chore = asked ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, { over: state.settings.eyes.on, under: state.settings.planBars ? planBars(usageNow, Date.now()).length : 0 }), area(), side, asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
+    const chore = asked || ringsNow.up.length ? choreBox(petBox(a, area(), state.settings.hudScale, state.settings.text.pet, { over: state.settings.eyes.on, under: state.settings.planBars ? planBars(usageNow, Date.now()).length : 0 }), area(), side, ringsNow.up.length || !asked || asked.chore ? 0 : asked.others.length, state.settings.text.pet) : null
     return { compact: false, side, dragging: false, pet: a, chore }
   }
   // The shell's part on a desktop: the card comes with the rest, and one you did goes after a moment.
@@ -373,6 +410,7 @@ export function createWebBridge(): Bridge {
     dispatch: async (a: Action) => byHand(a),
     undo: async (redo) => takeBack(redo === true),
     onUndo: (fn) => sub(undoSubs, fn),
+    rings: { get: async () => ringsNow, onShow: (fn) => sub(remindSubs, fn), answer: answerRing },
     onState: (fn) => sub(stateSubs, fn),
     onEvents: (fn) => sub(eventSubs, fn),
     onCommand: (fn) => sub(cmdSubs, fn),

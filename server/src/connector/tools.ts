@@ -53,6 +53,7 @@ const plan = {
   estimate_min: mins(1).nullable().optional().describe('Minutes it should take; null for no estimate.'),
   due: z.string().max(40).nullable().optional().describe('Finish by: YYYY-MM-DDTHH:MM in the person\'s time zone, or a day alone for the end of it; null for none.'),
   not_before: z.string().max(40).nullable().optional().describe('Never planned before this time; null for none.'),
+  remind_at: z.string().max(40).nullable().optional().describe('When Mayorly rings for it on every device: YYYY-MM-DDTHH:MM in the person\'s time zone, or a day alone for that morning; null for no reminder. Without it, a task with a due time still rings a little ahead of that time.'),
   up_next: z.boolean().optional().describe('Plan it ahead of every due time.'),
   one_piece: z.boolean().optional().describe('Plan it in one sitting, never split.'),
   session_min: mins(5).nullable().optional().describe('Its own shortest planned sitting, minutes; null for the calendar\'s.'),
@@ -236,14 +237,14 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
   server.registerTool('mayorly_add_event', {
     title: 'Add to the calendar',
     description: 'Adds an event to Mayorly\'s calendar, which the planner works around; with entry_id it plans work on that entry at that time instead (a pin). Example: title="Dentist", start="2026-12-14T15:00", minutes=45.',
-    inputSchema: z.strictObject({ title: z.string().trim().min(1).max(160).optional().describe('Needed unless entry_id is given.'), start: time('When it starts:'), end: time('When it ends, or give minutes:').optional(), minutes: mins(1).optional(), entry_id: id('Plan work on this entry.').optional(), note: z.string().max(400).optional() }),
+    inputSchema: z.strictObject({ title: z.string().trim().min(1).max(160).optional().describe('Needed unless entry_id is given.'), start: time('When it starts:'), end: time('When it ends, or give minutes:').optional(), minutes: mins(1).optional(), entry_id: id('Plan work on this entry.').optional(), note: z.string().max(400).optional(), remind_min: z.number().int().min(0).max(10_080).nullable().optional().describe('Mayorly rings so many minutes ahead of it; null for never. Left out, it goes by the settings, ten minutes to begin with.') }),
     annotations: ADD,
   }, async (p) => guarded('mayorly_add_event', () => write((raw, now) => addEvent(raw, p, now))))
 
   server.registerTool('mayorly_update_event', {
     title: 'Move or edit an event',
     description: 'Changes an event or pin made in Mayorly. A new start alone keeps its length. Event ids come from mayorly_get_plan. Planned work has no event id: the planner places it, so pin it with mayorly_add_event and its entry_id. Busy time from outside calendars cannot be changed here.',
-    inputSchema: z.strictObject({ event_id: id('The event id.'), title: z.string().trim().min(1).max(160).optional(), start: time('New start:').optional(), end: time('New end:').optional(), minutes: mins(1).optional().describe('New length.'), entry_id: z.string().max(200).nullable().optional().describe('The entry it is work on; null for a plain event.'), note: z.string().max(400).optional() }),
+    inputSchema: z.strictObject({ event_id: id('The event id.'), title: z.string().trim().min(1).max(160).optional(), start: time('New start:').optional(), end: time('New end:').optional(), minutes: mins(1).optional().describe('New length.'), entry_id: z.string().max(200).nullable().optional().describe('The entry it is work on; null for a plain event.'), note: z.string().max(400).optional(), remind_min: z.number().int().min(0).max(10_080).nullable().optional().describe('Mayorly rings so many minutes ahead of it; null for never. Left out, it goes by the settings, ten minutes to begin with.') }),
     annotations: EDIT,
   }, async ({ event_id, ...p }) => guarded('mayorly_update_event', () => write((raw, now) => updateEvent(raw, event_id, p, now))))
 

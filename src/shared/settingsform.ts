@@ -1,4 +1,4 @@
-import { ALARM_TONES, DEFAULT_HOTKEYS, mergeSettings, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings } from '../core/index'
+import { ALARM_TONES, DEFAULT_HOTKEYS, mergeSettings, REMINDERS, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings } from '../core/index'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
 import { webAllOff, webSet, webUntil } from './weboff'
 
@@ -15,6 +15,7 @@ export const HOTKEY_NAMES = Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]
 export interface AccountEdit {
   timer?: { focus_min?: number; short_rest_min?: number; long_rest_min?: number; long_rest_every?: number; auto_start_focus?: boolean; auto_start_rest?: boolean }
   chores?: { on?: boolean; pick?: Settings['chores']['pick']; keep_asking?: boolean }
+  reminders?: { on?: boolean; events?: boolean; event_min?: number; due?: boolean; due_min?: number; morning?: boolean; morning_at?: string; outside_events?: boolean; planned_sessions?: boolean }
   calendar?: {
     time_zone?: string; your_hours?: Week; work_hours?: Week; work_ledgers?: string[]; us_holidays_off?: boolean; days_ahead?: number
     order?: CalendarSettings['mode']; plan_past_due?: boolean; session_min?: number; session_max?: number
@@ -46,6 +47,21 @@ const hhmm = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`
 export const weekOut = (hours: HoursWindow[][]) => Object.fromEntries(DAYS.map((d, i) => [d, (hours[i] ?? []).map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`)]))
 export const timerOut = (x: Partial<TimerSettings>) => ({ focus_min: x.focusMin, short_rest_min: x.shortRestMin, long_rest_min: x.longRestMin, long_rest_every: x.longRestEvery, auto_start_focus: x.autoStartFocus, auto_start_rest: x.autoStartRest })
 export const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick, keep_asking: x.keep })
+/** A lead of its own and whether there is one apart, since a "never" is hard to say as a number. */
+export const remindersOut = (x: Settings['reminders']) => ({
+  on: x.on, events: x.eventMin !== null, event_min: x.eventMin ?? REMINDERS.eventMin!, due: x.dueMin !== null, due_min: x.dueMin ?? REMINDERS.dueMin!,
+  morning: x.morningMin !== null, morning_at: hhmm(x.morningMin ?? REMINDERS.morningMin!), outside_events: x.outside, planned_sessions: x.plan,
+})
+function remindersPatch(x: Settings['reminders'], p: NonNullable<AccountEdit['reminders']>): Settings['reminders'] {
+  const lead = (on: boolean | undefined, min: number | undefined, is: number | null, usual: number | null) => (on === false ? null : min ?? (on ? is ?? usual : is))
+  const at = p.morning_at === undefined ? undefined : /^(\d{1,2}):(\d{2})$/.exec(p.morning_at.trim())
+  if (at === null || (at && (Number(at[1]) > 23 || Number(at[2]) > 59))) throw new ToolError('morning_at is a time of the day, such as 09:00')
+  return {
+    on: p.on ?? x.on, outside: p.outside_events ?? x.outside, plan: p.planned_sessions ?? x.plan,
+    eventMin: lead(p.events, p.event_min, x.eventMin, REMINDERS.eventMin), dueMin: lead(p.due, p.due_min, x.dueMin, REMINDERS.dueMin),
+    morningMin: lead(p.morning, at ? Number(at[1]) * 60 + Number(at[2]) : undefined, x.morningMin, REMINDERS.morningMin),
+  }
+}
 export function calendarOut(s: MayorlyState, x: Settings) {
   const c = x.calendar
   return {
@@ -82,6 +98,7 @@ export function accountPatch(s: MayorlyState, x: Settings, p: AccountEdit): Part
     Object.assign(patch, clean({ focusMin: t.focus_min, shortRestMin: t.short_rest_min, longRestMin: t.long_rest_min, longRestEvery: t.long_rest_every, autoStartFocus: t.auto_start_focus, autoStartRest: t.auto_start_rest }))
   }
   if (p.chores && Object.keys(clean(p.chores)).length) patch.chores = { ...x.chores, ...(clean({ on: p.chores.on, pick: p.chores.pick, keep: p.chores.keep_asking }) as Partial<Settings['chores']>) }
+  if (p.reminders && Object.keys(clean(p.reminders)).length) patch.reminders = remindersPatch(x.reminders, clean(p.reminders))
   if (p.calendar && Object.keys(clean(p.calendar)).length) {
     const c = p.calendar
     if (c.time_zone !== undefined) {
@@ -145,6 +162,7 @@ const each = <K extends string, const V>(keys: readonly K[], v: V) => Object.fro
 export const SETTINGS_FORM = {
   timer: { focus_min: [1, 180], short_rest_min: [0, 60], long_rest_min: [0, 120], long_rest_every: [1, 12], auto_start_focus: 'on', auto_start_rest: 'on' },
   chores: { on: 'on', pick: ['order', 'random', 'choose'], keep_asking: 'on' },
+  reminders: { on: 'on', events: 'on', event_min: [0, 10_080], due: 'on', due_min: [0, 10_080], morning: 'on', morning_at: 'text', outside_events: 'on', planned_sessions: 'on' },
   calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_ledgers: 'names', us_holidays_off: 'on', days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', session_min: [5, 480], session_max: [5, 480] },
   clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW },
   computer: {

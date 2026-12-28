@@ -2,7 +2,8 @@ import { addDays, cleanDay, daysBetween, weekdayOf } from './chores'
 import { WEEKDAYS } from './chorewords'
 import { parseEstimate, prefixClerk, type Filing } from './clerk'
 import type { Entry, Epoch, Ledger } from './model'
-import { startOfDayIn, wallClock, zonedEpoch } from './zone'
+import { reminderLine, ringSaid } from './reminders'
+import { DAY_LAST, startOfDayIn, wallClock, zonedEpoch } from './zone'
 
 // When something is to be done, in words, both ways: "send the form by Friday 5pm" typed into any box is read by the one
 // reader here, by the clock of the calendar's zone, and so is what is typed into a due box. No AI is asked for it. What
@@ -17,8 +18,8 @@ export interface Moment { day: string; min: number | null }
 
 const MIN = 60_000
 const pad = (n: number) => String(n).padStart(2, '0')
-const LAST = 24 * 60 - 1
-const dayAt = (t: Epoch, tz: string) => { const w = wallClock(t, tz); return `${w.y}-${pad(w.m)}-${pad(w.d)}` }
+const LAST = DAY_LAST
+export const dayAt = (t: Epoch, tz: string) => { const w = wallClock(t, tz); return `${w.y}-${pad(w.m)}-${pad(w.d)}` }
 /** The epoch of a day's minute in the zone. A due day with no time is all of it: 23:59, as the calendar's box and agents write it. */
 export function epochOf(m: Moment, tz: string, whole: 'start' | 'end' = 'end'): Epoch {
   const [y, mo, d] = m.day.split('-').map(Number)
@@ -285,7 +286,8 @@ export function dueText(due: Epoch, now: Epoch, tz: string): { text: string; ton
 }
 
 /** What a box says of a line as it is typed: ", due Fri 5 PM", ", from Mon"; '' where it says no day. */
-export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null }, now: Epoch, tz: string): string {
+export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null; remindAt?: Epoch | null }, now: Epoch, tz: string): string {
+  if (w.remindAt) return ringSaid(w.remindAt, now, tz)
   if (w.due) return `, due ${dueText(w.due, now, tz).text}`
   return w.notBefore && w.notBefore > now ? `, from ${dueText(w.notBefore, now, tz).text.replace(/ 12 AM$/, '')}` : ''
 }
@@ -299,15 +301,16 @@ export function dueOf(text: string, now: Epoch, tz: string): Epoch | null | unde
 }
 
 /** A line as it lands with no AI asked: where by its prefix, how long, and when. What every box shows as it is typed. */
-export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string): Filing & { said?: string } {
+export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null = 9 * 60): Filing & { said?: string } {
   const f = prefixClerk.file(text, ledgers)
   if (f.leisure || f.chore) return f
-  const w = whenLine(f.title, now, tz)
-  if (!w.said) return f
+  const asked = reminderLine(f.title, now, tz, morningMin)
+  const w: WhenLine & { remindAt?: Epoch | null } = asked ?? whenLine(f.title, now, tz)
+  if (!w.said) return asked ? { ...f, title: w.title } : f
   // "Send the form 30m by Friday": how long stands at the end once the day is out.
   const est = f.estimateMin === null ? parseEstimate(w.title) : null
   const title = est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || w.title : w.title
-  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, said: w.said }
+  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), said: w.said }
 }
 
 /** To be done on its very day, not only by then: another due day takes that along. */

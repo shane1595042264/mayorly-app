@@ -20,6 +20,8 @@ import { brief, cut } from './format'
 import { sameValue } from './same'
 import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
 import { choreLine, repeatText } from './chorewords'
+import { cleanReminders } from './reminders-settings'
+import { movedAlong, reminderLine } from './reminders'
 import { dayOfDue, onItsDay, putOffTo, readLine, whenLine } from './when'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
@@ -99,8 +101,8 @@ export type Action =
   /** Tasks from somewhere else, made here with their own ids, so a second copy of the same file makes none twice. */
   | { type: 'entry/import'; items: ImportedEntry[] }
   /** The calendar. Events are the user's (or the clerk's pins); the planner routes around them and never moves one. */
-  | { type: 'calendar/event-add'; title: string; start: Epoch; end: Epoch; entryId?: Id | null; note?: string; origin?: 'user' | 'clerk' }
-  | { type: 'calendar/event-update'; id: Id; patch: Partial<Pick<CalEvent, 'title' | 'start' | 'end' | 'note' | 'entryId'>> }
+  | { type: 'calendar/event-add'; title: string; start: Epoch; end: Epoch; entryId?: Id | null; note?: string; origin?: 'user' | 'clerk'; remindMin?: number | null }
+  | { type: 'calendar/event-update'; id: Id; patch: Partial<Pick<CalEvent, 'title' | 'start' | 'end' | 'note' | 'entryId'>> & { /** `undefined` said out loud is as the settings have it. */ remindMin?: number | null | 'default' } }
   | { type: 'calendar/event-delete'; id: Id }
   /** Copy a planned block into a user event on its entry: a pin the planner will keep. */
   /** Pins the block where it is, or at `start` to `end` when given (a drag). */
@@ -210,7 +212,7 @@ export type Action =
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 /** What of an entry is changed by hand. */
-export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>>
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'remindAt'>>
 /** A task as another app had it (shared/import). */
 export interface ImportedEntry {
   id: Id
@@ -510,7 +512,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!filing.title) break
       // Something at a set time: an event of yours on the calendar, never an entry in a ledger.
       if (filing.event) {
-        s.calendar.events.push({ id: ctx.newId(), title: cut(filing.title, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, seq: 0 })
+        s.calendar.events.push({ id: ctx.newId(), title: cut(filing.title, 160), origin: 'user', entryId: null, start: filing.event.start, end: filing.event.end, createdAt: now, ...(remindsOf(s, text, now) ? { remindMin: 0 } : {}), seq: 0 })
         log(s, now, filing.log)
         break
       }
@@ -534,9 +536,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         // The list is full: a task, so the line is kept.
       }
       // When it is to be done, read out of the words: what the clerk calls it may have left them out.
-      const when = byClerk ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(text, s.ledgers, now, s.settings.calendar.tz) }
+      const when = byClerk ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(text, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) }
       const e = addEntry(s, ctx, when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
-      planPatch(e, { due: when.due, notBefore: when.notBefore }, s.settings.calendar.tz)
+      planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
         clerkSession(e, filing.sessionMin)
@@ -1135,7 +1137,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!e || e.doneAt !== null || !validSpan(action.start, action.end)) break
       if (workedOn(s, e.id)) break
       putAway(s, e, now)
-      s.calendar.events.push({ id: ctx.newId(), title: cut(action.title?.trim(), 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, seq: 0 })
+      s.calendar.events.push({ id: ctx.newId(), title: cut(action.title?.trim(), 160) || e.title, origin: 'user', entryId: null, start: action.start, end: action.end, createdAt: now, ...(e.remindAt ? { remindMin: 0 } : {}), seq: 0 })
       log(s, now, action.log?.trim() || `calendar '${brief(e.title)}': an event, not an entry`)
       break
     }
@@ -1274,7 +1276,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const t = title || (entryId ? s.entries.find((e) => e.id === entryId)!.title : '')
       if (!t || !validSpan(action.start, action.end)) break
       if (entryId && action.end <= now) break
-      s.calendar.events.push({ id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: cut(action.note?.trim(), 400) || undefined, seq: 0 })
+      s.calendar.events.push({ id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: cut(action.note?.trim(), 400) || undefined, ...(action.remindMin === undefined ? {} : { remindMin: leadOf(action.remindMin) }), seq: 0 })
       break
     }
     case 'calendar/event-update': {
@@ -1284,14 +1286,16 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const start = p.start ?? e.start
       const end = p.end ?? e.end
       if (!validSpan(start, end)) break
-      const was = JSON.stringify([e.entryId, e.title, e.note, e.start, e.end])
+      const was = JSON.stringify([e.entryId, e.title, e.note, e.start, e.end, e.remindMin])
       if (p.entryId !== undefined) e.entryId = p.entryId && s.entries.some((x) => x.id === p.entryId && x.doneAt === null) ? p.entryId : null
       if (p.title !== undefined && p.title.trim()) e.title = cut(p.title.trim(), 160)
       if (p.note !== undefined) e.note = cut(p.note.trim(), 400) || undefined
       e.start = start
       e.end = end
       // Any change counts: a merge keeps the copy with the higher seq, and the feed's readers look again.
-      if (JSON.stringify([e.entryId, e.title, e.note, e.start, e.end]) !== was) e.seq += 1
+      if (p.remindMin === 'default') delete e.remindMin
+      else if (p.remindMin !== undefined) e.remindMin = leadOf(p.remindMin)
+      if (JSON.stringify([e.entryId, e.title, e.note, e.start, e.end, e.remindMin]) !== was) e.seq += 1
       // Your hand is on it now.
       e.origin = 'user'
       break
@@ -1760,10 +1764,17 @@ function deleteEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   s.trash = [...purgedTrash(s, ctx.now).filter((t) => t.id !== e.id), { ...e, deletedAt: ctx.now }]
 }
 
+/** A lead in whole minutes, a week at most; null is never. */
+const leadOf = (min: number | null): number | null => (min === null || !Number.isFinite(min) || min < 0 ? null : Math.min(7 * 1440, Math.round(min)))
+/** The line asks to be reminded, so what it became rings as it begins. */
+const remindsOf = (s: MayorlyState, line: string, now: number) => !!reminderLine(line, now, s.settings.calendar.tz, s.settings.reminders.morningMin)
+
 /** When a captured line is to be done: out of the title it was given, else out of the words as they were typed. */
-function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore'> {
+function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt'> {
   const tz = s.settings.calendar.tz
-  const [own, typed] = [whenLine(title, now, tz), readLine(line, s.ledgers, now, tz)]
+  const [own, typed] = [reminderLine(title, now, tz, s.settings.reminders.morningMin) ?? whenLine(title, now, tz), readLine(line, s.ledgers, now, tz, s.settings.reminders.morningMin)]
+  // Asked to be reminded of: the words as they were typed say when, whatever the clerk made of them.
+  if (typed.remindAt) return { title: own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, remindAt: typed.remindAt }
   return { title: own.title, estimateMin: typed.estimateMin, due: own.said ? own.due ?? null : typed.due ?? null, notBefore: own.said ? own.notBefore ?? null : typed.notBefore ?? null }
 }
 
@@ -2484,6 +2495,7 @@ export function sanitiseSettings(x: Settings): Settings {
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },
     autoSwitch: { aiPrompt: x.autoSwitch?.aiPrompt !== false, streamDeath: x.autoSwitch?.streamDeath !== false, streamMute: x.autoSwitch?.streamMute !== false, streamOpen: x.autoSwitch?.streamOpen !== false, streamAd: x.autoSwitch?.streamAd !== false, leaguePlay: x.autoSwitch?.leaguePlay !== false, bg3Loading: x.autoSwitch?.bg3Loading !== false },
     chores: sanitiseChores(x.chores),
+    reminders: cleanReminders(x.reminders),
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
     birthdays: x.birthdays !== false,
     eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false, skipped: x.eyes?.skipped === 'part' || x.eyes?.skipped === 'never' ? x.eyes.skipped : 'full', force: x.eyes?.force === true, video: x.eyes?.video !== false },
@@ -2691,8 +2703,9 @@ function clerkSession(e: Entry, n: unknown) {
 }
 
 /** The calendar knobs on an entry, each checked; a bad value is left as it was. */
-function planPatch(e: Entry, p: Partial<Pick<Entry, 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>>, tz: string) {
+function planPatch(e: Entry, p: Partial<Pick<Entry, 'remindAt' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>>, tz: string) {
   const epochOrNull = (v: unknown): Epoch | null | undefined => (v === null ? null : typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : undefined)
+  const was = { due: e.due, notBefore: e.notBefore }
   if (p.due !== undefined) {
     const v = epochOrNull(p.due)
     // One to be done on its day is, on another day, to be done on that.
@@ -2704,6 +2717,14 @@ function planPatch(e: Entry, p: Partial<Pick<Entry, 'due' | 'notBefore' | 'rush'
     if (v !== undefined) e.notBefore = v
   }
   if (e.due !== null && e.due !== undefined && e.notBefore !== null && e.notBefore !== undefined && e.notBefore > e.due) e.notBefore = null
+  if (p.remindAt !== undefined) {
+    const v = epochOrNull(p.remindAt)
+    if (v !== undefined) e.remindAt = v
+  } else if (e.remindAt) {
+    // Put to another day, it rings on that one, at its time.
+    const [from, to] = was.due && e.due && was.due !== e.due ? [was.due, e.due] : was.notBefore && e.notBefore && was.notBefore !== e.notBefore ? [was.notBefore, e.notBefore] : e.notBefore && e.notBefore > e.remindAt ? [e.remindAt, e.notBefore] : []
+    if (from && to) e.remindAt = movedAlong(e, from, to, tz)
+  }
   if (p.rush !== undefined) e.rush = !!p.rush
   if (p.splittable !== undefined) e.splittable = !!p.splittable
   if (p.offCalendar !== undefined) e.offCalendar = !!p.offCalendar

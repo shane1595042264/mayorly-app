@@ -86,6 +86,11 @@ const bridge: Bridge = {
   tell: (text, picked) => ipcRenderer.invoke(IPC.tell, text, picked),
   undo: (redo) => ipcRenderer.invoke(IPC.undo, redo === true),
   onUndo: (fn) => sub(IPC.undoNote, fn),
+  rings: {
+    get: () => ipcRenderer.invoke(IPC.ringsGet),
+    onShow: (fn) => sub(IPC.rings, fn),
+    answer: (id, how) => ipcRenderer.send(IPC.ringAnswer, id, how),
+  },
   onClerk: (fn) => sub(IPC.clerk, fn),
   onClerkAsk: (fn) => sub(IPC.clerkAsk, fn),
   setMoving: (on) => ipcRenderer.send(IPC.moving, on),

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
@@ -16,6 +16,7 @@ import { makeCapture } from '../shared/capture'
 import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
 import { makeUndo } from '../shared/undo'
+import { laterMin, mainAnswer, Ringer, type RingAnswer, type RingsShow } from '../shared/ringer'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
@@ -1029,9 +1030,74 @@ function boot() {
   }
   // The chore a rest asks for, beside the pet of the computer that runs the desk, and never over a game.
   let choreGoes: NodeJS.Timeout | null = null
+  // What rings (shared/ringer.ts): a card beside the pet until it is answered, in the chore's place and before it. Over
+  // a game, in Immersive and with the HUD hidden it is a line and a sound, and the card waits.
+  const RING_FILE = join(dataDir, 'reminders.json')
+  const RING_KEYS = { main: 'Alt+Shift+Enter', later: 'Alt+Shift+Backspace' }
+  const inGame = () => engine.state.settings.gaming || !!league.playing()
+  let ringsNow: RingsShow = { up: [], fresh: null, keys: null }
+  let ringKeys = false
+  /** The two keys are Mayorly's only while something rings, and never in a game. */
+  const holdRingKeys = (on: boolean) => {
+    if (on === ringKeys) return
+    ringKeys = on
+    if (!on) return Object.values(RING_KEYS).forEach((k) => globalShortcut.unregister(k))
+    const first = (how: (r: RingsShow['up'][number]) => RingAnswer) => () => ringsNow.up[0] && answerRing(ringsNow.up[0].id, how(ringsNow.up[0]))
+    globalShortcut.register(RING_KEYS.main, first(mainAnswer))
+    globalShortcut.register(RING_KEYS.later, first(() => 'later'))
+  }
+  const ringer = new Ringer({
+    state: () => engine.state, now: () => Date.now(), free: () => !engine.away && !eyes.up() && !quitting,
+    load: () => {
+      try {
+        return JSON.parse(readFileSync(RING_FILE, 'utf8'))
+      } catch {
+        return null
+      }
+    },
+    keep: (k) => {
+      try {
+        writeFileSync(`${RING_FILE}.tmp`, JSON.stringify(k))
+        renameSync(`${RING_FILE}.tmp`, RING_FILE)
+      } catch (err) {
+        log.warn('[remind]', 'could not keep what has rung:', err instanceof Error ? err.message : String(err))
+      }
+    },
+    log: (line) => log.info('[remind]', line),
+    clock: (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    show: (up, fresh) => {
+      holdRingKeys(up.length > 0 && !inGame())
+      ringsNow = { up, fresh: fresh?.id ?? null, keys: ringKeys ? RING_KEYS : null }
+      send(IPC.rings, ringsNow)
+      ringsNow = { ...ringsNow, fresh: null }
+      showChore(engine.state)
+      if (fresh && (inGame() || overlay.immersed || !overlay.win.isVisible())) sayOut({ phase: 'done', text: `${fresh.title}: ${fresh.says}`, stay: 12_000, immersive: true, must: true })
+    },
+  })
+  setInterval(() => ringer.tick(), 1000)
+  const answerRing = (id: string, how: RingAnswer) => {
+    const r = ringsNow.up.find((x) => x.id === id)
+    if (!r) return
+    const st = engine.state
+    const entry = r.kind === 'event' ? undefined : st.entries.find((e) => e.id === r.of && e.doneAt === null)
+    if (how === 'later') {
+      if (!entry) return ringer.later(id, laterMin(r))
+      engine.act({ type: 'entry/update', id: entry.id, patch: { remindAt: Date.now() + laterMin(r) * 60_000 } })
+    }
+    ringer.answer(id)
+    if (how === 'start' && entry) {
+      const to = switchToAction(st, { kind: 'entry', entry }) ?? (onDeskId(st) === entry.id && st.desk.status !== 'running' ? { type: 'desk/resume' as const } : null)
+      if (to) engine.act(to, { cause: 'you', via: 'Started from its reminder' })
+    } else if (how === 'done' && entry) engine.act({ type: 'entry/complete', id: entry.id }, { cause: 'you', via: 'Done from its reminder' })
+    else if (how === 'see') runCommand('go:Flow')
+  }
+  ipcMain.handle(IPC.ringsGet, () => ringsNow)
+  ipcMain.on(IPC.ringAnswer, (_e, id: unknown, how: unknown) => typeof id === 'string' && ['ok', 'start', 'done', 'see', 'later'].includes(how as string) && answerRing(id, how as RingAnswer))
+  app.on('before-quit', () => ringer.save())
   const showChore = (state: MayorlyState) => {
     if (choreGoes) clearTimeout(choreGoes)
     choreGoes = null
+    if (ringsNow.up.length && !inGame()) return overlay.setChore(0)
     const now = Date.now()
     const here = state.desk.device?.id === device.id && state.desk.heldAt === null
     const asked = here && !state.settings.gaming && !league.playing() ? shownChore(state, now) : null
@@ -1373,6 +1439,9 @@ function boot() {
       const failed = registerHotkeys(keys, handlers, s.gaming ? [] : [...recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })), ...ownKeysOf(engine.state, ON).map((x) => ({ key: x.key, run: opens(() => runCommand(x.id)) }))])
       withControl()
       hearThem()
+      // Every shortcut was let go of: those of a reminder that is up are held again, but not in a game.
+      ringKeys = false
+      holdRingKeys(ringsNow.up.length > 0 && !inGame())
       if (failed.length) {
         const failures = { keys: failed, reason: refusedAsOptionOnly(failed) ? ('option-only' as const) : undefined }
         overlay.win.webContents.once('did-finish-load', () => send(IPC.hotkeyFailures, failures))

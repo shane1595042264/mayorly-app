@@ -4,6 +4,7 @@ import { DEFAULT_ALARMS, sanitiseAlarms } from './alarms'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleLegacyCoins, untangle } from './accounting'
 import { cleanChores, withRoutine } from './chores'
 import { cleanBooks } from './birthdays'
+import { REMINDERS } from './reminders-settings'
 import { mergeEars } from './ears'
 import { cleanHere, isGroup } from './scope'
 
@@ -142,6 +143,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
   chores: { on: true, pick: 'order', keep: true, again: 'day' },
+  reminders: REMINDERS,
   birthdays: true,
 }
 

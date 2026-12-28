@@ -10,6 +10,7 @@ import { useListKeys } from '../lib/listkeys'
 import { draftOf, keepDraft } from '../lib/useDraft'
 import { ledgerVars } from '../lib/themes'
 import { current, dispatch, useNow } from '../store'
+import { leadsWith, leadWord } from '../../../shared/ringer'
 import { AskClerk } from './AskClerk'
 import { PlanSettings } from './PlanSettings'
 import { tip } from '../lib/tips'
@@ -426,6 +427,21 @@ function Knobs({ s, entryId, tz }: { s: MayorlyState; entryId: string; tz: strin
   )
 }
 
+/** When an event rings: as the settings have it, so long ahead, or never. */
+function RemindPick({ value, set }: { value: number | null | undefined; set: (min: number | null | undefined) => void }) {
+  const r = current()?.settings.reminders
+  const usual = !r?.on ? 'reminders are off' : leadWord(r.eventMin).toLowerCase()
+  return (
+    <label className="field"><span className="field-label caps">Reminder</span>
+      <select value={value === undefined ? 'usual' : value === null ? 'never' : value} onChange={(ev) => set(ev.target.value === 'usual' ? undefined : ev.target.value === 'never' ? null : Number(ev.target.value))}>
+        <option value="usual">As usual: {usual}</option>
+        {leadsWith(value).map((min) => <option key={min} value={min}>{leadWord(min)}</option>)}
+        <option value="never">Never</option>
+      </select>
+    </label>
+  )
+}
+
 /** A new event of your own: the planner routes around it from the moment it is saved. */
 function EventForm({ tz, now, done }: { tz: string; now: number; done: () => void }) {
   const startDefault = Math.ceil(now / (30 * MIN)) * 30 * MIN
@@ -435,6 +451,7 @@ function EventForm({ tz, now, done }: { tz: string; now: number; done: () => voi
   const [start, setStart] = useState(was?.start ?? toLocal(startDefault, tz))
   const [end, setEnd] = useState(was?.end ?? toLocal(startDefault + 60 * MIN, tz))
   const [note, setNote] = useState(was?.note ?? '')
+  const [remindMin, setRemind] = useState<number | null | undefined>(undefined)
   useEffect(() => { if (title || note) keepDraft('event', { title, start, end, note }) }, [title, start, end, note])
   const a = fromLocal(start, tz)
   const b = fromLocal(end, tz)
@@ -445,7 +462,7 @@ function EventForm({ tz, now, done }: { tz: string; now: number; done: () => voi
   }
   const save = () => {
     if (!ok || a === null || b === null) return
-    dispatch({ type: 'calendar/event-add', title, start: a, end: b, note: note || undefined })
+    dispatch({ type: 'calendar/event-add', title, start: a, end: b, note: note || undefined, ...(remindMin === undefined ? {} : { remindMin }) })
     leave()
   }
   return (
@@ -456,6 +473,7 @@ function EventForm({ tz, now, done }: { tz: string; now: number; done: () => voi
       <label className="field"><span className="field-label caps">From</span><input type="datetime-local" value={start} onChange={(ev) => setStart(ev.target.value)} /></label>
       <label className="field"><span className="field-label caps">To</span><input type="datetime-local" value={end} onChange={(ev) => setEnd(ev.target.value)} /></label>
       <label className="field"><span className="field-label caps">Note</span><input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="optional" maxLength={400} /></label>
+      <RemindPick value={remindMin} set={setRemind} />
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={!ok}>Save</button>
         <button type="button" className="btn ghost" onClick={leave}>Cancel</button>
@@ -519,16 +537,18 @@ function EventEdit({ event, tz, done }: { event: CalEvent; tz: string; done: () 
   const [start, setStart] = useState(toLocal(event.start, tz))
   const [end, setEnd] = useState(toLocal(event.end, tz))
   const [note, setNote] = useState(event.note ?? '')
+  const [remindMin, setRemind] = useState(event.remindMin)
   const a = fromLocal(start, tz)
   const b = fromLocal(end, tz)
   const ok = title.trim() && a !== null && b !== null && b > a
   return (
-    <form className="cal-sel" onSubmit={(ev) => { ev.preventDefault(); if (ok && a !== null && b !== null) { dispatch({ type: 'calendar/event-update', id: event.id, patch: { title, start: a, end: b, note } }); done() } }} onKeyDown={(ev) => { if (ev.key === 'Escape') done(); ev.stopPropagation() }}>
+    <form className="cal-sel" onSubmit={(ev) => { ev.preventDefault(); if (ok && a !== null && b !== null) { dispatch({ type: 'calendar/event-update', id: event.id, patch: { title, start: a, end: b, note, remindMin: remindMin === undefined ? 'default' : remindMin } }); done() } }} onKeyDown={(ev) => { if (ev.key === 'Escape') done(); ev.stopPropagation() }}>
       <h3 className="side-title caps">Edit event</h3>
       <label className="field"><span className="field-label caps">Title</span><input autoFocus value={title} onChange={(ev) => setTitle(ev.target.value)} maxLength={160} /></label>
       <label className="field"><span className="field-label caps">From</span><input type="datetime-local" value={start} onChange={(ev) => setStart(ev.target.value)} /></label>
       <label className="field"><span className="field-label caps">To</span><input type="datetime-local" value={end} onChange={(ev) => setEnd(ev.target.value)} /></label>
       <label className="field"><span className="field-label caps">Note</span><input value={note} onChange={(ev) => setNote(ev.target.value)} maxLength={400} /></label>
+      <RemindPick value={remindMin} set={setRemind} />
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={!ok}>Save</button>
         <button type="button" className="btn ghost" onClick={done}>Cancel</button>

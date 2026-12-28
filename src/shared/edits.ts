@@ -102,6 +102,8 @@ export interface EntryEdit extends DrawerEdit {
   estimate_min?: number | null
   due?: string | null
   not_before?: string | null
+  /** A day alone is that morning. */
+  remind_at?: string | null
   up_next?: boolean
   one_piece?: boolean
   session_min?: number | null
@@ -176,6 +178,8 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   if (p.estimate_min !== undefined) patch.estimateMin = p.estimate_min
   if (p.due !== undefined) patch.due = p.due === null ? null : parseTime(p.due, tz, 'end')
   if (p.not_before !== undefined) patch.notBefore = p.not_before === null ? null : parseTime(p.not_before, tz)
+  if (p.remind_at !== undefined) patch.remindAt = p.remind_at === null ? null : /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(p.remind_at) ? parseTime(p.remind_at, tz) + (d.s.settings.reminders.morningMin ?? 9 * 60) * 60_000 : parseTime(p.remind_at, tz)
+  if (patch.remindAt && patch.remindAt <= d.ctx.now) throw new ToolError(`${local(patch.remindAt, tz)} has passed, so it cannot ring then.`)
   // One to be done on its day is, on another day, to be done on that.
   if (patch.due !== undefined && patch.notBefore === undefined && onItsDay(cur, tz)) patch.notBefore = patch.due && dayOfDue(patch.due, tz)
   const due = patch.due !== undefined ? patch.due : cur.due
@@ -543,7 +547,7 @@ export function market(d: Draft, p: MarketEdit) {
 
 // ---- The calendar ----
 
-export interface EventEdit { title?: string; start?: string; end?: string; minutes?: number; entry_id?: string | null; note?: string }
+export interface EventEdit { title?: string; start?: string; end?: string; minutes?: number; entry_id?: string | null; note?: string; /** Rings so many minutes ahead; null never. */ remind_min?: number | null }
 
 const eventOr = (s: MayorlyState, id: string) => {
   const e = s.calendar.events.find((x) => x.id === id)
@@ -553,7 +557,7 @@ const eventOr = (s: MayorlyState, id: string) => {
 const eventOut = (s: MayorlyState, id: string) => {
   const e = eventOr(s, id)
   const tz = zoneOf(s)
-  return { event_id: e.id, title: e.title, start: local(e.start, tz), end: local(e.end, tz), entry_id: e.entryId, note: e.note ?? null, time_zone: tz }
+  return { event_id: e.id, title: e.title, start: local(e.start, tz), end: local(e.end, tz), entry_id: e.entryId, note: e.note ?? null, ...(e.remindMin === undefined ? {} : { remind_min: e.remindMin }), time_zone: tz }
 }
 function span(s: MayorlyState, p: EventEdit, was?: { start: number; end: number }) {
   const tz = zoneOf(s)
@@ -573,7 +577,7 @@ export function addEvent(d: Draft, p: EventEdit) {
   if (e && e.doneAt !== null) throw new ToolError(`"${e.title}" is cleared.`)
   if (e && end <= d.ctx.now) throw new ToolError('That time has passed, so no work can be planned there.')
   if (!e && !p.title?.trim()) throw new ToolError('An event needs a title, or an entry_id to plan work on.')
-  d.do({ type: 'calendar/event-add', title: p.title ?? '', start, end, entryId: e?.id ?? null, note: p.note })
+  d.do({ type: 'calendar/event-add', title: p.title ?? '', start, end, entryId: e?.id ?? null, note: p.note, ...(p.remind_min === undefined ? {} : { remindMin: p.remind_min }) })
   const ev = eventOut(d.s, d.s.calendar.events.at(-1)!.id)
   return { summary: `${e ? 'Pinned' : 'Added'} "${ev.title}", ${when(start, ev.time_zone)} to ${when(end, ev.time_zone)}. The planner works around it.`, event: ev }
 }
@@ -583,7 +587,7 @@ export function updateEvent(d: Draft, id: string, p: EventEdit) {
   const e = eventOr(d.s, id)
   const moved = p.start !== undefined || p.end !== undefined || p.minutes !== undefined
   const entryId = p.entry_id === undefined ? undefined : p.entry_id === null ? null : openOr(d.s, p.entry_id).id
-  d.do({ type: 'calendar/event-update', id, patch: { title: p.title, note: p.note, ...(entryId === undefined ? {} : { entryId }), ...(moved ? span(d.s, p, e) : {}) } })
+  d.do({ type: 'calendar/event-update', id, patch: { title: p.title, note: p.note, ...(entryId === undefined ? {} : { entryId }), ...(moved ? span(d.s, p, e) : {}), ...(p.remind_min === undefined ? {} : { remindMin: p.remind_min }) } })
   const ev = eventOut(d.s, id)
   return { summary: `Updated "${ev.title}": ${ev.start} to ${ev.end}.`, event: ev }
 }

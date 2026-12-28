@@ -1,6 +1,6 @@
 import { ALARM_TONES, commonSettings, keptBy, patchWithout, scopeOf, type MayorlyState, type ScopedKey, type Settings } from './core.js'
 import * as z from 'zod/v4'
-import { ACCELERATOR, accountPatch, calendarOut, choresOut, clean, clerkOut, computerOut, computerPatch, DAYS, HOTKEY_NAMES, timerOut } from '../../../src/shared/settingsform'
+import { ACCELERATOR, accountPatch, calendarOut, choresOut, remindersOut, clean, clerkOut, computerOut, computerPatch, DAYS, HOTKEY_NAMES, timerOut } from '../../../src/shared/settingsform'
 import { ToolError } from './account.js'
 import { change } from './edit.js'
 
@@ -30,6 +30,11 @@ export const settingsShape = {
     on: on.describe('Each rest asks for one of the chores.'), keep_asking: on.describe('Once that one is done, the rest asks for the next, until it is over or the list is empty.'),
     pick: z.enum(['order', 'random', 'choose']).optional().describe('order: the one asked longest ago. random: shuffled. choose: the person picks from the list.'),
   }).optional().describe('Chores asked for during rests.'),
+  reminders: z.strictObject({
+    on: on.describe('Whether anything rings.'), events: on.describe('Before an event begins.'), event_min: min(0, 10_080).describe('So many minutes before it.'),
+    due: on.describe('Before the time a task is due.'), due_min: min(0, 10_080).describe('So many minutes before it.'), morning: on.describe('Once in the morning, what is due that day.'),
+    morning_at: z.string().max(64).optional().describe('When that is, such as 09:00.'), outside_events: on.describe('Events of outside calendars ring too.'), planned_sessions: on.describe('As a session the calendar planned begins.'),
+  }).optional().describe('What rings, and how far ahead.'),
   calendar: z.strictObject({
     time_zone: z.string().max(64).optional().describe('An IANA zone, such as America/Chicago.'),
     your_hours: week.optional().describe('When tasks may be planned, by day: {"monday": ["09:00-12:00","13:00-17:00"], "sunday": []}. Days left out stay as they are; [] is a day off.'),
@@ -104,6 +109,7 @@ export function settingsView(s: MayorlyState) {
     summary: `Settings of the account, and the computer settings as ${s.desk.device?.name ?? 'the last computer'} or another computer last synced them.${own ? ` ${own.device}, which runs the desk, keeps some of them to itself (kept_to_itself).` : ''}`,
     timer: timerOut(x),
     chores: choresOut(x.chores),
+    reminders: remindersOut(x.reminders),
     ...(own ? { kept_to_itself: own } : {}),
     calendar: calendarOut(s, x),
     days_changed_by_hand: (s.calendar.workMarks ?? []).slice(-20).map((m) => ({ day: m.day, off: m.off })),
@@ -147,6 +153,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
       summary: [changed ? 'Updated the account\'s settings.' : '', missed.length ? `${own!.device} keeps ${missed.join(', ')} to itself, so nothing changes there. That is set in Mayorly's Settings on ${own!.device}.` : '', ordered ? `Asked ${ordered} to change its own settings; it does at its next sync, usually within a minute, if its Mayorly is up to date.` : '', shared.length ? `The same on every device, so changed for all of them at their next sync, but for one that keeps its own: ${shared.join(', ')}.` : ''].filter(Boolean).join(' '),
       ...(p.timer ? { timer: now_.timer } : {}),
       ...(p.chores ? { chores: now_.chores } : {}),
+      ...(p.reminders ? { reminders: now_.reminders } : {}),
       ...(p.calendar ? { calendar: now_.calendar } : {}),
       ...(p.clerk ? { clerk: now_.clerk } : {}),
       ...(p.keymap ? { keymap: now_.keymap } : {}),

@@ -309,8 +309,8 @@ describe('a longer request, said out loud', () => {
     }
     expect(v.asked.at(-1)).toMatch(/Before this they said: "add buy stamps by Friday"\nThey said now: "add mop the floor by Friday"/)
     expect(v.shown.at(-1)).toMatchObject({ why: { via: 'Said "add mop the floor by Friday"' } })
-    // It was the first that they wanted to be reminded of.
-    expect([v.shown[0], v.shown.at(-1)].map((r) => /will not ring/.test((r as { says: string }).says))).toEqual([true, false])
+    // It was the first that they wanted to be reminded of: that morning, though the AI said nothing of it.
+    expect([v.shown[0], v.shown.at(-1)].map((r) => /, rings /.test((r as { says: string }).says))).toEqual([true, false])
     // An answer to a question has what was said for that, and before it.
     await v.says('put lunch with Mike on Friday', { ask: 'What time on Friday?' })
     await v.says('around noon', { ask: 'For how long?', answers: true })
@@ -430,7 +430,7 @@ describe('a longer request, said out loud', () => {
     expect(lines()).toEqual([])
     // No answer, or that it is nothing for the app: by the book it is a line to add.
     await x.says('remind me on Sunday to call my mom', null)
-    expect(x.shown.at(-1)).toMatchObject({ kind: 'capture', line: 'call my mom on Sunday' })
+    expect(x.shown.at(-1)).toMatchObject({ kind: 'capture', line: 'remind me to call my mom on Sunday' })
     await x.voice.hear('undo')
     expect(lines()).toEqual([])
     await x.says('add buy a card by Monday and write on it that Dana likes frogs', {})
@@ -443,7 +443,7 @@ describe('a longer request, said out loud', () => {
     expect([x.shown.slice(-2).map((r) => r.kind), x.asked.length]).toEqual([['capture', 'capture'], 4])
     // And who counts on a ring is told, whichever way it went.
     await x.says('remind me to call the bank by five', { do: [{ op: 'add', title: 'Call the bank again', due: '2026-12-23T17:00' }] })
-    expect([x.said(), x.asked.length]).toEqual(['New in the tray: Call the bank again, due 5 PM. It will not ring', 5])
+    expect([x.said(), x.asked.length]).toEqual(['New in the tray: Call the bank again, due 5 PM, rings 5 PM', 5])
     // In a call no AI is asked.
     expect(hear(x.voice.state, 'add buy stamps tomorrow', x.w.s, T0, { askBeforeClear: false }).reply).toMatchObject({ kind: 'capture', line: 'buy stamps tomorrow' })
   })

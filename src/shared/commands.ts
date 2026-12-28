@@ -50,6 +50,9 @@ const one = (of: readonly Choice[]): Is => ({ kind: 'one', of })
 const number = (min: number, max: number, step: number, unit: 'min' | '%' | '' = ''): Is => ({ kind: 'number', min, max, step, unit })
 const percent = (min: number, max: number): Is => number(min, max, 5, '%')
 
+/** So long ahead something rings, or never. */
+const lead = (now: string): Is => one([[-1, 'Never'], [0, now], ...([[5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, 'An hour before'], [1440, 'A day before']] as const)])
+const leadOf = (k: 'eventMin' | 'dueMin'): Pick<Knob, 'get' | 'put'> => ({ get: (s) => s.reminders[k] ?? -1, put: (s, v) => ({ reminders: { ...s.reminders, [k]: Number(v) < 0 ? null : Number(v) } }) })
 const rule = (r: keyof AutoSwitchRules, words: string): Knob => ({ title: RULE_NAME[r], area: 'switch', is: on, words: `auto switch, rule, trigger, ${words}`, only: 'app', hotkey: RULE_HOTKEY[r] })
 const MODE_NAME = { focus: 'In focus', always: 'Any time' } as const
 
@@ -65,6 +68,15 @@ export const KNOBS: Record<string, Knob> = {
   'chores.on': { title: 'Ask for a chore when a rest starts', area: 'timer', is: on, words: 'chores, dishes, break, rest' },
   'chores.keep': { title: 'Ask for the next chore once one is done', area: 'timer', is: on, words: 'chores, keep asking, another' },
   'chores.pick': { title: 'Which chore a rest asks for', area: 'timer', is: one([['order', 'In turn'], ['random', 'Random'], ['choose', 'I pick']]), words: 'chores, choose, order' },
+  'reminders.on': { title: 'Reminders', area: 'calendar', is: on, words: 'notifications, alerts, ring, remind me' },
+  'reminders.eventMin': { title: 'Reminder before an event', area: 'calendar', is: lead('As it begins'), words: 'notification, alert, minutes before, meeting, appointment', ...leadOf('eventMin') },
+  'reminders.dueMin': { title: 'Reminder before a task is due', area: 'calendar', is: lead('When it is due'), words: 'notification, alert, minutes before, deadline', ...leadOf('dueMin') },
+  'reminders.morningMin': {
+    title: 'What the day holds, in the morning', area: 'calendar', is: one([[-1, 'Never'], ...[6, 7, 8, 9, 10, 11].map((h) => [h * 60, `${h} AM`] as Choice)]), words: 'daily summary, digest, notification, today',
+    get: (s) => s.reminders.morningMin ?? -1, put: (s, v) => ({ reminders: { ...s.reminders, morningMin: Number(v) < 0 ? null : Number(v) } }),
+  },
+  'reminders.outside': { title: 'Reminders for outside calendars', area: 'calendar', is: on, words: 'google calendar, notifications' },
+  'reminders.plan': { title: 'Reminder as a planned session begins', area: 'calendar', is: on, words: 'schedule, notification, time to start' },
   'eyes.on': { title: 'Eye break', area: 'timer', is: on, words: '20 20 20, eyes, black screen, look away, rest my eyes', hotkey: 'eyes' },
   'eyes.force': {
     title: 'Eye break: force mode', area: 'timer', is: on, words: '20 20 20, eyes, strict, whatever I am doing', only: 'app',

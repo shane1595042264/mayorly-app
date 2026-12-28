@@ -53,7 +53,7 @@ export function KeyMark({ knob }: { knob: string }) {
 
 /** What stands beside a control: its shortcut, and whose the setting is. `knob`: its place, where that is not its `scope`; null for one whose shortcut is shown elsewhere. */
 interface Marked { scope?: ScopedKey; knob?: string | null }
-function Marks({ scope, knob = scope, what }: Marked & { what: string }) {
+export function Marks({ scope, knob = scope, what }: Marked & { what: string }) {
   return <span className="marks">{knob && <KeyMark knob={knob} />}{scope && <ScopeMark k={scope} what={what} />}</span>
 }
 

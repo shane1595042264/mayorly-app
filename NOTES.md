@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Reminders that ring
+
+- "Remind me to call the plumber at 5pm" rings at 5 now. Type it anywhere you add a task, or say it: "in 20 minutes", "tomorrow", "on Friday" all work. A card comes up beside the tomato with Start, Done and later, and it stays until you answer.
+- Your events ring 10 minutes before they begin, and a task due at a set time half an hour before. Once in the morning, at 9, Mayorly says what the day holds. Settings, Calendar, Reminders changes all of it, and an event can have a reminder of its own.
+- What rang while the computer slept is shown as missed when you are back. In a game it is only a line and a sound.
+- While a reminder is up, Option+Shift+Return does its main button and Option+Shift+Delete puts it off.
+
 ## Change many tasks at once, say when, and undo
 
 - Mark several tasks and change them together: click a row's number, or press v, or Shift with the arrows. A strip at the bottom then files them, sets a day, moves them to tomorrow, clears or deletes them, all in one go. A marks every one, Esc lets go.

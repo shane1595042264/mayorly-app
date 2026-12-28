@@ -244,6 +244,18 @@ body.drawer-page .drawer { position: fixed; inset: 4px; width: auto; height: aut
   font-size: calc(13px * var(--text-pet, 1));
   overflow: hidden;
 }
+/* A reminder has the same card, and is a bar over an open panel (hud/Ring.tsx). */
+.ring.is-late { border-left-style: dashed; }
+.ring-more { color: var(--ink-3); }
+.ring-x { display: grid; place-items: center; width: calc(22px * var(--text-pet, 1)); height: calc(22px * var(--text-pet, 1)); margin: -2px -6px -2px 0; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.ring-x:hover { color: var(--ink); }
+.ring-bar-place { position: fixed; z-index: calc(var(--z-hud) + 50); top: 14px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+.ring.is-bar { flex-direction: row; align-items: center; gap: 16px; max-width: min(860px, 92vw); padding: 8px 14px; background: #14181a; box-shadow: 0 14px 40px rgb(0 0 0 / 0.6); }
+.ring.is-bar .chore-title { flex: 0 1 auto; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring.is-bar .chore-head { display: contents; }
+.ring.is-bar .chore-head > svg { flex: none; margin-right: -8px; color: var(--rest); }
+.ring.is-bar .chore-kicker { flex: none; color: var(--rest); }
+.ring.is-bar .ring-x { order: 9; margin: 0 -4px 0 -8px; }
 body.chore-page { background: transparent; }
 body.chore-page .chore-place { position: fixed; inset: 4px; }
 .chore.is-list { flex: 1 1 auto; }

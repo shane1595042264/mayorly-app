@@ -1,5 +1,6 @@
 import type { Told } from './tell'
 import type { UndoNote } from './undo'
+import type { RingAnswer, RingsShow } from './ringer'
 import type { GoogleAccount } from './gcal'
 import type { PlanId } from './ai/plans'
 import type { TeamView } from './team'
@@ -490,6 +491,12 @@ export interface Bridge {
   undo(redo?: boolean): Promise<string>
   /** Something was done by hand that can be taken back, or was just taken back. */
   onUndo(fn: (n: UndoNote) => void): () => void
+  /** What rings, until it is answered (shared/ringer.ts). `answer` goes by the ring's id. */
+  rings: {
+    get(): Promise<RingsShow>
+    onShow(fn: (r: RingsShow) => void): () => void
+    answer(id: string, how: RingAnswer): void
+  }
   /** What the clerk is doing right now, for the pet to say. */
   onClerk(fn: (n: ClerkNotice) => void): () => void
   onClerkAsk(fn: (q: ClerkQuestion) => void): () => void
@@ -734,6 +741,9 @@ export const IPC = {
   tell: 'mayorly:tell',
   undo: 'mayorly:undo',
   undoNote: 'mayorly:undo-note',
+  ringsGet: 'mayorly:rings-get',
+  rings: 'mayorly:rings',
+  ringAnswer: 'mayorly:ring-answer',
   keyGuard: 'mayorly:key-guard',
   keyGuardGet: 'mayorly:key-guard-get',
   birthdaysGet: 'mayorly:birthdays-get',

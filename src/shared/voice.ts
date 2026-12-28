@@ -17,7 +17,7 @@ import { sameValue } from '../core/same'
 import type { Draft } from './edits'
 import { deskTitle } from './impact'
 import type { Room, Step } from './meaning'
-import { answerOf, askFor, backFrom, changedIn, namedIn, runOps, sayDay, settingsBack, TRIAL, tryOps, type Answer, type Changed, type Op, type Ref, type SettingsChanged, type Wish } from './more'
+import { answerOf, rung, askFor, backFrom, changedIn, namedIn, runOps, sayDay, settingsBack, TRIAL, tryOps, type Answer, type Changed, type Op, type Ref, type SettingsChanged, type Wish } from './more'
 import { asSaid, digitsOf, NUMBER_WORDS, numberOf, ROMAN } from './numbers'
 import { samePhrase, soundingLike, soundsApart, soundsLike } from './sounds'
 import { deskEnd, type SwitchWhy } from './switchlog'
@@ -1631,10 +1631,11 @@ function lineHeard(said: Said, most: number, sure: VoiceSettings['sure']): strin
   return rest === said.plain || TALKING.test(foldSearch(rest)) ? null : lineOf(`add ${rest}`, tidy(`add ${rest}`), sure)
 }
 
-/** Mayorly rings for no line, and whoever says "remind me in ten minutes" with a pan on the stove counts on it. */
-const silent = (line: string, heard: string): string | null => (/\b(?:remind|reminders?|remember|dont forget)\b/.test(foldSearch(heard)) && [ADD_TIME, DUE].some((r) => r.test(foldSearch(line))) ? 'It will not ring' : null)
+/** Asked to be reminded, with a time or a day in it: the line keeps the words that say so, and it rings then (core/reminders.ts). */
+const asksRing = (line: string, heard: string): boolean => /\b(?:remind|reminders?|remember|dont forget)\b/.test(foldSearch(heard)) && [ADD_TIME, DUE].some((r) => r.test(foldSearch(line)))
+const ringing = (line: string, heard: string): string => (asksRing(line, heard) && !/^\W*(?:remind me|set a reminder)\b/i.test(line) ? `remind me to ${line}` : line)
 /** Until it lands, how to take it back is not known (makeVoice). */
-const adding = (v: VoiceState, line: string, now: number, heard = ''): Turn => ({ v: { ...v, window: null, last: { at: now, undo: null, says: `Took back: ${line}`, did: `Added ${line}` } }, reply: { kind: 'capture', line, says: [`Added: ${line}`, silent(line, heard)].filter(Boolean).join('. ') } })
+const adding = (v: VoiceState, line: string, now: number, heard = ''): Turn => ({ v: { ...v, window: null, last: { at: now, undo: null, says: `Took back: ${line}`, did: `Added ${line}` } }, reply: { kind: 'capture', line: ringing(line, heard), says: [`Added: ${line}`, asksRing(line, heard) ? 'It will ring' : null].filter(Boolean).join('. ') } })
 
 /** Whether a wake phrase can be heard at all: the recognizer writes English, so every word of it needs English letters. */
 export const sayable = (phrase: string): boolean => foldSearch(phrase).split(' ').every((w) => /^[a-z0-9]+$/.test(w))
@@ -2422,7 +2423,7 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
       if (back) v = { ...v, last: back }
       const asks = !!ops.then && !v.asleep && !keeps
       // With another question up, or asleep, what is still open is said, and not asked.
-      const also = [ops.also, ops.list.some((x) => x.op === 'add' || x.op === 'add_event') ? silent(ops.so, ops.so) : null, asks ? null : ops.then].filter((x): x is string => !!x)
+      const also = [ops.also, asks ? null : ops.then].filter((x): x is string => !!x)
       const all = [says, ...also].filter(Boolean).join('. ')
       if (asks) ({ v, reply } = asking(v, ops.then!, ops.so, shell.now(), all, says, [...each, ...also]))
       else reply = { ...reply, says: all, each: [...each, ...also] }
@@ -2622,7 +2623,7 @@ export function makeVoice(shell: VoiceShell, from: VoiceState = VOICE_START) {
     const a = await o.more({ system, prompt }, (text) => {
       const x = answerOf(text, refs, s, !!shell.options().direct)
       unread ||= !x
-      return x
+      return x && { ...x, ops: rung(x.ops, q.words) }
     }).catch(() => null)
     working.delete(mine)
     atIt()

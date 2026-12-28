@@ -1,4 +1,4 @@
-import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, titleSaid, type Action, type Id, type MayorlyState } from '../core/index'
+import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
 import { asSaid, digitsOf } from './numbers'
 import { deskEnd } from './switchlog'
@@ -231,7 +231,7 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
       const landed = await landing[nth]
       // As it was filed, and with whatever else was to be said of it. What is on the couch or a chore already is not put there twice.
       const plain = prefixClerk.file(r.line, shell.state().ledgers)
-      return landed && !landed.undo.length ? `Already ${plain.chore ? 'a chore' : 'on the couch'}: ${plain.title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? [], shell.now()) ?? r.line}${r.says.slice(`Added: ${r.line}`.length)}`
+      return landed && !landed.undo.length ? `Already ${plain.chore ? 'a chore' : 'on the couch'}: ${plain.title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? [], shell.now()) ?? r.line}${/^Added: .*?(\. (?!It will ring$).*)$/s.exec(r.says)?.[1] ?? ''}`
     }
     // Sleep, and an answer to nothing: for a computer, which listens by itself.
     if (r.kind === 'say') return r.says === 'Never mind' ? refused : r.own ? 'That is for a computer that listens' : after ? r.says.replace(/^Already on /, 'On ') : r.says
@@ -494,7 +494,7 @@ function titleOf(s: MayorlyState, undo: Action[], now: number): string | null {
   if (a?.type === 'chore/remove') return s.chores.find((c) => c.id === a.id)?.title ?? null
   const e = a?.type === 'entry/delete' ? s.entries.find((x) => x.id === a.id) : undefined
   // Its day is said with it: that was read out of the words.
-  return e ? titleSaid(e, now, s.settings.calendar.tz) : null
+  return e ? (e.remindAt && e.remindAt > now ? `${e.title}${ringSaid(e.remindAt, now, s.settings.calendar.tz)}` : titleSaid(e, now, s.settings.calendar.tz)) : null
 }
 
 /** Where a line just added is now, by what would take it back: its ledger's name, the tray, the couch, the chores or the calendar. */

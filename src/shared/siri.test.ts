@@ -477,7 +477,7 @@ describe('Siri: a longer request', () => {
     expect(await w.says({ kind: 'add', text: 'buy stamps tomorrow' })).toMatch(/^New in .*: Buy stamps, due Thu$/)
     expect(w.prompts[1]).toContain('They said: "add buy stamps tomorrow"')
     w.then = null
-    expect(await w.says('remind me on Sunday to call my mom')).toBe('Added to the tray: call my mom on Sunday. It will not ring')
+    expect(await w.says('remind me on Sunday to call my mom')).toBe('Added to the tray: call my mom, rings Sun, Dec 27, 9 AM')
     expect(await w.says({ kind: 'add', text: 'water the plants every Friday' })).toBe('Added to the tray: water the plants every Friday')
     w.then = {}
     expect(await w.says('add a card for Dana by Tuesday')).toBe('Added to the tray: a card for Dana by tomorrow')
@@ -858,7 +858,7 @@ describe('Siri: a command', () => {
     for (const said of ['Add a task', 'New task in Mayorly', 'add it', 'add something', 'Add', 'remind me']) expect(await w.says(said), said).toBe('Nothing was added. Say "add" and the task')
     for (const text of ['  ', 'legal:', '?', 'never mind', 'nothing']) expect(await w.says({ kind: 'add', text }), text).toBe('Nothing was added. Say "add" and the task')
     expect(w.s.entries).toHaveLength(n)
-    expect(await w.says('remind me in 10 minutes to check the oven')).toBe('Added to the tray: check the oven at 3:11 PM. It will not ring')
+    expect(await w.says('remind me in 10 minutes to check the oven')).toBe('Added to the tray: check the oven, rings 3:11 PM')
   })
 
   it('takes the desk from the computer that runs it, as a tap on the phone does', async () => {

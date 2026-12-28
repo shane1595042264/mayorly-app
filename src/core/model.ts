@@ -65,6 +65,8 @@ export interface Entry {
   /** The calendar. due: finish by (the planner flags late when it cannot). notBefore: never placed earlier. Missing means none. */
   due?: Epoch | null
   notBefore?: Epoch | null
+  /** Rings then, on every device (core/reminders.ts); asked for by hand, or put off from there. */
+  remindAt?: Epoch | null
   /** Up next: placed ahead of every deadline. */
   rush?: boolean
   /** Missing means true: the planner may cut it into chunks of minChunkMin or more. */
@@ -109,6 +111,8 @@ export interface CalEvent extends Interval {
   entryId: Id | null
   createdAt: Epoch
   note?: string
+  /** Rings so many minutes ahead; null never, and missing as the settings have it. */
+  remindMin?: number | null
   /** Bumped when the event changes: the feed's SEQUENCE, and what a merge goes by. */
   seq: number
 }
@@ -322,6 +326,21 @@ export interface Chore {
   doneAt: Epoch | null
   /** Taken off the list: kept a month, so a device that has not heard yet does not bring it back. */
   removedAt: Epoch | null
+}
+
+/** Leads in minutes; null is never. */
+export interface ReminderSettings {
+  on: boolean
+  /** Before an event of the calendar begins. */
+  eventMin: number | null
+  /** Before the time a task is due. */
+  dueMin: number | null
+  /** What the day holds, said once in the morning: minutes after midnight. Also when "remind me tomorrow" rings. */
+  morningMin: number | null
+  /** The events of outside calendars too. */
+  outside: boolean
+  /** As a session the calendar planned begins. */
+  plan: boolean
 }
 
 export interface ChoreSettings {
@@ -700,6 +719,8 @@ export interface Settings {
   marketHidden: string[]
   /** What a rest asks for off the chore list, and how it chooses. Syncs. */
   chores: ChoreSettings
+  /** What rings, and how far ahead (core/reminders.ts). Syncs. */
+  reminders: ReminderSettings
   /** Read this computer's or phone's Contacts for the calendar's birthdays (a Mac, an iPhone). A computer's own. */
   birthdays: boolean
   /** The 20-20-20 eye break, on this machine. */

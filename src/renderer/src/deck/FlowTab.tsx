@@ -98,7 +98,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             </button>
           </div>
           <p className="field-help">
-            {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : 'Prefix a ledger (legal:) or tag one (#dnc). Add ~30 for minutes.'}
+            {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : 'Prefix a ledger (legal:) or tag one (#dnc). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.'}
             {filing?.estimateMin ? `, est ${filing.estimateMin}m` : ''}
             {filing ? whenSaid(filing, now, s.settings.calendar.tz) : ''}
           </p>

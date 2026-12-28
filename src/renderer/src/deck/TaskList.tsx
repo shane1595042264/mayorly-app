@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ArrowBendUpRight, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Trash, X } from '@phosphor-icons/react'
+import { ArrowBendUpRight, Bell, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Trash, X } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, putOff, span, tomorrowIn, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+  entrySpentMs, entryTomatoes, putOff, ringSaid, span, tomorrowIn, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { isEnter } from '../../../shared/ime'
@@ -154,6 +154,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
   const marked = l.marks.has(e.id)
   const spent = entrySpentMs(s, e.id, now)
   const steps = e.subtasks ?? []
+  const rings = !!e.remindAt && e.remindAt > now
   return (
     <>
       {grip}
@@ -168,10 +169,11 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
-        {(e.due || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length) ? (
+        {(e.due || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length) ? (
           <span className="row-facts">
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
+            {rings && <span className="row-fact" title="It rings then"><Bell size={12} weight="fill" aria-hidden /> {ringSaid(e.remindAt, now, tz).replace(/^, rings /, '')}</span>}
             {steps.length > 0 && <span className="row-fact mono num" title="Its checklist"><ListChecks size={12} aria-hidden /> {steps.filter((t) => t.done).length}/{steps.length}</span>}
             {e.notes && <span className="row-fact" title={e.notes.slice(0, 200)}><Note size={12} aria-label="Has notes" /></span>}
             <CueCount cues={e.cues} />
@@ -257,6 +259,7 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
       <div className="row-sheet-facts">
         <label className="sheet-field"><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
         <label className="sheet-field"><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
+        <label className="sheet-field"><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>
         <label className="sheet-field"><span>Takes</span><span className="sheet-min"><EstimateBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} /> min</span></label>
         <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><EstimateBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
         <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>

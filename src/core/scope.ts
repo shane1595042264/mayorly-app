@@ -30,7 +30,7 @@ export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed', 'voice', 'controlToo', '
  */
 export const SCOPES = {
   focusMin: 'universal', shortRestMin: 'universal', longRestMin: 'universal', longRestEvery: 'universal',
-  autoStartFocus: 'universal', autoStartRest: 'universal', chores: 'universal', keymap: 'universal',
+  autoStartFocus: 'universal', autoStartRest: 'universal', chores: 'universal', reminders: 'universal', keymap: 'universal',
   'clerk.allow': 'universal', 'clerk.createLedgers': 'universal', 'clerk.consolidate': 'universal', 'clerk.minConfidence': 'universal',
   sound: 'device', impact: 'device', alarms: 'device', 'eyes.on': 'device', 'eyes.when': 'device', 'eyes.everyScreen': 'device', 'eyes.skipped': 'device', 'eyes.force': 'device', 'eyes.video': 'device', runWhenClosed: 'device', unusedNotice: 'device', planBars: 'device', plansOnPhone: 'device', team: 'device',
   'autoSwitch.aiPrompt': 'device', 'autoSwitch.streamDeath': 'device', 'autoSwitch.streamMute': 'device', 'autoSwitch.streamOpen': 'device',

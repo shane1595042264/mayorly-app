@@ -319,14 +319,14 @@ describe('voice: the commands', () => {
   it('hands a line after "add" to the capture box as it was said', () => {
     const w = world()
     expect(one(w.s, 'Add buy eggs.')).toEqual({ kind: 'capture', line: 'buy eggs', says: 'Added: buy eggs' })
-    expect(one(w.s, 'Hey Mayorly, remind me to call Mom at 5.')).toMatchObject({ kind: 'capture', line: 'call Mom at 5' })
+    expect(one(w.s, 'Hey Mayorly, remind me to call Mom at 5.')).toMatchObject({ kind: 'capture', line: 'remind me to call Mom at 5' })
   })
 
   it('adds what is named a task, put on a list or given a time, however it begins', () => {
     const w = world()
     for (const [line, added] of [
       ['Add milk to my list.', 'milk'], ['add a task to call the bank', 'call the bank'], ['Add a meeting with Bob tomorrow at 3', 'a meeting with Bob tomorrow at 3'],
-      ['new task clean the garage', 'clean the garage'], ['Add by milk.', 'buy milk'], ['Remind me to call the dentist to morrow.', 'call the dentist tomorrow'],
+      ['new task clean the garage', 'clean the garage'], ['Add by milk.', 'buy milk'], ['Remind me to call the dentist to morrow.', 'remind me to call the dentist tomorrow'],
     ]) expect(one(w.s, line), line).toMatchObject({ kind: 'capture', line: added })
   })
 
@@ -334,7 +334,7 @@ describe('voice: the commands', () => {
     const w = world()
     for (const [line, added] of [
       ['Add milk to my shopping list.', 'buy milk'], ['add buy milk to the grocery list', 'buy milk'], ['put eggs on the shopping list', 'buy eggs'], ['add two eggs to my list', 'two eggs'],
-      ['Remind me tomorrow to buy milk.', 'buy milk tomorrow'], ['Set a reminder to call Dr. Lee', 'call Dr. Lee'], ['Add buy milk. Tomorrow at 3.', 'buy milk tomorrow at 3'], ['add dentist appointment', 'dentist appointment'],
+      ['Remind me tomorrow to buy milk.', 'remind me to buy milk tomorrow'], ['Set a reminder to call Dr. Lee', 'call Dr. Lee'], ['Add buy milk. Tomorrow at 3.', 'buy milk tomorrow at 3'], ['add dentist appointment', 'dentist appointment'],
       ['add water the plants', 'water the plants'], ['Can you remind me to call Mom?', 'call Mom'],
     ]) expect(one(w.s, line), line).toMatchObject({ kind: 'capture', line: added })
     // A thing with nothing to do about it only where it is to be eager.
@@ -1044,10 +1044,10 @@ describe('voice: what the words around a name say', () => {
     for (const [name, title] of [['the stat homework', 'Statistics homework'], ['skate boarding', 'Skateboarding lesson'], ['headphone', 'Clean the headphones'], ['the business card', 'Business cards']]) expect(one(w.s, `switch to ${name}`), name).toMatchObject({ kind: 'act', says: `On ${title}` })
   })
 
-  it('says that a line rings for nobody where a reminder is asked for, and leaves its time in it', () => {
+  it('says that it rings where a reminder with a time is asked for, and keeps the words that make it', () => {
     const w = world()
-    expect(one(w.s, 'remind me in 10 minutes to check the oven')).toEqual({ kind: 'capture', line: 'check the oven in 10 minutes', says: 'Added: check the oven in 10 minutes. It will not ring' })
-    expect(one(w.s, 'remind me to call mom tomorrow')).toMatchObject({ says: 'Added: call mom tomorrow. It will not ring' })
+    expect(one(w.s, 'remind me in 10 minutes to check the oven')).toEqual({ kind: 'capture', line: 'remind me to check the oven in 10 minutes', says: 'Added: check the oven in 10 minutes. It will ring' })
+    expect(one(w.s, 'remind me to call mom tomorrow')).toMatchObject({ says: 'Added: call mom tomorrow. It will ring' })
     expect(one(w.s, 'remind me to water the plants')).toMatchObject({ says: 'Added: water the plants' })
     expect(one(w.s, 'add call mom tomorrow')).toMatchObject({ says: 'Added: call mom tomorrow' })
   })

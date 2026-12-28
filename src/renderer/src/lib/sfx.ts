@@ -441,6 +441,16 @@ export const sfx = {
     tone(a, 392, t, 0.22, 0.06, 'triangle')
     tone(a, 523, t + 0.09, 0.3, 0.05, 'triangle')
   },
+  /** Something rings: a small bell struck twice, plainly not a block's end nor a coin. */
+  ring(preview = false) {
+    const a = ac(preview)
+    if (!a) return
+    const t = a.currentTime
+    for (const at of [0, 0.34]) {
+      for (const [f, gain, len] of [[880, 0.1, 0.9], [1318.5, 0.055, 0.7], [2637, 0.018, 0.35]] as const) tone(a, f, t + at, len, gain * (at ? 0.8 : 1))
+      tone(a, 1760, t + at, 0.08, 0.03, 'triangle')
+    }
+  },
   /** An eye break is over: two soft bells, heard by someone looking out of the window. Its page knows no settings, so whoever shows it says whether it sounds. */
   eyes() {
     const a = ac(true)

@@ -9,6 +9,7 @@ import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { setSoundEnabled, sfx } from '../lib/sound'
 import { dispatch, useMayorly } from '../store'
+import { RingCard, useRings } from './Ring'
 
 // The chore a rest asks for (core/chores.ts), a card beside the pet: Done, another one, or not now.
 // It comes when the rest does and stays until you answer or the rest is over; done, it says so for a
@@ -42,7 +43,9 @@ export function ChoreApp() {
     void bridge.getLayout().then(hear)
     return bridge.onLayout(hear)
   }, [])
-  return <AnimatePresence>{s && shown && <ChoreCard key="chore" s={s} where={where} />}</AnimatePresence>
+  // Something rings: that first, and the chore after it.
+  const rings = useRings()
+  return <AnimatePresence>{s && rings.up.length ? <RingCard key="ring" s={s} show={rings} where={where} /> : s && shown && <ChoreCard key="chore" s={s} where={where} />}</AnimatePresence>
 }
 
 /**

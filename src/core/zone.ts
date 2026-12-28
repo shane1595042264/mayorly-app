@@ -34,6 +34,9 @@ function clockOf(zone: string): Intl.DateTimeFormat {
 }
 
 /** Year, month, day, weekday and minutes since midnight of an epoch, in a zone. */
+/** The last minute of a day: what a due with no time is written as. */
+export const DAY_LAST = 24 * 60 - 1
+
 export function wallClock(t: number, tz: string): { y: number; m: number; d: number; weekday: number; minutes: number } {
   const f = clockOf(zoneOf(tz))
   const parts = Object.fromEntries(f.formatToParts(t).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]))

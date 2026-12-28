@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarBlank } from '@phosphor-icons/react'
-import { dueOf, dueText, epochOf, momentOf, startOfDayIn, wallClock, type Entry, type Epoch } from '@core/index'
+import { dueOf, dueText, epochOf, momentOf, ringSaid, startOfDayIn, wallClock, type Entry, type Epoch } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { reveal } from '../lib/listkeys'
 
@@ -16,11 +16,13 @@ const readBack = (t: Epoch, tz: string) => {
 }
 const QUICK = ['Today', 'Tomorrow', 'This weekend', 'Next week']
 
-export function WhenField({ value, set, tz, label, from = false, autoFocus = false, quick = false, done }: {
+export function WhenField({ value, set, tz, label, morning, from = false, autoFocus = false, quick = false, done }: {
   value: Epoch | null | undefined
   set: (at: Epoch | null) => void
   tz: string
   label: string
+  /** A moment it rings, rather than by when: a day alone is that morning, at so many minutes. */
+  morning?: number
   /** From when on, rather than by when. */
   from?: boolean
   autoFocus?: boolean
@@ -29,14 +31,17 @@ export function WhenField({ value, set, tz, label, from = false, autoFocus = fal
   done?: () => void
 }) {
   const now = Date.now()
-  const shown = value ? (from ? readBack(value, tz) : dueText(value, now, tz).text.replace(/^late, since /, '')) : ''
+  const rings = morning !== undefined
+  const shown = value ? (rings ? ringSaid(value, now, tz).replace(/^, rings /, '') : from ? readBack(value, tz) : dueText(value, now, tz).text.replace(/^late, since /, '')) : ''
   const [text, setText] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const read = (t: string): Epoch | null | undefined => {
-    if (!from) return dueOf(t, now, tz)
+    if (!from && !rings) return dueOf(t, now, tz)
     if (!t.trim() || /^(?:none|no|now|any ?time|off|clear)$/i.test(t.trim())) return null
-    const m = momentOf(t.trim().replace(/^(?:from|after|not before|starting)\s+/i, ''), now, tz)
-    return m ? epochOf(m, tz, 'start') : undefined
+    const m = momentOf(t.trim().replace(/^(?:from|after|not before|starting|on)\s+/i, ''), now, tz)
+    const at = m ? epochOf(rings ? { day: m.day, min: m.min ?? morning } : m, tz, 'start') : undefined
+    // What has passed rings no more.
+    return rings && at !== undefined && at <= now ? undefined : at
   }
   const is = text === null ? undefined : read(text)
   const take = () => {
@@ -53,7 +58,7 @@ export function WhenField({ value, set, tz, label, from = false, autoFocus = fal
         autoFocus={autoFocus}
         value={text ?? shown}
         aria-label={label}
-        placeholder={from ? 'Any time' : 'fri 5pm, in 3 days'}
+        placeholder={rings ? 'at 5pm, in 20 min' : from ? 'Any time' : 'fri 5pm, in 3 days'}
         spellCheck={false}
         autoComplete="off"
         onFocus={(e) => e.target.select()}
@@ -72,7 +77,7 @@ export function WhenField({ value, set, tz, label, from = false, autoFocus = fal
       />
       {(quick || (text !== null && text.trim() !== '')) && (
         // In the box of its own the line is there from the start, so that it never grows past the foot of the deck.
-        <span className={`when-read ${is === undefined ? 'is-no' : ''}`} role="status">{text === null || !text.trim() ? 'Type a day, or pick one' : is === undefined ? 'No day in that' : is === null ? (from ? 'Any time' : 'No due day') : readBack(is, tz)}</span>
+        <span className={`when-read ${is === undefined ? 'is-no' : ''}`} role="status">{text === null || !text.trim() ? 'Type a day, or pick one' : is === undefined ? (rings ? 'No time to come in that' : 'No day in that') : is === null ? (rings ? 'No reminder' : from ? 'Any time' : 'No due day') : rings ? `Rings ${ringSaid(is, now, tz).replace(/^, rings /, '')}` : readBack(is, tz)}</span>
       )}
       {quick && (
         <span className="when-quick">

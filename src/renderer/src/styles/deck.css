@@ -1851,3 +1851,5 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
 @media (max-width: 1080px) {
   .row-sheet { grid-template-columns: minmax(0, 1fr); padding-left: 14px; }
 }
+
+.lead-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
