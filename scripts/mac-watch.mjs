@@ -5,8 +5,9 @@
 // shortcuts back beside a password box (src/main/keyguard.swift -> keyguard), what turns the sound
 // off for an eye break in force mode (src/main/mute.swift -> mute), the voice Mayorly asks its
 // questions with (src/main/speak.swift -> speak), what presses a shortcut for words of the
-// person's own (src/main/press.swift -> press), and the picture of the screen that may go along
-// with a question to an AI (src/main/shot.swift -> shot).
+// person's own (src/main/press.swift -> press), the picture of the screen that may go along
+// with a question to an AI (src/main/shot.swift -> shot), and what is selected in the app in use,
+// for a key that makes a task of it (src/main/grab.swift -> grab).
 // electron-builder's afterPack (scripts/after-pack.cjs) runs this and puts them in the app's
 // Resources, where they are signed with the app; `npm run dev` on a Mac finds them in build/mac
 // (node scripts/mac-watch.mjs). Each is built again only when its source or this script is newer
@@ -28,6 +29,7 @@ export const MAC_HELPERS = [
   { src: join(root, 'src', 'main', 'speak.swift'), bin: join(out, 'speak') },
   { src: join(root, 'src', 'main', 'press.swift'), bin: join(out, 'press') },
   { src: join(root, 'src', 'main', 'shot.swift'), bin: join(out, 'shot') },
+  { src: join(root, 'src', 'main', 'grab.swift'), bin: join(out, 'grab') },
 ]
 export const MAC_WATCH = MAC_HELPERS[0].bin
 
