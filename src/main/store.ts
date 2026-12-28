@@ -1,11 +1,12 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { firstRunState, migrate, type MayorlyState } from '../core/index'
 
 // Local-first: one JSON file in the user's app data folder (AppData on Windows,
 // Application Support on macOS), written atomically. Beside it, backups/: one copy a
 // day (14 kept) and one before anything that replaces the whole state (a sync, an
-// import; 6 kept). A save that cannot be read falls back to the newest backup that can.
+// import; 6 kept). A save that cannot be read, or is gone, falls back to the newest backup
+// that can be read, and either way it says so (`trouble`): it never passes for a first run.
 // It is written when something in it changed. While the desk only runs on, the heartbeat
 // goes into beat.json by itself, some bytes in place of years of them every fifteen seconds.
 // The spec's long-term target is SQLite; everything goes through this module
@@ -29,10 +30,88 @@ const WAIT_MS = 400
 /** How soon a write that failed is tried again, for as long as there is something to write. */
 const RETRY_MS = 10_000
 
-/** Whole or not at all: beside the file first, then in its place. */
-function replace(file: string, text: string) {
-  writeFileSync(`${file}.tmp`, text)
-  renameSync(`${file}.tmp`, file)
+/** What a system holds back what is written for a moment, to do it in one go, goes onto the disk now. */
+function settle(path: string, how: 'r' | 'r+') {
+  const fd = openSync(path, how)
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** The new name of a file, onto the disk. Windows opens no folder, and keeps the name safe by itself. */
+function settleFolder(dir: string) {
+  if (process.platform === 'win32') return
+  try {
+    settle(dir, 'r')
+  } catch {
+    // A disk that cannot: then it is as it was before this was asked of it.
+  }
+}
+
+/**
+ * Whole or not at all: beside the file first, then in its place. `safe`: also when the power goes at that very moment.
+ * A system may put the new name on the disk before what is in the file, and a save would come back empty.
+ */
+function replace(file: string, text: string, safe = true) {
+  const beside = `${file}.tmp`
+  writeFileSync(beside, text)
+  if (safe) settle(beside, 'r+')
+  renameSync(beside, file)
+  if (safe) settleFolder(dirname(file))
+}
+
+/** Something else has the file for a moment: a virus scanner, a program that copies the folder somewhere. */
+const HELD = ['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE', 'ENFILE', 'EIO']
+const HELD_TRIES = 10
+const HELD_MS = 100
+
+/** The save as it lies there. Nothing of Mayorly runs before it is read, so this waits where it stands, a second at most. */
+function readHeld(path: string): string {
+  for (let i = 1; ; i++) {
+    try {
+      return readFileSync(path, 'utf8')
+    } catch (err) {
+      if (i === HELD_TRIES || !HELD.includes((err as NodeJS.ErrnoException).code ?? '')) throw err
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HELD_MS)
+    }
+  }
+}
+
+/** What was wrong with the save as it was opened, for the shell to say. */
+export interface SaveTrouble {
+  /** It could not be read, or there was none though this computer had one. */
+  kind: 'damaged' | 'gone'
+  /** What it is called now, beside the new one. Null when it could not be moved, or there was none. */
+  parked: string | null
+  /** The copy that stands in for it, and from when that is. Null: there is none that can be read, and the list is empty. */
+  from: { name: string; at: number } | null
+}
+
+/** Said on the pet when a copy stands in for the save. */
+export function restoredWords(t: SaveTrouble, account: boolean): string {
+  const day = new Date(t.from!.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return `Your save ${t.kind === 'gone' ? 'was gone' : 'could not be read'}, so this is the copy from ${day}.${account ? ' What came after it comes back from your account.' : t.parked ? ' The damaged one is kept beside it.' : ''}`
+}
+
+/** Asked before anything else when nothing stands in for it: an empty list with nothing said would look as if nobody had ever been here. */
+export function lostQuestion(t: SaveTrouble, account: boolean) {
+  return {
+    type: 'warning' as const,
+    message: t.kind === 'gone' ? 'Your save is gone' : 'Your save is damaged',
+    detail: [
+      t.kind === 'gone' ? 'Mayorly kept your tasks on this computer before, and the file is no longer there, nor a copy of it that can be read.' : 'It could not be read, and there is no copy of it on this computer that can.',
+      account
+        ? 'You are signed in: go on, and your tasks come back from your account.'
+        : 'You are not signed in, so you would go on with an empty list. An account you used here before still has its tasks: sign in again in Settings, Account. If you keep copies of this computer, Mayorly\'s folder is in them.',
+      ...(t.parked ? [`Nothing was thrown away. The damaged save is still in Mayorly's folder, as ${t.parked}.`] : []),
+    ].join('\n\n'),
+    buttons: ['Go on', 'Show the folder', 'Quit'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  }
 }
 
 /** Why a write failed, to go behind "could not be saved:". */
@@ -65,6 +144,8 @@ export class Store {
   onSaved: ((saved: boolean, why: string | null) => void) | null = null
   /** The mark of the save that was read. Undefined when an app from before it was kept there wrote it; null when it stands for nothing. */
   mark: unknown = null
+  /** Set as it is loaded, when the save was no good or was not there. Null for a good one, and on a real first run. */
+  trouble: SaveTrouble | null = null
   /** The save as it was written and as it was read, for the sync to go by (Engine.takeSave). */
   opened: { raw: unknown; state: MayorlyState } | null = null
 
@@ -76,7 +157,11 @@ export class Store {
   }
 
   load(newId: () => string): Saved {
-    if (!existsSync(this.file)) return { lastBeat: null, state: firstRunState(Date.now(), newId), fresh: true }
+    if (!existsSync(this.file)) {
+      if (!this.hadOne()) return { lastBeat: null, state: firstRunState(Date.now(), newId), fresh: true }
+      console.error('[store] there is no save, though there was one')
+      return this.standIn('gone', null, newId)
+    }
     try {
       const saved = this.read(this.file, true)
       this.mark = saved.mark
@@ -84,29 +169,43 @@ export class Store {
       return saved
     } catch (err) {
       // Never overwrite something we could not read. Park it beside the new file.
-      const parked = join(this.dir, `mayorly.unreadable-${Date.now()}.json`)
+      let parked: string | null = `mayorly.unreadable-${Date.now()}.json`
       try {
-        renameSync(this.file, parked)
+        renameSync(this.file, join(this.dir, parked))
       } catch {
         // Leave it; the next save goes through the temp file and rename anyway.
+        parked = null
       }
-      console.error(`[store] could not read save, moved to ${parked}:`, err)
-      for (const name of this.list()) {
-        try {
-          const saved = this.read(join(this.backups, name))
-          console.warn(`[store] restored from backup ${name}`)
-          this.mark = saved.mark ?? null
-          return { ...saved, restoredFrom: name }
-        } catch {
-          // Try the next one.
-        }
-      }
-      return { lastBeat: null, state: firstRunState(Date.now(), newId) }
+      console.error(`[store] could not read save, ${parked ? `moved to ${parked}` : 'and it does not move'}:`, err)
+      return this.standIn('damaged', parked, newId)
     }
   }
 
+  /** Whether Mayorly has kept something here before: a copy, a heartbeat, a save that was put aside. */
+  private hadOne(): boolean {
+    return existsSync(this.beatFile) || this.list().length > 0 || readdirSync(this.dir).some((n) => n.startsWith('mayorly.unreadable-'))
+  }
+
+  /** The newest copy that can be read in the place of the save, or a list with nothing in it. */
+  private standIn(kind: SaveTrouble['kind'], parked: string | null, newId: () => string): Saved {
+    for (const name of this.list()) {
+      const path = join(this.backups, name)
+      try {
+        const saved = this.read(path)
+        console.warn(`[store] restored from backup ${name}`)
+        this.mark = saved.mark ?? null
+        this.trouble = { kind, parked, from: { name, at: statSync(path).mtimeMs } }
+        return { ...saved, restoredFrom: name }
+      } catch {
+        // Try the next one.
+      }
+    }
+    this.trouble = { kind, parked, from: null }
+    return { lastBeat: null, state: firstRunState(Date.now(), newId) }
+  }
+
   private read(path: string, beats = false): Saved {
-    const text = readFileSync(path, 'utf8')
+    const text = readHeld(path)
     const raw = JSON.parse(text) as Partial<Saved>
     const state = migrate(raw.state)
     if (!state) throw new Error('unrecognised schema')
@@ -156,7 +255,8 @@ export class Store {
       return
     }
     try {
-      replace(this.beatFile, JSON.stringify({ at, after: this.written?.lastBeat }))
+      // Every fifteen seconds, and no loss: one that a power cut left empty is not gone by (lastOf).
+      replace(this.beatFile, JSON.stringify({ at, after: this.written?.lastBeat }), false)
       this.failed.beat = false
     } catch (err) {
       // The next one is fifteen seconds away. Said once, or a full disk would fill the log.
@@ -249,7 +349,12 @@ export class Store {
   private copy(name: string) {
     try {
       mkdirSync(this.backups, { recursive: true })
-      copyFileSync(this.file, join(this.backups, name))
+      // As the save itself: half a copy would stand there as the day's.
+      const to = join(this.backups, name)
+      copyFileSync(this.file, `${to}.tmp`)
+      settle(`${to}.tmp`, 'r+')
+      renameSync(`${to}.tmp`, to)
+      settleFolder(this.backups)
     } catch (err) {
       console.error('[store] could not write backup:', err)
     }

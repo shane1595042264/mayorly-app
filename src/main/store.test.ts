@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MayorlyState } from '@core/index'
 import { Engine } from './engine'
-import { Store } from './store'
+import { lostQuestion, restoredWords, Store } from './store'
 import { Sync } from './sync'
 
 // The save and what the sync last matched the server on (the mark), which speaks of one state and no other:
@@ -132,9 +132,76 @@ describe('the save', () => {
     mkdirSync(dir, { recursive: true })
     writeFileSync(save(), 'not a save')
     writeFileSync(join(dir, 'sync.json'), JSON.stringify({ revision: 6, at: 1, hash: 'h6', device: 'd' }))
-    const { engine } = on()
+    const { store, engine } = on()
     expect(engine.mark).toBeNull()
+    // And it says so, or an empty list would look like a computer nobody has used before.
+    expect([engine.fresh, engine.restoredFrom]).toEqual([false, null])
+    const parked = readdirSync(dir).find((n) => n.startsWith('mayorly.unreadable-'))!
+    expect(readFileSync(join(dir, parked), 'utf8')).toBe('not a save')
+    expect(store.trouble).toEqual({ kind: 'damaged', parked, from: null })
     expect(await from(engine)).toBe(0)
+    // With nothing done since, nor any of its copies better, it still is no first run.
+    rmSync(save(), { force: true })
+    rmSync(join(dir, 'beat.json'), { force: true })
+    rmSync(store.backups, { recursive: true, force: true })
+    const again = on()
+    expect([again.engine.fresh, again.store.trouble]).toEqual([false, { kind: 'gone', parked: null, from: null }])
+  })
+
+  it('that was never there is a first run, and a good one is no trouble', () => {
+    const { store, engine } = on()
+    expect([engine.fresh, store.trouble]).toEqual([true, null])
+    engine.act({ type: 'entry/capture', text: 'the report' })
+    engine.save()
+    const again = on()
+    expect([again.engine.fresh, again.store.trouble]).toEqual([false, null])
+  })
+
+  it('that is empty or gone gives way to the newest copy that can be read, and says from when that is', () => {
+    const { store, engine } = on()
+    engine.act({ type: 'entry/capture', text: 'the report' })
+    engine.save()
+    store.backup('before-sync')
+    const newest = store.list()[0]
+    // As a power cut leaves it: a name with nothing in it.
+    writeFileSync(save(), '')
+    writeFileSync(join(store.backups, 'mayorly-before-sync-half.json'), '{"state":')
+    const at = statSync(join(store.backups, newest)).mtimeMs
+    const back = on()
+    expect(titles(back.engine)).toEqual(['the report'])
+    expect(back.store.trouble).toEqual({ kind: 'damaged', parked: expect.stringMatching(/^mayorly\.unreadable-\d+\.json$/), from: { name: newest, at } })
+    rmSync(save(), { force: true })
+    const gone = on()
+    expect([titles(gone.engine), gone.engine.fresh, gone.store.trouble]).toEqual([['the report'], false, { kind: 'gone', parked: null, from: { name: newest, at } }])
+  })
+
+  it('that something else holds for a moment is waited for, and not put aside', () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const { engine } = on()
+    engine.act({ type: 'entry/capture', text: 'the report' })
+    engine.save()
+    chmodSync(save(), 0)
+    // The program that holds it lets go while this waits.
+    const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
+      if (wait.mock.calls.length === 3) chmodSync(save(), 0o600)
+      return 'timed-out'
+    })
+    const again = on()
+    expect([titles(again.engine), again.store.trouble, wait.mock.calls.length]).toEqual([['the report'], null, 3])
+  })
+
+  it('says in plain words what became of it', () => {
+    const at = new Date(2026, 11, 22, 9, 14).getTime()
+    const from = { name: 'mayorly-day-2026-12-22.json', at }
+    const damaged = { kind: 'damaged' as const, parked: 'mayorly.unreadable-1.json' }
+    expect(restoredWords({ ...damaged, from }, false)).toMatch(/^Your save could not be read, so this is the copy from .*22.*14.*\. The damaged one is kept beside it\.$/)
+    expect(restoredWords({ kind: 'gone', parked: null, from }, true)).toMatch(/^Your save was gone, .* What came after it comes back from your account\.$/)
+    const lost = lostQuestion({ ...damaged, from: null }, true)
+    expect([lost.message, lost.buttons]).toEqual(['Your save is damaged', ['Go on', 'Show the folder', 'Quit']])
+    expect(lost.detail).toContain('your tasks come back from your account')
+    expect(lost.detail).toContain('mayorly.unreadable-1.json')
+    expect(lostQuestion({ kind: 'gone', parked: null, from: null }, false).detail).toContain('sign in again')
+    for (const account of [true, false]) for (const t of [damaged, { kind: 'gone' as const, parked: null }]) expect(restoredWords({ ...t, from }, account) + lostQuestion({ ...t, from: null }, account).detail).not.toMatch(/\u2014|undefined|null/)
   })
 
   // The heartbeat by itself.
