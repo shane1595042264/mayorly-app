@@ -6,8 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPrompt } from '../shared/aiswitch'
 import { MAC_APPS, MAC_BOXES, MAC_BROWSERS, MAC_MENU_APPS, MAC_PANELS, MAC_SITES } from '../shared/screenwatch'
 
-vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' } }))
-const { startMacWatch } = await import('./macwatch')
+vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' }, powerMonitor: {}, systemPreferences: {} }))
+const watching = (await import('./macwatch')).startMacWatch
+const { makePace } = await import('./pace')
+const { madeUp } = await import('./pace.fixture')
+
+/** At a computer somebody sits at, or this one. */
+const startMacWatch = (onPrompt: Parameters<typeof watching>[0], on?: Parameters<typeof watching>[1], bin?: string, browsers?: Record<string, string>, at = madeUp()) => watching(onPrompt, on, bin, browsers, makePace(() => at.system))
 
 const dirs: string[] = []
 afterEach(() => {
@@ -95,6 +100,34 @@ describe.skipIf(process.platform === 'win32')('the Mac app watcher, reading', ()
     expect(prompts).toEqual([{ at: 4000, app: 'chatgpt-web', manual: true }, { at: 13600, app: 'chatgpt-web', manual: true }])
     // Those browsers and no others: Chrome is left out where the extension speaks.
     expect((h.config() as { browsers: unknown }).browsers).toEqual({ 'com.apple.Safari': 'Safari' })
+  })
+
+  it('reads nothing behind a locked screen, and again as it is unlocked, saying what it reads once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mayorly-macwatch-'))
+    dirs.push(dir)
+    const bin = join(dir, 'ai-watch')
+    writeFileSync(bin, `#!/bin/sh\nprintf '%s ' $$ >> "${join(dir, 'runs')}"\nprintf '%s\\n' '{"hello":1,"trusted":true,"installed":["claude-app"],"browsers":["Safari"]}'\nexec sleep 30\n`)
+    chmodSync(bin, 0o755)
+    const runs = () => { try { return readFileSync(join(dir, 'runs'), 'utf8').trim().split(' ').map(Number) } catch { return [] } }
+    const alive = (pid: number) => { try { return process.kill(pid, 0) } catch { return false } }
+    const at = madeUp()
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let hellos = 0
+    const w = startMacWatch(() => {}, { hello: () => hellos++ }, bin, undefined, at)
+    await until(() => hellos === 1)
+    at.tell('lock-screen')
+    await until(() => !alive(runs()[0]))
+    expect([runs().length, alive(runs()[0])]).toEqual([1, false])
+    at.tell('unlock-screen')
+    await until(() => runs().length === 2)
+    await new Promise((r) => setTimeout(r, 100))
+    // The same as before, and no fall of the helper's.
+    expect([hellos, alive(runs()[1]), warned.mock.calls]).toEqual([1, true, []])
+    expect(w?.installed()).toEqual(['claude-app'])
+    w?.stop()
+    await until(() => !alive(runs()[1]))
+    expect(alive(runs()[1])).toBe(false)
+    warned.mockRestore()
   })
 
   it('says it reads nothing once the helper has fallen over too often to be started again', async () => {

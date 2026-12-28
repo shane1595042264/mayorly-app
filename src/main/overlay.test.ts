@@ -8,6 +8,7 @@ import type { UiMode } from '../shared/bridge'
 // them, and one display. What it tells the page is what a person sees on Windows, the window on a Mac.
 
 const h = vi.hoisted(() => ({ wins: [] as any[], cursor: { x: 5, y: 5 }, display: { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1032 }, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, size: { width: 1920, height: 1080 } } }))
+vi.mock('./pace', () => ({ pace: { away: () => false } }))
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   class Contents extends EventEmitter {

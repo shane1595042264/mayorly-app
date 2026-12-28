@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Action, FoundTask, HudEvent } from '@core/index'
-import type { Bridge, ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
+import type { ClerkNotice, Command, Layout, UiMode } from '../../shared/bridge'
 import { planBars, type UsageView } from '../../shared/usage'
 import { LOG, clampScale, drawerBox, homeAnchor, panelBox, petBox, sideOf, type Point } from '../../shared/pet'
 import { SwitchLog } from './hud/SwitchLog'
@@ -13,13 +13,9 @@ import { Find } from './capture/Find'
 import { Palette } from './capture/Palette'
 import { Switcher } from './hud/Switcher'
 import { ClerkAsk } from './deck/ClerkAsk'
-import { Deck } from './deck/Deck'
-import { Help } from './deck/Help'
-import { Welcome, WelcomeCoach } from './deck/Welcome'
 import { keysOf } from './deck/cardParts'
 import { Drawer } from './hud/Drawer'
 import { EyeCover } from './hud/EyeCover'
-import { Immersive } from './hud/Immersive'
 import { actionFor, keymapOpen, keyOf, recordUse, twinHeld } from './lib/keymap'
 import { takeOrigin } from './lib/origin'
 import { Callout } from './hud/Callout'
@@ -40,13 +36,12 @@ import { setSoundEnabled, sfx } from './lib/sound'
 import { useHoverJuice } from './lib/hoverJuice'
 import { onCalendarAsk } from './lib/calendarAsk'
 import { requestFeedback } from './lib/feedback'
-import { Answer, useAnswers } from './hud/Answer'
 import { requestDeckTab, requestSettings } from './lib/deckTab'
 import { run } from './lib/run'
 import { coach, endWelcome, openHelp, openWelcome, putAside, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
 import { allThings, firstNew } from '../../shared/welcome'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
-import { PlusMenu } from './plus/PlusMenu'
+import { AnswerInPage, Deck, Help, Immersive, PlusMenu, Welcome, WelcomeCoach } from './pages'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
 import { current, dispatch, useEyeRing, useHudEvents, useMayorly, useVoiceLight } from './store'
 
@@ -68,12 +63,6 @@ const POINT_MS = 14_000
 const WROTE_MS = 1400
 /** The box went and nothing is written down: an AI may still be reading the line. */
 const UNWRITTEN_MS = 8000
-
-/** Ask AI in the browser build: in the app it is a window of its own. */
-function AnswerInPage({ b }: { b: NonNullable<Bridge['answers']> }) {
-  const v = useAnswers()
-  return v?.turns.length || v?.opened ? <Answer v={v} b={b} /> : null
-}
 
 export function App() {
   const s = useMayorly()

@@ -9,10 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { E2E_CALLS } = process.env
 // E2E_PLAYS as well: the one before the last test plays a tone, through Windows' own player.
 const { E2E_PLAYS } = process.env
-vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => (process.env.E2E_CALLS ? process.cwd() : '/nowhere') } }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => (process.env.E2E_CALLS ? process.cwd() : '/nowhere') }, powerMonitor: {}, systemPreferences: {} }))
 vi.mock('./agents', () => ({ AGENT_DIR: process.env.E2E_CALLS ?? '/nowhere' }))
 vi.mock('./log', () => ({ log: { info: () => {}, warn: () => {} } }))
-const { busyWatch, soundWatch } = await import('./busywatch')
+const { busyWatch, micWatch, soundWatch } = await import('./busywatch')
+const { makePace } = await import('./pace')
+const { madeUp } = await import('./pace.fixture')
 
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => vi.useRealTimers())
@@ -45,6 +47,25 @@ describe('a Mac that cannot say whose the microphone is', () => {
     ours = true
     await say('{"mic":["us.zoom.xos","app.mayorly"],"on":true,"full":false,"awake":false}')
     expect([watch.why(), watch.blind()]).toEqual(['a call (us.zoom.xos is listening)', false])
+  })
+})
+
+describe('who has the microphone, for the hours Skydive listens', () => {
+  it('is not looked at behind a locked screen', () => {
+    const at = madeUp()
+    const paces: number[] = []
+    let killed = 0
+    const child = () => Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => void killed++ }) as never
+    const stop = micWatch(10_000, () => {}, makePace(() => at.system), (every) => (paces.push(every), child()))
+    expect([paces, killed]).toEqual([[10_000], 0])
+    at.tell('lock-screen')
+    expect([paces, killed]).toEqual([[10_000], 1])
+    at.tell('unlock-screen')
+    expect([paces, killed]).toEqual([[10_000, 10_000], 1])
+    stop()
+    at.tell('lock-screen')
+    at.tell('unlock-screen')
+    expect([paces.length, killed]).toEqual([2, 2])
   })
 })
 

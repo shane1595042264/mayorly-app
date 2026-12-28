@@ -3,7 +3,7 @@ import { ArrowSquareOut, Hash, HourglassMedium, MoonStars } from '@phosphor-icon
 import { foldSearch, tagsOf, typedTags, typedWait, waitSaid, type Entry, type EntryPatch, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { linkName, linksIn } from '../../../shared/links'
-import { openLink } from '../lib/Linked'
+import { openLink } from '../lib/openLink'
 import { useLeave } from '../lib/useLeave'
 import { Pop } from './DueBox'
 

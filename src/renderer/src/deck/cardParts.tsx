@@ -35,11 +35,7 @@ export function Line({ text, s }: { text: string; s: MayorlyState }) {
 /** The same as plain text, to search in. */
 export const lineText = (text: string, s: MayorlyState): string => withKeys(text).map((x) => (typeof x === 'string' ? x : keyNow(x.key, s.settings) ?? '')).join('')
 
-/** A page of the web, in the browser: the overlay is no place for one, and opens none. */
-export function openLink(url: string) {
-  if (bridge.answers) bridge.answers.open(url)
-  else if (bridge.kind === 'web') window.open(url, '_blank', 'noopener')
-}
+export { openLink } from '../lib/openLink'
 
 const REACHED = 'button:not(:disabled), a[href], input:not(:disabled), textarea, select, [tabindex="0"]'
 

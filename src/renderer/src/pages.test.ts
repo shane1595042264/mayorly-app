@@ -61,3 +61,7 @@ describe('what a window loads', () => {
     expect(names('pages.tsx').filter((f) => /^(App|deck|hud|plus)/.test(f))).toEqual([])
   })
 })
+
+it('the HUD opens its big panels as parts', () => {
+  expect(names('App.tsx').filter((f) => /^(deck\/(Deck|SettingsTab|CalendarTab|Welcome|Help)|plus\/PlusMenu|hud\/(Answer|Immersive))\./.test(f))).toEqual([])
+})

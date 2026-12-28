@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, powerSaveBlocker, screen, type Display, type Rectangle, type WebContents } from 'electron'
 import { IPC, type CaptionStyle, type Effect, type Layout, type UiMode, type VoiceBoard } from '../shared/bridge'
 import { CAPTION, DRAWER, LOG, TASKBAR, LOOK, TOMATO, anchorInBox, besideStats, captionBox, carryStep, choreBox, clampAnchor, cornerAnchor, drawerBox, homeAnchor, lineBox, lookAt, nearPet, overlaps, panelBox, petBox, sideOf, type Carry, type PanelWhere, type Side, type Worn } from '../shared/pet'
+import { pace } from './pace'
 import { framesOn, nextStrike, reachOf, sweepOf, wallsOf, type Conductors, type Impact, type Strike } from '../shared/impact'
 
 /** Windows: the panels drawn beside the pet in the click-through overlay, where only they and the pet take the pointer. */
@@ -43,6 +44,7 @@ const DEAF_MS = 800
 const HELD_POLL_MS = 16
 /** The poll rate while the pointer is far from the pet: enough to notice it coming. */
 const HOVER_IDLE_MS = 250
+const HOVER_AWAY_MS = 1000
 const HOVER_NEAR_PX = 160
 /** A window move with no further movement for this long has settled. */
 const MOVE_SETTLE_MS = 180
@@ -1159,7 +1161,8 @@ export class Overlay {
     this.hoverTimer = setTimeout(() => {
       this.hoverTimer = null
       const near = this.pollCursor()
-      this.scheduleHoverPoll(near ? HOVER_POLL_MS : mac ? HOVER_IDLE_MS : TAKE_IDLE_MS)
+      // Behind a locked screen, or one that is off, nobody points at anything (pace.ts).
+      this.scheduleHoverPoll(pace.away() ? HOVER_AWAY_MS : near ? HOVER_POLL_MS : mac ? HOVER_IDLE_MS : TAKE_IDLE_MS)
     }, ms)
   }
 

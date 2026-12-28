@@ -6,6 +6,7 @@ import type { ClerkNotice } from '../shared/bridge'
 import { goOnStep, LEAGUE_POLL_MS, LEAGUE_SAME_MS, leagueRunning, matchStep, NO_MATCH_YET, playAll, type MatchMemory } from '../shared/leagueplay'
 import type { Engine } from './engine'
 import { log } from './log'
+import { pace as here, type Pace } from './pace'
 
 // A League match of your own, seen the way League lets apps see one: while a match is loaded (a
 // game, a spectated one, a replay) the game serves its Live Client Data API on 127.0.0.1:2999, and
@@ -13,12 +14,15 @@ import { log } from './log'
 // the process list was the other half, but on the founder's PC (744 processes) tasklist takes over
 // 25 s, so it hit its 3 s timeout every time and never saw a match. Asked every LEAGUE_POLL_MS: the
 // stream rule's guard reads the answer, and a match starting puts the League task on the desk
-// (shared/leagueplay.ts).
+// (shared/leagueplay.ts). Behind a locked screen nobody asks, and seldom where nothing was touched for
+// ten minutes: from the click that accepts a match to its first moment it is less (pace.ts).
 
 let cache: { at: number; value: boolean } | null = null
 let going: Promise<boolean> | null = null
 /** How long an answer holds for the stream rule's guard; the poll renews it every few seconds. */
 const FRESH_MS = 10_000
+/** With nobody at the keys for that long, and no match on. */
+export const LEAGUE_STILL_MS = 15_000
 
 /** The last answer, while it is fresh; null when there is none. */
 export function ownLeagueMatchNow(): boolean | null {
@@ -76,10 +80,12 @@ export function leagueRule(o: {
   file: string | null
   /** A match of yours began or is over: what stays off the screen meanwhile is looked at again. */
   changed?: () => void
+  pace?: Pace
 }): LeagueRule {
   const { engine } = o
+  const pace = o.pace ?? here
   let memory: MatchMemory = NO_MATCH_YET
-  let timer: NodeJS.Timeout | null = null
+  let end: (() => void) | null = null
   let asking = false
   let stopped = false
   // The last run's word: when it last saw the port open, and whether the League task was running then.
@@ -151,14 +157,13 @@ export function leagueRule(o: {
 
   return {
     start() {
-      if (timer || stopped) return
-      void poll()
-      timer = setInterval(() => void poll(), LEAGUE_POLL_MS)
+      if (end || stopped) return
+      end = pace.poll(() => void poll(), () => (pace.away() ? null : memory.playing !== true && pace.still() ? LEAGUE_STILL_MS : LEAGUE_POLL_MS))
     },
     stop() {
       stopped = true
-      if (timer) clearInterval(timer)
-      timer = null
+      end?.()
+      end = null
     },
     playing: () => memory.playing === true,
   }

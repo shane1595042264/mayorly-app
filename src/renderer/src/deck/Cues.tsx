@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { CaretDown, CaretRight, Clock, Eye, EyeSlash, Plus, X } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, Eye, EyeSlash, Plus, X } from '@phosphor-icons/react'
 import { webOn } from '../../../shared/weboff'
 import { isWatched, watchedCues } from '../../../shared/streamdeath'
 import { isEnter } from '../../../shared/ime'
-import { cueTime, cueTimeSaid } from '../../../shared/cuetime'
+import { CueClock } from '../lib/CueClock'
 import { current, dispatch } from '../store'
 
 // Context switch rules: cues in your words for when to leave something and do something
@@ -21,14 +21,6 @@ export function CueToggle({ open, onToggle, what = 'context switch rules' }: { o
       {open ? <CaretDown size={14} /> : <CaretRight size={14} />}
     </button>
   )
-}
-
-/** A rule that names its moment is said then: a clock beside it says so, and what was understood. */
-export function CueClock({ text, short = false }: { text: string; short?: boolean }) {
-  const t = cueTime(text)
-  if (!t) return null
-  const says = cueTimeSaid(t)
-  return <span className="cue-clock" role={short ? 'img' : undefined} aria-label={short ? says : undefined} title={`The tomato tells you: ${says}`}><Clock size={13} aria-hidden />{!short && says}</span>
 }
 
 /** "2 cues" beside a title, nothing when there are none. */

@@ -3,9 +3,11 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const said: string[] = []
-vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' } }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => '/nowhere' }, powerMonitor: {}, systemPreferences: {} }))
 vi.mock('./log', () => ({ log: { info: (_: string, t: string) => said.push(t), warn: (_: string, t: string) => said.push(t) } }))
 const { keyGuard } = await import('./keyguard')
+const { makePace } = await import('./pace')
+const { madeUp } = await import('./pace.fixture')
 
 beforeEach(() => {
   said.length = 0
@@ -18,6 +20,7 @@ function helper() {
   const made: { out: PassThrough; child: EventEmitter; killed: boolean }[] = []
   const heard: string[] = []
   const asked: string[] = []
+  const at = madeUp()
   const guard = keyGuard({ changed: () => heard.push(`guard ${guard?.on()}`), running: () => heard.push(`running ${guard.running()?.join()}`), held: () => heard.push('held back') }, () => {
     const out = new PassThrough()
     const stdin = new PassThrough()
@@ -25,12 +28,12 @@ function helper() {
     const one = { out, killed: false, child: Object.assign(new EventEmitter(), { stdin, stdout: out, kill: () => void (one.killed = true) }) }
     made.push(one)
     return one.child as never
-  })
+  }, makePace(() => at.system))
   const say = async (...lines: string[]) => {
     for (const l of lines) made.at(-1)!.out.write(`${l}\n`)
     await new Promise((r) => setImmediate(r))
   }
-  return { guard, heard, made, asked, say, wait: (ms: number) => vi.advanceTimersByTimeAsync(ms) }
+  return { guard, heard, made, asked, say, at, wait: (ms: number) => vi.advanceTimersByTimeAsync(ms) }
 }
 
 describe('where the windows are', () => {
@@ -126,5 +129,20 @@ describe('the guard on the keyboard', () => {
     made[0].child.emit('exit', null, 'SIGTERM')
     await wait(60_000)
     expect([made.length, heard]).toEqual([1, ['guard true']])
+  })
+})
+
+describe('a locked screen', () => {
+  it('has no helper, and the guard is not known until it is unlocked', async () => {
+    const { guard, made, heard, at, say } = helper()
+    await say('{"guard":true}', '{"running":["rectangle"]}')
+    at.tell('lock-screen')
+    expect([made[0].killed, guard.on(), guard.running()]).toEqual([true, null, ['rectangle']])
+    expect(await guard.windows()).toEqual([])
+    at.tell('unlock-screen')
+    await say('{"guard":false}')
+    expect([made.length, guard.on(), heard]).toEqual([2, false, ['guard true', 'running rectangle', 'guard null', 'guard false']])
+    guard.stop()
+    expect(made[1].killed).toBe(true)
   })
 })

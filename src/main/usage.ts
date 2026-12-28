@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { PlanId } from '../shared/ai/plans'
 import { agyUsage, claudeUsage, codexUsage, endsSoon, geminiOf, geminiUsage, heardOn, isSkydive, newer, USAGE_IDS, USAGE_NAME, usageUnknown, wasteWord, type PlanUsage, type Said, type Spell, type UsageId, type UsageView } from '../shared/usage'
 import { log } from './log'
+import { pace } from './pace'
 
 // What is left of the AI plans (MAYOR-122, shared/usage.ts), read here from the makers' own programs (plans.ts), and what is
 // left in the Gemini app, which Google counts apart, from its page of usage limits, in Aside, where the person is signed in.
@@ -16,7 +17,7 @@ import { log } from './log'
 const MIN = 60_000
 /** The tab is open, or Read again was pressed: a reading this old is made again. */
 const OPEN_MS: Record<UsageId, number> = { claude: 3 * MIN, chatgpt: MIN, gemini: MIN }
-/** By itself, and as a week ends. */
+/** By itself, half as often on a battery (each reading starts three programs), and as a week ends. */
 const ALONE_MS = 30 * MIN
 const SOON_MS = 15 * MIN
 /** While it works for another one: a good part of a week can go in an hour. A little under the round, which comes a moment early now and then. */
@@ -46,6 +47,7 @@ export interface UsageDeps {
   /** The reader of who has the microphone, where there is one: started with this, told each time. Gives how to stop it. */
   listen?(seen: (mic: string[] | null) => void): () => void
   now?(): number
+  battery?(): boolean
 }
 export interface Usage {
   view(): UsageView
@@ -59,6 +61,7 @@ interface Kept { plans?: PlanUsage[]; spells?: Spell[]; said?: Said }
 
 export function makeUsage(o: UsageDeps): Usage {
   const now = o.now ?? Date.now
+  const battery = o.battery ?? pace.battery
   const file = join(o.dataDir, 'usage.json')
   const kept = read()
   let plans: Record<UsageId, PlanUsage> = Object.fromEntries(USAGE_IDS.map((id) => [id, kept.plans?.find((p) => p?.id === id && Array.isArray(p.limits)) ?? usageUnknown(id)])) as Record<UsageId, PlanUsage>
@@ -136,7 +139,8 @@ export function makeUsage(o: UsageDeps): Usage {
   async function round() {
     if (!o.free()) return
     const busy = o.busy?.() ?? []
-    await some(stale((id) => (busy.includes(id) ? BUSY_MS : endsSoon(plans[id], now()) ? SOON_MS : ALONE_MS)), byItself())
+    const alone = battery() ? 2 * ALONE_MS : ALONE_MS
+    await some(stale((id) => (busy.includes(id) ? BUSY_MS : endsSoon(plans[id], now()) ? SOON_MS : alone)), byItself())
     if (!o.free() || !o.wants()) return
     // Never by a reading that is hours old: it may all have been used since.
     const fresh = USAGE_IDS.map((id) => plans[id]).filter((p) => p.is === 'ready' && p.at !== null && now() - p.at < 2 * 60 * MIN)

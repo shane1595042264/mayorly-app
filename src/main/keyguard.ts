@@ -6,6 +6,7 @@ import { app } from 'electron'
 import { CONTROL_OPTION_APPS } from '../shared/accelerator'
 import { ALONE_AFTER_MS, guardLine, triedOf } from '../shared/keyguard'
 import { log } from './log'
+import { pace as here, type Pace } from './pace'
 
 // macOS: whether the keyboard is guarded, which holds back every shortcut made of Option and a letter while some
 // program has the cursor in a password box (MAYOR-87). A small helper says so (keyguard.swift, built into the app's
@@ -44,9 +45,9 @@ function start(): ChildProcess | null {
   return spawn(bin, ['--parent', String(process.pid), '--apps', Object.keys(CONTROL_OPTION_APPS).join(',')], { stdio: ['pipe', 'pipe', 'ignore'] })
 }
 
-export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildProcess | null = start): KeyGuard {
+export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildProcess | null = start, pace: Pace = here): KeyGuard {
   let child: ChildProcess | null = null
-  let stopped = false
+  let wanted = false
   let falls = 0
   let on: boolean | null = null
   let running: string[] | null = null
@@ -107,7 +108,7 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
       : null
   }
   const run = () => {
-    if (stopped) return
+    if (!wanted || child || falls > RESTARTS) return
     let c: ChildProcess | null
     try {
       c = spawnHelper()
@@ -127,14 +128,28 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
       child = null
       told([])
       guarded(null)
-      if (stopped) return
       if (Date.now() - began > STEADY_MS) falls = 0
       log.warn('[keys]', `the helper stopped (${code ?? signal})${falls < RESTARTS ? '; starting it again' : ' once too often: not started again'}`)
       if (falls++ < RESTARTS) setTimeout(run, 10_000)
       // Nobody says any more what runs, and a twin on a window manager's key would do two things at once: left as they are.
     })
   }
-  run()
+  let over = false
+  // Nobody presses anything behind a locked screen: no helper meanwhile, and whether the guard is up is not known.
+  const leave = pace.whileHere(
+    () => {
+      wanted = true
+      run()
+    },
+    () => {
+      wanted = false
+      const c = child
+      child = null
+      told([])
+      if (!over) guarded(null)
+      c?.kill()
+    },
+  )
   return {
     on: () => on,
     running: () => running,
@@ -145,11 +160,10 @@ export function keyGuard(events: KeyGuardEvents = {}, spawnHelper: () => ChildPr
         child.stdin.write('windows\n')
       }),
     stop: () => {
-      stopped = true
+      over = true
+      leave()
       clearInterval(hourly)
       if (quiet) clearTimeout(quiet)
-      child?.kill()
-      child = null
     },
   }
 }

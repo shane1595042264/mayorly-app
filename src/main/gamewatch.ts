@@ -7,6 +7,7 @@ import type { ClerkNotice } from '../shared/bridge'
 import { BG3_POLL_MS, isLoading, LOAD_GPU, loadStep, loadWatch, NO_LOAD, onBg3, readingOf, type GameReading, type LoadMemory } from '../shared/gameload'
 import { AGENT_DIR } from './agents'
 import { log } from './log'
+import { pace } from './pace'
 import type { Engine } from './engine'
 import SCRIPT from './game-watch.ps1?raw'
 
@@ -46,7 +47,7 @@ export function bg3Rule(o: {
   const { engine } = o
   let memory: LoadMemory = NO_LOAD
   let switched = false
-  let timer: NodeJS.Timeout | null = null
+  let end: (() => void) | null = null
   let stopped = false
   let child: ChildProcess | null = null
   let wantedAt = 0
@@ -163,7 +164,8 @@ export function bg3Rule(o: {
       return
     }
     const now = Date.now()
-    if (wanted()) {
+    // Behind a locked screen it lingers as it does on another task: a start costs more than a while of reading.
+    if (wanted() && !pace.away()) {
       wantedAt = now
       if (!child && now >= restartAt) startReader()
     } else if (child && now - wantedAt > LINGER_MS) stopReader("the desk left Baldur's Gate 3")
@@ -171,14 +173,13 @@ export function bg3Rule(o: {
 
   return {
     start() {
-      if (timer || stopped || process.platform !== 'win32') return
-      timer = setInterval(check, CHECK_MS)
-      check()
+      if (end || stopped || process.platform !== 'win32') return
+      end = pace.poll(check, () => (!pace.away() ? CHECK_MS : child ? 60_000 : null))
     },
     stop() {
       stopped = true
-      if (timer) clearInterval(timer)
-      timer = null
+      end?.()
+      end = null
       stopReader('Mayorly is quitting')
     },
     holding: () => switched && memory.on,

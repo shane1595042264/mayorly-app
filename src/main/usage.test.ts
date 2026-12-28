@@ -28,7 +28,7 @@ function shell(more: Partial<Parameters<typeof makeUsage>[0]> = {}, dataDir = mk
   })
   const gemini = vi.fn(async () => ({ text: 'Usage limits\nPRO\nCurrent usage\n0% used\nResets at 2:00 PM\nWeekly limit\nResets Dec 30 at 7:50 PM\n30% used' }))
   let ear: ((mic: string[] | null) => void) | null = null
-  const u = makeUsage({ dataDir, ask, gemini, changed: (v) => void views.push(v), free: () => true, wants: () => true, say: (t) => void said.push(t), listen: (f) => ((ear = f), () => (ear = null)), ...more })
+  const u = makeUsage({ dataDir, ask, gemini, changed: (v) => void views.push(v), free: () => true, wants: () => true, battery: () => false, say: (t) => void said.push(t), listen: (f) => ((ear = f), () => (ear = null)), ...more })
   open.push(u)
   return { u, said, views, answers, ask, gemini, dataDir, hear: (mic: string[] | null) => ear?.(mic), deaf: () => ear === null }
 }
@@ -153,6 +153,13 @@ describe('by itself', () => {
     there = false
     await pass(10 * HOUR)
     expect(s.ask.mock.calls.length).toBe(9)
+  })
+  it('reads half as often on a battery', async () => {
+    const s = shell({ battery: () => true })
+    s.u.start()
+    await pass(1000)
+    await pass(3 * HOUR)
+    expect(s.ask.mock.calls.length).toBe(4 * 3)
   })
   it('says once a day before a week ends unused, and once more four hours before', async () => {
     const s = shell()

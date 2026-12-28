@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, utimesSync, watch, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { AGENT_APPS, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { extensionIdOf } from '../shared/chromecopy'
 import type { StreamReply } from '../shared/streamdeath'
@@ -16,6 +16,7 @@ import ICON32 from '../../build/extension/icon32.png?asset'
 import ICON48 from '../../build/extension/icon48.png?asset'
 import ICON128 from '../../build/extension/icon128.png?asset'
 import { AGENT_PORT, ICONS, extensionFiles, pairRoute } from './extension'
+import { pace as here, type Pace } from './pace'
 
 export { AGENT_PORT, AI_MATCHES, BACKGROUND, CONTENT, MANIFEST, STREAM_MATCHES, pairRoute } from './extension'
 
@@ -118,6 +119,10 @@ setTimeout(finish, 2000).unref()
 /** A prompt older than this when it is read is history. */
 const FRESH_MS = 2 * 60_000
 const KEEP_BYTES = 256 * 1024
+/** How often the inbox is looked at where the system says nothing of a new line, and where it does. */
+export const INBOX_MS = { deaf: 1000, told: 15_000 }
+/** The watcher takes PowerShell a second or two to start, so a screen locked for a moment does not end it. */
+const WATCH_GRACE_MS = 60_000
 
 const writeIfChanged = (file: string, text: string) => {
   if (!existsSync(file) || readFileSync(file, 'utf8') !== text) writeFileSync(file, text)
@@ -169,40 +174,9 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
   }
   const stopWatch = process.platform === 'win32' ? startWatcher() : () => {}
 
-  const size = () => {
-    try {
-      return statSync(AGENT_INBOX).size
-    } catch {
-      return 0
-    }
-  }
-  let offset = size()
-  watchFile(AGENT_INBOX, { interval: 1000 }, (cur) => {
-    if (cur.size < offset) offset = 0
-    if (cur.size === offset) return
-    let text = ''
-    try {
-      const fd = openSync(AGENT_INBOX, 'r')
-      const buf = Buffer.alloc(cur.size - offset)
-      readSync(fd, buf, 0, buf.length, offset)
-      closeSync(fd)
-      text = buf.toString('utf8')
-    } catch {
-      return
-    }
-    offset = cur.size
-    for (const line of text.split('\n')) {
-      const e = eventOf(line)
-      if (e && Date.now() - e.at < FRESH_MS) onPrompt(e)
-    }
-    if (offset > KEEP_BYTES) {
-      try {
-        truncateSync(AGENT_INBOX, 0)
-        offset = 0
-      } catch {
-        // Held open by a hook this instant: the next read tries again.
-      }
-    }
+  const stopInbox = newLines(AGENT_INBOX, (line) => {
+    const e = eventOf(line)
+    if (e && Date.now() - e.at < FRESH_MS) onPrompt(e)
   })
 
   // The Chrome extension. Only a request with the token counts, so a web page cannot move the desk.
@@ -305,7 +279,78 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
     .listen(AGENT_PORT, '127.0.0.1')
   return () => {
     stopWatch()
+    stopInbox()
     server.close()
+  }
+}
+
+/**
+ * Each line added to a file from now on, as it is added: the system says that its folder changed, within a few ms. A
+ * look at the file itself every second finds what the system does not tell of, until it has told of one, and seldom
+ * from then on. It is emptied once it has grown. Gives how to stop it.
+ */
+export function newLines(file: string, onLine: (line: string) => void, pace: Pace = here): () => void {
+  const size = () => {
+    try {
+      return statSync(file).size
+    } catch {
+      return 0
+    }
+  }
+  let offset = size()
+  let tells = false
+  const read = (): boolean => {
+    const is = size()
+    if (is < offset) offset = 0
+    if (is === offset) return false
+    let text = ''
+    try {
+      const fd = openSync(file, 'r')
+      const buf = Buffer.alloc(is - offset)
+      readSync(fd, buf, 0, buf.length, offset)
+      closeSync(fd)
+      text = buf.toString('utf8')
+    } catch {
+      return false
+    }
+    offset = is
+    for (const line of text.split('\n')) if (line) onLine(line)
+    if (offset > KEEP_BYTES) {
+      try {
+        truncateSync(file, 0)
+        offset = 0
+      } catch {
+        // Held open by a hook this instant: the next read tries again.
+      }
+    }
+    return true
+  }
+  let folder: ReturnType<typeof watch> | undefined
+  try {
+    folder = watch(dirname(file), { persistent: false }, (_e, name) => {
+      if (name !== null && name !== basename(file)) return
+      tells = true
+      read()
+    })
+    folder.on('error', (err) => {
+      tells = false
+      console.warn('[agents] the inbox is looked at by the clock:', err.message)
+    })
+    // Touched, so that it is known from the start whether the system tells.
+    if (existsSync(file)) utimesSync(file, new Date(), new Date())
+  } catch (err) {
+    console.warn('[agents] the inbox is looked at by the clock:', err instanceof Error ? err.message : String(err))
+  }
+  const stop = pace.poll(
+    () => {
+      // Nobody told of this one.
+      if (read()) tells = false
+    },
+    () => (pace.away() ? (tells ? null : INBOX_MS.told) : tells ? INBOX_MS.told : INBOX_MS.deaf),
+  )
+  return () => {
+    stop()
+    folder?.close()
   }
 }
 
@@ -351,25 +396,35 @@ export function routeAgentRequest(url: string | undefined, body: string, h: { on
  */
 function startWatcher(): () => void {
   let child: ChildProcess | null = null
-  let stopped = false
+  /** Somebody can be there, so it is to run: behind a locked screen nobody types a prompt. */
+  let wanted = false
   let restarts = 0
   const run = () => {
-    if (stopped) return
-    child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', AGENT_WATCH, '-Parent', String(process.pid)], { windowsHide: true, stdio: 'ignore' })
-    child.on('error', (err) => console.warn('[agents] the app watcher did not start:', err.message))
-    child.on('exit', (code) => {
+    if (!wanted || child || restarts > 5) return
+    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', AGENT_WATCH, '-Parent', String(process.pid)], { windowsHide: true, stdio: 'ignore' })
+    child = c
+    c.on('error', (err) => console.warn('[agents] the app watcher did not start:', err.message))
+    c.on('exit', (code) => {
+      if (child !== c) return
       child = null
-      if (stopped || restarts >= 5) return
-      restarts++
+      if (restarts++ >= 5) return
       console.warn(`[agents] the app watcher stopped (${code}); starting it again`)
       setTimeout(run, 30_000)
     })
   }
-  run()
-  return () => {
-    stopped = true
-    child?.kill()
-  }
+  return here.whileHere(
+    () => {
+      wanted = true
+      run()
+    },
+    () => {
+      wanted = false
+      const c = child
+      child = null
+      c?.kill()
+    },
+    WATCH_GRACE_MS,
+  )
 }
 
 function safeJson(text: string): Record<string, unknown> {
