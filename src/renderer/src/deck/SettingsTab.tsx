@@ -679,10 +679,10 @@ function DataRows({ s, kind, ownDates, openNotes }: { s: MayorlyState; kind: 'el
         </div>
         {ownDates.reads && <p className="field-help">From Reminders come the open ones of every list, with their days, alarms and notes. A subtask comes as a task of its own. Nothing in Reminders is changed.</p>}
         {none && (
-          <p className="field-help" role="status">
-            {remindersWord(none, 'Mac')}{' '}
-            {(none.access === 'denied' || none.access === 'writeOnly') && <button className="btn ghost small" onClick={() => void bridge.dates?.openSettings('reminders')}>Open Reminders settings</button>}
-          </p>
+          <div className="switch-rule-link" role="status">
+            <span>{remindersWord(none, 'Mac')}</span>
+            {(none.access === 'denied' || none.access === 'writeOnly') && <button className="btn" onClick={() => void bridge.dates?.openSettings('reminders')}>Open Reminders settings</button>}
+          </div>
         )}
       </Row>
       <Row title="Take your tasks out" desc="Files other programs open. The time log has a line for each run of the timer." setting="export, move out, csv, excel, markdown, time log, timesheet">

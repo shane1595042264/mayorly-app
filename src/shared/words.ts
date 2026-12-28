@@ -120,6 +120,12 @@ export const HOW: readonly How[] = [
     also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, gmail, link, url, shortcuts, raycast, zapier, ifttt, webhook, api',
   },
   {
+    id: 'calendars', title: 'See your other calendars here',
+    says: 'Settings, Calendar. On a Mac, Calendars on this Mac has what its own Calendar app shows: iCloud, Google, Exchange. Outside calendars has a sign-in to Google, and any other by its address. The plan goes around what is on them, and nothing on them is changed.',
+    phone: 'Settings, Calendars on this iPhone: what its own Calendar app shows, iCloud, Google or Exchange. The plan goes around what is on them, and nothing on them is changed.',
+    also: 'apple calendar, icloud, google calendar, outlook, exchange, office 365, busy, meetings, events, sync, connect, subscribe, ics',
+  },
+  {
     id: 'alarm', title: 'Have it ring until you answer',
     says: 'Say it in the line: "alarm at 7 to take the pills", or "wake me at 6:30". For a task with a time already, open it and tick As an alarm. It rings here until you answer it, and on an iPhone through silent mode.',
     phone: 'Say it in the line: "alarm at 7 to take the pills", or "wake me at 6:30". For a task with a time already, tap it and turn on As an alarm. It rings through silent mode and a Focus, on an iPhone with iOS 26. On an older one it is a notification like any other.',
@@ -181,9 +187,9 @@ export const HOW: readonly How[] = [
   },
   {
     id: 'import', title: 'Bring your tasks in from another app',
-    says: 'In the deck, Settings, Account and data, From another app: drop in what Todoist, TickTick, Things, Microsoft To Do, Google Tasks or a spreadsheet gave you. You see what it comes to before anything is made. A list you copied can be pasted into any box.',
-    phone: 'Settings, Bring tasks in: choose the file another app gave you, or paste a list. You see what it comes to before anything is made.',
-    also: 'todoist, ticktick, things, reminders, csv, move, migrate, export',
+    says: 'In the deck, Settings, Account and data, From another app: drop in what Todoist, TickTick, Things, Microsoft To Do, Google Tasks or a spreadsheet gave you. On a Mac, Bring in Apple Reminders is there too. You see what it comes to before anything is made. A list you copied can be pasted into any box.',
+    phone: 'Settings, Bring tasks in: Apple Reminders, the file another app gave you, or a list you paste. You see what it comes to before anything is made.',
+    also: 'todoist, ticktick, things, apple reminders, reminders app, csv, move, migrate, export',
   },
   {
     id: 'anything', title: 'Do anything else',
