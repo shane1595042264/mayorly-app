@@ -112,6 +112,25 @@ describe('a desk taken while its device ran on', () => {
     expect([minutes(after, report, now), minutes(after, dishes, now)]).toEqual([10, 50])
   })
 
+  it('gives back what the server had the phone run on for, when an agent changed something there meanwhile', () => {
+    for (const [what, stop] of [['couch', 32], ['ledger', 32], ['task', 32], ['couch', 42], ['ledger', 42], ['task', 42]] as const) {
+      const { s: fresh, hades, report, dishes, legal } = account(9)
+      const s = what === 'ledger' ? act(fresh, 'phone-1', T0, { type: 'entry/complete', id: dishes }) : fresh
+      // Ten minutes of Report, then the other for the rest of the block: its tomato is whole at 40, in the middle of the next one.
+      const first = act(s, 'phone-1', T0, { type: 'desk/select', entryId: report })
+      const other: Action = what === 'couch' ? { type: 'desk/select', leisureId: hades } : what === 'task' ? { type: 'desk/select', entryId: dishes } : { type: 'desk/select', ledgerId: legal, entryId: null } as Action
+      const phone = act(clock(first, 'phone-1', T0, T0 + 10 * MIN), 'phone-1', T0 + 10 * MIN, what === 'ledger' ? { type: 'entry/complete', id: report } : other)
+      const over = T0 + stop * MIN
+      const gone = act(clock(phone, 'phone-1', T0 + 10 * MIN, over), 'phone-1', over, { type: 'desk/standDown' })
+      const now = T0 + 45 * MIN
+      const there = run(clock(copy(phone), 'phone-1', T0 + 10 * MIN, now), { type: 'entry/note', id: dishes, text: 'ask about the date' }, now, 'mayorly-connector').state
+      const s2 = run(gone, { type: 'sync/merge', state: copy(there), syncedAt: T0, base: phone }, now + 10 * MIN, 'phone-1').state
+      sound(s2, now + 10 * MIN)
+      // As it is where nobody changed anything meanwhile.
+      const [told, plain] = [s2, gone].map((x) => ({ desk: x.desk.status, coins: balance(x), sittings: x.sittings.map((y) => [y.tomatoes, y.tokens, Object.values(y.ledgerTomatoes ?? {}).filter(Boolean)]), grown: x.entries.map((e) => [e.title, e.tomatoes]) }))
+      expect(told, `${what}, ${stop}`).toEqual(plain)
+    }
+  })
   it('gives back the coins the couch took after the pause', () => {
     const { s, hades } = account(12)
     const phone = act(s, 'phone-1', T0, { type: 'desk/select', leisureId: hades })

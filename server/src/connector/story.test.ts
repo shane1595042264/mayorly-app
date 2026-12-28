@@ -656,6 +656,13 @@ async function story(seed: number) {
     if (d.up && t.on === d.deviceId && d.state.desk.status === 'running' && d.state.desk.heldAt === null && (onIt || ran)) {
       t.unsure = t.away && told.some((x) => x.at > t.at && x.on !== d.deviceId && !server.heard.has(x))
       t.away = false
+      // Paused by itself meanwhile, by a lock or a sleep, it had gone no further than that.
+      let end = onIt ? was!.end : null
+      for (const x of d.state.segments) if (end !== null && x.start >= end && x.start - end <= 2 * SEC) end = x.end
+      if (end !== null && t.stop === null) {
+        t.stop = end
+        t.unsure = true
+      }
     }
     if (d.up) woke(d)
     d.sync.poke()
@@ -816,7 +823,7 @@ async function story(seed: number) {
   const either = new Set<string>()
   // A task that went to another ledger and was gone by the time its desk heard: that ledger's next one, or its own time. And
   // that one is what came next itself in the ledger it left, for a desk that had not heard that it went.
-  if (headings.across.size) for (const k of [...s.ledgers.map((l) => l.id), ...headings.across]) either.add(k)
+  if (headings.across.size) for (const k of [...s.ledgers.map((l) => l.id), 'none', ...headings.across]) either.add(k)
   // And those nobody can tell to the minute, with how far off they may be.
   const guess = new Map<string, number>()
   const loose = (k: string, ms: number) => void guess.set(k, (guess.get(k) ?? 0) + Math.abs(ms))
@@ -828,6 +835,7 @@ async function story(seed: number) {
     if (still && !t.beside) return
     const until = told[i + 1]?.at ?? now
     let stop = Math.min(until, t.stop ?? until)
+    let unsure = !!t.unsure
     // Its block's end, for a computer that was not there. One of an older app may have no end.
     const endOf = () => {
       const { runStartedAt, block, bankMs } = t.state.desk
@@ -839,6 +847,8 @@ async function story(seed: number) {
       const end = endOf()
       const over = Math.min(until, t.woke ?? until) - end
       if (over > SLEEP_GAP_MS) stop = Math.min(stop, end)
+      // Not that long, by what was told next: but whoever settled it may have heard of that only later.
+      else if (over > 0) unsure = true
       // To the second of that long: whether it had gone is anybody's guess.
       if (Math.abs(over - SLEEP_GAP_MS) < 2 * SEC) loose(onDeskId(t.state) ?? '', SLEEP_GAP_MS)
     }
@@ -876,12 +886,13 @@ async function story(seed: number) {
     }
     const { on: ran, runs } = run(() => Infinity)
     const { on: thought } = run(() => Infinity, true)
-    if (t.unsure && endOf() < stop) {
-      const all = stop
-      stop = endOf()
-      const { on: short } = run(() => Infinity)
-      stop = all
-      for (const [k, ms] of ran) loose(k, ms - (short.get(k) ?? 0))
+    // Whoever settled it may have had its block run out instead, sooner than this or later.
+    if (unsure) {
+      const here = stop
+      stop = Math.min(until, endOf())
+      const { on: other } = run(() => Infinity)
+      stop = here
+      for (const k of new Set([...ran.keys(), ...other.keys()])) loose(k, (ran.get(k) ?? 0) - (other.get(k) ?? 0))
     }
     before.push(...runs)
     for (const [k, ms] of ran) truth.set(k, (truth.get(k) ?? 0) + ms)

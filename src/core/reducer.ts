@@ -328,10 +328,11 @@ function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyStat
   const ranked = [...local.trash, ...local.entries].filter((e) => e.level !== undefined || e.sectionId !== undefined)
   if (ranked.length) {
     const here = new Map(ranked.map((e) => [e.id, e]))
-    // The next one of a series was written anew as the one before it was cleared there: it is like that one. Only one never
-    // seen here, though: of one that is known, having neither is how it is, and yesterday's took tomorrow's heading.
+    // The next one of a series was written anew by that app as the one before it was cleared there: it is like that one. So
+    // only one never seen here, and only where the one before it came without them: with them, whoever sent it knows of both.
     const known = new Set([...local.trash, ...local.entries].map((e) => e.id))
-    const series = new Map(ranked.flatMap((e) => (e.repeat ? [[seriesOfTask(e.id), e] as const] : [])))
+    const lost = new Set([...migrated.trash, ...migrated.entries].flatMap((e) => (e.level === undefined && e.sectionId === undefined ? [e.id] : [])))
+    const series = new Map(ranked.flatMap((e) => (e.repeat && lost.has(e.id) ? [[seriesOfTask(e.id), e] as const] : [])))
     const mine = (e: Entry) => here.get(e.id) ?? (e.repeat && !known.has(e.id) ? series.get(seriesOfTask(e.id)) : undefined)
     migrated.entries = migrated.entries.map((e) => rankBack(e, mine(e)))
     migrated.trash = migrated.trash.map((e) => rankBack(e, mine(e)))
@@ -524,10 +525,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const until = mine.off.find(([, to]) => to === Infinity)?.[0] ?? ctx.now
       local = reduce(state, { type: 'desk/tick' }, { ...ctx, now: Math.min(until, ctx.now) }, clerk).state
     }
+    let known: MayorlyState['segments'][number] | null = null
     if (theirs.since !== null && incoming.desk.status === 'running') {
       const run = incoming.segments.find((x) => x.end === null)
       // A run both have was ended here, knowing more: unless somebody had it since on a device this one had not heard of.
-      if (run && state.segments.some((x) => x.id === run.id) && ![...mine.off, ...mine.twice].some(([, to]) => to > run.start)) incoming = { ...incoming, segments: incoming.segments.filter((x) => x !== run) }
+      if (run && state.segments.some((x) => x.id === run.id) && ![...mine.off, ...mine.twice].some(([, to]) => to > run.start)) known = run
       else {
         // The desk went on elsewhere: this run of it ended there and then, or as far as it is known to have gone.
         const at = Math.min(theirs.since, ctx.now)
@@ -536,7 +538,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       }
     }
     local = without(local, incoming, mine.off, ctx.now)
+    const theirRuns = incoming.segments.filter((x) => x !== known)
     incoming = without(incoming, state, theirs.off, ctx.now)
+    // That run is here as it ended. Only now: the coins it took past that end, on the server's own replay, are told by it.
+    if (known) {
+      const [from, had] = [known.start, new Set(theirRuns.map((x) => x.id))]
+      incoming = { ...incoming, segments: incoming.segments.filter((x) => x.start < from || had.has(x.id)) }
+    }
     // Where one desk ran on two devices, each not hearing of the other, it is counted once, as the one that had it did.
     local = without(local, incoming, overlaps(mine.twice, local, incoming, { one: ctx.device }), ctx.now)
     incoming = without(incoming, local, overlaps(theirs.twice, incoming, local, { other: ctx.device }), ctx.now)

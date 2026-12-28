@@ -11,6 +11,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - Press n in an open ledger to write a task right there, under the heading you are on.
 - An import keeps the priorities and sections of Todoist, TickTick, Things and Reminders, and what you write out has both.
 - Voice, Siri, Claude and ChatGPT know both: make the dentist priority 1, put the ferns under Garden. A list you share shows its headings. <!-- phone: To Siri you can say "make the dentist priority 1" or "put the ferns under Garden". -->
+- A coin the couch had taken for time after you stopped it, on a phone without a signal, comes back. <!-- phone -->
 - Done with a daily task that is alone in its ledger, the desk no longer goes straight on with tomorrow's. It keeps that ledger's own time until you pick something. <!-- phone -->
 
 ## Your own calendars, Reminders, and nothing half typed lost

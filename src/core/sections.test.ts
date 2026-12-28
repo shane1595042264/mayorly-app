@@ -237,4 +237,15 @@ describe('a series, and the heading of one of it', () => {
       expect([a.sectionId, a.level, b.sectionId, b.level], type).toEqual([undefined, undefined, SHED, 1])
     }
   })
+  it('is not given to the next one by a copy that hears of both at once', () => {
+    const base = world('home: stretch every day')
+    const id = of(base, 'stretch').id
+    // Given a priority here, and done on a phone with no signal, which knew of none.
+    const here = run(base, NOW + 1000, { type: 'entry/update', id, patch: { level: 1, sectionId: SHED } })
+    const phone = mergeStates(run(base, NOW + 2000, { type: 'entry/complete', id }), here, NOW + 3000, 'phone', base)
+    const next = phone.entries.find((e) => e.doneAt === null)!
+    expect([phone.entries.find((e) => e.id === id)!.level, next.level, next.sectionId]).toEqual([1, undefined, undefined])
+    const took = run(here, NOW + 4000, { type: 'sync/replace', state: structuredClone(phone) }).entries.find((e) => e.id === next.id)!
+    expect([took.level, took.sectionId]).toEqual([undefined, undefined])
+  })
 })
