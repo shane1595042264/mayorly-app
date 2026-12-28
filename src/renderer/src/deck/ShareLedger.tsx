@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, UserPlus, UsersThree, X } from '@phosphor-icons/react'
-import type { Entry, Ledger } from '@core/index'
+import { ChatCircleDots, Check, Copy, UserPlus, UsersThree, X } from '@phosphor-icons/react'
+import { lastSaid, talkOn, type Entry, type Ledger } from '@core/index'
 import { bySaid, shareBook, SHARE_SAYS, type ShareAsk, type Shared } from '../../../shared/share'
 import { bridge } from '../bridge'
 import { say, useDialog } from '../lib/a11y'
 import { onShare, requestSettings, takeShare } from '../lib/deckTab'
+import { Talk } from '../lib/Talk'
 import { tip } from '../lib/tips'
-import { useAccount } from '../store'
+import { dispatch, useAccount } from '../store'
 import { ui9Frame } from './ui9'
 import '../styles/share.css'
 
@@ -33,10 +34,28 @@ export function SharedMark({ ledgerId, size = 12, words = false }: { ledgerId: s
   return <span className="shared-mark" role="img" aria-label={title} title={title}><UsersThree size={size} weight="fill" aria-hidden />{words && <span aria-hidden>Shared</span>}</span>
 }
 
-/** On a task a guest added: by Sam. */
-export function ByChip({ e }: { e: Pick<Entry, 'by'> }) {
+/** On a task a guest added: by Sam. And where the last word about it is somebody else's, that. */
+export function ByChip({ e }: { e: Pick<Entry, 'by' | 'talk'> }) {
   const by = bySaid(e)
-  return by ? <span className="row-fact is-by" title="Added by somebody you share this ledger with"><UserPlus size={12} aria-hidden /> {by}</span> : null
+  const last = lastSaid(e)
+  return (
+    <>
+      {by && <span className="row-fact is-by" title="Added by somebody you share this ledger with"><UserPlus size={12} aria-hidden /> {by}</span>}
+      {last && <span className="row-fact is-by is-talk" title={`${last.by}: ${last.text}`}><ChatCircleDots size={12} weight="fill" aria-hidden /> <span>{last.by}: {last.text}</span></span>}
+    </>
+  )
+}
+
+/** What was said about a task on its shared list, in its sheet. Not there for one nobody else can see. */
+export function TalkOf({ e }: { e: Entry }) {
+  const shared = useShared(e.ledgerId ?? '')
+  if (!shared && !talkOn(e, e.ledgerId).length) return null
+  return (
+    <div className="sheet-talk">
+      <span className="field-label caps">On the shared list</span>
+      <Talk e={e} button="btn" onSay={(text) => dispatch({ type: 'entry/say', id: e.id, text })} onUnsay={(x) => dispatch({ type: 'entry/unsay', id: e.id, sayId: x.id })} />
+    </div>
+  )
 }
 
 /** Share, on a ledger's page and in its form. Not there in a build with no server behind it. */
@@ -146,6 +165,7 @@ function ShareCard({ ledger, close }: { ledger: Ledger; close: () => void }) {
               </div>
               <label className="check"><input type="checkbox" checked={now.notes} disabled={busy} onChange={(e) => choose({ notes: e.target.checked })} /><span className="check-box" aria-hidden /><span>{SHARE_SAYS.notes}</span></label>
             </div>
+            {now.edit && <p className="field-help">{SHARE_SAYS.together}</p>}
             {error && <p className="field-help field-error">{error}</p>}
             {!error && told && <p className="field-help">{told}</p>}
             <footer className="share-foot">

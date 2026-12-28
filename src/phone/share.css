@@ -8,3 +8,13 @@
 .share-seg .seg button { height: auto; min-height: 36px; padding: 4px 10px; line-height: 1.2; }
 .share-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .share-acts .btn { flex: 1 1 130px; justify-content: center; }
+/* What is said about a task on its list (lib/Talk.tsx), in its sheet. */
+.talk { display: grid; gap: 10px; }
+.talk-lines { display: grid; margin: 0; padding: 4px 0; list-style: none; border-radius: 14px; background: var(--surface); }
+.talk-lines li { display: flex; align-items: baseline; gap: 8px; padding: 7px 4px 7px 14px; font-size: calc(15 * var(--px)); line-height: 1.4; color: var(--text); }
+.talk-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.talk-words b { margin-right: 4px; font-weight: 600; }
+.talk-lines time { flex: none; font-size: calc(12 * var(--px)); color: var(--meta); }
+.talk-x { flex: none; align-self: center; display: grid; place-items: center; width: 40px; height: 34px; color: var(--meta); }
+.talk-new { display: flex; gap: 8px; }
+.talk-new input { flex: 1; min-width: 0; }

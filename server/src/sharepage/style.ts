@@ -32,10 +32,20 @@ ul { list-style: none; }
 .line { display: flex; align-items: flex-start; }
 .words { flex: 1; min-width: 0; padding: 14px 14px 13px 0; }
 .look .words, .still .words { padding-left: 16px; }
-.title, .note { overflow-wrap: anywhere; }
+.title, .note, .does { overflow-wrap: anywhere; }
 .due { display: block; color: var(--meta); font-size: 14px; }
 .due.late { color: var(--late); }
 .note { color: var(--muted); font-size: 15px; white-space: pre-wrap; padding-top: 5px; }
+.does { font-size: 14px; font-weight: 600; }
+.does::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--ring); }
+.talk { font-size: 15px; color: var(--muted); padding-top: 5px; }
+.talk li { overflow-wrap: anywhere; padding: 2px 0; }
+.talk b { color: var(--text); font-weight: 600; white-space: pre-wrap; }
+.more { flex: none; display: grid; place-items: center; width: 50px; height: 52px; color: var(--meta); }
+.more svg { display: block; width: 22px; height: 22px; fill: currentColor; }
+.more[aria-expanded="true"] { color: var(--text); }
+.do { display: flex; flex-wrap: wrap; gap: 9px; padding: 2px 14px 14px 54px; }
+.do form { flex: 1 1 250px; display: flex; gap: 9px; }
 button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 .tick { flex: none; display: grid; place-items: center; width: 54px; height: 52px; }
 .tick i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ring); color: transparent; transition: background 120ms, transform 160ms cubic-bezier(0.3, 1.8, 0.5, 1); }

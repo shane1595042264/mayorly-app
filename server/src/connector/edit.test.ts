@@ -24,6 +24,7 @@ type MayorlyState = ReturnType<typeof emptyState>
 const REACHED: Record<Action['type'], string | { not: string }> = {
   'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
   'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': 'mayorly_update_entry', 'entry/next': 'mayorly_update_entry',
+  'entry/say': { not: 'other people read it: what is said to them is the person\'s own to write' }, 'entry/unsay': { not: 'the same' },
   'entry/subtask-move': { not: 'checklist gives the whole list, in its order' }, 'entry/subtask-promote': { not: 'mayorly_create_entry, and remove_checklist' }, 'entry/duplicate': { not: 'mayorly_create_entry with the same fields' },
   'entry/cue-add': 'mayorly_update_entry', 'entry/cue-delete': 'mayorly_update_entry', 'entry/cue-edit': { not: 'switch_rules rewrites the list' }, 'entry/watch': 'mayorly_update_entry', 'entry/move': 'mayorly_update_entry',
   'task/file-add': { not: 'its bytes are on the device it was added on; an agent reads its name' }, 'task/file-remove': { not: 'only somebody who can see it says what goes' }, 'task/file-rename': { not: 'only somebody who can see it says what it is' },

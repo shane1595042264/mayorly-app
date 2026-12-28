@@ -96,6 +96,17 @@ export interface Entry {
   offCalendar?: boolean
   /** Who added it, by the name they gave: somebody the ledger is shared with by a link (shared/share.ts). Missing is the person themselves. */
   by?: string
+  /** What was written under it on a shared ledger's list, the oldest first (core/talk.ts). */
+  talk?: Said[]
+}
+
+/** A line under a task on a shared list: by whom (missing is the person whose list it is), and on which ledger's list, since a task may be moved to another. */
+export interface Said {
+  id: Id
+  by?: string
+  text: string
+  at: Epoch
+  list: Id
 }
 
 /** A picture or a file on a task. Its bytes lie beside the save and on the server, under its id, which is their sha256. */
@@ -118,6 +129,8 @@ export interface Wait {
   kind: 'waiting' | 'someday'
   on?: Id
   said?: string
+  /** The ledger on whose shared list somebody took it: `said` is their name, and that list says it is theirs. */
+  list?: Id
   at: Epoch
 }
 

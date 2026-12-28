@@ -32,7 +32,7 @@ export const PAGE = `<!doctype html>
 </header>
 <form id="who" hidden>
 <label for="called">Who is this?</label>
-<p>It goes on what you add. Any name will do.</p>
+<p>It goes on what you add, take and write. Any name will do.</p>
 <div><input id="called" type="text" maxlength="40" autocomplete="given-name" autocapitalize="words" enterkeyhint="done"><button class="btn main" type="submit">That is me</button><button class="btn" type="button" id="skip">Skip</button></div>
 </form>
 <p id="empty" class="empty" hidden>Add what is needed next.</p>

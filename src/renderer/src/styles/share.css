@@ -15,3 +15,18 @@
 .share .field-help { margin: 14px 0 0; }
 .share-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .row-fact.is-by { color: var(--ink-2); }
+.row-fact.is-talk { max-width: 260px; }
+.row-fact.is-talk span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* What is said about a task on its list (lib/Talk.tsx), in its sheet. */
+.sheet-talk { display: grid; gap: 6px; min-width: 0; margin-top: 4px; }
+.talk { display: grid; gap: 8px; }
+.talk-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.talk-lines li { display: flex; align-items: baseline; gap: 8px; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+.talk-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.talk-words b { margin-right: 4px; font-weight: 600; color: var(--ink); }
+.talk-lines time { flex: none; font-size: 12px; color: var(--ink-3); }
+.talk-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.talk-x:hover { color: var(--ink); }
+.talk-new { display: flex; gap: 8px; }
+.talk-new input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--glass-3); color: var(--ink); font-size: 14px; }
+.talk-new .btn { height: 34px; }

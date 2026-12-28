@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
+import { ChatCircleDots, ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, lastSaid, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
 import { isList } from '../../shared/chores'
 import { tasksMarkdown } from '../../shared/export'
 import { startOfDayIn } from '../../shared/windows'
@@ -21,7 +21,7 @@ import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
 import { startFiles } from '../files'
 import { FileLook, lookAt, lookAway, useLook } from './FileLook'
 import { spring } from './motion'
-import { ByGuest } from './ShareLedger'
+import { ByGuest, TalkOf } from './ShareLedger'
 import { AddLine, Kept, LedgerDot, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
 import { titleShown } from '../../shared/links'
 
@@ -55,11 +55,12 @@ const Said = ({ show, say, icon, className }: { show?: string; say: string; icon
 )
 
 /** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
-export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files'> & { estimateMin?: number | null }; now: number; tz: string }) {
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files'> & Pick<Entry, 'talk'> & { estimateMin?: number | null }; now: number; tz: string }) {
   const s = useMayorly()
   const has = hasOf(t, now, tz)
   const tags = t.tags ?? []
-  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length) return null
+  const last = lastSaid(t)
+  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length && !last) return null
   const waits = t.wait ? waitSaid(s, t.wait) : ''
   return (
     <span className="row-sub marks">
@@ -72,6 +73,7 @@ export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' |
       {has.steps && <Said show={`${has.steps.done}/${has.steps.of}`} say={`${has.steps.done} of ${has.steps.of} steps done`} icon={<ListChecks size={14} />} />}
       {has.notes && <Said say="has notes" icon={<NoteBlank size={13} />} />}
       {!!t.files?.length && <Said show={String(t.files.length)} say={t.files.length === 1 ? '1 picture or file' : `${t.files.length} pictures and files`} icon={<Paperclip size={13} />} />}
+      {last && <Said show={last.by} say={`${last.by} wrote: ${last.text}`} icon={<ChatCircleDots size={14} weight="fill" />} />}
       {tags.map((x) => <Said key={x} show={x} say={`tagged ${x}`} icon={<Hash size={12} />} />)}
     </span>
   )
@@ -174,6 +176,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
         <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
         {!onDesk && <button type="button" className="btn" onClick={go(putOff)}><SunHorizon size={18} />{isPutOff(e, now) ? 'Today' : 'Tomorrow'}</button>}
       </div>
+      <TalkOf e={e} />
       <Next t={e} />
       <Checklist t={e} />
       <Notes t={e} />

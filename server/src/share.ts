@@ -138,7 +138,7 @@ export function guestEdit(raw: unknown, link: Pick<Link, 'ledgerId'> & ShareChoi
   return done(raw, before, after, now, answer(after))
 }
 
-/** One more added by this link today, or false when that would be too many. */
+/** One more task or line written by this link today, or false when that would be too many. */
 async function mayAdd(link: Link): Promise<boolean> {
   const { rows } = await pool.query(
     `UPDATE shares SET added = CASE WHEN added_on = CURRENT_DATE THEN added + 1 ELSE 1 END, added_on = CURRENT_DATE
@@ -275,7 +275,7 @@ export function mountShare(app: Hono<{ Variables: AuthVars }>) {
     if (limited(link.token, counts.writesByLink, MOST.writesByLink)) return c.json(SLOWLY, 429)
     const a = readAct(said, idOf)
     if (!a) return c.json({ error: 'Nothing was asked that can be done here.' }, 400)
-    if (a.act === 'add' && link.edit && !(await mayAdd(link))) return c.json({ error: `${ADDED_A_DAY} were added to this list today, and that is as many as a day takes.` }, 429)
+    if ((a.act === 'add' || a.act === 'say') && link.edit && !(await mayAdd(link))) return c.json({ error: `${ADDED_A_DAY} things were written on this list today, and that is as many as a day takes.` }, 429)
     const by = guestName((said as { name?: unknown }).name)
     try {
       const r = await writeNext(link.userId, writtenBy(by), (raw, now) => asking.run({ user: link.userId }, () => guestEdit(raw, link, a, by, now)))

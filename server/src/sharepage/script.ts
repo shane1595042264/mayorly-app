@@ -56,13 +56,14 @@ const el = (tag, cls, text) => {
   return x
 }
 const CHECK = 'M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z'
-function mark() {
+const CHAT = 'M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-4-1.08,7.85,7.85,0,0,0-2.53.42L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Zm12-88a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm-44,0a12,12,0,1,1-12-12A12,12,0,0,1,96,128Zm88,0a12,12,0,1,1-12-12A12,12,0,0,1,184,128Z'
+function mark(d) {
   const ns = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(ns, 'svg')
   svg.setAttribute('viewBox', '0 0 256 256')
   svg.setAttribute('aria-hidden', 'true')
   const path = document.createElementNS(ns, 'path')
-  path.setAttribute('d', CHECK)
+  path.setAttribute('d', d)
   svg.append(path)
   const i = el('i')
   i.append(svg)
@@ -106,7 +107,7 @@ function lineOf(edit, press) {
     tick.type = 'button'
     tick.setAttribute('role', 'checkbox')
     tick.setAttribute('aria-labelledby', title.id)
-    tick.append(mark())
+    tick.append(mark(CHECK))
     tick.addEventListener('click', () => press(tick.getAttribute('aria-checked') !== 'true', tick))
     line.append(tick)
   }
@@ -121,18 +122,121 @@ function checked(li, on, tick) {
 function taskRow(done) {
   return (x) => {
     const li = el('li')
-    li.append(lineOf(list ? list.edit : edits, (on, tick) => {
+    const may = list ? list.edit : edits
+    li.append(lineOf(may, (on, tick) => {
       checked(li, on, tick)
       act({ act: on ? 'tick' : 'untick', id: x.id }, { act: on ? 'untick' : 'tick', id: x.id })
     }))
+    if (may && !done) li.firstChild.append(opener(li, x.id))
     return li
   }
 }
+
+// ---- Who does it, and what is said about it ----
+
+const mine = () => name || 'A guest'
+/** A word about something needs somebody it is from. */
+function known() {
+  if (name !== null) return true
+  $('who').scrollIntoView({ block: 'center' })
+  $('called').focus({ preventScroll: true })
+  say('First: who is this?')
+  return false
+}
+function opener(li, id) {
+  const b = el('button', 'more')
+  b.type = 'button'
+  b.append(mark(CHAT))
+  b.setAttribute('aria-expanded', 'false')
+  b.addEventListener('click', () => {
+    const was = li.querySelector('.do')
+    b.setAttribute('aria-expanded', String(!was))
+    if (was) return was.remove()
+    li.append(panel(li, id))
+    offer(li)
+    li.scrollIntoView({ block: 'nearest' })
+  })
+  return b
+}
+/** Under a task that was opened: taking it, and writing about it. */
+function panel(li, id) {
+  const box = el('div', 'do')
+  const take = el('button', 'btn take')
+  take.type = 'button'
+  take.addEventListener('click', () => {
+    const x = li.item
+    if (!x.who && !known()) return
+    const [to, back] = x.who ? ['leave', 'take'] : ['take', 'leave']
+    fillTask(false)(li, Object.assign({}, x, { who: x.who ? '' : mine(), free: !!x.who }))
+    act({ act: to, id }, { act: back, id })
+  })
+  const form = el('form')
+  const word = el('input')
+  word.type = 'text'
+  word.maxLength = 500
+  word.placeholder = 'Write about it'
+  word.autocomplete = 'off'
+  word.enterKeyHint = 'send'
+  word.setAttribute('aria-label', 'Write about ' + li.item.title)
+  const send = el('button', 'btn', 'Send')
+  form.append(word, send)
+  form.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const text = word.value.trim()
+    if (!text || !known()) return
+    const key = newKey()
+    word.value = ''
+    const x = li.item
+    fillTask(false)(li, Object.assign({}, x, { talk: (x.talk || []).concat({ id: key, by: mine(), text }) }))
+    act({ act: 'say', id, key, text }, { act: 'unsay', id, key }, text, word)
+  })
+  box.append(take, form)
+  return box
+}
+/** The button of one that is open says what it does now. Who has it gives it back; what waits for something else has none. */
+function offer(li) {
+  const take = li.querySelector('.take')
+  if (!take) return
+  const x = li.item
+  take.hidden = !x.free && x.who !== mine()
+  set(take, x.who ? 'Not me after all' : 'I will do it')
+}
+/** A line of its own in a row, there only while there is something in it. */
+function bit(words, cls, text, before) {
+  let one = words.querySelector('.' + cls)
+  if (!text) return void (one && one.remove())
+  if (!one) {
+    one = el('p', cls)
+    one.dir = 'auto'
+    words.insertBefore(one, before ? words.querySelector(before) : null)
+  }
+  set(one, text)
+}
+function talked(words, all) {
+  let ul = words.querySelector('.talk')
+  if (!all || !all.length) return void (ul && ul.remove())
+  if (!ul) {
+    ul = el('ul', 'talk')
+    words.append(ul)
+  }
+  fit(ul, all, () => {
+    const li = el('li')
+    li.dir = 'auto'
+    li.append(el('b'), el('span'))
+    return li
+  }, (li, x) => {
+    set(li.firstChild, (x.by || 'The owner') + ': ')
+    set(li.lastChild, x.text)
+  })
+}
 function fillTask(done) {
   return (li, x) => {
+    li.item = x
     const line = li.firstElementChild
-    const words = line.lastElementChild
+    const words = line.querySelector('.words')
     const tick = line.querySelector('.tick')
+    const more = line.querySelector('.more')
+    if (more) more.setAttribute('aria-label', 'Take or write about ' + x.title)
     set(words.firstElementChild, x.title)
     checked(li, done, tick)
     let due = words.querySelector('.due')
@@ -149,21 +253,16 @@ function fillTask(done) {
       due.remove()
       if (tick) tick.removeAttribute('aria-describedby')
     }
-    let note = words.querySelector('.note')
-    if (x.notes) {
-      if (!note) {
-        note = el('p', 'note')
-        note.dir = 'auto'
-        words.append(note)
-      }
-      set(note, x.notes)
-    } else if (note) note.remove()
+    bit(words, 'does', x.who && x.who + ' does it', '.note, .talk')
+    bit(words, 'note', x.notes, '.talk')
+    talked(words, x.talk)
+    offer(li)
     let lines = li.querySelector('.lines')
     if (!x.lines) return void (lines && lines.remove())
     if (!lines) {
       lines = el('ul', 'lines')
       lines.setAttribute('aria-labelledby', words.firstElementChild.id)
-      li.append(lines)
+      line.after(lines)
     }
     fit(lines, x.lines, (l) => {
       const one = el('li')
@@ -282,7 +381,7 @@ function takeBack() {
 // ---- What is done ----
 
 /** One after another, in the order they were done. back is what undoes it; typed goes back into its box when it did not work. */
-function act(what, back, typed) {
+function act(what, back, typed, box) {
   busy++
   loop++
   if (held) held.abort()
@@ -306,7 +405,8 @@ function act(what, back, typed) {
         if (row) row.scrollIntoView({ block: 'nearest' })
       }
     } else {
-      if (typed && !$('line').value) $('line').value = typed
+      const into = box || $('line')
+      if (typed && !into.value) into.value = typed
       say(r ? r.said.error || 'That did not work. Try again in a moment.' : 'No connection. That was not saved.')
       if (!busy) {
         if (last) draw(last)

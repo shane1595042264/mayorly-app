@@ -151,9 +151,9 @@ export const HOW: readonly How[] = [
   },
   {
     id: 'share', title: 'Share a list with somebody',
-    says: 'Open the ledger on the Shelf and press {shelf.share}: a link comes up to copy. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them.',
-    phone: 'Open the ledger under Ledgers and tap Share: a link to send. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them.',
-    also: 'family, partner, household, groceries, shopping list, together, collaborate, invite, link',
+    says: 'Open the ledger on the Shelf and press {shelf.share}: a link comes up to copy. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them, say "I will do it", and write under a task; you answer in its sheet.',
+    phone: 'Open the ledger under Ledgers and tap Share: a link to send. Whoever has it sees that one ledger in any browser, with no account and nothing to install, and can add and tick off if you let them, say "I will do it", and write under a task; you answer in its sheet.',
+    also: 'family, partner, household, groceries, shopping list, together, collaborate, invite, link, assign, comment, delegate, chat',
   },
   {
     id: 'next', title: 'Leave a note for when you come back',

@@ -4,6 +4,13 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Who does it, and what is said about it
+
+- On a list you share, people can take a task, "I will do it", and write under it. You read that in the task's sheet and answer there, and the tomato tells you: "Sam on Milk: only the small ones left". <!-- phone -->
+- A task somebody took waits for them, out of your flow, until they give it back. Give one to somebody yourself by writing their name under Waits for. <!-- phone -->
+- The day a week begins on can be chosen: Settings, Calendar, Clock and week. <!-- phone: The day a week begins on can be chosen: Calendar, the sliders at the top. -->
+- Quitting no longer leaves a crash report behind that Mayorly then asks you about.
+
 ## The clock you read, and copies you can put back
 
 - Times are written the way your computer or phone writes them, 5:00 PM or 17:00, dates in the order of your region, and a week begins on the day it begins there. Settings, Calendar, Clock has the other one. You can still type either. <!-- phone: Times are written the way your region writes them, 5:00 PM or 17:00. Settings, Look and text has the other one if you want it. -->

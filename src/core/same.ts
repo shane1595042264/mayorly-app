@@ -52,5 +52,5 @@ export const bothSettings: Both = (key, was, mine, theirs) =>
 /** An entry or a couch item: its checklist, its files and its switch rules are lists, and of one both made, what only one of them filled in counts. */
 export const bothTask: Both = (key, was, mine, theirs) =>
   was === undefined && theirs === null ? mine
-  : key === 'subtasks' || key === 'files' ? threeWayList(list<{ id: string }>(was), list<{ id: string }>(mine), list<{ id: string }>(theirs), (x) => x.id)
+  : key === 'subtasks' || key === 'files' || key === 'talk' ? threeWayList(list<{ id: string }>(was), list<{ id: string }>(mine), list<{ id: string }>(theirs), (x) => x.id)
   : key === 'cues' ? threeWayList(list<string>(was), list<string>(mine), list<string>(theirs), (x) => x) : theirs

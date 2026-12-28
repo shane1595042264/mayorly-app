@@ -55,7 +55,7 @@ export function cleanWait(raw: unknown, now: number): Wait | null {
   const said = typeof w.said === 'string' ? cut(w.said.replace(/\s+/g, ' ').trim(), 120) : ''
   const at = typeof w.at === 'number' && Number.isFinite(w.at) ? Math.min(w.at, now) : now
   if (w.kind === 'someday') return { kind: 'someday', at }
-  return { kind: 'waiting', at, ...(typeof w.on === 'string' && w.on ? { on: w.on } : said ? { said } : {}) }
+  return { kind: 'waiting', at, ...(typeof w.on === 'string' && w.on ? { on: w.on } : said ? { said, ...(typeof w.list === 'string' && w.list ? { list: w.list } : {}) } : {}) }
 }
 /** Tags and a wait as they should be, of a save that has them; nothing for one that has none, or a load would write each task anew. */
 export function factsOf(e: Pick<Entry, 'tags' | 'wait' | 'createdAt'>): Partial<Pick<Entry, 'tags' | 'wait'>> {

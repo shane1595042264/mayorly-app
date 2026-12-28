@@ -49,7 +49,7 @@ describe('what a link shows', () => {
       { type: 'entry/update', id, patch: { wait: { kind: 'waiting', on: of(s, 'call the dentist').id, at: NOW }, rush: true } }, { type: 'desk/deploy', mode: 'pomodoro', supersetId: null, entryId: id, ledgerId: idOf(s), leisureId: null } as Action)
     const list = seen(s)!
     expect(Object.keys(list).sort()).toEqual(['color', 'done', 'edit', 'more', 'name', 'open'])
-    expect(list.open).toEqual([{ id, title: 'milk' }])
+    expect(list.open).toEqual([{ id, title: 'milk', free: true }])
     for (const word of ['dentist', 'Private', 'errand', 'counter', 'blue', 'rings', 'What is']) expect(JSON.stringify(list)).not.toContain(word)
   })
   it('has notes only where the owner said so', () => {

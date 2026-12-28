@@ -1,10 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ArrowsClockwise, Check, Copy, Export, LinkBreak, LinkSimple, UserPlus, UsersThree } from '@phosphor-icons/react'
-import type { Entry, Ledger } from '@core/index'
+import { talkOn, type Entry, type Ledger } from '@core/index'
 import { bySaid, SHARE_SAYS, type ShareAsk, type Shared } from '../../shared/share'
 import { accountsAvailable, useAccount } from '../account'
 import { refuse, tap } from '../feel'
+import { Talk } from '../../renderer/src/lib/Talk'
 import { canSend, send, shareDemo, shares } from '../share'
+import { act } from '../store'
 import { Seg, SettingRow, Sheet, Toggle, useArm } from './parts'
 import '../share.css'
 
@@ -31,6 +33,18 @@ export function SharedMark({ ledgerId, size = 15 }: { ledgerId: string; size?: n
 export function ByGuest({ e }: { e: Pick<Entry, 'by'> }) {
   const by = bySaid(e)
   return by ? <span className="by-guest"><UserPlus size={13} aria-hidden />{by}</span> : null
+}
+
+/** What was said about a task on its shared list, in its sheet. Not there for one nobody else can see. */
+export function TalkOf({ e }: { e: Entry }) {
+  const shared = useShares().some((x) => x.ledgerId === e.ledgerId)
+  if (!shared && !talkOn(e, e.ledgerId).length) return null
+  return (
+    <>
+      <h3 className="section-title">On the shared list</h3>
+      <Talk e={e} button="btn" box="field" onSay={(text) => { tap(); act({ type: 'entry/say', id: e.id, text }) }} onUnsay={(x) => { tap(); act({ type: 'entry/unsay', id: e.id, sayId: x.id }) }} />
+    </>
+  )
 }
 
 export function ShareSheet({ ledger, onClose }: { ledger: Ledger; onClose: () => void }) {
@@ -86,6 +100,7 @@ export function ShareSheet({ ledger, onClose }: { ledger: Ledger; onClose: () =>
           <div className="list" style={{ marginTop: 12 }}>
             <SettingRow title="With notes" sub={SHARE_SAYS.notes}><Toggle on={now.notes} disabled={busy} onChange={(on) => choose({ notes: on })} label={SHARE_SAYS.notes} /></SettingRow>
           </div>
+          {now.edit && <p className="help">{SHARE_SAYS.together}</p>}
           <p className={error ? 'error' : 'help'} role="status" style={{ margin: '12px 0' }}>{error ?? (copied ? 'Copied' : told)}</p>
           {shared ? (
             <div className="menu">

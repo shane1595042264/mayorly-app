@@ -24,6 +24,7 @@ import { addDays, askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, 
 import { choreLine, repeatText } from './chorewords'
 import { cleanReminders } from './reminders-settings'
 import { cleanViews } from './keptviews'
+import { cleanBy, saidLine, TALK_MOST, talkBack } from './talk'
 import { movedAlong, reminderLine } from './reminders'
 import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
@@ -64,6 +65,9 @@ export type Action =
   | { type: 'entry/note'; id: Id; text: string }
   /** Where you left off on it, or what comes next: a line; empty takes it away. */
   | { type: 'entry/next'; id: Id; text: string }
+  /** A line under a task on its ledger's shared list: a guest's by their name, else the person's own. */
+  | { type: 'entry/say'; id: Id; text: string; sayId?: Id; by?: string; /** When it was said, and on which list, for one that is put back. */ at?: Epoch; list?: Id }
+  | { type: 'entry/unsay'; id: Id; sayId: Id }
   /** A picture or a file on an entry or a couch item: what it is called and the id of its bytes, which are kept elsewhere (core/files.ts). `to`: back at this place. */
   | { type: 'task/file-add'; id: Id; file: FileRef; to?: number }
   | { type: 'task/file-remove'; id: Id; fileId: string }
@@ -254,8 +258,6 @@ export interface Result {
   events: HudEvent[]
 }
 
-/** A name as an entry keeps it: one line of 40 characters. '' for what is none. */
-export const cleanBy = (raw: unknown): string => (typeof raw === 'string' ? cut(raw.replace(/[\s\p{Cc}]+/gu, ' ').trim(), 40).trim() : '')
 /** Another copy's entry, with who added it as it should be: nobody can take that off, so where it is missing an app that does not know of it left it out. */
 function withBy<T extends Entry>(theirs: T, mine: string | undefined): T {
   const by = cleanBy(theirs.by) || mine
@@ -281,6 +283,12 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
   const added = new Map([...local.entries, ...local.trash].flatMap((e) => (e.by ? [[e.id, e.by] as const] : [])))
   migrated.entries = migrated.entries.map((e) => withBy(e, added.get(e.id)))
   migrated.trash = migrated.trash.map((e) => withBy(e, added.get(e.id)))
+  // And for what was said under one on a shared list.
+  const said = new Map([...local.entries, ...local.trash].flatMap((e) => (e.talk ? [[e.id, e] as const] : [])))
+  if (said.size) {
+    migrated.entries = migrated.entries.map((e) => talkBack(e, said.get(e.id)))
+    migrated.trash = migrated.trash.map((e) => talkBack(e, said.get(e.id)))
+  }
   // And for files on a task, by an app from before those: of what it wrote anew it left them out.
   if ([local.entries, local.leisure, local.trash].some((list) => list.some((x) => x.files !== undefined))) {
     const back = <T extends { id: Id; files?: FileRef[] }>(theirs: T[], here: T[]) => {
@@ -659,6 +667,21 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       else delete e.notes
       break
     }
+    case 'entry/say': {
+      const e = s.entries.find((x) => x.id === action.id)
+      const text = saidLine(action.text)
+      const list = action.list ?? e?.ledgerId
+      if (!e || !text || !list || (e.talk?.length ?? 0) >= TALK_MOST || e.talk?.some((x) => x.id === action.sayId)) break
+      const by = cleanBy(action.by)
+      e.talk = [...(e.talk ?? []), { id: action.sayId ?? ctx.newId(), text, at: action.at ?? ctx.now, list, ...(by ? { by } : {}) }].sort((a, b) => a.at - b.at)
+      break
+    }
+    case 'entry/unsay': {
+      const e = s.entries.find((x) => x.id === action.id)
+      // The list stays though it is empty: a task with none at all is one an older app wrote (talkBack).
+      if (e?.talk?.some((x) => x.id === action.sayId)) e.talk = e.talk.filter((x) => x.id !== action.sayId)
+      break
+    }
     case 'entry/next': {
       const e = taskOf(s, action.id)
       if (!e) break
@@ -688,7 +711,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/duplicate': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e) break
-      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, by: _b, ...same } = e
+      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, by: _b, talk: _t, ...same } = e
       under(s, e, {
         ...same, id: ctx.newId(), createdAt: now, doneAt: null, tomatoes: 0,
         ...(e.subtasks ? { subtasks: e.subtasks.map((t) => ({ ...t, id: ctx.newId(), done: false })) } : {}),

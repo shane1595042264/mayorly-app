@@ -20,7 +20,7 @@ import { CueCount, CueToggle, Cues } from './Cues'
 import { DueChip, DuePop, OftenField, OftenPop, WhenField } from './DueBox'
 import { Linked, openLink } from '../lib/Linked'
 import { FactChips, TagsField, TagsPop, WaitField, WaitPop } from './FactBoxes'
-import { ByChip } from './ShareLedger'
+import { ByChip, TalkOf } from './ShareLedger'
 import { LedgerSelect } from './LedgerSelect'
 import { NotesAndSteps } from '../hud/Drawer'
 import { hotkeyLabel } from '../lib/keys'
@@ -225,7 +225,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
-        {(e.by || e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.tags?.length || linksOf(e).length) ? (
+        {(e.by || e.talk?.length || e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.tags?.length || linksOf(e).length) ? (
           <span className="row-facts">
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
@@ -322,9 +322,9 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
   useEffect(() => { reveal(box.current); reveal(box.current?.closest<HTMLElement>('[data-row]')?.querySelector<HTMLElement>('.row-main') ?? null) }, [])
   return (
     <div className="row-sheet" ref={box}>
-      <div className="row-sheet-write"><NotesAndSteps task={e} autoFocus={false} /></div>
+      <div className="row-sheet-write"><NotesAndSteps task={e} autoFocus={false} /><TalkOf e={e} /></div>
       <div className="row-sheet-facts">
-        <ByChip e={e} />
+        <ByChip e={{ by: e.by }} />
         <label className="sheet-field"><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
         <label className="sheet-field"><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
         <label className="sheet-field"><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>

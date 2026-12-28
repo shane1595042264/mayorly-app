@@ -1807,6 +1807,11 @@ function drawerBack(id: Id, was: Entry | LeisureItem, is: Entry | LeisureItem): 
   if (!alike(was.notes, is.notes)) out.push({ type: 'entry/note', id, text: was.notes ?? '' })
   if (!alike(was.next, is.next)) out.push({ type: 'entry/next', id, text: was.next ?? '' })
   if (!alike(was.watch, is.watch)) out.push({ type: 'entry/watch', id, watch: was.watch ?? null })
+  const [said, says] = [(was as Entry).talk ?? [], (is as Entry).talk ?? []]
+  if (!alike(said, says)) {
+    out.push(...says.filter((x) => !said.some((y) => y.id === x.id)).map((x): Action => ({ type: 'entry/unsay', id, sayId: x.id })))
+    out.push(...said.filter((x) => !says.some((y) => y.id === x.id)).map((x): Action => ({ type: 'entry/say', id, sayId: x.id, text: x.text, at: x.at, list: x.list, ...(x.by ? { by: x.by } : {}) })))
+  }
   const [a, b] = [was.cues ?? [], is.cues ?? []]
   if (!alike(a, b)) out.push(...b.map((): Action => ({ type: 'entry/cue-delete', id, index: 0 })), ...a.map((text): Action => ({ type: 'entry/cue-add', id, text })))
   return out

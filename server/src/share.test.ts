@@ -202,6 +202,24 @@ describe('a guest with the link', () => {
     expect((await sam.act({ act: 'undo', key: k })).said).toBe('Took back Jam')
     await soon(() => expect(home.state.trash.map((e) => e.title)).toContain('Jam'))
   })
+  it('takes a task and writes under one, and the owner has both and answers there', async () => {
+    const [sam, kim] = [guest(tokenOf(await share()), 'Sam'), guest(tokenOf(await share()), 'Kim')]
+    const eggs = home.task('eggs')!.id
+    const took = await sam.act({ act: 'take', id: eggs })
+    expect(took.list.open.find((t: { id: string }) => t.id === eggs)).toMatchObject({ who: 'Sam' })
+    expect(await kim.act({ act: 'take', id: eggs })).toMatchObject({ status: 409, error: 'Sam has that one.' })
+    const k = key()
+    for (let i = 0; i < 2; i++) await kim.act({ act: 'say', id: eggs, text: 'a dozen is enough', key: k })
+    await soon(() => expect(home.task('eggs')).toMatchObject({ wait: { said: 'Sam' }, talk: [{ by: 'Kim', text: 'a dozen is enough' }] }))
+    home.act({ type: 'entry/say', id: eggs, text: 'Yes' })
+    await home.push()
+    await soon(async () => expect((await sam.look()).list.open.find((t: { id: string }) => t.id === eggs).talk.map((x: { by: string; text: string }) => [x.by, x.text])).toEqual([['Kim', 'a dozen is enough'], ['', 'Yes']]))
+    // Only the page that wrote it knows its key.
+    expect((await sam.act({ act: 'unsay', id: eggs, key: key() })).list.open.find((t: { id: string }) => t.id === eggs).talk).toHaveLength(2)
+    expect((await kim.act({ act: 'unsay', id: eggs, key: k })).list.open.find((t: { id: string }) => t.id === eggs).talk).toHaveLength(1)
+    await sam.act({ act: 'leave', id: eggs })
+    await soon(() => expect(home.task('eggs')!.wait).toBeUndefined())
+  })
   it('hears of a change by the request it holds, and not of one elsewhere in the account', async () => {
     const [sam, kim] = [guest(tokenOf(await share()), 'Sam'), guest(tokenOf(await share()), 'Kim')]
     const { v } = await kim.look()
@@ -365,8 +383,10 @@ describe('what cannot be done', () => {
     expect((await sam.act({ act: 'tick', id: last.list.open.at(-1).id })).status).toBe(200)
     await pool.query("UPDATE shares SET added_on = CURRENT_DATE - 1 WHERE token = $1", [tokenOf(link)])
     expect((await sam.act({ act: 'add', text: 'the next day', key: key() })).status).toBe(200)
-    await soon(() => expect(home.task('the next day')).toBeDefined())
     home.act(...Array.from({ length: SHOWN_MOST }, (_, i): Action => ({ type: 'entry/capture', text: `groceries: thing ${i}` })))
+    // It heard of more than ten in this minute, and looks less often by itself: what it sends brings the rest.
+    await home.push()
+    await soon(() => expect(home.task('the next day')).toBeDefined())
     await home.push()
     const { list } = await sam.look()
     expect([list.open.length, list.more > 0]).toEqual([SHOWN_MOST, true])
