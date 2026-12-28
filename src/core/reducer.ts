@@ -14,6 +14,7 @@ import { awaySince, giveClaim, giveStop, giveWord, heldRun, isPhone, knownEnd, l
 import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
+import { carry } from './logindex'
 import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
@@ -342,6 +343,29 @@ function ranOn(on: MayorlyState, at: number, ctx: Ctx, clerk: Clerk): MayorlySta
   return stop === null ? reduce(on, { type: 'desk/tick' }, { ...ctx, now: at }, clerk).state : leave(on, stop, ctx, clerk)
 }
 
+/**
+ * The copy an action writes on. What is small is copied through and through; the long lists are not, or every note typed
+ * would cost the years before it. They are new arrays. In them an interval that has ended, a coin and an entry in the
+ * trash are the very ones of the state before, since nothing writes on those again; one still open, each entry and each
+ * sitting is a copy to write on. What hangs on an entry (its checklist, cues, history, what the clerk said of it) is
+ * shared as well, so it is replaced, never changed. The tests hold all of it to that: the state that goes in is frozen.
+ */
+function draft(state: MayorlyState): MayorlyState {
+  const { segments, tokens, sittings, entries, trash, ...rest } = state
+  const s: MayorlyState = {
+    // First, so what is saved keeps its order.
+    ...state,
+    ...structuredClone(rest),
+    segments: segments.map((x) => (x.end === null ? { ...x } : x)),
+    tokens: [...tokens],
+    sittings: sittings.map((x) => (x.ledgerTomatoes ? { ...x, ledgerTomatoes: { ...x.ledgerTomatoes } } : { ...x })),
+    entries: entries.map((x) => ({ ...x })),
+    trash: [...trash],
+  }
+  carry(state, s)
+  return s
+}
+
 export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Clerk = prefixClerk): Result {
   // Outside a rest there is nothing to skip. Pressed by somebody, it is their word on the desk all the same.
   if (action.type === 'desk/skipRest' && state.desk.block?.kind !== 'rest' && state.words?.at(-1)?.kind !== 'used') return { state, events: [] }
@@ -446,7 +470,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     if (next.desk.status !== 'running') return { state: next, events: [] }
     // A desk running on the active device is held here, where it stands as it arrives: only that
     // computer runs the clock, mints and rings. Anything a person does here takes it over.
-    const s = structuredClone(next)
+    const s = draft(next)
     closeSegment(s, ctx.now, true)
     s.desk.bankMs += Math.max(0, ctx.now - (s.desk.runStartedAt ?? ctx.now))
     s.desk.runStartedAt = null
@@ -488,7 +512,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     return { state: next ?? state, events: [] }
   }
 
-  const s = structuredClone(state)
+  const s = draft(state)
   const ev: HudEvent[] = []
   const now = ctx.now
 
@@ -631,7 +655,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/confirm': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e?.clerkFiled) break
-      e.clerkFiled.confidence = 'sure'
+      e.clerkFiled = { ...e.clerkFiled, confidence: 'sure' }
       ev.push({ type: 'clerk-wonders', at: now, entryId: e.id, ruleId: null, title: e.title, ledgerId: e.ledgerId, fromLedgerId: e.ledgerId, reason: 'confirmed' })
       break
     }
@@ -937,9 +961,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!from || !into || from.id === into.id || (from.handWritten && !action.asked)) break
       for (const e of s.entries) {
         if (e.ledgerId === from.id) e.ledgerId = into.id
-        if (e.clerkFiled?.ledgerId === from.id) e.clerkFiled.ledgerId = into.id
+        if (e.clerkFiled?.ledgerId === from.id) e.clerkFiled = { ...e.clerkFiled, ledgerId: into.id }
       }
-      for (const t of s.trash) if (t.ledgerId === from.id) t.ledgerId = into.id
+      s.trash = s.trash.map((t) => (t.ledgerId === from.id ? { ...t, ledgerId: into.id } : t))
       for (const ss of s.supersets) for (const sl of ss.slots) if (sl.target.kind === 'ledger' && sl.target.ledgerId === from.id) sl.target.ledgerId = into.id
       const d = s.desk
       for (const b of heldBlocks(d)) {
@@ -1858,7 +1882,7 @@ function offGone(state: MayorlyState, ctx: Ctx, clerk: Clerk): MayorlyState {
 
 /** The desk on what comes after the task it is on, which is gone. One that stood still goes on standing. */
 function movedOff(state: MayorlyState, ctx: Ctx): MayorlyState {
-  const s = structuredClone(state)
+  const s = draft(state)
   const { entryId, ledgerId } = s.desk.block!
   const leisureId = onCouch(s)
   if (leisureId) leaveCouch(s, ctx, [], leisureId)

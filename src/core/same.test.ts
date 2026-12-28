@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import { mergeStates, migrate, reduce, sampleState, syncContent, type Action, type MayorlyState } from './index'
 import { sameValue, threeWay } from './same'
 

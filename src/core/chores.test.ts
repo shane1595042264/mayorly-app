@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import {
   addDays, askedChore, balance, baseOf, CHORE_DONE_MS, choreFirst, choreNext, choresAhead, choresDone, choresNow, cleanRepeat, CHORE_FORGET_MS, CHORES_CAP, choreOwed, choresOf, choreToday, clearing, choreTitle, cleanChores, DEFAULT_SETTINGS, lateText, mergeStates, migrate, nextChore, reduce, repeatText, sampleState, shownChore,
   type Action, type ChoreRepeat, type Filing, type HudEvent, type MayorlyState, type Settings,

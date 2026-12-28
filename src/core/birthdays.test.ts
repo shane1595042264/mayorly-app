@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import {
   BIRTHDAYS_CAP, BIRTHDAYS_KEEP_MS, BIRTHDAYS_RESTAMP_MS, birthdayCount, birthdayIndex, birthdaysOn, cleanBirthdays, cleanBooks, isDeviceOnly,
   mergeStates, migrate, reduce, sampleState, syncContent, type Action, type Birthday, type MayorlyState,

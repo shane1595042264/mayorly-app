@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import { emptyState, migrate, reduce, sanitiseAlarms, type AlarmChoice } from './index'
 
 describe('alarm choices', () => {

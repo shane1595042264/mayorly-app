@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import {
   balance, blockView, couchTomatoes, entryTomatoes, inPerson, leave, leftAt, meet, reduce, sampleState, unheld, without, wordsOf, SLEEP_GAP_MS,
   type Action, type HudEvent, type MayorlyState,
@@ -1288,7 +1289,7 @@ describe('a task on the desk that is done or gone by the time the desk hears', (
     const doc = act(s, 'mac', T0 - MIN, { type: 'leisure/clear', id: hades })
     const now = T0 + 27 * MIN
     // A save from before a rest kept its task has the couch in its plan alone.
-    const old = clock(alone, 'phone-1', T0, now)
+    const old = structuredClone(clock(alone, 'phone-1', T0, now))
     delete old.desk.restTask
     for (const phone of [alone, swapped, old]) {
       const rest = clock(phone, 'phone-1', phone === old ? now : T0 + MIN, now)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import { emptyState, migrate } from './seed'
 import { reduce, type Action } from './reducer'
 import { completionHistory, entryActivity } from './history'

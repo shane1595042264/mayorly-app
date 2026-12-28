@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import {
   accountCopy, alarmInstead, baseOf, DEFAULT_SETTINGS, DEVICE_SETTINGS, entryTomatoes, isDeviceOnly, leftAt, migrate, ownSettings, reduce, sampleState, SCOPES, scopeOf, settingOf, syncContent, thereNow, timersOf, unheld,
   type Action, type MayorlyState, type Scope, type ScopedKey, type SyncBase,

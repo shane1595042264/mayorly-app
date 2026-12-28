@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import { migrate, reduce, sampleState, type Action, type MayorlyState } from './index'
 
 // Ledgers the clerk starts are its own: it may fold them into another later. Yours are locked,

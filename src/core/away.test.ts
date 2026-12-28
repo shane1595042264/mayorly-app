@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import {
   awaySince, balance, blockView, couchTomatoes, entryTomatoes, leftAt, migrate, onDeskId, reduce, sampleState, thereNow, unheld,
   type Action, type HudEvent, type MayorlyState, type Settings,

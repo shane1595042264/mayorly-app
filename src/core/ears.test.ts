@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import { migrate, reduce, sampleState, syncContent, type Action, type MayorlyState } from './index'
 
 // Which computers of an account listen for commands, as each says of itself (ears.ts).

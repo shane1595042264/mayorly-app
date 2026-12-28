@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import './frozen.setup'
 import { DEFAULT_HOTKEYS, DEFAULT_SETTINGS, firstRunState, migrate, RULE_HOTKEY } from './seed'
 import { ownSettings } from './reducer'
 import { DEVICE_SETTINGS, isDeviceOnly, YOUNG_SETTINGS } from './scope'
@@ -41,6 +42,11 @@ function world(seed?: (s: MayorlyState) => void, prefix = '') {
     },
     ledger(code: string) { return state.ledgers.find((l) => l.code === code)! },
     entry(title: string) { return state.entries.find((e) => e.title === title)! },
+    /** The state as something else made it: an old save, a merge. The one there was stays as it is. */
+    edit(change: (s: MayorlyState) => void) {
+      state = structuredClone(state)
+      change(state)
+    },
   }
   return w
 }
@@ -1940,8 +1946,7 @@ describe('the quick switch', () => {
     w.do({ type: 'desk/deploy', mode: 'pomodoro', entryId: w.entry('a').id })
     w.wait(2 * MIN)
     // Old builds could leave the same entry parked with a different clock.
-    const d = w.s.desk
-    d.holster = { sittingId: 'old-copy', plan: structuredClone(d.plan!), block: structuredClone(d.block!), bankMs: 10 * MIN }
+    w.edit(({ desk: d }) => { d.holster = { sittingId: 'old-copy', plan: structuredClone(d.plan!), block: structuredClone(d.block!), bankMs: 10 * MIN } })
     expect(switchTarget(w.s)).toBeNull()
     const r = w.do({ type: 'desk/switch' })
     expect(r.events.some(e => e.type === 'switch')).toBe(false)
@@ -3171,8 +3176,7 @@ describe('the desk has one clock: its intervals never overlap', () => {
     w.do({ type: 'desk/select', entryId: a.id, ledgerId: a.ledgerId })
     w.wait(MS(10))
     // What a merge of two copies left: a second interval open beside the desk's run.
-    const run = open(w.s)[0]
-    w.s.segments.unshift({ ...run, id: 'stray' })
+    w.edit((s) => { s.segments.unshift({ ...open(s)[0], id: 'stray' }) })
     w.do({ type: 'desk/select', entryId: b.id, ledgerId: b.ledgerId })
     expect(open(w.s)).toHaveLength(1)
     w.wait(MS(10))
