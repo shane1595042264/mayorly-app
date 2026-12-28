@@ -433,7 +433,7 @@ export function deskAction(s: MayorlyState, what: 'skip' | 'skip_rest' | 'switch
 }
 
 /** Working through a ledger, the whole flow, or a superset. */
-export function modeAction(s: MayorlyState, mode: 'ledger' | 'blitz' | 'superset', p: { ledger?: string; superset?: string }): Action {
+export function modeAction(s: MayorlyState, mode: 'ledger' | 'blitz' | 'today' | 'superset', p: { ledger?: string; superset?: string }): Action {
   if (mode === 'ledger') {
     if (!p.ledger) throw new ToolError('Name the ledger to work in.')
     return { type: 'desk/select', ledgerId: realLedger(s, p.ledger).id }
@@ -442,6 +442,7 @@ export function modeAction(s: MayorlyState, mode: 'ledger' | 'blitz' | 'superset
     if (!openFlow(s).length) throw new ToolError('The flow is empty: there is nothing to start.')
     return { type: 'desk/deploy', mode: 'blitz' as Mode }
   }
+  if (mode === 'today') return { type: 'desk/deploy', mode: 'blitz' as Mode, today: true }
   if (!p.superset) throw new ToolError('Name the superset to run. mayorly_list_supersets lists them.')
   const ss = supersetOr(s, p.superset)
   if (!ss.slots.length) throw new ToolError(`"${ss.name}" has no slots. Add some with mayorly_save_superset.`)

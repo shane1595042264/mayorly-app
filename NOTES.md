@@ -4,6 +4,15 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Today
+
+- The Flow tab has views: all of it, Today, Coming up day by day, and No day. t turns to Today and back, w goes on to the next one. Today is what is late, what is for today, and what the calendar put there besides, with your events beside it and how much fits in your hours.
+- Plan the day (p): one task at a time, and one key for each: Enter for today, z tomorrow, w next week, j leaves it. At the end Enter starts on today, which runs down those tasks alone and is over when they are clear.
+- Close the day (P): what is left goes to tomorrow or next week, one at a time or all at once, and the timer stands down. Nothing counts how often you put something off.
+- A task that is for a day is planned on that day, ahead of what has no day. It never makes anything miss its due.
+- / finds in the list, in titles, notes, checklists and ledgers. o puts it in another order: by day, by ledger, newest, shortest. Your own order stays as it is underneath.
+- On a screen on its side the flow has the whole width, so titles are whole again.
+
 ## Tasks that come back
 
 - A task can come back: type "send the hours every friday at 5pm" or "remind me to stretch every weekday at 3pm" in any box, or say it. Clear it and it is done, with its tomatoes; the next one waits for its day. <!-- phone -->

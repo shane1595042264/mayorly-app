@@ -1,5 +1,6 @@
 import { spentOn } from './logindex'
 import type { Block, Entry, Id, MayorlyState, Mode, Plan, Superset } from './model'
+import { dayEdges, dayPlace, isTodays } from './day'
 import { timersOf } from './scope'
 
 // The planner decides what the desk does next. It never touches time or coins;
@@ -31,10 +32,21 @@ export function nextInFlow(s: MayorlyState, afterId: Id | null, exclude?: Id): E
 }
 
 /** What the flow goes on with once `id` is off it: the next one under it, else the first still open above, and none that is put off. Null when the flow is clear for now. */
-export function nextOfFlow(s: MayorlyState, id: Id | null, now?: number): Entry | null {
+export function nextOfFlow(s: MayorlyState, id: Id | null, now?: number, plan?: Pick<Plan, 'today'> | null): Entry | null {
+  if (plan?.today) return nextOfToday(s, id, now ?? s.segments.at(-1)?.start ?? 0)
   const flow = openFlow(s).filter((e) => e.id !== id && !putOff(e, now))
   const after = id ? s.entries.find((e) => e.id === id) : undefined
   return (after && flow.find((e) => e.order > after.order)) ?? flow[0] ?? null
+}
+
+/** The same down today's tasks alone, as its view has them: the late ones first, the longest due in front, and then the flow's order. */
+function nextOfToday(s: MayorlyState, id: Id | null, now: number): Entry | null {
+  const today = dayEdges(now, s.settings.calendar.tz)
+  const at = (e: Entry): [number, number, number] => (dayPlace(e, now, today) === 'late' ? [0, e.due!, e.order] : [1, 0, e.order])
+  const under = (a: Entry, b: Entry) => { const [x, y] = [at(a), at(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] }
+  const list = openFlow(s).filter((e) => e.id !== id && isTodays(e, now, today)).sort(under)
+  const after = id ? s.entries.find((e) => e.id === id) : undefined
+  return (after && list.find((e) => under(e, after) > 0)) ?? list[0] ?? null
 }
 
 export function entrySpentMs(s: MayorlyState, entryId: Id, now: number): number {
@@ -112,6 +124,8 @@ export interface DeployOpts {
   ledgerId?: Id | null
   /** couch: the entertainment to consume. */
   leisureId?: Id | null
+  /** blitz: today's tasks alone. */
+  today?: boolean
 }
 
 /** A leisure block: the same length as a focus block, paid with one coin. */
@@ -151,7 +165,8 @@ export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => num
     plan.anchorEntryId = firstOpenInLedger(s, ledgerId, undefined, now)?.id ?? null
     return plan
   }
-  const anchor = pick ?? nextOfFlow(s, null, now) ?? openFlow(s)[0] ?? null
+  if (opts.mode === 'blitz' && opts.today) plan.today = true
+  const anchor = pick ?? nextOfFlow(s, null, now, plan) ?? (plan.today ? null : openFlow(s)[0]) ?? null
   if (opts.mode === 'blitz' && !anchor) return null
   plan.anchorEntryId = anchor?.id ?? null
   plan.anchorLedgerId = anchor?.ledgerId ?? null
@@ -206,7 +221,7 @@ export function advance(
     let anchor = s.entries.find((e) => e.id === plan.anchorEntryId && e.doneAt === null) ?? null
     if (!anchor && plan.mode === 'blitz' && plan.anchorEntryId) {
       // Cleared or gone meanwhile: the flow has the next one, or is clear.
-      anchor = nextOfFlow(s, plan.anchorEntryId, now)
+      anchor = nextOfFlow(s, plan.anchorEntryId, now, plan)
       if (!anchor) return null
       plan.anchorLedgerId = anchor.ledgerId
     } else if (!anchor && plan.anchorLedgerId) anchor = firstOpenInLedger(s, plan.anchorLedgerId, undefined, now)

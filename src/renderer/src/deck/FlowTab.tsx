@@ -1,21 +1,36 @@
 import { tasksMarkdown } from '../../../shared/export'
 import { pasted, takenBack, type Pasted } from '../../../shared/import'
+import { isEnter } from '../../../shared/ime'
 import { isList } from '../../../shared/lines'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, Check, Copy, DotsSixVertical, Play, Rocket, Sparkle } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Check, Copy, DotsSixVertical, MagnifyingGlass, Moon, Play, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, whenSaid, type Action, type Entry, type Id, type MayorlyState,
+  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, wallClock, whenSaid, type Action, type Entry, type Id, type MayorlyState,
 } from '@core/index'
+import { FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, movedBy, todaySaid, type FlowOrder, type FlowView } from '../../../shared/flowview'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
 import { ArtIcon, Pixel } from '../lib/Pixel'
 import { aiReads, dispatch, useAi, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
+import { DayRun, type Run } from './DayRun'
 import { EntryHistory } from './EntryHistory'
 import { Supersets } from './Supersets'
 import { tip } from '../lib/tips'
+import { requestDeckTab } from '../lib/deckTab'
 import { MarkStrip, rowProps, TaskCells, useTaskList, type TaskList } from './TaskList'
+
+/** The view and the order the flow was left in, while the app runs and on this computer after. */
+const KEPT = 'mayorly.flowview'
+const kept = (): { view: FlowView; order: FlowOrder } => {
+  try {
+    const was = JSON.parse(localStorage.getItem(KEPT) ?? '{}') as { view?: FlowView; order?: FlowOrder }
+    return { view: FLOW_VIEWS.find((v) => v.id === was.view)?.id ?? 'all', order: FLOW_ORDERS.find((o) => o.id === was.order)?.id ?? 'yours' }
+  } catch {
+    return { view: 'all', order: 'yours' }
+  }
+}
 
 /**
  * What the desk can run: the flow, top to bottom, and beside it the supersets, which go round ledgers. A superset is
@@ -26,7 +41,21 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const [history, setHistory] = useState<string | null>(null)
   /** The supersets have the page: this one, a new one ('new'), or whichever was open ('last'). */
   const [sets, setSets] = useState<Id | 'new' | 'last' | null>(null)
+  /** The day is being planned, or closed: the card has the page. */
+  const [run, setRun] = useState<Run | null>(null)
+  const [{ view, order }, setLook] = useState(kept)
+  const look = (to: Partial<{ view: FlowView; order: FlowOrder }>) => setLook((was) => {
+    const next = { ...was, ...to }
+    localStorage.setItem(KEPT, JSON.stringify(next))
+    return next
+  })
+  const [words, setWords] = useState('')
+  const box = useRef<HTMLInputElement>(null)
   const flow = openFlow(s)
+  const counts = flowCounts(s, now)
+  const groups = useMemo(() => flowGroups(s, view, order, words, now), [s, view, order, words, now])
+  /** All of it in your own order: the one list whose rows are dragged. */
+  const whole = view === 'all' && order === 'yours' && !words.trim()
   const [ids, setIds] = useState(flow.map((e) => e.id))
   const key = flow.map((e) => e.id).join()
   // Re-sync the local drag order whenever the flow itself changes.
@@ -50,6 +79,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const [came, setCame] = useState<Pasted | null>(null)
   const [copied, setCopied] = useState(false)
   const copy = () => void navigator.clipboard.writeText(tasksMarkdown(s, { only: flow.map((e) => e.id), days: false })).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))
+  /** From four in the afternoon closing the day is the likelier of the two. */
+  const evening = wallClock(now, s.settings.calendar.tz).minutes >= 16 * 60
   const autoClassify = async () => {
     setSorting(true)
     try {
@@ -60,20 +91,33 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   }
 
   // The keyboard: j and k pick a row, the list keys act on it, or on all that is marked (TaskList.tsx).
-  const list = useTaskList(s, ids, ({ action, id, index }) => {
+  const shown = whole ? ids : groups.flatMap((g) => g.tasks.map((e) => e.id))
+  const start = () => { if (view === 'today' ? counts.today : flow.length) dispatch({ type: 'desk/deploy', mode: 'blitz', ...(view === 'today' ? { today: true } : {}) }) }
+  const move = (id: Id, by: 1 | -1) => {
+    const to = movedBy(s, groups, order, id, by)
+    if (to !== null) dispatch({ type: 'entry/move', id, toIndex: to })
+  }
+  const list = useTaskList(s, shown, ({ action, id }) => {
     if (action === 'list.new') document.getElementById('flow-add')?.focus()
-    else if (action === 'list.blitz') { if (flow.length) dispatch({ type: 'desk/deploy', mode: 'blitz' }) }
+    else if (action === 'list.blitz') start()
+    else if (action === 'list.trash') look({ view: view === 'today' ? 'all' : 'today' })
+    else if (action === 'list.view') look({ view: FLOW_VIEWS[(FLOW_VIEWS.findIndex((v) => v.id === view) + 1) % FLOW_VIEWS.length].id })
+    else if (action === 'list.order') look({ order: FLOW_ORDERS[(FLOW_ORDERS.findIndex((o) => o.id === order) + 1) % FLOW_ORDERS.length].id })
+    else if (action === 'list.search') box.current?.focus()
+    else if (action === 'list.plan') setRun('plan')
+    else if (action === 'list.close') setRun('close')
     else if (action === 'list.sort') { if (clerkOn && trayCount > 0 && !sorting) void autoClassify() }
     else if (action === 'list.history') setHistory('')
     else if (action === 'list.market') setSets('last')
-    else if (id && action === 'list.moveDown') { if (index < ids.length - 1) dispatch({ type: 'entry/move', id, toIndex: index + 1 }) }
-    else if (id && action === 'list.moveUp') { if (index > 0) dispatch({ type: 'entry/move', id, toIndex: index - 1 }) }
+    else if (id && action === 'list.moveDown') move(id, 1)
+    else if (id && action === 'list.moveUp') move(id, -1)
     else return false
     return true
-  }, history === null && sets === null)
+  }, history === null && sets === null && run === null)
 
   if (history !== null) return <EntryHistory s={s} initialOpen={history} back={() => setHistory(null)} />
   if (sets !== null) return <Supersets s={s} open={sets} back={() => setSets(null)} />
+  if (run !== null) return <DayRun s={s} kind={run} back={() => { setRun(null); look({ view: 'today' }) }} />
 
   return (
     <div className="flow">
@@ -83,13 +127,14 @@ export function FlowTab({ s }: { s: MayorlyState }) {
           onSubmit={(e) => {
             e.preventDefault()
             if (!draft.trim()) return
-            dispatch({ type: 'entry/capture', text: draft })
+            // Written under Today it is for today, unless it says a day itself.
+            dispatch({ type: 'entry/capture', text: draft, ...(view === 'today' ? { day: dayAt(Date.now(), s.settings.calendar.tz) } : {}) })
             setDraft('')
           }}
         >
           <label htmlFor="flow-add" className="field-label caps">New entry</label>
           <div className="flow-add-row">
-            <input id="flow-add" value={draft} onChange={(e) => (setDraft(e.target.value), setCame(null))} placeholder="career: tailor resume for the posting ~45" spellCheck={false} autoComplete="off"
+            <input id="flow-add" value={draft} onChange={(e) => (setDraft(e.target.value), setCame(null))} placeholder="work: send the invoice by friday ~30" spellCheck={false} autoComplete="off"
               onPaste={(e) => {
                 const words = e.clipboardData.getData('text')
                 const found = isList(words) ? pasted(s, words, draft, Date.now(), () => crypto.randomUUID()) : null
@@ -110,8 +155,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             >
               <ArtIcon id="icon.clerk" size={16} fallback={<Sparkle size={16} />} /> {sorting ? 'Sorting' : 'Auto-classify'}
             </button>
-            <button type="button" className="btn" disabled={flow.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'blitz' })} title="Works down this list on the pomodoro timer: clear a task and the next one is on" {...tip('list.blitz', 'start the flow')}>
-              <Play size={16} /> Start the flow
+            <button type="button" className="btn" disabled={(view === 'today' ? counts.today : flow.length) === 0} onClick={start} title={view === 'today' ? 'Down today\'s tasks on the pomodoro timer: clear one and the next is on' : 'Works down this list on the pomodoro timer: clear a task and the next one is on'} {...tip('list.blitz', 'start down the list')}>
+              <Play size={16} /> {view === 'today' ? 'Start on today' : 'Start the flow'}
             </button>
             <button type="button" className="icon-btn flow-copy" disabled={flow.length === 0} onClick={copy} aria-label="Copy the list as text" title="Copy the list as text">{copied ? <Check size={16} /> : <Copy size={16} />}</button>
           </div>
@@ -124,10 +169,37 @@ export function FlowTab({ s }: { s: MayorlyState }) {
           {!came && <p className="field-help">
             {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : 'Prefix a ledger (legal:) or tag one (#dnc). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.'}
             {filing?.estimateMin ? `, est ${filing.estimateMin}m` : ''}
-            {filing ? whenSaid(filing, now, s.settings.calendar.tz) : ''}
+            {filing ? whenSaid(filing, now, s.settings.calendar.tz) || (view === 'today' && !filing.chore && !filing.leisure ? ', for today' : '') : ''}
           </p>}
         </form>
 
+        {flow.length > 0 && (
+          <div className="flow-look">
+            <div className="seg" role="tablist" aria-label="Which tasks">
+              {FLOW_VIEWS.map((v) => (
+                <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => look({ view: v.id })} {...(v.id === 'today' ? tip('list.trash', 'see today, or all of it') : tip('list.view', 'see the next view'))}>
+                  {v.label} <span className="mono num">{counts[v.id]}</span>
+                </button>
+              ))}
+            </div>
+            <label className="flow-search">
+              <MagnifyingGlass size={14} aria-hidden />
+              <input ref={box} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find in this list" aria-label="Find in this list" spellCheck={false}
+                onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setWords(''); e.currentTarget.blur() } else if (isEnter(e)) { e.currentTarget.blur(); if (shown[0]) list.pick(shown[0]) } }} />
+              {words && <button type="button" className="icon-btn" aria-label="Show them all" onClick={() => setWords('')}><X size={12} /></button>}
+            </label>
+            <select className="flow-order" value={order} aria-label="In which order" onChange={(e) => { look({ order: e.target.value as FlowOrder }); e.currentTarget.blur() }} {...tip('list.order', 'turn to another order')}>
+              {FLOW_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </div>
+        )}
+        {view === 'today' && flow.length > 0 && (
+          <div className="flow-day">
+            <p role="status">{todaySaid(s, now)}</p>
+            <button type="button" className={`btn small ${evening ? '' : 'primary'}`} onClick={() => setRun('plan')} {...tip('list.plan', 'plan the day')}><SunHorizon size={14} aria-hidden /> Plan the day</button>
+            <button type="button" className={`btn small ${evening ? 'primary' : ''}`} onClick={() => setRun('close')} {...tip('list.close', 'close the day')}><Moon size={14} aria-hidden /> Close the day</button>
+          </div>
+        )}
         {flow.length === 0 ? (
           <div className="empty">
             {/* The founder's idle desk, at the scene's 2x; nothing until it is drawn. */}
@@ -137,20 +209,42 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <p>{hotkeyLabel(s.settings.hotkeys.plus)} deploys the desk, {hotkeyLabel(s.settings.hotkeys.deck)} opens this deck, and ? lists every key.</p>
             {s.ledgers.length === 0 && <p>No ledgers yet: write one or three on the Shelf (press 3) so the clerk has somewhere to file.</p>}
           </div>
-        ) : (
+        ) : whole ? (
           <Reorder.Group axis="y" values={ids} onReorder={setIds} className="flow-list" as="ol">
             {ids.map((id, i) => {
               const e = byId.get(id)
               return e ? (
-<Row key={id} l={list} e={e} n={i + 1} live={live === id} now={now} onDrop={() => dispatch({ type: 'entry/move', id, toIndex: ids.indexOf(id) })} />
+                <Row key={id} l={list} e={e} n={i + 1} live={live === id} now={now} onDrop={() => dispatch({ type: 'entry/move', id, toIndex: ids.indexOf(id) })} />
               ) : null
             })}
           </Reorder.Group>
+        ) : groups.length === 0 ? (
+          <p className="dim flow-none">{words.trim() ? `Nothing here says "${words.trim()}".` : view === 'today' ? 'Nothing for today yet. Plan the day, or press z on a task elsewhere to give it one.' : view === 'coming' ? 'Nothing comes up. Say a day as you write a task, or press d on one.' : 'Every task has a day.'}</p>
+        ) : (
+          groups.map((g) => (
+            <Fragment key={g.key}>
+              {g.title && (
+                <h3 className={`side-title caps flow-group ${g.key === 'late' ? 'is-late' : ''}`}>
+                  {g.title} <span className="mono num">{g.tasks.length}</span>
+                  {g.key === 'late' && <button type="button" className="btn ghost small" onClick={() => dispatch({ type: 'entry/batch', ids: g.tasks.map((e) => e.id), to: { day: dayAt(Date.now(), s.settings.calendar.tz) } })}>Move all to today</button>}
+                </h3>
+              )}
+              <ol className="flow-list" aria-label={g.title ?? 'Tasks'}>
+                {g.tasks.map((e) => (
+                  <li key={e.id} {...rowProps(list, e, now, live === e.id)} data-plain={g.at ? undefined : ''} data-at={g.at ? '' : undefined}>
+                    <TaskCells l={list} e={e} n={shown.indexOf(e.id) + 1} live={live === e.id} now={now}
+                      grip={g.at && <span className="row-at mono num" title="When the calendar has it on">{clockText(g.at.get(e.id)!, s.settings.calendar.tz)}</span>} />
+                  </li>
+                ))}
+              </ol>
+            </Fragment>
+          ))
         )}
         <MarkStrip l={list} />
       </section>
 
       <aside className="flow-side">
+        {view === 'today' && <DayAhead s={s} now={now} />}
         <SupersetList s={s} open={setSets} />
         <div className="history-heading"><h3 className="side-title caps">Cleared today</h3><button type="button" className="btn ghost small" title="Everything cleared, and the trash (H)" onClick={() => setHistory('')} {...tip('list.history', 'open the history')}>History</button></div>
         {cleared.length === 0 ? (
@@ -176,6 +270,29 @@ export function FlowTab({ s }: { s: MayorlyState }) {
         )}
       </aside>
     </div>
+  )
+}
+
+/** Beside today's tasks: what is on the calendar still, and the chores. */
+function DayAhead({ s, now }: { s: MayorlyState; now: number }) {
+  const tz = s.settings.calendar.tz
+  const events = agendaOf(s, now)
+  const chores = choresNow(s, now).length
+  return (
+    <section className="flow-sets day-ahead" aria-label="On the calendar today">
+      <div className="history-heading">
+        <h3 className="side-title caps">Still on today</h3>
+        <button type="button" className="btn ghost small" onClick={() => requestDeckTab('Calendar')} title="The whole week">Calendar</button>
+      </div>
+      {events.length === 0 ? <p className="dim small">No events.</p> : (
+        <ol className="cleared day-events">
+          {events.slice(0, 8).map((x) => (
+            <li key={x.id}><span className={`mono ${x.start <= now && !x.allDay ? 'is-now' : 'dim'}`}>{x.allDay ? 'All day' : x.start <= now ? 'Now' : clockText(x.start, tz)}</span><span className="cleared-entry">{x.title}</span></li>
+          ))}
+        </ol>
+      )}
+      {chores > 0 && <p className="small"><button type="button" className="btn ghost small" onClick={() => requestDeckTab('Chores')}>{chores} {chores === 1 ? 'chore' : 'chores'} for the rests</button></p>}
+    </section>
   )
 }
 

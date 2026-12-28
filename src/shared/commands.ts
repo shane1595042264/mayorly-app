@@ -262,6 +262,7 @@ const running = (s: MayorlyState) => s.desk.status !== 'idle'
 
 export const DEEDS: Record<string, Deed> = {
   'do:flow': { title: 'Start the flow', group: 'Desk', words: 'pomodoro, down the list, begin, work, blitz', act: () => ({ type: 'desk/deploy', mode: 'blitz' }) },
+  'do:today': { title: 'Start on today', group: 'Desk', words: 'todays tasks, down the list, begin, work, due', act: () => ({ type: 'desk/deploy', mode: 'blitz', today: true }) },
   'do:pomodoro': { title: 'Start a pomodoro', group: 'Desk', words: 'focus, timer, begin, work', act: () => ({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: null }) },
   'do:skip': { title: 'Skip to the next block', group: 'Desk', words: 'next, end this block', act: (s) => (running(s) ? { type: 'desk/skip' } : 'Nothing on the desk to skip') },
   'do:back': { title: 'Switch back to the last task', group: 'Desk', words: 'previous, alt tab, swap', act: () => ({ type: 'desk/switch' }) },
@@ -286,6 +287,9 @@ export const DEEDS: Record<string, Deed> = {
   'ask:calendar': go('Ask the clerk about the calendar', { tab: 'Calendar', press: 'cal.ask' }, 'move, reschedule, plan', 'Go to'),
 
   'go:Flow': go('Flow', { tab: 'Flow' }, 'tasks, list, everything open, to do'),
+  'go:today': go('Today', { tab: 'Flow', press: 'list.trash' }, 'due, late, overdue, agenda, what now, my day'),
+  'go:plan': go('Plan the day', { tab: 'Flow', press: 'list.plan' }, 'morning, triage, review, what to do today, daily planning'),
+  'go:close': go('Close the day', { tab: 'Flow', press: 'list.close' }, 'evening, shut down, end of the day, wrap up, tomorrow'),
   'go:supersets': go('Supersets', { tab: 'Flow', press: 'list.market' }, 'rotation, rounds, interleave'),
   'go:Calendar': go('Calendar', { tab: 'Calendar' }, 'schedule, plan, week'),
   'go:Shelf': go('Shelf', { tab: 'Shelf' }, 'ledgers, lists, projects'),

@@ -49,7 +49,7 @@ export function Callout({ quiet }: { quiet: boolean }) {
             const alarm = b.kind === 'rest' ? 'rest' : 'work'
             void playAlarm(s.settings.alarms[alarm], false, alarmInstead(s, alarm))
           } else if (e.type === 'sitting-end') {
-            const title = e.reason === 'complete' ? 'Rotation complete' : e.reason === 'flow-clear' ? 'Flow clear' : 'Stood down'
+            const title = e.reason === 'complete' ? 'Rotation complete' : e.reason === 'flow-clear' ? (e.today ? 'Today is clear' : 'Flow clear') : 'Stood down'
             show({ kicker: 'Sitting', title, detail: `${span(e.focusMs)}   ${e.tomatoes} tomatoes   +${e.tokens} ${e.tokens === 1 ? 'coin' : 'coins'}` })
           } else if (e.type === 'cleared' || e.type === 'chore') {
             sfx.clear()

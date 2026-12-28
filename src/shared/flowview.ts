@@ -1,0 +1,154 @@
+import {
+  addDays, agendaOf, comingDays, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip,
+  type Entry, type Epoch, type MayorlyState,
+} from '../core/index'
+import { windowsFor, workWindowsFor } from './windows'
+
+// The flow, looked at in the ways one looks at a to-do list: all of it, today, what comes up day by day, and what has no
+// day; in your own order or another, and only what holds the words typed. The desk goes by the flow's own order whatever
+// is on the screen. Pure: the deck and the phone draw it.
+
+export type FlowView = 'all' | 'today' | 'coming' | 'none'
+export const FLOW_VIEWS: { id: FlowView; label: string }[] = [
+  { id: 'all', label: 'All' }, { id: 'today', label: 'Today' }, { id: 'coming', label: 'Coming up' }, { id: 'none', label: 'No day' },
+]
+export type FlowOrder = 'yours' | 'due' | 'ledger' | 'new' | 'short'
+export const FLOW_ORDERS: { id: FlowOrder; label: string }[] = [
+  { id: 'yours', label: 'My order' }, { id: 'due', label: 'By day' }, { id: 'ledger', label: 'By ledger' }, { id: 'new', label: 'Newest first' }, { id: 'short', label: 'Shortest first' },
+]
+
+export interface FlowGroup {
+  key: 'list' | 'late' | 'today' | 'planned' | `day:${string}` | `ledger:${string}`
+  /** Null: the list is one and needs no name. */
+  title: string | null
+  tasks: Entry[]
+  /** Planned: when the calendar has each on. */
+  at?: Map<string, Epoch>
+}
+
+/** How many stand in each view: late ones and today's count for today, what the calendar only planned there does not. */
+export function flowCounts(s: MayorlyState, now: Epoch): Record<FlowView, number> {
+  const edges = dayEdges(now, s.settings.calendar.tz)
+  const n = { all: 0, today: 0, coming: 0, none: 0 }
+  for (const e of openFlow(s)) {
+    n.all++
+    const at = dayPlace(e, now, edges)
+    n[at === 'coming' || at === 'none' ? at : 'today']++
+  }
+  return n
+}
+
+/** Everything written on a task, for the words somebody looks for; "@home" in a title is found as it is written. */
+function written(s: MayorlyState, e: Entry): string {
+  const l = s.ledgers.find((x) => x.id === e.ledgerId)
+  return foldSearch([e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text), ...(e.cues ?? []), l ? `#${l.code} ${l.name}` : '#tray tray'].join('\n'))
+}
+export function holding(s: MayorlyState, tasks: Entry[], words: string): Entry[] {
+  const all = foldSearch(words).split(/\s+/).filter(Boolean)
+  if (!all.length) return tasks
+  return tasks.filter((e) => { const text = written(s, e); return all.every((w) => text.includes(w)) })
+}
+
+/** "Tomorrow, Dec 29", "Friday, Jan 2", "Mon, Jan 12". */
+export function dayName(day: string, today: string): string {
+  const n = daysBetween(today, day)
+  const say = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(Date.parse(day))
+  const date = say({ month: 'short', day: 'numeric', ...(day.slice(0, 4) !== today.slice(0, 4) && n > 180 ? { year: 'numeric' } : {}) })
+  return `${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : say({ weekday: n > 0 && n < 7 ? 'long' : 'short' })}, ${date}`
+}
+
+const spentMin = (s: MayorlyState, e: Entry, now: Epoch) => entrySpentMs(s, e.id, now) / 60_000
+const leftMin = (s: MayorlyState, e: Entry, now: Epoch) => (e.estimateMin ? Math.max(5, e.estimateMin - spentMin(s, e, now)) : null)
+
+function sorted(s: MayorlyState, tasks: Entry[], order: FlowOrder, now: Epoch): Entry[] {
+  if (order === 'yours') return tasks
+  const day = (e: Entry) => (e.notBefore && e.notBefore > now ? e.notBefore : e.due ?? Infinity)
+  const ledger = new Map(s.ledgers.map((l, i) => [l.id, i]))
+  const by: Record<Exclude<FlowOrder, 'yours'>, (e: Entry) => number> = {
+    due: day, ledger: (e) => (e.ledgerId === null ? -1 : ledger.get(e.ledgerId) ?? -1), new: (e) => -e.createdAt, short: (e) => leftMin(s, e, now) ?? Infinity,
+  }
+  const of = new Map(tasks.map((e) => [e.id, by[order](e)]))
+  return [...tasks].sort((a, b) => { const [x, y] = [of.get(a.id)!, of.get(b.id)!]; return x === y ? a.order - b.order : x < y ? -1 : 1 })
+}
+
+export function flowGroups(s: MayorlyState, view: FlowView, order: FlowOrder, words: string, now: Epoch): FlowGroup[] {
+  const show = (tasks: Entry[]) => sorted(s, holding(s, tasks, words), order, now)
+  const some = (gs: FlowGroup[]) => gs.filter((g) => g.tasks.length > 0)
+  if (view === 'today') {
+    const t = todayOf(s, now)
+    const planned = holding(s, t.planned.map((x) => x.e), words)
+    return some([
+      { key: 'late', title: 'Late', tasks: order === 'yours' ? holding(s, t.late, words) : show(t.late) },
+      { key: 'today', title: 'Today', tasks: show(t.today) },
+      // By when the calendar has them on, in whatever order the rest is.
+      { key: 'planned', title: 'Also planned for today', tasks: planned, at: new Map(t.planned.map((x) => [x.e.id, x.start])) },
+    ])
+  }
+  if (view === 'coming') {
+    const today = dayAt(now, s.settings.calendar.tz)
+    return some(comingDays(s, now).map((d) => ({ key: `day:${d.day}` as const, title: dayName(d.day, today), tasks: show(d.tasks) })))
+  }
+  const edges = dayEdges(now, s.settings.calendar.tz)
+  const all = show(openFlow(s).filter((e) => view === 'all' || dayPlace(e, now, edges) === 'none'))
+  if (order !== 'ledger') return some([{ key: 'list', title: null, tasks: all }])
+  const names = new Map(s.ledgers.map((l) => [l.id, l.name]))
+  const groups = new Map<string | null, Entry[]>()
+  for (const e of all) groups.set(e.ledgerId, [...(groups.get(e.ledgerId) ?? []), e])
+  return [...groups].map(([id, tasks]) => ({ key: `ledger:${id ?? 'tray'}` as const, title: (id && names.get(id)) || 'The tray', tasks }))
+}
+
+/** Where in the flow a task goes to stand before (-1) or after (1) the next one the eye sees there: in its own group, and only in your own order. Null at the edge. */
+export function movedBy(s: MayorlyState, groups: FlowGroup[], order: FlowOrder, id: string, by: 1 | -1): number | null {
+  if (order !== 'yours') return null
+  const g = groups.find((x) => x.key !== 'planned' && x.key !== 'late' && x.tasks.some((e) => e.id === id))
+  const to = g?.tasks[g.tasks.findIndex((e) => e.id === id) + by]
+  return to ? openFlow(s).findIndex((e) => e.id === to.id) : null
+}
+
+/** Minutes the tasks still take, a shortest session for each that says no time, and how many say none. */
+export function loadOf(s: MayorlyState, tasks: Entry[], now: Epoch): { min: number; guessed: number } {
+  let [min, guessed] = [0, 0]
+  for (const e of tasks) {
+    const left = leftMin(s, e, now)
+    if (left === null) guessed++
+    min += left ?? s.settings.calendar.sessionMin
+  }
+  return { min: Math.round(min), guessed }
+}
+
+/** Minutes left today in your hours and your work hours, around what is on the calendar already; null where nobody has set any hours for today. */
+export function roomToday(s: MayorlyState, now: Epoch): number | null {
+  const cal = s.settings.calendar
+  const { start, end } = dayEdges(now, cal.tz)
+  const hours = clip(normalize([...windowsFor(cal, now, 0), ...workWindowsFor(cal, s.calendar.workMarks, now, 0)]), start, end)
+  if (!hours.length) return null
+  const busy = normalize([
+    ...s.calendar.events.filter((x) => x.entryId === null),
+    ...s.calendar.external.filter((x) => !x.allDay && !x.free),
+  ].map((x) => ({ start: x.start, end: x.end })))
+  return Math.round(subtract(clip(hours, now, end), busy).reduce((n, x) => n + (x.end - x.start), 0) / 60_000)
+}
+
+const some = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+/** 200 -> "3h 20m". */
+export const lengthSaid = (min: number): string => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`)
+
+/** What today comes to, in a line: how many, how long, and the room there is. It says when it is more than fits, and leaves it there. */
+export function todaySaid(s: MayorlyState, now: Epoch): string {
+  const t = todayOf(s, now)
+  const tasks = [...t.late, ...t.today]
+  const room = roomToday(s, now)
+  const left = room === null ? '' : room <= 0 ? 'Your hours are over for today.' : `${lengthSaid(room)} left in your hours today.`
+  if (!tasks.length) return left ? `Nothing is set for today. ${left}` : 'Nothing is set for today.'
+  const { min } = loadOf(s, tasks, now)
+  const over = room !== null && room > 0 && min > room ? ` That is ${lengthSaid(min - room)} more than fits.` : ''
+  return `${some(tasks.length, 'task')}, about ${lengthSaid(min)}. ${left}${over}`.trim()
+}
+
+/** Next Monday, or in a week on a Monday: where "next week" puts a task off to. */
+export function nextWeek(now: Epoch, tz: string): string {
+  const today = dayAt(now, tz)
+  const wd = new Date(Date.parse(today)).getUTCDay()
+  return addDays(today, ((8 - wd) % 7) || 7)
+}
+export { agendaOf }

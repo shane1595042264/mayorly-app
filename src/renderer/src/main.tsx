@@ -16,6 +16,7 @@ import './styles/base.css'
 import './styles/hud.css'
 import './styles/plus.css'
 import './styles/deck.css'
+import './styles/day.css'
 import './styles/answer.css'
 import './styles/ownfont.css'
 

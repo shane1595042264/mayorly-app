@@ -26,6 +26,7 @@ import { movedAlong, reminderLine } from './reminders'
 import { movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
 import { wallClock } from './zone'
+import { dayMeant } from './day'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -52,7 +53,7 @@ export type Action =
    * `start` puts the new entry on the desk at once: a focus block swaps to it with the clock where it is
    * (and comes off hold), anything else deploys a pomodoro on it.
    */
-  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean }
+  | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string }
   | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
@@ -146,7 +147,7 @@ export type Action =
   | { type: 'ledger/delete'; id: Id }
   | { type: 'superset/save'; superset: Superset }
   | { type: 'superset/delete'; id: Id }
-  | { type: 'desk/deploy'; mode: Mode; supersetId?: Id | null; entryId?: Id | null; ledgerId?: Id | null; leisureId?: Id | null }
+  | { type: 'desk/deploy'; mode: Mode; supersetId?: Id | null; entryId?: Id | null; ledgerId?: Id | null; leisureId?: Id | null; /** blitz: today's tasks alone. */ today?: boolean }
   | { type: 'leisure/add'; title: string }
   | { type: 'leisure/update'; id: Id; patch: { title?: string } }
   | { type: 'leisure/delete'; id: Id }
@@ -560,6 +561,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const e = addEntry(s, ctx, when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
       if (when.repeat) e.repeat = when.repeat
+      if (action.day && cleanDay(action.day) && !e.due && !e.notBefore && !e.remindAt) planPatch(e, putOffTo(e, action.day, s.settings.calendar.tz), s.settings.calendar.tz)
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
         clerkSession(e, filing.sessionMin)
@@ -1056,7 +1058,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       s.supersets = s.supersets.filter((x) => x.id !== action.id)
       break
     case 'desk/deploy':
-      deploy(s, ctx, ev, { mode: action.mode, supersetId: action.supersetId, entryId: action.entryId, ledgerId: action.ledgerId, leisureId: action.leisureId })
+      deploy(s, ctx, ev, { mode: action.mode, supersetId: action.supersetId, entryId: action.entryId, ledgerId: action.ledgerId, leisureId: action.leisureId, today: action.today === true })
       break
     case 'market/add': {
       const title = cut(action.title.trim(), 120)
@@ -1438,7 +1440,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
   const now = ctx.now
   const plan = initialPlan(s, opts, ctx.random, ctx.now)
   if (!plan) {
-    ev.push({ type: 'notice', at: now, text: opts.mode === 'blitz' ? 'Flow is empty' : opts.mode === 'couch' ? 'Pick something from the couch list' : 'Superset has no slots' })
+    ev.push({ type: 'notice', at: now, text: opts.mode === 'blitz' ? (opts.today ? 'Nothing for today' : 'Flow is empty') : opts.mode === 'couch' ? 'Pick something from the couch list' : 'Superset has no slots' })
     return
   }
   const next = firstBlock(s, plan, ctx.now)
@@ -1448,6 +1450,11 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
   if (resting && samePlan(resting.plan) && sameTask(resting.block, next)) {
     leaveRest(s, ctx, ev, true)
     return
+  }
+  // In the flow already: from here on it goes down today's alone, or all of it again.
+  if (d.plan?.mode === 'blitz' && plan.mode === 'blitz') {
+    if (plan.today) d.plan.today = true
+    else delete d.plan.today
   }
   // Picking a task again is a resume, not a second copy with a fresh clock.
   if (d.status !== 'idle' && samePlan(d.plan) && sameTask(d.block, next)) {
@@ -1850,7 +1857,7 @@ function readWhen(s: MayorlyState, title: string, line: string, now: number): Pi
 /** The desk leaves an entry that is deleted, for the next in its ledger, or in the flow, or that ledger's own time. */
 function leaveDeleted(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, ledgerId: Id | null) {
   const { plan, block } = s.desk
-  const next = plan?.mode === 'blitz' ? nextOfFlow(s, id, ctx.now) : plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id, ctx.now) : null
+  const next = plan?.mode === 'blitz' ? nextOfFlow(s, id, ctx.now, plan) : plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id, ctx.now) : null
   swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? block?.ledgerId ?? null)
 }
 
@@ -1864,7 +1871,7 @@ function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
 
   if (mode === 'blitz') {
     // The block goes on where it is, on the next of the flow.
-    const next = nextOfFlow(s, id, ctx.now)
+    const next = nextOfFlow(s, id, ctx.now, d.plan)
     if (next) swapTo(s, ctx, ev, next.id, next.ledgerId)
     else endSitting(s, now, ev, 'flow-clear')
     return
@@ -1962,7 +1969,7 @@ function endSitting(s: MayorlyState, at: number, ev: HudEvent[], reason: 'stood'
   const sitting = s.sittings.find((x) => x.id === d.sittingId)
   if (sitting) {
     sitting.endedAt = at
-    ev.push({ type: 'sitting-end', at, reason, focusMs: sitting.focusMs, tomatoes: sitting.tomatoes, tokens: sitting.tokens })
+    ev.push({ type: 'sitting-end', at, reason, ...(d.plan?.today ? { today: true as const } : {}), focusMs: sitting.focusMs, tomatoes: sitting.tomatoes, tokens: sitting.tokens })
   }
   const held = d.holster ? taskSession(s, d.holster) : null
   s.desk = { status: 'idle', sittingId: null, plan: null, block: null, runStartedAt: null, bankMs: 0, holster: null, previous: null, device: s.desk.device, heldAt: null, ...(s.desk.away !== undefined ? { away: s.desk.away } : {}) }
@@ -2161,7 +2168,7 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
     const ledger = s.ledgers.find(l => l.id === block!.ledgerId)
     const open = s.entries.find(e => e.id === block!.entryId && e.doneAt === null)
     // The flow goes on with the next one on it, or is over.
-    const next = !open && plan.mode === 'blitz' && block.entryId ? nextOfFlow(s, block.entryId) : null
+    const next = !open && plan.mode === 'blitz' && block.entryId ? nextOfFlow(s, block.entryId, undefined, plan) : null
     if (!open && !next && plan.mode === 'blitz' && block.entryId) return null
     const entry = open ?? next ?? firstOpenInLedger(s, ledger?.id ?? null)
     block.entryId = entry?.id ?? null
@@ -2995,6 +3002,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
       needMin,
       due: e.due ?? null,
       notBefore: e.notBefore ?? null,
+      wish: dayMeant(e, now, settings.tz),
       rush: !!e.rush,
       order: e.order,
       splittable: e.splittable !== false,
@@ -3013,10 +3021,10 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   // the plan is the one that went on without that session, so the entry it left goes back where the
   // plan had it instead of landing at now in front of the next.
   const left = !!cal.unpulled && cal.blocks.some((b) => b.pulled && b.start <= now && now < b.end && b.entryId !== workingId)
-  const last: { entryId: Id; start: number; end: number; late: boolean; pulled?: boolean }[] = left ? cal.unpulled! : cal.blocks
+  const last: { entryId: Id; start: number; end: number; late: boolean; past?: boolean; pulled?: boolean }[] = left ? cal.unpulled! : cal.blocks
   const previous: Placement[] = last
     .filter(kept)
-    .map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late, ...(b.pulled ? { pulled: true } : {}) }))
+    .map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late, ...(b.past ? { past: true } : {}), ...(b.pulled ? { pulled: true } : {}) }))
   // What last time's plan held beyond those blocks: what it had no room for, and the blocks ahead a
   // change released. The session in progress counts them as owed, not as time fallen behind.
   const owed: Record<Id, number> = {}
@@ -3066,8 +3074,8 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   // from its own last placements (at first, the plan as it was before the desk left it), so the
   // scheduled key and the schedule's nudge answer as if the desk had never moved the plan.
   const unpulled: Calendar['unpulled'] = r.placements.some((p) => p.pulled && p.start <= now && now < p.end)
-    ? plans(false, (cal.unpulled ?? cal.blocks.filter((b) => !b.pulled)).filter((b) => !changed || (b.start < now && now < b.end)).map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late })))
-        .placements.map((p) => ({ entryId: p.taskId, start: p.start, end: p.end, late: p.late }))
+    ? plans(false, (cal.unpulled ?? cal.blocks.filter((b) => !b.pulled)).filter((b) => !changed || (b.start < now && now < b.end)).map((b) => ({ taskId: b.entryId, start: b.start, end: b.end, late: b.late, ...(b.past ? { past: true } : {}) })))
+        .placements.map((p) => ({ entryId: p.taskId, start: p.start, end: p.end, late: p.late, ...(p.past ? { past: true } : {}) }))
     : null
   // Chunks numbered per entry by start; ids stable per chunk number so a moved chunk keeps its feed UID.
   const byTask = new Map<Id, Placement[]>()
@@ -3079,7 +3087,7 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
       const id = `${entryId}#${i + 1}`
       const was = old.get(id)
       const seq = was ? (was.start !== p.start || was.end !== p.end ? was.seq + 1 : was.seq) : 0
-      blocks.push({ id, entryId, chunk: i + 1, of: ps.length, start: p.start, end: p.end, late: p.late, seq, assumed: assumedIds.has(entryId), ...(p.pulled ? { pulled: true } : {}) })
+      blocks.push({ id, entryId, chunk: i + 1, of: ps.length, start: p.start, end: p.end, late: p.late, seq, assumed: assumedIds.has(entryId), ...(p.past ? { past: true } : {}), ...(p.pulled ? { pulled: true } : {}) })
     })
   }
   blocks.sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))

@@ -175,7 +175,7 @@ export function momentOf(events: HudEvent[], before: DeskSeen, s: MayorlyState, 
   }
   const end = events.find((e): e is Extract<HudEvent, { type: 'sitting-end' }> => e.type === 'sitting-end')
   if (end) {
-    const title = end.reason === 'complete' ? 'Rotation complete' : end.reason === 'flow-clear' ? 'Flow clear' : 'Stood down'
+    const title = end.reason === 'complete' ? 'Rotation complete' : end.reason === 'flow-clear' ? (end.today ? 'Today is clear' : 'Flow clear') : 'Stood down'
     return { moment: 'stop', color: QUIET_COLOR, kicker: end.tomatoes > 0 ? `${end.tomatoes} ${end.tomatoes === 1 ? 'tomato' : 'tomatoes'} this sitting` : 'Sitting over', title }
   }
   if (before.status === 'running' && s.desk.status === 'paused') return { moment: 'pause', color: QUIET_COLOR, kicker: 'Paused', title: deskTitle(s) }

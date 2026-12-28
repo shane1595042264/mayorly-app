@@ -22,7 +22,7 @@ export function keyEvent(name: string): KeyboardEvent {
 }
 
 /** What shows that a page's other side is up already, where its key would turn it back. */
-const THERE: Record<string, string> = { 'list.market': '.supersets, .market', 'list.history': '[aria-label="History"]' }
+const THERE: Record<string, string> = { 'list.market': '.supersets, .market', 'list.history': '[aria-label="History"]', 'list.trash': '.flow-day', 'list.plan': '.day-run', 'list.close': '.day-run' }
 /** A key of the deck, pressed as soon as its page is up. */
 function press(tab: Tab, action: string) {
   const until = Date.now() + 2500

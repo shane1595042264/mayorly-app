@@ -36,6 +36,8 @@ export interface TaskList {
   setOften: (id: Id | 'marks' | null) => void
   toggleOpen: (id: Id) => void
   toggleMark: (id: Id) => void
+  /** The row the keys are on. */
+  pick: (id: Id) => void
   unmark: () => void
   /** A press on a row that is on no control of it: picked, marked with Cmd or Ctrl, marked on to it with Shift. */
   press: (e: ReactMouseEvent, id: Id) => void
@@ -122,6 +124,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
     toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
     unmark: () => setMarked(new Set()),
+    pick: setSel,
     press: (e, id) => {
       if ((e.target as HTMLElement).closest('button, input, select, textarea, a, [role="button"], .row-sheet, .due-pop')) return
       if (e.shiftKey && sel) {

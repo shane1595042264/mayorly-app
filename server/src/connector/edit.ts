@@ -88,7 +88,7 @@ export const recipe = (raw: unknown, p: edits.RecipeEdit, now: number) => change
 
 export const controlDesk = (raw: unknown, what: 'skip' | 'skip_rest' | 'switch_back' | 'stand_down', now: number) => deskStep(raw, now, (s) => edits.deskAction(s, what), () => {})
 
-export const startMode = (raw: unknown, mode: 'ledger' | 'blitz' | 'superset', p: { ledger?: string; superset?: string }, now: number) =>
+export const startMode = (raw: unknown, mode: 'ledger' | 'blitz' | 'today' | 'superset', p: { ledger?: string; superset?: string }, now: number) =>
   deskStep(raw, now, (s) => edits.modeAction(s, mode, p), (_b, after) => {
     if (after.desk.status === 'idle') throw new ToolError('Mayorly would not start that. Try it in the app.')
   })

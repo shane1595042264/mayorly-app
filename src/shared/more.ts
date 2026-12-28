@@ -332,7 +332,7 @@ ask: only when a change cannot be made without something they did not say and yo
 {"op": "delete", "id": ...} anything with an id. A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
 {"op": "restore", "id": ...} back from the trash (t), or on sale again (g). {"op": "empty_trash"}
 {"op": "to_couch", "id": ...} a task becomes a couch item. {"op": "to_chores", "id": ...} a task becomes a chore. Also: repeat, day, adds_up
-{"op": "start", "id": ...} on the desk, with the clock running. Or in place of id: "ledger" to work through one, "superset", or "blitz": true for the flow, all tasks one after another
+{"op": "start", "id": ...} on the desk, with the clock running. Or in place of id: "ledger" to work through one, "superset", or "blitz": true for the flow, all tasks one after another, or "today": true for today's alone, one after another
 {"op": "pause"} {"op": "resume"} {"op": "skip"} (to what comes next) {"op": "skip_rest"} {"op": "switch_back"} {"op": "stand_down"} (finished for today)
 {"op": "add_event", "title": ..., "start": ...} with end or minutes; without either it takes an hour. A whole day, such as a birthday, has the day without a time as start and again as end; of several days, end is the last one. Also: note, remind_min, task (an e, when it is time to work on that)
 {"op": "day_off", "day": "2026-12-24", "off": true} no work that day; false: work after all. Of several days in a row also the last, "to". Only whole days: no part of one can be taken off, and the hours in the settings are those of every week
@@ -414,7 +414,7 @@ const TAKES: Record<string, { of?: true; takes?: Record<string, Take>; needs?: s
   add: { takes: { ...TASK, start: 'on' }, needs: 'title' }, add_couch: { takes: { title: 'text', start: 'on', ...DRAWER }, needs: 'title' },
   edit: { of: true, takes: { ...TASK, ...LEDGER, ...SUPERSET, ...DAILY, later_min: 'number', start: 'any', end: 'text', minutes: 'number', note: 'text', price: 'number', text: 'text', label: 'text', keep_titles: 'on', repeat: 'text', day: 'text', adds_up: 'on', remind_min: 'number' } },
   done: { of: true }, not_done: { of: true }, delete: { of: true, takes: { into: 'text' } }, restore: { of: true }, to_couch: { of: true }, to_chores: { of: true, takes: { repeat: 'text', day: 'text', adds_up: 'on' } }, empty_trash: {},
-  start: { of: true, takes: { ledger: 'text', superset: 'text', blitz: 'on' } }, pause: {}, resume: {}, skip: {}, skip_rest: {}, switch_back: {}, stand_down: {},
+  start: { of: true, takes: { ledger: 'text', superset: 'text', blitz: 'on', today: 'on' } }, pause: {}, resume: {}, skip: {}, skip_rest: {}, switch_back: {}, stand_down: {},
   add_event: { takes: { title: 'text', name: 'text', start: 'text', end: 'text', minutes: 'number', note: 'text', task: 'text', remind_min: 'number' } }, day_off: { takes: { day: 'text', to: 'text', off: 'on' }, needs: 'day' },
   add_ledger: { takes: LEDGER, needs: 'name' }, add_chores: { takes: { titles: 'list', title: 'text', repeat: 'text', day: 'text', adds_up: 'on' } }, sell: { takes: { title: 'text', price: 'number', note: 'text' }, needs: 'title' }, buy: { of: true }, give_back: {},
   add_superset: { takes: SUPERSET, needs: 'name' }, add_daily: { takes: { ...DAILY, ledger: 'text', on_holidays: 'on' }, needs: 'line' }, run: { of: true }, add_rule: { takes: { text: 'text' }, needs: 'text' },
@@ -596,7 +596,7 @@ export function answerOf(text: string, refs: Refs, s: MayorlyState, phone = fals
       delete out.ledger
     }
     if (unclear.length) out.unclear = [...new Set(unclear)]
-    if ((is.needs && !out[is.needs]) || (is.of && !out.of?.length && !(op === 'start' && (out.ledger || out.superset || out.blitz)))) {
+    if ((is.needs && !out[is.needs]) || (is.of && !out.of?.length && !(op === 'start' && (out.ledger || out.superset || out.blitz || out.today)))) {
       lost++
       continue
     }
@@ -979,11 +979,12 @@ function carriedOut(d: Draft, op: Op): Did[] {
       }
       const ledger = r?.kind === 'l' ? ledgerOf(d.s, r.id)?.code : (op.ledger as string | undefined)
       const round = r?.kind === 's' ? r.id : (op.superset as string | undefined)
-      const a = op.blitz ? edits.modeAction(d.s, 'blitz', {}) : round ? edits.modeAction(d.s, 'superset', { superset: round }) : edits.modeAction(d.s, 'ledger', { ledger })
+      const a = op.today ? edits.modeAction(d.s, 'today', {}) : op.blitz ? edits.modeAction(d.s, 'blitz', {}) : round ? edits.modeAction(d.s, 'superset', { superset: round }) : edits.modeAction(d.s, 'ledger', { ledger })
       const was = d.s.desk
       d.do(a)
       if (d.s.desk.status === 'idle' || d.s.desk === was) throw new ToolError('That would not start')
-      return op.blitz ? [{ what: '', as: 'The flow: one task after another', ask: 'Start the flow' }]
+      return op.today ? [{ what: '', as: 'Today: one task after another', ask: 'Start on today' }]
+        : op.blitz ? [{ what: '', as: 'The flow: one task after another', ask: 'Start the flow' }]
         : round ? [{ what: d.s.supersets.find((x) => x.id === round || foldSearch(x.name) === foldSearch(round))?.name ?? 'it', as: 'The superset {} is on', ask: 'Start the superset {}' }]
         : [{ what: ((l) => (l && l !== 'tray' ? l.name : ''))(findLedger(d.s, ledger ?? '')), as: 'Working through {}', ask: 'Work through {}' }]
     }

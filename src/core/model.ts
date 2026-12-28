@@ -171,6 +171,8 @@ export interface CalBlock extends Interval {
   of: number
   /** Ends after the entry's due. */
   late: boolean
+  /** Ends after the day the entry is for, which had no room: nobody is late for that. */
+  past?: boolean
   /** Bumped by the reducer when this id's times change: the feed's SEQUENCE. */
   seq: number
   /** The entry has no estimate; it was placed at the default length. */
@@ -195,7 +197,7 @@ export interface Calendar {
    * without it, made each time from its own last placements, as the plan was before the desk left it:
    * what the scheduled key and the schedule's nudge go by. Null otherwise.
    */
-  unpulled?: { entryId: Id; start: Epoch; end: Epoch; late: boolean }[] | null
+  unpulled?: { entryId: Id; start: Epoch; end: Epoch; late: boolean; past?: boolean }[] | null
   events: CalEvent[]
   external: ExternalEvent[]
   feeds: CalFeed[]
@@ -439,6 +441,8 @@ export interface Plan {
   focusCount: number
   /** couch: it took a task's place in the flow, which goes on with the next task picked. */
   flow?: true
+  /** blitz: down today's tasks alone, and over once those are clear. */
+  today?: true
   /** couch: the entertainment being consumed. */
   leisureId?: Id | null
 }
@@ -1036,7 +1040,7 @@ export type HudEvent =
   | { type: 'block'; at: Epoch; block: Block; started: boolean }
   | { type: 'swap'; at: Epoch; ledgerId: Id | null; entryId: Id | null }
   | { type: 'cleared'; at: Epoch; entryId: Id | null; title: string; leisureId?: Id }
-  | { type: 'sitting-end'; at: Epoch; reason: 'stood' | 'complete' | 'flow-clear'; focusMs: Ms; tomatoes: number; tokens: number }
+  | { type: 'sitting-end'; at: Epoch; reason: 'stood' | 'complete' | 'flow-clear'; /** It ran down today's tasks. */ today?: true; focusMs: Ms; tomatoes: number; tokens: number }
   | { type: 'notice'; at: Epoch; text: string }
   /** A chore was done, on this device. */
   | { type: 'chore'; at: Epoch; id: Id; title: string }

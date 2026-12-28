@@ -25,6 +25,13 @@ export interface PlanTask {
   needMin: number
   due: Epoch | null
   notBefore: Epoch | null
+  /**
+   * The end of the day it is for, where it has no deadline by then: put off to a day, or picked for today. It is
+   * placed as if it were due by then, but it is no deadline: nothing is late for it, and it never makes anything late.
+   */
+  wish?: Epoch | null
+  /** Its real due while it is placed by its wish: `plan` sets it, nobody else. */
+  hard?: Epoch | null
   /** Up next: ahead of every deadline. */
   rush: boolean
   /** The flow's order; lower first. */
@@ -40,6 +47,8 @@ export interface Placement extends Interval {
   taskId: Id
   /** Ends after the task's due. */
   late: boolean
+  /** Ends after the day the task is for (its `wish`): no lateness, only so that it stays where it is until there is room that day. */
+  past?: boolean
   /**
    * Placed at now only because the desk is on its task and nothing else was planned there: the plan
    * shows what the desk is doing, which is no schedule anyone made. It stays while the desk is on
@@ -182,6 +191,49 @@ function cuts(n: number, least: number, most: number): boolean {
 // ---------------------------------------------------------------- the plan
 
 export function plan(input: PlanInput): PlanResult {
+  const wishes = new Map(input.tasks.flatMap((t) => (t.wish && (t.due === null || t.wish < t.due) ? [[t.id, t] as const] : [])))
+  if (!wishes.size) return asDue(input)
+  const tasks = input.tasks.map((t) => (wishes.has(t.id) ? { ...t, due: t.wish!, hard: t.due } : t))
+  // What ends after its day only is late to nobody: said as `past`, and measured against the real due alone.
+  const plain = (r: PlanResult): PlanResult => {
+    const placements = r.placements.map((p): Placement => {
+      const t = wishes.get(p.taskId)
+      if (!t) return p
+      const { past: _, ...rest } = p
+      return { ...rest, late: t.due !== null && p.end > t.due, ...(p.end > t.wish! ? { past: true } : {}) }
+    })
+    const overflow = r.overflow.flatMap((o) => {
+      const t = wishes.get(o.taskId)
+      if (!t || o.kind === 'no-room') return [o]
+      const end = placements.reduce((e, p) => (p.taskId === t.id ? Math.max(e, p.end) : e), -Infinity)
+      return t.due !== null && end > t.due ? [{ ...o, minutes: Math.ceil((end - t.due) / MIN) }] : []
+    })
+    return { placements, overflow }
+  }
+  const wished = (from: Placement[], owed: PlanInput['owed'], keep: boolean) => plain(asDue({
+    ...input, tasks, owed, previous: from.map((p) => (wishes.has(p.taskId) ? { ...p, late: p.late || (keep && !!p.past) } : p)),
+  }))
+  const past = (r: PlanResult) => r.placements.reduce((n, p) => (p.past ? n + (p.end - p.start) : n), 0)
+  const over = (r: PlanResult, kind: PlanOverflow['kind']) => r.overflow.reduce((n, o) => (o.kind === kind ? n + o.minutes : n), 0)
+  let best = wished(input.previous, input.owed, true)
+  // A day somebody would like never costs a deadline: where it does, the plan is the one with no such wishes.
+  if (over(best, 'past-due') > 0) {
+    const without = plain(asDue(input))
+    if (over(without, 'past-due') < over(best, 'past-due')) best = without
+  }
+  // Its day was too full and may not be any more: it is tried there again, from where all stands, for as long as that
+  // helps. With no room it is left where it is, so a plan made again at the same moment is the same plan.
+  for (let i = 0; i < 6 && past(best) > 0; i++) {
+    const owed: Record<Id, number> = {}
+    for (const o of best.overflow) if (o.kind === 'no-room') owed[o.taskId] = (owed[o.taskId] ?? 0) + o.minutes
+    const again = wished(best.placements, owed, false)
+    if (past(again) >= past(best) || over(again, 'no-room') > over(best, 'no-room') || over(again, 'past-due') > over(best, 'past-due')) break
+    best = again
+  }
+  return best
+}
+
+function asDue(input: PlanInput): PlanResult {
   // The plan shows the session the desk is in. When nothing kept from last time holds now and the
   // plan has the desk's task elsewhere, it is planned again with the desk's task placed at now first
   // (`pulled`), as long as a session of it may be, and the rest after it.
@@ -261,8 +313,9 @@ function byDue(a: PlanTask, b: PlanTask): number {
 export function order(tasks: PlanTask[], mode: PlanMode = 'done'): PlanTask[] {
   const sorted = [...tasks].sort(byDue)
   if (mode !== 'rotate') return sorted
-  const rush = sorted.filter((t) => t.rush)
-  const rest = sorted.filter((t) => !t.rush)
+  // Its day comes before the rounds, as up next does.
+  const rush = sorted.filter((t) => t.rush || t.hard !== undefined)
+  const rest = sorted.filter((t) => !t.rush && t.hard === undefined)
   // Groups in the order their first task comes in; each group's tasks keep the due order.
   const groups = new Map<string | null, PlanTask[]>()
   for (const t of rest) groups.set(t.group, [...(groups.get(t.group) ?? []), t])
@@ -361,13 +414,14 @@ function run(input: PlanInput, previous: Placement[], afresh: Afresh | null, gro
       const base = Math.floor(s / grid) * grid
       let len = Math.floor((gap.end - base) / grid) * step
       if (len < lo) continue
-      if (t.due !== null && !input.spill) {
+      const stop = t.hard === undefined ? t.due : t.hard
+      if (stop !== null && !input.spill) {
         // No spilling: nothing is placed past the due, and what would cross it is cut at it.
-        if (s >= t.due) {
+        if (s >= stop) {
           stoppedAtDue = true
           break
         }
-        len = Math.min(len, Math.floor((t.due - base) / grid) * step)
+        len = Math.min(len, Math.floor((stop - base) / grid) * step)
         if (len < lo) {
           stoppedAtDue = true
           break

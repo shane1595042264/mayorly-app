@@ -5,7 +5,7 @@ import { RULE_HOTKEY, type HotkeyAction, type RuleHotkey, type Settings } from '
 import { HOTKEY_LABELS } from '../../../shared/commands'
 import { IS_MAC, MODIFIER_KEYS, physicalKey } from './keys'
 
-export type Scope = 'global' | 'own' | 'plus' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'list' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
+export type Scope = 'global' | 'own' | 'plus' | 'capture' | 'find' | 'palette' | 'switcher' | 'deck' | 'list' | 'day' | 'shelf' | 'cal' | 'move' | 'immersive' | 'keymap'
 
 export interface KeyDef {
   id: string
@@ -31,6 +31,7 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'switcher', title: 'Task switcher', blurb: 'While holding the switch key. Press its letter again to step down the list; let go to switch.' },
   { id: 'deck', title: 'Deck', blurb: 'While the deck is open.' },
   { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list, the AI plans. Keys act on the selected row.' },
+  { id: 'day', title: 'Planning and closing the day', blurb: 'One task at a time, from the flow: p in the morning, P in the evening.' },
   { id: 'shelf', title: 'Shelf', blurb: 'The nine bays, and the sofa.' },
   { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk the blocks and events; Enter starts one.' },
   { id: 'move', title: 'Moving the tomato', blurb: 'After the move hotkey, until Enter.' },
@@ -119,9 +120,24 @@ export const KEYS: KeyDef[] = [
   { id: 'list.sort', scope: 'list', label: 'Auto-classify the tray', keys: ['s'] },
   { id: 'list.history', scope: 'list', label: 'Open the history', keys: ['H'], note: 'Everything cleared, and the trash' },
   { id: 'list.restore', scope: 'list', label: 'Restore the row', keys: ['u'], note: 'In the flow and a ledger: undo what was done last. In the history: reopen a cleared entry, or bring one back from the trash; in the market, undo the last purchase or removal; in the chores, the last thing you did' },
-  { id: 'list.trash', scope: 'list', label: 'Cleared or the trash', keys: ['t'], note: 'In the history' },
+  { id: 'list.trash', scope: 'list', label: 'Today, or all of it', keys: ['t'], note: 'In the flow. In the history: cleared, or the trash' },
+  { id: 'list.view', scope: 'list', label: 'The next view', keys: ['w'], note: 'In the flow: all, today, coming up, no day' },
+  { id: 'list.order', scope: 'list', label: 'Another order', keys: ['o'], note: 'In the flow: yours, by day, by ledger, newest, shortest. The desk goes by yours' },
+  { id: 'list.plan', scope: 'list', label: 'Plan the day', keys: ['p'], note: 'In the flow: one task at a time, for today or not' },
+  { id: 'list.close', scope: 'list', label: 'Close the day', keys: ['P'], note: 'In the flow: what is left goes to another day' },
   { id: 'list.refresh', scope: 'list', label: 'Read the AI plans again', keys: ['R'], note: 'The AI tab. Enter there opens the page of whoever makes it' },
-  { id: 'list.search', scope: 'list', label: 'Search', keys: ['/'], note: 'In the history' },
+  { id: 'list.search', scope: 'list', label: 'Search', keys: ['/'], note: 'In the flow: titles, notes, checklists, ledgers. In the history' },
+
+  { id: 'day.yes', scope: 'day', label: 'Today, or tomorrow as the day is closed', keys: ['Enter'], note: 'At the end: start on today, or stand down' },
+  { id: 'day.today', scope: 'day', label: 'Today', keys: ['t', 'ArrowDown'] },
+  { id: 'day.tomorrow', scope: 'day', label: 'Tomorrow', keys: ['z', 'ArrowRight'] },
+  { id: 'day.week', scope: 'day', label: 'Next week', keys: ['w'], note: 'Monday' },
+  { id: 'day.leave', scope: 'day', label: 'Leave it as it is', keys: ['j', 'Space'] },
+  { id: 'day.done', scope: 'day', label: 'Done already', keys: ['c'] },
+  { id: 'day.delete', scope: 'day', label: 'Delete it', keys: ['x'] },
+  { id: 'day.rest', scope: 'day', label: 'All that is left to tomorrow', keys: ['A'], note: 'As the day is closed' },
+  { id: 'day.undo', scope: 'day', label: 'Back one, as it was', keys: ['u', 'ArrowLeft'] },
+  { id: 'day.back', scope: 'day', label: 'Back to the list', keys: ['Escape', 'Backspace'] },
 
   { id: 'shelf.left', scope: 'shelf', label: 'Bay to the left', keys: ['h', 'ArrowLeft'] },
   { id: 'shelf.right', scope: 'shelf', label: 'Bay to the right', keys: ['l', 'ArrowRight'] },
@@ -245,6 +261,8 @@ export function actionFor(e: KeyboardEvent, scope: Scope, settings: Settings, op
 /** Scopes whose keys can be live at the same time, so a shared key is a real clash. */
 export function scopesOverlap(a: Scope, b: Scope): boolean {
   if (a === b) return true
+  // The card that plans a day takes its own keys before the list under it, and the deck keeps the rest of its own.
+  if (a === 'day' || b === 'day') return a === 'deck' || b === 'deck'
   const inDeck = new Set<Scope>(['deck', 'list', 'shelf', 'cal'])
   return inDeck.has(a) && inDeck.has(b)
 }
