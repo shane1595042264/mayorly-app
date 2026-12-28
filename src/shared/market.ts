@@ -15,11 +15,12 @@ export const PRICE_MAX = 999
 /** What a new item costs until a price is set. */
 export const PRICE_FIRST = 10
 
-export interface Idea { title: string; price: number; note?: string }
+/** `was`: what it was called before. One put away or on sale by that name is this one. */
+export interface Idea { title: string; price: number; note?: string; was?: string }
 
 export const IDEAS: Idea[] = [
   { title: 'Empower the next game', price: 10, note: 'Play the next match all in' },
-  { title: 'Empower the next LeetCode', price: 10, note: 'Solve it in time and it unlocks a reward' },
+  { title: 'Empower the next hard task', price: 10, note: 'Finish it in time and it unlocks a reward', was: 'Empower the next LeetCode' },
   { title: 'A movie night', price: 6 },
   { title: 'A slice of cake', price: 4 },
   { title: 'Takeout dinner', price: 8 },
@@ -33,15 +34,16 @@ export const IDEAS: Idea[] = [
 export function ideasLeft(s: MayorlyState): Idea[] {
   const hidden = s.settings.marketHidden ?? []
   const items = marketList(s)
-  return IDEAS.filter((x) => !hidden.includes(x.title) && !items.some((it) => it.idea === x.title || it.title.toLowerCase() === x.title.toLowerCase()))
+  return IDEAS.filter((x) => !named(x).some((n) => hidden.includes(n) || items.some((it) => it.idea === n || it.title.toLowerCase() === n.toLowerCase())))
 }
+const named = (x: Idea): string[] => (x.was ? [x.title, x.was] : [x.title])
 
 /** How many ideas were put away. */
-export const ideasAway = (s: MayorlyState): number => IDEAS.filter((x) => (s.settings.marketHidden ?? []).includes(x.title)).length
+export const ideasAway = (s: MayorlyState): number => IDEAS.filter((x) => named(x).some((n) => (s.settings.marketHidden ?? []).includes(n))).length
 
-export const sellIdea = (x: Idea): Action => ({ type: 'market/add', ...x, idea: x.title })
+export const sellIdea = ({ was: _, ...x }: Idea): Action => ({ type: 'market/add', ...x, idea: x.title })
 export const putAwayIdea = (s: MayorlyState, title: string): Action => ({ type: 'settings/update', patch: { marketHidden: [...(s.settings.marketHidden ?? []), title] } })
-export const bringBackIdeas = (s: MayorlyState): Action => ({ type: 'settings/update', patch: { marketHidden: (s.settings.marketHidden ?? []).filter((t) => !IDEAS.some((x) => x.title === t)) } })
+export const bringBackIdeas = (s: MayorlyState): Action => ({ type: 'settings/update', patch: { marketHidden: (s.settings.marketHidden ?? []).filter((t) => !IDEAS.some((x) => named(x).includes(t))) } })
 
 /** What was typed, as a price the reducer takes: whole coins, 1 to 999. */
 export const wholePrice = (n: number): number => Math.min(PRICE_MAX, Math.max(1, Math.round(n) || 1))

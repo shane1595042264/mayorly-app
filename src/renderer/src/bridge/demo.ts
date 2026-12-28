@@ -1,6 +1,8 @@
 import { reduce, sampleState, type Birthday, type MayorlyState } from '@core/index'
+import { OFFERS } from '../../../shared/welcome'
 
-// Sample data for the browser preview (?demo). Never used by the desktop app.
+// Sample data for the browser preview (?demo), which is also what somebody sees who tries Mayorly before they have it: a
+// life anybody knows. Never used by the desktop app.
 
 const MIN = 60_000
 
@@ -12,11 +14,13 @@ export function demoState(now: number, newId: () => string): MayorlyState {
   }
 
   // A week of history so the record has something to show.
-  const [lgl, dnc, car] = s.ledgers
-  // Each sample ledger wears its own colour, as a person's would.
-  run({ type: 'ledger/update', id: lgl.id, patch: { theme: 'blue' } })
-  run({ type: 'ledger/update', id: dnc.id, patch: { theme: 'rose' } })
-  run({ type: 'ledger/update', id: car.id, patch: { theme: 'teal' } })
+  // The ledgers a first run offers, in the place of core's own three, each in a colour of its own, as a person's would be.
+  for (const [i, theme] of (['blue', 'rose', 'teal'] as const).entries()) {
+    const { name, belongs, glyph } = OFFERS[i]
+    run({ type: 'ledger/update', id: s.ledgers[i].id, patch: { name, code: ['WRK', 'HOM', 'STU'][i], criterion: belongs, glyph, theme } })
+  }
+  s = { ...s, clerkLog: [{ at: t, text: 'shelf opened: WRK HOM STU (hand-written, locked)' }] }
+  const [work, home, study] = s.ledgers
   run({ type: 'settings/update', patch: { shortRestMin: 0, longRestMin: 0 } })
   const mins = [[50, 25, 75], [25, 50, 50], [0, 75, 25], [75, 25, 100], [50, 50, 25], [25, 0, 50]]
   for (let d = 0; d < mins.length; d++) {
@@ -26,7 +30,7 @@ export function demoState(now: number, newId: () => string): MayorlyState {
     t = day.getTime()
     run({ type: 'desk/deploy', mode: 'pomodoro' })
     let at = t
-    for (const [i, ledger] of [lgl, dnc, car].entries()) {
+    for (const [i, ledger] of [work, home, study].entries()) {
       if (!mins[d][i]) continue
       run({ type: 'desk/swap', ledgerId: ledger.id }, at)
       at += mins[d][i] * MIN
@@ -39,12 +43,12 @@ export function demoState(now: number, newId: () => string): MayorlyState {
   t = now - 40 * MIN
   // Entries arrive after the history so past time is ledger-only.
   for (const text of [
-    'legal: Review lease renewal clause 7 ~30',
-    'legal: Scan and file the signed NDA ~15',
-    'dance: Footwork drills, three sets ~25',
-    'dance: Freestyle to the battle playlist ~40',
-    'career: Tailor resume for the next posting ~45',
-    'career: Send two follow-up emails ~20',
+    'work: Write up the notes from the meeting ~30',
+    'work: Send the invoice ~15',
+    'home: Fix the kitchen tap ~25',
+    'home: Sort the photos from the summer ~40',
+    'study: Outline the essay ~45',
+    'study: Read chapter seven ~20',
     'Book a haircut',
   ]) run({ type: 'entry/capture', text })
 
@@ -88,11 +92,11 @@ export function demoState(now: number, newId: () => string): MayorlyState {
   const wall = (days: number, h: number, m = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, h, m).getTime()
   run({ type: 'calendar/event-add', title: 'Lunch with Maya', start: wall(0, 12, 30), end: wall(0, 13, 30), note: 'The ramen place on 5th' }, now)
   run({ type: 'calendar/event-add', title: 'Dentist', start: wall(1, 9), end: wall(1, 10) }, now)
-  const freestyle = s.entries.find((e) => e.title.startsWith('Freestyle'))
+  const photos = s.entries.find((e) => e.title.startsWith('Sort the photos'))
   const soon = Math.ceil((now + 60 * MIN) / (15 * MIN)) * 15 * MIN
-  if (freestyle) run({ type: 'calendar/event-add', title: '', entryId: freestyle.id, start: soon, end: soon + 40 * MIN }, now)
-  const emails = s.entries.find((e) => e.title.startsWith('Send two follow-up'))
-  if (emails) run({ type: 'entry/update', id: emails.id, patch: { due: wall(-1, 17) } }, now)
+  if (photos) run({ type: 'calendar/event-add', title: '', entryId: photos.id, start: soon, end: soon + 40 * MIN }, now)
+  const chapter = s.entries.find((e) => e.title.startsWith('Read chapter'))
+  if (chapter) run({ type: 'entry/update', id: chapter.id, patch: { due: wall(-1, 17) } }, now)
   const feed = newId()
   run({ type: 'calendar/feed-add', id: feed, label: 'Personal', titles: true }, now)
   run({
