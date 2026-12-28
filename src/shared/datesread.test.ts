@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, readersOf, reduce, type MayorlyState } from '../core/index'
 import type { DatesAccess } from './dates'
-import { datesReader, SHOWN_FRESH_MS } from './datesread'
+import { datesReader, SHOWN_FRESH_MS, soonFor } from './datesread'
 
 const DAY = 86_400_000
 const HOUR = 3_600_000
@@ -50,7 +50,7 @@ describe('when the calendars of a device are read', () => {
     expect(d.asking).toBe(1)
     const view = await d.reader.status()
     expect(view).toMatchObject({ reads: true, on: true, access: 'authorized', asked: true, asking: false, full: false })
-    expect(view.cals.map((c) => [c.name, c.on, c.events, c.feedId !== null])).toEqual([['Home', true, 1, true], ['Choir', false, 0, false]])
+    expect(view.cals.map((c) => [c.name, c.on, c.events, c.feedId !== null, c.twice, c.also])).toEqual([['Home', true, 1, true, false, []], ['Choir', false, 0, false, false, []]])
   })
 
   it("waits for birthdays' question, and leaves its own for the next time when that was not answered or the calendar was closed", async () => {
@@ -129,5 +129,24 @@ describe('when the calendars of a device are read', () => {
     d.wait(SHOWN_FRESH_MS + 1)
     await d.reader.shown(yes)
     expect(d.runs).toEqual(['calendars', 'read h'])
+  })
+
+  it('is read again soon when a calendar came or went by another way, and at once for titles to show again', async () => {
+    const d = device()
+    await d.reader.refresh('at launch')
+    const was = d.state.calendar.feeds
+    const off = was.map((f) => ({ ...f, titles: false }))
+    expect([soonFor(was, was), soonFor(was, off), soonFor(was, was.map((f) => ({ ...f, lastFetchedAt: 1 })))]).toEqual([null, null, null])
+    expect([soonFor([], was), soonFor(was, []), soonFor(off, was)]).toEqual([20_000, 20_000, 1_000])
+  })
+
+  it('what a person did goes before what was to be read in a while', async () => {
+    const d = device()
+    d.reader.soon('the outside calendars changed', 60_000)
+    d.reader.soon('titles are on again', 5)
+    d.reader.soon('later still', 60_000)
+    await new Promise((done) => setTimeout(done, 30))
+    expect(d.titles()).toEqual(['Dentist'])
+    d.reader.stop()
   })
 })

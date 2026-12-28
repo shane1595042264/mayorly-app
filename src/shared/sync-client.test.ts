@@ -54,6 +54,17 @@ describe('the first sync of a device that never synced', () => {
     expect(Object.keys(local.state.birthdays).sort()).toEqual(['mac', 'phone'])
     expect(Object.keys(pushed[pushed.length - 1].birthdays).sort()).toEqual(['mac', 'phone'])
   })
+  it('keeps the calendars this device read of its own before signing in, and takes the others', async () => {
+    let n = 0
+    const local = engine('mac', firstRunState(T0, () => `l${++n}`))
+    local.dispatch({ type: 'calendar/feed-add', id: 'home', label: 'Home', titles: true, by: { mac: { at: T0, from: 'Mac', cals: ['h'] } } })
+    const server = reduce(firstRunState(T0, () => `s${++n}`), { type: 'calendar/feed-add', id: 'choir', label: 'Choir', titles: true, by: { phone: { at: T0, from: 'iPhone', cals: ['k'] } } }, { now: T0, newId: () => `s${++n}`, random: () => 0.5, device: 'phone' }).state
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { method?: string }) => new Response(JSON.stringify(!init?.method || init.method === 'GET' ? { revision: 5, state: server } : { revision: 6 }), { status: 200 })))
+    const client = new SyncClient(local, 'http://api.test', platform, () => {})
+    clients.push(client)
+    client.setSession('token')
+    await vi.waitFor(() => expect(local.state.calendar.feeds.map((f) => f.label).sort()).toEqual(['Choir', 'Home']))
+  })
   it('keeps what was written here before signing in to an account that has things of its own', async () => {
     let n = 0
     const write = (e: ReturnType<typeof engine>, names: Record<string, string>) => {

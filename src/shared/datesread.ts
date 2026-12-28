@@ -1,5 +1,5 @@
-import type { Action, Epoch, Id, MayorlyState } from '../core/index'
-import { datesReading, FRESH, isTicked, keptOf, spanOf, stepsOf, type DatesAccess, type DatesReading, type Kept, type OwnCal, type OwnEvent } from './dates'
+import type { Action, CalFeed, Epoch, Id, MayorlyState } from '../core/index'
+import { alsoFrom, datesReading, FRESH, isTicked, keptOf, spanOf, stepsOf, type DatesAccess, type DatesReading, type Kept, type OwnCal, type OwnEvent } from './dates'
 
 // When a device reads the calendars it has itself, and when it asks for them: the same on a Mac (main/dates.ts) and on an
 // iPhone (phone/dates.ts), which each bring their own reader. The system is asked once by itself, as the Calendar tab opens
@@ -11,6 +11,17 @@ import { datesReading, FRESH, isTicked, keptOf, spanOf, stepsOf, type DatesAcces
 export const READ_EVERY_MS = 15 * 60_000
 /** The Calendar tab opening reads again only when the last look is older than this. */
 export const SHOWN_FRESH_MS = 2 * 60_000
+
+/**
+ * How soon to read again because of what became of the account's outside calendars, by another way in or on another
+ * device: one more or one less may be one this device reads too, and one that shows its titles again has none until then.
+ * Null: nothing that matters here.
+ */
+export function soonFor(was: readonly CalFeed[], is: readonly CalFeed[]): number | null {
+  if (was === is) return null
+  if (is.some((f) => f.titles && was.find((x) => x.id === f.id)?.titles === false)) return 1_000
+  return was.map((f) => f.id).join() === is.map((f) => f.id).join() ? null : 20_000
+}
 
 export interface DatesView {
   /** This build can read the device's calendars. */
@@ -33,6 +44,10 @@ export interface OwnCalView extends OwnCal {
   /** The feed it is read into; null while it is not read, or nothing is on it. */
   feedId: Id | null
   events: number
+  /** Shown once with one read by a sign-in or an address. */
+  twice: boolean
+  /** The other devices that read it too. */
+  also: string[]
 }
 export const NO_DATES: DatesView = { reads: false, on: true, access: null, asked: false, asking: false, readAt: null, error: null, full: false, cals: [] }
 
@@ -133,7 +148,11 @@ export function datesReader(deps: DatesDeps): Dates {
     if (!got?.events || got.error) return set({ access: list.access, error: got?.error ?? 'The reader did not answer' })
     const x = await settle(cals, got.events)
     const was = view.readAt
-    set({ on: true, access: 'authorized', error: null, readAt: now(), full: x.full, cals: cals.map((c) => ({ ...c, on: isTicked(c, kept), feedId: x.of[c.key] ?? null, events: got.events!.filter((e) => e.cal === c.key).length })) })
+    const rows = cals.map((c): OwnCalView => {
+      const f = deps.engine.state.calendar.feeds.find((y) => y.id === x.of[c.key])
+      return { ...c, on: isTicked(c, kept), feedId: f?.id ?? null, events: got.events!.filter((e) => e.cal === c.key).length, twice: !!f && !f.own, also: f ? alsoFrom(f, me.id) : [] }
+    })
+    set({ on: true, access: 'authorized', error: null, readAt: now(), full: x.full, cals: rows })
     if (was === null) deps.log('[dates]', `${cals.length} calendars on this device, ${ids.length} of them read (${why})`)
   }
   const refresh = (why: string) => serial(() => read(why))
@@ -166,6 +185,7 @@ export function datesReader(deps: DatesDeps): Dates {
     }).then(() => view)
 
   let pending: ReturnType<typeof setTimeout> | null = null
+  let dueAt = 0
   return {
     refresh,
     ask,
@@ -180,7 +200,10 @@ export function datesReader(deps: DatesDeps): Dates {
       return view
     },
     soon(why, ms) {
-      if (pending) return
+      // The sooner of two: what waits for a while anyway goes along with what a person did just now.
+      if (pending && dueAt <= now() + ms) return
+      if (pending) clearTimeout(pending)
+      dueAt = now() + ms
       pending = setTimeout(() => {
         pending = null
         void refresh(why)

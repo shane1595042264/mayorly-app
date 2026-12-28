@@ -1,7 +1,7 @@
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useSyncExternalStore } from 'react'
-import { datesReader, NO_DATES, READ_EVERY_MS, type Dates, type DatesDeps, type DatesView } from '../shared/datesread'
+import { datesReader, NO_DATES, READ_EVERY_MS, soonFor, type Dates, type DatesDeps, type DatesView } from '../shared/datesread'
 import { remindersOf, type RemindersRead } from '../shared/import'
 import { contactsAnswered } from './birthdays'
 import type { PhoneEngine } from './engine'
@@ -17,7 +17,6 @@ import { deviceName, readJson, writeJson } from './platform'
 export const SETTLE_MS = 6_000
 /** iOS says that something changed several times in a row. */
 const CHANGED_MS = 2_000
-const FEEDS_MS = 20_000
 
 /** DatesPlugin.swift: only `ask` and `reminders` ever ask iOS, and only where it never was. */
 interface DatesPlugin {
@@ -58,12 +57,11 @@ function begin(engine: PhoneEngine, from: Pick<DatesDeps, 'reader' | 'load' | 's
     log: (...a) => console.log(...a),
   })
   reader = it
-  // One more or one less by another way in, here or on another device: it may be one this phone reads too.
   let feeds = engine.state.calendar.feeds
   engine.on((s) => {
-    const was = feeds
+    const ms = soonFor(feeds, s.calendar.feeds)
     feeds = s.calendar.feeds
-    if (was !== feeds && was.map((f) => f.id).join() !== feeds.map((f) => f.id).join()) it.soon('the outside calendars changed', FEEDS_MS)
+    if (ms !== null) it.soon('the outside calendars changed', ms)
   })
   return it
 }

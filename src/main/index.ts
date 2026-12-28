@@ -37,6 +37,7 @@ import { startMacWatch, type MacWatch } from './macwatch'
 import { browsersToRead } from '../shared/screenwatch'
 import { birthdayReader, contactsBin } from './birthdays'
 import { datesBin, macDates } from './dates'
+import { soonFor } from '../shared/datesread'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { restLine } from './restline'
@@ -450,12 +451,11 @@ function boot() {
   ipcMain.handle(IPC.datesOpen, (_e, of: unknown) => {
     if (process.platform === 'darwin') void shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${of === 'reminders' ? 'Reminders' : 'Calendars'}`)
   })
-  // One more or one less by another way in, here or on another device: it may be one this Mac reads too.
   let feedsNow = engine.state.calendar.feeds
   engine.onAction(() => {
-    const was = feedsNow
+    const ms = soonFor(feedsNow, engine.state.calendar.feeds)
     feedsNow = engine.state.calendar.feeds
-    if (was !== feedsNow && was.map((f) => f.id).join() !== feedsNow.map((f) => f.id).join()) dates.soon('the outside calendars changed', 20_000)
+    if (ms !== null) dates.soon('the outside calendars changed', ms)
   })
   ipcMain.handle(IPC.birthdaysGet, () => birthdays.status())
   ipcMain.handle(IPC.birthdaysAsk, () => birthdays.ask('Allow in Settings', true))

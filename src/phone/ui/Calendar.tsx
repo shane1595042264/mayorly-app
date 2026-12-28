@@ -17,6 +17,7 @@ import { showToast } from '../toast'
 import { openTask, putOff } from '../taskacts'
 import { isPutOff } from '../tasks'
 import { sfx } from '../../renderer/src/lib/sfx'
+import { calendarShown } from '../dates'
 import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm, useLast, useWhileUp } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
@@ -107,6 +108,9 @@ export function Calendar({ home = 0 }: { home?: number }) {
     kept = { day: d, today: startOfDayIn(Date.now(), tz) }
     setPicked(d)
   }
+
+  // The first time, iOS is asked for the calendars this iPhone has itself.
+  useEffect(calendarShown, [])
 
   // Left open on today past midnight, it moves on to the new today.
   const lastToday = useRef(today)
@@ -782,7 +786,7 @@ function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: ()
       <p className="cal-sheet-when">{when}</p>
       <p className="cal-sheet-note">From {feed ? feed.label : 'an outside calendar'}. {x.allDay || x.free ? 'Free time: the plan may use it.' : 'Busy: the plan goes around it.'}</p>
       {feed?.error && <p className="cal-sheet-note danger">The last read of this calendar failed: {feed.error}</p>}
-      <p className="help">Outside calendars are added on a computer, which reads them every fifteen minutes. Change this event where it was made.</p>
+      <p className="help">Which calendars show here is set in Settings, Calendars on this iPhone, and on a computer. Change this event where it was made.</p>
     </Sheet>
   )
 }

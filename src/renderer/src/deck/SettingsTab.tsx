@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { AppleLogo, ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, FEEDS_CAP, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
@@ -12,7 +12,7 @@ import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
 import type { ExportKind } from '../../../shared/export'
-import { doneWords, takenBack, type ImportFile, type Plan } from '../../../shared/import'
+import { doneWords, remindersWord, takenBack, type ImportFile, type Plan, type RemindersRead } from '../../../shared/import'
 import { ImportFiles } from './ImportCard'
 import { hotkeyLabel, IS_MAC } from '../lib/keys'
 import { useHotkeyCapture } from '../lib/keyCapture'
@@ -21,6 +21,7 @@ import { aiReads, current, dispatch, useAccount, useAi, useNow, useSyncStatus } 
 import { readerWords } from '../../../shared/ask'
 import { alarmIsHere, decodeAlarm, playAlarm, sfx } from '../lib/sound'
 import type { GoogleAccount } from '../../../shared/gcal'
+import type { DatesView } from '../../../shared/datesread'
 import { onDeckTab, requestDeckTab, takeSettingsArea, takeSettingsSection } from '../lib/deckTab'
 import { useLeave } from '../lib/useLeave'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from '../../../shared/impact'
@@ -40,6 +41,7 @@ import { AnywhereRow } from './AnywhereRow'
 import { ClockRow } from './ClockRow'
 import { CopiesRow } from './CopiesRow'
 import { GooglePlan } from './GooglePlan'
+import { OwnCalendars, readOn, useOwnDates } from './OwnCalendars'
 import { RecipesRow } from './RecipeForm'
 import { ConnectorRow } from './ConnectorRow'
 import { VoiceArea } from './VoiceArea'
@@ -74,6 +76,7 @@ export function SettingsTab(p: TabProps) {
 }
 
 function Page({ s, kind, openKeymap, openNotes }: TabProps) {
+  const ownDates = useOwnDates()
   const st = s.settings
   const set = (patch: Partial<Settings>) => dispatch({ type: 'settings/update', patch })
   const page = useRef<HTMLDivElement>(null)
@@ -290,7 +293,8 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             <Row title="How it plans" desc="How far ahead, in what order, and what happens at a due." setting="plan range, horizon, mode, rotate, get it done, late, due">
               <PlanFields s={s} />
             </Row>
-            <OutsideCalendars s={s} />
+            <OutsideCalendars s={s} own={ownDates} />
+            <OwnCalendars s={s} view={ownDates} ago={heardWhen} />
             <BirthdayRow s={s} />
             <PlanFeed />
           </Area>
@@ -339,7 +343,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             {kind === 'electron' && <AccountRow />}
             <AnywhereRow />
             <AddAddress />
-            <DataRows s={s} kind={kind} openNotes={openNotes} />
+            <DataRows s={s} kind={kind} ownDates={ownDates} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
           </Area>
 
@@ -618,13 +622,29 @@ function DeleteAccountRow() {
 }
 
 /** Where the data is, a way out and a way back in; then which build this is. */
-function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 'web'; openNotes: () => void }) {
+function DataRows({ s, kind, ownDates, openNotes }: { s: MayorlyState; kind: 'electron' | 'web'; ownDates: DatesView; openNotes: () => void }) {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [files, setFiles] = useState<ImportFile[] | null>(null)
   /** What the last import made, for as long as this page is open. */
   const [undo, setUndo] = useState<Plan | null>(null)
   const plain = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : String(e))
+  const [asking, setAsking] = useState(false)
+  /** What came of asking for Reminders, when it was nothing to look at. */
+  const [none, setNone] = useState<RemindersRead | null>(null)
+  const reminders = async () => {
+    setAsking(true)
+    setNone(null)
+    try {
+      const r = await bridge.dates!.reminders()
+      if (r.file) setFiles([r.file])
+      else setNone(r)
+    } catch (e) {
+      setNone({ access: 'unknown', file: null, error: plain(e) })
+    } finally {
+      setAsking(false)
+    }
+  }
   const pick = () => bridge.pickImport().then((f) => f?.length && setFiles(f)).catch((e: unknown) => setMsg(plain(e)))
   const save = (k: ExportKind) => bridge.exportAs(k).then((p) => setMsg(p ? `Exported to ${p}` : null)).catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))
   useEffect(() => void bridge.getInfo().then(setInfo), [])
@@ -652,8 +672,18 @@ function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 
         <p className="field-help">Not in it: AI keys, sign-ins to calendars and accounts, and sounds you uploaded. They stay on this computer.{withFiles && ' Pictures and files on tasks are only named in it.'}</p>
       </Row>
       {bridge.copies && <CopiesRow copies={bridge.copies} />}
-      <Row title="From another app" desc="Todoist, TickTick, Microsoft To Do, Things, Google Tasks, Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made." setting="import, move in, todoist, ticktick, outlook, microsoft to do, things, google tasks, reminders, csv, markdown, ics, json">
-        <div className="form-actions"><button className="btn" onClick={() => void pick()}>Choose files</button></div>
+      <Row title="From another app" desc="Todoist, TickTick, Microsoft To Do, Things, Google Tasks, Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made." setting="import, move in, todoist, ticktick, outlook, microsoft to do, things, google tasks, apple reminders, reminders app, csv, markdown, ics, json">
+        <div className="form-actions">
+          <button className="btn" onClick={() => void pick()}>Choose files</button>
+          {ownDates.reads && <button className="btn" disabled={asking} onClick={() => void reminders()}><AppleLogo size={16} weight="fill" aria-hidden />{asking ? 'Reading' : 'Bring in Apple Reminders'}</button>}
+        </div>
+        {ownDates.reads && <p className="field-help">From Reminders come the open ones of every list, with their days, alarms and notes. A subtask comes as a task of its own. Nothing in Reminders is changed.</p>}
+        {none && (
+          <p className="field-help" role="status">
+            {remindersWord(none, 'Mac')}{' '}
+            {(none.access === 'denied' || none.access === 'writeOnly') && <button className="btn ghost small" onClick={() => void bridge.dates?.openSettings('reminders')}>Open Reminders settings</button>}
+          </p>
+        )}
       </Row>
       <Row title="Take your tasks out" desc="Files other programs open. The time log has a line for each run of the timer." setting="export, move out, csv, excel, markdown, time log, timesheet">
         <div className="form-actions">
@@ -1637,7 +1667,7 @@ function PlanFeed() {
 }
 
 /** Outside calendars read as busy time: Google's by signing in, any other by its secret iCal address. */
-function OutsideCalendars({ s }: { s: MayorlyState }) {
+function OutsideCalendars({ s, own }: { s: MayorlyState; own: DatesView }) {
   const [url, setUrl] = useState('')
   const [label, setLabel] = useState('')
   const [titles, setTitles] = useState(true)
@@ -1673,6 +1703,8 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
   const connect = () => void run(() => bridge.calendar.connectGoogle(), setWaits)
   const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
   const google = new Set(accounts.flatMap((a) => a.cals.flatMap((c) => c.feedId ?? [])))
+  // Those this Mac reads itself have a row of their own below, with their ticks.
+  const mine = new Set(own.cals.flatMap((c) => (c.on && !c.twice ? c.feedId ?? [] : [])))
   const stand = (f: (typeof feeds)[number]) => {
     const n = s.calendar.external.filter((x) => x.feedId === f.id).length
     return f.error ? f.error : f.lastFetchedAt ? `${n} ${n === 1 ? 'event' : 'events'}, read ${fmt(f.lastFetchedAt)}` : 'not read yet'
@@ -1710,7 +1742,7 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
             return (
               <div key={c.id} className="gcal-cal">
                 <label className="check grow">
-                  <input type="checkbox" checked={!!f} disabled={!f && feeds.length >= 8} onChange={(e) => void bridge.calendar.pickGoogle(a.id, c.id, e.target.checked)} />
+                  <input type="checkbox" checked={!!f} disabled={!f && feeds.length >= FEEDS_CAP} onChange={(e) => void bridge.calendar.pickGoogle(a.id, c.id, e.target.checked)} />
                   <span className="check-box" aria-hidden />
                   <span>{c.primary ? 'Your calendar' : c.name}</span>
                 </label>
@@ -1722,12 +1754,12 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
           <GooglePlan account={a} other={accounts.find((x) => x !== a && x.plan?.on)?.email ?? null} />
         </div>
       ))}
-      {feeds.filter((f) => !google.has(f.id)).map((f) => (
+      {feeds.filter((f) => !google.has(f.id) && !mine.has(f.id)).map((f) => (
         <div key={f.id} className="source-row">
           <span className="source-label">{f.label}</span>
-          <span className="field-help">{stand(f)}</span>
+          <span className="field-help">{f.own ? `${stand(f)}, ${readOn(f)}` : stand(f)}</span>
           {keepTitles(f)}
-          <button type="button" className="btn ghost" onClick={() => void bridge.calendar.refreshSources()}>Refresh</button>
+          {!f.own && <button type="button" className="btn ghost" onClick={() => void bridge.calendar.refreshSources()}>Refresh</button>}
           <button type="button" className="btn ghost" onClick={() => void bridge.calendar.removeSource(f.id)}>Remove</button>
         </div>
       ))}

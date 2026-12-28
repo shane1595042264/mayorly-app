@@ -29,6 +29,7 @@ import { useAllowed } from '../allowed'
 import { signedInDemo } from '../signedin'
 import { OutsideApp } from './OutsideApp'
 import { ClockRow } from './ClockRow'
+import { OwnCalendars } from './OwnCalendars'
 import { SignedIn } from './SignedIn'
 import { SilentRow } from './Silent'
 
@@ -71,6 +72,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
       <Reminders />
       <Chores open={openChores} />
       <EyeBreaks />
+      <OwnCalendars />
       <Birthdays />
       <About />
     </div>
