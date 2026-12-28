@@ -342,6 +342,21 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
 })
 
 /** The same with a page of Chromium's that comes up and leaves the keyboard where it was, as Aside's popup does (scripts/e2e-press-popup.cjs), on both systems. */
+/**
+ * A hosted computer has windows of its own that come up now and then. One that takes the keyboard in the middle stops the
+ * typing, as it has to, and says nothing against it: that, and nothing else, is tried once more.
+ */
+const unlessIntruded = <A extends unknown[]>(test: (...a: A) => Promise<void>) => async (...a: A) => {
+  try {
+    await test(...a)
+  } catch (err) {
+    const e = err as { message: string; diff?: string; actual?: unknown }
+    if (!`${e.message} ${e.diff} ${JSON.stringify(e.actual)}`.includes('Something else came up in the middle')) throw err
+    process.stdout.write('\n::notice title=Something else came up::and it was tried once more\n')
+    await test(...a)
+  }
+}
+
 describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup that leaves the keyboard where it was', () => {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const mac = process.platform === 'darwin'
@@ -378,7 +393,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       },
     }
   }
-  it('is clicked into, takes the words and Enter, goes on when it is open still, and closes', async () => {
+  it('is clicked into, takes the words and Enter, goes on when it is open still, and closes', unlessIntruded(async () => {
     const [mail, popup] = [stand('mail'), stand('popup')]
     const p = mac ? presser({ mac, allowed: () => true, start: () => spawn(resolve('build', 'mac', 'press'), ['--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'inherit'] }) }) : presser()
     const why = () => [...vi.mocked(log.info).mock.calls, ...vi.mocked(log.warn).mock.calls].map((c) => c.join(' ')).join(' | ')
@@ -408,9 +423,9 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       p.ready(false)
       await Promise.all([mail.end(), popup.end()])
     }
-  }, 90_000)
+  }), 180_000)
   // Skydive's: a frame round the whole screen, a glow, a panel that is smaller than its window; and the shortcut ends it while it is on (MAYOR-125).
-  it.runIf(mac).each(['shy', 'takes'])('an app that is known is written in, off or on, and never ended for it (%s)', async (kind) => {
+  it.runIf(mac).each(['shy', 'takes'])('an app that is known is written in, off or on, and never ended for it (%s)', unlessIntruded(async (kind) => {
     const mail = stand('mail')
     const [file, bin] = [join(E2E_PRESS!, `panel-${kind}.json`), join(E2E_PRESS!, 'e2e-press-panel')]
     if (!existsSync(bin)) execFileSync('swiftc', [resolve('scripts/e2e-press-panel.swift'), '-o', bin], { stdio: 'inherit' })
@@ -447,7 +462,7 @@ describe.runIf(!!E2E_PRESS && process.platform !== 'linux')('for real, a popup t
       await mail.end()
       child.kill()
     }
-  }, 60_000)
+  }), 120_000)
   // Aside's popup from end to end: its shortcut by hand, the question typed at once, and that is a prompt (MAYOR-104, 105).
   // Then a window as ChatGPT's app has them (MAYOR-121).
   it.runIf(mac)('gets the cursor when its shortcut is pressed by hand, and what is asked there is seen', async () => {

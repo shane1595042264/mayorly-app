@@ -1,6 +1,6 @@
 import { app, type MessageBoxOptions } from 'electron'
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import { uptime } from 'node:os'
 import { log } from './log'
 import { replace } from './whole'
@@ -28,7 +28,7 @@ export const loginDue = (x: { asked: Asked; fresh: boolean; on: boolean; portabl
  */
 export const placeDue = (x: { asked: Asked; bundle: string; downloads: string; settled: boolean; writable: boolean }): boolean =>
   !x.asked.applications && !x.settled && x.bundle.endsWith('.app')
-  && (x.bundle.includes('/AppTranslocation/') || x.bundle.startsWith(x.downloads + sep) || (x.bundle.startsWith('/Volumes/') && !x.writable))
+  && (x.bundle.includes('/AppTranslocation/') || x.bundle.startsWith(`${x.downloads}/`) || (x.bundle.startsWith('/Volumes/') && !x.writable))
 
 export const LOGIN_QUESTION: MessageBoxOptions = {
   type: 'question', title: 'Mayorly', message: 'Open Mayorly as you log in?', buttons: ['Yes', 'No thanks'], defaultId: 0, cancelId: 1, noLink: true,
