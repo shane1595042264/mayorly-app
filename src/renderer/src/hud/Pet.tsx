@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, MicrophoneSlash } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
-import { afterRest, blockView, clock, clockText, dayStats, DEFAULT_HOTKEYS, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, blockView, clock, clockText, dayStats, DEFAULT_HOTKEYS, nextBlock, todayFrom, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
@@ -171,7 +171,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   // that name, since it is that task's and not the rest's.
   const then = v ? afterRest(s, now) : null
   if (!v) {
-    sign = String(dayStats(s, startOfDay(now), now).tomatoes)
+    sign = String(dayStats(s, todayFrom(s, now), now).tomatoes)
     tone = 'idle'
   } else {
     task = v.block.kind === 'leisure' ? v.block.label : v.block.kind === 'rest' ? v.block.label : v.entry ? `${v.ledger?.code ?? 'FREE'}  ${titleShown(v.entry.title, 40)}` : v.block.label

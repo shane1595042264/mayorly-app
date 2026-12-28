@@ -13,7 +13,7 @@ import { titleShown } from '../../shared/links'
 // What is over: everything cleared, day by day, with what it took, and what was deleted for as long as it can be had
 // back. The filled circle opens one again, a swipe does it as well, a tap shows all of it. Every one of them has an Undo.
 
-const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
+const at = (t: number, tz: string) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle(), ...(tz ? { timeZone: tz } : {}) }).format(t)
 /** So many rows at a time: a list of years is drawn as it is scrolled to. */
 const PAGE = 50
 
@@ -22,14 +22,15 @@ export type PastSide = 'cleared' | 'trash'
 export function Past({ side, words, look, back }: { side: PastSide; words: string; look: (to: { side: PastSide; words: string }) => void; back: () => void }) {
   const s = useMayorly()
   const now = useNow(60_000)
+  const { tz } = s.settings.calendar
   const [shown, setShown] = useState(PAGE)
   // Typing stays quick over years of them: the list follows the words a moment later.
   const said = useDeferredValue(words)
   const all = useMemo(() => (side === 'cleared' ? clearedOnes(s) : thrownOnes(s, now)), [side, now, s.entries, s.leisure, s.trash])
   const found = useMemo(() => withWords(s, all, said), [all, said, s.ledgers])
   useEffect(() => setShown(PAGE), [side, said])
-  const days = byDay(found.slice(0, shown), now)
-  const counts = useMemo(() => new Map(byDay(found, now).map((d) => [d.day, d.items.length])), [found, now])
+  const days = byDay(found.slice(0, shown), now, tz)
+  const counts = useMemo(() => new Map(byDay(found, now, tz).map((d) => [d.day, d.items.length])), [found, now, tz])
   return (
     <>
       <header className="top">
@@ -68,7 +69,7 @@ function PastRow({ s, x, side, now }: { s: MayorlyState; x: Gone; side: PastSide
   const trash = side === 'trash'
   const back = () => (trash && x.kind === 'entry' ? restoreTask(x.id) : reopenTask(x.id))
   const where = x.kind === 'couch' ? 'Couch' : l?.name ?? 'Tray'
-  const when = !trash ? at(x.at) : x.kind === 'couch' ? 'off the list' : daysLeftSaid(daysLeft(x.at, now))
+  const when = !trash ? at(x.at, s.settings.calendar.tz) : x.kind === 'couch' ? 'off the list' : daysLeftSaid(daysLeft(x.at, now))
   return (
     <SwipeRow
       right={{ label: trash ? 'Put back' : 'Open again', icon: <ArrowCounterClockwise size={20} weight="bold" />, act: back }}

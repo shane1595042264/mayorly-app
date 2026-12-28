@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Reorder } from 'motion/react'
 import { ArrowLeft, Check, Copy, Couch, LockSimple, PencilSimple, Play, Plus, Printer } from '@phosphor-icons/react'
 import {
-  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, startOfDay, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
+  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, todayFrom, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../lib/glyphs'
 import { ArtIcon } from '../lib/Pixel'
@@ -45,7 +45,7 @@ const YOURS = 'Yours: the clerk files into it, and never renames it or folds it 
 /** `leisure`: the sofa's other side, the couch and the market (LeisureTab.tsx). */
 export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void }) {
   const now = useNow(10_000)
-  const today = dayStats(s, startOfDay(now), now)
+  const today = dayStats(s, todayFrom(s, now), now)
   const [editing, setEditing] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(() => takeLedger())
   // Asked for by its name from the box with everything in it.
@@ -385,7 +385,7 @@ function Aim({ ms, aimMin }: { ms: number; aimMin: number }) {
 function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: Ledger; now: number; back: () => void; edit: () => void }) {
   const [history, setHistory] = useState<string | null>(null)
   const entries = ledgerEntries(s, ledger.id)
-  const today = startOfDay(now)
+  const today = todayFrom(s, now)
   const cleared = s.entries.filter((e) => e.ledgerId === ledger.id && e.doneAt !== null && e.doneAt >= today).sort((a, b) => b.doneAt! - a.doneAt!)
   const ms = dayStats(s, today, now).byLedger.find((b) => b.ledgerId === ledger.id)?.focusMs ?? 0
   const live = s.desk.block?.entryId

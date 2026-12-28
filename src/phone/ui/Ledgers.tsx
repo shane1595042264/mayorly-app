@@ -3,7 +3,7 @@ import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'mo
 import { rowIn, soft, spring } from './motion'
 import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash, UsersThree } from '@phosphor-icons/react'
 import {
-  dayStats, deriveCode, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
+  dayStats, deriveCode, LEDGER_CAP, LEDGER_THEMES, openFlow, span, todayFrom,
   type Ledger, type LedgerTheme,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib/glyphs'
@@ -104,7 +104,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   const [editing, edit, closeForm] = useOpen<Ledger | 'new'>()
   const [sharing, share, closeShare] = useOpen<Ledger>()
   const flow = openFlow(s)
-  const today = dayStats(s, startOfDay(now), now)
+  const today = dayStats(s, todayFrom(s, now), now)
   const todayOf = (id: string | null) => today.byLedger.find((b) => b.ledgerId === id)?.focusMs ?? 0
 
   const openId = open?.kind === 'ledger' ? open.id : null
@@ -330,7 +330,7 @@ function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | 
   const [title, setTitle] = useState('')
   const id = ledger?.id ?? null
   const entries = openFlow(s).filter((e) => e.ledgerId === id)
-  const day = startOfDay(now)
+  const day = todayFrom(s, now)
   const cleared = s.entries.filter((e) => e.ledgerId === id && e.doneAt !== null && e.doneAt >= day).sort((a, b) => b.doneAt! - a.doneAt!)
   // Its day, how long and how often are read as in Capture, and stand under the box the same way.
   const read = useLineRead({ ...s, ledgers: NO_LEDGERS }, title, `ledger-${id ?? 'tray'}`)

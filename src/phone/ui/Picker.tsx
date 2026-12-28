@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowCounterClockwise, CalendarBlank, ClockCounterClockwise, KeyReturn, MagnifyingGlass, NotePencil, Plus, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
-  findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, startOfDay, leisureList, matchLedger, onDeskId, openFlow, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
+  findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, todayFrom, leisureList, matchLedger, onDeskId, openFlow, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
   type Entry, type FoundTask, type Mode,
 } from '@core/index'
 import { Glyph } from '../../renderer/src/lib/glyphs'
@@ -388,7 +388,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
                 return resultRow(e.id, i, l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />, e.title, sub, () => pick(f), { more: e.id, on: e.id === onDesk, end })
               })}
               {sets.map((x, i) => resultRow(`set-${x.id}`, found.length + i, <Repeat size={18} />, x.name || 'Superset', x.id === runningSet?.id ? 'Superset, running now' : 'Superset, starts at its first slot', () => (x.id === runningSet?.id ? toTimer() : deploySet(x.id)), { more: () => showSet(x.id), end: target === 'set' && i === 0 ? returnMark : null }))}
-              {cleared.map((e, i) => resultRow(`done-${e.id}`, found.length + sets.length + i, <ArrowCounterClockwise size={18} />, e.title, `Cleared ${e.doneAt! >= startOfDay(now) ? 'today' : dayOf(e.doneAt!, now)}, reopens it`, () => reopen(e), { more: e.id, end: target === 'cleared' && i === 0 ? returnMark : null }))}
+              {cleared.map((e, i) => resultRow(`done-${e.id}`, found.length + sets.length + i, <ArrowCounterClockwise size={18} />, e.title, `Cleared ${e.doneAt! >= todayFrom(s, now) ? 'today' : dayOf(e.doneAt!, now)}, reopens it`, () => reopen(e), { more: e.id, end: target === 'cleared' && i === 0 ? returnMark : null }))}
               {namedLedger && resultRow('lt', found.length + sets.length + cleared.length, <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={namedLedger.glyph} size={18} /><LedgerDot ledger={namedLedger} /></span>, 'Ledger time', `${namedLedger.name}, the time counts to the ledger itself`, () => pickLedger(namedLedger.id), { end: target === 'ledger' ? returnMark : null })}
               {past > cleared.length && resultRow('past', found.length + sets.length + cleared.length + 1, <ClockCounterClockwise size={18} />, 'In the history', `${past} cleared with ${words.length === 1 ? 'this word' : 'these words'}`, () => { tap(); visitPage({ kind: 'past', side: 'cleared', words: words.join(' ') }) }, { add: true })}
               {preview.title && showAdd && !exact && resultRow('add', found.length + sets.length + cleared.length, <Plus size={18} />, `Add and start “${preview.title}”`, preview.sub, add, { add: true, end: target === 'add' ? returnMark : null })}

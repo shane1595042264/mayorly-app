@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { MicrophoneSlash } from '@phosphor-icons/react'
-import { afterRest, askedChore, blockView, clock, dayStats, dayTime, nextBlock, shownChore, startOfDay, taskTomatoes, thereNow, tomatoLabel, wallClock, type MayorlyState } from '@core/index'
+import { afterRest, askedChore, blockView, clock, dayStats, dayTime, nextBlock, shownChore, todayFrom, taskTomatoes, thereNow, tomatoLabel, wallClock, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import type { EyeRing } from '../../../shared/eyes'
 import { REST_COLOR } from '../../../shared/impact'
@@ -48,7 +48,7 @@ interface Face {
 
 function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   const v = blockView(s, now)
-  const today = dayStats(s, startOfDay(now), now).tomatoes
+  const today = dayStats(s, todayFrom(s, now), now).tomatoes
   if (!v) {
     const next = nextBlock(s, now)
     const entry = next ? s.entries.find((e) => e.id === next.entryId) : null

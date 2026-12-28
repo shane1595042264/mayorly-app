@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, NotePencil, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
-  balance, blockView, hourCycle, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel, type MayorlyState,
+  balance, blockView, hourCycle, switchSession, clock, dayStats, onDeskId, openFlow, span, todayFrom, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel, type MayorlyState,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAccount } from '../account'
@@ -68,7 +68,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
     ? peek.map((u) => s.entries.find((e) => e.id === u.entryId)).filter((e): e is NonNullable<typeof e> => !!e)
     // The flow goes down the whole of it, put off or not, so that is what is shown while one runs.
     : !idle && d.plan?.mode === 'blitz' ? flow : flow.filter((e) => !isPutOff(e, now))
-  const today = dayStats(s, startOfDay(now), now)
+  const today = dayStats(s, todayFrom(s, now), now)
   const eye = useEyeRing()
 
   const primary = () => {

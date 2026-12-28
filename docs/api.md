@@ -54,6 +54,8 @@ curl -G "$MAYORLY/tasks" -H "Authorization: Bearer $MAYORLY_TOKEN" -d ledger=HOM
       "due": "2026-12-14T23:59",
       "not_before": null,
       "remind_at": null,
+      "alarm": false,
+      "place": null,
       "repeat": "once",
       "up_next": false,
       "tags": ["garden"],
@@ -168,6 +170,8 @@ curl -X PATCH "$MAYORLY/tasks/$ID" -H "Authorization: Bearer $MAYORLY_TOKEN" -H 
 | `title`, `ledger` | Its name and where it is filed: a code, name or id, or `tray`. |
 | `due`, `not_before` | A day (`2030-01-15`, which is the end of it for `due`) or a moment (`2030-01-15T17:00`) in your time zone, or `null` for none. |
 | `remind_at` | When every device rings for it. |
+| `alarm` | `true`: what it rings by is an alarm, which goes on until it is answered, on an iPhone through silent mode and Focus. Only with `remind_at` or a due with a time. |
+| `place` | Where the iPhone rings for it, by the name of a place a task has had before: `Home` as one arrives, `leaving Home` as one leaves, `null` for nowhere. A new place is picked on the iPhone. |
 | `repeat` | `every day`, `every other friday`, `every month on the 1st`, or `once`. With `skip` true one that comes back goes to its next day. |
 | `estimate_min` | Minutes, or `null`. |
 | `tags`, `add_tags`, `remove_tags` | All of them, or some more or fewer. |

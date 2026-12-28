@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder } from 'motion/react'
 import { ArrowCounterClockwise, BookmarkSimple, CalendarCheck, Check, Copy, MagnifyingGlass, Moon, Play, Printer, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
 import {
-  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
+  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, todayFrom, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
 } from '@core/index'
 import { FIND_HOW, FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, keptAs, movedBy, nameFor, todaySaid, viewsOf, withoutView, withView, worthKeeping } from '../../../shared/flowview'
 import { byThePlan, movesTo } from '../../../shared/ordering'
@@ -104,7 +104,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const filing = draft.trim() ? readLine(draft, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) : null
   const filedTo = s.ledgers.find((l) => l.id === filing?.ledgerId)
 
-  const today = startOfDay(now)
+  const today = todayFrom(s, now)
   const cleared = s.entries
     .filter((e) => e.doneAt !== null && e.doneAt >= today)
     .sort((a, b) => b.doneAt! - a.doneAt!)

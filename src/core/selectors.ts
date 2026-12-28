@@ -7,6 +7,7 @@ import { restSession, switchBack, switchSession, type Action } from './reducer'
 import { matchLedger, parseEstimate } from './clerk'
 import { COUCH_COINS_PER_TOMATO } from './rules'
 import { SOON_MS } from './schedule'
+import { startOfDayIn } from './zone'
 
 
 export type FoundTask = { kind: 'entry'; entry: Entry } | { kind: 'leisure'; item: LeisureItem }
@@ -401,6 +402,9 @@ export function startOfDay(t: number): number {
   return d.getTime()
 }
 
+/** When today began, by the account's own zone: the same day on a computer that travels as in the calendar, the record and on the phone. */
+export const todayFrom = (s: MayorlyState, now: number): number => (s.settings.calendar.tz ? startOfDayIn(now, s.settings.calendar.tz) : startOfDay(now))
+
 export interface DayStats {
   focusMs: Ms
   tomatoes: number
@@ -434,14 +438,9 @@ export function dayStats(s: MayorlyState, dayStart: number, now: number): DaySta
 }
 
 export function lastDays(s: MayorlyState, now: number, n: number): { day: number; focusMs: Ms }[] {
-  const today = startOfDay(now)
   const out: { day: number; focusMs: Ms }[] = []
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(today)
-    d.setDate(d.getDate() - i)
-    const day = d.getTime()
-    out.push({ day, focusMs: dayStats(s, day, now).focusMs })
-  }
+  // Twelve hours before a day began is the one before it, whatever the clocks did in the night.
+  for (let i = 0, day = todayFrom(s, now); i < n; i++, day = todayFrom(s, day - 12 * 3_600_000)) out.unshift({ day, focusMs: dayStats(s, day, now).focusMs })
   return out
 }
 

@@ -1,4 +1,4 @@
-import { couchTomatoes, entrySpentMs, entryTomatoes, foldSearch, leisureSpentMs, startOfDay, TRASH_KEEP_MS, type Id, type MayorlyState, type Subtask } from '@core/index'
+import { couchTomatoes, entrySpentMs, entryTomatoes, foldSearch, leisureSpentMs, startOfDay, startOfDayIn, TRASH_KEEP_MS, type Id, type MayorlyState, type Subtask } from '@core/index'
 
 // What is over, for the phone's history and its search: everything cleared, by day, and what was thrown away. The part
 // with no screen. What was done goes by the phone's own clock, as the Desk's Today does; what is planned goes by the
@@ -47,24 +47,28 @@ export function withWords(s: Pick<MayorlyState, 'ledgers'>, list: Past[], words:
   })
 }
 
+/** The day a moment falls on, by the account's zone. */
+const began = (t: number, tz: string): number => (tz ? startOfDayIn(t, tz) : startOfDay(t))
+
 /** Today, Yesterday, Wednesday, December 23, and with its year once that is another one. */
-export function pastDay(day: number, now: number): string {
-  const today = startOfDay(now)
+export function pastDay(day: number, now: number, tz = ''): string {
+  const today = began(now, tz)
   if (day === today) return 'Today'
   // Twelve hours before today began is yesterday, whatever the clocks did in the night.
-  if (day === startOfDay(today - 12 * 3_600_000)) return 'Yesterday'
-  const year = new Date(day).getFullYear() !== new Date(now).getFullYear()
-  return new Intl.DateTimeFormat(undefined, year ? { month: 'short', day: 'numeric', year: 'numeric' } : { weekday: 'long', month: 'long', day: 'numeric' }).format(day)
+  if (day === began(today - 12 * 3_600_000, tz)) return 'Yesterday'
+  const zone = tz ? { timeZone: tz } : {}
+  const yearOf = (t: number) => new Intl.DateTimeFormat('en', { year: 'numeric', ...zone }).format(t)
+  return new Intl.DateTimeFormat(undefined, { ...(yearOf(day) !== yearOf(now) ? { month: 'short', day: 'numeric', year: 'numeric' } : { weekday: 'long', month: 'long', day: 'numeric' }), ...zone }).format(day)
 }
 
 /** A list that is in the order of its times, as the days it falls on. */
-export function byDay(list: Past[], now: number): { day: number; title: string; items: Past[] }[] {
+export function byDay(list: Past[], now: number, tz = ''): { day: number; title: string; items: Past[] }[] {
   const out: { day: number; title: string; items: Past[] }[] = []
   for (const x of list) {
-    const day = startOfDay(x.at)
+    const day = began(x.at, tz)
     const last = out[out.length - 1]
     if (last?.day === day) last.items.push(x)
-    else out.push({ day, title: pastDay(day, now), items: [x] })
+    else out.push({ day, title: pastDay(day, now, tz), items: [x] })
   }
   return out
 }
