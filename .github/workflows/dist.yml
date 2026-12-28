@@ -1,8 +1,9 @@
 # Every push to main that touches the app becomes a release the installed apps update from.
 # A Mac can only be built on macOS, so each platform gets its own runner; the release goes out
-# only if the tests and both builds pass, so every version exists for every platform. Signing
-# happens when the secrets exist (docs/release.md); without them the Mac build is ad-hoc signed
-# and the Windows build unsigned. The Apple certificate is scoped to the Mac steps:
+# only if the tests and both builds pass, the app of each starts, and ci.yml has passed on the
+# same commit, so every version exists for every platform and none goes out that a check says is
+# broken. Signing happens when the secrets exist (docs/release.md); without them the Mac build is
+# ad-hoc signed and the Windows build unsigned. The Apple certificate is scoped to the Mac steps:
 # electron-builder's Windows signer falls back to CSC_LINK, and an Authenticode signature from
 # a Developer ID would be refused by Windows and by the updater.
 name: dist
@@ -11,9 +12,17 @@ on:
     branches: [main]
     # What never ships in the app: the server, the docs, and the CI-only end-to-end checks.
     paths-ignore: ['server/**', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml']
+  # By hand, for main as it is, or to take a bad release back: the app as it was at an earlier commit, under a new and
+  # higher version, since no installed app goes to a lower one (docs/release.md, Taking a release back).
   workflow_dispatch:
+    inputs:
+      commit:
+        description: An earlier commit to release again, all 40 letters of it. Empty for main as it is.
+        type: string
+        default: ''
+# Reading the code is all the builds need. What they install and run could otherwise publish to everybody.
 permissions:
-  contents: write
+  contents: read
 # A newer push makes a build in progress pointless. A cancelled publish leaves only a draft.
 concurrency:
   group: dist
@@ -22,7 +31,32 @@ env:
   # The run number is the patch, so every release is newer than the last. package.json stays
   # at 0.1.0, which is why a local build is always offered the latest release.
   MAYORLY_VERSION: 0.1.${{ github.run_number }}
+  # What is built and released: this push, or the commit asked for by hand, where GITHUB_SHA is main's.
+  SOURCE: ${{ inputs.commit || github.sha }}
 jobs:
+  # ci.yml on the same commit, waited for beside the builds. It runs there on every push and is not called from here, so
+  # nothing runs twice; a push with [skip ci] skips both. ci.yml takes some 8 minutes and the Mac's build 12.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The gate as main has it, also for an earlier commit.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-passed.mjs
+          sparse-checkout-cone-mode: false
+      - name: ci.yml passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The one place for a job of ci.yml that is known to fail for reasons of its own, by its name, more with spaces
+          # between: it is not waited for, and a release goes out with a warning. Take it out again once it is mended.
+          # talk: somebody speaking into a sound card that is only software, stopped a moment late on a busy runner.
+          MAY_FAIL: talk
+        run: node scripts/ci-passed.mjs "$SOURCE"
   dist:
     strategy:
       fail-fast: true
@@ -39,6 +73,9 @@ jobs:
       MAC_SIGNED: ${{ secrets.CSC_LINK != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -100,7 +137,7 @@ jobs:
             CSC_NAME="$IDENTITY" npx electron-builder --mac --publish never -c.mac.hardenedRuntime=true -c.mac.notarize=false -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
           fi
           # The commit, so a Mac already on it (a ship:mac ahead of CI) is not offered it (updates.ts).
-          echo "commit: ${GITHUB_SHA::7}" >> dist/latest-mac.yml
+          echo "commit: ${SOURCE::7}" >> dist/latest-mac.yml
       # Squirrel refuses an ad-hoc build, so its feed is renamed out of electron-updater's way:
       # the app's own updater (src/main/macupdate.ts) reads mayorly-mac.yml, stamped with the
       # commit so a Mac already on that commit is not offered it again.
@@ -109,7 +146,13 @@ jobs:
         run: |
           npx electron-builder --mac --publish never -c.mac.identity=- -c.buildVersion=${{ github.run_number }} -c.extraMetadata.version=${{ env.MAYORLY_VERSION }}
           mv dist/latest-mac.yml dist/mayorly-mac.yml
-          echo "commit: ${GITHUB_SHA::7}" >> dist/mayorly-mac.yml
+          echo "commit: ${SOURCE::7}" >> dist/mayorly-mac.yml
+      # The very app that goes out, started as somebody new would: nothing before this has. Not in a commit from before
+      # the script was there.
+      - name: It starts
+        if: hashFiles('scripts/smoke.mjs') != ''
+        timeout-minutes: 8
+        run: node scripts/smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: mayorly-${{ matrix.os }}
@@ -128,6 +171,9 @@ jobs:
       MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -137,7 +183,7 @@ jobs:
       - name: Bundle and manifest
         run: |
           mkdir -p dist
-          export SHORT=${GITHUB_SHA::7}
+          export SHORT=${SOURCE::7}
           (cd mobile/www && zip -qr -X "../../dist/mayorly-phone-$SHORT.zip" .)
           node -e '
             const fs = require("fs"), crypto = require("crypto")
@@ -161,8 +207,11 @@ jobs:
             dist/mayorly-chrome-extension.zip
             dist/mayorly-chrome-extension-store-*.zip
   publish:
-    needs: [dist, phone]
+    needs: [dist, phone, checks]
     runs-on: ubuntu-latest
+    # The one job that may write: a release and its tag.
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -174,11 +223,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ github.event.head_commit.message }}
         run: |
+          # A run from before, its failed jobs run again after newer ones went out, would hand every app the older build.
+          out=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || echo none)
+          patch=${out#v0.1.}
+          if [[ "$patch" =~ ^[0-9]+$ ]] && [ "$patch" -gt "$GITHUB_RUN_NUMBER" ]; then
+            echo "::error title=Not released::$out is out already, and this is $MAYORLY_VERSION. Run dist by hand instead (docs/release.md)."
+            exit 1
+          fi
           # This token may not tag a commit whose workflow files are on no branch any more, which is so when a push
           # of nothing but those came while this was building. The app at main's tip is the same one then, since a
-          # push that touches the app cancels this run: the tag goes there.
-          moved=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq '[.files[]?.filename | select(startswith(".github/workflows/"))] | length')
-          target=$([ "$moved" = 0 ] && echo "$GITHUB_SHA" || echo main)
+          # push that touches the app cancels this run: the tag goes there. An earlier commit's always may be so.
+          moved=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...main" --jq '[.files[]?.filename | select(startswith(".github/workflows/"))] | length')
+          target=$([ "$moved" = 0 ] && [ "$SOURCE" = "$GITHUB_SHA" ] && echo "$SOURCE" || echo main)
+          [ -n "$NOTES" ] || NOTES="The app as it was at $SOURCE."
           gh release create "v$MAYORLY_VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$target" --title "Mayorly $MAYORLY_VERSION" --notes "$NOTES" --draft
           gh release edit "v$MAYORLY_VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       # A new extension version goes to the Chrome Web Store for review, and from there to everyone who
@@ -187,6 +244,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: src
+          persist-credentials: false
           sparse-checkout: scripts/cws-publish.mjs
           sparse-checkout-cone-mode: false
       - name: Chrome Web Store
