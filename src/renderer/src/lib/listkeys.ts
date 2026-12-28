@@ -156,8 +156,10 @@ export function reveal(el: Element | null) {
   const pad = 8 + (parseFloat(getComputedStyle(box).scrollPaddingTop) || 0)
   // And for what stands at its foot (the strip for marked rows).
   const foot = 8 + (parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0)
-  if (r.top < b.top + pad) box.scrollTop -= b.top + pad - r.top
-  else if (r.bottom > b.bottom - foot) box.scrollTop += r.bottom - (b.bottom - foot)
+  // Both are as they are on the screen; what it has scrolled is told in its own pixels, which a bigger text size makes bigger.
+  const zoom = b.height / box.offsetHeight || 1
+  if (r.top < b.top + pad) box.scrollTop -= (b.top + pad - r.top) / zoom
+  else if (r.bottom > b.bottom - foot) box.scrollTop += (r.bottom - (b.bottom - foot)) / zoom
 }
 
 /** The ledger after (or before) this one, the tray included, round and round. */
