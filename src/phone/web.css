@@ -1,0 +1,17 @@
+/*
+  Mayorly in a browser window wider than a phone: the same page in a column of its own, its sheets and its toast over
+  that column. `--side` is what is left on each side of it.
+*/
+:root { --column: 100vw; --side: 0px; }
+@media (min-width: 700px) {
+  :root { --column: min(720px, 100vw); --side: calc((100vw - var(--column)) / 2); }
+  .app { width: var(--column); margin: 0 auto; }
+  .sheet { left: calc(var(--side) + 20px); right: calc(var(--side) + 20px); }
+  .toast { left: calc(var(--side) + 40px); right: calc(var(--side) + 40px); }
+  .tabbar { padding-bottom: 10px; }
+}
+/* With a pointer that hovers there is no finger: rows and buttons answer to it. */
+@media (hover: hover) {
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  .screen, .sheet-body, .cal-scroll { scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
+}

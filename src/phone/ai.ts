@@ -8,7 +8,7 @@ import { makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
-import { API_URL, readJson, writeJson } from './platform'
+import { API_URL, readJson, web, writeJson } from './platform'
 import { anySheet } from './sheets'
 import { holdToast, showToast } from './toast'
 
@@ -64,7 +64,8 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
     available: () => !engine.scratch,
     save: (text) => void writeJson(FILE, { text }).catch((err) => console.error('[clerk] could not save the keys:', err)),
   }, (ai) => set({ ai }))
-  keySync = new KeySync(API_URL, clerk)
+  // Never to a browser, which may be anybody's: a line left in the tray there is read by a computer with a key or a plan.
+  if (!web) keySync = new KeySync(API_URL, clerk)
   // Ten free filings on Mayorly's own key for a signed-in account with no key of its own.
   if (API_URL) clerk.setFreeLink({ apiUrl: API_URL, token: sessionToken })
   // What capture does in the person's name goes through the same answer as a tap (feel.ts):

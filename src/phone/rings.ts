@@ -3,6 +3,7 @@ import type { MayorlyState } from '@core/index'
 import { RING_IDS, ringAlarms, type Alarm } from './alarms'
 import type { PhoneEngine } from './engine'
 import { native } from './platform'
+import { setAhead } from './ahead'
 import { showCalendar, openTask, startTask } from './taskacts'
 
 // Reminders on the iPhone: what rings is worked out from the account (core/reminders.ts), as on every device, and set as
@@ -19,7 +20,7 @@ async function schedule(s: MayorlyState): Promise<void> {
   const key = JSON.stringify([next, s.pushes?.siri])
   if (key === set) return
   set = key
-  if (!native) return
+  if (!native) return setAhead('rings', next)
   const mine = ++turn
   try {
     await LocalNotifications.cancel({ notifications: RING_IDS.map((id) => ({ id })) })

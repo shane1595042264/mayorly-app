@@ -5,7 +5,7 @@ import { siriFile, type SiriAnswer, type SiriFile } from '../shared/siri'
 import type { Handed } from './siri'
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false, isPluginAvailable: () => false }, registerPlugin: () => ({}) }))
-vi.mock('./platform', () => ({ native: false, API_URL: '', deviceName: 'iPhone', writeJson: async () => {} }))
+vi.mock('./platform', () => ({ web: false, native: false, API_URL: '', deviceName: 'iPhone', writeJson: async () => {} }))
 vi.mock('./account', () => ({ freshAccount: async () => {}, signSiri: () => {} }))
 vi.mock('./live', () => ({ showDesk: async () => {} }))
 vi.mock('./ai', () => ({ addLine: async () => [], pickTask: async () => null, preferred: () => null }))

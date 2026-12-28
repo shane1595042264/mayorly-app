@@ -95,7 +95,7 @@ export interface Outside {
 const isOwn = (key: string) => (DEVICE_SETTINGS as readonly string[]).includes(key)
 
 /** The account as this phone has it on hearing of it now, or null for a document from a newer Mayorly. */
-function takenIn(raw: unknown, phone: Phone, now: number): MayorlyState | null {
+export function takenIn(raw: unknown, phone: Phone, now: number): MayorlyState | null {
   const heard = Array.isArray(phone.orders) ? phone.orders : []
   const orders = (raw as Partial<MayorlyState> | null)?.deviceOrders
   const mine = migrate({ ...emptyState(), settings: phone.settings, here: phone.here, deviceOrders: Array.isArray(orders) ? orders.filter((o) => heard.includes(o?.id)) : [] })

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { buildInfo } from './build-info'
 
 // The phone app's web layer: src/phone, built into mobile/www, which Capacitor wraps for iOS
@@ -24,6 +24,50 @@ function shell(): string {
   return h.digest('hex').slice(0, 12)
 }
 
+/**
+ * MAYORLY_WEB=1: the same page for a browser, which mayorly-api serves at /app/ (server/src/webapp.ts, made by
+ * server/scripts/deploy.mjs): it talks to where it came from, may be installed, and opens with no network (src/phone/sw.js).
+ */
+const WEB = !!process.env.MAYORLY_WEB
+const MANIFEST = {
+  id: '/app/', name: 'Mayorly', short_name: 'Mayorly', description: 'The only to-do app you will ever need: your tasks, your day and one timer.',
+  start_url: './', scope: './', display: 'standalone', background_color: '#0e0d0c', theme_color: '#0e0d0c', categories: ['productivity'],
+  icons: [
+    { src: './icon-192.png', sizes: '192x192', type: 'image/png' }, { src: './icon-512.png', sizes: '512x512', type: 'image/png' },
+    { src: './maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+  shortcuts: [{ name: 'New task', url: './?capture=1' }, { name: 'Calendar', url: './?tab=calendar' }],
+  // On Android and a Chromebook, Mayorly is where any app shares to: the words wait in the box.
+  share_target: { action: './', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
+}
+const ICONS = ['icon-192.png', 'icon-512.png', 'maskable-512.png', 'touch-180.png']
+
+/** What a browser needs beside the page itself. */
+const forWeb = (commit: string): Plugin => ({
+  name: 'phone-web',
+  enforce: 'post',
+  transformIndexHtml: (html) => ({
+    // A browser's page may be made bigger by hand.
+    html: html.replace(', user-scalable=no', '').replace('<title>Mayorly</title>', '<title>Mayorly</title>\n    <meta name="description" content="Your tasks, your day and one timer, in any browser." />'),
+    tags: [
+      { tag: 'link', attrs: { rel: 'manifest', href: './manifest.webmanifest' }, injectTo: 'head' },
+      { tag: 'link', attrs: { rel: 'icon', href: './icon-192.png' }, injectTo: 'head' },
+      { tag: 'link', attrs: { rel: 'apple-touch-icon', href: './touch-180.png' }, injectTo: 'head' },
+      { tag: 'meta', attrs: { name: 'apple-mobile-web-app-capable', content: 'yes' }, injectTo: 'head' },
+      { tag: 'meta', attrs: { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' }, injectTo: 'head' },
+    ],
+  }),
+  generateBundle(_, bundle) {
+    this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: JSON.stringify(MANIFEST) })
+    for (const f of ICONS) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(`build/web/${f}`) })
+    // Kept from the first visit: all it takes to open. The search's table of words comes as somebody searches.
+    const files = Object.keys(bundle).filter((f) => f.startsWith('assets/') && !/settings-words|\.woff$|\.map$/.test(f))
+    const all = ['./', 'manifest.webmanifest', ...ICONS, ...files]
+    const version = createHash('sha256').update(commit + all.join()).digest('hex').slice(0, 12)
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('src/phone/sw.js', 'utf8').replace('__VERSION__', version).replace('__FILES__', JSON.stringify(all)) })
+  },
+})
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const build = buildInfo(true)
@@ -33,7 +77,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     // phone.json beside index.html says what this bundle is; the release workflow makes the
     // over-the-air manifest from it.
-    plugins: [react(), {
+    plugins: [react(), ...(WEB ? [forWeb(build.commit)] : []), {
       name: 'phone-meta',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'phone.json', source: JSON.stringify({ version: build.version, commit: build.commit, builtAt: build.builtAt, shell: id }) })
@@ -42,7 +86,8 @@ export default defineConfig(({ mode }) => {
     resolve: { alias: { '@core': resolve('src/core') } },
     define: {
       __MAYORLY_BUILD__: JSON.stringify(build),
-      __API_URL__: JSON.stringify(env.MAIN_VITE_API_URL ?? ''),
+      __API_URL__: WEB ? 'location.origin' : JSON.stringify(env.MAIN_VITE_API_URL ?? ''),
+      __WEB__: JSON.stringify(WEB),
       __PHONE_SHELL__: JSON.stringify(id),
     },
     build: { outDir: resolve('mobile/www'), emptyOutDir: true, target: 'safari16', assetsInlineLimit: 0 },

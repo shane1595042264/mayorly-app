@@ -4,7 +4,7 @@ import type { Account, SyncStatus } from '../shared/bridge'
 import { SyncClient } from '../shared/sync-client'
 import type { PhoneEngine } from './engine'
 import { googleIdToken } from './google'
-import { API_URL, deviceName, hash, platformName, readJson, removeFile, writeJson } from './platform'
+import { API_URL, deviceName, hash, platformName, readJson, removeFile, web, writeJson } from './platform'
 
 // The phone's account: Google sign-in through iOS's sheet (google.ts), or a one-time code made
 // on a computer (Settings, Account, Link a phone); then the same sync loop the desktop runs. The token lives in the app's
@@ -67,6 +67,8 @@ export async function startAccount(engine: PhoneEngine): Promise<void> {
     saveMark: (m) => engine.keep(m),
     newDevice: () => `${platformName}-${crypto.randomUUID().slice(0, 8)}`,
     name: deviceName,
+    // A page in front of somebody hears of the others at once; an iPhone's connections sleep with it.
+    ...(web ? { live: 'page' as const } : {}),
     signs: (): Record<string, string> => (siri && engine.state.pushes?.siri === siri.before ? { siri: siri.id } : {}),
   }, (sync) => set({ sync }))
   // What it knew before this start: that the server ended the session, say.
@@ -105,8 +107,14 @@ async function signInWith(path: string, body: unknown): Promise<void> {
   tellToken(session.token)
 }
 
-/** Google, in iOS's sign-in sheet. */
+/** Google, in iOS's sign-in sheet; in a browser, by going there and coming back with a code (claimSignIn). */
 export async function signInWithGoogle(): Promise<void> {
+  if (web) {
+    // Written first: the page is gone in a moment.
+    await running?.keep()
+    location.assign('./signin')
+    return new Promise(() => {})
+  }
   await signInWith('/auth/google', { credential: await googleIdToken() })
 }
 
@@ -115,6 +123,9 @@ export async function signInWithApple(): Promise<void> {
   const c = await appleCredential()
   await signInWith('/auth/apple', { identityToken: c.identityToken, nonce: c.nonce, name: c.name || undefined })
 }
+
+/** The code a browser comes back from Google with (web.ts). */
+export const claimSignIn = (code: string): Promise<void> => signInWith('/app/claim', { code })
 
 /** The code from the computer, as typed: case, spaces and dashes do not matter. */
 export async function linkWithCode(code: string): Promise<void> {

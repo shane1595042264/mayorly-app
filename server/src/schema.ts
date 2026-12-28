@@ -177,4 +177,17 @@ export const SCHEMA = `
       last_seen timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS crashes_seen ON crashes (last_seen DESC);
+    -- Browsers that are told what rings with no Mayorly open in them (push.ts): where, sealed with which keys, and
+    -- the settings that device keeps to itself.
+    CREATE TABLE IF NOT EXISTS push_subs (
+      endpoint text PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      session uuid,
+      device text NOT NULL,
+      keys jsonb NOT NULL,
+      phone jsonb NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      seen_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
 `

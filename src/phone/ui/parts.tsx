@@ -206,9 +206,9 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
   )
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <motion.button type="button" role="switch" aria-checked={on} aria-label={label} className="toggle" onClick={() => { tap(); onChange(!on) }} whileTap={{ scale: 0.92 }}>
+    <motion.button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className="toggle" onClick={() => { tap(); onChange(!on) }} whileTap={{ scale: 0.92 }}>
       <motion.i className="toggle-knob" layout transition={{ type: 'spring', stiffness: 700, damping: 32 }} />
     </motion.button>
   )

@@ -7,6 +7,7 @@ import { startFeedback } from './feedback.js'
 import { commitOf } from './health.js'
 import { letGo } from './live.js'
 import { dropOldSessions } from './sessions.js'
+import { startPush } from './push.js'
 
 let server: ServerType | null = null
 
@@ -37,6 +38,7 @@ server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
   console.log(`[api] mayorly-api listening on ${info.port}, commit ${commitOf() ?? 'unknown'}`)
 })
 void startFeedback()
+void startPush()
 
 const DAY_MS = 86_400_000
 const sweep = () => {

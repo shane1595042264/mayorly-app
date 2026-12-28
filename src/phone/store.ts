@@ -12,6 +12,8 @@ export function setEngine(e: PhoneEngine) {
   engine = e
 }
 
+export const currentEngine = (): PhoneEngine => engine!
+
 export function useMayorly(): MayorlyState {
   return useSyncExternalStore((f) => engine!.on(f), () => engine!.state)
 }

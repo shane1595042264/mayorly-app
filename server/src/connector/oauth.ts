@@ -164,6 +164,9 @@ async function readFlow(c: Context, token: unknown): Promise<Flow | null> {
   }
 }
 
+/** Who else signs in through this client's one redirect, asked first with Google's answer: null is not theirs (webapp.ts). */
+export const onGoogle: ((c: Context) => Promise<Response | null>)[] = []
+
 function errorPage(c: Context, message: string, status: 400 | 403 | 429 | 503 = 400) {
   c.header('X-Frame-Options', 'DENY')
   return c.html(page('Mayorly connector', `<h1>That did not work</h1><p class="lede">${esc(message)}</p><p>Start again from the app you were connecting.</p>`), status)
@@ -428,6 +431,10 @@ export function mountOAuth(app: Hono<any>) {
 
   app.get('/oauth/google/callback', async (c) => {
     c.header('Cache-Control', 'no-store')
+    for (const theirs of onGoogle) {
+      const answer = await theirs(c)
+      if (answer) return answer
+    }
     const q = c.req.query()
     const f = await readFlow(c, q.state)
     if (!f) return errorPage(c, 'This sign-in ran out or was started in another browser.')

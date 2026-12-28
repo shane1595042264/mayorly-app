@@ -97,8 +97,12 @@ export function hold(userId: string, device: string | null, { computer = null, c
   return { news, end }
 }
 
+/** Who else hears of a write, whoever made it (push.ts). */
+export const onTell: ((userId: string) => void)[] = []
+
 /** A new revision of an account's document: every device waiting for one is answered, but the one that wrote it. */
 export function tell(userId: string, revision: number, by: string | null) {
+  for (const f of onTell) f(userId)
   for (const w of [...(waiting.get(userId) ?? [])]) if (by === null || w.device !== by) w.answer(revision)
 }
 

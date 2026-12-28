@@ -6,6 +6,7 @@ import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { onShowCalendar } from '../taskacts'
+import { onWebKey, WEB_KEYS, type WebKey } from '../webkeys'
 import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
 import { Couch, showCouchSide } from './Couch'
@@ -24,7 +25,7 @@ import { WhatsNew } from './WhatsNew'
 import { SaveNote } from './SaveNote'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
-import { current, useMayorly, useNow } from '../store'
+import { act, current, useMayorly, useNow } from '../store'
 import { art, type ArtId } from '../../renderer/src/lib/art'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { Wobble } from '../../renderer/src/hud/Wobble'
@@ -129,6 +130,18 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     dismissToast()
     setTab(t)
   }
+  // A browser's keyboard (webkeys.ts), at whatever the screen is now.
+  const keyed = useRef<(k: WebKey) => void>(() => {})
+  keyed.current = (k) => {
+    if (k === 'new') { tap(); openCapture(true) }
+    else if (k === 'find') openPicker()
+    else if (k === 'settings') setSettingsOpen(true)
+    else if (k === 'keys') showToast(WEB_KEYS.map(([key, does]) => `${key}: ${does}`).join('. '), { ms: 9000 })
+    else if (k !== 'go') { if (k !== tab) go(k) }
+    else if (current().desk.status === 'idle') openPicker()
+    else act({ type: current().desk.status === 'running' ? 'desk/pause' : 'desk/resume' })
+  }
+  useEffect(() => onWebKey((k) => keyed.current(k)), [])
   useEffect(() => onShowCalendar((t) => { showDayOf(t, current().settings.calendar.tz); setSettingsOpen(false); setTab('calendar') }), [])
   useEffect(() => onFeel((f) => {
     if (f === 'start') setDir(-1)

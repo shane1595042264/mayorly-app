@@ -14,7 +14,8 @@ import { googleAvailable } from '../google'
 import { checkForUpdate, restartIntoUpdate, useUpdates } from '../updater'
 import { hasNews, openNews } from '../news'
 import { tap } from '../feel'
-import { native } from '../platform'
+import { native, thisDevice, web } from '../platform'
+import { ThisBrowser } from './Browser'
 import { openShortcuts, siriAvailable } from '../siri'
 import { act, deviceId, useMayorly, useNow } from '../store'
 import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../textsize'
@@ -49,9 +50,10 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
         <ScopedRow k="autoStartRest" title="Start rests on its own" sub="After a focus block ends"><Toggle label="Start rests on its own" on={s.settings.autoStartRest} onChange={(on) => set({ autoStartRest: on })} /></ScopedRow>
         <ScopedRow k="sound" title="Sound cues" sub="Start, pause, clear and ripe tomatoes" also="On a computer it is every sound, its alarms too."><Toggle label="Sound cues" on={s.settings.sound} onChange={(on) => set({ sound: on })} /></ScopedRow>
       </div>
-      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it on this iPhone only. '}The phone rings at the end of each block, also when locked.</p>
+      <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it ' + (web ? 'in this browser only. ' : 'on this iPhone only. ')}{!web && 'The phone rings at the end of each block, also when locked.'}</p>
       </section>
       <TextSize />
+      <ThisBrowser />
       <Siri />
       <Reminders />
       <Chores open={openChores} />
@@ -71,7 +73,7 @@ function TextSize() {
       <div className="list">
         <SettingRow title="Text size"><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
       </div>
-      <p className="help">For this iPhone only. The calendar's hours grow with it.</p>
+      <p className="help">For {thisDevice} only. The calendar's hours grow with it.</p>
     </section>
   )
 }
@@ -205,7 +207,7 @@ function Clerk() {
   return (
     <section>
       <h2 className="section-title" data-setting="AI clerk, API key, keys, passphrase, Gemini, OpenAI, Anthropic, Claude, xAI, free">AI clerk</h2>
-      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. A computer of yours that is signed in to Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. An iPhone cannot run their programs itself, so away from a computer it takes a free filing or a key.</p>
+      <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>The clerk files what you capture into the right ledger. A computer of yours that is signed in to Claude or ChatGPT does it on the plan you pay for: a line captured here waits in the tray until that computer hears of it, a second or two while Mayorly is open there. {web ? 'Away from a computer it takes a free filing; your keys never come into a browser.' : 'An iPhone cannot run their programs itself, so away from a computer it takes a free filing or a key.'}</p>
       {freeOn && ai.keys.length === 0 && (
         <div className="list" style={{ marginBottom: 10 }} data-setting="free AI uses">
           <div className="row">
@@ -216,10 +218,10 @@ function Clerk() {
           </div>
         </div>
       )}
-      {!ownKeys && (
+      {!ownKeys && !web && (
         <button type="button" className="help" style={{ padding: '0 4px 12px' }} onClick={() => setOwnOpen(true)}>Use my own AI key</button>
       )}
-      {ownKeys && <>
+      {ownKeys && !web && <>
       {!account && <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{googleAvailable() ? 'Sign in above' : 'Link this phone above'} and the AI keys from your computers come here on their own, or paste one here.</p>}
       {account && phase === 'on' && <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>Keys sync with your computers through your account.</p>}
       {account && (phase === 'checking' || phase === 'none') && <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>Checking for your keys</p>}
@@ -293,7 +295,7 @@ function EyeBreaks() {
         )}
       </div>
       {forcing && force.error && <p className="error">{force.error}</p>}
-      {forcing ? <p className="help">Every 20 minutes by the clock, blocks or not, those apps are covered for 20 seconds, and with Mayorly open its screen goes black. Finish opens the app once the 20 seconds are over. What plays goes on playing: an iPhone lets no app mute it. The eye beside the tomato runs out by that clock.</p> : <p className="help">It counts in focus blocks this iPhone runs. The eye beside the tomato is how rested yours are: its bar runs out over the 20 minutes, and any rest fills it in 20 seconds. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>}
+      {forcing ? <p className="help">Every 20 minutes by the clock, blocks or not, those apps are covered for 20 seconds, and with Mayorly open its screen goes black. Finish opens the app once the 20 seconds are over. What plays goes on playing: an iPhone lets no app mute it. The eye beside the tomato runs out by that clock.</p> : <p className="help">It counts in focus blocks {thisDevice} runs. The eye beside the tomato is how rested yours are: its bar runs out over the 20 minutes, and any rest fills it in 20 seconds. With Mayorly open the screen goes black; otherwise one notification says to look away and one when to look back.</p>}
     </section>
   )
 }
@@ -404,7 +406,7 @@ function Reminders() {
           </label>
         </>}
       </div>
-      <p className="help">From the lock screen, Done clears the task and In 10 minutes asks again.</p>
+      {!web && <p className="help">From the lock screen, Done clears the task and In 10 minutes asks again.</p>}
     </section>
   )
 }
@@ -536,7 +538,7 @@ function DeleteAccountRow() {
     <div className="row" data-setting="delete account, remove account, close account">
       <span className="row-main">
         <span className="row-title">Delete account</span>
-        <span className="row-sub" style={err ? { color: 'var(--danger)' } : undefined}>{err ?? 'Removes the account and its copy on the server. This phone keeps its own.'}</span>
+        <span className="row-sub" style={err ? { color: 'var(--danger)' } : undefined}>{err ?? 'Removes the account and its copy on the server. ' + (web ? 'This browser keeps its own.' : 'This phone keeps its own.')}</span>
       </span>
       <button type="button" className="btn" style={{ height: 36, color: 'var(--danger)' }} disabled={busy} data-armed={confirm || undefined} onClick={() => void press()}>
         {busy ? 'Deleting' : confirm ? 'Confirm' : 'Delete'}

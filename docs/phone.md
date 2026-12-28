@@ -160,3 +160,13 @@ npm run phone                      the app at localhost:5200 (?demo, ?fresh, &ta
 IOS_SIM=1 npm run ship:ios         build and run in the booted simulator
 npm run ship:ios                   on the phone
 ```
+
+## In a browser
+
+The same page runs in any browser at `<the API>/app/`: Linux, a Chromebook, Android, a computer of somebody else's. `cd server && npm run deploy` builds it (`MAYORLY_WEB=1`, `vite.phone.config.ts`) and the server serves it (`server/src/webapp.ts`).
+
+- **Signing in** goes to Google and back through the connector's web client (`CONNECTOR_GOOGLE_CLIENT_ID`), so nothing has to be added in Google's console. A code from a computer (Settings, Account, Link a phone) works too.
+- **Installing it** is the browser's own menu: Install, or Add to Home Screen. It opens with no network (`src/phone/sw.js`), and on Android other apps can share to it.
+- **What rings** comes as a push from the server while signed in, sealed for that browser (`server/src/push.ts`, `webpush.ts`). On an iPhone's Safari only an app on the Home Screen may ring. Signed out, or in a browser with no push service, it rings while the page is open.
+- **What it has not**: the lock screen, Siri, Contacts, dictation, force mode, and AI keys, which never go into a browser.
+- **To look at it on a computer:** `MAYORLY_WEB=1 npx vite build --config vite.phone.config.ts --outDir /tmp/webapp`, then `cd server && MAYORLY_WEB_DIR=/tmp/webapp PUBLIC_URL=http://localhost:8080 npm run dev`. `/app/?demo` has sample tasks and writes nothing.

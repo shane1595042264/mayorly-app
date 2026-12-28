@@ -26,7 +26,7 @@ vi.mock('@capacitor/local-notifications', () => ({
     schedule: async ({ notifications }: { notifications: { id: number }[] }) => notifications.forEach(({ id }) => iphone.rings.add(id)),
   },
 }))
-vi.mock('./platform', () => ({ native: true, API_URL: '', deviceName: 'iPhone', writeJson: async (_: string, f: { tasks: { title: string }[] }) => { iphone.names = f.tasks.map((t) => t.title) } }))
+vi.mock('./platform', () => ({ web: false, native: true, API_URL: '', deviceName: 'iPhone', writeJson: async (_: string, f: { tasks: { title: string }[] }) => { iphone.names = f.tasks.map((t) => t.title) } }))
 vi.mock('./account', () => ({ freshAccount: async () => { if (account.heard) account.says() }, signSiri: () => {} }))
 vi.mock('./ai', () => ({ addLine: async () => [], pickTask: async () => null, preferred: () => null }))
 vi.mock('./store', () => ({ actAll: () => {}, current: () => emptyState() }))

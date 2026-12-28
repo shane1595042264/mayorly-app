@@ -8,7 +8,7 @@ const disk = vi.hoisted(() => ({ files: {} as Record<string, unknown>, at: {} as
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove() {} }) } }))
 vi.mock('./google', () => ({ googleIdToken: async () => '' }))
 vi.mock('./apple', () => ({ appleCredential: async () => ({}) }))
-vi.mock('./platform', () => ({
+vi.mock('./platform', () => ({ web: false,
   deviceName: 'Phone', platformName: 'ios', native: false, API_URL: 'http://api.test', hash: (x: string) => String(x.length),
   readText: async (name: string) => {
     if (disk.held.includes(name)) throw new Error('Operation not permitted')

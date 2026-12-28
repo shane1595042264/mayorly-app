@@ -1,0 +1,46 @@
+import { DownloadSimple } from '@phosphor-icons/react'
+import { accountsAvailable, useAccount } from '../account'
+import { tap } from '../feel'
+import { web } from '../platform'
+import { currentEngine } from '../store'
+import { saveCopy, setRinging, useRinging } from '../web'
+import { WEB_KEYS } from '../webkeys'
+import { Toggle } from './parts'
+
+/** Mayorly in a browser: whether it may ring there, keeping it at hand, and that a list nobody signed in for is in this browser alone. */
+export function ThisBrowser() {
+  const r = useRinging()
+  const { account } = useAccount()
+  if (!web) return null
+  const says =
+    r.can === 'home' ? 'Add Mayorly to your Home Screen first: Share, Add to Home Screen' :
+    r.can === 'no' ? 'This browser shows no notifications' :
+    r.allowed === 'denied' ? "Turned down in this browser. Allow it at the page's address, under its icon" :
+    !r.on ? 'The end of a block, and your reminders' :
+    r.closed ? 'Also with Mayorly closed' :
+    account ? 'While Mayorly is open here' : 'While Mayorly is open here. Signed in, also with it closed'
+  return (
+    <section>
+      <h2 className="section-title" data-setting="This browser, notifications, ring, web, install, home screen, dock, app, keys, shortcuts, keyboard, save, backup, copy">This browser</h2>
+      <div className="list">
+        <div className="row">
+          <span className="row-main"><span className="row-title">Ring here</span><span className="row-sub wrap">{says}</span></span>
+          <Toggle label="Ring here" on={r.on} disabled={r.busy || r.can !== 'yes' || r.allowed === 'denied'} onChange={(on) => void setRinging(on)} />
+        </div>
+        {!account && (
+          <div className="row">
+            <span className="row-main">
+              <span className="row-title">Your list is in this browser alone</span>
+              <span className="row-sub wrap">{accountsAvailable ? 'Clearing its data clears your list. Sign in and it is on all your devices.' : 'Clearing its data clears your list.'}</span>
+            </span>
+            <button type="button" className="btn" style={{ height: 36 }} aria-label="Save a copy as a file" onClick={() => { tap(); saveCopy(currentEngine()) }}><DownloadSimple size={16} />Copy</button>
+          </div>
+        )}
+        <div className="row">
+          <span className="row-main"><span className="row-title">Keys</span><span className="row-sub wrap">{WEB_KEYS.map(([k, does]) => `${k}: ${does}`).join('. ')}.</span></span>
+        </div>
+      </div>
+      <p className="help">Install it from the browser's menu and it opens in a window of its own. It opens with no network too, and catches up once there is one.</p>
+    </section>
+  )
+}

@@ -19,6 +19,8 @@ COPY --from=build /repo/server/node_modules ./node_modules
 COPY --from=build /repo/server/dist ./dist
 COPY server/package.json ./
 COPY server/site ./site
+# Mayorly in a browser, built by scripts/deploy.mjs.
+COPY server/web ./web
 USER node
 EXPOSE 8080
 CMD ["node", "--enable-source-maps", "dist/index.js"]

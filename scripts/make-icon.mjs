@@ -272,4 +272,10 @@ function onGround(img, size, [r, g, b]) {
   return { width: size, height: size, rgba }
 }
 writeFileSync('mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', encodePng(onGround(scale(base, 48), 1024, [0x0e, 0x0d, 0x0c])))
+// Mayorly in a browser (vite.phone.config.ts): on nothing where a system shows it as it is, on its ground where one cuts it round.
+mkdirSync('build/web', { recursive: true })
+writeFileSync('build/web/icon-192.png', png(12))
+writeFileSync('build/web/icon-512.png', png(32))
+writeFileSync('build/web/maskable-512.png', encodePng(onGround(scale(base, 20), 512, [0x0e, 0x0d, 0x0c])))
+writeFileSync('build/web/touch-180.png', encodePng(onGround(scale(base, 8), 180, [0x0e, 0x0d, 0x0c])))
 console.log('wrote build/icon.png (1024), build/tray.png (32), build/icon.ico, build/icon.icns, the iOS app icon')

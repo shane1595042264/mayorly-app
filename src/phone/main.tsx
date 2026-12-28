@@ -12,14 +12,15 @@ import { startEyes } from './eyes'
 import { demoForce, onForce, startForce } from './force'
 import { startNews } from './news'
 import { startAlarms } from './notify'
-import { startRings } from './rings'
+import { answered, startRings } from './rings'
+import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
 import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
 import { afterEvents } from './feel'
 import { startJuice } from './juice'
 import { setSoundEnabled, warmAudio } from '../renderer/src/lib/sfx'
 import { Capacitor } from '@capacitor/core'
-import { native, platformName } from './platform'
+import { native, platformName, web } from './platform'
 import { keepSafeArea } from './safearea'
 import { setEngine } from './store'
 import { drawn } from './drawn'
@@ -28,8 +29,9 @@ import { SaveTrouble } from './savefile'
 import { applyStagedAtLaunch, checkForUpdate, markBooted } from './updater'
 import { App } from './ui/App'
 import { Boundary } from './ui/Boundary'
-import { NoStart, SaveStopped } from './ui/Stopped'
+import { Elsewhere, NoStart, SaveStopped } from './ui/Stopped'
 import './phone.css'
+import './web.css'
 
 const root = createRoot(document.getElementById('root')!)
 applyTextSize()
@@ -40,6 +42,10 @@ async function boot() {
   // Before anything is drawn: the room the clock and the home bar take, whether WebKit said or not.
   if (platformName === 'ios') keepSafeArea()
   // One line in the device log saying what this bundle can reach natively, for diagnosing an install.
+  if (isParked()) return root.render(<Elsewhere here={unpark} />)
+  readAddress()
+  // The preview's sample data writes nothing, so any number of those.
+  if (web && !new URLSearchParams(location.search).has('demo')) await takeTab()
   if (native) console.log('[phone] native plugins', JSON.stringify(((window as { Capacitor?: { PluginHeaders?: { name: string }[] } }).Capacitor?.PluginHeaders ?? []).map((h) => h.name)), 'AuthSession', Capacitor.isPluginAvailable('AuthSession'))
   await start()
 }
@@ -96,6 +102,7 @@ async function start(goOn = false) {
     startSiri(engine)
     // After the account: iOS is asked for Contacts only while signed in.
     startBirthdays(engine)
+    await startWeb(engine, (action, about) => answered(engine, action, about))
     // An update is kept once all of that has come up and the app has really drawn. A screen that broke never gets
     // here: the bundle is left at the next launch, or by hand before (ui/Boundary.tsx, which looks for a newer one).
     await drawn()

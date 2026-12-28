@@ -73,9 +73,11 @@ export function mountSite(app: Hono<any>) {
   const home = page(
     'Mayorly',
     `<h1>Mayorly</h1>
-<p class="lede">A desk timer and journal. File what you do into ledgers, run one timer at a time, and earn a coin for every tomato of focused time.</p>
-<p>Mayorly runs on Mac, Windows and iPhone. Everything stays on your device; signing in is optional and only syncs your devices.</p>
+<p class="lede">The only to-do app you will ever need. What there is to do, when, and one timer for the thing you are on.</p>
+<p>Mayorly runs on Mac, Windows and iPhone, and in any browser. Everything stays on your device; signing in is optional and only syncs your devices.</p>
 <nav>
+  <a href="/app/">Open it in this browser</a>
+  <a href="/app/?demo">Try it with sample tasks</a>
   <a href="${TESTFLIGHT}">Get it on iPhone (TestFlight)</a>
   <a href="${REPO}/releases/latest">Download for Mac and Windows</a>
   <a href="/privacy">Privacy policy</a>

@@ -3,7 +3,7 @@ import { DeviceMobile, Devices } from '@phosphor-icons/react'
 import { SCOPES, scopeOf, settingOf, type Scope, type ScopedKey } from '@core/index'
 import { sameValue } from '@core/same'
 import { useAccount } from '../account'
-import { native } from '../platform'
+import { native, web } from '../platform'
 import { act, useMayorly } from '../store'
 import { Seg, SettingRow } from './parts'
 
@@ -14,7 +14,7 @@ const said = (v: unknown) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : type
 export function useScopes(): boolean {
   const s = useMayorly()
   const { account } = useAccount()
-  return !!account || !native || !!s.here?.kept.length
+  return !!account || (!native && !web) || !!s.here?.kept.length
 }
 
 /**
@@ -34,7 +34,7 @@ export function ScopedRow({ k, title, sub, also, children }: { k: ScopedKey; tit
   const theirs = said(own ? account : undefined)
   // What it was the last time it was this phone's own: it is that again if it is turned back.
   const had = own ? undefined : s.here?.own[k]
-  const before = had === undefined || sameValue(had, settingOf(s.settings, k)) ? '' : ` This iPhone had ${said(had) ?? 'its own'} before, and has it again as This device.`
+  const before = had === undefined || sameValue(had, settingOf(s.settings, k)) ? '' : ` ${web ? 'This browser' : 'This iPhone'} had ${said(had) ?? 'its own'} before, and has it again as This device.`
   return (
     <div className="row scoped-row">
       <button type="button" className="row-main" aria-expanded={open} aria-describedby={sub ? more : undefined} aria-label={`${title}: ${own ? 'on this device only' : 'the same on all your devices'}. Choose`} onClick={() => setOpen(!open)}>

@@ -4,6 +4,14 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## In any browser
+
+- Mayorly opens in any browser now, on Linux, a Chromebook, Android or a computer that is not yours: mayorly-api-production.up.railway.app/app. Sign in with Google and your tasks, your calendar and your timer are there, and what you do there is on your computers in a second. <!-- phone -->
+- Install it from the browser's menu and it has a window of its own. It opens with no network too, and catches up later.
+- It rings there also when it is closed: the end of a block, and your reminders, with Done and In 10 minutes on them.
+- Share a page or some words to Mayorly on Android and they wait in the box for you.
+- It has keys: n a new task, / find or start one, Space start or pause, 1 to 4 the places.
+
 ## Today
 
 - The Flow tab has views: all of it, Today, Coming up day by day, and No day. t turns to Today and back, w goes on to the next one. Today is what is late, what is for today, and what the calendar put there besides, with your events beside it and how much fits in your hours.

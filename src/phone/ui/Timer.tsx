@@ -131,7 +131,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   const taskKey = resting ? `rest-${deskId ?? ''}` : leisure?.id ?? entry?.id ?? (idle ? 'idle' : `ledger-${v?.block.ledgerId ?? ''}`)
 
   let syncLine = ''
-  if (account && sync.phase === 'error') syncLine = 'Sync failed'
+  if (account && sync.phase === 'error') syncLine = navigator.onLine === false ? 'Offline' : 'Sync failed'
   else if (account && sync.phase === 'syncing') syncLine = 'Syncing'
   else if (!account && sync.endedAt) syncLine = 'Signed out'
 

@@ -4,6 +4,7 @@ import { EYE_IDS, IDS, NO_PLAN, planned } from './alarms'
 import type { PhoneEngine } from './engine'
 import { forced, onForce } from './force'
 import { native } from './platform'
+import { setAhead } from './ahead'
 
 // The phone rings at every block end while it sits locked. The app cannot run then, so what will ring is worked out
 // ahead (alarms.ts) and set here as local notifications. Any change to the desk replaces the lot.
@@ -56,7 +57,7 @@ async function scheduleAlarms(s: MayorlyState, device: string, keep: boolean): P
   } catch {
     // Storage refused: the alarms are set all the same.
   }
-  if (!native) return
+  if (!native) return setAhead('desk', next.notifications)
   const mine = ++turn
   try {
     await LocalNotifications.cancel({ notifications: [...IDS, ...EYE_IDS].map((id) => ({ id })) })

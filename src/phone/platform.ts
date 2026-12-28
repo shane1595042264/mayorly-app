@@ -12,6 +12,10 @@ const ROOT = 'mayorly'
 export const native = Capacitor.isNativePlatform()
 export const platformName = Capacitor.getPlatform() // 'ios', 'android' or 'web'
 export const API_URL: string = __API_URL__
+/** Mayorly in a browser, served by the API itself (web.ts), rather than in the iPhone's app or its preview. */
+export const web: boolean = typeof __WEB__ !== 'undefined' && __WEB__
+/** What a sentence calls the thing in front of you. */
+export const thisDevice = web ? 'this browser' : 'this iPhone'
 
 /** A name may have a folder in front of it: `copies/day-2026-12-28.json`. */
 const folderOf = (name: string) => name.slice(0, name.lastIndexOf('/') + 1)
@@ -82,4 +86,11 @@ export function hash(text: string): string {
 }
 
 /** What the desk calls this device when it runs here: shown on the computers as where it is running. */
-export const deviceName = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'
+export const deviceName = web ? browserName(navigator.userAgent) : /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Phone'
+
+/** Such as `Chrome on Linux`. */
+export function browserName(ua: string): string {
+  const name = /Edg/.test(ua) ? 'Edge' : /OPR/.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'a browser'
+  const on = /iPhone/.test(ua) ? 'an iPhone' : /iPad/.test(ua) ? 'an iPad' : /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'a Chromebook' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'a Mac' : /Linux/.test(ua) ? 'Linux' : ''
+  return on ? `${name} on ${on}` : name
+}

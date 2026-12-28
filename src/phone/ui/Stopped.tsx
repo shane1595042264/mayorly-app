@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import type { SaveTrouble } from '../savefile'
+import { thisDevice } from '../platform'
 import { canGoBack, goBack, restartIntoUpdate, useUpdates } from '../updater'
 
 // The whole screen when Mayorly cannot go on by itself: what happened, in plain words, and what there is to do
@@ -33,7 +34,7 @@ const reload = () => location.reload()
 export function Broke({ error }: { error: unknown }) {
   return (
     <Stopped title="Mayorly stopped drawing" detail={error instanceof Error ? error.message : String(error)} ways={[{ label: 'Reload', go: reload }]}>
-      <p>Something on the screen broke. Your tasks are on this iPhone as you left them.</p>
+      <p>Something on the screen broke. Your tasks are in {thisDevice} as you left them.</p>
     </Stopped>
   )
 }
@@ -42,7 +43,16 @@ export function Broke({ error }: { error: unknown }) {
 export function NoStart({ error }: { error: unknown }) {
   return (
     <Stopped title="Mayorly did not start" detail={error instanceof Error ? error.message : String(error)} ways={[{ label: 'Try again', go: reload }]}>
-      <p>Your tasks are still on this iPhone.</p>
+      <p>Your tasks are still in {thisDevice}.</p>
+    </Stopped>
+  )
+}
+
+/** Another tab has Mayorly now (web.ts): one at a time writes the save. */
+export function Elsewhere({ here }: { here: () => void }) {
+  return (
+    <Stopped title="Mayorly is open in another tab" ways={[{ label: 'Use it here', go: here }]}>
+      <p>One tab at a time has your desk. Nothing is lost: it goes on where that one is.</p>
     </Stopped>
   )
 }

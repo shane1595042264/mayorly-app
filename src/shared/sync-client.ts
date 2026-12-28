@@ -155,8 +155,11 @@ export interface SyncPlatform {
   name?: string
   /** What else a push is signed with, beside its own id: a command of Siri's done on this phone (src/phone/siri.ts). */
   signs?(): Record<string, string>
-  /** Hear of other devices' writes as they happen, over a request held open. For a computer: a phone is put to sleep with its connections. */
-  live?: boolean
+  /**
+   * Hear of other devices' writes as they happen, over a request held open. For a computer: a phone is put to sleep with
+   * its connections. `page`: a browser's, which hears them too and is otherwise a phone, whose blocks run on without it.
+   */
+  live?: boolean | 'page'
 }
 
 /** The seconds-since-epoch expiry inside a JWT, or null. */
@@ -695,7 +698,7 @@ export class SyncClient {
       this.engine.snapshot('before-sync')
     }
     const agent = agentWriter(writer) ?? undefined
-    const computer = !!this.platform.live
+    const computer = this.platform.live === true
     this.engine.dispatch(changedHere ? { type: 'sync/merge', state: doc, syncedAt: wentBack ? null : this.mark.syncedAt, base: wentBack ? null : this.mark.base, agent, computer } : { type: 'sync/replace', state: doc, agent, computer })
     if (this.engine.state === local) {
       // The reducer refused it: a document from a newer Mayorly. Nothing here may overwrite it.

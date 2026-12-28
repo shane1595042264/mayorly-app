@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { web } from './platform'
 
 // Google sign-in on the phone, the way Google wants a native app to do it: the authorization
 // code flow with PKCE, opened in iOS's own sign-in sheet (AuthSession.swift), with the iOS
@@ -14,8 +15,8 @@ interface AuthSession {
 }
 const AuthSession = registerPlugin<AuthSession>('AuthSession')
 
-/** This install has the sign-in sheet (an older app over the air would not) and a client to use. */
-export const googleAvailable = () => Capacitor.isPluginAvailable('AuthSession') && IOS_CLIENT_ID.endsWith('.apps.googleusercontent.com')
+/** This install has the sign-in sheet (an older app over the air would not) and a client to use; a browser goes to Google and back (web.ts). */
+export const googleAvailable = () => web || (Capacitor.isPluginAvailable('AuthSession') && IOS_CLIENT_ID.endsWith('.apps.googleusercontent.com'))
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const random = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)))

@@ -44,10 +44,12 @@ const git = (...args) => {
 // What the bundle reads from outside server/: the core and anything it imports.
 const { metafile } = await build({ entryPoints: [join(server, 'src/index.ts')], bundle: true, platform: 'node', format: 'esm', packages: 'external', write: false, metafile: true, absWorkingDir: server, logLevel: 'silent' })
 const outside = Object.keys(metafile.inputs).map((p) => resolve(server, p)).filter((p) => !p.startsWith(server + '/'))
+/** What Mayorly in a browser is made of (src/webapp.ts), beside the packages: built here, since the image has none of its sources. */
+const PAGE = ['src/phone', 'src/shared', 'src/core', 'src/renderer/src', 'build/web', 'NOTES.md', 'build-info.ts', 'vite.phone.config.ts']
 const sent = ['package.json', 'package-lock.json', 'tsconfig.json', 'src', 'site']
 
 const commit = git('rev-parse', 'HEAD').trim()
-const changed = git('status', '--porcelain', '--untracked-files=all', '--', ...[...sent, 'Dockerfile', '.railway'].map((f) => `server/${f}`), ...outside.map((f) => relative(repo, f)))
+const changed = git('status', '--porcelain', '--untracked-files=all', '--', ...[...sent, 'Dockerfile', '.railway'].map((f) => `server/${f}`), ...outside.map((f) => relative(repo, f)), ...PAGE)
 if (changed) {
   const why = `these are not as in ${commit.slice(0, 7)}:\n${changed.trimEnd()}`
   if (dry) say(`a deploy would stop here, since ${why}`)
@@ -63,6 +65,11 @@ for (const f of sent) {
 }
 for (const f of outside) cpSync(f, join(stage, relative(repo, f)))
 cpSync(join(server, 'Dockerfile'), join(stage, 'Dockerfile'))
+const page = spawnSync('npx', ['vite', 'build', '--config', 'vite.phone.config.ts', '--outDir', join(stage, 'server', 'web'), '--logLevel', 'warn'], { cwd: repo, stdio: 'inherit', env: { ...process.env, MAYORLY_WEB: '1' } })
+if (page.status !== 0 || !existsSync(join(stage, 'server', 'web', 'index.html'))) {
+  rmSync(stage, { recursive: true, force: true })
+  refuse('Mayorly in a browser did not build, so nothing was uploaded')
+}
 // In the image and not among the service's variables, so that one Railway goes back to says its own.
 appendFileSync(join(stage, 'Dockerfile'), `\nENV MAYORLY_COMMIT=${commit}\n`)
 say(`staged server/ and ${outside.length} files of src/ as in ${commit.slice(0, 7)} in ${stage}`)

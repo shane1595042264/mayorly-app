@@ -151,6 +151,7 @@ export async function issueToken(userId: string, version: number, session: strin
 export async function revokeAll(userId: string): Promise<void> {
   await pool.query('UPDATE users SET token_version = token_version + 1, updated_at = now() WHERE id = $1', [userId])
   await pool.query('DELETE FROM sessions WHERE user_id = $1', [userId])
+  await pool.query('DELETE FROM push_subs WHERE user_id = $1', [userId])
 }
 
 export async function userById(id: string): Promise<User | null> {

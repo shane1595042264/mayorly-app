@@ -143,11 +143,18 @@ export class PhoneEngine implements SyncEngine {
     void this.keep().catch((err) => console.error('[engine] could not save:', err))
   }
 
+  /** The last write of this run: another tab goes on with the save (web.ts). */
+  async stop(): Promise<void> {
+    await this.keep().catch((err) => console.error('[engine] could not save:', err))
+    this.stopped = true
+  }
+  private stopped = false
+
   /** The state on the phone's disk, and after it the sync's mark, which may not get ahead of the save it speaks of. */
   keep(mark?: unknown): Promise<void> {
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
-    if (this.scratch) return Promise.resolve()
+    if (this.scratch || this.stopped) return Promise.resolve()
     // One after another: each goes by way of the same temporary file.
     return (this.writing = this.writing.catch(() => {}).then(async () => {
       await writeJson(STATE, this.state)
