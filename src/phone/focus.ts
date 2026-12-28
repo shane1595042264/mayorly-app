@@ -1,3 +1,5 @@
+import { sheetClosed, sheetCovers, sheetOpened } from './sheets'
+
 // Where the page is being read or worked from, for whoever has it read out by VoiceOver or goes by keys: taken into
 // a sheet as it comes up, and put back on what opened it as it goes, and onto the title of a page that slid in. A finger
 // notices none of it.
@@ -53,4 +55,14 @@ export function focusInto(panel: HTMLElement, title: HTMLElement): () => void {
     if (isField(at)) (at as HTMLElement).blur()
     if (from?.isConnected && !panel.contains(from)) put(from)
   }
+}
+
+/** A sheet comes up over the page, or over another one: on the stack, the focus in it, and nothing under it to be reached. `gone` as its exit begins. */
+export function comeUp(panel: HTMLElement, title: HTMLElement): { id: symbol; gone: () => void } {
+  const id = sheetOpened()
+  const back = focusInto(panel, title)
+  sheetCovers(id, panel.closest<HTMLElement>('body > *'))
+  // A box under it had the cursor (a search whose result was tapped): out of reach now, so it is the sheet's turn.
+  if (document.activeElement?.closest('[inert]')) put(title)
+  return { id, gone: () => { sheetClosed(id); back() } }
 }

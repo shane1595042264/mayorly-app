@@ -6,8 +6,8 @@ import type { BuildNotes } from '../../shared/bridge'
 import { BUILD, builtOn } from '../../shared/build'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { tap } from '../feel'
-import { focusInto } from '../focus'
-import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
+import { comeUp } from '../focus'
+import { isTopSheet } from '../sheets'
 import { holdToast } from '../toast'
 import type { Card } from '../news'
 
@@ -42,10 +42,9 @@ export function WhatsNew({ card, close }: { card: Card; close: () => void }) {
   const head = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (!present) return
-    const id = sheetOpened()
-    me.current = id
-    const leave = focusInto(panel.current!, head.current!)
-    return () => { sheetClosed(id); leave() }
+    const up = comeUp(panel.current!, head.current!)
+    me.current = up.id
+    return up.gone
   }, [present])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

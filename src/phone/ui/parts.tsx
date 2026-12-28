@@ -9,9 +9,9 @@ import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { useLeave } from '../../renderer/src/lib/useLeave'
 import { isEnter } from '../../shared/ime'
 import { refuse, tap, waiting } from '../feel'
-import { focusInto } from '../focus'
+import { comeUp } from '../focus'
 import { holdToast } from '../toast'
-import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
+import { isTopSheet } from '../sheets'
 import { rowIn, spring } from './motion'
 
 /** The founder's 16px drawings, only ever at whole multiples. */
@@ -70,10 +70,9 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!present) return
-    const id = sheetOpened()
-    me.current = id
-    const leave = focusInto(panel.current!, head.current!)
-    return () => { sheetClosed(id); leave() }
+    const up = comeUp(panel.current!, head.current!)
+    me.current = up.id
+    return up.gone
   }, [present])
   useEffect(() => {
     // A search field with something in it takes the first Escape to empty itself.

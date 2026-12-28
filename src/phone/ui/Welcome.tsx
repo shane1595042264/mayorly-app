@@ -13,9 +13,9 @@ import { accountsAvailable, signInWithApple, signInWithGoogle, useAccount } from
 import { captureLine } from '../ai'
 import { appleAvailable } from '../apple'
 import { captured, refuse, tap } from '../feel'
-import { focusInto } from '../focus'
+import { comeUp } from '../focus'
 import { googleAvailable } from '../google'
-import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
+import { isTopSheet } from '../sheets'
 import { act, current, useMayorly } from '../store'
 import { holdToast, showToast } from '../toast'
 import { closeHelp, endWelcome, iconFor, pickJob, pickOffer, pickOwn, signedHere, STEPS, toStep, useWelcome, type Step } from '../welcome'
@@ -54,10 +54,9 @@ function Welcome() {
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!present) return
-    const id = sheetOpened()
-    me.current = id
-    const back = focusInto(panel.current!, panel.current!.querySelector('h1')!)
-    return () => { sheetClosed(id); back() }
+    const up = comeUp(panel.current!, panel.current!.querySelector('h1')!)
+    me.current = up.id
+    return up.gone
   }, [present])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
