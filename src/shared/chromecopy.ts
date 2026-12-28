@@ -49,6 +49,32 @@ export function copiesOf(saved: unknown): ChromeCopy[] {
   return (Array.isArray(list) ? list.flatMap(one) : one(saved)).sort((a, b) => b.at - a.at).slice(0, KEEP)
 }
 
+/** Extensions that asked for the key and were turned away, and when. */
+export type Refused = Record<string, number>
+/** Turned away for so long; then it may be asked about once more, since a No is easily pressed by mistake. */
+const REFUSED_MS = 30 * 24 * 3_600_000
+export const refusedOf = (saved: unknown): Refused =>
+  Object.fromEntries(Object.entries((saved as { refused?: unknown } | null)?.refused ?? {}).filter((x): x is [string, number] => /^[a-p]{32}$/.test(x[0]) && typeof x[1] === 'number').slice(-20))
+
+/**
+ * Whether an extension that asks for this computer's key gets it. The store's does, and so does one that has spoken with
+ * the key before (the copy the app writes has it in its own files). Any other is asked about, once: whatever is in the
+ * browser can ask here, and with the key it could switch the desk and send feedback in the person's name.
+ */
+export const pairing = (id: string, copies: ChromeCopy[], refused: Refused, now: number): 'yes' | 'no' | 'ask' =>
+  id === STORE_ID || copies.some((c) => c.id === id) ? 'yes' : now - (refused[id] ?? -Infinity) < REFUSED_MS ? 'no' : 'ask'
+
+/** What is asked about one nobody here knows. */
+export const pairQuestion = (id: string) => ({
+  type: 'question' as const,
+  message: 'An extension in your browser wants to be let in to Mayorly',
+  detail: `Say yes only if you have just loaded Mayorly's own extension from a folder. It could then switch your desk, mute streams and send feedback in your name. It could not read your tasks.\n\nThe one from the Chrome Web Store never asks. This one has the id ${id}, which your browser shows on its page of extensions.`,
+  buttons: ['Let it in', 'No'],
+  defaultId: 1,
+  cancelId: 1,
+  noLink: true,
+})
+
 /** What Settings says of the extension on this computer. */
 export interface ChromeStatus {
   version: string

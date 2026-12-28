@@ -438,6 +438,8 @@ export interface Bridge {
   onFeedbackShot(fn: (dataUrl: string) => void): () => void
   /** A line for the shell's log file: the renderer has no file of its own. */
   log(level: 'warn' | 'error', message: string): void
+  /** A page fell over (shared/crash.ts): what became of its report. `send`: the person pressed Send a report. Not in a browser. */
+  crashed?(report: import('./crash').CrashReport, send?: boolean): Promise<import('./crash').CrashWord>
   /** Version, platform and where the data lives. */
   getInfo(): Promise<AppInfo>
   /** This build: version, commit, build time and its notes. */
@@ -703,6 +705,7 @@ export const IPC = {
   feedbackHistory: 'mayorly:feedback-history',
   feedbackShot: 'mayorly:feedback-shot',
   log: 'mayorly:log',
+  crashed: 'mayorly:crashed',
   getInfo: 'mayorly:get-info',
   getBuild: 'mayorly:get-build',
   whatsNew: 'mayorly:whats-new',

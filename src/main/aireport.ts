@@ -16,8 +16,8 @@ export interface AiReportDeps {
   token(): string | null
   on(): boolean
   view(): UsageView
-  /** What they are at, beside what is left of them. */
-  team?(): TeamView
+  /** What they are at, beside what is left of them; null where nobody is to see it. */
+  team?(): TeamView | null
   now?(): number
 }
 

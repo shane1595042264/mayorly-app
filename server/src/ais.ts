@@ -11,6 +11,9 @@ import { stored } from './stored.js'
 const COMPUTERS = 8
 const KEEP = "interval '30 days'"
 
+/** An account none of whose computers says anything any more: its last readings go after the month as well. */
+export const dropOldReports = async (): Promise<void> => void (await pool.query(`DELETE FROM ai_reports WHERE at < now() - ${KEEP}`))
+
 export function mountAis(app: Hono<{ Variables: AuthVars }>) {
   app.get('/ais', requireAuth, async (c) => {
     const { rows } = await pool.query<{ device: string; name: string; report: unknown; at: Date }>(

@@ -2656,6 +2656,7 @@ export function sanitiseSettings(x: Settings): Settings {
     unusedNotice: x.unusedNotice !== false,
     planBars: x.planBars !== false,
     plansOnPhone: x.plansOnPhone !== false,
+    crashReports: x.crashReports === 'always' || x.crashReports === 'never' ? x.crashReports : 'ask',
     team: teamOf(x.team),
     impact: sanitiseImpact(x.impact, switchPulse),
     tips: { on: x.tips?.on !== false, force: x.tips?.force !== false, echo: x.tips?.echo !== false },

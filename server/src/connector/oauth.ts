@@ -5,6 +5,7 @@ import { getCookie, setCookie } from 'hono/cookie'
 import { jwtVerify, SignJWT } from 'jose'
 import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server'
 import { pool } from '../db.js'
+import { addressOf } from '../limits.js'
 import { googleAccount, JWT_SECRET, type GoogleAccount } from '../auth.js'
 import { esc, page } from '../site.js'
 
@@ -130,7 +131,7 @@ export function redirectMatches(registered: string[], asked: string): boolean {
 const WINDOW_MS = 10 * 60_000
 const tables = new Map<string, Map<string, { n: number; at: number }>>()
 function limited(c: Context, table: string, max: number): boolean {
-  const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local'
+  const ip = addressOf(c)
   const t = tables.get(table) ?? tables.set(table, new Map()).get(table)!
   const now = Date.now()
   if (t.size > 10_000) for (const [k, v] of t) if (now - v.at > WINDOW_MS) t.delete(k)

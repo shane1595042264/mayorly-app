@@ -1835,6 +1835,7 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-set-up { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink); }
 .ai-picked, .ai-order-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; font-size: 14px; }
 .ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
+.ai-foot .field-help { flex-basis: 100%; margin: 0; }
 .ai-means { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ink-2); }
 .ai-means svg { color: var(--ink); }
 @container (width < 720px) { .ai-card { grid-column: 1 / -1; } }

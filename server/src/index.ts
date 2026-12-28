@@ -1,5 +1,6 @@
 import { serve, type ServerType } from '@hono/node-server'
 import { app } from './app.js'
+import { dropOldReports } from './ais.js'
 import { dropOldCrashes } from './crash.js'
 import { migrateWithRetry, pool } from './db.js'
 import { watchFaults } from './faults.js'
@@ -42,7 +43,7 @@ void startPush()
 
 const DAY_MS = 86_400_000
 const sweep = () => {
-  for (const [what, drop] of [['crash', dropOldCrashes], ['auth', dropOldSessions]] as const) drop().catch((err) => console.error(`[${what}] could not drop the old ones:`, err instanceof Error ? err.message : err))
+  for (const [what, drop] of [['crash', dropOldCrashes], ['auth', dropOldSessions], ['ais', dropOldReports]] as const) drop().catch((err) => console.error(`[${what}] could not drop the old ones:`, err instanceof Error ? err.message : err))
 }
 sweep()
 setInterval(sweep, DAY_MS).unref()

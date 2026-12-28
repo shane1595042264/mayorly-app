@@ -138,6 +138,7 @@ export const DEFAULT_SETTINGS: Settings = {
   unusedNotice: true,
   planBars: true,
   plansOnPhone: true,
+  crashReports: 'ask',
   team: { on: false, lead: 'claude', roles: { claude: '', chatgpt: '', gemini: '' } },
   autoSwitch: { aiPrompt: true, streamDeath: true, streamMute: true, streamOpen: true, streamAd: true, leaguePlay: true, bg3Loading: true },
   webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },

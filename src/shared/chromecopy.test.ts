@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STORE_ID, STORE_URL, chromeStatus, copiesOf, copyName, extensionIdOf, heardFrom, type ChromeCopy } from './chromecopy'
+import { STORE_ID, STORE_URL, chromeStatus, copiesOf, copyName, extensionIdOf, heardFrom, pairing, pairQuestion, refusedOf, type ChromeCopy } from './chromecopy'
 
 const HAND = 'abcdefghijklmnopabcdefghijklmnop'
 const T0 = 1_797_900_000_000
@@ -48,6 +48,19 @@ describe('which copy of the extension spoke', () => {
     expect(copiesOf(JSON.parse(JSON.stringify({ copies: c })))).toEqual(c)
     for (const bad of [null, undefined, 7, 'x', {}, { copies: 'x' }, { copies: [null, 3, { version: 1, at: 2 }, { version: '1' }] }, { version: '1.0.0' }]) expect(copiesOf(bad)).toEqual([])
     expect(copiesOf({ copies: [{ id: 'not an id', version: '1.0.0', at: 5 }] })).toEqual([{ id: null, version: '1.0.0', since: 5, at: 5 }])
+  })
+})
+
+describe('who gets the key', () => {
+  it("is the store's copy and one that had it before, and any other is asked about once", () => {
+    const known = heardFrom([], HAND, '1.16.0', T0)
+    const OTHER = 'b'.repeat(32)
+    expect([pairing(STORE_ID, [], {}, T0), pairing(HAND, known, {}, T0), pairing(OTHER, known, {}, T0)]).toEqual(['yes', 'yes', 'ask'])
+    const kept = refusedOf(JSON.parse(JSON.stringify({ copies: known, refused: { [OTHER]: T0, 'no id': 1, [HAND]: 'x' } })))
+    expect(kept).toEqual({ [OTHER]: T0 })
+    expect([pairing(OTHER, known, kept, T0 + HOUR), pairing(OTHER, known, kept, T0 + 31 * 24 * HOUR)]).toEqual(['no', 'ask'])
+    for (const bad of [null, 7, {}, { refused: 'x' }, { refused: [1] }]) expect(refusedOf(bad)).toEqual({})
+    expect(pairQuestion(OTHER).detail).toContain(OTHER)
   })
 })
 

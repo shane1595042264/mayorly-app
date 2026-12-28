@@ -173,6 +173,7 @@ export const KNOBS: Record<string, Knob> = {
   gaming: { title: 'Gaming mode', area: 'keys', is: on, words: 'game, shortcuts off, let go of the keys', hotkey: 'gaming' },
   controlToo: { title: 'Shortcuts with Control added', area: 'keys', is: one([['guarded', 'Beside a password box'], ['always', 'Always'], ['never', 'Never']]), words: 'option, secure input, password, twin', only: 'mac' },
 
+  crashReports: { title: 'Send a report when Mayorly breaks', area: 'account', is: one([['ask', 'Ask me'], ['always', 'Always'], ['never', 'Never']]), words: 'crash, error, bug, privacy, diagnostics', only: 'app' },
   'team.on': { title: 'Orchestrator mode', area: 'account', is: on, words: 'one ai leads, team, agents, claude, chatgpt, gemini, delegate', only: 'app' },
   'team.lead': { title: 'Orchestrator mode: who leads', area: 'account', is: one([['claude', 'Claude'], ['chatgpt', 'ChatGPT']]), words: 'team, cto, agents, leader', only: 'app' },
 }

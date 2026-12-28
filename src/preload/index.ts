@@ -46,6 +46,7 @@ const bridge: Bridge = {
   feedbackHistory: () => ipcRenderer.invoke(IPC.feedbackHistory),
   onFeedbackShot: (fn) => sub(IPC.feedbackShot, fn),
   log: (level, message) => ipcRenderer.send(IPC.log, level, message),
+  crashed: (report, send) => ipcRenderer.invoke(IPC.crashed, report, send),
   getInfo: () => ipcRenderer.invoke(IPC.getInfo),
   getBuild: () => ipcRenderer.invoke(IPC.getBuild),
   whatsNew: () => ipcRenderer.invoke(IPC.whatsNew),

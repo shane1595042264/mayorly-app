@@ -24,7 +24,7 @@ import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInst
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
 import { openInChrome } from './chrome'
-import { STORE_URL, chromeStatus, copiesOf, copyName, heardFrom, type ChromeCopy } from '../shared/chromecopy'
+import { STORE_URL, chromeStatus, copiesOf, copyName, heardFrom, pairing, pairQuestion, refusedOf, type ChromeCopy, type Refused } from '../shared/chromecopy'
 import { claudeHookStatus, connectClaudeHook } from './claudehook'
 import { codexHookStatus, connectCodexHook } from './codexhook'
 import { startMacWatch, type MacWatch } from './macwatch'
@@ -53,7 +53,8 @@ import { sealedClerkStore } from './ai/store'
 import { signInWithGoogle } from './auth'
 import { accountsConfigured, config } from './config'
 import { Engine, type Gone } from './engine'
-import { installLog, log } from './log'
+import { CRASH_ANSWERS, crashQuestion, makeCrashes, type CrashAnswer } from './crashes'
+import { installLog, log, onFault } from './log'
 import { randomUUID } from 'node:crypto'
 import { describeForClerk, draftCommands, fillDraft, parseAnswer, previewApply, PROPOSAL_TTL_MS, toArrangement, type Draft } from '../shared/ai/arrange'
 import { Seal } from './seal'
@@ -66,7 +67,7 @@ import { KeySync } from '../shared/ai/keysync'
 import { dropHotkeys, hearAlso, holdTwins, refusedAsOptionOnly, registerHotkeys, shortcutFor } from './hotkeys'
 import { keyGuard, type KeyGuard } from './keyguard'
 import { Overlay } from './overlay'
-import { Store } from './store'
+import { lostQuestion, restoredWords, Store } from './store'
 import { createTray } from './tray'
 import { bootGuard, safeMode, type BootGuard } from './bootguard'
 import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
@@ -530,8 +531,27 @@ function boot() {
     say: (text) => sayOut({ phase: 'done', text, stay: 9000, immersive: true }),
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
+  // The titles of the sessions and of the work go along only where there is a phone, or a browser, to show them: with
+  // neither signed in to the account the server gets the figures alone. Looked at again every ten minutes.
+  let phones = { of: '', at: 0, any: false }
+  const onPhone = (): boolean => {
+    const of = session?.user.email ?? ''
+    if (of !== phones.of) phones = { of, at: 0, any: false }
+    if (of && Date.now() - phones.at > 10 * 60_000) {
+      phones.at = Date.now()
+      const mine = phones
+      void (asAccount('/auth/sessions') as Promise<SignedIn>).then(({ devices }) => {
+        // A browser names no system.
+        const any = devices.some((d) => !d.here && (d.system === 'ios' || d.system === null))
+        if (mine !== phones || any === phones.any) return
+        phones.any = any
+        plansOnPhone.changed()
+      }, () => {})
+    }
+    return phones.any
+  }
   // The same, for the phone, which can run none of those programs.
-  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => team.view() })
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (onPhone() ? team.view() : null) })
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
@@ -1661,11 +1681,40 @@ function boot() {
   // stream eye speaks every few seconds.
   const chromeFile = join(dataDir, 'extension.json')
   let chromeCopies: ChromeCopy[] = []
+  let chromeRefused: Refused = {}
   let chromeWritten = 0
   try {
-    chromeCopies = copiesOf(JSON.parse(readFileSync(chromeFile, 'utf8')))
+    const kept = JSON.parse(readFileSync(chromeFile, 'utf8')) as unknown
+    chromeCopies = copiesOf(kept)
+    chromeRefused = refusedOf(kept)
   } catch {
     // Never heard from on this computer.
+  }
+  const keepChrome = () => {
+    try {
+      writeFileSync(chromeFile, JSON.stringify({ copies: chromeCopies, refused: chromeRefused }))
+    } catch {
+      // Only a status line; the next word from it writes it again.
+    }
+  }
+  /** An extension asks for the key. One nobody here knows is asked about, one at a time, and hears no until there is a moment for it. */
+  const pairWith = async (id: string): Promise<boolean> => {
+    const may = pairing(id, chromeCopies, chromeRefused, Date.now())
+    if (may !== 'ask') return may === 'yes'
+    const { status, block } = engine.state.desk
+    if (dialogOpen || quitting || engine.away || eyes.up() || overlay.mode !== 'field' || engine.state.settings.gaming || ownLeagueMatchNow() === true || (status === 'running' && block?.kind === 'focus')) return false
+    dialogOpen = true
+    try {
+      if (process.platform === 'darwin') app.focus({ steal: true })
+      const { response } = await (process.platform === 'darwin' ? underMacDialog(() => dialog.showMessageBox(pairQuestion(id))) : dialog.showMessageBox(overlay.win, pairQuestion(id)))
+      if (response === 0) delete chromeRefused[id]
+      else chromeRefused[id] = Date.now()
+      keepChrome()
+      log.info('[agents]', `an extension asked for the key: ${response === 0 ? 'let in' : 'turned away'}, ${id}`)
+      return response === 0
+    } finally {
+      dialogOpen = false
+    }
   }
   // The desktop apps that tell no hook of a prompt, on a Mac (Claude's chat, Claude Duet, Gemini's app), and an
   // AI's page in a browser without the extension:
@@ -1823,12 +1872,9 @@ function boot() {
       if (changed) log.info('[agents]', `Chrome extension ${version || 'of no named version (older than 1.10.0, or its hello was missed)'} is running, ${copyName(id)}`)
       if (!changed && now - chromeWritten < 60_000) return
       chromeWritten = now
-      try {
-        writeFileSync(chromeFile, JSON.stringify({ copies: chromeCopies }))
-      } catch {
-        // Only a status line; the next word from it writes it again.
-      }
+      keepChrome()
     },
+    pair: pairWith,
     // Feedback from the extension's popup goes the way the deck's does, naming the site it came from.
     feedback: async (d) => {
       const platform = `${process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : process.platform} chrome`
@@ -1978,6 +2024,36 @@ function boot() {
       dialogOpen = false
     }
   }
+  // What falls over is written down as places in the code, and sent once somebody has said yes (crashes.ts). Asked like an
+  // update is, where it is in nobody's way.
+  const askCrash = async (r: Parameters<typeof crashQuestion>[0]): Promise<CrashAnswer | null> => {
+    const { status, block } = engine.state.desk
+    if (dialogOpen || quitting || engine.away || eyes.up() || overlay.mode !== 'field' || engine.state.settings.gaming || ownLeagueMatchNow() === true || (status === 'running' && block?.kind === 'focus')) return null
+    dialogOpen = true
+    try {
+      const options = crashQuestion(r)
+      if (process.platform === 'darwin') app.focus({ steal: true })
+      const { response } = await (process.platform === 'darwin' ? underMacDialog(() => dialog.showMessageBox(options)) : dialog.showMessageBox(overlay.win, options))
+      return CRASH_ANSWERS[response] ?? null
+    } finally {
+      dialogOpen = false
+    }
+  }
+  const crashes = makeCrashes({
+    file: join(dataDir, 'crashes.json'), build: BUILD, platform: process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux',
+    api: app.isPackaged ? config.apiUrl : '',
+    consent: () => engine.state.settings.crashReports,
+    setConsent: (crashReports) => engine.dispatch({ type: 'settings/update', patch: { crashReports } }),
+    ask: askCrash,
+  })
+  onFault((f) => crashes.heard(f))
+  ipcMain.handle(IPC.crashed, (_e, report: unknown, send: unknown) => crashes.crashed(report, send === true))
+  let crashWord = engine.state.settings.crashReports
+  engine.on(() => {
+    if (engine.state.settings.crashReports === crashWord) return
+    crashWord = engine.state.settings.crashReports
+    void crashes.look()
+  })
   onFieldMode = () => void offerUpdate()
   updates.onReady(() => void offerUpdate())
   engine.on(() => void offerUpdate())
@@ -1985,12 +2061,32 @@ function boot() {
   trayAgain = tray.again
   // A right click on the tomato: the tray's menu, Quit included, where the pointer is.
   ipcMain.on(IPC.petMenu, () => tray.popup(overlay.win))
-  overlay.win.webContents.on('render-process-gone', () => started?.died())
+  overlay.win.webContents.on('render-process-gone', () => {
+    started?.died()
+    // It comes back as the pet. Until then a window as large as an open panel would take every click on the screen.
+    overlay.setMode('field')
+  })
+  // Nothing stands in for a save that is lost: said before anything opens, or an empty Mayorly looks like a first run.
+  const { trouble } = store
+  while (trouble && !trouble.from) {
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    const answer = dialog.showMessageBoxSync(lostQuestion(trouble, !!session))
+    if (answer === 1) {
+      if (trouble.parked) shell.showItemInFolder(join(dataDir, trouble.parked))
+      else void shell.openPath(dataDir)
+      continue
+    }
+    if (answer === 0) break
+    // No failed start, and nothing is written: the next one asks again.
+    started?.clear()
+    app.exit(0)
+    return
+  }
   overlay.load()
   // The first launch opens the deck, which starts on the shelf and says what the keys are.
   if (engine.fresh) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => command('deck'), 1200))
   // A save that could not be read: say which backup stood in, where the user will see it.
-  if (engine.restoredFrom) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', text: `The save could not be read. Restored from ${engine.restoredFrom}; the original is parked beside it.` }), 2500))
+  if (trouble?.from) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', oops: true, stay: 12_000, text: restoredWords(trouble, !!session) }), 2500))
   if (updates.failedBefore) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: DID_NOT_INSTALL }), 2500))
   engine.start()
   // What ran out while the computer was off, for whoever opens it.
@@ -2020,6 +2116,7 @@ function boot() {
   setInterval(() => void plans.look(), 60 * 60_000)
   // It starts three programs, so it waits until the launch is over.
   setTimeout(() => usage.start(), 60_000)
+  crashes.start()
   // Orchestrator mode as it is set: what the lead is told is written anew at every launch and change (app-only: it is this copy that answers).
   if (app.isPackaged) {
     setTimeout(() => void team.settle(), 8_000)

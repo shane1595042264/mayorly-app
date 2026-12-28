@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, truncateSync, watchFile, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -132,11 +132,17 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
   let token: string
   try {
     mkdirSync(EXTENSION_DIR, { recursive: true })
+    // The key is in here, in a file of its own and in the extension's: for this account of the computer alone.
+    try {
+      chmodSync(AGENT_DIR, 0o700)
+    } catch {
+      // A disk that knows no such thing. It is as it was.
+    }
     writeIfChanged(AGENT_HOOK, HOOK)
     token = existsSync(TOKEN_FILE) ? readFileSync(TOKEN_FILE, 'utf8').trim() : ''
     if (!/^[0-9a-f]{32}$/.test(token)) {
       token = randomBytes(16).toString('hex')
-      writeFileSync(TOKEN_FILE, token)
+      writeFileSync(TOKEN_FILE, token, { mode: 0o600 })
     }
     // The founder's tomato on the toolbar button, as the store's copy has it. On its own: icons that
     // cannot be written leave the manifest naming none, never the extension or the listener unwritten.
@@ -201,9 +207,14 @@ export function watchAgents(onPrompt: (e: AgentPrompt) => void, onStream?: (post
 
   // The Chrome extension. Only a request with the token counts, so a web page cannot move the desk.
   const server = createServer((req, res) => {
-    // A copy of the extension downloaded from the site carries no token and asks for this one.
+    // The store's copy and one downloaded from the site carry no token and ask for this one. So may any other extension,
+    // which is the person's to say (shared/chromecopy.ts, pairing).
     if (pairRoute(req.method, req.url, req.headers.origin)) {
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ token }))
+      const id = extensionIdOf(req.headers.origin)
+      void (id && ext ? ext.pair(id) : Promise.resolve(false)).catch(() => false).then((yes) => {
+        if (yes) res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ token }))
+        else res.writeHead(403).end()
+      })
       return
     }
     // The AI that leads the others (team.ts), with a key of its own. It has no page behind it, so whatever names one is none.
@@ -312,6 +323,8 @@ export interface ExtensionHandlers {
    * tells the store's copy from one loaded by hand (shared/chromecopy.ts); null when its Origin names none.
    */
   heard: (version: string | null, id: string | null) => void
+  /** An extension asks for the key: whether it gets it. */
+  pair: (id: string) => Promise<boolean>
   feedback: (d: { text: string; screenshot: string | null; site: string; version: string }) => Promise<{ key: string }>
   /** The browser's triggers as they stand, after what the popup asked, if anything (shared/weboff.ts). */
   rules: (asked: unknown) => WebView

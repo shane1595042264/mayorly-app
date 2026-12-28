@@ -1,5 +1,4 @@
 import { Component, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Bridge } from '../../../shared/bridge'
 import { BUILD } from '../../../shared/build'
 import { crashReport, crashText, sameCrash, type CrashReport, type CrashWord } from '../../../shared/crash'
 import { bridge } from '../bridge'
@@ -12,7 +11,7 @@ import '../styles/broke.css'
 // code it was and nothing else (shared/crash.ts): the error's own words may have a title in them.
 
 /** The shell's side of a crash report (src/main/crashes.ts). A page in a browser has none. */
-const crashed = (bridge as Bridge & { crashed?: (r: CrashReport, send?: boolean) => Promise<CrashWord> }).crashed
+const { crashed } = bridge
 
 const page = pageHere(location.search)
 const reported = (error: unknown, within?: string | null) => crashReport(error, BUILD, systemHere(bridge.kind !== 'electron', navigator.userAgent), within ?? '')

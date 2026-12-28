@@ -127,9 +127,15 @@ describe('who is signed in', () => {
     const [mac, phone] = [await issueToken(user, 0), await issueToken(user, 0)]
     for (const t of [mac, phone]) await ask('/auth/me', t)
     await agentIn(user)
+    // The calendar address is a way in too.
+    const feed = ((await (await ask('/cal/feed', mac, 'POST')).json()) as { token: string }).token
+    const others = await issueToken(await makeUser(), 0)
+    const kept = ((await (await ask('/cal/feed', others, 'POST')).json()) as { token: string }).token
     await ask('/auth/signout-all', mac, 'POST')
     expect((await ask('/auth/me', phone)).status).toBe(401)
     const next = await issueToken(user, 1)
+    expect(await (await ask('/cal/feed', next)).json()).toEqual({ token: null })
+    expect((await pool.query('SELECT token FROM feed_tokens WHERE token = ANY($1)', [[feed, kept]])).rows).toEqual([{ token: kept }])
     expect(await listed(next)).toMatchObject({ devices: [{ here: true }], assistants: [] })
     await pool.query(`UPDATE sessions SET seen_at = now() - interval '32 days' WHERE user_id = $1`, [user])
     await dropOldSessions()

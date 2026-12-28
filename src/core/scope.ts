@@ -13,20 +13,21 @@ import { sameValue } from './same'
 export type Scope = 'universal' | 'device'
 
 /** Settings that start as the machine's own: a sync never overwrites them, unless they were made universal. */
-export const DEVICE_SETTINGS = ['hotkeys', 'ownKeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'runWhenClosed', 'voice', 'controlToo', 'webOff', 'setOn', 'unusedNotice', 'planBars', 'plansOnPhone', 'team'] as const
+export const DEVICE_SETTINGS = ['hotkeys', 'ownKeys', 'hudSide', 'hudScale', 'openAtLogin', 'sound', 'impact', 'tips', 'alarms', 'trayTimer', 'text', 'gaming', 'autoSwitch', 'immersive', 'ledgerView', 'birthdays', 'eyes', 'runWhenClosed', 'voice', 'controlToo', 'webOff', 'setOn', 'unusedNotice', 'planBars', 'plansOnPhone', 'crashReports', 'team'] as const
 
 /**
  * Those of them that are younger than some of the apps still in use. An app from before one does not know whose it
  * is: it takes another device's by sync, and its update would find it on. So each is kept with the device it was set
  * on (`setOn`), and what a launch finds of another device's goes back to how it starts (ownSettings in the reducer).
  */
-export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed', 'voice', 'controlToo', 'webOff', 'unusedNotice', 'planBars', 'plansOnPhone', 'team', 'ownKeys'] as const satisfies readonly (keyof Settings)[]
+export const YOUNG_SETTINGS = ['eyes', 'runWhenClosed', 'voice', 'controlToo', 'webOff', 'unusedNotice', 'planBars', 'plansOnPhone', 'crashReports', 'team', 'ownKeys'] as const satisfies readonly (keyof Settings)[]
 
 /**
  * Every setting that can be turned round, and what it is until somebody does; a dot reaches into a group. Not here,
  * and always the same everywhere: the calendar (one plan for all of a person's devices) and the market's ideas put
- * away. Always a device's own: which side the pet sits on, gaming mode, the browser's triggers off for a while, how the phone lists the ledgers, and voice,
- * since made universal it would turn on the microphone of a computer nobody is at.
+ * away. Always a device's own: which side the pet sits on, gaming mode, the browser's triggers off for a while, how the phone lists the ledgers, whether
+ * a report goes out when Mayorly breaks, since a yes is for the computer it was said at, and voice, since made universal
+ * it would turn on the microphone of a computer nobody is at.
  */
 export const SCOPES = {
   focusMin: 'universal', shortRestMin: 'universal', longRestMin: 'universal', longRestEvery: 'universal',

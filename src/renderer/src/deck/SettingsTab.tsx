@@ -555,7 +555,7 @@ function AccountRow() {
           <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{line}{sync.bytes && sync.limit ? `${line ? ', ' : ''}${mb(sync.bytes)} of ${mb(sync.limit)}` : ''}</span>
           <div className="form-actions">
             <button className="btn" onClick={() => void bridge.signOut()}>Sign out</button>
-            <button className="btn ghost" title="Every signed-in machine, this one included" onClick={() => void bridge.signOutEverywhere().catch((e) => setError(e instanceof Error ? e.message : String(e)))}>Sign out everywhere</button>
+            <button className="btn ghost" title="Every signed-in machine, this one included. Assistants are disconnected and your calendar address stops working." onClick={() => void bridge.signOutEverywhere().catch((e) => setError(e instanceof Error ? e.message : String(e)))}>Sign out everywhere</button>
           </div>
           {error && <span className="field-error">{error}</span>}
           <div className="link-phone" data-setting="Link a phone, iPhone, code">
@@ -664,6 +664,11 @@ function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 
           onImport={(plan) => void bridge.runImport(plan.actions).then(() => (setUndo(plan), setMsg(doneWords(plan))), (e: unknown) => setMsg(plain(e))).finally(() => setFiles(null))}
           onMayorly={(state, how) => void bridge.importOwn(state, how).then((r) => (setUndo(null), setMsg(r.message)), (e: unknown) => setMsg(plain(e))).finally(() => setFiles(null))}
         />
+      )}
+      {kind === 'electron' && (
+        <Row title="When Mayorly breaks" desc="A report says which version it was and where in the code it broke. No titles, no names, no folders, and not who sent it." setting="crash, report, error, bug, privacy, diagnostics">
+          <Seg knob="crashReports" label="Send a report" value={s.settings.crashReports} options={[{ id: 'ask', label: 'Ask me' }, { id: 'always', label: 'Always' }, { id: 'never', label: 'Never' }]} onChange={(crashReports) => dispatch({ type: 'settings/update', patch: { crashReports } })} />
+        </Row>
       )}
       {info && (
         <Row title="Version" desc="Which build this is, and what changed in it." setting="version, build, update, what changed, release notes">
