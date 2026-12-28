@@ -86,9 +86,12 @@ export class PhoneEngine implements SyncEngine {
     this.run(action)
   }
 
-  /** Something the person did here: the phone becomes the device that runs the desk, in the same step. */
-  act(action: Action) {
-    this.run(action, true)
+  /**
+   * Something the person did here: the phone becomes the device that runs the desk, in the same step. `more`: another
+   * act of the same tap follows, so the plan is made once, after the last (a pasted list of a hundred lines).
+   */
+  act(action: Action, more = false) {
+    this.run(action, true, more)
   }
 
   snapshot(reason: string) {
@@ -129,7 +132,7 @@ export class PhoneEngine implements SyncEngine {
     this.dispatch({ type: 'desk/tick' })
   }
 
-  private run(asked: Action, person = false) {
+  private run(asked: Action, person = false, more = false) {
     const ctx = { now: Date.now(), newId: () => crypto.randomUUID(), random: Math.random, device: this.deviceId }
     const before = this.state
     const action = this.meant(before, asked, ctx.now)
@@ -145,7 +148,7 @@ export class PhoneEngine implements SyncEngine {
     // What the person changed is planned in the same step, so the calendar never draws the old plan
     // beside the new one (a pin beside the session it takes the place of) while a replan waits. A
     // sync or the clerk can bring many changes at once, so theirs still wait a moment.
-    const now = moves && person && !!this.state.settings.calendar.tz
+    const now = moves && person && !more && !!this.state.settings.calendar.tz
     if (now) take(reduce(this.state, replanAction(this.state, ctx.now), ctx))
     if (this.state !== before) {
       this.saveSoon()

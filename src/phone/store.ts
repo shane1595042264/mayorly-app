@@ -26,10 +26,10 @@ export function actAll(actions: Action[]) {
   if (!engine || actions.length === 0) return
   const before = engine.state
   beginAct()
-  for (const action of actions) {
-    if (isDeviceOnly(action, engine.state)) engine.dispatch(action)
-    else engine.act(action)
-  }
+  actions.forEach((action, i) => {
+    if (isDeviceOnly(action, engine!.state)) engine!.dispatch(action)
+    else engine!.act(action, i < actions.length - 1)
+  })
   afterAct(before, engine.state, actions[0].type)
 }
 

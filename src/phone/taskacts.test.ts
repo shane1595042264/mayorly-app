@@ -12,7 +12,7 @@ import { onDeskId, openFlow } from '@core/index'
 import { PhoneEngine } from './engine'
 import { act, current, setEngine } from './store'
 import { announce } from './feel'
-import { clearTask, deleteTask, putOff, startTask, toChores, toCouch } from './taskacts'
+import { addList, clearTask, deleteTask, putOff, startTask, toChores, toCouch } from './taskacts'
 
 const TZ = 'America/Chicago'
 const flow = () => openFlow(current()).map((e) => e.title)
@@ -121,5 +121,28 @@ describe('a thing on the couch', () => {
     expect([there().archivedAt !== null, said.text]).toEqual([true, 'Took a long film off the couch list'])
     said.undo()
     expect(there().archivedAt).toBeNull()
+  })
+})
+
+describe('a list pasted into Capture', () => {
+  it('is so many tasks, without its bullets and without what is on the list, and one Undo for all', () => {
+    act({ type: 'leisure/add', title: 'a long film' })
+    expect(addList('Weekend\n- [ ] Water the ferns\n- descale the kettle ~20m\n\n3. couch: the harbour game\n- a long film\n- descale the kettle ~20m')).toBe(3)
+    expect([flow().slice(3), entry('descale the kettle')?.estimateMin, current().leisure.some((x) => x.title === 'the harbour game')]).toEqual([['Weekend', 'descale the kettle'], 20, true])
+    expect([said.text, said.still()]).toEqual(['Added 3 tasks', true])
+    // One started meanwhile and cleared is not taken back.
+    act({ type: 'entry/complete', id: id('Weekend') })
+    said.undo()
+    expect([flow(), current().leisure.filter((x) => x.archivedAt === null).map((x) => x.title), said.still()]).toEqual([['water the ferns', 'book the dentist', 'sort the photos'], ['a long film'], false])
+    expect(entry('Weekend')!.doneAt).not.toBeNull()
+  })
+  it('that is all there already adds nothing and says nothing', () => {
+    said.text = ''
+    expect([addList('water the ferns\nBook the dentist'), said.text]).toEqual([0, ''])
+  })
+  it('of a hundred lines is planned once', () => {
+    const at = performance.now()
+    expect(addList(Array.from({ length: 100 }, (_, i) => `box ${i} up to the attic`).join('\n'))).toBe(100)
+    expect(performance.now() - at).toBeLessThan(2000)
   })
 })

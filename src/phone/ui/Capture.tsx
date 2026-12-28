@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useDraft } from '../../renderer/src/lib/useDraft'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, tap } from '../feel'
-import { Broom, CalendarPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
-import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepTray, useClerk } from '../ai'
+import { Broom, CalendarPlus, ListPlus, Microphone, Play, Stop } from '@phosphor-icons/react'
+import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepLater, sweepTray, useClerk } from '../ai'
 import type { TimeAsk } from '../../shared/capture'
 import { isEnter } from '../../shared/ime'
+import { isList } from '../../shared/chores'
 import { fromFields } from '../calendar'
 import { dictationAvailable, listen } from '../dictation'
 import { act, useMayorly } from '../store'
+import { addList, LIST_UNDO_MS } from '../taskacts'
+import { listLines, newLines } from '../tasks'
 import { findTasks, foldSearch, onDeskId, prefixClerk } from '@core/index'
 import { CouchArt, LedgerDot, Sheet, TrayArt } from './parts'
 import { marked } from './Picker'
@@ -20,7 +23,8 @@ import { Glyph } from '../../renderer/src/lib/glyphs'
 // puts it on the desk at once and the clerk moves it afterwards. With no AI key, the line is filed
 // by its first word when that names a ledger, else it waits in the tray. Something for the calendar
 // with a time goes straight on as an event; with only a day, the sheet asks for the time, and a
-// sheet closed before it was given keeps the line as a task.
+// sheet closed before it was given keeps the line as a task. Several lines, pasted from another app,
+// are offered as so many tasks, with one Undo for all of them; the clerk reads them in one go after.
 
 export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
@@ -35,7 +39,10 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const reads = ai?.reads ?? null
   const tray = s.entries.filter((e) => e.ledgerId === null && e.doneAt === null).length
   const canTalk = dictationAvailable()
-  const existing = text.trim().length >= 3 ? findTasks(s, text, 3) : []
+  // Several lines: each a task of its own, but those that are on the list already.
+  const lines = isList(text) ? listLines(text) : null
+  const fresh = lines ? newLines(s, text).length : 0
+  const existing = !lines && text.trim().length >= 3 ? findTasks(s, text, 3) : []
   // Under the buttons, so they never move as you type; held as they were once one is tapped.
   const [leaving, setLeaving] = useState<typeof existing | null>(null)
   const shown = leaving ?? existing
@@ -88,8 +95,20 @@ export function Capture({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // The sheet gives way to the word of what was added, whose Undo takes all of it back.
+  const addAll = async () => {
+    if (!fresh || busy || acting.current) return
+    acting.current = true
+    if (listening) await stopRef.current?.()
+    captured()
+    if (addList(text)) sweepLater(LIST_UNDO_MS + 1000)
+    setText('')
+    onClose()
+  }
+
   const add = async (start: boolean) => {
-    const line = text.trim()
+    // Lines kept together are one line: a title has no line breaks in it.
+    const line = text.trim().replace(/\s*\n\s*/g, ' ')
     // One press is one line: a second Return before the first is filed adds nothing.
     if (!line || busy || acting.current) return
     if (same) { setLeaving(existing); deskAtLeave.current = onDeskId(s); return startExisting(same) }
@@ -118,7 +137,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
         onKeyDown={(e) => {
           if (isEnter(e) && !e.shiftKey) {
             e.preventDefault()
-            void add(false)
+            void (fresh ? addAll() : add(false))
           }
         }}
         placeholder={listening ? 'Listening' : canTalk ? 'Type a task, or tap the microphone and say it' : 'Type a task'}
@@ -139,9 +158,19 @@ export function Capture({ onClose }: { onClose: () => void }) {
             </AnimatePresence>
           </motion.button>
         )}
-        <motion.button type="button" className="btn white" disabled={!text.trim() || busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : 'Add'}</motion.button>
-{!same && <motion.button type="button" className="btn" disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
+        {lines ? (
+          <>
+            {fresh > 0 && <motion.button type="button" className="btn white" disabled={busy} onClick={() => void addAll()} whileTap={{ scale: 0.94 }}><ListPlus size={18} />{fresh === 1 ? 'Add 1 task' : `Add ${fresh} tasks`}</motion.button>}
+            <motion.button type="button" className={`btn ${fresh ? '' : 'white'}`} disabled={busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>One task</motion.button>
+          </>
+        ) : (
+          <>
+            <motion.button type="button" className="btn white" disabled={!text.trim() || busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : 'Add'}</motion.button>
+            {!same && <motion.button type="button" className="btn" disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
+          </>
+        )}
       </div>
+      {lines && <p className="help" style={{ marginTop: 10, marginBottom: 0 }}>{listWords(lines.length, fresh)}</p>}
       {error && <p className="error">{error}</p>}
       <AnimatePresence initial={false}>
         {ask && <WhenCard key={`${ask.text}|${ask.day}`} ask={ask} />}
@@ -185,6 +214,14 @@ export function Capture({ onClose }: { onClose: () => void }) {
       )}
     </Sheet>
   )
+}
+
+/** What Capture says of several lines: how many, and how many of them would be a second copy. */
+const listWords = (lines: number, fresh: number) => {
+  const had = lines - fresh
+  if (lines === 1) return had ? 'It is on your list already.' : 'The same line, more than once.'
+  if (!fresh) return `All ${lines} lines are on your list already.`
+  return `${lines} lines, each a task of its own.${had ? ` ${had} of them ${had === 1 ? 'is' : 'are'} on your list already.` : ''}`
 }
 
 /** How long an event runs, as the length picker says it: 45 min, 1 h, 1 h 30 min. */

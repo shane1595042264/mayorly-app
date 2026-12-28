@@ -147,6 +147,9 @@ export const preferred = () => clerk?.public().preferredProvider ?? null
 
 export const sweepTray = () => capture?.sweepTray()
 
+/** The clerk goes through the tray by itself in `ms`: a list just added can be taken back until then, so it waits. */
+export const sweepLater = (ms: number) => void setTimeout(() => void capture?.sweepTray({ quiet: true }), ms)
+
 /** ?demo and ?fresh only: what the clerk would do, without a model, for the console and screenshots. */
 export const demoClerk = {
   ask: (a: TimeAsk) => set({ ask: a }),

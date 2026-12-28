@@ -3,7 +3,7 @@ import { choresOf, onDeskId, openFlow, startAction, type Action } from '@core/in
 import { filedText, movedBack } from '../shared/chores'
 import { announce } from './feel'
 import { act, actAll, current } from './store'
-import { isPutOff, taskById, tomorrowOf } from './tasks'
+import { isPutOff, newLines, takenBack, taskById, tomorrowOf } from './tasks'
 import { showToast } from './toast'
 
 // What can be done to a task from wherever it shows: its sheet, its row in a ledger, the Desk, the calendar.
@@ -133,4 +133,24 @@ export function toCouch(id: string) {
   // From the desk the clock went along with it, and there is no taking that back.
   const back: Action[] = [{ type: 'leisure/delete', id: made.id }, { type: 'entry/restore', id }]
   showToast(`${title} is on the couch list`, onDesk ? { name: title } : { name: title, undo: () => actAll(back), still: () => current().leisure.some((x) => x.id === made.id && x.archivedAt === null) })
+}
+
+/** How long a list just added can be taken back, and how long the clerk leaves its lines alone. */
+export const LIST_UNDO_MS = 7000
+
+/**
+ * A pasted list as so many tasks, each filed as a line typed by itself would be with nobody to read it: by its first
+ * word, else in the tray, where the clerk finds them all at once later (Capture). Lines on the list already stay off.
+ */
+export function addList(text: string): number {
+  const was = current()
+  const lines = newLines(was, text)
+  if (lines.length === 0) return 0
+  actAll(lines.map((line) => ({ type: 'entry/capture', text: line })))
+  const made = takenBack(was, current())
+  if (made.length === 0) return 0
+  const there = () => { const s = current(); return made.filter((a) => (a.type === 'entry/delete' ? s.entries.some((e) => e.id === a.id && e.doneAt === null) : a.type === 'leisure/delete' ? s.leisure.some((x) => x.id === a.id && x.archivedAt === null) : a.type === 'chore/remove' && choresOf(s).some((c) => c.id === a.id))) }
+  const words = made.length === 1 ? '1 task' : `${made.length} tasks`
+  showToast(`Added ${words}`, { ms: LIST_UNDO_MS, undo: () => actAll(there()), still: () => there().length > 0 })
+  return made.length
 }
