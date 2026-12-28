@@ -92,6 +92,7 @@ import { askWhoever, makePlans } from './plans'
 import { PLAN_NAME, type PlanId } from '../shared/ai/plans'
 import { sessionLink } from '../shared/team'
 import { addedIn, shareRequest, shareSaid, tellAdded, type ShareAsk, type ShareSaid } from '../shared/share'
+import { apiRequest, apiSaid, type ApiAsk, type ApiSaid } from '../shared/api'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
@@ -1107,6 +1108,21 @@ function boot() {
       // The page shows what the server has: a ledger written a moment ago goes there now, not with the next push.
       if (ask.do === 'set' && 'shares' in said) void sync.flush()
       return said
+    } catch {
+      return { error: 'Mayorly could not be reached. Try again with a connection.' }
+    }
+  })
+  // The tokens of the API (shared/api.ts): one made here is on the screen once and in no file or log.
+  ipcMain.handle(IPC.api, async (_e, ask: ApiAsk): Promise<ApiSaid> => {
+    if (!session) return { error: 'Sign in first.' }
+    const { path, ...how } = apiRequest(ask)
+    try {
+      const res = await fetch(`${config.apiUrl}${path}`, { ...how, headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20_000) })
+      if (res.status === 401) {
+        sync.expired()
+        return { error: 'The session has ended. Sign in again.' }
+      }
+      return apiSaid(res.status, await res.json().catch(() => null))
     } catch {
       return { error: 'Mayorly could not be reached. Try again with a connection.' }
     }

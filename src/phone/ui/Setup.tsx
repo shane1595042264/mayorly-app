@@ -6,6 +6,7 @@ import { setsLine } from '../supersets'
 import { rulesLine } from '../rules'
 import { useOpen } from './parts'
 import { MoveIn, MoveOut } from './MoveIn'
+import { ApiSheet } from './ApiRow'
 import { AddFromAnywhere, Assistants, OtherCalendar } from './InOut'
 import { Recipes } from './Recipes'
 import { Rules } from './Rules'
@@ -15,7 +16,7 @@ import { Supersets } from './Supersets'
 // What Settings on the iPhone opens beside its own rows: the things that were only set up on a computer. Each row says how
 // it stands and opens a sheet of its own.
 
-type Place = 'recipes' | 'sets' | 'rules' | 'in' | 'out' | 'calendar' | 'add' | 'assistants'
+type Place = 'recipes' | 'sets' | 'rules' | 'in' | 'out' | 'calendar' | 'add' | 'api' | 'assistants'
 
 /** The two sections in Settings, and whichever of their sheets is open. */
 export function SetUp() {
@@ -23,7 +24,7 @@ export function SetUp() {
   const [open, show, close] = useOpen<Place>()
   // Something started from one of them takes you to the timer, and nothing of this stays over it.
   useEffect(() => onFeel((f) => { if (f === 'start') close() }), [close])
-  const Page = open && { recipes: Recipes, sets: Supersets, rules: Rules, in: MoveIn, out: MoveOut, calendar: OtherCalendar, add: AddFromAnywhere, assistants: Assistants }[open.it]
+  const Page = open && { recipes: Recipes, sets: Supersets, rules: Rules, in: MoveIn, out: MoveOut, calendar: OtherCalendar, add: AddFromAnywhere, api: ApiSheet, assistants: Assistants }[open.it]
   return (
     <>
       <section>
@@ -41,6 +42,7 @@ export function SetUp() {
           <OpenRow title="Take your data out" sub="All of it, or for a spreadsheet" words="export, backup, copy, json, csv, markdown, excel, time log, timesheet" onOpen={() => show('out')} />
           <OpenRow title="Your plan in another calendar" sub="Google's, Apple's or any other" words="feed, subscribe, google calendar, apple calendar, ical, share the plan, address" onOpen={() => show('calendar')} />
           <OpenRow title="Add from anywhere" sub="An address that adds a task, for mail and shortcuts" words="email to task, mail, gmail, api, webhook, zapier, ifttt, shortcuts, form, script, curl, integration, automation, address" onOpen={() => show('add')} />
+          <OpenRow title="API" sub="Tokens for a script or Zapier to read and change it" words="api, token, developer, rest, json, script, zapier, n8n, make, webhook, curl, automation, integration, key" onOpen={() => show('api')} />
           <OpenRow title="Claude and ChatGPT" sub="Let them see and change your list" words="connector, mcp, assistant, ai, chatbot, plugin, claude, chatgpt" onOpen={() => show('assistants')} />
         </div>
       </section>

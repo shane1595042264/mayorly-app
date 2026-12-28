@@ -435,6 +435,8 @@ export interface Bridge {
   signedIn(): Promise<SignedIn>
   /** The ledgers shared by a link (shared/share.ts): which are, and one shared, changed, given a new link or stopped. */
   share(ask: import('./share').ShareAsk): Promise<import('./share').ShareSaid>
+  /** The tokens of the API (shared/api.ts): which there are, one made or ended, and the address one calls. */
+  api(ask: import('./api').ApiAsk): Promise<import('./api').ApiSaid>
   endSession(id: string): Promise<void>
   /** A one-time code that signs a phone in to this account: eight characters, ten minutes. */
   linkPhone(): Promise<{ code: string; expiresAt: string }>
@@ -729,6 +731,7 @@ export const IPC = {
   signOutEverywhere: 'mayorly:sign-out-everywhere',
   signedIn: 'mayorly:signed-in',
   share: 'mayorly:share',
+  api: 'mayorly:api',
   endSession: 'mayorly:end-session',
   linkPhone: 'mayorly:link-phone',
   adminPeople: 'mayorly:admin-people',
