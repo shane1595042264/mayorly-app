@@ -9,7 +9,7 @@ Either of these reaches the maker and nobody else:
 - **In Mayorly.** Open Feedback, in the deck on a computer or in Settings on a phone, and begin with the word **Private**, such as "Private: the calendar address can be guessed". It is filed where only the maker sees it. Signed in, the answer can reach you by the mail of your account; signed out, leave a way to reach you if you want one.
 - **On GitHub.** The Security tab of this repository, then **Report a vulnerability**. It opens a page that only you and the maker can read, where you can go on talking.
 
-What helps: what somebody could do with it, the steps, and the version (Settings, About on a computer or a phone). Please leave real people's tasks, names, mails, keys and tokens out of it. If you need an account to try something on, use one of your own.
+What helps: what somebody could do with it, the steps, and the version (in Settings, last under Your data on a computer and under This app on a phone). Please leave real people's tasks, names, mails, keys and tokens out of it. If you need an account to try something on, use one of your own.
 
 ## What happens then
 
