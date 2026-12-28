@@ -14,7 +14,8 @@ import { act, current, useMayorly, useNow } from '../store'
 import { dismissToast } from '../toast'
 import { openTask, reopenTask } from '../taskacts'
 import { flowSaid, placeAt } from '../flowlist'
-import { pageKey, setPage, usePage, type Page } from '../pages'
+import { landOn } from '../focus'
+import { justVisited, pageKey, setPage, usePage, type Page } from '../pages'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { Chores } from './Chores'
@@ -86,7 +87,10 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
     const leaving = wrap.current!.querySelector<HTMLElement>(`[data-page="${from}"]`)
     if (leaving) leaving.style.translate = `0 ${to - y}px`
     screen.scrollTop = to
+    const here = wrap.current!.querySelector<HTMLElement>(`[data-page="${key}"]`)
+    landOn(here?.querySelector<HTMLElement>(key === 'shelf' ? `[data-opens="${from}"]` : 'h1') ?? here?.querySelector('h1, [role=tab]'))
   }, [key])
+  useEffect(() => { if (justVisited() && open) landOn(wrap.current?.querySelector('h1')) }, [open])
   const [editing, edit, closeForm] = useOpen<Ledger | 'new'>()
   const flow = openFlow(s)
   const today = dayStats(s, startOfDay(now), now)
@@ -138,7 +142,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
       {side === 'chores' ? <Chores /> : <>
       {flow.length > 0 && (
         <div className="list shelf-flow">
-          <button type="button" className="row" onClick={() => { tap(); setOpen({ kind: 'flow', side: 'all' }) }}>
+          <button type="button" className="row" data-opens="flow" onClick={() => { tap(); setOpen({ kind: 'flow', side: 'all' }) }}>
             <span className="glyph"><ListNumbers size={20} /></span>
             <span className="row-main"><span className="row-title">Flow</span><span className="row-sub wrap">{flowSaid(s, now)}</span></span>
             <CaretRight size={16} className="row-end" />
@@ -154,7 +158,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
             const n = flow.filter((e) => e.ledgerId === l.id).length
             const t = todayOf(l.id)
             return (
-              <button type="button" key={l.id} className="row" onClick={() => setOpen({ kind: 'ledger', id: l.id })}>
+              <button type="button" key={l.id} className="row" data-opens={`ledger-${l.id}`} onClick={() => setOpen({ kind: 'ledger', id: l.id })}>
                 <span className="glyph"><Glyph name={l.glyph} size={20} /></span>
                 <span className="row-main">
                   <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><LedgerDot ledger={l} />{l.name}</span>
@@ -165,7 +169,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
             )
           })}
           {tray.length > 0 && (
-            <button type="button" className="row" onClick={() => setOpen({ kind: 'ledger', id: null })}>
+            <button type="button" className="row" data-opens="ledger-tray" onClick={() => setOpen({ kind: 'ledger', id: null })}>
               <span className="glyph"><TrayArt size={20} /></span>
               <span className="row-main"><span className="row-title">Tray</span><span className="row-sub">{tray.length} not filed yet</span></span>
               <CaretRight size={16} className="row-end" />
@@ -175,12 +179,12 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
       )}
       {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Home, Study, Work.</p>}
       <div className="list shelf-past">
-        <button type="button" className="row" onClick={() => { tap(); setOpen({ kind: 'past', side: 'cleared', words: '' }) }}>
+        <button type="button" className="row" data-opens="past" onClick={() => { tap(); setOpen({ kind: 'past', side: 'cleared', words: '' }) }}>
           <span className="glyph"><ClockCounterClockwise size={20} /></span>
           <span className="row-main"><span className="row-title">History</span><span className="row-sub wrap">What you cleared, and the trash</span></span>
           <CaretRight size={16} className="row-end" />
         </button>
-        <button type="button" className="row" onClick={() => { tap(); setOpen({ kind: 'record' }) }}>
+        <button type="button" className="row" data-opens="record" onClick={() => { tap(); setOpen({ kind: 'record' }) }}>
           <span className="glyph"><ChartBar size={20} /></span>
           <span className="row-main"><span className="row-title">Record</span><span className="row-sub wrap">Today, this week, this month</span></span>
           <CaretRight size={16} className="row-end" />
@@ -264,7 +268,7 @@ function LedgerIcons({ ledgers, count, today, tray, open }: { ledgers: Ledger[];
         const t = today(l.id)
         const time = t >= 60_000 ? `${span(t)} today` : ''
         return (
-          <motion.button type="button" key={l.id} className={`ledger-icon ${k > 2 ? 'big' : ''}`} style={{ '--ledger': THEME_COLORS[l.theme ?? 'amber'] } as CSSProperties} aria-label={`${l.name}, ${n} open${time ? `, ${time}` : ''}`} onClick={() => open(l.id)} {...arrive(i)}>
+          <motion.button type="button" key={l.id} data-opens={`ledger-${l.id}`} className={`ledger-icon ${k > 2 ? 'big' : ''}`} style={{ '--ledger': THEME_COLORS[l.theme ?? 'amber'] } as CSSProperties} aria-label={`${l.name}, ${n} open${time ? `, ${time}` : ''}`} onClick={() => open(l.id)} {...arrive(i)}>
             <span className="book" style={book}>
               <Pixel id="prop4x3.ledger.open" scale={k} fallback={<span className="book-plain"><i /><i /></span>} />
               <span className="book-page" style={page(PAGES[0])}>
@@ -282,7 +286,7 @@ function LedgerIcons({ ledgers, count, today, tray, open }: { ledgers: Ledger[];
         )
       })}
       {tray > 0 && (
-        <motion.button type="button" className="ledger-icon" aria-label={`Tray, ${tray} not filed yet`} onClick={() => open(null)} {...arrive(ledgers.length)}>
+        <motion.button type="button" data-opens="ledger-tray" className="ledger-icon" aria-label={`Tray, ${tray} not filed yet`} onClick={() => open(null)} {...arrive(ledgers.length)}>
           <span className="book" style={book}><TrayArt size={16 * 2 * k} /></span>
           <span className="ledger-icon-name">Tray</span>
           <span className="ledger-icon-sub">{tray} not filed yet</span>

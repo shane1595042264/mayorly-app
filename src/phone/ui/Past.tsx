@@ -39,7 +39,7 @@ export function Past({ side, words, look, back }: { side: PastSide; words: strin
       <Seg label="What is over" options={[['cleared', 'Cleared'], ['trash', 'Trash']]} value={side} onChange={(to) => { tap(); look({ side: to, words }) }} />
       <label className="search-field past-search">
         <MagnifyingGlass size={18} className="search-icon" aria-hidden />
-        <input value={words} onChange={(e) => look({ side, words: e.target.value })} placeholder={side === 'cleared' ? 'Find what you cleared' : 'Find in the trash'} aria-label={side === 'cleared' ? 'Find what you cleared' : 'Find in the trash'} enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        <input value={words} onChange={(e) => look({ side, words: e.target.value })} placeholder={side === 'cleared' ? 'Find cleared tasks' : 'Find in the trash'} aria-label={side === 'cleared' ? 'Find what you cleared' : 'Find in the trash'} enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         {words && <button type="button" className="search-clear" aria-label="Clear the search" onClick={() => { tap(); look({ side, words: '' }) }}><X size={14} weight="bold" /></button>}
       </label>
       {said.trim() && found.length > 0 && <p className="help" role="status">{found.length} found.</p>}

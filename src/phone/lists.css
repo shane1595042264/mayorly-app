@@ -51,7 +51,7 @@
 .rec-stats .stat { align-content: start; }
 .rec-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; height: 148px; padding: 14px 14px 8px; border-radius: var(--r-row); background: var(--surface); }
 .rec-days.is-month { gap: 2px; padding-inline: 12px; }
-.rec-days > span { display: grid; grid-template-rows: 1fr calc(18 * var(--px)); align-items: end; justify-items: center; min-width: 0; min-height: 0; }
+.rec-days > span { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr calc(18 * var(--px)); align-items: end; justify-items: center; min-width: 0; min-height: 0; }
 .rec-days i { display: block; width: 100%; max-width: 30px; align-self: end; border-radius: 4px 4px 2px 2px; background: var(--muted); }
 .rec-days.is-month i { border-radius: 2px 2px 1px 1px; }
 .rec-days small { font-size: calc(12 * var(--px)); line-height: 1.3; color: var(--meta); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: visible; }
@@ -94,7 +94,7 @@ button.stats:active > .stat { background: var(--raised); }
 .silent-in > svg, .silent-row svg { flex: none; color: var(--muted); }
 .silent-in > p { font-size: calc(14 * var(--px)); line-height: 1.4; color: var(--muted); }
 .silent-in > .icon-btn { grid-row: 1; grid-column: 3; background: none; color: var(--muted); }
-.silent-in > .btn:not(.icon-btn) { grid-column: 2; justify-self: start; height: 40px; background: var(--raised); }
+.silent-in > .btn:not(.icon-btn) { grid-column: 2 / -1; justify-self: start; min-height: 40px; height: auto; background: var(--raised); white-space: nowrap; }
 .silent-row { margin-top: 10px; }
 .silent-row .row-title { white-space: normal; }
 .silent-row .btn { flex: none; height: 40px; background: var(--raised); }
@@ -118,3 +118,14 @@ button.stats:active > .stat { background: var(--raised); }
 .turns { animation: turns 900ms linear infinite; }
 @keyframes turns { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .turns { animation: none; } }
+
+/* ------------------------------------------------------------------ large text on a narrow phone */
+
+/* What does not fit beside the rest goes on a line of its own, and nothing is cut in the middle of a word. */
+.controls { display: flex; flex-wrap: wrap; justify-content: center; }
+/* Start, Pause and Resume keep one place whatever they say: beside the round ones, or from 120% on, and on the narrowest phone, over them. */
+.controls > .primary { flex: 1 1 clamp(0px, calc((var(--px) - 1.15px) * 9999), 100%); min-width: 0; }
+@media (max-width: 359px) { .controls > .primary { flex-basis: 100%; } }
+.capture-sheet .capture-actions { flex-wrap: wrap; }
+.capture-sheet .capture-actions .btn { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+.with-more .row-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

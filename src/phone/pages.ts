@@ -28,4 +28,14 @@ export const onVisit = (f: (to: Page) => void) => {
   visit = f
   return () => void (visit = null)
 }
-export const visitPage = (to: Page) => visit?.(to)
+let came = false
+export const visitPage = (to: Page) => {
+  came = true
+  visit?.(to)
+}
+/** Whether the page that is coming up was opened from another place, asked once: its title is where to read on. */
+export const justVisited = () => {
+  const is = came
+  came = false
+  return is
+}

@@ -56,7 +56,7 @@ async function look(): Promise<void> {
   }
 }
 
-/** How it stands, looked at as the screen that asks comes up, as Mayorly comes back (from iOS's settings), and while iOS's question may be up. */
+/** How it stands, looked at as the screen that asks comes up and as Mayorly comes back: from iOS's settings, or from under its question. */
 export function useAllowed(): Allowed {
   const is = useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => allowed)
   useEffect(() => {
@@ -69,11 +69,6 @@ export function useAllowed(): Allowed {
       void back?.then((h) => h.remove())
     }
   }, [])
-  useEffect(() => {
-    if (is !== 'unasked') return
-    const t = setInterval(() => void look(), 3000)
-    return () => clearInterval(t)
-  }, [is])
   return is
 }
 
@@ -82,6 +77,13 @@ export function useSilent(sitting: string | null): { show: boolean; away: () => 
   const is = useAllowed()
   const said = useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => told)
   const show = saysSo(is, said, sitting)
+  // The first block is what has iOS ask: what was answered is looked for while it runs.
+  const waits = is === 'unasked' && sitting !== null
+  useEffect(() => {
+    if (!waits) return
+    const t = setInterval(() => void look(), 3000)
+    return () => clearInterval(t)
+  }, [waits])
   useEffect(() => {
     if (!show || said !== null) return
     keep(sitting)

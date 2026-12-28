@@ -1,5 +1,6 @@
 // Where the page is being read or worked from, for whoever has it read out by VoiceOver or goes by keys: taken into
-// a sheet as it comes up, and put back on what opened it as it goes. A finger notices none of it.
+// a sheet as it comes up, and put back on what opened it as it goes, and onto the title of a page that slid in. A finger
+// notices none of it.
 
 const PRESSED = 'button, a, [role=button]'
 /** What a press landed on last, and when. A tap gives a button no focus in WebKit, so nothing else says what opened a sheet. */
@@ -28,6 +29,11 @@ function put(el: HTMLElement) {
     if (lent) el.removeAttribute('tabindex')
   }, { once: true })
   el.focus({ preventScroll: true })
+}
+
+/** Onto a page's title as the page slides in, or onto what had opened the one that left; never away from a field. */
+export function landOn(el: HTMLElement | null | undefined) {
+  if (el && !isField(document.activeElement)) put(el)
 }
 
 /**
