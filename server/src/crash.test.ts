@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { crashReport } from '../../src/shared/crash'
 
 vi.mock('./db.js', () => import('./test/db.js'))
 
@@ -38,9 +39,16 @@ describe('what is kept of a crash', () => {
     const c = crashOf(crash({ message: 'water the ferns', user: 'pat@example.com' }))!
     expect(c).toEqual({
       version: '0.1.250', commit: '09889c5', platform: 'mac', name: 'TypeError',
-      stack: ['Engine.run index.js:1204:17', 'async Object.<anonymous> index.js:88:3', 'new Store index.js:7:1', 'Array.map native', 'process.processTicksAndRejections task_queues:105:5', '? x.js:9:9'],
+      stack: ['Engine.run index.js:1204:17', 'async Object.<anonymous> index.js:88:3', 'new Store index.js:7:1', 'Array.map native', 'process.processTicksAndRejections node:internal/process/task_queues:105:5', '? x.js:9:9'],
     })
     expect(JSON.stringify(c)).not.toMatch(/pat|dentist|Users|fern|token/i)
+  })
+
+  it('is all of what an app sends, which has thrown the rest away already', () => {
+    const e = Object.assign(new TypeError('call the dentist about Pat'), { stack: STACK })
+    const sent = crashReport(e, { version: '0.1.250', commit: '09889c5' }, 'mac')
+    expect(JSON.stringify(sent)).not.toMatch(/dentist|Users|fern|token/i)
+    expect(crashOf(sent)).toEqual(crashOf(crash()))
   })
 
   it('reads the phone\'s stacks as well', () => {
