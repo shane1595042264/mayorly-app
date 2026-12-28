@@ -1,12 +1,13 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { firstRunState, hourCycle, migrate, type MayorlyState } from '../core/index'
+import { isCopy, packOld, textOf } from './pack'
 import { replace, settle, settleFolder } from './whole'
 
 // Local-first: one JSON file in the user's app data folder (AppData on Windows,
 // Application Support on macOS), written atomically. Beside it, backups/: one copy a
 // day (14 kept) and one before anything that replaces the whole state (a sync, an
-// import, one put back by hand from Settings (restore.ts); 6 kept). A save that cannot be read, or is gone, falls back to the newest backup
+// import, one put back by hand from Settings (restore.ts); 6 kept), all but the newest two of them packed (pack.ts). A save that cannot be read, or is gone, falls back to the newest backup
 // that can be read, and either way it says so (`trouble`): it never passes for a first run.
 // It is written when something in it changed. While the desk only runs on, the heartbeat
 // goes into beat.json by itself, some bytes in place of years of them every fifteen seconds.
@@ -30,6 +31,8 @@ const EVENT_KEEP = 6
 const WAIT_MS = 400
 /** How soon a write that failed is tried again, for as long as there is something to write. */
 const RETRY_MS = 10_000
+/** A copy is packed this long after it was made: at a launch there is enough to do without it. */
+const PACK_MS = 60_000
 
 /** Something else has the file for a moment: a virus scanner, a program that copies the folder somewhere. */
 const HELD = ['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE', 'ENFILE', 'EIO']
@@ -37,10 +40,10 @@ const HELD_TRIES = 10
 const HELD_MS = 100
 
 /** The save as it lies there. Nothing of Mayorly runs before it is read, so this waits where it stands, a second at most. */
-function readHeld(path: string): string {
+function readHeld(path: string): Buffer {
   for (let i = 1; ; i++) {
     try {
-      return readFileSync(path, 'utf8')
+      return readFileSync(path)
     } catch (err) {
       if (i === HELD_TRIES || !HELD.includes((err as NodeJS.ErrnoException).code ?? '')) throw err
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HELD_MS)
@@ -135,6 +138,8 @@ export class Store {
       const saved = this.read(this.file, true)
       this.mark = saved.mark
       this.daily()
+      // The ones there are, of an app from before they were packed.
+      this.packSoon()
       return saved
     } catch (err) {
       // Never overwrite something we could not read. Park it beside the new file.
@@ -174,7 +179,7 @@ export class Store {
   }
 
   private read(path: string, beats = false): Saved {
-    const text = readHeld(path)
+    const text = textOf(readHeld(path))
     const raw = JSON.parse(text) as Partial<Saved>
     const state = migrate(raw.state)
     if (!state) throw new Error('unrecognised schema')
@@ -217,7 +222,7 @@ export class Store {
   /** The heartbeat alone, beside a save that has everything else. */
   private beat(at: number | null) {
     this.lastBeat = at
-    if (!existsSync(this.today())) {
+    if (!this.hasDay(this.today())) {
       // The desk ran through midnight, and the day's copy is of the save as it is now.
       this.whole()
       this.daily()
@@ -295,7 +300,7 @@ export class Store {
   list(): string[] {
     try {
       const made = (n: string) => statSync(join(this.backups, n)).mtimeMs
-      return readdirSync(this.backups).filter((n) => n.startsWith('mayorly-') && n.endsWith('.json'))
+      return readdirSync(this.backups).filter(isCopy)
         .map((n) => ({ n, at: made(n) })).sort((a, b) => b.at - a.at || (a.n < b.n ? 1 : -1)).map((x) => x.n)
     } catch {
       return []
@@ -305,9 +310,14 @@ export class Store {
   /** One copy a day: at the first load of the day, or the first save when the app ran through midnight. */
   private daily() {
     const day = this.today()
-    if (existsSync(day)) return
+    if (this.hasDay(day)) return
     this.copy(basename(day))
     this.prune('mayorly-day-', DAILY_KEEP)
+  }
+
+  /** Three copies before a sync, and the one of today is packed already. */
+  private hasDay(day: string): boolean {
+    return existsSync(day) || existsSync(`${day}.gz`)
   }
 
   /** Where today's copy is, once it is made. */
@@ -326,11 +336,27 @@ export class Store {
       settle(`${to}.tmp`, 'r+')
       renameSync(`${to}.tmp`, to)
       settleFolder(this.backups)
+      this.packSoon()
       return true
     } catch (err) {
       console.error('[store] could not write backup:', err)
       return false
     }
+  }
+
+  private packing = false
+  /** The older ones packed, in a while, with whatever else is copied until then. Mayorly is not kept from quitting by it. */
+  private packSoon() {
+    if (this.packing) return
+    this.packing = true
+    setTimeout(() => void this.pack().finally(() => (this.packing = false)), PACK_MS).unref()
+  }
+  /** And at once. How many it packed. */
+  pack(): Promise<number> {
+    return packOld(this.backups, this.list()).catch((err: Error) => {
+      console.warn('[store] could not look at the copies:', err.message)
+      return 0
+    })
   }
 
   private prune(prefix: string, keep: number) {
