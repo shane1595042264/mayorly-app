@@ -2,7 +2,7 @@ import { stepOf, valueOf, KNOBS, type Command, type Page, type Tab } from '../..
 import type { UiMode } from '../../../shared/bridge'
 import { bridge } from '../bridge'
 import { current } from '../store'
-import { requestDeckTab, requestFlowView, requestLedger, requestNews, requestSettings, requestShare } from './deckTab'
+import { openLedger, requestDeckTab, requestFlowView, requestHeading, requestLedger, requestNews, requestSettings, requestShare } from './deckTab'
 import { requestFeedback } from './feedback'
 import { HERE } from './keyCapture'
 import { keysFor } from './keymap'
@@ -75,9 +75,12 @@ export function takeWanted(): string | null {
 /** `open`: another panel comes up instead of the one that is. False where that was done, so the box need not close. */
 export function run(id: string, value: unknown, open: (m: UiMode) => void): boolean {
   const s = current()
+  // A new section goes into the ledger whose page is open, where one is.
+  if (id === 'new:section') value ??= openLedger() ?? undefined
   const step = s && stepOf(s, id, HERE, Date.now(), value)
   if (!step) return true
   if (step.do === 'page') return goTo(step.page, open), false
+  if (step.do === 'ledger' && step.section !== undefined) return requestHeading(step.id, step.section), open('deck'), false
   if (step.do === 'ledger') return (requestLedger(step.id), step.share && requestShare(step.id), open('deck')), false
   if (step.do === 'view') return requestFlowView(step.name), open('deck'), false
   if (step.do === 'ask') return (wanted = step.id), open('palette'), false

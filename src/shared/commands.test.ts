@@ -119,6 +119,17 @@ describe('doing it', () => {
     const kept = act(s, { type: 'settings/update', patch: { views: [{ name: 'Quick ones', words: '~15', view: 'all', order: 'short' }] } })
     expect(commandOf(kept, 'look:Quick ones', MAC)).toMatchObject({ title: 'Flow: Quick ones', group: 'View' })
     expect([stepOf(kept, 'look:Quick ones', MAC, NOW), stepOf(s, 'look:Quick ones', MAC, NOW)]).toEqual([{ do: 'view', name: 'Quick ones' }, { do: 'no', why: 'That view is gone' }])
+    // A section is a place to go to, by its ledger's name; a new one asks for its ledger, where there is more than one and nobody said which.
+    const parted = act(s, { type: 'section/add', ledgerId: ledger.id, name: 'Garden' })
+    const { id: garden } = parted.ledgers[0].sections![0]
+    expect(commandOf(parted, `open:h:${garden}`, MAC)).toMatchObject({ title: `Open ${ledger.name}, Garden`, group: 'Section' })
+    expect(stepOf(parted, `open:h:${garden}`, MAC, NOW)).toEqual({ do: 'ledger', id: ledger.id, section: garden })
+    expect(stepOf(s, `open:h:${garden}`, MAC, NOW)).toEqual({ do: 'no', why: 'That section is gone' })
+    expect(stepOf(s, 'new:section', MAC, NOW)).toEqual({ do: 'ask', id: 'new:section' })
+    expect(stepOf(s, 'new:section', MAC, NOW, ledger.id)).toEqual({ do: 'ledger', id: ledger.id, section: null })
+    expect(stepOf(s, 'new:section', MAC, NOW, 'gone')).toEqual({ do: 'no', why: 'That ledger is gone' })
+    expect(stepOf({ ...s, ledgers: [ledger] }, 'new:section', MAC, NOW)).toEqual({ do: 'ledger', id: ledger.id, section: null })
+    expect(stepOf({ ...s, ledgers: [] }, 'new:section', MAC, NOW)?.do).toBe('no')
     const with1 = act(s, { type: 'entry/capture', text: 'water the ferns' })
     const e = with1.entries[0]
     expect(commandOf(with1, `start:e:${e.id}`, MAC)?.title).toBe('Switch to water the ferns')
