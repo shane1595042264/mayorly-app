@@ -3,11 +3,12 @@ import { bridge } from '../bridge'
 import { current, dispatch } from '../store'
 import { keysFor } from './keymap'
 import { reveal } from './listkeys'
+import { pointed } from './pointed'
 import { keyEvent } from './run'
 
 // A thing that was found (Find, core/search.ts), opened where it lives: the deck turns to its page, and once the page
 // has drawn it, its row comes into view with a ring round it. The page itself knows nothing of it, but for the history,
-// which has to open on the right entry (`askedHistory`), and any list that wants its keys to begin there (`onPointed`).
+// which has to open on the right entry (`askedHistory`), and any list that wants its keys to begin there (lib/pointed.ts).
 
 /** So long for a page to come up and draw its rows. */
 const WAIT_MS = 3000
@@ -24,12 +25,12 @@ export function readHistory(fn: (ask: HistoryAsk) => void): () => void {
   return () => void readers.delete(fn)
 }
 
-const subs = new Set<(id: Id) => void>()
-/** Told which row was opened from outside, once it is on the page. */
-export function onPointed(fn: (id: Id) => void): () => void {
-  subs.add(fn)
-  return () => void subs.delete(fn)
-}
+/** A ring that closes in on the row, twice; standing still where less motion is asked for. */
+const on = { outline: '2px solid var(--accent)', outlineOffset: '2px' }
+const off = { outline: '2px solid transparent', outlineOffset: '2px' }
+const RING: Keyframe[] = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  ? [on, { ...on, offset: 0.8 }, off]
+  : [{ ...off, outlineOffset: '10px' }, { ...on, offset: 0.12 }, { ...off, offset: 0.38 }, { ...on, offset: 0.55 }, off]
 
 /** `look` finds it on the page of the deck with this name, as soon as that is there. */
 function point(tab: string, look: (page: HTMLElement) => HTMLElement | null, id?: Id) {
@@ -40,12 +41,10 @@ function point(tab: string, look: (page: HTMLElement) => HTMLElement | null, id?
     if (!el) return void (Date.now() < until && setTimeout(see, 40))
     // The page is still sliding in, and its keys listen a moment after it is drawn.
     setTimeout(() => {
-      if (id) for (const f of subs) f(id)
+      if (id) pointed(id)
       reveal(el)
-      el.classList.remove('found-flash')
-      void el.offsetWidth
-      el.classList.add('found-flash')
-      setTimeout(() => el.classList.remove('found-flash'), 2000)
+      // An animation of its own: a class would be gone as the page draws the row again.
+      el.animate(RING, { duration: 1900, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
     }, 140)
   }
   see()

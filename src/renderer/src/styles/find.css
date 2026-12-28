@@ -1,5 +1,4 @@
-/* Find or start (capture/Find.tsx): what is under the tasks it can start, in groups, and the ring round a row it opened
-   somewhere else (lib/found.ts). The rows and the box itself are hud.css's. */
+/* Find or start (capture/Find.tsx): what is under the tasks it can start, in groups. The rows and the box itself are hud.css's. */
 
 /* All of it scrolls in the box, with room for the heading over a row that the keys come to. */
 .find-list.is-all { max-height: min(58vh, 600px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 30px; }
@@ -15,14 +14,3 @@
 .history-head .seg button.on .dim { color: inherit; opacity: 0.6; }
 /* In the history the words found under a title stand under it, in line with it. */
 .history-hit { grid-column: 2 / -1; margin: -8px 0 4px; font-size: 13px; line-height: 1.3; color: var(--ink-3); overflow-wrap: anywhere; }
-
-.found-flash { animation: found-flash 1.9s var(--ease); }
-@keyframes found-flash {
-  0%, 38% { outline: 2px solid transparent; outline-offset: 10px; }
-  12%, 55% { outline: 2px solid var(--accent); outline-offset: 2px; }
-  100% { outline: 2px solid transparent; outline-offset: 2px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .found-flash { animation: found-flash-still 1.9s linear; }
-  @keyframes found-flash-still { 0%, 80% { outline: 2px solid var(--accent); } 100% { outline: 2px solid transparent; } }
-}
