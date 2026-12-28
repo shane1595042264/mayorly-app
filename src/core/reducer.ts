@@ -13,17 +13,18 @@ import { accountCopy, commonSettings, DEVICE_SETTINGS, forgetOwn, groupOf, isGro
 import { awaySince, giveClaim, giveStop, giveWord, heldRun, isPhone, knownEnd, leftAt, meet, overlaps, stopsAt, toldOf, unheld, without, wordsOf } from './handover'
 import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
+import { changeEvents, daysOf, dropEvents, eventsIn, leadOf, newEvent, putEvent, validSpan, withSeries, type EventPatch, type Reach } from './calevents'
 import { completionHistory } from './history'
 import { carry, everOn } from './logindex'
 import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
 import { sameValue } from './same'
-import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
+import { addDays, askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
 import { choreLine, repeatText } from './chorewords'
 import { cleanReminders } from './reminders-settings'
 import { movedAlong, reminderLine } from './reminders'
-import { movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
+import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
 import { wallClock } from './zone'
 import { dayMeant } from './day'
@@ -103,7 +104,7 @@ export type Action =
   /** It is no chore: an entry in this ledger, or in the tray. */
   | { type: 'chore/toEntry'; id: Id; ledgerId: Id | null }
   | { type: 'recipe/add'; recipe: Recipe }
-  | { type: 'recipe/update'; id: Id; patch: Partial<Pick<Recipe, 'enabled' | 'name' | 'line' | 'estimateMin' | 'start'>> }
+  | { type: 'recipe/update'; id: Id; patch: Partial<Omit<Recipe, 'id' | 'createdAt'>> }
   | { type: 'recipe/remove'; id: Id }
   /** One day's run (YYYY-MM-DD in the calendar's zone): the entry is made once, here or on any computer; `start` puts it on the desk. */
   | { type: 'recipe/run'; id: Id; day: string; start?: boolean }
@@ -115,9 +116,14 @@ export type Action =
   /** Tasks from somewhere else, made here with their own ids, so a second copy of the same file makes none twice. */
   | { type: 'entry/import'; items: ImportItem[] }
   /** The calendar. Events are the user's (or the clerk's pins); the planner routes around them and never moves one. */
-  | { type: 'calendar/event-add'; title: string; start: Epoch; end: Epoch; entryId?: Id | null; note?: string; origin?: 'user' | 'clerk'; remindMin?: number | null }
-  | { type: 'calendar/event-update'; id: Id; patch: Partial<Pick<CalEvent, 'title' | 'start' | 'end' | 'note' | 'entryId'>> & { /** `undefined` said out loud is as the settings have it. */ remindMin?: number | null | 'default' } }
-  | { type: 'calendar/event-delete'; id: Id }
+  /** `repeat`: it comes back, from its own day on or the first after it that is one of its days, up to the day `until`, or so many `times` (calevents.ts). */
+  | { type: 'calendar/event-add'; title: string; start: Epoch; end: Epoch; entryId?: Id | null; note?: string; origin?: 'user' | 'clerk'; remindMin?: number | null; repeat?: ChoreRepeat | null; until?: string | null; times?: number }
+  /** `id` is an event's, or that of a series on one of its days, `<id>@2027-01-04`: then only that one is changed, or with `scope` it and what comes after it, or all of them. */
+  | { type: 'calendar/event-update'; id: Id; scope?: Reach; patch: EventPatch }
+  /** `bare`: only what is kept under this very id, so one of a series that was changed is as the series has it again. For undo. */
+  | { type: 'calendar/event-delete'; id: Id; scope?: Reach; bare?: boolean }
+  /** An event as it was, under its own id: undo of what was done to a series or to one of it. */
+  | { type: 'calendar/event-put'; event: Partial<CalEvent> & { id: Id } }
   /** Copy a planned block into a user event on its entry: a pin the planner will keep. */
   /** Pins the block where it is, or at `start` to `end` when given (a drag). */
   | { type: 'calendar/pin'; blockId: Id; start?: Epoch; end?: Epoch }
@@ -249,6 +255,11 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
   // An app from before routines took their repeat and their day out of what it sent on.
   const mine = new Map(local.chores.map((c) => [c.id, c]))
   migrated.chores = cleanChores((raw as Partial<MayorlyState>).chores).map((c) => withRoutine(c, mine.get(c.id), migrated.settings.calendar.tz))
+  // The same for an event that comes back, by an app from before events did.
+  if (local.calendar.events.some((e) => e.repeat !== undefined)) {
+    const here = new Map(local.calendar.events.map((e) => [e.id, e]))
+    migrated.calendar = { ...migrated.calendar, events: migrated.calendar.events.map((e) => withSeries(e, here.get(e.id))) }
+  }
   // A device's own choices are never another's: from a save somebody imports, the account's come, not what it kept.
   const incoming = accountCopy(migrated)
   const calendar = (raw as Partial<MayorlyState>).settings?.calendar
@@ -872,16 +883,22 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'recipe/add': {
       const r = cleanRecipe(action.recipe, now)
-      if (!r || s.recipes.length >= RECIPE_CAP) break
-      s.recipes = [...s.recipes.filter((x) => x.id !== r.id), r]
+      // One under its own id again is that one, as it is now, in its place.
+      if (!r || (s.recipes.length >= RECIPE_CAP && !s.recipes.some((x) => x.id === r.id))) break
+      s.recipes = s.recipes.some((x) => x.id === r.id) ? s.recipes.map((x) => (x.id === r.id ? r : x)) : [...s.recipes, r]
       log(s, now, `recipe added: ${r.name}`)
       break
     }
     case 'recipe/update': {
       const r = s.recipes.find((x) => x.id === action.id)
       if (!r) break
-      const next = cleanRecipe({ ...r, ...action.patch }, r.createdAt)
-      if (next) Object.assign(r, next)
+      const next = cleanRecipe({ ...r, ...action.patch, id: r.id }, r.createdAt)
+      // Turned on again it goes on with its next day, and makes up for none it was off on.
+      if (next?.enabled && !r.enabled && next.when.kind === 'repeat') {
+        const today = dayAt(now, s.settings.calendar.tz)
+        next.when.from = daysOf(next.when.repeat, next.when.from, today, addDays(today, 4 * 366))[0] ?? next.when.from
+      }
+      if (next) s.recipes = s.recipes.map((x) => (x === r ? next : x))
       break
     }
     case 'recipe/remove':
@@ -899,6 +916,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (!f.title || f.leisure) break
         e = addEntry(s, ctx, f.title, f.ledgerId, clampEstimate(r.estimateMin ?? f.estimateMin))
         e.id = id
+        if (r.notes) e.notes = r.notes
+        // Named by the entry: two computers that each made it make one checklist.
+        if (r.steps?.length) e.subtasks = r.steps.map((text, i) => ({ id: `${id}:${i}`, text, done: false }))
         log(s, now, `recipe ${r.name}: ${f.title}`)
       }
       if (action.start && e.doneAt === null && s.desk.block?.entryId !== e.id) {
@@ -1387,35 +1407,30 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const title = cut(action.title.trim(), 160)
       const entryId = action.entryId && s.entries.some((e) => e.id === action.entryId && e.doneAt === null) ? action.entryId : null
       const t = title || (entryId ? s.entries.find((e) => e.id === entryId)!.title : '')
-      if (!t || !validSpan(action.start, action.end)) break
       if (entryId && action.end <= now) break
-      s.calendar.events.push({ id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: cut(action.note?.trim(), 400) || undefined, ...(action.remindMin === undefined ? {} : { remindMin: leadOf(action.remindMin) }), seq: 0 })
+      const e = newEvent({
+        id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: cut(action.note?.trim(), 400),
+        ...(action.remindMin === undefined ? {} : { remindMin: leadOf(action.remindMin) }),
+      }, action, s.settings.calendar.tz)
+      if (e) s.calendar.events.push(e)
       break
     }
     case 'calendar/event-update': {
-      const e = s.calendar.events.find((x) => x.id === action.id)
-      if (!e) break
-      const p = action.patch
-      const start = p.start ?? e.start
-      const end = p.end ?? e.end
-      if (!validSpan(start, end)) break
-      const was = JSON.stringify([e.entryId, e.title, e.note, e.start, e.end, e.remindMin])
-      if (p.entryId !== undefined) e.entryId = p.entryId && s.entries.some((x) => x.id === p.entryId && x.doneAt === null) ? p.entryId : null
-      if (p.title !== undefined && p.title.trim()) e.title = cut(p.title.trim(), 160)
-      if (p.note !== undefined) e.note = cut(p.note.trim(), 400) || undefined
-      e.start = start
-      e.end = end
-      // Any change counts: a merge keeps the copy with the higher seq, and the feed's readers look again.
-      if (p.remindMin === 'default') delete e.remindMin
-      else if (p.remindMin !== undefined) e.remindMin = leadOf(p.remindMin)
-      if (JSON.stringify([e.entryId, e.title, e.note, e.start, e.end, e.remindMin]) !== was) e.seq += 1
-      // Your hand is on it now.
-      e.origin = 'user'
+      const { entryId, ...p } = action.patch
+      // A pin is of an open task.
+      const held = entryId === undefined ? {} : { entryId: entryId && s.entries.some((x) => x.id === entryId && x.doneAt === null) ? entryId : null }
+      s.calendar.events = changeEvents(s.calendar.events, action.id, { ...p, ...held }, action.scope, { tz: s.settings.calendar.tz, now, newId: ctx.newId }) ?? s.calendar.events
       break
     }
     case 'calendar/event-delete':
-      s.calendar.events = s.calendar.events.filter((x) => x.id !== action.id)
+      s.calendar.events = dropEvents(s.calendar.events, action.id, action.scope, s.settings.calendar.tz, action.bare)
       break
+    case 'calendar/event-put': {
+      const { event } = action
+      const entryId = event.entryId && s.entries.some((x) => x.id === event.entryId && x.doneAt === null) ? event.entryId : null
+      s.calendar.events = putEvent(s.calendar.events, { ...event, entryId }, { tz: s.settings.calendar.tz, now, newId: ctx.newId }) ?? s.calendar.events
+      break
+    }
     case 'calendar/work-day': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(action.day)) break
       const marks = (s.calendar.workMarks ?? []).filter((m) => m.day !== action.day)
@@ -1922,7 +1937,6 @@ function deleteEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
 }
 
 /** A lead in whole minutes, a week at most; null is never. */
-const leadOf = (min: number | null): number | null => (min === null || !Number.isFinite(min) || min < 0 ? null : Math.min(7 * 1440, Math.round(min)))
 /** The line asks to be reminded, so what it became rings as it begins. */
 const remindsOf = (s: MayorlyState, line: string, now: number) => !!reminderLine(line, now, s.settings.calendar.tz, s.settings.reminders.morningMin)
 
@@ -2831,7 +2845,9 @@ function cleanHours(days: HoursWindow[][]): HoursWindow[][] {
   return hours
 }
 
-const RECIPE_CAP = 40
+export const RECIPE_CAP = 40
+/** Lines of a recipe's checklist at most. */
+const RECIPE_STEPS = 60
 
 /** A recipe as the reducer keeps it, every field checked; null when it cannot run. */
 function cleanRecipe(r: Partial<Recipe> | undefined, now: Epoch): Recipe | null {
@@ -2842,11 +2858,18 @@ function cleanRecipe(r: Partial<Recipe> | undefined, now: Epoch): Recipe | null 
   if (w?.kind === 'daily') {
     const at = Math.round(Number(w.at))
     if (Number.isFinite(at) && at >= 0 && at < 1440) when = { kind: 'daily', days: w.days === 'weekdays' || w.days === 'everyday' ? w.days : 'workdays', at, holidays: !!w.holidays }
+  } else if (w?.kind === 'repeat') {
+    const [repeat, from, at] = [cleanRepeat(w.repeat), cleanDay(w.from), Math.round(Number(w.at))]
+    // From the first of its days on, which every other week and the like count from.
+    const first = repeat && from && firstFrom(repeat, from)
+    if (first && Number.isFinite(at) && at >= 0 && at < 1440) when = { kind: 'repeat', repeat: first.repeat, from: first.day, at }
   } else if (w?.kind === 'key' && typeof w.key === 'string' && /^((Ctrl|Alt|Shift|Super|Meta|CmdOrCtrl)\+)+[A-Z0-9]$/i.test(w.key.trim())) {
     when = { kind: 'key', key: w.key.trim() }
   }
   if (!line || !when) return null
   const est = Number(r.estimateMin)
+  const notes = cut(String(r.notes ?? '').trim(), 2000)
+  const steps = (Array.isArray(r.steps) ? r.steps : []).map((x) => cut(String(x ?? '').trim(), 160)).filter(Boolean).slice(0, RECIPE_STEPS)
   return {
     id: r.id,
     name: cut(String(r.name ?? '').trim(), 120) || line,
@@ -2856,6 +2879,8 @@ function cleanRecipe(r: Partial<Recipe> | undefined, now: Epoch): Recipe | null 
     start: !!r.start,
     enabled: r.enabled !== false,
     createdAt: Number.isFinite(r.createdAt) ? r.createdAt! : now,
+    ...(notes ? { notes } : {}),
+    ...(steps.length ? { steps } : {}),
   }
 }
 
@@ -3007,7 +3032,7 @@ function applyClerkCommand(s: MayorlyState, ctx: Ctx, c: ClerkCommand): boolean 
 
 /** True when [start, end) crosses anything the clerk may not touch: a user event, or outside busy time. */
 function overlapsFixed(s: MayorlyState, start: number, end: number): boolean {
-  for (const x of s.calendar.events) if (x.origin === 'user' && x.start < end && x.end > start) return true
+  if (eventsIn(s, start, end).some((x) => x.origin === 'user')) return true
   for (const x of s.calendar.external) if (!x.allDay && !x.free && x.start < end && x.end > start) return true
   return false
 }
@@ -3018,10 +3043,6 @@ function overlapsWork(s: MayorlyState, start: number, end: number): boolean {
 }
 
 const isWorkEntry = (s: MayorlyState, e: Entry) => e.ledgerId !== null && s.settings.calendar.work.ledgerIds.includes(e.ledgerId)
-
-function validSpan(start: unknown, end: unknown): boolean {
-  return typeof start === 'number' && typeof end === 'number' && Number.isFinite(start) && Number.isFinite(end) && end > start && end - start <= 86_400_000
-}
 
 /** A cleared or deleted entry leaves the calendar: its blocks go now (the replan would drop them anyway), its clerk pins go, its user events lose the link. */
 function tidyCalendar(s: MayorlyState, entryId: Id) {
@@ -3055,7 +3076,8 @@ function replanned(state: MayorlyState, windowsIn: Interval[], horizonEndIn: num
   const cal = state.calendar
   const settings = state.settings.calendar
   const busy: Interval[] = [
-    ...cal.events.map((e) => ({ start: e.start, end: e.end })),
+    // One that comes back is busy each time it comes.
+    ...eventsIn(state, now - 86_400_000, horizonEnd).map((e) => ({ start: e.start, end: e.end })),
     ...cal.external.filter((x) => !x.allDay && !x.free).map((x) => ({ start: x.start, end: x.end })),
   ]
   const tasks: PlanTask[] = []

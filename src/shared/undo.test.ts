@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, epochOf, onDeskId, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { eventsIn, onId } from '../core/calevents'
 import { makeUndo, type UndoNote } from './undo'
 
 const T0 = Date.UTC(2026, 11, 28, 15, 30)
@@ -55,6 +56,35 @@ describe('undo of what is done by hand', () => {
     for (let i = 0; i < 5; i++) w.undo.undo()
     const one = w.s.entries.find((e) => e.title === 'one')!
     expect([w.open().sort(), one.tags ?? [], one.wait ?? null, w.s.entries.find((e) => e.title === 'two')!.subtasks ?? []]).toEqual([['one', 'two'], [], null, []])
+  })
+
+  it('puts back one of an event that comes back, the later ones, or all of them', async () => {
+    const w = world()
+    await w.act({ type: 'calendar/event-add', title: 'Standup', start: epochOf({ day: '2026-12-28', min: 570 }, TZ), end: epochOf({ day: '2026-12-28', min: 585 }, TZ), entryId: null, repeat: { every: 'week', n: 1, days: [1, 2, 3, 4, 5] } })
+    expect(w.says()).toBe('Added: Standup')
+    const id = w.s.calendar.events[0].id
+    const seen = () => eventsIn(w.s, T0 - 86_400_000, T0 + 9 * 86_400_000).map((e) => `${e.day} ${e.title} ${new Date(e.start).toISOString().slice(11, 16)}`)
+    const was = seen()
+    const on = onId(id, '2026-12-30')
+    for (const [a, says] of [
+      [{ type: 'calendar/event-delete', id: on }, 'Deleted: Standup, Wednesday'],
+      [{ type: 'calendar/event-delete', id: on, scope: 'later' }, 'Deleted: Standup from Wednesday on'],
+      [{ type: 'calendar/event-delete', id: on, scope: 'all' }, 'Deleted: Standup, all of them'],
+      [{ type: 'calendar/event-update', id: on, patch: { start: epochOf({ day: '2026-12-30', min: 660 }, TZ), end: epochOf({ day: '2026-12-30', min: 690 }, TZ) } }, 'Changed: Standup, Wednesday'],
+      [{ type: 'calendar/event-update', id: on, scope: 'later', patch: { title: 'Short standup' } }, 'Changed: Standup from Wednesday on'],
+      [{ type: 'calendar/event-update', id: on, scope: 'all', patch: { repeat: { every: 'day', n: 2 } } }, 'Changed: Standup, all of them'],
+    ] as [Action, string][]) {
+      await w.act(a)
+      expect(w.says()).toBe(says)
+      const is = seen()
+      expect(is, says).not.toEqual(was)
+      w.undo.undo()
+      expect(seen(), says).toEqual(was)
+      w.undo.redo()
+      expect(seen(), says).toEqual(is)
+      w.undo.undo()
+      expect(seen(), says).toEqual(was)
+    }
   })
   it('takes the next one back with one that was cleared, and says when it is', async () => {
     const w = world()

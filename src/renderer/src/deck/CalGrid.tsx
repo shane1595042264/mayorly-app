@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowCounterClockwise, Cake, Lock, PushPin, Sparkle, Warning, X } from '@phosphor-icons/react'
-import { birthdayIndex, birthdaysOn, span, type CalBlock, type CalEvent, type Entry, type ExternalEvent, type Ledger, type MayorlyState } from '@core/index'
+import { ArrowCounterClockwise, Cake, Lock, PushPin, Repeat, Sparkle, Warning, X } from '@phosphor-icons/react'
+import { birthdayIndex, birthdaysOn, span, type CalBlock, type Entry, type ExternalEvent, type Ledger, type MayorlyState } from '@core/index'
+import { comesText, type EventOn } from '@core/calevents'
+import { dayAt } from '@core/when'
 import {
   dateOf, DAY, DAY_MIN, hoursOn, layoutDay, MIN, minuteOn, openingMinute, rangeLabel, shortDate, timeLabel, timeOn, wallMinutes, weekdayShort, workedMs, type Placed, type Worked,
 } from '../../../shared/daylayout'
@@ -36,7 +38,7 @@ const BIRTHDAYS_SHOWN = 3
 
 export type Item =
   | { kind: 'block'; id: string; start: number; end: number; block: CalBlock; entry: Entry }
-  | { kind: 'event'; id: string; start: number; end: number; event: CalEvent; entry: Entry | null }
+  | { kind: 'event'; id: string; start: number; end: number; event: EventOn; entry: Entry | null }
   | { kind: 'external'; id: string; start: number; end: number; external: ExternalEvent }
 
 /** What a stretch of work was on, as it is called now. */
@@ -56,7 +58,7 @@ interface Drag {
   to: { start: number; end: number } | null
 }
 
-export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel, look, day, jump, pick, lookAt, onDay }: {
+export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel, look, day, jump, pick, lookAt, onDay, moved }: {
   s: MayorlyState
   now: number
   /** The seven midnights, and the one after each: a day the clocks change has 23 hours, or 25. */
@@ -76,6 +78,8 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
   pick: (id: string) => void
   lookAt: (w: Worked) => void
   onDay: (day: number) => void
+  /** An event was dragged there. */
+  moved: (e: EventOn, to: { start: number; end: number }) => void
 }) {
   const cal = s.calendar
   const tz = s.settings.calendar.tz
@@ -181,7 +185,7 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
     const { item, to } = d
     if (to && (to.start !== item.start || to.end !== item.end)) {
       if (item.kind === 'block') dispatch({ type: 'calendar/pin', blockId: item.block.id, ...to })
-      else if (item.kind === 'event') dispatch({ type: 'calendar/event-update', id: item.event.id, patch: to })
+      else if (item.kind === 'event') moved(item.event, to)
     }
     setDrag(null)
   }
@@ -282,10 +286,10 @@ function ItemView({ s, p, tz, on, lifted, grab }: { s: MayorlyState; p: Placed<I
   }
   if (it.kind === 'event') {
     return (
-      <div {...common} className={`cal-item cal-event ${look} ${it.event.entryId ? 'pinned' : ''}`} title={`${it.event.title}, ${when}. Drag to move it, the bottom edge to resize it.`}>
+      <div {...common} className={`cal-item cal-event ${look} ${it.event.entryId ? 'pinned' : ''}`} title={`${it.event.title}, ${when}${it.event.series ? `, ${comesText(it.event, dayAt(it.start, tz))}. Drag to move this one` : '. Drag to move it'}, the bottom edge to resize it.`}>
         <span className="cal-item-t mono num">{at}</span>
         <span className="cal-item-title">{it.event.title}</span>
-        {it.event.origin === 'clerk' ? <ArtIcon id="icon.clerk" size={12} className="cal-item-icon" fallback={<Sparkle size={12} className="cal-item-icon" />} /> : it.event.entryId ? <PushPin size={12} className="cal-item-icon" /> : <Lock size={12} className="cal-item-icon" />}
+        {it.event.origin === 'clerk' ? <ArtIcon id="icon.clerk" size={12} className="cal-item-icon" fallback={<Sparkle size={12} className="cal-item-icon" />} /> : it.event.entryId ? <PushPin size={12} className="cal-item-icon" /> : it.event.series ? <Repeat size={12} className="cal-item-icon" /> : <Lock size={12} className="cal-item-icon" />}
         <span className="cal-resize" aria-hidden onPointerDown={(e) => grab(e, it, 'resize')} />
       </div>
     )

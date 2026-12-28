@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
-import { ArrowCounterClockwise, Cake, NotePencil, PencilSimple, Play, Plus, PushPin, PushPinSlash, SlidersHorizontal, Sparkle, SunHorizon, Trash, Warning, X } from '@phosphor-icons/react'
-import { birthdayIndex, openFlow, span, type BirthdayIndex, type CalEvent, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
+import { ArrowCounterClockwise, Cake, NotePencil, PencilSimple, Play, Plus, PushPin, PushPinSlash, Repeat, SlidersHorizontal, Sparkle, SunHorizon, Trash, Warning, X } from '@phosphor-icons/react'
+import { birthdayIndex, openFlow, span, type BirthdayIndex, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
+import { comesBack, comesText, eventAt, type EventOn, type Reach } from '@core/calevents'
+import { dayAt } from '@core/when'
+import { sameValue } from '@core/same'
+import { boxesOf, eventPatch, eventsUndo, oftenBoxes, oftenPicks, oftenSays, readEvent, REACHES, type Ends } from '../../shared/eventform'
 import { dayKey, startOfDayIn } from '../../shared/windows'
 import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
@@ -20,6 +24,7 @@ import {
   startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, zoneAt, zoneName,
   type CalItem, type Placed, type Trouble,
 } from '../calendar'
+import '../series.css'
 
 // The calendar, one day at a time under a strip of its week: the plan's blocks in their ledgers'
 // colours, your events, the outside calendars' busy time, and the day's birthdays and all-day
@@ -51,7 +56,7 @@ const clip = (t: string, n = 30) => (t.length > n ? `${t.slice(0, n - 1).trimEnd
 // takes over that one's state: its edits, its Undo, a title typed and thrown away. An 'entry' is
 // one of the plan's troubles, opened by its entry (it may have no block).
 type Open = { kind: CalItem['kind'] | 'allday' | 'entry'; id: string; n: number } | null
-type Draft = { event: CalEvent | null; start: number; end: number; n: number }
+type Draft = { event: EventOn | null; start: number; end: number; n: number }
 type Troubles = { late: Trouble[]; waiting: Trouble[] }
 
 // The day picked is kept while the app runs, so leaving the tab and coming back keeps it; a new
@@ -452,8 +457,9 @@ function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyS
     if (held) color = colorOf(ledgerOf(s, it.entry?.ledgerId ?? null))
     title = it.event.title
     if (kind === 'pin') mark = <PushPin size={13} weight="fill" />
+    else if (it.event.series) mark = <Repeat size={13} weight="bold" />
     else if (kind === 'clerk') mark = <ArtIcon id="icon.clerk" size={16} fallback={<Sparkle size={13} weight="fill" />} />
-    label = `${title}, ${range}, ${kind === 'pin' ? 'pinned' : kind === 'clerk' ? 'placed by the clerk' : 'your event'}${it.entry && runningOn(s, it.entry.id) ? ', on the desk now' : ''}`
+    label = `${title}, ${range}, ${kind === 'pin' ? 'pinned' : kind === 'clerk' ? 'placed by the clerk' : 'your event'}${it.event.series ? `, comes back ${comesText(it.event, dayAt(it.start, tz))}` : ''}${it.entry && runningOn(s, it.entry.id) ? ', on the desk now' : ''}`
   } else {
     cls = `outside${it.outside.free ? ' free' : ''}`
     title = it.outside.title
@@ -669,9 +675,9 @@ function BlockSheet({ id, entryId, tz, onClose }: { id?: string; entryId?: strin
   )
 }
 
-function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClose: () => void; onEdit: (e: CalEvent) => void }) {
+function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClose: () => void; onEdit: (e: EventOn) => void }) {
   const s = useWhileUp(useMayorly())
-  const live = s.calendar.events.find((e) => e.id === id) ?? null
+  const live = eventAt(s, id)
   const e = useLast(live)
   const [confirm, yes] = useArm()
   if (!e) return <Sheet title="Event" short onClose={onClose}><p className="empty">This event is gone.</p></Sheet>
@@ -699,6 +705,24 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
       })
     }
   }
+  // Of one that comes back: it alone, it and the later ones, or all of them. Undo puts back the lot as it was.
+  const removeSeries = (scope: Reach) => {
+    const was = current().calendar.events
+    act({ type: 'calendar/event-delete', id: e.id, scope })
+    onClose()
+    const name = clip(e.title, 60)
+    const which = scope === 'one' ? `, ${dayTimeLabel(e.start, tz)}` : scope === 'later' ? `, ${dayTimeLabel(e.start, tz)} and later` : ', all of them'
+    showToast(`Deleted ${name}${which}`, { ...undoOf(eventsUndo(was, current().calendar.events)), name })
+  }
+  // One of a series that is no longer as the others are, which it can be again.
+  const alone = !!live?.series && s.calendar.events.some((x) => x.id === id)
+  const likeOthers = () => {
+    const was = current().calendar.events
+    act({ type: 'calendar/event-delete', id: e.id, bare: true })
+    onClose()
+    const name = clip(eventAt(current(), e.id)?.title ?? e.title, 60)
+    showToast(`${name} is like the others again`, { ...undoOf(eventsUndo(was, current().calendar.events)), name })
+  }
   const about = kind === 'pin'
     ? `Time kept for ${entry?.title ?? 'an entry'}. It counts toward the entry, and the plan goes around it.`
     : kind === 'clerk'
@@ -707,6 +731,7 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
   return (
     <Sheet title={e.title} label="Event" short onClose={onClose}>
       <p className="cal-sheet-when">{whenLabel(e.start, e.end, tz)}</p>
+      {e.series && <p className="cal-sheet-when cal-comes"><Repeat size={16} aria-hidden />Comes back {comesText(e, dayAt(Date.now(), tz))}{alone && '. This one was changed by itself'}</p>}
       {live ? <p className="cal-sheet-note">{about}</p> : <p className="cal-sheet-note danger">Deleted on another device.</p>}
       {e.note && <p className="cal-sheet-text">{e.note}</p>}
       <div className="menu cal-sheet-menu">
@@ -716,8 +741,9 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
           <button type="button" disabled={!live} onClick={() => { onClose(); startFromCalendar(entry.id) }}><Play size={20} weight="fill" />Start now</button>
         ))}
         <button type="button" disabled={!live} onClick={() => onEdit(e)}><PencilSimple size={20} />Edit</button>
+        {alone && <button type="button" onClick={likeOthers}><Repeat size={20} />Make it like the others</button>}
         {/* Unpinning gives the time back to the plan and deletes nothing, so it is not dressed as a deletion. */}
-        {kind === 'pin' ? (
+        {e.series ? REACHES.map(([scope]) => <DeleteReach key={scope} scope={scope} disabled={!live} onDelete={removeSeries} />) : kind === 'pin' ? (
           <button type="button" disabled={!live} onClick={remove} data-armed={confirm || undefined}><PushPinSlash size={20} />{confirm ? 'Tap again to unpin' : 'Unpin'}</button>
         ) : (
           <button type="button" className="danger" disabled={!live} onClick={remove} data-armed={confirm || undefined}><Trash size={20} />{confirm ? 'Tap again to delete' : 'Delete'}</button>
@@ -725,6 +751,19 @@ function EventSheet({ id, tz, onClose, onEdit }: { id: string; tz: string; onClo
       </div>
     </Sheet>
   )
+}
+
+/** A toast's Undo of what was done to an event that comes back, whatever else has changed meanwhile. */
+const undoOf = (did: ReturnType<typeof eventsUndo>, then?: () => void) => ({
+  undo: () => { did.back(current().calendar.events).forEach((a) => act(a)); then?.() },
+  still: () => did.still(current().calendar.events),
+})
+
+const DELETES: Record<Reach, string> = { one: 'Delete this one', later: 'Delete this and later', all: 'Delete all of them' }
+/** One of the three ways to delete an event that comes back, each with its own second tap. */
+function DeleteReach({ scope, disabled, onDelete }: { scope: Reach; disabled: boolean; onDelete: (scope: Reach) => void }) {
+  const [confirm, yes] = useArm()
+  return <button type="button" className="danger" disabled={disabled} onClick={() => yes() && onDelete(scope)} data-armed={confirm || undefined}><Trash size={20} />{confirm ? 'Tap again to delete' : DELETES[scope]}</button>
 }
 
 function OutsideSheet({ id, tz, onClose }: { id: string; tz: string; onClose: () => void }) {
@@ -752,26 +791,50 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
   const s = useMayorly()
   const editing = draft.event
   // Deleted on another device while it was open: Save puts it back.
-  const gone = editing !== null && !s.calendar.events.some((e) => e.id === editing.id)
+  const gone = editing !== null && !eventAt(s, editing.id)
   const [title, setTitle] = useState(editing?.title ?? '')
   // Each field keeps the instant it was last filled from, so a time the clocks show twice (the
   // night they go back) reads back as that same one.
   const [from, setFrom] = useState(() => ({ ...toFields(draft.start, tz), near: draft.start }))
   const [to, setTo] = useState(() => ({ ...toFields(draft.end, tz), near: draft.end }))
   const [note, setNote] = useState(editing?.note ?? '')
+  // How often it comes, in words, and until when. Of one that comes back: which of them this is for.
+  const [boxes] = useState(() => oftenBoxes(editing))
+  const [often, setOften] = useState(boxes.often)
+  const [until, setUntil] = useState<Ends>(boxes.ends)
+  const [reach, setReach] = useState<Reach>('one')
   const [tried, setTried] = useState(false)
   const titleField = useRef<HTMLInputElement>(null)
+  const oftenField = useRef<HTMLInputElement>(null)
   const ends = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
+  const now = Date.now()
   const start = fromFields(from.date, from.time, tz, from.near)
   const end = fromFields(to.date, to.time, tz, to.near, start ?? undefined)
+  const which = editing?.series ? reach : undefined
+  // One of them alone comes no more often, and time kept for an entry comes once: the entry is what comes back.
+  const comes = which !== 'one' && !editing?.entryId
+  const read = readEvent({ title, start, end, often: comes ? often : '', ends: until }, now, tz, !editing)
+  // Written in its title, "Standup every weekday at 9:30": its day, its time and how often go into their fields.
+  const line = read.title !== title
+  const oftenProblem = comes ? read.oftenProblem : null
+  const settle = () => {
+    if (read.start === null || read.end === null || read.oftenProblem) return
+    const f = boxesOf(read)
+    setTitle(f.title)
+    setOften(f.often)
+    setUntil(f.ends)
+    setFrom({ ...toFields(read.start, tz), near: read.start })
+    setTo({ ...toFields(read.end, tz), near: read.end })
+  }
   const pinPast = gone && editing?.entryId != null && end !== null && end <= Date.now()
   // Each problem is said under the field it is about: a time that cannot work at once, a missing
   // title only once Add or Save was tried, and both at once when both are wrong.
-  const titleProblem = title.trim() ? null : eventProblem(title, start, end)
+  const titleProblem = read.title.trim() ? null : eventProblem(read.title, start, end)
   const timeProblem = eventProblem('-', start, end) ?? (pinPast ? 'Time kept for an entry has to end later than now' : null)
-  const problem = titleProblem ?? timeProblem
+  const problem = titleProblem ?? timeProblem ?? oftenProblem
   const changed = title.trim() !== (editing?.title ?? '') || note.trim() !== (editing?.note ?? '') || start !== draft.start || end !== draft.end
+    || (comes && (often.trim() !== boxes.often || !sameValue(until, boxes.ends)))
   // A time the clocks skip that night (spring forward) is the moment after the gap: said, not hidden.
   const skipped = (at: number | null, typed: string) => (at !== null && toFields(at, tz).time !== typed ? timeLabel(at, tz) : null)
   const startsAt = skipped(start, from.time)
@@ -799,13 +862,34 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
     if (titleProblem) {
       nudge(titleField.current)
       if (focus) titleField.current?.focus()
-    } else nudge(ends.current)
+    } else if (timeProblem) nudge(ends.current)
+    else {
+      nudge(oftenField.current)
+      if (focus) oftenField.current?.focus()
+    }
   }
   const save = () => {
     setTried(true)
+    // As it was read: a day and a time written in the title are what it begins on.
+    const { start, end } = read
     if (problem || start === null || end === null) return refuseAt()
-    const t = title.trim()
+    const t = read.title.trim()
     const n = note.trim()
+    const repeats = read.repeat ? { repeat: read.repeat, until: read.until, ...(read.times ? { times: read.times } : {}) } : {}
+    if (editing && !gone && (editing.series || read.repeat)) {
+      const patch = eventPatch(editing, read, note, editing.remindMin, which)
+      const was = current().calendar.events
+      if (Object.keys(patch).length) act({ type: 'calendar/event-update', id: editing.id, ...(which ? { scope: which } : {}), patch })
+      const did = eventsUndo(was, current().calendar.events)
+      onClose()
+      onSaved(start, end)
+      const name = clip(t, 60)
+      const says = which === 'one' ? `, ${dayTimeLabel(start, tz)}` : which === 'later' ? `, ${dayTimeLabel(start, tz)} and later` : editing.series ? ', all of them' : `, comes back ${comesText({ repeat: read.repeat }, '')}`
+      showToast(`Saved ${name}${says}`, {
+        ...undoOf(did, () => onSaved(editing.start, editing.end)), name,
+      })
+      return
+    }
     if (editing && !gone) {
       const was = editing
       act({ type: 'calendar/event-update', id: was.id, patch: { title: t, start, end, note: n } })
@@ -827,14 +911,14 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
     }
     // A new event, or one deleted elsewhere while it was open, made again as it is now.
     const before = current().calendar.events.length
-    act({ type: 'calendar/event-add', title: t, start, end, note: n || undefined, entryId: editing?.entryId ?? null })
+    act({ type: 'calendar/event-add', title: t, start, end, note: n || undefined, entryId: editing?.entryId ?? null, ...repeats })
     const events = current().calendar.events
     const made = events.length > before ? events[events.length - 1] : null
     if (!made) return refuseAt()
     onClose()
     onSaved(start, end)
     const name = clip(t, 60)
-    showToast(`${editing ? 'Saved' : 'Added'} ${name}, ${dayTimeLabel(start, tz)}`, {
+    showToast(`${editing ? 'Saved' : 'Added'} ${name}, ${comesBack(made) ? `${comesText(made, dayAt(now, tz))}, first ` : ''}${dayTimeLabel(made.start, tz)}`, {
       undo: () => act({ type: 'calendar/event-delete', id: made.id }),
       still: () => current().calendar.events.some((x) => x.id === made.id),
       name,
@@ -853,10 +937,17 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
   return (
     <Sheet title={editing ? 'Edit event' : 'New event'} short done="Cancel" doneRef={cancel} onDone={onClose} onClose={dismiss}>
       {gone && <p className="cal-sheet-note danger cal-first">Deleted on another device. Save puts it back.</p>}
+      {editing?.series && !gone && (
+        <>
+          <Seg label="Which of them this is for" value={reach} options={REACHES} onChange={setReach} />
+          <p className="help">It comes {comesText(editing, dayAt(now, tz))}. {reach === 'one' ? 'What you change here is for this one alone.' : reach === 'later' ? 'The ones before it stay as they were.' : 'A new time is for all of them, on their own days.'}</p>
+        </>
+      )}
       <label className="label" htmlFor="cal-title">Title</label>
-      <input ref={titleField} id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Coffee with Sam" maxLength={160} enterKeyHint="done" autoFocus={!editing}
+      <input ref={titleField} id="cal-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => line && settle()} placeholder={editing ? 'Coffee with Sam' : 'Coffee, or standup every weekday at 9:30'} maxLength={160} enterKeyHint="done" autoFocus={!editing}
         aria-invalid={tried && !!titleProblem} aria-describedby={tried && titleProblem ? 'cal-title-problem' : undefined} onKeyDown={(e) => isEnter(e) && save()} />
       {tried && titleProblem && <p id="cal-title-problem" className="error" role="alert">{titleProblem}</p>}
+      {line && <p className="help" role="status">{read.title}. {oftenSays(read, now, tz)}.</p>}
       <span className="label">Starts</span>
       <div className="cal-when-fields">
         <input className="field num" type="date" aria-label="Start date" value={from.date} onChange={(e) => moveStart({ ...from, date: e.target.value })} />
@@ -879,6 +970,24 @@ function EventForm({ draft, tz, onClose, onSaved }: { draft: Draft; tz: string; 
             {twice && other !== null && <button type="button" className="cal-link" onClick={useOther}>Use the {start === twice[0] ? 'second' : 'first'}, {zoneAt(other, tz)}</button>}
           </p>
         )}
+      {comes && (
+        <>
+          <label className="label" htmlFor="cal-often">Comes back</label>
+          <div className="cal-chips" role="group" aria-label="How often it comes back">
+            {['Once', ...oftenPicks(read.start ?? now, tz)].map((x) => <button key={x} type="button" className="cal-chip pick" aria-pressed={x === 'Once' ? !often.trim() : often.trim().toLowerCase() === x.toLowerCase()} onClick={() => { tap(); setOften(x === 'Once' ? '' : x) }}>{x[0].toUpperCase() + x.slice(1)}</button>)}
+          </div>
+          <input ref={oftenField} id="cal-often" className="field cal-often" value={often} onChange={(e) => setOften(e.target.value)} onBlur={settle} placeholder="Or say it: every 2 weeks on tue" enterKeyHint="done" autoCapitalize="none" autoComplete="off" aria-invalid={!!oftenProblem} onKeyDown={(e) => isEnter(e) && (e.target as HTMLInputElement).blur()} />
+          {oftenProblem ? <p className={tried ? 'error' : 'help'} role="status">{oftenProblem}</p> : read.repeat && !line && <p className="help" role="status">{oftenSays(read, now, tz)}.</p>}
+          {read.repeat && !line && (
+            <>
+              <span className="label">Until</span>
+              <Seg label="Until when it comes" value={until.kind} options={[['never', 'No end'], ['day', 'A day'], ['times', 'So many']]} onChange={(kind) => setUntil({ ...until, kind })} />
+              {until.kind === 'day' && <input className="field num cal-until" type="date" aria-label="The last day it may come" value={until.day} onChange={(e) => setUntil({ ...until, day: e.target.value })} />}
+              {until.kind === 'times' && <input className="field num cal-until" inputMode="numeric" aria-label="How many times it comes" placeholder="10 times" value={until.times} onChange={(e) => setUntil({ ...until, times: e.target.value.replace(/\D/g, '').slice(0, 3) })} />}
+            </>
+          )}
+        </>
+      )}
       <label className="label" htmlFor="cal-note">Note</label>
       <textarea id="cal-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" maxLength={400} rows={2} />
       <div className="btn-row cal-form-actions">

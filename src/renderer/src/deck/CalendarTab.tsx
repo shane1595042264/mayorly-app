@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarBlank, CaretLeft, CaretRight, GearSix, Sparkle, Warning, X } from '@phosphor-icons/react'
+import { eventsIn, type EventOn } from '@core/calevents'
 import { openFlow, tomorrowIn, type Entry, type EntryPatch, type Id, type MayorlyState } from '@core/index'
 import {
   addDays, dayTimeLabel, firstWeekday, hoursOn, lengthLabel, MIN, minuteOn, newEventTimes, shortDate, startEntry, troubles, wallMinutes, weekDays, weekStart, workedDay, type Trouble, type Worked,
 } from '../../../shared/daylayout'
+import { alsoOthers, type Alone } from '../../../shared/eventform'
 import { startOfDayIn } from '../../../shared/windows'
 import { bridge } from '../bridge'
 import { askCalendar } from '../lib/calendarAsk'
@@ -17,6 +19,7 @@ import { AskClerk } from './AskClerk'
 import { CalEventForm } from './CalEventForm'
 import { CalGrid, setWorkDay, type Item, type Named } from './CalGrid'
 import { CalPanel, CalRows, whyOf, type RowList, type Shown } from './CalPanel'
+import { AloneLine } from './CalSeries'
 import { PlanSettings } from './PlanSettings'
 
 // The calendar: a week of the plan. Blocks are what the planner placed (derived, redrawn on every replan), events are
@@ -35,12 +38,13 @@ const REPLAN_WAIT_MS = 1500
 /** What can be shown of the week: the plan's blocks still ahead (one that is over the replan has not caught up with yet), and the events touching it. */
 function itemsIn(s: MayorlyState, open: Map<Id, Entry>, from: number, to: number, now: number): Item[] {
   const out: Item[] = []
-  const { blocks, events, external } = s.calendar
+  const { blocks, external } = s.calendar
   for (const b of blocks) {
     const entry = open.get(b.entryId)
     if (entry && b.end > now && b.end > from && b.start < to) out.push({ kind: 'block', id: b.id, start: b.start, end: b.end, block: b, entry })
   }
-  for (const e of events) if (e.end > from && e.start < to) out.push({ kind: 'event', id: e.id, start: e.start, end: e.end, event: e, entry: (e.entryId && open.get(e.entryId)) || null })
+  // One that comes back once for each time.
+  for (const e of eventsIn(s, from, to)) out.push({ kind: 'event', id: e.id, start: e.start, end: e.end, event: e, entry: (e.entryId && open.get(e.entryId)) || null })
   for (const x of external) if (!x.allDay && x.end > from && x.start < to) out.push({ kind: 'external', id: x.id, start: x.start, end: x.end, external: x })
   return out.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
 }
@@ -102,13 +106,15 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
 
   const [adding, setAdding] = useState(false)
   const [panel, setPanel] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<false | 'often' | 'edit'>(false)
   const [naming, setNaming] = useState(0)
   const [look, setLook] = useState<Worked | null>(null)
   const [dayOn, setDayOn] = useState<number | null>(null)
   const [jump, setJump] = useState(0)
   // A key that goes into the sheet, once the sheet is there.
   const [into, setInto] = useState<{ box: string } | null>(null)
+  // What a drag or a key did to one of a series, for as long as the others can have it too.
+  const [alone, setAlone] = useState<Alone | null>(null)
   // A day h or l went to, once its week is: what is nearest there is picked.
   const [toDay, setToDay] = useState<{ day: number; min: number } | null>(null)
 
@@ -128,9 +134,25 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     noteOrigin(from ? document.querySelector(`[data-row="${CSS.escape(from)}"]`) : null)
     dispatch({ type: 'entry/complete', id: e.id })
   }
+  // One of a series is changed and deleted alone, and the line beside the week offers the others the same.
+  const change = (e: EventOn, patch: { start?: number; end?: number }) => {
+    dispatch({ type: 'calendar/event-update', id: e.id, patch })
+    setAlone(e.series ? { id: e.id, did: 'moved' } : null)
+  }
+  const remove = (e: EventOn) => {
+    dispatch({ type: 'calendar/event-delete', id: e.id })
+    setAlone(e.series ? { id: e.id, did: 'deleted' } : null)
+  }
+  const also = (reach: 'later' | 'all') => {
+    const a = alone && alsoOthers(s, alone, reach)
+    if (!a) return
+    dispatch(a)
+    setAlone(null)
+  }
   const pin = (it: Item | null) => {
     if (it?.kind === 'block') dispatch({ type: 'calendar/pin', blockId: it.block.id })
-    else if (it?.kind === 'event' && it.event.entryId) dispatch({ type: 'calendar/event-delete', id: it.event.id })
+    // One of a series that holds a task's time gives that back, and is as the others are.
+    else if (it?.kind === 'event' && it.event.entryId) dispatch({ type: 'calendar/event-delete', id: it.event.id, bare: true })
   }
   const off = (e: Entry | null) => { if (e) dispatch({ type: 'entry/update', id: e.id, patch: { offCalendar: !e.offCalendar } }) }
   /** A quarter of an hour later or earlier, on the quarter; a block so moved is a pin there, as one that was dragged. */
@@ -139,13 +161,13 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     const at = (dir > 0 ? Math.floor(it.start / QUARTER) + 1 : Math.ceil(it.start / QUARTER) - 1) * QUARTER
     const to = { start: at, end: at + it.end - it.start }
     if (it.kind === 'block') dispatch({ type: 'calendar/pin', blockId: it.block.id, ...to })
-    else dispatch({ type: 'calendar/event-update', id: it.event.id, patch: to })
+    else change(it.event, to)
     return true
   }
   /** A quarter of an hour longer or shorter, as its foot dragged down or up; an event or a pin alone, a quarter hour at least. */
   const stretch = (it: Item | null, dir: 1 | -1) => {
     const end = it && it.end + dir * QUARTER
-    if (it?.kind === 'event' && end! - it.start >= QUARTER) dispatch({ type: 'calendar/event-update', id: it.event.id, patch: { end: end! } })
+    if (it?.kind === 'event' && end! - it.start >= QUARTER) change(it.event, { end: end! })
   }
   const goInto = (box: string) => {
     setPanel(false)
@@ -166,7 +188,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
       case 'list.go': if (e) begin(e); return true
       case 'list.clear': if (e) clear(e, id); return true
       case 'list.delete':
-        if (it?.kind === 'event') dispatch({ type: 'calendar/event-delete', id: it.event.id })
+        if (it?.kind === 'event') remove(it.event)
         else if (row) dispatch({ type: 'entry/delete', id: row.entry.id })
         return true
       case 'list.rename':
@@ -180,7 +202,11 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
         else return false
         return true
       case 'list.due': if (e) goInto('[aria-label="Due"]'); return !!e
-      case 'list.often': if (e) goInto('[aria-label="How often it comes back"]'); return !!e
+      case 'list.often':
+        if (e) goInto('[aria-label="How often it comes back"]')
+        else if (it?.kind === 'event') edit(true)
+        else return false
+        return true
       case 'list.estimate': if (e) goInto('[aria-label="Estimate in minutes"]'); return !!e
       case 'list.rush': return patch({ rush: !e?.rush })
       case 'list.later': if (e) dispatch({ type: 'entry/batch', ids: [e.id], to: { day: tomorrowIn(Date.now(), tz) } }); return !!e
@@ -194,10 +220,10 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     setEditing(false)
     setAdding(true)
   }
-  const edit = () => {
+  const edit = (often = false) => {
     setPanel(false)
     setAdding(false)
-    setEditing(true)
+    setEditing(often ? 'often' : 'edit')
   }
   const showAll = (list: string) => {
     setAll((a) => [...a, list])
@@ -220,6 +246,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   const pick = (id: string | null) => {
     settle()
     setLook(null)
+    if (id !== alone?.id) setAlone(null)
     // A new event half written keeps what was typed (lib/useDraft.ts): n is back in it.
     if (id) setAdding(false)
     setSel(id)
@@ -229,17 +256,19 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     if (sel) setLook(null)
   }, [sel])
 
+  // One of a series that all the others follow to another day has another id then: it is the one at that time.
+  const like = (e: EventOn) => items.find((i) => i.kind === 'event' && i.event.series && i.start === e.start && i.event.title === e.title)?.id
   // An entry whose block goes because of what was just done to it (pinned, unpinned, taken off the calendar) stays picked
   // where it is now, so the same key takes it back. The plan may be a moment behind, so for that long it is waited for,
   // unless something else was picked meanwhile. For the rest the list's own rule holds: the next in line.
-  const last = useRef<{ entry: Id | null; item: boolean }>({ entry: null, item: false })
+  const last = useRef<{ entry: Id | null; item: boolean; event?: EventOn }>({ entry: null, item: false })
   const waits = useRef<{ entry: Id; until: number; on: string | null } | null>(null)
   const key = ids.join('\u0000')
   useEffect(() => {
     const placeOf = (entry: Id) => ids.find((x) => entryAt(x)?.id === entry)
     if (sel && !ids.includes(sel)) {
-      const { entry, item } = last.current
-      const to = entry && placeOf(entry)
+      const { entry, item, event } = last.current
+      const to = entry ? placeOf(entry) : event && like(event)
       if (to) setSel(to)
       else waits.current = entry && item ? { entry, until: Date.now() + REPLAN_WAIT_MS, on: null } : null
       return
@@ -251,9 +280,12 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
       if (to || w.on !== sel) waits.current = null
       if (to) return setSel(to)
     }
-    if (sel) last.current = { entry: entryAt(sel)?.id ?? null, item: !!itemAt(sel) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, sel])
+  useEffect(() => {
+    const it = itemAt(sel)
+    if (sel && ids.includes(sel)) last.current = { entry: entryAt(sel)?.id ?? null, item: !!it, ...(it?.kind === 'event' && it.event.series ? { event: it.event } : {}) }
+  })
 
   useEffect(() => {
     if (!into) return
@@ -279,6 +311,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   const letGo = () => {
     setDayOn(null)
     setLook(null)
+    setAlone(null)
     if (picked) pick(null)
   }
   const turn = (n: number) => {
@@ -327,6 +360,8 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
     else if (a === 'cal.off') off(entryAt(sel))
     else if (a === 'cal.longer') stretch(picked, 1)
     else if (a === 'cal.shorter') stretch(picked, -1)
+    else if (a === 'cal.later') also('later')
+    else if (a === 'cal.all') also('all')
     else if (a === 'cal.dayOff') {
       const h = hoursOn(s, day, tz)
       if (h.scheduled) setWorkDay(day, tz, !h.off)
@@ -384,9 +419,11 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
           s={s} now={now} days={days} ends={ends} today={today} items={items} worked={worked} nameOf={nameOf} sel={sel} look={look?.id ?? null} day={day} jump={jump} pick={pick}
           lookAt={(w) => { pick(null); setLook(w) }}
           onDay={(d) => { pick(null); setDayOn(d) }}
+          moved={change}
         />
       </div>
       <aside className="cal-side">
+        {alone && !form && <AloneLine s={s} alone={alone} now={now} also={also} close={() => setAlone(null)} />}
         <div className="cal-panel">
           {panel ? (
             <section className="cal-sel">
@@ -399,11 +436,11 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
           ) : form && adding ? (
             <CalEventForm key="new" at={newEventTimes(day, now, tz, s)} tz={tz} done={leaveForm} />
           ) : form && picked?.kind === 'event' ? (
-            <CalEventForm key={picked.id} event={picked.event} at={picked.event} tz={tz} done={leaveForm} />
+            <CalEventForm key={`${picked.id}:${editing}`} event={picked.event} at={picked.event} tz={tz} often={editing === 'often'} done={leaveForm} />
           ) : shown ? (
             <CalPanel
               s={s} shown={shown} late={late} tz={tz} naming={naming} named={() => setNaming(0)}
-              acts={{ start: begin, clear: (e) => clear(e, sel), pin: () => pin(picked), off: () => off(entryAt(sel)), edit, remove: () => { if (picked?.kind === 'event') dispatch({ type: 'calendar/event-delete', id: picked.event.id }) } }}
+              acts={{ start: begin, clear: (e) => clear(e, sel), pin: () => pin(picked), off: () => off(entryAt(sel)), edit: () => edit(), remove: () => { if (picked?.kind === 'event') remove(picked.event) } }}
             />
           ) : (
             <section className="cal-sel">

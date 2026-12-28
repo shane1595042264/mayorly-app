@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { birthdayIndex, firstRunState, reduce, type Action, type CalBlock, type MayorlyState } from '@core/index'
 import { replanAction, startOfDayIn, wallClock, zonedEpoch } from '../shared/windows'
+import { onId } from '@core/calevents'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
   minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, rangeLabel, runningOn, startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
@@ -197,6 +198,19 @@ describe('where things sit on a day', () => {
 })
 
 describe('what a day holds', () => {
+  it('shows an event that comes back on each of its days, at the same time where the clocks change, and one that was moved where it went', () => {
+    const now = at(2027, 3, 12, 8)
+    const w = world(now)
+    w.run({ type: 'calendar/event-add', title: 'Standup', start: at(2027, 3, 12, 9, 30), end: at(2027, 3, 12, 9, 45), repeat: { every: 'day', n: 1 } })
+    const id = w.s.calendar.events[0].id
+    const seen = (d: number) => itemsOn(w.s, at(2027, 3, d), addDays(at(2027, 3, d), 1, TZ), now).flatMap((i) => (i.kind === 'event' ? [`${i.id === onId(id, `2027-03-${d}`)} ${timeLabel(i.start, TZ).replace(/\s/g, ' ')}`] : []))
+    // The clocks go forward on the 14th.
+    expect([12, 13, 14, 15].map(seen)).toEqual([['true 9:30 AM'], ['true 9:30 AM'], ['true 9:30 AM'], ['true 9:30 AM']])
+    w.run({ type: 'calendar/event-update', id: onId(id, '2027-03-14'), patch: { start: at(2027, 3, 14, 16), end: at(2027, 3, 14, 16, 15) } })
+    w.run({ type: 'calendar/event-delete', id: onId(id, '2027-03-13') })
+    expect([12, 13, 14, 15].map(seen)).toEqual([['true 9:30 AM'], [], ['true 4:00 PM'], ['true 9:30 AM']])
+  })
+
   it('shows the plan still ahead, your events and timed outside ones, and all-day ones apart', () => {
     const now = at(2026, 12, 19, 9)
     const w = world(now)

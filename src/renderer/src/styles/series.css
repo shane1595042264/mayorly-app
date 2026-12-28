@@ -1,0 +1,30 @@
+/* Events that come back, and recipes: the boxes they are written in (deck/CalSeries.tsx, deck/RecipeForm.tsx). */
+.reach-pick { width: 100%; }
+.reach-pick button { flex: 1 1 auto; padding: 0 6px; font-size: 13px; }
+.cal-ends { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.cal-ends:has(input) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.deck .cal-ends input, .deck .cal-ends select { height: 34px; font-size: 13px; }
+.cal-sel input[type='date'], .recipe-form input[type='time'] { color-scheme: dark; }
+.cal-sel .when-read { margin: 0; }
+.cal-sel .when-read:empty { display: none; }
+/* However long the form is, Save is in sight: the boxes go by behind it. */
+form.cal-sel > .form-actions { position: sticky; bottom: 0; z-index: 1; padding: 6px 0; background: #101314; }
+.cal-often { gap: 6px; }
+.cal-often:not(:focus-within) > .when-quick { display: none; }
+
+.cal-alone { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 8px 6px 10px 10px; border: 1px solid var(--accent-2); font-size: 13px; }
+.cal-alone > svg { color: var(--accent); }
+.cal-alone-says { overflow-wrap: anywhere; }
+.cal-alone .icon-btn { width: 24px; height: 24px; }
+.cal-alone-acts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.cal-alone-acts .btn.small { height: 28px; padding: 0 9px; font-size: 12px; }
+
+.recipe-about { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.recipe-row .btn, .recipe-row .icon-btn { flex: none; }
+.recipe-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 14px; border: 1px solid var(--line-2); }
+.recipe-wide { grid-column: 1 / -1; margin: 0; }
+.recipe-start { align-content: end; min-height: 38px; }
+.recipe-form textarea { width: 100%; min-height: 68px; resize: vertical; }
+@container settings-main (max-width: 460px) {
+  .recipe-form { grid-template-columns: minmax(0, 1fr); }
+}

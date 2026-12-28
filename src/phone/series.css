@@ -1,0 +1,4 @@
+/* An event that comes back, on the phone: the line that says how often, and the boxes for it in the event's form. */
+.cal-comes { display: flex; align-items: center; gap: 8px; }
+.cal-comes svg { flex: none; }
+.cal-often, .cal-until { margin-top: 8px; }

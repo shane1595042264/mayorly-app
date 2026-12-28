@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarPlus, Check, PencilSimple, Play, PushPin, PushPinSlash, Trash } from '@phosphor-icons/react'
+import { CalendarPlus, Check, PencilSimple, Play, PushPin, PushPinSlash, Repeat, Trash } from '@phosphor-icons/react'
 import { span, type Entry, type Id, type MayorlyState } from '@core/index'
+import { comesText } from '@core/calevents'
+import { dayAt } from '@core/when'
 import { dayTimeLabel, runningOn, troubleWords, whenLabel, type Trouble, type Worked } from '../../../shared/daylayout'
 import { isEnter } from '../../../shared/ime'
 import { tip } from '../lib/tips'
@@ -86,15 +88,21 @@ export function CalPanel({ s, shown, late, tz, acts, naming, named }: { s: Mayor
   if (item.kind === 'event') {
     const { event } = item
     const pin = event.entryId !== null
+    // One of a series that is no longer as the others are, which it can be again.
+    const alone = event.series && s.calendar.events.some((x) => x.id === event.id)
     return head(
       event.origin === 'clerk' ? 'Placed by the clerk' : pin ? 'Pinned' : 'Your event', event.title,
-      <>{when}.{event.note && <span className="cal-note">{event.note}</span>}</>,
+      <>
+        {when}.{event.series && <> Comes {comesText(event, dayAt(Date.now(), tz))}.{alone && ' This one was changed by itself.'}</>}
+        {event.note && <span className="cal-note">{event.note}</span>}
+      </>,
       <>
         {start}
         <button type="button" className="btn ghost" onClick={acts.edit} {...tip('list.rename', 'change the event you are on')}><PencilSimple size={14} /> Edit</button>
         {pin
           ? <button type="button" className="btn ghost" onClick={acts.pin} {...tip('cal.pin', 'take the pin away')}><PushPinSlash size={14} /> Unpin</button>
           : <button type="button" className="btn ghost" onClick={acts.remove} {...tip('list.delete', 'delete the event you are on')}><Trash size={14} /> Delete</button>}
+        {alone && <button type="button" className="btn ghost" title="Its title, its time and its note as the others have them" onClick={() => dispatch({ type: 'calendar/event-delete', id: event.id, bare: true })}><Repeat size={14} /> Like the others</button>}
         {clear}
       </>,
     )

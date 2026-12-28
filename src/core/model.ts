@@ -155,6 +155,18 @@ export interface CalEvent extends Interval {
   remindMin?: number | null
   /** Bumped when the event changes: the feed's SEQUENCE, and what a merge goes by. */
   seq: number
+  /**
+   * It comes back: how often, `start` and `end` being its first time (calevents.ts). The days are worked out, never kept.
+   * One that was changed by itself is an event of its own whose id is the series' and its day, `<id>@2027-01-04`. Null once
+   * it comes back no more; missing, no app that knows of series has said anything of it. A pin has none.
+   */
+  repeat?: ChoreRepeat | null
+  /** The zone `start` and `end` were written in, whose clock says at what time of the day it comes. */
+  tz?: string
+  /** The last day it may come, YYYY-MM-DD. */
+  until?: string | null
+  /** Days of its own on which it does not come. */
+  skip?: string[] | null
 }
 
 /** One occurrence from an outside calendar (Google), read as busy time, never written back. */
@@ -1043,11 +1055,19 @@ export interface Recipe {
   start: boolean
   enabled: boolean
   createdAt: Epoch
+  /** The notes and the checklist each entry it makes begins with. */
+  notes?: string
+  steps?: string[]
 }
 
-/** daily: at a time of day; `workdays` follows the work schedule, or Monday to Friday without one. key: a global hotkey, on demand. */
+/**
+ * daily: at a time of day; `workdays` follows the work schedule, or Monday to Friday without one. repeat: on any other days,
+ * by the rule a task and an event repeat by, holidays too; `from` is the first it may be, which every other week and the
+ * like count from. An app that does not know it leaves it alone. key: a global hotkey, on demand.
+ */
 export type RecipeWhen =
   | { kind: 'daily'; days: 'workdays' | 'weekdays' | 'everyday'; at: number; holidays: boolean }
+  | { kind: 'repeat'; repeat: ChoreRepeat; from: string; at: number }
   | { kind: 'key'; key: string }
 
 export type HudEvent =

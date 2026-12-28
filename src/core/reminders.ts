@@ -1,4 +1,5 @@
 import { birthdayIndex, birthdaysOn } from './birthdays'
+import { eventAt, eventsIn } from './calevents'
 import { addDays } from './chores'
 import { cut } from './format'
 import type { Entry, Epoch, Id, MayorlyState } from './model'
@@ -28,6 +29,7 @@ export interface Ring {
 }
 
 const MIN = 60_000
+const DAY = 86_400_000
 /** So near to when it was written that a word ahead of it would come at once: it rings on the minute instead. */
 const NEAR_MS = 60_000
 
@@ -91,14 +93,18 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
     const at = early <= made + NEAR_MS ? start : early
     put('event', at, start, title, id, at === start ? `Now, ${clockText(start, tz)}` : `${ahead(start - at)}, ${clockText(start, tz)}`)
   }
-  for (const x of s.calendar.events) {
+  // One that comes back rings each time it comes, as far ahead as somebody asks: a phone has to know them all. It is looked
+  // for as long before it as it may ring, since it may begin after `to`.
+  const lead = (x: { remindMin?: number | null }) => (x.remindMin === undefined ? r.eventMin : x.remindMin)
+  const longest = Math.max(0, ...s.calendar.events.map((x) => lead(x) ?? 0))
+  for (const x of eventsIn(s, from - DAY, to + longest * MIN + 1)) {
     if (x.entryId) {
       // A task you put at a time yourself.
       if (s.entries.some((e) => e.id === x.entryId && e.doneAt === null) && (x.remindMin != null || (x.remindMin === undefined && r.plan))) put('plan', x.start - (x.remindMin ?? 0) * MIN, x.start, x.title, x.entryId, `Planned for ${clockText(x.start, tz)}`)
       continue
     }
-    const lead = x.remindMin === undefined ? r.eventMin : x.remindMin
-    if (lead !== null) event(x.id, x.title, x.start, lead, x.createdAt)
+    const early = lead(x)
+    if (early !== null) event(x.id, x.title, x.start, early, x.createdAt)
   }
   if (r.outside && r.eventMin !== null) for (const x of s.calendar.external) if (!x.allDay && !x.free) event(x.id, x.title, x.start, r.eventMin, 0)
   if (r.plan) {
@@ -131,7 +137,7 @@ export const ringGoes = (r: Ring): Epoch => (r.kind === 'event' ? r.when + 5 * M
 
 /** Whether it is still worth saying: the task is open, the event still there and at that time. */
 export function ringStands(s: MayorlyState, r: Ring): boolean {
-  if (r.kind === 'event') return s.calendar.events.some((x) => x.id === r.of && x.start === r.when) || s.calendar.external.some((x) => x.id === r.of && x.start === r.when)
+  if (r.kind === 'event') return (r.of !== null && eventAt(s, r.of)?.start === r.when) || s.calendar.external.some((x) => x.id === r.of && x.start === r.when)
   return r.of === null || s.entries.some((e) => e.id === r.of && e.doneAt === null)
 }
 

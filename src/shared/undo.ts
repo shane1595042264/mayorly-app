@@ -1,4 +1,5 @@
 import { againId, cut, dueText, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type Id, type MayorlyState } from '../core/index'
+import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
 import { deskEnd } from './switchlog'
 
@@ -56,6 +57,9 @@ export function didOf(action: Action, c: Changed, s: MayorlyState, now: number):
   const all = one ?? plural(things.length, things.every((x) => x.list === things[0]?.list) ? kind(things[0]?.list ?? '') : 'thing')
   const patch = action.type === 'entry/update' || action.type === 'entry/batch' ? action.patch : undefined
   const loud = (says: string) => ({ says, loud: true })
+  // One of an event that comes back, it and the later ones, or all of them.
+  const event = eventDid(action, named(things.find((x) => x.list === 'events')?.title ?? ''), now, tz)
+  if (event) return loud(event)
   const cleared = things.length > 0 && things.every((x) => x.was && x.is && ((x.list === 'entries' && x.is.doneAt) || (x.list === 'leisure' && x.is.archivedAt && x.is.doneAt) || (x.list === 'chores' && x.is.doneAt)))
   // One that comes back: when the next is.
   const again = cleared && things.length === 1 ? s.entries.find((e) => e.doneAt === null && e.createdAt === s.entries.find((x) => x.id === things[0].id)?.doneAt && e.id.startsWith(againId(things[0].id, ''))) : undefined

@@ -1,7 +1,8 @@
 import {
   birthdaysOn, openFlow,
-  type BirthdayIndex, type CalBlock, type CalEvent, type Entry, type ExternalEvent, type MayorlyState,
+  type BirthdayIndex, type CalBlock, type Entry, type ExternalEvent, type MayorlyState,
 } from '@core/index'
+import { eventsIn, type EventOn } from '@core/calevents'
 import { addDays, dateOf, DAY, DAY_MIN, format } from '../shared/daylayout'
 
 // The phone's calendar, the part with no screen: what a day holds, and how the page names days. One
@@ -84,7 +85,8 @@ export function nearDay(day: number, today: number, tz: string): string | null {
 export type CalItem =
   /** A planned session, or a run of one entry's sessions back to back drawn as one (`parts`, in order; the block alone when it is one). */
   | { kind: 'block'; id: string; start: number; end: number; block: CalBlock; entry: Entry; parts: CalBlock[] }
-  | { kind: 'event'; id: string; start: number; end: number; event: CalEvent; entry: Entry | null }
+  /** One of yours; of one that comes back, that of the day, by an id of its own (core/calevents.ts). */
+  | { kind: 'event'; id: string; start: number; end: number; event: EventOn; entry: Entry | null }
   | { kind: 'outside'; id: string; start: number; end: number; outside: ExternalEvent }
 
 /**
@@ -108,8 +110,8 @@ export function itemsOn(s: MayorlyState, day: number, next: number, now: number)
     }
   }
   for (const run of runs.values()) out.push(blockItem(run, open.get(run[0].entryId)!))
-  for (const e of s.calendar.events) {
-    if (e.end > day && e.start < next) out.push({ kind: 'event', id: e.id, start: e.start, end: e.end, event: e, entry: e.entryId ? open.get(e.entryId) ?? null : null })
+  for (const e of eventsIn(s, day, next)) {
+    out.push({ kind: 'event', id: e.id, start: e.start, end: e.end, event: e, entry: e.entryId ? open.get(e.entryId) ?? null : null })
   }
   for (const x of s.calendar.external) {
     if (!x.allDay && x.end > day && x.start < next) out.push({ kind: 'outside', id: x.id, start: x.start, end: x.end, outside: x })

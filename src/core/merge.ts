@@ -4,6 +4,7 @@ import type { CalFeed, Entry, Id, MayorlyState, Segment, Superset, WorkMark } fr
 import { CLERK_LOG_CAP } from './rules'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleHarvests, settleLedgers, untangle } from './accounting'
 import { mergeBirthdays } from './birthdays'
+import { mergeEvent } from './calevents'
 import { knownEnd, meet, type Span } from './handover'
 import { mergeChore } from './chores'
 import { bothSettings, bothTask, sameValue, threeWay, type Both } from './same'
@@ -259,10 +260,11 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   }
   const supersets = mergeDeletable(local.supersets, incoming.supersets, since, () => Infinity, theirs, base?.supersets, sameSuperset)
   // The calendar: events and feeds like entries; of a feed, when it was read and what was in it are the fresher
-  // read's; blocks and overflow are derived and the next replan here rewrites them anyway.
+  // read's; blocks and overflow are derived and the next replan here rewrites them anyway. An event is merged by its
+  // own rule: when it is stays whole, and the days a series is off are a list.
   const lc = local.calendar
   const ic = incoming.calendar
-  const events = mergeDeletable(lc.events, ic.events, since, (e) => e.createdAt, (l, t) => (l.seq >= t.seq ? l : t), base?.calendar.events)
+  const events = mergeDeletable(lc.events, ic.events, since, (e) => e.createdAt, mergeEvent, base?.calendar.events)
   const feeds = mergeDeletable<CalFeed>(lc.feeds, ic.feeds, since, (f) => f.createdAt, (l, t, was) => {
     const { lastFetchedAt, error } = (l.lastFetchedAt ?? 0) >= (t.lastFetchedAt ?? 0) ? l : t
     return { ...theirs(l, t, was), lastFetchedAt, error }
