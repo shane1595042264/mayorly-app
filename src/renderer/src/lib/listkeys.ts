@@ -21,6 +21,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => { tabbed = null; tabbing = false }, true)
 }
 const CONTROL = 'button, a[href], summary, [role="button"], [role="tab"], input[type="checkbox"]'
+/** Enter or Space on a control Tab got to: that control's own, whatever a list makes of the key. */
+export const pressesControl = (e: KeyboardEvent): boolean => {
+  const t = e.target as Element | null
+  return (e.key === 'Enter' || e.key === ' ') && !!t && t === tabbed && !!t.matches?.(CONTROL)
+}
 
 type Dir = 'up' | 'down' | 'left' | 'right'
 const DIRS: Record<string, Dir> = { 'list.down': 'down', 'list.up': 'up', 'list.left': 'left', 'list.right': 'right' }
@@ -96,8 +101,7 @@ export function useListKeys(ids: Id[], on: (k: ListKey) => boolean | void, enabl
       if (!enabledRef.current) return
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
-      const t = e.target as Element | null
-      if ((e.key === 'Enter' || e.key === ' ') && t && t === tabbed && t.matches?.(CONTROL)) return
+      if (pressesControl(e)) return
       const s = current()
       if (!s) return
       const action = actionFor(e, 'list', s.settings)

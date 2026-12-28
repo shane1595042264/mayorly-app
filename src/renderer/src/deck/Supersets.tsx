@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
-import { ArrowLeft, Minus, Plus, Repeat, Rocket, Trash, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, ArrowLeft, Minus, Plus, Repeat, Rocket, Trash, X } from '@phosphor-icons/react'
 import {
   formatSuperset, parseSuperset, span, type Id, type MayorlyState, type Superset,
 } from '@core/index'
+import { bridge } from '../bridge'
+import { pressesControl } from '../lib/listkeys'
+import { NumberBox } from '../lib/NumberBox'
 import { tip } from '../lib/tips'
+import { draftOf, keepDraft } from '../lib/useDraft'
 import { current, dispatch } from '../store'
 import { EXAMPLES } from '../../../shared/words'
 
@@ -23,12 +27,58 @@ const blank = (s: MayorlyState): Superset => ({
   onClear: 'next-in-ledger',
 })
 
+// What was changed of one and not saved yet, kept while its editor is away: another one picked, the deck closed, an app
+// looked at. Of one not made yet there is one draft.
+const NEW = 'superset:new'
+const keyOf = (s: MayorlyState, id: Id) => (s.supersets.some((x) => x.id === id) ? `superset:${id}` : NEW)
+const asLeft = (s: MayorlyState, x: Superset | undefined): Superset | null => (x ? draftOf<Superset>(keyOf(s, x.id)) ?? x : null)
+const fresh = (s: MayorlyState): Superset => draftOf<Superset>(NEW) ?? blank(s)
+
 /** `open`: this one, a new one, or 'last', the one on the desk and else the first. */
 export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new' | 'last'; back: () => void }) {
-  const [draft, setDraft] = useState<Superset | null>(() => (open === 'new' && s.ledgers.length ? blank(s) : s.supersets.find((x) => x.id === (open === 'last' ? s.desk.plan?.supersetId : open)) ?? s.supersets[0] ?? null))
+  const [draft, setDraft] = useState<Superset | null>(() => (open === 'new' && s.ledgers.length ? fresh(s) : asLeft(s, s.supersets.find((x) => x.id === (open === 'last' ? s.desk.plan?.supersetId : open)) ?? s.supersets[0])))
   const [selected, setSelected] = useState<Id | null>(draft?.id ?? null)
   const saved = s.supersets.find((x) => x.id === draft?.id)
   const dirty = !!draft && JSON.stringify(saved) !== JSON.stringify(draft)
+  // Kept as it is changed and not as the editor goes: a box in it says what was typed there only once it goes itself.
+  const change = (d: Superset) => {
+    keepDraft(keyOf(s, d.id), JSON.stringify(s.supersets.find((x) => x.id === d.id)) === JSON.stringify(d) ? null : d)
+    setDraft(d)
+  }
+  const pick = (ss: Superset | undefined) => {
+    if (!ss) return
+    setSelected(ss.id)
+    setDraft(asLeft(s, ss))
+  }
+  const make = () => {
+    if (!s.ledgers.length) return
+    const b = fresh(s)
+    setDraft(b)
+    setSelected(b.id)
+  }
+  const save = () => {
+    if (!draft || !draft.slots.length) return
+    keepDraft(keyOf(s, draft.id), null)
+    dispatch({ type: 'superset/save', superset: draft })
+  }
+  const start = () => {
+    if (!draft || !draft.slots.length) return
+    save()
+    dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: draft.id })
+  }
+  /** As it was saved last; one not made yet goes altogether. */
+  const revert = () => {
+    if (!draft || !dirty) return
+    keepDraft(keyOf(s, draft.id), null)
+    setDraft(saved ?? null)
+    if (!saved) setSelected(null)
+  }
+  const remove = () => {
+    if (!draft || !saved) return
+    keepDraft(keyOf(s, draft.id), null)
+    dispatch({ type: 'superset/delete', id: draft.id })
+    setDraft(null)
+  }
 
   useEffect(() => {
     if (!dirty) setDraft(s.supersets.find((x) => x.id === selected) ?? null)
@@ -36,41 +86,33 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
 
   const running = s.desk.plan?.mode === 'superset' ? s.desk.plan.supersetId : null
 
-  // The keyboard: j and k pick a superset, Enter deploys it, x deletes it, n starts a new one, r goes to its name; m or
-  // Backspace goes back to the flow.
+  // The keyboard: j and k pick a superset, Enter deploys it, S saves it, u puts it back as it was saved, x deletes it, n
+  // starts a new one at its name, r goes to a name; m or Backspace goes back to the flow.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select') || pressesControl(e)) return
       const st = current()
       const a = st ? (actionFor(e, 'shelf', st.settings) === 'shelf.back' ? 'shelf.back' : actionFor(e, 'list', st.settings)) : null
       if (!a) return
       const list = s.supersets
       const i = list.findIndex((x) => x.id === selected)
-      const pick = (ss: Superset | undefined) => {
-        if (!ss) return
-        setSelected(ss.id)
-        setDraft(ss)
-      }
       if (a === 'shelf.back' || a === 'list.market') back()
       else if (a === 'list.down') pick(list[Math.min(i + 1, list.length - 1)])
       else if (a === 'list.up') pick(list[Math.max(i - 1, 0)])
       else if (a === 'list.top') pick(list[0])
       else if (a === 'list.bottom') pick(list[list.length - 1])
       else if (a === 'list.new') {
-        if (s.ledgers.length === 0) return
-        const b = blank(s)
-        setDraft(b)
-        setSelected(b.id)
-      } else if (a === 'list.go') {
-        if (!draft || draft.slots.length === 0) return
-        dispatch({ type: 'superset/save', superset: draft })
-        dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: draft.id })
-      } else if (a === 'list.delete') {
-        if (!draft || !saved) return
-        dispatch({ type: 'superset/delete', id: draft.id })
-        setDraft(null)
-      } else if (a === 'list.rename') {
+        make()
+        // The next thing is its name.
+        requestAnimationFrame(() => { const name = document.getElementById('ss-name') as HTMLInputElement | null; name?.focus(); name?.select() })
+      }
+      else if (a === 'list.go') start()
+      else if (a === 'list.keep') save()
+      // Nothing changed here: what was done last, as in any list.
+      else if (a === 'list.restore') { if (dirty) revert(); else void bridge.undo() }
+      else if (a === 'list.delete') remove()
+      else if (a === 'list.rename') {
         if (!draft) return
         document.getElementById('ss-name')?.focus()
       } else return
@@ -79,7 +121,7 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [s, selected, draft, saved, back])
+  }, [s, selected, draft, saved, back, dirty])
 
   return (
     <section className="history" aria-label="Supersets">
@@ -93,16 +135,13 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
           <button
             key={ss.id}
             className={`ss-item ${ss.id === draft?.id ? 'on' : ''}`}
-            onClick={() => {
-              // Picking another superset drops unsaved edits to this one.
-              setSelected(ss.id)
-              setDraft(ss)
-            }}
+            onClick={() => pick(ss)}
           >
             <span className="ss-item-name">
               <Repeat size={14} />
               {ss.name}
               {running === ss.id && <span className="live-tag caps">Live</span>}
+              {(ss.id === draft?.id ? dirty : !!draftOf(`superset:${ss.id}`)) && <span className="ss-unsaved dim small">not saved</span>}
             </span>
             <span className="mono dim small">{formatSuperset(ss, s.ledgers, s.entries)}</span>
           </button>
@@ -110,17 +149,14 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
         <button
           className="ss-item ss-new"
           disabled={s.ledgers.length === 0}
-          onClick={() => {
-            const b = blank(s)
-            setDraft(b)
-            setSelected(b.id)
-          }}
+          onClick={make}
+          {...tip('list.new', 'make a new superset')}
         >
-          <Plus size={14} /> New superset
+          <Plus size={14} /> New superset{!!draftOf(NEW) && !!saved && <span className="ss-unsaved dim small">not saved</span>}
         </button>
       </aside>
 
-      {draft ? <Editor s={s} draft={draft} setDraft={setDraft} dirty={dirty} isNew={!saved} running={running === draft.id} /> : (
+      {draft ? <Editor key={draft.id} s={s} draft={draft} setDraft={change} dirty={dirty} isNew={!saved} running={running === draft.id} start={start} save={save} revert={revert} remove={remove} /> : (
         <div className="empty">
           <p className="empty-title">No superset selected.</p>
           <p>A superset is a round of ledgers or tasks, each for its own minutes, that the timer goes through by itself. Make one, or type /ss {EXAMPLES.superset} in the capture box.</p>
@@ -131,13 +167,17 @@ export function Supersets({ s, open, back }: { s: MayorlyState; open: Id | 'new'
   )
 }
 
-function Editor({ s, draft, setDraft, dirty, isNew, running }: {
+function Editor({ s, draft, setDraft, dirty, isNew, running, start, save, revert, remove }: {
   s: MayorlyState
   draft: Superset
-  setDraft: (d: Superset | null) => void
+  setDraft: (d: Superset) => void
   dirty: boolean
   isNew: boolean
   running: boolean
+  start: () => void
+  save: () => void
+  revert: () => void
+  remove: () => void
 }) {
   const [quick, setQuick] = useState(() => formatSuperset(draft, s.ledgers, s.entries))
   const [quickErr, setQuickErr] = useState<string | null>(null)
@@ -158,8 +198,6 @@ function Editor({ s, draft, setDraft, dirty, isNew, running }: {
   const rounds = draft.rounds || 1
   const total = perRound * rounds + draft.roundRestMin * Math.max(0, rounds - 1)
   const focusTotal = draft.slots.reduce((n, sl) => n + sl.minutes, 0) * rounds
-
-  const save = () => dispatch({ type: 'superset/save', superset: draft })
 
   return (
     <section className="ss-editor">
@@ -254,18 +292,13 @@ function Editor({ s, draft, setDraft, dirty, isNew, running }: {
       </p>
 
       <div className="form-actions">
-        <button className="btn primary" disabled={draft.slots.length === 0} onClick={() => {
-          save()
-          dispatch({ type: 'desk/deploy', mode: 'superset', supersetId: draft.id })
-        }}>
+        <button className="btn primary" disabled={draft.slots.length === 0} onClick={start} {...tip('list.go', 'start it')}>
           <Rocket size={16} /> {running ? 'Start over' : 'Start'}
         </button>
-        <button className="btn" disabled={!dirty || draft.slots.length === 0} onClick={save}>Save</button>
+        <button className="btn" disabled={!dirty || draft.slots.length === 0} onClick={save} {...tip('list.keep', 'save it')}>Save</button>
+        {dirty && <button className="btn ghost" title={isNew ? 'It was never saved' : 'What was changed here and not saved goes'} onClick={revert} {...tip('list.restore', isNew ? 'throw it away' : 'put it back as it was saved')}><ArrowCounterClockwise size={14} /> {isNew ? 'Throw it away' : 'As it was saved'}</button>}
         {!isNew && (
-          <button className="btn ghost" onClick={() => {
-            dispatch({ type: 'superset/delete', id: draft.id })
-            setDraft(null)
-          }}>
+          <button className="btn ghost" onClick={remove} {...tip('list.delete', 'delete it')}>
             <Trash size={14} /> Delete
           </button>
         )}
@@ -299,7 +332,7 @@ function Num({ label, help, value, min, max, onChange }: { label: string; help: 
   return (
     <label className="field">
       <span className="field-label caps">{label}</span>
-      <input className="mono num" type="number" min={min} max={max} value={value} onChange={(e) => onChange(Math.min(max, Math.max(min, Number(e.target.value) || 0)))} />
+      <NumberBox className="mono num" value={value} min={min} max={max} step={1} label={label} set={(n) => onChange(n ?? min)} />
       <span className="field-help">{help}</span>
     </label>
   )

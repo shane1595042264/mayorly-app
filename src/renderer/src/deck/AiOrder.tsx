@@ -9,6 +9,7 @@ import { bridge } from '../bridge'
 import { requestSettings } from '../lib/deckTab'
 import { IS_MAC } from '../lib/keys'
 import { sfx } from '../lib/sound'
+import { tip } from '../lib/tips'
 import { dispatch, useNow } from '../store'
 import { AskerMark } from './Askers'
 
@@ -16,7 +17,26 @@ import { AskerMark } from './Askers'
 // turns. One that is not on this computer, or not signed in, has the button for that here: each is its maker's own program
 // with its maker's own sign-in, on the plan they pay for already, so nobody needs a key.
 
-export function AiOrder({ s, who }: { s: MayorlyState; who: AskWho }) {
+export const askerRow = (id: string) => `asker:${id}`
+/** One of them a place up or down. */
+export function moveAsker(s: MayorlyState, id: string, by: -1 | 1): void {
+  const v = s.settings.voice
+  const at = v.askers.findIndex((a) => a.id === id)
+  const to = at + by
+  if (at < 0 || to < 0 || to >= v.askers.length) return
+  const askers = v.askers.slice()
+  askers.splice(to, 0, ...askers.splice(at, 1))
+  sfx.tick()
+  dispatch({ type: 'settings/update', patch: { voice: { ...v, askers } } })
+}
+export function turnAsker(s: MayorlyState, id: string): void {
+  const v = s.settings.voice
+  sfx.tick()
+  dispatch({ type: 'settings/update', patch: { voice: { ...v, askers: v.askers.map((x) => (x.id === id ? { ...x, on: !x.on } : x)) } } })
+}
+
+/** `sel`: the row the keys are on. */
+export function AiOrder({ s, who, sel }: { s: MayorlyState; who: AskWho; sel: string | null }) {
   const v = s.settings.voice
   const now = useNow(15_000)
   const set = (patch: Partial<VoiceSettings>) => dispatch({ type: 'settings/update', patch: { voice: { ...v, ...patch } } })
@@ -27,14 +47,6 @@ export function AiOrder({ s, who }: { s: MayorlyState; who: AskWho }) {
   const put = (order: string[]) => {
     const askers = order.flatMap((id) => v.askers.find((a) => a.id === id) ?? [])
     if (askers.length === v.askers.length && askers.some((a, i) => a !== v.askers[i])) set({ askers })
-  }
-  const move = (id: string, by: -1 | 1) => {
-    const at = ids.indexOf(id)
-    const to = ids.slice()
-    to.splice(at, 1)
-    to.splice(at + by, 0, id)
-    sfx.tick()
-    put(to)
   }
   const next = who.round.find((r) => r.id === who.next)
   const none = !somebody(who) && !who.round.some((r) => r.is === 'ready')
@@ -54,7 +66,7 @@ export function AiOrder({ s, who }: { s: MayorlyState; who: AskWho }) {
         {ids.map((id, i) => {
           const a = v.askers.find((x) => x.id === id)
           return a && <Row key={id} a={a} n={turns ? null : i + 1} row={who.round.find((r) => r.id === id)} plan={who.plans.find((p) => p.id === id)} next={!v.askModel && next?.id === id} now={now}
-            on={(on) => set({ askers: v.askers.map((x) => (x.id === id ? { ...x, on } : x)) })} drop={() => put(ids)} up={i > 0 ? () => move(id, -1) : undefined} down={i < ids.length - 1 ? () => move(id, 1) : undefined} />
+            selected={sel === askerRow(id)} on={() => turnAsker(s, id)} drop={() => put(ids)} up={i > 0 ? () => moveAsker(s, id, -1) : undefined} down={i < ids.length - 1 ? () => moveAsker(s, id, 1) : undefined} />
         })}
       </Reorder.Group>
       <p className="ai-order-foot dim">Say "ask AI", or a name: "ask Gemini". <button type="button" className="btn small" onClick={() => requestSettings('voice')}>Models, shortcuts and more</button></p>
@@ -62,17 +74,17 @@ export function AiOrder({ s, who }: { s: MayorlyState; who: AskWho }) {
   )
 }
 
-function Row({ a, n, row, plan, next, now, on, drop, up, down }: { a: Asker; n: number | null; row?: RoundRow; plan?: PlanStatus; next: boolean; now: number; on: (on: boolean) => void; drop: () => void; up?: () => void; down?: () => void }) {
+function Row({ a, n, row, plan, next, now, selected, on, drop, up, down }: { a: Asker; n: number | null; row?: RoundRow; plan?: PlanStatus; next: boolean; now: number; selected: boolean; on: () => void; drop: () => void; up?: () => void; down?: () => void }) {
   const controls = useDragControls()
   const name = row?.name || a.name || 'An app with no name yet'
   // Gemini's app answers meanwhile, but in its own window.
   const app = !!plan && !!row && !row.here && row.is === 'ready'
   return (
-    <Reorder.Item value={a.id} dragListener={false} dragControls={controls} onDragEnd={drop} as="li" className={`ai-one ${a.on ? '' : 'is-off'}`}>
+    <Reorder.Item value={a.id} dragListener={false} dragControls={controls} onDragEnd={drop} as="li" data-row={askerRow(a.id)} className={`ai-one ${a.on ? '' : 'is-off'} ${selected ? 'is-selected' : ''}`}>
       <span className="grip" aria-hidden onPointerDown={(e) => controls.start(e)} title="Drag it, or the arrows at the end of the row"><DotsSixVertical size={16} /></span>
       <span className="mono num dim ai-one-n">{n}</span>
       <label className="check">
-        <input type="checkbox" checked={a.on} onChange={(e) => on(e.target.checked)} />
+        <input type="checkbox" checked={a.on} onChange={on} {...tip('list.cues', 'turn the one you are on, on or off; j and k pick it')} />
         <span className="check-box" aria-hidden />
         <AskerMark id={a.id} size={18} />
         <b>{name}</b>
@@ -80,8 +92,8 @@ function Row({ a, n, row, plan, next, now, on, drop, up, down }: { a: Asker; n: 
       <span className="ai-one-is">{next && <em>Next</em>}{row ? (app ? 'Answers in the Gemini app' : plan?.verify ? 'Google wants your account verified' : standsWords(row, now)) : ''}</span>
       {plan && <SetUp p={plan} app={app} />}
       <span className="ai-one-move">
-        <button type="button" className="icon-btn" disabled={!up} onClick={up} aria-label={`Move ${name} up`} title="Up"><CaretUp size={14} weight="bold" /></button>
-        <button type="button" className="icon-btn" disabled={!down} onClick={down} aria-label={`Move ${name} down`} title="Down"><CaretDown size={14} weight="bold" /></button>
+        <button type="button" className="icon-btn" disabled={!up} onClick={up} aria-label={`Move ${name} up`} title="Up" {...tip('list.moveUp', 'move the one you are on up; j and k pick it')}><CaretUp size={14} weight="bold" /></button>
+        <button type="button" className="icon-btn" disabled={!down} onClick={down} aria-label={`Move ${name} down`} title="Down" {...tip('list.moveDown', 'move the one you are on down; j and k pick it')}><CaretDown size={14} weight="bold" /></button>
       </span>
     </Reorder.Item>
   )

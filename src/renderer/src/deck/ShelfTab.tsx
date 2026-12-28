@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, Check, Copy, Couch, LockSimple, PencilSimple, Play, Plus } from '@phosphor-icons/react'
+import { Reorder } from 'motion/react'
+import { ArrowLeft, Check, Copy, Couch, LockSimple, PencilSimple, Play, Plus, Printer } from '@phosphor-icons/react'
 import {
-  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, openFlow, span, startOfDay, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
+  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, startOfDay, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../lib/glyphs'
 import { ArtIcon } from '../lib/Pixel'
@@ -12,7 +13,7 @@ import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
-import { MarkStrip, rowProps, TaskCells, useTaskList } from './TaskList'
+import { DragRow, MarkStrip, PlainRow, useTaskList } from './TaskList'
 import { ShareButton, SharedMark } from './ShareLedger'
 import { ShelfRoomArt, ShelfScene } from './ShelfScene'
 import { OPEN, PAGES, roomLayout } from './shelfLayout'
@@ -22,6 +23,13 @@ import { keyLabel, keysFor } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 import { tip } from '../lib/tips'
 import { EXAMPLES } from '../../../shared/words'
+import { placeAmong } from '../../../shared/ordering'
+import { Drops, useDrop } from '../lib/Drops'
+import { pressesControl } from '../lib/listkeys'
+import { NumberBox } from '../lib/NumberBox'
+import { printTasks } from '../lib/print'
+import { draftOf, keepDraft } from '../lib/useDraft'
+import { useLeave } from '../lib/useLeave'
 
 // The ledger shelf: nine bays. Every ledger here is hand-written by you, so the
 // clerk may file into it but never rename, merge or remove it. With room for it, the
@@ -58,7 +66,7 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
     if (open || editing) return
     const onKey = (e: KeyboardEvent) => {
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select') || pressesControl(e)) return
       const st = current()
       const a = st ? actionFor(e, 'shelf', st.settings) : null
       if (!a) return
@@ -173,19 +181,17 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
         key={l.id}
         className={`bay bay-open bay-card ${cell === i ? 'is-selected' : ''}`}
         style={ledgerVars(l)}
-        role="button"
-        tabIndex={0}
+        // All of the card opens it by hand; its name is the button for the keys and for whoever hears it, and its click comes here.
         onClick={() => setOpen(l.id)}
-        onKeyDown={(e) => e.key === 'Enter' && setOpen(l.id)}
-        aria-label={`Open ${l.name}`}
       >
-        <span className="bay-n mono dim">{i + 1}</span>
+        <span className="bay-n mono dim" aria-hidden>{i + 1}</span>
         <button
           type="button"
           className="icon-btn bay-edit"
           title={`Edit ${l.name}`}
           aria-label={`Edit ${l.name}`}
           onClick={(e) => { e.stopPropagation(); setEditing(l.id) }}
+          {...tip('shelf.edit', `edit ${l.name}`)}
         >
           <PencilSimple size={14} />
         </button>
@@ -193,7 +199,7 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
           <span className="bay-glyph"><Glyph name={l.glyph} size={26} /></span>
           <span className="bay-code mono">{l.code}</span>
         </span>
-        <span className="bay-name">{l.name}</span>
+        <button type="button" className="bay-name bay-opens" aria-label={`Open ${l.name}`} {...tip('shelf.open', `open ${l.name}`)}>{l.name}</button>
         <span className="bay-crit">{l.criterion || 'What belongs in it is not written yet.'}</span>
         <span className="bay-stats mono num">
           <span>{openCount} open</span>
@@ -384,18 +390,30 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
   const ms = dayStats(s, today, now).byLedger.find((b) => b.ledgerId === ledger.id)?.focusMs ?? 0
   const live = s.desk.block?.entryId
 
+  // Its own rows, in the order they are dragged into; what waits stands behind them and has no place in the flow.
+  const mine = entries.filter((e) => !e.wait).map((e) => e.id)
+  const waits = entries.filter((e) => e.wait)
+  const [order, setOrder] = useState(mine)
+  const mineKey = mine.join()
+  useEffect(() => setOrder(mine), [mineKey])
+  const rows = order.flatMap((id) => entries.find((e) => e.id === id && !e.wait) ?? [])
+  // Past the next one of this ledger, wherever that is in the whole flow.
+  const move = (id: string, to: number) => {
+    const toIndex = placeAmong(s, mine, id, to)
+    if (toIndex !== null) dispatch({ type: 'entry/move', id, toIndex })
+  }
+
   // The keyboard: the list keys on the rows; Backspace back to the shelf, f focuses here.
-  const list = useTaskList(s, entries.map((e) => e.id), ({ action, id, index }) => {
+  const list = useTaskList(s, [...rows, ...waits].map((e) => e.id), ({ action, id }) => {
     if (id && (action === 'list.moveDown' || action === 'list.moveUp')) {
-      // Past the next one of this ledger, wherever that is in the whole flow; what waits has no place in it.
-      const to = entries[index + (action === 'list.moveDown' ? 1 : -1)]
-      if (to && !to.wait && !entries[index].wait) dispatch({ type: 'entry/move', id, toIndex: openFlow(s).findIndex((e) => e.id === to.id) })
+      if (mine.includes(id)) move(id, mine.indexOf(id) + (action === 'list.moveDown' ? 1 : -1))
       return true
     }
     if (action !== 'list.history') return false
     setHistory('')
     return true
-  }, history === null)
+  }, history === null, undefined, (only) => printTasks(s, ledger.name, [{ title: null, tasks: [...rows, ...waits].filter((e) => !only || only.includes(e.id)) }]))
+  const drop = useDrop(s, list.marks, list.ids, move, () => setOrder(mine))
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
@@ -432,6 +450,7 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
           <ShareButton ledger={ledger} />
           <button className="btn ghost" onClick={edit}><PencilSimple size={14} /> Edit ledger</button>
           <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
+          <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
         </span>
       </div>
       <p className="shelf-note dim">{ledger.criterion || 'What belongs in it is not written yet.'}</p>
@@ -442,15 +461,17 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
           <p>{s.settings.hotkeys.capture ? `${hotkeyLabel(s.settings.hotkeys.capture)} writes something down from any app.` : 'Write something down.'} It comes here when it fits the line above, or when it begins with {ledger.code.toLowerCase()}:</p>
         </div>
       ) : (
-        <ol className="flow-list">
-          {entries.map((e, i) => (
-            <li key={e.id} {...rowProps(list, e, now, live === e.id)} data-plain="">
-              <TaskCells l={list} e={e} n={i + 1} now={now} live={live === e.id} />
-            </li>
+        <Reorder.Group axis="y" values={order} onReorder={(to) => { if (!drop.over()) setOrder(to) }} className="flow-list" as="ol">
+          {rows.map((e, i) => (
+            <DragRow key={e.id} l={list} e={e} at={i} of={rows.length} live={live === e.id} now={now} look={list.look(e, live === e.id, now)} drop={drop} />
           ))}
-        </ol>
+          {waits.map((e, i) => (
+            <PlainRow key={e.id} l={list} e={e} at={rows.length + i} live={live === e.id} now={now} look={list.look(e, live === e.id, now)} when="" />
+          ))}
+        </Reorder.Group>
       )}
       <MarkStrip l={list} />
+      <Drops s={s} drop={drop} />
 
       {s.entries.some(e => e.ledgerId === ledger.id && completionHistory(s, e).some(h => h.kind === 'cleared')) && (
         <section className="flow-cleared">
@@ -472,11 +493,18 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
   )
 }
 
+/** What the form of a ledger holds; of one not made yet it is kept while the form is away. */
+interface Written { name: string; code: string; criterion: string; glyph: GlyphName; pays: boolean; theme: LedgerTheme; aimMin: number | null }
+const NEW_LEDGER = 'ledger:new'
+
 function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | null; done: () => void }) {
-  const [name, setName] = useState(ledger?.name ?? '')
-  const [code, setCode] = useState(ledger?.code ?? '')
-  const [criterion, setCriterion] = useState(ledger?.criterion ?? '')
-  const [glyph, setGlyph] = useState<GlyphName>(glyphKey(ledger?.glyph) ?? 'book-open')
+  const [first] = useState<Written>(() => (!ledger && draftOf<Written>(NEW_LEDGER)) || {
+    name: ledger?.name ?? '', code: ledger?.code ?? '', criterion: ledger?.criterion ?? '', glyph: glyphKey(ledger?.glyph) ?? 'book-open', pays: ledger?.pays !== false, theme: ledger?.theme ?? 'amber', aimMin: ledger?.aimMin ?? null,
+  })
+  const [name, setName] = useState(first.name)
+  const [code, setCode] = useState(first.code)
+  const [criterion, setCriterion] = useState(first.criterion)
+  const [glyph, setGlyph] = useState<GlyphName>(first.glyph)
   const [glyphQuery, setGlyphQuery] = useState('')
   const [picking, setPicking] = useState(false)
   const worn = s.ledgers.filter((l) => l.id !== ledger?.id).map((l) => glyphKey(l.glyph)).filter((g): g is string => !!g)
@@ -495,10 +523,9 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
       setPicking(false)
     }
   }
-  const [pays, setPays] = useState(ledger?.pays !== false)
-  const [hours, setHours] = useState(ledger?.aimMin ? String(ledger.aimMin / 60) : '')
-  const aimMin = Number(hours) > 0 ? Math.round(Number(hours) * 60) : null
-  const [theme, setTheme] = useState<LedgerTheme>(ledger?.theme ?? 'amber')
+  const [pays, setPays] = useState(first.pays)
+  const [aimMin, setAimMin] = useState(first.aimMin)
+  const [theme, setTheme] = useState<LedgerTheme>(first.theme)
   const [confirm, setConfirm] = useState(false)
   const taken = s.ledgers.some((l) => l.id !== ledger?.id && l.code === code.toUpperCase())
 
@@ -509,9 +536,27 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
       const id = crypto.randomUUID()
       dispatch({ type: 'ledger/create', id, name, code: code || undefined, criterion, glyph, pays, theme })
       if (aimMin) dispatch({ type: 'ledger/update', id, patch: { aimMin } })
+      keepDraft(NEW_LEDGER, null)
     }
+    leave()
+  }
+
+  // The deck closed by its key, another app looked at, or another ledger picked: what was changed of a ledger there is is
+  // saved, as leaving a title box does, and one not made yet is here again as the form is opened. A button settles it.
+  const settled = useRef(false)
+  const leave = () => {
+    settled.current = true
     done()
   }
+  // The box of hours tells what was typed into it as it goes, which is a moment after this.
+  const aim = useRef(aimMin)
+  useLeave(() => queueMicrotask(() => {
+    if (settled.current) return
+    const is: Written = { name, code, criterion, glyph, pays, theme, aimMin: aim.current }
+    if (!ledger) return keepDraft(NEW_LEDGER, name.trim() || criterion.trim() || code ? is : null)
+    const patch = Object.fromEntries(Object.entries(is).filter(([k, v]) => v !== first[k as keyof Written] && !(k === 'code' && taken) && !(k === 'name' && !name.trim())))
+    if (Object.keys(patch).length) dispatch({ type: 'ledger/update', id: ledger.id, patch })
+  }))
 
   return (
     <form
@@ -564,13 +609,13 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
           <span>Pays coins</span>
         </label>
         <label className="ledger-aim" title="Hours of focus a week you would like it to have. The Record and the ledger show how far it is, and nothing hangs on it.">
-          <input type="number" min={0} max={100} step={0.5} className="est" value={hours} placeholder="any" onChange={(e) => setHours(e.target.value)} aria-label="Hours a week you would like it to have" />
+          <NumberBox value={aimMin && aimMin / 60} set={(h) => { aim.current = h ? Math.round(h * 60) : null; setAimMin(aim.current) }} max={100} step={0.5} whole={false} none="any" label="Hours a week you would like it to have" />
           <span>hours a week</span>
         </label>
       </div>
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={!name.trim() || taken}>Save</button>
-        <button type="button" className="btn" onClick={done}>Cancel</button>
+        <button type="button" className="btn" onClick={() => { if (!ledger) keepDraft(NEW_LEDGER, null); leave() }}>Cancel</button>
         {ledger && <ShareButton ledger={ledger} />}
         {ledger && (
           <button
@@ -579,7 +624,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
             onClick={() => {
               if (!confirm) return setConfirm(true)
               dispatch({ type: 'ledger/delete', id: ledger.id })
-              done()
+              leave()
             }}
           >
             {confirm ? 'Sure? Its tasks go to the tray' : 'Remove'}

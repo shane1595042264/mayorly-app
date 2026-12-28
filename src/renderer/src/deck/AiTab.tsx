@@ -12,9 +12,9 @@ import { sfx } from '../lib/sound'
 import { tip } from '../lib/tips'
 import { useWho } from '../lib/useWho'
 import { dispatch, useNow } from '../store'
-import { AiOrder, SetUp } from './AiOrder'
+import { AiOrder, askerRow, moveAsker, SetUp, turnAsker } from './AiOrder'
 import { Check as Box } from './SettingsParts'
-import { Sessions, SessionsOf, Team, useTeam } from './Team'
+import { openSession, sessionRow, Sessions, SessionsOf, sessionsShown, Team, useTeam } from './Team'
 
 // What is left of the AI plans (MAYOR-122): a card a plan, a bar a limit, and in the bar a flag where one should be by now to
 // use all of it. A plan by the month is no credit that keeps, so what matters is what goes unused before the reset, and the
@@ -48,6 +48,8 @@ export function AiTab({ s }: { s: MayorlyState }) {
   const who = useWho(bridge.answers, s.settings.voice.askers)
   const team = useTeam()
   const [whose, setWhose] = useState<PlanId | null>(null)
+  /** All of the sessions, and not only the first few. */
+  const [more, setMore] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const sessionsOf = (id: PlanId) => {
     sfx.tick()
@@ -59,9 +61,18 @@ export function AiTab({ s }: { s: MayorlyState }) {
   useEffect(() => void (ready && b?.look()), [ready])
   const plan = (id: UsageId) => v?.plans.find((p) => p.id === id)
   const gpt = plan('chatgpt')
-  const ids = ['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini']
-  const { sel } = useListKeys(ids, ({ action, id }) => {
+  // The cards, the AIs in their order, and the sessions, as they stand on the page.
+  const askers = who ? s.settings.voice.askers.map((a) => a.id) : []
+  const sessions = team ? sessionsShown(team, whose, more).some : []
+  const { sel } = useListKeys(['claude', 'chatgpt', ...(gpt?.is === 'missing' ? [] : ['skydive']), 'gemini', ...askers.map(askerRow), ...sessions.map(sessionRow)], ({ action, id }) => {
+    const asker = askers.find((x) => askerRow(x) === id)
+    const session = sessions.find((x) => sessionRow(x) === id)
     if (action === 'list.refresh') again()
+    else if (asker && (action === 'list.moveDown' || action === 'list.moveUp')) moveAsker(s, asker, action === 'list.moveDown' ? 1 : -1)
+    else if (asker && action === 'list.cues') turnAsker(s, asker)
+    // Whatever it takes for this one to answer: its program, or the sign-in.
+    else if (asker && action === 'list.go') { const p = who?.plans.find((x) => x.id === asker); if (p && p.is !== 'ready' && p.is !== 'unknown') bridge.answers?.setUp(p.id) }
+    else if (session && action === 'list.go') openSession(session)
     else if (action === 'list.go' && id) b?.open(id === 'skydive' ? 'chatgpt' : (id as UsageId))
     else return false
     return true
@@ -82,7 +93,7 @@ export function AiTab({ s }: { s: MayorlyState }) {
           <ArrowsClockwise size={14} className={v.reading.length ? 'ai-turns' : ''} /> {v.reading.length ? 'Reading' : 'Read again'}
         </button>
       </header>
-      {none && <AiOrder s={s} who={who} />}
+      {none && <AiOrder s={s} who={who} sel={sel} />}
       <div className="ai-grid">
         {card('claude')}
         {card('chatgpt')}
@@ -95,9 +106,9 @@ export function AiTab({ s }: { s: MayorlyState }) {
         <Box scope="plansOnPhone" label="Show them on my phone too" value={s.settings.plansOnPhone} onChange={(plansOnPhone) => dispatch({ type: 'settings/update', patch: { plansOnPhone } })} />
         {s.settings.plansOnPhone && <p className="field-help">Signed in, this computer then puts the figures on Mayorly's server. With a phone or a browser signed in as well, also the titles of your AI sessions here and of the work they hand on, and the first lines of each report. Nothing else that was said in them.</p>}
       </footer>
-      {who && !none && <AiOrder s={s} who={who} />}
+      {who && !none && <AiOrder s={s} who={who} sel={sel} />}
       {who && !none && team && <Team s={s} who={who} usage={v} v={team} now={now} />}
-      {team && <div ref={list}><Sessions v={team} now={now} by={whose} setBy={setWhose} /></div>}
+      {team && <div ref={list}><Sessions v={team} now={now} by={whose} setBy={setWhose} more={more} setMore={setMore} sel={sel} /></div>}
     </div>
   )
 }
