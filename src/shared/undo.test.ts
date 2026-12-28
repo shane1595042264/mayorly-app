@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyState, epochOf, onDeskId, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { emptyState, epochOf, onDeskId, openFlow, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
 import { eventsIn, onId } from '../core/calevents'
 import { makeUndo, type UndoNote } from './undo'
 
@@ -134,6 +134,41 @@ describe('undo of what is done by hand', () => {
     expect(w.says()).toBe('Send the hours comes back every day')
     w.undo.undo()
     expect(w.s.entries[0]).toMatchObject({ repeat: { every: 'week', n: 1, days: [5] }, due: epochOf({ day: '2027-01-01', min: 17 * 60 }, TZ) })
+  })
+  it('puts one deleted for good into the trash again, as it was, and back in its place after that', async () => {
+    const w = world('one', 'two', 'three')
+    const ledger = w.s.ledgers[0].id
+    w.run({ type: 'entry/note', id: w.id('two'), text: 'the blue one' })
+    w.run({ type: 'superset/save', superset: { id: 'ss', name: 'Evening', slots: [{ id: 'a', target: { kind: 'entry', entryId: w.id('two') }, minutes: 10 }, { id: 'b', target: { kind: 'ledger', ledgerId: ledger }, minutes: 10 }], rounds: 1, restMin: 5, roundRestMin: 5, order: 'fixed', onClear: 'next-slot' } })
+    w.run({ type: 'calendar/event-add', title: '', start: T0 + 3600_000, end: T0 + 7200_000, entryId: w.id('two'), origin: 'clerk' })
+    const id = w.id('two')
+    const was = w.s
+    await w.act({ type: 'entry/delete', id })
+    const binned = w.s.trash
+    await w.act({ type: 'trash/drop', id })
+    expect([w.s.trash, w.says(), w.notes.at(-1)!.loud]).toEqual([[], 'Deleted for good: two', true])
+    expect([w.undo.undo(), w.s.trash]).toEqual(['Undone: deleted for good two', binned])
+    expect([w.undo.redo(), w.s.trash]).toEqual(['Done again: deleted for good two', []])
+    w.undo.undo()
+    expect(w.undo.undo()).toBe('Undone: deleted two')
+    expect([w.s.entries.find((e) => e.id === id)!.notes, openFlow(w.s).map((e) => e.title), w.s.supersets, w.s.trash]).toEqual(['the blue one', ['one', 'two', 'three'], was.supersets, []])
+    // Its pin is there once, though both the task and the undo put it back.
+    expect(w.s.calendar.events.map((e) => [e.entryId, e.start, e.origin])).toEqual([[id, T0 + 3600_000, 'clerk']])
+  })
+  it('puts several deleted for good back at once, and not one somebody wrote again since', async () => {
+    const w = world('one', 'two', 'three')
+    const ids = ['one', 'two'].map(w.id)
+    await w.act({ type: 'entry/batch', ids, to: 'delete' })
+    await w.act(...ids.map((id): Action => ({ type: 'trash/drop', id })))
+    expect(w.says()).toBe('Deleted for good: 2 tasks')
+    w.s = { ...w.s, entries: [...w.s.entries, { ...w.s.entries[0], id: ids[0], title: 'one again' }] }
+    expect([w.undo.undo(), w.s.trash.map((t) => t.title)]).toEqual(['Undone: deleted for good 2 tasks', ['two']])
+  })
+  it('leaves an emptied trash empty: that was asked about', async () => {
+    const w = world('one')
+    await w.act({ type: 'entry/delete', id: w.id('one') })
+    await w.act({ type: 'trash/empty' })
+    expect(w.undo.next()).toBe('Deleted: one')
   })
   it('takes many at once for one', async () => {
     const w = world('one', 'two', 'three')

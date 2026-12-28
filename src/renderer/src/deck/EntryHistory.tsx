@@ -150,7 +150,7 @@ export function EntryHistory({ s, ledgerId, initialOpen, initialView = 'cleared'
       </header>
       <p className="field-help">
         {view === 'trash'
-          ? 'A deleted entry waits here thirty days with its time and its tomatoes, then goes for good. u restores it, x drops it now.'
+          ? 'A deleted entry waits here thirty days with its time and its tomatoes, then goes for good. u restores it, x deletes it for good, which Undo can still take back.'
           : 'Everything cleared, with its time, its tomatoes and what it said when it was cleared. u reopens an entry into the flow, x moves it to the trash.'}
         {` j and k walk the rows, Enter opens one, t turns to the ${view === 'trash' ? 'cleared' : 'trash'}, / searches, Backspace goes back.`}
       </p>
@@ -212,7 +212,7 @@ const Row = memo(function Row({ s, e, now, left, when, needle, selected, isOpen,
         <button type="button" className="icon-btn" aria-label={t ? `Restore ${e.title}` : `Reopen ${e.title}`} title={t ? 'Restore (u)' : 'Reopen into the flow (u)'} onClick={(ev) => { ev.stopPropagation(); restore(e) }}>
           <ArrowCounterClockwise size={14} />
         </button>
-        <button type="button" className="icon-btn" aria-label={t ? `Drop ${e.title} for good` : `Delete ${e.title}`} title={t ? 'Gone for good (x)' : 'To the trash (x)'} onClick={(ev) => { ev.stopPropagation(); remove(e) }}>
+        <button type="button" className="icon-btn" aria-label={t ? `Delete ${e.title} for good` : `Delete ${e.title}`} title={t ? 'Delete for good (x)' : 'To the trash (x)'} onClick={(ev) => { ev.stopPropagation(); remove(e) }}>
           <Trash size={14} />
         </button>
       </span>

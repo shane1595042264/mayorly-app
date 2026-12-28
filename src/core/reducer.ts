@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, FileRef, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, TrashedEntry, VoiceSettings, WebOff, WebTrigger,
 } from './model'
 import { advance, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, nextOfFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -32,6 +32,7 @@ import { wallClock } from './zone'
 import { dayMeant } from './day'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
 import { cleanFileName, cleanFiles, filesBack, withFiles } from './files'
+import { forgetStood, stands, standsAgain, stoodBack, stoodOf } from './stood'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -163,7 +164,8 @@ export type Action =
   /** Back from the trash: into the flow's end, into its ledger if that still exists, with its tomatoes. */
   | { type: 'entry/restore'; id: Id }
   /** Out of the trash for good. */
-  | { type: 'trash/drop'; id: Id }
+  /** Gone for good; or, with `back`, in the trash again as it was: undo of that. */
+  | { type: 'trash/drop'; id: Id; back?: TrashedEntry }
   | { type: 'trash/empty' }
   | { type: 'entry/delete'; id: Id }
   | { type: 'entry/move'; id: Id; toIndex: number }
@@ -268,7 +270,7 @@ function withBy<T extends Entry>(theirs: T, mine: string | undefined): T {
 
 /** Older builds strip the new planner controls and clamp the day range. Keep our choices
  * when those fields are absent; documents from a current build still sync them normally. */
-function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
+function migrateSync(raw: unknown, local: MayorlyState, now: Epoch): MayorlyState | null {
   const migrated = migrate(raw)
   if (!migrated) return null
   // An app from before routines took their repeat and their day out of what it sent on.
@@ -288,6 +290,12 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
   if (said.size) {
     migrated.entries = migrated.entries.map((e) => talkBack(e, said.get(e.id)))
     migrated.trash = migrated.trash.map((e) => talkBack(e, said.get(e.id)))
+  }
+  // And for where one stood that was cleared or deleted.
+  const stood = new Map([...local.entries, ...local.trash].flatMap((e) => (e.was ? [[e.id, e] as const] : [])))
+  if (stood.size) {
+    migrated.entries = migrated.entries.map((e) => stoodBack(e, stood.get(e.id), now))
+    migrated.trash = migrated.trash.map((e) => stoodBack(e, stood.get(e.id), now))
   }
   // And for files on a task, by an app from before those: of what it wrote anew it left them out.
   if ([local.entries, local.leisure, local.trash].some((list) => list.some((x) => x.files !== undefined))) {
@@ -462,7 +470,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
   // The server's document: taken whole (nothing changed here since the last sync) or merged.
   // Either way the desk is the copy's that has the last word it was given (deskWinner).
   if (action.type === 'sync/merge' || action.type === 'sync/replace') {
-    let incoming = migrateSync(action.state, state)
+    let incoming = migrateSync(action.state, state, ctx.now)
     if (!incoming) return { state, events: [] }
     // An app from before this may send on its own view of a desk it holds.
     incoming = unheld(incoming)
@@ -711,7 +719,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/duplicate': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e) break
-      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, by: _b, talk: _t, ...same } = e
+      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, by: _b, talk: _t, was: _w, ...same } = e
       under(s, e, {
         ...same, id: ctx.newId(), createdAt: now, doneAt: null, tomatoes: 0,
         ...(e.subtasks ? { subtasks: e.subtasks.map((t) => ({ ...t, id: ctx.newId(), done: false })) } : {}),
@@ -1071,8 +1079,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const next = untouchedNext(s, e)
       if (next) s.entries = s.entries.filter((x) => x.id !== next.id)
       e.history = [...completionHistory(s, e), { id: ctx.newId(), at: now, kind: 'reopened' }]
+      const was = stoodOf(e)
       e.doneAt = null
-      e.order = maxOrder(s) + 1
+      standsAgain(s, e, was, now)
       break
     }
     case 'entry/skip': {
@@ -1094,15 +1103,17 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       s.trash = purgedTrash(s, now).filter((x) => x.id !== t.id)
       const { deletedAt: _gone, ...e } = t
       e.ledgerId = e.ledgerId !== null && s.ledgers.some((l) => l.id === e.ledgerId) ? e.ledgerId : null
-      e.order = maxOrder(s) + 1
       // After the deletion, whatever the clock of the device that made that says: a merge goes by the later.
       e.restoredAt = Math.max(now, t.deletedAt + 1)
       e.tomatoes = unharvestedTomatoes(s, e.id, now)
       s.entries.push(e)
+      standsAgain(s, e, stoodOf(t), now)
       break
     }
     case 'trash/drop':
       s.trash = s.trash.filter((x) => x.id !== action.id)
+      // The last two copies agreed on has it nowhere by then, or still has it there: a merge keeps it either way.
+      if (action.back?.id === action.id && Number.isFinite(action.back.deletedAt) && !s.entries.some((x) => x.id === action.id)) s.trash = [...s.trash, action.back]
       break
     case 'trash/empty':
       s.trash = []
@@ -1489,6 +1500,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const entryId = action.entryId && s.entries.some((e) => e.id === action.entryId && e.doneAt === null) ? action.entryId : null
       const t = title || (entryId ? s.entries.find((e) => e.id === entryId)!.title : '')
       if (entryId && action.end <= now) break
+      // It has that very pin: one that a task brought back with it, which an undo would make once more.
+      if (entryId && s.calendar.events.some((x) => x.entryId === entryId && x.start === action.start && x.end === action.end)) break
       const e = newEvent({
         id: ctx.newId(), title: t, origin: action.origin === 'clerk' ? 'clerk' : 'user', entryId, start: action.start, end: action.end, createdAt: now, note: cut(action.note?.trim(), 400),
         ...(action.remindMin === undefined ? {} : { remindMin: leadOf(action.remindMin) }),
@@ -1762,10 +1775,11 @@ const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || everO
 
 /** An entry that is something else from here on: in the trash, as a delete leaves it, so a merge keeps it out and Restore brings the task back. */
 function putAway(s: MayorlyState, e: Entry, now: number) {
+  const was = stands(s, e, now, true)
   s.entries = released(s.entries.filter((x) => x.id !== e.id))
   tidyCalendar(s, e.id)
   for (const ss of s.supersets) ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
-  s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
+  s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, was, deletedAt: now }]
 }
 
 /** How long the block on the desk has run by `at`. */
@@ -1913,6 +1927,8 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
     id: ctx.newId(), at: now, kind: 'cleared',
     snapshot: { title: e.title, ledgerId: e.ledgerId, notes: e.notes, subtasks: structuredClone(e.subtasks ?? []) },
   }]
+  forgetStood(s, now)
+  e.was = stands(s, e, now)
   e.doneAt = now
   ev.push({ type: 'cleared', at: now, entryId: e.id, title: e.title })
   // The harvest: every tomato grown on the entry pays out now.
@@ -2011,11 +2027,12 @@ function deleteEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   const e = s.entries.find((x) => x.id === id)
   if (!e) return
   if (s.desk.block?.entryId === e.id) leaveDeleted(s, ctx, ev, e.id, e.ledgerId)
+  const was = stands(s, e, ctx.now, true)
   s.entries = released(s.entries.filter((x) => x.id !== e.id))
   tidyCalendar(s, e.id)
   for (const ss of s.supersets) ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
   // Into the trash, not gone: its time and tomatoes wait with it for thirty days.
-  s.trash = [...purgedTrash(s, ctx.now).filter((t) => t.id !== e.id), { ...e, deletedAt: ctx.now }]
+  s.trash = [...purgedTrash(s, ctx.now).filter((t) => t.id !== e.id), { ...e, was, deletedAt: ctx.now }]
 }
 
 /** A lead in whole minutes, a week at most; null is never. */
@@ -2556,12 +2573,13 @@ const taskOf = (s: MayorlyState, id: Id) => s.entries.find((x) => x.id === id) ?
  * undone: those too of somebody who is on it at another computer, not having heard.
  */
 function dropForCouch(s: MayorlyState, e: Entry, now: number) {
+  const was = stands(s, e, now, true)
   s.entries = released(s.entries.filter((x) => x.id !== e.id))
   tidyCalendar(s, e.id)
   for (const ss of s.supersets) {
     ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
   }
-  s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
+  s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, was, deletedAt: now }]
 }
 
 function couchItem(s: MayorlyState, ctx: Ctx, title: string, from?: Entry): LeisureItem {

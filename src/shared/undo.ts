@@ -1,4 +1,4 @@
-import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, fromText } from '../core/index'
+import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, type TrashedEntry, fromText } from '../core/index'
 import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
 import { deskEnd } from './switchlog'
@@ -26,6 +26,8 @@ interface Step {
   /** Null where it was pictures and files alone, which are told of by themselves. */
   changed: Changed | null
   files: FileChange[]
+  /** Deleted from the trash, for good but for this: `back`, the way back puts it there again. In memory alone, as all of this. */
+  binned?: { t: TrashedEntry; back: boolean }[]
   /** Put on the desk by the very act that made it, so it may have been worked on. */
   own: boolean
   /** Typed on into the same box, it is one change. */
@@ -53,7 +55,9 @@ const named = (title: string) => cut(title, 48)
 /** What an act was, in a few words with a capital, from what it changed. */
 export function didOf(action: Action, c: Changed, s: MayorlyState, now: number): { says: string; loud: boolean } {
   const tz = s.settings.calendar.tz
-  const things = c.things.filter((x) => x.list !== 'houseRules')
+  // A task goes with its slots and its pins: it is the task that was cleared or deleted, not so many things changed.
+  const along = /^entry\/(?:complete|delete|batch|reopen|restore|toLeisure|toChore)$/.test(action.type) && c.things.some((x) => x.list === 'entries') ? ['houseRules', 'supersets', 'events'] : ['houseRules']
+  const things = c.things.filter((x) => !along.includes(x.list))
   const one = things.length === 1 ? named(things[0].title) : null
   const kind = (list: string) => (list === 'entries' ? 'task' : list === 'leisure' ? 'couch item' : list === 'chores' ? 'chore' : list === 'events' ? 'event' : 'thing')
   const all = one ?? plural(things.length, things.every((x) => x.list === things[0]?.list) ? kind(things[0]?.list ?? '') : 'thing')
@@ -115,8 +119,11 @@ function filesBackFrom(files: FileChange[], s: MayorlyState): Action[] {
   })
 }
 
+/** One deleted for good was in the trash already: what it is goes along here, since nothing in the state has it any more. */
+const binnedSays = (list: { t: TrashedEntry }[]) => `Deleted for good: ${list.length === 1 ? named(list[0].t.title) : plural(list.length, 'task')}`
+
 /** What these acts are is no change of a list: the timer, a setting, what another device sent, the planner. */
-const NOT_OURS = /^(?:desk|settings|sync|schedule|birthdays|voice)\/|^(?:chore\/another|chore\/later|calendar\/external|trash\/(?:drop|empty)|market\/(?:buy|undo)|entry\/(?:file|confirm|watch))$/
+const NOT_OURS = /^(?:desk|settings|sync|schedule|birthdays|voice)\/|^(?:chore\/another|chore\/later|calendar\/external|trash\/empty|market\/(?:buy|undo)|entry\/(?:file|confirm|watch))$/
 /** Of what is new only what a person wrote counts as changed since: the clerk files it a moment later. */
 const WRITTEN = ['title', 'notes', 'doneAt', 'subtasks', 'archivedAt', 'removedAt']
 
@@ -124,7 +131,7 @@ export function makeUndo(shell: UndoShell) {
   const done: Step[] = []
   const undone: Step[] = []
   /** Acts of one moment are one: "both of them", said in a sentence, or a line and the ledger made for it. */
-  let open: { before: MayorlyState; first: Action; many: boolean } | null = null
+  let open: { before: MayorlyState; first: Action; many: boolean; binned: Id[] } | null = null
   let quiet = false
 
   const close = () => {
@@ -141,16 +148,18 @@ export function makeUndo(shell: UndoShell) {
     if (all) delete all.settings
     const c = all && (all.things.length || all.order || all.marks) ? all : null
     const files = filesChanged(before, after)
-    if (!c && !files.length) {
+    // One key does it, with no question before it, so it can be taken back like any other. Emptying the trash asks first, and is for good.
+    const binned = before.trash.filter((t) => o.binned.includes(t.id) && !after.trash.some((x) => x.id === t.id) && !after.entries.some((x) => x.id === t.id)).map((t) => ({ t, back: true }))
+    if (!c && !files.length && !binned.length) {
       if (goesOn) done.pop()
       return
     }
     for (const x of c?.things ?? []) if (!x.was && x.is) x.is = Object.fromEntries(Object.entries(x.is).filter(([k]) => WRITTEN.includes(k)))
-    const { says, loud } = !c ? filesDid(files) : o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
+    const { says, loud } = binned.length && !c ? { says: binnedSays(binned), loud: true } : !c ? filesDid(files) : o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
     const was = o.before.desk
     const id = was.status === 'running' ? was.block?.entryId ?? was.block?.leisureId ?? null : null
     const step: Step = {
-      says, loud, at: now, changed: c, files, key, before, own: 'start' in o.first && !!o.first.start,
+      says, loud, at: now, changed: c, files, ...(binned.length ? { binned } : {}), key, before, own: 'start' in o.first && !!o.first.start,
       ...(id && after.desk.status === 'running' && deskEnd(after)?.key !== deskEnd(o.before)?.key ? { desk: { id, to: deskEnd(after)?.key ?? null } } : {}),
     }
     if (goesOn) done.pop()
@@ -172,6 +181,7 @@ export function makeUndo(shell: UndoShell) {
     try {
       for (const a of actions) shell.act(a)
       for (const a of filesBackFrom(step.files, shell.state())) shell.act(a)
+      for (const { t, back } of step.binned ?? []) shell.act({ type: 'trash/drop', id: t.id, ...(back ? { back: t } : {}) })
       // It was taken off the running desk by this, and the desk is still on what came after it: back to it, the clock where it is.
       const s = shell.state()
       const e = step.desk && !redo && s.desk.status === 'running' && deskEnd(s)?.key === step.desk.to ? found(s, step.desk.id) : null
@@ -183,10 +193,11 @@ export function makeUndo(shell: UndoShell) {
     const c = changedIn(before, after, now)
     if (c) delete c.settings
     const files = filesChanged(before, after)
-    const any = c || files.length > 0
+    const binned = (step.binned ?? []).filter(({ t }) => before.trash.some((x) => x.id === t.id) !== after.trash.some((x) => x.id === t.id)).map((x) => ({ ...x, back: !x.back }))
+    const any = c || files.length > 0 || binned.length > 0
     const what = step.says.replace(/^([A-Z][a-z ]+): /, (_, did: string) => `${did.toLowerCase()} `)
     const says = !any ? `Changed since, so it stays: ${what}` : `${redo ? 'Done again' : 'Undone'}: ${what}${kept.length ? `. Stays: ${kept.slice(0, 2).join(', ')}` : ''}`
-    if (any) to.push({ says: step.says, loud: step.loud, at: now, changed: c, files, own: false, key: '' })
+    if (any) to.push({ says: step.says, loud: step.loud, at: now, changed: c, files, ...(binned.length ? { binned } : {}), own: false, key: '' })
     shell.note({ says, at: now, next: redo ? 'undo' : 'redo', loud: true })
     return says
   }
@@ -195,8 +206,13 @@ export function makeUndo(shell: UndoShell) {
     /** Somebody did this here, and it is done. */
     acted(action: Action, before: MayorlyState) {
       if (quiet || NOT_OURS.test(action.type) || shell.state() === before) return
-      if (open) return void (open.many = true)
-      open = { before, first: action, many: false }
+      const binned = action.type === 'trash/drop' ? [action.id] : []
+      if (open) {
+        // Several of them out of the trash at once are one act still.
+        open.many ||= !binned.length || !open.binned.length
+        return void open.binned.push(...binned)
+      }
+      open = { before, first: action, many: false, binned }
       queueMicrotask(close)
     },
     undo: () => go(done, undone, false),
