@@ -197,6 +197,24 @@ describe('Siri with Mayorly in front', () => {
     expect([w.said, w.on()]).toEqual([['On do the dishes', 'That was a while ago. Ask again', 'Nothing to undo'], 'do the dishes'])
   })
 
+  it('hears that an alarm was answered whenever that comes, claims nothing for it, and keeps the conversation', async () => {
+    const w = page()
+    const dishes = w.w.id('do the dishes')
+    w.w.waiting = [say('add buy milk')]
+    await w.take()
+    const talk = w.w.talk
+    w.w.now += 3 * 60 * 60_000
+    w.w.waiting = [{ id: 'a1', kind: 'ring', taskId: dishes, text: 'heard', at: T0 }]
+    await w.take()
+    expect(w.w.s.entries.find((e) => e.id === dishes)!.heard).toBe(w.w.now)
+    expect([w.w.said.at(-1), w.w.talk]).toEqual(['Heard', talk])
+    const again = w.w.now + 9 * 60_000
+    w.w.waiting = [{ id: 'a2', kind: 'ring', taskId: dishes, text: String(again) }, { id: 'a3', kind: 'ring', taskId: 'gone', text: 'heard' }]
+    await w.take()
+    expect(w.w.s.entries.find((e) => e.id === dishes)!.remindAt).toBe(again)
+    expect(w.w.said.slice(-2)).toEqual(['It rings again', 'That one is over'])
+    expect(w.w.on()).toBe('write the report')
+  })
   it('has other words read by an AI, and never what came too late to be done', async () => {
     const reads = (r: Room): Step[] => [{ do: 'go', n: [r.tasks.findIndex((t) => t.title === 'do the dishes') + 1] }]
     const { w, take } = page({ reads })

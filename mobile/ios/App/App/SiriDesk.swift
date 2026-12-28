@@ -144,7 +144,7 @@ actor SiriDesk {
         guard let server = Self.reach() else { return .refused }
         await settleShared(server)
         let a = await server.ask(c, talk: UserDefaults.standard.string(forKey: Self.talkKey), within: Self.server, again: Self.again)
-        if case .answered(let answer) = a { await settle(answer) }
+        if case .answered(let answer) = a { await settle(answer, after: c) }
         return a
     }
 
@@ -158,10 +158,10 @@ actor SiriDesk {
     }
 
     /// What the page would have set, had it done this: what rings, what the lock screen shows, the names Siri knows.
-    private func settle(_ a: SiriAnswer) async {
+    private func settle(_ a: SiriAnswer, after c: SiriCommand) async {
         UserDefaults.standard.set(a.talk, forKey: Self.talkKey)
         if let ring = a.ring {
-            await ring.set()
+            await ring.setHere(after: c.id)
             await Self.show(a.glance)
         }
         if let tasks = a.tasks { Self.name(tasks) }

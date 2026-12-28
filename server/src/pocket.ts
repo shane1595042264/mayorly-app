@@ -2,7 +2,7 @@ import type { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { EYE_IDS, IDS, RING_IDS } from '../../src/phone/alarms'
 import { COURSE, shownOf, titled, type Shown } from '../../src/phone/course'
-import { foundOf, ringOf, widgetFile, type Bell, type FoundTask, type WidgetFile } from '../../src/phone/outside'
+import { foundOf, ringOf, widgetFile, type Bell, type Can, type FoundTask, type Rings, type WidgetFile } from '../../src/phone/outside'
 import { siriTasks, type SiriTask } from '../../src/shared/siri'
 import { apnsOf, type Apns, type Push } from './apns.js'
 import { requireAuth, type AuthVars } from './auth.js'
@@ -11,7 +11,7 @@ import { heardOf, isPhone, reduce } from './connector/core.js'
 import { pool } from './db.js'
 import { inTurn } from './document.js'
 import { onTell } from './live.js'
-import { takenIn } from './siri.js'
+import { canOf, takenIn } from './siri.js'
 
 // An iPhone with Mayorly closed. Nothing of Mayorly runs there, so what it rings and shows is what was set the last time
 // it was open, and a task started, paused or put off on a computer since then leaves all of that wrong. So the native
@@ -55,12 +55,12 @@ const CLOCK_MS = 24 * 3_600_000
 const PHONE = 200 * 1024
 
 /** The phone, as its page wrote it down for Siri (siriFile in src/shared/siri.ts). */
-export interface Phone { id: string; name: string; settings: unknown; here?: unknown; orders?: unknown; told?: unknown; force?: number }
+export interface Phone extends Can { id: string; name: string; settings: unknown; here?: unknown; orders?: unknown; told?: unknown; force?: number }
 
 /** All that a closed phone rings and shows. */
 export interface Outside {
   /** All of `clear` go, and these are set. */
-  ring: { clear: number[]; alarms: Bell[] }
+  ring: Rings
   /** The desk on the lock screen; null is none. */
   glance: Shown | null
   widgets: WidgetFile
@@ -75,7 +75,7 @@ export function phoneOf(text: unknown): Phone | null {
   try {
     const p = JSON.parse(text) as Partial<Phone> | null
     if (!p || typeof p !== 'object' || typeof p.id !== 'string' || p.id.length > 80 || !isPhone(p.id) || !p.settings || typeof p.settings !== 'object') return null
-    return { id: p.id, name: typeof p.name === 'string' && p.name && p.name.length <= 60 ? p.name : 'iPhone', settings: p.settings, here: p.here, orders: p.orders, told: p.told, ...(Number.isFinite(p.force) ? { force: p.force } : {}) }
+    return { id: p.id, name: typeof p.name === 'string' && p.name && p.name.length <= 60 ? p.name : 'iPhone', settings: p.settings, here: p.here, orders: p.orders, told: p.told, ...(Number.isFinite(p.force) ? { force: p.force } : {}), ...canOf(p) }
   } catch {
     return null
   }
@@ -93,7 +93,7 @@ export function outside(raw: unknown, phone: Phone, now: number): Outside | 'ahe
   const s = reduce(start, { type: 'desk/tick' }, ctxAt(now, phone.id)).state
   const forced = phone.force ?? null
   return {
-    ring: ringOf(s, now, phone.id, forced !== null),
+    ring: ringOf(s, now, phone.id, forced !== null, phone),
     glance: shownOf(s, now, phone.id, null, forced)?.show ?? null,
     widgets: widgetFile(s, now, phone.id),
     tasks: siriTasks(s),
@@ -130,6 +130,12 @@ function apart(was: Bell[], is: Bell[], now: number): number | null {
   })
   return at.length ? Math.min(...at) : null
 }
+/** The same of the alarms that iOS rings itself, which have an id of their own each. */
+function alarmsApart(was: Rings, is: Rings, now: number): number | null {
+  const [a, b] = [was, is].map((r) => new Map((r.loud ?? []).filter((x) => x.at > now + 1000).map((x) => [x.id, x.at])))
+  const at = [...[...a].filter(([id]) => !b.has(id)), ...[...b].filter(([id]) => !a.has(id))].map(([, t]) => t)
+  return at.length ? Math.min(...at) : null
+}
 
 /**
  * The days both have, with what was due by now late in either. When the plan has a task start says nothing new: that moves
@@ -139,7 +145,10 @@ const daysOf = (w: WidgetFile, from: number, now: number) => JSON.stringify([w.p
 
 /** How soon a phone that was given `was` has to hear of `is`: now for what rings and the desk, later for the lists, or not at all. */
 export function news(was: Outside, is: Outside, now: number): 'now' | 'later' | null {
-  const rings = apart(was.ring.alarms, is.ring.alarms, now)
+  const of = [apart(was.ring.alarms, is.ring.alarms, now), alarmsApart(was.ring, is.ring, now)].filter((t) => t !== null)
+  const rings = of.length ? Math.min(...of) : null
+  // Somebody may be on the way there.
+  if (JSON.stringify(was.ring.places ?? []) !== JSON.stringify(is.ring.places ?? [])) return 'now'
   // One for tomorrow morning is in time later on.
   if (rings !== null && rings < now + 3 * LATER_MS) return 'now'
   if (!goesOn(runOf(was.glance, now), runOf(is.glance, now), (was.glance?.blocks?.length ?? 0) >= COURSE)) return 'now'

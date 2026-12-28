@@ -22,6 +22,9 @@ export const lastKept = (kept: string | null, now: number): number | null => {
 }
 
 let plan = NO_PLAN
+/** How many notifications of the desk and the eyes wait: the places have what is left of iOS's room (alarms.ts). */
+let bells = 0
+export const deskBells = (): number => bells
 /** The one being set: the desk may move again while iOS answers, and then only the last counts. */
 let turn = 0
 let asked = false
@@ -58,6 +61,7 @@ async function scheduleAlarms(s: MayorlyState, device: string, keep: boolean): P
   const next = planned(plan, s, Date.now(), device, forced(Date.now()) !== null)
   if (!next) return
   plan = next
+  bells = next.notifications.length
   try {
     if (keep) localStorage.setItem(KEPT, JSON.stringify([...(plan.last === null ? [] : [plan.last]), ...plan.breaks]))
   } catch {

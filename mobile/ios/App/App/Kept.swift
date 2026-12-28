@@ -11,8 +11,9 @@ import Security
 // it behind a locked screen.
 
 enum Kept {
-    /// By their names on the page (src/phone/shared.ts), and `phone`: where to send a line, and as which phone.
-    static let session = "session", widgets = "widgets", phone = "phone"
+    /// By their names on the page (src/phone/shared.ts), and `phone`: where to send a line, and as which phone. `alarms` are
+    /// the ids of those iOS has taken (AlarmPlugin.swift).
+    static let session = "session", widgets = "widgets", phone = "phone", alarms = "alarms"
     /// What is by name, one of each.
     private static let one = "app.mayorly.kept"
 

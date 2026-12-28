@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
+import { Alarm, ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, MapPin, Minus, MoonStars, NoteBlank, Paperclip, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, placeSaid, ringOfTask, ringSaid, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type FileRef, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
 import { isList } from '../../shared/chores'
 import { tasksMarkdown } from '../../shared/export'
 import { startOfDayIn } from '../../shared/windows'
@@ -13,11 +13,13 @@ import { showToast } from '../toast'
 import type { Seen } from '../flowlist'
 import { daysLeft, daysLeftSaid, tookOf } from '../past'
 import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
+import { AtPlace } from './AtPlace'
 import { RepeatPicker } from './Chores'
 import { KeepAsRecipe } from './Recipes'
 import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
 import { Files } from '../../renderer/src/lib/Files'
 import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
+import { alarmWords, askAlarm, useAlarmLeave } from '../alarmkit'
 import { startFiles } from '../files'
 import { FileLook, lookAt, lookAway, useLook } from './FileLook'
 import { spring } from './motion'
@@ -55,11 +57,14 @@ const Said = ({ show, say, icon, className }: { show?: string; say: string; icon
 )
 
 /** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
-export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files'> & { estimateMin?: number | null }; now: number; tz: string }) {
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait' | 'files' | 'alarm' | 'place' | 'createdAt'> & { estimateMin?: number | null }; now: number; tz: string }) {
   const s = useMayorly()
   const has = hasOf(t, now, tz)
   const tags = t.tags ?? []
-  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length) return null
+  // An alarm says when it rings where that is its due as well.
+  const alarm = t.alarm ? ringOfTask(t, s, now) : null
+  const rings = alarm === null ? has.rings : ringSaid(alarm, now, tz).replace(/^, rings /, '')
+  if (!has.due && !has.from && !rings && !t.place && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait && !t.files?.length) return null
   const waits = t.wait ? waitSaid(s, t.wait) : ''
   return (
     <span className="row-sub marks">
@@ -67,7 +72,8 @@ export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' |
       {has.due && <Said show={has.due.text} say={has.due.said} icon={<CalendarBlank size={13} />} className={has.due.late ? 'is-late' : ''} />}
       {has.from && <Said show={has.from} say={has.from} icon={<SunHorizon size={13} />} />}
       {has.often && <Said show={has.often} say={`comes back ${has.often}`} icon={<Repeat size={13} />} />}
-      {has.rings && <Said show={has.rings} say={`rings ${has.rings}`} icon={<Bell size={13} weight="fill" />} />}
+      {rings && <Said show={rings} say={alarm === null ? `rings ${rings}` : `an alarm, ${rings}`} icon={alarm === null ? <Bell size={13} weight="fill" /> : <Alarm size={14} weight="fill" />} />}
+      {t.place && <Said show={placeSaid(t.place)} say={`rings ${placeSaid(t.place)}`} icon={<MapPin size={13} weight="fill" />} className="is-place" />}
       {t.estimateMin ? <Said show={span(t.estimateMin * MIN)} say={span(t.estimateMin * MIN)} /> : null}
       {has.steps && <Said show={`${has.steps.done}/${has.steps.of}`} say={`${has.steps.done} of ${has.steps.of} steps done`} icon={<ListChecks size={14} />} />}
       {has.notes && <Said say="has notes" icon={<NoteBlank size={13} />} />}
@@ -178,6 +184,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
       <Checklist t={e} />
       <Notes t={e} />
       <Days e={e} now={now} tz={s.settings.calendar.tz} update={update} />
+      <AtPlace s={s} e={e} set={(place) => update({ place })} />
       <div className="task-pair">
         <div>
           <label className="label" htmlFor="task-ledger">Ledger</label>
@@ -404,9 +411,14 @@ const When = ({ type, label, hint, value, onChange }: { type: 'date' | 'datetime
 )
 
 /** When it is due and the first day it may be planned on: a tap for the days said most, a field for the rest. */
-function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; remindAt?: number | null; repeat?: ChoreRepeat | null; rush?: boolean; offCalendar?: boolean }) => void }) {
+function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; remindAt?: number | null; alarm?: boolean; repeat?: ChoreRepeat | null; rush?: boolean; offCalendar?: boolean }) => void }) {
   const [no, setNo] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
+  const leave = useAlarmLeave()
+  const { settings } = current()
+  // One that has nothing to ring at is no alarm: its switch comes with the time.
+  const alarmAt = ringOfTask(e, { settings }, now)
+  const words = !e.alarm ? 'Through silent mode, until you answer it' : !settings.reminders.on ? 'Reminders are off in Settings, so nothing rings.' : alarmWords(leave) ?? 'It rings through silent mode, until you answer it.'
   const days = daysOffered(now, tz)
   const today = days[0].day
   const due = e.due != null ? toFields(e.due, tz) : null
@@ -470,6 +482,11 @@ function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; updat
         {ringsOffered(now, tz, current().settings.reminders.morningMin).map((d) => chip(d.label, e.remindAt === d.at, () => update({ remindAt: d.at })))}
       </div>
       <When type="datetime-local" label="Remind me, day and time" hint="Another time" value={rings ? `${rings.date}T${rings.time}` : ''} onChange={setRings} />
+      {(e.alarm || alarmAt !== null) && (
+        <div className="list task-switches">
+          <div className="row"><Alarm size={20} /><span className="row-main"><span className="row-title">As an alarm{alarmAt !== null && !e.remindAt ? `, ${ringSaid(alarmAt, now, tz).replace(/^, rings /, '')}` : ''}</span><span className="row-sub wrap">{words}</span></span><Toggle on={!!e.alarm} onChange={(alarm) => { update({ alarm }); if (alarm) void askAlarm() }} label="Ring as an alarm" /></div>
+        </div>
+      )}
       <div className="list task-switches">
         <div className="row"><span className="row-main"><span className="row-title">Up next</span><span className="row-sub wrap">Planned ahead of everything that is due</span></span><Toggle on={!!e.rush} onChange={(rush) => update({ rush })} label="Up next, ahead of every due" /></div>
         <div className="row"><span className="row-main"><span className="row-title">On the calendar</span><span className="row-sub wrap">Off, the plan gives it no time</span></span><Toggle on={!e.offCalendar} onChange={(on) => update({ offCalendar: !on })} label="On the calendar" /></div>

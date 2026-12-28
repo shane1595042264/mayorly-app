@@ -5,8 +5,8 @@ import UserNotifications
 // and a line shared from another app (ShareTask). Shared by the app and the share sheet.
 
 struct SiriCommand: Codable, Sendable {
-    /// A task Siri knows by name, words for the command layer, or a line to add as it stands.
-    enum Kind: String, Codable, Sendable { case pick = "switch", say, add }
+    /// A task Siri knows by name, words for the command layer, a line to add as it stands, or an alarm that was answered.
+    enum Kind: String, Codable, Sendable { case pick = "switch", say, add, ring }
     var id = UUID().uuidString
     let kind: Kind
     var taskId: String?
@@ -64,9 +64,32 @@ struct SiriAnswer: Decodable, Sendable {
         var of: String?
         let when: Double
     }
+    /// A task's alarm, which iOS rings itself (AlarmPlugin.swift). Its id is worked out of what it is.
+    struct Loud: Decodable, Sendable {
+        let id: String
+        let title: String
+        let body: String
+        let at: Double
+        let of: String
+        let kind: String
+        let when: Double
+    }
+    /// A task that rings as the phone gets somewhere, or leaves (PlacePlugin.swift).
+    struct Place: Decodable, Sendable {
+        let of: String
+        let title: String
+        let body: String
+        let lat: Double
+        let lng: Double
+        let radius: Double
+        let on: String
+    }
     struct Ring: Decodable, Sendable {
         let clear: [Int]
         let alarms: [Alarm]
+        /// Nil from a server that knows of neither: then what is set of them stands.
+        var loud: [Loud]?
+        var places: [Place]?
     }
     let says: String
     /// The conversation, kept for the next command as it is; nil where nothing was said to the command layer.
@@ -162,11 +185,30 @@ extension SiriAnswer.Alarm {
     }
 }
 
+extension SiriAnswer.Loud {
+    private static let mark = "alarm-"
+
+    /// Those that iOS has not taken as alarms ring as notifications: the share sheet can set none, and iOS takes only so many.
+    static func ordinary(_ all: [SiriAnswer.Loud]) async {
+        let loud = Set(Kept.json([String].self, Kept.alarms) ?? [])
+        let left = all.filter { !loud.contains($0.id) }
+        let names = Set(left.map { mark + $0.id })
+        let center = UNUserNotificationCenter.current()
+        let over = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(mark) && !names.contains($0) }
+        center.removePendingNotificationRequests(withIdentifiers: over)
+        for one in left {
+            let usual = SiriAnswer.Alarm(id: 0, title: one.title, body: one.body, at: one.at, sound: "ring.wav", thread: "reminders", action: "task", extra: SiriAnswer.About(kind: one.kind, of: one.of, when: one.when)).request
+            try? await center.add(UNNotificationRequest(identifier: mark + one.id, content: usual.content, trigger: usual.trigger))
+        }
+    }
+}
+
 extension SiriAnswer.Ring {
-    /// What the page would have set, had it done this.
+    /// What the page would have set, had it done this. The app sets its alarms and places as well (`setHere`).
     func set() async {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: clear.map(String.init))
         for alarm in alarms { try? await center.add(alarm.request) }
+        if let loud { await SiriAnswer.Loud.ordinary(loud) }
     }
 }

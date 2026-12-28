@@ -16,6 +16,8 @@ const NATIVE_FILES = ['mobile/ios/App/App/AuthSession.swift', 'mobile/ios/App/Ap
   'mobile/ios/App/ShareTask/ShareTask.swift', 'mobile/ios/App/ShareTask/SharedText.swift', 'mobile/ios/App/ShareTask/Info.plist', 'mobile/ios/App/ShareTask/ShareTask.entitlements',
   // What goes on while the page is closed, and what of Mayorly is in Control Center and in the phone's search.
   'mobile/ios/App/App/AppDelegate.swift', 'mobile/ios/App/App/Refresh.swift', 'mobile/ios/App/App/PushToken.swift', 'mobile/ios/App/App/Found.swift', 'mobile/ios/App/App/PocketPlugin.swift', 'mobile/ios/App/App/DeskControls.swift', 'mobile/ios/App/DeskWidget/Controls.swift',
+  // A task's alarm, and what rings at a place.
+  'mobile/ios/App/App/AlarmPlugin.swift', 'mobile/ios/App/App/PlacePlugin.swift',
   'src/phone/public/focus-done.wav',
 ]
 

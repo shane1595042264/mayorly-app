@@ -1,7 +1,7 @@
 import { dayEdges, findTasks, onDeskId, prefixClerk, todayOf, type Entry, type MayorlyState } from '../core/index'
 import { DAY_MIN, timeLabel, wallMinutes } from '../shared/daylayout'
 import { COUCH_COLOR, taskColor } from '../shared/pulse'
-import { alarmsOf, EYE_IDS, IDS, RING_IDS, ringAlarms, type Alarm } from './alarms'
+import { alarmsOf, EYE_IDS, IDS, loudOf, placeRings, RING_IDS, ringAlarms, type Alarm, type Loud, type PlaceRing } from './alarms'
 import { shownOf, titled, type Shown } from './course'
 
 // What the iPhone rings and shows of Mayorly outside its app, for the server, which works it out while the app is closed
@@ -94,8 +94,18 @@ const bell = ({ id, title, body, schedule, sound, threadIdentifier: thread, acti
   ...(about ? { extra: { kind: about.kind, when: about.when, ...(about.of ? { of: about.of } : {}) } } : {}),
 })
 
+/** What this phone's app can do by itself besides notifications, as its page wrote it down (siriFile in shared/siri.ts); one from before says neither. */
+export interface Can {
+  /** iOS lets it set alarms (alarmkit.ts). */
+  loud?: boolean
+  /** It has iOS watch places (places.ts). */
+  places?: boolean
+}
+/** `loud` and `places` are there for a phone that can: the alarms and the places to be set, and all others of either go. */
+export interface Rings { clear: number[]; alarms: Bell[]; loud?: Loud[]; places?: PlaceRing[] }
+
 /** All that rings on a phone for the desk, the eyes and the reminders: every one of `clear` goes, and these are set. `forced`: its force mode has the eye breaks. */
-export const ringOf = (s: MayorlyState, now: number, device: string, forced = false): { clear: number[]; alarms: Bell[] } => ({
-  clear: [...IDS, ...EYE_IDS, ...RING_IDS],
-  alarms: [...alarmsOf(s, now, device, null, forced).notifications, ...ringAlarms(s, now)].map(bell),
-})
+export function ringOf(s: MayorlyState, now: number, device: string, forced = false, can: Can = {}): Rings {
+  const alarms = [...alarmsOf(s, now, device, null, forced).notifications, ...ringAlarms(s, now, can.loud)].map(bell)
+  return { clear: [...IDS, ...EYE_IDS, ...RING_IDS], alarms, ...(can.loud ? { loud: loudOf(s, now) } : {}), ...(can.places ? { places: placeRings(s, now, alarms.length) } : {}) }
+}

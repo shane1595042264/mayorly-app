@@ -138,6 +138,14 @@ describe('whether a phone has to hear of it', () => {
     // The task on the desk by another name.
     const called = as(phone, { type: 'entry/update', id: idOf(phone, 'do the dishes'), patch: { title: 'do all the dishes' } }, now, 'mac-1')
     expect(news(was, of(called, now, phone), now)).toBe('now')
+    // An alarm has an id of its own, and a place no time at all.
+    const pills = as(phone, { type: 'entry/capture', text: 'alarm in 40 minutes to take the pills' }, now, 'mac-1')
+    const can = (s: MayorlyState, at: number) => outside(sent(s), { ...phoneIn(phone), loud: true, places: true }, at) as Exclude<ReturnType<typeof outside>, 'ahead' | null>
+    expect(can(pills, now).ring.loud).toHaveLength(1)
+    expect(news(can(phone, T0 + MIN), can(pills, now), now)).toBe('now')
+    expect(news(can(pills, now), can(pills, now + 5 * MIN), now + 5 * MIN)).toBeNull()
+    const shop = as(phone, { type: 'entry/update', id: idOf(phone, 'water the ferns'), patch: { place: { name: 'Garden centre', lat: 10, lng: -40, radius: 300, on: 'arrive' } } }, now, 'mac-1')
+    expect(news(can(phone, T0 + MIN), can(shop, now), now)).toBe('now')
     const ledger = as(idle, { type: 'ledger/create', name: 'Garden', criterion: 'plants', glyph: 'plant' }, now, 'mac-1')
     expect(news(of(idle, now), of(ledger, now, idle), now)).toBe('later')
   })

@@ -92,11 +92,13 @@ extension SiriDesk {
     func catchUp(within seconds: Double) async -> Bool {
         await turn()
         defer { over() }
-        guard let server = Self.reach(), let now = await server.outside(within: seconds), !Task.isCancelled else { return false }
+        guard let server = Self.reach() else { return false }
+        await AlarmAnswer.tell(server)
+        guard let now = await server.outside(within: seconds), !Task.isCancelled else { return false }
         // Opened meanwhile: the page is at it.
         if await Self.inFront() { return true }
         Refresh.hasSet(now.revision)
-        await now.ring.set()
+        await now.ring.setHere()
         if WidgetFile.read() != now.widgets, let data = try? JSONEncoder().encode(now.widgets), (try? Kept.put(Kept.widgets, data)) == true { Self.drawAnew() }
         // iOS lets one be put up from here for nobody but Siri, so this changes the one that is there, or takes it away.
         if let glance = now.glance {

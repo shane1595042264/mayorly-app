@@ -56,6 +56,8 @@
 		6FAFD674FDEF3B17AB72ACAF /* PushToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E478602DE7C4E29106D4958 /* PushToken.swift */; };
 		6712B5F3AC3B1E73BB48F547 /* Found.swift in Sources */ = {isa = PBXBuildFile; fileRef = D26A34A5BDA2AB4486B8E1F0 /* Found.swift */; };
 		73A5C3E3A1C265F5C6A301B3 /* PocketPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 155BF8B27C7D4563B68E8FED /* PocketPlugin.swift */; };
+		98ECA8F732BDA9976049A816 /* PlacePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B13BDA1D0A712299002BBE9 /* PlacePlugin.swift */; };
+		518DD6368EBC350AE3E501AD /* AlarmPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 698DBC8D3B368324896A1B08 /* AlarmPlugin.swift */; };
 		E1F7C20BCEA700F8F08018B2 /* DeskControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEB19BA832B15B0B5308212A /* DeskControls.swift */; };
 		412EEF70992A4AA369C239F6 /* DeskControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEB19BA832B15B0B5308212A /* DeskControls.swift */; };
 		68F0E00AA39D36A8AEEE8884 /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10742025D755E0620B4011 /* Controls.swift */; };
@@ -142,6 +144,8 @@
 		4E478602DE7C4E29106D4958 /* PushToken.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushToken.swift; sourceTree = "<group>"; };
 		D26A34A5BDA2AB4486B8E1F0 /* Found.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Found.swift; sourceTree = "<group>"; };
 		155BF8B27C7D4563B68E8FED /* PocketPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PocketPlugin.swift; sourceTree = "<group>"; };
+		4B13BDA1D0A712299002BBE9 /* PlacePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlacePlugin.swift; sourceTree = "<group>"; };
+		698DBC8D3B368324896A1B08 /* AlarmPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmPlugin.swift; sourceTree = "<group>"; };
 		EEB19BA832B15B0B5308212A /* DeskControls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeskControls.swift; sourceTree = "<group>"; };
 		DD10742025D755E0620B4011 /* Controls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -205,6 +209,8 @@
 				4E478602DE7C4E29106D4958 /* PushToken.swift */,
 				D26A34A5BDA2AB4486B8E1F0 /* Found.swift */,
 				155BF8B27C7D4563B68E8FED /* PocketPlugin.swift */,
+				4B13BDA1D0A712299002BBE9 /* PlacePlugin.swift */,
+				698DBC8D3B368324896A1B08 /* AlarmPlugin.swift */,
 				EEB19BA832B15B0B5308212A /* DeskControls.swift */,
 				2258E234648A8090114CC558 /* Kept.swift */,
 				8A004B5D64CF64DABEBAD1E7 /* Shown.swift */,
@@ -421,6 +427,8 @@
 				6FAFD674FDEF3B17AB72ACAF /* PushToken.swift in Sources */,
 				6712B5F3AC3B1E73BB48F547 /* Found.swift in Sources */,
 				73A5C3E3A1C265F5C6A301B3 /* PocketPlugin.swift in Sources */,
+				98ECA8F732BDA9976049A816 /* PlacePlugin.swift in Sources */,
+				518DD6368EBC350AE3E501AD /* AlarmPlugin.swift in Sources */,
 				E1F7C20BCEA700F8F08018B2 /* DeskControls.swift in Sources */,
 				1FE7979570744CDC81C7AB11 /* Kept.swift in Sources */,
 				0C0703536E373853F084DAAF /* Shown.swift in Sources */,
