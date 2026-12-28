@@ -9,6 +9,7 @@ import { commitOf } from './health.js'
 import { letGo } from './live.js'
 import { dropOldSessions } from './sessions.js'
 import { startPush } from './push.js'
+import { startPocket } from './pocket.js'
 
 let server: ServerType | null = null
 
@@ -40,6 +41,7 @@ server = serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
 })
 void startFeedback()
 void startPush()
+void startPocket()
 
 const DAY_MS = 86_400_000
 const sweep = () => {

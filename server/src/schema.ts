@@ -190,4 +190,21 @@ export const SCHEMA = `
       seen_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+    -- iPhones that are told when something they would ring or show has changed (pocket.ts): Apple's token for the phone
+    -- and the one for its lock screen, the settings it keeps to itself, and when it last had an answer or a word.
+    CREATE TABLE IF NOT EXISTS pockets (
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      device text NOT NULL,
+      token text NOT NULL,
+      built boolean NOT NULL,
+      live text,
+      writer text,
+      phone jsonb NOT NULL,
+      session uuid,
+      token_version integer NOT NULL,
+      heard timestamptz NOT NULL DEFAULT now(),
+      seen_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, device)
+    );
+    CREATE INDEX IF NOT EXISTS pockets_token ON pockets (token);
 `
