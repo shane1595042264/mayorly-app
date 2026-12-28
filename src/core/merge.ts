@@ -213,8 +213,9 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   const bothEntry: Both = (key, was, mine, theirs) =>
     key === 'ledgerId' && !incoming.ledgers.some((x) => x.id === was) && ledgerIds.has(mine as Id) ? mine : bothTask(key, was, mine, theirs)
   const theirEntry = (l: Entry, t: Entry, was?: Entry) => (was ? threeWay(was, l, t, bothEntry) : t)
-  // The ledger an entry was in that is gone took it to another by itself, and dragging one numbers them all anew.
-  const sameEntry = (was: Entry, is: Entry) => (was.ledgerId === null || ledgerIds.has(was.ledgerId) ? sameBut('order') : sameBut('order', 'ledgerId', 'clerkFiled'))(was, is)
+  // The ledger an entry was in that is gone took it to another by itself, dragging one numbers them all anew, and where
+  // one stood is forgotten after a while.
+  const sameEntry = (was: Entry, is: Entry) => (was.ledgerId === null || ledgerIds.has(was.ledgerId) ? sameBut('order', 'was') : sameBut('order', 'was', 'ledgerId', 'clerkFiled'))(was, is)
   // A restore counts as a making: an entry put back since the last sync is kept, like a new one.
   const merged = mergeDeletable(local.entries, incoming.entries, since, (e) => Math.max(e.createdAt, e.restoredAt ?? 0), (l, t, was) => {
     const history = unionLogs(l.history ?? [], t.history ?? [], (l) => l, e => e.at)
@@ -222,7 +223,10 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
     const cleared = latest(l) !== latest(t) ? (latest(l) > latest(t) ? l : t) : (l.doneAt !== null) !== (t.doneAt !== null) ? (l.doneAt !== null ? l : t) : null
     const grown = cleared ?? (l.tomatoes > t.tomatoes ? l : t)
     // Whether it is cleared is the later clear's to say, and its tomatoes the copy's that has more; everything else, the side that changed it.
-    return { ...(was ? theirEntry(l, t, was) : cleared ?? t), doneAt: grown.doneAt, tomatoes: grown.tomatoes, history }
+    // And where it stood is of that clearing, whoever changed what else.
+    const { was: _, ...both } = was ? theirEntry(l, t, was) : cleared ?? t
+    const stood = [grown, l, t].find((e) => e.was && e.was.at === grown.doneAt)?.was
+    return { ...both, doneAt: grown.doneAt, tomatoes: grown.tomatoes, history, ...(stood ? { was: stood } : {}) }
   }, base?.entries, sameEntry)
   // The trash is a log: the later deletion of an id wins. A live entry restored after that
   // deletion stays live and leaves the trash; otherwise the trash takes it off the list.
@@ -230,7 +234,7 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   // agreed on, one that is older than that. What was typed on an entry before its deletion was heard of goes into the
   // trash with it.
   const inBase = (list: MayorlyState['trash'] | MayorlyState['entries'] | undefined, id: Id) => list?.find((x) => x.id === id)
-  const sameTrash = sameBut('ledgerId', 'clerkFiled', 'tomatoes')
+  const sameTrash = sameBut('ledgerId', 'clerkFiled', 'tomatoes', 'was')
   const kept_ = (mine: MayorlyState, other: MayorlyState) => mine.trash.filter((x) => {
     if (inBase(other.trash, x.id) || inBase(other.entries, x.id)) return true
     if (!base) return mine === incoming || x.deletedAt >= since

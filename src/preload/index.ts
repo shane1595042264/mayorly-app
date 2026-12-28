@@ -88,6 +88,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   whatsNew: () => ipcRenderer.invoke(IPC.whatsNew),
   seenBuild: () => ipcRenderer.send(IPC.seenBuild),
   exportState: () => ipcRenderer.invoke(IPC.exportState),
+  print: (html) => ipcRenderer.invoke(IPC.print, html),
   pickImport: () => ipcRenderer.invoke(IPC.pickImport),
   runImport: (actions) => ipcRenderer.invoke(IPC.runImport, actions),
   importOwn: (state, how) => ipcRenderer.invoke(IPC.importOwn, state, how),

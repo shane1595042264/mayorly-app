@@ -2,14 +2,16 @@ import { pasted, takenBack, type Pasted } from '../../../shared/import'
 import { isEnter } from '../../../shared/ime'
 import { isList } from '../../../shared/lines'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, BookmarkSimple, Check, Copy, MagnifyingGlass, Moon, Play, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
+import { Reorder } from 'motion/react'
+import { ArrowCounterClockwise, BookmarkSimple, CalendarCheck, Check, Copy, MagnifyingGlass, Moon, Play, Printer, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
 import {
-  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type Entry, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
+  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
 } from '@core/index'
 import { FIND_HOW, FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, keptAs, movedBy, nameFor, todaySaid, viewsOf, withoutView, withView, worthKeeping } from '../../../shared/flowview'
+import { byThePlan, movesTo } from '../../../shared/ordering'
 import { bridge } from '../bridge'
-import { Grip } from '../lib/Grip'
+import { say } from '../lib/a11y'
+import { Drops, useDrop } from '../lib/Drops'
 import { hotkeyLabel } from '../lib/keys'
 import { ArtIcon, Pixel } from '../lib/Pixel'
 import { aiReads, dispatch, useAi, useNow } from '../store'
@@ -17,9 +19,11 @@ import { Tomatoes } from './Tomatoes'
 import { DayRun, type Run } from './DayRun'
 import { EntryHistory } from './EntryHistory'
 import { Supersets } from './Supersets'
+import { printTasks } from '../lib/print'
 import { tip } from '../lib/tips'
+import { useDraft } from '../lib/useDraft'
 import { onFlowView, onWholeFlow, requestDeckTab } from '../lib/deckTab'
-import { MarkStrip, rowProps, TaskCells, useTaskList, type TaskList } from './TaskList'
+import { DragRow, MarkStrip, PlainRow, useTaskList } from './TaskList'
 import { EXAMPLES } from '../../../shared/words'
 
 /** The view and the order the flow was left in, while the app runs and on this computer after. */
@@ -95,7 +99,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   // Re-sync the local drag order whenever the flow itself changes.
   useEffect(() => setIds(flow.map((e) => e.id)), [key])
 
-  const [draft, setDraft] = useState('')
+  // A line begun and not added yet is here again as the deck comes back.
+  const [draft, setDraft] = useDraft('flow:add')
   const filing = draft.trim() ? readLine(draft, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) : null
   const filedTo = s.ledgers.find((l) => l.id === filing?.ledgerId)
 
@@ -129,6 +134,17 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     const to = movedBy(s, groups, order, id, by)
     if (to !== null) dispatch({ type: 'entry/move', id, toIndex: to })
   }
+  /** The moves that put your own order into the calendar's; none where they are the same, and none while nothing is planned. */
+  const toPlan = useMemo(() => movesTo(flow.map((e) => e.id), byThePlan(s, Date.now())), [key, s.calendar])
+  const [inOrder, setInOrder] = useState(false)
+  const orderByPlan = () => {
+    look({ order: 'yours' })
+    for (const m of toPlan) dispatch({ type: 'entry/move', ...m })
+    if (toPlan.length) return say(`The flow is in the plan's order, ${toPlan.length} ${toPlan.length === 1 ? 'task' : 'tasks'} moved`)
+    say('The flow is in the plan\'s order already')
+    setInOrder(true)
+    setTimeout(() => setInOrder(false), 2500)
+  }
   const list = useTaskList(s, shown, ({ action, id }) => {
     if (action === 'list.new') document.getElementById('flow-add')?.focus()
     else if (action === 'list.blitz') start()
@@ -145,6 +161,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
       else box.current?.focus()
     }
     else if (action === 'list.order') look({ order: FLOW_ORDERS[(FLOW_ORDERS.findIndex((o) => o.id === order) + 1) % FLOW_ORDERS.length].id })
+    else if (action === 'list.byPlan') orderByPlan()
     else if (action === 'list.search') box.current?.focus()
     else if (action === 'list.plan') setRun('plan')
     else if (action === 'list.close') setRun('close')
@@ -155,7 +172,13 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     else if (id && action === 'list.moveUp') move(id, -1)
     else return false
     return true
-  }, history === null && sets === null && run === null, (tag) => setWords((was) => (was.trim() === `#${tag}` ? '' : `#${tag}`)))
+  }, history === null && sets === null && run === null, (tag) => setWords((was) => (was.trim() === `#${tag}` ? '' : `#${tag}`)), (only) => {
+    // As it is on the screen: its view, its groups and its order, and of those what is marked.
+    const name = words.trim() ? `${FLOW_VIEWS.find((v) => v.id === view)!.label}: ${words.trim()}` : on?.name ?? (view === 'all' ? 'The flow' : FLOW_VIEWS.find((v) => v.id === view)!.label)
+    printTasks(s, name, groups.map((g) => ({ ...g, tasks: g.tasks.filter((e) => !only || only.includes(e.id)) })))
+  })
+
+  const drop = useDrop(s, list.marks, shown, (id, toIndex) => dispatch({ type: 'entry/move', id, toIndex }), () => setIds(flow.map((x) => x.id)))
 
   if (history !== null) return <EntryHistory s={s} initialOpen={history} back={() => setHistory(null)} />
   if (sets !== null) return <Supersets s={s} open={sets} back={() => setSets(null)} />
@@ -201,6 +224,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
               <Play size={16} /> {view === 'today' ? 'Start on today' : 'Start the flow'}
             </button>
             <button type="button" className="icon-btn flow-copy" disabled={shown.length === 0} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
+            <button type="button" className="icon-btn flow-copy" disabled={shown.length === 0} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
           </div>
           {came && (
             <p className="field-help" role="status">
@@ -233,6 +257,9 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <select className="flow-order" value={order} aria-label="In which order" onChange={(e) => { look({ order: e.target.value as FlowOrder }); e.currentTarget.blur() }} {...tip('list.order', 'turn to another order')}>
               {FLOW_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
+            {/* Once, and never by itself: the order is yours. */}
+            <button type="button" className="icon-btn flow-plan" disabled={toPlan.length === 0} aria-label="Order by the plan" title={toPlan.length ? 'Puts your order into the order the calendar has them in, once' : 'Your order is the plan\'s already'} onClick={orderByPlan} {...tip('list.byPlan', 'put the flow in the plan\'s order')}><CalendarCheck size={16} /></button>
+            {inOrder && <span className="field-help" aria-hidden>In the plan's order already.</span>}
             {(keptViews.length > 0 || worthKeeping({ view, order, words })) && (
               <div className="flow-kept">
                 {keptViews.map((v) => (
@@ -271,11 +298,11 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             {s.ledgers.length === 0 && <p>No ledgers yet: a ledger is a part of your life that tasks are filed under. Write one or three on the Shelf (press 3).</p>}
           </div>
         ) : whole ? (
-          <Reorder.Group axis="y" values={ids} onReorder={setIds} className="flow-list" as="ol">
+          <Reorder.Group axis="y" values={ids} onReorder={(to) => { if (!drop.over()) setIds(to) }} className="flow-list" as="ol">
             {ids.map((id, i) => {
               const e = byId.get(id)
               return e ? (
-                <Row key={id} l={list} e={e} n={i + 1} live={live === id} now={now} of={ids.length} move={(toIndex) => dispatch({ type: 'entry/move', id, toIndex })} />
+                <DragRow key={id} l={list} e={e} at={i} of={ids.length} live={live === id} now={now} look={list.look(e, live === id, now)} drop={drop} />
               ) : null
             })}
           </Reorder.Group>
@@ -292,16 +319,14 @@ export function FlowTab({ s }: { s: MayorlyState }) {
               )}
               <ol className="flow-list" aria-label={g.title ?? 'Tasks'}>
                 {g.tasks.map((e) => (
-                  <li key={e.id} {...rowProps(list, e, now, live === e.id)} data-plain={g.at ? undefined : ''} data-at={g.at ? '' : undefined}>
-                    <TaskCells l={list} e={e} n={shown.indexOf(e.id) + 1} live={live === e.id} now={now}
-                      grip={g.at && <span className="row-at mono num" title="When the calendar has it on">{clockText(g.at.get(e.id)!, s.settings.calendar.tz)}</span>} />
-                  </li>
+                  <PlainRow key={e.id} l={list} e={e} at={shown.indexOf(e.id)} live={live === e.id} now={now} look={list.look(e, live === e.id, now)} when={g.at && clockText(g.at.get(e.id)!, s.settings.calendar.tz)} />
                 ))}
               </ol>
             </Fragment>
           ))
         )}
         <MarkStrip l={list} />
+        <Drops s={s} drop={drop} />
       </section>
 
       <aside className="flow-side">
@@ -384,17 +409,5 @@ function SupersetList({ s, open }: { s: MayorlyState; open: (id: Id | 'new') => 
         </ul>
       )}
     </section>
-  )
-}
-
-function Row({ l, e, n, of, live, now, move }: { l: TaskList; e: Entry; n: number; of: number; live: boolean; now: number; move: (to: number) => void }) {
-  const controls = useDragControls()
-  return (
-    <Reorder.Item value={e.id} dragListener={false} dragControls={controls} onDragEnd={() => move(n - 1)} {...rowProps(l, e, now, live)}>
-      <TaskCells
-        l={l} e={e} n={n} now={now} live={live}
-        grip={<Grip what={e.title} at={n - 1} of={of} move={move} grab={(ev) => controls.start(ev)} />}
-      />
-    </Reorder.Item>
   )
 }

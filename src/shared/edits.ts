@@ -295,7 +295,7 @@ export function restoreEntry(d: Draft, idIn: string) {
   if (!live && !d.s.trash.some((e) => e.id === id)) throw new ToolError(`No cleared or deleted entry has the id ${idIn}. mayorly_list_history gives ids.`)
   d.do(live ? { type: 'entry/reopen', id } : { type: 'entry/restore', id })
   const e = openOr(d.s, id)
-  return { summary: `"${e.title}" is ${live ? 'open again' : 'back from the trash'}, at the end of the flow.`, entry: entryFull(d.s, e, d.ctx.now) }
+  return { summary: `"${e.title}" is ${live ? 'open again' : 'back from the trash'}, where it stood in the flow.`, entry: entryFull(d.s, e, d.ctx.now) }
 }
 
 export function emptyTrash(d: Draft, id: string | undefined) {

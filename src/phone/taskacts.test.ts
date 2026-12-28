@@ -125,7 +125,7 @@ describe('a thing on the couch', () => {
 })
 
 describe('one that is over', () => {
-  it('is opened again at the end of the flow, and Undo clears it again without paying twice', () => {
+  it('is opened again where it stood in the flow, and Undo clears it again without paying twice', () => {
     const it = id('water the ferns')
     startTask(it)
     vi.setSystemTime(Date.now() + 60 * 60_000)
@@ -135,7 +135,7 @@ describe('one that is over', () => {
     const had = coins()
     expect(had).toBeGreaterThan(0)
     reopenTask(it)
-    expect([flow(), said.text, said.still()]).toEqual([['book the dentist', 'sort the photos', 'water the ferns'], 'water the ferns is open again', true])
+    expect([flow(), said.text, said.still()]).toEqual([['water the ferns', 'book the dentist', 'sort the photos'], 'water the ferns is open again', true])
     said.undo()
     expect([entry('water the ferns')!.doneAt !== null, coins(), said.still()]).toEqual([true, had, false])
   })

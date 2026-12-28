@@ -102,6 +102,20 @@ export interface Entry {
   by?: string
   /** What was written under it on a shared ledger's list, the oldest first (core/talk.ts). */
   talk?: Said[]
+  /** Of one that was cleared or deleted: where it stood, for the day it is brought back (core/stood.ts). */
+  was?: Stood
+}
+
+/** Where a task stood as it was cleared or deleted, `at`: the two it was between in the flow, null where there was none. */
+export interface Stood {
+  at: Epoch
+  above: Id | null
+  under: Id | null
+  /** Its places in supersets, which one that is deleted leaves. */
+  slots?: { superset: Id; at: number; slot: SupersetSlot }[]
+  /** What the clerk had pinned for it, which went with it, and which events of the person's own were its. */
+  pins?: CalEvent[]
+  events?: Id[]
 }
 
 /** A line under a task on a shared list: by whom (missing is the person whose list it is), and on which ledger's list, since a task may be moved to another. */

@@ -123,7 +123,7 @@ export function deleteTask(id: string) {
   })
 }
 
-/** Cleared after all not done: open again, at the end of the flow. Undo clears it again, and nothing is paid twice for it. */
+/** Cleared after all not done: open again, where it stood in the flow. Undo clears it again, and nothing is paid twice for it. */
 export function reopenTask(id: string) {
   const t = taskById(current(), id)
   if (!t) return
@@ -143,7 +143,7 @@ export function reopenTask(id: string) {
   showToast(`${title} is open again`, { name: title, undo: () => act({ type: 'entry/complete', id }), still: () => openEntry(id) !== null })
 }
 
-/** Out of the trash, to where it was: open at the end of the flow, or among the cleared ones. */
+/** Out of the trash, to where it was: open in its old place in the flow, or among the cleared ones. */
 export function restoreTask(id: string) {
   const s = current()
   const e = s.trash.find((x) => x.id === id)

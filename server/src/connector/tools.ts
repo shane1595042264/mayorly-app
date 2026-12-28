@@ -111,7 +111,7 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
 
   server.registerTool('mayorly_restore_entry', {
     title: 'Put an entry back',
-    description: 'Opens a cleared entry again, or brings a deleted one back from the trash. It goes to the end of the flow. Ids come from mayorly_list_history.',
+    description: 'Opens a cleared entry again, or brings a deleted one back from the trash. It stands where it stood in the flow, as far as that is still known. Ids come from mayorly_list_history.',
     inputSchema: z.strictObject({ entry_id: id('The entry id.') }),
     annotations: EDIT,
   }, async ({ entry_id }) => guarded('mayorly_restore_entry', () => write((raw, now) => restoreEntry(raw, entry_id, now))))

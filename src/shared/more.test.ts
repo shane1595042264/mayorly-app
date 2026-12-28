@@ -380,7 +380,7 @@ describe('doing it', () => {
     expect(w.run({ do: [{ op: 'add_rule', text: 'Emails to Ana are work' }] })).toBe('A new filing rule: Emails to Ana are work')
     expect(w.run({ do: [{ op: 'delete', id: 'e2' }] })).toBe('Deleted Fix the sink')
     expect(w.run({ do: [{ op: 'restore', id: 't1' }] })).toBe('Back from the trash: Fix the sink')
-    expect(w.run({ do: [{ op: 'to_couch', id: 'e2' }] })).toBe('Now on the couch list: Call the bank')
+    expect(w.run({ do: [{ op: 'to_couch', id: 'e2' }] })).toBe('Now on the couch list: Fix the sink')
     expect(w.run({ do: [{ op: 'empty_trash' }] })).toBe('The trash is empty: 1 task is gone for good')
   })
 
@@ -496,7 +496,7 @@ describe('what is asked first', () => {
     // Three at once are done; more than anybody can look over is asked.
     w.do({ type: 'entry/restore', id: w.s.trash[0].id })
     expect(w.tried({ do: ['e1', 'e2', 'e3'].map((id) => ({ op: 'delete', id })) })).toMatchObject({ first: false })
-    expect(w.tried({ do: ['e1', 'e2', 'e3', 'e4'].map((id) => ({ op: 'done', id })) })).toMatchObject({ first: true, ask: 'Clear Write the report, Fix the sink, Renew the passport and Call the bank?' })
+    expect(w.tried({ do: ['e1', 'e2', 'e3', 'e4'].map((id) => ({ op: 'done', id })) })).toMatchObject({ first: true, ask: 'Clear Write the report, Fix the sink, Call the bank and Renew the passport?' })
   })
 
   it('asks which one where several fit alike', () => {

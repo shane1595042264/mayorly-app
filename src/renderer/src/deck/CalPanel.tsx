@@ -6,6 +6,7 @@ import { dayAt } from '@core/when'
 import { dayTimeLabel, runningOn, troubleWords, whenLabel, type Trouble, type Worked } from '../../../shared/daylayout'
 import { isEnter } from '../../../shared/ime'
 import { tip } from '../lib/tips'
+import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
 import type { Item, Named } from './CalGrid'
 import { TaskSheet } from './TaskList'
@@ -121,6 +122,12 @@ function Name({ e, title, naming, done }: { e: Entry; title: string; naming: num
     done()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [naming])
+  const keep = () => {
+    if (text?.trim() && text.trim() !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title: text } })
+    setText(null)
+  }
+  // Another item picked with a key, or the deck closed by its own, takes the box away with the cursor in it.
+  useLeave(keep)
   if (text === null) return <p className="cal-sel-title" onDoubleClick={start} title="Double-click to rename">{title}</p>
   return (
     <input
@@ -129,10 +136,7 @@ function Name({ e, title, naming, done }: { e: Entry; title: string; naming: num
       value={text}
       aria-label="Name"
       onChange={(ev) => setText(ev.target.value)}
-      onBlur={() => {
-        if (text.trim() && text.trim() !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title: text } })
-        setText(null)
-      }}
+      onBlur={keep}
       onKeyDown={(ev) => {
         if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
         if (ev.key === 'Escape') setText(null)

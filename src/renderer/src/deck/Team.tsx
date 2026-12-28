@@ -4,10 +4,13 @@ import type { MayorlyState, TeamSettings } from '@core/index'
 import { PLAN_IDS, PLAN_NAME, type PlanId } from '../../../shared/ai/plans'
 import type { AskWho } from '../../../shared/ask'
 import { LEADS, mates, ROLE, wroteWords, type AiSession, type JobView, type LeadId, type TeamState, type TeamView } from '../../../shared/team'
+import { isEnter } from '../../../shared/ime'
 import { howLong, spentUntil, whenOf, type UsageView } from '../../../shared/usage'
 import { bridge } from '../bridge'
 import { PLAN_LOOK } from '../lib/planLook'
 import { sfx } from '../lib/sound'
+import { tip } from '../lib/tips'
+import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
 import { SetUp } from './AiOrder'
 import { AskerMark } from './Askers'
@@ -94,13 +97,14 @@ function Ready({ v, lead }: { v: TeamView; lead: LeadId }) {
   return <span className="ai-one-is" role="status"><ArrowsClockwise size={14} className="ai-turns" aria-hidden /> Setting it up</span>
 }
 
-/** What one is for, in the person's words; kept as they leave it. */
+/** What one is for, in the person's words; kept as they leave it, or as it goes. */
 function Role({ id, value, set }: { id: PlanId; value: string; set: (role: string) => void }) {
   const [text, setText] = useState(value)
   const keep = () => {
     if (text.trim() !== value) set(text.trim())
   }
-  return <input value={text} maxLength={200} placeholder={ROLE[id]} aria-label={`What ${PLAN_NAME[id]} is for`} onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()} />
+  useLeave(keep)
+  return <input value={text} maxLength={200} placeholder={ROLE[id]} aria-label={`What ${PLAN_NAME[id]} is for`} onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()} />
 }
 
 const STATE: Record<TeamState, { icon: Icon; says: string }> = { runs: { icon: Play, says: 'On it' }, done: { icon: Check, says: 'Done' }, failed: { icon: X, says: 'Not done' }, stopped: { icon: Stop, says: 'Stopped' } }
@@ -140,18 +144,25 @@ function Job({ j, now }: { j: JobView; now: number }) {
 }
 
 const SOME = 8
-/** `by`: only one AI's; a card's own button sets it. */
-export function Sessions({ v, now, by, setBy }: { v: TeamView; now: number; by: PlanId | null; setBy: (by: PlanId | null) => void }) {
-  const [more, setMore] = useState(false)
+/** Those on the page: of one AI alone, and the first few until all are asked for. Its keys go down the same ones (AiTab.tsx). */
+export function sessionsShown(v: TeamView, by: PlanId | null, more: boolean): { has: PlanId[]; only: PlanId | null; all: AiSession[]; some: AiSession[] } {
   const has = PLAN_IDS.filter((id) => v.sessions.some((x) => x.by === id))
   const only = by && has.includes(by) ? by : null
   const all = v.sessions.filter((x) => !only || x.by === only)
+  return { has, only, all, some: more ? all : all.slice(0, SOME) }
+}
+export const sessionRow = (x: AiSession) => `session:${x.by}:${x.id}`
+export const openSession = (x: AiSession) => { sfx.tick(); bridge.team?.open(x.by, x.id) }
+
+/** `by`: only one AI's; a card's own button sets it. `sel`: the row the keys are on. */
+export function Sessions({ v, now, by, setBy, more, setMore, sel }: { v: TeamView; now: number; by: PlanId | null; setBy: (by: PlanId | null) => void; more: boolean; setMore: (more: boolean) => void; sel: string | null }) {
+  const { has, only, all, some } = sessionsShown(v, by, more)
   if (!v.sessions.length) return null
   return (
     <section className="ai-order ai-sessions" aria-label="Sessions">
       <header>
         <h3>Sessions</h3>
-        <p>Pinned ones first, then the last two weeks. A click opens one in its own app.</p>
+        <p>Pinned ones first, then the last two weeks. A click or Enter opens one in its own app.</p>
         {has.length > 1 && (
           <div className="seg" role="group" aria-label="Whose">
             <button type="button" className={only ? '' : 'on'} aria-pressed={!only} onClick={() => setBy(null)}>All</button>
@@ -160,17 +171,17 @@ export function Sessions({ v, now, by, setBy }: { v: TeamView; now: number; by: 
         )}
       </header>
       <ul>
-        {(more ? all : all.slice(0, SOME)).map((x) => <Session key={`${x.by}:${x.id}`} x={x} now={now} />)}
+        {some.map((x) => <Session key={sessionRow(x)} x={x} now={now} selected={sel === sessionRow(x)} />)}
       </ul>
       {all.length > SOME && <button type="button" className="btn small" onClick={() => setMore(!more)}>{more ? 'Show fewer' : `Show all ${all.length}`}</button>}
     </section>
   )
 }
 
-function Session({ x, now }: { x: AiSession; now: number }) {
+function Session({ x, now, selected }: { x: AiSession; now: number; selected: boolean }) {
   return (
-    <li>
-      <button type="button" className="ai-ses" onClick={() => (sfx.tick(), bridge.team?.open(x.by, x.id))} title={`Open it in ${x.by === 'claude' ? "Claude's app" : 'the ChatGPT app'}`}>
+    <li data-row={sessionRow(x)} className={selected ? 'is-selected' : ''}>
+      <button type="button" className="ai-ses" onClick={() => openSession(x)} {...tip('list.go', 'open the session you are on; j and k pick it')} title={`Open it in ${x.by === 'claude' ? "Claude's app" : 'the ChatGPT app'}`}>
         <AskerMark id={x.by} size={18} />
         <span className="ai-ses-title">{x.title}</span>
         {x.pinned && <PushPin size={14} weight="fill" aria-label="Pinned" />}

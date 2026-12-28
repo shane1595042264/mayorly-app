@@ -1,21 +1,29 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { Reorder, useDragControls } from 'motion/react'
 import { Alarm, ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Paperclip, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
   RECIPE_CAP,
-  entrySpentMs, entryTomatoes, oftenSaid, putOff, ringOfTask, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+  choresOf, entrySpentMs, entryTomatoes, oftenSaid, putOff, ringOfTask, ringSaid, saidLike, span, tomorrowIn, usualLength, waitSaid, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
+import { everOn } from '@core/logindex'
 import { bridge } from '../bridge'
 import { tasksMarkdown } from '../../../shared/export'
 import { isEnter } from '../../../shared/ime'
 import { linksIn } from '../../../shared/links'
 import { say } from '../lib/a11y'
+import type { Drop } from '../lib/Drops'
+import { FilePop } from '../lib/FilePop'
+import { Grip } from '../lib/Grip'
+import { sameFields, useHeld } from '../lib/held'
 import { cycleLedger, reveal, useListKeys, type ListKey } from '../lib/listkeys'
-import { keymapOpen, keyLabel, keysFor } from '../lib/keymap'
+import { actionFor, keymapOpen, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { holdMarks } from '../lib/marks'
+import { NumberBox } from '../lib/NumberBox'
 import { noteOrigin } from '../lib/origin'
 import { ledgerVars } from '../lib/themes'
 import { tip } from '../lib/tips'
-import { dispatch } from '../store'
+import { useLeave } from '../lib/useLeave'
+import { current, dispatch } from '../store'
 import { CueCount, CueToggle, Cues } from './Cues'
 import { DueChip, DuePop, OftenField, OftenPop, WhenField } from './DueBox'
 import { Linked, openLink } from '../lib/Linked'
@@ -48,6 +56,9 @@ export interface TaskList {
   setTags: (id: Id | 'marks' | null) => void
   wait: Id | 'marks' | null
   setWait: (id: Id | 'marks' | null) => void
+  /** Whose ledger is being picked from the list of them. */
+  file: Id | 'marks' | null
+  setFile: (id: Id | 'marks' | null) => void
   /** A press on a tag shows only what has it, where the list can. */
   onTag?: (tag: string) => void
   toggleOpen: (id: Id) => void
@@ -62,10 +73,14 @@ export interface TaskList {
   /** What is marked, else all of the list, as text on the clipboard; and whether that was just done. */
   copy: () => void
   copied: boolean
+  /** The same on paper, where the list can. */
+  print?: () => void
+  /** All that the row of a task shows beside the task itself, in one line: the same line is the same row (`DragRow`, `PlainRow`). */
+  look: (e: Entry, live: boolean, now: number) => string
 }
 
-/** `more`: what this list does with a key itself; false for one it leaves to every list of tasks. */
-export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => boolean | void, enabled = true, onTag?: (tag: string) => void): TaskList {
+/** `more`: what this list does with a key itself; false for one it leaves to every list of tasks. `paper`: prints it, or only these of it. */
+export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => boolean | void, enabled = true, onTag?: (tag: string) => void, paper?: (only: Id[] | null) => void): TaskList {
   const [marked, setMarked] = useState<ReadonlySet<Id>>(new Set())
   const [open, setOpen] = useState<Id | null>(null)
   const [rename, setRename] = useState({ id: '', n: 0 })
@@ -73,6 +88,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
   const [often, setOften] = useState<Id | 'marks' | null>(null)
   const [tags, setTags] = useState<Id | 'marks' | null>(null)
   const [wait, setWait] = useState<Id | 'marks' | null>(null)
+  const [file, setFile] = useState<Id | 'marks' | null>(null)
   // What is gone from the list is no longer marked.
   const marks = useMemo(() => (ids.every((id) => !marked.has(id)) ? new Set<Id>() : new Set(ids.filter((id) => marked.has(id)))), [ids.join(), marked])
   const now = useRef({ marks, ids })
@@ -93,6 +109,11 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     }, () => {})
   }
 
+  const print = paper && (() => {
+    const { ids: list, marks } = now.current
+    if (list.length) paper(marks.size ? list.filter((x) => marks.has(x)) : null)
+  })
+
   const { sel, setSel } = useListKeys(ids, (k) => {
     if (more(k) !== false) return true
     const { action, id, index } = k
@@ -101,6 +122,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     const to = marks.size ? list.filter((x) => marks.has(x)) : id ? [id] : []
     const e = byId(to[0] ?? '')
     if (action === 'list.restore') { void bridge.undo(); return true }
+    if (action === 'list.print') { print?.(); return !!print }
     if (action === 'list.markAll') { marks.size === list.length ? setMarked(new Set()) : mark(list); return list.length > 0 }
     if (action === 'list.markDown' || action === 'list.markUp') {
       const next = list[index < 0 ? 0 : Math.min(Math.max(index + (action === 'list.markDown' ? 1 : -1), 0), list.length - 1)]
@@ -127,6 +149,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     else if (action === 'list.often') setOften(marks.size ? 'marks' : e.id)
     else if (action === 'list.tags') setTags(marks.size ? 'marks' : e.id)
     else if (action === 'list.wait') setWait(marks.size ? 'marks' : e.id)
+    else if (action === 'list.file') setFile(marks.size ? 'marks' : e.id)
     else if (action === 'list.twin') { for (const x of to) dispatch({ type: 'entry/duplicate', id: x }) }
     else if (action === 'list.copy') copyTasks(s, to)
     else if (action === 'list.link') { const href = linksOf(e)[0]; if (href) openLink(href); else return false }
@@ -137,14 +160,21 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     return true
   }, enabled)
 
-  // Cmd or Ctrl with A marks them all, as anywhere.
+  // Cmd or Ctrl with A marks them all, as anywhere, and with P they are printed: with one of those held the list keys stand aside.
+  const onPrint = useRef(print)
+  onPrint.current = print
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a' || keymapOpen()) return
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || keymapOpen()) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]') || !now.current.ids.length) return
+      const st = current()
+      if (!e.shiftKey && e.key.toLowerCase() === 'a') mark(now.current.ids)
+      else if (onPrint.current && st && actionFor(e, 'list', st.settings) === 'list.print') {
+        onPrint.current()
+        recordUse('list.print')
+      } else return
       e.preventDefault()
-      mark(now.current.ids)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -157,9 +187,22 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     return () => holdMarks(null)
   }, [any])
 
-  return {
-    s, ids, sel, marks, open, rename, due, setDue, often, setOften, tags, setTags, wait, setWait, onTag, targets: many.length ? many : sel ? [sel] : [],
-    copy, copied,
+  // What every row goes by.
+  const shelf = useMemo(() => JSON.stringify([s.settings.calendar.tz, s.settings.reminders, saidLike(), s.ledgers.map((x) => [x.id, x.code, x.theme]), choresOf(s).map((c) => c.title)]), [s.settings.calendar.tz, s.settings.reminders, saidLike(), s.ledgers, s.chores])
+  const turn = useRef(0)
+  // One object for as long as the list is up, since a row that is not drawn again keeps the one it was given.
+  return useHeld<TaskList>({
+    look: (e, live, now) => {
+      // On the desk, or with something of it open, it is drawn every time.
+      if (live || [open, due, often, tags, wait, file].includes(e.id)) return `${++turn.current}`
+      return [
+        sel === e.id, marks.has(e.id), rename.id === e.id && rename.n, entrySpentMs(s, e.id, now), entryTomatoes(s, e.id, now), everOn(s, e.id), e.wait ? waitSaid(s, e.wait) : '',
+        // What it says of a day goes by the minute.
+        e.due || e.notBefore || e.remindAt ? Math.floor(now / 60_000) : '', shelf,
+      ].join()
+    },
+    s, ids, sel, marks, open, rename, due, setDue, often, setOften, tags, setTags, wait, setWait, file, setFile, onTag, targets: many.length ? many : sel ? [sel] : [],
+    copy, copied, print,
     toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
     toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
     unmark: () => setMarked(new Set()),
@@ -173,7 +216,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
       } else if (e.metaKey || e.ctrlKey) mark([id], marks.has(id))
       setSel(id)
     },
-  }
+  })
 }
 
 const sheetDue = (id: Id) => document.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(id)}"] .row-sheet-facts input`)
@@ -202,6 +245,40 @@ export function rowProps(l: TaskList, e: Entry, now: number, live: boolean) {
     onClick: (ev: ReactMouseEvent) => l.press(ev, e.id),
   }
 }
+
+interface RowOf { l: TaskList; e: Entry; at: number; live: boolean; now: number; look: string }
+/** Hundreds of rows stand in a long list and a key changes two of them: the others are left as they are (lib/held.ts). */
+const sameRow = (a: RowOf & { of?: number; when?: string }, b: typeof a) => a.look === b.look && a.at === b.at && a.of === b.of && a.when === b.when && sameFields(a.e, b.e)
+
+/**
+ * A row that can be moved: by its grip among the others, or with it onto a ledger (lib/Drops.tsx). `at` counts from 0,
+ * and `look` is the list's own word for all else the row shows.
+ */
+export const DragRow = memo(function DragRow({ l, e, at, of, live, now, drop }: RowOf & { of: number; drop: Drop }) {
+  const controls = useDragControls()
+  return (
+    <Reorder.Item
+      value={e.id}
+      dragListener={false}
+      dragControls={controls}
+      onDragStart={() => drop.begin(e.id, () => controls.stop())}
+      onDrag={(_, info) => drop.move(info.point)}
+      onDragEnd={() => drop.end(e.id, at)}
+      {...rowProps(l, e, now, live)}
+    >
+      <TaskCells l={l} e={e} n={at + 1} now={now} live={live} grip={<Grip what={e.title} at={at} of={of} move={(to) => drop.put(e.id, to)} grab={(ev) => controls.start(ev)} />} />
+    </Reorder.Item>
+  )
+}, sameRow)
+
+/** One that stays where it is. `when`: what stands in the place of the grip, nothing for a ledger's that wait. */
+export const PlainRow = memo(function PlainRow({ l, e, at, live, now, when }: RowOf & { when?: string }) {
+  return (
+    <li {...rowProps(l, e, now, live)} data-plain={when === undefined ? '' : undefined} data-at={when ? '' : undefined}>
+      <TaskCells l={l} e={e} n={at + 1} now={now} live={live} grip={when === undefined ? undefined : <span className={when ? 'row-at mono num' : undefined} title={when ? 'When the calendar has it on' : undefined}>{when}</span>} />
+    </li>
+  )
+}, sameRow)
 
 /** Everything in a row: its number, which marks it, its ledger, its title and day, what it has taken, and what can be done. */
 export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry; n: number; now: number; live: boolean; grip?: ReactNode }) {
@@ -244,7 +321,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
       <span className="row-time mono num">
         <Tomatoes n={entryTomatoes(s, e.id, now)} />
         {spent >= 60_000 ? span(spent) : ''}
-        <EstimateBox value={e.estimateMin} set={(estimateMin) => dispatch({ type: 'entry/update', id: e.id, patch: { estimateMin } })} />
+        <NumberBox value={e.estimateMin} set={(estimateMin) => dispatch({ type: 'entry/update', id: e.id, patch: { estimateMin } })} label="Estimate in minutes" none="est" />
       </span>
       <span className="row-actions">
         <button className="icon-btn" aria-label={`When ${e.title} is due`} title="Due" onClick={() => l.setDue(e.id)} {...tip('list.due', 'say when the row is due')}>
@@ -264,6 +341,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
       {l.often === e.id && <OftenPop e={e} tz={tz} what={e.title} set={(patch) => dispatch({ type: 'entry/update', id: e.id, patch })} close={() => l.setOften(null)} skip={() => dispatch({ type: 'entry/skip', id: e.id })} />}
       {l.tags === e.id && <TagsPop s={s} tags={e.tags ?? []} what={e.title} set={(tags) => dispatch({ type: 'entry/update', id: e.id, patch: { tags } })} close={() => l.setTags(null)} />}
       {l.wait === e.id && <WaitPop s={s} e={e} what={e.title} set={(wait) => dispatch({ type: 'entry/update', id: e.id, patch: { wait } })} close={() => l.setWait(null)} />}
+      {l.file === e.id && <FilePop s={s} ids={[e.id]} what={e.title} close={() => l.setFile(null)} />}
       {l.open === e.id && <TaskSheet s={s} e={e} live={live} />}
     </>
   )
@@ -274,6 +352,12 @@ function Title({ e, tick }: { e: Entry; tick: number }) {
   const [title, setTitle] = useState<string | null>(null)
   const start = () => setTitle(e.title)
   useEffect(() => { if (tick) start() }, [tick])
+  const keep = () => {
+    if (title?.trim() && title.trim() !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
+    setTitle(null)
+  }
+  // The deck closed by its key, or the row gone to another place, takes the box away with the cursor in it.
+  useLeave(keep)
   if (title === null) return <span className="row-title ellipsis" onDoubleClick={start} title="Double-click to rename"><Linked text={e.title} /></span>
   return (
     <input
@@ -282,30 +366,11 @@ function Title({ e, tick }: { e: Entry; tick: number }) {
       value={title}
       aria-label="Name"
       onChange={(ev) => setTitle(ev.target.value)}
-      onBlur={() => {
-        if (title.trim() && title.trim() !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
-        setTitle(null)
-      }}
+      onBlur={keep}
       onKeyDown={(ev) => {
         if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
         if (ev.key === 'Escape') setTitle(null)
       }}
-    />
-  )
-}
-
-function EstimateBox({ value, set, label = 'Estimate in minutes', none = 'est' }: { value: number | null; set: (min: number | null) => void; label?: string; none?: string }) {
-  return (
-    <input
-      className="est"
-      type="number"
-      min={0}
-      step={5}
-      value={value ?? ''}
-      placeholder={none}
-      aria-label={label}
-      onChange={(ev) => set(ev.target.value ? Number(ev.target.value) : null)}
-      onKeyDown={(ev) => { if (isEnter(ev)) (ev.target as HTMLInputElement).blur() }}
     />
   )
 }
@@ -336,9 +401,9 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         {e.repeat && <button type="button" className="btn ghost small sheet-skip" onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
         <label className="sheet-field"><span>Tags</span><TagsField s={s} tags={e.tags ?? []} set={(tags) => patch({ tags })} /></label>
         <label className="sheet-field"><span>Waits for</span><WaitField s={s} e={e} set={(wait) => patch({ wait })} /></label>
-        <label className="sheet-field"><span>Takes</span><span className="sheet-min"><EstimateBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} /> min</span></label>
+        <label className="sheet-field"><span>Takes</span><span className="sheet-min"><NumberBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} label="Estimate in minutes" none="est" /> min</span></label>
         {usual && <button type="button" className="btn ghost small sheet-skip" title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
-        <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><EstimateBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
+        <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><NumberBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
         <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
         <Tick on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>
         <Tick on={!!e.offCalendar} set={(offCalendar) => patch({ offCalendar })}>Off the calendar</Tick>
@@ -371,17 +436,21 @@ export function MarkStrip({ l }: { l: TaskList }) {
   return (
     <div className="mark-strip" role="toolbar" aria-label={`${n} marked`}>
       <span className="mark-count"><span className="mono num">{n}</span> marked</span>
-      <select
-        className="code-select mono"
-        aria-label="File them to"
-        value={same((e) => e.ledgerId ?? '') ?? '-'}
-        onChange={(e) => (e.target.value === '@couch' ? done(ids, 'couch') : change(ids, { ledgerId: e.target.value || null }))}
-      >
-        <option value="-" disabled>File to</option>
-        <option value="">TRAY</option>
-        {s.ledgers.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}
-        <option value="@couch">COUCH</option>
-      </select>
+      <span className="mark-due">
+        <select
+          className="code-select mono"
+          aria-label="File them to"
+          value={same((e) => e.ledgerId ?? '') ?? '-'}
+          onChange={(e) => (e.target.value === '@couch' ? done(ids, 'couch') : change(ids, { ledgerId: e.target.value || null }))}
+        >
+          <option value="-" disabled>File to</option>
+          <option value="">TRAY</option>
+          {s.ledgers.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}
+          <option value="@couch">COUCH</option>
+        </select>
+        <button type="button" className="mark-do" title="Pick a ledger by its number or a letter" onClick={() => l.setFile('marks')} {...tip('list.file', 'file them by one key')}>File {key('list.file')}</button>
+        {l.file === 'marks' && <FilePop s={s} ids={ids} what={`${n} tasks`} close={() => l.setFile(null)} />}
+      </span>
       <span className="mark-due">
         <button type="button" className="mark-do" onClick={() => l.setDue('marks')} {...tip('list.due', 'say when they are due')}><CalendarBlank size={14} /> Due {key('list.due')}</button>
         {l.due === 'marks' && <DuePop value={same((e) => e.due ?? null)} tz={s.settings.calendar.tz} what={`${n} tasks`} set={(due) => change(ids, { due })} close={() => l.setDue(null)} />}
@@ -400,7 +469,7 @@ export function MarkStrip({ l }: { l: TaskList }) {
         <button type="button" className="mark-do" onClick={() => l.setWait('marks')} {...tip('list.wait', 'say what they wait for')}><HourglassMedium size={14} /> Waits {key('list.wait')}</button>
         {l.wait === 'marks' && <WaitPop s={s} e={chosen[0]} what={`${n} tasks`} set={(wait) => change(ids, { wait })} close={() => l.setWait(null)} />}
       </span>
-      <label className="mark-est"><EstimateBox value={same((e) => e.estimateMin) ?? null} set={(estimateMin) => change(ids, { estimateMin })} label="Estimate for each, in minutes" /> min</label>
+      <label className="mark-est"><NumberBox value={same((e) => e.estimateMin) ?? null} set={(estimateMin) => change(ids, { estimateMin })} label="Estimate for each, in minutes" none="est" /> min</label>
       <span className="grow" />
       <button type="button" className="icon-btn" aria-label="Copy them as text" title="Copy them as text" onClick={l.copy} {...tip('list.copy', 'copy them as text')}>{l.copied ? <Check size={15} /> : <Copy size={15} />}</button>
       <button type="button" className="mark-do" onClick={(ev) => { noteOrigin(ev.currentTarget); done(ids, 'clear') }} {...tip('list.clear', 'clear them')}><Check size={14} /> Clear {key('list.clear')}</button>
