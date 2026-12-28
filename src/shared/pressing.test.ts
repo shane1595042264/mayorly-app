@@ -429,6 +429,9 @@ describe('where a shortcut led', () => {
 
 it('is typed piece by piece, and no letter is taken apart', () => {
   expect(piecesOf('how far is the sun from Earth?')).toEqual(['how far is the s', 'un from Earth?'])
+  // A space alone at the end of one would be typed alone.
+  expect(piecesOf('how far is it to the sea')).toEqual(['how far is it to', ' the sea'])
+  expect(piecesOf('water those big ferns')).toEqual(['water those big', ' ferns'])
   expect(piecesOf('')).toEqual([])
   expect(piecesOf('one\r\ntwo')).toEqual(['one two'])
   const family = '👨‍👩‍👧‍👦'

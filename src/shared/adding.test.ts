@@ -33,7 +33,7 @@ describe('the address that adds a task, as it is used', () => {
   })
 
   it('is told the same way in the guide', () => {
-    const guide = readFileSync(new URL('../../docs/adding.md', import.meta.url), 'utf8')
+    const guide = readFileSync(new URL('../../docs/adding.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     for (const w of WAYS) for (const t of [w.title, ...w.steps, ...(w.copy ? [w.copy.text('YOUR ADDRESS').trim()] : [])]) expect(guide).toContain(t)
     expect(curlLine(AT)).toContain(AT)
   })

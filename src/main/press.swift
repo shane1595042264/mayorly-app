@@ -309,6 +309,19 @@ func still(_ ask: [String: Any]) -> String? {
   return "moved"
 }
 
+/**
+ * What each key press writes: a letter, and a space together with what comes after it. macOS makes a full stop of two spaces
+ * in a row ("Add period with double-space") and goes by what an app says is before the cursor, which one that is a few
+ * letters behind says wrong: "How far is the sun?" came out as "How far. isthe sun?".
+ */
+func keysOf(_ text: String) -> [String] {
+  var out: [String] = []
+  for c in text where !c.isNewline {
+    if out.last == " " { out[out.count - 1].append(c) } else { out.append(String(c)) }
+  }
+  return out
+}
+
 say(["ready": true, "own": parent.map(appOf) ?? ""])
 while let line = readLine() {
   guard let ask = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let id = ask["id"] as? Int else { continue }
@@ -328,8 +341,8 @@ while let line = readLine() {
       done(no)
       continue
     }
-    for c in ask["text"] as? String ?? "" where !c.isNewline {
-      let units = Array(String(c).utf16)
+    for part in keysOf(ask["text"] as? String ?? "") {
+      let units = Array(part.utf16)
       post(0, down: true, [], units)
       post(0, down: false, [], units)
       pause(0.004)

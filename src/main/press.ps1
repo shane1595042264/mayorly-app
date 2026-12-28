@@ -40,6 +40,7 @@ public static class Presser {
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
   [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int cbSize; public uint flags; public IntPtr hwndActive; public IntPtr hwndFocus; public IntPtr hwndCapture; public IntPtr hwndMenuOwner; public IntPtr hwndMoveSize; public IntPtr hwndCaret; public RECT rcCaret; }
   delegate bool Each(IntPtr w, IntPtr x);
+  [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint how);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanEx(char c, IntPtr layout);
@@ -260,6 +261,7 @@ public static class Presser {
     }
     return best;
   }
+  static int clicked = 0;
   /** Clicks into it as a hand would, and puts the pointer back where it was. */
   public static string Click(string window) {
     IntPtr w = new IntPtr(long.Parse(window));
@@ -281,6 +283,9 @@ public static class Presser {
       }
       if (!open) return "covered";
       if ((GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0) return "busy";
+      // Two clicks at one place in a moment are a double click, which marks the word there, and what is typed takes its place.
+      int since = unchecked(Environment.TickCount - clicked), twice = (int)GetDoubleClickTime() + 50;
+      if (clicked != 0 && since >= 0 && since < twice) Thread.Sleep(twice - since);
       bool known = GetCursorPos(out back);
       SetCursorPos(p.X, p.Y);
       // Down and up in one go, which nothing comes between: a button left down has the window wait for it, and whoever asks that window anything.
@@ -288,6 +293,7 @@ public static class Presser {
       down.u.mi.dwFlags = 2;
       up.u.mi.dwFlags = 4;
       Send(down, up);
+      clicked = Environment.TickCount;
       Thread.Sleep(30);
       for (int i = 0; i < 5 && (GetAsyncKeyState(1) & 0x8000) != 0; i++) {
         Send(up);

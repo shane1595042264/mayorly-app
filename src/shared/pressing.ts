@@ -301,14 +301,15 @@ export function following(o: { own: string | null; led: Led | null; shy?: readon
   }
 }
 
-/** What is typed at once: between two of these it is looked at whether the keyboard is still where the words go. Never half of an emoji, nor a letter without its accent. */
+/** What is typed at once: between two of these it is looked at whether the keyboard is still where the words go. Never half of an emoji, nor a letter without its accent; and a space goes with the word after it (press.swift, keysOf). */
 export function piecesOf(text: string, most = 16): string[] {
   const out: string[] = []
   let now = ''
   for (const { segment } of new Intl.Segmenter().segment(text.replace(/[\r\n]+/g, ' '))) {
     if (now && now.length + segment.length > most) {
-      out.push(now)
-      now = ''
+      const space = now.length > 1 && now.endsWith(' ')
+      out.push(space ? now.slice(0, -1) : now)
+      now = space ? ' ' : ''
     }
     now += segment
   }
