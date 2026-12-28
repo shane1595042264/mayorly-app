@@ -1,11 +1,12 @@
 import { App as CapApp } from '@capacitor/app'
-import { deskEntry, firstRunState, migrate, ownSettings, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { deskEntry, firstRunState, ownSettings, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { actOnPhone } from '../shared/away'
 import { lately } from '../shared/lately'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
-import { deviceName, readJson, writeJson } from './platform'
+import { deviceName, readText, writeJson } from './platform'
+import { copyBefore, copyDay, dailyCopy, MARK, openSave, STATE, type Save } from './savefile'
 
 // The phone's engine: the same reducer as the desktop, the state in a file, a heartbeat while
 // the app is on screen. One rule differs on purpose. The desktop pauses a block it could not
@@ -18,9 +19,6 @@ import { deviceName, readJson, writeJson } from './platform'
 type Listener = (state: MayorlyState) => void
 type EventListener = (events: HudEvent[]) => void
 
-const STATE = 'state.json'
-/** What the sync last matched the server on (account.ts). */
-export const MARK = 'sync.json'
 const DEVICE = 'device.json'
 const SAVE_DEBOUNCE_MS = 400
 /** Actions after which the plan is worth working out again, as the desktop's replanner does. */
@@ -37,6 +35,12 @@ export class PhoneEngine implements SyncEngine {
   /** Called when the app goes to the background or comes back. */
   onForeground: ((front: boolean) => void) | null = null
   private opened: { raw: unknown; state: MayorlyState } | null = null
+  /** What the sync last matched the server on, as it is on the disk beside the save: null when there is none, or it was another save's. */
+  mark: unknown = null
+  /** The save could not be read, or was gone, and this run started from a copy of it (ui/SaveNote.tsx says so). */
+  restored: Save['copy'] | null = null
+  /** The day of the last copy this run made or found. */
+  private copied = ''
 
   private constructor(
     public state: MayorlyState,
@@ -46,22 +50,42 @@ export class PhoneEngine implements SyncEngine {
     readonly fresh: boolean,
   ) {}
 
-  static async boot(): Promise<PhoneEngine> {
+  /** Throws a SaveTrouble, with nothing written, when there is a save that does not open; `goOn` once the person knows. */
+  static async boot(goOn = false): Promise<PhoneEngine> {
     const params = new URLSearchParams(location.search)
     const demo = params.has('demo')
     const scratch = demo || params.has('fresh')
     const newId = () => crypto.randomUUID()
     if (scratch) return new PhoneEngine(demo ? demoState(Date.now(), newId) : firstRunState(Date.now(), newId), 'phone-demo', true, !demo)
-    let device = (await readJson<{ id?: string }>(DEVICE))?.id
+    // The save first: while iOS holds the files back, no new id for this phone is written over its own.
+    const save = await openSave(goOn)
+    let device: string | undefined
+    try {
+      device = (JSON.parse((await readText(DEVICE)) ?? '{}') as { id?: string }).id
+    } catch {
+      // A name for this phone that cannot be read: another one does.
+    }
     if (typeof device !== 'string' || !device) {
       device = PHONE_ID + newId()
       await writeJson(DEVICE, { id: device })
     }
-    const raw = await readJson(STATE)
-    const saved = migrate(raw)
-    const engine = new PhoneEngine(saved ? ownSettings(saved, device) : firstRunState(Date.now(), newId), device, false, !saved)
-    if (saved) engine.opened = { raw, state: saved }
+    const engine = new PhoneEngine(save ? ownSettings(save.state, device) : firstRunState(Date.now(), newId), device, false, !save)
+    if (save) {
+      engine.opened = { raw: save.raw, state: save.state }
+      engine.mark = save.mark ?? null
+      engine.restored = save.copy ?? null
+      // As it was before anything is done to it here; the first write waits behind it.
+      engine.writing = engine.daily(save.raw)
+    }
     return engine
+  }
+
+  /** The first save of a day is copied, at the launch or as the app runs on into it. One that cannot be made keeps nothing from being saved. */
+  private async daily(state: unknown) {
+    const day = copyDay(Date.now())
+    if (this.copied === day) return
+    this.copied = day
+    await dailyCopy(state, this.mark).catch((err) => console.error('[engine] could not make the copy of the day:', err))
   }
 
   /** The save this run started from, once: as it was before the first tick or anything else here. */
@@ -95,7 +119,7 @@ export class PhoneEngine implements SyncEngine {
   }
 
   snapshot(reason: string) {
-    if (!this.scratch) void writeJson(`backup-${reason}.json`, this.state).catch(() => {})
+    if (!this.scratch) void copyBefore(reason, this.state, this.mark).catch(() => {})
   }
 
   start() {
@@ -125,7 +149,14 @@ export class PhoneEngine implements SyncEngine {
     this.saveTimer = null
     if (this.scratch) return Promise.resolve()
     // One after another: each goes by way of the same temporary file.
-    return (this.writing = this.writing.catch(() => {}).then(() => writeJson(STATE, this.state)).then(() => (mark === undefined ? undefined : writeJson(MARK, mark))))
+    return (this.writing = this.writing.catch(() => {}).then(async () => {
+      await writeJson(STATE, this.state)
+      if (mark !== undefined) {
+        await writeJson(MARK, mark)
+        this.mark = mark
+      }
+      await this.daily(this.state)
+    }))
   }
 
   private tick() {

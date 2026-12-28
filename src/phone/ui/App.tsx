@@ -20,6 +20,7 @@ import { EyeCover } from '../../renderer/src/hud/EyeCover'
 import { skipEyes, useEyes } from '../eyes'
 import { closeNews, useNews } from '../news'
 import { WhatsNew } from './WhatsNew'
+import { SaveNote } from './SaveNote'
 import { dismissToast, dropHeldToast, fitName, linesOf, showToast, stillUndoable, useToast, type Toast } from '../toast'
 import { blockView, clock } from '@core/index'
 import { current, useMayorly, useNow } from '../store'
@@ -66,8 +67,9 @@ function TabIcon({ id, on, Line }: { id: Tab; on: boolean; Line: Icon }) {
   return <span className="tab-art"><Pixel id={drawn} scale={TAB_ART_SCALE} style={{ margin: spill }} /></span>
 }
 
-export function App() {
+export function App({ restored = null }: { restored?: { at: number; gone: boolean } | null }) {
   const toast = useToast()
+  const [copy, setCopy] = useState(restored)
   // ?tab= opens a place; ?tab=settings, from before Settings was a sheet, opens the desk with it up.
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(location.search).get('tab')
@@ -201,6 +203,7 @@ export function App() {
       <input ref={kbProxy} className="kb-proxy" aria-hidden tabIndex={-1} />
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
       <TaskHost />
+      <AnimatePresence>{copy && <SaveNote key="copy" copy={copy} onClose={() => setCopy(null)} />}</AnimatePresence>
       <AnimatePresence>{capturing && <Capture key={`capture-${capturing.n}`} onClose={closeCapture} />}</AnimatePresence>
       <AnimatePresence>{ais && <Ais key={`ais-${ais.n}`} onClose={closeAis} />}</AnimatePresence>
       <AnimatePresence>{feedback && <Feedback key={`feedback-${feedback.n}`} shot={feedback.shot} />}</AnimatePresence>

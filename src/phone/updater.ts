@@ -10,10 +10,15 @@ import { insetsReady } from './safearea'
 // built web layer with the desktop release (mayorly-phone.zip and its manifest). The app reads
 // the manifest after launch and every half hour on screen, downloads a newer bundle, checks its
 // sha256, unpacks it where Capacitor serves live bundles from, and switches to it the next time
-// it launches or comes back after a while away. A switch is a trial: the new bundle must boot
-// and say so (markBooted) before it is kept; a bundle that never boots is dropped at the next
+// it launches or comes back after a while away. A switch is a trial: the new bundle must draw the
+// app and say so (markBooted) before it is kept; a bundle that never does is dropped at the next
 // launch, which comes up on the last good one. A bundle built for other native plugins (shell)
 // waits for an app install. A new app install starts from its own built-in bundle again.
+//
+// The bundle before the one running stays on the phone too, so that one which breaks later can be
+// left by hand (goBack, on the screen ui/Boundary.tsx shows). Capacitor keeps the running bundle by
+// its folder alone and cannot be told "the built-in one" again, so going back to that one is done
+// at each launch (`home`) until the next update takes its place.
 
 const REPO = 'shane1595042264/mayorly-app'
 const MANIFEST = `https://github.com/${REPO}/releases/latest/download/mayorly-phone.json`
@@ -21,6 +26,8 @@ const MANIFEST = `https://github.com/${REPO}/releases/latest/download/mayorly-ph
 const SNAPSHOTS = 'NoCloud/ionic_built_snapshots'
 const KEY = 'mayorly.ota'
 const CHECK_EVERY_MS = 30 * 60_000
+/** Where the install's own bundle is, in the app. */
+const BUILT_IN = 'public'
 /** Away this long, coming back is a fine moment to switch. */
 const AWAY_MS = 60_000
 
@@ -44,9 +51,23 @@ interface Staged {
   builtAt?: number
 }
 
+/** A bundle this phone can go back to: one unpacked here, or the one that came with the install. */
+interface Before {
+  commit: string
+  version: string
+  builtIn: boolean
+  /** The native shell it ran in: after an install it is no longer one to go back to. */
+  shell: string
+}
+
 interface Ota {
   staged?: Staged
-  trial?: Staged
+  /** On its way in, and what ran before it. */
+  trial?: Staged & { from?: Before }
+  /** What ran before `of`, the bundle running. */
+  last?: Before & { of: string }
+  /** A bundle Capacitor still starts with, and which hands over to the built-in one. */
+  home?: string
   bad: string[]
 }
 
@@ -74,7 +95,7 @@ const mine = BUILD.commit.replace(/\+$/, '')
 function load(): Ota {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Ota>
-    return { staged: raw.staged, trial: raw.trial, bad: Array.isArray(raw.bad) ? raw.bad.slice(-20) : [] }
+    return { staged: raw.staged, trial: raw.trial, last: raw.last, home: raw.home, bad: Array.isArray(raw.bad) ? raw.bad.slice(-20) : [] }
   } catch {
     return { bad: [] }
   }
@@ -94,15 +115,35 @@ const save = (o: Ota) => {
 export function applyStagedAtLaunch(): boolean {
   if (!native) return false
   const o = load()
-  if (!o.staged || o.trial) return false
+  // One that was on trial and is not what came up now never said that it had drawn.
+  if (o.trial && o.trial.commit !== mine) {
+    o.bad.push(o.trial.commit)
+    delete o.trial
+    save(o)
+  }
+  if (!o.staged || o.trial) return goesHome(o)
   // Downloaded under an earlier install, or older than the bundle this install came with: it
   // would roll the app back, so it goes.
   if (o.staged.shell !== SHELL || (o.staged.builtAt ?? 0) <= BUILD.builtAt) {
     delete o.staged
     save(o)
-    return false
+    return goesHome(o)
   }
   void apply(o)
+  return true
+}
+
+/** Left for the built-in bundle before (goBack), and started by Capacitor all the same: on to that one, once a launch. */
+function goesHome(o: Ota): boolean {
+  if (o.home !== mine) return false
+  try {
+    // An install may bring this very build as its own: gone home, it is there, and may not go round in circles.
+    if (sessionStorage.getItem(KEY)) return false
+    sessionStorage.setItem(KEY, 'home')
+  } catch {
+    return false
+  }
+  void insetsReady().then(() => WebView.setServerAssetPath({ path: BUILT_IN }))
   return true
 }
 
@@ -117,23 +158,61 @@ async function apply(o: Ota) {
   // would leave it with none, its titles under the clock.
   await insetsReady()
   await waitsFor()
-  o.trial = staged
+  o.trial = { ...staged, from: await running(o) }
   delete o.staged
   save(o)
   // This session only; persisted once the new bundle has booted.
   await WebView.setServerBasePath({ path: staged.path })
 }
 
-/** The app is on screen and working: a bundle on trial is kept, one that never got here is dropped. */
+/** What to go back to from the next bundle: this one, or what this one goes back to when it is broken itself. */
+async function running(o: Ota): Promise<Before | undefined> {
+  if (o.trial?.commit === mine) return o.trial.from
+  if (o.home === mine) return { commit: BUILT_IN, version: '', builtIn: true, shell: SHELL }
+  if (o.bad.includes(mine)) return undefined
+  const path = await WebView.getServerBasePath().then((r) => r.path, () => null)
+  return path === null ? undefined : { commit: mine, version: BUILD.version, builtIn: !path.includes(SNAPSHOTS), shell: SHELL }
+}
+
+/** The bundle that ran before this one, where it is known and still here. */
+function before(o: Ota): Before | null {
+  const to = o.trial?.commit === mine ? o.trial.from : o.last?.of === mine ? o.last : undefined
+  return to?.shell === SHELL ? to : null
+}
+export const canGoBack = (): boolean => native && before(load()) !== null
+
+/** Back to the version before this one, which is not taken again; a newer one is, as it comes. */
+export async function goBack(): Promise<void> {
+  const o = load()
+  const to = before(o)
+  if (!to) return
+  const kept = o.trial?.commit !== mine
+  if (!o.bad.includes(mine)) o.bad.push(mine)
+  delete o.trial
+  if (to.builtIn) {
+    // Not kept yet, so the next launch starts elsewhere anyway; kept, it has to hand over each time.
+    if (kept) o.home = mine
+    save(o)
+    return WebView.setServerAssetPath({ path: BUILT_IN })
+  }
+  const path = await pathOf(to.commit)
+  o.trial = { commit: to.commit, version: to.version, path }
+  save(o)
+  await WebView.setServerBasePath({ path })
+}
+
+/** The app is on screen and working: a bundle on trial is kept, and so is the way back from it. */
 export function markBooted() {
   if (!native) return
   const o = load()
-  if (o.trial) {
-    if (o.trial.commit === mine) void WebView.persistServerBasePath().catch(() => {})
-    else o.bad.push(o.trial.commit)
-    delete o.trial
-    save(o)
-  }
+  if (o.trial?.commit === mine) {
+    void WebView.persistServerBasePath().catch(() => {})
+    o.last = o.trial.from && { ...o.trial.from, of: mine }
+    delete o.home
+  } else if (o.trial) o.bad.push(o.trial.commit)
+  delete o.trial
+  if (o.last && o.last.of !== mine) delete o.last
+  save(o)
   void prune(o)
   // Coming back after a while is a quiet moment to switch to a downloaded bundle.
   let hiddenAt = 0
@@ -150,16 +229,20 @@ export function markBooted() {
   }, CHECK_EVERY_MS)
 }
 
-/** Snapshots that are neither running nor staged go. */
+/** Snapshots that are neither running, staged, to go back to nor what Capacitor starts with go. */
 async function prune(o: Ota) {
   try {
-    const keep = new Set([mine, o.staged?.commit].filter(Boolean))
+    const keep = new Set([mine, o.staged?.commit, o.last?.commit, o.home].filter(Boolean))
     const dir = await Filesystem.readdir({ path: SNAPSHOTS, directory: Directory.Library })
     for (const f of dir.files) if (!keep.has(f.name.replace(/\.zip$/, ''))) await Filesystem.rmdir({ path: `${SNAPSHOTS}/${f.name}`, directory: Directory.Library, recursive: true }).catch(() => {})
   } catch {
     // No snapshots yet.
   }
 }
+
+/** Where a bundle of ours is unpacked, as Capacitor takes it. */
+const pathOf = async (commit: string): Promise<string> =>
+  decodeURIComponent((await Filesystem.getUri({ path: `${SNAPSHOTS}/${commit}`, directory: Directory.Library })).uri.replace(/^file:\/\//, ''))
 
 const b64ToBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 function bytesToB64(bytes: Uint8Array): string {
@@ -198,9 +281,8 @@ export async function checkForUpdate(): Promise<void> {
       if (name.endsWith('/')) continue
       await Filesystem.writeFile({ path: `${root}/${name}`, data: bytesToB64(data), directory: Directory.Library, recursive: true })
     }
-    const uri = (await Filesystem.getUri({ path: root, directory: Directory.Library })).uri
-    o.staged = { commit: m.commit, version: m.version, path: decodeURIComponent(uri.replace(/^file:\/\//, '')), shell: m.shell, builtAt: m.builtAt }
-    save(o)
+    // Read again: the page may have been kept, or left for the one before, while this came down.
+    save({ ...load(), staged: { commit: m.commit, version: m.version, path: await pathOf(m.commit), shell: m.shell, builtAt: m.builtAt } })
     set({ phase: 'ready', version: m.version, at: Date.now() })
   } catch (err) {
     set({ phase: 'error', message: err instanceof Error ? err.message : String(err), at: Date.now() })

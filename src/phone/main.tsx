@@ -20,9 +20,15 @@ import { Capacitor } from '@capacitor/core'
 import { native, platformName } from './platform'
 import { keepSafeArea } from './safearea'
 import { setEngine } from './store'
+import { drawn } from './drawn'
+import { SaveTrouble } from './savefile'
 import { applyStagedAtLaunch, checkForUpdate, markBooted } from './updater'
 import { App } from './ui/App'
+import { Boundary } from './ui/Boundary'
+import { NoStart, SaveStopped } from './ui/Stopped'
 import './phone.css'
+
+const root = createRoot(document.getElementById('root')!)
 
 async function boot() {
   // A bundle downloaded last session goes in first; the page reloads into it.
@@ -31,7 +37,20 @@ async function boot() {
   if (platformName === 'ios') keepSafeArea()
   // One line in the device log saying what this bundle can reach natively, for diagnosing an install.
   if (native) console.log('[phone] native plugins', JSON.stringify(((window as { Capacitor?: { PluginHeaders?: { name: string }[] } }).Capacitor?.PluginHeaders ?? []).map((h) => h.name)), 'AuthSession', Capacitor.isPluginAvailable('AuthSession'))
-  const engine = await PhoneEngine.boot()
+  await start()
+}
+
+/** `goOn`: the save did not open, and somebody who has been told goes on without it. */
+async function start(goOn = false) {
+  let engine: PhoneEngine
+  try {
+    engine = await PhoneEngine.boot(goOn)
+  } catch (err) {
+    if (!(err instanceof SaveTrouble)) throw err
+    console.error('[phone] the save did not open:', err.kind, err.message)
+    root.render(<SaveStopped trouble={err} goOn={() => { root.render(null); start(true).catch(stopped) }} />)
+    return void checkForUpdate()
+  }
   setEngine(engine)
   if (native) void StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
@@ -52,22 +71,39 @@ async function boot() {
   listenForScreenshots()
   startJuice()
   void showDesk(engine.state, engine.deviceId)
-  createRoot(document.getElementById('root')!).render(
+  root.render(
     <StrictMode>
-      <MotionConfig reducedMotion="user">
-        <App />
-      </MotionConfig>
+      <Boundary>
+        <MotionConfig reducedMotion="user">
+          <App restored={engine.restored} />
+        </MotionConfig>
+      </Boundary>
     </StrictMode>,
   )
-  startNews(engine)
-  await startAccount(engine)
-  await startClerk(engine)
-  // After the two: a command may need the account as it is by now, and the clerk.
-  startSiri(engine)
-  // After the account: iOS is asked for Contacts only while signed in.
-  startBirthdays(engine)
-  markBooted()
+  try {
+    startNews(engine)
+    await startAccount(engine)
+    await startClerk(engine)
+    // After the two: a command may need the account as it is by now, and the clerk.
+    startSiri(engine)
+    // After the account: iOS is asked for Contacts only while signed in.
+    startBirthdays(engine)
+    // An update is kept once all of that has come up and the app has really drawn. A screen that broke never gets
+    // here: the bundle is left at the next launch, or by hand before (ui/Boundary.tsx, which looks for a newer one).
+    await drawn()
+    markBooted()
+  } catch (err) {
+    // The desk is on the screen and works; what did not come up may be mended by the next version.
+    console.error('[phone] did not come up whole:', err)
+  }
   void checkForUpdate()
 }
 
-void boot()
+/** Nothing is on the screen yet: it says so, rather than staying black, and looks for a version that mends it. */
+function stopped(err: unknown) {
+  console.error('[phone] did not start:', err)
+  root.render(<NoStart error={err} />)
+  void checkForUpdate()
+}
+
+boot().catch(stopped)

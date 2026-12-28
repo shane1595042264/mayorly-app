@@ -1094,3 +1094,16 @@ textarea.field.task-notes { min-height: 76px; max-height: 38dvh; overflow-y: aut
 .add-line input::placeholder { color: var(--meta); }
 .line-box:focus-visible, .add-line input:focus-visible { outline: none; }
 .row.chore-line:focus-within, .row.add-line:focus-within { background: var(--raised); }
+
+/* ------------------------------------------------------------------ when it cannot go on */
+
+.stopped { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: calc(var(--safe-t) + 24px) 24px calc(var(--safe-b) + 24px); background: var(--ground); }
+.stopped > :first-child { margin-top: auto; }
+.stopped > :last-child { margin-bottom: auto; }
+.stopped h1 { font: 600 34px/1.1 var(--display); }
+.stopped p { color: var(--muted); line-height: 1.5; }
+.stopped-ways { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.stopped-ways .btn { height: 52px; justify-content: center; }
+.stopped .stopped-detail { margin-top: 10px; font-size: 13px; color: var(--meta); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.note-text { color: var(--muted); line-height: 1.5; padding: 0 4px; }
+.note-text + .note-text { margin-top: 10px; }

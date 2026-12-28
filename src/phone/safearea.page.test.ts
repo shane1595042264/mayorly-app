@@ -110,7 +110,7 @@ describe('an update taken at launch', () => {
   /** The updater with a bundle downloaded by the last session, on a phone. */
   async function launch(p: ReturnType<typeof page>) {
     const went: string[] = []
-    vi.doMock('@capacitor/core', () => ({ CapacitorHttp: {}, WebView: { setServerBasePath: async (x: { path: string }) => void went.push(x.path) } }))
+    vi.doMock('@capacitor/core', () => ({ CapacitorHttp: {}, WebView: { getServerBasePath: async () => ({ path: '/App.app/public' }), setServerBasePath: async (x: { path: string }) => void went.push(x.path) } }))
     vi.doMock('@capacitor/filesystem', () => ({ Directory: {}, Filesystem: {} }))
     vi.doMock('./platform', () => ({ native: true }))
     vi.doMock('../shared/build', () => ({ BUILD: { commit: 'old', builtAt: 1, version: '1' } }))

@@ -1,8 +1,8 @@
 import { appleCredential } from './apple'
 import { useSyncExternalStore } from 'react'
 import type { Account, SyncStatus } from '../shared/bridge'
-import { SyncClient, type SyncMark } from '../shared/sync-client'
-import { MARK, type PhoneEngine } from './engine'
+import { SyncClient } from '../shared/sync-client'
+import type { PhoneEngine } from './engine'
 import { googleIdToken } from './google'
 import { API_URL, hash, platformName, readJson, removeFile, writeJson } from './platform'
 
@@ -58,12 +58,11 @@ export const freshAccount = async (ms: number): Promise<void> => client?.fresh(m
 export async function startAccount(engine: PhoneEngine): Promise<void> {
   if (!accountsAvailable || engine.scratch) return
   running = engine
-  const mark = await readJson<SyncMark>(MARK)
   session = await readJson<Session>(SESSION)
   client = new SyncClient(engine, API_URL, {
     hash,
-    // Nothing was there to read, or nothing that could be: the mark is another save's.
-    loadMark: () => (engine.fresh ? null : mark),
+    // The save's own, or its copy's (savefile.ts).
+    loadMark: () => engine.mark,
     loadSave: () => engine.takeSave(),
     saveMark: (m) => engine.keep(m),
     newDevice: () => `${platformName}-${crypto.randomUUID().slice(0, 8)}`,

@@ -13,10 +13,28 @@ export const native = Capacitor.isNativePlatform()
 export const platformName = Capacitor.getPlatform() // 'ios', 'android' or 'web'
 export const API_URL: string = __API_URL__
 
-export async function readJson<T>(name: string): Promise<T | null> {
+/** A name may have a folder in front of it: `copies/day-2026-12-28.json`. */
+const folderOf = (name: string) => name.slice(0, name.lastIndexOf('/') + 1)
+const fileOf = (name: string) => name.slice(name.lastIndexOf('/') + 1)
+
+/** What is in a file, null only when there is no such file: one that is there and could not be read throws. */
+export async function readText(name: string): Promise<string | null> {
   try {
     const r = await Filesystem.readFile({ path: `${ROOT}/${name}`, directory: DIR, encoding: Encoding.UTF8 })
-    return JSON.parse(typeof r.data === 'string' ? r.data : await r.data.text()) as T
+    return typeof r.data === 'string' ? r.data : await r.data.text()
+  } catch (err) {
+    // What iOS says of a missing file comes in the phone's language and from several places, so the folder is asked.
+    await Filesystem.mkdir({ path: ROOT, directory: DIR, recursive: true }).catch(() => {})
+    const there = (await listFiles(folderOf(name)).catch((e) => { if (folderOf(name)) return []; throw e })).some((f) => f.name === fileOf(name))
+    if (!there) return null
+    throw err
+  }
+}
+
+/** The same as JSON, for what may be lost: null too when it could not be read. The save goes by savefile.ts. */
+export async function readJson<T>(name: string): Promise<T | null> {
+  try {
+    return JSON.parse((await readText(name)) ?? 'null') as T | null
   } catch {
     return null
   }
@@ -24,10 +42,19 @@ export async function readJson<T>(name: string): Promise<T | null> {
 
 export async function writeJson(name: string, value: unknown): Promise<void> {
   const data = JSON.stringify(value)
-  const tmp = `${ROOT}/.${name}.tmp`
+  const tmp = `${ROOT}/${folderOf(name)}.${fileOf(name)}.tmp`
   await Filesystem.writeFile({ path: tmp, data, directory: DIR, encoding: Encoding.UTF8, recursive: true })
   await Filesystem.rename({ from: tmp, to: `${ROOT}/${name}`, directory: DIR, toDirectory: DIR })
 }
+
+/** The files of a folder of ours, '' for all of them, with when each was written. Throws when it is not there. */
+export async function listFiles(folder: string): Promise<{ name: string; at: number }[]> {
+  const { files } = await Filesystem.readdir({ path: `${ROOT}/${folder}`.replace(/\/$/, ''), directory: DIR })
+  return files.filter((f) => f.type === 'file').map((f) => ({ name: f.name, at: f.mtime }))
+}
+
+export const copyFile = async (from: string, to: string): Promise<void> => void (await Filesystem.copy({ from: `${ROOT}/${from}`, to: `${ROOT}/${to}`, directory: DIR, toDirectory: DIR }))
+export const renameFile = (from: string, to: string): Promise<void> => Filesystem.rename({ from: `${ROOT}/${from}`, to: `${ROOT}/${to}`, directory: DIR, toDirectory: DIR })
 
 export async function removeFile(name: string): Promise<void> {
   await Filesystem.deleteFile({ path: `${ROOT}/${name}`, directory: DIR }).catch(() => {})
