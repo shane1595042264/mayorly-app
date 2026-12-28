@@ -56,7 +56,7 @@ export function Couch({ onSearch }: { onSearch?: () => void }) {
           ))}
         </div>
         {side === 'couch' && onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={onSearch} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
-        <span ref={purse} className="coins num" aria-label={`${coins} ${coins === 1 ? 'coin' : 'coins'}`}><Coin scale={1} /><Pop value={coins} /></span>
+        <span ref={purse} className="coins num"><Coin scale={1} /><Pop value={coins} /><span className="sr-only">{coins === 1 ? ' coin' : ' coins'}</span></span>
       </header>
       <motion.div key={side} id="side" role="tabpanel" aria-labelledby={`side-${side}`} initial={{ opacity: 0.2, x: side === 'market' ? 28 : -28 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
         {side === 'couch' ? <CouchList /> : <Market purse={purse} />}

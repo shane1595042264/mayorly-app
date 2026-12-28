@@ -168,7 +168,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
       </section>
 
       <motion.button type="button" className={`task ${about ? 'has-more' : ''}`} onClick={openPicker} whileTap={{ scale: 0.98 }} transition={spring}>
-        <span className="sr-only">Pick another task. </span>
+        <span className="sr-only">{idle && !nextUp ? 'Pick a task. ' : 'Pick another task. '}</span>
         {/* The new task replaces the old at once and slides in from a little way off: never empty, never two at once. */}
         <motion.span key={taskKey} className={`task-body ${idle && !nextUp ? 'blank' : ''}`} initial={{ opacity: 0.3, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 36 }}>
         {resting ? (
@@ -191,6 +191,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
               {leisure ? <CouchArt size={16} /> : <Tomato />}
             </motion.span>
             <b><Pop value={tomatoLabel(crop)} /></b>
+            {!leisure && <span className="sr-only">{tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'} </span>}
             {leisure ? 'blocks on this' : 'on this task'}
           </span>
         )}

@@ -113,7 +113,7 @@ function Session({ x, now }: { x: AiSession; now: number }) {
   return (
     <li style={colorOf(x.by)}>
       <Mark size={18} weight="fill" aria-hidden />
-      <span><b>{x.title}</b><span>{x.pinned && <PushPin size={12} weight="fill" aria-label="Pinned" />} {x.folder}</span></span>
+      <span><b>{x.title}</b><span>{x.pinned && <PushPin size={12} weight="fill" aria-hidden={false} role="img" aria-label="Pinned" />} {x.folder}</span></span>
       <span className={x.running ? 'is-on' : ''}>{x.running ? 'Running' : `${howLong(Math.max(60_000, now - x.at))} ago`}</span>
     </li>
   )

@@ -7,6 +7,7 @@ import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { act, current, useMayorly, useNow } from '../store'
+import { textScale } from '../textsize'
 import { announce, tap } from '../feel'
 import { showToast } from '../toast'
 import { openTask, putOff } from '../taskacts'
@@ -29,7 +30,9 @@ import {
 
 /** Pixels in an hour of the timeline: a half-hour session holds its title and its times, a quarter hour its title. */
 const HOUR = 90
-const PX = HOUR / 60
+/** An hour and a minute as they are drawn: taller where somebody made the words bigger, so they hold as much. */
+const hourPx = () => HOUR * textScale()
+const minutePx = () => hourPx() / 60
 /** A swipe this far, or this fast, turns the day or the week. */
 const SWIPE_PX = 56
 const SWIPE_V = 420
@@ -131,7 +134,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
     const tl = page?.querySelector<HTMLElement>('.cal-timeline')
     if (!sc || !tl) return
     const head = page?.querySelector<HTMLElement>('.cal-dayhead')?.offsetHeight ?? 0
-    const y = tl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop + minute * PX - head - 12
+    const y = tl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop + minute * minutePx() - head - 12
     sc.scrollTo({ top: Math.max(0, y), behavior: smooth && !reduced() ? 'smooth' : 'auto' })
   }
   useLayoutEffect(() => {
@@ -147,7 +150,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
     if (!sc || !tl) return null
     const head = page?.querySelector<HTMLElement>('.cal-dayhead')?.offsetHeight ?? 0
     const at = tl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop
-    return [(sc.scrollTop + head - at) / PX, (sc.scrollTop + sc.clientHeight - at) / PX]
+    return [(sc.scrollTop + head - at) / minutePx(), (sc.scrollTop + sc.clientHeight - at) / minutePx()]
   }
   /**
    * Scrolls the hours to a span of time on the day shown, unless its start and its first hour show
@@ -159,7 +162,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
     const n = addDays(d, 1, tz)
     const a = minuteOn(start, d, n, tz)
     const b = Math.min(minuteOn(end, d, n, tz), a + 60)
-    if (!view || (a >= view[0] && b <= view[1] - TOAST_ROOM / PX)) return
+    if (!view || (a >= view[0] && b <= view[1] - TOAST_ROOM / minutePx())) return
     scrollToMinute(Math.max(0, a - 30), true)
   }
   // A time to bring into view once its day's page is up: an event just added or moved there.
@@ -390,26 +393,27 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
   const nowMin = day === today ? wallMinutes(now, tz) : null
   const next = addDays(day, 1, tz)
   const wk = hoursOn(s, day, tz)
-  const band = (w: HoursWindow): CSSProperties => ({ top: w.start * PX, height: Math.max(0, w.end - w.start) * PX })
+  const band = (w: HoursWindow): CSSProperties => ({ top: w.start * minutePx(), height: Math.max(0, w.end - w.start) * minutePx() })
   // An empty hour tapped is a new event there; the hours' own labels are not.
   const empty = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('.cal-item')) return
     const r = e.currentTarget.getBoundingClientRect()
-    if (e.clientX - r.left < 44) return
-    onEmpty((e.clientY - r.top) / PX)
+    if (e.clientX - r.left < 44 * textScale()) return
+    onEmpty((e.clientY - r.top) / minutePx())
   }
   return (
-    <div className="cal-timeline" onClick={empty} style={{ height: 24 * HOUR }}>
+    <div className="cal-timeline" onClick={empty} style={{ height: 24 * hourPx() }}>
       {HOURS.map((h) => (
-        <div key={h} className="cal-hour" style={{ top: h * HOUR }}>
+        // Not read out: each thing on the hours says its own times, and the first would come after 24 of these.
+        <div key={h} className="cal-hour" style={{ top: h * hourPx() }} aria-hidden>
           <span className={nowMin !== null && Math.abs(nowMin - h * 60) < 12 ? 'hide' : ''}>{hourLabel(h)}</span>
         </div>
       ))}
-      {HOURS.map((h) => <div key={`h${h}`} className="cal-half" style={{ top: h * HOUR + HOUR / 2 }} />)}
+      {HOURS.map((h) => <div key={`h${h}`} className="cal-half" style={{ top: (h + 0.5) * hourPx() }} />)}
       {wk.yours.map((w, i) => <div key={`y${i}`} className="cal-band yours" style={band(w)} />)}
       {wk.work.map((w, i) => <div key={`w${i}`} className="cal-band work" style={band(w)}><span>Work</span></div>)}
       {placed.map((p) => <Item key={p.item.id} p={p} s={s} tz={tz} day={day} next={next} onOpen={onOpen} />)}
-      {nowMin !== null && <div className="cal-now" style={{ top: nowMin * PX }} aria-hidden><span className="num">{timeLabel(now, tz)}</span></div>}
+      {nowMin !== null && <div className="cal-now" style={{ top: nowMin * minutePx() }} aria-hidden><span className="num">{timeLabel(now, tz)}</span></div>}
     </div>
   )
 }
@@ -417,12 +421,13 @@ function Timeline({ s, day, today, now, tz, placed, onOpen, onEmpty }: {
 function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyState; tz: string; day: number; next: number; onOpen: (it: CalItem) => void }) {
   const it = p.item
   // As long as it is (the layout gave a short one what room there was), less a hairline between neighbours.
-  const height = Math.max(3, (p.bottom - p.top) * PX - 2)
+  const height = Math.max(3, (p.bottom - p.top) * minutePx() - 2)
   // A sliver has no room for words: its colour shows where it is, a tap opens it, and it is read aloud whole.
-  const size = height >= 40 ? 'tall' : height >= 20 ? 'line' : height >= 12 ? 'bar' : 'sliver'
+  const room = height / textScale()
+  const size = room >= 40 ? 'tall' : room >= 20 ? 'line' : room >= 12 ? 'bar' : 'sliver'
   // A run of one entry's sessions is one item with a line where each part ends.
   const parts = it.kind === 'block' ? it.parts : []
-  const partAt = (k: number) => (minuteOn(parts[k].start, day, next, tz) - p.top) * PX
+  const partAt = (k: number) => (minuteOn(parts[k].start, day, next, tz) - p.top) * minutePx()
   const range = rangeLabel(it.start, it.end, tz)
   let cls: string
   let color: string | null = null
@@ -455,7 +460,7 @@ function Item({ p, s, tz, day, next, onOpen }: { p: Placed<CalItem>; s: MayorlyS
     label = `${title}, ${range}, from an outside calendar${it.outside.free ? ', free' : ''}`
   }
   const style = {
-    top: p.top * PX + 1,
+    top: p.top * minutePx() + 1,
     height,
     left: `calc(var(--gut) + (100% - var(--gut)) * ${p.col / p.cols} + 2px)`,
     width: `calc((100% - var(--gut)) / ${p.cols} - 4px)`,

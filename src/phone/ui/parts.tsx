@@ -9,6 +9,7 @@ import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { useLeave } from '../../renderer/src/lib/useLeave'
 import { isEnter } from '../../shared/ime'
 import { refuse, tap, waiting } from '../feel'
+import { focusInto } from '../focus'
 import { holdToast } from '../toast'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 import { rowIn, spring } from './motion'
@@ -66,11 +67,13 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
   // On the stack of open sheets until its exit begins: only the top one hears Escape.
   const present = useIsPresent()
   const me = useRef<symbol | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!present) return
     const id = sheetOpened()
     me.current = id
-    return () => sheetClosed(id)
+    const leave = focusInto(panel.current!, head.current!)
+    return () => { sheetClosed(id); leave() }
   }, [present])
   useEffect(() => {
     // A search field with something in it takes the first Escape to empty itself.
@@ -159,8 +162,11 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
     <div className="sheet-layer" style={present ? undefined : { pointerEvents: 'none' }}>
       <motion.div className="sheet-back" onClick={outside} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
       <motion.div
+        ref={panel}
         className={`sheet ${short ? 'short' : ''} ${className ?? ''}`}
         role="dialog"
+        // What is behind it is not read out while it is up.
+        aria-modal
         aria-label={title}
         style={{ y }}
         initial={{ y: '100%' }}

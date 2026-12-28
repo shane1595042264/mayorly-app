@@ -178,7 +178,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
           <span key={t.id} style={{ display: 'contents' }}>
             {i === 2 && (
               <button type="button" className="tab capture-tab" onClick={() => { tap(); openCapture(true) }} aria-label="Capture a task">
-                <motion.span className="capture-dot" whileTap={{ scale: 0.86, rotate: 90 }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}><Plus size={24} weight="bold" aria-hidden /></motion.span>
+                <motion.span className="capture-dot" tabIndex={-1} whileTap={{ scale: 0.86, rotate: 90 }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}><Plus size={24} weight="bold" aria-hidden /></motion.span>
               </button>
             )}
             <motion.button type="button" className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)} whileTap={{ scale: 0.9 }}>
@@ -230,7 +230,7 @@ function DeskLabel() {
   if (!v || s.desk.status === 'idle') return <>Desk</>
   const left = v.block.durationMs === null ? null : Math.max(0, v.block.durationMs - v.elapsedMs)
   const paused = s.desk.status !== 'running'
-  return <span className={`tab-live num ${paused ? 'paused' : ''} ${v.block.kind === 'rest' ? 'rest' : ''}`}>{left === null ? clock(v.elapsedMs, false) : clock(left)}</span>
+  return <span className={`tab-live num ${paused ? 'paused' : ''} ${v.block.kind === 'rest' ? 'rest' : ''}`}><span className="sr-only">Desk, {paused ? 'on hold at' : v.block.kind === 'rest' ? 'rest' : ''} </span>{left === null ? clock(v.elapsedMs, false) : clock(left)}</span>
 }
 
 const measurer = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null

@@ -17,6 +17,7 @@ import { tap } from '../feel'
 import { native } from '../platform'
 import { openShortcuts, siriAvailable } from '../siri'
 import { act, deviceId, useMayorly, useNow } from '../store'
+import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../textsize'
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 import { ScopedRow, useScopes } from './ScopedRow'
 
@@ -49,12 +50,27 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
       </div>
       <p className="help">{scopes && 'Universal is the same on all your devices. Tap a setting to keep it on this iPhone only. '}The phone rings at the end of each block, also when locked.</p>
       </section>
+      <TextSize />
       <Siri />
       <Chores open={openChores} />
       <EyeBreaks />
       <Birthdays />
       <About />
     </div>
+  )
+}
+
+/** This phone's own, and never another's: whose eyes they are is who holds it. */
+function TextSize() {
+  const size = useTextSize()
+  return (
+    <section>
+      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, zoom, hard to read, small print, accessibility, eyesight">Text</h2>
+      <div className="list">
+        <SettingRow title="Text size"><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
+      </div>
+      <p className="help">For this iPhone only. The calendar's hours grow with it.</p>
+    </section>
   )
 }
 

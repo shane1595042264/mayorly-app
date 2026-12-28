@@ -1,4 +1,5 @@
 import { StrictMode } from 'react'
+import { IconContext } from '@phosphor-icons/react'
 import { MotionConfig } from 'motion/react'
 import { createRoot } from 'react-dom/client'
 import { StatusBar, Style } from '@capacitor/status-bar'
@@ -21,6 +22,7 @@ import { native, platformName } from './platform'
 import { keepSafeArea } from './safearea'
 import { setEngine } from './store'
 import { drawn } from './drawn'
+import { applyTextSize } from './textsize'
 import { SaveTrouble } from './savefile'
 import { applyStagedAtLaunch, checkForUpdate, markBooted } from './updater'
 import { App } from './ui/App'
@@ -29,6 +31,7 @@ import { NoStart, SaveStopped } from './ui/Stopped'
 import './phone.css'
 
 const root = createRoot(document.getElementById('root')!)
+applyTextSize()
 
 async function boot() {
   // A bundle downloaded last session goes in first; the page reloads into it.
@@ -75,7 +78,10 @@ async function start(goOn = false) {
     <StrictMode>
       <Boundary>
         <MotionConfig reducedMotion="user">
-          <App restored={engine.restored} />
+          {/* An icon says nothing that the words beside it, or the name of its button, do not. */}
+          <IconContext.Provider value={{ color: 'currentColor', size: '1em', weight: 'regular', mirrored: false, 'aria-hidden': true }}>
+            <App restored={engine.restored} />
+          </IconContext.Provider>
         </MotionConfig>
       </Boundary>
     </StrictMode>,

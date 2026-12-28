@@ -6,6 +6,7 @@ import type { BuildNotes } from '../../shared/bridge'
 import { BUILD, builtOn } from '../../shared/build'
 import { ArtIcon } from '../../renderer/src/lib/Pixel'
 import { tap } from '../feel'
+import { focusInto } from '../focus'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 import { holdToast } from '../toast'
 import type { Card } from '../news'
@@ -37,11 +38,14 @@ export function WhatsNew({ card, close }: { card: Card; close: () => void }) {
   useEffect(() => holdToast(), [])
   const present = useIsPresent()
   const me = useRef<symbol | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (!present) return
     const id = sheetOpened()
     me.current = id
-    return () => sheetClosed(id)
+    const leave = focusInto(panel.current!, head.current!)
+    return () => { sheetClosed(id); leave() }
   }, [present])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,6 +62,7 @@ export function WhatsNew({ card, close }: { card: Card; close: () => void }) {
     <div className="news-layer" style={present ? undefined : { pointerEvents: 'none' }}>
       <motion.div className="news-back" onClick={outside} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
       <motion.div
+        ref={panel}
         className="news"
         role="dialog"
         aria-modal
@@ -68,7 +73,7 @@ export function WhatsNew({ card, close }: { card: Card; close: () => void }) {
       >
         <header className="news-head">
           <ArtIcon id="icon.clerk" size={22} fallback={<Sparkle size={22} weight="fill" />} />
-          <h2>What changed</h2>
+          <h2 ref={head}>What changed</h2>
           <p className="num">Mayorly {BUILD.version}, {builtOn(BUILD)}</p>
         </header>
         <div className="news-body">

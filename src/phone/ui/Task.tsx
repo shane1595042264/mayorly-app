@@ -91,7 +91,7 @@ export function TaskRow({ e, i, now, onTap, children }: { e: Entry; i: number; n
 /** What has ripened on a task so far, at its row's end. */
 export function RowCrop({ e, now }: { e: Entry; now: number }) {
   const crop = entryTomatoes(useMayorly(), e.id, now)
-  return crop >= 0.1 ? <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only">tomatoes</span></span> : null
+  return crop >= 0.1 ? <span className="row-end num row-crop"><Tomato /><b>{tomatoLabel(crop)}</b><span className="sr-only"> {tomatoLabel(crop) === '1' ? 'tomato' : 'tomatoes'}</span></span> : null
 }
 
 // ------------------------------------------------------------------ the sheet
