@@ -18,7 +18,9 @@ import { OPEN, PAGES, roomLayout } from './shelfLayout'
 import { art } from '../lib/art'
 import { Pixel } from '../lib/Pixel'
 import { keyLabel, keysFor } from '../lib/keymap'
+import { hotkeyLabel } from '../lib/keys'
 import { tip } from '../lib/tips'
+import { EXAMPLES } from '../../../shared/words'
 
 // The ledger shelf: nine bays. Every ledger here is hand-written by you, so the
 // clerk may file into it but never rename, merge or remove it. With room for it, the
@@ -27,6 +29,9 @@ import { tip } from '../lib/tips'
 // and lies open on the wall beside it (OpenLedger, his prop4x3.ledger.open once drawn),
 // its name and numbers written on the pages. A narrow tab shows his scene small over
 // a grid of cards instead.
+
+/** What the lock on a ledger means. */
+const YOURS = 'Yours: the clerk files into it, and never renames it or folds it into another'
 
 /** `leisure`: the sofa's other side, the couch and the market (LeisureTab.tsx). */
 export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void }) {
@@ -139,7 +144,7 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
   hasSofa.current = !!room
   const note = (
     <p className="shelf-note dim">
-      {s.ledgers.length} of {LEDGER_CAP} bays. Each ledger carries a criterion; the clerk files against the criterion, not the name.
+      {s.ledgers.length} of {LEDGER_CAP} bays. A ledger is a part of your life that tasks are filed under. Each says in one line what belongs in it, and what you write down is filed by that line, not by the name.
     </p>
   )
 
@@ -183,13 +188,13 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
           <span className="bay-code mono">{l.code}</span>
         </span>
         <span className="bay-name">{l.name}</span>
-        <span className="bay-crit">{l.criterion || 'No criterion written yet.'}</span>
+        <span className="bay-crit">{l.criterion || 'What belongs in it is not written yet.'}</span>
         <span className="bay-stats mono num">
           <span>{openCount} open</span>
           <span>{span(ms)} today</span>
-          {l.pays === false && <span className="bay-nopay" title="Paid work: tomatoes count, no coin is minted">no coins</span>}
+          {l.pays === false && <span className="bay-nopay" title="Paid work: its tomatoes count and earn no coins">no coins</span>}
           {l.handWritten && (
-            <span className="bay-lock" role="img" aria-label="Hand-written, locked from the clerk" title="Hand-written, locked from the clerk">
+            <span className="bay-lock" role="img" aria-label={YOURS} title={YOURS}>
               <ArtIcon id="icon.ledger.locked" size={12} fallback={<LockSimple size={12} />} />
             </span>
           )}
@@ -303,7 +308,7 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
               <span className="lp-glyph"><Glyph name={ledger.glyph} size={small ? 18 : 22} /></span>
               <span className="lp-code mono">{ledger.code}</span>
               {ledger.handWritten && (
-                <span className="lp-lock" role="img" aria-label="Hand-written, locked from the clerk" title="Hand-written, locked from the clerk">
+                <span className="lp-lock" role="img" aria-label={YOURS} title={YOURS}>
                   <ArtIcon id="icon.ledger.locked" size={12} fallback={<LockSimple size={12} />} />
                 </span>
               )}
@@ -311,13 +316,13 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
             </span>
             <h3 className="lp-name" title={ledger.name}>{ledger.name}</h3>
             {critLines > 0 && (
-              <p className="lp-crit" style={{ WebkitLineClamp: critLines } as CSSProperties}>{ledger.criterion || 'No criterion written yet.'}</p>
+              <p className="lp-crit" style={{ WebkitLineClamp: critLines } as CSSProperties}>{ledger.criterion || 'What belongs in it is not written yet.'}</p>
             )}
           </div>
           <div className="ledger-page lp-right" style={page(1)}>
             <span className="lp-stat"><b className="mono num">{openCount}</b> open</span>
             <span className="lp-stat"><b className="mono num">{span(ms)}</b> today</span>
-            {ledger.pays === false && <span className="lp-nopay" title="Paid work: tomatoes count, no coin is minted">No coins</span>}
+            {ledger.pays === false && <span className="lp-nopay" title="Paid work: its tomatoes count and earn no coins">No coins</span>}
             <span className="lp-actions">
               <button type="button" className="lp-btn" onClick={(e) => { e.stopPropagation(); open() }} {...tip('shelf.open', `open ${ledger.name}`)}>
                 Open <kbd className="mono">{key('shelf.open')}</kbd>
@@ -336,7 +341,7 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
               <span className="lp-n mono">{slot + 1}</span>
             </span>
             <h3 className="lp-name">A blank ledger</h3>
-            {critLines > 0 && <p className="lp-crit" style={{ WebkitLineClamp: critLines } as CSSProperties}>Bay {slot + 1} of {LEDGER_CAP} is free. Give it a name and a criterion; the clerk files by the criterion.</p>}
+            {critLines > 0 && <p className="lp-crit" style={{ WebkitLineClamp: critLines } as CSSProperties}>A part of your life, such as {EXAMPLES.ledger}. Give it a name and a line that says what belongs in it.</p>}
           </div>
           <div className="ledger-page lp-right" style={page(1)}>
             <span className="lp-actions">
@@ -394,18 +399,18 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
         <h2 className="ledger-name">{ledger.name}</h2>
         <span className="ledger-stats mono num dim">{entries.length} open, {span(ms)} today</span>
         <span className="ledger-actions">
-          <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Pomodoro on ${ledger.name}, no entry`}>
+          <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Runs the timer on ${ledger.name}, with no task`}>
             <Play size={14} /> Focus here
           </button>
           <button className="btn ghost" onClick={edit}><PencilSimple size={14} /> Edit ledger</button>
         </span>
       </div>
-      <p className="shelf-note dim">{ledger.criterion || 'No criterion written yet.'}</p>
+      <p className="shelf-note dim">{ledger.criterion || 'What belongs in it is not written yet.'}</p>
 
       {entries.length === 0 ? (
         <div className="empty">
           <p className="empty-title">Nothing open in {ledger.name}.</p>
-          <p>Capture with {s.settings.hotkeys.capture}; the clerk files here by the criterion above, or prefix the line with {ledger.code.toLowerCase()}:.</p>
+          <p>{s.settings.hotkeys.capture ? `${hotkeyLabel(s.settings.hotkeys.capture)} writes something down from any app.` : 'Write something down.'} It comes here when it fits the line above, or when it begins with {ledger.code.toLowerCase()}:</p>
         </div>
       ) : (
         <ol className="flow-list">
@@ -484,7 +489,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
       <div className="form-row">
         <label className="field">
           <span className="field-label caps">Name</span>
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Legal" maxLength={24} />
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={EXAMPLES.ledger} maxLength={24} />
         </label>
         <label className="field field-code">
           <span className="field-label caps">Code</span>
@@ -493,13 +498,14 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
       </div>
       {taken && <p className="field-error">{code.toUpperCase()} is already on the shelf.</p>}
       <label className="field">
-        <span className="field-label caps">Criterion</span>
-        <textarea rows={2} value={criterion} onChange={(e) => setCriterion(e.target.value)} placeholder="What belongs in this ledger, in one sentence." />
+        <span className="field-label caps">What belongs in it</span>
+        <textarea rows={2} value={criterion} onChange={(e) => setCriterion(e.target.value)} placeholder={EXAMPLES.belongs} />
+        <span className="field-help">One sentence. What you write down is filed here by it, not by the name.</span>
       </label>
       <div className="glyph-head">
         <span className="glyph-now"><Glyph name={glyph} size={18} /><span className="mono dim">{glyph}</span></span>
         <input className="glyph-search" value={glyphQuery} onChange={(e) => setGlyphQuery(e.target.value)} placeholder="Search icons" aria-label="Search icons" />
-        <button type="button" className="btn ghost" onClick={() => void auto()} disabled={picking || !name.trim()} title="Picks an icon for this ledger and a colour no other ledger wears. The clerk chooses the icon; without a key, its words do">
+        <button type="button" className="btn ghost" onClick={() => void auto()} disabled={picking || !name.trim()} title="Picks an icon for this ledger and a colour no other ledger wears. An AI of yours chooses the icon; without one, the words above do">
           {picking ? 'Picking' : 'Auto'}
         </button>
       </div>
@@ -517,7 +523,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
             <button type="button" key={t} role="radio" aria-checked={t === theme} className={`${t === theme ? 'on' : ''} ${wornThemes.includes(t) ? 'taken' : ''}`} style={{ background: THEME_COLORS[t] }} onClick={() => setTheme(t)} aria-label={t} title={wornThemes.includes(t) ? `${t} (another ledger wears it)` : t} />
           ))}
         </div>
-        <label className="check" title="Off for work you are paid for in money: tomatoes still count, no coin is minted, nothing is charged.">
+        <label className="check" title="Off for work you are paid for in money: its tomatoes count and earn no coins.">
           <input type="checkbox" checked={pays} onChange={(e) => setPays(e.target.checked)} />
           <span className="check-box" aria-hidden />
           <span>Pays coins</span>
@@ -536,7 +542,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
               done()
             }}
           >
-            {confirm ? 'Confirm: entries go to the tray' : 'Remove'}
+            {confirm ? 'Sure? Its tasks go to the tray' : 'Remove'}
           </button>
         )}
       </div>

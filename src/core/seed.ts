@@ -175,11 +175,10 @@ export function emptyCalendar(): Calendar {
   return { events: [], external: [], feeds: [], blocks: [], overflow: [], plannedAt: null, horizonEnd: null }
 }
 
-/** First run: the three ledgers from the founder's brief and one rotation across them. */
 /** A new install: an empty shelf and a tray. The ledgers are the user's to write. */
 export function firstRunState(now: number, _newId: () => string): MayorlyState {
   const s = emptyState()
-  s.clerkLog = [{ at: now, text: 'hall opened: shelf empty, tray open' }]
+  s.clerkLog = [{ at: now, text: 'Mayorly started here' }]
   return s
 }
 

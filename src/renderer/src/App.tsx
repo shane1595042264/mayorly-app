@@ -14,10 +14,13 @@ import { Palette } from './capture/Palette'
 import { Switcher } from './hud/Switcher'
 import { ClerkAsk } from './deck/ClerkAsk'
 import { Deck } from './deck/Deck'
+import { Help } from './deck/Help'
+import { Welcome, WelcomeCoach } from './deck/Welcome'
+import { keysOf } from './deck/cardParts'
 import { Drawer } from './hud/Drawer'
 import { EyeCover } from './hud/EyeCover'
 import { Immersive } from './hud/Immersive'
-import { actionFor, recordUse, twinHeld } from './lib/keymap'
+import { actionFor, keymapOpen, keyOf, recordUse, twinHeld } from './lib/keymap'
 import { takeOrigin } from './lib/origin'
 import { Callout } from './hud/Callout'
 import { CashIn } from './hud/CashIn'
@@ -40,6 +43,8 @@ import { requestFeedback } from './lib/feedback'
 import { Answer, useAnswers } from './hud/Answer'
 import { requestDeckTab, requestSettings } from './lib/deckTab'
 import { run } from './lib/run'
+import { coach, endWelcome, openHelp, openWelcome, putAside, useWelcome, welcomeDue, welcomeNow } from './lib/welcome'
+import { allThings, firstNew } from '../../shared/welcome'
 import { ARM_OF_ACTION, ARM_OF_COMMAND, isPick, onArm, pointArm, pointPick, takeArmHint, takePickHint } from './plus/arms'
 import { PlusMenu } from './plus/PlusMenu'
 import { balance, scheduledNow, switcherAction, switcherRows } from '@core/index'
@@ -57,6 +62,12 @@ const PANEL_EXIT_MS = 200
 const POP_MS = 3000
 /** How long the schedule's line stays under the tomato after a switch off the schedule. */
 const NUDGE_MS = 9000
+/** The tomato is pointed out this long, once the welcome is over and the deck has gone. */
+const POINT_MS = 14_000
+/** A first line written: what the start does to the screen is seen before the deck comes back with it. */
+const WROTE_MS = 1400
+/** The box went and nothing is written down: an AI may still be reading the line. */
+const UNWRITTEN_MS = 8000
 
 /** Ask AI in the browser build: in the app it is a window of its own. */
 function AnswerInPage({ b }: { b: NonNullable<Bridge['answers']> }) {
@@ -333,11 +344,96 @@ export function App() {
   useEffect(() => onCalendarAsk(() => void setTimeout(() => setMode('deck'), 40)), [setMode])
 
   // The first launch of a new build opens the deck, which shows what changed.
+  const news = useRef(false)
   useEffect(() => {
     void bridge.whatsNew().then((fresh) => {
+      news.current = fresh
       if (fresh && modeRef.current === 'field') setMode('deck')
     })
   }, [setMode])
+
+  // Somebody's first minutes and Help, cards over the deck (lib/welcome.ts). On a first run the shell opens the deck, and
+  // the welcome is over it; a browser has no shell to do that. The deck gone, so is the card: a welcome not ended is
+  // there again with the next deck, after the card with what changed where that is up.
+  const w = useWelcome()
+  const loaded = !!s
+  const [point, setPoint] = useState(false)
+  const pointNext = useRef(false)
+  useEffect(() => {
+    const st = current()
+    if (!st) return
+    const v = welcomeNow()
+    if (shown === 'deck') {
+      if (v.coach?.at === 'write') coach(null)
+      const step = v.card || v.coach?.at === 'flow' || news.current ? null : welcomeDue(st)
+      if (step) openWelcome(step)
+      return
+    }
+    putAside()
+    if (shown !== 'field') return
+    news.current = false
+    if (v.coach?.at === 'flow') endWelcome()
+    if (v.coach?.at !== 'flow' && !pointNext.current) return
+    pointNext.current = false
+    setPoint(true)
+    const t = setTimeout(() => setPoint(false), POINT_MS)
+    return () => (clearTimeout(t), setPoint(false))
+  }, [shown, loaded])
+  useEffect(() => {
+    const st = current()
+    if (bridge.kind !== 'web' || !st || !welcomeDue(st)) return
+    const t = setTimeout(() => modeRef.current === 'field' && setMode('deck'), 500)
+    return () => clearTimeout(t)
+  }, [loaded, setMode])
+  // Signing in goes through the browser, and the deck closed as that took the focus.
+  useEffect(() => {
+    if (w.back && modeRef.current === 'field') setMode('deck')
+  }, [w.back, setMode])
+  const leaveWelcome = useCallback(() => {
+    endWelcome()
+    pointNext.current = true
+    requestDeckTab('Flow')
+  }, [])
+  const bringTasks = useCallback(() => {
+    endWelcome()
+    pointNext.current = true
+    requestSettings('account', 'From another app')
+  }, [])
+  const writeFirst = useCallback(() => {
+    const st = current()
+    if (!st) return
+    coach({ at: 'write', had: allThings(st) })
+    setMode('capture')
+  }, [setMode])
+  // The first line written: the deck comes back with it on the flow.
+  const had = w.coach?.at === 'write' ? w.coach.had : null
+  const wrote = had && s ? firstNew(s, had)?.id ?? null : null
+  useEffect(() => {
+    if (!had || mode !== 'field') return
+    const t = setTimeout(() => {
+      const st = current()
+      const first = st && firstNew(st, had)
+      coach(first ? { at: 'flow', first } : null)
+      if (!first) return
+      requestDeckTab('Flow')
+      setMode('deck')
+    }, wrote ? WROTE_MS : UNWRITTEN_MS)
+    return () => clearTimeout(t)
+  }, [had, wrote, mode, setMode])
+  // Help has a key in the deck. A box being typed in keeps its letters; F1 is none.
+  useEffect(() => {
+    if (shown !== 'deck') return
+    const key = (e: KeyboardEvent) => {
+      const st = current()
+      const k = keyOf(e)
+      if (!st || !k || keymapOpen() || !keysOf('deck.help', st.settings).includes(k)) return
+      if (k.length === 1 && (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+      e.preventDefault()
+      openHelp()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [shown])
 
   // The shell says whether the window is the pet alone (macOS) and which side it hangs on.
   // Asked for on mount as well as subscribed to: the first push can land before this effect runs.
@@ -511,9 +607,18 @@ export function App() {
           setMode('switcher')
           return
         }
+        // Help and the welcome, from the tray: over the deck.
+        if (cmd === 'run:help' || cmd === 'run:welcome') {
+          if (cmd === 'run:help') openHelp()
+          else openWelcome()
+          if (cur !== 'deck') setMode('deck')
+          return
+        }
         // A shortcut of one's own on something this page does: a page of the deck, a number to choose.
         if (cmd.startsWith('run:')) return void run(cmd.slice(4), undefined, setMode)
         recordUse(`global.${cmd}`)
+        // The welcome asked for this very press: the box comes with a word beside it, and the deck comes back after.
+        if (cmd === 'capture' && cur === 'deck' && welcomeNow().card === 'welcome' && welcomeNow().step === 'keys') return writeFirst()
         // Send feedback (the tray): the deck, with its feedback card open.
         if (cmd === 'feedback') {
           requestFeedback()
@@ -555,7 +660,7 @@ export function App() {
         }
         setMode(cur === cmd ? 'field' : (cmd as UiMode))
       }),
-    [setMode],
+    [setMode, writeFirst],
   )
 
   // Steering an arm while the swap key is held commits the open: releasing no longer closes it.
@@ -689,9 +794,14 @@ export function App() {
     if (modeRef.current === 'field') return
     // .keymap-wrap: the Keymap and the What changed card are portalled to the body, outside the
     // deck in the page, while React still bubbles their presses through here.
-    const inside = (e.target as Element | null)?.closest?.('.plus, .deck-wrap, .keymap-wrap, .capture, .switcher, .clerk-ask, .drawer, .switch-log, .chore, .ring-bar-place, .pet, .pet-caption-box')
+    const inside = (e.target as Element | null)?.closest?.('.plus, .deck-wrap, .keymap-wrap, .welcome-coach, .capture, .switcher, .clerk-ask, .drawer, .switch-log, .chore, .ring-bar-place, .pet, .pet-caption-box')
     if (!inside) close()
   }
+
+  // The welcome's last word, under the tomato itself; before that, how to get back to it.
+  const deckKey = s.settings.hotkeys.deck
+  const guide = had && mode === 'field' && !wrote && deckKey ? `${hotkeyLabel(deckKey)} goes on with the welcome.`
+    : point ? 'This is your timer. Click the time for its menu, drag the tomato anywhere, right-click it for Help.' : null
 
   return (
     <main className="stage" onPointerDownCapture={onStageDown}>
@@ -726,7 +836,7 @@ export function App() {
         side={petSide}
         dragging={layout.dragging || dragAnchor !== null}
         compact={layout.compact}
-        notice={clerk?.text ?? pop ?? warning}
+        notice={clerk?.text ?? pop ?? warning ?? guide}
         must={clerk?.must}
         oops={clerk ? clerk.oops : !pop && !!warning}
         nudge={nudge}
@@ -764,6 +874,11 @@ export function App() {
         {shown === 'switchLog' && <SwitchLog key="switchLog" close={close} hotkey={s.settings.hotkeys.switchLog} style={logAt} where={logRect?.where} />}
       </AnimatePresence>
 
+      {shown === 'deck' && w.card === 'welcome' && <Welcome s={s} leave={leaveWelcome} write={writeFirst} bring={bringTasks} />}
+      {shown === 'deck' && w.card === 'help' && <Help s={s} close={putAside} />}
+      <AnimatePresence>
+        {w.coach && shown === (w.coach.at === 'write' ? 'capture' : 'deck') && !w.card && <WelcomeCoach key={w.coach.at} s={s} coach={w.coach} leave={close} help={openHelp} />}
+      </AnimatePresence>
       {shown !== 'field' && shown !== 'switcher' && shown !== 'switchLog' && <ClerkAsk />}
       {cashIn && <CashIn key={cashIn.seq} amount={cashIn.amount} balance={cashIn.balance} from={cashIn.from} out={cashIn.out} anchor={cashIn.anchor} ceiling={cashIn.ceiling} startAt={cashIn.startAt} onDone={() => { const mine = cashIn.seq; setCashIn((c) => (c?.seq === mine ? null : c)) }} />}
       <VoiceBoardLayer board={board} over={() => setBoard(null)} />

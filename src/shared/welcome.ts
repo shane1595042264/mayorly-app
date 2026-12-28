@@ -1,0 +1,97 @@
+import type { HoursWindow, LedgerTheme, MayorlyState, Settings } from '../core/index'
+
+// What a first run offers, the same on a computer and on the phone: a few ledgers, hours to plan in, a first line to
+// write, and who is to be shown it at all. Pure; the cards are deck/Welcome.tsx and src/phone/ui/Welcome.tsx, and what
+// they say of Mayorly's own words is words.ts.
+
+/** A ledger offered on a first run, one press each. */
+export interface Offer {
+  name: string
+  belongs: string
+  glyph: string
+  theme: LedgerTheme
+  /** A first task there, without its prefix. */
+  task: string
+}
+export const OFFERS: readonly Offer[] = [
+  { name: 'Work', belongs: 'Meetings, reports, invoices, mail to answer.', glyph: 'briefcase', theme: 'blue', task: 'send the invoice ~20' },
+  { name: 'Home', belongs: 'Repairs, cleaning, groceries, anything about the house.', glyph: 'house', theme: 'amber', task: 'fix the kitchen tap ~30' },
+  { name: 'Study', belongs: 'Courses, reading, essays, practice.', glyph: 'graduation-cap', theme: 'magenta', task: 'outline the essay ~45' },
+  { name: 'Health', belongs: 'Doctors, sport, sleep, food.', glyph: 'heartbeat', theme: 'green', task: 'book the dentist ~15' },
+  { name: 'Money', belongs: 'Bills, bank, taxes, anything to pay or to claim.', glyph: 'wallet', theme: 'coral', task: 'pay the phone bill ~10' },
+]
+
+/** A first line to write, in a ledger they have. */
+export function firstLine(ledgers: readonly { name: string }[]): string {
+  const known = ledgers.map((l) => OFFERS.find((o) => o.name.toLowerCase() === l.name.toLowerCase())).find(Boolean)
+  if (known) return `${known.name.toLowerCase()}: ${known.task}`
+  return ledgers[0] ? `${ledgers[0].name.toLowerCase()}: book the dentist ~15` : 'book the dentist ~15'
+}
+
+const at = (from: number, to: number): HoursWindow[] => [{ start: from * 60, end: to * 60 }]
+/** A window on each weekday, and one on Saturday and Sunday. */
+const week = (weekday: HoursWindow[], weekend: HoursWindow[]) => [weekend, weekday, weekday, weekday, weekday, weekday, weekend].map((d) => d.map((w) => ({ ...w })))
+
+/** When Mayorly may plan, as one choice. `work`: hours of a job, where only what is in the Work ledger is planned. */
+export interface HoursChoice {
+  id: string
+  title: string
+  says: string
+  hours: HoursWindow[][]
+  work?: HoursWindow[][]
+}
+export const HOURS: readonly HoursChoice[] = [
+  { id: 'days', title: 'Weekdays, 9 to 5', says: 'Everything by day, evenings and weekends free.', hours: week(at(9, 17), []) },
+  { id: 'job', title: 'A job by day', says: 'Work from 9 to 5, all the rest in the evening and on weekends.', hours: week(at(18, 21), at(10, 18)), work: week(at(9, 17), []) },
+  { id: 'evenings', title: 'Evenings and weekends', says: 'From 6 to 9, and by day on Saturday and Sunday.', hours: week(at(18, 21), at(10, 18)) },
+  { id: 'all', title: 'Any day, any time', says: 'From 9 in the morning to 9 at night, all week.', hours: week(at(9, 21), at(9, 21)) },
+]
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const NO_WORK = week([], [])
+
+/** Which of the choices the calendar has now; null for hours of one's own. */
+export function hoursNow(s: Pick<MayorlyState, 'settings'>): string | null {
+  const c = s.settings.calendar
+  return HOURS.find((h) => same(h.hours, c.hours) && same(h.work ?? NO_WORK, c.work.hours))?.id ?? null
+}
+
+/** The calendar with a choice put in. The job's hours are for the ledgers chosen for them, else the one called Work, else those paid in money. */
+export function withHours(s: Pick<MayorlyState, 'settings' | 'ledgers'>, id: string): Settings['calendar'] | null {
+  const h = HOURS.find((x) => x.id === id)
+  if (!h) return null
+  const c = s.settings.calendar
+  const work = s.ledgers.filter((l) => /^work$/i.test(l.name.trim()))
+  const forWork = c.work.ledgerIds.length ? c.work.ledgerIds : (work.length ? work : s.ledgers.filter((l) => l.pays === false)).map((l) => l.id)
+  return { ...c, hours: h.hours, work: { ...c.work, hours: h.work ?? NO_WORK, ledgerIds: h.work ? forWork : c.work.ledgerIds } }
+}
+
+/** Nothing has been put into this account: whoever sees it has everything to hear yet. */
+export function nothingHere(s: MayorlyState): boolean {
+  return [s.ledgers, s.entries, s.leisure, s.trash, s.chores, s.market, s.supersets, s.segments, s.calendar.events].every((x) => x.length === 0)
+}
+
+/** Whether the welcome is to be shown, and at which step: one begun here and not ended, or nothing in the account and none seen here. */
+export function welcomeAt<Step extends string>(s: MayorlyState, seen: string | null, steps: readonly Step[]): Step | null {
+  if (seen === WELCOME_OVER) return null
+  return steps.find((x) => x === seen) ?? (nothingHere(s) ? steps[0] : null)
+}
+/** What a device keeps once it has had its welcome; before that, the step it stands at. */
+export const WELCOME_OVER = 'over'
+
+/** What was written down first, and where it went. */
+export interface First {
+  kind: 'entry' | 'couch' | 'chore' | 'event'
+  id: string
+  title: string
+}
+const written = (s: MayorlyState): First[] => [
+  ...s.entries.map((x): First => ({ kind: 'entry', id: x.id, title: x.title })),
+  ...s.leisure.map((x): First => ({ kind: 'couch', id: x.id, title: x.title })),
+  ...s.chores.map((x): First => ({ kind: 'chore', id: x.id, title: x.title })),
+  ...s.calendar.events.map((x): First => ({ kind: 'event', id: x.id, title: x.title })),
+]
+/** Every id of what somebody could write down, to know later what is new. */
+export const allThings = (s: MayorlyState): Set<string> => new Set(written(s).map((x) => x.id))
+/** The first thing that was not there before; null while there is none. */
+export const firstNew = (s: MayorlyState, had: ReadonlySet<string>): First | null => written(s).find((x) => !had.has(x.id)) ?? null

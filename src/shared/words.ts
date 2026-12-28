@@ -1,0 +1,197 @@
+// Mayorly in plain words, one copy for all: what it is, what each of its own words means, how to do what is done most,
+// what is kept where, and the examples in its boxes. Help and the welcome on a computer and on the phone are made of it
+// (deck/Help.tsx, deck/Welcome.tsx, src/phone/ui/Welcome.tsx). An example is out of anybody's life: the dishes, a dentist,
+// an essay, an invoice, never one person's own. Pure, and free of React, so that any of them may read it.
+
+/** What Mayorly is, in one sentence. */
+export const WHAT = 'Mayorly is a list of everything you have to do, and one timer that runs it.'
+/** And what stands in the corner of the screen. */
+export const WHAT_TOMATO = 'The tomato in the corner of your screen is that timer.'
+
+// ---- The words ----
+
+export interface Word {
+  word: string
+  means: string
+  /** What else somebody would look for. */
+  also: string
+}
+
+export const WORDS: readonly Word[] = [
+  { word: 'Tomato', means: 'A stretch of focus: 25 minutes, unless you change it. The one on your screen is the timer, and every stretch you finish grows a tomato on the task.', also: 'pomodoro, timer, pet, clock, focus length' },
+  { word: 'Desk', means: 'What the timer runs on right now. One task is on the desk at a time, and everything else waits.', also: 'current task, timer, running, active' },
+  { word: 'Flow', means: 'Everything you have to do, in the order you keep it. Start the flow and the timer goes down the list: finish one task and the next is on.', also: 'to-do list, tasks, inbox, order' },
+  { word: 'Ledger', means: 'A part of your life that tasks are filed under, such as Work or Home. There is room for nine, and each has a line that says what belongs in it.', also: 'project, list, category, folder, area, criterion' },
+  { word: 'What belongs in a ledger', means: 'One sentence on each ledger, such as "Repairs, cleaning, groceries". Mayorly files what you write by that sentence, not by the name.', also: 'criterion, criteria, filing, rule' },
+  { word: 'Shelf', means: 'Where your ledgers stand. Open one to see its tasks. The sofa beside it leads to the couch and the market.', also: 'ledgers, projects, bay' },
+  { word: 'Capture', means: 'The box you write a task in, whatever app you are in.', also: 'quick add, new task, inbox' },
+  { word: 'Tray', means: 'Where a task is while it is in no ledger yet. It is on the flow like any other.', also: 'inbox, unfiled, unsorted' },
+  { word: 'Clerk', means: 'An AI of yours that reads what you write and files it: which ledger, how long it takes, what day. Without one a task goes where the word in front of it says, or into the tray.', also: 'ai, assistant, filing, auto-classify' },
+  { word: 'House rule', means: 'What the clerk learned when you moved something it had filed. Each one is a sentence you can change or take out.', also: 'learn, correction, teach' },
+  { word: 'Recipe', means: 'A task that is written down for you every day at a time you choose, or when you press a key.', also: 'daily task, automation, template' },
+  { word: 'Clear', means: 'To be done with a task. It is kept in the history, and can be opened again.', also: 'finish, complete, done, check off, tick' },
+  { word: 'Coin', means: 'What focus earns: one for each tomato. Coins pay for time on the couch and for what you put in the market. No money is ever involved.', also: 'token, points, reward, balance' },
+  { word: 'Harvest', means: 'The coins a task has earned, paid all at once as you clear it.', also: 'coins, reward, paid' },
+  { word: 'Couch', means: 'Games, shows and whatever else you do for fun. Time there costs what focus earns, one coin for each tomato of it. A rest is free.', also: 'leisure, break, sofa, play, watch' },
+  { word: 'Market', means: 'Treats you set a price on yourself, in coins.', also: 'shop, reward, buy, spend' },
+  { word: 'Block', means: 'One run of the timer: a stretch of focus, or a rest.', also: 'pomodoro, session, interval' },
+  { word: 'Rest', means: 'The pause after a stretch of focus: 5 minutes, and 15 after every fourth, unless you change it.', also: 'break, short break, long break' },
+  { word: 'Chore', means: 'A small job that a rest asks for, such as the dishes: once, or on its days. It earns nothing and has no timer.', also: 'routine, housework, habit' },
+  { word: 'Superset', means: 'A round of ledgers or tasks, each for its own minutes, that the timer goes through by itself.', also: 'rotation, interleave, alternate, rounds' },
+  { word: 'Swap menu', means: 'A menu over any app with your ledgers, their tasks, the ways to run the timer, and pause, skip and done.', also: 'plus menu, wheel, change task' },
+  { word: 'Parked', means: 'Set aside with its clock as it was, when you started something else. Switch back and it goes on where it stopped.', also: 'switch, session, holster, resume' },
+  { word: 'Hold', means: 'The timer is paused. Nothing is lost, and nothing happens for as long as you like.', also: 'pause, stop, wait' },
+  { word: 'Stand down', means: 'To stop altogether: the timer ends and the desk is empty.', also: 'stop, end, finish work' },
+  { word: 'Switch rule', means: 'A line on a task that says when to leave it for something else, such as "at the end of the episode".', also: 'cue, context switch, when to stop' },
+  { word: 'Up next', means: 'A task the calendar puts ahead of all the others.', also: 'priority, urgent, important, rush' },
+  { word: 'Session', means: 'A piece of time the calendar has set aside for a task. It moves by itself when your day does.', also: 'plan, schedule, time blocking, calendar' },
+  { word: 'Deck', means: 'The window with everything in it: the flow, the calendar, the ledgers, the chores, the record and the settings.', also: 'main window, open mayorly, dashboard' },
+  { word: 'Record', means: 'Where your time went, by day and by ledger.', also: 'statistics, report, hours, history' },
+  { word: 'Impact', means: 'What you see and hear as something happens: a wave, lightning, the name of the task. Each can be turned off.', also: 'effect, animation, sound' },
+]
+
+// ---- How to ----
+
+export interface How {
+  id: string
+  title: string
+  /** On a computer. `{capture}` is a shortcut by its action, `{list.clear}` a key of the deck by its id: whoever shows it puts in the key as it is bound now. */
+  says: string
+  /** The same on the phone. */
+  phone: string
+  also: string
+}
+
+/** The ten things done most, in the order a day has them. */
+export const HOW: readonly How[] = [
+  {
+    id: 'write', title: 'Write something down',
+    says: 'Press {capture} in any app and type it. {capture.start} puts it on the list and starts the timer on it; {capture.file} only writes it down. Begin with the name of a ledger and a colon to say where it goes, and add ~20 for twenty minutes.',
+    phone: 'Tap the white button at the foot of the screen and type it, or say it. Begin with the name of a ledger and a colon to say where it goes, and add ~20 for twenty minutes.',
+    also: 'capture, add, new task, create, quick add',
+  },
+  {
+    id: 'start', title: 'Start a task',
+    says: 'Press {find}, type a word of it and {find.start}. In the deck, {list.go} starts the task you are on. {list.blitz} in the flow starts at the top and works down the list.',
+    phone: 'Tap the task in its ledger, then Start. On the Desk, Start takes the one it shows.',
+    also: 'begin, timer, focus, pomodoro, find, search',
+  },
+  {
+    id: 'switch', title: 'Switch to another task',
+    says: 'Tap {switch} to go back to the task before this one, and again to return. Hold it to choose from the last ten. {plus} has all of them. The clock runs on.',
+    phone: 'Tap the name of the task on the Desk, and pick another. The clock runs on.',
+    also: 'change, swap, alt tab, previous, last',
+  },
+  {
+    id: 'pause', title: 'Pause, and go on',
+    says: '{pause} pauses the timer and lets it go on. {skipRest} ends a rest before its time.',
+    phone: 'The big button on the Desk pauses the timer and lets it go on.',
+    also: 'hold, resume, stop, break, skip rest',
+  },
+  {
+    id: 'done', title: 'Finish a task',
+    says: 'Press {clear} for the one on the desk, or {list.clear} on its row in the deck. The next one is on by itself, and the coins of its tomatoes are yours.',
+    phone: 'Tap the circle in front of it, or swipe it.',
+    also: 'clear, complete, check off, tick, coins',
+  },
+  {
+    id: 'when', title: 'Give it a day, or be reminded',
+    says: 'Say it in the line: "by friday 5pm", "tomorrow", "remind me at 3". For a task that is there already, press {list.due} on its row and type the day the same way.',
+    phone: 'Say it in the line: "by friday 5pm", "tomorrow", "remind me at 3". For a task that is there already, tap it and choose under Due.',
+    also: 'due, deadline, date, reminder, alarm, schedule, notification',
+  },
+  {
+    id: 'often', title: 'Have a task come back',
+    says: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, press {list.often} on its row.',
+    phone: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, tap it and choose under Comes back.',
+    also: 'repeat, recurring, every day, weekly, routine',
+  },
+  {
+    id: 'undo', title: 'Take something back',
+    says: '{undo} takes back what you did last: a task cleared, deleted, moved or changed. Press it again for the one before. What was deleted waits in the trash for thirty days: {list.history} in the flow.',
+    phone: 'Tap Undo as it comes up. What was deleted waits in the trash for thirty days.',
+    also: 'mistake, restore, deleted, trash, bring back, redo',
+  },
+  {
+    id: 'import', title: 'Bring your tasks in from another app',
+    says: 'In the deck, Settings, Account and data, From another app: drop in what Todoist, TickTick, Things, Microsoft To Do, Google Tasks or a spreadsheet gave you. You see what it comes to before anything is made. A list you copied can be pasted into any box.',
+    phone: 'Do it on a computer, signed in to the same account. A list you copied can be pasted into the box for a new task.',
+    also: 'todoist, ticktick, things, reminders, csv, move, migrate, export',
+  },
+  {
+    id: 'anything', title: 'Do anything else',
+    says: 'Press {palette} and type what you want: every page, every setting and every task is in there. With an AI of yours a whole sentence works too, such as "move the dentist to friday".',
+    phone: 'Settings has a search at the top. To Siri you can say it: "Ask Mayorly what is next".',
+    also: 'settings, preferences, command, find, options, help',
+  },
+]
+
+/** A line cut at its keys: `{pause}` comes out as `{ key: 'pause' }`. */
+export function withKeys(line: string): (string | { key: string })[] {
+  return line.split(/(\{[a-zA-Z.]+\})/).filter(Boolean).map((x) => (/^\{.+\}$/.test(x) ? { key: x.slice(1, -1) } : x))
+}
+
+// ---- What is kept where ----
+
+export interface Stored {
+  what: string
+  /** On a computer. */
+  where: string
+  phone: string
+  also: string
+}
+
+export const STORED: readonly Stored[] = [
+  { what: 'Your tasks, ledgers, time and settings', where: 'In one file on this computer, with a copy for each of the last days beside it. Open data folder in the tray menu shows it, and Settings can write it out for you.', phone: 'In one file on this iPhone, with a copy for each of the last days beside it.', also: 'data, file, backup, export, folder, local' },
+  { what: 'The same on our server', where: 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is on this computer stays yours.', phone: 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is on this iPhone stays yours.', also: 'account, sync, cloud, google, delete' },
+  { what: 'What the clerk reads', where: 'The line you write goes to the AI you chose, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.', phone: 'The line you write goes to the AI you chose, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.', also: 'ai, privacy, claude, chatgpt, gemini' },
+  { what: 'AI keys and other sign-ins', where: 'Sealed on this computer. Signed in, your AI keys go to your other devices too, sealed on the way.', phone: 'In the app\'s own storage on this iPhone. Signed in, your AI keys go to your other devices too, sealed on the way.', also: 'api key, password, token, secret' },
+  { what: 'What the microphone hears', where: 'Nothing of it is kept or sent. Voice is off until you turn it on.', phone: 'Mayorly keeps the words you said, never the sound.', also: 'voice, recording, listening, microphone' },
+]
+
+/** The privacy policy, which Mayorly's own server shows. The phone knows the address of its server and gives it. */
+export const privacyAt = (api = ''): string => `${(api || 'https://mayorly-api-production.up.railway.app').replace(/\/+$/, '')}/privacy`
+
+// ---- Examples ----
+
+/** What stands in an empty box, and in a sentence that explains one. */
+export const EXAMPLES = {
+  /** A task, as the capture box takes it. */
+  capture: 'home: book the dentist ~15',
+  /** Another, for a second box on the same screen. */
+  task: 'study: outline the essay ~45',
+  /** A ledger named in front of a line, and as a tag in it. */
+  prefix: 'home:',
+  tag: '#home',
+  often: 'send the hours every friday at 5pm',
+  superset: 'study 25, home 10 x3',
+  /** The same in a sentence. */
+  supersetSays: 'study, then home, a rest between',
+  /** Asked of the calendar's clerk. */
+  calendar: 'move the essay to tomorrow 9am',
+  ledger: 'Home',
+  ledgers: 'Work, Home, Study',
+  belongs: 'Repairs, cleaning, groceries, anything about the house.',
+  chore: 'water the ferns every saturday',
+  couch: 'the next episode',
+} as const
+
+// ---- Looking something up ----
+
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Those that have every word that was typed, somewhere in what they say or are looked for by; those named so come first. */
+export function lookUp<T>(rows: readonly T[], typed: string, texts: (row: T) => { name: string; rest: string }): T[] {
+  const words = fold(typed).split(/\s+/).filter(Boolean)
+  if (!words.length) return [...rows]
+  return rows
+    .map((row, i) => {
+      const t = texts(row)
+      const name = fold(t.name)
+      const all = `${name} ${fold(t.rest)}`
+      return { row, i, hit: words.every((w) => all.includes(w)), named: words.every((w) => name.includes(w)) }
+    })
+    .filter((x) => x.hit)
+    .sort((a, b) => Number(b.named) - Number(a.named) || a.i - b.i)
+    .map((x) => x.row)
+}
