@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calendarsOf, eventsOf, refusal, sameCalendar } from './gcal'
+import { calendarsOf, eventsOf, outRefusal, planCalendar, refusal, sameCalendar } from './gcal'
 
 describe('a Google account read with a sign-in', () => {
   it('lists its calendars, theirs first, and reads by itself those shown in Google Calendar that are theirs', () => {
@@ -48,5 +48,22 @@ describe('a Google account read with a sign-in', () => {
     // Only a page of Google's own is ever opened.
     expect(refusal(403, { error: { message: 'Visit https://evil.example/x', errors: [{ reason: 'accessNotConfigured' }] } }).fix).toBeNull()
     expect(refusal(503, null)).toMatchObject({ says: 'Google answered 503; keeping the last read.', again: false })
+  })
+})
+
+describe('the calendar the plan is written into', () => {
+  it('is known by the last word of its description, by whose it is, and never read by itself', () => {
+    const mine = { id: 'plan', ...planCalendar('0a1b2c3d4e5f'), selected: true, accessRole: 'owner' }
+    const list = calendarsOf([mine, { ...mine, id: 'told', description: 'Notes on mayorly: a word' }])
+    expect(list.map((c) => [c.id, c.ours, c.picked])).toEqual([['told', undefined, true], ['plan', '0a1b2c3d4e5f', false]])
+  })
+
+  it('has words of its own for each no of Google, and tells which come right by themselves', () => {
+    const no = (reason: string, status = 403) => outRefusal(status, { error: { errors: [{ reason }] } })
+    expect([no('rateLimitExceeded').kind, no('userRateLimitExceeded').kind, no('quotaExceeded').kind, outRefusal(429, null).kind]).toEqual(['slow', 'slow', 'slow', 'slow'])
+    expect(outRefusal(400, { error: 'invalid_grant' })).toMatchObject({ kind: 'again', why: { again: true } })
+    expect(no('insufficientPermissions')).toMatchObject({ kind: 'again', why: { says: expect.stringMatching(/allow it/) } })
+    expect(outRefusal(403, { error: { errors: [{ reason: 'accessNotConfigured' }], message: 'Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=1 then retry' } })).toMatchObject({ kind: 'other', why: { fix: expect.stringMatching(/^https:\/\/console/) } })
+    expect([outRefusal(404, null).kind, outRefusal(410, null).kind, outRefusal(503, null).kind]).toEqual(['gone', 'gone', 'other'])
   })
 })

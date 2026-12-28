@@ -5,7 +5,8 @@ import { powerMonitor } from 'electron'
 import type { Engine } from '../engine'
 import type { Seal } from '../seal'
 import { keep } from '../whole'
-import { eventsOf, sameCalendar, type GoogleAccount, type Listed } from '../../shared/gcal'
+import { eventsOf, sameCalendar, type GoogleAccount, type Listed, type PlanThere } from '../../shared/gcal'
+import type { PlanKept } from './gcalsync'
 import { calApi, Refused, type CalApi, type Grant } from './google'
 import { expandIcs, parseIcs } from './ics'
 
@@ -14,7 +15,9 @@ import { expandIcs, parseIcs } from './ics'
 // the addresses live in cal.bin beside the save, sealed like the AI keys, never in state and
 // never synced; the events read from them do enter the state (as "Busy" when the feed keeps
 // titles out) so the plan on another machine sees them too. Read at launch, every fifteen
-// minutes, on waking and on request. Nothing is ever written back.
+// minutes, on waking and on request. Nothing is ever written back to them: the plan has a calendar
+// of its own in a Google account (gcalsync.ts), whose sign-in is kept here with the others and
+// which is never read as an outside one, or the plan would be busy with itself.
 
 const EVERY_MS = 15 * 60_000
 const DAY = 86_400_000
@@ -40,6 +43,11 @@ export class Feeds {
   private lists = new Map<string, Listed[]>()
   private errors = new Map<string, GoogleAccount['error']>()
   private waiting = false
+  /** The plan in one of the Google accounts, as gcalsync.ts keeps it; null while it goes nowhere. */
+  plan: PlanKept | null = null
+  /** How that stands, and an account that goes: said by whoever writes it (gcalsync.ts). */
+  planThere: (account: string) => PlanThere | undefined = () => undefined
+  planDropped: (account: string) => Promise<void> = async () => {}
 
   constructor(private readonly engine: Engine, private readonly seal: Seal, dataDir: string, private readonly changed: () => void = () => {}, private readonly google: CalApi = calApi()) {
     this.file = join(dataDir, 'cal.bin')
@@ -57,6 +65,7 @@ export class Feeds {
     const u = url.trim()
     if (!/^https:\/\/\S+$/i.test(u)) return { ok: false, message: 'Paste the https address of the calendar, the secret iCal one from Google Calendar settings.' }
     if (this.sources.some((s) => byUrl(s) && s.url === u)) return { ok: false, message: 'That calendar is already here.' }
+    if ([...this.lists.values()].flat().some((c) => this.isOurs(c) && sameCalendar(u, c.id)) || (this.plan?.cal && sameCalendar(u, this.plan.cal))) return { ok: false, message: 'That is the calendar Mayorly writes your plan into. It is here already.' }
     const read = await this.fetch(u)
     if ('error' in read) return { ok: false, message: read.error }
     const id = randomUUID()
@@ -77,12 +86,38 @@ export class Feeds {
 
   /** The Google accounts signed in to here, for Settings. */
   accounts(): GoogleAccount[] {
-    return this.grants.map((g) => ({
-      id: g.id,
-      email: g.email,
-      error: this.errors.get(g.id) ?? null,
-      cals: (this.lists.get(g.id) ?? []).map(({ picked: _picked, ...c }) => ({ ...c, feedId: this.feedOf(g.id, c.id) })),
-    }))
+    return this.grants.map((g) => {
+      const plan = this.planThere(g.id)
+      return {
+        id: g.id,
+        email: g.email,
+        error: this.errors.get(g.id) ?? null,
+        cals: (this.lists.get(g.id) ?? []).filter((c) => !this.isOurs(c)).map(({ picked: _picked, ours: _ours, ...c }) => ({ ...c, feedId: this.feedOf(g.id, c.id) })),
+        ...(plan ? { plan } : {}),
+      }
+    })
+  }
+
+  grantOf(account: string): Grant | undefined {
+    return this.grants.find((g) => g.id === account)
+  }
+
+  keepPlan(p: PlanKept | null) {
+    this.plan = p
+    this.save()
+  }
+
+  /** The calendar another computer of this person made for the plan in this account; null where there is none. */
+  async find(account: string, whose: string): Promise<string | null> {
+    const g = this.grantOf(account)
+    if (!g) return null
+    const list = await this.google.calendars(g)
+    this.lists.set(account, list)
+    return list.find((c) => c.ours === whose)?.id ?? null
+  }
+
+  private isOurs(c: Listed): boolean {
+    return !!c.ours || c.id === this.plan?.cal
   }
 
   /** A sign-in with Google, and the calendars that are theirs read at once. One account signed in to again goes on as it was. */
@@ -117,7 +152,7 @@ export class Feeds {
     const had = this.feedOf(account, cal)
     if (!g || on === !!had) return
     if (had) return this.remove(had)
-    const c = this.lists.get(account)?.find((x) => x.id === cal)
+    const c = this.lists.get(account)?.find((x) => x.id === cal && !this.isOurs(x))
     const id = c ? this.take(g, c) : null
     this.save()
     this.changed()
@@ -129,6 +164,7 @@ export class Feeds {
     const g = this.grants.find((x) => x.id === account)
     if (!g) return
     const mine = this.sources.filter((s) => !byUrl(s) && s.account === account)
+    const plan = this.planDropped(account)
     this.grants = this.grants.filter((x) => x !== g)
     this.sources = this.sources.filter((s) => !mine.includes(s))
     this.lists.delete(account)
@@ -136,7 +172,7 @@ export class Feeds {
     this.save()
     for (const s of mine) this.engine.dispatch({ type: 'calendar/feed-remove', id: s.id })
     this.changed()
-    await this.google.revoke(g)
+    await Promise.all([plan, this.google.revoke(g)])
   }
 
   private feedOf(account: string, cal: string): string | null {
@@ -192,6 +228,8 @@ export class Feeds {
       }
       this.lists.set(g.id, list)
       this.errors.set(g.id, null)
+      // Read as an outside calendar by an app from before it was known for the plan's own.
+      for (const s of this.sources.filter((x) => !byUrl(x) && x.account === g.id && list.some((c) => c.id === x.cal && this.isOurs(c)))) this.remove(s.id)
       // Signed in to while Google's side was not ready: now it is.
       if (first && !this.sources.some((s) => !byUrl(s) && s.account === g.id)) {
         for (const c of list) if (c.picked) this.take(g, c)
@@ -282,11 +320,13 @@ export class Feeds {
       if (!existsSync(this.file)) return
       const opened = this.seal.open(readFileSync(this.file))
       if (!opened) return
-      const d = JSON.parse(opened.text) as { sources?: Source[]; google?: Grant[] }
+      const d = JSON.parse(opened.text) as { sources?: Source[]; google?: Grant[]; plan?: PlanKept | null }
       this.grants = Array.isArray(d.google) ? d.google.filter((g) => g && typeof g.id === 'string' && typeof g.refresh === 'string').map((g) => ({ id: g.id, email: String(g.email ?? ''), refresh: g.refresh })) : []
       this.sources = Array.isArray(d.sources)
         ? d.sources.filter((s) => s && typeof s.id === 'string' && (byUrl(s) ? typeof s.url === 'string' : typeof s.cal === 'string' && this.grants.some((g) => g.id === s.account)))
         : []
+      const p = d.plan
+      if (p && typeof p.refresh === 'string' && this.grants.some((g) => g.id === p.account)) this.plan = { ...p, cal: typeof p.cal === 'string' ? p.cal : null, whose: String(p.whose ?? ''), alive: Array.isArray(p.alive) ? p.alive : [], took: p.took && typeof p.took === 'object' ? p.took : {}, at: typeof p.at === 'number' ? p.at : null }
       if (opened.reseal) this.save()
     } catch (err) {
       console.error('[calendar] could not read the calendar addresses:', err)
@@ -296,7 +336,7 @@ export class Feeds {
   private save() {
     try {
       if (!this.seal.available()) return
-      keep(this.file, this.seal.seal(JSON.stringify({ sources: this.sources, google: this.grants })))
+      keep(this.file, this.seal.seal(JSON.stringify({ sources: this.sources, google: this.grants, ...(this.plan ? { plan: this.plan } : {}) })))
     } catch (err) {
       console.error('[calendar] could not save the calendar addresses:', err)
     }

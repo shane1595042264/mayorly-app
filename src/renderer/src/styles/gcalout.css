@@ -1,0 +1,10 @@
+/* Settings, Calendar: the plan in a Google account, at the foot of that account's card (deck/GooglePlan.tsx). */
+.gcal-plan { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; border-top: 1px solid var(--line); }
+.gcal-plan .check { font-size: 14px; }
+/* Under the words of the switch, not under its box. */
+.gcal-plan > .field-help { max-width: 66ch; margin: 0 0 0 26px; }
+.gcal-plan-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0 26px; font-size: 14px; }
+/* The words have a line of their own, or the buttons break apart as the deck narrows. */
+.gcal-plan-ask > span { flex: 1 0 100%; }
+.gcal-plan-ask .btn { flex: none; }
+.gcal-plan-stand:empty { display: none; }
