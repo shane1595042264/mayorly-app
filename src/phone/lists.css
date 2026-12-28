@@ -105,3 +105,16 @@ button.stats:active > .stat { background: var(--raised); }
 .with-more > .search-row.target, .with-more > .search-row.pressing { box-shadow: none; }
 .with-more:has(> .search-row.target)::after, .with-more:has(> .search-row.pressing)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
 .with-more:has(> .search-row.pressing)::after { box-shadow: inset 0 0 0 1.5px var(--text); }
+
+/* ------------------------------------------------------------------ Capture, with the keyboard up */
+
+/* High enough that the box, its buttons and the last line added stand clear of the keyboard. */
+.sheet.short.capture-sheet { min-height: 88dvh; max-height: calc(100dvh - var(--safe-t) - 12px); grid-template-rows: auto 1fr; }
+.capture-sheet .capture-field { min-height: 84px; }
+.capture-field[data-pull] { touch-action: none; }
+.capture-note.is-short { min-height: 0; }
+.just-added { margin-top: 4px; }
+.just-added .list > div > .row { width: 100%; }
+.turns { animation: turns 900ms linear infinite; }
+@keyframes turns { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .turns { animation: none; } }

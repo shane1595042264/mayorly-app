@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduce, sampleState } from '@core/index'
-import { agoLabel, recentlyAdded } from './recent'
+import { agoLabel, recentlyAdded, recentOf } from './recent'
 
 const NOW = Date.UTC(2026, 11, 21, 15, 0)
 const MIN = 60_000
@@ -41,6 +41,12 @@ describe('recently added', () => {
     for (let i = 0; i < 8; i++) s.entries.push({ ...({} as (typeof s.entries)[number]), id: `e${i}`, title: `line ${i}`, ledgerId: null, doneAt: null, createdAt: NOW - i * MIN })
     expect(recentlyAdded(s, NOW).map((r) => r.id)).toEqual(['e0', 'e1', 'e2', 'e3', 'e4'])
     expect(recentlyAdded(s, NOW + 8 * 86_400_000)).toEqual([])
+  })
+
+  it('tells of a few by their ids alone, and nothing of one that is gone', () => {
+    const s = state()
+    for (let i = 0; i < 3; i++) s.entries.push({ ...({} as (typeof s.entries)[number]), id: `e${i}`, title: `line ${i}`, ledgerId: null, doneAt: null, createdAt: NOW - i * MIN })
+    expect(recentOf(s, ['e2', 'e0', 'gone']).map((r) => r.title)).toEqual(['line 0', 'line 2'])
   })
 
   it('says how long ago in plain words', () => {

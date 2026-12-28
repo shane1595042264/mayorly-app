@@ -206,7 +206,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
         {TABS.map((t, i) => (
           <span key={t.id} style={{ display: 'contents' }}>
             {i === 2 && (
-              <button type="button" className="tab capture-tab" onClick={() => { tap(); openCapture(true) }} aria-label="Capture a task">
+              <button type="button" className="tab capture-tab" onClick={() => { tap(); kbProxy.current?.focus({ preventScroll: true }); openCapture(true) }} aria-label="Capture a task">
                 <motion.span className="capture-dot" tabIndex={-1} whileTap={{ scale: 0.86, rotate: 90 }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}><Plus size={24} weight="bold" aria-hidden /></motion.span>
               </button>
             )}

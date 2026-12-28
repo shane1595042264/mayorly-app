@@ -1,5 +1,5 @@
 import { readerWords } from '../../shared/ask'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDraft } from '../../renderer/src/lib/useDraft'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, tap } from '../feel'
@@ -14,14 +14,17 @@ import { web } from '../platform'
 import { act, useMayorly } from '../store'
 import { addList, LIST_UNDO_MS } from '../taskacts'
 import { listLines, newLines } from '../tasks'
+import { keepTyped } from '../typed'
 import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid } from '@core/index'
 import { CouchArt, LedgerDot, Sheet, TrayArt } from './parts'
 import { marked } from './Picker'
+import { JustAdded, type Added } from './Recent'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 
-// The inbox, one tap from anywhere: type a line or say it, and the clerk files it into a ledger
-// (or onto the couch, or the calendar). Add keeps the sheet open for the next line; Add and start
-// puts it on the desk at once and the clerk moves it afterwards. With no AI key, the line is filed
+// The inbox, one tap from anywhere, with the keyboard up as it comes: type a line or say it, and the clerk
+// files it into a ledger (or onto the couch, or the calendar). Return adds it and the box is ready for the
+// next, however long the clerk takes: each line is on the list below, where it went as soon as that is known.
+// A pull leaves, also from the box itself. Add and start puts it on the desk at once and the clerk moves it afterwards. With no AI key, the line is filed
 // by its first word when that names a ledger, else it waits in the tray. Something for the calendar
 // with a time goes straight on as an event; with only a day, the sheet asks for the time, and a
 // sheet closed before it was given keeps the line as a task. Several lines, pasted from another app,
@@ -31,9 +34,12 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
   const { ai, notice, ask } = useClerk()
   // A sheet swiped away with a line in it has it again when it is opened.
-  const [text, setText] = useDraft('capture')
+  const [text, setDraft] = useDraft('capture')
+  const setText = (t: string) => { setDraft(t); keepTyped(t) }
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [added, setAdded] = useState<Added[]>([])
+  const count = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const stopRef = useRef<(() => Promise<void>) | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -70,15 +76,18 @@ export function Capture({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     clearNotice()
     captureShown(true)
-    // A sheet that opens to talk should not throw up the keyboard over the microphone.
-    if (!canTalk) field.current?.focus()
+    // The keyboard is up from the tap that opened this (App's stand-in took it), and the microphone stands over it.
+    field.current?.focus({ preventScroll: true })
     return () => {
       void stopRef.current?.()
       captureShown(false)
       // Closed without a time for the calendar: the line is kept as a task, and a toast says where.
       keepAsTask()
     }
-  }, [canTalk])
+  }, [])
+  // With nothing to scroll in it, a pull down on the box takes the sheet away.
+  const [pulls, setPulls] = useState(true)
+  useLayoutEffect(() => { const el = field.current; if (el) setPulls(el.scrollHeight <= el.clientHeight + 1) }, [text])
 
   const toggleMic = async () => {
     setError(null)
@@ -86,6 +95,8 @@ export function Capture({ onClose }: { onClose: () => void }) {
       await stopRef.current?.()
       return
     }
+    // The keyboard goes: what is heard is written in the box, and it is all there is to look at.
+    field.current?.blur()
     const before = text.trim() ? `${text.trim()} ` : ''
     try {
       stopRef.current = await listen((heard, final) => {
@@ -115,23 +126,27 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const add = async (start: boolean) => {
     // Lines kept together are one line: a title has no line breaks in it.
     const line = text.trim().replace(/\s*\n\s*/g, ' ')
-    // One press is one line: a second Return before the first is filed adds nothing.
+    // One press is one line: nothing is added twice while the microphone is on its way down.
     if (!line || busy || acting.current) return
     if (same) { setLeaving(existing); deskAtLeave.current = onDeskId(s); return startExisting(same) }
-    if (listening) await stopRef.current?.()
-    setBusy(true)
     acting.current = true
+    if (listening) await stopRef.current?.()
     setText('')
     captured()
-    try {
-      await captureLine(line, start)
-    } finally {
-      setBusy(false)
-      // Add keeps the sheet open for the next line; Add and start has closed it for good.
-      if (!start) acting.current = false
+    if (start) {
+      setBusy(true)
+      await captureLine(line, true).finally(() => setBusy(false))
+      return onClose()
     }
-    if (start) onClose()
+    // The next line may be written while the clerk reads this one, and the one before it.
+    acting.current = false
+    const n = ++count.current
+    setAdded((all) => [{ n, text: line, ids: null }, ...all])
+    const ids = await captureLine(line).catch(() => [])
+    setAdded((all) => all.flatMap((x) => (x.n !== n ? [x] : ids.length ? [{ ...x, ids }] : [])))
   }
+  // A tap on a button leaves the cursor, and so the keyboard, where it is.
+  const stays = { onMouseDown: (e: { preventDefault(): void }) => e.preventDefault() }
 
   return (
     <Sheet title="Capture" short className="capture-sheet" onClose={onClose}>
@@ -148,8 +163,9 @@ export function Capture({ onClose }: { onClose: () => void }) {
         }}
         placeholder={listening ? 'Listening' : canTalk ? 'Type a task, or tap the microphone and say it' : 'Type a task'}
         aria-label="Task to capture"
-        enterKeyHint="done"
-        rows={3}
+        enterKeyHint={lines ? 'done' : 'next'}
+        rows={2}
+        data-pull={pulls ? '' : undefined}
       />
       <div className="capture-actions">
         {canTalk && (
@@ -166,13 +182,13 @@ export function Capture({ onClose }: { onClose: () => void }) {
         )}
         {lines ? (
           <>
-            {fresh > 0 && <motion.button type="button" className="btn white" disabled={busy} onClick={() => void addAll()} whileTap={{ scale: 0.94 }}><ListPlus size={18} />{fresh === 1 ? 'Add 1 task' : `Add ${fresh} tasks`}</motion.button>}
-            <motion.button type="button" className={`btn ${fresh ? '' : 'white'}`} disabled={busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>One task</motion.button>
+            {fresh > 0 && <motion.button type="button" className="btn white" {...stays} disabled={busy} onClick={() => void addAll()} whileTap={{ scale: 0.94 }}><ListPlus size={18} />{fresh === 1 ? 'Add 1 task' : `Add ${fresh} tasks`}</motion.button>}
+            <motion.button type="button" className={`btn ${fresh ? '' : 'white'}`} {...stays} disabled={busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>One task</motion.button>
           </>
         ) : (
           <>
-            <motion.button type="button" className="btn white" disabled={!text.trim() || busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : 'Add'}</motion.button>
-            {!same && <motion.button type="button" className="btn" disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
+            <motion.button type="button" className="btn white" {...stays} disabled={!text.trim() || busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : 'Add'}</motion.button>
+            {!same && <motion.button type="button" className="btn" {...stays} disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
           </>
         )}
       </div>
@@ -210,10 +226,11 @@ export function Capture({ onClose }: { onClose: () => void }) {
         )}
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.p key={notice?.text ?? 'hint'} className={`help capture-note ${notice ? 'said' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
+        <motion.p key={notice?.text ?? 'hint'} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
           {notice ? notice.text : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
         </motion.p>
       </AnimatePresence>
+      <JustAdded lines={added} />
       {reads && reads.kind !== 'free' && tray > 0 && (
         <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => void sweepTray()}>
           <Broom size={16} />Sort the tray, {tray} waiting

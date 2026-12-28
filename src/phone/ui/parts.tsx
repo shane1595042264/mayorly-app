@@ -139,8 +139,32 @@ export function Sheet({ title, label, onClose, onDone, short, action, className,
     }
   }, [])
   const fromBody = (e: React.PointerEvent) => {
-    if (!fits || (e.target as HTMLElement).closest('input, textarea, select')) return
+    const at = e.target as HTMLElement
+    if (at.closest('[data-pull]')) return pullFrom(e)
+    if (!fits || at.closest('input, textarea, select')) return
     press(e)
+  }
+  // From a box to type in (`data-pull`, for as long as it has nothing of its own to scroll) only a quick pull down is one:
+  // a finger that rests there is after the words.
+  const pullFrom = (e: React.PointerEvent) => {
+    if ((body.current?.scrollTop ?? 0) > 0) return
+    const { clientX: x0, clientY: y0, timeStamp: t0, pointerId } = e
+    const over = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', over)
+      window.removeEventListener('pointercancel', over)
+    }
+    const move = (m: PointerEvent) => {
+      if (m.pointerId !== pointerId) return
+      const down = m.clientY - y0
+      if (m.timeStamp - t0 > 300 || Math.abs(m.clientX - x0) > 10 || down < -6) return over()
+      if (down < 8) return
+      over()
+      drag.start(m)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', over)
+    window.addEventListener('pointercancel', over)
   }
   // Pulled past its top a scroll event comes with every frame of the pull: it asks to close once, and
   // again only after the body has been back at rest (a form that would not close stays up).

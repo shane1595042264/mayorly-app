@@ -11,6 +11,7 @@ import { afterAct, beginAct } from './feel'
 import { API_URL, readJson, web, writeJson } from './platform'
 import { anySheet } from './sheets'
 import { holdToast, showToast } from './toast'
+import { leftOver, reading } from './typed'
 
 // The clerk on the phone: the same AiClerk, KeySync and capture as the computers. Keys come over
 // from the computers through the key vault once the sync passphrase is typed here (the keys made
@@ -89,6 +90,10 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
     },
   })
   set({ ai: clerk.public() })
+  // Lines the clerk was still reading as iOS ended the page: in by their prefix now, and the clerk goes over the tray after.
+  const left = leftOver()
+  for (const text of left) engine.dispatch({ type: 'entry/capture', text })
+  if (left.length) sweepLater(3000)
   // A key a provider turned away for a rate limit comes back on its own.
   setTimeout(() => void clerk?.heal(true), 20_000)
   setInterval(() => void clerk?.heal(), 2 * 60_000)
@@ -101,16 +106,28 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   })
 }
 
-/** A line typed or said into the inbox. With start, it goes on the desk at once. */
-export async function captureLine(text: string, start = false): Promise<void> {
-  if (!capture || !text.trim() || !engineRef) return
-  const before = new Set([...engineRef.state.entries.map((e) => e.id), ...engineRef.state.leisure.map((x) => x.id)])
+/** What lets go of the line whose time is asked for, once it is on the calendar or a task. */
+let asking: (() => void) | null = null
+
+/**
+ * A line typed or said into the inbox. With start, it goes on the desk at once. Answers with the ids of what it became, none
+ * while its time is still asked for. Several may be read at the same time, so each is known by what it was told of itself.
+ */
+export async function captureLine(text: string, start = false): Promise<string[]> {
+  if (!capture || !text.trim() || !engineRef) return []
   const asked = Date.now()
-  await capture.captureLine(text.trim(), start)
+  const done = reading(text.trim())
+  let made: string[] = []
+  try {
+    await capture.captureLine(text.trim(), start, (undo) => { made = undo.flatMap((a) => ('id' in a && typeof a.id === 'string' ? [a.id] : [])) })
+  } finally {
+    if (view.ask?.text === text.trim()) asking = done
+    else done()
+  }
   // Say where it went, always: the clerk's own line when it filed it, otherwise the plain place.
   const s = engineRef.state
-  const entry = s.entries.find((e) => !before.has(e.id))
-  const couch = s.leisure.find((x) => !before.has(x.id))
+  const entry = s.entries.find((e) => made.includes(e.id))
+  const couch = s.leisure.find((x) => made.includes(x.id))
   // Cut at a word, with an ellipsis, in curly quotes.
   const short = (t: string) => {
     if (t.length <= 34) return t
@@ -118,12 +135,13 @@ export async function captureLine(text: string, start = false): Promise<void> {
     return `${cut.slice(0, cut.lastIndexOf(' ') > 16 ? cut.lastIndexOf(' ') : 33).trimEnd()}…`
   }
   // The clerk's own word wins, but only one it gave for this line, not the last line's.
-  if (view.notice?.phase === 'done' && view.notice.at && view.notice.at >= asked) return
+  if (view.notice?.phase === 'done' && view.notice.at && view.notice.at >= asked) return made
   if (couch) set({ notice: { phase: 'done', text: `“${short(couch.title)}” is on the couch list`, at: Date.now() } })
   else if (entry) {
     const ledger = s.ledgers.find((l) => l.id === entry.ledgerId)
     set({ notice: { phase: 'done', text: ledger ? `“${short(entry.title)}” went to ${ledger.name}` : `“${short(entry.title)}” is in the tray`, at: Date.now() } })
   }
+  return made
 }
 
 /** A line said to Siri, filed as one typed here, and in after `ms` at most, however slow the clerk is: how to take it back. */
@@ -164,6 +182,8 @@ export function placeAsk(title: string, start: number, end: number) {
   engineRef.act({ type: 'calendar/event-add', title: title.trim() || view.ask.title, start, end })
   if (engineRef.state.calendar.events.length === before) return
   set({ ask: null })
+  asking?.()
+  asking = null
   tell({ phase: 'done', text: `“${(title.trim() || view.ask?.title || '').slice(0, 34)}” is on the calendar, ${whenLabel(start, engineRef.state.settings.calendar.tz)}` })
 }
 
@@ -174,6 +194,8 @@ export function keepAsTask() {
   set({ ask: null })
   const before = new Set(engineRef.state.entries.map((e) => e.id))
   engineRef.act({ type: 'entry/capture', text: a.text })
+  asking?.()
+  asking = null
   const e = engineRef.state.entries.find((x) => !before.has(x.id))
   const ledger = engineRef.state.ledgers.find((l) => l.id === e?.ledgerId)
   if (e) tell({ phase: 'done', text: `“${e.title.slice(0, 34)}” is a task ${ledger ? `in ${ledger.name}` : 'in the tray'}` })

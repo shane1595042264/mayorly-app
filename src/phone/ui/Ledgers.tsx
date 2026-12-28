@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, Broom, CalendarBlank, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import {
   dayStats, deriveCode, parseEstimate, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
   type Ledger, type LedgerTheme,
@@ -22,10 +22,10 @@ import { Flow } from './Flow'
 import { HoldList } from './HoldList'
 import { Past } from './Past'
 import { Record } from './Record'
-import { CouchArt, LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
+import { LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
+import { faceOf } from './Recent'
 import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
-import { dayTimeLabel } from '../calendar'
 import { isEnter } from '../../shared/ime'
 import { EXAMPLES } from '../../shared/words'
 
@@ -205,36 +205,13 @@ function RecentlyAdded({ now, onShow }: { now: number; onShow?: ShowPlace }) {
   const s = useMayorly()
   const items = recentlyAdded(s, now)
   if (items.length === 0) return null
-  const tz = s.settings.calendar.tz
   return (
     <section className="recent">
       <h2 className="section-title">Recently added</h2>
       <div className="list">
         <AnimatePresence initial={false} mode="popLayout">
           {items.map((r, i) => {
-            let icon: ReactNode
-            let sub: string
-            let go: (() => void) | null = null
-            if (r.kind === 'entry') {
-              const l = s.ledgers.find((x) => x.id === r.ledgerId)
-              const entry = s.entries.find((x) => x.id === r.id)
-              icon = l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />
-              sub = r.done ? `${l?.name ?? 'Tray'}, cleared` : l ? `${l.name}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet'
-              if (entry && !r.done) go = () => { tap(); openTask(entry.id) }
-            } else if (r.kind === 'chore') {
-              icon = <Broom size={18} />
-              sub = r.often ? `Chores, ${r.often}` : 'Chores'
-              go = () => showShelfSide('chores')
-            } else if (r.kind === 'couch') {
-              icon = <CouchArt size={18} />
-              sub = 'Couch'
-              go = () => { tap(); openTask(r.id) }
-            } else {
-              const start = r.start
-              icon = <CalendarBlank size={18} />
-              sub = `Calendar, ${dayTimeLabel(start, tz)}`
-              if (onShow) go = () => onShow('calendar', start)
-            }
+            const { icon, sub, go } = faceOf(s, r, { chores: () => showShelfSide('chores'), event: onShow && ((start) => onShow('calendar', start)) })
             const body = (
               <>
                 <span className="glyph">{icon}</span>
