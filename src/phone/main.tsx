@@ -6,6 +6,7 @@ import { PhoneEngine } from './engine'
 import { freshAccount, onSessionToken, startAccount } from './account'
 import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
+import { startDates } from './dates'
 import { startSiri } from './siri'
 import { startEyes } from './eyes'
 import { demoForce, onForce, startForce } from './force'
@@ -126,6 +127,7 @@ async function start(goOn = false) {
     startLinks()
     // After the account: iOS is asked for Contacts only while signed in.
     startBirthdays(engine)
+    void startDates(engine)
     await startWeb(engine, (action, about) => answered(engine, action, about))
     // An update is kept once all of that has come up and the app has really drawn. A screen that broke never gets
     // here: the bundle is left at the next launch, or by hand before (ui/Boundary.tsx, which looks for a newer one).

@@ -4,6 +4,7 @@ import { firstWeekday } from '../../../shared/daylayout'
 import { usHolidaysHere } from '../../../shared/region'
 import { bridge } from '../bridge'
 import { keyLabel, keysFor } from '../lib/keymap'
+import { useLeave } from '../lib/useLeave'
 import { dispatch } from '../store'
 
 // How the calendar is planned: your hours, your job's hours, session lengths, range and
@@ -59,6 +60,7 @@ function Minutes({ label, value, min, max, onChange }: { label: string; value: n
     setText(null)
     if (n !== value) onChange(n)
   }
+  useLeave(commit)
   return (
     <label className="field">
       <span className="field-label caps">{label}</span>

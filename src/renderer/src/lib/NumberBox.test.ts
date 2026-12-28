@@ -31,7 +31,7 @@ describe('a box with a number in it', () => {
     expect(files.length).toBeGreaterThan(50)
     // The plan's and the timer's keep what is typed by themselves until they are left; the day of the month a chore is on
     // is a screen's of its own.
-    const own = ['deck/ChoresTab.tsx', 'deck/PlanSettings.tsx', 'deck/SettingsTab.tsx']
+    const own = ['deck/PlanSettings.tsx', 'deck/SettingsTab.tsx']
     expect(files.filter((f) => /type=["'{]+number/.test(readFileSync(join(root, f), 'utf8')) && !own.includes(f))).toEqual(['lib/NumberBox.tsx'])
   })
 })

@@ -41,6 +41,7 @@ The one used last, as with the desk, and only when it has heard your account wit
 - More than ten events gone from there at once are taken for a mistake: they stay here and are written again.
 - Google lets an app do only so much a minute. Told to wait, Mayorly waits half a minute, then twice that, and an hour at most.
 - The calendar removed in Google is made again once, with the next change to the plan. Removed again, it stays away, and the row says so.
+- A Mac or an iPhone with this Google account in its own calendar app shows the calendar Mayorly there too. Mayorly does not read it back in that way (docs/own-calendars.md).
 - Whoever also subscribes to the plan's address (Your plan in Google Calendar) sees all of it twice. One of the two is enough.
 
 ## Ending it

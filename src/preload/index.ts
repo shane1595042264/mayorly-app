@@ -178,6 +178,15 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
     openSettings: () => ipcRenderer.invoke(IPC.birthdaysOpen),
     shown: () => ipcRenderer.send(IPC.birthdaysShown),
   },
+  dates: {
+    get: () => ipcRenderer.invoke(IPC.datesGet),
+    onView: (fn) => sub(IPC.dates, fn),
+    ask: () => ipcRenderer.invoke(IPC.datesAsk),
+    tick: (key, on) => ipcRenderer.invoke(IPC.datesTick, key, on),
+    turn: (on) => ipcRenderer.invoke(IPC.datesTurn, on),
+    openSettings: (of) => ipcRenderer.invoke(IPC.datesOpen, of),
+    reminders: () => ipcRenderer.invoke(IPC.datesReminders),
+  },
   usage: {
     get: () => ipcRenderer.invoke(IPC.usageGet),
     look: (anew) => ipcRenderer.invoke(IPC.usageLook, anew === true),

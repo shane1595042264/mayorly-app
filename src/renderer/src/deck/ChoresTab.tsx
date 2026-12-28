@@ -11,6 +11,7 @@ import { isEnter } from '../../../shared/ime'
 import { requestSettings } from '../lib/deckTab'
 import { reveal, useListKeys } from '../lib/listkeys'
 import { sfx } from '../lib/sound'
+import { NumberBox } from '../lib/NumberBox'
 import { tip } from '../lib/tips'
 import { useDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
@@ -212,7 +213,7 @@ function RepeatPicker({ value: r, due, today, onChange }: { value: ChoreRepeat |
         </div>
       )}
       {r?.every === 'month' && (
-        <label className="repeat-day">on day <input className="mono num" type="number" min={1} max={31} value={r.day} aria-label="Day of the month" title="31 is the last day of every month" onFocus={(e) => e.currentTarget.select()} onChange={(e) => e.target.value && onChange({ repeat: { ...r, day: Math.min(31, Math.max(1, Number(e.target.value))) }, due: undefined })} /></label>
+        <label className="repeat-day">on day <NumberBox className="mono num" value={r.day} min={1} max={31} step={1} label="Day of the month, 31 is its last one" set={(day) => day && onChange({ repeat: { ...r, day }, due: undefined })} /></label>
       )}
       {r && (
         <span className="stepper repeat-n">

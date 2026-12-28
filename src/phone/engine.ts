@@ -2,6 +2,7 @@ import { App as CapApp } from '@capacitor/app'
 import { deskEntry, firstRunState, ownSettings, PHONE_ID, reduce, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import { actOnPhone } from '../shared/away'
 import { lately } from '../shared/lately'
+import { regionOf, usHolidaysHere } from '../shared/region'
 import { machineZone, replanAction } from '../shared/windows'
 import type { SyncEngine } from '../shared/sync-client'
 import { demoState } from '../renderer/src/bridge/demo'
@@ -29,6 +30,13 @@ const REPLANS = /^(entry\/|calendar\/|settings\/update|ledger\/delete|sync\/|rec
 /** `full`: there is no room left for it. */
 export type Unsaved = 'full' | 'refused'
 const whyNot = (err: unknown): Unsaved => (/space|full|quota|ENOSPC/i.test(err instanceof Error ? `${err.name} ${err.message}` : String(err)) ? 'full' : 'refused')
+
+/** An account as it begins here: US holidays are days off by themselves only where they are holidays, as on a computer. */
+function begun(newId: () => string): MayorlyState {
+  const s = firstRunState(Date.now(), newId)
+  s.settings.calendar.work.usHolidays = usHolidaysHere(regionOf(navigator.language))
+  return s
+}
 
 export class PhoneEngine implements SyncEngine {
   private listeners = new Set<Listener>()
@@ -80,7 +88,7 @@ export class PhoneEngine implements SyncEngine {
       device = PHONE_ID + newId()
       await writeJson(DEVICE, { id: device })
     }
-    const engine = new PhoneEngine(save ? ownSettings(save.state, device) : firstRunState(Date.now(), newId), device, false, !save)
+    const engine = new PhoneEngine(save ? ownSettings(save.state, device) : begun(newId), device, false, !save)
     if (save) {
       engine.opened = { raw: save.raw, state: save.state }
       engine.mark = save.mark ?? null

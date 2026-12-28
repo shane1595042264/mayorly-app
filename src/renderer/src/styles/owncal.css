@@ -1,0 +1,8 @@
+/* The calendars this Mac has itself, in Settings (deck/OwnCalendars.tsx): rows as a Google account has them (deck.css). */
+.owncal-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
+.gcal-cal .owncal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owncal-says { text-align: right; }
+@media (max-width: 760px) {
+  .owncal-cal { flex-wrap: wrap; row-gap: 2px; }
+  .owncal-cal .owncal-says { order: 3; flex: 1 0 100%; padding-left: 26px; text-align: left; }
+}

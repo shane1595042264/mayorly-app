@@ -294,8 +294,9 @@ function ItemView({ s, p, tz, on, lifted, grab }: { s: MayorlyState; p: Placed<I
       </div>
     )
   }
+  const color = s.calendar.feeds.find((f) => f.id === it.external.feedId)?.color
   return (
-    <div {...common} className={`cal-item cal-external ${look} ${it.external.free ? 'free' : ''}`} title={`${it.external.title}, ${when}`}>
+    <div {...common} style={{ ...common.style, ...(color ? { boxShadow: `inset 3px 0 0 ${color}` } : {}) }} className={`cal-item cal-external ${look} ${it.external.free ? 'free' : ''}`} title={`${it.external.title}, ${when}`}>
       <span className="cal-item-t mono num">{at}</span>
       <span className="cal-item-title">{it.external.title}</span>
     </div>

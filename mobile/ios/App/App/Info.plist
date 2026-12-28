@@ -60,6 +60,10 @@
 	<true/>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Mayorly rings a task as an alarm, through silent mode and a Focus, once you turn that on for it.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Mayorly shows what is on your calendars beside your plan and plans round it. It reads titles and times only, saves them to your Mayorly account so your other devices show them too, and never changes a calendar.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Mayorly shows what is on your calendars beside your plan and plans round it. It reads titles and times only, saves them to your Mayorly account so your other devices show them too, and never changes a calendar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mayorly opens the camera only when you choose Take Photo, to add a picture to a task or to your feedback.</string>
 	<key>NSContactsUsageDescription</key>
@@ -68,6 +72,10 @@
 	<string>Your iPhone reminds you of a task as you arrive at the place you gave it, or leave. Mayorly itself looks where you are only when you choose Where I am now, to make that the task's place.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mayorly listens while you hold the microphone in Capture, so you can say a task instead of typing it.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Mayorly reads your open reminders once, when you choose to bring them in. It changes nothing in Reminders.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Mayorly reads your open reminders once, when you choose to bring them in. It changes nothing in Reminders.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Mayorly turns what you say in Capture into the task line. On iPhones that support it, this happens on the phone.</string>
 	<key>NSSupportsLiveActivities</key>

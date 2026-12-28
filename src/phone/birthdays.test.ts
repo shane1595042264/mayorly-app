@@ -197,6 +197,27 @@ describe("birthdays from the iPhone's Contacts", () => {
     p.reader.stop()
   })
 
+  it('says when its own question is over, which the calendars wait for, and brings it on where it was still to come', async () => {
+    const p = phone({ access: 'notDetermined' })
+    p.reader.soon('at launch')
+    expect(await p.reader.over()).toBe(true)
+    expect([p.count('ask'), p.view().access]).toEqual([1, 'authorized'])
+    // The look that was to come has been.
+    const looks = p.count('read')
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(p.count('read')).toBe(looks)
+    // Put away unanswered, it was asked all the same, and does not come back by itself.
+    const q = phone({ access: 'notDetermined', answer: 'notDetermined' })
+    q.reader.soon('at launch')
+    expect(await q.reader.over()).toBe(true)
+    // Nothing to wait for signed out or with the setting off; off screen its question is still to come.
+    for (const [w, over] of [[{ signedIn: false }, true], [{ on: false }, true], [{ foreground: false }, false]] as const) {
+      const r = phone({ access: 'notDetermined', ...w })
+      r.reader.soon('at launch')
+      expect([await r.reader.over(), r.count('ask')]).toEqual([over, 0])
+    }
+  })
+
   it("takes only the plugin's own answers", () => {
     expect(readingOf({ status: 'authorized', people: [ANN] })).toEqual({ access: 'authorized', people: [ANN] })
     expect(readingOf({ status: 'limited', error: 'x'.repeat(300) })?.error).toHaveLength(200)

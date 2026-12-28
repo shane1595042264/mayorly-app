@@ -174,6 +174,9 @@ export interface ImportItem {
   estimateMin: number | null
   rush: boolean
   repeat?: ChoreRepeat | null
+  /** When it rings, where that is said beside the due, and where. */
+  remindAt?: Epoch | null
+  place?: TaskPlace | null
   tags?: string[]
   createdAt?: Epoch
   /** Done there already: it comes in cleared, and pays nothing. */
@@ -253,6 +256,19 @@ export interface CalFeed {
   lastFetchedAt: Epoch | null
   /** Plain words when the last fetch failed; null when fine. */
   error: string | null
+  /** The Macs and iPhones that read it out of the calendars they have themselves, by device id (core/feeds.ts). */
+  by?: Record<Id, FeedReader>
+  /** Nobody but those gives it, so it goes with the last of them. Missing for one with an address or a sign-in. */
+  own?: boolean
+  /** Its colour on the device it came from, as #rrggbb. */
+  color?: string
+}
+
+/** A device that reads a calendar of its own: when it last said so, its name, and which of its calendars it is, by the ids it has for them. None: it reads it no more. */
+export interface FeedReader {
+  at: Epoch
+  from?: string
+  cals: string[]
 }
 
 /** A chunk the planner placed. Derived: rewritten whole on every replan, never minted, never owed. */

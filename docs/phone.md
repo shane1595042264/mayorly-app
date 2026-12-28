@@ -83,6 +83,10 @@ contacts shared. Read again at launch, back on screen (a reading under ten minut
 iOS's answer changed) and every six hours. Contacts refused in iOS's Settings, or the switch off,
 takes this phone's list back out; a reading that fails keeps it.
 
+**The iPhone's own calendars and Reminders.** `DatesPlugin.swift` reads them through EventKit and writes
+nothing; `src/phone/dates.ts` runs the rules the Mac has too (`src/shared/datesread.ts`). iOS is asked as the
+Calendar tab first opens, after Contacts, and for Reminders only from Bring tasks in. See `docs/own-calendars.md`.
+
 **The Ledgers tab's two views.** `settings.ledgerView` (a device setting): the list, or big icons, where
 each ledger is the founder's open ledger (`prop4x3.ledger.open`) at the largest whole scale two fit
 side by side at (2 on most phones, 3 from 424 px wide, a Plus or a Pro Max), written on inside its two pages (`PAGES`). The

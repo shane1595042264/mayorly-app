@@ -18,6 +18,7 @@ import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from 
 import { demoCopies } from './copiesdemo'
 import { demoTrouble } from './troubledemo'
 import { regionOf } from '../../../shared/region'
+import { demoDates } from './datesdemo'
 import { demoAsks } from './askdemo'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
@@ -629,6 +630,7 @@ export function createWebBridge(): Bridge {
       discardArrangement: () => {},
     },
     onAi: () => () => {},
+    ...(demo ? { dates: demoDates({ state: () => state, dispatch: (a) => dispatch(a), newId, on: (fn) => void stateSubs.add(fn) }) } : {}),
     calendar: {
       addSource: async () => ({ ok: false, message: 'Outside calendars are read by the desktop app.' }),
       removeSource: async () => {},

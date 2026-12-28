@@ -73,5 +73,5 @@ tracking, and only when they sign in or send feedback:
 - Contacts: Contacts (the name and the birthday's month and day on each card in the iPhone's Contacts, never the year, once the person allows Contacts; shown on the iPhone's calendar and kept in the account so the Mac and Windows calendars show them)
 - Identifiers: User ID (the account), Device ID (the random id each install makes, `desk.device`, synced)
 - Location: Precise Location (the coordinates of a place a person gives a task, among them where the phone is if they press Where I am now; kept in the account with the task)
-- User Content: Other User Content (ledgers, entries and the desk, synced), Customer Support (feedback and its screenshot)
+- User Content: Other User Content (ledgers, entries and the desk, and the titles and times of events in the calendars the person lets the app read, synced), Customer Support (feedback and its screenshot)
 - Other Data: the AI keys a person syncs, sealed

@@ -77,6 +77,12 @@ mac:
     NSDesktopFolderUsageDescription: Mayorly looks for a screenshot you take while its deck is open, to offer it with your feedback.
     # The calendar's birthdays, read from Contacts by the helper in Resources (src/main/birthdays.ts); macOS asks in Mayorly's name with these words.
     NSContactsUsageDescription: Mayorly shows your contacts' birthdays on its calendar. It reads only their names and birthdays.
+    # The calendars and the reminders this Mac has, read by the helper dates in Resources (src/main/dates.swift), which writes nothing there.
+    # macOS 14 and later show the words for full access, the older ones the others.
+    NSCalendarsFullAccessUsageDescription: Mayorly shows what is on your calendars beside your plan and plans round it. It reads titles and times only, saves them to your Mayorly account so your other devices show them too, and never changes a calendar.
+    NSCalendarsUsageDescription: Mayorly shows what is on your calendars beside your plan and plans round it. It reads titles and times only, saves them to your Mayorly account so your other devices show them too, and never changes a calendar.
+    NSRemindersFullAccessUsageDescription: Mayorly reads your open reminders once, when you choose to bring them in. It changes nothing in Reminders.
+    NSRemindersUsageDescription: Mayorly reads your open reminders once, when you choose to bring them in. It changes nothing in Reminders.
     # Voice (src/main/voice), asked when it is turned on and never at launch.
     NSMicrophoneUsageDescription: Mayorly listens for your spoken commands. The sound never leaves this Mac and is never kept.
     # Only with Do not hear what this computer plays, in Settings, Voice.

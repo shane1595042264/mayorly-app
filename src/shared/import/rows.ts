@@ -1,4 +1,4 @@
-import type { ChoreRepeat } from '../../core/index'
+import type { ChoreRepeat, TaskPlace } from '../../core/index'
 import type { Step } from '../lines'
 
 // What every reader of a file from another app gives back (pure): its tasks in one shape, what kind of file it was, and
@@ -39,6 +39,9 @@ export interface Row {
   doneAt: When | null
   createdAt: When | null
   repeat: Repeating | null
+  /** When it rings by itself, and where: only Reminders says either. */
+  remindAt?: When | null
+  place?: TaskPlace | null
   link: string | null
   /** What the file itself knows it by, where it does: the same task in tomorrow's copy of the file has it too. */
   key: string | null
@@ -57,11 +60,11 @@ export interface Unread {
   why: string
 }
 
-export type Kind = 'todoist' | 'ticktick' | 'outlook' | 'things' | 'google' | 'ics' | 'csv' | 'json' | 'markdown' | 'text' | 'taskpaper' | 'mayorly' | 'none'
+export type Kind = 'todoist' | 'ticktick' | 'outlook' | 'things' | 'google' | 'ics' | 'csv' | 'json' | 'markdown' | 'text' | 'taskpaper' | 'reminders' | 'mayorly' | 'none'
 
 /** What each is called on the screen. */
 export const KIND_NAMES: Record<Kind, string> = {
-  todoist: 'Todoist', ticktick: 'TickTick', outlook: 'Outlook or Microsoft To Do', things: 'Things', google: 'Google Tasks', ics: 'Reminders (ICS)', csv: 'A table (CSV)', json: 'JSON', markdown: 'Markdown', text: 'A list', taskpaper: 'TaskPaper', mayorly: 'Mayorly', none: 'Nothing to read',
+  todoist: 'Todoist', ticktick: 'TickTick', outlook: 'Outlook or Microsoft To Do', things: 'Things', google: 'Google Tasks', ics: 'Reminders (ICS)', csv: 'A table (CSV)', json: 'JSON', markdown: 'Markdown', text: 'A list', taskpaper: 'TaskPaper', reminders: 'Apple Reminders', mayorly: 'Mayorly', none: 'Nothing to read',
 }
 
 /** What a column of a table can be. */

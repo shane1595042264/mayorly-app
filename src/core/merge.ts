@@ -4,6 +4,7 @@ import type { CalFeed, Entry, Id, MayorlyState, Segment, Superset, WorkMark } fr
 import { CLERK_LOG_CAP } from './rules'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleHarvests, settleLedgers, untangle } from './accounting'
 import { mergeBirthdays } from './birthdays'
+import { isGiven, readersOf, withReaders } from './feeds'
 import { mergeEvent } from './calevents'
 import { knownEnd, meet, type Span } from './handover'
 import { mergeChore } from './chores'
@@ -269,10 +270,14 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   const lc = local.calendar
   const ic = incoming.calendar
   const events = mergeDeletable(lc.events, ic.events, since, (e) => e.createdAt, mergeEvent, base?.calendar.events)
+  // A device that goes on reading one, or stops, is no reason to keep it where it was taken off; one that begins to is.
+  const sameFeed = (was: CalFeed, is: CalFeed) => sameBut('lastFetchedAt', 'error', 'by')(was, is) && readersOf(is).every(([device]) => readersOf(was).some(([d]) => d === device))
   const feeds = mergeDeletable<CalFeed>(lc.feeds, ic.feeds, since, (f) => f.createdAt, (l, t, was) => {
     const { lastFetchedAt, error } = (l.lastFetchedAt ?? 0) >= (t.lastFetchedAt ?? 0) ? l : t
-    return { ...theirs(l, t, was), lastFetchedAt, error }
-  }, base?.calendar.feeds, sameBut('lastFetchedAt', 'error'))
+    // Who reads it is each device's own to say; one the last of them left on two copies at once is gone.
+    const by = withReaders(l.by, t.by)
+    return { ...theirs(l, t, was), lastFetchedAt, error, ...(by ? { by } : {}) }
+  }, base?.calendar.feeds, sameFeed).filter(isGiven)
   const feedIds = new Set(feeds.map((f) => f.id))
   const fresherHere = new Set(feeds.filter((f) => lc.feeds.some((x) => x.id === f.id && (x.lastFetchedAt ?? 0) >= (ic.feeds.find((y) => y.id === f.id)?.lastFetchedAt ?? 0))).map((f) => f.id))
   // A read made before its titles were hidden still has them.

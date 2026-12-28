@@ -108,7 +108,7 @@ To bring one back, into a new database beside the one there is:
 
 Try steps 1 to 4 once before you need them, and delete that service again.
 
-**4. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`), and Export in Settings. Settings, Account and data, Copies of your tasks lists these and, signed in, the account's last 30 days (`GET /sync/history`), says what is in one and puts it back; the other devices follow. The steps above are for an account nobody can open Mayorly on.
+**4. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`; all but the newest two gzipped, `gunzip -k <file>` opens one), and Export in Settings. Settings, Account and data, Copies of your tasks lists these and, signed in, the account's last 30 days (`GET /sync/history`), says what is in one and puts it back; the other devices follow. The steps above are for an account nobody can open Mayorly on.
 
 ## Tables
 

@@ -1,7 +1,8 @@
 import type { AddOp } from './adding'
 import type { ExportKind } from './export'
 import type { FilesHere } from './files'
-import type { ImportFile, PlanAction } from './import'
+import type { ImportFile, PlanAction, RemindersRead } from './import'
+import type { DatesView } from './datesread'
 import type { Told } from './tell'
 import type { UndoNote } from './undo'
 import type { RingAnswer, RingsShow } from './ringer'
@@ -601,6 +602,19 @@ export interface Bridge {
    */
   birthdays?: { get(): Promise<BirthdayStatus>; ask(): Promise<BirthdayStatus>; openSettings(): Promise<void>; shown(): void }
   /**
+   * The calendars this Mac has itself (shared/datesread.ts): how they stand, Allow, one ticked or not, all of them on or
+   * off, and macOS's own page for them. `reminders`: the open ones of Apple Reminders, read once for the import. The desktop app only.
+   */
+  dates?: {
+    get(): Promise<DatesView>
+    onView(fn: (v: DatesView) => void): () => void
+    ask(): Promise<DatesView>
+    tick(key: string, on: boolean): Promise<DatesView>
+    turn(on: boolean): Promise<DatesView>
+    openSettings(of: 'calendars' | 'reminders'): Promise<void>
+    reminders(): Promise<RemindersRead>
+  }
+  /**
    * The eye break (shared/eyes.ts): what this page's black screen shows (null: it is over), one now
    * (Try in Settings), the end of the one that is up, how it stands in a line, and how rested the
    * eyes are, for their stat over the tomato (null: no eye break on this computer). The desktop app and the browser build.
@@ -842,6 +856,13 @@ export const IPC = {
   birthdaysAsk: 'mayorly:birthdays-ask',
   birthdaysOpen: 'mayorly:birthdays-open',
   birthdaysShown: 'mayorly:birthdays-shown',
+  dates: 'mayorly:dates',
+  datesGet: 'mayorly:dates-get',
+  datesAsk: 'mayorly:dates-ask',
+  datesTick: 'mayorly:dates-tick',
+  datesTurn: 'mayorly:dates-turn',
+  datesOpen: 'mayorly:dates-open',
+  datesReminders: 'mayorly:dates-reminders',
   usage: 'mayorly:usage',
   usageGet: 'mayorly:usage-get',
   usageLook: 'mayorly:usage-look',

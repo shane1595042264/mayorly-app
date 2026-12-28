@@ -59,6 +59,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ScreenshotPlugin())
         bridge?.registerPluginInstance(AppleSignInPlugin())
         bridge?.registerPluginInstance(BirthdaysPlugin())
+        bridge?.registerPluginInstance(DatesPlugin())
         bridge?.registerPluginInstance(KeptPlugin())
         bridge?.registerPluginInstance(AlarmPlugin())
         bridge?.registerPluginInstance(PlacePlugin())

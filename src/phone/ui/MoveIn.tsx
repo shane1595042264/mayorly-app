@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
-import { CaretDown, CaretRight, ClockCounterClockwise, FileCsv, FileMd, FileText, FolderOpen } from '@phosphor-icons/react'
-import { counted, doneWords, joined, planOf, read, takenBack, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type ImportFile, type Plan } from '../../shared/import'
+import { AppleLogo, CaretDown, CaretRight, ClockCounterClockwise, FileCsv, FileMd, FileText, FolderOpen } from '@phosphor-icons/react'
+import { counted, doneWords, joined, planOf, read, remindersWord, takenBack, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type ImportFile, type Plan } from '../../shared/import'
 import { dayKey } from '../../shared/windows'
+import { appleReminders, hasReminders, openDatesSettings } from '../dates'
 import { captured, refuse, tap } from '../feel'
 import { ACCEPT, fileOf, filesOf, HANDED, handOver, ownIn, toOf, waysFor, wordOf, type OutKind } from '../movein'
 import { web } from '../platform'
@@ -71,6 +72,18 @@ export function MoveIn({ onClose }: { onClose: () => void }) {
       setBusy(false)
     }
   }
+  /** The open ones of Apple's Reminders, seen like any file. iOS asks first, where it never was. */
+  const reminders = async () => {
+    setBusy(true)
+    try {
+      const r = await appleReminders()
+      if (r.file) return show([r.file])
+      if (r.access !== 'authorized' || r.error) refuse()
+      say(remindersWord(r, 'iPhone') ?? '', r.access === 'denied' || r.access === 'writeOnly' ? openDatesSettings : undefined, 'Open Settings')
+    } finally {
+      setBusy(false)
+    }
+  }
   const bring = (plan: Plan) => {
     currentEngine().snapshot('before-import')
     actAll(plan.actions)
@@ -95,6 +108,12 @@ export function MoveIn({ onClose }: { onClose: () => void }) {
       <p className="help setup-lead">From Todoist, TickTick, Microsoft To Do, Things, Google Tasks or Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made.</p>
       {note}
       <button type="button" className="btn white setup-new" style={{ marginTop: 0 }} disabled={busy} onClick={() => { tap(); clear(); file.current?.click() }}><FolderOpen size={20} />{busy ? 'Reading' : 'Choose files'}</button>
+      {hasReminders() && (
+        <>
+          <button type="button" className="btn setup-new" disabled={busy} onClick={() => { tap(); clear(); void reminders() }}><AppleLogo size={20} weight="fill" />Bring in Apple Reminders</button>
+          <p className="help">The open ones of every list, with their days, alarms and notes. A subtask comes as a task of its own. Nothing in Reminders is changed.</p>
+        </>
+      )}
       <input ref={file} type="file" multiple accept={ACCEPT} hidden aria-hidden tabIndex={-1} onChange={(e) => void pick([...(e.target.files ?? [])])} />
       <label className="label" htmlFor="paste-in">Or paste a list, one to a line</label>
       <textarea id="paste-in" className="field setup-box is-paste" value={text} placeholder={'# Home\n- [ ] Clean the oven\n- [ ] Water the ferns'} onChange={(e) => setText(e.target.value)} />
