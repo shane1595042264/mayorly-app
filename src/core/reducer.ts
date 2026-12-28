@@ -56,7 +56,8 @@ export type Action =
    * (and comes off hold), anything else deploys a pomodoro on it.
    */
   | { type: 'entry/capture'; text: string; filing?: Filing; start?: boolean; /** The day it is for where the line says none: written in today's list. */ day?: string; /** What it is about: the page or the app it was found in, with the address. */ notes?: string }
-  | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null }
+  /** `by`: who added it, where that is somebody the ledger is shared with; `id`: given with it, so that the same line sent twice is one entry. */
+  | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null; id?: Id; by?: string }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
   /** Where you left off on it, or what comes next: a line; empty takes it away. */
@@ -247,6 +248,16 @@ export interface Result {
   events: HudEvent[]
 }
 
+/** A name as an entry keeps it: one line of 40 characters. '' for what is none. */
+export const cleanBy = (raw: unknown): string => (typeof raw === 'string' ? cut(raw.replace(/[\s\p{Cc}]+/gu, ' ').trim(), 40).trim() : '')
+/** Another copy's entry, with who added it as it should be: nobody can take that off, so where it is missing an app that does not know of it left it out. */
+function withBy<T extends Entry>(theirs: T, mine: string | undefined): T {
+  const by = cleanBy(theirs.by) || mine
+  if (by === theirs.by) return theirs
+  const { by: _, ...rest } = theirs
+  return (by ? { ...rest, by } : rest) as T
+}
+
 /** Older builds strip the new planner controls and clamp the day range. Keep our choices
  * when those fields are absent; documents from a current build still sync them normally. */
 function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
@@ -260,6 +271,10 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
     const here = new Map(local.calendar.events.map((e) => [e.id, e]))
     migrated.calendar = { ...migrated.calendar, events: migrated.calendar.events.map((e) => withSeries(e, here.get(e.id))) }
   }
+  // And for who added a task.
+  const added = new Map([...local.entries, ...local.trash].flatMap((e) => (e.by ? [[e.id, e.by] as const] : [])))
+  migrated.entries = migrated.entries.map((e) => withBy(e, added.get(e.id)))
+  migrated.trash = migrated.trash.map((e) => withBy(e, added.get(e.id)))
   // A device's own choices are never another's: from a save somebody imports, the account's come, not what it kept.
   const incoming = accountCopy(migrated)
   const calendar = (raw as Partial<MayorlyState>).settings?.calendar
@@ -609,8 +624,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'entry/add': {
       const title = action.title.trim()
-      if (!title) break
-      addEntry(s, ctx, title, validLedger(s, action.ledgerId), clampEstimate(action.estimateMin))
+      if (!title || (action.id && [...s.entries, ...s.trash].some((x) => x.id === action.id))) break
+      const e = addEntry(s, ctx, title, validLedger(s, action.ledgerId), clampEstimate(action.estimateMin))
+      if (action.id) e.id = action.id
+      const by = cleanBy(action.by)
+      if (by) e.by = by
       break
     }
     case 'entry/note': {
@@ -632,7 +650,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/duplicate': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e) break
-      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, ...same } = e
+      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, by: _b, ...same } = e
       under(s, e, {
         ...same, id: ctx.newId(), createdAt: now, doneAt: null, tomatoes: 0,
         ...(e.subtasks ? { subtasks: e.subtasks.map((t) => ({ ...t, id: ctx.newId(), done: false })) } : {}),
