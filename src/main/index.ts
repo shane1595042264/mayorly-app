@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'n
 import { readFile, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, FILES_MOST, filesNamed, isDeviceOnly, isFileId, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type FileRef, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings, ringsAgain, clockHere } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
@@ -84,6 +84,7 @@ import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
 import { updateWords } from '../shared/updateview'
 import { petOfSync } from '../shared/synctrouble'
 import { about } from './about'
+import { guardPages } from './guard'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
@@ -164,8 +165,7 @@ function boot() {
     // The HUD has one dark theme. Native popups (the deck's selects) follow this.
     nativeTheme.themeSource = 'dark'
   }
-  // No page of ours opens a microphone or a camera but voice's own, which has a session to itself (voice/ears.ts).
-  pages.defaultSession.setPermissionRequestHandler((_page, permission, done) => done(permission !== 'media'))
+  guardPages()
   const dataDir = app.getPath('userData')
   installLog(dataDir)
   // A build that died at its last two starts runs nothing but the updater now.

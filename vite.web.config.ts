@@ -7,8 +7,9 @@ import { buildInfo } from './build-info'
 /** The browser preview has a photo behind it and a dev websocket; the shipped page has neither. */
 const webCsp = (): Plugin => ({
   name: 'mayorly-web-csp',
-  transformIndexHtml: (html) =>
-    html
+  // React's refresh begins in a script written into the page, which only a page being written may have.
+  transformIndexHtml: (html, { server }) =>
+    (server ? html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") : html)
       .replace("img-src 'self' data:", "img-src 'self' data: https://picsum.photos https://fastly.picsum.photos")
       .replace("connect-src 'self'", "connect-src 'self' ws://localhost:* http://localhost:*"),
 })
