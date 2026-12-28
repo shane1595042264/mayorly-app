@@ -7,6 +7,7 @@ import { isEnter } from '../../../shared/ime'
 import { failedOf, filesShell, plainly } from './addFiles'
 import { FileIcon, type FileViewProps } from './Files'
 import { useDialog } from './a11y'
+import { actionFor, keyLabel, keysFor, recordUse } from './keymap'
 import { useLeave } from './useLeave'
 import { wholeOf } from './picture'
 
@@ -14,24 +15,41 @@ import { wholeOf } from './picture'
 // room, or what kind of file it is, its name to type in, and what can be done with it. The arrows go along the task's
 // files, Esc puts it away. A file is never opened here: by the system's own program, and only what cannot be a program.
 
-export function FileView({ task, files, at, on, look }: FileViewProps) {
+export function FileView({ task, files, at, on, look, fixed }: FileViewProps) {
   const box = useRef<HTMLDivElement>(null)
   useDialog(box)
   const i = Math.max(0, files.findIndex((f) => f.id === on.id))
   const step = (by: number) => files.length > 1 && look(files[(i + by + files.length) % files.length])
+  // Taken off here: the deck's own line about it is behind this, so it is said here how to have it back.
+  const [off, setOff] = useState<FileRef | null>(null)
+  const { state, undo } = filesShell()
+  const st = undo ? state() : null
+  const undoKey = st && keysFor('deck.undo', st.settings)[0] ? keyLabel(keysFor('deck.undo', st.settings)[0]) : ''
+  const takeOff = () => {
+    setOff(on)
+    filesShell().act({ type: 'task/file-remove', id: task.id, fileId: on.id })
+  }
   const keys = (e: KeyboardEvent) => {
     // The page behind hears nothing of what is typed in front of it.
     e.stopPropagation()
     if (e.key === 'Escape') return e.preventDefault(), look(null)
-    if (e.target instanceof HTMLInputElement || e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.target instanceof HTMLInputElement) return
+    const a = st ? actionFor(e.nativeEvent, 'deck', st.settings) : null
+    if (a === 'deck.undo' || a === 'deck.redo') {
+      e.preventDefault()
+      recordUse(a)
+      setOff(null)
+      return void undo!(a === 'deck.redo').then(() => { if (off && a === 'deck.undo') look(off) })
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey) return
     const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-    if (by) e.preventDefault(), step(by)
+    if (by) e.preventDefault(), setOff(null), step(by)
   }
   return createPortal(
     <div className="file-view-wrap" data-hit onMouseDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) look(null) }} onKeyDown={keys}>
       <div className="file-view" ref={box} role="dialog" aria-modal="true" aria-label={`${on.name}, on ${task.title}`} tabIndex={-1}>
         <header className="file-view-head">
-          <Name key={on.id} task={task.id} f={on} />
+          {fixed ? <span className="file-view-name">{on.name}</span> : <Name key={on.id} task={task.id} f={on} />}
           <span className="file-view-facts">{[files.length > 1 && `${i + 1} of ${files.length}`, on.w && on.h && `${on.w} x ${on.h}`, sizeSaid(on.size)].filter(Boolean).join(', ')}</span>
           <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={() => look(null)}><X size={16} aria-hidden /></button>
         </header>
@@ -40,7 +58,7 @@ export function FileView({ task, files, at, on, look }: FileViewProps) {
           {files.length > 1 && <button type="button" className="file-view-step is-back" aria-label="The one before" title="Left arrow" onClick={() => step(-1)}><CaretLeft size={22} aria-hidden /></button>}
           {files.length > 1 && <button type="button" className="file-view-step is-on" aria-label="The next one" title="Right arrow" onClick={() => step(1)}><CaretRight size={22} aria-hidden /></button>}
         </div>
-        <Acts key={on.id} task={task.id} f={on} stands={failedOf(on.id) || standsSaid(at?.of[on.id], !!at?.signedIn)} />
+        <Acts key={on.id} f={on} takeOff={fixed ? undefined : takeOff} stands={off ? `${off.name} is off the task.${undoKey ? ` ${undoKey} brings it back.` : ''}` : failedOf(on.id) || standsSaid(at?.of[on.id], !!at?.signedIn)} />
       </div>
     </div>,
     document.body,
@@ -73,7 +91,7 @@ function Shown({ f }: { f: FileRef }) {
   return <div className="file-view-plain"><FileIcon f={f} size={64} /><p role="status">{why || (isPicture(f) ? 'Getting it' : f.name)}</p></div>
 }
 
-function Acts({ task, f, stands }: { task: string; f: FileRef; stands: string }) {
+function Acts({ f, stands, takeOff }: { f: FileRef; stands: string; takeOff?: () => void }) {
   const { here } = filesShell()
   const [said, setSaid] = useState('')
   const run = (fn: () => Promise<unknown>, done?: string) => {
@@ -86,7 +104,7 @@ function Acts({ task, f, stands }: { task: string; f: FileRef; stands: string })
       {here.save && <button type="button" className="btn small" onClick={() => run(() => here.save!(f), 'Saved')}><DownloadSimple size={14} aria-hidden /> Save as</button>}
       {here.show && <button type="button" className="btn small" onClick={() => run(() => here.show!(f))}><FolderOpen size={14} aria-hidden /> Show in the folder</button>}
       <span className="file-view-said" role="status">{said || stands}</span>
-      <button type="button" className="btn ghost small" onClick={() => filesShell().act({ type: 'task/file-remove', id: task, fileId: f.id })}><Trash size={14} aria-hidden /> Take it off</button>
+      {takeOff && <button type="button" className="btn ghost small" onClick={takeOff}><Trash size={14} aria-hidden /> Take it off</button>}
     </footer>
   )
 }

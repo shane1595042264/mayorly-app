@@ -27,7 +27,10 @@ const NONE: FileRef[] = []
 export function FileLook({ task }: { task: string }) {
   const s = useWhileUp(useMayorly())
   const now = useWhileUp(useLook())
-  const files = taskById(s, task)?.it.files ?? NONE
+  const t = taskById(s, task)?.it
+  const files = t?.files ?? NONE
+  // Of a task that is over nothing is changed any more.
+  const over = !!t && (!!t.doneAt || 'deletedAt' in t)
   const f = useWhileUp(useLooked(files, now?.id ?? null))
   const at = useStands(files)
   // The last one was taken off, here or elsewhere.
@@ -44,9 +47,9 @@ export function FileLook({ task }: { task: string }) {
         <span className="num">{[files.length > 1 && `${i + 1} of ${files.length}`, sizeSaid(f.size)].filter(Boolean).join(', ')}</span>
         {files.length > 1 && <button type="button" className="btn icon" aria-label="The next one" onClick={() => step(1)}><CaretRight size={20} /></button>}
       </div>
-      <Kept key={`name:${f.id}`} className="field is-line" label="Name" value={f.name} max={120} onKeep={(name) => { if (!name.trim()) return false; act({ type: 'task/file-rename', id: task, fileId: f.id, name }) }} />
+      {over ? <p className="file-look-name">{f.name}</p> : <Kept key={`name:${f.id}`} className="field is-line" label="Name" value={f.name} max={120} onKeep={(name) => { if (!name.trim()) return false; act({ type: 'task/file-rename', id: task, fileId: f.id, name }) }} />}
       {stands && <p className="files-stand">{stands}</p>}
-      <TakeOff key={`off:${f.id}`} task={task} f={f} />
+      {!over && <TakeOff key={`off:${f.id}`} task={task} f={f} />}
     </Sheet>
   )
 }

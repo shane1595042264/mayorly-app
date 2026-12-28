@@ -236,6 +236,7 @@ function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
           <ul className="past-steps">{steps.map((x) => <li key={x.id} className={x.done ? 'is-done' : ''}>{x.done ? <Check size={14} weight="bold" /> : <Minus size={14} />}<span>{x.text}{x.done && <span className="sr-only">, done</span>}</span></li>)}</ul>
         </>
       )}
+      {!!e.files?.length && <><h3 className="section-title">Pictures and files</h3><Files task={e} onLook={(f) => lookAt(e.id, f)} fixed /></>}
       <div className="menu task-end">
         {/* Out of the trash there is no way back, so that one asks; into it there is an Undo. */}
         <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (!thrown) return go(deleteTask)(); if (yes()) go((id) => act({ type: 'trash/drop', id }))() }}>

@@ -34,14 +34,14 @@
 .file-drop:hover, .file-drop:focus-visible { color: var(--accent); }
 
 /* One of them large, over the deck or the drawer. */
-.file-view-wrap { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: min(28px, 3vw); background: rgb(11 13 14 / 0.74); }
+.file-view-wrap { position: fixed; inset: 0; z-index: 55; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: min(28px, 3vw); background: rgb(11 13 14 / 0.74); }
 .file-view { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(1100px, 100%); height: min(860px, 100%); min-width: 0; border: 1px solid var(--line-2); background: #0f1213; color: var(--ink); outline: none; }
 .file-view-head { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .file-view-name { flex: 1 1 auto; min-width: 60px; padding: 4px 6px; border: 1px solid transparent; background: none; color: inherit; font: inherit; font-size: 16px; font-weight: 600; text-overflow: ellipsis; }
 .file-view-name:hover { border-color: var(--line); }
 .file-view-name:focus { border-color: var(--accent); }
 .file-view-facts { flex: none; color: var(--ink-2); font-size: 13px; }
-.file-view-stage { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+.file-view-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
 .file-view-picture { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .file-view-plain { display: grid; justify-items: center; gap: 12px; max-width: 100%; padding: 24px 56px; color: var(--ink-2); }
 .file-view-plain > svg { color: var(--accent); }
@@ -60,19 +60,23 @@
   .file-view-head, .file-view-acts { padding: 6px 8px; }
 }
 
-/* On the phone a finger presses all of it, and the words are as large as somebody has them there. */
-@media (pointer: coarse) {
-  .files { gap: 10px; }
-  .file-square { width: 76px; height: 76px; border-radius: 14px; }
-  .file-named { min-height: 44px; padding: 8px 14px 8px 12px; border-radius: 14px; font-size: calc(15 * var(--px, 1px)); }
-  .files-stand, .files-said, .files-add, .files-again { font-size: calc(14 * var(--px, 1px)); }
-  .files-add, .files-again { min-height: 44px; }
-}
+/* On the phone, and in its page in a browser: a finger presses all of it, and the words are as large as somebody has them there. */
+.sheet-layer .files { gap: 10px; }
+.sheet-layer .files-squares { gap: 8px; }
+.sheet-layer .file-square { width: 76px; height: 76px; border-radius: 14px; }
+.sheet-layer .file-named { min-height: 48px; padding: 8px 14px 8px 12px; border-radius: 14px; font-size: calc(15 * var(--px)); }
+.sheet-layer :is(.files-stand, .files-said, .files-add, .files-again) { font-size: calc(14 * var(--px)); }
+.sheet-layer :is(.files-add, .files-again) { min-height: 44px; }
+.sheet-layer .files-held { padding: 10px 0 0; background: none; }
+.sheet-layer .file-held { height: 56px; max-width: 100%; padding-right: 44px; overflow: hidden; border-radius: 14px; font-size: calc(14 * var(--px)); }
+.sheet-layer .file-held > img { width: 56px; height: 54px; }
+.sheet-layer .file-drop { width: 44px; }
 .task-sheet .files { margin-top: 10px; }
-.file-look-frame { display: grid; place-items: center; height: min(58vh, 560px); margin: 0 calc(-1 * var(--gutter, 16px)); overflow: hidden; background: #000; touch-action: none; }
+.file-look-frame { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; height: min(52vh, 560px); margin: 0 calc(-1 * var(--gutter, 16px)); overflow: hidden; background: #000; touch-action: none; }
 .file-look-frame > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; will-change: transform; }
 .file-look-plain { display: grid; justify-items: center; gap: 12px; padding: 32px 0 20px; text-align: center; }
 .file-look-plain > svg { color: var(--accent); }
 .file-look-plain > p { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .file-look-line { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 44px; margin: 14px 0 6px; }
 .file-look-line .btn.icon { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; }
+.file-look-name { margin: 0 0 10px; text-align: center; overflow-wrap: anywhere; }

@@ -63,6 +63,8 @@ export interface FileViewProps {
   /** Which of them is looked at, and how to look at another. */
   on: FileRef
   look: (f: FileRef | null) => void
+  /** Only to be looked at: of a task that is over. */
+  fixed?: boolean
 }
 
 /** Which one is looked at. One that is taken off meanwhile gives way to the one that stood after it. */
@@ -74,7 +76,7 @@ export function useLooked(files: readonly FileRef[], id: string | null): FileRef
 }
 
 /** `View` is what a press opens on the deck (FileView.tsx); the phone, whose sheets stand on their own, is told instead (`onLook`). */
-export function Files({ task, View, onLook }: { task: { id: string; title: string; files?: FileRef[] }; View?: (p: FileViewProps) => ReactNode; onLook?: (f: FileRef) => void }) {
+export function Files({ task, View, onLook, fixed = false }: { task: { id: string; title: string; files?: FileRef[] }; View?: (p: FileViewProps) => ReactNode; onLook?: (f: FileRef) => void; fixed?: boolean }) {
   useFilesCaught()
   useFilesNews()
   const files = task.files ?? []
@@ -82,6 +84,8 @@ export function Files({ task, View, onLook }: { task: { id: string; title: strin
   useFetched(files, at)
   const [on, setOn] = useState<string | null>(null)
   const shown = useLooked(files, on)
+  // With the last one off there is nothing to look at, and the next one put on does not open by itself.
+  useEffect(() => { if (!files.length) setOn(null) }, [files.length])
   const look = (f: FileRef) => (onLook ? onLook(f) : setOn(f.id))
   useEffect(() => {
     strips.set(task.id, (strips.get(task.id) ?? 0) + 1)
@@ -95,15 +99,16 @@ export function Files({ task, View, onLook }: { task: { id: string; title: strin
   const said = saidTo(task.id)
   const pictures = files.filter(isPicture)
   const named = files.filter((f) => !isPicture(f))
+  if (fixed && !files.length) return null
   const add = () => void chooseFiles().then((all) => addFiles(task.id, all)).catch((e) => tell(task.id, plainly(e)))
   return (
-    <div className="files" role="group" aria-label="Pictures and files" data-files-of={task.id}>
+    <div className="files" role="group" aria-label="Pictures and files" data-files-of={fixed ? undefined : task.id}>
       {pictures.length > 0 && <div className="files-squares">{pictures.map((f) => <One key={f.id} f={f} at={at} onLook={() => look(f)} />)}</div>}
       {named.length > 0 && <div className="files-named">{named.map((f) => <One key={f.id} f={f} at={at} onLook={() => look(f)} />)}</div>}
       <Standings files={files} at={at} />
       <p className="files-said" role="status">{coming ? (coming === 1 ? 'Adding one' : `Adding ${coming}`) : said}</p>
-      {files.length < FILES_MOST && <button type="button" className="files-add" onClick={add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>}
-      {shown && View && <View task={task} files={files} at={at} on={shown} look={(f) => setOn(f?.id ?? null)} />}
+      {!fixed && files.length < FILES_MOST && <button type="button" className="files-add" onClick={add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>}
+      {shown && View && <View task={task} files={files} at={at} on={shown} look={(f) => setOn(f?.id ?? null)} fixed={fixed} />}
     </div>
   )
 }

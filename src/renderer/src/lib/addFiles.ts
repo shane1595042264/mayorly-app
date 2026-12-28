@@ -10,13 +10,13 @@ export interface FilesShell {
   here: FilesHere
   act(action: Action): unknown
   state(): MayorlyState | null
+  /** What was done last by hand, taken back; where the page has keys for it. */
+  undo?(redo: boolean): Promise<unknown>
 }
 
 let shell: FilesShell | null = null
 export function filesWith(s: FilesShell): void {
-  if (shell) return
-  shell = s
-  s.here.onStands(bump)
+  shell ??= s
 }
 export const filesShell = (): FilesShell => shell ?? (() => { throw new Error('nobody said where files are kept') })()
 
@@ -28,8 +28,15 @@ function bump() {
   version++
   subs.forEach((f) => f())
 }
-const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
-export const useFilesNews = () => useSyncExternalStore(subscribe, () => version)
+let hears = false
+function subscribe(f: () => void) {
+  // What the shell says of them is asked for with the first strip there is, and then for good.
+  if (!hears) { hears = true; filesShell().here.onStands(bump) }
+  subs.add(f)
+  return () => void subs.delete(f)
+}
+const news = () => version
+export const useFilesNews = () => useSyncExternalStore(subscribe, news, news)
 
 /** So many on their way onto a task, and what was said of the last ones that did not get there. */
 const coming = new Map<string, number>()
@@ -226,10 +233,11 @@ async function holdMore(all: Given[]) {
   saidOf.delete(LINE)
   coming.set(LINE, comingTo(LINE) + all.length)
   bump()
-  const passed = () => { coming.set(LINE, comingTo(LINE) - 1); bump() }
-  const why = await eachKept(all, FILES_MOST - held.files.length, (f) => hold(held.files.some((x) => x.id === f.id) ? held.files : [...held.files, f]), passed)
-  // Those there was no room for never came to be counted down.
-  if (comingTo(LINE) > 0) coming.set(LINE, 0)
+  let left = all.length
+  const passed = (n = 1) => { left -= n; coming.set(LINE, comingTo(LINE) - n); bump() }
+  const why = await eachKept(all, FILES_MOST - held.files.length, (f) => hold(held.files.some((x) => x.id === f.id) ? held.files : [...held.files, f]), () => passed())
+  // Those there was no room for were never begun.
+  if (left > 0) passed(left)
   saidOf.set(LINE, why.join(' '))
   bump()
 }
