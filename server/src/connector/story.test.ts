@@ -911,6 +911,8 @@ async function story(seed: number) {
     spread += Math.max(...others.map((other) => Math.abs(total(other) - total(ran))), onDeskId(was) === onDeskId(t.state) ? 0 : total(ran))
     for (const other of others) for (const k of new Set([...ran.keys(), ...other.keys()])) if (Math.abs((ran.get(k) ?? 0) - (other.get(k) ?? 0)) > SEC) either.add(k)
   })
+  // One picked that was gone already, and nothing else in the tray it was picked out of: time on nothing.
+  if (either.size) either.add('none')
   const counted = new Map<string, number>()
   for (const x of s.segments) if (x.kind !== 'rest') counted.set(id(x), (counted.get(id(x)) ?? 0) + (x.end ?? now) - x.start)
   const names = new Map([...s.entries, ...s.trash, ...s.leisure].map((x) => [x.id, x.title]))
