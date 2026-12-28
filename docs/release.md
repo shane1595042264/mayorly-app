@@ -4,21 +4,78 @@ There is no staging. The founder runs the installed app, so a change is done whe
 
 ## Versions
 
-Every push to `main` that touches the app runs `.github/workflows/dist.yml` (pushes that only change `server/`, `docs/`, `README.md` or `CLAUDE.md` do not). The version is `0.1.<run number>`, set in the workflow, so `package.json` stays at 0.1.0 and a local build is always offered the latest release. It runs the tests, builds Windows and macOS, attaches the installers to the GitHub release, and attaches `latest.yml` and `latest-mac.yml`, which installed apps read to find updates. On the Mac the build number (`CFBundleVersion`) is the workflow run number, so every build is higher than the last, which the App Store insists on; the Windows exe keeps the package version as its file version.
+Every push to `main` that touches the app runs `.github/workflows/dist.yml` (pushes that only change `server/`, `docs/`, `README.md` or `CLAUDE.md` do not). The version is `0.1.<run number>`, set in the workflow, so `package.json` stays at 0.1.0 and a local build is always offered the latest release. It runs the tests, builds Windows and macOS, starts each packaged app once, waits for `ci.yml` on the same commit (What has to be so before a release goes out, below), attaches the installers to the GitHub release, and attaches `latest.yml` and `latest-mac.yml`, which installed apps read to find updates. On the Mac the build number (`CFBundleVersion`) is the workflow run number, so every build is higher than the last, which the App Store insists on; the Windows exe keeps the package version as its file version.
+
+## What has to be so before a release goes out
+
+A push to `main` is on every computer within the hour, with nobody in between, so `publish` in `dist.yml` needs all of these:
+
+- **The tests, the types and both builds** (jobs `dist` and `phone`).
+- **The packaged app starts** (step `It starts`, `scripts/smoke.mjs`). The very app that goes out is started on a Mac and on a Windows runner in a data folder of its own, as somebody new would start it. It passes when the log's first line is there, the save is written whole, the app is still up 40 seconds later with no uncaught error, no dead page and no launch that broke off, `boot.json` was taken away again (Safe mode, below), and the fuses in `electron-builder.yml` are set in the finished app. The Intel Mac's app is built but not started: the runner is an Apple silicon one.
+- **`ci.yml` passed on the same commit** (job `checks`, `scripts/ci-passed.mjs`). It runs there on every push anyway, so it is waited for and not run a second time: it takes some 8 minutes, the Mac's build with its notarization 12, so a release takes as long as before. A job that fails stops the release at once.
+
+`[skip ci]` in a commit message skips both workflows, so nothing waits for anything. A commit with no run of `ci.yml` is refused after ten minutes: start one with `gh workflow run ci.yml --ref main`.
+
+**A check that failed for nothing.** Open the failed run of `ci` and choose Re-run failed jobs, wait until it is green, then do the same in the failed run of `dist`: it asks again and publishes what it had built. Not when a newer release is out by then; `publish` refuses, since it would hand every app the older build.
+
+**A check that keeps failing for nothing** is named in one place, `MAY_FAIL` in the job `checks`: that job is no longer waited for and a release goes out with a warning, while everything else still has to pass. `talk` is there now, since its made-up sound card stops a moment late on a busy runner. Take a name out again once it is mended, and never add one because a release is in a hurry: that is what the check is for.
+
+Only `publish` may write to the repository. The builds, which install and run some 500 packages of other people's, have a token that can read and nothing more, and no checkout keeps it.
+
+## Taking a release back
+
+No installed app ever goes to a lower version: not Windows, not a Mac, not a phone's web layer. So a release is taken back in two steps: nobody else gets it, and those who have it get a newer one.
+
+1. **Stop it.** Every app asks for the latest release, so make the one before that one again. `GOOD` and `BAD` are tags, as `gh release list` shows them.
+
+   ```
+   gh release edit $BAD --prerelease --latest=false
+   gh release edit $GOOD --latest
+   curl -sL https://github.com/shane1595042264/mayorly-app/releases/latest/download/latest.yml | head -1
+   ```
+
+   The last line has to say the good version. Do not delete the bad one: a phone or a computer in the middle of the download only logs an error and asks again, but nobody could look at what it was. This reaches nobody who has it, nor a computer that has downloaded it and installs it as Mayorly quits. Hence:
+
+2. **Put it right with a newer one.** Mostly that is the fix, or the change taken out again, pushed as ever:
+
+   ```
+   git revert <the commit>      then push main: a release some 13 minutes later
+   ```
+
+   When nobody knows yet which change it was, release an earlier commit again, under a new and higher version:
+
+   ```
+   git rev-parse $GOOD          its commit, all 40 letters
+   gh workflow run dist.yml --ref main -f commit=<that commit>
+   ```
+
+   It builds that commit as it was, with everything a release has to pass. Three things to know before: `main` still has the bad change, so the next push releases it again unless it is reverted there too. An app of last week does not know what was added to the save since, and a field it does not know can be lost as it writes, so go back a day rather than a month, and prefer the revert where the app does start. And a phone takes it only when its native part is the same (`shell` in `mayorly-phone.json`); else it says that it needs an install. (Written on 2026-12-28 and not yet used for real.)
+
+3. **See that it arrived.** `gh release list` has the new one as Latest; a computer asks half a minute after its launch and every half hour, and its `logs/mayorly.log` then says `[updates] ready` with the version.
+
+**An app that dies as it starts** cannot ask by itself. For that there is safe mode, below: open it a third time and it fetches the newer version. A person who cannot wait installs the good release by hand from its page; the save stays where it is.
+
+**The Chrome extension** cannot be taken back in the store. Mend it, raise `MANIFEST.version` in `src/main/extension.ts`, and push.
+
+**The server** is under The server, below.
+
+## Safe mode
+
+`src/main/bootguard.ts` writes each start into `boot.json` beside the save and takes it away again once the HUD has been up for 30 seconds. After two starts of one build that never got that far, the next one runs nothing of Mayorly but the updater, says `Mayorly did not start twice`, looks for a newer version at once and puts it in by itself, with Download, Open data folder and Try again beside it. The start after that is an ordinary one again, so nothing that has passed locks anybody out.
 
 ## What the app does for a release already
 
 - One log a user can send: `logs/mayorly.log` in the data folder (Open data folder in the tray, or the menu bar on a Mac). Uncaught errors are written there, and a renderer that dies is reloaded.
 - Backups: `backups/` beside the save, one copy a day (14 kept) and one before a sync or an import replaces the state (6 kept). A save that cannot be read falls back to the newest backup that can.
 - Export and import in Settings, account deletion in Settings (Apple guideline 5.1.1(v)), and the server removes the account's document the moment it is asked.
-- Updates: the direct-download build checks GitHub releases after launch and every half hour, downloads quietly, then asks Update now or Later (never over a running focus block). Later leaves Restart to update in the tray (the menu bar on a Mac), and it installs on quit on Windows, on the next launch on a Mac. A Mac build without a Developer ID updates itself (`src/main/macupdate.ts`): it reads `mayorly-mac.yml` from the latest release, downloads the zip for its architecture, checks the sha512 and the signature, and a small script swaps the bundle after the app quits; `logs/update.log` in the data folder says what it did. A Developer ID build goes through electron-updater like Windows, with two Mac rules in `updates.ts`: a ship:mac build, which has no `app-update.yml` (electron-builder writes it only for a dmg or a zip), writes its own beside the save (`APP_UPDATE_YML` in `macfeed.ts`; `setFeedURL` alone answers the check but the download still reads the file), and a release is downloaded only when `shouldOffer` (`macfeed.ts`) passes, so never one from the commit the Mac runs (the signed CI path stamps `latest-mac.yml` with it) or one published before its build. Squirrel installs a downloaded release as the app quits, so `ship:mac` drops a staged one before it quits the app. The portable Windows exe never checks: it would install the setup on quit.
+- Updates: the direct-download build checks GitHub releases after launch and every half hour, downloads quietly, then asks Update now or Later (never over a running focus block). Later leaves Restart to update in the tray (the menu bar on a Mac), and it installs on quit on Windows, on the next launch on a Mac. An update that does not go in within 30 seconds of Update now, or says that it cannot, gives the app back as it was (`goingDown` in `updates.ts`). A Mac build without a Developer ID updates itself (`src/main/macupdate.ts`): it reads `mayorly-mac.yml` from the latest release, downloads the zip for its architecture, checks the sha512 and the signature, and a small script swaps the bundle after the app quits; `logs/update.log` in the data folder says what it did, and one that failed twice is dropped. A Developer ID build goes through electron-updater like Windows, with three Mac rules in `updates.ts`: a release is offered only once macOS's own updater has taken it, since it may turn one down that electron-updater calls downloaded; a ship:mac build, which has no `app-update.yml` (electron-builder writes it only for a dmg or a zip), writes its own beside the save (`APP_UPDATE_YML` in `macfeed.ts`; `setFeedURL` alone answers the check but the download still reads the file), and a release is downloaded only when `shouldOffer` (`macfeed.ts`) passes, so never one from the commit the Mac runs (the signed CI path stamps `latest-mac.yml` with it) or one published before its build. Squirrel installs a downloaded release as the app quits, so `ship:mac` drops a staged one before it quits the app. The portable Windows exe never checks: it would install the setup on quit.
 - `mayorly://capture?text=...`, `mayorly://deck`, `plus`, `capture`, `pause`, `clear`, `switch` for Shortcuts, Raycast and browsers.
 
 ## Direct download (first)
 
 Needs an Apple Developer Program membership (99 USD a year) and, from it, a **Developer ID Application** certificate.
 
-Done on 2026-12-02: "Developer ID Application: JUNTAO LI (88FX7T6985)", valid to 2028-01-01, made from a key generated on the founder's Mac. The key, the certificate, the `.p12` and its password are in `~/.mayorly-signing` (0600, never in the repository; keep a backup), the identity is in the login keychain with codesign allowed, and the five secrets below are set in the repository. `ship:mac` picks the identity from the keychain on its own. Before the certificate runs out, make a new one the same way (a CSR from `openssl req`, uploaded at developer.apple.com, Certificates, +, Developer ID Application), import it, and replace `CSC_LINK` and `CSC_KEY_PASSWORD`. A Mac on a Developer ID build updates through electron-updater, which reads `latest-mac.yml`; only the ad-hoc CI path writes `mayorly-mac.yml`, so never let a signed Mac meet unsigned releases.
+Done on 2026-12-02: "Developer ID Application: JUNTAO LI (88FX7T6985)", valid to 2028-01-01, made from a key generated on the founder's Mac. The key, the certificate, the `.p12` and its password are kept on that Mac, outside the repository (Still the founder's own, below), the identity is in the login keychain with codesign allowed, and the five secrets below are set in the repository. `ship:mac` picks the identity from the keychain on its own. Before the certificate runs out, make a new one the same way (a CSR from `openssl req`, uploaded at developer.apple.com, Certificates, +, Developer ID Application), import it, and replace `CSC_LINK` and `CSC_KEY_PASSWORD`. A Mac on a Developer ID build updates through electron-updater, which reads `latest-mac.yml`; only the ad-hoc CI path writes `mayorly-mac.yml`, so never let a signed Mac meet unsigned releases.
 
 1. Export the certificate and key as a `.p12`. In the repository secrets set `CSC_LINK` (the file, base64), `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` (from appleid.apple.com) and `APPLE_TEAM_ID`. With these present the workflow signs with the hardened runtime (`build/entitlements.mac.plist`) and notarizes; without them it ad-hoc signs, which Gatekeeper refuses on first launch until Open Anyway. If Apple refuses the notarization login (changing the Apple ID's password revokes every app-specific password, and the log says `HTTP status code: 401. Invalid credentials`), the build goes out signed but not notarized, with a `Not notarized` warning on the run: make a new app-specific password at appleid.apple.com and put it in `APPLE_APP_SPECIFIC_PASSWORD`.
 2. Locally, a certificate in the keychain is found on its own: `CSC_NAME="Developer ID Application: Name (TEAMID)" npm run ship:mac` signs the installed copy too.
@@ -40,7 +97,21 @@ What only the founder can do:
 
 ## The server
 
-mayorly-api deploys from `server/` with `npm run deploy` (`scripts/deploy.mjs`: it stages `server/` with the `src/core` files the bundle needs and runs `railway up` with `RAILWAY_API_TOKEN` from `.env.local`, the folder linked to the `mayorly` project), then `curl https://mayorly-api-production.up.railway.app/health`. The service's Railway settings (build with the Dockerfile, the `/health` check, the restart policy) are `server/.railway/railway.ts`, which Railway reads only when it is applied: every deploy plans it first and stops, showing the plan, when it would change anything, and `npm run deploy -- --settings` applies it and deploys. Change those settings there, not on Railway's dashboard, where the next applied plan would undo them. The connector writes through the bundled core, so deploy the server again after a change to `src/core`. The connector's Google sign-in needs `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECTOR_GOOGLE_CLIENT_SECRET` (a Web client; `docs/connector.md`). Production needs `JWT_SECRET` (32 characters or more), `GOOGLE_CLIENT_IDS` and `DATABASE_URL`; the schema brings itself up to date on boot. A client on an older build cannot overwrite a newer document (the server refuses a lower schema), and Sign out everywhere bumps the account's token version.
+mayorly-api deploys from `server/` with `npm run deploy` (`scripts/deploy.mjs`: it stages `server/` with the `src/core` files the bundle needs and runs `railway up` with `RAILWAY_API_TOKEN` from `.env.local`, the folder linked to the `mayorly` project). It sends a commit and never a working tree: with a file of the server or the core changed since the last commit it stops and lists them, and it checks the types first. The commit goes into the image as `MAYORLY_COMMIT`, `/health` answers with it, and the deploy waits up to five minutes until it does.
+
+To take a server back: on Railway, mayorly-api, Deployments, the one before, Rollback. That builds nothing and takes a minute. From the code instead: `git worktree add ../mayorly-back <the commit>`, `npm ci` there and in its `server/`, then `npm run deploy` in its `server/` with `RAILWAY_API_TOKEN` set. The deploy prints both, with the commit that ran before. The tables are only added to at a start, never changed, so the server before reads them. A backend taken back does not take back what an app has sent meanwhile.
+
+The service's Railway settings (build with the Dockerfile, the `/health` check, the restart policy) are `server/.railway/railway.ts`, which Railway reads only when it is applied: every deploy plans it first and stops, showing the plan, when it would change anything, and `npm run deploy -- --settings` applies it and deploys. Change those settings there, not on Railway's dashboard, where the next applied plan would undo them. The connector writes through the bundled core, so deploy the server again after a change to `src/core`. The connector's Google sign-in needs `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECTOR_GOOGLE_CLIENT_SECRET` (a Web client; `docs/connector.md`). Production needs `JWT_SECRET` (32 characters or more), `GOOGLE_CLIENT_IDS` and `DATABASE_URL`; the schema brings itself up to date on boot. A client on an older build cannot overwrite a newer document (the server refuses a lower schema), and Sign out everywhere bumps the account's token version.
+
+## Still the founder's own
+
+Nobody else can do these: they need his name, his money or his accounts.
+
+1. **Windows signing.** Until then SmartScreen warns whoever downloads the installer, and the updater on Windows has no signer to compare a download with. Azure Trusted Signing, or a certificate (Direct download, 4). Set `win.signtoolOptions.publisherName` with it, so that electron-updater refuses an installer signed by anybody else.
+2. **The App Store**, both of them: Mac App Store, above, and `docs/appstore/` for the iPhone.
+3. **The signing key.** A copy of it somewhere that is not this Mac, and its password somewhere that is not beside it (a password manager), or whoever gets the one gets both.
+4. **The secrets that sign, for main alone.** On GitHub, Settings, Environments, a new one called `release` with `main` as its only deployment branch, and `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` and the `CWS_*` ones moved into it. Then `environment: release` goes on the jobs `dist` and `publish`, in the same hour: without it they find no certificate, and the Mac's build goes out ad-hoc signed.
+5. **Word of a release that was held back.** GitHub sends mail for a failed run (its Settings, Notifications, Actions). With that off nobody hears that the checks stopped one.
 
 ## Checks before pushing to main
 
