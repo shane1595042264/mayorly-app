@@ -162,6 +162,10 @@ describe('a save that does not open', () => {
     const engine = await PhoneEngine.boot()
     expect([titles(engine), engine.mark]).toEqual([['water the ferns'], { revision: 4 }])
     expect(engine.restored?.at).toBe(Date.UTC(2026, 11, 22, 15))
+    // The damaged one stays too, and that day gets another in its place.
+    await engine.keep()
+    expect(disk.files['copies/unreadable-day-2026-12-23.json']).toBe('{"at":1,"state":{"schema":1,"entr')
+    expect(disk.files['copies/day-2026-12-23.json']).toMatchObject({ at: Date.UTC(2026, 11, 23, 16), mark: { revision: 4 } })
   })
 
   it('takes the copy made before a sync when that is the newest, one of an older app too', async () => {

@@ -62,27 +62,36 @@ async function patient(name: string): Promise<string | null> {
   return readText(name)
 }
 
-/** The newest copy that can be read. One an older app made before a sync is the state alone, with no mark. */
-async function newestCopy(): Promise<{ raw: unknown; state: MayorlyState; mark: unknown; at: number } | null> {
+/** The newest copy that can be read, and those on the way to it that make no sense. One an older app made before a sync is the state alone, with no mark. */
+async function newestCopy(): Promise<{ copy: { raw: unknown; state: MayorlyState; mark: unknown; at: number } | null; spoilt: string[] }> {
+  const spoilt: string[] = []
   const of = async (folder: string, is: RegExp) => (await listFiles(folder).catch(() => [])).filter((f) => is.test(f.name)).map((f) => ({ name: folder ? `${folder}/${f.name}` : f.name, at: f.at }))
-  const all = [...await of(COPIES, /\.json$/), ...await of('', /^backup-.*\.json$/)].sort((a, b) => b.at - a.at)
+  const all = [...await of(COPIES, /^day-.*\.json$/), ...await of('', /^backup-.*\.json$/)].sort((a, b) => b.at - a.at)
   for (const { name, at } of all) {
+    const text = await readText(name).catch(() => null)
+    if (text === null) continue
     try {
-      const c = JSON.parse((await readText(name)) ?? '') as Partial<Copy>
+      const c = JSON.parse(text) as Partial<Copy>
       const kept = c && typeof c === 'object' && c.state ? { state: c.state, mark: c.mark ?? null, at: Number.isFinite(c.at) ? c.at! : at } : { state: c, mark: null, at }
       const state = migrate(kept.state)
-      if (state) return { raw: kept.state, state, mark: kept.mark, at: kept.at }
+      if (state) return { copy: { raw: kept.state, state, mark: kept.mark, at: kept.at }, spoilt }
     } catch {
       // The next one.
     }
+    spoilt.push(name)
   }
-  return null
+  return { copy: null, spoilt }
 }
 
 /** The file under another name, copied where that can be done, so that it stays in its place until something better is there. */
 async function putAside(): Promise<void> {
   const to = `state.unreadable-${Date.now()}.json`
   await copyFile(STATE, to).catch(() => renameFile(STATE, to))
+}
+
+/** Damaged copies out of the days' names, or a day with one would get no other. */
+async function outOfTheWay(names: string[]): Promise<void> {
+  for (const name of names) if (name.startsWith(`${COPIES}/`)) await renameFile(name, name.replace('/', '/unreadable-')).catch(() => {})
 }
 
 /**
@@ -102,11 +111,12 @@ export async function openSave(goOn = false): Promise<Save | null> {
     closed = words(err)
   }
   if (closed !== null && !goOn) throw new SaveTrouble('closed', closed, await account())
-  const copy = await newestCopy()
+  const { copy, spoilt } = await newestCopy()
   // The last save's mark is not this one's. Left there, a launch or two later it would have the sync take all that
   // is missing here for deleted on this phone, and take it off every device.
   if (!copy && gone) {
     await removeFile(MARK)
+    await outOfTheWay(spoilt)
     return null
   }
   if (!copy && !goOn) throw new SaveTrouble('broken', 'The save and its copies could not be read', await account())
@@ -118,6 +128,7 @@ export async function openSave(goOn = false): Promise<Save | null> {
     }
   }
   await removeFile(MARK)
+  await outOfTheWay(spoilt)
   if (!copy) return null
   try {
     // In its place before anything else happens: an app closed here finds it, and its own mark after it.
