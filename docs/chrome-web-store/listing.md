@@ -5,13 +5,16 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
-- **1.17.0 is not uploaded yet.** It adds the page you are on, a link or the words you selected as a task, from the
-  toolbar's box, the menu of a right click and a key (Alt+Shift+M, Option+Shift+M on a Mac). It asks for one permission
-  more, `contextMenus`, and for no new site. Chrome shows a person nothing for that one: it has no warning in Chrome's own
-  list of permissions, so the update turns the extension off for nobody. The dashboard asks for its reason, which is
-  below. What this version does with a page needs a Mayorly that has the door for it (`/capture`); with an older one it
-  keeps the line and says so. Upload it once such an app is out, with the steps under
-  [Upload 1.17.0](#upload-1170).
+- **2026-12-28: 1.17.0 is submitted and pending review**, to be published by itself once it has passed. It adds the page
+  you are on, a link or the words you selected as a task, from the toolbar's box, the menu of a right click and a key
+  (Alt+Shift+M, Option+Shift+M on a Mac). It asks for one permission more, `contextMenus`, and for no new site. Chrome
+  shows a person nothing for that one: it has no warning in Chrome's own list of permissions, so the update turns the
+  extension off for nobody. What this version does with a page needs a Mayorly that has the door for it (`/capture`); with
+  an older one it keeps the line and says so.
+- **What was different in the dashboard this time:** the Test instructions box is closed until **Edit** is pressed, and is
+  kept with a **Save changes** of its own; there is no **Submit for review** on that page, so submit from **Store
+  listing**. Aside uploads only what lies in its session's own folder, so the zip is written there first (`fs.writeFile`
+  into `./artifacts/`).
 - **2026-12-27: 1.16.0 is published**, a quarter of an hour after it was submitted. Google wanted a sign-in
   again before it opened the dashboard; Aside's vault filled it.
 - **It came up turned off for everybody who had 1.14.0**, since it asks for a site more (tv.youtube.com): the browser
@@ -60,8 +63,9 @@ you add before this is submitted (`cd server && npm run deploy`).
    **scripting** boxes with [activeTab](#activetab) and [scripting](#scripting). A box for **contextMenus** is new:
    paste [contextMenus](#contextmenus). The host permission box and the five ticks under **Data usage** stay.
    **Save draft**.
-5. **Test instructions**: replace the text with [Test instructions](#test-instructions). **Save draft**.
-6. **Submit for review**, with automatic publishing left on.
+5. **Test instructions**: **Edit**, replace the text with [Test instructions](#test-instructions), **Save changes**.
+6. **Store listing**, **Submit for review**, with automatic publishing left on. **Status** then says "This draft is
+   pending review".
 
 ## What you need
 
