@@ -93,7 +93,9 @@ export function AiTab({ s }: { s: MayorlyState }) {
         <span className="ai-means"><FlagPennant size={16} weight="fill" aria-hidden /> Where you should be by now to use all of it before the reset</span>
         <Box scope="unusedNotice" label="Tell me before a week resets with a good part unused" value={s.settings.unusedNotice} onChange={(unusedNotice) => dispatch({ type: 'settings/update', patch: { unusedNotice } })} />
         <Box scope="plansOnPhone" label="Show them on my phone too" value={s.settings.plansOnPhone} onChange={(plansOnPhone) => dispatch({ type: 'settings/update', patch: { plansOnPhone } })} />
-        {s.settings.plansOnPhone && <p className="field-help">Signed in, this computer then puts the figures on Mayorly's server. With a phone or a browser signed in as well, also the titles of your AI sessions here and of the work they hand on, and the first lines of each report. Nothing else that was said in them.</p>}
+        {s.settings.plansOnPhone && <p className="field-help">Signed in, this computer then puts the figures on Mayorly's server: how much of each plan is used and when it resets.</p>}
+        {s.settings.plansOnPhone && <Box scope="titlesOnPhone" label="With the titles of my AI sessions" value={s.settings.titlesOnPhone} onChange={(titlesOnPhone) => dispatch({ type: 'settings/update', patch: { titlesOnPhone } })} />}
+        {s.settings.plansOnPhone && s.settings.titlesOnPhone && <p className="field-help">With a phone or a browser signed in as well, the titles of your AI sessions on this computer and of the work they hand on go there too, with their folder's name and the first lines of each report. Nothing else that was said in them.</p>}
       </footer>
       {who && !none && <AiOrder s={s} who={who} />}
       {who && !none && team && <Team s={s} who={who} usage={v} v={team} now={now} />}

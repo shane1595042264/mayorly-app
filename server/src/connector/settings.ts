@@ -57,7 +57,7 @@ export const settingsShape = {
   computer: z.strictObject({
     sound: on, gaming_mode: on.describe('Lets go of every global shortcut but its own.'), open_at_login: on,
     clock: z.enum(['system', '12', '24']).optional().describe('How a time of day is shown there: as that system says it, 5 PM, or 17:00.'),
-    run_when_closed: on.describe('Closing or locking that computer leaves the timer going: the block in progress runs to its end and the next one waits. Off, it pauses.'), unused_plan_notice: on.describe('A word from the tomato before the week of an AI plan (Claude, ChatGPT, Gemini) resets with a good part of it unused.'), plan_bars: on.describe('Small bars under the tomato: how much of each AI plan is used.'), plans_on_phone: on.describe('What this computer reads of the AI plans is shown on the phone too.'), menu_bar_timer: on.describe('Mac: the clock beside the menu bar icon.'),
+    run_when_closed: on.describe('Closing or locking that computer leaves the timer going: the block in progress runs to its end and the next one waits. Off, it pauses.'), unused_plan_notice: on.describe('A word from the tomato before the week of an AI plan (Claude, ChatGPT, Gemini) resets with a good part of it unused.'), plan_bars: on.describe('Small bars under the tomato: how much of each AI plan is used.'), plans_on_phone: on.describe('What this computer reads of the AI plans is shown on the phone too.'), ai_titles_on_phone: on.describe('With plans_on_phone, also the titles of the AI sessions there and of the work they hand on, by way of the server. Off until the person asks for it.'), menu_bar_timer: on.describe('Mac: the clock beside the menu bar icon.'),
     side: z.enum(['left', 'right']).optional(), scale: z.number().min(0.7).max(1.6).optional().describe('Size of the tomato.'),
     text_size: z.strictObject({ pet: size, deck: size, plus: size }).optional(),
     immersive_ground: z.number().min(0).max(1).optional().describe('How dark the immersive screen is behind the timer.'),
@@ -84,7 +84,7 @@ export type SettingsEdit = z.infer<z.ZodObject<typeof settingsShape>>
 
 /** The names here of the computer settings a person can make the same on every device. */
 const NAMES: Partial<Record<ScopedKey, string>> = {
-  sound: 'sound', openAtLogin: 'open_at_login', runWhenClosed: 'run_when_closed', unusedNotice: 'unused_plan_notice', planBars: 'plan_bars', plansOnPhone: 'plans_on_phone', trayTimer: 'menu_bar_timer', hudScale: 'scale', text: 'text_size', immersive: 'immersive_ground', alarms: 'alarms', impact: 'impact',
+  sound: 'sound', openAtLogin: 'open_at_login', runWhenClosed: 'run_when_closed', unusedNotice: 'unused_plan_notice', planBars: 'plan_bars', plansOnPhone: 'plans_on_phone', titlesOnPhone: 'ai_titles_on_phone', trayTimer: 'menu_bar_timer', hudScale: 'scale', text: 'text_size', immersive: 'immersive_ground', alarms: 'alarms', impact: 'impact',
   clock: 'clock', tips: 'tips', 'eyes.on': 'eye_break.on', 'eyes.when': 'eye_break.when', 'eyes.everyScreen': 'eye_break.every_screen', 'eyes.skipped': 'eye_break.skipped', 'eyes.force': 'eye_break.force', 'eyes.video': 'eye_break.pause_video', hotkeys: 'hotkeys', controlToo: 'hotkeys_with_control', 'autoSwitch.aiPrompt': 'auto_switch.aiPrompt', 'autoSwitch.streamDeath': 'auto_switch.streamDeath', 'autoSwitch.streamMute': 'auto_switch.streamMute',
   'autoSwitch.streamOpen': 'auto_switch.streamOpen', 'autoSwitch.streamAd': 'auto_switch.streamAd', 'autoSwitch.leaguePlay': 'auto_switch.leaguePlay', 'autoSwitch.bg3Loading': 'auto_switch.bg3Loading',
 }

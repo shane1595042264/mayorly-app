@@ -103,6 +103,7 @@ import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
 import { makeAis } from './ais'
 import { aiReporter } from './aireport'
+import { sentTitles } from '../shared/aireport'
 import { allSessions } from './sessions'
 import { makeTeam } from './team'
 import { shots as screenShots } from './shot'
@@ -569,8 +570,8 @@ function boot() {
     say: (text) => sayOut({ phase: 'done', text, stay: 9000, immersive: true }),
     listen: skydiveHere() ? (seen) => micWatch(SKYDIVE_MS, seen) : undefined,
   })
-  // The titles of the sessions and of the work go along only where there is a phone, or a browser, to show them: with
-  // neither signed in to the account the server gets the figures alone. Looked at again every ten minutes.
+  // The titles of the sessions and of the work go along only where that is turned on and there is a phone, or a browser,
+  // to show them: else the server gets the figures alone. Looked at again every ten minutes.
   let phones = { of: '', at: 0, any: false }
   const onPhone = (): boolean => {
     const of = session?.user.email ?? ''
@@ -589,7 +590,7 @@ function boot() {
     return phones.any
   }
   // The same, for the phone, which can run none of those programs.
-  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (onPhone() ? team.view() : null) })
+  const plansOnPhone = aiReporter({ api: config.apiUrl, device: deviceId, name: device.name, token: () => session?.token ?? null, on: () => engine.state.settings.plansOnPhone, view: () => usage.view(), team: () => (engine.state.settings.titlesOnPhone && onPhone() ? team.view() : null) })
   // One of the AIs leads the others (team.ts), and the sessions they all have on this computer.
   const team = makeTeam({
     dataDir,
@@ -610,7 +611,7 @@ function boot() {
   // Nobody looks at them here while somebody may on a phone: they are read with the plans, now and then.
   let sessionsAt = 0
   const sessionsForPhone = () => {
-    if (!engine.state.settings.plansOnPhone || Date.now() - sessionsAt < 5 * 60_000) return
+    if (!engine.state.settings.plansOnPhone || !engine.state.settings.titlesOnPhone || Date.now() - sessionsAt < 5 * 60_000) return
     sessionsAt = Date.now()
     void team.look()
   }
@@ -928,11 +929,14 @@ function boot() {
     log.warn('[sync]', what.split(':')[0], st.message)
     setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: tell.text }), 3000)
   }
+  // Asked before the sync takes the save (sentTitles, below).
+  const asWritten = store.opened?.raw
   const sync = new Sync(engine, config.apiUrl, dataDir, (st) => {
     send(IPC.sync, st)
     tellSync(st)
   }, hostname().replace(/\.local$/, ''), () => net.isOnline())
   let session = accountsConfigured() ? sessions.load() : null
+  if (sentTitles(asWritten, !!session)) engine.dispatch({ type: 'settings/update', patch: { titlesOnPhone: true } })
   const setSession = (s: typeof session) => {
     session = s
     if (s) sessions.save(s)
@@ -1659,6 +1663,8 @@ function boot() {
     if (typeof id === 'string' && id.length < 300 && (value === undefined || ['string', 'number', 'boolean'].includes(typeof value))) runCommand(id, value)
   })
 
+  /** What of the AI plans and sessions goes to the server for the phone, as it was looked at last. */
+  let handsOver = ''
   const applySettings = (s: Settings) => {
     // Pressed by hand, a shortcut that types when it is said puts the cursor where it leads (MAYOR-105), voice on or off. On a Mac alone.
     // The AIs that open with one are among them (MAYOR-125).
@@ -1671,6 +1677,13 @@ function boot() {
     overlay.setTextSize(s.text.pet)
     overlay.setWorn({ over: s.eyes.on })
     wearBars()
+    // Turned off, what the server has goes within the minute, and not only with the next reading of a plan.
+    const hands = `${s.plansOnPhone} ${s.titlesOnPhone}`
+    if (hands !== handsOver) {
+      handsOver = hands
+      sessionsForPhone()
+      plansOnPhone.changed()
+    }
     overlay.setEveryScreen(s.impact.everyScreen && Object.values(s.impact.styles).some((v) => v !== 'off'))
     if (hotkeysHeld) return
     // Whatever a key of one's own was for may be gone since, and with it the key.

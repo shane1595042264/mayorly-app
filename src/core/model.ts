@@ -801,6 +801,8 @@ export interface Settings {
   planBars: boolean
   /** What this computer reads of the AI plans is shown on the account's phone too. A computer's own. */
   plansOnPhone: boolean
+  /** With them, the titles of the AI sessions and of the work handed on there. A computer's own, and off until somebody turns it on: a title says what somebody works on. */
+  titlesOnPhone: boolean
   /** Whether a report goes out when Mayorly breaks (shared/crash.ts). A computer's own, and only a person's to say: no agent, no voice and no other device sets it. */
   crashReports: 'ask' | 'always' | 'never'
   /** One AI leads the others (shared/team.ts). A computer's own: it is that computer's programs that do the work. */

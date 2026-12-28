@@ -145,6 +145,7 @@ export const KNOBS: Record<string, Knob> = {
   planBars: { title: 'AI plan bars under the tomato', area: 'pet', is: on, words: 'usage, limits, quota, claude, chatgpt, gemini', only: 'app' },
   unusedNotice: { title: 'Say when an AI plan is about to reset unused', area: 'pet', is: on, words: 'usage, limits, quota, claude, chatgpt, gemini, waste', only: 'app' },
   plansOnPhone: { title: 'Show the AI plans on my phone', area: 'account', is: on, words: 'usage, limits, iphone', only: 'app' },
+  titlesOnPhone: { title: 'Show the titles of AI sessions on my phone', area: 'account', is: on, words: 'chats, claude, chatgpt, codex, work, reports, privacy, iphone', only: 'app' },
   'immersive.ground': { title: 'Immersive: how dark', area: 'pet', is: percent(0, 100), words: 'full screen, background, ground, opacity, dim' },
   openAtLogin: { title: 'Open at login', area: 'pet', is: on, words: 'startup, start with the computer, boot, launch', only: 'app' },
   trayTimer: { title: 'Timer in the menu bar', area: 'pet', is: on, words: 'clock, tray, top of the screen', only: 'mac' },

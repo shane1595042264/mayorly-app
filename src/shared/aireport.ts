@@ -31,6 +31,14 @@ export const reportOf = (v: UsageView, t: TeamView | null = null): AiReport => (
   jobs: (t?.jobs ?? []).slice(0, 10).map(jobOf), sessions: (t?.sessions ?? []).slice(0, 20),
 })
 
+/**
+ * Whether a save of before the titles were a choice of their own goes on sending them, as that computer does today: signed
+ * in, with the plans on the phone. A new one, and one that was sending nothing, starts without them. `raw`: the save as it
+ * was written.
+ */
+export const sentTitles = (raw: unknown, signedIn: boolean): boolean =>
+  signedIn && isRaw(raw) && isRaw(raw.settings) && raw.settings.titlesOnPhone === undefined && raw.settings.plansOnPhone !== false
+
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
 const text = (x: unknown, most = 60): string | null => (typeof x === 'string' && x ? x.slice(0, most) : null)
 type Raw = Record<string, unknown>
