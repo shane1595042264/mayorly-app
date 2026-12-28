@@ -36,10 +36,10 @@ describe('what a row says of a task', () => {
   })
   it('counts the checklist and knows of notes and a later day', () => {
     const has = hasOf({ notes: 'by the door', notBefore: at('2026-12-23T00:00:00-06:00'), subtasks: [{ id: '1', text: 'a', done: true }, { id: '2', text: 'b', done: false }] }, NOW, TZ)
-    expect(has).toEqual({ due: null, from: 'from tomorrow', rings: null, notes: true, steps: { done: 1, of: 2 } })
+    expect(has).toEqual({ due: null, from: 'from tomorrow', rings: null, often: null, notes: true, steps: { done: 1, of: 2 } })
     const both = hasOf({ notBefore: at('2026-12-23T00:00:00-06:00'), due: at('2026-12-23T23:59:00-06:00') }, NOW, TZ)
     expect([both.due?.text, both.from]).toEqual(['tomorrow', null])
-    expect(hasOf({ notBefore: NOW - 1, subtasks: [] }, NOW, TZ)).toEqual({ due: null, from: null, rings: null, notes: false, steps: null })
+    expect(hasOf({ notBefore: NOW - 1, subtasks: [] }, NOW, TZ)).toEqual({ due: null, from: null, rings: null, often: null, notes: false, steps: null })
   })
   it('writes a due out in the sheet, its time only where it has one', () => {
     expect(dueLabel(endOf(startOfDayIn(NOW, TZ), TZ), NOW, TZ)).toBe('Today')

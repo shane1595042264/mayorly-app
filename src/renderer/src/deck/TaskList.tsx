@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ArrowBendUpRight, Bell, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Trash, X } from '@phosphor-icons/react'
+import { ArrowBendUpRight, Bell, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, putOff, ringSaid, span, tomorrowIn, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+  entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { isEnter } from '../../../shared/ime'
@@ -13,7 +13,7 @@ import { ledgerVars } from '../lib/themes'
 import { tip } from '../lib/tips'
 import { dispatch } from '../store'
 import { CueCount, CueToggle, Cues } from './Cues'
-import { DueChip, DuePop, WhenField } from './DueBox'
+import { DueChip, DuePop, OftenField, OftenPop, WhenField } from './DueBox'
 import { LedgerSelect } from './LedgerSelect'
 import { NotesAndSteps } from '../hud/Drawer'
 import { Tomatoes } from './Tomatoes'
@@ -31,6 +31,9 @@ export interface TaskList {
   rename: { id: Id; n: number }
   due: Id | 'marks' | null
   setDue: (id: Id | 'marks' | null) => void
+  /** Whose box for how often it comes back is up. */
+  often: Id | 'marks' | null
+  setOften: (id: Id | 'marks' | null) => void
   toggleOpen: (id: Id) => void
   toggleMark: (id: Id) => void
   unmark: () => void
@@ -46,6 +49,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
   const [open, setOpen] = useState<Id | null>(null)
   const [rename, setRename] = useState({ id: '', n: 0 })
   const [due, setDue] = useState<Id | 'marks' | null>(null)
+  const [often, setOften] = useState<Id | 'marks' | null>(null)
   // What is gone from the list is no longer marked.
   const marks = useMemo(() => (ids.every((id) => !marked.has(id)) ? new Set<Id>() : new Set(ids.filter((id) => marked.has(id)))), [ids.join(), marked])
   const now = useRef({ marks, ids })
@@ -85,6 +89,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     else if (action === 'list.ledgerNext' || action === 'list.ledgerPrev') patch({ ledgerId: cycleLedger(s, e.ledgerId, action === 'list.ledgerNext' ? 1 : -1) })
     // Its sheet has the box already.
     else if (action === 'list.due') { if (!marks.size && open === e.id) sheetDue(e.id)?.focus(); else setDue(marks.size ? 'marks' : e.id) }
+    else if (action === 'list.often') setOften(marks.size ? 'marks' : e.id)
     else if (action === 'list.later') later(s, to)
     else if (action === 'list.rush') patch({ rush: !e.rush })
     else if (action === 'list.estimate') document.querySelector<HTMLInputElement>(marks.size ? '.mark-strip .est' : `[data-row="${CSS.escape(e.id)}"] .est`)?.focus()
@@ -113,7 +118,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
   }, [any])
 
   return {
-    s, ids, sel, marks, open, rename, due, setDue, targets: many.length ? many : sel ? [sel] : [],
+    s, ids, sel, marks, open, rename, due, setDue, often, setOften, targets: many.length ? many : sel ? [sel] : [],
     toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
     toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
     unmark: () => setMarked(new Set()),
@@ -169,10 +174,11 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
-        {(e.due || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length) ? (
+        {(e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length) ? (
           <span className="row-facts">
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
+            {e.repeat && <button type="button" className="row-fact is-often" aria-label={`${e.title} comes back ${oftenSaid(e.repeat)}. Change how often`} onClick={() => l.setOften(e.id)} {...tip('list.often', 'say how often it comes back')}><Repeat size={12} aria-hidden /> {oftenSaid(e.repeat)}</button>}
             {rings && <span className="row-fact" title="It rings then"><Bell size={12} weight="fill" aria-hidden /> {ringSaid(e.remindAt, now, tz).replace(/^, rings /, '')}</span>}
             {steps.length > 0 && <span className="row-fact mono num" title="Its checklist"><ListChecks size={12} aria-hidden /> {steps.filter((t) => t.done).length}/{steps.length}</span>}
             {e.notes && <span className="row-fact" title={e.notes.slice(0, 200)}><Note size={12} aria-label="Has notes" /></span>}
@@ -200,6 +206,7 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
         </button>
       </span>
       {l.due === e.id && <DuePop value={e.due} tz={tz} what={e.title} set={(due) => dispatch({ type: 'entry/update', id: e.id, patch: { due } })} close={() => l.setDue(null)} />}
+      {l.often === e.id && <OftenPop e={e} tz={tz} what={e.title} set={(patch) => dispatch({ type: 'entry/update', id: e.id, patch })} close={() => l.setOften(null)} skip={() => dispatch({ type: 'entry/skip', id: e.id })} />}
       {l.open === e.id && <TaskSheet s={s} e={e} live={live} />}
     </>
   )
@@ -260,6 +267,8 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         <label className="sheet-field"><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
         <label className="sheet-field"><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
         <label className="sheet-field"><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>
+        <label className="sheet-field"><span>Comes back</span><OftenField e={e} set={patch} tz={tz} /></label>
+        {e.repeat && <button type="button" className="btn ghost small sheet-skip" onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
         <label className="sheet-field"><span>Takes</span><span className="sheet-min"><EstimateBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} /> min</span></label>
         <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><EstimateBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
         <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
@@ -301,6 +310,10 @@ export function MarkStrip({ l }: { l: TaskList }) {
       <span className="mark-due">
         <button type="button" className="mark-do" onClick={() => l.setDue('marks')} {...tip('list.due', 'say when they are due')}><CalendarBlank size={14} /> Due {key('list.due')}</button>
         {l.due === 'marks' && <DuePop value={same((e) => e.due ?? null)} tz={s.settings.calendar.tz} what={`${n} tasks`} set={(due) => change(ids, { due })} close={() => l.setDue(null)} />}
+      </span>
+      <span className="mark-due">
+        <button type="button" className="mark-do" onClick={() => l.setOften('marks')} {...tip('list.often', 'say how often they come back')}><Repeat size={14} /> Again {key('list.often')}</button>
+        {l.often === 'marks' && <OftenPop e={{ ...chosen[0], repeat: chosen.every((e) => e.repeat && oftenSaid(e.repeat) === oftenSaid(chosen[0].repeat)) ? chosen[0].repeat : null }} tz={s.settings.calendar.tz} what={`${n} tasks`} set={(p) => change(ids, p)} close={() => l.setOften(null)} />}
       </span>
       <button type="button" className="mark-do" onClick={() => later(s, ids)} {...tip('list.later', 'put them off to tomorrow')}><ArrowBendUpRight size={14} /> Tomorrow {key('list.later')}</button>
       <button type="button" className="mark-do" aria-pressed={chosen.every((e) => e.rush)} onClick={() => change(ids, { rush: !chosen.every((e) => e.rush) })} {...tip('list.rush', 'put them up next')}><Lightning size={14} /> Up next {key('list.rush')}</button>

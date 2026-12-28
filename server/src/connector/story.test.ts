@@ -253,7 +253,7 @@ async function story(seed: number) {
     { type: 'settings/update', patch: { focusMin: 25, shortRestMin: 5, longRestMin: 15, longRestEvery: 4, autoStartFocus: true, autoStartRest: true } },
     { type: 'ledger/create', name: 'Work', criterion: 'The job' } as Action,
     { type: 'ledger/create', name: 'Garden', criterion: 'Plants' } as Action,
-    ...['Report', 'Dishes', 'Letter'].map((text): Action => ({ type: 'entry/capture', text })),
+    ...['Report', 'Dishes', 'Letter', 'Stretch every day'].map((text): Action => ({ type: 'entry/capture', text })),
     { type: 'leisure/add', title: 'Hades' },
     { type: 'leisure/add', title: 'Stream watch' },
   ]
@@ -533,7 +533,7 @@ async function story(seed: number) {
     const [was, is] = [s, after].map((x) => new Map(x.entries.map((e) => [e.id, e])))
     for (const [id, e] of is) {
       const b = was.get(id)
-      if (!b) changed(written(after, e.title)!)
+      if (!b) changed((c) => (c.entries.some((x) => x.id === id) ? c : { ...c, entries: [...c.entries, structuredClone(e)] }))
       else if (b.doneAt === null && e.doneAt !== null) changed(away('entry/complete', id))
       else if (b.doneAt !== null && e.doneAt === null) changed((c) => ({ ...c, entries: c.entries.map((x) => (x.id === id ? { ...x, doneAt: null, order: e.order } : x)) }))
       else if (b.order !== e.order || b.ledgerId !== e.ledgerId) changed((c) => ({ ...c, entries: c.entries.map((x) => (x.id === id ? { ...x, order: e.order, ledgerId: e.ledgerId } : x)) }))

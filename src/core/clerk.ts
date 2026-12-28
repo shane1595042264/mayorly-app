@@ -24,6 +24,8 @@ export interface Filing {
   /** It was asked to be reminded of: when it rings. */
   remindAt?: Epoch | null
   notBefore?: Epoch | null
+  /** How often it comes back, where the line says so. */
+  repeat?: ChoreRepeat | null
   /** The AI clerk's pick for one sitting on it, minutes: the entry's longest session on the calendar. */
   sessionMin?: number | null
   /** The line is something at a set time (an appointment, a meeting): it goes on the calendar as an event of yours, not into a ledger. */

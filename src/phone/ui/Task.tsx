@@ -1,15 +1,16 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, ListChecks, NoteBlank, Play, SunHorizon, Trash, X } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, entryTomatoes, everOn, onDeskId, openFlow, span, tomatoLabel, type Entry, type LeisureItem, type Subtask } from '@core/index'
+import { ArrowDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, ListChecks, NoteBlank, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, onDeskId, openFlow, span, tomatoLabel, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask } from '@core/index'
 import { isList } from '../../shared/chores'
 import { startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { dayTimeLabel, fromFields, MIN, runningOn, shortDate, toFields } from '../calendar'
 import { onFeel, refuse, tap } from '../feel'
 import { act, actAll, current, useMayorly, useNow } from '../store'
-import { clearTask, closeTask, deleteTask, putOff, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
-import { daysOffered, dueLabel, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
+import { clearTask, closeTask, deleteTask, putOff, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
+import { RepeatPicker } from './Chores'
+import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
 import { spring } from './motion'
 import { AddLine, Kept, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
 
@@ -35,13 +36,14 @@ const Said = ({ show, say, icon, className }: { show?: string; say: string; icon
 )
 
 /** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
-export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt'> & { estimateMin?: number | null }; now: number; tz: string }) {
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat'> & { estimateMin?: number | null }; now: number; tz: string }) {
   const has = hasOf(t, now, tz)
-  if (!has.due && !has.from && !has.rings && !has.notes && !has.steps && !t.estimateMin) return null
+  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin) return null
   return (
     <span className="row-sub marks">
       {has.due && <Said show={has.due.text} say={has.due.said} icon={<CalendarBlank size={13} />} className={has.due.late ? 'is-late' : ''} />}
       {has.from && <Said show={has.from} say={has.from} icon={<SunHorizon size={13} />} />}
+      {has.often && <Said show={has.often} say={`comes back ${has.often}`} icon={<Repeat size={13} />} />}
       {has.rings && <Said show={has.rings} say={`rings ${has.rings}`} icon={<Bell size={13} weight="fill" />} />}
       {t.estimateMin ? <Said show={span(t.estimateMin * MIN)} say={span(t.estimateMin * MIN)} /> : null}
       {has.steps && <Said show={`${has.steps.done}/${has.steps.of}`} say={`${has.steps.done} of ${has.steps.of} steps done`} icon={<ListChecks size={14} />} />}
@@ -286,8 +288,9 @@ const When = ({ type, label, hint, value, onChange }: { type: 'date' | 'datetime
 )
 
 /** When it is due and the first day it may be planned on: a tap for the days said most, a field for the rest. */
-function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; remindAt?: number | null; rush?: boolean; offCalendar?: boolean }) => void }) {
+function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; update: (patch: { due?: number | null; notBefore?: number | null; remindAt?: number | null; repeat?: ChoreRepeat | null; rush?: boolean; offCalendar?: boolean }) => void }) {
   const [no, setNo] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const days = daysOffered(now, tz)
   const today = days[0].day
   const due = e.due != null ? toFields(e.due, tz) : null
@@ -330,6 +333,14 @@ function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; updat
         {chip('None', e.due == null, () => update({ due: null }))}
       </div>
       <When type="datetime-local" label="Due, day and time" hint="Another day, or a time" value={due ? `${due.date}T${due.time}` : ''} onChange={setDue} />
+      <h3 className="section-title" id="task-often">Comes back{e.repeat && <span>{oftenSaid(e.repeat)}</span>}</h3>
+      <div className="cal-chips" role="group" aria-labelledby="task-often">
+        {chip('Once', !e.repeat, () => { setPicking(false); update({ repeat: null }) })}
+        {oftenOffered(e, now, tz).map((o) => chip(o.label, oftenSaid(e.repeat) === oftenSaid(o.repeat), () => update({ repeat: o.repeat })))}
+        <button type="button" className="cal-chip pick" aria-expanded={picking} onClick={() => { tap(); setPicking(!picking) }}>Other</button>
+      </div>
+      {picking && <RepeatPicker value={e.repeat ?? null} due={e.due ? dayAt(e.due, tz) : null} today={dayAt(now, tz)} from="This one is for" onChange={(w) => update({ repeat: w.repeat, ...(w.due && w.repeat ? { due: epochOf({ day: w.due, min: e.due ? wallClock(e.due, tz).minutes : null }, tz), notBefore: w.due > dayAt(now, tz) ? epochOf({ day: w.due, min: null }, tz, 'start') : null } : {}) })} />}
+      {e.repeat && <button type="button" className="btn task-skip" onClick={() => { tap(); skipTask(e.id) }}><SkipForward size={18} />Skip this one</button>}
       <h3 className="section-title" id="task-first">Not before{first !== null && <span>{shortDate(startOfDayIn(first, tz), tz)}</span>}</h3>
       <div className="cal-chips" role="group" aria-labelledby="task-first">
         {chip('Any day', first === null, () => update({ notBefore: null }))}

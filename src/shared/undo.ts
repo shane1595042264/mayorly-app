@@ -1,4 +1,4 @@
-import { cut, dueText, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type Id, type MayorlyState } from '../core/index'
+import { againId, cut, dueText, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type Id, type MayorlyState } from '../core/index'
 import { backFrom, changedIn, type Changed } from './more'
 import { deskEnd } from './switchlog'
 
@@ -57,7 +57,9 @@ export function didOf(action: Action, c: Changed, s: MayorlyState, now: number):
   const patch = action.type === 'entry/update' || action.type === 'entry/batch' ? action.patch : undefined
   const loud = (says: string) => ({ says, loud: true })
   const cleared = things.length > 0 && things.every((x) => x.was && x.is && ((x.list === 'entries' && x.is.doneAt) || (x.list === 'leisure' && x.is.archivedAt && x.is.doneAt) || (x.list === 'chores' && x.is.doneAt)))
-  if (cleared) return loud(`${things.every((x) => x.list === 'chores') ? 'Done' : 'Cleared'}: ${all}`)
+  // One that comes back: when the next is.
+  const again = cleared && things.length === 1 ? s.entries.find((e) => e.doneAt === null && e.createdAt === s.entries.find((x) => x.id === things[0].id)?.doneAt && e.id.startsWith(againId(things[0].id, ''))) : undefined
+  if (cleared) return loud(`${things.every((x) => x.list === 'chores') ? 'Done' : 'Cleared'}: ${all}${again?.due ? `. Next: ${dueText(again.due, now, tz).text}` : ''}`)
   if (things.length && things.every((x) => x.is === null)) return loud(`Deleted: ${all}`)
   if (things.length && things.every((x) => x.was && x.is && (x.is.archivedAt || x.is.removedAt))) return loud(`Removed: ${all}`)
   if (action.type === 'entry/batch' && action.to === 'couch') return loud(`To the couch list: ${plural(action.ids.length, 'task')}`)
@@ -68,6 +70,7 @@ export function didOf(action: Action, c: Changed, s: MayorlyState, now: number):
   }
   if (patch) return patchSays(patch, all, s, now)
   if (!things.length && c.order) return { says: 'Moved in the flow', loud: false }
+  if (action.type === 'entry/skip') return loud(`Skipped: ${all}${((e) => (e?.due ? `. Next: ${dueText(e.due, now, tz).text}` : ''))(s.entries.find((x) => x.id === action.id))}`)
   if (action.type === 'entry/reopen' || action.type === 'entry/restore') return loud(`Back on the list: ${all}`)
   return { says: `Changed: ${all}`, loud: false }
 }
@@ -76,6 +79,7 @@ function patchSays(p: EntryPatch, what: string, s: MayorlyState, now: number): {
   const tz = s.settings.calendar.tz
   if (p.ledgerId !== undefined) return { says: `${what} to ${s.ledgers.find((l) => l.id === p.ledgerId)?.name ?? 'the tray'}`, loud: true }
   if (p.due !== undefined) return { says: p.due ? `${what} due ${dueText(p.due, now, tz).text.replace(/^late, since /, '')}` : `${what}: no due day`, loud: true }
+  if (p.repeat !== undefined) return { says: `${what} ${p.repeat ? `comes back ${oftenSaid(p.repeat)}` : 'comes once'}`, loud: true }
   if (p.rush !== undefined) return { says: p.rush ? `${what} up next` : `${what} no longer up next`, loud: true }
   if (p.offCalendar !== undefined) return { says: `${what} ${p.offCalendar ? 'off' : 'on'} the calendar`, loud: true }
   if (p.title !== undefined) return { says: `Renamed: ${what}`, loud: false }

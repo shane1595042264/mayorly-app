@@ -1,5 +1,5 @@
-import type { Action, Entry, LeisureItem, MayorlyState } from '@core/index'
-import { foldSearch, openFlow, ringSaid } from '@core/index'
+import type { Action, ChoreRepeat, Entry, LeisureItem, MayorlyState } from '@core/index'
+import { foldSearch, oftenSaid, openFlow, repeatText, ringSaid, wallClock } from '@core/index'
 import { unmarked } from '../shared/lines'
 import { startOfDayIn } from '../shared/windows'
 import { addDays, atMinutes, dateOf, DAY_MIN, dayTimeLabel, longDate, nearDay, shortDate, timeLabel, wallMinutes, weekdayShort } from './calendar'
@@ -40,8 +40,8 @@ export function dueLabel(due: number, now: number, tz: string): string {
 /** When it rings, where it still will. */
 export const ringsAt = (t: Pick<Entry, 'remindAt'>, now: number, tz: string): string | null => (t.remindAt && t.remindAt > now ? ringSaid(t.remindAt, now, tz).replace(/^, rings /, '') : null)
 /** What a row shows of a task beside its title: its day, the day it waits for, its notes and how far its checklist is. */
-export interface Has { due: DueChip | null; from: string | null; /** "5 PM", "tomorrow 9 AM". */ rings: string | null; notes: boolean; steps: { done: number; of: number } | null }
-export function hasOf(t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt'>, now: number, tz: string): Has {
+export interface Has { due: DueChip | null; from: string | null; /** "5 PM", "tomorrow 9 AM". */ rings: string | null; /** "every Friday". */ often: string | null; notes: boolean; steps: { done: number; of: number } | null }
+export function hasOf(t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat'>, now: number, tz: string): Has {
   const steps = t.subtasks ?? []
   const first = isPutOff(t, now) ? startOfDayIn(t.notBefore!, tz) : null
   return {
@@ -49,6 +49,7 @@ export function hasOf(t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' 
     // Due on the very day it waits for, the day is said once.
     from: first !== null && (t.due == null || startOfDayIn(t.due, tz) !== first) ? `from ${dayWord(first, startOfDayIn(now, tz), tz)}` : null,
     rings: ringsAt(t, now, tz),
+    often: oftenSaid(t.repeat) || null,
     notes: !!t.notes,
     steps: steps.length ? { done: steps.filter((x) => x.done).length, of: steps.length } : null,
   }
@@ -74,6 +75,13 @@ export function ringsOffered(now: number, tz: string, morningMin: number | null)
     ...(evening > now + 3_600_000 ? [{ label: 'This evening', at: evening }] : []),
     { label: 'Tomorrow', at: atMinutes(addDays(today, 1, tz), morningMin ?? 9 * 60, tz) },
   ]
+}
+
+/** How often, with one tap: by the day it is for, where it has one. */
+export function oftenOffered(e: Pick<Entry, 'due' | 'notBefore'>, now: number, tz: string): { label: string; repeat: ChoreRepeat }[] {
+  const { weekday, d } = wallClock(e.due ?? e.notBefore ?? now, tz)
+  const all: ChoreRepeat[] = [{ every: 'day', n: 1 }, { every: 'week', n: 1, days: [1, 2, 3, 4, 5] }, { every: 'week', n: 1, days: [weekday] }, { every: 'month', n: 1, day: d > 28 ? 31 : d }]
+  return all.map((repeat) => ({ label: repeatText(repeat), repeat }))
 }
 
 // ------------------------------------------------------------------ tomorrow

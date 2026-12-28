@@ -1,5 +1,5 @@
 import {
-  askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, dayOfDue, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onItsDay, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
+  askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, dayOfDue, LEDGER_CAP, LEDGER_THEMES, OFTEN_HOW, oftenOf, MARKET_UNDO_MS, marketBought, onItsDay, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
   type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
 } from '../core/index'
 import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
@@ -104,6 +104,10 @@ export interface EntryEdit extends DrawerEdit {
   not_before?: string | null
   /** A day alone is that morning. */
   remind_at?: string | null
+  /** "every friday", "every 2 weeks on mon at 9am"; "once" or null: it does not come back. */
+  repeat?: string | null
+  /** Not this time: one that comes back is on its next day. */
+  skip?: boolean
   up_next?: boolean
   one_piece?: boolean
   session_min?: number | null
@@ -179,6 +183,13 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   if (p.due !== undefined) patch.due = p.due === null ? null : parseTime(p.due, tz, 'end')
   if (p.not_before !== undefined) patch.notBefore = p.not_before === null ? null : parseTime(p.not_before, tz)
   if (p.remind_at !== undefined) patch.remindAt = p.remind_at === null ? null : /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(p.remind_at) ? parseTime(p.remind_at, tz) + (d.s.settings.reminders.morningMin ?? 9 * 60) * 60_000 : parseTime(p.remind_at, tz)
+  if (p.repeat !== undefined) {
+    const often = oftenOf(p.repeat ?? 'once', d.ctx.now, tz)
+    if (!often) throw new ToolError(`"${p.repeat}" is not a repeat Mayorly can read. Say it as ${OFTEN_HOW}.`)
+    patch.repeat = often.repeat
+    // Its time of the day goes with it, where no day was given beside it.
+    if (often.due && patch.due === undefined) Object.assign(patch, { due: often.due, notBefore: often.notBefore ?? null })
+  }
   if (patch.remindAt && patch.remindAt <= d.ctx.now) throw new ToolError(`${local(patch.remindAt, tz)} has passed, so it cannot ring then.`)
   // One to be done on its day is, on another day, to be done on that.
   if (patch.due !== undefined && patch.notBefore === undefined && onItsDay(cur, tz)) patch.notBefore = patch.due && dayOfDue(patch.due, tz)
@@ -192,6 +203,10 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   if (p.session_min !== undefined) patch.minChunkMin = p.session_min ?? 0
   if (p.session_max !== undefined) patch.maxChunkMin = p.session_max ?? 0
   if (Object.keys(patch).length) d.do({ type: 'entry/update', id: cur.id, patch })
+  if (p.skip) {
+    if (!openOr(d.s, cur.id).repeat) throw new ToolError(`"${cur.title}" comes once, so there is no next time to skip to. Give it another day, or delete it.`)
+    d.do({ type: 'entry/skip', id: cur.id })
+  }
   editDrawer(d, cur.id, p)
   if (p.position !== undefined) {
     if (cur.doneAt !== null) throw new ToolError('A cleared entry has no place in the flow. Restore it first.')

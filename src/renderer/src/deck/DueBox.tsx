@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarBlank } from '@phosphor-icons/react'
-import { dueOf, dueText, epochOf, momentOf, ringSaid, startOfDayIn, wallClock, type Entry, type Epoch } from '@core/index'
+import { dayAt, dueOf, dueText, epochOf, momentOf, oftenOf, oftenSaid, ringSaid, startOfDayIn, wallClock, WEEKDAYS, type Entry, type EntryPatch, type Epoch } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { reveal } from '../lib/listkeys'
 
@@ -89,8 +89,77 @@ export function WhenField({ value, set, tz, label, morning, from = false, autoFo
   )
 }
 
+/** How often a task comes back, typed as it is said: "every friday at 5pm", "weekdays", "every 3 days", "once". */
+export function OftenField({ e, set, tz, autoFocus = false, quick = false, done, more }: { e: Pick<Entry, 'repeat' | 'due' | 'notBefore'>; set: (p: EntryPatch) => void; tz: string; autoFocus?: boolean; quick?: boolean; done?: () => void; more?: ReactNode }) {
+  const now = Date.now()
+  const shown = oftenSaid(e.repeat)
+  const [text, setText] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const is = text === null ? undefined : oftenOf(text, now, tz)
+  const give = (x: NonNullable<ReturnType<typeof oftenOf>>) => set({ repeat: x.repeat, ...(x.due ? { due: x.due, notBefore: x.notBefore ?? null } : {}) })
+  const take = () => {
+    if (text === null || text.trim() === shown) return true
+    if (!is) return false
+    give(is)
+    setText(null)
+    return true
+  }
+  // By the day it is for, where it has one.
+  const [day, date] = ((d) => [WEEKDAYS[new Date(`${d}T12:00:00Z`).getUTCDay()], Number(d.slice(8))])(dayAt(e.due ?? e.notBefore ?? now, tz))
+  const picks = ['every day', 'weekdays', `every ${day}`, `every other ${day}`, date > 28 ? 'every month on the last day' : `every month on the ${date}${['th', 'st', 'nd', 'rd'][date % 10 > 3 || (date > 10 && date < 14) ? 0 : date % 10]}`]
+  return (
+    <div className="when-field">
+      <input
+        ref={input}
+        autoFocus={autoFocus}
+        value={text ?? shown}
+        aria-label="How often it comes back"
+        placeholder={quick ? 'every friday at 5pm, every 3 days' : 'Once'}
+        spellCheck={false}
+        autoComplete="off"
+        onFocus={(ev) => ev.target.select()}
+        onChange={(ev) => setText(ev.target.value)}
+        onBlur={() => { if (!take()) setText(null) }}
+        onKeyDown={(ev) => {
+          if (isEnter(ev)) {
+            ev.preventDefault()
+            if (take()) done ? done() : (ev.target as HTMLInputElement).blur()
+            else input.current?.animate([0, -4, 4, -3, 2, 0].map((x) => ({ translate: `${x}px` })), 240)
+          } else if (ev.key === 'Escape') {
+            setText(null)
+            if (done) { ev.stopPropagation(); done() }
+          }
+        }}
+      />
+      {(quick || (text !== null && text.trim() !== '')) && (
+        <span className={`when-read ${text !== null && !is ? 'is-no' : ''}`} role="status">{text === null || !text.trim() ? 'Type how often, or pick one' : !is ? 'Say it as every friday, or every 3 days' : is.repeat ? `Comes back ${oftenSaid(is.repeat)}${is.due ? `, first ${dueText(is.due, now, tz).text}` : ''}` : 'Comes once'}</span>
+      )}
+      {quick && (
+        <span className="when-quick">
+          {picks.map((q) => <button key={q} type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => { const x = oftenOf(q, now, tz); if (x) give(x); done?.() }}>{q[0].toUpperCase() + q.slice(1)}</button>)}
+          {e.repeat ? <button type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => { set({ repeat: null }); done?.() }}>Once</button> : null}
+          {more}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** The box under a row's day, or over the strip: it goes as the cursor does. */
 export function DuePop({ value, set, tz, close, what }: { value: Epoch | null | undefined; set: (at: Epoch | null) => void; tz: string; close: () => void; what: string }) {
+  return <Pop says={`When ${what} is due`} close={close}><WhenField value={value} set={set} tz={tz} label="Due" autoFocus quick done={close} /></Pop>
+}
+
+/** The same for how often it comes back. `skip`: not this time, for one that does. */
+export function OftenPop({ e, set, tz, close, what, skip }: { e: Pick<Entry, 'repeat' | 'due' | 'notBefore'>; set: (p: EntryPatch) => void; tz: string; close: () => void; what: string; skip?: () => void }) {
+  return (
+    <Pop says={`How often ${what} comes back`} close={close}>
+      <OftenField e={e} set={set} tz={tz} autoFocus quick done={close} more={e.repeat && skip ? <button type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => { skip(); close() }}>Skip this one</button> : null} />
+    </Pop>
+  )
+}
+
+function Pop({ says, close, children }: { says: string; close: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => reveal(box.current), [])
   useEffect(() => {
@@ -99,8 +168,8 @@ export function DuePop({ value, set, tz, close, what }: { value: Epoch | null | 
     return () => window.removeEventListener('pointerdown', off, true)
   }, [close])
   return (
-    <div className="due-pop" ref={box} role="dialog" aria-label={`When ${what} is due`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
-      <WhenField value={value} set={set} tz={tz} label="Due" autoFocus quick done={close} />
+    <div className="due-pop" ref={box} role="dialog" aria-label={says} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
+      {children}
     </div>
   )
 }

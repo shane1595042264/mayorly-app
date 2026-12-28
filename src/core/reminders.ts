@@ -2,6 +2,7 @@ import { birthdayIndex, birthdaysOn } from './birthdays'
 import { addDays } from './chores'
 import { cut } from './format'
 import type { Entry, Epoch, Id, MayorlyState } from './model'
+import { comings, dayBy, firstFrom, repeatLine, type RepeatLine } from './repeats'
 import { clockText, dayAt, epochOf, momentOf, whenLine, type WhenLine } from './when'
 import { DAY_LAST, wallClock } from './zone'
 
@@ -42,7 +43,8 @@ const timed = (due: Epoch, tz: string) => wallClock(due, tz).minutes !== DAY_LAS
 export function dayAhead(s: MayorlyState, day: string): { late: string[]; due: string[]; events: string[]; birthdays: string[] } {
   const tz = s.settings.calendar.tz
   const [from, to] = [epochOf({ day, min: 0 }, tz), epochOf({ day: addDays(day, 1), min: 0 }, tz)]
-  const open = s.entries.filter((e) => e.doneAt === null && e.due)
+  // One that comes back is, on a later day, for the latest of its days by then.
+  const open = s.entries.filter((e) => e.doneAt === null && e.due).map((e) => (e.repeat ? { title: e.title, due: epochOf({ day: dayBy(e, day, tz)!, min: wallClock(e.due!, tz).minutes }, tz) } : { title: e.title, due: e.due! }))
   const [y, m, d] = day.split('-').map(Number)
   const outside = s.calendar.external.filter((x) => x.allDay && !x.free && x.start < to && x.end > from)
   return {
@@ -67,13 +69,16 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
   }
   for (const e of s.entries) {
     if (e.doneAt !== null) continue
-    const due = e.due && timed(e.due, tz) ? e.due : null
-    // Asked for by hand, it stands for the word before the due as well.
-    if (e.remindAt) put('remind', e.remindAt, e.remindAt, e.title, e.id, due && due > e.remindAt ? `Due ${clockText(due, tz)}` : e.due && !due && dayAt(e.due, tz) > dayAt(e.remindAt, tz) ? 'You asked to be reminded' : clockText(e.remindAt, tz))
-    else if (due && r.dueMin !== null) {
-      const early = due - r.dueMin * MIN
-      const at = early <= e.createdAt + NEAR_MS ? due : early
-      put('due', at, due, e.title, e.id, at === due ? `Due now, ${clockText(due, tz)}` : `Due ${ahead(due - at).toLowerCase()}, ${clockText(due, tz)}`)
+    // One that comes back rings on each of its days, cleared by then or not: a phone has to know them ahead.
+    for (const x of e.repeat ? comings(e, to, tz) : [e]) {
+      const due = x.due && timed(x.due, tz) ? x.due : null
+      // Asked for by hand, it stands for the word before the due as well.
+      if (x.remindAt) put('remind', x.remindAt, x.remindAt, e.title, e.id, due && due > x.remindAt ? `Due ${clockText(due, tz)}` : x.due && !due && dayAt(x.due, tz) > dayAt(x.remindAt, tz) ? 'You asked to be reminded' : clockText(x.remindAt, tz))
+      else if (due && r.dueMin !== null) {
+        const early = due - r.dueMin * MIN
+        const at = early <= e.createdAt + NEAR_MS ? due : early
+        put('due', at, due, e.title, e.id, at === due ? `Due now, ${clockText(due, tz)}` : `Due ${ahead(due - at).toLowerCase()}, ${clockText(due, tz)}`)
+      }
     }
   }
   const events = new Set<string>()
@@ -136,6 +141,17 @@ export interface ReminderLine extends WhenLine { remindAt: Epoch | null }
 const ASKED = /^(?:(?:please|hey|ok(?:ay)?|can you|could you|will you)[\s,]+)*(?:remind me|set (?:me )?(?:a |up a )?reminder|(?:new )?reminder|don['\u2019]?t let me forget|make sure i(?: do)?n['\u2019]?t forget)\b[\s,:-]*/i
 const TO = /^(?:to|about|that i(?: have to| need to| should| must)?|that|of|for)\s+/i
 
+/** What is to be done again and again, out of the words after "remind me": "to stretch every morning", "every Friday at 5 to send the hours". */
+function everySaid(rest: string, now: Epoch, tz: string): RepeatLine | null {
+  if (TO.test(rest)) return repeatLine(rest.replace(TO, ''), now, tz)
+  for (const m of rest.matchAll(/\s(?:to|about|that)\s/gi)) {
+    const [front, back] = [rest.slice(0, m.index), rest.slice(m.index! + m[0].length).trim()]
+    const read = back ? repeatLine(`x ${front}`, now, tz) : null
+    if (read?.title.toLowerCase() === 'x') return { ...read, title: back }
+  }
+  return repeatLine(rest, now, tz)
+}
+
 /** A line that asks to be reminded, read; null for any other. "remind me to call mom at 5pm", "remind me at 5 to call mom", "in 20 minutes remind me to check the oven". */
 export function reminderLine(text: string, now: Epoch, tz: string, morningMin: number | null): ReminderLine | null {
   const all = text.replace(/\s+/g, ' ').trim()
@@ -157,6 +173,16 @@ export function reminderLine(text: string, now: Epoch, tz: string, morningMin: n
     const at = epochOf({ day, min: morningMin ?? 9 * 60 }, tz)
     // Said in the middle of that very day: the next whole hour, half an hour off at least.
     return at > now ? at : Math.ceil((now + 30 * MIN) / (60 * MIN)) * 60 * MIN
+  }
+  const again = everySaid(rest, now, tz)
+  if (again) {
+    const { title, min, part, due, notBefore, said } = again
+    const first = min ?? part ?? morningMin ?? 9 * 60
+    // Its hour gone by today, it begins with the next.
+    const { repeat, day: from } = epochOf({ day: again.day, min: first }, tz) > now ? again : firstFrom(again.repeat, addDays(again.day, 1))
+    const at = epochOf({ day: from, min: first }, tz)
+    if (min !== null || part !== null) return { title, repeat, said, remindAt: at, notBefore: at, due: epochOf({ day: from, min: null }, tz) }
+    return { title, repeat, said, remindAt: at, ...(from === again.day ? { due, ...(notBefore ? { notBefore } : {}) } : { due: epochOf({ day: from, min: null }, tz), notBefore: epochOf({ day: from, min: null }, tz, 'start') }) }
   }
   let line: WhenLine | null = null
   if (TO.test(rest)) line = whenLine(rest.replace(TO, ''), now, tz)

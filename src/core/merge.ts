@@ -1,3 +1,4 @@
+import { oneEach } from './repeats'
 import type { CalFeed, Entry, Id, MayorlyState, Segment, Superset, WorkMark } from './model'
 import { CLERK_LOG_CAP } from './rules'
 import { focusFromLog, housed, reconcileTomatoes, settleCouch, settleHarvests, settleLedgers, untangle } from './accounting'
@@ -297,6 +298,7 @@ export function mergeStates(local: MayorlyState, incoming: MayorlyState, syncedA
   // One made universal and taken back at once is in neither, unless the other side changed it meanwhile.
   const told = base ? threeWay(base.common ?? {}, local.common ?? {}, incoming.common ?? {}, (key, was, mine, theirs) => (theirs === undefined ? mine : bothSettings(key, was, mine, theirs))) : { ...local.common, ...incoming.common }
   const common = Object.fromEntries(Object.entries(told).filter(([, v]) => v !== undefined))
-  const both = goingOn(oneClock(housed({ ...incoming, settings, common: Object.keys(common).length ? common : undefined, ledgers, entries, trash, supersets, leisure, market, houseRules, recipes, chores, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }), kept, other))
+  const ran = new Set(segments.map((g) => g.entryId))
+  const both = goingOn(oneClock(housed({ ...incoming, settings, common: Object.keys(common).length ? common : undefined, ledgers, entries: oneEach(entries, (id) => ran.has(id)), trash, supersets, leisure, market, houseRules, recipes, chores, sittings, segments, tokens, clerkLog, desk: kept.desk, calendar, birthdays }), kept, other))
   return settled(both, local, incoming)
 }

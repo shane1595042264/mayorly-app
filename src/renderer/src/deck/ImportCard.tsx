@@ -162,7 +162,15 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
               <div className="import-ticks">
                 {already > 0 && <Check label={`Also ${already === 1 ? 'the one' : `the ${already.toLocaleString('en-US')}`} you have already`} value={choices.again === true} onChange={(again) => change({ again })} />}
                 {done > 0 && <Check label={`Also ${done === 1 ? 'the one that is' : `the ${done.toLocaleString('en-US')} that are`} done`} value={choices.done === true} onChange={(v) => change({ done: v })} />}
-                {repeating && <Check label="What repeats becomes a chore or a recipe" value={choices.repeats !== 'once'} onChange={(v) => change({ repeats: v ? 'back' : 'once' })} />}
+                {repeating && (
+                  <label className="import-repeats"><span>What repeats</span>
+                    <select value={choices.repeats ?? 'task'} onChange={(e) => change({ repeats: e.target.value as 'task' | 'back' | 'once' })}>
+                      <option value="task">comes back as a task</option>
+                      <option value="back">is a chore, or a recipe for work</option>
+                      <option value="once">is a task to do once</option>
+                    </select>
+                  </label>
+                )}
               </div>
             )}
 

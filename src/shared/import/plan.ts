@@ -22,8 +22,8 @@ export interface Choices {
   done?: boolean
   /** The ones that are here already as well. */
   again?: boolean
-  /** What repeats comes back by itself, as a chore or a recipe, or is a task to do once. */
-  repeats?: 'back' | 'once'
+  /** What repeats is a task that comes back (as it is unless chosen), a chore or a recipe where that holds all of it, or a task to do once. */
+  repeats?: 'task' | 'back' | 'once'
 }
 
 /** Why a row is not brought in. */
@@ -235,7 +235,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
 
     // What a chore or a recipe has no place for stays with a task: they keep a name and their days, and nothing else.
     const plain = !row.notes && !row.checklist.length && !row.link
-    if (row.repeat?.as && !row.done && choices.repeats !== 'once' && plain) {
+    if (row.repeat?.as && !row.done && choices.repeats === 'back' && plain) {
       const as = row.repeat.as
       const extra = row.tags.length > 0 || row.section !== null || row.priority !== null
       if (isWeekdays(as) && ledger && made_ < RECIPES_CAP - s.recipes.length) {
@@ -262,8 +262,10 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     const tray = at.kind === 'tray' || !ledger
     const named = tray && row.group !== null && !INBOX.test(row.group.trim())
     const was = [tray || !row.group || same(ledger!.name) === key ? null : row.group, row.section].filter(Boolean).join(' / ')
+    // Comes back by itself, but where Mayorly has no such days: then its notes say how often.
+    const again = !row.done && choices.repeats !== 'once' ? row.repeat?.as ?? null : null
     const about = [
-      row.link, was && `Was in: ${was}`, row.tags.length > 0 && `Tags: ${row.tags.join(', ')}`, (row.priority === 'medium' || row.priority === 'low') && `Priority: ${row.priority}`, row.repeat && `Repeats: ${row.repeat.words}`,
+      row.link, was && `Was in: ${was}`, row.tags.length > 0 && `Tags: ${row.tags.join(', ')}`, (row.priority === 'medium' || row.priority === 'low') && `Priority: ${row.priority}`, row.repeat && !again && `Repeats: ${row.repeat.words}`,
     ].filter(Boolean).join('\n')
     const body = cut(row.notes, Math.max(0, NOTES_MAX - (about ? cut(about, NOTES_MAX).length + 2 : 0)))
     if (body.length < row.notes.length) cutShort.notes++
@@ -276,6 +278,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
       id, title: named ? inTray(row) : row.title, ledgerId: ledger?.id ?? null, notes: cut(noted(body, about), NOTES_MAX),
       due, notBefore: from !== null && due !== null && from >= due ? null : from,
       checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: row.priority === 'high' && !row.done,
+      ...(again ? { repeat: again } : {}),
       ...(createdAt !== null && createdAt <= now ? { createdAt } : {}), ...(doneAt === null ? {} : { doneAt }),
     })
     put(key, { row, as: 'task', why })

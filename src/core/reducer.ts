@@ -23,7 +23,9 @@ import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor,
 import { choreLine, repeatText } from './chorewords'
 import { cleanReminders } from './reminders-settings'
 import { movedAlong, reminderLine } from './reminders'
-import { dayOfDue, onItsDay, putOffTo, readLine, whenLine } from './when'
+import { movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
+import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
+import { wallClock } from './zone'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -128,6 +130,8 @@ export type Action =
   | { type: 'schedule/apply'; commands: ClerkCommand[]; log: string; model?: string }
   | { type: 'entry/complete'; id: Id }
   | { type: 'entry/reopen'; id: Id }
+  /** One that comes back, not this time: it is on its next day, as if it had been cleared, with nothing in the history. */
+  | { type: 'entry/skip'; id: Id }
   /** Back from the trash: into the flow's end, into its ledger if that still exists, with its tomatoes. */
   | { type: 'entry/restore'; id: Id }
   /** Out of the trash for good. */
@@ -213,7 +217,7 @@ export type Action =
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 /** What of an entry is changed by hand. */
-export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'remindAt'>>
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'remindAt' | 'repeat'>>
 /** So many at once: a list longer than this is a file, and comes in pieces. */
 export const BATCH_MAX = 1000
 /** So many tasks a file may bring in at once. */
@@ -508,6 +512,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
 
   // The planner runs often and usually changes nothing: compute first, copy only when it did.
   if (action.type === 'schedule/replan') {
+    // One that comes back and was missed is for the latest of its days by now, before anything is planned by it.
+    const entries = movedOn(state.entries, ctx.now, state.settings.calendar.tz)
+    if (entries !== state.entries) state = { ...state, entries }
     const next = replanned(state, action.windows, action.horizonEnd, ctx.now, action.work ?? [])
     return { state: next ?? state, events: [] }
   }
@@ -552,6 +559,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const when = byClerk ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(text, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) }
       const e = addEntry(s, ctx, when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
+      if (when.repeat) e.repeat = when.repeat
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
         clerkSession(e, filing.sessionMin)
@@ -732,7 +740,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const to = validLedger(s, action.ledgerId)
       c.removedAt = now
       c.seq++
-      addEntry(s, ctx, c.title, to, null)
+      const made = addEntry(s, ctx, c.title, to, null)
+      if (c.repeat) {
+        const at = c.due ? { due: epochOf({ day: c.due, min: null }, s.settings.calendar.tz), notBefore: epochOf({ day: c.due, min: null }, s.settings.calendar.tz, 'start') } : {}
+        Object.assign(made, at, repeatSet({ ...made, ...at }, c.repeat, now, s.settings.calendar.tz))
+      }
       if (c.byClerk) {
         learnChore(s, ctx, c.title, `"${c.title}" is not a chore: it goes to ${ledgerName(s, to)}.`, null, to)
         log(s, now, `house rule learned: '${brief(c.title)}' -> ${ledgerCode(s, to)}, not a chore`)
@@ -877,6 +889,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         // A merge keeps what was made here since the last one, so an old task counts as made as it comes in.
         if (gone || born < now) e.restoredAt = Math.max(now, (gone?.deletedAt ?? 0) + 1)
         planPatch(e, { due: it.due ?? null, notBefore: it.notBefore ?? null, ...(it.rush ? { rush: true } : {}) }, s.settings.calendar.tz)
+        if (it.repeat && e.doneAt === null) Object.assign(e, repeatSet(e, it.repeat, now, s.settings.calendar.tz))
         const notes = cut((it.notes ?? '').trim(), 2000)
         if (notes) e.notes = notes
         const steps = (it.checklist ?? []).map((t) => ({ text: cut(t.replace(/^\[x\] /, '').trim(), 160), done: t.startsWith('[x] ') })).filter((t) => t.text).slice(0, 200)
@@ -893,9 +906,22 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/reopen': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e || e.doneAt === null) break
+      // The next one, which came as this was cleared, goes again with it.
+      const next = untouchedNext(s, e)
+      if (next) s.entries = s.entries.filter((x) => x.id !== next.id)
       e.history = [...completionHistory(s, e), { id: ctx.newId(), at: now, kind: 'reopened' }]
       e.doneAt = null
       e.order = maxOrder(s) + 1
+      break
+    }
+    case 'entry/skip': {
+      const e = s.entries.find((x) => x.id === action.id && x.doneAt === null)
+      const to = e && nextDays(e, now, s.settings.calendar.tz)
+      if (!e || !to) break
+      Object.assign(e, { due: to.due, notBefore: to.notBefore, ...(to.remindAt ? { remindAt: to.remindAt } : {}) })
+      delete e.ringMin
+      if (e.subtasks?.length) e.subtasks = e.subtasks.map((t) => ({ ...t, done: false }))
+      tidyCalendar(s, e.id)
       break
     }
     case 'entry/delete':
@@ -1164,7 +1190,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/toChore': {
       const e = s.entries.find((x) => x.id === action.id)
       if (!e || e.doneAt !== null || workedOn(s, e.id)) break
-      const said = action.repeat === undefined && action.due === undefined ? saidChore(s, action.title || e.title, now) : { title: action.title || e.title, repeat: action.repeat, due: action.due }
+      const said = action.repeat === undefined && action.due === undefined && e.repeat ? { title: action.title || e.title, repeat: e.repeat, due: e.due ? dayAt(e.due, s.settings.calendar.tz) : null } : action.repeat === undefined && action.due === undefined ? saidChore(s, action.title || e.title, now) : { title: action.title || e.title, repeat: action.repeat, due: action.due }
       if (!addChore(s, ctx, { ...said, adds: action.adds }, action.byClerk) && !choreNamed(choresOf(s), choreTitle(said.title))) break
       putAway(s, e, now)
       // Filed as something else by the clerk, and a chore to you.
@@ -1736,7 +1762,21 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
     e.harvestedAt = now
     ev.push({ type: 'harvest', at: now, entryId: e.id, title: e.title, tomatoes: grown, tokens: amount })
   }
+  comeAgain(s, e, now)
   if (s.desk.block?.entryId === id) moveOn(s, ctx, ev)
+}
+
+/** Cleared, one that comes back leaves the next in its place, put off until its day. */
+function comeAgain(s: MayorlyState, e: Entry, now: Epoch) {
+  const next = e.repeat ? nextRound(e, now, s.settings.calendar.tz) : null
+  if (!next || s.entries.some((x) => x.id === next.id)) return
+  // It was there before, and went as this one was opened again, or by hand.
+  const gone = s.trash.find((t) => t.id === next.id)
+  if (gone) {
+    s.trash = s.trash.filter((t) => t.id !== next.id)
+    next.restoredAt = Math.max(now, gone.deletedAt + 1)
+  }
+  s.entries.push(next)
 }
 
 /** What somebody changed of an entry. Moving one the clerk filed teaches it. */
@@ -1745,7 +1785,14 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
   const e = s.entries.find((x) => x.id === id)
   if (!e) return
   if (p.title !== undefined && p.title.trim()) e.title = p.title.trim()
+  const rang = e.remindAt && e.remindAt <= now ? wallClock(e.remindAt, s.settings.calendar.tz).minutes : null
   planPatch(e, p, s.settings.calendar.tz)
+  if (p.repeat !== undefined) Object.assign(e, repeatSet(e, p.repeat, now, s.settings.calendar.tz, p.due !== undefined))
+  // Put off once it has rung, it rings later this time alone; a time set ahead of that is the time from now on.
+  if (p.remindAt !== undefined) {
+    if (e.repeat && p.remindAt && rang !== null) e.ringMin ??= rang
+    else delete e.ringMin
+  }
   if (p.ledgerId !== undefined) {
     const to = validLedger(s, p.ledgerId)
     // On its way through the ledgers with ] it has taught the first one it came to: what is meant is where it ends.
@@ -1790,9 +1837,11 @@ const leadOf = (min: number | null): number | null => (min === null || !Number.i
 const remindsOf = (s: MayorlyState, line: string, now: number) => !!reminderLine(line, now, s.settings.calendar.tz, s.settings.reminders.morningMin)
 
 /** When a captured line is to be done: out of the title it was given, else out of the words as they were typed. */
-function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt'> {
+function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore' | 'remindAt' | 'repeat'> {
   const tz = s.settings.calendar.tz
   const [own, typed] = [reminderLine(title, now, tz, s.settings.reminders.morningMin) ?? whenLine(title, now, tz), readLine(line, s.ledgers, now, tz, s.settings.reminders.morningMin)]
+  // What comes back says so in the words as they were typed; a title may still have them.
+  if (typed.repeat) return { title: repeatLine(title, now, tz)?.title ?? own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, repeat: typed.repeat, ...(typed.remindAt ? { remindAt: typed.remindAt } : {}) }
   // Asked to be reminded of: the words as they were typed say when, whatever the clerk made of them.
   if (typed.remindAt) return { title: own.title, estimateMin: typed.estimateMin, due: typed.due ?? null, notBefore: typed.notBefore ?? null, remindAt: typed.remindAt }
   return { title: own.title, estimateMin: typed.estimateMin, due: own.said ? own.due ?? null : typed.due ?? null, notBefore: own.said ? own.notBefore ?? null : typed.notBefore ?? null }

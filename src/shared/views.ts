@@ -1,4 +1,4 @@
-import { entryTomatoes, foldSearch, leisureSpentMs, openFlow, type Entry, type Ledger, type LeisureItem, type MayorlyState } from '../core/index'
+import { entryTomatoes, foldSearch, leisureSpentMs, oftenSaid, openFlow, type Entry, type Ledger, type LeisureItem, type MayorlyState } from '../core/index'
 
 // What is in Mayorly as somebody outside it is told: the connector's tools (server/src/connector/) and the AI that reads
 // a longer request said out loud (more.ts). Pure: views of the document, in the account's own zone.
@@ -63,6 +63,7 @@ export function entryOut(s: MayorlyState, e: Entry, now: number, onDesk: Set<str
     estimate_min: e.estimateMin,
     due: when(e.due ?? null, tz),
     ...(e.remindAt ? { remind_at: when(e.remindAt, tz) } : {}),
+    ...(e.repeat ? { repeat: oftenSaid(e.repeat) } : {}),
     tomatoes: Math.floor(entryTomatoes(s, e.id, now) * 10) / 10,
     on_desk: onDesk.has(e.id),
     ...(e.notes ? { notes: e.notes.length > 300 ? `${e.notes.slice(0, 299)}…` : e.notes } : {}),
@@ -99,6 +100,7 @@ export function entryFull(s: MayorlyState, e: Entry, now: number) {
     due: local(e.due, tz),
     not_before: local(e.notBefore, tz),
     remind_at: local(e.remindAt, tz),
+    repeat: e.repeat ? oftenSaid(e.repeat) : 'once',
     up_next: !!e.rush,
     one_piece: e.splittable === false,
     session_min: e.minChunkMin ?? null,

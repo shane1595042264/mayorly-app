@@ -153,11 +153,25 @@ describe('what it answers', () => {
       [{ op: 'add_event', title: 'Yoga', start: '2026-12-25T18:00', repeat: 'weekly' }, 'On the calendar: Yoga, Fri, 6 PM to 7 PM. One part of it was not clear'],
       [{ op: 'edit', id: 'e2', due: '2026-12-25', priority: 1 }, 'Fix the sink: due Fri. One part of it was not clear'],
       [{ op: 'start', id: 'e2', minutes: 25 }, 'On Fix the sink. One part of it was not clear'],
-      [{ op: 'edit', id: 'e2', repeat: 'weekly' }, 'One part of it was not clear'],
+      [{ op: 'edit', id: 'e2', assignee: 'Sam' }, 'One part of it was not clear'],
       // Which thing it means and why, and what it fills in for nothing, are no part of it.
       [{ op: 'done', id: 'e2', title: 'Fix the sink', reason: 'They said so' }, 'Cleared Fix the sink'],
-      [{ op: 'edit', id: 'e2', due: '2026-12-25', repeat: null, priority: '', attendees: [], reminder: false }, 'Fix the sink: due Fri'],
+      [{ op: 'edit', id: 'e2', due: '2026-12-25', priority: '', attendees: [], reminder: false }, 'Fix the sink: due Fri'],
     ] as const) expect(world().run({ do: [op] }), JSON.stringify(op)).toBe(says)
+  })
+
+  it('has a task come back as often as they say, skips one, and stops it', () => {
+    const w = world()
+    expect(w.run({ do: [{ op: 'add', title: 'Send the hours', repeat: 'every friday at 5pm' }] })).toBe('New in the tray: Send the hours, comes back every Friday')
+    const hours = () => w.s.entries.find((e) => e.title === 'Send the hours')!
+    expect(hours().repeat).toEqual({ every: 'week', n: 1, days: [5] })
+    const due = hours().due!
+    const id = `e${w.s.entries.filter((e) => e.doneAt === null).sort((a, b) => a.order - b.order).findIndex((e) => e.id === hours().id) + 1}`
+    expect(w.run({ do: [{ op: 'edit', id, skip: true }] })).toMatch(/^Send the hours: skipped, next /)
+    expect(hours().due! - due).toBe(7 * 86_400_000)
+    expect(w.run({ do: [{ op: 'edit', id, repeat: 'once' }] })).toBe('Send the hours: comes once')
+    expect(w.run({ do: [{ op: 'edit', id, repeat: 'every blue moon' }] })).toContain('every blue moon')
+    expect(w.run({ do: [{ op: 'edit', id, repeat: null }] })).toBe('Send the hours: comes once')
   })
 
   it('writes no dash that nobody said, and leaves those of the person', () => {

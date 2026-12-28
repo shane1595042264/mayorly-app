@@ -67,6 +67,10 @@ export interface Entry {
   notBefore?: Epoch | null
   /** Rings then, on every device (core/reminders.ts); asked for by hand, or put off from there. */
   remindAt?: Epoch | null
+  /** It rang at this minute of the day before it was put off: the next one rings then. */
+  ringMin?: number
+  /** How often it comes back (core/repeats.ts); missing or null for once. */
+  repeat?: ChoreRepeat | null
   /** Up next: placed ahead of every deadline. */
   rush?: boolean
   /** Missing means true: the planner may cut it into chunks of minChunkMin or more. */
@@ -89,6 +93,7 @@ export interface ImportItem {
   checklist: string[]
   estimateMin: number | null
   rush: boolean
+  repeat?: ChoreRepeat | null
   createdAt?: Epoch
   /** Done there already: it comes in cleared, and pays nothing. */
   doneAt?: Epoch

@@ -1,4 +1,4 @@
-import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, titleSaid } from '@core/index'
+import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, readLine, titleSaid } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -91,7 +91,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       sessions: cal ? { min: cal.sessionMin, max: cal.sessionMax } : undefined,
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
       // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
-      calendar: { now: Date.now(), tz: tz() },
+      // One that comes back is no single event: it is a task on its days.
+      calendar: lines.some((l) => readLine(l, [], Date.now(), tz()).repeat) ? undefined : { now: Date.now(), tz: tz() },
       chores: cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
@@ -139,18 +140,21 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
    * filed whatever becomes of the rest. A batch nobody answers is left where it is, and after two in a row no other is
    * begun, since every model has been asked by then. `landed` hears how many are through.
    */
-  const readTray = async (lines: Entry[], landed?: (through: number) => void) => {
+  const readTray = async (tray: Entry[], landed?: (through: number) => void) => {
+    // What comes back is read by itself, since the calendar is no place for it.
+    const batches = [tray.filter((e) => e.repeat), tray.filter((e) => !e.repeat)].flatMap((l) => Array.from({ length: Math.ceil(l.length / TRAY_BATCH) }, (_, i) => l.slice(i * TRAY_BATCH, (i + 1) * TRAY_BATCH)))
     const out = { moved: [] as Moved[], waiting: [] as Moved[], answered: 0, unsure: 0, unread: [] as string[], error: null as unknown }
     let [next, misses, through] = [0, 0, 0]
     const hand = async () => {
-      while (next < lines.length && misses < 2) {
-        const batch = lines.slice(next, (next += TRAY_BATCH))
+      while (next < batches.length && misses < 2) {
+        const batch = batches[next++]
         // One that was filed or cleared by hand meanwhile has its answer.
         const open = batch.filter((e) => engine.state.entries.some((x) => x.id === e.id && x.ledgerId === null && x.doneAt === null))
         if (open.length) {
           let filed: Awaited<ReturnType<typeof clerk.fileMany>>
           try {
-            filed = await clerk.fileMany(open.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) })), engine.state.ledgers, rules(), opts(open.map((e) => e.title)))
+            const said = open.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) }))
+            filed = await clerk.fileMany(said, engine.state.ledgers, rules(), opts(said.map((x) => x.title)))
           } catch (err) {
             misses++
             out.error = err
@@ -169,7 +173,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       }
     }
     await Promise.all([hand(), hand()])
-    out.unread.push(...lines.slice(next).map((e) => e.id))
+    out.unread.push(...batches.slice(next).flat().map((e) => e.id))
     return out
   }
 

@@ -166,7 +166,7 @@ function Composer({ today }: { today: string }) {
 }
 
 /** One time, or every so often on its days, and the day it is on the list from. */
-function RepeatPicker({ value: r, due, today, onChange }: { value: ChoreRepeat | null; due: string | null; today: string; onChange: (w: When) => void }) {
+export function RepeatPicker({ value: r, due, today, from = 'On the list from', onChange }: { from?: string; value: ChoreRepeat | null; due: string | null; today: string; onChange: (w: When) => void }) {
   const day = due && due > today ? due : today
   // A year may be typed digit by digit: what is in the box counts only once it is such a day.
   const [v, setV] = useState(day)
@@ -182,7 +182,7 @@ function RepeatPicker({ value: r, due, today, onChange }: { value: ChoreRepeat |
       <div className="list">
         {r?.every === 'month' && <div className="row"><span className="row-main"><span className="row-title">{r.day === 31 ? 'On the last day' : 'On day'}</span></span><Stepper label="day of the month" value={r.day} min={1} max={31} onChange={(n) => onChange({ repeat: { ...r, day: n }, due: undefined })} /></div>}
         {r && <div className="row"><span className="row-main"><span className="row-title">Every {everyText(r)}</span></span><Stepper label={`${r.every}s between`} value={r.n} min={1} max={r.every === 'day' ? 90 : r.every === 'week' ? 12 : 24} onChange={(n) => onChange({ repeat: everyN(r, n), due: undefined })} /></div>}
-        <label className="row"><span className="row-main"><span className="row-title">On the list from</span></span>
+        <label className="row"><span className="row-main"><span className="row-title">{from}</span></span>
           <input className="chore-date num" type="date" min={today} value={v} onBlur={() => setV(day)} onChange={(e) => { setV(e.target.value); if (e.target.value >= today) onChange({ repeat: r, due: e.target.value }) }} />
         </label>
       </div>

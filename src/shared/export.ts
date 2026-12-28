@@ -1,5 +1,5 @@
 import { segmentMs } from '../core/accounting'
-import { entryTomatoes, wallClock, type Entry, type Epoch, type Id, type MayorlyState } from '../core/index'
+import { entryTomatoes, oftenSaid, wallClock, type Entry, type Epoch, type Id, type MayorlyState } from '../core/index'
 import { csvOf } from './import/csv'
 import { realZone } from './import/dates'
 import { machineZone } from './windows'
@@ -43,10 +43,10 @@ export function tasksCsv(s: MayorlyState, now: Epoch): string {
   const worked = new Map<Id, number>()
   for (const seg of s.segments) if (seg.kind === 'focus' && seg.entryId) worked.set(seg.entryId, (worked.get(seg.entryId) ?? 0) + segmentMs(seg, now))
   return `\ufeff${csvOf([
-    ['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Added'],
+    ['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Repeats', 'Added'],
     ...inOrder(s).map((e) => [
       e.title, (e.ledgerId && ledgers.get(e.ledgerId)) || '', dayOr(e.due, tz, '23:59'), dayOr(e.notBefore, tz, '00:00'), e.estimateMin, e.notes ?? '', stepLines(e).join('\n'), e.doneAt === null ? '' : stamp(e.doneAt, tz),
-      Math.round((worked.get(e.id) ?? 0) / 60_000), worked.has(e.id) ? Math.floor(entryTomatoes(s, e.id, now) * 10 + 1e-9) / 10 : 0, e.rush ? 'high' : '', stamp(e.createdAt, tz),
+      Math.round((worked.get(e.id) ?? 0) / 60_000), worked.has(e.id) ? Math.floor(entryTomatoes(s, e.id, now) * 10 + 1e-9) / 10 : 0, e.rush ? 'high' : '', oftenSaid(e.repeat), stamp(e.createdAt, tz),
     ]),
   ])}`
 }
@@ -69,7 +69,7 @@ export function tasksMarkdown(s: MayorlyState, { only, done = false, days = true
   const all = inOrder(s, only).filter((e) => done || e.doneAt === null)
   const lines = (e: Entry): string[] => {
     const tags = [
-      e.due != null && `@due(${dayOr(e.due, tz, '23:59')})`, e.notBefore != null && `@start(${dayOr(e.notBefore, tz, '00:00')})`, e.estimateMin && `@estimate(${e.estimateMin}m)`, e.rush && '@high', e.doneAt !== null && `@done(${stamp(e.doneAt, tz)})`,
+      e.due != null && `@due(${dayOr(e.due, tz, '23:59')})`, e.notBefore != null && `@start(${dayOr(e.notBefore, tz, '00:00')})`, e.estimateMin && `@estimate(${e.estimateMin}m)`, e.rush && '@high', e.repeat && `@repeat(${oftenSaid(e.repeat)})`, e.doneAt !== null && `@done(${stamp(e.doneAt, tz)})`,
     ].filter(Boolean)
     return [
       `- [${e.doneAt === null ? ' ' : 'x'}] ${[days ? plain(e.title) : e.title, ...(days ? tags : [])].join(' ')}`,

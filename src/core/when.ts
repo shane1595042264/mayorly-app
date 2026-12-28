@@ -1,8 +1,9 @@
 import { addDays, cleanDay, daysBetween, weekdayOf } from './chores'
 import { WEEKDAYS } from './chorewords'
 import { parseEstimate, prefixClerk, type Filing } from './clerk'
-import type { Entry, Epoch, Ledger } from './model'
+import type { ChoreRepeat, Entry, Epoch, Ledger } from './model'
 import { reminderLine, ringSaid } from './reminders'
+import { oftenSaid, repeatLine } from './repeats'
 import { DAY_LAST, startOfDayIn, wallClock, zonedEpoch } from './zone'
 
 // When something is to be done, in words, both ways: "send the form by Friday 5pm" typed into any box is read by the one
@@ -112,7 +113,7 @@ function dayOf(t: string, today: string): string | null {
 }
 
 /** Words that say a time of the day. `loose`: a bare hour was said ("at 5"), which may be morning or afternoon. */
-function timeOf(t: string): { min: number; loose?: true } | null {
+export function timeOf(t: string): { min: number; loose?: true } | null {
   const part = /^(?:(?:in |at |this )?(?:the )?)?(morning|noon|midday|lunch(?:time)?|afternoon|evening|tonight|night|midnight)$/.exec(t)
   if (part) return { min: PARTS[part[1]] }
   const m = RE.clock.exec(t)
@@ -195,7 +196,7 @@ export function momentOf(text: string, now: Epoch, tz: string): Moment | null {
 }
 
 /** What a line says of when: `title` without those words. `due`: finished by then; `notBefore`: not before. */
-export interface WhenLine { title: string; due?: Epoch; notBefore?: Epoch; /** The words that were read. */ said?: string }
+export interface WhenLine { title: string; due?: Epoch; notBefore?: Epoch; /** How often it comes back. */ repeat?: ChoreRepeat; /** The words that were read. */ said?: string }
 
 const BY = '(?:due by|due on|due|by|no later than|deadline:?|until|till|before|ddl:?)'
 const FROM = '(?:not before|starting on|starting|start on|starts on|from|after)'
@@ -286,7 +287,8 @@ export function dueText(due: Epoch, now: Epoch, tz: string): { text: string; ton
 }
 
 /** What a box says of a line as it is typed: ", due Fri 5 PM", ", from Mon"; '' where it says no day. */
-export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null; remindAt?: Epoch | null }, now: Epoch, tz: string): string {
+export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null; remindAt?: Epoch | null; repeat?: ChoreRepeat | null }, now: Epoch, tz: string): string {
+  if (w.repeat) return `, ${oftenSaid(w.repeat)}, ${w.remindAt ? ringSaid(w.remindAt, now, tz).slice(2) : `first ${dueText(w.due ?? now, now, tz).text}`}`
   if (w.remindAt) return ringSaid(w.remindAt, now, tz)
   if (w.due) return `, due ${dueText(w.due, now, tz).text}`
   return w.notBefore && w.notBefore > now ? `, from ${dueText(w.notBefore, now, tz).text.replace(/ 12 AM$/, '')}` : ''
@@ -304,13 +306,18 @@ export function dueOf(text: string, now: Epoch, tz: string): Epoch | null | unde
 export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null = 9 * 60): Filing & { said?: string } {
   const f = prefixClerk.file(text, ledgers)
   if (f.leisure || f.chore) return f
+  const again = reminderLine(f.title, now, tz, morningMin)?.repeat ? null : repeatLine(f.title, now, tz)
+  if (again) {
+    const est = f.estimateMin === null ? parseEstimate(again.title) : null
+    return { ...f, title: est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || again.title : again.title, estimateMin: est?.minutes ?? f.estimateMin, due: again.due, notBefore: again.notBefore ?? null, repeat: again.repeat, said: again.said }
+  }
   const asked = reminderLine(f.title, now, tz, morningMin)
   const w: WhenLine & { remindAt?: Epoch | null } = asked ?? whenLine(f.title, now, tz)
   if (!w.said) return asked ? { ...f, title: w.title } : f
   // "Send the form 30m by Friday": how long stands at the end once the day is out.
   const est = f.estimateMin === null ? parseEstimate(w.title) : null
   const title = est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || w.title : w.title
-  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), said: w.said }
+  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), ...(w.repeat ? { repeat: w.repeat } : {}), said: w.said }
 }
 
 /** To be done on its very day, not only by then: another due day takes that along. */
@@ -327,7 +334,8 @@ export function putOffTo(e: Pick<Entry, 'due' | 'notBefore'>, day: string, tz: s
 export const tomorrowIn = (now: Epoch, tz: string): string => addDays(dayAt(now, tz), 1)
 
 /** A task with its day in its words again, as somebody would say it: "call mom on Sunday", "send the form by Friday at 5 PM". Read by `whenLine`, it is the same task. */
-export function titleSaid(e: Pick<Entry, 'title' | 'due' | 'notBefore'>, now: Epoch, tz: string): string {
+export function titleSaid(e: Pick<Entry, 'title' | 'due' | 'notBefore' | 'repeat'>, now: Epoch, tz: string): string {
+  if (e.repeat) return `${e.title} ${oftenSaid(e.repeat)}${e.due && wallClock(e.due, tz).minutes !== LAST ? ` at ${clockText(e.due, tz)}` : ''}`
   const name = (day: string) => {
     const n = daysBetween(dayAt(now, tz), day)
     return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 && n < 7 ? WEEKDAYS[weekdayOf(day)] : new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' }).format(Date.parse(day))

@@ -1805,6 +1805,9 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
   position: absolute; z-index: 6; top: calc(100% - 4px); right: 8px; width: min(430px, 92%);
   padding: 10px; border: 1px solid var(--line-2); background: #14181a; box-shadow: 0 14px 34px rgb(0 0 0 / 0.55);
 }
+.row-fact.is-often { border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.row-fact.is-often:hover { color: var(--ink); }
+.sheet-skip { justify-self: start; margin-left: 114px; }
 .when-field { display: grid; gap: 6px; min-width: 0; }
 .when-field input { width: 100%; height: 32px; }
 .when-read { font-size: 13px; color: var(--accent); }
@@ -1861,3 +1864,6 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
 .signed-in-list b { font-weight: 500; }
 
 .flow-copy { align-self: center; }
+
+.import-repeats { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink-2); }
+.deck .import-repeats select { width: auto; }

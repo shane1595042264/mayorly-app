@@ -19,12 +19,12 @@ it('goes in once, however often the file is taken, and comes out again', () => {
   const p = planOf(fresh(), got, {}, NOW)
   const s = run(fresh(), p.actions as Action[])
   expect(s.ledgers.map((l) => [l.name, l.handWritten])).toEqual([['Home', true]])
-  expect(s.entries.map((e) => [e.title, e.ledgerId, e.notes, e.rush, e.subtasks?.map((x) => x.text)])).toEqual([['Dishes', s.ledgers[0].id, 'by hand', true, ['plates']]])
-  expect(choresOf(s).map((c) => c.title)).toEqual(['Mop'])
+  expect(s.entries.map((e) => [e.title, e.ledgerId, e.notes, e.rush, e.subtasks?.map((x) => x.text)])).toEqual([['Dishes', s.ledgers[0].id, 'by hand', true, ['plates']], ['Mop', s.ledgers[0].id, undefined, undefined, undefined]])
+  expect(s.entries[1].repeat).toEqual({ every: 'week', n: 1, days: [0] })
   expect(planOf(s, got, {}, NOW).actions).toEqual([])
-  expect(run(s, p.actions as Action[]).entries.length).toBe(1)
+  expect(run(s, p.actions as Action[]).entries.length).toBe(2)
   const back = run(s, takenBack(p, s))
-  expect([back.entries.length, back.ledgers.length, choresOf(back).length, back.trash.length]).toEqual([0, 0, 0, 1])
+  expect([back.entries.length, back.ledgers.length, choresOf(back).length, back.trash.length]).toEqual([0, 0, 0, 2])
 })
 
 it('brings in what was done as cleared, with no coins, and an old task as made now for a merge', () => {

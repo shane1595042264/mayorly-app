@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choresOf, emptyState, reduce, type Action, type Ledger, type MayorlyState } from '../../core/index'
+import { choresOf, emptyState, reduce, zonedEpoch, type Action, type Ledger, type MayorlyState } from '../../core/index'
 import { doneWords, planOf, takenBack, whatItWas, type Choices, type ImportItem, type Plan } from './index'
 import { blankRow, type Read, type Row } from './rows'
 
@@ -126,9 +126,15 @@ describe('what is done, and what is here already', () => {
 describe('what repeats', () => {
   const sunday = { words: 'every Sunday', as: { every: 'week' as const, n: 1, days: [0] } }
   const weekdays = { words: 'every weekday', as: { every: 'week' as const, n: 1, days: [1, 2, 3, 4, 5] } }
+  it('is a task that comes back, with all that belongs to it', () => {
+    const p = plan(state(ledger('h', 'Home', 'HOM')), [row('Mop', { group: 'Home', repeat: sunday, notes: 'The hall too', due: { day: '2027-01-03', min: 600, zone: null } })])
+    expect(p).toMatchObject({ tasks: 1, chores: 0, recipes: 0, short: [] })
+    const after = run(state(ledger('h', 'Home', 'HOM')), ...(p.actions as Action[]))
+    expect(after.entries[0]).toMatchObject({ title: 'Mop', notes: 'The hall too', repeat: sunday.as, due: zonedEpoch(after.settings.calendar.tz, 2027, 1, 3, 600) })
+  })
   it('is a chore, or a recipe where it is for a ledger on every weekday', () => {
     const s = state(ledger('w', 'Work', 'WRK'), ledger('h', 'Home', 'HOM'))
-    const p = plan(s, [row('Mop', { group: 'Home', repeat: sunday, due: { day: '2027-01-03', min: null, zone: null }, tags: ['wet'] }), row('Water the desk fern', { group: 'Work', repeat: weekdays, due: { day: '2026-12-29', min: 555, zone: null }, estimateMin: 5 })])
+    const p = plan(s, [row('Mop', { group: 'Home', repeat: sunday, due: { day: '2027-01-03', min: null, zone: null }, tags: ['wet'] }), row('Water the desk fern', { group: 'Work', repeat: weekdays, due: { day: '2026-12-29', min: 555, zone: null }, estimateMin: 5 })], { repeats: 'back' })
     expect(p).toMatchObject({ tasks: 0, chores: 1, recipes: 1, short: ['1 repeating one keeping only the name and the days.'] })
     const after = run(s, ...(p.actions as Action[]))
     expect(choresOf(after).map((c) => [c.title, c.repeat, c.due])).toEqual([['Mop', sunday.as, '2027-01-03']])
@@ -138,12 +144,13 @@ describe('what repeats', () => {
   it('is a task to do once where a chore would lose something, where it is work, and when somebody says so', () => {
     const s = state(ledger('w', 'Work', 'WRK'))
     s.settings.calendar.work.ledgerIds = ['w']
-    const p = plan(s, [row('Mop', { repeat: sunday, notes: 'The hall too' }), row('Send the list', { group: 'Work', repeat: sunday }), row('Odd', { repeat: { words: 'every full moon', as: null } })])
-    expect(items(p).map((x) => x.notes)).toEqual(['The hall too\n\nRepeats: every Sunday', 'Repeats: every Sunday', 'Repeats: every full moon'])
+    const p = plan(s, [row('Mop', { repeat: sunday, notes: 'The hall too' }), row('Send the list', { group: 'Work', repeat: sunday }), row('Odd', { repeat: { words: 'every full moon', as: null } })], { repeats: 'back' })
+    expect(items(p).map((x) => [x.notes, x.repeat ?? null])).toEqual([['The hall too', sunday.as], ['', sunday.as], ['Repeats: every full moon', null]])
+    expect(items(plan(state(), [row('Mop', { repeat: sunday })], { repeats: 'once' }))[0]).toMatchObject({ notes: 'Repeats: every Sunday' })
     expect(plan(state(), [row('Mop', { repeat: sunday })], { repeats: 'once' })).toMatchObject({ tasks: 1, chores: 0 })
   })
   it('stops at what the chore list holds', () => {
-    const p = plan(state(), Array.from({ length: 103 }, (_, i) => row(`Chore ${i}`, { repeat: sunday })))
+    const p = plan(state(), Array.from({ length: 103 }, (_, i) => row(`Chore ${i}`, { repeat: sunday })), { repeats: 'back' })
     expect([p.chores, p.tasks]).toEqual([100, 3])
   })
 })
@@ -151,7 +158,7 @@ describe('what repeats', () => {
 describe('an import that is through', () => {
   it('says what it made', () => {
     const s = state(ledger('h', 'Home', 'HOM'))
-    expect(doneWords(plan(s, [row('Dishes', { group: 'Home' }), row('Bins'), row('Mop', { repeat: { words: 'daily', as: { every: 'day', n: 1 } } })]))).toBe('Imported 2 tasks into 1 ledger, 1 of them in the tray, and 1 chore.')
+    expect(doneWords(plan(s, [row('Dishes', { group: 'Home' }), row('Bins'), row('Mop', { repeat: { words: 'daily', as: { every: 'day', n: 1 } } })], { repeats: 'back' }))).toBe('Imported 2 tasks into 1 ledger, 1 of them in the tray, and 1 chore.')
     expect(doneWords(plan(s, []))).toBe('Nothing was imported.')
   })
   it('can be taken back, but for what was worked on', () => {

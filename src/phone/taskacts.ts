@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { choresOf, onDeskId, openFlow, startAction, type Action } from '@core/index'
+import { againId, choresOf, dueText, onDeskId, openFlow, startAction, type Action } from '@core/index'
 import { filedText, movedBack } from '../shared/chores'
 import { announce } from './feel'
 import { act, actAll, current } from './store'
@@ -75,13 +75,30 @@ export function clearTask(id: string) {
   const place = openFlow(s).findIndex((x) => x.id === id)
   const { ledgerId } = t.it
   act({ type: 'entry/complete', id })
-  showToast(`Cleared ${title}`, {
+  const next = t.it.repeat ? current().entries.find((x) => x.doneAt === null && x.id.startsWith(againId(id, ''))) : undefined
+  showToast(`Cleared ${title}${next?.due ? `, next ${dueText(next.due, Date.now(), s.settings.calendar.tz).text}` : ''}`, {
     name: title,
     undo: () => {
       actAll([{ type: 'entry/reopen', id }, { type: 'entry/move', id, toIndex: place }])
       if (onDesk) act({ type: 'desk/select', entryId: id, ledgerId })
     },
     still: () => current().entries.some((x) => x.id === id && x.doneAt !== null),
+  })
+}
+
+/** One that comes back, not this time. */
+export function skipTask(id: string) {
+  const e = openEntry(id)
+  if (!e?.repeat) return
+  const { due, notBefore, remindAt, title } = e
+  act({ type: 'entry/skip', id })
+  const is = openEntry(id)
+  if (!is?.due) return
+  const to = is.due
+  showToast(`Skipped ${title}, next ${dueText(to, Date.now(), current().settings.calendar.tz).text}`, {
+    name: title,
+    undo: () => act({ type: 'entry/update', id, patch: { due: due ?? null, notBefore: notBefore ?? null, remindAt: remindAt ?? null } }),
+    still: () => openEntry(id)?.due === to,
   })
 }
 

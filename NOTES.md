@@ -4,6 +4,14 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Tasks that come back
+
+- A task can come back: type "send the hours every friday at 5pm" or "remind me to stretch every weekday at 3pm" in any box, or say it. Clear it and it is done, with its tomatoes; the next one waits for its day. <!-- phone -->
+- Nothing piles up. One you missed stays the one to do, and is for the next day once that comes. Skip this one goes straight to the next. <!-- phone -->
+- On a computer press D on a task, or open it: Comes back. On the iPhone it is in the task's sheet. <!-- phone: It is in a task's sheet, under Comes back. -->
+- A reminder that comes back rings on each of its days, on the iPhone too. Put off, it rings later that one time only. <!-- phone -->
+- What repeats in the app you come from is a task that comes back here, with its notes and its checklist. As a chore or a recipe is still a choice.
+
 ## Quick with years in it, and a proper task on the iPhone
 
 - Mayorly stays quick however much is in it: a note typed, a switch, a pause and opening the app no longer go through everything you ever did. History opens at once with thousands of cleared tasks. <!-- phone: Mayorly stays quick however many years are in it. -->

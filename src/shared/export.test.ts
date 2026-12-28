@@ -20,6 +20,7 @@ function state(): MayorlyState {
     entry('a', 'Fix the "good" tap, again', { ledgerId: 'h', order: 2, due: at(30, 23, 59), notBefore: at(29, 0), estimateMin: 90, notes: 'The one upstairs.\n\n- not a step\nTools: "a wrench", tape', subtasks: [step('Buy a washer', true), step('- the small one'), step('Turn the water off')], rush: true }),
     entry('b', '=SUM of all ferns', { ledgerId: 'g', order: 1, due: at(31, 14, 30) }),
     entry('c', '\u6d17\u7897 @home', { order: 3 }),
+    entry('r', 'Send the hours', { ledgerId: 'h', order: 5, due: at(30, 17), notBefore: at(30, 0), repeat: { every: 'week', n: 1, days: [3] } }),
     entry('d', 'Dentist #4 @due(soon) with #teeth', { ledgerId: 'h', order: 4, notes: '# not a heading' }),
     entry('e', 'Water the ferns', { ledgerId: 'g', doneAt: at(20, 18, 5), order: 0, subtasks: [step('all of them', true)] }),
   ]
@@ -45,7 +46,7 @@ function back(text: string, name: string): ImportItem[] {
   return planOf(fresh, got, { done: true }, NOW).actions.flatMap((a) => (a.type === 'entry/import' ? a.items : []))
 }
 const same = (e: Entry) => ({
-  title: e.title, ledgerId: e.ledgerId, due: e.due ?? null, notBefore: e.notBefore ?? null, notes: e.notes ?? '', estimateMin: e.estimateMin, rush: e.rush === true,
+  title: e.title, ledgerId: e.ledgerId, due: e.due ?? null, notBefore: e.notBefore ?? null, notes: e.notes ?? '', estimateMin: e.estimateMin, rush: e.rush === true, ...(e.repeat ? { repeat: e.repeat } : {}),
   checklist: (e.subtasks ?? []).map((x) => `${x.done ? '[x] ' : ''}${x.text}`), ...(e.doneAt === null ? {} : { doneAt: e.doneAt }),
 })
 const bare = ({ id: _, createdAt: __, ...x }: ImportItem) => x
@@ -54,12 +55,12 @@ describe('the tasks as a table', () => {
   it('come back as they were', () => {
     const s = state()
     const items = back(tasksCsv(s, NOW), 'mayorly-tasks-2026-12-28.csv')
-    expect(items.map(bare)).toEqual(['b', 'a', 'c', 'd', 'e'].map((id) => same(s.entries.find((e) => e.id === id)!)))
+    expect(items.map(bare)).toEqual(['b', 'a', 'c', 'd', 'r', 'e'].map((id) => same(s.entries.find((e) => e.id === id)!)))
     expect(items.every((x) => x.createdAt === at(1, 9))).toBe(true)
   })
   it('say what was worked on each', () => {
     const [header, , a] = parseCsv(tasksCsv(state(), NOW).slice(1)).map((r) => r.cells)
-    expect(header).toEqual(['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Added'])
+    expect(header).toEqual(['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Repeats', 'Added'])
     expect([a[0], a[2], a[3], a[8], a[9]]).toEqual(['Fix the "good" tap, again', '2026-12-30', '2026-12-29', '35', '1.4'])
     expect(a[6]).toBe('[x] Buy a washer\n  [ ] the small one\n[ ] Turn the water off')
   })
@@ -82,6 +83,7 @@ describe('the tasks as Markdown', () => {
   > Tools: "a wrench", tape
 - [ ] Dentist #4 \\@due(soon) with \\#teeth
   > # not a heading
+- [ ] Send the hours @due(2026-12-30 17:00) @start(2026-12-30) @repeat(every Wednesday)
 
 ## Garden, back
 
@@ -96,7 +98,7 @@ describe('the tasks as Markdown', () => {
   })
   it('come back as they were', () => {
     const s = state()
-    expect(back(tasksMarkdown(s, { done: true }), 'tasks.md').map(bare)).toEqual(['a', 'd', 'b', 'e', 'c'].map((id) => same(s.entries.find((e) => e.id === id)!)))
+    expect(back(tasksMarkdown(s, { done: true }), 'tasks.md').map(bare)).toEqual(['a', 'd', 'r', 'b', 'e', 'c'].map((id) => same(s.entries.find((e) => e.id === id)!)))
   })
   it('are one ledger\u2019s list to send to somebody, without what only Mayorly needs', () => {
     expect(tasksMarkdown(state(), { only: ['c', 'nobody'], days: false })).toBe('- [ ] \u6d17\u7897 @home\n')

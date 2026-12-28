@@ -104,6 +104,7 @@ export const KEYS: KeyDef[] = [
   { id: 'list.markUp', scope: 'list', label: 'Mark on up', keys: ['Shift+ArrowUp'] },
   { id: 'list.markAll', scope: 'list', label: 'Mark them all, or none', keys: ['A'] },
   { id: 'list.due', scope: 'list', label: 'When it is due', keys: ['d'], note: 'Typed as you say it: fri 5pm, in 3 days, end of month, none' },
+  { id: 'list.often', scope: 'list', label: 'How often it comes back', keys: ['D'], note: 'Typed as you say it: every friday at 5pm, weekdays, every 3 days, once' },
   { id: 'list.estimate', scope: 'list', label: 'How long it takes', keys: ['E'] },
   { id: 'list.rush', scope: 'list', label: 'Up next, or not', keys: ['!'], note: 'Ahead of every other task on the calendar' },
   { id: 'list.ledgerNext', scope: 'list', label: 'File to the next ledger', keys: [']'] },
