@@ -24,6 +24,7 @@ import { permit, resolveInstruction, type InstructionPlan } from '../../../share
 import { ownKeysOf, stepOf, type On } from '../../../shared/commands'
 import { makeTell } from '../../../shared/tell'
 import { makeUndo, type UndoNote } from '../../../shared/undo'
+import { cueStep, type CueWatch } from '../../../shared/cuetime'
 import { laterMin, Ringer, type RingAnswer, type RingsShow } from '../../../shared/ringer'
 import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
@@ -347,7 +348,13 @@ export function createWebBridge(): Bridge {
       ringsNow = { ...ringsNow, fresh: null }
     },
   })
-  setInterval(() => ringer.tick(), 1000)
+  let cueSeen: CueWatch | null = null
+  setInterval(() => {
+    ringer.tick()
+    const r = cueStep(cueSeen, state, Date.now())
+    cueSeen = r.watch
+    if (r.says.length) clerkSubs.forEach((f) => f({ phase: 'done', at: Date.now(), text: r.says.map((x) => `Your rule: ${x}`).join('\n'), stay: 15_000, immersive: true, must: true, ring: true }))
+  }, 1000)
   const answerRing = (id: string, how: RingAnswer) => {
     const r = ringsNow.up.find((x) => x.id === id)
     if (!r) return

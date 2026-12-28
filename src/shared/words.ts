@@ -125,6 +125,12 @@ export const HOW: readonly How[] = [
     also: 'next step, where was i, left off, context, bookmark, resume',
   },
   {
+    id: 'rules', title: 'Be told when to switch',
+    says: 'Press {drawer} and write a rule under Switch when, in your own words: "after 20 minutes: read the hint", "at 3pm: call the bank". One with a time in it is said by the tomato then; the others stand there for you to read.',
+    phone: 'Tap the task and write a rule under Switch when. A computer says one with a time in it, such as "after 20 minutes: read the hint", as that time comes.',
+    also: 'context switch, cue, time limit, stuck, if then, stop, limit, timebox',
+  },
+  {
     id: 'undo', title: 'Take something back',
     says: '{undo} takes back what you did last: a task cleared, deleted, moved or changed. Press it again for the one before. What was deleted waits in the trash for thirty days: {list.history} in the flow.',
     phone: 'Tap Undo as it comes up. What was deleted waits in the trash for thirty days.',

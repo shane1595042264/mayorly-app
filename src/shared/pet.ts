@@ -35,7 +35,7 @@ export const TASK_LINES = 2 * 12 * 1.15
  */
 export const INSET = { x: 12, y: 12 }
 /** The quick drawer's box, inset included; the drawer itself is 4px inside it. */
-export const DRAWER = { width: 340, height: 360 }
+export const DRAWER = { width: 340, height: 440 }
 /** The switch log's box, inset included, and the least height it shrinks to where the screen is short. */
 export const LOG = { width: 380, height: 340, min: 150 }
 /**

@@ -44,7 +44,7 @@ const drawer = {
   check: z.array(line).max(100).optional().describe('Items to tick, by their text or id.'),
   uncheck: z.array(line).max(100).optional().describe('Items to untick, by their text or id.'),
   remove_checklist: z.array(line).max(100).optional().describe('Items to take off, by their text or id.'),
-  switch_rules: z.array(line).max(30).optional().describe('The whole list of context switch rules: cues, in words, for when to leave this for something else.'),
+  switch_rules: z.array(line).max(30).optional().describe('The whole list of context switch rules: cues, in words, for when to leave this for something else. One with a time in it ("after 20 minutes: read the hint", "at 3pm: call the bank") is said by the app at that time while the task is on.'),
   add_switch_rules: z.array(line).max(30).optional(),
   remove_switch_rules: z.array(line).max(30).optional(),
   watch_stream: z.boolean().nullable().optional().describe('Watch a stream for these rules; null goes by the words of the rules.'),

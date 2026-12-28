@@ -12,6 +12,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - An address in a title or a note opens with a click, or L on the row. C makes a copy of a task, y copies it as text to paste anywhere, and a pasted list becomes a checklist.
 - A checklist is put in order with Option and the arrows, and a line of it can become a task of its own.
 - A ledger can have hours a week you would like it to have. The Record and the ledger show how far it is, and nothing hangs on it.
+- A switch rule with a time in it is said by the tomato when that comes: "after 20 minutes: read the hint", "at 3pm: call the bank", "after 2 hours: back to work" on a game.
 - All of it can be said too: "put the ferns on hold until the pots arrive".
 
 ## A first minute, and Help

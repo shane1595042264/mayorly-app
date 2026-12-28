@@ -1990,3 +1990,6 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
 .lp-right .ledger-week > i { width: 100%; background: rgb(46 34 47 / 0.25); }
 .lp-right .ledger-week > i > b { background: rgb(46 34 47 / 0.8); }
 .ledger-aim { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+
+/* A rule with a time in it, which the pet says as that comes. */
+.cue-clock { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; color: var(--accent); }

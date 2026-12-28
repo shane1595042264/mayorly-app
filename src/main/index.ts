@@ -18,6 +18,7 @@ import { IMPORT_BYTES, IMPORT_TYPES, textOf, type ImportFile, type PlanAction } 
 import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
 import { makeUndo } from '../shared/undo'
+import { cueStep, type CueWatch } from '../shared/cuetime'
 import { laterMin, mainAnswer, Ringer, type RingAnswer, type RingsShow } from '../shared/ringer'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
@@ -1148,7 +1149,16 @@ function boot() {
       if (fresh && (inGame() || overlay.immersed || !overlay.win.isVisible())) sayOut({ phase: 'done', text: `${fresh.title}: ${fresh.says}`, stay: 12_000, immersive: true, must: true })
     },
   })
-  setInterval(() => ringer.tick(), 1000)
+  // A switch rule with a time in it is said as its time comes (shared/cuetime.ts), in a game too: that is where one forgets.
+  let cueSeen: CueWatch | null = null
+  setInterval(() => {
+    ringer.tick()
+    const r = cueStep(cueSeen, engine.state, Date.now())
+    cueSeen = r.watch
+    if (!r.says.length || engine.away || quitting || engine.state.desk.device?.id !== device.id) return
+    log.info('[cue]', `${r.says.length === 1 ? 'a switch rule' : `${r.says.length} switch rules`} said at the time in it`)
+    sayOut({ phase: 'done', text: r.says.map((x) => `Your rule: ${x}`).join('\n'), stay: 15_000, immersive: true, must: true, ring: true })
+  }, 1000)
   const answerRing = (id: string, how: RingAnswer) => {
     const r = ringsNow.up.find((x) => x.id === id)
     if (!r) return

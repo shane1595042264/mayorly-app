@@ -299,6 +299,8 @@ export interface ClerkNotice {
   immersive?: boolean
   /** It says that something did not work, which the tomato shows too. */
   oops?: boolean
+  /** With the bell a reminder has: somebody wrote it down to be told of it. */
+  ring?: boolean
   /** What it tells of comes whatever is open: where no place is clear of a panel it goes over it, and is not left out. */
   must?: boolean
 }

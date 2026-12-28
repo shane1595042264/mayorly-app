@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { ArrowElbowDownRight, Check, Plus, X } from '@phosphor-icons/react'
 import { blockView, type Entry, type MayorlyState } from '@core/index'
 import { LinkStrip } from '../lib/Linked'
+import { CueClock } from '../deck/Cues'
 import { bridge } from '../bridge'
 import { dispatch, useMayorly } from '../store'
 import { isEnter } from '../../../shared/ime'
@@ -102,6 +103,7 @@ function SwitchWhen({ task, example }: { task: Pick<Entry, 'id' | 'cues'>; examp
         onAdd={(text) => dispatch({ type: 'entry/cue-add', id: task.id, text })}
         onEdit={(i, text) => dispatch({ type: 'entry/cue-edit', id: task.id, index: i, text })}
         onDelete={(i) => dispatch({ type: 'entry/cue-delete', id: task.id, index: i })}
+        known={(text) => <CueClock text={text} short />}
       />
     </>
   )
@@ -192,8 +194,10 @@ function Lines(props: {
   onMove?: (i: number, to: number) => void
   /** A line that grew into a task of its own. */
   onGrow?: (i: number) => void
+  /** What is known of a line, behind it. */
+  known?: (text: string) => ReactNode
 }) {
-  const { what, draftOf, items, done, placeholder, autoFocus = true, onAdd, onEdit, onToggle, onDelete, onMove, onGrow } = props
+  const { known, what, draftOf, items, done, placeholder, autoFocus = true, onAdd, onEdit, onToggle, onDelete, onMove, onGrow } = props
   const list = useRef<HTMLOListElement>(null)
   const move = (i: number, by: number) => {
     const to = i + by
@@ -214,6 +218,7 @@ function Lines(props: {
             </button>
           )}
           <Line text={text} what={what} onCommit={(t) => onEdit(i, t)} onMove={onMove && ((by) => move(i, by))} />
+          {known?.(text)}
           {onGrow && !done?.[i] && (
             <button type="button" className="icon-btn drawer-x" aria-label={`Make ${text} a task of its own`} title="A task of its own" onClick={() => onGrow(i)}>
               <ArrowElbowDownRight size={13} />
