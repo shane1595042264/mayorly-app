@@ -17,7 +17,7 @@ import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm,
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
   itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
-  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, weekDays, weekStart, whenLabel, zoneAt, zoneName,
+  startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, zoneAt, zoneName,
   type CalItem, type Placed, type Trouble,
 } from '../calendar'
 
@@ -121,7 +121,7 @@ export function Calendar({ home = 0 }: { home?: number }) {
 
   const items = useMemo(() => itemsOn(s, day, next, now), [s, day, next, now])
   const placed = useMemo(() => layoutDay(items, day, next, tz), [items, day, next, tz])
-  const sunday = weekStart(day, tz)
+  const sunday = weekStart(day, tz, firstWeekday())
   const week = useMemo(() => weekDays(sunday, tz), [sunday, tz])
   const births = useMemo(() => birthdayIndex(s.birthdays), [s.birthdays])
   const trouble = useMemo(() => troubles(s, now), [s, now])
@@ -950,7 +950,9 @@ function HoursList({ name, hours, fresh, onChange }: { name: string; hours: Hour
   const setDay = (d: number, w: HoursWindow | null) => onChange(hours.map((list, i) => (i === d ? (w ? [w, ...list.slice(1)] : []) : list)))
   return (
     <div className="list">
-      {names.map((day, d) => {
+      {names.map((_, i) => {
+        const d = (firstWeekday() + i) % 7
+        const day = names[d]
         const w = hours[d]?.[0]
         return (
           <div key={day} className="row cal-hours">

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Id, MayorlyState } from '@core/index'
 import { current } from '../store'
 import { actionFor, keymapOpen, recordUse } from './keymap'
+import { onPointed } from './pointed'
 
 // Keyboard on a list: j and k pick a row, the other list keys act on it. The list says
 // what each action does and returns false for one it has no use for. A list laid out as a grid
@@ -128,6 +129,9 @@ export function useListKeys(ids: Id[], on: (k: ListKey) => boolean | void, enabl
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // A row opened from somewhere else (Find, lib/found.ts): the keys begin on it.
+  useEffect(() => onPointed((id) => { if (enabledRef.current && idsRef.current.includes(id)) setSel(id) }), [])
 
   useEffect(() => {
     if (sel) reveal(document.querySelector(`[data-row="${CSS.escape(sel)}"]`))

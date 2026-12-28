@@ -525,6 +525,8 @@ export interface Bridge {
   /** Windows: the tomato was dragged to this point in the overlay's pixels (it may be past the edge, on another display). */
   /** A drag of the tomato ended: where in this window, and where on the whole desktop when known. */
   placePet(x: number, y: number, screenX?: number, screenY?: number): void
+  /** macOS: the hand has the tomato and is this far from where it took it; the shell moves the pet's window along. `done`: it let go. */
+  carryPet?(dx: number, dy: number, done: boolean): void
   /** The tomato is held and being carried: the overlay follows the pointer between displays. */
   setPetHeld(held: boolean): void
   /** Put the tomato in a corner of the work area: 1 top left, 2 top right, 3 bottom left, 4 bottom right. */
@@ -742,6 +744,7 @@ export const IPC = {
   nudge: 'mayorly:nudge',
   snap: 'mayorly:snap',
   placePet: 'mayorly:place-pet',
+  carryPet: 'mayorly:carry-pet',
   streamStatus: 'mayorly:stream-status',
   streamGet: 'mayorly:stream-get',
   claudeHookGet: 'mayorly:claude-hook-get',

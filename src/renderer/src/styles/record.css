@@ -18,7 +18,7 @@
 .rec-plot { position: relative; display: flex; gap: 2px; height: 236px; margin-left: 52px; }
 .rec-plot::after { content: ''; position: absolute; left: 0; right: 0; bottom: var(--foot); height: 1px; background: var(--line-2); pointer-events: none; }
 .rec-line { position: absolute; left: 0; right: 0; height: 1px; background: rgb(237 240 241 / 0.08); pointer-events: none; }
-.rec-line > span { position: absolute; right: calc(100% + 10px); top: 0; translate: 0 -50%; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rec-line > span { position: absolute; right: calc(100% + 10px); top: 0; translate: 0 -50%; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .rec-bar { position: relative; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .rec-bar:disabled { cursor: default; }
 .rec-bar:not(:disabled):hover, .rec-bar.is-selected { background: rgb(237 240 241 / 0.055); }

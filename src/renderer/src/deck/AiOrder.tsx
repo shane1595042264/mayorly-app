@@ -69,7 +69,7 @@ function Row({ a, n, row, plan, next, now, on, drop, up, down }: { a: Asker; n: 
   const app = !!plan && !!row && !row.here && row.is === 'ready'
   return (
     <Reorder.Item value={a.id} dragListener={false} dragControls={controls} onDragEnd={drop} as="li" className={`ai-one ${a.on ? '' : 'is-off'}`}>
-      <span className="grip" role="button" onPointerDown={(e) => controls.start(e)} aria-label={`Drag ${name} to another place`}><DotsSixVertical size={16} /></span>
+      <span className="grip" aria-hidden onPointerDown={(e) => controls.start(e)} title="Drag it, or the arrows at the end of the row"><DotsSixVertical size={16} /></span>
       <span className="mono num dim ai-one-n">{n}</span>
       <label className="check">
         <input type="checkbox" checked={a.on} onChange={(e) => on(e.target.checked)} />

@@ -623,8 +623,28 @@ export class Overlay {
     this.settle = setTimeout(() => this.onMoved(), MOVE_SETTLE_MS)
   }
 
+  /** macOS: where the window stood as the hand took the tomato; null while nobody holds it. */
+  private carriedFrom: Rectangle | null = null
+
+  /** macOS: the page carries the tomato, since a drag region tells nobody of a press that went nowhere, which opens the deck. */
+  carryBy(dx: number, dy: number, done: boolean) {
+    if (!mac || this.win.isDestroyed() || this.mode !== 'field') {
+      this.carriedFrom = null
+      return
+    }
+    const from = (this.carriedFrom ??= this.win.getBounds())
+    this.win.setPosition(Math.round(from.x + dx), Math.round(from.y + dy))
+    this.onMoving()
+    if (done) this.carriedFrom = null
+  }
+
   /** The move settled: read the tomato's new place off the window, re-hang the window around it, remember it. */
   private onMoved() {
+    // A hand that holds still has not let go.
+    if (this.carriedFrom) {
+      this.settle = setTimeout(() => this.onMoved(), MOVE_SETTLE_MS)
+      return
+    }
     this.settle = null
     this.dragging = false
     this.carry = null

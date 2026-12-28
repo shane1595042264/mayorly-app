@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Sparkle } from '@phosphor-icons/react'
 import type { BuildInfo } from '../../../shared/bridge'
 import { builtOn } from '../../../shared/build'
+import { useDialog } from '../lib/a11y'
 import { ArtIcon } from '../lib/Pixel'
 import { ui9Frame } from './ui9'
 
@@ -10,6 +11,8 @@ import { ui9Frame } from './ui9'
 // on this card. Settings can bring it back. Enter, Esc, a click outside or the button close it.
 
 export function WhatsNew({ build, close }: { build: BuildInfo; close: () => void }) {
+  const card = useRef<HTMLDivElement>(null)
+  useDialog(card)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter') {
@@ -26,7 +29,7 @@ export function WhatsNew({ build, close }: { build: BuildInfo; close: () => void
   const frame = ui9Frame('ui9.panel.wood', 2)
 
   return createPortal(
-    <div className="keymap-wrap" role="dialog" aria-label="What changed" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div ref={card} className="keymap-wrap" role="dialog" aria-modal="true" aria-label="What changed" tabIndex={-1} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <section className={`whatsnew ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="whatsnew-head">
           <ArtIcon id="icon.clerk" size={18} fallback={<Sparkle size={18} weight="fill" />} />

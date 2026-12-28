@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
@@ -1192,6 +1192,7 @@ function boot() {
   ipcMain.on(IPC.moving, (_e, on: boolean) => overlay.setMoving(!!on))
   ipcMain.on(IPC.nudge, (_e, dx: number, dy: number) => overlay.nudge(Number(dx) || 0, Number(dy) || 0))
   ipcMain.on(IPC.placePet, (_e, x: number, y: number, sx?: number, sy?: number) => overlay.placeAt(Number(x), Number(y), Number(sx), Number(sy)))
+  ipcMain.on(IPC.carryPet, (_e, dx: number, dy: number, done: boolean) => overlay.carryBy(Number(dx) || 0, Number(dy) || 0, !!done))
   ipcMain.on(IPC.petHeld, (_e, held: boolean) => overlay.setHeld(!!held))
   ipcMain.on(IPC.snap, (_e, corner: number) => {
     if (corner === 1 || corner === 2 || corner === 3 || corner === 4) overlay.snap(corner)
@@ -1282,7 +1283,7 @@ function boot() {
   const toggleGaming = () => {
     const on = !engine.state.settings.gaming
     engine.dispatch({ type: 'settings/update', patch: { gaming: on } })
-    say({ phase: 'done', text: on ? `Gaming mode: shortcuts off. ${keyName(engine.state.settings.hotkeys.gaming)} turns them on.` : 'Gaming mode off: shortcuts on' })
+    say({ phase: 'done', text: on ? `Gaming mode: shortcuts off. ${keyName(engine.state.settings.hotkeys.gaming || DEFAULT_HOTKEYS.gaming)} turns them on.` : 'Gaming mode off: shortcuts on' })
   }
   // Tips and force mode, each on its own key, so a tip on screen can be turned off without the mouse.
   const toggleTips = (what: 'on' | 'force') => {
@@ -1511,7 +1512,7 @@ function boot() {
     if (!sameKeys) {
       appliedRecipes = recipes
       // In gaming mode only the gaming key is held; every other combo goes to the game.
-      const keys = s.gaming ? { ...Object.fromEntries(Object.keys(s.hotkeys).map((k) => [k, ''])), gaming: s.hotkeys.gaming } as Settings['hotkeys'] : s.hotkeys
+      const keys = s.gaming ? { ...Object.fromEntries(Object.keys(s.hotkeys).map((k) => [k, ''])), gaming: s.hotkeys.gaming || DEFAULT_HOTKEYS.gaming } as Settings['hotkeys'] : s.hotkeys
       const failed = registerHotkeys(keys, handlers, s.gaming ? [] : [...recipeKeys(engine.state).map((r) => ({ key: r.key, run: () => runKeyRecipe(r.id) })), ...ownKeysOf(engine.state, ON).map((x) => ({ key: x.key, run: opens(() => runCommand(x.id)) }))])
       withControl()
       hearThem()

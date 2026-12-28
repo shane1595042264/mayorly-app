@@ -32,6 +32,7 @@ vi.mock('electron', async () => {
     hide() { this.visible = false }
     setBounds(b: any) { this.b = { ...b } }
     getBounds() { return this.b }
+    setPosition(x: number, y: number) { this.b = { ...this.b, x, y }; this.emit('move') }
     ignores = false
     setIgnoreMouseEvents(on: boolean) { this.ignores = on }
     setAlwaysOnTop() {}
@@ -122,6 +123,28 @@ describe.each(['win32', 'darwin'] as const)("the chore's card on %s", (platform)
     o.setTextSize(1.6)
     expect(card().width).toBeGreaterThan(before.width)
     expect(card()).not.toEqual(before)
+  })
+})
+
+describe("a Mac's tomato carried by the page", () => {
+  it('takes the window along, stays held while the hand is still, and is put down where it let go', async () => {
+    const { o, win } = await overlay('darwin')
+    const before = { ...win.getBounds() }
+    const held = () => win.webContents.sent.filter((x: any) => x[0] === 'mayorly:layout').at(-1)?.[1]
+    const heard = win.webContents.sent.length
+    o.carryBy(-300, -200, false)
+    vi.advanceTimersByTime(2000)
+    o.carryBy(-400, -250, false)
+    expect(win.getBounds()).toEqual({ ...before, x: before.x - 400, y: before.y - 250 })
+    const during = held()
+    o.carryBy(-400, -250, true)
+    vi.advanceTimersByTime(2000)
+    expect(win.getBounds()).toEqual({ ...before, x: before.x - 400, y: before.y - 250 })
+    expect(held()).not.toEqual(during)
+    expect(win.webContents.sent.length).toBeGreaterThan(heard)
+    // The next one is counted from where it stands now.
+    o.carryBy(10, 0, true)
+    expect(win.getBounds().x).toBe(before.x - 390)
   })
 })
 

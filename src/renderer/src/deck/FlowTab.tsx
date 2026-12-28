@@ -4,12 +4,13 @@ import { isEnter } from '../../../shared/ime'
 import { isList } from '../../../shared/lines'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, Check, Copy, DotsSixVertical, MagnifyingGlass, Moon, Play, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Check, Copy, MagnifyingGlass, Moon, Play, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
 import {
   agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, wallClock, whenSaid, type Action, type Entry, type Id, type MayorlyState,
 } from '@core/index'
 import { FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, movedBy, todaySaid, type FlowOrder, type FlowView } from '../../../shared/flowview'
 import { bridge } from '../bridge'
+import { Grip } from '../lib/Grip'
 import { hotkeyLabel } from '../lib/keys'
 import { ArtIcon, Pixel } from '../lib/Pixel'
 import { aiReads, dispatch, useAi, useNow } from '../store'
@@ -205,8 +206,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             {/* The founder's idle desk, at the scene's 2x; nothing until it is drawn. */}
             <Pixel id="prop2x2.desk.idle" scale={2} className="empty-art" />
             <p className="empty-title">The flow is empty.</p>
-            <p>Capture anything from anywhere with {hotkeyLabel(s.settings.hotkeys.capture)}. It lands here in order, and Start the flow works down it.</p>
-            <p>{hotkeyLabel(s.settings.hotkeys.plus)} deploys the desk, {hotkeyLabel(s.settings.hotkeys.deck)} opens this deck, and ? lists every key.</p>
+            <p>Capture anything from anywhere{s.settings.hotkeys.capture && ` with ${hotkeyLabel(s.settings.hotkeys.capture)}`}. It lands here in order, and Start the flow works down it.</p>
+            <p>{s.settings.hotkeys.plus && `${hotkeyLabel(s.settings.hotkeys.plus)} deploys the desk, `}{s.settings.hotkeys.deck ? hotkeyLabel(s.settings.hotkeys.deck) : 'A click on the tomato'} opens this deck, and ? lists every key.</p>
             {s.ledgers.length === 0 && <p>No ledgers yet: write one or three on the Shelf (press 3) so the clerk has somewhere to file.</p>}
           </div>
         ) : whole ? (
@@ -214,7 +215,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             {ids.map((id, i) => {
               const e = byId.get(id)
               return e ? (
-                <Row key={id} l={list} e={e} n={i + 1} live={live === id} now={now} onDrop={() => dispatch({ type: 'entry/move', id, toIndex: ids.indexOf(id) })} />
+                <Row key={id} l={list} e={e} n={i + 1} live={live === id} now={now} of={ids.length} move={(toIndex) => dispatch({ type: 'entry/move', id, toIndex })} />
               ) : null
             })}
           </Reorder.Group>
@@ -326,13 +327,13 @@ function SupersetList({ s, open }: { s: MayorlyState; open: (id: Id | 'new') => 
   )
 }
 
-function Row({ l, e, n, live, now, onDrop }: { l: TaskList; e: Entry; n: number; live: boolean; now: number; onDrop: () => void }) {
+function Row({ l, e, n, of, live, now, move }: { l: TaskList; e: Entry; n: number; of: number; live: boolean; now: number; move: (to: number) => void }) {
   const controls = useDragControls()
   return (
-    <Reorder.Item value={e.id} dragListener={false} dragControls={controls} onDragEnd={onDrop} {...rowProps(l, e, now, live)}>
+    <Reorder.Item value={e.id} dragListener={false} dragControls={controls} onDragEnd={() => move(n - 1)} {...rowProps(l, e, now, live)}>
       <TaskCells
         l={l} e={e} n={n} now={now} live={live}
-        grip={<span className="grip" role="button" onPointerDown={(ev) => controls.start(ev)} aria-label="Drag to reorder"><DotsSixVertical size={16} /></span>}
+        grip={<Grip what={e.title} at={n - 1} of={of} move={move} grab={(ev) => controls.start(ev)} />}
       />
     </Reorder.Item>
   )

@@ -23,8 +23,6 @@ const contrast = (a: Rgb, b: Rgb) => ((x, y) => (Math.max(x, y) + 0.05) / (Math.
 
 /** Each rule: what it is for and what it says. */
 const rules = Object.entries(css).filter(([f]) => f !== 'bench.css').flatMap(([file, text]) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ at: `${file}: ${m[1].trim().replace(/\s+/g, ' ')}`, says: m[2] })))
-// The calendar's rules are gone over with the calendar.
-  .filter((r) => !/\.cal-/.test(r.at))
 
 describe('words on the desktop', () => {
   it('are told from the glass they stand on, a white window behind it included', () => {

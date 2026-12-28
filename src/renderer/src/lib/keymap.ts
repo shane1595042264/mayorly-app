@@ -26,14 +26,14 @@ export const SCOPES: { id: Scope; title: string; blurb: string }[] = [
   { id: 'own', title: 'Keys of your own', blurb: 'System-wide too, for anything in Do anything: Tab on a line there gives it one.' },
   { id: 'plus', title: 'Swap menu', blurb: 'While the swap menu is open, with the swap key\'s modifier still held or not. Keys by position.' },
   { id: 'capture', title: 'Capture box', blurb: 'While typing a line.' },
-  { id: 'find', title: 'Find or start', blurb: 'While searching your tasks.' },
+  { id: 'find', title: 'Find or start', blurb: 'While searching everything you have written.' },
   { id: 'palette', title: 'Do anything', blurb: 'While the box with everything in it is open.' },
   { id: 'switcher', title: 'Task switcher', blurb: 'While holding the switch key. Press its letter again to step down the list; let go to switch.' },
   { id: 'deck', title: 'Deck', blurb: 'While the deck is open.' },
   { id: 'list', title: 'Lists', blurb: 'The flow and its supersets, a ledger, the chores, the couch list, the AI plans. Keys act on the selected row.' },
   { id: 'day', title: 'Planning and closing the day', blurb: 'One task at a time, from the flow: p in the morning, P in the evening.' },
   { id: 'shelf', title: 'Shelf', blurb: 'The nine bays, and the sofa.' },
-  { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk the blocks and events; Enter starts one.' },
+  { id: 'cal', title: 'Calendar', blurb: 'The week. j and k walk its blocks, events and the rows beside it, h and l its days; every list key acts on what you are on. The Record turns with these keys too.' },
   { id: 'move', title: 'Moving the tomato', blurb: 'After the move hotkey, until Enter.' },
   { id: 'immersive', title: 'Immersive', blurb: 'While the whole screen is the timer.' },
   { id: 'keymap', title: 'This screen', blurb: '' },
@@ -92,8 +92,8 @@ export const KEYS: KeyDef[] = [
 
   { id: 'list.down', scope: 'list', label: 'Next row', keys: ['j', 'ArrowDown'] },
   { id: 'list.up', scope: 'list', label: 'Previous row', keys: ['k', 'ArrowUp'] },
-  { id: 'list.left', scope: 'list', label: 'Left', keys: ['h', 'ArrowLeft'], note: 'Where the list is a grid: the market' },
-  { id: 'list.right', scope: 'list', label: 'Right', keys: ['l', 'ArrowRight'], note: 'Where the list is a grid: the market' },
+  { id: 'list.left', scope: 'list', label: 'Left', keys: ['h', 'ArrowLeft'], note: 'Where the list is a grid: the market. The day before in the calendar' },
+  { id: 'list.right', scope: 'list', label: 'Right', keys: ['l', 'ArrowRight'], note: 'Where the list is a grid: the market. The day after in the calendar' },
   { id: 'list.top', scope: 'list', label: 'First row', keys: ['g'] },
   { id: 'list.bottom', scope: 'list', label: 'Last row', keys: ['G'] },
   { id: 'list.go', scope: 'list', label: 'Deploy on the row', keys: ['Enter'], note: 'A pomodoro on the entry; on the couch list, sit down; in the chores, done; in the market, buy the card, add the idea or undo the purchase' },
@@ -110,10 +110,10 @@ export const KEYS: KeyDef[] = [
   { id: 'list.rush', scope: 'list', label: 'Up next, or not', keys: ['!'], note: 'Ahead of every other task on the calendar' },
   { id: 'list.ledgerNext', scope: 'list', label: 'File to the next ledger', keys: [']'] },
   { id: 'list.ledgerPrev', scope: 'list', label: 'File to the previous ledger', keys: ['['] },
-  { id: 'list.moveDown', scope: 'list', label: 'Move the row down', keys: ['J'], note: 'The flow' },
-  { id: 'list.moveUp', scope: 'list', label: 'Move the row up', keys: ['K'], note: 'The flow' },
+  { id: 'list.moveDown', scope: 'list', label: 'Move the row down', keys: ['J'], note: 'The flow. A quarter hour later in the calendar' },
+  { id: 'list.moveUp', scope: 'list', label: 'Move the row up', keys: ['K'], note: 'The flow. A quarter hour earlier in the calendar' },
   { id: 'list.new', scope: 'list', label: 'New entry', keys: ['n'], note: 'Puts the cursor in the box' },
-  { id: 'list.market', scope: 'list', label: 'The other side', keys: ['m'], note: 'The flow or its supersets; in Leisure, the couch or the market' },
+  { id: 'list.market', scope: 'list', label: 'The other side', keys: ['m'], note: 'The flow or its supersets; in Leisure, the couch or the market; the Record or the look back over the week' },
   { id: 'list.cues', scope: 'list', label: 'Open the row', keys: ['Space'], note: 'Its notes, checklist, dates and context switch rules: the flow, a ledger. On the couch list its rules. Of a chore, how often it comes up' },
   { id: 'list.later', scope: 'list', label: 'Not today', keys: ['z'], note: 'A task: off to tomorrow. The chores: off the list until then; one that comes up later is put on it now' },
   { id: 'list.blitz', scope: 'list', label: 'Start the flow', keys: ['b'], note: 'Down the list on the pomodoro timer' },
@@ -150,19 +150,25 @@ export const KEYS: KeyDef[] = [
   { id: 'shelf.back', scope: 'shelf', label: 'Back to the shelf', keys: ['Backspace'], note: 'From inside a ledger, and from Leisure' },
   { id: 'shelf.focus', scope: 'shelf', label: 'Focus here, no entry', keys: ['f'], note: 'From inside a ledger' },
 
-  { id: 'cal.prevWeek', scope: 'cal', label: 'Previous week', keys: ['['] },
-  { id: 'cal.nextWeek', scope: 'cal', label: 'Next week', keys: [']'] },
-  { id: 'cal.today', scope: 'cal', label: 'This week', keys: ['t'] },
+  { id: 'cal.prevWeek', scope: 'cal', label: 'Previous week', keys: ['['], note: 'In the Record, the day, week, month or year before' },
+  { id: 'cal.nextWeek', scope: 'cal', label: 'Next week', keys: [']'], note: 'In the Record, the one after' },
+  { id: 'cal.today', scope: 'cal', label: 'This week', keys: ['t'], note: 'In the Record, back to now' },
   { id: 'cal.pin', scope: 'cal', label: 'Pin the block where it is, or unpin', keys: ['p'], note: 'A pin is yours: the planner keeps it and counts it' },
   { id: 'cal.new', scope: 'cal', label: 'New event of your own', keys: ['n'] },
   { id: 'cal.ask', scope: 'cal', label: 'Ask the clerk', keys: ['a'], note: 'Puts the cursor in the ask box' },
+  { id: 'cal.room', scope: 'cal', label: 'Have the clerk find room for what is late', keys: ['f'] },
+  { id: 'cal.off', scope: 'cal', label: 'Off the calendar, or back on it', keys: ['O'], note: 'The entry you are on: the plan leaves it out' },
+  { id: 'cal.dayOff', scope: 'cal', label: 'No work on the day, or work again', keys: ['o'], note: 'The day you are on; h and l pick it' },
+  { id: 'cal.longer', scope: 'cal', label: 'A quarter hour longer', keys: ['>'], note: 'An event of yours, or a pin' },
+  { id: 'cal.shorter', scope: 'cal', label: 'A quarter hour shorter', keys: ['<'] },
+  { id: 'cal.settings', scope: 'cal', label: "The plan's settings", keys: [','] },
 
   { id: 'move.left', scope: 'move', label: 'Left', keys: ['h', 'ArrowLeft'], note: 'Shift goes far' },
   { id: 'move.down', scope: 'move', label: 'Down', keys: ['j', 'ArrowDown'], note: 'Shift goes far' },
   { id: 'move.up', scope: 'move', label: 'Up', keys: ['k', 'ArrowUp'], note: 'Shift goes far' },
   { id: 'move.right', scope: 'move', label: 'Right', keys: ['l', 'ArrowRight'], note: 'Shift goes far' },
-  { id: 'move.bigger', scope: 'move', label: 'Bigger', keys: ['+', '='] },
-  { id: 'move.smaller', scope: 'move', label: 'Smaller', keys: ['-', '_'] },
+  { id: 'move.bigger', scope: 'move', label: 'Bigger', keys: ['+', '='], note: 'In the Record, a longer stretch: a week, a month, a year' },
+  { id: 'move.smaller', scope: 'move', label: 'Smaller', keys: ['-', '_'], note: 'In the Record, a shorter one' },
   { id: 'move.corner', scope: 'move', label: 'A corner', keys: ['1', '4'], fixed: true, range: true, note: 'Top left, top right, bottom left, bottom right' },
   { id: 'move.done', scope: 'move', label: 'Done', keys: ['Enter', 'Escape'], note: 'So does any key not listed here' },
 
@@ -236,8 +242,8 @@ export function keysFor(id: string, settings: Settings): string[] {
   return DEF.get(id)?.keys ?? []
 }
 
-/** On a Mac: Control down beside Option, as the twin of a shortcut leaves them while it is held (shared/accelerator.ts). */
-export const twinHeld = (e: KeyboardEvent) => IS_MAC && e.ctrlKey && e.altKey && !e.metaKey
+/** Control down beside Option or Alt, as the twin of a shortcut leaves them on a Mac while it is held (shared/accelerator.ts), and one of the Control set's anywhere (shared/keysets.ts). */
+export const twinHeld = (e: KeyboardEvent) => e.ctrlKey && e.altKey && !e.metaKey
 
 /**
  * The action in this scope that the event's key is bound to, or null. Ranges (tabs, corners) are the caller's.

@@ -102,6 +102,7 @@ const bridge: Bridge = {
   nudge: (dx, dy) => ipcRenderer.send(IPC.nudge, dx, dy),
   snap: (corner) => ipcRenderer.send(IPC.snap, corner),
   placePet: (x, y, screenX, screenY) => ipcRenderer.send(IPC.placePet, x, y, screenX, screenY),
+  ...(process.platform === 'darwin' ? { carryPet: (dx: number, dy: number, done: boolean) => ipcRenderer.send(IPC.carryPet, dx, dy, done) } : {}),
   setPetHeld: (held) => ipcRenderer.send(IPC.petHeld, held),
   onEffect: (fn) => sub(IPC.effect, fn),
   effectDone: () => ipcRenderer.send(IPC.effectDone),

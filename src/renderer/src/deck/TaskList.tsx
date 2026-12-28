@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { ArrowBendUpRight, Bell, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+  entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { isEnter } from '../../../shared/ime'
@@ -261,6 +261,8 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
   const tz = s.settings.calendar.tz
   const patch = (p: EntryPatch) => dispatch({ type: 'entry/update', id: e.id, patch: p })
   const box = useRef<HTMLDivElement>(null)
+  // What the last ones like it took, for one nobody has said it of (core/record.ts); nothing with fewer than five.
+  const usual = useMemo(() => (e.estimateMin ? null : usualLength(s, e.title, e.ledgerId)), [s, e.title, e.ledgerId, e.estimateMin])
   // The foot of it into view first, then its row, which matters more where the two do not fit.
   useEffect(() => { reveal(box.current); reveal(box.current?.closest<HTMLElement>('[data-row]')?.querySelector<HTMLElement>('.row-main') ?? null) }, [])
   return (
@@ -273,6 +275,7 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         <label className="sheet-field"><span>Comes back</span><OftenField e={e} set={patch} tz={tz} /></label>
         {e.repeat && <button type="button" className="btn ghost small sheet-skip" onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
         <label className="sheet-field"><span>Takes</span><span className="sheet-min"><EstimateBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} /> min</span></label>
+        {usual && <button type="button" className="btn ghost small sheet-skip" title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
         <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><EstimateBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
         <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
         <Tick on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>

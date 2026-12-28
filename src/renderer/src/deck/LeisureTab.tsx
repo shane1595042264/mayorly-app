@@ -237,7 +237,7 @@ function CouchList({ s }: { s: MayorlyState }) {
               <p className="leisure-cues-live">
                 <span className="caps dim">Switch when</span> {onItem.cues.join('  ·  ')}
                 {streamWord && <span className="stream-word">   {streamWord}</span>}
-                {s.desk.holster && <span className="dim">   {hotkeyLabel(s.settings.hotkeys.switch)} goes back to {s.desk.holster.block.label}</span>}
+                {s.desk.holster && s.settings.hotkeys.switch && <span className="dim">   {hotkeyLabel(s.settings.hotkeys.switch)} goes back to {s.desk.holster.block.label}</span>}
               </p>
             )}
           </div>

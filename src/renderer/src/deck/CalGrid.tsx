@@ -218,7 +218,7 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
         })}
         <div className="cal-hours">
           {Array.from({ length: 24 }, (_, h) => (
-            <span key={h} className="cal-hour mono num" style={{ top: h * HOUR_PX }}>{String(h).padStart(2, '0')}:00</span>
+            <span key={h} className="cal-hour mono num" style={{ top: h * HOUR_PX }}>{h % 12 || 12} {h < 12 ? 'AM' : 'PM'}</span>
           ))}
         </div>
         {days.map((d, i) => (

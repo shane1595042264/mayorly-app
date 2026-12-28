@@ -297,6 +297,7 @@ export const DEEDS: Record<string, Deed> = {
   'go:Leisure': go('Couch', { tab: 'Leisure' }, 'leisure, games, shows, sofa, play'),
   'go:market': go('Market', { tab: 'Leisure', press: 'list.market' }, 'shop, store, buy, coins, rewards, spend'),
   'go:Record': go('Record', { tab: 'Record' }, 'statistics, stats, history, how much'),
+  'go:lookback': go('Look back over the week', { tab: 'Record', press: 'list.market' }, 'weekly review, review, late, overdue, what comes up, what waits'),
   'go:history': go('Cleared tasks and the trash', { tab: 'Record', press: 'list.history' }, 'history, done, completed, deleted, restore, bring back'),
   'go:AI': go('AI plans', { tab: 'AI' }, 'usage, limits, claude, chatgpt, gemini, sessions, orchestrator'),
   'go:keymap': go('Keymap', { tab: 'Flow', card: 'keymap' }, 'every key, shortcuts, controls, cheat sheet, help'),

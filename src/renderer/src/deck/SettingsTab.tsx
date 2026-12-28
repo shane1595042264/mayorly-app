@@ -309,8 +309,8 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
               setting="tips, force mode, mouse, learn the keys, shortcuts"
             >
               <div className="checks">
-                <Check knob="tips.on" label={`Tips when you click something a key does (${hotkeyLabel(st.hotkeys.tips)})`} value={st.tips.on} onChange={(on) => set({ tips: { ...st.tips, on } })} />
-                <Check knob="tips.force" label={`Force mode: the click waits for the key (${hotkeyLabel(st.hotkeys.tipsForce)})`} value={st.tips.force} onChange={(force) => set({ tips: { ...st.tips, force } })} />
+                <Check knob="tips.on" label={`Tips when you click something a key does${st.hotkeys.tips && ` (${hotkeyLabel(st.hotkeys.tips)})`}`} value={st.tips.on} onChange={(on) => set({ tips: { ...st.tips, on } })} />
+                <Check knob="tips.force" label={`Force mode: the click waits for the key${st.hotkeys.tipsForce && ` (${hotkeyLabel(st.hotkeys.tipsForce)})`}`} value={st.tips.force} onChange={(force) => set({ tips: { ...st.tips, force } })} />
                 <Check knob="tips.echo" label="Echo the keys you press, with a combo for keys in a row" value={st.tips.echo} onChange={(echo) => set({ tips: { ...st.tips, echo } })} />
               </div>
             </Row>

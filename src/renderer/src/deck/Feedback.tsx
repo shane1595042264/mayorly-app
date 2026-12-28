@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatCircleText, ImageSquare, X } from '@phosphor-icons/react'
 import { bridge } from '../bridge'
+import { useDialog } from '../lib/a11y'
 import { useAccount } from '../store'
 import { FeedbackHistory } from './FeedbackHistory'
 import { ui9Frame } from './ui9'
@@ -18,6 +19,8 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
   const [shot, setShot] = useState<string | null>(given)
   const [state, setState] = useState<{ sending?: boolean; sent?: string; error?: string }>({})
   const box = useRef<HTMLTextAreaElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  useDialog(card)
   // A screenshot taken while the history shows is for writing about.
   useEffect(() => {
     setShot(given)
@@ -87,7 +90,7 @@ export function Feedback({ shot: given, close }: { shot: string | null; close: (
   const frame = ui9Frame('ui9.panel.wood', 2)
 
   return createPortal(
-    <div className="keymap-wrap" role="dialog" aria-label="Feedback" onMouseDown={(e) => e.target === e.currentTarget && performance.now() - turned.current > 400 && close()}>
+    <div ref={card} className="keymap-wrap" role="dialog" aria-modal="true" aria-label="Feedback" tabIndex={-1} onMouseDown={(e) => e.target === e.currentTarget && performance.now() - turned.current > 400 && close()}>
       <section className={`whatsnew feedback ${side === 'history' ? 'is-history' : ''} ${frame ? 'is-framed' : ''}`} style={frame}>
         <header className="whatsnew-head">
           <ChatCircleText size={20} weight="fill" />

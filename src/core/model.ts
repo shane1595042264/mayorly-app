@@ -71,6 +71,8 @@ export interface Entry {
   ringMin?: number
   /** How often it comes back (core/repeats.ts); missing or null for once. */
   repeat?: ChoreRepeat | null
+  /** How often its day was moved to a later one, for the look back over a week alone (core/record.ts). */
+  putOffs?: number
   /** Up next: placed ahead of every deadline. */
   rush?: boolean
   /** Missing means true: the planner may cut it into chunks of minChunkMin or more. */

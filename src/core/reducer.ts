@@ -2793,6 +2793,8 @@ function planPatch(e: Entry, p: Partial<Pick<Entry, 'remindAt' | 'due' | 'notBef
     if (v !== undefined) e.notBefore = v
   }
   if (e.due !== null && e.due !== undefined && e.notBefore !== null && e.notBefore !== undefined && e.notBefore > e.due) e.notBefore = null
+  const [day, is] = [was.notBefore ?? was.due, e.notBefore ?? e.due]
+  if (day && is && is > day) e.putOffs = (e.putOffs ?? 0) + 1
   if (p.remindAt !== undefined) {
     const v = epochOrNull(p.remindAt)
     if (v !== undefined) e.remindAt = v
