@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { choresOf, emptyState, reduce, type Action, type Ledger, type MayorlyState } from '../../core/index'
-import { doneWords, planOf, takenBack, whatItWas, type Choices, type ImportAction, type ImportItem, type Plan } from './index'
+import { doneWords, planOf, takenBack, whatItWas, type Choices, type ImportItem, type Plan } from './index'
 import { blankRow, type Read, type Row } from './rows'
 
 /** Monday, 10 in the morning in Chicago. */
@@ -19,7 +19,7 @@ const run = (s: MayorlyState, ...as: Action[]) => as.reduce((x, a) => reduce(x, 
 const row = (title: string, more: Partial<Row> = {}): Row => ({ ...blankRow(title), ...more })
 const file = (...rows: Row[]): Read => ({ kind: 'todoist', rows, unread: [], left: [] })
 const plan = (s: MayorlyState, rows: Row[], c: Choices = {}) => planOf(s, file(...rows), c, NOW)
-const items = (p: Plan): ImportItem[] => p.actions.flatMap((a) => (a.type === 'entry/import' ? (a as ImportAction).items : []))
+const items = (p: Plan): ImportItem[] => p.actions.flatMap((a) => (a.type === 'entry/import' ? a.items : []))
 /** What the reducer's `entry/import` does with them, as far as a second import looks at it. */
 const brought = (s: MayorlyState, p: Plan): MayorlyState => ({ ...s, entries: [...s.entries, ...items(p).map((x, i) => ({ id: x.id, title: x.title, ledgerId: x.ledgerId, estimateMin: x.estimateMin, order: i, createdAt: NOW, doneAt: x.doneAt ?? null, tomatoes: 0 }))] })
 const at = (y: number, m: number, d: number, h: number, min = 0) => Date.UTC(y, m - 1, d, h + 6, min)

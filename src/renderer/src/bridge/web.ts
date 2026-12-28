@@ -1,3 +1,5 @@
+import { exported } from '../../../shared/export'
+import { IMPORT_TYPES, textOf } from '../../../shared/import'
 import {
   accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction,
   type Action, type HotkeyAction, type HudEvent, type MayorlyState,
@@ -457,6 +459,8 @@ export function createWebBridge(): Bridge {
     signOut: async () => {},
     deleteAccount: async () => {},
     signOutEverywhere: async () => {},
+    signedIn: async () => ({ devices: [], assistants: [] }),
+    endSession: async () => {},
     // ?demo&admin: the admin page with sample people, so it can be seen without the server.
     admin: {
       people: async () => {
@@ -518,7 +522,25 @@ export function createWebBridge(): Bridge {
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
       return a.download
     },
-    importState: async () => ({ ok: false, message: 'Import from the desktop app.' }),
+    pickImport: () => new Promise((done) => {
+      const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: IMPORT_TYPES.map((x) => `.${x}`).join(',') })
+      input.onchange = async () => done(await Promise.all([...(input.files ?? [])].map(async (f) => ({ name: f.name, text: textOf(new Uint8Array(await f.arrayBuffer())) }))))
+      input.oncancel = () => done(null)
+      input.click()
+    }),
+    runImport: async (actions) => {
+      for (const a of actions) dispatch(a as Action)
+    },
+    importOwn: async () => ({ ok: false, message: 'Import from the desktop app.' }),
+    exportAs: async (kind) => {
+      const { name, text } = exported(state, kind, Date.now())
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+      a.download = name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+      return name
+    },
     onAccount: () => () => {},
     onSync: () => () => {},
     ai: {

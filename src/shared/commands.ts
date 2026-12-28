@@ -237,7 +237,7 @@ const HOTKEY_WORDS: Partial<Record<HotkeyAction, string>> = {
 // ---- What can be done ----
 
 /** What only the shell of a computer can do. */
-export type Shell = 'sync' | 'update' | 'export' | 'import' | 'folder' | 'quit' | 'eyes' | 'sort' | 'redo' | 'corner-1' | 'corner-2' | 'corner-3' | 'corner-4'
+export type Shell = 'sync' | 'update' | 'export' | 'export-tasks' | 'export-markdown' | 'export-time' | 'folder' | 'quit' | 'eyes' | 'sort' | 'redo' | 'corner-1' | 'corner-2' | 'corner-3' | 'corner-4'
 /** Somewhere in the deck, a key pressed once it is there, and a section of Settings looked for by its title. */
 export interface Page { tab: Tab; area?: AreaId; press?: string; title?: string; card?: 'keymap' | 'news' | 'feedback' }
 
@@ -322,7 +322,10 @@ export const DEEDS: Record<string, Deed> = {
   'do:sync': { title: 'Sync now', group: 'App', words: 'refresh, account, devices', only: 'app', shell: 'sync' },
   'do:update': { title: 'Check for an update', group: 'App', words: 'version, upgrade, new build', only: 'app', shell: 'update' },
   'do:export': { title: 'Export my data', group: 'App', words: 'backup, download, save, json', shell: 'export' },
-  'do:import': { title: 'Import a Mayorly export', group: 'App', words: 'restore, backup, json', shell: 'import' },
+  'do:import': { title: 'Import tasks', group: 'App', words: 'move in, restore, backup, json, csv, todoist, ticktick, things, outlook, microsoft to do, google tasks, reminders, mayorly export', page: { tab: 'Settings', area: 'account', title: 'From another app' } },
+  'do:exportTasks': { title: 'Export my tasks as CSV', group: 'App', words: 'spreadsheet, excel, numbers, download, move out', shell: 'export-tasks' },
+  'do:exportMarkdown': { title: 'Export my tasks as Markdown', group: 'App', words: 'text, notes, obsidian, download, move out', shell: 'export-markdown' },
+  'do:exportTime': { title: 'Export the time log as CSV', group: 'App', words: 'timesheet, hours, spreadsheet, excel, download', shell: 'export-time' },
   'do:folder': { title: 'Open the data folder', group: 'App', words: 'files, backups, logs', only: 'app', shell: 'folder' },
   'do:quit': { title: 'Quit Mayorly', group: 'App', words: 'close, exit', only: 'app', sure: 'The desk pauses and Mayorly closes. Enter again.', shell: 'quit' },
   'pet:1': { title: 'Pet to the top left', group: 'Pet', words: 'tomato, corner, move', shell: 'corner-1' },

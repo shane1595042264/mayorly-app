@@ -1,8 +1,11 @@
+import { tasksMarkdown } from '../../../shared/export'
+import { pasted, takenBack, type Pasted } from '../../../shared/import'
+import { isList } from '../../../shared/lines'
 import { useEffect, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, DotsSixVertical, Play, Rocket, Sparkle } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Check, Copy, DotsSixVertical, Play, Rocket, Sparkle } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, whenSaid, type Entry, type Id, type MayorlyState,
+  entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, whenSaid, type Action, type Entry, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
@@ -30,7 +33,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   useEffect(() => setIds(flow.map((e) => e.id)), [key])
 
   const [draft, setDraft] = useState('')
-  const filing = draft.trim() ? readLine(draft, s.ledgers, now, s.settings.calendar.tz) : null
+  const filing = draft.trim() ? readLine(draft, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) : null
   const filedTo = s.ledgers.find((l) => l.id === filing?.ledgerId)
 
   const today = startOfDay(now)
@@ -43,6 +46,10 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const clerkOn = aiReads(ai)
   const trayCount = flow.filter((e) => e.ledgerId === null).length
   const [sorting, setSorting] = useState(false)
+  /** The list just pasted, for as long as it can be taken back here. */
+  const [came, setCame] = useState<Pasted | null>(null)
+  const [copied, setCopied] = useState(false)
+  const copy = () => void navigator.clipboard.writeText(tasksMarkdown(s, { only: flow.map((e) => e.id), days: false })).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))
   const autoClassify = async () => {
     setSorting(true)
     try {
@@ -82,7 +89,17 @@ export function FlowTab({ s }: { s: MayorlyState }) {
         >
           <label htmlFor="flow-add" className="field-label caps">New entry</label>
           <div className="flow-add-row">
-            <input id="flow-add" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="career: tailor resume for the posting ~45" spellCheck={false} autoComplete="off" />
+            <input id="flow-add" value={draft} onChange={(e) => (setDraft(e.target.value), setCame(null))} placeholder="career: tailor resume for the posting ~45" spellCheck={false} autoComplete="off"
+              onPaste={(e) => {
+                const words = e.clipboardData.getData('text')
+                const found = isList(words) ? pasted(s, words, draft, Date.now(), () => crypto.randomUUID()) : null
+                if (!found) return
+                e.preventDefault()
+                for (const a of found.many) dispatch(a as Action)
+                setDraft('')
+                setCame(found)
+              }}
+            />
             <button
               type="button"
               className="btn"
@@ -96,12 +113,19 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <button type="button" className="btn" disabled={flow.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'blitz' })} title="Works down this list on the pomodoro timer: clear a task and the next one is on" {...tip('list.blitz', 'start the flow')}>
               <Play size={16} /> Start the flow
             </button>
+            <button type="button" className="icon-btn flow-copy" disabled={flow.length === 0} onClick={copy} aria-label="Copy the list as text" title="Copy the list as text">{copied ? <Check size={16} /> : <Copy size={16} />}</button>
           </div>
-          <p className="field-help">
+          {came && (
+            <p className="field-help" role="status">
+              Added {came.count} tasks from the list you pasted.{' '}
+              <button type="button" className="btn ghost small" onClick={() => { for (const a of [...takenBack({ actions: came.many }, s), ...came.one] as Action[]) dispatch(a); setCame(null) }}>One task with a checklist instead</button>
+            </p>
+          )}
+          {!came && <p className="field-help">
             {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : 'Prefix a ledger (legal:) or tag one (#dnc). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.'}
             {filing?.estimateMin ? `, est ${filing.estimateMin}m` : ''}
             {filing ? whenSaid(filing, now, s.settings.calendar.tz) : ''}
-          </p>
+          </p>}
         </form>
 
         {flow.length === 0 ? (

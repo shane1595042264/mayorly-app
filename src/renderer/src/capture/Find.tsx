@@ -4,7 +4,9 @@ import { MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { balance, dueText, findTasks, COUCH_COINS_PER_TOMATO, recentTasks, type FoundTask, type MayorlyState } from '@core/index'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { dispatch } from '../store'
-import { plan } from './Capture'
+import { isList } from '../../../shared/lines'
+import { pasted, type Pasted } from '../../../shared/import'
+import { ListCard, plan } from './Capture'
 import { tip } from '../lib/tips'
 import { useDraft } from '../lib/useDraft'
 
@@ -20,6 +22,7 @@ const titleOf = (f: FoundTask) => (f.kind === 'entry' ? f.entry.title : f.item.t
 export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
   const [text, setText] = useDraft('find', 'find-input')
   const [picked, setPicked] = useState(0)
+  const [list, setList] = useState<Pasted | null>(null)
   const query = text.trim()
   // Always a task here: Find starts what it makes, or adds it with Shift+Enter; orders to the clerk go to Capture.
   const create = useMemo(() => plan(text, s, { tasks: true }), [text, s])
@@ -69,6 +72,8 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
   const label = (id: string) => keysFor(id, s.settings).map(keyLabel).join(' / ')
   const coins = balance(s)
 
+  if (list) return <ListCard list={list} close={close} />
+
   return (
     <motion.div
       className="capture find"
@@ -95,6 +100,14 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
             setPicked(0)
           }}
           onKeyDown={onKey}
+          onPaste={(e) => {
+            const words = e.clipboardData.getData('text')
+            const found = isList(words) ? pasted(s, words, text, Date.now(), () => crypto.randomUUID()) : null
+            if (!found) return
+            e.preventDefault()
+            setText('')
+            setList(found)
+          }}
           placeholder="Search your tasks, or type a new one"
         />
       </div>

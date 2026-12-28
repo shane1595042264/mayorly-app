@@ -5,12 +5,15 @@ import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
 import type { AreaId } from '../../../shared/commands'
-import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus } from '../../../shared/bridge'
+import type { AiKeySync, AiProvider, AiPublic, AppInfo, BirthdayStatus, ClaudeHookStatus, SignedIn } from '../../../shared/bridge'
 import { DEFAULT_THRESHOLD, TRIALS } from '../../../shared/ai/tuning'
 import { AGENT_NAME } from '../../../shared/aiswitch'
 import { untilText, webAllOff, WEB_FOR, WEB_FOREVER, webNext, webOf, webSet, WEB_TRIGGERS, webUntil } from '../../../shared/weboff'
 import { builtOn } from '../../../shared/build'
 import { bridge } from '../bridge'
+import type { ExportKind } from '../../../shared/export'
+import { doneWords, takenBack, type ImportFile, type Plan } from '../../../shared/import'
+import { ImportFiles } from './ImportCard'
 import { hotkeyLabel, IS_MAC } from '../lib/keys'
 import { useHotkeyCapture } from '../lib/keyCapture'
 import { actionFor, GLOBAL_ACTIONS, keymapOpen, RULE_HOTKEYS } from '../lib/keymap'
@@ -333,7 +336,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           <Area id="account" title={kind === 'electron' ? 'Account and data' : 'Your data'} open={area}>
             {kind === 'electron' && <AccountRow />}
-            <DataRows kind={kind} openNotes={openNotes} />
+            <DataRows s={s} kind={kind} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
           </Area>
 
@@ -463,6 +466,43 @@ function ElsewhereNote({ choice, instead }: { choice: AlarmChoice; instead: Alar
   return <p className="field-help alarm-note">{choice.customName} is a file on another computer. This one plays {name}.</p>
 }
 
+const mb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} kB` : `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`)
+const SYSTEM: Record<string, string> = { mac: 'Mac', windows: 'Windows PC', linux: 'Linux', ios: 'iPhone' }
+
+/** Every device signed in and every assistant connected, one of which can be let go alone. */
+function SignedInList({ now }: { now: number }) {
+  const [list, setList] = useState<SignedIn | null>(null)
+  const [sure, setSure] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const read = () => bridge.signedIn().then((x) => (setList(x), setError(null))).catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : String(e)))
+  const [open, setOpen] = useState(false)
+  const end = (id: string) => (sure === id ? void bridge.endSession(id).then(read, read).finally(() => setSure(null)) : setSure(id))
+  const seen = (at: string) => {
+    const m = Math.round((now - Date.parse(at)) / 60_000)
+    return m < 60 ? 'seen within the hour' : m < 1440 ? `seen ${Math.round(m / 60)} h ago` : `seen ${Math.round(m / 1440)} ${Math.round(m / 1440) === 1 ? 'day' : 'days'} ago`
+  }
+  const rows = list && [
+    ...list.devices.map((d) => ({ id: d.id, name: d.name ?? SYSTEM[d.system ?? ''] ?? 'A device', what: [d.name && SYSTEM[d.system ?? ''], d.here ? 'this device' : seen(d.seen)].filter(Boolean).join(', '), here: d.here })),
+    ...list.assistants.map((a) => ({ id: a.id, name: a.name, what: `connected assistant, ${seen(a.seen)}`, here: false })),
+  ]
+  return (
+    <div className="signed-in" data-setting="Who is signed in, devices, sessions, sign out one device, connected assistants">
+      <button type="button" className="btn ghost" aria-expanded={open} onClick={() => (setOpen(!open), !open && void read())}>{open ? 'Hide who is signed in' : 'Who is signed in'}</button>
+      {open && error && <span className="field-error">{error}</span>}
+      {open && rows && (rows.length ? (
+        <ul className="signed-in-list">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <span><b>{r.name}</b> <span className="field-help">{r.what}</span></span>
+              {!r.here && <button type="button" className={`btn small ${sure === r.id ? 'warn' : 'ghost'}`} onClick={() => end(r.id)} onBlur={() => setSure(null)}>{sure === r.id ? 'Confirm: sign out' : 'Sign out'}</button>}
+            </li>
+          ))}
+        </ul>
+      ) : <span className="field-help">Nobody else yet. A device signed in before this version shows up within about three weeks.</span>)}
+    </div>
+  )
+}
+
 function AccountRow() {
   const account = useAccount()
   const sync = useSyncStatus()
@@ -512,7 +552,7 @@ function AccountRow() {
             <span>{account.name ?? account.email}</span>
             {account.name && <span className="field-help">{account.email}</span>}
           </div>
-          <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{line}</span>
+          <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{line}{sync.bytes && sync.limit ? `${line ? ', ' : ''}${mb(sync.bytes)} of ${mb(sync.limit)}` : ''}</span>
           <div className="form-actions">
             <button className="btn" onClick={() => void bridge.signOut()}>Sign out</button>
             <button className="btn ghost" title="Every signed-in machine, this one included" onClick={() => void bridge.signOutEverywhere().catch((e) => setError(e instanceof Error ? e.message : String(e)))}>Sign out everywhere</button>
@@ -529,9 +569,11 @@ function AccountRow() {
               <span className="field-help">Signs Mayorly on your phone in to this account with a one-time code.</span>
             )}
           </div>
+          <SignedInList now={now} />
         </div>
       ) : (
         <div className="account">
+          {sync.endedAt && <span className="field-help field-error">{sync.message}</span>}
           <button className="btn primary" onClick={() => void signIn()} disabled={busy}>
             <GoogleLogo size={16} weight="bold" aria-hidden />
             {busy ? 'Waiting for the browser' : 'Sign in with Google'}
@@ -573,26 +615,56 @@ function DeleteAccountRow() {
 }
 
 /** Where the data is, a way out and a way back in; then which build this is. */
-function DataRows({ kind, openNotes }: { kind: 'electron' | 'web'; openNotes: () => void }) {
+function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 'web'; openNotes: () => void }) {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [files, setFiles] = useState<ImportFile[] | null>(null)
+  /** What the last import made, for as long as this page is open. */
+  const [undo, setUndo] = useState<Plan | null>(null)
+  const plain = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : String(e))
+  const pick = () => bridge.pickImport().then((f) => f?.length && setFiles(f)).catch((e: unknown) => setMsg(plain(e)))
+  const save = (k: ExportKind) => bridge.exportAs(k).then((p) => setMsg(p ? `Exported to ${p}` : null)).catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))
   useEffect(() => void bridge.getInfo().then(setInfo), [])
   return (
     <>
       <Row
         title="Your data"
         desc={kind === 'electron'
-          ? 'One file on this machine, with a copy a day in backups beside it. Export writes the same JSON anywhere; import replaces what is here, after another copy to backups.'
+          ? 'One file on this machine, with a copy a day in backups beside it. Export writes the same JSON anywhere. Import puts one together with what is here, or in its place, after another copy to backups.'
           : 'In this browser. Export downloads it as JSON.'}
         setting="export, import, backup, json, file, data folder"
       >
         {kind === 'electron' && info?.dataDir && <p className="field-help mono setting-path">{info.dataDir}</p>}
         <div className="form-actions">
-          <button className="btn" onClick={() => void bridge.exportState().then((p) => setMsg(p ? `Exported to ${p}` : null))}>Export</button>
-          {kind === 'electron' && <button className="btn ghost" onClick={() => void bridge.importState().then((r) => setMsg(r.message || null))}>Import</button>}
+          <button className="btn" onClick={() => void bridge.exportState().then((p) => setMsg(p ? `Exported to ${p}` : null)).catch((e: unknown) => setMsg(`Could not write the file: ${plain(e)}`))}>Export</button>
+          {kind === 'electron' && <button className="btn ghost" onClick={() => void pick()}>Import</button>}
         </div>
-        {msg && <p className="field-help">{msg}</p>}
+        <p className="field-help">Not in it: AI keys, sign-ins to calendars and accounts, and sounds you uploaded. They stay on this computer.</p>
       </Row>
+      <Row title="From another app" desc="Todoist, TickTick, Microsoft To Do, Things, Google Tasks, Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made." setting="import, move in, todoist, ticktick, outlook, microsoft to do, things, google tasks, reminders, csv, markdown, ics, json">
+        <div className="form-actions"><button className="btn" onClick={() => void pick()}>Choose files</button></div>
+      </Row>
+      <Row title="Take your tasks out" desc="Files other programs open. The time log has a line for each run of the timer." setting="export, move out, csv, excel, markdown, time log, timesheet">
+        <div className="form-actions">
+          <button className="btn" onClick={() => void save('tasks')}>Tasks, CSV</button>
+          <button className="btn" onClick={() => void save('markdown')}>Tasks, Markdown</button>
+          <button className="btn" onClick={() => void save('time')}>Time log, CSV</button>
+        </div>
+        {msg && (
+          <p className="field-help" role="status">
+            {msg}{' '}
+            {undo && <button className="btn ghost small" onClick={() => void bridge.runImport(takenBack(undo, s)).then(() => (setUndo(null), setMsg('Taken back. The tasks are in the trash.')))}>Undo</button>}
+          </p>
+        )}
+      </Row>
+      {files && (
+        <ImportFiles
+          s={s} files={files}
+          onCancel={() => setFiles(null)}
+          onImport={(plan) => void bridge.runImport(plan.actions).then(() => (setUndo(plan), setMsg(doneWords(plan))), (e: unknown) => setMsg(plain(e))).finally(() => setFiles(null))}
+          onMayorly={(state, how) => void bridge.importOwn(state, how).then((r) => (setUndo(null), setMsg(r.message)), (e: unknown) => setMsg(plain(e))).finally(() => setFiles(null))}
+        />
+      )}
       {info && (
         <Row title="Version" desc="Which build this is, and what changed in it." setting="version, build, update, what changed, release notes">
           <p className="field-help build-line">

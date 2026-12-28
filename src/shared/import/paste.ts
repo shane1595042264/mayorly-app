@@ -1,6 +1,6 @@
 import { choreLine, choreToday, prefixClerk, type Action, type Epoch, type Id, type MayorlyState } from '../../core/index'
 import { listOf } from '../lines'
-import { planOf, type ImportAction, type ImportItem, type PlanAction } from './plan'
+import { planOf, type ImportItem, type PlanAction } from './plan'
 import { blankRow, type Row } from './rows'
 import { readText } from './text'
 
@@ -42,7 +42,7 @@ export function pasted(s: MayorlyState, text: string, typed: string, now: Epoch,
   // A ledger is made by whoever imports a file and sees it, never by a paste.
   const known = (group: string | null) => !!group && s.ledgers.some((l) => [l.name, l.code].some((x) => x.toLowerCase() === group.trim().toLowerCase()))
   const to = Object.fromEntries(tasks.filter((r) => r.group && !known(r.group)).map((r) => [r.group!.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim(), { kind: 'tray' as const }]))
-  const own = (actions: PlanAction[]): PlanAction[] => actions.map((a) => (a.type === 'entry/import' ? { ...a, items: (a as ImportAction).items.map((x) => ({ ...x, id: newId() })) } as unknown as Action : a))
+  const own = (actions: PlanAction[]): PlanAction[] => actions.map((a) => (a.type === 'entry/import' ? { ...a, items: a.items.map((x) => ({ ...x, id: newId() })) } as unknown as Action : a))
   const come = (r: Row[]) => own(planOf(s, { kind: 'text', rows: r }, { to, again: true, done: true, repeats: 'once' }, now).actions)
 
   const list = listOf(text)
@@ -62,4 +62,4 @@ export function pasted(s: MayorlyState, text: string, typed: string, now: Epoch,
 }
 
 /** The tasks among them, for whoever puts the first one on the desk. */
-export const tasksIn = (actions: PlanAction[]): ImportItem[] => actions.flatMap((a) => (a.type === 'entry/import' ? (a as ImportAction).items : []))
+export const tasksIn = (actions: PlanAction[]): ImportItem[] => actions.flatMap((a) => (a.type === 'entry/import' ? a.items : []))

@@ -1,3 +1,5 @@
+import type { ExportKind } from './export'
+import type { ImportFile, PlanAction } from './import'
 import type { Told } from './tell'
 import type { UndoNote } from './undo'
 import type { RingAnswer, RingsShow } from './ringer'
@@ -370,6 +372,12 @@ export interface CodexHookStatus {
   error: string | null
 }
 
+/** `system`: mac, windows, linux or ios. Times as the server writes them. */
+export interface SignedIn {
+  devices: { id: string; name: string | null; system: string | null; since: string; seen: string; here: boolean }[]
+  assistants: { id: string; name: string; since: string; seen: string }[]
+}
+
 export interface Bridge {
   kind: 'electron' | 'web'
   alarms: {
@@ -409,6 +417,9 @@ export interface Bridge {
   deleteAccount(): Promise<void>
   /** Every session of the account stops working, this one included. */
   signOutEverywhere(): Promise<void>
+  /** The devices signed in to the account and the assistants connected to it; `endSession` signs one of them out. */
+  signedIn(): Promise<SignedIn>
+  endSession(id: string): Promise<void>
   /** A one-time code that signs a phone in to this account: eight characters, ten minutes. */
   linkPhone(): Promise<{ code: string; expiresAt: string }>
   /** The admin page (shared/admin.ts): who files without the free limit. Admins only; the server checks. */
@@ -436,7 +447,14 @@ export interface Bridge {
   /** Writes the whole state as JSON where the user says; the path, or null when cancelled. */
   exportState(): Promise<string | null>
   /** Replaces the state with a JSON export the user picks, after a backup. */
-  importState(): Promise<{ ok: boolean; message: string }>
+  /** Files of another app, picked by the person and read as text; null when they picked none. */
+  pickImport(): Promise<ImportFile[] | null>
+  /** What an import comes to, carried out in one go after a copy to backups. */
+  runImport(actions: PlanAction[]): Promise<void>
+  /** Mayorly's own data out of such a file: put together with what is here, where what is here now wins, or in the place of it. */
+  importOwn(state: unknown, how: 'merge' | 'replace'): Promise<{ ok: boolean; message: string }>
+  /** The tasks or the time log, written where the user says; the path, or null when cancelled. Throws when it cannot be written. */
+  exportAs(kind: ExportKind): Promise<string | null>
   onAccount(fn: (account: Account | null) => void): () => void
   onSync(fn: (status: SyncStatus) => void): () => void
   /** The AI clerk's keys and settings. Every call returns the whole public state. */
@@ -671,6 +689,8 @@ export const IPC = {
   signOut: 'mayorly:sign-out',
   deleteAccount: 'mayorly:delete-account',
   signOutEverywhere: 'mayorly:sign-out-everywhere',
+  signedIn: 'mayorly:signed-in',
+  endSession: 'mayorly:end-session',
   linkPhone: 'mayorly:link-phone',
   adminPeople: 'mayorly:admin-people',
   adminAdd: 'mayorly:admin-add',
@@ -684,7 +704,10 @@ export const IPC = {
   whatsNew: 'mayorly:whats-new',
   seenBuild: 'mayorly:seen-build',
   exportState: 'mayorly:export-state',
-  importState: 'mayorly:import-state',
+  pickImport: 'mayorly:pick-import',
+  runImport: 'mayorly:run-import',
+  importOwn: 'mayorly:import-own',
+  exportAs: 'mayorly:export-as',
   account: 'mayorly:account',
   sync: 'mayorly:sync',
   aiGet: 'mayorly:ai-get',

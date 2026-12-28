@@ -78,6 +78,22 @@ export interface Entry {
   offCalendar?: boolean
 }
 
+/** A task as another app or a pasted list had it, for `entry/import`. A checklist line that begins with "[x] " is ticked. */
+export interface ImportItem {
+  id: Id
+  title: string
+  ledgerId: Id | null
+  notes: string
+  due: Epoch | null
+  notBefore: Epoch | null
+  checklist: string[]
+  estimateMin: number | null
+  rush: boolean
+  createdAt?: Epoch
+  /** Done there already: it comes in cleared, and pays nothing. */
+  doneAt?: Epoch
+}
+
 /** A deleted entry, everything it was and when it went. Kept thirty days, then gone for good. */
 export interface TrashedEntry extends Entry {
   deletedAt: Epoch

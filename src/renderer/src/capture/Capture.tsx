@@ -4,13 +4,15 @@ import { useDraft } from '../lib/useDraft'
 import { CaretRight, Check, Prohibit, Question, Sparkle } from '@phosphor-icons/react'
 import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type MayorlyState } from '@core/index'
 import { oftenText } from '../../../shared/chores'
+import { pasted, takenBack, type Pasted, type PlanAction } from '../../../shared/import'
+import { isList } from '../../../shared/lines'
 import { looksLikeInstruction, stripInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { bridge } from '../bridge'
 import { askCalendar } from '../lib/calendarAsk'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { ArtIcon } from '../lib/Pixel'
 import { readerWords } from '../../../shared/ask'
-import { aiOn, dispatch, useAi } from '../store'
+import { aiOn, current, dispatch, useAi } from '../store'
 
 // The command line. Plain text is an entry for the clerk to file. A leading slash
 // is an order:  /ss legal 25, dance 20 x3   /pomo dance   /flow   /hold   /stand
@@ -88,7 +90,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
     return { tone: 'order', text: `Clerk: ${stripInstruction(text)}`, instruct: text }
   }
 
-  const f = readLine(text, s.ledgers, Date.now(), s.settings.calendar.tz)
+  const f = readLine(text, s.ledgers, Date.now(), s.settings.calendar.tz, s.settings.reminders.morningMin)
   if (f.leisure) {
     return {
       tone: 'file',
@@ -120,6 +122,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   const [flash, setFlash] = useState(0)
   const { reads } = useAi()
   const [order, setOrder] = useState<{ line: string; plan: InstructionPlan | null } | null>(null)
+  const [list, setList] = useState<Pasted | null>(null)
 
   const instruct = async (line: string, startNow: boolean) => {
     setOrder({ line, plan: null })
@@ -148,6 +151,7 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
     if (!keepOpen) close()
   }
 
+  if (list) return <ListCard list={list} close={close} />
   if (order) return <OrderCard order={order} close={close} again={() => setOrder(null)} />
 
   return (
@@ -172,6 +176,15 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           autoComplete="off"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            // One line of text has no line breaks to keep: a list in it became one long title.
+            const words = e.clipboardData.getData('text')
+            const found = isList(words) ? pasted(s, words, text, Date.now(), () => crypto.randomUUID()) : null
+            if (!found) return
+            e.preventDefault()
+            setText('')
+            setList(found)
+          }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.repeat) return
             if (e.key === 'Escape') close()
@@ -195,6 +208,54 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           <span><i className="key">Esc</i> Close</span>
         </footer>
       </div>
+    </motion.div>
+  )
+}
+
+/** A pasted list: each line a task, or one task with the lines under it. What was done can be undone while the card is up. */
+export function ListCard({ list, close }: { list: Pasted; close: () => void }) {
+  const [did, setDid] = useState<PlanAction[] | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
+  const add = (actions: PlanAction[]) => {
+    for (const a of actions) void dispatch(a as Action)
+    setDid(actions)
+    timer.current = setTimeout(close, ORDER_LINGER_MS)
+  }
+  const undo = () => {
+    const s = current()
+    if (did && s) for (const a of takenBack({ actions: did }, s)) void dispatch(a)
+    close()
+  }
+  return (
+    <motion.div className="capture" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16, transition: { duration: 0.15 } }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
+      <span className="capture-label caps">Capture</span>
+      <div
+        className="order-card" role="dialog" aria-label="A pasted list" tabIndex={-1} ref={(el) => el?.focus()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') close()
+          else if (e.key === 'Enter' && e.target === e.currentTarget && !e.repeat) {
+            e.preventDefault()
+            if (did) close()
+            else add(e.shiftKey ? list.one : list.many)
+          } else if (e.key === 'u' && did) undo()
+        }}
+      >
+        <p className="order-line">{did ? (did === list.one ? `Added ${list.title}, with ${list.count} on its checklist` : `Added ${list.count} tasks`) : `A list with ${list.count} things on it`}</p>
+        <div className="form-actions">
+          {did ? <button type="button" className="btn ghost" onClick={undo}>Undo</button> : (
+            <>
+              <button type="button" className="btn primary" onClick={() => add(list.many)}>Add {list.count} tasks</button>
+              <button type="button" className="btn" onClick={() => add(list.one)}>One task with a checklist</button>
+            </>
+          )}
+          <button type="button" className="btn ghost" onClick={close}>{did ? 'Close' : 'Cancel'}</button>
+        </div>
+      </div>
+      <footer className="hint-row">
+        {did ? <span><i className="key">U</i> Undo</span> : <><span><i className="key">Enter</i> {list.count} tasks</span><span><i className="key">Shift+Enter</i> One task</span></>}
+        <span><i className="key">Esc</i> Close</span>
+      </footer>
     </motion.div>
   )
 }

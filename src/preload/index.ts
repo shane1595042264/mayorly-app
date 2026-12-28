@@ -34,6 +34,8 @@ const bridge: Bridge = {
   signOut: () => ipcRenderer.invoke(IPC.signOut),
   deleteAccount: () => ipcRenderer.invoke(IPC.deleteAccount),
   signOutEverywhere: () => ipcRenderer.invoke(IPC.signOutEverywhere),
+  signedIn: () => ipcRenderer.invoke(IPC.signedIn),
+  endSession: (id) => ipcRenderer.invoke(IPC.endSession, id),
   linkPhone: () => ipcRenderer.invoke(IPC.linkPhone),
   admin: {
     people: () => ipcRenderer.invoke(IPC.adminPeople),
@@ -49,7 +51,10 @@ const bridge: Bridge = {
   whatsNew: () => ipcRenderer.invoke(IPC.whatsNew),
   seenBuild: () => ipcRenderer.send(IPC.seenBuild),
   exportState: () => ipcRenderer.invoke(IPC.exportState),
-  importState: () => ipcRenderer.invoke(IPC.importState),
+  pickImport: () => ipcRenderer.invoke(IPC.pickImport),
+  runImport: (actions) => ipcRenderer.invoke(IPC.runImport, actions),
+  importOwn: (state, how) => ipcRenderer.invoke(IPC.importOwn, state, how),
+  exportAs: (kind) => ipcRenderer.invoke(IPC.exportAs, kind),
   onAccount: (fn) => sub(IPC.account, fn),
   onSync: (fn) => sub(IPC.sync, fn),
   ai: {

@@ -107,7 +107,8 @@ describe('a task on its way through the ledgers', () => {
 describe('a list from somewhere else', () => {
   it('comes in whole, once', () => {
     const w = world()
-    const items = [{ id: 'x:1', title: '  Renew   the passport ', ledgerId: w.s.ledgers[1].id, notes: 'at the office', due: day('2027-02-01'), checklist: ['photo', ' ', 'form'], estimateMin: 40, rush: true, createdAt: NOW - 86_400_000 }, { id: 'x:2', title: '' }, { id: 'x:3', title: 'Call Dana', ledgerId: 'gone' }]
+    const plain = { ledgerId: null, notes: '', due: null, notBefore: null, checklist: [], estimateMin: null, rush: false }
+    const items = [{ ...plain, id: 'x:1', title: '  Renew   the passport ', ledgerId: w.s.ledgers[1].id, notes: 'at the office', due: day('2027-02-01'), checklist: ['photo', ' ', 'form'], estimateMin: 40, rush: true, createdAt: NOW - 86_400_000 }, { ...plain, id: 'x:2', title: '' }, { ...plain, id: 'x:3', title: 'Call Dana', ledgerId: 'gone' }]
     w.do({ type: 'entry/import', items }).do({ type: 'entry/import', items })
     expect(w.s.entries).toHaveLength(2)
     expect(w.s.entries[0]).toMatchObject({ id: 'x:1', title: 'Renew the passport', notes: 'at the office', due: day('2027-02-01'), estimateMin: 40, rush: true, createdAt: NOW - 86_400_000 })

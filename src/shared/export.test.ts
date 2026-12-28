@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, type Entry, type Ledger, type MayorlyState } from '../core/index'
 import { exported, tasksCsv, tasksMarkdown, timeCsv } from './export'
-import { planOf, read, type ImportAction, type ImportItem } from './import'
+import { planOf, read, type ImportItem } from './import'
 import { parseCsv } from './import/csv'
 
 const TZ = 'America/Chicago'
@@ -42,7 +42,7 @@ function back(text: string, name: string): ImportItem[] {
   const fresh = { ...s, entries: [], trash: [], leisure: [], segments: [] }
   const got = read(text, name, { today: '2026-12-28', tz: TZ })
   expect(got.unread).toEqual([])
-  return planOf(fresh, got, { done: true }, NOW).actions.flatMap((a) => (a.type === 'entry/import' ? (a as ImportAction).items : []))
+  return planOf(fresh, got, { done: true }, NOW).actions.flatMap((a) => (a.type === 'entry/import' ? a.items : []))
 }
 const same = (e: Entry) => ({
   title: e.title, ledgerId: e.ledgerId, due: e.due ?? null, notBefore: e.notBefore ?? null, notes: e.notes ?? '', estimateMin: e.estimateMin, rush: e.rush === true,

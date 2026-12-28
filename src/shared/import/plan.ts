@@ -1,4 +1,4 @@
-import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, LEDGER_CAP, type Action, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe } from '../../core/index'
+import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, BATCH_MAX, LEDGER_CAP, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe } from '../../core/index'
 import type { Step } from '../lines'
 import { distinctTheme } from '../themes'
 import { zonedEpoch } from '../windows'
@@ -7,28 +7,9 @@ import { KIND_NAMES, noted, type Kind, type Read, type Row, type When } from './
 // What the tasks of another app come to here (pure): where each of its projects goes, which of them are here already, what
 // repeats, and the actions that make it so. Nothing is made before a person has seen it (`deck/ImportCard.tsx`).
 
-/** A task as the reducer takes it in, `entry/import`. A checklist line that begins with "[x] " is ticked already. */
-export interface ImportItem {
-  id: Id
-  title: string
-  ledgerId: Id | null
-  notes: string
-  due: Epoch | null
-  notBefore: Epoch | null
-  checklist: string[]
-  estimateMin: number | null
-  rush: boolean
-  createdAt?: Epoch
-  /** Only on one that was done already, brought along because somebody asked for those too. */
-  doneAt?: Epoch
-}
-export interface ImportAction {
-  type: 'entry/import'
-  items: ImportItem[]
-}
-/** A new ledger with the id its tasks are filed under, so that all of it goes in one breath. */
-type NewLedger = Extract<Action, { type: 'ledger/create' }> & { id: Id }
-export type PlanAction = Action | NewLedger | ImportAction
+export type { ImportItem }
+export type ImportAction = Extract<Action, { type: 'entry/import' }>
+export type PlanAction = Action
 
 /** Where the tasks of a group go. `skip`: nowhere, they are left out. */
 export type To = { kind: 'ledger'; id: Id } | { kind: 'new' } | { kind: 'tray' } | { kind: 'skip' }
@@ -214,7 +195,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     codes.push(code)
     themes.push(theme)
     made.set(key, { id, code })
-    const create: NewLedger = { type: 'ledger/create', id, name: cut(name!.replace(/\s+/g, ' ').trim(), 60), code, criterion: `What was in "${cut(name!.trim(), 60)}" in ${app}.`, glyph: GLYPHS.find(([re]) => re.test(name!))?.[1] ?? 'folder', theme }
+    const create: Action = { type: 'ledger/create', id, name: cut(name!.replace(/\s+/g, ' ').trim(), 60), code, criterion: `What was in "${cut(name!.trim(), 60)}" in ${app}.`, glyph: GLYPHS.find(([re]) => re.test(name!))?.[1] ?? 'folder', theme }
     actions.push(create)
   }
   const ledgerOf = (key: string): { id: Id; code: string; name: string } | null => {
@@ -299,7 +280,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     })
     put(key, { row, as: 'task', why })
   }
-  if (items.length) back.push({ type: 'entry/import', items } as unknown as Action)
+  if (items.length) back.push({ type: 'entry/import', items })
   actions.push(...back)
 
   const out: Record<LeftOut, number> = { done: 0, here: 0, before: 0, twice: 0, skip: 0 }
@@ -324,7 +305,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
 
 /** What was brought in, said once it is: "Imported 200 tasks into 5 ledgers, 12 of them in the tray, and 3 chores." */
 export function doneWords(p: Plan): string {
-  const items = p.actions.flatMap((a) => (a.type === 'entry/import' ? (a as ImportAction).items : []))
+  const items = p.actions.flatMap((a) => (a.type === 'entry/import' ? a.items : []))
   const ledgers = new Set(items.map((x) => x.ledgerId).filter(Boolean)).size
   const tray = items.filter((x) => x.ledgerId === null && x.doneAt === undefined).length
   const parts = [
@@ -336,9 +317,12 @@ export function doneWords(p: Plan): string {
   return `Imported ${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(', ')}${parts.length > 2 || parts[0].includes(',') ? ',' : ''} and ${parts.at(-1)}`}.`
 }
 
+/** So many as one step takes. */
+const inPieces = (ids: Id[]) => Array.from({ length: Math.ceil(ids.length / BATCH_MAX) }, (_, i) => ids.slice(i * BATCH_MAX, (i + 1) * BATCH_MAX))
+
 /** An import taken back (Undo): what it made and nobody worked on since goes, the tasks to the trash, and a new ledger once nothing is on it. */
 export function takenBack(p: { actions: PlanAction[] }, s: MayorlyState): Action[] {
-  const ids = new Set(p.actions.flatMap((a) => (a.type === 'entry/import' ? (a as ImportAction).items.map((x) => x.id) : [])))
+  const ids = new Set(p.actions.flatMap((a) => (a.type === 'entry/import' ? a.items.map((x) => x.id) : [])))
   const going = s.entries.filter((e) => ids.has(e.id) && !s.segments.some((seg) => seg.entryId === e.id))
   const gone = new Set(going.map((e) => e.id))
   const titles = new Set(p.actions.flatMap((a) => (a.type === 'chore/add' ? [a.title.toLowerCase()] : [])))
@@ -346,7 +330,7 @@ export function takenBack(p: { actions: PlanAction[] }, s: MayorlyState): Action
   const ledgers = new Set(p.actions.flatMap((a) => (a.type === 'ledger/create' && 'id' in a ? [a.id] : [])))
   const couch = p.actions.flatMap((a) => (a.type === 'leisure/add' ? [same(a.title)] : []))
   return [
-    ...going.map((e): Action => ({ type: 'entry/delete', id: e.id })),
+    ...inPieces(going.map((e) => e.id)).map((some): Action => ({ type: 'entry/batch', ids: some, to: 'delete' })),
     ...choresOf(s).filter((c) => titles.has(c.title.toLowerCase()) && c.doneAt === null).map((c): Action => ({ type: 'chore/remove', id: c.id })),
     ...s.recipes.filter((r) => recipes.has(r.id)).map((r): Action => ({ type: 'recipe/remove', id: r.id })),
     ...s.leisure.filter((x) => couch.includes(same(x.title)) && x.archivedAt === null && !s.segments.some((seg) => seg.leisureId === x.id)).map((x): Action => ({ type: 'leisure/delete', id: x.id })),

@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
-import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode } from '../shared/bridge'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
@@ -13,6 +13,8 @@ import { KNOBS, ownKeysOf, stepOf, valueOf, type On, type Shell } from '../share
 import { AiClerk, KeyCheckError } from '../shared/ai/service'
 import { modelName } from '../shared/ask'
 import { makeCapture } from '../shared/capture'
+import { exported, type ExportKind } from '../shared/export'
+import { IMPORT_BYTES, IMPORT_TYPES, textOf, type ImportFile, type PlanAction } from '../shared/import'
 import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
 import { makeUndo } from '../shared/undo'
@@ -65,7 +67,8 @@ import { keyGuard, type KeyGuard } from './keyguard'
 import { Overlay } from './overlay'
 import { Store } from './store'
 import { createTray } from './tray'
-import { installUpdates } from './updates'
+import { bootGuard, safeMode, type BootGuard } from './bootguard'
+import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
@@ -118,11 +121,21 @@ if (!primary) {
   })
 } else {
   app.setAppUserModelId('app.mayorly')
-  void app.whenReady().then(boot)
+  void app.whenReady().then(boot).catch((err: unknown) => {
+    console.error('[boot] broke off:', err)
+    // Half an app would stay, with no tomato and no menu, and hold the lock. It starts again instead, and the second time
+    // in a row ends in safe mode (bootguard.ts).
+    if (!started?.counted) return
+    app.relaunch()
+    app.exit(1)
+  })
 }
 
 /** A shortcut as this system's keyboard has it. */
 const keyName = (a: string) => (process.platform === 'darwin' ? a.replace('Ctrl', 'Control').replace('Alt', 'Option') : a)
+
+/** This start, until the HUD has been up for half a minute (bootguard.ts). None in a run from the code, which is cut short all day. */
+let started: BootGuard | null = null
 
 function boot() {
   if (process.platform === 'darwin') {
@@ -136,6 +149,9 @@ function boot() {
   pages.defaultSession.setPermissionRequestHandler((_page, permission, done) => done(permission !== 'media'))
   const dataDir = app.getPath('userData')
   installLog(dataDir)
+  // A build that died at its last two starts runs nothing but the updater now.
+  if (app.isPackaged) started = bootGuard(join(dataDir, 'boot.json'), BUILD_ID)
+  if (started?.safe) return void safeMode(dataDir)
   const store = new Store(dataDir)
   // This computer's id for the desk: made once, kept beside the save. The id file is ours, so a
   // missing or unreadable one is simply made again (this computer then counts as a new device).
@@ -715,7 +731,11 @@ function boot() {
   setInterval(() => void clerk.heal().then((back) => back > 0 && tune()), 2 * 60_000)
   setTimeout(() => void consolidate(), 2 * 60_000)
   setInterval(() => void consolidate(), 6 * 3_600_000)
-  ipcMain.handle(IPC.getState, () => engine.state)
+  ipcMain.handle(IPC.getState, (e) => {
+    // The HUD's page runs and asks for what to show: half a minute of that is a good start.
+    if (e.sender === overlay.win.webContents) started?.loaded()
+    return engine.state
+  })
   // Everything the pages send is something a person did here.
   ipcMain.handle(IPC.dispatch, (_e, action: Action) => {
     if (action.type === 'entry/capture') return captureLine(action.text, !!action.start)
@@ -831,7 +851,22 @@ function boot() {
   // Account and sync. The session lives encrypted in userData; the sync loop pushes
   // this machine's state and takes the server's when another machine wrote first.
   const sessions = new SessionStore(dataDir, seal)
-  const sync = new Sync(engine, config.apiUrl, dataDir, (st) => send(IPC.sync, st))
+  // What stands between this computer and the account is said once by the pet too, since nobody opens Settings to look.
+  const syncTold = join(dataDir, 'sync-told.json')
+  const tellSync = (st: SyncStatus) => {
+    const what = st.endedAt ? `ended:${st.endedAt}` : st.refusedSince && Date.now() - st.refusedSince > 86_400_000 ? `refused:${st.refusedSince}` : null
+    if (!what || !st.message) return
+    try {
+      if (existsSync(syncTold) && JSON.parse(readFileSync(syncTold, 'utf8')).told === what) return
+      writeFileSync(syncTold, JSON.stringify({ told: what }))
+    } catch { /* said once more */ }
+    log.warn('[sync]', what.split(':')[0], st.message)
+    setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: st.message! }), 3000)
+  }
+  const sync = new Sync(engine, config.apiUrl, dataDir, (st) => {
+    send(IPC.sync, st)
+    tellSync(st)
+  }, hostname().replace(/\.local$/, ''))
   let session = accountsConfigured() ? sessions.load() : null
   const setSession = (s: typeof session) => {
     session = s
@@ -886,7 +921,7 @@ function boot() {
     const method = op === 'get' ? 'GET' : op === 'drop' ? 'DELETE' : 'POST'
     const res = await fetch(`${config.apiUrl}${path}`, { method, headers: { Authorization: `Bearer ${session.token}` } })
     if (res.status === 401) {
-      setSession(null)
+      sync.expired()
       throw new Error('The session has ended. Sign in again.')
     }
     if (!res.ok) throw new Error(`The server answered ${res.status}`)
@@ -899,7 +934,7 @@ function boot() {
     if (!session) throw new Error('Sign in first')
     const res = await fetch(`${config.apiUrl}/auth/link`, { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } })
     if (res.status === 401) {
-      setSession(null)
+      sync.expired()
       throw new Error('The session has ended. Sign in again.')
     }
     if (!res.ok) throw new Error(`The server answered ${res.status}`)
@@ -926,9 +961,22 @@ function boot() {
     const token = session?.token ?? null
     const r = await feedbackHistory(config.apiUrl, token)
     // The session this was asked with is over, as linkPhone finds out: unless another came meanwhile.
-    if (!r.ok && r.ended && token && session?.token === token) setSession(null)
+    if (!r.ok && r.ended && token && session?.token === token) sync.expired()
     return r
   })
+  // Who is signed in to the account, and one of them signed out.
+  const asAccount = async (path: string, method = 'GET') => {
+    if (!session) throw new Error('Sign in first')
+    const res = await fetch(`${config.apiUrl}${path}`, { method, headers: { Authorization: `Bearer ${session.token}` } })
+    if (res.status === 401) {
+      sync.expired()
+      throw new Error('The session has ended. Sign in again.')
+    }
+    if (!res.ok) throw new Error(`The server answered ${res.status}`)
+    return res.json()
+  }
+  ipcMain.handle(IPC.signedIn, () => asAccount('/auth/sessions') as Promise<SignedIn>)
+  ipcMain.handle(IPC.endSession, async (_e, id: string) => void (await asAccount(`/auth/sessions/${encodeURIComponent(id)}`, 'DELETE')))
   ipcMain.handle(IPC.deleteAccount, async () => {
     if (!session) return
     const res = await fetch(`${config.apiUrl}/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.token}` } })
@@ -970,25 +1018,50 @@ function boot() {
     }
   }
   ipcMain.handle(IPC.exportState, exportState)
-  const importState = async () => {
+  // Files of another app: read here, looked over in the card (deck/ImportCard.tsx), carried out below.
+  ipcMain.handle(IPC.pickImport, async (): Promise<ImportFile[] | null> => {
     dialogOpen = true
     try {
-      const r = await openDialog({ title: 'Import Mayorly data', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] })
-      if (r.canceled || !r.filePaths[0]) return { ok: false, message: '' }
-      const raw = JSON.parse(readFileSync(r.filePaths[0], 'utf8')) as unknown
-      const inner = raw && typeof raw === 'object' && 'state' in (raw as object) ? (raw as { state: unknown }).state : raw
-      const state = migrate(inner)
-      if (!state) return { ok: false, message: 'That file is not a Mayorly export.' }
-      engine.snapshot('before-import')
-      engine.dispatch({ type: 'sync/replace', state }, { cause: 'import', via: 'Imported a save' })
-      return { ok: true, message: `Imported ${state.entries.length} entries and ${state.ledgers.length} ledgers. The copy from before is in backups.` }
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+      const r = await openDialog({ title: 'Import tasks', filters: [{ name: 'Tasks from another app', extensions: IMPORT_TYPES }, { name: 'All files', extensions: ['*'] }], properties: ['openFile', 'multiSelections'] })
+      if (r.canceled || !r.filePaths.length) return null
+      return r.filePaths.map((path) => {
+        // The bytes of a spreadsheet or a picture say nothing as text; `read` says so by the name.
+        if (statSync(path).size > IMPORT_BYTES) throw new Error(`${basename(path)} is too big to be a list of tasks.`)
+        return { name: basename(path), text: textOf(readFileSync(path)) }
+      })
+    } finally {
+      dialogOpen = false
+    }
+  })
+  ipcMain.handle(IPC.runImport, (_e, actions: PlanAction[]) => {
+    engine.snapshot('before-import')
+    for (const a of actions) engine.act(a as Action, { cause: 'import', via: 'Imported tasks' })
+  })
+  ipcMain.handle(IPC.importOwn, (_e, raw: unknown, how: 'merge' | 'replace') => {
+    const file = migrate(raw)
+    if (!file) return { ok: false, message: 'That file is not a Mayorly export.' }
+    engine.snapshot('before-import')
+    // The file goes in as the copy that has not heard of anything since: `sync/merge` would have it the other way round, and an old title would win.
+    const state = how === 'replace' ? file : mergeStates(file, engine.state, null, engine.deviceId)
+    const had = engine.state.entries.length
+    engine.dispatch({ type: 'sync/replace', state }, { cause: 'import', via: 'Imported a save' })
+    return { ok: true, message: how === 'replace' ? `Imported ${state.entries.length} tasks and ${state.ledgers.length} ledgers. The copy from before is in backups.` : `Merged. ${engine.state.entries.length - had} tasks were not here. The copy from before is in backups.` }
+  })
+  const exportAs = async (kind: ExportKind): Promise<string | null> => {
+    dialogOpen = true
+    try {
+      const { name, text } = exported(engine.state, kind, Date.now())
+      const ext = kind === 'markdown' ? 'md' : 'csv'
+      const r = await saveDialog({ title: 'Export', defaultPath: name, filters: [{ name: ext === 'md' ? 'Markdown' : 'CSV', extensions: [ext] }] })
+      if (r.canceled || !r.filePath) return null
+      writeFileSync(r.filePath, text)
+      return r.filePath
     } finally {
       dialogOpen = false
     }
   }
-  ipcMain.handle(IPC.importState, importState)
+  ipcMain.handle(IPC.exportAs, (_e, kind: ExportKind) => exportAs(kind))
+  const saidExport = (file: string | null) => void (file && say({ phase: 'done', text: `Exported to ${basename(file)}` }))
 
   const hear = (events: HudEvent[]) => {
     send(IPC.events, events)
@@ -1370,8 +1443,10 @@ function boot() {
       say({ phase: 'working', text: 'Looking for an update' })
       void updates.check().then((text) => say({ phase: 'done', text }))
     },
-    export: () => void exportState().then((file) => file && say({ phase: 'done', text: `Exported to ${basename(file)}` })),
-    import: () => void importState().then((x) => x.message && say({ phase: 'done', text: x.message, oops: !x.ok })),
+    export: () => void exportState().then(saidExport),
+    'export-tasks': () => void exportAs('tasks').then(saidExport),
+    'export-markdown': () => void exportAs('markdown').then(saidExport),
+    'export-time': () => void exportAs('time').then(saidExport),
     folder: () => void shell.openPath(dataDir),
     quit: () => app.quit(),
     eyes: () => eyes.now(),
@@ -1827,10 +1902,19 @@ function boot() {
     await sync.flush()
     flushed = true
   }
+  // It did not go in. All of Mayorly is stopped by then, and a Mac has closed its windows, so what brings it back whole
+  // is a start of its own, which says what happened (failedBefore).
+  updates.onFailed = () => {
+    team.end()
+    plans.end()
+    app.relaunch()
+    app.exit(0)
+  }
   // An update put off with Later on a Mac goes in now, before anything is on screen. Nothing has
   // run yet, so there is nothing to save: stopping the engine here would stamp a heartbeat now
   // and count the hours the app was closed as desk time.
   if (updates.atLaunch) {
+    started?.clear()
     updates.beforeInstall = null
     void updates.install()
     return
@@ -1889,11 +1973,13 @@ function boot() {
   trayAgain = tray.again
   // A right click on the tomato: the tray's menu, Quit included, where the pointer is.
   ipcMain.on(IPC.petMenu, () => tray.popup(overlay.win))
+  overlay.win.webContents.on('render-process-gone', () => started?.died())
   overlay.load()
   // The first launch opens the deck, which starts on the shelf and says what the keys are.
   if (engine.fresh) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => command('deck'), 1200))
   // A save that could not be read: say which backup stood in, where the user will see it.
   if (engine.restoredFrom) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', text: `The save could not be read. Restored from ${engine.restoredFrom}; the original is parked beside it.` }), 2500))
+  if (updates.failedBefore) overlay.win.webContents.once('did-finish-load', () => setTimeout(() => say({ phase: 'done', oops: true, stay: 9000, text: DID_NOT_INSTALL }), 2500))
   engine.start()
   // What ran out while the computer was off, for whoever opens it.
   overlay.win.webContents.once('did-finish-load', () => {
@@ -1971,6 +2057,7 @@ function boot() {
   const stopWork = () => {
     if (quitting) return
     quitting = true
+    started?.left()
     // First, so League's own note of a running task, which a restart mid-match reads, stays as it was.
     league.stop()
     stream.stop()

@@ -4,6 +4,19 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Move in, move out, and sturdier underneath
+
+- Coming from another app? Settings, Your data, From another app takes the files Todoist, TickTick, Microsoft To Do, Things, Google Tasks and Reminders give you, and any CSV, JSON, ICS, Markdown or text file. You see what is in it, which ledger each project goes to and what you have already, before anything is made. The same file twice adds nothing twice, and Undo takes it all back.
+- What repeats every Sunday comes in as a chore, and what repeats every weekday in a ledger as a recipe.
+- Paste a list into Capture, Find or the Flow's box and each line is a task of its own, or all of it one task with a checklist. It used to become one long title.
+- Your tasks go out as CSV or Markdown, and the time log as CSV, a line for each run of the timer.
+- Importing a Mayorly export now asks: put it together with what is here, or in its place.
+- A big tray is sorted twenty lines at a time, and what is filed stays filed should the AI stop answering. <!-- phone -->
+- Settings, Your data, Who is signed in lists your devices and connected assistants, and signs out one alone.
+- An account can grow to 32 MB instead of 8, a long one syncs about six times lighter, and the server keeps it as each of the last 30 days left it. <!-- phone -->
+- When the server has signed a computer out, Mayorly says so instead of quietly no longer syncing.
+- An update that does not go in gives you Mayorly back within half a minute, and a version that fails to start twice looks for a newer one by itself. New versions go out only once every check has passed and the finished app has started on a Mac and on Windows.
+
 ## Reminders that ring
 
 - "Remind me to call the plumber at 5pm" rings at 5 now. Type it anywhere you add a task, or say it: "in 20 minutes", "tomorrow", "on Friday" all work. A card comes up beside the tomato with Start, Done and later, and it stays until you answer.

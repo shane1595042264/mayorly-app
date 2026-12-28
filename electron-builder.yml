@@ -15,7 +15,7 @@ asar: true
 # Contacts): ELECTRON_RUN_AS_NODE, NODE_OPTIONS or --inspect, or another app folder or a changed app.asar beside it.
 # Nothing of ours needs them: the hooks and the team's server run the computer's own node, voice runs in a utility
 # process, and npm run dev and the scripts run Electron from node_modules, which this does not touch. They are flipped
-# after afterPack and before signing, and the smoke check (scripts/e2e-smoke.mjs) reads them off the finished app.
+# after afterPack and before signing, and the smoke check (scripts/smoke.mjs) reads them off the finished app.
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

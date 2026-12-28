@@ -3,7 +3,7 @@ import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTa
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
-  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
+  Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, ImportItem, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
 } from './model'
 import { advance, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, nextOfFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
@@ -99,7 +99,7 @@ export type Action =
   /** The same done to many at once, in the order given: a patch, cleared, deleted, on the couch list, or put off to a day (YYYY-MM-DD), a due that falls before it going along. */
   | { type: 'entry/batch'; ids: Id[]; patch?: EntryPatch; to?: 'clear' | 'delete' | 'couch' | { day: string } }
   /** Tasks from somewhere else, made here with their own ids, so a second copy of the same file makes none twice. */
-  | { type: 'entry/import'; items: ImportedEntry[] }
+  | { type: 'entry/import'; items: ImportItem[] }
   /** The calendar. Events are the user's (or the clerk's pins); the planner routes around them and never moves one. */
   | { type: 'calendar/event-add'; title: string; start: Epoch; end: Epoch; entryId?: Id | null; note?: string; origin?: 'user' | 'clerk'; remindMin?: number | null }
   | { type: 'calendar/event-update'; id: Id; patch: Partial<Pick<CalEvent, 'title' | 'start' | 'end' | 'note' | 'entryId'>> & { /** `undefined` said out loud is as the settings have it. */ remindMin?: number | null | 'default' } }
@@ -134,7 +134,7 @@ export type Action =
   | { type: 'trash/empty' }
   | { type: 'entry/delete'; id: Id }
   | { type: 'entry/move'; id: Id; toIndex: number }
-  | { type: 'ledger/create'; name: string; code?: string; criterion: string; glyph: GlyphName; pays?: boolean; theme?: LedgerTheme; byClerk?: boolean; log?: string }
+  | { type: 'ledger/create'; /** Its own id, for one whose entries come in the same breath. */ id?: Id; name: string; code?: string; criterion: string; glyph: GlyphName; pays?: boolean; theme?: LedgerTheme; byClerk?: boolean; log?: string }
   /** The clerk folds a ledger it started into another; everything on it moves there. `asked`: the person said so, and it may be one of theirs. */
   | { type: 'ledger/merge'; from: Id; into: Id; log?: string; asked?: boolean }
   | { type: 'ledger/update'; id: Id; patch: Partial<Pick<Ledger, 'name' | 'code' | 'criterion' | 'glyph' | 'pays' | 'theme'>> }
@@ -213,21 +213,10 @@ export type Action =
 
 /** What of an entry is changed by hand. */
 export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'remindAt'>>
-/** A task as another app had it (shared/import). */
-export interface ImportedEntry {
-  id: Id
-  title: string
-  ledgerId?: Id | null
-  notes?: string
-  due?: Epoch | null
-  notBefore?: Epoch | null
-  checklist?: string[]
-  estimateMin?: number | null
-  rush?: boolean
-  createdAt?: Epoch
-}
 /** So many at once: a list longer than this is a file, and comes in pieces. */
 export const BATCH_MAX = 1000
+/** So many tasks a file may bring in at once. */
+export const IMPORT_MAX = 5000
 
 export interface Result {
   state: MayorlyState
@@ -845,25 +834,32 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     case 'entry/import': {
       const had = new Set(s.entries.map((e) => e.id))
-      for (const it of action.items.slice(0, BATCH_MAX)) {
-        const title = cut(it.title.replace(/\s+/g, ' ').trim(), 400)
+      const thrown = new Map(s.trash.map((t) => [t.id, t]))
+      const back = new Set<Id>()
+      let order = maxOrder(s)
+      for (const it of action.items.slice(0, IMPORT_MAX)) {
+        const title = cut(it.title.replace(/\s+/g, ' ').trim(), 500)
         if (!title || !it.id || had.has(it.id)) continue
         had.add(it.id)
-        const e = addEntry(s, ctx, title, validLedger(s, it.ledgerId ?? null), clampEstimate(it.estimateMin ?? null))
-        e.id = it.id
-        // Brought in before and thrown away since: it was asked for again.
-        const gone = s.trash.find((t) => t.id === it.id)
-        if (gone) {
-          s.trash = s.trash.filter((t) => t !== gone)
-          e.restoredAt = Math.max(now, gone.deletedAt + 1)
+        const born = it.createdAt && Number.isFinite(it.createdAt) && it.createdAt < now ? it.createdAt : now
+        const e: Entry = {
+          id: it.id, title, ledgerId: validLedger(s, it.ledgerId ?? null), estimateMin: clampEstimate(it.estimateMin ?? null), order: ++order,
+          // Done there already: in the history, and it pays nothing.
+          createdAt: born, doneAt: it.doneAt && Number.isFinite(it.doneAt) ? Math.min(now, it.doneAt) : null, tomatoes: 0,
         }
-        if (it.createdAt && Number.isFinite(it.createdAt) && it.createdAt < now) e.createdAt = it.createdAt
+        // Brought in before and thrown away since: it was asked for again.
+        const gone = thrown.get(it.id)
+        if (gone) back.add(it.id)
+        // A merge keeps what was made here since the last one, so an old task counts as made as it comes in.
+        if (gone || born < now) e.restoredAt = Math.max(now, (gone?.deletedAt ?? 0) + 1)
         planPatch(e, { due: it.due ?? null, notBefore: it.notBefore ?? null, ...(it.rush ? { rush: true } : {}) }, s.settings.calendar.tz)
         const notes = cut((it.notes ?? '').trim(), 2000)
         if (notes) e.notes = notes
-        const steps = (it.checklist ?? []).map((t) => cut(t.trim(), 160)).filter(Boolean).slice(0, 200)
-        if (steps.length) e.subtasks = steps.map((text) => ({ id: ctx.newId(), text, done: false }))
+        const steps = (it.checklist ?? []).map((t) => ({ text: cut(t.replace(/^\[x\] /, '').trim(), 160), done: t.startsWith('[x] ') })).filter((t) => t.text).slice(0, 200)
+        if (steps.length) e.subtasks = steps.map((t) => ({ id: ctx.newId(), ...t }))
+        s.entries.push(e)
       }
+      if (back.size) s.trash = s.trash.filter((t) => !back.has(t.id))
       break
     }
     case 'entry/complete':
@@ -920,7 +916,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       const wanted = normaliseCode(action.code ?? '')
       const code = wanted && !taken.includes(wanted) ? wanted : deriveCode(name, taken)
       s.ledgers.push({
-        id: ctx.newId(),
+        id: action.id && !s.ledgers.some((l) => l.id === action.id) ? action.id : ctx.newId(),
         name,
         code,
         criterion: action.criterion.trim(),
