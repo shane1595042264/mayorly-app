@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ArrowLeft, ArrowRight } from '@phosphor-icons/react'
 import {
-  balance, barsOf, entrySpentMs, entryTomatoes, pastText, dayAt, plannedMs, recordOf, span, stretchBeside, stretchOf, stretchSaid, tookOf, tookSaid,
+  balance, barsOf, clockHere, entrySpentMs, entryTomatoes, pastText, dayAt, plannedMs, recordOf, span, stretchBeside, stretchOf, stretchSaid, tookOf, tookSaid,
   TOOK_LEAST, type Entry, type MayorlyState, type RecordSpan, type Stretch,
 } from '@core/index'
 import { bridge } from '../bridge'
@@ -204,7 +204,7 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
           <ol className="log mono">
             {s.clerkLog.slice(-14).reverse().map((line, i) => (
               <li key={`${line.at}-${i}`}>
-                <span className="dim">{new Date(line.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                <span className="dim">{clockHere(line.at)}</span>
                 <span>{line.text}</span>
               </li>
             ))}

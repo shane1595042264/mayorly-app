@@ -206,12 +206,15 @@ export const STORED: readonly Stored[] = [
   { what: 'The same on our server', where: 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is on this computer stays yours.', phone: 'Only if you sign in, so that your other devices have it too. Delete account in Settings takes it off the server at once; what is on this iPhone stays yours.', also: 'account, sync, cloud, google, delete' },
   { what: 'What the clerk reads', where: 'The line you write goes to the AI you chose, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.', phone: 'The line you write goes to the AI you chose, with the names of your ledgers and what belongs in them, your house rules and some of your chores. Signed in with no AI of your own, the first ten lines are read by ours. Else nobody reads it.', also: 'ai, privacy, claude, chatgpt, gemini' },
   { what: 'AI keys and other sign-ins', where: 'Sealed on this computer. Signed in, your AI keys go to your other devices too, sealed on the way.', phone: 'In this iPhone\'s keychain. Signed in, your AI keys go to your other devices too, sealed on the way.', also: 'api key, password, token, secret' },
-  { what: 'What goes out when Mayorly breaks', where: 'Nothing until you say so. Then the version, the kind of system and the place in the code: no titles, no names, no folders.', phone: 'Nothing. This iPhone sends no reports.', also: 'crash, error, report, diagnostics, telemetry, tracking, analytics' },
+  { what: 'What goes out when Mayorly breaks', where: 'Nothing until you say so. Then the version, the kind of system and the place in the code: no titles, no names, no folders.', phone: 'Nothing by itself. Where Mayorly says that it stopped, Send a report sends the version and the place in the code: no titles, no names.', also: 'crash, error, report, diagnostics, telemetry, tracking, analytics' },
   { what: 'What the microphone hears', where: 'Nothing of it is kept or sent. Voice is off until you turn it on.', phone: 'Mayorly keeps the words you said, never the sound.', also: 'voice, recording, listening, microphone' },
 ]
 
+const SERVER = 'https://mayorly-api-production.up.railway.app'
 /** The privacy policy, which Mayorly's own server shows. The phone knows the address of its server and gives it. */
-export const privacyAt = (api = ''): string => `${(api || 'https://mayorly-api-production.up.railway.app').replace(/\/+$/, '')}/privacy`
+export const privacyAt = (api = ''): string => `${(api || SERVER).replace(/\/+$/, '')}/privacy`
+/** Mayorly in any browser, at the same server. */
+export const BROWSER_AT = `${SERVER}/app/`
 
 // ---- Examples ----
 

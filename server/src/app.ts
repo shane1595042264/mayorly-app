@@ -14,7 +14,7 @@ import { mountMcp } from './connector/mcp.js'
 import { mountSiri } from './siri.js'
 import { hold, tell } from './live.js'
 import { answerWith, bodyText, inTurn, jsonOf, STATE_LIMIT, TAKES, writeDocument } from './document.js'
-import { keepDay } from './history.js'
+import { keepDay, mountHistory } from './history.js'
 import { mountHealth } from './health.js'
 import { mountCrash } from './crash.js'
 import { mountWebApp } from './webapp.js'
@@ -63,6 +63,7 @@ mountDoor(app)
 mountShare(app)
 mountPocket(app)
 mountFiles(app)
+mountHistory(app)
 
 app.post('/auth/google', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   if (limited(addressOf(c), attempts, RATE_MAX)) return c.json({ error: 'Too many sign-in attempts. Try again in a few minutes.' }, 429)

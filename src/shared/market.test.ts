@@ -30,6 +30,19 @@ describe('the market’s counter', () => {
     expect(ideasLeft(w.s).map((x) => x.title)).not.toContain('Takeout dinner')
   })
 
+  it('knows an idea by what it was called before', () => {
+    const [now, was] = ['Empower the next hard task', 'Empower the next LeetCode']
+    const shown = (s: ReturnType<typeof world>['s']) => ideasLeft(s).some((x) => x.title === now)
+    const w = world()
+    expect(shown(w.s)).toBe(true)
+    w.run({ type: 'settings/update', patch: { marketHidden: [was] } })
+    expect([shown(w.s), ideasAway(w.s)]).toEqual([false, 1])
+    w.run(bringBackIdeas(w.s))
+    expect([shown(w.s), w.s.settings.marketHidden]).toEqual([true, []])
+    w.run({ type: 'market/add', title: was, price: 10, idea: was })
+    expect(shown(w.s)).toBe(false)
+  })
+
   it('puts an idea away and brings them all back', () => {
     const w = world()
     w.run(putAwayIdea(w.s, 'Takeout dinner'))

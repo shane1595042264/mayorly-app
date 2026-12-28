@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowsClockwise, ArrowsLeftRight, Broom, CalendarBlank, Check as CheckMark, Gauge, GoogleLogo, Keyboard, Microphone, Play, Plus, Robot, ShieldStar, SpeakerHigh, TextAa, Timer, Trash, UploadSimple, UserCircle, type Icon } from '@phosphor-icons/react'
-import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, DEFAULT_HOTKEYS, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
+import { alarmInstead, ALARM_TONES, birthdayCount, choresNow, clockHere, dayTime, DEFAULT_HOTKEYS, hourCycle, RULE_HOTKEY, LEDGER_CAP, scopeOf, TEXT_MAX, TEXT_MIN, type AlarmChoice, type AlarmKind, type AlarmTone, type ChoreSettings, type ClerkSettings, type ReminderSettings, type EyeSettings, type MayorlyState, type HotkeyAction, type Settings, type WebOff, type ClerkAllow, type AutoSwitchRules, type ImpactMoment, type ImpactSettings, type ImpactStyle, type ScopedKey } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { answering, CONTROL_OPTION_APPS, twinOf } from '../../../shared/accelerator'
 import type { KeyGuardStatus } from '../../../shared/keyguard'
@@ -36,6 +36,9 @@ import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 import { againsWith, leadsWith, leadWord } from '../../../shared/ringer'
 import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
+import { AnywhereRow } from './AnywhereRow'
+import { ClockRow } from './ClockRow'
+import { CopiesRow } from './CopiesRow'
 import { RecipesRow } from './RecipeForm'
 import { ConnectorRow } from './ConnectorRow'
 import { VoiceArea } from './VoiceArea'
@@ -273,6 +276,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           <Area id="calendar" title="Calendar" lede="The clerk plans open entries into these hours automatically, from now. What does not fit waits beyond the plan. It is one plan, the same on all your devices." open={area}>
             <RemindersRow s={s} set={(reminders) => set({ reminders })} />
+            <ClockRow s={s} />
             <Row title="Work hours" desc={PLAN_HELP.work} setting="work schedule, work hours, job, holidays, day off, work ledgers">
               <WorkFields s={s} />
             </Row>
@@ -332,6 +336,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           <Area id="account" title={kind === 'electron' ? 'Account and data' : 'Your data'} open={area}>
             {kind === 'electron' && <AccountRow />}
+            <AnywhereRow />
             <AddAddress />
             <DataRows s={s} kind={kind} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
@@ -645,6 +650,7 @@ function DataRows({ s, kind, openNotes }: { s: MayorlyState; kind: 'electron' | 
         </div>
         <p className="field-help">Not in it: AI keys, sign-ins to calendars and accounts, and sounds you uploaded. They stay on this computer.{withFiles && ' Pictures and files on tasks are only named in it.'}</p>
       </Row>
+      {bridge.copies && <CopiesRow copies={bridge.copies} />}
       <Row title="From another app" desc="Todoist, TickTick, Microsoft To Do, Things, Google Tasks, Reminders, or any CSV, JSON, ICS, Markdown or text file. You see what comes in, and where it goes, before anything is made." setting="import, move in, todoist, ticktick, outlook, microsoft to do, things, google tasks, reminders, csv, markdown, ics, json">
         <div className="form-actions"><button className="btn" onClick={() => void pick()}>Choose files</button></div>
       </Row>
@@ -1086,7 +1092,7 @@ function heardWhen(at: number, now = Date.now()): string {
   if (min < 1) return 'just now'
   if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`
   const d = new Date(at)
-  if (d.toDateString() === new Date(now).toDateString()) return `today at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  if (d.toDateString() === new Date(now).toDateString()) return `today at ${clockHere(at)}`
   return `on ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}`
 }
 
@@ -1256,7 +1262,7 @@ function restUntil(at: number): string {
   if (left <= 3 * 60_000) return 'in a few minutes'
   if (left < 60 * 60_000) return `in ${Math.round(left / 60_000)} minutes`
   const d = new Date(at)
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = clockHere(at)
   return d.toDateString() === new Date().toDateString() ? `at ${time}` : `tomorrow at ${time}`
 }
 
@@ -1376,7 +1382,6 @@ function EyesRow({ eyes, set, hotkeys }: { eyes: EyeSettings; set: (e: EyeSettin
 }
 
 /** Whether rests ask, and how one is picked. The list itself, and how often each comes up, is the Chores tab's. */
-const hourWord = (min: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(min * 60_000)
 function Lead({ label, value, now, knob, onChange }: { label: string; value: number | null; now: string; knob: string; onChange: (min: number | null) => void }) {
   return (
     <div className="field">
@@ -1409,7 +1414,7 @@ function RemindersRow({ s, set }: { s: MayorlyState; set: (r: ReminderSettings) 
             <div className="field">
               <span className="field-label caps">What the day holds<Marks knob="reminders.morningMin" what="What the day holds" /></span>
               <select aria-label="What the day holds" value={r.morningMin ?? 'never'} onChange={(e) => set({ ...r, morningMin: e.target.value === 'never' ? null : Number(e.target.value) })}>
-                {mornings.map((m) => <option key={m} value={m}>Once, at {hourWord(m)}</option>)}
+                {mornings.map((m) => <option key={m} value={m}>Once, at {dayTime(m, true)}</option>)}
                 <option value="never">Never</option>
               </select>
             </div>
@@ -1482,7 +1487,7 @@ function HouseRulesRow({ s }: { s: MayorlyState }) {
       <div className="ai-add">
         <input
           value={draft}
-          placeholder='Anything about visas or forms goes to Legal.'
+          placeholder="Anything about the garden goes to Home."
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => isEnter(e) && add()}
         />
@@ -1665,7 +1670,7 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
     setLabel('')
   }
   const connect = () => void run(() => bridge.calendar.connectGoogle(), setWaits)
-  const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
+  const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
   const google = new Set(accounts.flatMap((a) => a.cals.flatMap((c) => c.feedId ?? [])))
   const stand = (f: (typeof feeds)[number]) => {
     const n = s.calendar.external.filter((x) => x.feedId === f.id).length

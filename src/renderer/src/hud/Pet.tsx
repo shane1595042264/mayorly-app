@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, MicrophoneSlash } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion, type TransformProperties } from 'motion/react'
-import { afterRest, blockView, clock, dayStats, DEFAULT_HOTKEYS, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, blockView, clock, clockText, dayStats, DEFAULT_HOTKEYS, nextBlock, startOfDay, switchTarget, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
 import type { UiMode, VoiceLight } from '../../../shared/bridge'
 import type { EyeRing } from '../../../shared/eyes'
 import { INSET, anchorInBox, captionBox, dragScale, lineBox, petBox, petFoot, type Point, type Rect } from '../../../shared/pet'
@@ -195,7 +195,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   // Idle with a block coming up within two hours: the plan's next step, not the deploy hint.
   const next = !v ? nextBlock(s, now) : null
   const nextEntry = next && next.start - now < 2 * 3_600_000 ? s.entries.find((e) => e.id === next.entryId) : null
-  const nextAt = next ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: s.settings.calendar.tz || undefined }).format(Math.max(next.start, now)) : ''
+  const nextAt = next ? clockText(Math.max(next.start, now), s.settings.calendar.tz) : ''
   // How gaming mode is left and whose desk this is come first; voice's not hearing has its mark as well.
   const key = (a: 'plus' | 'gaming' | 'switch') => hotkeyLabel(s.settings.hotkeys[a])
   // Gaming mode is never without its key, or nobody could leave it: the shell holds the usual one then.

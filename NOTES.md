@@ -4,6 +4,15 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## The clock you read, and copies you can put back
+
+- Times are written the way your computer or phone writes them, 5:00 PM or 17:00, dates in the order of your region, and a week begins on the day it begins there. Settings, Calendar, Clock has the other one. You can still type either. <!-- phone: Times are written the way your region writes them, 5:00 PM or 17:00. Settings, Look and text has the other one if you want it. -->
+- Copies of your tasks, in Settings under Account and data: which there are, on this computer and in your account for the last thirty days, what is in one that you no longer have, and Put it back. What you have now is kept as a copy first, and your other devices follow.
+- If you have a job by day, the welcome asks where its tasks go, and makes a Work ledger if you have none. Signing in halfway through no longer makes your ledgers twice. <!-- phone: If you have a job by day, the welcome asks where its tasks go, and makes a Work ledger if you have none. -->
+- Settings says where Mayorly opens in any browser, with a button to copy the address.
+- <!-- phone: Should Mayorly ever stop drawing, there is a Send a report button. It shows what is in it before you send it: the version and the place in the code, no titles and no names. -->
+- Tab stays inside Capture, Find, Do anything, the import card and the due box, and the deck's Close button no longer slips off the edge of a narrow window.
+
 ## Pictures and files
 
 - Paste a screenshot or a copied file on a task's row or in its notes, drop one on it, or press Add a picture or file. In Capture it goes onto the task the line becomes. A press shows it large. <!-- phone: Put a photo or a file on a task: tap the task, then Add a picture or file under its notes. Tap it to see it large, pinch to zoom, and Share to hand it on. -->

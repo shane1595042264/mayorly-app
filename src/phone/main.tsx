@@ -15,6 +15,7 @@ import { startAlarms } from './notify'
 import { answered, startRings } from './rings'
 import { startGuests } from './share'
 import { startWidgets } from './shared'
+import { startWays } from './ways'
 import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
 import { showDesk } from './live'
 import { onAgain, startPocket } from './pocket'
@@ -72,6 +73,8 @@ async function start(goOn = false) {
     return void checkForUpdate()
   }
   setEngine(engine)
+  // Before anything is put into words: how a time is said here (shared/clock.ts), and again as the setting turns.
+  startWays(engine)
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
   engine.onEvents(afterEvents)
   // Followed as it changes: another device may turn it, where it is the same on all of them (core/scope.ts).

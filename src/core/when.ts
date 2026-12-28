@@ -1,6 +1,7 @@
 import { addDays, cleanDay, daysBetween, weekdayOf } from './chores'
 import { WEEKDAYS } from './chorewords'
 import { parseEstimate, prefixClerk, type Filing } from './clerk'
+import { dayTime, saidLike } from './format'
 import type { ChoreRepeat, Entry, Epoch, Ledger } from './model'
 import { reminderLine, ringSaid } from './reminders'
 import { oftenSaid, repeatLine } from './repeats'
@@ -94,8 +95,8 @@ function dayOf(t: string, today: string): string | null {
   }
   if ((m = RE.monthDay.exec(t))) return nextDate(MONTHS.indexOf((m[1] ?? m[4]).slice(0, 3)) + 1, Number(m[2] ?? m[3]), today, m[5] ? Number(m[5]) : undefined)
   if ((m = RE.slash.exec(t))) {
-    // Month first, as this app writes its days; the other way round where that can only be meant.
-    const [a, b] = [Number(m[1]), Number(m[2])]
+    // In the order days are written in here (format.ts); the other way round where that can only be meant.
+    const [a, b] = saidLike().dayFirst && Number(m[2]) <= 12 ? [Number(m[2]), Number(m[1])] : [Number(m[1]), Number(m[2])]
     const year = m[3] ? (m[3].length === 2 ? 2000 : 0) + Number(m[3]) : undefined
     return a > 12 ? nextDate(b, a, today, year) : nextDate(a, b, today, year)
   }
@@ -218,8 +219,8 @@ function said(words: string, now: Epoch, tz: string): { m: Moment; by: string | 
   const m = momentOf(mark && /^(?:at|@)/i.test(mark[0]) ? `at ${rest}` : rest, now, tz)
   if (!m) return null
   if (!mark && !BARE.test(rest) && !/[\u4e00-\u9fff]/.test(rest)) {
-    // A time in it, with "am", "pm" or a day beside it, is plain enough.
-    if (m.min === null || !(/\d ?[ap]\.?m\b/i.test(rest) || new RegExp(`\\b(?:today|tonight|tomorrow|tmrw|${DAY})\\b`, 'i').test(rest))) return null
+    // A time in it, with "am", "pm" or a day beside it, is plain enough; and "17:00" where that is how 5 PM is written.
+    if (m.min === null || !(/\d ?[ap]\.?m\b/i.test(rest) || (saidLike().h24 && /\b(?:1[3-9]|2[0-3]):[0-5]\d$/.test(rest)) || new RegExp(`\\b(?:today|tonight|tomorrow|tmrw|${DAY})\\b`, 'i').test(rest))) return null
   }
   return { m, by: mark?.[1]?.toLowerCase() ?? null, from: mark?.[2]?.toLowerCase() ?? null }
 }
@@ -267,12 +268,10 @@ export function whenLine(text: string, now: Epoch, tz: string): WhenLine {
   return { title: all }
 }
 
-/** "5 PM", "5:30 PM". */
-export const clockText = (t: Epoch, tz: string): string => {
-  const { minutes } = wallClock(t, tz)
-  const [h, m] = [Math.floor(minutes / 60), minutes % 60]
-  return `${h % 12 || 12}${m ? `:${pad(m)}` : ''} ${h < 12 ? 'AM' : 'PM'}`
-}
+/** "5 PM", "5:30 PM", or 17:00 where that is how this device says it (format.ts). */
+export const clockText = (t: Epoch, tz: string): string => dayTime(wallClock(t, tz).minutes)
+/** The same by this device's own clock and in full, for a list of when things were: "5:00 PM". */
+export const clockHere = (t: Epoch): string => dayTime(wallClock(t, '').minutes, true)
 
 export type DueTone = 'late' | 'today' | 'soon' | 'later'
 /** A due as a row says it: "today", "Fri 5 PM", "Jan 10", and one gone by "late, since Fri". Plain, and no scolding. */
@@ -286,12 +285,15 @@ export function dueText(due: Epoch, now: Epoch, tz: string): { text: string; ton
   return { text: `${name}${time}`, tone: n === 0 ? 'today' : n <= 2 ? 'soon' : 'later' }
 }
 
+/** From when on, as a row says it: "Mon", "Fri 5 PM". Midnight is the day itself. */
+export const fromText = (t: Epoch, now: Epoch, tz: string): string => (wallClock(t, tz).minutes === 0 ? dueText(t, now, tz).text.replace(` ${clockText(t, tz)}`, '') : dueText(t, now, tz).text)
+
 /** What a box says of a line as it is typed: ", due Fri 5 PM", ", from Mon"; '' where it says no day. */
 export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null; remindAt?: Epoch | null; repeat?: ChoreRepeat | null }, now: Epoch, tz: string): string {
   if (w.repeat) return `, ${oftenSaid(w.repeat)}, ${w.remindAt ? ringSaid(w.remindAt, now, tz).slice(2) : `first ${dueText(w.due ?? now, now, tz).text}`}`
   if (w.remindAt) return ringSaid(w.remindAt, now, tz)
   if (w.due) return `, due ${dueText(w.due, now, tz).text}`
-  return w.notBefore && w.notBefore > now ? `, from ${dueText(w.notBefore, now, tz).text.replace(/ 12 AM$/, '')}` : ''
+  return w.notBefore && w.notBefore > now ? `, from ${fromText(w.notBefore, now, tz)}` : ''
 }
 
 /** A due box's words as a moment: '' or "none" takes it away (null); undefined for what is no time. A day alone is all of it. */
@@ -333,16 +335,20 @@ export function putOffTo(e: Pick<Entry, 'due' | 'notBefore'>, day: string, tz: s
 /** The day after today, by the calendar's clock. */
 export const tomorrowIn = (now: Epoch, tz: string): string => addDays(dayAt(now, tz), 1)
 
-/** A task with its day in its words again, as somebody would say it: "call mom on Sunday", "send the form by Friday at 5 PM". Read by `whenLine`, it is the same task. */
+/**
+ * A task with its day in its words again, as somebody would say it: "call mom on Sunday", "send the form by Friday at
+ * 5 PM". Read by `whenLine`, it is the same task, on any device: so its time is always written in this one way.
+ */
 export function titleSaid(e: Pick<Entry, 'title' | 'due' | 'notBefore' | 'repeat'>, now: Epoch, tz: string): string {
-  if (e.repeat) return `${e.title} ${oftenSaid(e.repeat)}${e.due && wallClock(e.due, tz).minutes !== LAST ? ` at ${clockText(e.due, tz)}` : ''}`
+  const writes = (t: Epoch) => dayTime(wallClock(t, tz).minutes, false, false)
+  if (e.repeat) return `${e.title} ${oftenSaid(e.repeat)}${e.due && wallClock(e.due, tz).minutes !== LAST ? ` at ${writes(e.due)}` : ''}`
   const name = (day: string) => {
     const n = daysBetween(dayAt(now, tz), day)
     return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 1 && n < 7 ? WEEKDAYS[weekdayOf(day)] : new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' }).format(Date.parse(day))
   }
   if (!e.due) return e.notBefore && e.notBefore > now ? `${e.title} not before ${name(dayAt(e.notBefore, tz))}` : e.title
   const day = dayAt(e.due, tz)
-  const [is, time] = [name(day), ((m) => (m === LAST ? '' : m === 12 * 60 ? ' at noon' : ` at ${clockText(e.due, tz)}`))(wallClock(e.due, tz).minutes)]
+  const [is, time] = [name(day), ((m) => (m === LAST ? '' : m === 12 * 60 ? ' at noon' : ` at ${writes(e.due)}`))(wallClock(e.due, tz).minutes)]
   // To be done on that very day, or only by then.
   if (is === 'today') return `${e.title}${time || ' today'}`
   if (e.notBefore && dayAt(e.notBefore, tz) === day) return `${e.title} ${is === 'tomorrow' ? '' : 'on '}${is}${time}`

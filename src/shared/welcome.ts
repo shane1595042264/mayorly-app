@@ -89,6 +89,39 @@ export function withHours(s: Pick<MayorlyState, 'settings' | 'ledgers'>, id: str
   return { ...c, hours: h.hours, work: { ...c.work, hours: h.work ?? NO_WORK, ledgerIds: h.work ? forWork : c.work.ledgerIds } }
 }
 
+/** What was picked and is not made yet. `job`: what the job is filed under, by its name; null while nobody said. */
+export interface Picked { offers: string[]; own: Own[]; job: string | null }
+export const NOTHING_PICKED: Picked = { offers: [], own: [], job: null }
+
+const called = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const JOB_LEDGER = 'Work'
+
+/**
+ * In the hours of a job only what is filed for it is planned. Where a job by day was chosen and nothing there or picked
+ * says which ledger that is, these are what to choose from: one called Work first, which is started for it, then the
+ * others. Empty where there is nothing to ask.
+ */
+export function jobChoices(s: Pick<MayorlyState, 'settings' | 'ledgers'>, { offers, own }: Pick<Picked, 'offers' | 'own'>): string[] {
+  if (hoursNow(s) !== 'job' || withHours(s, 'job')!.work.ledgerIds.length) return []
+  const names = [...s.ledgers.map((l) => l.name), ...offers, ...own.map((o) => o.name.trim())].filter((x, i, all) => all.findIndex((y) => called(x, y)) === i)
+  return names.some((x) => called(x, JOB_LEDGER)) ? [] : [...(names.length < LEDGER_CAP ? [JOB_LEDGER] : []), ...names]
+}
+/** The one of them that stands while nobody chose another. */
+export const jobNow = (choices: readonly string[], job: string | null): string | undefined => choices.find((x) => job !== null && called(x, job)) ?? choices[0]
+
+/** All of what was picked, as what it comes to: the ledgers, one for the job where none was, and the job's hours given to it. Said once more, it comes to nothing. */
+export function setUp(s: Pick<MayorlyState, 'settings' | 'ledgers'>, picked: Picked, glyph: (o: Own, worn: string[]) => string, newId: () => string): Action[] {
+  const job = jobNow(jobChoices(s, picked), picked.job)
+  const offers = job === JOB_LEDGER ? [...picked.offers, JOB_LEDGER] : picked.offers
+  const made = startLedgers(s, offers, picked.own, glyph).flatMap((a) => (a.type === 'ledger/create' ? [{ ...a, id: newId() }] : []))
+  if (hoursNow(s) !== 'job') return made
+  // Those just made are not in the state yet, but their ids are known.
+  const ledgers = [...s.ledgers, ...made.map((a) => ({ id: a.id, name: a.name, pays: true }) as MayorlyState['ledgers'][number])]
+  const calendar = withHours({ settings: s.settings, ledgers }, 'job')!
+  const ledgerIds = job ? ledgers.filter((l) => called(l.name, job)).map((l) => l.id) : calendar.work.ledgerIds
+  return same(ledgerIds, s.settings.calendar.work.ledgerIds) ? made : [...made, { type: 'settings/update', patch: { calendar: { ...calendar, work: { ...calendar.work, ledgerIds } } } }]
+}
+
 /** Nothing has been put into this account: whoever sees it has everything to hear yet. */
 export function nothingHere(s: MayorlyState): boolean {
   return [s.ledgers, s.entries, s.leisure, s.trash, s.chores, s.market, s.supersets, s.segments, s.calendar.events].every((x) => x.length === 0)

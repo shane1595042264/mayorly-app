@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
 import { ArrowRight } from '@phosphor-icons/react'
+import { hourCycle } from '@core/index'
 import { useDialog } from '../lib/a11y'
 import { hotkeyLabel } from '../lib/keys'
 import { CAUSE_LABEL, endLabel, type SwitchRecord } from '../../../shared/switchlog'
@@ -36,7 +37,7 @@ function useSwitches(): SwitchRecord[] | null {
 const clock = (at: number) => {
   const d = new Date(at)
   const today = new Date().toDateString() === d.toDateString()
-  const t = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const t = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: hourCycle() })
   return today ? t : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${t}`
 }
 

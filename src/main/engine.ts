@@ -121,9 +121,9 @@ export class Engine {
   }
 
   /** A backup of the save as it is, named for why: before a sync or an import replaces the state. */
-  snapshot(reason: string) {
+  snapshot(reason: string): string | null {
     this.store.save(this.state, this.lastBeat)
-    this.store.backup(reason)
+    return this.store.backup(reason)
   }
 
   on(fn: Listener): () => void {

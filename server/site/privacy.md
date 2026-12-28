@@ -129,7 +129,7 @@ Feedback is something you send on purpose: the Feedback button in the deck or on
 
 ## Crash reports
 
-When Mayorly on a computer falls over, it makes a short report of it there, and asks you the first time whether to send it: always, this once or no. You can change that in Settings. Nothing is sent before you say yes. A part of Mayorly that broke may also show a card with Send a report on it, and pressing that is a yes to that one report. Mayorly on an iPhone or in a browser makes no reports yet.
+When Mayorly on a computer falls over, it makes a short report of it there, and asks you the first time whether to send it: always, this once or no. You can change that in Settings. Nothing is sent before you say yes. A part of Mayorly that broke may also show a card with Send a report on it, and pressing that is a yes to that one report. Mayorly on an iPhone or in a browser keeps no reports and asks about none: where the screen says that Mayorly stopped, it has Send a report, which shows what is in it and sends that one when you press it.
 
 A report has Mayorly's version, whether it was a Mac, Windows or Linux, the kind of error, and where in Mayorly's own code it happened: the names of its functions and files, and the lines. Nothing else goes in. What an error says in words and the folders on your computer may name something of yours, so they are left out before the report is even kept, and our server throws them away should they come along. The card shows you all of what it would send.
 

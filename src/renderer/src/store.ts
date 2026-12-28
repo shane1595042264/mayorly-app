@@ -1,17 +1,30 @@
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react'
-import { nextSecond, type Action, type HudEvent, type MayorlyState } from '@core/index'
+import { nextSecond, sayLike, type Action, type HudEvent, type MayorlyState } from '@core/index'
 import type { Account, AiPublic, SyncStatus, VoiceLight } from '../../shared/bridge'
+import { waysOf, type SystemSays } from '../../shared/clock'
 import type { EyeRing } from '../../shared/eyes'
 import { bridge } from './bridge'
 
 let state: MayorlyState | null = null
 const subs = new Set<() => void>()
+/** What the system says of a clock and a week, where there is a shell to ask it. */
+let system: SystemSays | null = null
 const set = (s: MayorlyState) => {
   state = s
+  // Before anything of it is drawn: how a time is said here (shared/clock.ts).
+  sayLike(waysOf(system, s.settings.clock))
   subs.forEach((f) => f())
 }
-void bridge.getState().then(set)
+void Promise.all([bridge.getState(), bridge.system?.says()]).then(([s, says]) => {
+  system = says ?? null
+  set(s)
+})
 bridge.onState(set)
+bridge.system?.onSays((says) => {
+  system = says
+  // Another object, or no page would look again.
+  if (state) set({ ...state })
+})
 
 const eventSubs = new Set<(e: HudEvent[]) => void>()
 bridge.onEvents((e) => eventSubs.forEach((f) => f(e)))

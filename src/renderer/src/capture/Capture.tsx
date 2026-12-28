@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'motion/react'
 import { grabbedNotes, keepDraft, useDraft } from '../lib/useDraft'
 import { CaretRight, Check, Note, Paperclip, Prohibit, Question, Sparkle, X } from '@phosphor-icons/react'
 import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type FileRef, type MayorlyState } from '@core/index'
@@ -16,6 +15,7 @@ import { ArtIcon } from '../lib/Pixel'
 import { readerWords } from '../../../shared/ask'
 import { aiOn, current, dispatch, useAi } from '../store'
 import { EXAMPLES } from '../../../shared/words'
+import { Box } from './Box'
 
 // The command line. Plain text is an entry for the clerk to file. A leading slash
 // is an order:  /ss legal 25, dance 20 x3   /pomo dance   /flow   /hold   /stand
@@ -170,7 +170,9 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   if (order) return <OrderCard order={order} close={close} again={() => setOrder(null)} />
 
   return (
-    <motion.div
+    <Box
+      label="Capture"
+      close={close}
       className="capture"
       data-files-held
       initial={{ opacity: 0, y: 24, scale: 0.86, rotate: -2 }}
@@ -233,8 +235,15 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           <button type="button" className="files-add" title="Or paste a picture, or drop a file here" onClick={held.add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>
         </footer>
       </div>
-    </motion.div>
+    </Box>
   )
+}
+
+/** The card in the box has the keys as it comes, and again when what is on it changes: the button that did that is gone with it. */
+function useCard(changes: unknown) {
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => card.current?.focus({ preventScroll: true }), [changes])
+  return card
 }
 
 /** A pasted list: each line a task, or one task with the lines under it. What was done can be undone while the card is up. */
@@ -242,6 +251,7 @@ export function ListCard({ list, close }: { list: Pasted; close: () => void }) {
   const [did, setDid] = useState<PlanAction[] | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
+  const card = useCard(did)
   const add = (actions: PlanAction[]) => {
     for (const a of actions) void dispatch(a as Action)
     setDid(actions)
@@ -253,10 +263,10 @@ export function ListCard({ list, close }: { list: Pasted; close: () => void }) {
     close()
   }
   return (
-    <motion.div className="capture" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16, transition: { duration: 0.15 } }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
+    <Box label="A pasted list" className="capture" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16, transition: { duration: 0.15 } }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
       <span className="capture-label caps">Capture</span>
       <div
-        className="order-card" role="dialog" aria-label="A pasted list" tabIndex={-1} ref={(el) => el?.focus()}
+        className="order-card" role="group" tabIndex={-1} ref={card}
         onKeyDown={(e) => {
           if (e.key === 'Escape') close()
           else if (e.key === 'Enter' && e.target === e.currentTarget && !e.repeat) {
@@ -281,7 +291,7 @@ export function ListCard({ list, close }: { list: Pasted; close: () => void }) {
         {did ? <span><i className="key">U</i> Undo</span> : <><span><i className="key">Enter</i> {list.count} tasks</span><span><i className="key">Shift+Enter</i> One task</span></>}
         <span><i className="key">Esc</i> Close</span>
       </footer>
-    </motion.div>
+    </Box>
   )
 }
 
@@ -318,16 +328,19 @@ function OrderCard({ order, close, again }: { order: { line: string; plan: Instr
     setUndone(true)
     setTimeout(close, 900)
   }
+  const card = useCard(`${!!plan}${steps.length}${done}${undone}`)
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') close()
-    else if (e.key === 'Enter') {
+    // A button got to with Tab is pressed by its own Enter.
+    else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault()
       if (waiting) apply()
       else close()
     }
   }
   return (
-    <motion.div
+    <Box
+      label="The clerk's answer"
       className="capture"
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
@@ -335,7 +348,7 @@ function OrderCard({ order, close, again }: { order: { line: string; plan: Instr
       transition={{ type: 'spring', stiffness: 260, damping: 26 }}
     >
       <span className="capture-label caps">Clerk</span>
-      <div className="order-card" role="dialog" aria-label="The clerk's answer" tabIndex={-1} onKeyDown={onKey} ref={(el) => el?.focus()}>
+      <div className="order-card" role="group" tabIndex={-1} onKeyDown={onKey} ref={card}>
         <p className="order-line"><ArtIcon id="icon.clerk" size={14} fallback={<Sparkle size={14} weight="fill" />} /> {stripInstruction(order.line)}</p>
         {!plan ? (
           <p className="order-say dim">Reading it…</p>
@@ -368,6 +381,6 @@ function OrderCard({ order, close, again }: { order: { line: string; plan: Instr
         <span><i className="key">Enter</i> {waiting ? 'Apply' : 'Close'}</span>
         <span><i className="key">Esc</i> Close</span>
       </footer>
-    </motion.div>
+    </Box>
   )
 }

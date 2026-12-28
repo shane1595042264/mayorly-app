@@ -5,7 +5,7 @@ import { AppleLogo, ArrowLeft, Check, GoogleLogo, Play, X } from '@phosphor-icon
 import { LEDGER_CAP, readLine, whenSaid } from '@core/index'
 import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../shared/themes'
-import { allThings, firstLine, firstNew, HOURS, hoursNow, nothingHere, OFFERS, withHours } from '../../shared/welcome'
+import { allThings, firstLine, firstNew, HOURS, hoursNow, JOB_LEDGER, jobChoices, jobNow, nothingHere, OFFERS, withHours } from '../../shared/welcome'
 import { WHAT } from '../../shared/words'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 import { Pixel } from '../../renderer/src/lib/Pixel'
@@ -18,7 +18,7 @@ import { googleAvailable } from '../google'
 import { isTopSheet, sheetClosed, sheetOpened } from '../sheets'
 import { act, current, useMayorly } from '../store'
 import { holdToast, showToast } from '../toast'
-import { closeHelp, endWelcome, iconFor, pickOffer, pickOwn, signedHere, STEPS, toStep, useWelcome, type Step } from '../welcome'
+import { closeHelp, endWelcome, iconFor, pickJob, pickOffer, pickOwn, signedHere, STEPS, toStep, useWelcome, type Step } from '../welcome'
 import { Help } from './Help'
 import '../welcome.css'
 
@@ -284,7 +284,10 @@ function Theirs({ name }: { name: string | null }) {
 function Hours() {
   const s = useMayorly()
   const { account } = useAccount()
+  const { offers, own, job } = useWelcome()
   const now = hoursNow(s)
+  // A job by day, and nothing here says what of it all is the job: asked, or its hours would stand empty.
+  const jobs = jobChoices(s, { offers, own })
   const choose = (id: string) => {
     const calendar = withHours(s, id)
     if (!calendar || id === now) return
@@ -306,6 +309,18 @@ function Hours() {
           </button>
         ))}
       </div>
+      {jobs.length > 0 && (
+        <>
+          <p className="welc-note">Where do the tasks of the job go? From 9 to 5 only those are planned.</p>
+          <div className="welc-try" role="radiogroup" aria-label="Where do the tasks of the job go?">
+            {jobs.map((x) => (
+              <button key={x} type="button" role="radio" aria-checked={x === jobNow(jobs, job)} className={`btn ${x === jobNow(jobs, job) ? 'white' : ''}`} onClick={() => { tap(); pickJob(x) }}>
+                {x === JOB_LEDGER ? `${x}, a new ledger` : x}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {account
         ? <p className="welc-note">Signed in as {account.name ?? account.email}.</p>
         : canSign && (

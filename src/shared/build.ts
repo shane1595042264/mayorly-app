@@ -1,3 +1,4 @@
+import { hourCycle } from '../core/format'
 import type { BuildInfo } from './bridge'
 
 /** This bundle's build, or a stand-in when it was not stamped (tests, a bare dev server). */
@@ -6,5 +7,5 @@ export const BUILD: BuildInfo =
 
 /** "Oct 28, 2026, 9:36 PM" in the machine's own locale. */
 export function builtOn(b: { builtAt: number }): string {
-  return b.builtAt ? new Date(b.builtAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'unstamped'
+  return b.builtAt ? new Date(b.builtAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hourCycle: hourCycle() }) : 'unstamped'
 }

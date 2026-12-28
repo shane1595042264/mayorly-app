@@ -12,20 +12,12 @@ import { addDays, dateOf, DAY, DAY_MIN, format } from '../shared/daylayout'
 // plan could not do.
 
 export {
-  addDays, atMinutes, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, firstWeekday, fromFields, hasWork, hoursOn, instantsAt, layoutDay, lengthLabel, MIN, minuteOn,
+  addDays, atMinutes, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, firstWeekday, fromFields, hasWork, hourLabel, hoursOn, instantsAt, layoutDay, lengthLabel, MIN, minuteOn,
   newEventTimes, openingMinute, rangeLabel, runningOn, shortDate, SLOT_MIN, shownTwice, startEntry, timeLabel, toFields, troubles, wallMinutes, wallTimeLabel, weekDays, weekdayNames, weekdayShort, weekStart, whenLabel,
   zoneAt, type Placed, type Trouble,
 } from '../shared/daylayout'
 
 // ------------------------------------------------------------------ how the page says them
-
-/**
- * An hour's line in the gutter, 9 AM or 09 as the locale writes it: the wall clock's hour itself, so
- * the hour the clocks skip still has its line and its name.
- */
-export function hourLabel(hour: number): string {
-  return format('UTC', { hour: 'numeric' }).format(Date.UTC(2001, 0, 1, hour))
-}
 
 /** Saturday, December 19. */
 export function longDate(day: number, tz: string): string {

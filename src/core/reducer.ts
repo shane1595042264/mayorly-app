@@ -18,7 +18,7 @@ import { completionHistory } from './history'
 import { carry, everOn } from './logindex'
 import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
-import { brief, cut } from './format'
+import { brief, cut, saidLike } from './format'
 import { sameValue } from './same'
 import { addDays, askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
 import { choreLine, repeatText } from './chorewords'
@@ -2734,6 +2734,7 @@ export function sanitiseSettings(x: Settings): Settings {
     alarms: sanitiseAlarms(x.alarms),
     clerk: sanitiseClerk(x.clerk),
     gaming: x.gaming === true,
+    clock: x.clock === '12' || x.clock === '24' ? x.clock : 'system',
     runWhenClosed: x.runWhenClosed === true,
     unusedNotice: x.unusedNotice !== false,
     planBars: x.planBars !== false,
@@ -2947,14 +2948,15 @@ function cleanRecipe(r: Partial<Recipe> | undefined, now: Epoch): Recipe | null 
   }
 }
 
-/** A recipe's line for a day: {date} is the month and day, with the year only when that title is already taken by another entry. */
+/** A recipe's line for a day: {date} is the month and day, in the order this device writes them, with the year only when that title is already taken by another entry. */
 export function recipeLine(s: MayorlyState, line: string, day: string): string {
   const [y, m, d] = day.split('-').map(Number)
-  const short = line.replace(/\{date\}/gi, `${m}/${d}`)
+  const date = saidLike().dayFirst ? `${d}/${m}` : `${m}/${d}`
+  const short = line.replace(/\{date\}/gi, date)
   if (short === line) return line
   const title = prefixClerk.file(short, s.ledgers).title.toLowerCase()
   const taken = [...s.entries, ...s.trash].some((e) => e.title.toLowerCase() === title && !e.id.endsWith(`:${day}`))
-  return taken ? line.replace(/\{date\}/gi, `${m}/${d}/${y}`) : short
+  return taken ? line.replace(/\{date\}/gi, `${date}/${y}`) : short
 }
 
 /** The clerk's session length, only where nobody set one: a length you chose stays yours. */

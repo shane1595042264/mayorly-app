@@ -1,8 +1,9 @@
 import {
-  onDeskId, openFlow, span, startAction,
+  dayTime, hourCycle, onDeskId, openFlow, saidLike, span, startAction,
   type Action, type CalEvent, type Entry, type HoursWindow, type Id, type MayorlyState, type Overflow,
 } from '../core/index'
 import { focusBetween } from '../core/logindex'
+import { regionWeek } from './clock'
 import { startOfDayIn, wallClock, workOn, zonedEpoch } from './windows'
 
 // A day on a calendar, the part with no screen, for the computers' week and the iPhone's day alike: the days a week
@@ -38,18 +39,11 @@ export function weekDays(start: number, tz: string): number[] {
 }
 
 /**
- * The weekday a week begins on here, 0 for Sunday: what the system's language and region say (Monday in Germany,
- * Saturday in Egypt), and Sunday where nothing says. Browsers have it as a method, or as a property before that.
+ * The weekday a week begins on here, 0 for Sunday: what somebody chose in the system where the shell could ask it, else
+ * what the language and region say (clock.ts).
  */
 export function firstWeekday(locale?: string): number {
-  try {
-    const l = new Intl.Locale(locale ?? new Intl.DateTimeFormat().resolvedOptions().locale) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } }
-    // Theirs is 1 for Monday to 7 for Sunday.
-    const first = (l.getWeekInfo?.() ?? l.weekInfo)?.firstDay
-    return first && first >= 1 && first <= 7 ? first % 7 : 0
-  } catch {
-    return 0
-  }
+  return (locale === undefined ? saidLike().firstDay : null) ?? regionWeek(locale)
 }
 
 /** A day's date in the zone: year, month 1 to 12, day of the month, weekday 0 for Sunday. */
@@ -99,6 +93,14 @@ export function timeLabel(t: number, tz: string): string {
   return stamp(t, tz, false, shownTwice(t, tz))
 }
 
+/**
+ * An hour's line beside a day: 9 AM, or 09:00 where the items beside it say 09:30. The wall clock's hour itself, so the
+ * hour the clocks skip still has its line and its name.
+ */
+export function hourLabel(hour: number): string {
+  return saidLike().h24 ? dayTime(hour * 60) : tight(format('UTC', { hour: 'numeric', hourCycle: 'h12' }), Date.UTC(2001, 0, 1, hour))
+}
+
 /** A time as the clocks show it, its zone never named: 1:30 AM, for saying that the clocks show it twice. */
 export function wallTimeLabel(t: number, tz: string): string {
   return stamp(t, tz, false, false)
@@ -106,7 +108,7 @@ export function wallTimeLabel(t: number, tz: string): string {
 
 /** A time, with its date when asked, and the zone's short name when the clocks alone cannot tell it apart. */
 function stamp(t: number, tz: string, withDay: boolean, zone: boolean): string {
-  return tight(format(tz, { ...(withDay ? { weekday: 'short', month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', ...(zone ? { timeZoneName: 'short' } : {}) }), t)
+  return tight(format(tz, { ...(withDay ? { weekday: 'short', month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit', hourCycle: hourCycle(), ...(zone ? { timeZoneName: 'short' } : {}) }), t)
 }
 
 /** The two moments a time the clocks show twice that day stands for (the night they go back), else null. */

@@ -791,6 +791,8 @@ export interface Settings {
   openAtLogin: boolean
   /** Gaming mode, on this machine: every global shortcut but the one that turns it off is let go, so a game gets those keys. The desk runs on. */
   gaming: boolean
+  /** How a time of day is said on this device: as its system says it, or as 5 PM or 17:00 whatever that is (shared/clock.ts). */
+  clock: 'system' | '12' | '24'
   /** Closing or locking this computer leaves the timer going, on this machine: the block in progress runs to its end. Off, it pauses. */
   runWhenClosed: boolean
   /** A word from the pet before an AI plan's week resets with a good part of it unused, on this machine (shared/usage.ts). */

@@ -1,0 +1,24 @@
+/* The copies Mayorly keeps, in Settings, Your data (deck/CopiesRow.tsx): a line each, and what is in the one looked into. */
+.copies-group { display: grid; gap: 6px; width: 100%; margin-top: 8px; }
+.copies-group h4 { margin: 0; }
+.copies-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 460px; overflow: auto; }
+.copies-one { background: rgb(237 240 241 / 0.03); border: 1px solid transparent; }
+.copies-one.is-on { border-color: var(--line-2); }
+.copies-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; width: 100%; padding: 8px 10px;
+  border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+}
+.copies-head:hover { background: rgb(237 240 241 / 0.05); }
+.copies-caret { flex: none; align-self: center; color: var(--ink-3); transition: rotate 0.12s; }
+.is-on > .copies-head .copies-caret { rotate: 90deg; }
+.copies-why { font-size: 13px; color: var(--ink-2); }
+.copies-n { margin-left: auto; font-size: 13px; color: var(--ink-2); }
+.copies-look { display: grid; gap: 12px; padding: 4px 12px 14px 36px; justify-items: start; }
+.copies-look .field-help { margin: 0; }
+.copies-side { display: grid; gap: 4px; width: 100%; }
+.copies-side h5 { margin: 0; font-size: 14px; font-weight: 600; }
+.copies-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; max-height: 168px; overflow: auto; font-size: 14px; color: var(--ink-2); }
+.copies-side li { overflow-wrap: anywhere; }
+.copies-sure { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-2); }
+.copies-sure p { margin: 0; font-size: 15px; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .copies-caret { transition: none; } }

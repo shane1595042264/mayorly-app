@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowCounterClockwise, ArrowLeft, Check, Trash } from '@phosphor-icons/react'
-import { entryActivity, entrySpentMs, entryTomatoes, hitOf, searchEntries, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
+import { entryActivity, entrySpentMs, entryTomatoes, hitOf, hourCycle, searchEntries, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { Linked } from '../lib/Linked'
 import { Files } from '../lib/Files'
@@ -29,7 +29,7 @@ export const drawnFor = (had: number, picked: number): number => (picked + NEAR 
 
 // One a page and not one a row: a formatter costs more than all the rest of the row.
 const useFormat = (year = false) => useMemo(() => {
-  const f = new Intl.DateTimeFormat(undefined, { ...(year ? { year: 'numeric' } : {}), month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const f = new Intl.DateTimeFormat(undefined, { ...(year ? { year: 'numeric' } : {}), month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() })
   return (at: number) => f.format(at)
 }, [year])
 

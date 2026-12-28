@@ -1,0 +1,11 @@
+/* The welcome of a computer (deck/Welcome.tsx): what a job by day is filed under, where nothing else says it. */
+.wel-job { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.wel-job p { flex: 1 0 100%; margin: 0 0 2px; font-size: 16px; line-height: 1.35; }
+.wel-job button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px 4px 8px;
+  border: 1px solid var(--line); background: rgb(237 240 241 / 0.03); font-size: 16px; cursor: pointer;
+}
+.wel-job button:hover { border-color: var(--ink-3); }
+.wel-job button.is-on { border-color: var(--accent); background: rgb(240 174 60 / 0.09); }
+.wel-job b { font-weight: 600; }
+.wel-job button span:last-child:not(:only-child) { font-size: 14px; color: var(--ink-2); }

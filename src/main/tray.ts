@@ -1,5 +1,5 @@
 import { Menu, Tray, nativeImage, shell, app, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage } from 'electron'
-import { blockView, clearing, clock, quickSwitch, type MayorlyState } from '@core/index'
+import { blockView, clearing, clock, clockHere, quickSwitch, type MayorlyState } from '@core/index'
 import { trayDesk } from '../shared/traydesk'
 import tray1x from '../../build/tomato@1x.png?asset'
 import tray2x from '../../build/tray.png?asset'
@@ -36,7 +36,7 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
   // On macOS a click opens the menu itself (and would fire this as well); Deck is in the menu.
   if (process.platform !== 'darwin') tray.on('click', () => act.command('deck'))
 
-  const time = (at: number) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const time = clockHere
   /** Looks again once the chore just done has stopped showing: that is no change of the desk, so nothing else would. */
   let again: ReturnType<typeof setTimeout> | null = null
   const rebuild = (s: MayorlyState) => {

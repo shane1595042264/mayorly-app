@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { MayorlyState, VoiceSettings, VoiceTrigger } from '@core/index'
+import { clockHere, type MayorlyState, type VoiceSettings, type VoiceTrigger } from '@core/index'
 import type { Bridge, VoiceStatus } from '../../../shared/bridge'
 import { isEnter } from '../../../shared/ime'
 import { shutOut } from '../../../shared/triggers'
@@ -234,7 +234,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
           <ul className="heard">
             {st.recent.map((r) => (
               <li key={`${r.at}${r.heard}`}>
-                <span className="mono">{new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                <span className="mono">{clockHere(r.at)}</span>
                 <span className="heard-words">{r.heard}</span>
                 <span className={NOT_DONE.has(r.did) || r.did.startsWith('Said while ') ? 'heard-none' : ''}>{r.did}</span>
               </li>

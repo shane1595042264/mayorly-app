@@ -1,3 +1,4 @@
+import { clockText } from '../core/when'
 import { PLAN_IDS, PLAN_NAME, type PlanId } from './ai/plans'
 
 // What is left of the AI plans a person pays for by the month (MAYOR-122). Such a plan is no credit that keeps: what is not
@@ -268,7 +269,7 @@ export function howLong(ms: number): string {
   const h = Math.round(m / 60)
   return h % 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${h / 24} d`
 }
-const clock = (at: number, tz?: string) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(at).replace(/\s/g, ' ').replace(':00 ', ' ')
+const clock = (at: number, tz?: string) => clockText(at, tz ?? '')
 const dayKey = (at: number, tz?: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(at)
 const MAKER: Record<UsageId, string> = { claude: 'Anthropic', chatgpt: 'OpenAI', gemini: 'Google' }
 export function earlyWords(id: UsageId, l: Limit, now: number, tz?: string): string {

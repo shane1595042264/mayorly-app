@@ -1,7 +1,7 @@
 import { exported } from '../../../shared/export'
 import { IMPORT_TYPES, textOf } from '../../../shared/import'
 import {
-  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, ringsAgain, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction,
+  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, ringsAgain, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction, clockHere,
   type Action, type HotkeyAction, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { GoogleAccount } from '../../../shared/gcal'
@@ -15,6 +15,7 @@ import { machineZone, replanAction } from '../../../shared/windows'
 import { lately } from '../../../shared/lately'
 import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
+import { demoCopies } from './copiesdemo'
 import { demoAsks } from './askdemo'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
@@ -367,7 +368,7 @@ export function createWebBridge(): Bridge {
       }
     },
     keep: (k) => void (scratch || localStorage.setItem(RINGS, JSON.stringify(k))),
-    clock: (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    clock: clockHere,
     show: (up, fresh) => {
       ringsNow = { up, fresh: fresh?.id ?? null, keys: null }
       remindSubs.forEach((f) => f(ringsNow))
@@ -573,6 +574,7 @@ export function createWebBridge(): Bridge {
       for (const a of actions) dispatch(a as Action)
     },
     importOwn: async () => ({ ok: false, message: 'Import from the desktop app.' }),
+    ...(demo ? { copies: demoCopies(() => state, (s) => dispatch({ type: 'sync/replace', state: s })) } : {}),
     exportAs: async (kind) => {
       const { name, text } = exported(state, kind, Date.now())
       const a = document.createElement('a')
@@ -614,7 +616,7 @@ export function createWebBridge(): Bridge {
       // The preview has no clerk; ?demo shows a sample proposal so the card can be seen.
       arrange: async (request: string) =>
         demo
-          ? { id: 'demo', say: `clerk: arranged '${request.slice(0, 40)}'`, ask: null, lines: [{ text: 'Review lease renewal clause 7: estimate 90m', ok: true }, { text: 'Footwork drills, three sets: at 2026-10-31 15:00 for 60m', ok: true }, { text: 'Dentist: moved', ok: false, reason: 'yours, not the clerk\'s to move' }], moved: 3, newLate: 0, asks: [{ ref: 'the resume', options: [{ id: 'x', title: 'Tailor resume for the next posting' }, { id: 'y', title: 'Send two follow-up emails' }] }] }
+          ? { id: 'demo', say: `clerk: arranged '${request.slice(0, 40)}'`, ask: null, lines: [{ text: 'Write up the notes from the meeting: estimate 90m', ok: true }, { text: 'Fix the kitchen tap: at 2026-10-31 15:00 for 60m', ok: true }, { text: 'Dentist: moved', ok: false, reason: 'yours, not the clerk\'s to move' }], moved: 3, newLate: 0, asks: [{ ref: 'the essay', options: [{ id: 'x', title: 'Outline the essay' }, { id: 'y', title: 'Read chapter seven' }] }] }
           : null,
       applyArrangement: async () => true,
       discardArrangement: () => {},

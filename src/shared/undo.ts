@@ -1,4 +1,4 @@
-import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState } from '../core/index'
+import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, fromText } from '../core/index'
 import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
 import { deskEnd } from './switchlog'
@@ -72,7 +72,7 @@ export function didOf(action: Action, c: Changed, s: MayorlyState, now: number):
   if (things.length && things.every((x) => x.was === null)) return { says: `Added: ${all}`, loud: action.type !== 'entry/capture' }
   if (action.type === 'entry/batch' && typeof action.to === 'object') {
     const e = s.entries.find((x) => x.id === action.ids[0])
-    return loud(`${all} put off${e?.notBefore && putOff(e, now) ? ` to ${dueText(e.notBefore, now, tz).text.replace(/ 12 AM$/, '')}` : ''}`)
+    return loud(`${all} put off${e?.notBefore && putOff(e, now) ? ` to ${fromText(e.notBefore, now, tz)}` : ''}`)
   }
   if (patch) return patchSays(patch, all, s, now)
   if (!things.length && c.order) return { says: 'Moved in the flow', loud: false }

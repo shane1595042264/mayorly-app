@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ArrowCounterClockwise, ArrowLeft, Check, MagnifyingGlass, Trash, X } from '@phosphor-icons/react'
-import { span, tomatoLabel, type MayorlyState } from '@core/index'
+import { hourCycle, span, tomatoLabel, type MayorlyState } from '@core/index'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { tap } from '../feel'
 import { byDay, clearedOnes, daysLeft, daysLeftSaid, thrownOnes, tookOf, withWords, type Past as Gone } from '../past'
@@ -13,7 +13,7 @@ import { titleShown } from '../../shared/links'
 // What is over: everything cleared, day by day, with what it took, and what was deleted for as long as it can be had
 // back. The filled circle opens one again, a swipe does it as well, a tap shows all of it. Every one of them has an Undo.
 
-const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t)
+const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
 /** So many rows at a time: a list of years is drawn as it is scrolled to. */
 const PAGE = 50
 

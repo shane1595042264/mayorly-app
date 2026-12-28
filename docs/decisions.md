@@ -2,6 +2,17 @@
 
 Newest first. Each entry records what was decided, why, and what would reverse it. Product-level decisions live in [mayorly-design/docs/04-decisions.md](https://github.com/shane1595042264/mayorly-design/blob/main/docs/04-decisions.md); these are the ones this layer made.
 
+## 2026-12-28
+
+### A time is said the way the system says it, by one place that is told
+5:00 PM or 17:00, Dec 28 or 28 Dec, and the day a week begins on come from the computer's or the phone's own settings, and Settings has the other clock for whoever wants it (`settings.clock`, a device's own). `src/core` asks no system anything, so each shell and page tells it once and again as the setting turns (`sayLike` in `src/core/format.ts`, worked out by `src/shared/clock.ts`); told nothing, it says what it always said. What is typed or said is read either way, and what an AI is told stays 24 hour. **Why:** everything was in American time for everybody. **Rejected:** a clock handed to each of the hundred places that write a time, which the next one would forget. **Cost:** the server works for all accounts at once and so is told nothing: what it writes itself (Siri behind a lock, a push, the connector) is still 5:00 PM. The little boxes a time is picked in are the browser's own and go by the system, whatever the setting. **Reverses if:** the server has to say it too; then the clock goes along as an argument, from there inward.
+
+### A copy put back is a change like any other
+Settings, Your data lists the copies there are, on the computer and in the account, says what is in one that is not here now, and puts it back. A copy of today is made first, and then it goes in as a restored file does (`sync/replace`), so the account and every other device follow, and the undo is to put back the first one of the list. What comes back is marked as restored just now (`asBack` in `src/shared/copies.ts`), or another device's merge would take it for something deleted there and drop it again. Time already counted at the desk stays, with its coins. **Why:** the copies were there from the start and only somebody who knew the folder could use one. **Rejected:** putting back a single task, which History and the trash have. **Reverses if:** people put back whole copies to get one thing; then the look inside gets a button on each line.
+
+### A link may add, open and start, and nothing else
+`mayorly://` adds a line or a task, opens a page, a task or a ledger, pauses and resumes, and puts a task on the desk (`src/shared/deeplink.ts`). A start needs the task's id or a name that means one task alone, since nobody is there to choose, and never sits down on the couch, which costs coins. None clears, deletes, buys, sends or changes what is there, and what a link cannot do it says. **Why:** any page can open a link, and somebody who once told their browser to always allow it is not asked again; a switch can be switched back, the rest cannot be told from what they did themselves. Until 2026-12-28 a link could only open and capture. **Reverses if:** links can carry who made them.
+
 ## 2026-12-27
 
 ### The flow runs on the pomodoro timer
@@ -163,7 +174,7 @@ The founder's three ledgers and daily rotation are the sample (`sampleState`), u
 A ledger has a switch, on by default, for whether desk time in it mints coins. Off, a tomato still ripens, still counts in the day and on the entry, and the record of it is kept with no coin on it; the harvest of an entry cleared from such a ledger pays nothing, and nothing is ever charged. Each ledger also wears a colour (amber by default) that the pet's sign, the shelf bay, the live row and the swap menu show. **Why:** the founder is paid in money for professional hours, and a coin for those would be a second wage for the same work. The economy's rule stays one coin per tomato; a paid ledger is simply outside the economy, the way the couch is outside the ledgers. Decided 2026-10-30.
 
 ### Nothing is written in the clear, and the HUD cannot go blank
-When the OS keychain is not available the session and the AI keys live for the run and are not saved, which keeps the promise in Settings true. A render error shows a small card with a Reload button and is written to the log over IPC; a renderer that dies is reloaded, three times in five minutes at most. The one reachable render crash (a live superset losing a slot) is gone: saving a running superset re-plans it. A locked screen or a sleeping machine pauses the desk at once, which is the existing rule applied sooner. `mayorly://` can open things and capture, but cannot clear an entry or switch the desk, since any web page can open a link.
+When the OS keychain is not available the session and the AI keys live for the run and are not saved, which keeps the promise in Settings true. A render error shows a small card with a Reload button and is written to the log over IPC; a renderer that dies is reloaded, three times in five minutes at most. The one reachable render crash (a live superset losing a slot) is gone: saving a running superset re-plans it. A locked screen or a sleeping machine pauses the desk at once, which is the existing rule applied sooner. `mayorly://` cannot clear an entry, since any web page can open a link (what it may do has grown since: 2026-12-28, A link may add, open and start).
 
 ## 2026-10-30
 

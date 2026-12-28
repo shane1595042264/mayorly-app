@@ -7,7 +7,7 @@ import { addKey, removeKey, unlockKeys, useClerk } from '../ai'
 import { allowContacts, openContactsSettings, setBirthdaysOn, useBirthdays } from '../birthdays'
 import { setEyesOn } from '../eyes'
 import { nextForced, pickForced, setForce, useForce } from '../force'
-import { birthdayCount, choresNow, type Settings as S } from '@core/index'
+import { birthdayCount, choresNow, dayTime, hourCycle, type Settings as S } from '@core/index'
 import { BUILD } from '../../shared/build'
 import { accountsAvailable, deleteAccount, linkWithCode, signInWithApple, signInWithGoogle, signOut, useAccount } from '../account'
 import { googleAvailable } from '../google'
@@ -28,12 +28,13 @@ import { SetUp } from './Setup'
 import { useAllowed } from '../allowed'
 import { signedInDemo } from '../signedin'
 import { OutsideApp } from './OutsideApp'
+import { ClockRow } from './ClockRow'
 import { SignedIn } from './SignedIn'
 import { SilentRow } from './Silent'
 
 // The account (a code from a computer), the cadence, and what build this is.
 
-const when = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
+const when = (t: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
 
 /** Settings, in its sheet (the gear on the Desk): the sheet's head says Settings, so no title of its own. */
 export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; openChores?: () => void }) {
@@ -82,12 +83,13 @@ function TextSize() {
   const look = useLook()
   return (
     <section>
-      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, zoom, hard to read, small print, accessibility, eyesight, light mode, dark mode, theme, bright, white, colours, appearance">Look and text</h2>
+      <h2 className="section-title" data-setting="Text size, bigger letters, larger words, font size, zoom, hard to read, small print, accessibility, eyesight, light mode, dark mode, theme, bright, white, colours, appearance, clock, 24 hour, 12 hour, am, pm, time format">Look and text</h2>
       <div className="seg" role="radiogroup" aria-label="Look">
         {LOOKS.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={look === v} onClick={() => { tap(); setLook(v) }}>{text}</button>)}
       </div>
       <div className="list" style={{ marginTop: 10 }}>
         <SettingRow title="Text size"><Stepper label="text size" value={size} min={TEXT_MIN} max={TEXT_MAX} step={TEXT_STEP} unit="%" onChange={setTextSize} /></SettingRow>
+        <ClockRow />
       </div>
       <p className="help">For {thisDevice} only. The calendar's hours grow with the words.</p>
     </section>
@@ -295,7 +297,7 @@ function EyeBreaks() {
     force.access === 'refused' ? "Screen Time is off for Mayorly, so nothing is covered. Allow it here, or in the iPhone's Settings, Screen Time." :
     force.access !== 'allowed' ? 'iOS asks for Screen Time first, then lists your apps by category: tick a whole one to take all of it.' :
     force.picked === 0 ? 'None yet, so nothing is covered. Tick a whole category to take all its apps at once.' :
-    `${force.picked} picked${next === null ? '' : `, next at ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(next)}`}`
+    `${force.picked} picked${next === null ? '' : `, next at ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(next)}`}`
   return (
     <section>
       <h2 className="section-title" data-setting="Eye break, eyes, eye beside the tomato, stat, meter, bar, ring, 20-20-20, twenty, black screen, look away, eye strain, force mode, cover apps, screen time">Eye break</h2>
@@ -418,7 +420,7 @@ function Reminders() {
           {lead('Before a task is due', 'One with a time to be done by', 'dueMin', 'At that time')}
           <label className="row"><span className="row-main"><span className="row-title">What the day holds</span><span className="row-sub wrap">Once in the morning; a reminder for a day rings then too</span></span>
             <select className="field lead" aria-label="What the day holds" value={r.morningMin ?? 'never'} onChange={(ev) => set({ morningMin: ev.target.value === 'never' ? null : Number(ev.target.value) })}>
-              {hours.map((min) => <option key={min} value={min}>{`${Math.floor(min / 60) % 12 || 12}:${String(min % 60).padStart(2, '0')} ${min < 720 ? 'AM' : 'PM'}`}</option>)}
+              {hours.map((min) => <option key={min} value={min}>{dayTime(min, true)}</option>)}
               <option value="never">Never</option>
             </select>
           </label>

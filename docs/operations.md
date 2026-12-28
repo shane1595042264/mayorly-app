@@ -40,7 +40,7 @@ The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
 
-What is in one is made in the app (`src/shared/crash.ts`) and read again by the same rules at the server: no message, no folder. A computer keeps it (`crashes.json` beside the save, eight at most, two weeks) and sends it once somebody has said yes: always, or this once. The iPhone and the browser send none yet. So a crash seen once may have happened to many who said nothing, and one that never comes is not a crash that never was.
+What is in one is made in the app (`src/shared/crash.ts`) and read again by the same rules at the server: no message, no folder. A computer keeps it (`crashes.json` beside the save, eight at most, two weeks) and sends it once somebody has said yes: always, or this once. The iPhone and the browser keep none: they send one only when somebody presses Send a report on the screen that says Mayorly stopped (`src/phone/report.ts`). So a crash seen once may have happened to many who said nothing, and one that never comes is not a crash that never was.
 
 To find the place: of the main process a frame has the function's own name and the line of `out/main/index.js`, which `git checkout <commit> && npm ci && npx electron-vite build` makes again. A page's frame has the function's name too (`keepNames`), and a line and a column of a file in `out/renderer/assets/`, where the code is packed into short names. One that begins with `Page` was no error in the code but a page that ended (`PageCrashed`, `PageOom`: out of memory) or stood still for 15 seconds (`PageHung`); its one frame, such as `page.deck`, only says which page.
 
@@ -75,7 +75,7 @@ To put one back:
 
 Devices that were ahead of the backup notice that the server went back, and merge what they have into it. Nothing has to be done on them.
 
-**3. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`), and Export in Settings.
+**3. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`), and Export in Settings. Settings, Account and data, Copies of your tasks lists these and, signed in, the account's last 30 days (`GET /sync/history`), says what is in one and puts it back; the other devices follow. The steps above are for an account nobody can open Mayorly on.
 
 ## Limits
 
