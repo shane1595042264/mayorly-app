@@ -16,6 +16,7 @@
 		9369A50AB57CE3BFEB4C6C56 /* SiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C942C39C8860F919C2710D /* SiriIntents.swift */; };
 		D304BF99C6F780455DB187AE /* SiriPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41BAA1DAF557159E5BB1123 /* SiriPlugin.swift */; };
 		4E7B265334A965B048D2090D /* BirthdaysPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A79145522A982FD19E5519 /* BirthdaysPlugin.swift */; };
+		7C1E90B45D2A4F6B8E03D5A1 /* DatesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94A6F1072BD4E8395F0A6D2 /* DatesPlugin.swift */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -103,6 +104,7 @@
 		B7C942C39C8860F919C2710D /* SiriIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriIntents.swift; sourceTree = "<group>"; };
 		A41BAA1DAF557159E5BB1123 /* SiriPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SiriPlugin.swift; sourceTree = "<group>"; };
 		16A79145522A982FD19E5519 /* BirthdaysPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BirthdaysPlugin.swift; sourceTree = "<group>"; };
+		C94A6F1072BD4E8395F0A6D2 /* DatesPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DatesPlugin.swift; sourceTree = "<group>"; };
 		19689E21BE69CE5D2BA986B6 /* Screenshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Screenshot.swift; sourceTree = "<group>"; };
 		2FA5DD2EADC5E73F7DBB620B /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -235,6 +237,7 @@
 				19689E21BE69CE5D2BA986B6 /* Screenshot.swift */,
 				BB48E10BDC063C0A007C24A0 /* AppleSignIn.swift */,
 				16A79145522A982FD19E5519 /* BirthdaysPlugin.swift */,
+				C94A6F1072BD4E8395F0A6D2 /* DatesPlugin.swift */,
 				A41BAA1DAF557159E5BB1123 /* SiriPlugin.swift */,
 				B7C942C39C8860F919C2710D /* SiriIntents.swift */,
 				7BE2224FD830D8F31118E514 /* SiriDesk.swift */,
@@ -445,6 +448,7 @@
 				ADF6C2EF7361972C6A7BA479 /* Screenshot.swift in Sources */,
 				9DE2CCAA99363DD7B49D0AF2 /* AppleSignIn.swift in Sources */,
 				4E7B265334A965B048D2090D /* BirthdaysPlugin.swift in Sources */,
+				7C1E90B45D2A4F6B8E03D5A1 /* DatesPlugin.swift in Sources */,
 				D304BF99C6F780455DB187AE /* SiriPlugin.swift in Sources */,
 				9369A50AB57CE3BFEB4C6C56 /* SiriIntents.swift in Sources */,
 				46D5E66F1E8C792CC0D350CA /* SiriDesk.swift in Sources */,

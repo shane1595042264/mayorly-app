@@ -36,6 +36,7 @@ import { codexHookStatus, connectCodexHook } from './codexhook'
 import { startMacWatch, type MacWatch } from './macwatch'
 import { browsersToRead } from '../shared/screenwatch'
 import { birthdayReader, contactsBin } from './birthdays'
+import { datesBin, macDates } from './dates'
 import { leagueRule, ownLeagueMatchNow } from './leaguewatch'
 import { streamRule } from './streamwatch'
 import { restLine } from './restline'
@@ -411,6 +412,15 @@ function boot() {
     say({ phase: 'done', text: r.message, oops: !r.ok, stay: 9_000 })
     return r
   })
+  /** Around a question of macOS's own, which takes the focus from the deck and must not close it. */
+  const asks = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    dialogOpen = true
+    try {
+      return await underMacDialog(fn)
+    } finally {
+      dialogOpen = false
+    }
+  }
   // Birthdays from this Mac's Contacts (birthdays.ts): macOS is asked once, when the Calendar tab
   // first opens. A reading is the app's, not a person's, so it never takes the desk.
   const birthdays = birthdayReader({
@@ -421,22 +431,39 @@ function boot() {
     on: () => engine.state.settings.birthdays,
     listed: () => (engine.state.birthdays[device.id]?.people.length ?? 0) > 0,
     keep: (people) => void engine.dispatch({ type: 'birthdays/read', people: people as Birthday[], from: device.name }),
-    asking: async (fn) => {
-      dialogOpen = true
-      try {
-        return await underMacDialog(fn)
-      } finally {
-        dialogOpen = false
-      }
-    },
+    asking: asks,
     log: (...a) => log.info(...a),
+  })
+  // The calendars this Mac has itself, and its reminders once they are asked for (dates.ts). Never from `npm run dev`, for
+  // the same reason, and nothing is there in the App Store's build or on Windows.
+  const dates = macDates({
+    bin: process.platform === 'darwin' && app.isPackaged ? datesBin(process.resourcesPath) : '',
+    dataDir, engine, name: device.name, newId: randomUUID, known: () => feeds.known(),
+    there: () => overlay.mode === 'deck', asking: asks,
+    show: (view) => send(IPC.dates, view), log: (...a) => log.info(...a),
+  })
+  ipcMain.handle(IPC.datesGet, () => dates.status())
+  ipcMain.handle(IPC.datesAsk, () => dates.ask('Allow in Settings'))
+  ipcMain.handle(IPC.datesTick, (_e, key: string, on: boolean) => dates.tick(String(key), on === true))
+  ipcMain.handle(IPC.datesTurn, (_e, on: boolean) => dates.turn(on === true))
+  ipcMain.handle(IPC.datesReminders, () => dates.reminders())
+  ipcMain.handle(IPC.datesOpen, (_e, of: unknown) => {
+    if (process.platform === 'darwin') void shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${of === 'reminders' ? 'Reminders' : 'Calendars'}`)
+  })
+  // One more or one less by another way in, here or on another device: it may be one this Mac reads too.
+  let feedsNow = engine.state.calendar.feeds
+  engine.onAction(() => {
+    const was = feedsNow
+    feedsNow = engine.state.calendar.feeds
+    if (was !== feedsNow && was.map((f) => f.id).join() !== feedsNow.map((f) => f.id).join()) dates.soon('the outside calendars changed', 20_000)
   })
   ipcMain.handle(IPC.birthdaysGet, () => birthdays.status())
   ipcMain.handle(IPC.birthdaysAsk, () => birthdays.ask('Allow in Settings', true))
   ipcMain.handle(IPC.birthdaysOpen, () => {
     if (process.platform === 'darwin') void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts')
   })
-  ipcMain.on(IPC.birthdaysShown, () => birthdays.shown())
+  // One question after the other, never both at once.
+  ipcMain.on(IPC.birthdaysShown, () => void dates.shown(birthdays.shown()))
   powerMonitor.on('resume', () => void birthdays.refresh('after a sleep'))
   let birthdaysOn = engine.state.settings.birthdays
   engine.onAction((action) => {

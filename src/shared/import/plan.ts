@@ -107,7 +107,7 @@ const stepText = (s: Step) => cut(`${s.done ? '[x] ' : ''}${'- '.repeat(Math.min
 const isWeekdays = (r: ChoreRepeat) => r.every === 'week' && r.n === 1 && r.days.length === 5 && !r.days.includes(0) && !r.days.includes(6)
 
 /** What a kind of file calls the lists in it. */
-const LISTS: Partial<Record<Kind, [string, string]>> = { todoist: ['project', 'projects'], things: ['project', 'projects'], taskpaper: ['project', 'projects'], ticktick: ['list', 'lists'], google: ['list', 'lists'], ics: ['list', 'lists'], outlook: ['category', 'categories'], markdown: ['heading', 'headings'], text: ['heading', 'headings'] }
+const LISTS: Partial<Record<Kind, [string, string]>> = { todoist: ['project', 'projects'], things: ['project', 'projects'], taskpaper: ['project', 'projects'], ticktick: ['list', 'lists'], google: ['list', 'lists'], ics: ['list', 'lists'], reminders: ['list', 'lists'], outlook: ['category', 'categories'], markdown: ['heading', 'headings'], text: ['heading', 'headings'] }
 export const counted = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
 /** What the file was: "Todoist, 212 tasks in 14 projects". */
@@ -233,7 +233,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     const ledger = ledgerOf(key)
 
     // What a chore or a recipe has no place for stays with a task: they keep a name and their days, and nothing else.
-    const plain = !row.notes && !row.checklist.length && !row.link
+    const plain = !row.notes && !row.checklist.length && !row.link && !row.remindAt && !row.place
     if (row.repeat?.as && !row.done && choices.repeats === 'back' && plain) {
       const as = row.repeat.as
       const extra = row.tags.length > 0 || row.section !== null || row.priority !== null
@@ -275,12 +275,13 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     const due = epoch(row.due, tz, true)
     const from = epoch(row.notBefore, tz, false)
     const createdAt = epoch(row.createdAt, tz, false)
+    const remindAt = epoch(row.remindAt ?? null, tz, false)
     const doneAt = row.done ? Math.min(now, epoch(row.doneAt, tz, false) ?? now) : null
     items.push({
       id, title: named ? inTray(row) : row.title, ledgerId: ledger?.id ?? null, notes: cut(noted(body, about), NOTES_MAX),
       due, notBefore: from !== null && due !== null && from >= due ? null : from,
       checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: row.priority === 'high' && !row.done,
-      ...(again ? { repeat: again } : {}), ...(tags.length ? { tags } : {}),
+      ...(again ? { repeat: again } : {}), ...(remindAt !== null ? { remindAt } : {}), ...(row.place ? { place: row.place } : {}), ...(tags.length ? { tags } : {}),
       ...(createdAt !== null && createdAt <= now ? { createdAt } : {}), ...(doneAt === null ? {} : { doneAt }),
     })
     put(key, { row, as: 'task', why })

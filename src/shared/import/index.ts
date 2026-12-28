@@ -1,6 +1,7 @@
 import { LOG_COLUMNS } from '../export'
 import { readIcs } from './ics'
 import { readJson } from './json'
+import { readReminders } from './reminders'
 import { fileTitle, readTable, type Choice } from './table'
 import { readText } from './text'
 import { MOST_ROWS, type Here, type Read } from './rows'
@@ -12,6 +13,7 @@ import { MOST_ROWS, type Here, type Read } from './rows'
 export * from './rows'
 export * from './plan'
 export * from './paste'
+export { remindersOf, remindersWord, type RemindersRead } from './reminders'
 export type { Choice } from './table'
 
 /** What the picker offers first. The spreadsheets among them are not read, but somebody who picks one is told what to do. */
@@ -60,7 +62,7 @@ export function read(text: string, fileName: string, here: Here, choice: Choice 
   if (/^<(?:\?xml|!doctype|html|opml)/i.test(start)) return none('This is a web page or an XML file. Mayorly reads CSV, JSON, ICS, Markdown and plain text.')
   if (start.startsWith(`${LOG_COLUMNS.join(',')}\r`) || start.startsWith(`${LOG_COLUMNS.join(',')}\n`)) return none('This is Mayorly\'s time log. It says when you worked on what, and has no tasks in it to bring in.')
 
-  const got = /^[{[]/.test(start) && !/^\[[ xX]?\]\s/.test(start) ? readJson(start, here, choice) : null
+  const got = /^[{[]/.test(start) && !/^\[[ xX]?\]\s/.test(start) ? readReminders(start, here) ?? readJson(start, here, choice) : null
   if (!got && ext === 'json') return none('This JSON file is broken: it ends or begins in the wrong place.')
   const all = got ?? readIcs(text, fileTitle(fileName), here) ?? (/^(?:md|markdown|taskpaper)$/.test(ext) ? null : readTable(text, fileName, here, /^(?:csv|tsv|tab)$/.test(ext), choice)) ?? readText(text, fileName, here)
   if (all.rows.length > MOST_ROWS) {

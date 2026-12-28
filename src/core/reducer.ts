@@ -32,6 +32,7 @@ import { wallClock } from './zone'
 import { dayMeant } from './day'
 import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
 import { cleanPlace } from './place'
+import { cleanReaders, FEEDS_CAP, isGiven, withReaders } from './feeds'
 import { cleanFileName, cleanFiles, filesBack, withFiles } from './files'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
@@ -140,8 +141,10 @@ export type Action =
   /** Pins the block where it is, or at `start` to `end` when given (a drag). */
   | { type: 'calendar/pin'; blockId: Id; start?: Epoch; end?: Epoch }
   /** Outside calendars: a feed and what was last read from it. The address stays on the machine. */
-  | { type: 'calendar/feed-add'; id: Id; label: string; titles: boolean }
-  | { type: 'calendar/feed-update'; id: Id; patch: Partial<Pick<CalFeed, 'label' | 'titles'>> }
+  /** `by`: a device read it out of a calendar of its own, and only such readings give it. */
+  | { type: 'calendar/feed-add'; id: Id; label: string; titles: boolean; by?: CalFeed['by']; color?: string }
+  /** `by`: what these devices say now; the others' word stays as it is. */
+  | { type: 'calendar/feed-update'; id: Id; patch: Partial<Pick<CalFeed, 'label' | 'titles' | 'by' | 'own'>> }
   | { type: 'calendar/feed-remove'; id: Id }
   | { type: 'calendar/external'; feedId: Id; events: ExternalEvent[]; fetchedAt: Epoch; error: string | null }
   /** The planner runs: work hours as absolute windows (expanded outside core, in the calendar's zone) and where to stop. */
@@ -1052,6 +1055,10 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (gone || born < now) e.restoredAt = Math.max(now, (gone?.deletedAt ?? 0) + 1)
         planPatch(e, { due: it.due ?? null, notBefore: it.notBefore ?? null, ...(it.rush ? { rush: true } : {}) }, s.settings.calendar.tz)
         if (it.repeat && e.doneAt === null) Object.assign(e, repeatSet(e, it.repeat, now, s.settings.calendar.tz))
+        // What would have rung before it came here is over; of one that comes back it is the time the next ones ring at.
+        if (it.remindAt && (it.remindAt > now || e.repeat) && e.doneAt === null) e.remindAt = Math.round(it.remindAt)
+        const place = e.doneAt === null ? cleanPlace(it.place) : null
+        if (place) e.place = place
         const notes = cut((it.notes ?? '').trim(), NOTES_MAX)
         if (notes) e.notes = notes
         const tags = cleanTags(it.tags)
@@ -1537,8 +1544,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     }
     case 'calendar/feed-add': {
       const label = cut(action.label.trim(), 60)
-      if (!label || !action.id || s.calendar.feeds.some((f) => f.id === action.id) || s.calendar.feeds.length >= 8) break
-      s.calendar.feeds.push({ id: action.id, label, titles: !!action.titles, createdAt: now, lastFetchedAt: null, error: null })
+      if (!label || !action.id || s.calendar.feeds.some((f) => f.id === action.id) || s.calendar.feeds.length >= FEEDS_CAP) break
+      const feed: CalFeed = { id: action.id, label, titles: !!action.titles, createdAt: now, lastFetchedAt: null, error: null }
+      if (action.by) Object.assign(feed, { by: cleanReaders(action.by), own: true })
+      if (action.color && /^#[0-9a-f]{6}$/.test(action.color)) feed.color = action.color
+      if (isGiven(feed)) s.calendar.feeds.push(feed)
       break
     }
     case 'calendar/feed-update': {
@@ -1548,6 +1558,13 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (action.patch.titles !== undefined) {
         f.titles = !!action.patch.titles
         if (!f.titles) for (const x of s.calendar.external) if (x.feedId === f.id) x.title = 'Busy'
+      }
+      if (action.patch.own !== undefined) f.own = !!action.patch.own
+      if (action.patch.by) f.by = withReaders(f.by, cleanReaders(action.patch.by))
+      // The last device that read it reads it no more.
+      if (!isGiven(f)) {
+        s.calendar.feeds = s.calendar.feeds.filter((x) => x !== f)
+        s.calendar.external = s.calendar.external.filter((x) => x.feedId !== f.id)
       }
       break
     }

@@ -96,6 +96,11 @@ export interface Birthdays {
   ask(why: string): Promise<void>
   /** Refresh SETTLE_MS from now; calls meanwhile join it. */
   soon(why: string): void
+  /**
+   * Its own question is neither up nor about to come, brought on now where it was: the calendars' (dates.ts) comes after it
+   * and never beside it. False: it was not answered, or still waits for its moment.
+   */
+  over(): Promise<boolean>
   stop(): void
 }
 
@@ -200,6 +205,15 @@ export function birthdayReader(deps: BirthdayDeps): Birthdays {
     refresh,
     ask,
     soon,
+    async over() {
+      if (pending) {
+        clearTimeout(pending)
+        pending = null
+        void refresh('the Calendar tab opened')
+      }
+      await queue
+      return view.access !== 'notDetermined' || view.asked || !deps.on() || !deps.signedIn()
+    },
     stop() {
       clearInterval(timer)
       if (pending) clearTimeout(pending)
@@ -219,6 +233,11 @@ let shown: BirthdaysView = NONE
 const subs = new Set<() => void>()
 let reader: Birthdays | null = null
 let engineRef: PhoneEngine | null = null
+let come = () => {}
+/** Contacts are looked at from here on: only then can it be said that their question is over. */
+const began = new Promise<void>((done) => (come = done))
+/** What the calendars wait for before they ask iOS themselves. */
+export const contactsAnswered = async (): Promise<boolean> => !Capacitor.isPluginAvailable('Birthdays') || (await began, reader!.over())
 
 export function useBirthdays(): BirthdaysView {
   return useSyncExternalStore((f) => {
@@ -246,6 +265,7 @@ export function startBirthdays(engine: PhoneEngine): void {
     },
     log: (...a) => console.log(...a),
   })
+  come()
   // Signed in: the question may come a few seconds later, as at launch.
   onSessionToken((t, renewed) => {
     const was = token

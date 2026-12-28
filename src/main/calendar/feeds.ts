@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { powerMonitor } from 'electron'
+import { FEEDS_CAP, readersOf } from '../../core/index'
 import type { Engine } from '../engine'
 import type { Seal } from '../seal'
 import { keep } from '../whole'
@@ -26,9 +27,6 @@ const FETCH_MS = 20_000
 /** A feed's source: a secret address, or a calendar of a Google account signed in to. */
 type Source = { id: string; url: string } | { id: string; account: string; cal: string }
 const byUrl = (s: Source): s is { id: string; url: string } => 'url' in s
-
-/** As many as an account holds (the reducer's own limit). */
-const MOST = 8
 
 function whyOf(err: unknown): NonNullable<GoogleAccount['error']> {
   if (err instanceof Refused) return err.why
@@ -70,7 +68,7 @@ export class Feeds {
     if ('error' in read) return { ok: false, message: read.error }
     const id = randomUUID()
     this.engine.dispatch({ type: 'calendar/feed-add', id, label: label.trim() || 'Google', titles })
-    if (!this.engine.state.calendar.feeds.some((f) => f.id === id)) return { ok: false, message: 'Could not add it: eight calendars at most.' }
+    if (!this.engine.state.calendar.feeds.some((f) => f.id === id)) return { ok: false, message: `Could not add it: ${FEEDS_CAP} calendars at most.` }
     this.sources.push({ id, url: u })
     this.save()
     this.apply(id, read.text)
@@ -82,6 +80,26 @@ export class Feeds {
     this.save()
     this.engine.dispatch({ type: 'calendar/feed-remove', id })
     this.changed()
+  }
+
+  /** What the feeds read here are known by elsewhere: the id of the Google calendar, which is a mail address for an account's own. */
+  known(): Record<string, string> {
+    const at = (url: string) => decodeURIComponent(/\/calendar\/ical\/([^/%]+(?:%40[^/%]+)?)\//i.exec(url)?.[1] ?? '')
+    return Object.fromEntries(this.sources.map((s) => [s.id, byUrl(s) ? at(s.url) : s.cal] as const).filter(([, name]) => name))
+  }
+
+  /**
+   * One no longer read by its address or the sign-in. A Mac or an iPhone that reads the same calendar itself (core/feeds.ts)
+   * goes on with it, but for `without`, which is told no as well.
+   */
+  private leave(id: string, without?: string) {
+    this.sources = this.sources.filter((s) => s.id !== id)
+    this.save()
+    const f = this.engine.state.calendar.feeds.find((x) => x.id === id)
+    const by = f ? readersOf(f) : []
+    if (!by.some(([device]) => device !== without)) return void this.engine.dispatch({ type: 'calendar/feed-remove', id })
+    const mine = without ? by.find(([device]) => device === without)?.[1] : undefined
+    this.engine.dispatch({ type: 'calendar/feed-update', id, patch: { own: true, ...(without && mine ? { by: { [without]: { ...mine, at: Math.max(Date.now(), mine.at + 1), cals: [] } } } : {}) } })
   }
 
   /** The Google accounts signed in to here, for Settings. */
@@ -151,7 +169,10 @@ export class Feeds {
     const g = this.grants.find((x) => x.id === account)
     const had = this.feedOf(account, cal)
     if (!g || on === !!had) return
-    if (had) return this.remove(had)
+    if (had) {
+      this.leave(had, this.engine.deviceId)
+      return this.changed()
+    }
     const c = this.lists.get(account)?.find((x) => x.id === cal && !this.isOurs(x))
     const id = c ? this.take(g, c) : null
     this.save()
@@ -170,7 +191,7 @@ export class Feeds {
     this.lists.delete(account)
     this.errors.delete(account)
     this.save()
-    for (const s of mine) this.engine.dispatch({ type: 'calendar/feed-remove', id: s.id })
+    for (const s of mine) this.leave(s.id)
     this.changed()
     await Promise.all([plan, this.google.revoke(g)])
   }
@@ -207,7 +228,7 @@ export class Feeds {
       this.sources = this.sources.map((s) => (s === old ? { id: old.id, account: g.id, cal: c.id } : s))
       return old.id
     }
-    if (this.engine.state.calendar.feeds.length >= MOST) return null
+    if (this.engine.state.calendar.feeds.length >= FEEDS_CAP) return null
     const id = randomUUID()
     this.engine.dispatch({ type: 'calendar/feed-add', id, label: c.name, titles: true })
     if (!this.engine.state.calendar.feeds.some((f) => f.id === id)) return null

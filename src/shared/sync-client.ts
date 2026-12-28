@@ -688,11 +688,11 @@ export class SyncClient {
     // Older than what this device last had: the server was put back from a backup. What is missing there was
     // not deleted by anybody, so the two are merged as if they had never met.
     const wentBack = revision < this.mark.revision
-    // Never synced: anything written here, or birthdays it read from Contacts (a first reading made before sign-in), is merged, not overwritten.
+    // Never synced: anything written here, or birthdays or calendars it read by itself (a first reading made before sign-in), is merged, not overwritten.
     const written = [local.entries, local.sittings, local.ledgers, local.leisure, local.market, local.chores, local.houseRules, local.recipes, local.supersets, local.calendar.events]
     const changedHere = wentBack || (this.mark.hash !== null
       ? this.hashOf(local) !== this.mark.hash
-      : written.some((list) => list.length > 0) || (local.birthdays?.[this.engine.deviceId]?.people.length ?? 0) > 0)
+      : written.some((list) => list.length > 0) || (local.birthdays?.[this.engine.deviceId]?.people.length ?? 0) > 0 || local.calendar.feeds.some((f) => (f.by?.[this.engine.deviceId]?.cals.length ?? 0) > 0))
     if (changedHere || Math.abs(Date.now() - this.snapshotAt) > SNAPSHOT_MS) {
       this.snapshotAt = Date.now()
       this.engine.snapshot('before-sync')

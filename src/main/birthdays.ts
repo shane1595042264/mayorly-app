@@ -89,8 +89,11 @@ export interface Birthdays {
   refresh(why: string): Promise<void>
   /** Ask macOS if it never was (or again, with `again`: Allow in Settings, the setting turned on), then read. */
   ask(why: string, again?: boolean): Promise<BirthdayStatus>
-  /** The Calendar tab opened: ask the first time macOS has not been answered, else read if the last try is old. */
-  shown(): void
+  /**
+   * The Calendar tab opened: ask the first time macOS has not been answered, else read if the last try is old. Over once
+   * its question is, with whether that was answered: the calendars' own (dates.ts) comes after it, never beside it.
+   */
+  shown(): Promise<boolean>
   stop(): void
 }
 
@@ -202,11 +205,14 @@ export function birthdayReader(deps: BirthdayDeps): Birthdays {
     status,
     refresh,
     ask,
-    shown() {
-      if (!reads || !deps.on()) return
-      if (!asked && (access === null || access === 'notDetermined')) void ask('the Calendar tab opened')
+    async shown() {
+      // One that Allow in Settings brought up is still there.
+      await queue
+      if (!reads || !deps.on()) return true
+      if (!asked && (access === null || access === 'notDetermined')) return (await ask('the Calendar tab opened')).access !== 'notDetermined'
       // A reading never asks, so one is free while Contacts are not allowed: they may have been since.
-      else if (triedAt === null || !granted(access) || now() - triedAt > SHOWN_FRESH_MS) void refresh('the Calendar tab opened')
+      if (triedAt === null || !granted(access) || now() - triedAt > SHOWN_FRESH_MS) void refresh('the Calendar tab opened')
+      return true
     },
     stop() {
       clearInterval(timer)
