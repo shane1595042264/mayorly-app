@@ -86,16 +86,22 @@ describe('the Chrome Web Store listing', () => {
   })
 
   it('keeps the house rules: no em dash anywhere, and a summary the store takes', () => {
-    for (const title of ['Description', 'Single purpose', 'activeTab', 'scripting', 'Host permissions', 'Test instructions']) {
+    for (const title of ['Description', 'Single purpose', ...MANIFEST.permissions, 'Host permissions', 'Test instructions']) {
       expect(block(title), title).not.toMatch(/—/)
     }
     expect(MANIFEST.description.length).toBeLessThanOrEqual(132)
   })
 
   it('keeps each privacy field under the dashboard limit', () => {
-    for (const title of ['Single purpose', 'activeTab', 'scripting', 'Host permissions']) {
+    for (const title of ['Single purpose', ...MANIFEST.permissions, 'Host permissions']) {
       expect(block(title).length, title).toBeLessThanOrEqual(1000)
     }
+  })
+
+  // The dashboard has a box for each permission and refuses a submission with one of them empty.
+  it('gives a reason for each permission the package asks for, and for no other', () => {
+    const given = [...listing.matchAll(/^### ([a-z][A-Za-z.]+)$/gm)].map((m) => m[1])
+    expect(given.sort()).toEqual([...MANIFEST.permissions].sort())
   })
 
   // The Test instructions tab's Additional instructions box takes 500 characters, so the box links to

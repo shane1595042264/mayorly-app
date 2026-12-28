@@ -29,15 +29,21 @@ export const STREAM_MATCHES = [
 export const MANIFEST = {
   manifest_version: 3,
   name: 'Mayorly',
-  version: '1.16.0',
+  version: '1.17.0',
   // The store takes 132 characters at most.
-  description: 'Lets the Mayorly desk timer switch your task while an AI chat answers, or when a stream you watch shows a death or an ad break.',
+  description: "Turns a page into a task for the Mayorly desk timer, which switches you while an AI answers or at a stream's death or ad break.",
   homepage_url: 'https://shanejli.com/mayorly',
   background: { service_worker: 'background.js' },
   // scripting and the stream sites: the eye goes into stream tabs already open when the extension is installed or reloaded.
-  // activeTab: the feedback popup may attach a picture of the tab it was opened on, when you tick it.
-  permissions: ['scripting', 'activeTab'],
-  action: { default_title: 'Mayorly: triggers and feedback', default_popup: 'popup.html' },
+  // activeTab: the box the toolbar button opens reads the title and address of the tab it was opened on, and what is
+  // selected there, to make a task of it; and its feedback may attach a picture of that tab, when you tick it.
+  // contextMenus: Add to Mayorly in the menu of a right click. Chrome warns nobody of it, so an update that asks for it
+  // is turned off for nobody, as one with a new site is.
+  permissions: ['scripting', 'activeTab', 'contextMenus'],
+  action: { default_title: 'Mayorly: add this page, triggers, feedback', default_popup: 'popup.html' },
+  // The key opens the box with its line ready. Chrome gives it only where nothing else has it, and
+  // chrome://extensions/shortcuts changes it. It is no key of Chrome's or Edge's, nor one of Mayorly's own.
+  commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+M' } } },
   content_scripts: [
     { matches: AI_MATCHES, js: ['content.js'], run_at: 'document_idle' },
     { matches: STREAM_MATCHES, js: ['stream-eye.js'], run_at: 'document_idle', all_frames: true },
@@ -74,6 +80,7 @@ const to = async (path, m) => {
 }
 // Installed or reloaded: stream and AI tabs already open get their script now, not at their next reload.
 chrome.runtime.onInstalled.addListener((d) => {
+  menus()
   // Not when Chrome itself updates: it restarted, and its tabs load the scripts on their own.
   if (d && d.reason === 'chrome_update') return
   const put = (urls, file, allFrames) =>
@@ -86,11 +93,19 @@ chrome.runtime.onInstalled.addListener((d) => {
   put(${JSON.stringify(STREAM_MATCHES)}, 'stream-eye.js', true)
   put(${JSON.stringify(AI_MATCHES)}, 'content.js', false)
 })
-// The triggers are off for now, all of them: the toolbar button says so.
-const badge = (off) => {
-  if (typeof off !== 'boolean' || !chrome.action || !chrome.action.setBadgeText) return
+// The triggers are off for now, all of them: the toolbar button says so. Else it says how many lines wait for the app.
+let isOff = false
+let waits = 0
+const mark = (text) => {
+  if (!chrome.action || !chrome.action.setBadgeText) return
   chrome.action.setBadgeBackgroundColor({ color: '#f0ae3c' })
-  chrome.action.setBadgeText({ text: off ? 'OFF' : '' })
+  chrome.action.setBadgeText({ text })
+}
+const settle = () => mark(isOff ? 'OFF' : waits ? String(waits) : '')
+const badge = (off) => {
+  if (typeof off !== 'boolean') return
+  isOff = off
+  settle()
 }
 // Each start says hello, so the app can tell you the extension is running on this computer, and says
 // whether the triggers are off. So does a tab you turn to, since they may have been turned off elsewhere.
@@ -99,9 +114,118 @@ const hello = () => {
   greeted = Date.now()
   return to('/hello', { version: chrome.runtime.getManifest().version }).then((r) => {
     if (r.status === 200) r.json().then((j) => badge(j.off), () => {})
+    // It is there: what was written while it was not goes to it now.
+    if (r.status === 200) deliver().catch(() => {})
     return r
   })
 }
+// A page, a link or some words as a task. The app may not be running, so each line is put down here first and taken out
+// once the app has it: a browser closed in the middle loses none, and what waited goes as soon as the app answers again.
+const lines = (mode, act) => new Promise((ok, no) => {
+  const o = indexedDB.open('mayorly', 1)
+  o.onupgradeneeded = () => { o.result.createObjectStore('lines', { keyPath: 'id' }) }
+  o.onerror = () => no(o.error)
+  o.onsuccess = () => {
+    const t = o.result.transaction('lines', mode)
+    const r = act(t.objectStore('lines'))
+    t.oncomplete = () => { o.result.close(); ok(r.result) }
+    t.onerror = t.onabort = () => { o.result.close(); no(t.error) }
+  }
+})
+const kept = () => lines('readonly', (s) => s.getAll()).then((all) => all.sort((a, b) => a.at - b.at))
+// What becomes of one: the app has it; it will never take it, and asking again changes nothing; or it has to wait, and why.
+const hand = async (m) => {
+  let r
+  try { r = await to('/capture', m) } catch { return { kept: 'off' } }
+  const j = await r.json().catch(() => null)
+  if (r.ok) return { ok: true, says: (j && j.says) || '' }
+  if (r.status === 400 || r.status === 413) return { error: (j && j.error) || 'Mayorly answered ' + r.status }
+  // An app from before this door answers as it does to a stranger.
+  return { kept: r.status === 403 || r.status === 404 ? 'old' : 'busy' }
+}
+// What came of each, until whoever added it has heard: a round begun by a hello may take a line written a moment ago.
+const went = new Map()
+const through = async () => {
+  let why = ''
+  for (const m of await kept()) {
+    const r = await hand(m)
+    if (r.kept) { why = r.kept; break }
+    went.set(m.id, r)
+    await lines('readwrite', (s) => s.delete(m.id))
+  }
+  waits = (await kept()).length
+  settle()
+  return why
+}
+// One at a time, or a line would go twice.
+let going = Promise.resolve()
+const deliver = () => (going = going.then(through, through))
+const add = async (x) => {
+  const m = { id: crypto.randomUUID(), at: Date.now(), text: x.text, own: x.own === true, title: x.title || '', url: x.url || '', quote: x.quote || '' }
+  const down = await lines('readwrite', (s) => s.put(m)).then(() => true, () => false)
+  if (!down) return hand(m).then((r) => (r.kept ? { error: 'Mayorly is not running on this computer, and this browser would not keep the line.' } : r))
+  const why = await deliver()
+  const r = went.get(m.id)
+  went.delete(m.id)
+  return r || { kept: why || 'busy' }
+}
+// The menu of a right click.
+const menus = () => {
+  if (!chrome.contextMenus) return
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: 'page', title: 'Add this page to Mayorly', contexts: ['page', 'frame', 'image', 'video', 'audio'] })
+    chrome.contextMenus.create({ id: 'link', title: 'Add this link to Mayorly', contexts: ['link'] })
+    chrome.contextMenus.create({ id: 'words', title: 'Add "%s" to Mayorly', contexts: ['selection'] })
+  })
+}
+// These two run in the page, and only as somebody opens the box on it or picks from its menu: what is selected there,
+// never in a password box, and what a link is called.
+const selected = () => {
+  const at = document.activeElement
+  return at && at.type === 'password' ? '' : String(getSelection() || '').slice(0, 4000)
+}
+const nameOf = (href) => {
+  const a = [...document.links].find((x) => x.href === href)
+  const img = a && a.querySelector('img')
+  return a ? String(a.innerText || a.title || a.getAttribute('aria-label') || (img && img.alt) || '').slice(0, 500) : ''
+}
+const inPage = (id, func, args) =>
+  chrome.scripting.executeScript({ target: { tabId: id }, func, args: args || [] }).then((r) => (r && r[0] && typeof r[0].result === 'string' ? r[0].result : ''), () => '')
+const flat = (t) => String(t || '').replace(/\\s+/g, ' ').trim()
+const short = (t) => (t.length > 200 ? t.slice(0, 199).replace(/\\s+\\S*$/, '') + '\\u2026' : t)
+const web = (u) => (/^https?:/i.test(u || '') ? String(u) : '')
+// What the box begins with: the words selected, else what the link or the page is called; and what goes with it to the
+// notes. own: words somebody picked, which may say a day. What a page is called is taken as it stands.
+const about = async (id, from) => {
+  const tab = await chrome.tabs.get(id)
+  const words = from ? from.words : await inPage(id, selected)
+  const first = short(flat(words.split('\\n').find((l) => l.trim())))
+  const link = from ? web(from.link) : ''
+  const title = flat(tab.title).replace(/^\\(\\d+\\+?\\)\\s*/, '')
+  const url = link || web(tab.url)
+  const name = first || short(flat(link ? await inPage(id, nameOf, [from.link]) : title))
+  return { text: name || url.replace(/^https?:\\/\\/(www\\.)?/i, '').replace(/\\/$/, ''), own: !!first, title: link ? '' : title.slice(0, 300), url, quote: flat(words) === first ? '' : words.trim().slice(0, 4000) }
+}
+// Picked from the menu, it opens the box, so the line can be changed. A Chrome that lets no extension open its box (before
+// 127) adds it as it is, and the button says so for a moment.
+let picked = null
+if (chrome.contextMenus) chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (!tab || tab.id === undefined || tab.id < 0) return
+  picked = { id: tab.id, at: Date.now(), words: info.menuItemId === 'words' ? String(info.selectionText || '') : '', link: info.menuItemId === 'link' ? info.linkUrl : '' }
+  const asItIs = () => {
+    const from = picked
+    picked = null
+    if (!from) return
+    about(tab.id, from).then(add).then((r) => {
+      if (r.kept) return
+      mark(r.ok ? '+1' : '!')
+      setTimeout(settle, 2000)
+    }).catch(() => {})
+  }
+  Promise.resolve(chrome.action.openPopup ? chrome.action.openPopup({ windowId: tab.windowId }) : Promise.reject(new Error('no box'))).catch(asItIs)
+})
+// The button has said how many wait since before the browser was closed.
+kept().then((all) => { if (all.length && !waits) { waits = all.length; settle() } }, () => {})
 hello().catch(() => {})
 if (chrome.tabs && chrome.tabs.onActivated) chrome.tabs.onActivated.addListener(() => { if (Date.now() - greeted > 3000) hello().catch(() => {}) })
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
@@ -115,6 +239,18 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   // The popup asks whether the app answers, so it can say so before anything is written.
   if (m && m.mayorly === 'ping') {
     hello().then((r) => reply({ ok: r.ok, status: r.status }), () => reply({ ok: false, status: 0 }))
+    return true
+  }
+  // The popup's line: what it begins with, and how many wait already.
+  if (m && m.mayorly === 'page') {
+    const from = picked && picked.id === m.tab && Date.now() - picked.at < 15000 ? picked : null
+    picked = null
+    Promise.all([about(m.tab, from).catch(() => null), kept().then((all) => all.length, () => 0)]).then(([page, waiting]) => reply({ page, waiting }))
+    return true
+  }
+  // And the line as it was left, with what goes along.
+  if (m && m.mayorly === 'add') {
+    add(m.line || {}).then(reply, () => reply({ error: 'That did not work. Try once more.' }))
     return true
   }
   // The popup's switches: what it asks for is done, and what is then so comes back. Null from an app older than them.
@@ -165,7 +301,7 @@ export const CONTENT = `// Mayorly AI switch: watches for an answer starting to 
 })()
 `
 
-/** The toolbar button's popup: the triggers, off for a while or on, and feedback to the founder, both through the app on this computer. */
+/** The toolbar button's popup: this page as a task, the triggers, off for a while or on, and feedback to the founder, all through the app on this computer. */
 export const POPUP_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -174,11 +310,27 @@ export const POPUP_HTML = `<!doctype html>
 <style>
   :root { color-scheme: dark; --void: #0b0d0e; --panel: #14181a; --line: #2a3033; --ink: #edf0f1; --ink2: #9aa3a7; --accent: #f0ae3c; }
   * { box-sizing: border-box; }
-  body { margin: 0; width: 340px; padding: 16px; background: var(--void); color: var(--ink); font: 14px/1.45 'Barlow Condensed', 'Barlow', system-ui, sans-serif; }
+  body { margin: 0; width: 340px; padding: 12px 16px; background: var(--void); color: var(--ink); font: 14px/1.45 'Barlow Condensed', 'Barlow', system-ui, sans-serif; }
   h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: 0.02em; }
   p { margin: 0 0 12px; color: var(--ink2); }
   textarea { width: 100%; min-height: 110px; resize: vertical; padding: 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 0; font: inherit; }
   textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #add h1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  #add h1 label { margin: 0; color: inherit; }
+  kbd { padding: 0 6px; border: 1px solid var(--line); color: var(--ink2); font: 500 12px 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.02em; }
+  #line { min-height: 0; height: 60px; margin-top: 4px; resize: none; }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  #with { flex: 1; min-width: 0; margin: 0; }
+  #with span { min-width: 0; line-height: 1.3; }
+  #from { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink); }
+  #with input { flex: none; accent-color: var(--accent); }
+  #more { margin: 6px 0 0; font-size: 12px; }
+  #put { width: auto; margin-left: auto; padding: 8px 22px; }
+  #added { min-height: 1.4em; margin: 6px 0 0; color: var(--ink2); }
+  #added.ok { color: var(--accent); }
+  #added.bad { color: #f07a6a; }
+  #with[hidden], #more[hidden], kbd[hidden] { display: none; }
+  #rules { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
   label { display: flex; gap: 8px; align-items: center; margin: 10px 0 14px; color: var(--ink2); }
   button { width: 100%; padding: 10px; border: 0; border-radius: 0; background: var(--accent); color: #1a1205; font: 600 15px 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
@@ -188,7 +340,7 @@ export const POPUP_HTML = `<!doctype html>
   p.small { margin: 14px 0 0; font-size: 12px; }
   p.note { padding: 8px 10px; border-left: 3px solid #f07a6a; background: var(--panel); color: var(--ink); }
   p.note a { color: var(--accent); }
-  details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  details { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
   details p { margin-top: 6px; }
   summary { font-size: 16px; font-weight: 600; cursor: pointer; }
   summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -199,7 +351,7 @@ export const POPUP_HTML = `<!doctype html>
   .for button[aria-pressed="true"] { background: var(--ink); color: var(--void); }
   #all { margin: 0 0 10px; }
   #all.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-  .rule { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; width: 100%; padding: 8px 0; background: transparent; color: var(--ink); border-top: 1px solid var(--line); font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; text-align: left; }
+  .rule { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; width: 100%; padding: 6px 0; background: transparent; color: var(--ink); border-top: 1px solid var(--line); font-size: 14px; font-weight: 400; letter-spacing: 0; text-transform: none; text-align: left; }
   .rule small { grid-column: 1; color: var(--accent); font-size: 12px; }
   .rule i { grid-column: 2; grid-row: 1 / span 2; width: 34px; height: 18px; padding: 2px; background: var(--line); }
   .rule i::before { content: ''; display: block; width: 14px; height: 14px; background: var(--ink2); }
@@ -210,6 +362,16 @@ export const POPUP_HTML = `<!doctype html>
 </head>
 <body>
 <p id="app" class="note" role="status" hidden></p>
+<section id="add" aria-label="Add to Mayorly">
+<h1><label for="line">Add to Mayorly</label><kbd id="key" hidden></kbd></h1>
+<textarea id="line" autofocus rows="2" maxlength="500" placeholder="What is there to do?"></textarea>
+<div class="row">
+<label id="with" hidden><input type="checkbox" id="keep" checked> <span>Keep the address <b id="from"></b></span></label>
+<button id="put" type="button">Add</button>
+</div>
+<p id="more" hidden>All the words you selected go to its notes.</p>
+<div id="added" role="status"></div>
+</section>
 <section id="rules" aria-label="Triggers" hidden>
 <h1>What may switch your task</h1>
 <p id="how"></p>
@@ -224,28 +386,90 @@ export const POPUP_HTML = `<!doctype html>
 <label><input type="checkbox" id="shot"> Attach a picture of this tab</label>
 <button id="send" type="button">Send</button>
 <div id="status" role="status"></div>
-<p class="small">Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and, on stream sites and in Twitch and YouTube players on other sites, each page's title and game, whether it is live, in front or showing an ad, and how big its video is; while a task watches the stream, also a tiny grid of its colours (for GTA 6, two on-off maps of the frame's middle). Mayorly uses this to switch your task and to mute the streams you leave. A YouTube video on screen asks it whether an eye break is on, and is paused until that is over.</p>
+<p class="small">A page you add goes to Mayorly on this computer as you see it above, and nothing of a page before that. Besides this button, the extension tells Mayorly on this computer when you prompt ChatGPT, Claude or Gemini, and, on stream sites and in Twitch and YouTube players on other sites, each page's title and game, whether it is live, in front or showing an ad, and how big its video is; while a task watches the stream, also a tiny grid of its colours (for GTA 6, two on-off maps of the frame's middle). Mayorly uses this to switch your task and to mute the streams you leave. A YouTube video on screen asks it whether an eye break is on, and is paused until that is over.</p>
 </details>
 <script src="popup.js"></script>
 </body>
 </html>
 `
 
-export const POPUP_JS = `// Mayorly's popup: the triggers' switches, and feedback: the words, the site's name, and a picture of the tab only when ticked.
+export const POPUP_JS = `// Mayorly's popup: this page as a task, the triggers' switches, and feedback: the words, the site's name, and a picture of the tab only when ticked.
 // The picture is made no longer than 1600 px on its long edge, as the app's own feedback does.
 const text = document.getElementById('text')
 const shot = document.getElementById('shot')
 const send = document.getElementById('send')
 const status = document.getElementById('status')
 const say = (msg, kind) => { status.textContent = msg; status.className = kind || '' }
+// The line: what it begins with is worked out by the worker (the words selected, else what the page is called), and Enter
+// adds it. What goes along to the notes stands under it.
+const line = document.getElementById('line')
+const put = document.getElementById('put')
+const keep = document.getElementById('keep')
+const added = document.getElementById('added')
+let page = null
+let first = ''
+const tell = (msg, kind) => { added.textContent = msg; added.className = kind || '' }
+const waiting = (n) => (n ? (n === 1 ? 'A line waits' : n + ' lines wait') + ' for Mayorly to run.' : '')
+const where = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/^www\\./, '').replace(/\\/$/, '') } catch { return '' } }
+chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+  chrome.runtime.sendMessage({ mayorly: 'page', tab: tabs && tabs[0] ? tabs[0].id : null }, (r) => {
+    if (chrome.runtime.lastError || !r) return
+    if (r.waiting) tell(waiting(r.waiting))
+    page = r.page
+    if (!page) return
+    document.getElementById('from').textContent = where(page.url)
+    document.getElementById('with').hidden = !page.url
+    document.getElementById('more').hidden = !page.quote
+    // Something typed meanwhile stays.
+    if (line.value) return
+    first = line.value = page.text
+    line.select()
+  })
+})
+put.addEventListener('click', () => {
+  const words = line.value.trim()
+  if (!words) return tell('Write what there is to do first.', 'bad')
+  const at = page && keep.checked ? page : { title: '', url: '' }
+  put.disabled = true
+  chrome.runtime.sendMessage({ mayorly: 'add', line: { text: words, own: !page || page.own || words !== first.trim(), title: at.title, url: at.url, quote: page ? page.quote : '' } }, (r) => {
+    put.disabled = false
+    if (chrome.runtime.lastError || !r) return tell('That did not work. Try once more.', 'bad')
+    if (r.error) return tell(r.error, 'bad')
+    // The next line is another task, and nothing of this page goes with it by itself.
+    page = null
+    first = line.value = ''
+    document.getElementById('with').hidden = true
+    document.getElementById('more').hidden = true
+    line.focus()
+    tell(r.ok ? r.says || 'Added to Mayorly.'
+      : r.kept === 'old' ? 'Kept: this Mayorly is too old to take it, and gets it once it is updated.'
+      : r.kept === 'off' ? 'Kept: Mayorly is not running, and gets it as soon as it is.'
+      : 'Kept: Mayorly could not take it just now, and gets it in a moment.', 'ok')
+  })
+})
+line.addEventListener('keydown', (e) => {
+  // The Enter that ends a word of an input method is not ours.
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return
+  e.preventDefault()
+  if (!put.disabled) put.click()
+})
+// The key that opens this box, as this browser has it.
+if (chrome.commands) chrome.commands.getAll((all) => {
+  const c = (all || []).find((x) => x.name === '_execute_action')
+  if (!c || !c.shortcut) return
+  const k = document.getElementById('key')
+  k.textContent = c.shortcut
+  k.hidden = false
+})
 // The triggers: which go, and for how long one that is turned off stays off. The app has them, so this only asks and shows.
 const rules = document.getElementById('rules')
 const all = document.getElementById('all')
 const FOR = [['15 min', 15], ['1 hour', 60], ['3 hours', 180], ['Until I turn it on', null]]
 let min = 60
-// With no switches to show (the app is not running, or is older than them), feedback is all there is.
+// With no switches to show (the app is not running, or is older than them), feedback stands open. The cursor stays in the
+// line above unless somebody opened it by hand.
 const feedback = document.getElementById('feedback')
-feedback.addEventListener('toggle', () => { if (feedback.open) text.focus() })
+feedback.addEventListener('toggle', () => { if (feedback.open && document.activeElement !== line) text.focus() })
 const ask = (what) => chrome.runtime.sendMessage({ mayorly: 'rules', ask: what }, (r) => {
   if (!chrome.runtime.lastError && r) show(r)
   else if (rules.hidden) feedback.open = true
@@ -307,7 +531,7 @@ const home = () => {
 chrome.runtime.sendMessage({ mayorly: 'ping' }, (r) => {
   if (chrome.runtime.lastError || !r || r.ok) return
   const words = r.status === 0
-    ? 'The Mayorly app is not running on this computer, so this extension can do nothing yet. Open it, or get it at '
+    ? 'The Mayorly app is not running on this computer. What you add here waits until it is. Open it, or get it at '
     : 'The Mayorly app on this computer did not let this extension in. Update the app from '
   app.replaceChildren(words, home(), '.')
   app.hidden = false

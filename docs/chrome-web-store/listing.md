@@ -5,6 +5,13 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 
 ## Where it stands
 
+- **1.17.0 is not uploaded yet.** It adds the page you are on, a link or the words you selected as a task, from the
+  toolbar's box, the menu of a right click and a key (Alt+Shift+M, Option+Shift+M on a Mac). It asks for one permission
+  more, `contextMenus`, and for no new site. Chrome shows a person nothing for that one: it has no warning in Chrome's own
+  list of permissions, so the update turns the extension off for nobody. The dashboard asks for its reason, which is
+  below. What this version does with a page needs a Mayorly that has the door for it (`/capture`); with an older one it
+  keeps the line and says so. Upload it once such an app is out, with the steps under
+  [Upload 1.17.0](#upload-1170).
 - **2026-12-27: 1.16.0 is published**, a quarter of an hour after it was submitted. Google wanted a sign-in
   again before it opened the dashboard; Aside's vault filled it.
 - **It came up turned off for everybody who had 1.14.0**, since it asks for a site more (tv.youtube.com): the browser
@@ -39,19 +46,22 @@ Everything the developer dashboard asks for, in the order it asks, ready to past
 - **Claude uploads and submits each new version by itself**, in the founder's Aside, with the
   steps below (their standing yes, 2026-12-25). Only a sign-in that Google asks for is theirs.
 
-## Upload 1.16.0 (done 2026-12-27)
+## Upload 1.17.0
 
-The package: `mayorly-chrome-extension-store-1.16.0.zip`, on the newest release at
-https://github.com/shane1595042264/mayorly-app/releases/latest.
+The package: `mayorly-chrome-extension-store-1.17.0.zip`, on the newest release at
+https://github.com/shane1595042264/mayorly-app/releases/latest. The privacy policy has to say what it says about a page
+you add before this is submitted (`cd server && npm run deploy`).
 
 1. Open https://chrome.google.com/webstore/devconsole and click **Mayorly**.
-2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.16.0.
+2. **Package**, **Upload new package**, choose that zip. The version shown must be 1.17.0.
 3. **Store listing**, **Description**: select all, delete, paste [Description](#description).
    **Save draft**.
-4. **Privacy**: replace **Single purpose** with [Single purpose](#single-purpose) and the
-   **activeTab** and **host permission** boxes with [activeTab](#activetab) and
-   [Host permissions](#host-permissions). The rest stays. **Save draft**.
-5. **Submit for review**, with automatic publishing left on.
+4. **Privacy**: replace **Single purpose** with [Single purpose](#single-purpose), and the **activeTab** and
+   **scripting** boxes with [activeTab](#activetab) and [scripting](#scripting). A box for **contextMenus** is new:
+   paste [contextMenus](#contextmenus). The host permission box and the five ticks under **Data usage** stay.
+   **Save draft**.
+5. **Test instructions**: replace the text with [Test instructions](#test-instructions). **Save draft**.
+6. **Submit for review**, with automatic publishing left on.
 
 ## What you need
 
@@ -114,8 +124,8 @@ https://github.com/shane1595042264/mayorly-app/releases/latest.
    all (Cmd+A) and delete before you paste.
    1. **Single purpose description:** paste [Single purpose](#single-purpose).
    2. **Permission justification:** paste [activeTab](#activetab) into the activeTab box,
-      [scripting](#scripting) into the scripting box and [Host permissions](#host-permissions) into
-      the host permission box.
+      [scripting](#scripting) into the scripting box, [contextMenus](#contextmenus) into the contextMenus
+      box and [Host permissions](#host-permissions) into the host permission box.
    3. **Are you using remote code?** No.
    4. **Data usage:** tick exactly the five boxes in [Data usage](#data-usage), leave the other
       four unticked, and tick all three statements under them.
@@ -146,21 +156,23 @@ verdict you believe is wrong.
 ### Summary
 
 Nothing to paste: the store takes it from the package (`MANIFEST.description` in
-`src/main/extension.ts`, 132 characters at most). From 1.13.0 it reads: "Lets the Mayorly desk timer
-switch your task while an AI chat answers, or when a stream you watch shows a death or an ad break."
+`src/main/extension.ts`, 132 characters at most). From 1.17.0 it reads: "Turns a page into a task for the
+Mayorly desk timer, which switches you while an AI answers or at a stream's death or ad break."
 
 ### Description
 
 ```text
-Needs the Mayorly desk timer for Mac or Windows, running on the same computer (free at shanejli.com/mayorly). This extension notices a few moments in Chrome and reports them to the timer, which then changes your task.
+Needs the Mayorly desk timer for Mac or Windows, running on the same computer (free at shanejli.com/mayorly). This extension hands it things to do that you find in Chrome, and reports a few moments at which it should move you to something else.
 
 What it does
 
+- Add what you are looking at. Press the toolbar button, or right-click a page, a link or some words you selected. A box opens with a line you can change; Enter adds it to your list, with the address in its notes. With the timer closed, the line waits in the browser until it runs again.
+
 - Switch while an AI answers. When you send a prompt in ChatGPT, Claude or Gemini, you can be moved to your other work while the reply is written. The extension only notices that the chat's Stop button appeared; it never reads your prompt or the reply.
 
-- Back to work at a death or an ad break. While you are on a task that watches a stream, the extension samples the video as a tiny grid of colours to tell a League of Legends death or a GTA 6 "Wasted" screen from play, and on some of the supported sites it notices an ad. You are switched back to work, and the streams playing in Chrome can be muted until you return. Bring a live stream to the front, and the timer moves you to watching it. The supported video sites are listed at shanejli.com/mayorly.
+- Back to work at a death or an ad break. While your task is to watch a stream, the extension samples the video as a tiny grid of colours to tell a League of Legends death or a GTA 6 "Wasted" screen from play, and on some of the supported sites it notices an ad. You are switched back to work, and the streams playing in Chrome can be muted until you return. Bring a live stream to the front, and the timer moves you to watching it. The supported video sites are listed at shanejli.com/mayorly.
 
-- A break for your eyes misses nothing. If you have the app black out your screen for 20 seconds, a film playing on the page in front of you pauses and carries on afterwards.
+- A break for your eyes misses nothing. If you have the app black out your screen for 20 seconds, a film playing in the tab in front of you pauses and carries on afterwards.
 
 - Off for a while. The toolbar button lists every one of these moments with its own control: off for 15 minutes, an hour, or until you want it back.
 
@@ -168,25 +180,35 @@ What it does
 
 What it reads, and where it goes
 
-The extension sends everything only to the desktop app on your computer (127.0.0.1); only feedback you send goes on from there, to the developer. No analytics. On the AI chats: only that you sent a prompt, and in which one. On the supported video sites, and in some of their players embedded on other pages: each page's title and the game it names, whether it is live, in front or showing an ad, and the size of the player; while a task watches it, also the colour grid (for the Wasted screen, two one-bit maps of the middle of the frame). For a break it learns nothing of the film: the page only asks the app whether one is on. Feedback carries your words, the domain, the picture if you ticked it, and, if you are signed in, your account's name and email so the developer can reply. Each rule can also be turned off in the app, under Auto switch.
+The extension sends everything only to the desktop app on your computer (127.0.0.1); only feedback you send goes on from there, to the developer. No analytics. What you add goes over as the box shows it, once you press Add: your line, the title and address, and the words you selected. On the AI chats: only that you sent a prompt, and in which one. On the supported video sites, and in some of their players embedded elsewhere: the title and the game it names, whether it is live, in front or showing an ad, and the size of the player; while a task watches it, also the colour grid (for the Wasted screen, two one-bit maps of the middle of the frame). For a break it learns nothing of the film: it only asks the app whether one is on. Feedback carries your words, the domain, the picture if you ticked it, and, if you are signed in, your account's name and email so the developer can reply. Each rule can also be turned off in the app, under Auto switch.
 ```
 
 ### Single purpose
 
 ```text
-Automatic task switching for the Mayorly desk timer app on the same computer. The extension tells the app about moments in Chrome when the user's task should change: an AI chat (ChatGPT, Claude or Gemini) starting to write an answer; a streamer's death (League of Legends or GTA 6) or an ad break on a stream watched during a Mayorly task; and a stream page brought to the front. The app makes the switch, and the extension can mute the streams playing in Chrome until the user returns. While the timer has the screen black for one of its 20 second eye breaks, the extension pauses the YouTube video on screen and resumes it after. The toolbar button turns these triggers off for a while, and sends the user's feedback about Mayorly to its developer.
+Connects Chrome to the task list and desk timer of the Mayorly app on the same computer. The user can add the current page, a link or selected text to that list as a task, from the toolbar button, the right-click menu or a key. And the extension tells the app about moments when the user's task should change: an AI chat (ChatGPT, Claude or Gemini) starting to write an answer; a streamer's death (League of Legends or GTA 6) or an ad break on a stream watched during a Mayorly task; a stream brought to the front. The app makes the switch; the extension can mute the streams until the user returns, and pauses the YouTube video on screen during the timer's 20 second eye breaks. The toolbar button also turns these triggers off for a while, and sends the user's feedback about Mayorly to its developer.
 ```
 
 ### activeTab
 
 ```text
-Used only by the toolbar button's feedback box, after the user clicks the button. chrome.tabs.query reads the current tab's domain, which goes with the feedback, and chrome.tabs.captureVisibleTab takes a picture of that tab only when the user ticks "Attach a picture of this tab". Feedback can be sent from any site, and captureVisibleTab needs activeTab or <all_urls>; activeTab is the narrower of the two, so the extension asks for neither <all_urls> nor the tabs permission.
+Used only after the user clicks the toolbar button, presses its key or picks "Add ... to Mayorly" from the right-click menu, on that tab alone. It reads the tab's title and address and the selected text, to fill in the line the user can add as a task; nothing is sent until they press Add. In the feedback box, chrome.tabs.query reads the tab's domain, which goes with the feedback, and chrome.tabs.captureVisibleTab takes a picture of the tab only when the user ticks "Attach a picture of this tab". A page can be added, and feedback sent, from any site; activeTab is narrower than <all_urls> and the tabs permission, so the extension asks for neither.
 ```
 
 ### scripting
 
 ```text
-Used only in chrome.runtime.onInstalled, when the extension is installed or updated (not when Chrome itself updates): chrome.scripting.executeScript runs the extension's own packaged files, content.js and stream-eye.js, in tabs already open on the sites in host_permissions, so they work without the user reloading those tabs. It runs nothing else, on no other site, and no code from outside the package.
+Used for two things, both with chrome.scripting.executeScript and only with code from the package.
+
+1. When the user opens the toolbar box on a page, or picks "Add ... to Mayorly" from its right-click menu, a function of a few lines reads the selected text there (never from a password field) or the picked link's own text, to fill in the line the user can add as a task. It needs activeTab, so it runs on that tab alone and only after that click or key.
+
+2. In chrome.runtime.onInstalled, when the extension is installed or updated (not when Chrome itself updates), it runs content.js and stream-eye.js in tabs already open on the sites in host_permissions, so they work without the user reloading those tabs.
+```
+
+### contextMenus
+
+```text
+Adds three items to the right-click menu: "Add this page to Mayorly", "Add this link to Mayorly" and, on selected text, "Add ... to Mayorly". Picking one opens the extension's box with a line made from the page's title, the link's text or the selected words, which the user can change and add as a task to the Mayorly app on the same computer. Nothing is read or sent until an item is picked.
 ```
 
 ### Host permissions
@@ -212,13 +234,14 @@ FAQ, question 3). Tick these five; the notes say why, and are not pasted anywher
 - [x] **Personal communications:** the words of the feedback.
 - [x] **Web history:** the domain feedback is sent from (to the developer, with it), and the titles
   of pages on the supported stream sites and of the Twitch and YouTube players embedded on other
-  pages (only to the app on the same computer).
+  pages (only to the app on the same computer), and the title and address of a page or link the
+  person adds as a task (only as they press Add, and only to the app, which keeps them with the task).
 - [x] **User activity:** that a prompt was sent to ChatGPT, Claude or Gemini, and on which site,
   known from the page's Stop button, and when a stream page is brought to the front (only to the
   app).
 - [x] **Website content:** a picture of the tab, only when ticked (to the developer, with the
   feedback), and a 32x18 grid of a stream video's colours, its word masks and whether the site shows
-  an ad (only to the app).
+  an ad (only to the app). The words a person selected, when they add them as a task (only to the app).
 
 Leave unticked: health information, financial and payment information, authentication information,
 location. Tick all three statements: not sold to third parties, not used for purposes unrelated to
@@ -229,7 +252,7 @@ the single purpose, not used to determine creditworthiness or for lending.
 ```text
 Needs the free Mayorly app (Mac or Windows) running on the same computer: shanejli.com/mayorly. No sign-in. Without it, the extension's box says so. Full steps: https://github.com/shane1595042264/mayorly-app/blob/main/docs/chrome-web-store/testing.md
 
-Quick check: the app's Deck opens at first launch (on Windows, first press Ctrl+Alt+comma so clicks work). Click Flow, add two tasks, press play on the first, then the second. Send a prompt on chatgpt.com: the app switches to the first task.
+Quick check: the app's Deck opens at first launch (on Windows, press Ctrl+Alt+comma so clicks work). On two pages click the extension, then Add. In Flow both are tasks: play one, then the other. Send a prompt on chatgpt.com: the app switches back.
 ```
 
 ## Rules for any later change to the listing
@@ -239,7 +262,9 @@ Quick check: the app's Deck opens at first launch (on Windows, first press Ctrl+
   and in the privacy policy, never in the store's description, title, summary, screenshots or tiles.
 - **No word five times or more**, the name Mayorly included, and a URL counts.
 - **Describe the extension, not the app.** One sentence saying the app is needed is enough.
-- **Screenshots show the extension at work**, with no list of sites.
+- **Screenshots show the extension at work**, with no list of sites. Since 1.17.0 the toolbar's box has "Add to Mayorly"
+  at its top, which `shot-3-feedback.png` does not show yet.
+- **Each permission in the manifest has its reason here**, which the test looks for.
 - The privacy answers and the policy must say what the code does: a change to what the extension
   reads or sends changes `server/site/privacy.md` (deploy the server) and the data usage above.
 - **The Test instructions box takes 500 characters at most.** The steps themselves are in

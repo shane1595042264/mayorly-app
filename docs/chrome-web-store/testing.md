@@ -1,11 +1,12 @@
 # Testing the Mayorly extension
 
-The extension reports a few moments in Chrome to the Mayorly desk timer, a free app for macOS and
-Windows that must run on the same computer. The app makes every switch; the extension only notices
-and reports. No account or sign-in is needed anywhere below.
+The extension hands a page, a link or selected words to the Mayorly desk timer as a task, and reports
+a few moments in Chrome to it. Mayorly is a free app for macOS and Windows that must run on the same
+computer. The app makes every switch; the extension only notices and reports. No account or sign-in is
+needed anywhere below.
 
-On ChromeOS or Linux the app cannot run, so the extension can only do what step 6 shows: say in its
-box that the app is not running.
+On ChromeOS or Linux the app cannot run, so the extension can only do what step 7 shows: say in its
+box that the app is not running, and keep the lines you add until it is.
 
 ## 1. Install the app
 
@@ -40,7 +41,23 @@ prompt rule it says when the Chrome extension was last heard from (as of when Se
 Before the first hello a note shows there instead, with a button, **Add to Chrome**, that opens this
 extension's page in the store, and says to open Mayorly once from the Extensions menu, as above.
 
-## 3. A prompt to an AI chat switches the task
+## 3. A page becomes a task
+
+1. Open any page, click Chrome's Extensions menu (the puzzle piece), then **Mayorly**. Under **Add to
+   Mayorly** stands the page's title. Change it if you like and press Enter: the box says
+   `Added to Mayorly.`
+2. In the Deck, click **Flow** at the top. The task is in the list; the page's address is in its notes
+   (the small arrow just after the row's number opens them).
+3. Select a few words on a page, right-click them and choose **Add "..." to Mayorly**. The same box opens
+   with those words; press Enter. A right click on a link has **Add this link to Mayorly**, and on the
+   page itself **Add this page to Mayorly**. In a Chrome older than 127 the box cannot open by itself, so
+   the line is added as it is and the button shows `+1` for a moment.
+4. Alt+Shift+M (Option+Shift+M on a Mac) opens the box too, unless something else in Chrome has that key;
+   chrome://extensions/shortcuts changes it.
+
+Nothing of a page is read before you do one of these, and nothing is sent before you press Add.
+
+## 4. A prompt to an AI chat switches the task
 
 1. In the Deck, click **Flow** at the top.
 2. Under **New entry**, type a task name, such as `Write the report`, and press Enter. Add a second
@@ -54,7 +71,7 @@ extension's page in the store, and says to open Mayorly once from the Extensions
 
 The extension never reads the prompt or the answer; it only notices that the Stop button appeared.
 
-## 4. A death or an ad break on a stream switches the task
+## 5. A death or an ad break on a stream switches the task
 
 1. In Flow, on the second task's row, click the small arrow just after the row's number (its tooltip
    says Context switch rules), then click **Watch the stream**.
@@ -73,21 +90,22 @@ next block starts by itself when the rest ends, and the watching with it. Deaths
 only while a block runs, not while it is paused (locking the screen pauses it); an AI prompt or a
 stream brought to the front still switches a paused block, and starts its clock.
 
-## 5. A video waits for an eye break
+## 6. A video waits for an eye break
 
 1. In Chrome, play any video on youtube.com and leave its tab in view.
 2. In the Deck, open **Settings**, **Timer**, and under **Eye break** press **Try**. The screen goes
    black for 20 seconds and the video pauses; as the screen comes back, the video plays on from there.
 
-## 6. The triggers off for a while, feedback, and the app not running
+## 7. The triggers off for a while, feedback, and the app not running
 
-1. Open Chrome's Extensions menu (the puzzle piece) and click **Mayorly**. It lists what may switch
-   the task. Pick **15 min** and press **Turn all off**: a prompt as in step 3 now changes nothing.
+1. Open Chrome's Extensions menu (the puzzle piece) and click **Mayorly**. Under the line it lists what may
+   switch the task. Pick **15 min** and press **Turn all off**: a prompt as in step 4 now changes nothing.
    Press **Turn them on** and it does again.
 2. Click **Send feedback**, type a line and press **Send**. The box answers `Sent as MAYOR-` and a number: the ticket it filed
    for the developer.
 3. Quit the app: click its tomato icon in the Mac menu bar, or right-click it in the Windows tray,
    then **Quit Mayorly**. Open the box again: it says at once that the Mayorly app is not running on
-   this computer, with a link to get it.
+   this computer, with a link to get it. Press Add all the same: it says the line is kept, and the button
+   shows how many wait. Open Mayorly again and turn to another tab in Chrome: the line is in Flow.
 
 Every rule can also be turned off for good in the Deck's Settings, under Auto switch.
