@@ -1,0 +1,53 @@
+# Newer versions of the packages, once a week, each as a pull request that ci.yml has to pass. Nothing is merged by
+# itself: a merge into main that touches the app is on every computer within the hour (docs/release.md, Newer packages).
+# A version waits a week before it is proposed, since a package somebody has got into is mostly found out in days.
+# Known holes do not wait for the week nor for Monday, once Dependabot is turned on in the repository's settings.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 6
+    # The first group a package is in is the one it goes with. A new major version of one in no group comes alone.
+    groups:
+      # The iPhone's native part. A newer one keeps the web layer from every phone until the app is installed anew
+      # (the shell in mayorly-phone.json), so these are taken with a build for the phone, never by the way.
+      phone:
+        patterns: ['@capacitor/*']
+      # What the app runs in, is packed with and updates itself with: to be tried on a computer before it goes out.
+      electron:
+        patterns: ['electron', 'electron-*']
+      small:
+        update-types: [minor, patch]
+      holes:
+        applies-to: security-updates
+        patterns: ['*']
+    ignore:
+      # The types go with the Node that runs it all, which is raised by hand.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 4
+    groups:
+      small:
+        update-types: [minor, patch]
+      holes:
+        applies-to: security-updates
+        patterns: ['*']
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
