@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { accessSync, constants, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -8,7 +8,7 @@ import { app, net } from 'electron'
 import { BUILD } from '../shared/build'
 import { log } from './log'
 import { parseFeed, pickZip, shouldOffer, type MacFeed } from './macfeed'
-import { NEWEST, NO_ANSWER, NO_UPDATES, updateReady, type Updates } from './updates'
+import { goingDown, NEWEST, NO_ANSWER, NO_UPDATES, takeFailed, updateReady, type Updates } from './updates'
 
 // Updates for a Mac build without a Developer ID. Squirrel refuses those, so this does what it
 // would: read the release feed, download the zip for this Mac, check its sha512 against the
@@ -17,12 +17,24 @@ import { NEWEST, NO_ANSWER, NO_UPDATES, updateReady, type Updates } from './upda
 // where the old one was, and opens it. The asking (Update now or Later, never over a running
 // focus block) is the shell's, as on Windows. Later installs on the next launch, not on quit:
 // ship:mac quits the app too, and two installs racing for one bundle could leave neither. A
-// build installed meanwhile is newer than the release, so the staged one is simply dropped.
+// build installed meanwhile is newer than the release, so the staged one is simply dropped. The
+// script opens the old app again when it cannot put the new one in, and that one would find the
+// same update waiting and try again, for ever: so each try is counted before it is made, and one
+// that came to nothing twice is dropped, said once, and left alone until the next launch.
 
 const REPO = 'shane1595042264/mayorly-app'
 const FEED = `https://github.com/${REPO}/releases/latest/download/mayorly-mac.yml`
 const CHECK_AFTER_MS = 30_000
 const CHECK_EVERY_MS = 30 * 60_000
+/** How often one staged update is tried. */
+export const STAGED_TRIES = 2
+
+interface Staged {
+  feed: MacFeed
+  app: string
+  /** How often it was tried. An app from before 2026-12-28 did not count. */
+  tries?: number
+}
 
 /** The running bundle: …/Mayorly.app, three levels above Contents/MacOS/Mayorly. */
 export const bundlePath = () => resolve(process.execPath, '../../..')
@@ -57,18 +69,26 @@ reopen 0
 
 export function installMacUpdates(dataDir: string): Updates {
   const root = join(dataDir, 'updates')
+  const meta = join(root, 'staged.json')
   let ready: string | null = null
-  let staged: string | null = null
+  let staged: Staged | null = null
   let busy = false
-  let installing = false
+  /** The script at work, waiting for this process to be gone. */
+  let waiting: ChildProcess | null = null
   const subs = new Set<(version: string) => void>()
 
-  const swap = () => {
-    if (!staged || installing) return
-    installing = true
-    log.info('[updates] installing', ready)
-    const child = spawn('/bin/sh', ['-c', SWAP, 'mayorly-update', String(process.pid), staged, bundlePath(), join(dataDir, 'logs', 'update.log')], { detached: true, stdio: 'ignore' })
+  /** One more try, written down before it is made: what cannot be counted is not tried. */
+  const count = (s: Staged) => {
+    s.tries = (s.tries ?? 0) + 1
+    writeFileSync(meta, JSON.stringify(s))
+  }
+  const swap = (s: Staged) => {
+    if (!updates.atLaunch) count(s)
+    log.info('[updates] installing', ready, `try ${s.tries}`)
+    const child = spawn('/bin/sh', ['-c', SWAP, 'mayorly-update', String(process.pid), s.app, bundlePath(), join(dataDir, 'logs', 'update.log')], { detached: true, stdio: 'ignore' })
+    child.on('error', (err) => going.failed(err.message))
     child.unref()
+    waiting = child
   }
 
   const updates: Updates = {
@@ -76,13 +96,21 @@ export function installMacUpdates(dataDir: string): Updates {
     onReady: (fn) => void subs.add(fn),
     beforeInstall: null,
     install: async () => {
-      if (!staged) return
-      await updates.beforeInstall?.()
-      swap()
-      app.quit()
+      const s = staged
+      if (s) await going.down(() => {
+        swap(s)
+        app.quit()
+      })
     },
+    onFailed: null,
+    failedBefore: takeFailed(dataDir),
     check: async () => (ready ? updateReady(ready) : NO_UPDATES),
   }
+  const going = goingDown(dataDir, updates, undefined, () => {
+    // Left alone it would put the new app in under the one that comes back.
+    waiting?.kill()
+    waiting = null
+  })
 
   // Somewhere this process can replace itself: not a disk image, not a translocated copy.
   const bundle = bundlePath()
@@ -96,18 +124,24 @@ export function installMacUpdates(dataDir: string): Updates {
   }
   // What an earlier launch left: an update put off with Later is installed now, unless this
   // build is already newer; anything else there is the leftover of an install and goes.
-  const meta = join(root, 'staged.json')
+  let gaveUp: string | null = null
   try {
-    const left = JSON.parse(readFileSync(meta, 'utf8')) as { feed: MacFeed; app: string }
+    const left = JSON.parse(readFileSync(meta, 'utf8')) as Staged
     if (existsSync(left.app) && shouldOffer(left.feed, BUILD)) {
-      staged = left.app
-      ready = left.feed.version
-      updates.atLaunch = true
-      log.info('[updates] installing', ready, 'put off at the last launch')
-      return updates
+      if ((left.tries ?? 0) >= STAGED_TRIES) {
+        updates.failedBefore = gaveUp = left.feed.version
+        log.warn('[updates] dropped', gaveUp, `after ${left.tries} tries: see update.log`)
+      } else {
+        count(left)
+        staged = left
+        ready = left.feed.version
+        updates.atLaunch = true
+        log.info('[updates] installing', ready, 'left from the last launch')
+        return updates
+      }
     }
   } catch {
-    // Nothing staged.
+    // Nothing staged, or no room to count a try.
   }
   rmSync(root, { recursive: true, force: true })
 
@@ -124,7 +158,7 @@ export function installMacUpdates(dataDir: string): Updates {
       }
       answered = true
       const feed = parseFeed(await res.text())
-      if (!feed || !shouldOffer(feed, BUILD)) return
+      if (!feed || feed.version === gaveUp || !shouldOffer(feed, BUILD)) return
       const file = pickZip(feed, process.arch)
       if (!file) return
       log.info('[updates] downloading', feed.version)
@@ -152,9 +186,10 @@ export function installMacUpdates(dataDir: string): Updates {
       const id = spawnSync('codesign', ['-dv', appDir], { encoding: 'utf8' })
       if (!/Identifier=app\.mayorly\b/.test(`${id.stderr}${id.stdout}`)) throw new Error('the app in the zip is not Mayorly')
       if (spawnSync('codesign', ['--verify', '--deep', '--strict', appDir]).status !== 0) throw new Error('the app in the zip fails its signature check')
-      staged = appDir
+      const here: Staged = { feed, app: appDir }
+      writeFileSync(meta, JSON.stringify(here))
+      staged = here
       ready = feed.version
-      writeFileSync(meta, JSON.stringify({ feed, app: appDir }))
       log.info('[updates] ready', feed.version)
       for (const fn of subs) fn(feed.version)
     } catch (err) {
@@ -168,7 +203,7 @@ export function installMacUpdates(dataDir: string): Updates {
   updates.check = async () => {
     if (busy) return 'An update is on its way'
     await check()
-    return ready ? updateReady(ready) : answered ? NEWEST : NO_ANSWER
+    return ready ? updateReady(ready) : gaveUp ? `Version ${gaveUp} did not install. The download page has it to put in by hand` : answered ? NEWEST : NO_ANSWER
   }
   setTimeout(() => void check(), CHECK_AFTER_MS)
   setInterval(() => void check(), CHECK_EVERY_MS)
