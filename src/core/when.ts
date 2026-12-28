@@ -289,9 +289,9 @@ export function dueText(due: Epoch, now: Epoch, tz: string): { text: string; ton
 export const fromText = (t: Epoch, now: Epoch, tz: string): string => (wallClock(t, tz).minutes === 0 ? dueText(t, now, tz).text.replace(` ${clockText(t, tz)}`, '') : dueText(t, now, tz).text)
 
 /** What a box says of a line as it is typed: ", due Fri 5 PM", ", from Mon"; '' where it says no day. */
-export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null; remindAt?: Epoch | null; repeat?: ChoreRepeat | null }, now: Epoch, tz: string): string {
-  if (w.repeat) return `, ${oftenSaid(w.repeat)}, ${w.remindAt ? ringSaid(w.remindAt, now, tz).slice(2) : `first ${dueText(w.due ?? now, now, tz).text}`}`
-  if (w.remindAt) return ringSaid(w.remindAt, now, tz)
+export function whenSaid(w: { due?: Epoch | null; notBefore?: Epoch | null; remindAt?: Epoch | null; alarm?: boolean; repeat?: ChoreRepeat | null }, now: Epoch, tz: string): string {
+  if (w.repeat) return `, ${oftenSaid(w.repeat)}, ${w.remindAt ? ringSaid(w.remindAt, now, tz, w.alarm).slice(2) : `first ${dueText(w.due ?? now, now, tz).text}`}`
+  if (w.remindAt) return ringSaid(w.remindAt, now, tz, w.alarm)
   if (w.due) return `, due ${dueText(w.due, now, tz).text}`
   return w.notBefore && w.notBefore > now ? `, from ${fromText(w.notBefore, now, tz)}` : ''
 }
@@ -314,12 +314,12 @@ export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string
     return { ...f, title: est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || again.title : again.title, estimateMin: est?.minutes ?? f.estimateMin, due: again.due, notBefore: again.notBefore ?? null, repeat: again.repeat, said: again.said }
   }
   const asked = reminderLine(f.title, now, tz, morningMin)
-  const w: WhenLine & { remindAt?: Epoch | null } = asked ?? whenLine(f.title, now, tz)
+  const w: WhenLine & { remindAt?: Epoch | null; alarm?: true } = asked ?? whenLine(f.title, now, tz)
   if (!w.said) return asked ? { ...f, title: w.title } : f
   // "Send the form 30m by Friday": how long stands at the end once the day is out.
   const est = f.estimateMin === null ? parseEstimate(w.title) : null
   const title = est?.minutes ? est.rest.replace(/\s+/g, ' ').trim() || w.title : w.title
-  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), ...(w.repeat ? { repeat: w.repeat } : {}), said: w.said }
+  return { ...f, title, estimateMin: est?.minutes ?? f.estimateMin, due: w.due ?? null, notBefore: w.notBefore ?? null, ...(w.remindAt ? { remindAt: w.remindAt } : {}), ...(w.alarm ? { alarm: true as const } : {}), ...(w.repeat ? { repeat: w.repeat } : {}), said: w.said }
 }
 
 /** To be done on its very day, not only by then: another due day takes that along. */

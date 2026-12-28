@@ -137,4 +137,26 @@ describe('reminders on a computer', () => {
     r.tick()
     expect(w.up.map((x) => x.title)).toEqual(['form'])
   })
+
+  it('sounds an alarm again until it is answered, and before any other reminder', () => {
+    const { w, run, open } = world()
+    const r = open()
+    run({ type: 'entry/capture', text: 'alarm at 2:10pm to take the pills' })
+    run({ type: 'entry/capture', text: 'remind me to call mom at 2:10pm' })
+    w.sounds = []
+    for (const m of [10, 15, 20]) {
+      w.now = T0 + m * MIN
+      r.tick()
+      r.tick()
+    }
+    expect(w.sounds.filter((x) => x === 'take the pills')).toHaveLength(3)
+    // The two came at once, and the alarm is the one that is heard. One card of it, however often it has rung, and in front.
+    expect(w.sounds).toHaveLength(3)
+    expect(w.up.map((x) => [x.title, !!x.alarm])).toEqual([['take the pills', true], ['call mom', false]])
+    run({ type: 'entry/update', id: w.s.entries[0].id, patch: { heard: w.now } })
+    w.now = T0 + 25 * MIN
+    r.tick()
+    expect(w.up.map((x) => x.title)).toEqual(['call mom'])
+  })
+
 })

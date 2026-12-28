@@ -1061,6 +1061,26 @@ describe('what stands on a task beside its days', () => {
     w.do({ type: 'entry/complete', id: w.entry('Write the report').id })
     expect(w.entry('Fix the sink').wait ?? null).toBeNull()
   })
+  it('makes its reminder an alarm and has it ring at a place it knows by name, and "undo" takes both back', () => {
+    const w = world()
+    const e = () => w.entry('Fix the sink')
+    w.do({ type: 'entry/update', id: w.entry('Write the report').id, patch: { place: { name: 'Home', lat: 10, lng: -40, radius: 300, on: 'arrive' } } })
+    const was = w.s
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', remind_at: '2026-12-25T07:00', alarm: true, place: 'leaving home' }] })).toMatch(/rings .*7 AM.*as an alarm.*rings leaving Home/)
+    expect([e().alarm, e().place]).toEqual([true, { name: 'Home', lat: 10, lng: -40, radius: 300, on: 'leave' }])
+    // What the AI is told of a place is what it is called.
+    const told = viewOf(w.s, T0, { desk: () => '', about: [] }).text
+    expect(told).toContain('rings leaving Home')
+    expect(told).toContain('Places a task may ring at, by name: "Home"')
+    expect(told).not.toMatch(/-40|radius|lat/)
+    const back = backFrom(JSON.parse(JSON.stringify(changedIn(was, w.s, T0)!)), w.s, w.ctx)
+    w.do(...back.actions)
+    expect([e().alarm ?? false, e().place ?? null, e().remindAt ?? null, back.kept]).toEqual([false, null, null, []])
+    expect(w.run({ do: [{ op: 'edit', id: 'e1', place: null }] })).toMatch(/rings at no place/)
+    // Neither without a time, nor somewhere nobody has picked.
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', due: null, alarm: true }] })).toMatch(/needs a time/)
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', place: 'the moon' }] })).toMatch(/No place is called/)
+  })
   it('gives a ledger its hours a week, and "undo" takes it all back', () => {
     const w = world()
     const code = w.s.ledgers[0].code

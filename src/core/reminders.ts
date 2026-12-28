@@ -28,9 +28,14 @@ export interface Ring {
   says: string
   /** It has rung before and nobody answered: when it first did. */
   first?: Epoch
+  /** It is an alarm (`alarm` on the task). */
+  alarm?: true
 }
 /** So many times more, where it rings until it is answered: a phone has room for so few, and past that it is only noise. */
 export const AGAIN_MOST = 3
+
+/** An alarm rings again this often, minutes, where nothing else is chosen: it goes on until somebody answers it. */
+export const ALARM_AGAIN = 5
 
 const MIN = 60_000
 const DAY = 86_400_000
@@ -44,6 +49,21 @@ const ahead = (ms: number) => {
 }
 /** A due with no time is the whole day: 23:59, as every box writes it. */
 const timed = (due: Epoch, tz: string) => wallClock(due, tz).minutes !== DAY_LAST
+/** Whether a task has any time to ring at: one it was given, or a due with a time. Without it there is no alarm either. */
+export const ringable = (e: Pick<Entry, 'remindAt' | 'due'>, tz: string): boolean => !!e.remindAt || (!!e.due && timed(e.due, tz))
+/** When a task rings next, by hand or ahead of its due; null where nothing of it is to come. */
+export function ringOfTask(e: Pick<Entry, 'remindAt' | 'due' | 'alarm' | 'createdAt'>, s: Pick<MayorlyState, 'settings'>, now: Epoch): Epoch | null {
+  const { tz } = s.settings.calendar
+  if (e.remindAt) return e.remindAt > now ? e.remindAt : null
+  const at = e.due && timed(e.due, tz) ? dueRing(e, e.due, s.settings.reminders.dueMin) : null
+  return at !== null && at > now ? at : null
+}
+/** The word before a due: as long ahead as is chosen, or as it is due where there is no time for that. Null where none is wanted, but for an alarm, which then rings as it is due. */
+function dueRing(e: Pick<Entry, 'alarm' | 'createdAt'>, due: Epoch, dueMin: number | null): Epoch | null {
+  if (dueMin === null) return e.alarm ? due : null
+  const early = due - dueMin * MIN
+  return early <= e.createdAt + NEAR_MS ? due : early
+}
 
 /** What is said of a day in the morning; null for one with nothing on it. `titles` in the order they matter. */
 export function dayAhead(s: MayorlyState, day: string): { late: string[]; due: string[]; events: string[]; birthdays: string[] } {
@@ -70,16 +90,17 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
   if (!r?.on || to <= from) return []
   const tz = s.settings.calendar.tz
   const out: Ring[] = []
-  const put = (kind: RingKind, at: Epoch, when: Epoch, title: string, of: Id | null, says: string, first?: Epoch) => {
-    if (at > from && at <= to) out.push({ id: `${kind}:${of ?? dayAt(when, tz)}:${at}`, kind, at, when, title: cut(title, 160), of, says, ...(first ? { first } : {}) })
+  const put = (kind: RingKind, at: Epoch, when: Epoch, title: string, of: Id | null, says: string, first?: Epoch, alarm?: boolean) => {
+    if (at > from && at <= to) out.push({ id: `${kind}:${of ?? dayAt(when, tz)}:${at}`, kind, at, when, title: cut(title, 160), of, says, ...(first ? { first } : {}), ...(alarm ? { alarm } : {}) })
   }
   /** A task's own, and again for as long as nobody has answered it anywhere. */
   const task = (e: Entry, kind: 'remind' | 'due', at: Epoch, when: Epoch, says: string) => {
-    put(kind, at, when, e.title, e.id, says)
-    if (!r.again || (e.heard && e.heard >= at)) return
+    put(kind, at, when, e.title, e.id, says, undefined, e.alarm)
+    const every = againOf(s, e)
+    if (!every || (e.heard && e.heard >= at)) return
     for (let i = 1; i <= AGAIN_MOST; i++) {
-      const next = at + i * r.again * MIN
-      put(kind, next, when, e.title, e.id, kind === 'remind' ? `Again, from ${clockText(at, tz)}` : next <= when ? `Again: due ${ahead(when - next).toLowerCase()}, ${clockText(when, tz)}` : `Again: it was due at ${clockText(when, tz)}`, at)
+      const next = at + i * every * MIN
+      put(kind, next, when, e.title, e.id, kind === 'remind' ? `Again, from ${clockText(at, tz)}` : next <= when ? `Again: due ${ahead(when - next).toLowerCase()}, ${clockText(when, tz)}` : `Again: it was due at ${clockText(when, tz)}`, at, e.alarm)
     }
   }
   for (const e of s.entries) {
@@ -89,10 +110,9 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
       const due = x.due && timed(x.due, tz) ? x.due : null
       // Asked for by hand, it stands for the word before the due as well.
       if (x.remindAt) task(e, 'remind', x.remindAt, x.remindAt, due && due > x.remindAt ? `Due ${clockText(due, tz)}` : x.due && !due && dayAt(x.due, tz) > dayAt(x.remindAt, tz) ? 'You asked to be reminded' : clockText(x.remindAt, tz))
-      else if (due && r.dueMin !== null) {
-        const early = due - r.dueMin * MIN
-        const at = early <= e.createdAt + NEAR_MS ? due : early
-        task(e, 'due', at, due, at === due ? `Due now, ${clockText(due, tz)}` : `Due ${ahead(due - at).toLowerCase()}, ${clockText(due, tz)}`)
+      else if (due) {
+        const at = dueRing(e, due, r.dueMin)
+        if (at !== null) task(e, 'due', at, due, at === due ? `Due now, ${clockText(due, tz)}` : `Due ${ahead(due - at).toLowerCase()}, ${clockText(due, tz)}`)
       }
     }
   }
@@ -148,8 +168,10 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
 /** So long an event's word stands with nobody to answer it: five minutes past its beginning. The rest stand until they are answered, an hour at most. */
 export const ringGoes = (r: Ring): Epoch => (r.kind === 'event' ? r.when + 5 * MIN : r.at + 60 * MIN)
 
+/** How often a task rings until it is answered, minutes: as chosen for all of them, and an alarm in any case. */
+const againOf = (s: Pick<MayorlyState, 'settings'>, e: Pick<Entry, 'alarm'> | undefined): number | null => s.settings.reminders.again || (e?.alarm ? ALARM_AGAIN : null)
 /** An answer to it counts on every device, and is worth keeping: it would ring again. */
-export const ringsAgain = (s: MayorlyState, r: Pick<Ring, 'kind' | 'of'>): boolean => !!s.settings.reminders.again && r.of !== null && (r.kind === 'remind' || r.kind === 'due')
+export const ringsAgain = (s: MayorlyState, r: { kind: string; of: Id | null }): boolean => r.of !== null && (r.kind === 'remind' || r.kind === 'due') && !!againOf(s, s.entries.find((e) => e.id === r.of))
 
 /** Whether it is still worth saying: the task is open, the event still there and at that time. */
 export function ringStands(s: MayorlyState, r: Ring): boolean {
@@ -157,8 +179,8 @@ export function ringStands(s: MayorlyState, r: Ring): boolean {
   return r.of === null || s.entries.some((e) => e.id === r.of && e.doneAt === null && !(r.first && e.heard && e.heard >= r.first))
 }
 
-/** What "remind me ..." comes to: a task and the moment it rings. */
-export interface ReminderLine extends WhenLine { remindAt: Epoch | null }
+/** What "remind me ..." comes to: a task and the moment it rings. "Wake me at 6:30" and "alarm at 7: the pills" are the same, and an alarm. */
+export interface ReminderLine extends WhenLine { remindAt: Epoch | null; alarm?: true }
 
 const ASKED = /^(?:(?:please|hey|ok(?:ay)?|can you|could you|will you)[\s,]+)*(?:remind me|set (?:me )?(?:a |up a )?reminder|(?:new )?reminder|don['\u2019]?t let me forget|make sure i(?: do)?n['\u2019]?t forget)\b[\s,:-]*/i
 const TO = /^(?:to|about|that i(?: have to| need to| should| must)?|that|of|for)\s+/i
@@ -174,9 +196,76 @@ function everySaid(rest: string, now: Epoch, tz: string): RepeatLine | null {
   return repeatLine(rest, now, tz)
 }
 
+const PLEASE = '(?:(?:please|hey|ok(?:ay)?|can you|could you|will you)[\\s,]+)*'
+/** What asks for an alarm, and only with a time right behind it: "alarm system quote", "set the alarm at the office" and "wake me when it is over" are tasks like any other. */
+const ALARM = new RegExp(`^${PLEASE}(?:(wake me(?: up)?)|(?:set|put)(?: me)?(?: up| on)? (?:an |another |my |a )?(?:new )?alarm(?: clock)?|(?:set|put)(?: up| on)? the alarm(?: clock)?(?= for\\b)|(?:an |new )?alarm)(?=[\\s,:-])[\\s,:-]*`, 'i')
+/** Behind it all the same: "take the pills at 7 with an alarm". */
+const WITH_ONE = /[\s,]+with (?:an |a loud )?alarm[.!]?$/i
+/** The bare hour a night is over by: "wake me at 6:30". */
+const HOUR = /(^|\s)(\d{1,2})((?:[:.]\d{2})?)(?=$|[\s,])(?! ?[ap]\.?m)/i
+
+/** The words in front that say a moment with a time in it, or how often with one, as `whenLine` reads them behind a title; and what comes after them. */
+function timeFirst(rest: string, now: Epoch, tz: string, wakes: boolean): { when: string; rest: string } | null {
+  const words = rest.split(' ')
+  for (let i = Math.min(9, words.length); i >= 1; i--) {
+    let when = words.slice(0, i).join(' ').replace(/[\s,:;.-]+$/, '').replace(/^for (?=\d|noon\b|midnight\b)/i, 'at ').replace(/^for /i, '').replace(/^(?=\d{1,2}(?:[:.]\d{2})?(?:\s|$))/, 'at ')
+    const often = repeatLine(`x ${when}`, now, tz)
+    const m = often?.title === 'x' ? { min: often.min ?? often.part, day: often.day } : momentOf(when, now, tz)
+    if (!m || m.min === null) continue
+    const h = wakes && !/\b(?:in|noon|midnight|tonight|afternoon|evening|night)\b/i.test(when) ? HOUR.exec(when) : null
+    if (h && Number(h[2]) >= 1 && Number(h[2]) <= 11 && !/^0/.test(h[2])) {
+      // In the morning, but for a nap: said after noon, of an hour that is no more than four away.
+      const [min, clock] = [Number(h[2]) * 60 + Number(h[3].slice(1) || 0) + 720, wallClock(now, tz).minutes]
+      const nap = clock >= 720 && min > clock && min - clock <= 240 && !often && m.day === dayAt(now, tz)
+      when = when.replace(HOUR, `$1$2$3${nap ? 'pm' : 'am'}`)
+    }
+    return { when, rest: words.slice(i).join(' ') }
+  }
+  return null
+}
+
+/** The same in Chinese: "明天7点叫我起床", "设个明天7点的闹钟", "闹钟 明天7点 吃药". */
+function zhAlarm(all: string, now: Epoch, tz: string): { when: string; title: string } | null {
+  const wake = /^(.+?)\s*(?:叫醒我|叫我起床|叫我起来)$/.exec(all)
+  const clock = /^(?:请|麻烦|帮我|给我)*\s*(?:设置|设|定|订|上)?一?个?\s*(.*?)\s*的?闹钟[\s,，:：]*(.*)$/.exec(all)
+  const time = (x: string) => !!x && momentOf(x, now, tz)?.min != null
+  if (wake && time(wake[1])) return { when: wake[1], title: '起床' }
+  if (!clock) return null
+  if (time(clock[1])) return { when: clock[1], title: clock[2] || '闹钟' }
+  if (clock[1]) return null
+  const [when, ...rest] = clock[2].split(' ')
+  return time(when) ? { when, title: rest.join(' ') || '闹钟' } : null
+}
+
+/** A line that asks for an alarm, as the words of a reminder: what for, and when. Null for any other. */
+function alarmWords(all: string, now: Epoch, tz: string): string | null {
+  const zh = /[\u4e00-\u9fff]/.test(all) ? zhAlarm(all, now, tz) : null
+  if (zh) {
+    const m = momentOf(zh.when, now, tz)!
+    // Seven o'clock with seven gone by is the next one.
+    const day = epochOf(m, tz) > now ? m.day : addDays(m.day, 1)
+    return `to ${zh.title} on ${day} at ${String(Math.floor(m.min! / 60)).padStart(2, '0')}:${String(m.min! % 60).padStart(2, '0')}`
+  }
+  if (WITH_ONE.test(all)) return `to ${all.replace(WITH_ONE, '').replace(ASKED, '').replace(TO, '')}`
+  const asked = ALARM.exec(all)
+  // The moment in front of it: "tomorrow at 6 wake me up".
+  const front = asked ? null : /^(.{2,40}?)[\s,]+(wake me(?: up)?)[\s,:-]*(.*)$/i.exec(all)
+  if (!asked && !front) return null
+  const wakes = !!(asked ? asked[1] : front![2])
+  const found = asked ? timeFirst(all.slice(asked[0].length), now, tz, wakes) : ((x) => (x && !x.rest ? { ...x, rest: front![3] } : null))(timeFirst(front![1], now, tz, wakes))
+  if (!found) return null
+  const what = found.rest.replace(/^[\s,:;-]+/, '').replace(/^and\s+(?:to\s+)?/i, '').replace(TO, '').trim()
+  return `to ${/[\p{L}\p{N}]/u.test(what) ? what : wakes ? 'Wake up' : 'Alarm'} ${found.when}`
+}
+
 /** A line that asks to be reminded, read; null for any other. "remind me to call mom at 5pm", "remind me at 5 to call mom", "in 20 minutes remind me to check the oven". */
 export function reminderLine(text: string, now: Epoch, tz: string, morningMin: number | null): ReminderLine | null {
   const all = text.replace(/\s+/g, ' ').trim()
+  const alarm = alarmWords(all, now, tz)
+  if (alarm) {
+    const r = askedFor(alarm, now, tz, morningMin)
+    return r?.remindAt ? { ...r, alarm: true } : null
+  }
   const zh = /提醒我\s*/.exec(all)
   let rest = all
   if (zh) rest = `${all.slice(0, zh.index)} ${all.slice(zh.index + zh[0].length)}`.replace(/^\s*(?:请|麻烦)\s*/, '').trim()
@@ -190,6 +279,11 @@ export function reminderLine(text: string, now: Epoch, tz: string, morningMin: n
       rest = `${mid[2].replace(TO, '')} ${/^(?:at|on|in|today|tomorrow|tonight|this|next)\b/i.test(mid[1]) ? mid[1] : `on ${mid[1]}`}`
     }
   }
+  return askedFor(rest, now, tz, morningMin)
+}
+
+/** What was asked to be reminded of, out of the words behind "remind me": what, and when it rings. */
+function askedFor(rest: string, now: Epoch, tz: string, morningMin: number | null): ReminderLine | null {
   if (!/[\p{L}\p{N}]/u.test(rest)) return null
   const morning = (day: string): Epoch => {
     const at = epochOf({ day, min: morningMin ?? 9 * 60 }, tz)
@@ -228,12 +322,12 @@ export function reminderLine(text: string, now: Epoch, tz: string, morningMin: n
   return { ...line, remindAt: line.due, notBefore: line.due, due: epochOf({ day: dayAt(line.due, tz), min: null }, tz) }
 }
 
-/** ", rings Fri 5 PM", for a box as the line is typed; '' for one that does not. */
-export function ringSaid(remindAt: Epoch | null | undefined, now: Epoch, tz: string): string {
+/** ", rings Fri 5 PM", for a box as the line is typed; '' for one that does not. One that is an alarm says that. */
+export function ringSaid(remindAt: Epoch | null | undefined, now: Epoch, tz: string, alarm = false): string {
   if (!remindAt) return ''
   const [day, today] = [dayAt(remindAt, tz), dayAt(now, tz)]
   const name = day === today ? '' : day === addDays(today, 1) ? 'tomorrow ' : `${new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, weekday: 'short', month: 'short', day: 'numeric' }).format(remindAt)}, `
-  return `, rings ${name}${clockText(remindAt, tz)}`
+  return `, ${alarm ? 'alarm' : 'rings'} ${name}${clockText(remindAt, tz)}`
 }
 
 /** Moved to another day, what rings on the old one rings on the new, at its time. */

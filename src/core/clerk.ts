@@ -23,6 +23,8 @@ export interface Filing {
   due?: Epoch | null
   /** It was asked to be reminded of: when it rings. */
   remindAt?: Epoch | null
+  /** And that by an alarm: "wake me at 6:30". */
+  alarm?: true
   notBefore?: Epoch | null
   /** How often it comes back, where the line says so. */
   repeat?: ChoreRepeat | null

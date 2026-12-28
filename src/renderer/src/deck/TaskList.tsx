@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Paperclip, Play, Repeat, Trash, X } from '@phosphor-icons/react'
+import { Alarm, ArrowBendUpRight, Bell, CalendarBlank, Check, CookingPot, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Paperclip, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
   RECIPE_CAP,
-  entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+  entrySpentMs, entryTomatoes, oftenSaid, putOff, ringOfTask, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { tasksMarkdown } from '../../../shared/export'
@@ -19,7 +19,7 @@ import { dispatch } from '../store'
 import { CueCount, CueToggle, Cues } from './Cues'
 import { DueChip, DuePop, OftenField, OftenPop, WhenField } from './DueBox'
 import { Linked, openLink } from '../lib/Linked'
-import { FactChips, TagsField, TagsPop, WaitField, WaitPop } from './FactBoxes'
+import { FactChips, PlaceField, TagsField, TagsPop, WaitField, WaitPop } from './FactBoxes'
 import { ByChip } from './ShareLedger'
 import { LedgerSelect } from './LedgerSelect'
 import { NotesAndSteps } from '../hud/Drawer'
@@ -210,7 +210,8 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
   const marked = l.marks.has(e.id)
   const spent = entrySpentMs(s, e.id, now)
   const steps = e.subtasks ?? []
-  const rings = !!e.remindAt && e.remindAt > now
+  // An alarm says when it rings where that is its due as well; a reminder only what somebody asked for.
+  const rings = e.alarm ? ringOfTask(e, s, now) : e.remindAt && e.remindAt > now ? e.remindAt : null
   return (
     <>
       {grip}
@@ -225,14 +226,14 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
-        {(e.by || e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.tags?.length || linksOf(e).length) ? (
+        {(e.by || e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.files?.length || e.cues?.length || e.wait || e.place || e.tags?.length || linksOf(e).length) ? (
           <span className="row-facts">
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
             {e.repeat && <button type="button" className="row-fact is-often" aria-label={`${e.title} comes back ${oftenSaid(e.repeat)}. Change how often`} onClick={() => l.setOften(e.id)} {...tip('list.often', 'say how often it comes back')}><Repeat size={12} aria-hidden /> {oftenSaid(e.repeat)}</button>}
             <FactChips s={s} e={e} wait={() => l.setWait(e.id)} tag={l.onTag} />
             <ByChip e={e} />
-            {rings && <span className="row-fact" title="It rings then"><Bell size={12} weight="fill" aria-hidden /> {ringSaid(e.remindAt, now, tz).replace(/^, rings /, '')}</span>}
+            {rings && <span className="row-fact" title={e.alarm ? 'An alarm rings then, until it is answered' : 'It rings then'}>{e.alarm ? <Alarm size={12} weight="fill" aria-label="Alarm" /> : <Bell size={12} weight="fill" aria-hidden />} {ringSaid(rings, now, tz).replace(/^, rings /, '')}</span>}
             {steps.length > 0 && <span className="row-fact mono num" title="Its checklist"><ListChecks size={12} aria-hidden /> {steps.filter((t) => t.done).length}/{steps.length}</span>}
             {e.notes && <span className="row-fact" title={e.notes.slice(0, 200)}><Note size={12} aria-label="Has notes" /></span>}
             {!!e.files?.length && <span className="row-fact mono num" title={e.files.map((f) => f.name).join('\n')}><Paperclip size={12} aria-label={e.files.length === 1 ? 'Picture or file' : 'Pictures and files'} /> {e.files.length}</span>}
@@ -328,6 +329,9 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         <label className="sheet-field"><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
         <label className="sheet-field"><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
         <label className="sheet-field"><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>
+        {(e.alarm || ringOfTask(e, s, Date.now())) && <Tick on={!!e.alarm} set={(alarm) => patch({ alarm })}>As an alarm, until it is answered</Tick>}
+        {(e.alarm || e.place) && !s.settings.reminders.on && <span className="field-help">Reminders are off in Settings, so nothing rings.</span>}
+        <label className="sheet-field"><span>At a place</span><PlaceField s={s} e={e} set={(place) => patch({ place })} /></label>
         <label className="sheet-field"><span>Comes back</span><OftenField e={e} set={patch} tz={tz} /></label>
         {e.repeat && <button type="button" className="btn ghost small sheet-skip" onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
         <label className="sheet-field"><span>Tags</span><TagsField s={s} tags={e.tags ?? []} set={(tags) => patch({ tags })} /></label>

@@ -1289,7 +1289,7 @@ function boot() {
       send(IPC.rings, ringsNow)
       ringsNow = { ...ringsNow, fresh: null }
       showChore(engine.state)
-      if (fresh && (inGame() || overlay.immersed || !overlay.win.isVisible())) sayOut({ phase: 'done', text: `${fresh.title}: ${fresh.says}`, stay: 12_000, immersive: true, must: true })
+      if (fresh && (inGame() || overlay.immersed || !overlay.win.isVisible())) sayOut({ phase: 'done', text: `${fresh.alarm ? 'Alarm: ' : ''}${fresh.title}: ${fresh.says}`, stay: fresh.alarm ? 30_000 : 12_000, immersive: true, must: true })
     },
   })
   // A switch rule with a time in it is said as its time comes (shared/cuetime.ts), in a game too: that is where one forgets.
@@ -1326,7 +1326,7 @@ function boot() {
   const showChore = (state: MayorlyState) => {
     if (choreGoes) clearTimeout(choreGoes)
     choreGoes = null
-    if (ringsNow.up.length && !inGame()) return overlay.setChore(0)
+    if (ringsNow.up.length && !inGame()) return overlay.setChore(0, ringsNow.up.some((r) => r.alarm))
     const now = Date.now()
     const here = state.desk.device?.id === device.id && state.desk.heldAt === null
     const asked = here && !state.settings.gaming && !league.playing() ? shownChore(state, now) : null

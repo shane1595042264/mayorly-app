@@ -52,6 +52,15 @@ describe('what a link shows', () => {
     expect(list.open).toEqual([{ id, title: 'milk' }])
     for (const word of ['dentist', 'Private', 'errand', 'counter', 'blue', 'rings', 'What is']) expect(JSON.stringify(list)).not.toContain(word)
   })
+  it('says nothing of when it rings nor of where', () => {
+    let s = world('groceries: milk')
+    const id = of(s, 'milk').id
+    s = run(s, NOW, { type: 'entry/update', id, patch: { remindAt: NOW + DAY, alarm: true, place: { name: 'Lake house', lat: 10.25, lng: -40.75, radius: 300, on: 'arrive' } } })
+    expect(of(s, 'milk')).toMatchObject({ alarm: true, place: { name: 'Lake house' } })
+    const list = seen(s)!
+    expect(Object.keys(list.open[0]).filter((k) => ['alarm', 'place', 'remindAt'].includes(k))).toEqual([])
+    expect(JSON.stringify(list)).not.toMatch(/Lake|40\.75|10\.25|alarm/)
+  })
   it('has notes only where the owner said so', () => {
     let s = world('groceries: milk')
     s = run(s, NOW, { type: 'entry/note', id: of(s, 'milk').id, text: 'the blue one' })

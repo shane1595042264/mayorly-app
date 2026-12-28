@@ -92,8 +92,8 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       sessions: cal ? { min: cal.sessionMin, max: cal.sessionMax } : undefined,
       precedents: precedents(lines, engine.state.entries, engine.state.ledgers),
       // What the clerk reads "tomorrow at 3" by: a line at a set time goes on the calendar.
-      // One that comes back is no single event: it is a task on its days.
-      calendar: files || lines.some((l) => readLine(l, [], Date.now(), tz()).repeat) ? undefined : { now: Date.now(), tz: tz() },
+      // One that comes back is no single event: it is a task on its days. And an alarm is a task that rings.
+      calendar: files || lines.map((l) => readLine(l, [], Date.now(), tz())).some((r) => r.repeat || r.alarm) ? undefined : { now: Date.now(), tz: tz() },
       chores: files ? undefined : cal && { today: choreToday(engine.state, Date.now()), list: chores().slice(-CHORES_TOLD).map((c) => `${c.title}: ${oftenText(c)}`) },
     }
   }
