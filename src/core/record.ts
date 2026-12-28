@@ -1,6 +1,6 @@
 import { pastText } from './chorewords'
 import { coinsBetween, focusBetween, intervalsOf, segmentMs, spentOn } from './logindex'
-import type { Entry, Epoch, Id, MayorlyState, Ms, Segment } from './model'
+import type { Entry, Epoch, Id, MayorlyState, Ms, Segment, TokenTx } from './model'
 import { openFlow, putOff } from './planner'
 import { foldOnce } from './search'
 import { searchWords, tomatoesOf } from './selectors'
@@ -64,7 +64,7 @@ export function stretchSaid(x: Stretch, now: Epoch, tz: string): string {
 
 // ---- What there is of it ----
 
-export interface LedgerTime { ledgerId: Id | null; focusMs: Ms; cleared: number }
+export interface LedgerTime { ledgerId: Id | null; focusMs: Ms; cleared: number; tomatoes: number; earned: number }
 export interface TimeRecord {
   focusMs: Ms
   /** Time on the couch, which belongs to no ledger. */
@@ -76,9 +76,13 @@ export interface TimeRecord {
   spent: number
   /** The last one first. */
   cleared: Entry[]
-  /** Those with time or anything cleared in it, the most time first. */
+  /** Those with time, coins or anything cleared in it, the most time first. */
   ledgers: LedgerTime[]
 }
+
+/** The ledger a coin was earned in: its task's as it is filed now, or the one its id names, which time with no task is paid under (`ledgerCoin`). */
+const earnedIn = (t: TokenTx, of: Map<Id, Id | null>): Id | null =>
+  t.entryId ? of.get(t.entryId) ?? null : /:ledger:(.+):\d+$/.exec(t.id)?.[1] ?? null
 
 /** How much of an interval lies in a stretch. */
 const within = (x: Segment, from: Epoch, to: Epoch, now: Epoch): Ms => Math.max(0, Math.min(x.end ?? now, to) - Math.max(x.start, from))
@@ -89,7 +93,7 @@ const couchBetween = (s: MayorlyState, from: Epoch, to: Epoch): Segment[] =>
 
 export function recordOf(s: MayorlyState, { from, to }: Pick<Stretch, 'from' | 'to'>, now: Epoch): TimeRecord {
   const by = new Map<Id | null, LedgerTime>()
-  const of = (ledgerId: Id | null) => by.get(ledgerId) ?? by.set(ledgerId, { ledgerId, focusMs: 0, cleared: 0 }).get(ledgerId)!
+  const of = (ledgerId: Id | null) => by.get(ledgerId) ?? by.set(ledgerId, { ledgerId, focusMs: 0, cleared: 0, tomatoes: 0, earned: 0 }).get(ledgerId)!
   let focusMs = 0
   for (const x of focusBetween(s, from, to)) {
     const ms = within(x, from, to, now)
@@ -100,10 +104,16 @@ export function recordOf(s: MayorlyState, { from, to }: Pick<Stretch, 'from' | '
   const cleared = s.entries.filter((e) => e.doneAt !== null && e.doneAt >= from && e.doneAt < to).sort((a, b) => b.doneAt! - a.doneAt!)
   for (const e of cleared) of(e.ledgerId).cleared++
   let [tomatoes, earned, spent] = [0, 0, 0]
-  for (const t of coinsBetween(s, from, to)) {
+  const coins = coinsBetween(s, from, to)
+  const filed = new Map<Id, Id | null>()
+  if (coins.some((t) => t.entryId)) for (const e of [...s.trash, ...s.entries]) filed.set(e.id, e.ledgerId)
+  for (const t of coins) {
+    if (t.reason !== 'tomato' && t.reason !== 'harvest') { spent -= t.amount; continue }
+    const l = of(earnedIn(t, filed))
     tomatoes += tomatoesOf(t)
-    if (t.reason === 'tomato' || t.reason === 'harvest') earned += t.amount
-    else spent -= t.amount
+    l.tomatoes += tomatoesOf(t)
+    earned += t.amount
+    l.earned += t.amount
   }
   return {
     focusMs, couchMs: couchBetween(s, from, to).reduce((n, x) => n + within(x, from, to, now), 0), tomatoes, earned, spent: Math.max(0, spent), cleared,

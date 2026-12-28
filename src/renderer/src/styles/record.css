@@ -1,0 +1,99 @@
+/* The Record tab (deck/RecordTab.tsx, RecordChart.tsx, RecordBack.tsx). One colour a ledger, its own, and the couch
+   hatched; every word and number in ink. */
+
+.rec { container: rec / inline-size; display: grid; gap: 28px; align-content: start; }
+.rec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; }
+.rec-head h2 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.1; }
+.rec-head .btn .key { margin-left: 2px; font-style: normal; }
+.rec-turn { display: flex; align-items: center; gap: 10px; }
+.rec-turn h2 { min-width: 190px; text-align: center; }
+.rec-turn .icon-btn { width: 32px; height: 32px; border: 1px solid var(--line); }
+.rec-turn .icon-btn:disabled { opacity: 0.3; }
+
+.rec-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 0; margin-left: -16px; }
+.rec-tiles .tile, .rec-tiles .tile:first-child { padding: 10px 16px; }
+
+.rec-empty { margin: 0; }
+.rec-chart { margin: 0; --foot: 26px; }
+.rec-plot { position: relative; display: flex; gap: 2px; height: 236px; margin-left: 52px; }
+.rec-plot::after { content: ''; position: absolute; left: 0; right: 0; bottom: var(--foot); height: 1px; background: var(--line-2); pointer-events: none; }
+.rec-line { position: absolute; left: 0; right: 0; height: 1px; background: rgb(237 240 241 / 0.08); pointer-events: none; }
+.rec-line > span { position: absolute; right: calc(100% + 10px); top: 0; translate: 0 -50%; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rec-bar { position: relative; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.rec-bar:disabled { cursor: default; }
+.rec-bar:not(:disabled):hover, .rec-bar.is-selected { background: rgb(237 240 241 / 0.055); }
+.rec-bar.is-selected { box-shadow: inset 0 0 0 1px var(--accent-2); }
+.rec-stack { position: absolute; inset: 0 0 var(--foot); display: flex; flex-direction: column-reverse; align-items: center; }
+.rec-stack i { display: block; flex: none; width: 62%; max-width: 24px; min-height: 2px; background: var(--ledger); }
+/* The part at the foot stands on the line, and the gap between two comes off the upper one, so the whole is as high as it is long. */
+.rec-stack i + i { min-height: 4px; border-bottom: 2px solid transparent; background-clip: padding-box; box-sizing: border-box; }
+.rec-stack i.is-none, .rec-swatch.is-none, .rec-track i.is-none { background: rgb(237 240 241 / 0.62); }
+.rec-stack i.is-rest, .rec-swatch.is-rest { background: rgb(237 240 241 / 0.32); }
+.rec-stack i.is-couch, .rec-swatch.is-couch { background: repeating-linear-gradient(-45deg, var(--leisure) 0 2px, transparent 2px 5px) padding-box; }
+.rec-bar-label { position: absolute; left: 50%; bottom: 0; translate: -50% 0; height: calc(var(--foot) - 7px); font-size: 13px; line-height: 19px; color: var(--ink-3); white-space: nowrap; }
+.rec-bar.is-now .rec-bar-label { color: var(--accent); font-weight: 600; }
+.rec-bar:hover .rec-bar-label, .rec-bar.is-selected .rec-bar-label { color: var(--ink); }
+.rec-tip {
+  position: absolute; z-index: 5; top: 6px; left: calc(100% + 6px); display: grid; gap: 4px; min-width: 190px; padding: 10px 12px; text-align: left; pointer-events: none;
+  background: var(--void); border: 1px solid var(--line-2); box-shadow: 0 14px 34px rgb(0 0 0 / 0.55); font-size: 14px; color: var(--ink-2); white-space: nowrap;
+}
+.rec-tip.is-left { left: auto; right: calc(100% + 6px); }
+.rec-tip b { font-size: 15px; font-weight: 600; color: var(--ink); }
+.rec-tip-row { display: flex; align-items: center; gap: 8px; }
+.rec-tip-row .num { margin-left: auto; padding-left: 18px; font-size: 12px; color: var(--ink); }
+.rec-tip-row.is-sum { padding-top: 4px; border-top: 1px solid var(--line); }
+.rec-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0 52px; font-size: 14px; color: var(--ink-2); }
+.rec-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.rec-swatch { display: inline-block; flex: none; width: 11px; height: 11px; background: var(--ledger, var(--ink-3)); }
+
+.rec-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rec-table th, .rec-table td { height: 34px; padding: 0 10px; text-align: right; font-weight: 400; white-space: nowrap; }
+.rec-table thead th { height: 24px; font-size: 12px; color: var(--ink-3); }
+.rec-table th:first-child { width: 240px; max-width: 240px; padding-left: 8px; text-align: left; }
+.rec-table tbody th { display: flex; align-items: center; gap: 10px; }
+.rec-table tbody th .mono { flex: none; min-width: 38px; font-size: 13px; }
+.rec-table tbody th .dim { min-width: 0; font-size: 15px; }
+.rec-table tbody tr { border-top: 1px solid var(--line); }
+.rec-table tbody tr:hover { background: var(--glass-3); }
+.rec-table tbody tr.is-selected, .rec-done li.is-selected { background: var(--accent-3); box-shadow: inset 2px 0 0 var(--accent); }
+.rec-table .rec-track { width: 100%; padding-right: 14px; }
+.rec-track i { display: block; height: 10px; background: var(--ledger); }
+.rec-none { color: var(--ink-3); }
+
+.rec-done { list-style: none; margin: 0; padding: 0; display: grid; }
+.rec-done li { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; padding: 0 8px; font-size: 16px; }
+.rec-done li > .mono { font-size: 12px; }
+.rec-done .row-time { font-size: 12px; }
+.rec-done + p { margin: 8px 0 0 8px; }
+.rec-link { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.rec-took ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; font-size: 17px; }
+.rec-took li { display: flex; align-items: center; gap: 10px; }
+.rec-took li .num { font-size: 12px; }
+
+@container rec (width < 900px) {
+  .rec-head { gap: 10px 14px; }
+  .rec-head .btn .key { display: none; }
+  .rec-turn h2 { min-width: 150px; font-size: 23px; }
+  .rec-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rec-tiles .tile:nth-child(4) { border-left: 0; }
+  .rec-table th:first-child { width: 170px; }
+}
+
+/* ---- the look back over the week */
+.rec-back { container: rec-back / inline-size; display: grid; gap: 24px; align-content: start; min-height: 100%; }
+.rec-back-main { display: grid; gap: 26px; align-content: start; }
+.rec-back .flow-list { margin-top: 8px; }
+.rec-back .side-title .num { margin-left: 6px; }
+.rec-keys { gap: 14px; text-shadow: none; }
+.rec-keys span { font-size: 14px; color: var(--ink-2); }
+/* Why it is here, under its title and in line with it. */
+.rec-why { grid-column: 4 / -1; margin-top: -8px; font-size: 13px; color: var(--ink-3); }
+.rec-more { margin: 8px 0 0 8px; }
+.rec-sum { margin: 0 0 10px; font-size: 16px; }
+.rec-back .rec-done li { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 0; }
+/* A narrow deck: what was cleared goes under the rows, which need the width. */
+@container rec-back (width < 900px) {
+  .rec-back .flow { grid-template-columns: minmax(0, 1fr); }
+  .rec-back .flow-side { padding: 20px 0 0; border: 0; border-top: 1px solid var(--line); }
+}

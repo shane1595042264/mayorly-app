@@ -77,6 +77,7 @@ describe('what there is of it', () => {
   ]
   s.tokens = [
     { id: 't1', at: at('2026-10-08', '18:00'), amount: 2, reason: 'harvest', sittingId: 's', entryId: 'a' },
+    { id: 's:ledger:home:1', at: at('2026-10-08', '10:25'), amount: 1, reason: 'tomato', sittingId: 's' },
     { id: 't2', at: at('2026-10-08', '20:25'), amount: -1, reason: 'leisure', sittingId: 's', leisureId: 'show' },
     { id: 't3', at: at('2026-10-08', '21:00'), amount: -5, reason: 'purchase', sittingId: 's', marketId: 'm' },
     { id: 't4', at: at('2026-10-08', '21:01'), amount: 5, reason: 'refund', sittingId: 's', refundOf: 't3' },
@@ -84,8 +85,10 @@ describe('what there is of it', () => {
   const day = (d: string) => recordOf(s, stretchOf('day', at(d), TZ), NOW)
 
   it('counts time by ledger, the couch, what was cleared, and coins that came and went', () => {
-    expect(day('2026-10-08')).toMatchObject({ focusMs: 120 * MIN, couchMs: 45 * MIN, tomatoes: 2, earned: 2, spent: 1 })
-    expect(day('2026-10-08').ledgers).toEqual([{ ledgerId: 'home', focusMs: 90 * MIN, cleared: 0 }, { ledgerId: 'legal', focusMs: 30 * MIN, cleared: 1 }])
+    expect(day('2026-10-08')).toMatchObject({ focusMs: 120 * MIN, couchMs: 45 * MIN, tomatoes: 3, earned: 3, spent: 1 })
+    expect(day('2026-10-08').ledgers).toEqual([
+      { ledgerId: 'home', focusMs: 90 * MIN, cleared: 0, tomatoes: 1, earned: 1 }, { ledgerId: 'legal', focusMs: 30 * MIN, cleared: 1, tomatoes: 2, earned: 2 },
+    ])
     // What still runs counts up to now.
     expect(day('2026-10-09')).toMatchObject({ focusMs: 50 * MIN, couchMs: 0, earned: 0 })
     expect(recordOf(s, stretchOf('week', NOW, TZ), NOW).cleared.map((e) => e.id)).toEqual(['b', 'a'])
