@@ -1,6 +1,6 @@
 import {
-  addDays, agendaOf, comingDays, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip, waitingOf, waitSaid,
-  type Entry, type Epoch, type MayorlyState,
+  VIEW_NAME_MAX, addDays, agendaOf, comingDays, cut, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip, waitingOf, waitSaid,
+  type Entry, type Epoch, type FlowOrder, type FlowView, type KeptView, type MayorlyState,
 } from '../core/index'
 import { eventsIn } from '../core/calevents'
 import { windowsFor, workWindowsFor } from './windows'
@@ -9,13 +9,11 @@ import { windowsFor, workWindowsFor } from './windows'
 // day; in your own order or another, and only what holds the words typed. The desk goes by the flow's own order whatever
 // is on the screen. Pure: the deck and the phone draw it.
 
-export type FlowView = 'all' | 'today' | 'coming' | 'none' | 'waiting'
 export const FLOW_VIEWS: { id: FlowView; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'today', label: 'Today' }, { id: 'coming', label: 'Coming up' }, { id: 'none', label: 'No day' }, { id: 'waiting', label: 'Waiting' },
 ]
 /** The views there is something to turn to in: what waits has one once something does. */
 export const viewsOf = (counts: Record<FlowView, number>, view: FlowView) => FLOW_VIEWS.filter((v) => v.id !== 'waiting' || counts.waiting > 0 || view === 'waiting')
-export type FlowOrder = 'yours' | 'due' | 'ledger' | 'new' | 'short'
 export const FLOW_ORDERS: { id: FlowOrder; label: string }[] = [
   { id: 'yours', label: 'My order' }, { id: 'due', label: 'By day' }, { id: 'ledger', label: 'By ledger' }, { id: 'new', label: 'Newest first' }, { id: 'short', label: 'Shortest first' },
 ]
@@ -46,11 +44,46 @@ function written(s: MayorlyState, e: Entry): string {
   const l = s.ledgers.find((x) => x.id === e.ledgerId)
   return foldSearch([e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text), ...(e.cues ?? []), e.next ?? '', ...(e.tags ?? []).map((t) => `#${t}`), e.wait ? waitSaid(s, e.wait) : '', l ? `#${l.code} ${l.name}` : '#tray tray'].join('\n'))
 }
-export function holding(s: MayorlyState, tasks: Entry[], words: string): Entry[] {
-  const all = foldSearch(words).split(/\s+/).filter(Boolean)
-  if (!all.length) return tasks
-  return tasks.filter((e) => { const text = written(s, e); return all.every((w) => text.includes(w)) })
+/**
+ * Those that hold all the words. One with a minus before it must not be there ("-#phone"), and ~15 is what takes a quarter
+ * of an hour at the most, by its estimate.
+ */
+export function holding(s: MayorlyState, tasks: Entry[], words: string, now?: Epoch): Entry[] {
+  const all = words.trim().split(/\s+/)
+  const most = all.flatMap((w) => { const m = /^~(\d{1,3})(m|h)?$/i.exec(w); return m ? [Number(m[1]) * (/h/i.test(m[2] ?? '') ? 60 : 1)] : [] })
+  const said = all.filter((w) => !/^(?:-|~|~\d{1,3}[mh]?)$/i.test(w))
+  const of = (xs: string[]) => xs.flatMap((w) => foldSearch(w).split(/\s+/)).filter(Boolean)
+  const [without, has] = [of(said.filter((w) => /^-./.test(w)).map((w) => w.slice(1))), of(said.filter((w) => !/^-./.test(w)))]
+  if (!most.length && !without.length && !has.length) return tasks
+  return tasks.filter((e) => {
+    if (most.length && !(e.estimateMin && (now === undefined ? e.estimateMin : leftMin(s, e, now)!) <= Math.min(...most))) return false
+    const text = without.length || has.length ? written(s, e) : ''
+    return has.every((w) => text.includes(w)) && !without.some((w) => text.includes(w))
+  })
 }
+/** What the box can be told, in a line. */
+export const FIND_HOW = 'Words, a #tag or a ledger. -word is without it, ~15 is fifteen minutes or less.'
+
+// ---- Kept views ----
+
+/** Another one is more than anybody turns to. */
+export const VIEWS_MOST = 20
+const plain = (x: Omit<KeptView, 'name'>) => `${x.view} ${x.order} ${foldSearch(x.words).split(/\s+/).filter(Boolean).join(' ')}`
+/** The kept one that is on the screen, if any. */
+export const keptAs = (s: Pick<MayorlyState, 'settings'>, now: Omit<KeptView, 'name'>): KeptView | undefined => s.settings.views.find((v) => plain(v) === plain(now))
+/** Whether there is anything about it to keep: words, or another order than your own of a view. */
+export const worthKeeping = (x: Omit<KeptView, 'name'>): boolean => !!x.words.trim() || x.order !== 'yours'
+/** A name to begin with: its words, else what it shows. */
+export const nameFor = (x: Omit<KeptView, 'name'>): string =>
+  cut(x.words.trim().replace(/\s+/g, ' ') || `${FLOW_VIEWS.find((v) => v.id === x.view)!.label}, ${FLOW_ORDERS.find((o) => o.id === x.order)!.label.toLowerCase()}`, VIEW_NAME_MAX)
+/** The views with this one kept: in the place of one by the same name, else last. */
+export const withView = (s: Pick<MayorlyState, 'settings'>, v: KeptView): KeptView[] => {
+  const [name, was] = [v.name.replace(/\s+/g, ' ').trim(), s.settings.views]
+  if (!name) return was
+  const at = was.findIndex((x) => x.name.toLowerCase() === name.toLowerCase())
+  return at < 0 ? [...was, { ...v, name }].slice(-VIEWS_MOST) : was.map((x, i) => (i === at ? { ...v, name } : x))
+}
+export const withoutView = (s: Pick<MayorlyState, 'settings'>, name: string): KeptView[] => s.settings.views.filter((x) => x.name !== name)
 
 /** "Tomorrow, Dec 29", "Friday, Jan 2", "Mon, Jan 12". */
 export function dayName(day: string, today: string): string {
@@ -75,13 +108,13 @@ function sorted(s: MayorlyState, tasks: Entry[], order: FlowOrder, now: Epoch): 
 }
 
 export function flowGroups(s: MayorlyState, view: FlowView, order: FlowOrder, words: string, now: Epoch): FlowGroup[] {
-  const show = (tasks: Entry[]) => sorted(s, holding(s, tasks, words), order, now)
+  const show = (tasks: Entry[]) => sorted(s, holding(s, tasks, words, now), order, now)
   const some = (gs: FlowGroup[]) => gs.filter((g) => g.tasks.length > 0)
   if (view === 'today') {
     const t = todayOf(s, now)
-    const planned = holding(s, t.planned.map((x) => x.e), words)
+    const planned = holding(s, t.planned.map((x) => x.e), words, now)
     return some([
-      { key: 'late', title: 'Late', tasks: order === 'yours' ? holding(s, t.late, words) : show(t.late) },
+      { key: 'late', title: 'Late', tasks: order === 'yours' ? holding(s, t.late, words, now) : show(t.late) },
       { key: 'today', title: 'Today', tasks: show(t.today) },
       // By when the calendar has them on, in whatever order the rest is.
       { key: 'planned', title: 'Also planned for today', tasks: planned, at: new Map(t.planned.map((x) => [x.e.id, x.start])) },
@@ -91,7 +124,7 @@ export function flowGroups(s: MayorlyState, view: FlowView, order: FlowOrder, wo
     const all = waitingOf(s)
     const of = (kind: 'waiting' | 'someday') => all.filter((e) => e.wait!.kind === kind)
     // The longest there first, in your own order: that is who to ask again.
-    const put = (tasks: Entry[]) => (order === 'yours' ? holding(s, tasks, words) : show(tasks))
+    const put = (tasks: Entry[]) => (order === 'yours' ? holding(s, tasks, words, now) : show(tasks))
     return some([{ key: 'waiting', title: 'Waiting', tasks: put(of('waiting')) }, { key: 'someday', title: 'Someday', tasks: put(of('someday')) }])
   }
   if (view === 'coming') {

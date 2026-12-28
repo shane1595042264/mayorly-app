@@ -36,7 +36,7 @@ function hold(form: Form, shape: Record<string, Any>, at: string) {
 
 describe('the settings as voice names them', () => {
   it('are the settings the tool takes, by the same names and limits', () => {
-    const { apply_computer_to: _where, keymap: _keys, hidden_market_ideas: _ideas, ...groups } = settingsShape
+    const { apply_computer_to: _where, keymap: _keys, hidden_market_ideas: _ideas, flow_views: _views, ...groups } = settingsShape
     hold(SETTINGS_FORM, Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, inner(v as unknown as Any)])) as never, 'settings')
   })
 })

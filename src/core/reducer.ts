@@ -23,6 +23,7 @@ import { sameValue } from './same'
 import { addDays, askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
 import { choreLine, repeatText } from './chorewords'
 import { cleanReminders } from './reminders-settings'
+import { cleanViews } from './keptviews'
 import { movedAlong, reminderLine } from './reminders'
 import { firstFrom, movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } from './repeats'
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
@@ -2685,6 +2686,7 @@ export function sanitiseSettings(x: Settings): Settings {
     chores: sanitiseChores(x.chores),
     reminders: cleanReminders(x.reminders),
     marketHidden: Array.isArray(x.marketHidden) ? [...new Set(x.marketHidden.filter((t): t is string => typeof t === 'string'))].slice(0, 50) : [],
+    views: cleanViews(x.views),
     birthdays: x.birthdays !== false,
     eyes: { on: x.eyes?.on === true, when: x.eyes?.when === 'always' ? 'always' : 'focus', everyScreen: x.eyes?.everyScreen !== false, skipped: x.eyes?.skipped === 'part' || x.eyes?.skipped === 'never' ? x.eyes.skipped : 'full', force: x.eyes?.force === true, video: x.eyes?.video !== false },
     webOff: Object.fromEntries(Object.keys(DEFAULT_SETTINGS.webOff).map((k) => [k, Math.max(0, Number(x.webOff?.[k as WebTrigger]) || 0)])) as WebOff,

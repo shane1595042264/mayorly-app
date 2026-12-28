@@ -130,6 +130,15 @@ describe('an account changed on two devices since they last matched', () => {
     }
   })
 
+  it('keeps the views of the flow that either has made, and lets go of one taken away', () => {
+    const { s: fresh } = base()
+    const view = (name: string, words = name) => ({ name, words, view: 'all' as const, order: 'yours' as const })
+    const s = at(fresh, { type: 'settings/update', patch: { views: [view('Phone'), view('Quick', '~10')] } })
+    const here = at(s, { type: 'settings/update', patch: { views: [view('Quick', '~15'), view('Garden')] } })
+    const there = at(s, { type: 'settings/update', patch: { views: [view('Phone'), view('Quick', '~10'), view('Errands')] } })
+    for (const both of [merge(here, there, s).settings, merge(there, here, s).settings]) expect(both.views.map((v) => `${v.name} ${v.words}`).sort()).toEqual(['Errands Errands', 'Garden Garden', 'Quick ~15'])
+  })
+
   it('puts together a thing both devices made, and keeps one put back after it was dropped elsewhere', () => {
     const { s, report } = base()
     // The same daily recipe ran on both: one entry, a note on one and an estimate on the other.

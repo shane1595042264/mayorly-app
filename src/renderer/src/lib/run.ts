@@ -2,7 +2,7 @@ import { stepOf, valueOf, KNOBS, type Command, type Page, type Tab } from '../..
 import type { UiMode } from '../../../shared/bridge'
 import { bridge } from '../bridge'
 import { current } from '../store'
-import { requestDeckTab, requestLedger, requestNews, requestSettings } from './deckTab'
+import { requestDeckTab, requestFlowView, requestLedger, requestNews, requestSettings } from './deckTab'
 import { requestFeedback } from './feedback'
 import { HERE } from './keyCapture'
 import { keysFor } from './keymap'
@@ -66,6 +66,7 @@ export function run(id: string, value: unknown, open: (m: UiMode) => void): bool
   if (!step) return true
   if (step.do === 'page') return goTo(step.page, open), false
   if (step.do === 'ledger') return requestLedger(step.id), open('deck'), false
+  if (step.do === 'view') return requestFlowView(step.name), open('deck'), false
   if (step.do === 'ask') return (wanted = step.id), open('palette'), false
   bridge.run(id, value)
   return true

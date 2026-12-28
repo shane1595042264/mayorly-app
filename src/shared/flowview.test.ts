@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, epochOf, reduce, zonedEpoch, type Action, type MayorlyState } from '../core/index'
-import { dayName, flowCounts, flowGroups, holding, movedBy, nextWeek, roomToday, todaySaid } from './flowview'
+import { dayName, flowCounts, flowGroups, holding, keptAs, movedBy, nameFor, nextWeek, roomToday, todaySaid, withoutView, withView, worthKeeping } from './flowview'
 
 const TZ = 'America/New_York'
 /** Monday, December 28, 2026, 10:30 AM. */
@@ -37,6 +37,29 @@ describe('the flow in its views', () => {
     s = run(s, { type: 'entry/note', id: id(s, 'Letter'), text: 'the café on Elm' }, { type: 'entry/subtask-add', id: id(s, 'Rent'), text: 'copy the receipt' })
     const has = (w: string) => holding(s, s.entries, w).map((e) => e.title.split(' ')[0])
     expect([has('cafe'), has('receipt'), has('home'), has('@week'), has('elm letter'), has('elm rent'), has('#tray fern')]).toEqual([['Letter'], ['Rent'], ['Dishes', 'Attic'], ['Attic'], ['Letter'], [], ['Ferns']])
+  })
+  it('without a word that has a minus, and with no more minutes than were said', () => {
+    const s = world()
+    const has = (w: string) => holding(s, s.entries, w).map((e) => e.title.split(' ')[0])
+    expect([has('home -attic'), has('-home'), has('~30'), has('home ~15m'), has('~1h'), has('~2h letter')]).toEqual([['Dishes'], ['Letter', 'Rent', 'Ferns'], ['Dishes', 'Attic'], ['Attic'], ['Dishes', 'Attic'], ['Letter']])
+    // Half typed they say nothing yet.
+    expect([has('-').length, has('~').length, has('~ -').length]).toEqual([5, 5, 5])
+  })
+  it('keeps one under a name, once, and knows it again however its words stand', () => {
+    let s = world()
+    const now = { words: 'home  ~30', view: 'all', order: 'short' } as const
+    expect([worthKeeping(now), worthKeeping({ words: ' ', view: 'today', order: 'yours' }), nameFor(now), nameFor({ words: '', view: 'none', order: 'new' })]).toEqual([true, false, 'home ~30', 'No day, newest first'])
+    s = run(s, { type: 'settings/update', patch: { views: withView(s, { name: ' Quick  ones ', ...now }) } })
+    expect(s.settings.views).toEqual([{ name: 'Quick ones', words: 'home ~30', view: 'all', order: 'short' }])
+    expect(keptAs(s, { words: 'Home ~30 ', view: 'all', order: 'short' })?.name).toBe('Quick ones')
+    expect(keptAs(s, { words: 'home ~30', view: 'all', order: 'yours' })).toBeUndefined()
+    // The same name again is that one, changed.
+    s = run(s, { type: 'settings/update', patch: { views: withView(s, { name: 'quick ones', words: '~10', view: 'all', order: 'yours' }) } })
+    expect(s.settings.views).toEqual([{ name: 'quick ones', words: '~10', view: 'all', order: 'yours' }])
+    expect(withView(s, { name: '  ', words: 'x', view: 'all', order: 'yours' })).toBe(s.settings.views)
+    expect(run(s, { type: 'settings/update', patch: { views: withoutView(s, 'quick ones') } }).settings.views).toEqual([])
+    // What makes no sense in a document is none.
+    expect(run(s, { type: 'settings/update', patch: { views: [{ name: 'A', words: 3, view: 'zz', order: 'yours' }, { name: 'a' }, null, { name: '' }] as never } }).settings.views).toEqual([{ name: 'A', words: '', view: 'all', order: 'yours' }])
   })
   it('moves a task past the next one the eye sees, in your own order alone', () => {
     const s = world()

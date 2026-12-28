@@ -190,6 +190,7 @@ export const NOT_HERE: Record<string, string> = {
   setOn: 'nobody sets it',
   ledgerView: "the phone's own",
   marketHidden: 'the market',
+  views: 'the flow: Keep this view',
   'impact.made': 'nobody sets it',
   'chores.again': 'read by nothing',
   'calendar.tz': 'Settings, Calendar', 'calendar.hours': 'Settings, Calendar', 'calendar.work.hours': 'Settings, Calendar', 'calendar.work.ledgerIds': 'Settings, Calendar',
@@ -382,6 +383,7 @@ export function commandsOf(s: MayorlyState, o: On): Command[] {
       { id: `start:l:${l.id}`, title: `Focus on ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, start, pomodoro` },
       { id: `open:l:${l.id}`, title: `Open ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, list, tasks` },
     ]),
+    ...s.settings.views.map((v): Command => ({ id: `look:${v.name}`, title: `Flow: ${v.name}`, group: 'View', words: `view, filter, smart list, ${v.words}` })),
     ...s.supersets.map((x): Command => ({ id: `start:s:${x.id}`, title: `Start ${x.name}`, group: 'Superset', words: 'superset, rotation, rounds' })),
     ...s.recipes.map((r): Command => ({ id: `make:${r.id}`, title: `Make: ${r.name}`, group: 'Recipe', words: 'recipe, template, checklist, add, new' })),
   ]
@@ -445,6 +447,8 @@ export type Step =
   | { do: 'page'; page: Page }
   /** The page of a ledger. */
   | { do: 'ledger'; id: string }
+  /** The flow in a view that was kept. */
+  | { do: 'view'; name: string }
   /** Onto that task, as a pick in Find is. */
   | { do: 'task'; kind: 'e' | 'c'; id: string }
   | { do: 'shell'; shell: Shell }
@@ -480,6 +484,7 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
     if (!s.ledgers.some((l) => l.id === x)) return { do: 'no', why: 'That ledger is gone' }
     return how === 'open' ? { do: 'ledger', id: x } : { do: 'act', action: { type: 'desk/select', entryId: null, ledgerId: x } }
   }
+  if (id.startsWith('look:')) return s.settings.views.some((v) => v.name === id.slice(5)) ? { do: 'view', name: id.slice(5) } : { do: 'no', why: 'That view is gone' }
   if (id.startsWith('make:')) {
     const r = s.recipes.find((x) => x.id === id.slice(5))
     if (!r) return { do: 'no', why: 'That recipe is gone' }

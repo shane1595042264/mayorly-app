@@ -52,6 +52,8 @@ export const settingsShape = {
   }).optional().describe('What the AI clerk may do on its own.'),
   keymap: z.record(z.string().regex(/^[a-z]+\.[A-Za-z]+$/), z.array(z.string().max(30)).max(2)).optional().describe('Keys inside the app by action id, such as {"list.down": ["j"]}; [] puts that action back to its default. Ids are on the Keymap screen in the app.'),
   hidden_market_ideas: z.array(z.string().max(120)).max(50).optional(),
+  flow_views: z.array(z.strictObject({ name: z.string().min(1).max(30), words: z.string().max(80).optional(), view: z.enum(['all', 'today', 'coming', 'none', 'waiting']).optional(), order: z.enum(['yours', 'due', 'ledger', 'new', 'short']).optional() })).max(20).optional()
+    .describe('Views of the flow kept under a name: the whole list, so read it first. words: what a task has to hold, a #tag or a ledger among them; -word is without it, ~15 is fifteen minutes or less.'),
   computer: z.strictObject({
     sound: on, gaming_mode: on.describe('Lets go of every global shortcut but its own.'), open_at_login: on,
     run_when_closed: on.describe('Closing or locking that computer leaves the timer going: the block in progress runs to its end and the next one waits. Off, it pauses.'), unused_plan_notice: on.describe('A word from the tomato before the week of an AI plan (Claude, ChatGPT, Gemini) resets with a good part of it unused.'), plan_bars: on.describe('Small bars under the tomato: how much of each AI plan is used.'), plans_on_phone: on.describe('What this computer reads of the AI plans is shown on the phone too.'), menu_bar_timer: on.describe('Mac: the clock beside the menu bar icon.'),
@@ -118,6 +120,7 @@ export function settingsView(s: MayorlyState) {
     clerk: clerkOut(x.clerk),
     keymap: x.keymap,
     hidden_market_ideas: x.marketHidden,
+    flow_views: x.views,
     computer: computerOut(x),
     ...(shared.length ? { same_on_every_device: shared } : {}),
   }
@@ -159,6 +162,7 @@ export function updateSettings(raw: unknown, p: SettingsEdit, now: number) {
       ...(p.clerk ? { clerk: now_.clerk } : {}),
       ...(p.keymap ? { keymap: now_.keymap } : {}),
       ...(p.hidden_market_ideas ? { hidden_market_ideas: now_.hidden_market_ideas } : {}),
+      ...(p.flow_views ? { flow_views: now_.flow_views } : {}),
       ...(ordered || shared.length ? { asked_of: ordered ?? 'every device', computer: p.computer } : {}),
     }
   })

@@ -56,6 +56,26 @@ export function onWholeFlow(fn: () => void): () => void {
   return () => void whole.delete(fn)
 }
 
+let viewWanted: { name: string; at: number } | null = null
+const views = new Set<() => void>()
+/** The flow in one of the views kept (settings.views). */
+export function requestFlowView(name: string) {
+  viewWanted = { name, at: Date.now() }
+  requestDeckTab('Flow')
+  for (const f of views) f()
+}
+/** The view asked for, once, now and as long as the page is up. */
+export function onFlowView(fn: (name: string) => void): () => void {
+  const take = () => {
+    const w = viewWanted
+    viewWanted = null
+    if (w && Date.now() - w.at < 3000) fn(w.name)
+  }
+  take()
+  views.add(take)
+  return () => void views.delete(take)
+}
+
 let news = false
 /** The card with what changed. */
 export function requestNews() {

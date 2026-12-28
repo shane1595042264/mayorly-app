@@ -1,13 +1,15 @@
+import { useState } from 'react'
 import { ArrowLeft, MagnifyingGlass, Play } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { openFlow, type Entry } from '@core/index'
-import { todaySaid } from '../../shared/flowview'
+import { flowGroups, todaySaid } from '../../shared/flowview'
 import { inOrder, placeAt, seenIn, sideGroups, sidesOf, type FlowSide } from '../flowlist'
 import { tap } from '../feel'
 import { act, current, useMayorly, useNow } from '../store'
 import { openTask } from '../taskacts'
 import { HoldList } from './HoldList'
 import { DayWays } from './DayWays'
+import { FlowViews } from './FlowViews'
 import { Seg } from './parts'
 import { RowCrop, TaskRow } from './Task'
 
@@ -22,18 +24,26 @@ const NOTHING: Record<FlowSide, string> = {
   waiting: 'Nothing waits for anything.',
 }
 
+/** The view of one's own that shows, while the app runs. */
+let keptOn: string | null = null
+
 export function Flow({ side, turn, back, onSearch }: { side: FlowSide; turn: (to: FlowSide) => void; back: () => void; onSearch?: () => void }) {
   const s = useMayorly()
   const now = useNow(10_000)
-  const groups = sideGroups(s, side, now)
+  const [kept, setKept] = useState(keptOn)
+  const show = (name: string | null) => setKept(keptOn = name)
+  const v = kept === null ? undefined : s.settings.views.find((x) => x.name === kept)
+  const groups = v ? flowGroups(s, v.view, v.order, v.words, now) : sideGroups(s, side, now)
   const n = openFlow(s).length
-  const can = groups.some((g) => inOrder(g) && g.tasks.length > 1)
-  const said = side === 'today' ? todaySaid(s, now)
+  const held = (g: (typeof groups)[number]) => inOrder(g) && (!v || v.order === 'yours')
+  const can = groups.some((g) => held(g) && g.tasks.length > 1)
+  const said = v ? `${groups.reduce((x, g) => x + g.tasks.length, 0)} of ${n} open.`
+    : side === 'today' ? todaySaid(s, now)
     : side === 'all' ? `${n} open, in the order the desk goes down them.`
       : side === 'late' ? 'Past their due, the oldest first.' : side === 'waiting' ? 'Out of the flow until they can go on, the longest there first.' : 'For a day to come, or put off until then.'
   // The desk is on it already: nothing to start. Today's own run counts for Today alone.
   const on = s.desk.status !== 'idle' && s.desk.plan?.mode === 'blitz' && !!s.desk.plan.today === (side === 'today')
-  const startable = side === 'all' ? n > 0 : side === 'today' && groups.some((g) => g.key !== 'planned')
+  const startable = !v && (side === 'all' ? n > 0 : side === 'today' && groups.some((g) => g.key !== 'planned'))
   const start = () => act({ type: 'desk/deploy', mode: 'blitz', ...(side === 'today' ? { today: true } : {}) })
   const row = (e: Entry, i: number, g: (typeof groups)[number], still = false) => (
     <TaskRow key={e.id} e={e} i={i} now={now} still={still} onTap={() => { tap(); openTask(e.id, seenIn(current(), g)) }}>
@@ -48,19 +58,20 @@ export function Flow({ side, turn, back, onSearch }: { side: FlowSide; turn: (to
         {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task" onClick={onSearch} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
       </header>
       <h1 className="title">Flow</h1>
-      <Seg label="Which of the flow" options={sidesOf(s, side)} value={side} onChange={(to) => { tap(); turn(to) }} />
+      <Seg label="Which of the flow" options={sidesOf(s, side)} value={(v ? '' : side) as FlowSide} onChange={(to) => { tap(); show(null); turn(to) }} />
+      <FlowViews on={v?.name ?? null} show={show} />
       {groups.length > 0 && <p className="help flow-said">{said}{can && <span aria-hidden> Hold one to move it.</span>}</p>}
-      {side === 'today' && <DayWays />}
+      {side === 'today' && !v && <DayWays />}
       {startable && !on && <button type="button" className="btn white flow-start" onClick={start}><Play size={18} weight="fill" />{side === 'today' ? 'Start today' : 'Start the flow'}</button>}
       {groups.map((g) => (
-        <section key={`${side}-${g.key}`} aria-label={g.title ?? undefined}>
+        <section key={`${v?.name ?? side}-${g.key}`} aria-label={g.title ?? undefined}>
           {g.title && <h2 className="section-title list-head">{g.title}<span className="num">{g.tasks.length}<span className="sr-only">{g.tasks.length === 1 ? ' task' : ' tasks'}</span></span></h2>}
-          {inOrder(g)
+          {held(g)
             ? <HoldList ids={g.tasks.map((e) => e.id)} onMove={(id, over) => { const toIndex = placeAt(current(), over); if (toIndex !== null) act({ type: 'entry/move', id, toIndex }) }} row={(_, i, still) => row(g.tasks[i], i, g, still)} />
             : <div className="list">{g.tasks.map((e, i) => row(e, i, g))}</div>}
         </section>
       ))}
-      {groups.length === 0 && <p className="empty flow-none">{NOTHING[side]}</p>}
+      {groups.length === 0 && <p className="empty flow-none">{v ? 'Nothing in this view.' : NOTHING[side]}</p>}
     </>
   )
 }

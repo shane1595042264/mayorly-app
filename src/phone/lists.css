@@ -12,6 +12,11 @@
 /* ------------------------------------------------------------------ the flow */
 
 .flow-said { padding-top: 12px; }
+/* Views of one's own, in a row that goes on past the edge. */
+.flow-kept { display: flex; gap: 8px; margin: 10px calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter); overflow-x: auto; scrollbar-width: none; }
+.flow-kept::-webkit-scrollbar { display: none; }
+.flow-view { flex: none; height: auto; min-height: 36px; padding: 6px 13px; gap: 6px; font-size: calc(14 * var(--px)); font-weight: 500; color: var(--muted); }
+.flow-view.is-on { background: var(--text); color: var(--on); }
 .flow-start { width: 100%; justify-content: center; margin-top: 12px; }
 .flow-said + .hold-list, .flow-start + section > .hold-list { margin-top: 14px; }
 .flow-none, .past-none { margin-top: 14px; }

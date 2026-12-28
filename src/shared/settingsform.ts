@@ -1,4 +1,4 @@
-import { ALARM_TONES, DEFAULT_HOTKEYS, mergeSettings, REMINDERS, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings } from '../core/index'
+import { ALARM_TONES, cleanViews, DEFAULT_HOTKEYS, mergeSettings, REMINDERS, type CalendarSettings, type ClerkSettings, type DeepPartial, type HotkeyAction, type HoursWindow, type MayorlyState, type Settings, type TimerSettings } from '../core/index'
 import { findLedger, ledgerOf, ToolError, zoneOf } from './views'
 import { webAllOff, webSet, webUntil } from './weboff'
 
@@ -23,6 +23,8 @@ export interface AccountEdit {
   clerk?: { may_start_ledgers?: boolean; may_fold_ledgers?: boolean; min_confidence?: number | null; instructions_settings?: ClerkSettings['allow']['settings']; instructions_recipes?: ClerkSettings['allow']['recipes'] }
   keymap?: Record<string, string[]>
   hidden_market_ideas?: string[]
+  /** Views of the flow kept: the whole list, as it is to be. */
+  flow_views?: { name: string; words?: string; view?: string; order?: string }[]
 }
 
 export interface ComputerEdit {
@@ -130,6 +132,7 @@ export function accountPatch(s: MayorlyState, x: Settings, p: AccountEdit): Part
   }
   if (p.keymap) patch.keymap = Object.fromEntries(Object.entries({ ...x.keymap, ...p.keymap }).filter(([, keys]) => keys.length > 0))
   if (p.hidden_market_ideas) patch.marketHidden = p.hidden_market_ideas
+  if (p.flow_views) patch.views = cleanViews(p.flow_views)
   return patch
 }
 

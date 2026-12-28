@@ -4,8 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
-## As you say it
+## Your own views
 
+- Keep a list you look at often: search the flow, press S and give it a name. It stands beside All and Today on every device, Option+K finds it, and it can have a shortcut. <!-- phone: Keep a list you look at often: on the Flow page, tap the plus beside the views. It is there on every device. -->
+- The search in the flow knows two things more: -word is without it, and ~15 is what takes fifteen minutes or less. <!-- phone -->
 - "Every 3 weeks after it's done" and Todoist's "every! 3 weeks" are read as you mean them: a number of days counts from the day you did it. <!-- phone -->
 - What "ask AI" and your own words type into another app comes out letter for letter, also when that app is slow.
 - The browser inside Mayorly and the server have the newest security fixes.

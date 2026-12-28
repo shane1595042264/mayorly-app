@@ -724,6 +724,17 @@ export interface TipSettings {
   echo: boolean
 }
 
+/** Which of the tasks a view of the flow has, in which order. */
+export type FlowView = 'all' | 'today' | 'coming' | 'none' | 'waiting'
+export type FlowOrder = 'yours' | 'due' | 'ledger' | 'new' | 'short'
+/** A view of the flow kept: what is looked at, in which order, and the words it has to hold. Told apart by its name, capitals or not. */
+export interface KeptView {
+  name: string
+  words: string
+  view: FlowView
+  order: FlowOrder
+}
+
 export interface Settings {
   /** Focus length, and the tomato interval. */
   focusMin: number
@@ -780,6 +791,8 @@ export interface Settings {
   clerk: ClerkSettings
   /** The market's suggested items put away, by title, so they are not offered again. Syncs. */
   marketHidden: string[]
+  /** Views of the flow kept under a name (shared/flowview.ts). Syncs. */
+  views: KeptView[]
   /** What a rest asks for off the chore list, and how it chooses. Syncs. */
   chores: ChoreSettings
   /** What rings, and how far ahead (core/reminders.ts). Syncs. */

@@ -115,6 +115,10 @@ describe('doing it', () => {
     expect(stepOf(made, 'make:pack', MAC, NOW)).toEqual({ do: 'no', why: "Today's one is there already" })
     expect(stepOf(act(made, { type: 'entry/delete', id: pack.id }), 'make:pack', MAC, NOW)?.do).toBe('no')
     expect(stepOf(s, 'make:pack', MAC, NOW)).toEqual({ do: 'no', why: 'That recipe is gone' })
+    // A view of the flow that was kept is a line of its own, and can have a key.
+    const kept = act(s, { type: 'settings/update', patch: { views: [{ name: 'Quick ones', words: '~15', view: 'all', order: 'short' }] } })
+    expect(commandOf(kept, 'look:Quick ones', MAC)).toMatchObject({ title: 'Flow: Quick ones', group: 'View' })
+    expect([stepOf(kept, 'look:Quick ones', MAC, NOW), stepOf(s, 'look:Quick ones', MAC, NOW)]).toEqual([{ do: 'view', name: 'Quick ones' }, { do: 'no', why: 'That view is gone' }])
     const with1 = act(s, { type: 'entry/capture', text: 'water the ferns' })
     const e = with1.entries[0]
     expect(commandOf(with1, `start:e:${e.id}`, MAC)?.title).toBe('Switch to water the ferns')

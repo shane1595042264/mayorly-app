@@ -1517,7 +1517,7 @@ function boot() {
     if (step.do === 'no') return say({ phase: 'done', oops: true, text: step.why })
     if (step.do === 'key') return handlers[step.action]()
     if (step.do === 'shell') return shellDoes[step.shell]()
-    if (step.do === 'page' || step.do === 'ledger' || step.do === 'ask') return command(`run:${id}`)
+    if (step.do === 'page' || step.do === 'ledger' || step.do === 'view' || step.do === 'ask') return command(`run:${id}`)
     if (step.do === 'task') {
       const entry = st.entries.find((e) => e.id === step.id)
       const item = st.leisure.find((l) => l.id === step.id)

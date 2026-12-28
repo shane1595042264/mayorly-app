@@ -46,6 +46,7 @@ const list = <T>(v: unknown) => (Array.isArray(v) ? v : []) as T[]
 /** The settings: a group's fields each on their own, and the ideas put away as the list they are. */
 export const bothSettings: Both = (key, was, mine, theirs) =>
   key === 'marketHidden' ? threeWayList(list<string>(was), list<string>(mine), list<string>(theirs), (x) => x)
+  : key === 'views' ? threeWayList(list<{ name: string }>(was), list<{ name: string }>(mine), list<{ name: string }>(theirs), (x) => x.name.toLowerCase())
   : isGroup(was) && isGroup(mine) && isGroup(theirs) ? threeWay(was, mine, theirs, bothSettings) : theirs
 
 /** An entry or a couch item: its checklist and its switch rules are lists, and of one both made, what only one of them filled in counts. */

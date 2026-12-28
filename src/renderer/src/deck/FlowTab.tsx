@@ -3,11 +3,11 @@ import { isEnter } from '../../../shared/ime'
 import { isList } from '../../../shared/lines'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, Check, Copy, MagnifyingGlass, Moon, Play, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, BookmarkSimple, Check, Copy, MagnifyingGlass, Moon, Play, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
 import {
-  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, wallClock, whenSaid, type Action, type Entry, type Id, type MayorlyState,
+  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type Entry, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
 } from '@core/index'
-import { FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, movedBy, todaySaid, viewsOf, type FlowOrder, type FlowView } from '../../../shared/flowview'
+import { FIND_HOW, FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, keptAs, movedBy, nameFor, todaySaid, viewsOf, withoutView, withView, worthKeeping } from '../../../shared/flowview'
 import { bridge } from '../bridge'
 import { Grip } from '../lib/Grip'
 import { hotkeyLabel } from '../lib/keys'
@@ -18,7 +18,7 @@ import { DayRun, type Run } from './DayRun'
 import { EntryHistory } from './EntryHistory'
 import { Supersets } from './Supersets'
 import { tip } from '../lib/tips'
-import { onWholeFlow, requestDeckTab } from '../lib/deckTab'
+import { onFlowView, onWholeFlow, requestDeckTab } from '../lib/deckTab'
 import { MarkStrip, rowProps, TaskCells, useTaskList, type TaskList } from './TaskList'
 import { EXAMPLES } from '../../../shared/words'
 
@@ -59,6 +59,30 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     setSets(null)
     setRun(null)
   }), [])
+  /** The name of the view about to be kept, as it is typed; null while none is. */
+  const [naming, setNaming] = useState<string | null>(null)
+  const turn = (v: KeptView | null) => {
+    look({ view: v?.view ?? 'all', order: v?.order ?? 'yours' })
+    setWords(v?.words ?? '')
+    setNaming(null)
+  }
+  const keptViews = s.settings.views
+  const latest = useRef({ turn, views: keptViews })
+  latest.current = { turn, views: keptViews }
+  // One of them asked for by name, from Do anything or its own shortcut.
+  useEffect(() => onFlowView((name) => {
+    const v = latest.current.views.find((x) => x.name === name)
+    if (!v) return
+    setHistory(null)
+    setSets(null)
+    setRun(null)
+    latest.current.turn(v)
+  }), [])
+  const on = keptAs(s, { view, order, words })
+  const keep = (name: string) => {
+    if (name.trim()) dispatch({ type: 'settings/update', patch: { views: withView(s, { name, view, order, words: words.trim() }) } })
+    setNaming(null)
+  }
   const box = useRef<HTMLInputElement>(null)
   const flow = openFlow(s)
   const counts = flowCounts(s, now)
@@ -109,7 +133,17 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     if (action === 'list.new') document.getElementById('flow-add')?.focus()
     else if (action === 'list.blitz') start()
     else if (action === 'list.trash') look({ view: view === 'today' ? 'all' : 'today' })
-    else if (action === 'list.view') look({ view: views[(views.findIndex((v) => v.id === view) + 1) % views.length].id })
+    else if (action === 'list.view') {
+      // Those there are, then those that were kept, and round again.
+      const at = on ? views.length + keptViews.indexOf(on) : views.findIndex((v) => v.id === view)
+      const to = (at + 1) % (views.length + keptViews.length)
+      if (to < views.length) turn({ name: '', view: views[to].id, order: on ? 'yours' : order, words: on ? '' : words })
+      else turn(keptViews[to - views.length])
+    } else if (action === 'list.keep') {
+      if (on) dispatch({ type: 'settings/update', patch: { views: withoutView(s, on.name) } })
+      else if (worthKeeping({ view, order, words })) setNaming(nameFor({ view, order, words }))
+      else box.current?.focus()
+    }
     else if (action === 'list.order') look({ order: FLOW_ORDERS[(FLOW_ORDERS.findIndex((o) => o.id === order) + 1) % FLOW_ORDERS.length].id })
     else if (action === 'list.search') box.current?.focus()
     else if (action === 'list.plan') setRun('plan')
@@ -192,13 +226,32 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             </div>
             <label className="flow-search">
               <MagnifyingGlass size={14} aria-hidden />
-              <input ref={box} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find in this list" aria-label="Find in this list" spellCheck={false}
+              <input ref={box} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find in this list" aria-label="Find in this list" title={FIND_HOW} spellCheck={false}
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setWords(''); e.currentTarget.blur() } else if (isEnter(e)) { e.currentTarget.blur(); if (shown[0]) list.pick(shown[0]) } }} />
               {words && <button type="button" className="icon-btn" aria-label="Show them all" onClick={() => setWords('')}><X size={12} /></button>}
             </label>
             <select className="flow-order" value={order} aria-label="In which order" onChange={(e) => { look({ order: e.target.value as FlowOrder }); e.currentTarget.blur() }} {...tip('list.order', 'turn to another order')}>
               {FLOW_ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
+            {(keptViews.length > 0 || worthKeeping({ view, order, words })) && (
+              <div className="flow-kept">
+                {keptViews.map((v) => (
+                  <span key={v.name} className={`flow-view ${v === on ? 'on' : ''}`}>
+                    <button type="button" aria-pressed={v === on} onClick={() => turn(v === on ? null : v)} {...tip('list.view', 'see the next view')}><BookmarkSimple size={13} weight={v === on ? 'fill' : 'regular'} aria-hidden /> {v.name}</button>
+                    {v === on && <button type="button" className="flow-view-off" aria-label={`Take the view ${v.name} away`} onClick={() => dispatch({ type: 'settings/update', patch: { views: withoutView(s, v.name) } })} {...tip('list.keep', 'take it away')}><X size={12} /></button>}
+                  </span>
+                ))}
+                {!on && worthKeeping({ view, order, words }) && (naming === null
+                  ? <button type="button" className="btn ghost small" onClick={() => setNaming(nameFor({ view, order, words }))} {...tip('list.keep', 'keep this view')}><BookmarkSimple size={13} aria-hidden /> Keep this view</button>
+                  : (
+                    <form className="flow-name" onSubmit={(e) => { e.preventDefault(); keep(naming) }}>
+                      <input autoFocus value={naming} maxLength={VIEW_NAME_MAX} aria-label="What to call this view" spellCheck={false} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setNaming(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null) } }} />
+                      <button type="submit" className="btn small primary" disabled={!naming.trim()}>Keep</button>
+                    </form>
+                  ))}
+              </div>
+            )}
           </div>
         )}
         {view === 'today' && flow.length > 0 && (

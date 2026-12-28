@@ -146,6 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webOff: { ai: 0, streamDeath: 0, streamAd: 0, streamOpen: 0, streamMute: 0 },
   clerk: { createLedgers: true, consolidate: true, minConfidence: null, allow: { settings: 'ask', recipes: 'ask' } },
   marketHidden: [],
+  views: [],
   chores: { on: true, pick: 'order', keep: true, again: 'day' },
   reminders: REMINDERS,
   birthdays: true,

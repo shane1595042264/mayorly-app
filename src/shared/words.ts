@@ -137,6 +137,12 @@ export const HOW: readonly How[] = [
     also: 'label, context, category, filter, hashtag',
   },
   {
+    id: 'views', title: 'Keep a list you look at often',
+    says: 'Search the flow with {list.search}: words, a #tag, a ledger, -word for without it, ~15 for fifteen minutes or less. Then press {list.keep} and give it a name. It stands under the search from then on, on every device, {palette} finds it, and it can have a shortcut there.',
+    phone: 'On the Flow page, tap the plus beside the views: words, a #tag, a ledger, -word for without it, ~15 for fifteen minutes or less, and a name. It is there on every device.',
+    also: 'filter, smart list, saved search, perspective, view, query, quick tasks, short tasks',
+  },
+  {
     id: 'next', title: 'Leave a note for when you come back',
     says: 'Press {drawer} and write where you left off under Next. The tomato says it the next time this task is on.',
     phone: 'Tap the task and write where you left off under Next. It stands under the timer the next time this task is on.',
