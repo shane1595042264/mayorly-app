@@ -3,7 +3,8 @@ import { addDays, cleanDay, daysBetween, weekdayOf } from './chores'
 import { WEEKDAYS } from './chorewords'
 import { parseEstimate, prefixClerk, type Filing } from './clerk'
 import { dayTime, saidLike } from './format'
-import type { ChoreRepeat, Entry, Epoch, Ledger } from './model'
+import { levelWord } from './levels'
+import type { ChoreRepeat, Entry, Epoch, Ledger, Level } from './model'
 import { reminderLine, ringSaid } from './reminders'
 import { oftenSaid, repeatLine } from './repeats'
 import { DAY_LAST, startOfDayIn, wallClock, zonedEpoch } from './zone'
@@ -340,8 +341,29 @@ export function dayIn(text: string, now: Epoch, tz: string, morningMin: number |
   return whole
 }
 
+/** A word that says how much a task matters, by itself: "p1". */
+const LEVEL = /(?<=^|\s)p[1-4](?=$|[\s.,;!])/gi
+/** What such a word is still about: "a bug in p1", "the call with p2". */
+const INTO = /(?:^|\s)(?:in|on|at|from|by|under|via)$/i
 /**
- * A line as it lands with no AI asked: where by its prefix, how long, and when. What every box shows as it is typed.
+ * How much a line says it matters, and the line without that word. It is read only in the last part of a line, among what
+ * else is no title: "fix the gate p1 friday ~20" says so, "p1 bug in the gate" and "fix the p1 bug friday" are titles.
+ */
+export function levelIn(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null): { text: string; level: Level | null } | null {
+  // The last one: before another of its kind there is more than a day and a length.
+  const m = [...text.matchAll(LEVEL)].at(-1)
+  if (!m) return null
+  const before = text.slice(0, m.index).replace(/[\s,;]+$/, '')
+  const after = text.slice(m.index + 2).replace(/^[.,;!]+/, '').trim()
+  const title = prefixClerk.file(before, ledgers).title
+  if (!title || OPEN.test(title) || INTO.test(title) || (title.match(/"/g)?.length ?? 0) % 2) return null
+  // Behind a word nobody knows, all of that has to be a day, a length, a place or tags.
+  const rest = after && readRest(`x ${after.replace(/[\ua840-\ua84f]/g, ' ')}`, ledgers, now, tz, morningMin).title.replace(/(?:^|\s)#\p{L}[\p{L}\p{N}_-]*/gu, '').replace(ENDED, '').trim()
+  return rest && rest !== 'x' ? null : { text: after ? `${before} ${after}` : before, level: levelWord(m[0]) ?? null }
+}
+
+/**
+ * A line as it lands with no AI asked: where by its prefix, how long, when, and how much it matters. What every box shows as it is typed.
  * `asIs`: the words in it that are meant as they are written.
  */
 export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null = 9 * 60, asIs: readonly string[] = []): Filing & { said?: string } {
@@ -350,6 +372,13 @@ export function readLine(text: string, ledgers: Ledger[], now: Epoch, tz: string
   return { ...f, title: kept.back(f.title), log: kept.back(f.log) }
 }
 function readAll(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null): Filing & { said?: string } {
+  const lv = levelIn(text, ledgers, now, tz, morningMin)
+  const is = lv && readRest(lv.text, ledgers, now, tz, morningMin)
+  // The couch and the chores have none: there it is a word like any other.
+  return is && !is.leisure && !is.chore ? { ...is, level: lv.level } : readRest(text, ledgers, now, tz, morningMin)
+}
+/** The line without what says how much it matters. */
+function readRest(text: string, ledgers: Ledger[], now: Epoch, tz: string, morningMin: number | null): Filing & { said?: string } {
   const f = prefixClerk.file(text, ledgers)
   if (f.leisure || f.chore) return f
   const long = f.estimateMin === null ? lengthIn(f.title) : null

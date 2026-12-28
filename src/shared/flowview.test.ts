@@ -45,6 +45,19 @@ describe('the flow in its views', () => {
     // Half typed they say nothing yet.
     expect([has('-').length, has('~').length, has('~ -').length]).toEqual([5, 5, 5])
   })
+  it('by priority, and with only what stands at one or in a section', () => {
+    let s = world()
+    s = run(s, { type: 'section/add', ledgerId: s.ledgers[0].id, name: 'Garden' }, ...['home/garden: Hedge p2', 'Gate p1 today', 'p1 race on tv'].map((text): Action => ({ type: 'entry/capture', text })), { type: 'entry/update', id: id(s, 'Attic'), patch: { level: 2 } })
+    expect(shown(s, 'all', 'level', '')).toEqual([[null, ['Gate', 'Attic', 'Hedge', 'Dishes', 'Letter', 'Rent', 'Ferns', 'p1']]])
+    expect(shown(s, 'today', 'level', '')).toEqual([['Today', ['Gate', 'Letter']]])
+    const has = (w: string) => holding(s, s.entries, w).map((e) => e.title.split(' ')[0])
+    expect([has('p1'), has('P2'), has('p1 p2'), has('-p1 -p2'), has('p2 home -garden'), has('garden'), has('p3')]).toEqual([['Gate', 'p1'], ['Attic', 'Hedge'], ['Attic', 'Hedge', 'Gate', 'p1'], ['Dishes', 'Letter', 'Rent', 'Ferns'], ['Attic'], ['Hedge'], []])
+    // In that order nothing is moved by hand.
+    expect(movedBy(s, flowGroups(s, 'all', 'level', '', NOW), 'level', id(s, 'Gate'), 1)).toBeNull()
+    s = run(s, { type: 'settings/update', patch: { views: withView(s, { name: 'What matters', words: 'p1 p2', view: 'all', order: 'level' }) } })
+    expect(s.settings.views).toEqual([{ name: 'What matters', words: 'p1 p2', view: 'all', order: 'level' }])
+    expect(nameFor({ words: '', view: 'all', order: 'level' })).toBe('All, by priority')
+  })
   it('keeps one under a name, once, and knows it again however its words stand', () => {
     let s = world()
     const now = { words: 'home  ~30', view: 'all', order: 'short' } as const

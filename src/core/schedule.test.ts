@@ -45,6 +45,26 @@ describe('the planner', () => {
     expect(done.placements.map((p) => p.taskId)).toEqual(['d2', 'l2', 'l1', 'd1', 'c1'])
   })
 
+  it('a level comes after the due and before the order, in both modes, and below up next', () => {
+    const tasks = [
+      task('h1', 60, { group: 'home', order: 0 }),
+      task('h2', 60, { group: 'home', order: 1, level: 3 }),
+      task('w1', 60, { group: 'work', order: 2, level: 2 }),
+      task('w2', 60, { group: 'work', order: 3, level: 1 }),
+      task('h3', 60, { group: 'home', order: 4, due: at(1, 17) }),
+      task('w3', 60, { group: 'work', order: 5, rush: true }),
+      task('w4', 60, { group: 'work', order: 6, due: at(1, 17), level: 1 }),
+    ]
+    const order = (mode: 'done' | 'rotate') => {
+      const r = plan(input(tasks, { mode }))
+      // Made twice, it is one plan.
+      expect(plan(input(tasks, { mode, previous: r.placements })).placements).toEqual(r.placements)
+      return r.placements.map((p) => p.taskId)
+    }
+    expect(order('done')).toEqual(['w3', 'w4', 'h3', 'w2', 'w1', 'h2', 'h1'])
+    expect(order('rotate')).toEqual(['w3', 'w4', 'h3', 'w2', 'h2', 'w1', 'h1'])
+  })
+
   it('rotate never releases an earlier deadline to rescue a later one', () => {
     const tasks = [
       task('b1', 60, { group: 'B', due: at(0, 10) }),
