@@ -31,6 +31,12 @@ export const eyesBack = (sound: boolean) => {
 }
 /** A light tap for anything pressed: a tab, a toggle, a row. */
 export const tap = () => impact(ImpactStyle.Light)
+/** A row held long enough comes up into the hand, and passes another with a clack. */
+export const lift = () => impact(ImpactStyle.Medium)
+export const clack = () => {
+  sfx.swap()
+  impact(ImpactStyle.Light)
+}
 let refusedAt = -Infinity
 /** Something asked for that cannot be done as it stands: the sound of no and a warning in the hand. */
 export const refuse = () => {

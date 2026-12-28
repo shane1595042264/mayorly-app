@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { fitName, linesOf } from './toast'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sheetClosed, sheetOpened } from './sheets'
+import { dismissToast, fitName, linesOf, releaseToast, showToast } from './toast'
 
 // A toast cuts the name in its words, never the change: measured here in letters, one unit each.
 const measure = (s: string) => s.length
@@ -36,5 +37,24 @@ describe('the toast fits its change', () => {
     const out = fitName(`Deleted ${name}`, name, fitsIn(6))
     expect(out).toBe(`Deleted ${Array.from(name).slice(0, 6).join('').trimEnd()}…`)
     expect(out).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/)
+  })
+})
+
+describe('a toast said while a sheet is up', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => { dismissToast(); vi.useRealTimers() })
+  it('waits for the sheet to go, and has its whole time then', () => {
+    const still = vi.fn(() => true)
+    const sheet = sheetOpened()
+    showToast('Deleted a step', { undo: () => {}, still })
+    vi.advanceTimersByTime(60_000)
+    // Asked as it comes back: it is there still, though its time would have been over long ago.
+    sheetClosed(sheet)
+    expect(still).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(3900)
+    releaseToast()
+    expect(vi.getTimerCount()).toBe(1)
+    vi.advanceTimersByTime(200)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

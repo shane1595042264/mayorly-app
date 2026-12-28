@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, Broom, CalendarBlank, CaretRight, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, Broom, CalendarBlank, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import {
   dayStats, deriveCode, parseEstimate, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
   type Ledger, type LedgerTheme,
@@ -10,12 +10,18 @@ import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../../renderer/src/lib
 import { distinctTheme, THEME_COLORS } from '../../renderer/src/lib/themes'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { OPEN, PAGES } from '../../renderer/src/deck/shelfLayout'
-import { act, useMayorly, useNow } from '../store'
+import { act, current, useMayorly, useNow } from '../store'
 import { dismissToast } from '../toast'
-import { openTask } from '../taskacts'
+import { openTask, reopenTask } from '../taskacts'
+import { flowSaid, placeAt } from '../flowlist'
+import { pageKey, setPage, usePage, type Page } from '../pages'
 import { captured, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { Chores } from './Chores'
+import { Flow } from './Flow'
+import { HoldList } from './HoldList'
+import { Past } from './Past'
+import { Record } from './Record'
 import { CouchArt, LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
 import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
@@ -23,9 +29,9 @@ import { dayTimeLabel } from '../calendar'
 import { isEnter } from '../../shared/ime'
 import { EXAMPLES } from '../../shared/words'
 
-// The shelf: what was added lately and where each thing went, every ledger with what is open in
-// it and today's time, the tray of unfiled entries, and inside a ledger its entries in the flow's
-// order. A tap on an entry opens its sheet (Task.tsx), its circle clears it and a swipe does what is
+// The shelf: the whole flow, what was added lately and where each thing went, every ledger with what is
+// open in it and today's time, the tray of unfiled entries, what is over and the record; and inside a ledger
+// its entries in the flow's order. A tap on an entry opens its sheet (Task.tsx), its circle clears it and a swipe does what is
 // done most; adding is the line at the top.
 
 /** The tab's two sides, as the couch and the market are: what there is to work on, and the chores. */
@@ -41,16 +47,13 @@ export function showShelfSide(to: Side) {
 }
 const useSide = () => useSyncExternalStore((f) => (sideSubs.add(f), () => void sideSubs.delete(f)), () => side)
 
-type Open = { kind: 'ledger'; id: string | null } | null
-let lastOpen: Open = null
-
 /** Where a row in Recently added takes you: the calendar at an event's day. */
 export type ShowPlace = (where: 'calendar' | 'couch', at?: number) => void
 
 export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearch?: (ledgerId?: string | null) => void; onShow?: ShowPlace }) {
   const s = useMayorly()
   const now = useNow(30_000)
-  // The open ledger is remembered while the app runs, so leaving the tab and coming back keeps it;
+  // The open page is remembered while the app runs (pages.ts), so leaving the tab and coming back keeps it;
   // tapping the Ledgers tab while on it goes back to the shelf.
   const side = useSide()
   const page = useRef<HTMLElement>(null)
@@ -62,17 +65,36 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
     page.current?.closest('.screen')?.scrollTo({ top: 0 })
     showShelfSide(to)
   }
-  const [open, setOpenState] = useState<Open>(() => lastOpen)
-  const setOpen = (o: Open) => { lastOpen = o; setOpenState(o) }
+  const open = usePage()
+  const setOpen = (to: Page | null) => setPage(to)
   const firstHome = useRef(home)
-  useEffect(() => { if (home !== firstHome.current) setOpen(null) }, [home]) // eslint-disable-line react-hooks/exhaustive-deps
+  const key = pageKey(open)
+  // One scroller holds the shelf and whatever is open over it: a page opens at its top, and the shelf comes back where
+  // it was left. The page on its way out stays where it was looked at while it slides away.
+  const wrap = useRef<HTMLDivElement>(null)
+  const was = useRef(key)
+  const left = useRef(0)
+  useEffect(() => { if (home !== firstHome.current) { left.current = 0; setOpen(null) } }, [home]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const from = was.current
+    was.current = key
+    const screen = wrap.current?.closest('.screen')
+    if (from === key || !screen) return
+    const y = screen.scrollTop
+    if (from === 'shelf') left.current = y
+    const to = key === 'shelf' ? left.current : 0
+    const leaving = wrap.current!.querySelector<HTMLElement>(`[data-page="${from}"]`)
+    if (leaving) leaving.style.translate = `0 ${to - y}px`
+    screen.scrollTop = to
+  }, [key])
   const [editing, edit, closeForm] = useOpen<Ledger | 'new'>()
   const flow = openFlow(s)
   const today = dayStats(s, startOfDay(now), now)
   const todayOf = (id: string | null) => today.byLedger.find((b) => b.ledgerId === id)?.focusMs ?? 0
 
-  const openLedger = open?.id ? s.ledgers.find((l) => l.id === open.id) ?? null : null
-  if (open?.id && !openLedger) {
+  const openId = open?.kind === 'ledger' ? open.id : null
+  const openLedger = openId ? s.ledgers.find((l) => l.id === openId) ?? null : null
+  if (openId && !openLedger) {
     setOpen(null)
     return null
   }
@@ -83,15 +105,18 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   // it, and Back plays it in reverse. Both pages are drawn for the whole move, so no frame is empty.
   const dir = open ? 1 : -1
   return (
-    <div className="push">
+    <div ref={wrap} className="push">
       <AnimatePresence initial={false} custom={dir} mode="popLayout">
         {open ? (
-          <motion.div key={`ledger-${open.id ?? 'tray'}`} className="push-page" style={{ zIndex: 2 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
-            <LedgerView ledger={openLedger} back={() => setOpen(null)} edit={() => openLedger && edit(openLedger)} onSearch={onSearch} />
+          <motion.div key={key} data-page={key} className="push-page" style={{ zIndex: 2 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
+            {open.kind === 'ledger' && <LedgerView ledger={openLedger} back={() => setOpen(null)} edit={() => openLedger && edit(openLedger)} onSearch={onSearch} />}
+            {open.kind === 'flow' && <Flow side={open.side} turn={(side) => setOpen({ kind: 'flow', side })} back={() => setOpen(null)} onSearch={onSearch && (() => onSearch())} />}
+            {open.kind === 'past' && <Past side={open.side} words={open.words} look={(to) => setOpen({ kind: 'past', ...to })} back={() => setOpen(null)} />}
+            {open.kind === 'record' && <Record back={() => setOpen(null)} openPast={() => { tap(); setOpen({ kind: 'past', side: 'cleared', words: '' }) }} />}
             {form}
           </motion.div>
         ) : (
-    <motion.div key="shelf" className="push-page" style={{ zIndex: 0 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
+    <motion.div key="shelf" data-page="shelf" className="push-page" style={{ zIndex: 0 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
       <header ref={page} className="top">
         <div className="pivot" role="tablist" aria-label="Ledgers and chores">
           {SIDES.map((x) => (
@@ -106,11 +131,20 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
             {icons ? <Rows size={18} /> : <SquaresFour size={18} />}
           </motion.button>
         )}
-        {side === 'ledgers' && onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
+        {side === 'ledgers' && onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task" onClick={() => onSearch()} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
         {side === 'ledgers' && <motion.button type="button" className="btn icon-btn" aria-label="New ledger" onClick={() => edit('new')} disabled={s.ledgers.length >= LEDGER_CAP} whileTap={{ scale: 0.9 }}><Plus size={18} /></motion.button>}
       </header>
       <motion.div key={side} id="shelf-side" role="tabpanel" aria-labelledby={`shelf-${side}`} initial={{ opacity: 0.2, x: side === 'chores' ? 28 : -28 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
       {side === 'chores' ? <Chores /> : <>
+      {flow.length > 0 && (
+        <div className="list shelf-flow">
+          <button type="button" className="row" onClick={() => { tap(); setOpen({ kind: 'flow', side: 'all' }) }}>
+            <span className="glyph"><ListNumbers size={20} /></span>
+            <span className="row-main"><span className="row-title">Flow</span><span className="row-sub wrap">{flowSaid(s, now)}</span></span>
+            <CaretRight size={16} className="row-end" />
+          </button>
+        </div>
+      )}
       <RecentlyAdded now={now} onShow={onShow} />
       {icons ? (
         <LedgerIcons ledgers={s.ledgers} count={(id) => flow.filter((e) => e.ledgerId === id).length} today={todayOf} tray={tray.length} open={(id) => setOpen({ kind: 'ledger', id })} />
@@ -140,6 +174,18 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
         </div>
       )}
       {s.ledgers.length === 0 && <p className="empty">No ledgers yet. A ledger is a part of your life that work is filed into: Home, Study, Work.</p>}
+      <div className="list shelf-past">
+        <button type="button" className="row" onClick={() => { tap(); setOpen({ kind: 'past', side: 'cleared', words: '' }) }}>
+          <span className="glyph"><ClockCounterClockwise size={20} /></span>
+          <span className="row-main"><span className="row-title">History</span><span className="row-sub wrap">What you cleared, and the trash</span></span>
+          <CaretRight size={16} className="row-end" />
+        </button>
+        <button type="button" className="row" onClick={() => { tap(); setOpen({ kind: 'record' }) }}>
+          <span className="glyph"><ChartBar size={20} /></span>
+          <span className="row-main"><span className="row-title">Record</span><span className="row-sub wrap">Today, this week, this month</span></span>
+          <CaretRight size={16} className="row-end" />
+        </button>
+      </div>
       </>}
       </motion.div>
       {form}
@@ -298,7 +344,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
       <header className="top">
         <button type="button" className="btn" onClick={back} style={{ paddingLeft: 12 }}><ArrowLeft size={18} />Ledgers</button>
         <span className="spacer" />
-        {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task and start it" onClick={() => onSearch(ledger?.id ?? null)} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
+        {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task" onClick={() => onSearch(ledger?.id ?? null)} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
         {ledger && <button type="button" className="btn" onClick={edit}><PencilSimple size={16} />Edit</button>}
       </header>
       <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -306,10 +352,12 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
       </h1>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
       <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
-      <div className="list" style={{ marginTop: 10 }}>
-        <AnimatePresence initial={false} mode="popLayout">
-          {entries.map((e, i) => <TaskRow key={e.id} e={e} i={i} now={now} onTap={() => { tap(); openTask(e.id) }}><RowCrop e={e} now={now} /></TaskRow>)}
-        </AnimatePresence>
+      <div className="ledger-open">
+        <HoldList
+          ids={entries.map((e) => e.id)}
+          onMove={(id, over) => { const toIndex = placeAt(current(), over); if (toIndex !== null) act({ type: 'entry/move', id, toIndex }) }}
+          row={(id, i, still) => <TaskRow e={entries[i]} i={i} now={now} still={still} onTap={() => { tap(); openTask(id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (e) => e.ledgerId === (ledger?.id ?? null) }) }}><RowCrop e={entries[i]} now={now} /></TaskRow>}
+        />
         {entries.length === 0 && <p className="empty">Nothing open here.</p>}
       </div>
       {cleared.length > 0 && (
@@ -318,8 +366,8 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
           <div className="list">
             {cleared.map((e) => (
               <div key={e.id} className="row">
-                <span className="row-main"><span className="row-title" style={{ color: 'var(--muted)' }}>{e.title}</span></span>
-                <button type="button" className="btn" style={{ height: 36 }} onClick={() => { tap(); dismissToast(); act({ type: 'entry/reopen', id: e.id }) }}><ArrowCounterClockwise size={16} />Reopen</button>
+                <button type="button" className="row-main chore-open" onClick={() => { tap(); openTask(e.id) }}><span className="row-title" style={{ color: 'var(--muted)' }}>{e.title}</span></button>
+                <button type="button" className="btn" aria-label={`Reopen ${e.title}`} style={{ height: 36 }} onClick={() => reopenTask(e.id)}><ArrowCounterClockwise size={16} />Reopen</button>
               </div>
             ))}
           </div>

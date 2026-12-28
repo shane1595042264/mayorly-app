@@ -1,18 +1,20 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, ListChecks, NoteBlank, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, onDeskId, openFlow, span, tomatoLabel, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask } from '@core/index'
+import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, ListChecks, Minus, NoteBlank, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, onDeskId, openFlow, span, tomatoLabel, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
 import { isList } from '../../shared/chores'
 import { startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { dayTimeLabel, fromFields, MIN, runningOn, shortDate, toFields } from '../calendar'
 import { onFeel, refuse, tap } from '../feel'
 import { act, actAll, current, useMayorly, useNow } from '../store'
-import { clearTask, closeTask, deleteTask, putOff, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
+import type { Seen } from '../flowlist'
+import { daysLeft, daysLeftSaid, tookOf } from '../past'
+import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
 import { RepeatPicker } from './Chores'
 import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
 import { spring } from './motion'
-import { AddLine, Kept, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
+import { AddLine, Kept, LedgerDot, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
 
 // A task, whole: everything the account keeps of one, on one sheet, whichever row or card it was opened
 // from. The same sheet for a thing on the couch, which has notes, a checklist and rules like a task and no
@@ -24,7 +26,7 @@ export function TaskHost() {
   const open = useOpenTask()
   // A start takes you to the timer, from wherever it was asked for.
   useEffect(() => onFeel((f) => { if (f === 'start') closeTask() }), [])
-  return <AnimatePresence>{open && <TaskSheet key={`task-${open.n}`} id={open.id} onClose={closeTask} />}</AnimatePresence>
+  return <AnimatePresence>{open && <TaskSheet key={`task-${open.n}`} id={open.id} seen={open.seen} onClose={closeTask} />}</AnimatePresence>
 }
 
 // ------------------------------------------------------------------ rows
@@ -73,10 +75,10 @@ export const Tick = ({ title, onDone }: { title: string; onDone: () => void }) =
 )
 
 /** An open task as a row: the circle clears it, the words open its sheet, a swipe is quicker. */
-export function TaskRow({ e, i, now, onTap, children }: { e: Entry; i: number; now: number; onTap: () => void; children?: ReactNode }) {
+export function TaskRow({ e, i, now, onTap, still, children }: { e: Entry; i: number; now: number; onTap: () => void; still?: boolean; children?: ReactNode }) {
   const s = useMayorly()
   return (
-    <SwipeRow i={i} right={clearSwipe(e.id)} acts={taskSwipes(e.id)} style={{ '--rest': colorOf(s, e) } as CSSProperties}>
+    <SwipeRow i={i} right={clearSwipe(e.id)} acts={taskSwipes(e.id)} still={still} style={{ '--rest': colorOf(s, e) } as CSSProperties}>
       <div className="row chore-line">
         <Tick title={e.title} onDone={() => clearTask(e.id)} />
         <button type="button" className="chore-open" onClick={onTap}>
@@ -104,7 +106,7 @@ const CHORES = '@chores'
 const COUCH = '@couch'
 const TITLE_MAX = 160
 
-function TaskSheet({ id, onClose }: { id: string; onClose: () => void }) {
+function TaskSheet({ id, seen, onClose }: { id: string; seen: Seen | null; onClose: () => void }) {
   const s = useWhileUp(useMayorly())
   const live = taskById(s, id)
   const t = useLast(live)
@@ -121,7 +123,7 @@ function TaskSheet({ id, onClose }: { id: string; onClose: () => void }) {
   if (!t || !live) return <Sheet title={title} short onClose={onClose}><p className="empty">This one is gone: it was deleted on another device.</p></Sheet>
   return (
     <Sheet title={title} short className="task-sheet" onClose={leave}>
-      {t.kind === 'entry' ? <EntryBody s={s} e={t.it} go={go} /> : <CouchBody s={s} x={t.it} go={go} />}
+      {t.kind === 'couch' ? <CouchBody s={s} x={t.it} go={go} /> : t.it.doneAt !== null || isThrown(t.it) ? <OverBody s={s} e={t.it} go={go} /> : <EntryBody s={s} e={t.it} seen={seen} go={go} />}
     </Sheet>
   )
 }
@@ -129,21 +131,14 @@ function TaskSheet({ id, onClose }: { id: string; onClose: () => void }) {
 type State = ReturnType<typeof current>
 type Go = (what: (id: string) => void) => () => void
 
-function EntryBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
+const isThrown = (e: Entry): e is TrashedEntry => 'deletedAt' in e
+
+function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; go: Go }) {
   const now = useNow(30_000)
   const [armed, yes] = useArm()
   // What it says about the desk is read as it opens: a Start here must not read On the desk now as the sheet leaves.
   const onDesk = s.desk.status !== 'idle' && onDeskId(s) === e.id
   const update = (patch: Extract<Parameters<typeof act>[0], { type: 'entry/update' }>['patch']) => act({ type: 'entry/update', id: e.id, patch })
-  if (e.doneAt !== null) {
-    return (
-      <>
-        <p className="task-name">{e.title}</p>
-        <p className="help">Cleared {dayTimeLabel(e.doneAt, s.settings.calendar.tz)}.</p>
-        <div className="btn-row"><button type="button" className="btn white" onClick={() => act({ type: 'entry/reopen', id: e.id })}>Open it again</button></div>
-      </>
-    )
-  }
   const crop = entryTomatoes(s, e.id, now)
   return (
     <>
@@ -175,10 +170,50 @@ function EntryBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
         </div>
       </div>
       <Cues t={e} hint="stuck 20 minutes, read the hint" />
-      <Place s={s} e={e} />
+      <Place s={s} e={e} seen={seen} />
       <div className="menu task-end">
         <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
           <Trash size={20} />{armed ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+/** One that is over: cleared, or in the trash. What it took, what was written on it, and the way back; nothing of it is changed here. */
+function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
+  const now = useNow(60_000)
+  const [armed, yes] = useArm()
+  const thrown = isThrown(e)
+  const took = tookOf(s, { id: e.id, kind: 'entry' }, now)
+  const ledger = s.ledgers.find((l) => l.id === e.ledgerId)
+  const steps = e.subtasks ?? []
+  const at = (t: number) => dayTimeLabel(t, Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const count = tomatoLabel(took.tomatoes)
+  return (
+    <>
+      <p className="task-name">{e.title}</p>
+      <p className="ledger-line over-ledger"><LedgerDot ledger={ledger} />{ledger?.name ?? 'Tray'}</p>
+      <p className="help">
+        {thrown ? `Deleted ${at(e.deletedAt)}, ${daysLeftSaid(daysLeft(e.deletedAt, now))}.` : `Cleared ${at(e.doneAt!)}.`}{' '}
+        {took.ms >= 60_000 ? `${span(took.ms)} at the desk, ${count} ${count === '1' ? 'tomato' : 'tomatoes'}.` : 'No time at the desk.'}
+      </p>
+      <div className="task-acts">
+        {thrown
+          ? <button type="button" className="btn white" onClick={go(restoreTask)}><ArrowCounterClockwise size={18} />Put it back</button>
+          : <button type="button" className="btn white" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Open it again</button>}
+      </div>
+      {!!e.notes?.trim() && <><h3 className="section-title">Notes</h3><p className="past-notes">{e.notes}</p></>}
+      {steps.length > 0 && (
+        <>
+          <h3 className="section-title">Checklist<span className="num">{steps.filter((x) => x.done).length}/{steps.length}</span></h3>
+          <ul className="past-steps">{steps.map((x) => <li key={x.id} className={x.done ? 'is-done' : ''}>{x.done ? <Check size={14} weight="bold" /> : <Minus size={14} />}<span>{x.text}{x.done && <span className="sr-only">, done</span>}</span></li>)}</ul>
+        </>
+      )}
+      <div className="menu task-end">
+        {/* Out of the trash there is no way back, so that one asks; into it there is an Undo. */}
+        <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (!thrown) return go(deleteTask)(); if (yes()) go((id) => act({ type: 'trash/drop', id }))() }}>
+          <Trash size={20} />{!thrown ? 'Delete' : armed ? 'Tap again: it goes for good' : 'Delete for good'}
         </button>
       </div>
     </>
@@ -193,7 +228,7 @@ function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
       <>
         <p className="task-name">{x.title}</p>
         <p className="help">{x.doneAt ? `Cleared ${dayTimeLabel(x.doneAt, s.settings.calendar.tz)}.` : 'Taken off the list.'}</p>
-        <div className="btn-row"><button type="button" className="btn white" onClick={() => act({ type: 'leisure/restore', id: x.id })}>Back on the list</button></div>
+        <div className="task-acts"><button type="button" className="btn white" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Back on the list</button></div>
       </>
     )
   }
@@ -362,20 +397,21 @@ function Days({ e, now, tz, update }: { e: Entry; now: number; tz: string; updat
   )
 }
 
-/** Where it stands among everything there is to do, and its way up and down. */
-function Place({ s, e }: { s: State; e: Entry }) {
+/** Where it stands among everything there is to do, and in the list it was opened from, and its way up and down. */
+function Place({ s, e, seen }: { s: State; e: Entry; seen: Seen | null }) {
   const flow = openFlow(s)
-  const p = placeOf(flow, e.id)
+  const p = placeOf(flow, e.id, seen)
   if (!p || p.of < 2) return null
   const to = (toIndex: number) => { tap(); act({ type: 'entry/move', id: e.id, toIndex }) }
   return (
     <>
       <h3 className="section-title">In the flow</h3>
       <p className="help task-place" aria-live="polite">{p.words}</p>
-      <div className="task-acts even">
+      <div className="task-acts even is-place">
         <button type="button" className="btn" disabled={p.index === 0} onClick={() => to(0)}><ArrowLineUp size={18} />First</button>
-        <button type="button" className="btn" disabled={p.index === 0} onClick={() => to(p.index - 1)}><ArrowUp size={18} />Earlier</button>
-        <button type="button" className="btn" disabled={p.index === p.of - 1} onClick={() => to(p.index + 1)}><ArrowDown size={18} />Later</button>
+        <button type="button" className="btn" disabled={p.up === null} onClick={() => to(p.up!)}><ArrowUp size={18} />Earlier</button>
+        <button type="button" className="btn" disabled={p.down === null} onClick={() => to(p.down!)}><ArrowDown size={18} />Later</button>
+        <button type="button" className="btn" disabled={p.index === p.of - 1} onClick={() => to(p.of - 1)}><ArrowLineDown size={18} />Last</button>
       </div>
     </>
   )

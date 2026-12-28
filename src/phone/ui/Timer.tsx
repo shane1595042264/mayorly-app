@@ -13,6 +13,7 @@ import { onFeel, tap } from '../feel'
 import { showToast } from '../toast'
 import { clearTask, openTask } from '../taskacts'
 import { firstUp, isPutOff } from '../tasks'
+import { visitPage } from '../pages'
 import { openFeedback } from '../feedback'
 import { useEyeRing } from '../eyes'
 import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
@@ -248,7 +249,10 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
 
       {upNext.length > 0 && (
         <>
-          <h2 className="section-title">Up next</h2>
+          <div className="head-row">
+            <h2 className="section-title">Up next</h2>
+            <button type="button" className="head-more" onClick={() => { tap(); visitPage({ kind: 'flow', side: 'all' }) }}>All {flow.length}<span className="sr-only"> in the flow</span><CaretRight size={14} weight="bold" /></button>
+          </div>
           <div className="list">
             <AnimatePresence initial={false} mode="popLayout">
               {upNext.map((e, i) => {
@@ -267,12 +271,15 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
 
       <AiBars open={openAis} now={now} />
 
-      <h2 className="section-title">Today</h2>
-      <div className="stats">
-        <div className="stat lead"><b><Pop value={today.tomatoes} /></b><span>harvested</span></div>
-        <div className="stat"><b><Pop value={span(today.focusMs)} /></b><span>at the desk</span></div>
-        <div className="stat"><b><Pop value={today.cleared} /></b><span>cleared</span></div>
+      <div className="head-row">
+        <h2 className="section-title">Today</h2>
+        <button type="button" className="head-more" onClick={() => { tap(); visitPage({ kind: 'record' }) }}>Record<CaretRight size={14} weight="bold" /></button>
       </div>
+      <button type="button" className="stats" aria-label={`Today: ${today.tomatoes} harvested, ${span(today.focusMs)} at the desk, ${today.cleared} cleared. Open the record`} onClick={() => { tap(); visitPage({ kind: 'record' }) }}>
+        <span className="stat lead"><b><Pop value={today.tomatoes} /></b><span>harvested</span></span>
+        <span className="stat"><b><Pop value={span(today.focusMs)} /></b><span>at the desk</span></span>
+        <span className="stat"><b><Pop value={today.cleared} /></b><span>cleared</span></span>
+      </button>
     </>
   )
 }

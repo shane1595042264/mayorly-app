@@ -12,7 +12,7 @@ import { onDeskId, openFlow } from '@core/index'
 import { PhoneEngine } from './engine'
 import { act, current, setEngine } from './store'
 import { announce } from './feel'
-import { addList, clearTask, deleteTask, putOff, startTask, toChores, toCouch } from './taskacts'
+import { addList, clearTask, deleteTask, putOff, reopenTask, restoreTask, startTask, toChores, toCouch } from './taskacts'
 
 const TZ = 'America/Chicago'
 const flow = () => openFlow(current()).map((e) => e.title)
@@ -121,6 +121,61 @@ describe('a thing on the couch', () => {
     expect([there().archivedAt !== null, said.text]).toEqual([true, 'Took a long film off the couch list'])
     said.undo()
     expect(there().archivedAt).toBeNull()
+  })
+})
+
+describe('one that is over', () => {
+  it('is opened again at the end of the flow, and Undo clears it again without paying twice', () => {
+    const it = id('water the ferns')
+    startTask(it)
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+    act({ type: 'desk/tick' })
+    clearTask(it)
+    const coins = () => current().tokens.reduce((n, t) => n + t.amount, 0)
+    const had = coins()
+    expect(had).toBeGreaterThan(0)
+    reopenTask(it)
+    expect([flow(), said.text, said.still()]).toEqual([['book the dentist', 'sort the photos', 'water the ferns'], 'water the ferns is open again', true])
+    said.undo()
+    expect([entry('water the ferns')!.doneAt !== null, coins(), said.still()]).toEqual([true, had, false])
+  })
+  it('that is open already is left as it is', () => {
+    said.text = ''
+    reopenTask(id('water the ferns'))
+    expect([flow().length, said.text]).toEqual([3, ''])
+  })
+  it('deleted from the history, comes back as cleared and moves nobody', () => {
+    const it = id('book the dentist')
+    clearTask(it)
+    deleteTask(it)
+    expect([entry('book the dentist'), said.text]).toEqual([undefined, 'Deleted book the dentist'])
+    said.undo()
+    expect([entry('book the dentist')!.doneAt !== null, flow()]).toEqual([true, ['water the ferns', 'sort the photos']])
+  })
+  it('comes out of the trash to where it was, said by name, and Undo throws it away again', () => {
+    act({ type: 'ledger/create', name: 'Home', criterion: '', glyph: 'house' })
+    act({ type: 'entry/update', id: id('sort the photos'), patch: { ledgerId: current().ledgers.find((l) => l.name === 'Home')!.id } })
+    const it = id('sort the photos')
+    act({ type: 'entry/delete', id: it })
+    restoreTask(it)
+    expect([entry('sort the photos')?.doneAt, said.text]).toEqual([null, 'sort the photos is back in Home'])
+    said.undo()
+    expect([entry('sort the photos'), said.still(), current().trash.some((x) => x.id === it)]).toEqual([undefined, false, true])
+  })
+  it('on the couch goes back on that list, and Undo takes it off as it was', () => {
+    act({ type: 'leisure/add', title: 'a long film' })
+    const it = id('a long film')
+    const there = () => current().leisure.find((x) => x.id === it)!
+    act({ type: 'leisure/clear', id: it })
+    reopenTask(it)
+    expect([there().archivedAt, said.text]).toEqual([null, 'a long film is back on the couch list'])
+    said.undo()
+    expect(!!there().doneAt).toBe(true)
+    act({ type: 'leisure/restore', id: it })
+    act({ type: 'leisure/delete', id: it })
+    reopenTask(it)
+    said.undo()
+    expect([there().archivedAt !== null, there().doneAt]).toEqual([true, undefined])
   })
 })
 

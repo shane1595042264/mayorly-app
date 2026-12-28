@@ -422,7 +422,7 @@ let shutOpen: (() => void) | null = null
  * what lies under it is out of VoiceOver's way until it is open. A finger that goes up or down scrolls: Motion's
  * direction lock decides, once, by the first few points.
  */
-export function SwipeRow({ i = 0, right, acts, className = '', style, children }: { i?: number; right?: RowAct; acts: RowAct[]; className?: string; style?: CSSProperties; children: ReactNode }) {
+export function SwipeRow({ i = 0, right, acts, className = '', style, still = false, children }: { i?: number; right?: RowAct; acts: RowAct[]; className?: string; style?: CSSProperties; /** Carried up or down just now (HoldList.tsx): it does not go sideways as well. */ still?: boolean; children: ReactNode }) {
   const x = useMotionValue(0)
   const room = acts.length * ACT_W
   const [open, setOpen] = useState(false)
@@ -463,6 +463,14 @@ export function SwipeRow({ i = 0, right, acts, className = '', style, children }
   // Brought back by Undo while it was still folding shut, it is the same row and stands where it was let go.
   const present = useIsPresent()
   useEffect(() => { if (present) x.set(0) }, [present, x])
+  // The swipe this same touch might have become ends as the row is lifted, before the finger moves it: Motion goes on with
+  // one it has begun, and would take the way the row is carried for a jump of its own to make good.
+  const hands = useDragControls()
+  useLayoutEffect(() => {
+    if (!still) return
+    hands.cancel()
+    x.set(0)
+  }, [still, x, hands])
   const pulled = (a: RowAct) => {
     setOpen(false)
     a.act()
@@ -492,7 +500,8 @@ export function SwipeRow({ i = 0, right, acts, className = '', style, children }
       <motion.div
         className="swipe-face"
         style={{ x }}
-        drag="x"
+        drag={still ? false : 'x'}
+        dragControls={hands}
         dragDirectionLock
         dragMomentum={false}
         dragConstraints={{ left: -room, right: 0 }}

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { onNoSheets } from './sheets'
+import { anySheet, onNoSheets } from './sheets'
 
 // One line at the foot of the screen for a few seconds, after something that takes work away
 // (a clear, a delete), with the act that puts it back. A new toast replaces the last. A sheet that
@@ -38,10 +38,13 @@ export function showToast(text: string, undo?: (() => void) | ToastOptions, ms =
   const o: ToastOptions = typeof undo === 'object' ? undo : { undo, ms, action }
   const time = o.ms ?? 4000
   current = { id: (current?.id ?? 0) + 1, text, undo: o.undo, action: o.action, still: o.still, name: o.name }
-  held = false
   if (timer) clearTimeout(timer)
+  timer = null
+  // Said while a sheet is up it would run out under that, Undo and all: it waits for the sheets to go, as one that was up before.
+  held = anySheet()
+  left = time
   endsAt = Date.now() + time
-  timer = setTimeout(dismissToast, time)
+  if (!held) timer = setTimeout(dismissToast, time)
   emit()
 }
 

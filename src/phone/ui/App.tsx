@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
+import { onVisit, setPage } from '../pages'
 import { onShowCalendar } from '../taskacts'
 import { onWebKey, WEB_KEYS, type WebKey } from '../webkeys'
 import { Calendar, showDayOf } from './Calendar'
@@ -147,6 +148,16 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
   useEffect(() => onFeel((f) => {
     if (f === 'start') setDir(-1)
   }), [])
+  // A page of the Ledgers tab asked for from another place: the flow from the Desk, what was cleared from the search.
+  useEffect(() => onVisit((to) => {
+    setPage(to)
+    showShelfSide('ledgers')
+    setPicking(false)
+    if (tabRef.current === 'ledgers') return
+    setDir(1)
+    dismissToast()
+    setTab('ledgers')
+  }), [])
   // What a tap threw on the screen being left goes with it, and so does the run of taps.
   useEffect(() => leftScreen(), [tab])
   // A block that turns over while another place is open is said in a toast, not only heard.
@@ -160,7 +171,9 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
       if (!b || s.desk.status === 'idle') return
       const title = s.entries.find((e) => e.id === b.entryId)?.title ?? s.leisure.find((x) => x.id === b.leisureId)?.title
       const mins = b.durationMs ? `, ${Math.round(b.durationMs / 60_000)} min` : ''
-      showToast(b.kind === 'rest' ? `${b.label || 'Rest'}${mins}` : `${b.kind === 'leisure' ? 'Couch' : 'Focus'}${title ? `: ${title}` : mins}`)
+      // Said once the sheet that is up has gone, and only while it is still so.
+      const still = () => { const is = current().desk; return is.status !== 'idle' && is.block?.kind === b.kind && is.block.entryId === b.entryId && is.block.leisureId === b.leisureId }
+      showToast(b.kind === 'rest' ? `${b.label || 'Rest'}${mins}` : `${b.kind === 'leisure' ? 'Couch' : 'Focus'}${title ? `: ${title}` : mins}`, { still })
     }, 0)
   }), [])
   return (

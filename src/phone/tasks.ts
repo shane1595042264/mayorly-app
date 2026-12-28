@@ -2,6 +2,7 @@ import type { Action, ChoreRepeat, Entry, LeisureItem, MayorlyState } from '@cor
 import { foldSearch, oftenSaid, openFlow, repeatText, ringSaid, wallClock } from '@core/index'
 import { unmarked } from '../shared/lines'
 import { startOfDayIn } from '../shared/windows'
+import type { Seen } from './flowlist'
 import { addDays, atMinutes, dateOf, DAY_MIN, dayTimeLabel, longDate, nearDay, shortDate, timeLabel, wallMinutes, weekdayShort } from './calendar'
 
 // A task on the phone, the part with no screen: what its row says it has, the days its sheet offers,
@@ -139,16 +140,28 @@ export function takenBack(was: MayorlyState, is: MayorlyState): Action[] {
 
 // ------------------------------------------------------------------ its place in the flow
 
-/** Where a task stands in the flow, and what it comes after. */
-export function placeOf(flow: Entry[], id: string): { index: number; of: number; words: string } | null {
+/**
+ * Where a task stands in the flow, and what it comes after. Opened from a list that shows only some of the flow (a ledger,
+ * today), both are said, and one step up or down goes past the next one seen in that list: past the next one of the whole
+ * flow it would look as if nothing had happened. `up` and `down` are the places entry/move takes, null at that list's end.
+ */
+export interface Place { index: number; of: number; words: string; up: number | null; down: number | null }
+export function placeOf(flow: Entry[], id: string, seen?: Seen | null): Place | null {
   const index = flow.findIndex((e) => e.id === id)
   if (index < 0) return null
-  return { index, of: flow.length, words: index === 0 ? `First of ${flow.length}` : `${index + 1} of ${flow.length}, after ${flow[index - 1].title}` }
+  const some = seen ? flow.filter((e) => seen.holds(e)) : flow
+  // Moved out of that list on this very sheet (another ledger, another day): then it is the whole flow's again.
+  const list = some.some((e) => e.id === id) ? some : flow
+  const at = list.findIndex((e) => e.id === id)
+  const past = (e: Entry | undefined) => (e ? flow.indexOf(e) : null)
+  const inList = (where: string) => (at === 0 ? `First of ${list.length}${where}` : `${at + 1} of ${list.length}${where}, after ${list[at - 1].title}`)
+  const words = list.length === flow.length ? inList('') : `${inList(` ${seen!.said}`)}. ${index + 1} of ${flow.length} in all`
+  return { index, of: flow.length, words, up: past(list[at - 1]), down: past(list[at + 1]) }
 }
 
-/** A task of the flow or a thing on the couch, by its id; both have notes, a checklist and switch rules. */
+/** A task, one in the trash too, or a thing on the couch, by its id; they all have notes, a checklist and switch rules. */
 export function taskById(s: MayorlyState, id: string): { kind: 'entry'; it: Entry } | { kind: 'couch'; it: LeisureItem } | null {
-  const e = s.entries.find((x) => x.id === id)
+  const e = s.entries.find((x) => x.id === id) ?? s.trash.find((x) => x.id === id)
   if (e) return { kind: 'entry', it: e }
   const x = s.leisure.find((y) => y.id === id)
   return x ? { kind: 'couch', it: x } : null

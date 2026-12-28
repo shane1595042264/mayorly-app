@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { againId, choresOf, dueText, onDeskId, openFlow, startAction, type Action } from '@core/index'
 import { filedText, movedBack } from '../shared/chores'
 import { announce } from './feel'
+import type { Seen } from './flowlist'
 import { act, actAll, current } from './store'
 import { isPutOff, newLines, takenBack, taskById, tomorrowOf } from './tasks'
 import { showToast } from './toast'
@@ -9,15 +10,15 @@ import { showToast } from './toast'
 // What can be done to a task from wherever it shows: its sheet, its row in a ledger, the Desk, the calendar.
 // Each act says what happened in a toast with the name of the thing, and Undo puts back exactly that.
 
-/** The task whose sheet is up (ui/Task.tsx, drawn once by App); each opening is a new sheet, as with useOpen. */
-let open: { id: string; n: number } | null = null
+/** The task whose sheet is up (ui/Task.tsx, drawn once by App), and the list it was opened from; each opening is a new sheet, as with useOpen. */
+let open: { id: string; n: number; seen: Seen | null } | null = null
 let opened = 0
 const subs = new Set<() => void>()
 const set = (to: typeof open) => {
   open = to
   subs.forEach((f) => f())
 }
-export const openTask = (id: string) => set({ id, n: ++opened })
+export const openTask = (id: string, seen: Seen | null = null) => set({ id, n: ++opened, seen })
 export const closeTask = () => set(null)
 export const useOpenTask = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => open)
 
@@ -112,12 +113,49 @@ export function deleteTask(id: string) {
     act({ type: 'leisure/delete', id })
     return showToast(`Took ${title} off the couch list`, { name: title, undo: () => act({ type: 'leisure/restore', id }), still: () => current().leisure.some((x) => x.id === id && x.archivedAt !== null) })
   }
+  // One that was cleared has no place in the flow to go back to.
   const place = openFlow(s).findIndex((x) => x.id === id)
   act({ type: 'entry/delete', id })
   showToast(`Deleted ${title}`, {
     name: title,
-    undo: () => actAll([{ type: 'entry/restore', id }, { type: 'entry/move', id, toIndex: place }]),
+    undo: () => actAll([{ type: 'entry/restore', id }, ...(place < 0 ? [] : [{ type: 'entry/move', id, toIndex: place } as const])]),
     still: () => current().trash.some((x) => x.id === id),
+  })
+}
+
+/** Cleared after all not done: open again, at the end of the flow. Undo clears it again, and nothing is paid twice for it. */
+export function reopenTask(id: string) {
+  const t = taskById(current(), id)
+  if (!t) return
+  const { title } = t.it
+  if (t.kind === 'couch') {
+    if (t.it.archivedAt === null) return
+    const cleared = !!t.it.doneAt
+    act({ type: 'leisure/restore', id })
+    return showToast(`${title} is back on the couch list`, {
+      name: title,
+      undo: () => act({ type: cleared ? 'leisure/clear' : 'leisure/delete', id }),
+      still: () => current().leisure.some((x) => x.id === id && x.archivedAt === null),
+    })
+  }
+  if (t.it.doneAt === null) return
+  act({ type: 'entry/reopen', id })
+  showToast(`${title} is open again`, { name: title, undo: () => act({ type: 'entry/complete', id }), still: () => openEntry(id) !== null })
+}
+
+/** Out of the trash, to where it was: open at the end of the flow, or among the cleared ones. */
+export function restoreTask(id: string) {
+  const s = current()
+  const e = s.trash.find((x) => x.id === id)
+  if (!e) return
+  act({ type: 'entry/restore', id })
+  const is = current().entries.find((x) => x.id === id)
+  if (!is) return
+  const where = current().ledgers.find((l) => l.id === is.ledgerId)?.name
+  showToast(`${e.title} is back ${is.doneAt !== null ? 'among the cleared' : where ? `in ${where}` : 'in the tray'}`, {
+    name: e.title,
+    undo: () => act({ type: 'entry/delete', id }),
+    still: () => current().entries.some((x) => x.id === id),
   })
 }
 
