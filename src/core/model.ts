@@ -92,6 +92,8 @@ export interface Entry {
   maxChunkMin?: number
   /** True keeps the entry in the flow and off the calendar, estimate or not. */
   offCalendar?: boolean
+  /** Who added it, by the name they gave: somebody the ledger is shared with by a link (shared/share.ts). Missing is the person themselves. */
+  by?: string
 }
 
 /** What a task waits for: another task (`on`), which brings it back once it is done; words of your own; or nothing at all. Since `at`. */

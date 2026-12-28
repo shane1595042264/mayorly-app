@@ -155,6 +155,8 @@ export async function revokeAll(userId: string): Promise<void> {
   // The calendar address is a way in as well: whoever has it reads the plan with no sign-in (app.ts, /cal).
   await pool.query('DELETE FROM feed_tokens WHERE user_id = $1', [userId])
   await pool.query('DELETE FROM door_tokens WHERE user_id = $1', [userId])
+  // And so is every ledger shared by a link (share.ts).
+  await pool.query('DELETE FROM shares WHERE user_id = $1', [userId])
 }
 
 export async function userById(id: string): Promise<User | null> {

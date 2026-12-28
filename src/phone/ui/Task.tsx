@@ -17,6 +17,7 @@ import { RepeatPicker } from './Chores'
 import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
 import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
 import { spring } from './motion'
+import { ByGuest } from './ShareLedger'
 import { AddLine, Kept, LedgerDot, Sheet, SwipeRow, Toggle, Tomato, useArm, useLast, useWhileUp, type RowAct } from './parts'
 import { titleShown } from '../../shared/links'
 
@@ -152,6 +153,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
   return (
     <>
       <Title value={e.title} max={TITLE_MAX} onKeep={(title) => update({ title })} />
+      <ByGuest e={e} />
       <div className="task-acts">
         {runningOn(s, e.id)
           ? <button type="button" className="btn white" disabled><Play size={18} weight="fill" />On the desk now</button>

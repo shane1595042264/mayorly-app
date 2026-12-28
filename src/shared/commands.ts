@@ -382,6 +382,7 @@ export function commandsOf(s: MayorlyState, o: On): Command[] {
     ...s.ledgers.flatMap((l): Command[] => [
       { id: `start:l:${l.id}`, title: `Focus on ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, start, pomodoro` },
       { id: `open:l:${l.id}`, title: `Open ${l.name}`, group: 'Ledger', words: `${l.code}, ledger, list, tasks` },
+      { id: `share:l:${l.id}`, title: `Share ${l.name}`, group: 'Ledger', words: `${l.code}, link, invite, family, others, together, collaborate, groceries` },
     ]),
     ...s.settings.views.map((v): Command => ({ id: `look:${v.name}`, title: `Flow: ${v.name}`, group: 'View', words: `view, filter, smart list, ${v.words}` })),
     ...s.supersets.map((x): Command => ({ id: `start:s:${x.id}`, title: `Start ${x.name}`, group: 'Superset', words: 'superset, rotation, rounds' })),
@@ -446,7 +447,7 @@ export type Step =
   | { do: 'key'; action: HotkeyAction }
   | { do: 'page'; page: Page }
   /** The page of a ledger. */
-  | { do: 'ledger'; id: string }
+  | { do: 'ledger'; id: string; share?: boolean }
   /** The flow in a view that was kept. */
   | { do: 'view'; name: string }
   /** Onto that task, as a pick in Find is. */
@@ -477,12 +478,12 @@ export function stepOf(s: MayorlyState, id: string, o: On, now: number, value?: 
   }
   const task = TASK.exec(id)
   if (task) return commandOf(s, id, o) ? { do: 'task', kind: task[1] as 'e' | 'c', id: task[2] } : { do: 'no', why: 'That task is off your list' }
-  const of = /^(start|open):([ls]):(.+)$/.exec(id)
+  const of = /^(start|open|share):([ls]):(.+)$/.exec(id)
   if (of) {
     const [, how, kind, x] = of
     if (kind === 's') return s.supersets.some((y) => y.id === x) ? { do: 'act', action: { type: 'desk/deploy', mode: 'superset', supersetId: x } } : { do: 'no', why: 'That superset is gone' }
     if (!s.ledgers.some((l) => l.id === x)) return { do: 'no', why: 'That ledger is gone' }
-    return how === 'open' ? { do: 'ledger', id: x } : { do: 'act', action: { type: 'desk/select', entryId: null, ledgerId: x } }
+    return how !== 'start' ? { do: 'ledger', id: x, ...(how === 'share' ? { share: true } : {}) } : { do: 'act', action: { type: 'desk/select', entryId: null, ledgerId: x } }
   }
   if (id.startsWith('look:')) return s.settings.views.some((v) => v.name === id.slice(5)) ? { do: 'view', name: id.slice(5) } : { do: 'no', why: 'That view is gone' }
   if (id.startsWith('make:')) {

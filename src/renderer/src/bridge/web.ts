@@ -27,6 +27,7 @@ import { makeUndo, type UndoNote } from '../../../shared/undo'
 import { cueStep, type CueWatch } from '../../../shared/cuetime'
 import { DECK_PLACE, parseLink, stepOfLink } from '../../../shared/deeplink'
 import { takenFrom } from '../../../shared/source'
+import { playedShares } from '../../../shared/share'
 import { laterMin, Ringer, type RingAnswer, type RingsShow } from '../../../shared/ringer'
 import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
@@ -155,6 +156,8 @@ export function createWebBridge(): Bridge {
 
   // The clerk's words on the pet; here only voice speaks, through the same caption.
   const clerkSubs = new Set<(n: ClerkNotice) => void>()
+  // One of the sample ledgers is shared in ?demo; its link opens nothing.
+  const share = playedShares(() => (demo ? state.ledgers[0]?.id : undefined))
   // A Google account signed in to in ?demo, as Settings shows one.
   let gcals: GoogleAccount[] = []
   const gcalSubs = new Set<(a: GoogleAccount[]) => void>()
@@ -495,6 +498,7 @@ export function createWebBridge(): Bridge {
     deleteAccount: async () => {},
     signOutEverywhere: async () => {},
     signedIn: async () => ({ devices: [], assistants: [] }),
+    share,
     endSession: async () => {},
     // ?demo&admin: the admin page with sample people, so it can be seen without the server.
     admin: {

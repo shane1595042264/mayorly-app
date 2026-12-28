@@ -1,0 +1,431 @@
+// What runs on the page behind a shared list: no framework, nothing fetched but the list. It is sent as it stands here,
+// so it is plain JavaScript in a raw string, for browsers of the last five years, with no backtick and no "$" before a
+// brace; page.test.ts has the engine read it.
+//
+// Three rules. Every word of a task goes in as text (textContent, never markup; the page's policy would refuse it too).
+// What a press does shows at once, and what the server says then stands. And the request that waits for news is let go
+// while something is on its way, or an older list could arrive after a newer one.
+export const SCRIPT = String.raw`
+(() => {
+'use strict'
+const $ = (id) => document.getElementById(id)
+const store = (() => { try { return window.localStorage } catch { return null } })()
+const NAME = 'mayorly.list.name'
+const token = () => decodeURIComponent(location.hash.slice(1)).trim()
+let name = null
+try { name = store ? store.getItem(NAME) : null } catch {}
+
+let v = ''
+let list = null
+let busy = 0
+let queue = Promise.resolve()
+let undo = null
+let loop = 0
+let held = null
+let ids = 0
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => letters[b & 63]).join('')
+
+/** The server's answer, or null where there is no connection. */
+async function ask(path, body, ms) {
+  const stop = new AbortController()
+  if (!body) held = stop
+  const timer = setTimeout(() => stop.abort(), ms)
+  try {
+    const headers = { 'X-List': token() }
+    if (body) headers['Content-Type'] = 'application/json'
+    const res = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: stop.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    let said = null
+    try { said = await res.json() } catch {}
+    return { status: res.status, ok: res.ok && !!said, said: said || {} }
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// ---- What is on the page ----
+
+const el = (tag, cls, text) => {
+  const x = document.createElement(tag)
+  if (cls) x.className = cls
+  if (text !== undefined) x.textContent = text
+  return x
+}
+const CHECK = 'M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z'
+function mark() {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 256 256')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS(ns, 'path')
+  path.setAttribute('d', CHECK)
+  svg.append(path)
+  const i = el('i')
+  i.append(svg)
+  return i
+}
+
+/** The children of a list as they are to be, those that stay left where they are, so that whoever is on one stays there. */
+function fit(ul, items, make, fill) {
+  const want = new Set(items.map((x) => x.id))
+  const had = new Map()
+  for (const li of [...ul.children]) {
+    if (want.has(li.dataset.id)) had.set(li.dataset.id, li)
+    else li.remove()
+  }
+  let at = ul.firstElementChild
+  for (const x of items) {
+    let li = had.get(x.id)
+    if (!li) {
+      li = make(x)
+      li.dataset.id = x.id
+      if (list) li.classList.add('new')
+    }
+    fill(li, x)
+    if (li === at) at = at.nextElementSibling
+    else ul.insertBefore(li, at)
+  }
+}
+
+const set = (x, text) => { if (x.textContent !== text) x.textContent = text }
+
+/** One line with its circle: a task, or a line of a checklist. The circle is only there for who may tick. */
+function lineOf(edit, press) {
+  const line = el('div', 'line')
+  const title = el('span', 'title')
+  title.id = 't' + ++ids
+  title.dir = 'auto'
+  const words = el('div', 'words')
+  words.append(title)
+  if (edit) {
+    const tick = el('button', 'tick')
+    tick.type = 'button'
+    tick.setAttribute('role', 'checkbox')
+    tick.setAttribute('aria-labelledby', title.id)
+    tick.append(mark())
+    tick.addEventListener('click', () => press(tick.getAttribute('aria-checked') !== 'true', tick))
+    line.append(tick)
+  }
+  line.append(words)
+  return line
+}
+function checked(li, on, tick) {
+  li.classList.toggle('over', on)
+  if (tick) tick.setAttribute('aria-checked', String(on))
+}
+
+function taskRow(done) {
+  return (x) => {
+    const li = el('li')
+    li.append(lineOf(list ? list.edit : edits, (on, tick) => {
+      checked(li, on, tick)
+      act({ act: on ? 'tick' : 'untick', id: x.id }, { act: on ? 'untick' : 'tick', id: x.id })
+    }))
+    return li
+  }
+}
+function fillTask(done) {
+  return (li, x) => {
+    const line = li.firstElementChild
+    const words = line.lastElementChild
+    const tick = line.querySelector('.tick')
+    set(words.firstElementChild, x.title)
+    checked(li, done, tick)
+    let due = words.querySelector('.due')
+    if (x.due) {
+      if (!due) {
+        due = el('span', 'due')
+        due.id = 'd' + ++ids
+        words.firstElementChild.after(due)
+        if (tick) tick.setAttribute('aria-describedby', due.id)
+      }
+      due.classList.toggle('late', !!x.late)
+      set(due, x.due)
+    } else if (due) {
+      due.remove()
+      if (tick) tick.removeAttribute('aria-describedby')
+    }
+    let note = words.querySelector('.note')
+    if (x.notes) {
+      if (!note) {
+        note = el('p', 'note')
+        note.dir = 'auto'
+        words.append(note)
+      }
+      set(note, x.notes)
+    } else if (note) note.remove()
+    let lines = li.querySelector('.lines')
+    if (!x.lines) return void (lines && lines.remove())
+    if (!lines) {
+      lines = el('ul', 'lines')
+      lines.setAttribute('aria-labelledby', words.firstElementChild.id)
+      li.append(lines)
+    }
+    fit(lines, x.lines, (l) => {
+      const one = el('li')
+      one.append(...lineOf(list ? list.edit : edits, (on, tick) => {
+        checked(one, on, tick)
+        act({ act: 'line', id: x.id, line: l.id, done: on }, { act: 'line', id: x.id, line: l.id, done: !on })
+      }).childNodes)
+      return one
+    }, (one, l) => {
+      set(one.querySelector('.title'), l.text)
+      checked(one, l.done, one.querySelector('.tick'))
+    })
+  }
+}
+
+let edits = false
+/** The ledger's colour, and the same as a veil and dark enough to be seen by daylight. */
+function colours(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return
+  const to = [29, 27, 25]
+  const shade = [1, 3, 5].map((i, n) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.45 + to[n] * 0.55))
+  const root = document.documentElement.style
+  root.setProperty('--ledger', hex)
+  root.setProperty('--veil', hex + '42')
+  root.setProperty('--shade', 'rgb(' + shade.join(',') + ')')
+}
+
+function draw(next) {
+  // Who is on a circle whose row goes is put on the one that takes its place.
+  const on = document.activeElement
+  const rows = [...document.querySelectorAll('.tick')]
+  const at = rows.indexOf(on)
+  if (list && list.edit !== next.edit) for (const id of ['open', 'done']) $(id).replaceChildren()
+  edits = next.edit
+  document.title = next.name
+  set($('name'), next.name)
+  colours(next.color)
+  const n = next.open.length + next.more
+  set($('count'), n ? n + ' to do' : 'Nothing to do')
+  document.body.classList.toggle('look', !next.edit)
+  fit($('open'), next.open, taskRow(false), fillTask(false))
+  fit($('done'), next.done, taskRow(true), fillTask(true))
+  set($('more'), 'and ' + next.more + ' more that are not shown here.')
+  $('more').hidden = !next.more
+  $('ticked').hidden = !next.done.length
+  $('page').hidden = false
+  $('none').hidden = true
+  $('add').hidden = !next.edit
+  $('empty').hidden = !!n || !next.edit
+  list = next
+  asName()
+  if (at >= 0 && !on.isConnected) {
+    const now = document.querySelectorAll('.tick')
+    ;(now[Math.min(at, now.length - 1)] || $('name')).focus({ preventScroll: true })
+  }
+}
+
+/** A link that is no link any more: nothing of the list stays on the page. */
+function gone() {
+  loop++
+  list = null
+  v = ''
+  for (const id of ['open', 'done']) $(id).replaceChildren()
+  hush()
+  $('page').hidden = true
+  $('none').hidden = false
+  document.title = 'A shared list'
+}
+
+let going = 0
+/** What was just done, with its way back; also said to a screen reader. */
+function say(text, back) {
+  undo = back || null
+  clearTimeout(going)
+  set($('told'), '')
+  setTimeout(() => set($('told'), text), 60)
+  const box = el('div')
+  box.append(el('span', '', text))
+  if (back) {
+    const b = el('button', '', 'Undo')
+    b.type = 'button'
+    b.addEventListener('click', takeBack)
+    box.append(b)
+  }
+  $('said').replaceChildren(box)
+  place()
+  const leave = () => {
+    // Not from under the finger or the cursor of who is on it.
+    if (box.matches(':hover, :focus-within')) going = setTimeout(leave, 2000)
+    else hush()
+  }
+  going = setTimeout(leave, back ? 12000 : 7000)
+}
+/** At the foot of the screen, and over the box to add with while that one is there. */
+function place() {
+  if (!$('said').firstChild) return
+  const r = $('add').getBoundingClientRect()
+  const over = r.height > 0 && r.bottom > innerHeight - 90 && r.top < innerHeight
+  $('said').classList.toggle('over-add', over)
+  $('said').style.bottom = over ? Math.max(0, innerHeight - r.top) + 'px' : '0'
+}
+function hush() {
+  clearTimeout(going)
+  undo = null
+  $('said').replaceChildren()
+}
+function takeBack() {
+  const back = undo
+  if (!back) return
+  const was = $('said').contains(document.activeElement)
+  hush()
+  if (was) ($('add').hidden ? $('name') : $('line')).focus({ preventScroll: true })
+  act(back)
+}
+
+// ---- What is done ----
+
+/** One after another, in the order they were done. back is what undoes it; typed goes back into its box when it did not work. */
+function act(what, back, typed) {
+  busy++
+  loop++
+  if (held) held.abort()
+  queue = queue.then(async () => {
+    let r = null
+    // Each says how it is to be, so sending one again does nothing twice.
+    for (const wait of [0, 1200, 4000]) {
+      if (wait) await pause(wait)
+      r = await ask('/list/act', Object.assign({ name: name || '' }, what), 20000)
+      if (r) break
+    }
+    busy--
+    if (r && r.said.gone) return gone()
+    if (r && r.ok) {
+      v = r.said.v
+      last = r.said.list
+      if (!busy) draw(last)
+      say(r.said.said, back)
+      if (what.act === 'add' && !busy) {
+        const row = [...$('open').children].find((li) => li.dataset.id === r.said.id)
+        if (row) row.scrollIntoView({ block: 'nearest' })
+      }
+    } else {
+      if (typed && !$('line').value) $('line').value = typed
+      say(r ? r.said.error || 'That did not work. Try again in a moment.' : 'No connection. That was not saved.')
+      if (!busy) {
+        if (last) draw(last)
+        v = ''
+      }
+    }
+    if (!busy) listen()
+  })
+}
+let last = null
+
+// ---- What others do ----
+
+/** Waits for the list to be another, as long as somebody looks at the page. */
+async function listen() {
+  const me = ++loop
+  let slow = 0
+  while (me === loop && !busy && !document.hidden) {
+    const began = Date.now()
+    const r = await ask(v ? '/list/wait?v=' + encodeURIComponent(v) : '/list/now', null, 70000)
+    if (me !== loop) return
+    if (r && r.said.gone) return gone()
+    $('off').hidden = !!r
+    if (r && r.ok) {
+      slow = 0
+      if (r.said.list) {
+        v = r.said.v
+        last = r.said.list
+        draw(last)
+      } else if (Date.now() - began < 20000) await pause(15000)
+      continue
+    }
+    slow = Math.min(60000, slow ? slow * 2 : 2000)
+    if (!list) set($('count'), r ? r.said.error || 'It does not answer just now. Trying again.' : 'No connection. Trying again.')
+    await pause(r ? Math.max(15000, slow) : slow)
+  }
+}
+/** Back in front of somebody: what there is now, at once. */
+function again() {
+  if (held) held.abort()
+  if (busy) return
+  v = ''
+  listen()
+}
+
+// ---- Who this is ----
+
+function asName() {
+  $('who').hidden = !(list && list.edit && name === null)
+  $('as').hidden = !(list && list.edit && name !== null)
+  set($('me'), name ? 'You are ' + name + ' here.' : 'You gave no name.')
+  set($('rename'), name ? 'Change it' : 'Give one')
+}
+function called(to) {
+  name = to
+  try { store && store.setItem(NAME, name) } catch {}
+  asName()
+  $('name').focus({ preventScroll: true })
+}
+
+$('who').addEventListener('submit', (e) => {
+  e.preventDefault()
+  called($('called').value.replace(/\s+/g, ' ').trim().slice(0, 40))
+})
+$('skip').addEventListener('click', () => called(''))
+$('rename').addEventListener('click', () => {
+  $('called').value = name || ''
+  name = null
+  asName()
+  $('who').scrollIntoView({ block: 'center' })
+  $('called').focus({ preventScroll: true })
+})
+$('add').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const text = $('line').value.trim()
+  if (!text) return
+  const key = newKey()
+  $('line').value = ''
+  $('line').focus({ preventScroll: true })
+  // There at once; the server's own takes its place.
+  const row = el('li', 'still new')
+  const words = el('div', 'words')
+  words.append(el('span', 'title', text))
+  row.append(words)
+  $('open').append(row)
+  $('empty').hidden = true
+  row.scrollIntoView({ block: 'nearest' })
+  act({ act: 'add', text, key }, { act: 'undo', key }, text)
+})
+
+document.addEventListener('keydown', (e) => {
+  // The Enter that ends a word of an input method is not one to send with.
+  if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) return e.preventDefault()
+  const box = e.target instanceof HTMLInputElement ? e.target : null
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undo && !(box && box.value)) {
+    e.preventDefault()
+    takeBack()
+  }
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+  if (step && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const rows = [...document.querySelectorAll('.tick')]
+    const at = rows.indexOf(document.activeElement)
+    if (at >= 0 && rows[at + step]) {
+      e.preventDefault()
+      rows[at + step].focus()
+    }
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return again()
+  loop++
+  if (held) held.abort()
+})
+window.addEventListener('scroll', place, { passive: true })
+window.addEventListener('resize', place)
+window.addEventListener('pageshow', (e) => { if (e.persisted) again() })
+window.addEventListener('online', again)
+window.addEventListener('hashchange', () => { list = last = null; undo = null; for (const id of ['open', 'done']) $(id).replaceChildren(); again() })
+if (token()) listen()
+else gone()
+})()
+`.trim()

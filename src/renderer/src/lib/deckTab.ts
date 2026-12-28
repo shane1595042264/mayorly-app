@@ -37,6 +37,15 @@ export function requestLedger(id: string) {
   ledger = id
   requestDeckTab('Shelf')
 }
+/** That ledger's card for sharing it, wherever its Share button is or is about to be. */
+let share: string | null = null
+const shares = new Set<() => void>()
+export function requestShare(id: string) {
+  share = id
+  shares.forEach((f) => f())
+}
+export const onShare = (f: () => void) => (shares.add(f), () => void shares.delete(f))
+export const takeShare = (id: string): boolean => share === id && ((share = null), true)
 export function takeLedger(): string | null {
   const l = ledger
   ledger = null

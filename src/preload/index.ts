@@ -55,6 +55,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   deleteAccount: () => ipcRenderer.invoke(IPC.deleteAccount),
   signOutEverywhere: () => ipcRenderer.invoke(IPC.signOutEverywhere),
   signedIn: () => ipcRenderer.invoke(IPC.signedIn),
+  share: (ask) => ipcRenderer.invoke(IPC.share, ask),
   endSession: (id) => ipcRenderer.invoke(IPC.endSession, id),
   linkPhone: () => ipcRenderer.invoke(IPC.linkPhone),
   admin: {

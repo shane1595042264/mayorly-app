@@ -1,0 +1,17 @@
+/* A ledger shared by a link (deck/ShareLedger.tsx): the card over the deck, and the mark on a ledger that has one. */
+.shared-mark { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; color: inherit; }
+.ledger-head .shared-mark, .bay-stats .shared-mark { color: var(--ledger, var(--accent)); }
+.lp-right .shared-mark { gap: 5px; font-size: 14px; }
+.ledger-open.is-small .shared-mark { font-size: 12px; }
+.share-btn { display: inline-flex; align-items: center; gap: 6px; }
+.whatsnew.share { width: min(560px, 100%); }
+.share-x { margin-left: auto; width: 30px; height: 30px; flex: none; }
+.share .keymap-title { min-width: 0; overflow-wrap: anywhere; }
+.share-says { margin: 14px 0 0; font-size: 15px; line-height: 1.45; color: var(--ink); text-wrap: pretty; }
+.share-link { display: flex; gap: 8px; margin-top: 16px; }
+.share-link input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--glass-3); color: var(--ink); font-size: 13px; }
+.share-link .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 96px; height: 38px; }
+.share-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 16px; }
+.share .field-help { margin: 14px 0 0; }
+.share-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.row-fact.is-by { color: var(--ink-2); }

@@ -13,6 +13,7 @@ import { startNews } from './news'
 import { startWelcome } from './welcome'
 import { startAlarms } from './notify'
 import { answered, startRings } from './rings'
+import { startGuests } from './share'
 import { startWidgets } from './shared'
 import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
 import { showDesk } from './live'
@@ -83,6 +84,7 @@ async function start(goOn = false) {
   onForce(() => void showDesk(engine.state, engine.deviceId))
   startAlarms(engine)
   startRings(engine)
+  startGuests(engine)
   startWidgets(engine)
   startEyes(engine)
   void startForce(engine, engine.scratch && new URLSearchParams(location.search).has('force') ? demoForce() : undefined)

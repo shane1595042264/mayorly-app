@@ -85,6 +85,7 @@ import { makeAnswers } from './answer'
 import { askWhoever, makePlans } from './plans'
 import { PLAN_NAME, type PlanId } from '../shared/ai/plans'
 import { sessionLink } from '../shared/team'
+import { addedIn, shareRequest, shareSaid, tellAdded, type ShareAsk, type ShareSaid } from '../shared/share'
 import { geminiHere, geminiInAside, makeUsage, SKYDIVE_MS, skydiveHere } from './usage'
 import { withNames } from '../shared/ai/round'
 import { USAGE_PAGE, planBars, type UsageId } from '../shared/usage'
@@ -438,6 +439,13 @@ function boot() {
     log.info('[switch]', `${endLabel(r.from)} -> ${endLabel(r.to)}: ${r.cause === 'voice' ? 'by voice' : r.via}${r.detail ? ` (${r.detail})` : ''}`)
     // Asked of an AI agent ("switch to Baldur's Gate 3"), which did it through the connector.
     if (r.asked && r.to) say({ phase: 'done', text: `${r.asked}: ${r.status === 'running' ? 'on' : 'paused on'} ${short(r.to.title)}` })
+  })
+  // What a guest with a ledger's link added, as a sync brings it: one line a minute at most (shared/share.ts).
+  const tellGuests = tellAdded((text) => sayOut({ phase: 'done', text, stay: 6000 }), (id) => engine.state.entries.some((e) => e.id === id && e.doneAt === null))
+  let known = engine.state
+  engine.onAction((action, changed) => {
+    if (changed && action.type.startsWith('sync/')) tellGuests(addedIn(known, engine.state, Date.now()))
+    known = engine.state
   })
   ipcMain.handle(IPC.switchLogGet, () => switches.list())
   /** A switch that was let go, kept in the log so you can see why nothing moved. */
@@ -1009,6 +1017,24 @@ function boot() {
     if (!res.ok) throw new Error(`The server answered ${res.status}`)
     return res.json()
   }
+  // The ledgers shared by a link (shared/share.ts). The links are the server's and in no file here.
+  ipcMain.handle(IPC.share, async (_e, ask: ShareAsk): Promise<ShareSaid> => {
+    if (!session) return { error: 'Sign in first.' }
+    const { path, ...how } = shareRequest(ask)
+    try {
+      const res = await fetch(`${config.apiUrl}${path}`, { ...how, headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) })
+      if (res.status === 401) {
+        sync.expired()
+        return { error: 'The session has ended. Sign in again.' }
+      }
+      const said = shareSaid(res.status, await res.json().catch(() => null))
+      // The page shows what the server has: a ledger written a moment ago goes there now, not with the next push.
+      if (ask.do === 'set' && 'shares' in said) void sync.flush()
+      return said
+    } catch {
+      return { error: 'Mayorly could not be reached. Try again with a connection.' }
+    }
+  })
   ipcMain.handle(IPC.signedIn, () => asAccount('/auth/sessions') as Promise<SignedIn>)
   ipcMain.handle(IPC.endSession, async (_e, id: string) => void (await asAccount(`/auth/sessions/${encodeURIComponent(id)}`, 'DELETE')))
   ipcMain.handle(IPC.deleteAccount, async () => {

@@ -153,6 +153,7 @@ export const KEYS: KeyDef[] = [
   { id: 'shelf.open', scope: 'shelf', label: 'Open the ledger', keys: ['Enter'], note: 'On the empty bay, write one' },
   { id: 'shelf.edit', scope: 'shelf', label: 'Edit the ledger', keys: ['r'] },
   { id: 'shelf.new', scope: 'shelf', label: 'Write a ledger', keys: ['n'] },
+  { id: 'shelf.share', scope: 'shelf', label: 'Share the ledger by a link', keys: ['S'], note: 'On the shelf and inside a ledger' },
   { id: 'shelf.couch', scope: 'shelf', label: 'Sit on the sofa: Leisure', keys: ['c'], note: 'The couch and the market' },
   { id: 'shelf.back', scope: 'shelf', label: 'Back to the shelf', keys: ['Backspace'], note: 'From inside a ledger, and from Leisure' },
   { id: 'shelf.focus', scope: 'shelf', label: 'Focus here, no entry', keys: ['f'], note: 'From inside a ledger' },

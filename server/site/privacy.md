@@ -79,6 +79,16 @@ The server's log is for problems. It has errors, and by your account's random nu
 
 **Deleting your account** is in Settings. It removes your account, your document and the copies of its earlier days from the server at once. A backup of the server's whole disk, made in case it breaks, may still hold them until that backup is deleted, 89 days later at most. The copy on your computer stays yours.
 
+## If you share a ledger
+
+Nothing is shared until you press Share on a ledger. Then our server keeps a link for that ledger: a long random address, the two things you chose for it (whether whoever has it may add and tick off, and whether notes show), when it was made and how many were added by it that day.
+
+Whoever has the link needs no account, and can pass it on, so send it to people you trust with the list. They are shown the ledger's name and colour, its open tasks with their due days and checklists, what was ticked off today, and the tasks' notes only if you chose that. They are never shown another ledger, your timer, your coins, your calendar, your tags or who you are. Our server takes that one ledger out of your document each time the page asks for it.
+
+If they are asked for a name, it may be any name or none. It stays in their browser and goes with what they add, so that Mayorly can say who added it; it is in your document from then on, like the task itself. The page sets no cookie, has no analytics and talks to our server alone. The part of the address that opens the list is never in our server's log or Railway's, since a browser does not send it as part of an address. So that nobody can flood a list, the server counts requests by the address they come from and by the link, in its memory alone.
+
+Stop sharing ends the link at once, and so does making a new one, deleting the ledger, Sign out everywhere, and deleting your account.
+
 ## If you connect an AI assistant
 
 The Mayorly connector lets an assistant such as Claude or ChatGPT read and change your Mayorly document, after you sign in with the same Google account on a Mayorly page and agree. For that the server stores the assistant's registration (its name and where to send you back), and for each connection a record of when it was made and hashes of its access and refresh tokens, never the tokens themselves.
