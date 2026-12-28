@@ -41,7 +41,8 @@ describe('an address as it is shown', () => {
     expect(linkName('https://example.com/watch?v=abc')).toBe('example.com/watch?v=abc')
     expect(linkName('https://zh.example.org/wiki/%E8%95%A8')).toBe('zh.example.org/wiki/蕨')
     expect(linkName('mailto:dana@example.com?subject=x')).toBe('dana@example.com')
-    expect(linkName('mayorly://open?task=t1')).toBe('Mayorly: open')
+    expect(linkName('mayorly://open?task=t1')).toBe('Mayorly: open a task')
+    expect(['mayorly://task/t1', 'mayorly://open?tab=calendar', 'mayorly://add?title=Water+the+ferns', 'mayorly://pause'].map((x) => linkName(x))).toEqual(['Mayorly: open a task', 'Mayorly: open calendar', 'Mayorly: add Water the ferns', 'Mayorly: pause'])
   })
   it('shows whose page it really is, whatever was put in front or into it', () => {
     expect(linkName('https://bank.example@evil.example/x')).toBe('evil.example/x')

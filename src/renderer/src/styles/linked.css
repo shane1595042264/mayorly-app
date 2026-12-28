@@ -9,6 +9,14 @@
 .link-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-chip:hover, .link-chip:focus-visible { border-color: var(--accent); }
 .link-more { font-size: 13px; opacity: 0.68; }
+/* In the phone's sheet nothing else keeps it off the notes. */
+.task-sheet .link-strip { margin-top: 10px; }
+/* Under a line in Capture that was selected in another app: where it came from, which goes to its notes. */
+.capture-from { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 6px 8px 6px 20px; background: var(--glass-2); color: var(--ink-2); font-size: 13px; }
+.capture-from > svg { flex: none; }
+.capture-from > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capture-from .icon-btn { flex: none; width: 24px; height: 24px; }
+
 /* On the phone a finger presses it: as tall as anything else there, and round as its cards are. */
 @media (pointer: coarse) {
   .link-chip { min-height: 44px; padding: 8px 14px; border-radius: 14px; font-size: calc(15 * var(--px, 1px)); }

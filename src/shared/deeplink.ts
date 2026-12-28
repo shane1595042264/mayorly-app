@@ -10,6 +10,7 @@ import { findLedger } from './views'
 //   mayorly://start?task=                              onto the desk: a task by its name, or its id
 //   mayorly://open?tab=  or  ?task=  or  ?ledger=      a page of the app, a task's own sheet, a ledger's list
 //   mayorly://deck, plus, pause                        the main window, the swap menu, pause and resume
+//   mayorly://desk, mayorly://task/<id>                as the iPhone's widgets open the timer and a task
 //
 // Any page can open a link, and a person who once said "always" to their browser is asked no more. So a link never clears,
 // deletes, buys or changes anything that is there: it adds, it opens, and it starts what can be switched back from. A
@@ -58,6 +59,15 @@ const TURNS = /[\u202a-\u202e\u2066-\u2069]/g
 const line = (text: string | null) => cut((text ?? '').replace(TURNS, '').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/ {2,}/g, ' ').trim(), TITLE)
 const lines = (text: string | null) => cut((text ?? '').replace(TURNS, '').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '').trim(), NOTES)
 
+/** A piece of an address as it was before it was put into one; as it is where that makes no sense. */
+const whole = (piece: string) => {
+  try {
+    return decodeURIComponent(piece)
+  } catch {
+    return piece
+  }
+}
+
 /** Null for what is no link of Mayorly's. */
 export function parseLink(raw: string): Link | null {
   if (raw.length > LONGEST || !/^mayorly:/i.test(raw)) return null
@@ -68,12 +78,16 @@ export function parseLink(raw: string): Link | null {
     return null
   }
   // mayorly://add?..., mayorly:///add?... and mayorly:add?... are one.
-  const what = (u.hostname || u.pathname.replace(/^\/+/, '').split('/')[0]).toLowerCase()
+  const [first, second] = u.pathname.replace(/^\/+/, '').split('/')
+  const what = (u.hostname || first).toLowerCase()
+  const under = u.hostname ? first : second
   const q = (name: string) => u.searchParams.get(name)
   if (what === 'capture') return { is: 'capture', text: line(q('text')) }
   if (what === 'add') return { is: 'add', title: line(q('title')), notes: lines(q('notes')), due: line(q('due')), ledger: line(q('ledger')) }
   if (what === 'start') return { is: 'start', task: line(q('task')) }
   if (what === 'open') return { is: 'open', tab: line(q('tab')), task: line(q('task')), ledger: line(q('ledger')) }
+  if (what === 'task') return { is: 'open', tab: '', task: line(q('id') ?? whole(under ?? '')), ledger: '' }
+  if (what === 'desk') return { is: 'open', tab: 'desk', task: '', ledger: '' }
   if (what === 'deck' || what === 'plus' || what === 'pause') return { is: what }
   if (what === 'clear' || what === 'switch') return { is: 'never', what }
   return { is: 'unknown', what: cut(line(what), 24) }

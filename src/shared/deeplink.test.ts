@@ -39,6 +39,16 @@ describe('what a link is', () => {
   })
 })
 
+describe('the two links of the iPhone\'s widgets', () => {
+  it('open the timer, and a task by its id, however that is written', () => {
+    expect(follow('mayorly://desk')).toEqual({ do: 'show', what: 'deck' })
+    expect(parseLink('mayorly://task/again%3At2%3A2026%2D12%2D28')).toEqual({ is: 'open', tab: '', task: 'again:t2:2026-12-28', ledger: '' })
+    for (const url of ['mayorly://task/t2', 'mayorly:///task/t2', 'mayorly:task/t2', 'mayorly://task?id=t2', 'mayorly://Task/t2/']) expect(follow(url), url).toEqual({ do: 'openTask', kind: 'e', id: 't2' })
+    expect(follow('mayorly://task/%E0')).toMatchObject({ do: 'no' })
+    expect(follow('mayorly://task')).toMatchObject({ do: 'show', what: 'deck' })
+  })
+})
+
 describe('adding', () => {
   it('makes the task as it is written, in its ledger, with its notes and its day', () => {
     const { step, e } = added('mayorly://add?title=Renew%20the%20passport%2030m&notes=https%3A%2F%2Fexample.com%2Fform&due=fri%205pm&ledger=err')

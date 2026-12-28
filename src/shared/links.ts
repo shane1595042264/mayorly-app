@@ -63,7 +63,11 @@ export function linkName(href: string, max = 60): string {
     return middle(href, max)
   }
   if (u.protocol === 'mailto:') return middle(readable(u.pathname), max)
-  if (u.protocol === 'mayorly:') return `Mayorly: ${u.hostname || 'link'}`
+  if (u.protocol === 'mayorly:') {
+    // A task goes by its id there, which says nothing to anybody.
+    const on = ['tab', 'ledger', 'title', 'text'].map((k) => u.searchParams.get(k)).find(Boolean) ?? (u.hostname === 'task' || u.searchParams.has('task') ? 'a task' : '')
+    return middle(`Mayorly: ${[u.hostname === 'task' ? 'open' : u.hostname || 'link', on].filter(Boolean).join(' ')}`, max)
+  }
   // What tells two pages of one site apart may be the question alone: a video, a search.
   const path = `${readable(u.pathname).replace(/\/+$/, '')}${u.pathname.length < 12 && u.search.length > 1 ? readable(u.search) : ''}`
   return middle(`${u.host.replace(/^www\./, '')}${path}`, max)
