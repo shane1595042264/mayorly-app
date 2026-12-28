@@ -1,0 +1,16 @@
+/* Settings, API (deck/ApiRow.tsx): the tokens there are, the one shown once, and the address one of them calls. */
+.api-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.api-list > li { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.api-list > li:first-child { padding-top: 0; border-top: 0; }
+.api-token { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }
+.api-name { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; font-size: 15px; }
+.api-name > * { overflow-wrap: anywhere; }
+.api-list p, .api-once p { margin: 0; overflow-wrap: anywhere; }
+.api-hook { display: grid; gap: 10px; margin: 6px 0 4px; padding: 0 0 4px 14px; border-left: 2px solid var(--line-2); }
+.api-once { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--accent); background: var(--glass-3); }
+.api-once > p { font-size: 14px; line-height: 1.45; color: var(--ink); }
+.api-once > .field-help { color: var(--ink-2); }
+.api-once > .field-error { color: #ff9b8c; }
+.api-once input { width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line-2); background: var(--glass-3); color: var(--ink); font-size: 13px; }
+.api-new { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; }
+.api-new > .field.grow { flex: 1 1 220px; }

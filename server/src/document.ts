@@ -1,6 +1,7 @@
 import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
 import type { Context } from 'hono'
+import { noteEvents } from './events.js'
 
 // An account's document on its way in and out: how large it may be, and packed or as it is.
 //
@@ -94,6 +95,7 @@ export interface Db {
 /** Writes the document as this revision of the account's, inside the caller's transaction and its lock. `json`: as `stored` gives it. */
 export async function writeDocument(db: Db, userId: string, revision: number, json: string, writer: string | null): Promise<number> {
   const bytes = Buffer.byteLength(json)
+  await noteEvents(db, userId, json)
   await db.query(
     `INSERT INTO states (user_id, revision, state, device, bytes, updated_at) VALUES ($1, $2, $3, $4, $5, now())
      ON CONFLICT (user_id) DO UPDATE SET revision = EXCLUDED.revision, state = EXCLUDED.state, device = EXCLUDED.device, bytes = EXCLUDED.bytes, updated_at = now()`,

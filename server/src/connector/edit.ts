@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { onDeskId, relabelled, type Ctx, type MayorlyState } from './core.js'
+import { dayOfDue, foldSearch, onDeskId, relabelled, type Ctx, type Entry, type MayorlyState } from './core.js'
 import * as edits from '../../../src/shared/edits'
-import { Sketch, type Draft } from '../../../src/shared/edits'
-import { asOwner, asRun, ctxAt, deskStep, deskView, done, load, ToolError } from './account.js'
+import { Sketch } from '../../../src/shared/edits'
+import { asOwner, asRun, ctxAt, deskStep, deskView, done, load, ToolError, zoneOf } from './account.js'
 
 // Changing what is already in Mayorly, through the connector: entries, ledgers, the couch, the market, supersets, the
 // calendar, house rules and recipes. What each edit does and refuses is src/shared/edits.ts, on a draft; here is whose
@@ -20,13 +20,13 @@ export const deskStays = (from: MayorlyState, to: MayorlyState): boolean => stan
  * moves it (deleting that) is made as the computer that runs the desk (account.ts, asOwner), as it stands; one that
  * puts another task there, or `finishes` the one the agent's prompt was typed on, from where the desk was then.
  */
-export function change<T>(raw: unknown, now: number, fn: (d: Draft) => T, finishes?: string) {
+export function change<T>(raw: unknown, now: number, fn: (d: Sketch) => T, { finishes, name }: { finishes?: string; /** An id the caller has for the next new thing, if any. */ name?: () => string | undefined } = {}) {
   const before = load(raw)
   // Made twice, a new thing has the same id both times.
   const ids: string[] = []
   const make = (s: MayorlyState, ctx: Ctx) => {
     let i = 0
-    const d = new Sketch(s, { ...ctx, newId: () => (ids[i++] ??= randomUUID()) })
+    const d = new Sketch(s, { ...ctx, newId: () => name?.() ?? (ids[i++] ??= randomUUID()) })
     const said = fn(d)
     return { from: s, to: d.s, said }
   }
@@ -63,12 +63,56 @@ export const createEntry = (raw: unknown, p: edits.EntryEdit & { title: string }
     const desk = deskView(d.s, now)
     return { ...made, summary: `${made.summary} ${desk.summary}`, desk }
   })
+
+/** How many can be made in one call. */
+export const AT_ONCE = 100
+
+/** One by one on a draft: one that is refused leaves nothing of itself behind and says why, and the others go on. */
+export function oneByOne<I, R>(d: Sketch, items: readonly I[], fn: (d: Sketch, item: I, i: number) => R): (R | { why: string })[] {
+  return items.map((item, i) => {
+    const was = d.s
+    try {
+      return fn(d, item, i)
+    } catch (err) {
+      if (!(err instanceof ToolError)) throw err
+      d.s = was
+      return { why: err.message }
+    }
+  })
+}
+
+/** The open one that is the same thing to do: its title, its ledger and the day it is due. */
+function twinOf(s: MayorlyState, e: Entry): Entry | undefined {
+  const tz = zoneOf(s)
+  const [title, day] = [foldSearch(e.title), e.due && dayOfDue(e.due, tz)]
+  return s.entries.find((x) => x.id !== e.id && x.doneAt === null && x.ledgerId === e.ledgerId && foldSearch(x.title) === title && (x.due && dayOfDue(x.due, tz)) === day)
+}
+
+/** Several at once, in one write. One that is there already is not made again, or a list sent twice would be there twice. */
+export const createEntries = (raw: unknown, items: readonly (edits.EntryEdit & { title: string })[], now: number) =>
+  change(raw, now, (d) => {
+    const entries = oneByOne(d, items, (d, p) => {
+      const was = d.s
+      const { entry } = edits.createEntry(d, p)
+      const there = twinOf(d.s, d.s.entries.find((e) => e.id === entry.id)!)
+      if (!there) return { title: entry.title, made: true, id: entry.id, ledger: entry.ledger, due: entry.due }
+      d.s = was
+      return { title: entry.title, made: false, already: there.id, why: 'An open entry with this title, ledger and day is there already.' }
+    }).map((x, i) => ('made' in x ? x : { title: items[i].title, made: false, why: x.why }))
+    const made = entries.filter((x) => x.made).length
+    const had = entries.filter((x) => 'already' in x).length
+    const not = entries.length - made - had
+    return {
+      summary: `Filed ${made} of ${entries.length}.${had ? ` ${had} ${had === 1 ? 'was' : 'were'} there already.` : ''}${not ? ` ${not} could not be filed: each says why.` : ''}`,
+      made, already_there: had, refused: not, entries,
+    }
+  })
 export const deleteEntry = (raw: unknown, id: string, now: number) => change(raw, now, (d) => edits.deleteEntry(d, id))
 export const restoreEntry = (raw: unknown, idIn: string, now: number) => change(raw, now, (d) => edits.restoreEntry(d, idIn))
 export const emptyTrash = (raw: unknown, id: string | undefined, now: number) => change(raw, now, (d) => edits.emptyTrash(d, id))
 export const moveToCouch = (raw: unknown, id: string, now: number) => change(raw, now, (d) => edits.moveToCouch(d, id))
 export const updateCouchItem = (raw: unknown, id: string, p: edits.DrawerEdit & { title?: string; put_back?: boolean }, now: number) => change(raw, now, (d) => edits.updateCouchItem(d, id, p))
-export const removeCouchItem = (raw: unknown, id: string, finished: boolean, now: number) => change(raw, now, (d) => edits.removeCouchItem(d, id, finished), finished ? id.replace(/^couch:/, '') : undefined)
+export const removeCouchItem = (raw: unknown, id: string, finished: boolean, now: number) => change(raw, now, (d) => edits.removeCouchItem(d, id, finished), finished ? { finishes: id.replace(/^couch:/, '') } : {})
 export const createLedger = (raw: unknown, p: edits.LedgerEdit & { name: string; criterion: string }, now: number) => change(raw, now, (d) => edits.createLedger(d, p))
 export const updateLedger = (raw: unknown, name: string, p: edits.LedgerEdit, now: number) => change(raw, now, (d) => edits.updateLedger(d, name, p))
 export const deleteLedger = (raw: unknown, name: string, into: string | undefined, now: number) => change(raw, now, (d) => edits.deleteLedger(d, name, into))

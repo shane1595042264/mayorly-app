@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "deploy": "node scripts/deploy.mjs",
-    "history": "tsx scripts/history.ts"
+    "history": "tsx scripts/history.ts",
+    "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.2.0",

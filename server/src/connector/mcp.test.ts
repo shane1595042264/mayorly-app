@@ -87,6 +87,27 @@ describe('the tools', () => {
     }
   })
 
+  it('shows one that may only read the tools that read, and none of the others can be called', async () => {
+    const all = (await client.listTools()).tools
+    const s = await signedIn(user, { access: 'read' })
+    const reader = new Client({ name: 'reader', version: '1.0.0' })
+    await reader.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: async (url, init) => app.request(String(url), init), requestInit: { headers: { authorization: `Bearer ${s.access}` } } }))
+    const names = (await reader.listTools()).tools.map((t) => t.name).sort()
+    expect(names).toEqual(all.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort())
+    expect(names).toEqual(expect.arrayContaining(['mayorly_get_desk', 'mayorly_list_entries', 'mayorly_get_settings', 'search', 'fetch']))
+    expect(names.length).toBeLessThan(all.length / 2)
+    expect(reader.getInstructions()).toContain('read only')
+    expect(client.getInstructions()).not.toContain('read only')
+    const before = await doc()
+    for (const [name, args] of [['mayorly_capture', { text: 'dishes' }], ['mayorly_pause', {}], ['mayorly_create_entries', { entries: [{ title: 'dishes' }] }], ['mayorly_add_api_key', {}]] as const) {
+      const r = await reader.callTool({ name, arguments: args }).then((x) => x.isError === true, () => true)
+      expect(r, name).toBe(true)
+    }
+    expect((await reader.callTool({ name: 'mayorly_get_desk', arguments: {} })).structuredContent).toMatchObject({ task: { title: 'write the report' } })
+    expect(await doc()).toEqual(before)
+    await reader.close()
+  })
+
   it('reads the desk as the Mac runs it', async () => {
     const r = await call('mayorly_get_desk')
     expect(r.error).toBe(false)

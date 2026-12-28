@@ -55,7 +55,7 @@ export function load(raw: unknown): MayorlyState {
  * Whose account it is and which agent asks, by the name it signed in with, for as long as its call runs: only that
  * account's computers are there (lastHeard), and only a prompt typed to that agent says where the desk was (beforePrompt).
  */
-export const asking = new AsyncLocalStorage<{ user?: string; agent?: string }>()
+export const asking = new AsyncLocalStorage<{ user?: string; agent?: string; /** A script of theirs (api.ts), which answers no prompt: the desk is where it is. */ script?: boolean }>()
 
 /** The desk as an act for the computer running it finds it. */
 export interface Owner {
@@ -93,6 +93,7 @@ export function asOwner(doc: MayorlyState, now: number, toPrompt = true): Owner 
   if (left !== null) s = leave(s, left, ctx)
   s = reduce(s, { type: 'desk/claim', name: dev.name, asked: true }, ctx).state
   s = reduce(s, { type: 'desk/tick' }, ctx).state
+  toPrompt &&= !who?.script
   const back = toPrompt ? beforePrompt(s, ctx, who?.agent) : null
   return {
     s: back ?? s,

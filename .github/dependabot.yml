@@ -32,6 +32,20 @@ updates:
       # The types go with the Node that runs it all, which is raised by hand.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+  # What the workflows use, each by its commit with the version beside it (ci.yml): both are raised together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: America/Chicago
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ['*']
   - package-ecosystem: npm
     directory: /server
     schedule:

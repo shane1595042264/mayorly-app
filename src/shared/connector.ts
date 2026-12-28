@@ -15,7 +15,7 @@ export const ASSISTANTS: readonly { name: string; steps: readonly [string, strin
     steps: [
       'In Claude, open Settings, Connectors, then Add custom connector.',
       'Name it Mayorly, paste the address, and press Add. The advanced fields stay empty.',
-      'Press Connect, then Continue with Google, and pick the Google account you use here.',
+      'Press Connect, choose Read and change or Read only, then Continue with Google, and pick the Google account you use here.',
     ],
     note: 'Set up once, it is there on the web, on your computer and in the phone app.',
   },
@@ -24,7 +24,7 @@ export const ASSISTANTS: readonly { name: string; steps: readonly [string, strin
     steps: [
       'In ChatGPT, open Plugins in the sidebar, Add, then Add custom MCP server.',
       'Name it Mayorly, paste the address, leave Authentication on OAuth, tick the box about custom servers, and create it as a plugin.',
-      'Sign in as it asks: Continue with Google, and pick the Google account you use here.',
+      'Sign in as it asks: choose Read and change or Read only, then Continue with Google, and pick the Google account you use here.',
     ],
     note: 'Easiest in a browser on a computer. ChatGPT moves these menus now and then.',
   },

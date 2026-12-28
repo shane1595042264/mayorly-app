@@ -1,0 +1,33 @@
+# Asks the server every 15 minutes whether it is up, since a server that is down can tell nobody. It fails when there was
+# no good answer twice, three minutes apart, which is longer than a deploy or a restart takes; GitHub then mails whoever
+# changed the schedule below last (github.com, Settings, Notifications, Actions). It knows no secret: /health is open to
+# everybody and says nothing about anybody.
+#
+# GitHub starts these late when it is busy, now and then by an hour, and stops them in a repository nobody has pushed to
+# for 60 days. Whoever wants to know within minutes has an uptime service look as well (docs/operations.md).
+name: uptime
+on:
+  schedule:
+    # Not on the hour, when everybody's run.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions: {}
+# One that is late is not joined by the next.
+concurrency:
+  group: uptime
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Is it up
+        env:
+          AT: https://mayorly-api-production.up.railway.app/health
+        run: |
+          up() { answer=$(curl -sS --max-time 20 "$AT" 2>&1); echo "$(date -u +%H:%M:%S) $answer"; [[ "$answer" == *'"ok":true'* ]]; }
+          up && exit 0
+          sleep 180
+          up && exit 0
+          said=$(printf '%s' "$answer" | head -c 300 | tr -d '\r\n')
+          echo "::error title=mayorly-api is down::No good answer twice, three minutes apart. The last: $said. docs/operations.md, When something breaks."
+          exit 1

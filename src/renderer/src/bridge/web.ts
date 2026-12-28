@@ -32,6 +32,7 @@ import { cueStep, type CueWatch } from '../../../shared/cuetime'
 import { DECK_PLACE, parseLink, stepOfLink } from '../../../shared/deeplink'
 import { takenFrom } from '../../../shared/source'
 import { playedShares } from '../../../shared/share'
+import { playedApi } from '../../../shared/api'
 import { laterMin, Ringer, type RingAnswer, type RingsShow } from '../../../shared/ringer'
 import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
@@ -506,6 +507,7 @@ export function createWebBridge(): Bridge {
     signOutEverywhere: async () => {},
     signedIn: async () => ({ devices: [], assistants: [] }),
     share,
+    api: playedApi(),
     endSession: async () => {},
     // ?demo&admin: the admin page with sample people, so it can be seen without the server.
     admin: {

@@ -120,6 +120,25 @@ describe('PUT /sync/state', () => {
     expect((await json(await a.get(1))).revision).toBe(1)
   })
 
+  it('takes a minute\'s worth of writes from an account, and says when to come back with more', async () => {
+    const [a, b] = [await account(), await account()]
+    const codes: number[] = []
+    for (let i = 0; i < 61; i++) codes.push((await a.push(i, SMALL)).status)
+    expect(codes.filter((x) => x === 200)).toHaveLength(60)
+    const res = await a.put(gz({ baseRevision: 60, state: SMALL }), { 'content-encoding': 'gzip' })
+    expect(res.status).toBe(429)
+    const wait = Number(res.headers.get('retry-after'))
+    expect(wait).toBeGreaterThan(0)
+    expect(wait).toBeLessThanOrEqual(60)
+    expect(await json(res)).toMatchObject({ error: expect.stringContaining('Try again'), takes: TAKES })
+    // It may still read, and nobody else is kept waiting for it.
+    expect((await json(await a.get())).revision).toBe(60)
+    expect((await b.push(0, SMALL)).status).toBe(200)
+    vi.useFakeTimers({ now: Date.now() + wait * 1000 + 1_000, toFake: ['Date'] })
+    expect((await a.push(60, SMALL)).status).toBe(200)
+    vi.useRealTimers()
+  })
+
   it('stops unpacking at the limit, whatever would have come of it', async () => {
     const bomb = gzipSync(Buffer.alloc(200 * MB))
     expect(bomb.length).toBeLessThan(MB)

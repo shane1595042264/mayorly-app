@@ -42,6 +42,8 @@ const RETRY_MS = [30_000, 60_000, 120_000, 300_000]
 /** A push the server would not take (it can read but not write, or the document is past its limit) sends it all again: further apart each time, whatever the pulls between them say. */
 const REFUSED_MS = [30_000, 120_000, 600_000]
 const TOO_BIG_MS = 3_600_000
+/** Told to wait (429 with Retry-After), it waits as long as that, within these. */
+const ASKED_MS = [1_000, 15 * 60_000] as const
 /** One this device can measure itself, the server having said its limit, costs nobody anything: the trash may be empty by now. */
 const MEASURE_MS = 5 * 60_000
 /** A push longer than this goes packed. */
@@ -115,6 +117,14 @@ export interface SyncMark {
 
 /** Said until somebody signs in again. */
 export const SIGNED_OUT = 'Signed out. Sign in again to keep your devices in step.'
+
+/** How long a server that has too much to do asks for, in seconds or as the time it means. Null when it does not say. */
+function askedFor(res: Response): number | null {
+  const said = res.status === 429 ? res.headers.get('Retry-After') : null
+  if (!said) return null
+  const ms = /^\d+$/.test(said) ? Number(said) * 1000 : Date.parse(said) - Date.now()
+  return Number.isFinite(ms) ? Math.min(Math.max(ms, ASKED_MS[0]), ASKED_MS[1]) : null
+}
 
 const MB = 1024 * 1024
 /** 33.1 for a size, 32 for a limit: a whole number needs no point. */
@@ -527,7 +537,7 @@ export class SyncClient {
   }
 
   /** A pull or a push: its status and answer, or null when the session it was for has ended. */
-  private async ask<T extends { takes?: Takes | null; bytes?: number }>(url: string, init: RequestInit, within: number): Promise<{ status: number; data: T } | null> {
+  private async ask<T extends { takes?: Takes | null; bytes?: number }>(url: string, init: RequestInit, within: number): Promise<{ status: number; data: T; wait: number | null } | null> {
     const session = this.session
     const request = (this.request = { stop: new AbortController(), at: Date.now() })
     const timer = setTimeout(() => request.stop.abort(), within)
@@ -539,7 +549,7 @@ export class SyncClient {
       const data = res.ok || res.status === 409 ? ((await Promise.race([res.json(), gaveUp])) as T) : (undefined as unknown as T)
       if (session !== this.session) return null
       this.heard(data)
-      return { status: res.status, data }
+      return { status: res.status, data, wait: askedFor(res) }
     } catch (err) {
       if (session !== this.session) return null
       throw request.stop.signal.aborted ? new Error('no answer') : err
@@ -624,6 +634,11 @@ export class SyncClient {
         if (!this.blocked) this.ok()
         return
       }
+      if (res.status === 429 && res.wait !== null) {
+        // More at once than the server takes of one account. Nothing is wrong with what is here: it goes when it said.
+        this.refused = { ...this.refused, until: Date.now() + res.wait }
+        return this.pushIn(0, force)
+      }
       if (res.status !== 200) {
         const { times } = this.refused
         const wait = res.status !== 413 ? REFUSED_MS[Math.min(times, REFUSED_MS.length - 1)] : this.takes?.bytes ? MEASURE_MS : TOO_BIG_MS
@@ -656,7 +671,7 @@ export class SyncClient {
    */
   private async put(body: string) {
     this.bytes = new Blob([body]).size
-    if (this.takes?.bytes && this.bytes > this.takes.bytes) return { status: 413, data: undefined as never }
+    if (this.takes?.bytes && this.bytes > this.takes.bytes) return { status: 413, data: undefined as never, wait: null }
     const send = (how: RequestInit) => this.ask<{ revision: number; state?: unknown; device?: string | null; takes?: Takes; bytes?: number }>(`${this.apiUrl}/sync/state`, { method: 'PUT', ...how }, PUT_MS)
     if (this.bytes <= PACK_OVER || !this.takes?.gzip || this.plain) return send({ body })
     const session = this.session

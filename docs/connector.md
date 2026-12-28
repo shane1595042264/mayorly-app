@@ -8,11 +8,13 @@ A page for people is at `/connector` on the same host.
 
 ## Adding it
 
-**Claude** (claude.ai, Claude Desktop, the phone apps; one setting covers all of them): Settings, Connectors, Add custom connector. Name it Mayorly, paste the address, leave the advanced fields empty, Add. Then Connect: a Mayorly page opens, Continue with Google, pick the account, and the browser comes back to Claude. In a chat, the tools menu turns the connector on.
+**Claude** (claude.ai, Claude Desktop, the phone apps; one setting covers all of them): Settings, Connectors, Add custom connector. Name it Mayorly, paste the address, leave the advanced fields empty, Add. Then Connect: a Mayorly page opens, choose what Claude may do (below), Continue with Google, pick the account, and the browser comes back to Claude. In a chat, the tools menu turns the connector on.
 
 **ChatGPT** (seen on a Plus account, December 2026; no developer mode needed): Plugins in the sidebar, Add, Add custom MCP server. Name it Mayorly, paste the address, leave Authentication on OAuth, tick the box about custom servers, Create as a plugin, then sign in the same way.
 
 **Anything else:** add a remote MCP server at the address. It finds the sign-in on its own (below).
+
+**What it may do.** The sign-in page asks: Read and change, or Read only. Read and change is chosen to begin with, and is what everything connected before there was a choice has. Read only sees all that the other does and can change nothing: the tools that change are not even shown to it. To change your mind, end it (Settings, Account, Who is signed in) and connect it again.
 
 **Pick the Google account Mayorly uses** (Settings, Account in the app). Another account signs in too, as a new, empty Mayorly account, as it would in the app.
 
@@ -38,7 +40,7 @@ Reads (marked read-only):
 | `mayorly_list_api_keys` | the AI keys by provider and last four characters, never whole |
 | `search`, `fetch` | ChatGPT's pair: words in titles to `entry:`, `couch:` and `ledger:` ids, and one of those in full |
 
-Writes (closed world; the ones that delete are marked destructive, so an assistant can ask first):
+Writes (never there for a connection that is read only; closed world; the ones that delete are marked destructive, so an assistant can ask first):
 
 | Tool | What it does |
 |---|---|
@@ -48,6 +50,7 @@ Writes (closed world; the ones that delete are marked destructive, so an assista
 | `mayorly_pause`, `mayorly_resume` | `desk/pause` and `desk/resume` |
 | `mayorly_update_entry` | an entry's title, ledger, estimate, notes (`notes` replaces, `append_notes` adds), checklist, switch rules, due, not before, `remind_at`, `alarm` (it rings until it is answered, through an iPhone's silent mode), `place` (one a task had before, by its name: "arriving at Home", "" takes it off), `repeat` (how often it comes back, in words: "every friday at 5pm"; "once" ends it) and `skip` (not this time), up next, sittings, off the calendar, place in the flow. Notes it wrote over come back as `previous_notes` |
 | `mayorly_create_entry` | a new entry with all of that at once |
+| `mayorly_create_entries` | up to 100 of those in one write, for a list out of a document or a plan. Says of each what became of it: made, with its id; there already (`already`), when an open entry has the same title, ledger and day; or why not, and the others are made all the same. The same list sent twice adds nothing twice |
 | `mayorly_delete_entry`, `mayorly_restore_entry`, `mayorly_empty_trash` | to the trash; back from it, or open again after a clear; gone for good |
 | `mayorly_move_to_couch`, `mayorly_update_couch_item`, `mayorly_remove_couch_item` | the couch list |
 | `mayorly_create_ledger`, `mayorly_update_ledger`, `mayorly_delete_ledger` | ledgers, with `work` for the job's; a delete sends the entries to the tray, or into `merge_into` |
@@ -98,10 +101,11 @@ The server is its own OAuth 2.1 authorization server (`server/src/connector/oaut
 - `/.well-known/oauth-authorization-server` (RFC 8414): S256 only, the `iss` answer parameter (RFC 9207), `resource` checked (RFC 8707).
 - `/oauth/register`: dynamic client registration (RFC 7591), public or with a secret. Redirects are https, or http to a loopback address (any port). Client ID metadata documents are not supported yet; Claude and ChatGPT both register.
 - `/oauth/authorize` shows which app is asking and where it will be sent, then Continue with Google (the code flow, with a nonce and a cookie that binds the browser to the request) or a link code.
+- Two scopes: `mayorly` (read and change) and `mayorly.read`. The page offers both where the client asks for the first or for none, and only the second where it asks for that alone. What was granted is in the token's answer (`scope`), is kept with the grant through every refresh, and `mcp.ts` goes by it: `readingOnly` registers the tools marked read-only and no other, and `save` refuses besides.
 - `/oauth/token`: the code with PKCE; refresh tokens rotate on every use, a refresh token used again after a minute ends the whole grant, as does a code used twice.
 - `/oauth/revoke` ends the whole grant.
 
-Access tokens last an hour, refresh tokens 90 days. Only SHA-256 hashes of codes and tokens are stored. Every request looks the account up, so a deleted account answers 401, and Sign out everywhere (which bumps the token version) ends every connector's grant too.
+Access tokens last an hour, refresh tokens 90 days. Only SHA-256 hashes of codes and tokens are stored. Every request looks the account up, so a deleted account answers 401, and Sign out everywhere (which bumps the token version) ends every connector's grant too. A client that registered and never finished a sign-in is taken away once nobody has used it for 90 days (`dropUnusedClients`).
 
 Google: the connector signs in through a Google OAuth client of the Web application type, with `https://mayorly-api-production.up.railway.app/oauth/google/callback` as an authorized redirect. Its id and secret are `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECTOR_GOOGLE_CLIENT_SECRET` on Railway; without them the page offers only the link code. The desktop and phone clients cannot be used: Google accepts a server's redirect only for a Web client.
 

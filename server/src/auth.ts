@@ -2,14 +2,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createMiddleware } from 'hono/factory'
 import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose'
 import { pool } from './db.js'
+import { checkSecrets, readSigned, secretsOf } from './secrets.js'
 import { deviceOf, seen, type SessionRow } from './sessions.js'
 
 // The same shape as shanejli.com: the client brings a Google ID token, the server
 // verifies it against Google's live key set, finds or creates the user, and hands
 // back its own 30-day JWT. Every other route takes that JWT as a bearer.
 
-if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET ?? '').length < 32) throw new Error('JWT_SECRET of at least 32 characters is required in production')
-export const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? 'dev-secret-change-in-production')
+checkSecrets()
+/** What a session may be signed with: today's first, then the one before it while there is one (secrets.ts). */
+const SESSION_KEYS = secretsOf('JWT_SECRET').map((x) => new TextEncoder().encode(x))
+export const JWT_SECRET = SESSION_KEYS[0]
 const ISSUER = 'mayorly-api'
 const SESSION_DAYS = 30
 
@@ -156,7 +159,8 @@ export async function revokeAll(userId: string): Promise<void> {
   // The calendar address is a way in as well: whoever has it reads the plan with no sign-in (app.ts, /cal).
   await pool.query('DELETE FROM feed_tokens WHERE user_id = $1', [userId])
   await pool.query('DELETE FROM door_tokens WHERE user_id = $1', [userId])
-  // And so is every ledger shared by a link (share.ts).
+  // So is a token for the API, whose webhook goes with it (api.ts), and every ledger shared by a link (share.ts).
+  await pool.query('DELETE FROM api_tokens WHERE user_id = $1', [userId])
   await pool.query('DELETE FROM shares WHERE user_id = $1', [userId])
 }
 
@@ -177,7 +181,7 @@ async function heldBy(header: string | undefined): Promise<(AuthVars & { row: Se
   if (!header?.startsWith('Bearer ')) return null
   let payload: JWTPayload
   try {
-    ;({ payload } = await jwtVerify(header.slice(7).trim(), JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, clockTolerance: '60s' }))
+    payload = await readSigned(header.slice(7).trim(), SESSION_KEYS, { issuer: ISSUER, clockTolerance: '60s' })
   } catch {
     return null
   }

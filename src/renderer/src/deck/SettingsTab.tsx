@@ -32,6 +32,7 @@ import { jumpTo, SettingsSearch } from '../lib/settingsSearch'
 import { percent, Slider } from '../lib/Slider'
 import { tip } from '../lib/tips'
 import { AddAddress } from './AddAddress'
+import { ApiRow } from './ApiRow'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 import { againsWith, leadsWith, leadWord } from '../../../shared/ringer'
@@ -340,6 +341,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             {kind === 'electron' && <AccountRow />}
             <AnywhereRow />
             <AddAddress />
+            <ApiRow />
             <DataRows s={s} kind={kind} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
           </Area>
