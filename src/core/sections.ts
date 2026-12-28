@@ -55,8 +55,8 @@ export function sectionRefused(l: Pick<Ledger, 'name' | 'sections'>, name: strin
 
 // ---- What the reducer makes of them ----
 
-/** A free id for one of this name: its own, unless one that was made with that name and has another by now still has it. */
-function freeId(list: readonly Section[], ledgerId: Id, name: string): Id {
+/** The id for a new one of this name in a list: its own, unless one that was made with that name and has another by now still has it. */
+export function newSectionId(list: readonly Section[], ledgerId: Id, name: string): Id {
   let id = sectionIdOf(ledgerId, name)
   while (list.some((x) => x.id === id)) id += '+'
   return id
@@ -65,7 +65,7 @@ function freeId(list: readonly Section[], ledgerId: Id, name: string): Id {
 export function withSection(l: Pick<Ledger, 'id' | 'name' | 'sections'>, name: string, to?: number, id?: Id): Section[] {
   const list = l.sections ?? []
   if (sectionRefused(l, name)) return list
-  const is = { id: id && !list.some((x) => x.id === id) ? id : freeId(list, l.id, sectionName(name)), name: sectionName(name) }
+  const is = { id: id && !list.some((x) => x.id === id) ? id : newSectionId(list, l.id, sectionName(name)), name: sectionName(name) }
   const at = to === undefined || !Number.isFinite(to) ? list.length : Math.max(0, Math.min(list.length, Math.round(to)))
   return [...list.slice(0, at), is, ...list.slice(at)]
 }

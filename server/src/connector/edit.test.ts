@@ -39,6 +39,7 @@ const REACHED: Record<Action['type'], string | { not: string }> = {
   'calendar/event-add': 'mayorly_add_event', 'calendar/event-update': 'mayorly_update_event', 'calendar/event-delete': 'mayorly_delete_event', 'calendar/event-put': { not: 'an undo puts an event back as it was; an agent changes it' }, 'calendar/work-day': 'mayorly_set_work_day', 'calendar/pin': { not: 'mayorly_add_event with entry_id is a pin' },
   'calendar/feed-update': 'mayorly_outside_calendar', 'calendar/feed-remove': 'mayorly_outside_calendar', 'calendar/feed-add': { not: 'its secret address stays on the computer' }, 'calendar/external': { not: "a computer's reading of a feed" }, 'birthdays/read': { not: "a Mac's or iPhone's reading of its own Contacts" },
   'ledger/create': 'mayorly_create_ledger', 'ledger/update': 'mayorly_update_ledger', 'ledger/delete': 'mayorly_delete_ledger', 'ledger/merge': 'mayorly_delete_ledger',
+  'section/add': 'mayorly_update_ledger', 'section/rename': 'mayorly_update_ledger', 'section/move': 'mayorly_update_ledger', 'section/remove': 'mayorly_update_ledger',
   'superset/save': 'mayorly_save_superset', 'superset/delete': 'mayorly_delete_superset',
   'leisure/add': { not: 'mayorly_capture with couch:' }, 'leisure/update': 'mayorly_update_couch_item', 'leisure/delete': 'mayorly_remove_couch_item', 'leisure/clear': 'mayorly_remove_couch_item', 'leisure/restore': 'mayorly_update_couch_item',
   'market/add': 'mayorly_market', 'market/update': 'mayorly_market', 'market/delete': 'mayorly_market', 'market/restore': 'mayorly_market', 'market/buy': 'mayorly_market', 'market/undo': 'mayorly_market',
@@ -345,6 +346,64 @@ describe('ledgers', () => {
     expect(s.ledgers.map((l) => l.code)).toEqual(['WRK'])
     expect(s.entries.find((e) => e.title === 'Drill')!.ledgerId).toBeNull()
     expect(s.houseRules).toHaveLength(0)
+  })
+})
+
+describe('sections and priorities', () => {
+  const headings = async () => (await ok('mayorly_list_ledgers')).ledgers.find((l: { code: string }) => l.code === 'HOM').sections as string[]
+  it('makes headings, puts them in order, renames one and takes one off, and what stands under them keeps its place', async () => {
+    expect(await headings()).toEqual([])
+    expect((await ok('mayorly_update_ledger', { ledger: 'home', add_sections: ['Kitchen', 'Garden'] })).ledger.sections).toEqual(['Kitchen', 'Garden'])
+    const sink = idOf('fix the sink')
+    expect((await ok('mayorly_update_entry', { entry_id: sink, section: 'kitchen', priority: 1 })).entry).toMatchObject({ section: 'Kitchen', priority: 1, ledger: { code: 'HOM' } })
+    const under = async () => (await ok('mayorly_list_entries', { ledger: 'HOM' })).by_ledger[0].entries.map((e: { title: string; section?: string; priority?: number }) => [e.title, e.section ?? null, e.priority ?? null])
+    expect(await under()).toEqual([['fix the sink', 'Kitchen', 1]])
+    // The whole list: another order, one called otherwise, a new one between them.
+    const r = await ok('mayorly_update_ledger', { ledger: 'HOM', sections: ['Garden', 'Attic', { from: 'Kitchen', to: 'Kitchen and bath' }] })
+    expect([r.ledger.sections, await headings()]).toEqual([['Garden', 'Attic', 'Kitchen and bath'], ['Garden', 'Attic', 'Kitchen and bath']])
+    expect(await under()).toEqual([['fix the sink', 'Kitchen and bath', 1]])
+    expect((await call('fetch', { id: `entry:${sink}` })).text).toContain('Section: Kitchen and bath')
+    const off = await ok('mayorly_update_ledger', { ledger: 'HOM', sections: ['Garden'] })
+    expect(off.summary).toBe('Updated Home (HOM). 1 open entry that stood in a section it no longer has stays in it, without one.')
+    expect(await under()).toEqual([['fix the sink', null, 1]])
+    expect((await ok('mayorly_update_ledger', { ledger: 'HOM', remove_sections: ['garden'] })).ledger.sections).toEqual([])
+    // The desk is the Mac's still, and the Mac has it all.
+    expect((await onMac()).desk.status).toBe('running')
+  })
+  it('refuses a section that is not there, two of one name and a priority that is none, and changes nothing', async () => {
+    await ok('mayorly_update_ledger', { ledger: 'HOM', sections: ['Kitchen'] })
+    const before = await doc()
+    for (const [name, args, says] of [
+      ['mayorly_update_entry', { entry_id: idOf('fix the sink'), section: 'Shed' }, 'Home has no section called "Shed". It has: Kitchen. mayorly_update_ledger with add_sections makes one.'],
+      ['mayorly_update_entry', { entry_id: idOf('send the invoice'), section: 'Kitchen' }, 'Work has no section called "Kitchen".'],
+      ['mayorly_update_entry', { entry_id: idOf('fix the sink'), ledger: 'tray', section: 'Kitchen' }, 'The tray has no sections.'],
+      ['mayorly_update_entry', { entry_id: idOf('fix the sink'), priority: 4 }, 'priority'],
+      ['mayorly_update_ledger', { ledger: 'HOM', sections: ['Kitchen', 'KITCHEN'] }, 'two sections called'],
+      ['mayorly_update_ledger', { ledger: 'HOM', sections: [{ from: 'Shed', to: 'Garden' }] }, 'no section called "Shed"'],
+      ['mayorly_update_ledger', { ledger: 'HOM', add_sections: Array.from({ length: 20 }, (_, i) => `Shelf ${i + 1}`) }, '20 sections at most'],
+    ] as const) {
+      const r = await call(name, args)
+      expect([r.error, r.text.includes(says), r.text], `${name} ${JSON.stringify(args)}`).toEqual([true, true, r.text])
+    }
+    expect((await doc()).revision).toBe(before.revision)
+  })
+  it('makes entries with both, moves one to a ledger that has a section of that name, and lists by priority', async () => {
+    await ok('mayorly_update_ledger', { ledger: 'HOM', sections: ['Letters', 'Garden'] })
+    await ok('mayorly_update_ledger', { ledger: 'WRK', sections: ['Letters'] })
+    const made = await ok('mayorly_create_entry', { title: 'Order the ferns', ledger: 'HOM', section: 'Garden', priority: 2 })
+    expect([made.summary, made.entry.section, made.entry.priority]).toEqual(['Filed "Order the ferns" to Home, Garden.', 'Garden', 2])
+    const many = await ok('mayorly_create_entries', { entries: [{ title: 'Write to the landlord', ledger: 'HOM', section: 'Letters', priority: 1 }, { title: 'Rake the leaves', ledger: 'HOM', section: 'Yard' }] })
+    expect(JSON.stringify(many)).toMatch(/Home has no section called/)
+    const id = (await entry('Write to the landlord')).id
+    expect((await ok('mayorly_update_entry', { entry_id: id, ledger: 'WRK' })).entry).toMatchObject({ ledger: { code: 'WRK' }, section: 'Letters', priority: 1 })
+    expect((await ok('mayorly_update_entry', { entry_id: made.entry.id, ledger: 'WRK' })).entry).toMatchObject({ ledger: { code: 'WRK' }, section: null, priority: 2 })
+    const first = await ok('mayorly_list_entries', { priority: 1 })
+    expect([first.total, first.by_ledger[0].entries[0].title]).toEqual([1, 'Write to the landlord'])
+    expect((await ok('mayorly_update_entry', { entry_id: id, priority: null, section: null })).entry).toMatchObject({ section: null, priority: null })
+    // A captured line says both as it does in the app.
+    await ok('mayorly_capture', { text: 'home/garden: sweep the path p3' })
+    expect(await entry('sweep the path')).toMatchObject({ ledgerId: 'L-home', level: 3, sectionId: (await doc()).state.ledgers.find((l) => l.id === 'L-home')!.sections![1].id })
+    expect((await ok('mayorly_create_ledger', { name: 'Allotment', criterion: 'The plot', sections: ['Beds', 'Paths'] })).ledger.sections).toEqual(['Beds', 'Paths'])
   })
 })
 

@@ -2,9 +2,10 @@ import { daysOf, eventOften } from '../core/calevents'
 import { addDays, cleanRepeat } from '../core/chores'
 import { dayText, repeatText } from '../core/chorewords'
 import { prefixClerk } from '../core/clerk'
+import { levelSaid } from '../core/levels'
 import { recipeLine } from '../core/reducer'
 import { firstFrom, oftenSaid } from '../core/repeats'
-import { clockText, dayAt, epochOf } from '../core/when'
+import { clockText, dayAt, epochOf, levelIn } from '../core/when'
 import type { Epoch, Id, MayorlyState, Recipe, RecipeWhen } from '../core/model'
 import { recipeRunsOn, wallClock } from './windows'
 
@@ -92,11 +93,14 @@ export function recipeMakes(s: MayorlyState, r: Pick<Recipe, 'id' | 'when' | 'li
   const today = dayAt(now, tz)
   const next = r.when.kind === 'key' ? { day: today, at: now } : recipeNext(s, r, now)
   if (!next || !r.line.trim()) return ''
-  const f = prefixClerk.file(recipeLine(s, r.line.trim(), next.day), s.ledgers)
+  const line = recipeLine(s, r.line.trim(), next.day)
+  const lv = levelIn(line, s.ledgers, now, tz, s.settings.reminders.morningMin)
+  const f = prefixClerk.file(lv?.text ?? line, s.ledgers)
   const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
+  const section = ledger?.sections?.find((x) => x.id === f.sectionId)
   const minutes = r.estimateMin ?? f.estimateMin
   const day = dayText(next.day, today)
   const when = r.when.kind === 'key' ? 'Pressed today' : next.at <= now ? `At once, for ${day === 'Today' ? 'today' : day}` : `Next ${/^To/.test(day) ? day.toLowerCase() : day} at ${clockText(next.at, tz)}`
   const steps = r.steps?.length ?? 0
-  return [`${when}: ${f.title}`, ledger ? `in ${ledger.code}` : 'in the tray', minutes ? `${minutes} min` : '', steps ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : '', r.when.kind === 'key' && r.start ? 'and started' : ''].filter(Boolean).join(', ')
+  return [`${when}: ${f.title}`, ledger ? `in ${ledger.code}${section ? `, ${section.name}` : ''}` : 'in the tray', lv?.level ? levelSaid(lv.level) : '', minutes ? `${minutes} min` : '', steps ? `${steps} ${steps === 1 ? 'step' : 'steps'}` : '', r.when.kind === 'key' && r.start ? 'and started' : ''].filter(Boolean).join(', ')
 }

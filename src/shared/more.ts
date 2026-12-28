@@ -8,8 +8,8 @@
  * undoes it. voice.ts runs it. Every sentence about what was done is made here from the state, never by the AI.
  */
 import {
-  againId, askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cleanDay, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, oftenSaid, onItsDay, openFlow, placeSaid, placesKnown, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
-  type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings, openTasks, waitSaid,
+  againId, askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cleanDay, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, oftenSaid, onItsDay, openFlow, placeSaid, placesKnown, purchases, sectionOf, levelOf, levelSaid, typedSection, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
+  type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Section, type Settings, type VoiceSettings, openTasks, waitSaid,
 } from '../core/index'
 import { comesBack, comesText, eventAt, eventsIn, linkOf, nextOn, type EventOn, type Reach } from '../core/calevents'
 import { dayTime } from '../core/format'
@@ -132,7 +132,7 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   out.push(`Today is ${dayText(now, tz)}, ${clockText(now, tz)}. The days ahead: ${ahead.slice(1).map((t) => dayText(t, tz)).join(', ')}.`)
   refs.l = s.ledgers.map((l) => l.id)
   const work = s.settings.calendar.work.ledgerIds
-  out.push('Ledgers, by code:', ...s.ledgers.map((l) => `${l.code} ${title(l.name)}: ${line(l.criterion, 160) || 'no purpose written'}${facts([work.includes(l.id) && 'work', l.pays === false && 'pays no coins', l.theme && `color ${l.theme}`, l.aimMin && `${l.aimMin / 60} hours a week wanted`])}`), 'tray: filed nowhere yet')
+  out.push('Ledgers, by code:', ...s.ledgers.map((l) => `${l.code} ${title(l.name)}: ${line(l.criterion, 160) || 'no purpose written'}${facts([!!l.sections?.length && `sections: ${l.sections.map((x) => title(x.name)).join(', ')}`, work.includes(l.id) && 'work', l.pays === false && 'pays no coins', l.theme && `color ${l.theme}`, l.aimMin && `${l.aimMin / 60} hours a week wanted`])}`), 'tray: filed nowhere yet')
   // A long list, for the few who ask.
   if (OF_LOOKS.test(a.words ?? '')) out.push(`Icons a ledger may have: ${GLYPH_NAMES.join(' ')}`)
 
@@ -141,7 +141,7 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   const lately = new Set([...time.task.keys(), ...a.about])
   const told = flow.length <= MOST.tasks ? flow : [...flow.filter((e) => lately.has(e.id)), ...flow.filter((e) => !lately.has(e.id))].slice(0, MOST.tasks).sort((x, y) => flow.indexOf(x) - flow.indexOf(y))
   put('e', 'Open tasks, in their order', told, (e) => `${title(e.title)} ${code(e.ledgerId)}${facts([
-    e.estimateMin && `${e.estimateMin} min`, e.due && `due ${byDay(e.due, tz)}`, e.notBefore && `not before ${stamp(e.notBefore, tz)}`, e.repeat && oftenSaid(e.repeat), e.remindAt && e.remindAt > now && `rings ${byDay(e.remindAt, tz)}`, e.alarm && 'as an alarm', e.place && `rings ${placeSaid(e.place)}`, e.rush && 'up next', e.splittable === false && 'one piece', e.offCalendar && 'off the calendar', e.wait && waitSaid(s, e.wait), !!e.tags?.length && e.tags.map((t) => `#${t}`).join(' '), e.next && `next: ${line(e.next, 100)}`,
+    e.sectionId && ((x) => x && `in ${title(x.name)}`)(sectionOf(s, e)), e.level && levelSaid(e.level), e.estimateMin && `${e.estimateMin} min`, e.due && `due ${byDay(e.due, tz)}`, e.notBefore && `not before ${stamp(e.notBefore, tz)}`, e.repeat && oftenSaid(e.repeat), e.remindAt && e.remindAt > now && `rings ${byDay(e.remindAt, tz)}`, e.alarm && 'as an alarm', e.place && `rings ${placeSaid(e.place)}`, e.rush && 'up next', e.splittable === false && 'one piece', e.offCalendar && 'off the calendar', e.wait && waitSaid(s, e.wait), !!e.tags?.length && e.tags.map((t) => `#${t}`).join(' '), e.next && `next: ${line(e.next, 100)}`,
     time.task.has(e.id) && ((n) => n > 0 && `${n} ${n === 1 ? 'tomato' : 'tomatoes'} so far`)(Math.floor(entryTomatoes(s, e.id, now) * 10) / 10), time.task.has(e.id) && `this week ${long(time.task.get(e.id)!)}`, ...drawer(e),
   ])}`)
   if (told.length < flow.length) out.push(`and ${flow.length - told.length} more open tasks, not shown`)
@@ -330,16 +330,16 @@ ask: only when a change cannot be made without something they did not say and yo
 
 "id" is as given to you: "e3", "v1", "h2", or a ledger's code. When two or more things fit the words equally well, give them all, the likeliest first: "id": ["e3", "e7"]. Make one change for each thing: three tasks to move are three changes.
 
-{"op": "add", "title": ...} a new task. Also: ledger (a code: the one whose purpose fits best), estimate_min, due, not_before, remind_at, alarm, place, repeat, notes, checklist [...], up_next, position, start (on the desk now)
+{"op": "add", "title": ...} a new task. Also: ledger (a code: the one whose purpose fits best), estimate_min, due, not_before, remind_at, alarm, place, repeat, notes, checklist [...], section (a heading of that ledger, by name), priority (1 the most, 2 or 3), up_next, position, start (on the desk now)
 {"op": "add_couch", "title": ...} a new game, show or the like. Also: notes, start
 {"op": "edit", "id": ...} and only what changes:
-- of a task (e): title, next_step (where they left off with it, or what to begin with next time: "I stopped at page 40", "start with the red one"; one line, never the notes, and "" takes it away), ledger, estimate_min, due, not_before, remind_at (when it rings: a time, or a day alone for that morning), alarm: true (it rings loudly and until it is answered; only with a time), place (it rings on their phone as they get there: one of the places you are given, "leaving" before it for as they leave), repeat (how often it comes back, as in add_chores, with a time where one was said: "every friday at 17:00"; "once" when it is to stop), skip: true (of one that comes back: not this time, only the next), up_next (ahead of everything), position ("first", "last" or a number), one_piece (never split up), off_calendar, add_tags [...] or remove_tags [...] (words that go across ledgers, such as phone or errand), waiting_for (it cannot go on until then: "the bank's reply", another task's title, or "someday" for one day, maybe; it is out of the way meanwhile, and null brings it back), and all that a couch item has. null takes estimate_min, due, not_before, remind_at or place away, and "" the notes
+- of a task (e): title, next_step (where they left off with it, or what to begin with next time: "I stopped at page 40", "start with the red one"; one line, never the notes, and "" takes it away), ledger, estimate_min, due, not_before, remind_at (when it rings: a time, or a day alone for that morning), alarm: true (it rings loudly and until it is answered; only with a time), place (it rings on their phone as they get there: one of the places you are given, "leaving" before it for as they leave), repeat (how often it comes back, as in add_chores, with a time where one was said: "every friday at 17:00"; "once" when it is to stop), skip: true (of one that comes back: not this time, only the next), section (a heading of its ledger, by name; null for none), priority (how much it matters: 1 the most, 2 or 3; null for none), up_next (ahead of everything, only when they say so), position ("first", "last" or a number), one_piece (never split up), off_calendar, add_tags [...] or remove_tags [...] (words that go across ledgers, such as phone or errand), waiting_for (it cannot go on until then: "the bank's reply", another task's title, or "someday" for one day, maybe; it is out of the way meanwhile, and null brings it back), and all that a couch item has. null takes estimate_min, due, not_before, remind_at, place, section or priority away, and "" the notes
 - of a couch item (c): title, notes (writes over all of them), append_notes (a line more), add_checklist [...], check [...], uncheck [...], remove_checklist [...], add_switch_rules [...] (when to switch away from it), remove_switch_rules [...], watch_stream, next_step
 - of an event (v): title, start, end or minutes, note, later_min, remind_min (it rings so many minutes ahead; null: never), repeat (as in add_event; "once" when it is to come no more after this one), until. Of one that comes back also which are meant: "which": "one" with "day", the date of that one; "later" with "day", that one and all after it; or "all"
 - of a chore (h): title, repeat (as in add_chores, or "once"), day (the day it comes onto the list: "not today" is tomorrow's date), adds_up (as in add_chores), ledger (it is no chore but a task there; "tray" for none); of a market item (m): title, price, note; of a filing rule (u): text; of an outside calendar (o): label, keep_titles
 - of a superset (s): name, slots, rounds, rest_min, round_rest_min, order ("fixed" or "shuffle")
 - of a daily task (r): name, line, ledger, daily, estimate_min, start, enabled
-- of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours), weekly_hours (of focus they would like it to have; null for none)
+- of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours), weekly_hours (of focus they would like it to have; null for none), add_sections [...] or remove_sections [...] (headings inside it, by name; what stood under one stays in the ledger), sections [...] (all of them, for another order; {"from": "Shed", "to": "Tool shed"} for one that is to be called otherwise)
 "later_min" moves an event, or when a task is due, by so many minutes from the time it is set for: "an hour later" is 60, "half an hour earlier" -30, "a day later" 1440
 {"op": "done", "id": ...} a task or a chore is finished. {"op": "not_done", "id": ...} it is not after all (d, h)
 {"op": "delete", "id": ...} anything with an id. Of an event that comes back also "which" and "day", as in edit: "cancel the standup tomorrow" is "one". A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
@@ -349,7 +349,7 @@ ask: only when a change cannot be made without something they did not say and yo
 {"op": "pause"} {"op": "resume"} {"op": "skip"} (to what comes next) {"op": "skip_rest"} {"op": "switch_back"} {"op": "stand_down"} (finished for today)
 {"op": "add_event", "title": ..., "start": ...} with end or minutes; without either it takes an hour. A whole day, such as a birthday, has the day without a time as start and again as end; of several days, end is the last one. Also: note, remind_min, task (an e, when it is time to work on that); repeat, how often it comes back at that time: "every day", "every weekday", "every tue and thu", "every 2 weeks on mon", "every month on the 1st", "every year", with start on the first of its days; and until, its last day, or times, how many there are
 {"op": "day_off", "day": "2026-12-24", "off": true} no work that day; false: work after all. Of several days in a row also the last, "to". Only whole days: no part of one can be taken off, and the hours in the settings are those of every week
-{"op": "add_ledger", "name": ..., "criterion": ...} a new list. Also: color, icon, code, pays_coins, work
+{"op": "add_ledger", "name": ..., "criterion": ...} a new list. Also: color, icon, code, pays_coins, work, add_sections [...]
 {"op": "add_chores", "titles": [...]} small things to do around the house, for the rests; each is done once and off the list. Also: repeat, for what has to be done again and again: "every day", "every 3 days", "every week", "every 2 weeks", "every sunday", "every mon, wed and fri", "every other saturday", "every month on the 1st", "every 3 months"; day, the date it comes onto the list when that is not today and no repeat says it; adds_up: true when each one missed is still to be done by itself, as practice and study are, or when they want missed ones to pile up, count double or be made up for, and only with a repeat (missed laundry is one laundry: false)
 {"op": "sell", "title": ..., "price": ...} something new in the market. {"op": "buy", "id": ...} {"op": "give_back"} the last thing bought
 {"op": "add_superset", "name": ..., "slots": [{"ledger": "WRK", "minutes": 25}, {"task": "e2", "minutes": 20}]} Also: rounds, rest_min, round_rest_min
@@ -418,8 +418,8 @@ type Take = 'text' | 'number' | 'on' | 'list' | 'any'
 const DRAWER: Record<string, Take> = {
   notes: 'text', append_notes: 'text', checklist: 'list', add_checklist: 'list', check: 'list', uncheck: 'list', remove_checklist: 'list', switch_rules: 'list', add_switch_rules: 'list', remove_switch_rules: 'list', watch_stream: 'on', next_step: 'text',
 }
-const TASK: Record<string, Take> = { title: 'text', ledger: 'text', estimate_min: 'number', due: 'text', not_before: 'text', remind_at: 'text', alarm: 'on', place: 'text', repeat: 'text', skip: 'on', up_next: 'on', one_piece: 'on', off_calendar: 'on', session_min: 'number', session_max: 'number', position: 'any', tags: 'list', add_tags: 'list', remove_tags: 'list', waiting_for: 'text', ...DRAWER }
-const LEDGER: Record<string, Take> = { name: 'text', criterion: 'text', color: 'text', icon: 'text', code: 'text', pays_coins: 'on', work: 'on', weekly_hours: 'number' }
+const TASK: Record<string, Take> = { title: 'text', ledger: 'text', estimate_min: 'number', due: 'text', not_before: 'text', remind_at: 'text', alarm: 'on', place: 'text', repeat: 'text', skip: 'on', up_next: 'on', priority: 'text', section: 'text', one_piece: 'on', off_calendar: 'on', session_min: 'number', session_max: 'number', position: 'any', tags: 'list', add_tags: 'list', remove_tags: 'list', waiting_for: 'text', ...DRAWER }
+const LEDGER: Record<string, Take> = { name: 'text', criterion: 'text', color: 'text', icon: 'text', code: 'text', pays_coins: 'on', work: 'on', weekly_hours: 'number', sections: 'any', add_sections: 'list', remove_sections: 'list' }
 const SUPERSET: Record<string, Take> = { name: 'text', slots: 'any', rounds: 'number', rest_min: 'number', round_rest_min: 'number', order: 'text', when_cleared: 'text' }
 const DAILY: Record<string, Take> = { name: 'text', line: 'text', daily: 'any', estimate_min: 'number', start: 'on', enabled: 'on', notes: 'text', checklist: 'list' }
 /** How an event comes back, and which of them a change is for. */
@@ -445,7 +445,7 @@ const EDITS: Partial<Record<Kind, Record<string, Take>>> = {
 
 const truth = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : /^(?:true|yes|on)$/i.test(String(v)) ? true : /^(?:false|no|off)$/i.test(String(v)) ? false : undefined)
 /** What null takes away. Next to a null for anything else it only fills a field in, as small models do. */
-const CLEARS = new Set(['remind_at', 'place', 'remind_min', 'estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day', 'until', 'waiting_for', 'weekly_hours'])
+const CLEARS = new Set(['remind_at', 'place', 'remind_min', 'estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day', 'until', 'waiting_for', 'weekly_hours', 'section', 'priority'])
 /** What of a change is given as null, and means it. */
 function cleared(op: string, x: Record<string, unknown>, takes: Record<string, Take>): Record<string, unknown> {
   const given = Object.keys(takes).filter((k) => x[k] !== undefined)
@@ -475,7 +475,7 @@ const undashed = (s: MayorlyState) => (x: string): string => (/—|\s–\s/.test
 const UNCLEAR = 'One part of it was not clear'
 /** What a small model writes beside a change to say which thing it means, or why. */
 const ASIDES = new Set(['op', 'id', 'title', 'name', 'type', 'kind', 'why', 'reason', 'comment'])
-/** Something of a change that Mayorly has not: every week, a reminder, a priority. */
+/** Something of a change that Mayorly has not: who it is assigned to, a budget. */
 const unknownIn = (x: Record<string, unknown>, takes: Record<string, Take>): boolean =>
   Object.entries(x).some(([k, v]) => !ASIDES.has(k) && !Object.hasOwn(takes, k) && !(v === null || v === undefined || v === '' || v === false || v === 0 || v === 'none' || (typeof v === 'object' && !Object.keys(v).length)))
 /** Settings by group: a name that stands without its group, or behind a dot, goes where it belongs; what is in two of them is this device's own. */
@@ -566,6 +566,7 @@ export function answerOf(text: string, refs: Refs, s: MayorlyState, phone = fals
   // A ledger that the same breath starts, or calls otherwise, is there by the time a task goes into it.
   const soon = new Set((list as Record<string, unknown>[]).flatMap((x) => (x && ['add_ledger', 'edit'].includes(String(x.op)) ? [x.name, x.code] : [])).filter((x): x is string => typeof x === 'string').map(foldSearch))
   const isLedger = (name: string) => !!findLedger(s, name) || soon.has(foldSearch(name))
+  const fresh = new Set((list as Record<string, unknown>[]).flatMap((x) => (x && ['add_ledger', 'edit'].includes(String(x.op)) ? [x.sections, x.add_sections].flat() : [])).map((x) => foldSearch(String((x as { to?: unknown } | undefined)?.to ?? x ?? ''))).filter(Boolean))
   for (const given of list as Record<string, unknown>[]) {
     const op = typeof given?.op === 'string' ? given.op.toLowerCase().trim() : ''
     // The task a daily one makes, written as a task.
@@ -610,6 +611,24 @@ export function answerOf(text: string, refs: Refs, s: MayorlyState, phone = fals
     if (typeof out.ledger === 'string' && !isLedger(out.ledger)) {
       unclear.push(noLedger(out.ledger))
       delete out.ledger
+    }
+    // Nothing written there only fills a field in, unless it is all there is.
+    for (const name of ['section', 'priority']) if (out[name] === '') {
+      if (op === 'edit' && Object.keys(out).every((k) => ['op', 'of', name].includes(k))) out[name] = null
+      else delete out[name]
+    }
+    if (typeof out.priority === 'string') {
+      const level = levelOf(out.priority)
+      if (level !== undefined) out.priority = level
+      else { unclear.push(UNCLEAR); delete out.priority }
+    }
+    // One that the same breath makes is there by then.
+    if (typeof out.section === 'string' && !fresh.has(foldSearch(out.section))) {
+      const l = out.ledger !== undefined ? findLedger(s, String(out.ledger)) : ledgerOf(s, s.entries.find((e) => e.id === out.of?.[0]?.id)?.ledgerId ?? null)
+      if (typedSection((l && l !== 'tray' && l.sections) || [], out.section) === undefined) {
+        unclear.push(`${l && l !== 'tray' ? l.name : 'The tray'} has no section called ${line(out.section, 60)}`)
+        delete out.section
+      }
     }
     if (unclear.length) out.unclear = [...new Set(unclear)]
     if ((is.needs && !out[is.needs]) || (is.of && !out.of?.length && !(op === 'start' && (out.ledger || out.superset || out.blitz || out.today)))) {
@@ -830,6 +849,8 @@ function taskWords(d: Draft, p: Record<string, unknown>, is: Entry | LeisureItem
     say('place', () => (e.place ? `rings ${placeSaid(e.place)}` : 'rings at no place'))
     say('repeat', () => (e.repeat ? `comes back ${oftenSaid(e.repeat)}` : 'comes once'))
     say('skip', (v: boolean) => (v && e.due ? `skipped, next ${sayTime(e.due, now, tz, true)}` : null))
+    say('section', () => ((x) => (x ? `under ${x.name}` : 'in no section'))(sectionOf(d.s, e)))
+    say('priority', () => levelSaid(e.level))
     say('up_next', (v: boolean) => (v ? 'up next' : 'no longer up next'))
     say('position', () => ((i, n) => (i === 0 ? 'first in line' : i === n - 1 ? 'last in line' : `number ${i + 1} in line`))(openFlow(d.s).findIndex((x) => x.id === e.id), openFlow(d.s).length))
     const tags = () => (e.tags?.length ? `tagged ${names(e.tags)}` : 'no tags')
@@ -1060,8 +1081,9 @@ function carriedOut(d: Draft, op: Op): Did[] {
     }
     case 'add_ledger': {
       const p = pick<edits.LedgerEdit>(op, LEDGER)
-      const l = edits.createLedger(d, { ...known(p), name: op.name as string, criterion: (op.criterion as string) ?? '' }).ledger
-      const more = [p.work ? ', planned in work hours' : '', p.pays_coins === false ? ', which pays no coins' : ''].join('')
+      const sections = [...sectionsNamed(p.sections).map((x) => (typeof x === 'string' ? x : x.to)), ...(p.add_sections ?? [])]
+      const l = edits.createLedger(d, { ...known(p), sections: undefined, remove_sections: undefined, add_sections: sections, name: op.name as string, criterion: (op.criterion as string) ?? '' }).ledger
+      const more = [p.work ? ', planned in work hours' : '', p.pays_coins === false ? ', which pays no coins' : '', l.sections.length ? `, with the ${l.sections.length === 1 ? 'section' : 'sections'} ${names(l.sections)}` : ''].join('')
       return [{ what: l.name, as: `A new ledger: {} (${l.code})${more}`, ask: `Start a ledger called {}${more}` }]
     }
     case 'add_chores': {
@@ -1342,12 +1364,24 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
       // Its name may have come as a task's title.
       const p = known({ ...pick<edits.LedgerEdit>(op, LEDGER), ...(op.title && !op.name ? { name: op.title as string } : {}) })
       if (!Object.values(p).some((v) => v !== undefined)) throw nothing
+      // A new order that leaves one out does not take it off: that is said as such.
+      if (p.sections) {
+        const given = sectionsNamed(p.sections)
+        p.sections = [...given, ...(was.sections ?? []).map((x) => x.name).filter((name) => !given.some((x) => foldSearch(typeof x === 'string' ? x : x.from) === foldSearch(name)))]
+      }
       const l = edits.updateLedger(d, was.code, p).ledger
-      return [{ what: was.name, as: `{}: ${[p.name ? `now called ${l.name}` : '', p.code ? `its code is ${l.code}` : '', p.criterion !== undefined ? `for ${line(l.criterion, 80)}` : '', p.color ? l.color : '', p.icon ? 'a new icon' : '', p.pays_coins !== undefined ? (l.pays_coins ? 'pays coins' : 'pays no coins') : '', p.work !== undefined ? (l.work ? 'planned in work hours' : 'no longer work') : '', p.weekly_hours !== undefined ? (l.weekly_hours ? `${l.weekly_hours} hours a week` : 'no hours a week') : ''].filter(Boolean).join(', ')}` }]
+      return [{ what: was.name, as: `{}: ${[p.name ? `now called ${l.name}` : '', p.code ? `its code is ${l.code}` : '', p.criterion !== undefined ? `for ${line(l.criterion, 80)}` : '', p.color ? l.color : '', p.icon ? 'a new icon' : '', p.pays_coins !== undefined ? (l.pays_coins ? 'pays coins' : 'pays no coins') : '', p.work !== undefined ? (l.work ? 'planned in work hours' : 'no longer work') : '', p.weekly_hours !== undefined ? (l.weekly_hours ? `${l.weekly_hours} hours a week` : 'no hours a week') : '', p.sections || p.add_sections || p.remove_sections ? (l.sections.length ? `its sections are ${names(l.sections)}` : 'no sections') : ''].filter(Boolean).join(', ')}` }]
     }
     default: throw new ToolError('That cannot be changed')
   }
 }
+/** The headings of a ledger as an AI writes them: names, and `from` and `to` for one that is called otherwise. */
+const sectionsNamed = (v: unknown): NonNullable<edits.LedgerEdit['sections']> => (Array.isArray(v) ? v : [v]).flatMap((x): NonNullable<edits.LedgerEdit['sections']> => {
+  const o = x && typeof x === 'object' ? (x as Record<string, unknown>) : null
+  if (o && typeof o.from === 'string' && typeof o.to === 'string') return [{ from: o.from, to: o.to }]
+  const name = o ? o.name ?? o.text : x
+  return typeof name === 'string' && name.trim() ? [name] : []
+})
 const placeOf = (v: unknown): 'first' | 'last' | number => ((n) => (Number.isFinite(n) && n >= 1 ? Math.round(n) : n === 0 || /^(?:first|top|start|front|next)$/i.test(String(v)) ? 'first' : 'last'))(Number(v))
 
 function deleted(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
@@ -1591,9 +1625,9 @@ export function settingsBack({ was, is }: SettingsChanged, now: Settings): { pat
 
 /** When an event is, with how it comes back: changed and taken back as one. */
 const WHEN = ['start', 'end', 'repeat', 'tz', 'until'] as const
-const PLAN = ['title', 'ledgerId', 'estimateMin', 'due', 'notBefore', 'rush', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'remindAt', 'alarm', 'place', 'repeat', 'tags', 'wait'] as const
+const PLAN = ['title', 'ledgerId', 'sectionId', 'estimateMin', 'due', 'notBefore', 'rush', 'level', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'remindAt', 'alarm', 'place', 'repeat', 'tags', 'wait'] as const
 /** What a field that was not there is when it is set back. */
-const UNSET: Record<string, unknown> = { title: '', ledgerId: null, estimateMin: null, due: null, notBefore: null, rush: false, splittable: true, minChunkMin: 0, maxChunkMin: 0, offCalendar: false, remindAt: null, alarm: false, place: null, repeat: null, tags: [], wait: null, next: '', aimMin: null }
+const UNSET: Record<string, unknown> = { title: '', ledgerId: null, sectionId: null, estimateMin: null, due: null, notBefore: null, rush: false, level: null, splittable: true, minChunkMin: 0, maxChunkMin: 0, offCalendar: false, remindAt: null, alarm: false, place: null, repeat: null, tags: [], wait: null, next: '', aimMin: null, sections: [] }
 
 type Fields = Record<string, unknown>
 /** The lists of an account, each with what somebody can change of what is in it. */
@@ -1601,7 +1635,7 @@ const LISTS = {
   entries: { of: (s: MayorlyState) => s.entries as unknown[], by: [...PLAN, 'notes', 'next', 'watch', 'cues', 'subtasks', 'doneAt'] },
   leisure: { of: (s: MayorlyState) => s.leisure as unknown[], by: ['title', 'notes', 'next', 'watch', 'cues', 'subtasks', 'archivedAt', 'doneAt'] },
   houseRules: { of: (s: MayorlyState) => s.houseRules as unknown[], by: ['text'] },
-  ledgers: { of: (s: MayorlyState) => s.ledgers as unknown[], by: ['name', 'code', 'criterion', 'glyph', 'pays', 'theme', 'aimMin'] },
+  ledgers: { of: (s: MayorlyState) => s.ledgers as unknown[], by: ['name', 'code', 'criterion', 'glyph', 'pays', 'theme', 'aimMin', 'sections'] },
   chores: { of: (s: MayorlyState) => s.chores as unknown[], by: ['title', 'doneAt', 'removedAt', 'repeat', 'due', 'off', 'adds'] },
   market: { of: (s: MayorlyState) => s.market as unknown[], by: ['title', 'price', 'note', 'archivedAt'] },
   supersets: { of: (s: MayorlyState) => s.supersets as unknown[], by: ['name', 'slots', 'rounds', 'restMin', 'roundRestMin', 'order', 'onClear'] },
@@ -1692,7 +1726,7 @@ export function changedIn(was: MayorlyState, is: MayorlyState, now: number, sent
 
 /** What each is called where it stays as somebody changed it since. */
 const FIELD: Record<string, string> = {
-  title: 'name', name: 'name', label: 'name', ledgerId: 'ledger', estimateMin: 'estimate', due: 'due day', notBefore: 'first day', rush: 'place in line', splittable: 'sessions', minChunkMin: 'sessions', maxChunkMin: 'sessions', offCalendar: 'place on the calendar',
+  title: 'name', name: 'name', label: 'name', ledgerId: 'ledger', sectionId: 'section', sections: 'sections', level: 'priority', estimateMin: 'estimate', due: 'due day', notBefore: 'first day', rush: 'place in line', splittable: 'sessions', minChunkMin: 'sessions', maxChunkMin: 'sessions', offCalendar: 'place on the calendar',
   notes: 'notes', next: 'next step', tags: 'tags', wait: 'wait', aimMin: 'weekly hours', note: 'note', watch: 'stream', cues: 'switch rules', subtasks: 'checklist', price: 'price', text: 'words', code: 'code', criterion: 'purpose', glyph: 'icon', pays: 'coins', theme: 'color', start: 'time', end: 'time', slots: 'slots', when: 'time', line: 'line', titles: 'titles',
   repeat: 'time', tz: 'time', until: 'time', steps: 'checklist', remindMin: 'reminder', remindAt: 'reminder', alarm: 'alarm', place: 'place',
 }
@@ -1771,6 +1805,14 @@ export function backFrom(c: Changed, s: MayorlyState, ctx: Ctx, own = false): { 
     for (const k of Object.keys(was)) {
       if (k === 'subtasks') lines<Line>(k, (t) => t.id, (a, b) => a.text === b.text && a.done === b.done)
       else if (k === 'cues') lines<string>(k, (t) => t, () => true)
+      else if (k === 'sections') {
+        lines<Section>(k, (t) => t.id, (a, b) => a.name === b.name)
+        // One that it made stays where a task was put into it since.
+        const back = next[k] as Section[]
+        const stay = ((y[k] ?? []) as Section[]).filter((q) => !back.some((o) => o.id === q.id) && s.entries.some((e) => e.sectionId === q.id && !c.things.some((t) => t.list === 'entries' && t.id === e.id && t.is?.sectionId === q.id)))
+        if (stay.length) next[k] = [...back, ...stay]
+        kept.push(...stay.map((q) => `the section ${q.name} (it has tasks by now)`))
+      }
       // The days it does not come on: those that were taken off by this come back, and any taken off since stay off.
       else if (k === 'skip' && x.list === 'events') next[k] = ((a, b, c) => [...new Set([...c.filter((q) => a.includes(q) || !b.includes(q)), ...a.filter((q) => !b.includes(q))])].sort())(days(was[k]), days(is[k]), days(y[k]))
       // Its list is gone, so it stays where it went.
@@ -1848,9 +1890,11 @@ function takenBack(was: MayorlyState, is: MayorlyState): Action[] {
       ...drawerBack(x.id, x, y),
     ]
   }
+  // The ledgers before the tasks, which go back into sections that have to be there; one that was made goes after them.
+  both(was.ledgers, is.ledgers, () => [], () => [], (x) => [{ type: 'ledger/update', id: x.id, patch: { name: x.name, code: x.code, criterion: x.criterion, glyph: x.glyph, pays: x.pays !== false, theme: x.theme, aimMin: x.aimMin ?? null, ...(x.sections ? { sections: x.sections } : {}) } }])
   // What a daily task made is not kept in the trash, or it would make nothing more that day.
   both(was.entries, is.entries, (x) => [{ type: 'entry/delete', id: x.id }, ...(x.id.startsWith('recipe:') ? [{ type: 'trash/drop', id: x.id } as Action] : [])], (x) => ((y) => (y ? [{ type: 'entry/restore', id: x.id } as Action, ...fieldsBack(x, y)] : []))(trash.get(x.id)), fieldsBack)
-  both(was.ledgers, is.ledgers, (x) => [{ type: 'ledger/delete', id: x.id }], () => [], (x) => [{ type: 'ledger/update', id: x.id, patch: { name: x.name, code: x.code, criterion: x.criterion, glyph: x.glyph, pays: x.pays !== false, theme: x.theme, aimMin: x.aimMin ?? null } }])
+  both(was.ledgers, is.ledgers, (x) => [{ type: 'ledger/delete', id: x.id }], () => [], () => [])
   both(was.chores, is.chores, (x) => [{ type: 'chore/remove', id: x.id }], () => [], (x, y) => [
     ...(!x.removedAt && y.removedAt ? [{ type: 'chore/restore', id: x.id } as Action] : []),
     // One that is off the list, done, is put back on it before anything of it is changed, and one that was done is done again last.

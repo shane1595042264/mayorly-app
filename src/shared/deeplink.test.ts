@@ -35,7 +35,7 @@ describe('what a link is', () => {
   })
   it('is read as an address is, without what is no letter', () => {
     expect(parseLink('mayorly://capture?text=call+the%20dentist%0Afriday%07')).toEqual({ is: 'capture', text: 'call the dentist friday' })
-    expect(parseLink('mayorly://add?title=a%E2%80%AEb&notes=one%0D%0Atwo%00')).toEqual({ is: 'add', title: 'ab', notes: 'one\ntwo', due: '', ledger: '' })
+    expect(parseLink('mayorly://add?title=a%E2%80%AEb&notes=one%0D%0Atwo%00')).toEqual({ is: 'add', title: 'ab', notes: 'one\ntwo', due: '', ledger: '', priority: '' })
   })
 })
 
@@ -69,6 +69,19 @@ describe('adding', () => {
     expect([step.says, step.tray]).toEqual(["Added 'Bins' to the tray. There is no day in 'someday', and no ledger called 'garage'", false])
     expect(added('mayorly://add?title=Bins&due=2026-13-45').step.says).toContain('no day in')
     expect(added('mayorly://add?title=Bins').step.tray).toBe(true)
+  })
+  it('puts it under a heading of its ledger, and says how much it matters', () => {
+    const s = run(base, { type: 'section/add', ledgerId: 'home', name: 'Garden shed' })
+    const id = s.ledgers[0].sections![0].id
+    const { step, e } = added('mayorly://add?title=Oil the hinge p3&ledger=errands/garden%20shed&priority=1', s)
+    expect([e.title, e.ledgerId, e.sectionId, e.level]).toEqual(['Oil the hinge p3', 'home', id, 1])
+    expect(step.says).toBe("Added 'Oil the hinge p3' to Errands, Garden shed, priority 1")
+    // What is not there never costs the task.
+    const no = added('mayorly://add?title=Bins&ledger=errands/attic&priority=soon', s)
+    expect([no.e.ledgerId, no.e.sectionId ?? null, no.e.level ?? null]).toEqual(['home', null, null])
+    expect(no.step.says).toBe("Added 'Bins' to Errands. There is no section called 'attic', and no priority in 'soon'")
+    expect(added('mayorly://add?title=Bins&ledger=garage/attic', s).step.says).toBe("Added 'Bins' to the tray. There is no ledger called 'garage/attic'")
+    expect(added('mayorly://add?title=Bins&priority=p4', s).e.level ?? null).toBeNull()
   })
   it('adds nothing without a title', () => {
     expect(follow('mayorly://add?notes=x')).toEqual({ do: 'no', why: 'That link has no title, so nothing was added' })

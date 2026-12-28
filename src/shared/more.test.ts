@@ -152,7 +152,7 @@ describe('what it answers', () => {
   it('says that a part was not clear where Mayorly has nothing of the kind', () => {
     for (const [op, says] of [
       [{ op: 'add_event', title: 'Yoga', start: '2026-12-25T18:00', place: 'The studio' }, 'On the calendar: Yoga, Fri, 6 PM to 7 PM. One part of it was not clear'],
-      [{ op: 'edit', id: 'e2', due: '2026-12-25', priority: 1 }, 'Fix the sink: due Fri. One part of it was not clear'],
+      [{ op: 'edit', id: 'e2', due: '2026-12-25', assigned_to: 'Ada' }, 'Fix the sink: due Fri. One part of it was not clear'],
       [{ op: 'start', id: 'e2', minutes: 25 }, 'On Fix the sink. One part of it was not clear'],
       [{ op: 'edit', id: 'e2', assignee: 'Sam' }, 'One part of it was not clear'],
       // Which thing it means and why, and what it fills in for nothing, are no part of it.
@@ -1090,5 +1090,70 @@ describe('what stands on a task beside its days', () => {
     const back = backFrom(JSON.parse(JSON.stringify(changedIn(was, w.s, T0)!)), w.s, w.ctx)
     w.do(...back.actions)
     expect([w.ledger(code).aimMin ?? null, w.entry('Fix the sink').tags ?? [], w.entry('Fix the sink').wait ?? null, back.lost, back.kept]).toEqual([null, [], null, [], []])
+  })
+})
+
+describe('how much a task matters, and where in its ledger it stands', () => {
+  const told = (w: ReturnType<typeof world>) => viewOf(w.s, T0, { desk: () => '', about: [] }).text
+  const set = () => {
+    const w = world()
+    const [a, b] = w.s.ledgers
+    w.do({ type: 'section/add', ledgerId: b.id, name: 'Kitchen' }, { type: 'section/add', ledgerId: b.id, name: 'Garden' })
+    return { w, a: a.code, b: b.code, sink: () => w.entry('Fix the sink'), under: () => w.s.ledgers[1].sections?.find((x) => x.id === w.entry('Fix the sink').sectionId)?.name ?? null }
+  }
+  it('is told of both, and changes both by name', () => {
+    const { w, b, sink, under } = set()
+    expect(told(w)).toContain('sections: "Kitchen", "Garden"')
+    expect(told(w)).not.toContain('priority')
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', priority: 1, section: 'garden' }] })).toBe('Fix the sink: under Garden, priority 1')
+    expect([sink().level, under()]).toEqual([1, 'Garden'])
+    expect(told(w)).toContain(`"Fix the sink" ${b}, in "Garden", priority 1`)
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', priority: 'low' }] })).toBe('Fix the sink: priority 3')
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', priority: null, section: null }] })).toBe('Fix the sink: in no section, no priority')
+    expect([sink().level ?? null, under()]).toEqual([null, null])
+  })
+  it('adds a task under a heading, and says so where there is none of that name', () => {
+    const { w, a, b } = set()
+    expect(w.run({ do: [{ op: 'add', title: 'Buy a new tap', ledger: b, section: 'Kitchen', priority: 2 }] })).toMatch(/^New in .+: Buy a new tap, under Kitchen, priority 2$/)
+    expect(w.entry('Buy a new tap').sectionId).toBe(w.s.ledgers[1].sections![0].id)
+    expect(w.run({ do: [{ op: 'add', title: 'Order the ferns', ledger: a, section: 'Garden' }] })).toMatch(/has no section called Garden/)
+    expect(w.entry('Order the ferns')).toMatchObject({ ledgerId: w.s.ledgers[0].id })
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', priority: 'tremendous', due: '2026-12-25' }] })).toMatch(/due Fri\. One part of it was not clear/)
+  })
+  it('makes a heading in the same breath as what goes under it, and "undo" takes both back', () => {
+    const { w, b, sink, under } = set()
+    const was = w.s
+    expect(w.run({ do: [{ op: 'edit', id: b, add_sections: ['Shed'] }, { op: 'edit', id: 'e2', section: 'Shed', priority: 1 }] })).toMatch(/its sections are Kitchen, Garden and Shed/)
+    expect(under()).toBe('Shed')
+    const back = backFrom(JSON.parse(JSON.stringify(changedIn(was, w.s, T0)!)), w.s, w.ctx)
+    w.do(...back.actions)
+    expect([w.ledger(b).sections!.map((x) => x.name), under(), sink().level ?? null, back.kept, back.lost]).toEqual([['Kitchen', 'Garden'], null, null, [], []])
+  })
+  it('takes a heading off, and "undo" puts it back with what stood under it', () => {
+    const { w, b, under } = set()
+    w.run({ do: [{ op: 'edit', id: 'e2', section: 'Garden' }] })
+    const was = w.s
+    expect(w.run({ do: [{ op: 'edit', id: b, remove_sections: ['Garden'] }] })).toMatch(/its sections are Kitchen$/)
+    expect([under(), w.entry('Fix the sink').ledgerId]).toEqual([null, w.s.ledgers[1].id])
+    const back = backFrom(JSON.parse(JSON.stringify(changedIn(was, w.s, T0)!)), w.s, w.ctx)
+    w.do(...back.actions)
+    expect([w.ledger(b).sections!.map((x) => x.name), under(), back.kept]).toEqual([['Kitchen', 'Garden'], 'Garden', []])
+  })
+  it('puts them into another order or calls one otherwise, and drops none it was not told to drop', () => {
+    const { w, b, under } = set()
+    w.run({ do: [{ op: 'edit', id: 'e2', section: 'Garden' }] })
+    w.run({ do: [{ op: 'edit', id: b, sections: [{ from: 'Garden', to: 'Yard' }] }] })
+    expect([w.ledger(b).sections!.map((x) => x.name), under()]).toEqual([['Yard', 'Kitchen'], 'Yard'])
+    expect(w.run({ do: [{ op: 'add_ledger', name: 'Allotment', criterion: 'the plot', add_sections: ['Beds', 'Paths'] }] })).toMatch(/with the sections Beds and Paths$/)
+  })
+  it('keeps a section that has other tasks by the time the request is undone', () => {
+    const { w, b } = set()
+    const was = w.s
+    w.run({ do: [{ op: 'edit', id: b, add_sections: ['Shed'] }] })
+    const c = changedIn(was, w.s, T0)!
+    w.run({ do: [{ op: 'edit', id: 'e2', section: 'Shed' }] })
+    const back = backFrom(c, w.s, w.ctx)
+    w.do(...back.actions)
+    expect([w.ledger(b).sections!.map((x) => x.name), back.kept]).toEqual([['Kitchen', 'Garden', 'Shed'], ['the section Shed (it has tasks by now)']])
   })
 })
