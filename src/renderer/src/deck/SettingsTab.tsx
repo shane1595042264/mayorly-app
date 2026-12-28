@@ -33,7 +33,7 @@ import { percent, Slider } from '../lib/Slider'
 import { tip } from '../lib/tips'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
-import { leadsWith, leadWord } from '../../../shared/ringer'
+import { againsWith, leadsWith, leadWord } from '../../../shared/ringer'
 import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
 import { RecipesRow } from './RecipeForm'
 import { VoiceArea } from './VoiceArea'
@@ -1402,12 +1402,19 @@ function RemindersRow({ s, set }: { s: MayorlyState; set: (r: ReminderSettings) 
                 <option value="never">Never</option>
               </select>
             </div>
+            <div className="field">
+              <span className="field-label caps">Ring again until I answer<Marks knob="reminders.again" what="Ring again until I answer" /></span>
+              <select aria-label="Ring again until I answer" value={r.again ?? 'never'} onChange={(e) => set({ ...r, again: e.target.value === 'never' ? null : Number(e.target.value) })}>
+                <option value="never">No</option>
+                {againsWith(r.again).map((min) => <option key={min} value={min}>After {min} minutes</option>)}
+              </select>
+            </div>
           </div>
           <div className="checks">
             <Check knob="reminders.outside" label="Events of your outside calendars too" value={r.outside} onChange={(outside) => set({ ...r, outside })} />
             <Check knob="reminders.plan" label="As a session the calendar planned begins" value={r.plan} onChange={(plan) => set({ ...r, plan })} />
           </div>
-          <p className="field-help">In a game, in Immersive and with the tomato hidden it is a line and a sound, and the card waits. What rang while this computer slept shows as missed when you are back.</p>
+          <p className="field-help">In a game, in Immersive and with the tomato hidden it is a line and a sound, and the card waits. A task's reminder that rings again does so three times at most, and one answer on any device ends it. What rang while this computer slept shows as missed when you are back.</p>
         </>
       )}
     </Row>

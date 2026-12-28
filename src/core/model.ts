@@ -75,6 +75,8 @@ export interface Entry {
   notBefore?: Epoch | null
   /** Rings then, on every device (core/reminders.ts); asked for by hand, or put off from there. */
   remindAt?: Epoch | null
+  /** Its reminder was answered at this moment, on whichever device: until then it may ring again (`again` in the settings). */
+  heard?: Epoch
   /** It rang at this minute of the day before it was put off: the next one rings then. */
   ringMin?: number
   /** How often it comes back (core/repeats.ts); missing or null for once. */
@@ -395,6 +397,8 @@ export interface ReminderSettings {
   outside: boolean
   /** As a session the calendar planned begins. */
   plan: boolean
+  /** What nobody answered rings again after so many minutes, `AGAIN_MOST` times; null for once. Tasks alone: an event is over by then. */
+  again: number | null
 }
 
 export interface ChoreSettings {

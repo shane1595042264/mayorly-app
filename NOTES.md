@@ -4,6 +4,10 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Until you answer
+
+- A task's reminder can ring again after 5, 10, 15 or 30 minutes, three times at most, until you answer it on any device. It is off until you choose it: Settings, Calendar, Reminders. <!-- phone: A task's reminder can ring again until you answer it, here or on a computer: Settings, Reminders. -->
+
 ## It comes back, from anywhere
 
 - An event can come back: every day, on weekdays, every other Friday, on the 1st of the month, every year. Say so in its form, or write it all in the title: standup every weekday at 9:30. <!-- phone -->

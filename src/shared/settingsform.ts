@@ -15,7 +15,7 @@ export const HOTKEY_NAMES = Object.keys(DEFAULT_HOTKEYS) as HotkeyAction[]
 export interface AccountEdit {
   timer?: { focus_min?: number; short_rest_min?: number; long_rest_min?: number; long_rest_every?: number; auto_start_focus?: boolean; auto_start_rest?: boolean }
   chores?: { on?: boolean; pick?: Settings['chores']['pick']; keep_asking?: boolean }
-  reminders?: { on?: boolean; events?: boolean; event_min?: number; due?: boolean; due_min?: number; morning?: boolean; morning_at?: string; outside_events?: boolean; planned_sessions?: boolean }
+  reminders?: { on?: boolean; events?: boolean; event_min?: number; due?: boolean; due_min?: number; morning?: boolean; morning_at?: string; outside_events?: boolean; planned_sessions?: boolean; again_min?: number }
   calendar?: {
     time_zone?: string; your_hours?: Week; work_hours?: Week; work_ledgers?: string[]; us_holidays_off?: boolean; days_ahead?: number
     order?: CalendarSettings['mode']; plan_past_due?: boolean; session_min?: number; session_max?: number
@@ -50,14 +50,14 @@ export const choresOut = (x: Settings['chores']) => ({ on: x.on, pick: x.pick, k
 /** A lead of its own and whether there is one apart, since a "never" is hard to say as a number. */
 export const remindersOut = (x: Settings['reminders']) => ({
   on: x.on, events: x.eventMin !== null, event_min: x.eventMin ?? REMINDERS.eventMin!, due: x.dueMin !== null, due_min: x.dueMin ?? REMINDERS.dueMin!,
-  morning: x.morningMin !== null, morning_at: hhmm(x.morningMin ?? REMINDERS.morningMin!), outside_events: x.outside, planned_sessions: x.plan,
+  morning: x.morningMin !== null, morning_at: hhmm(x.morningMin ?? REMINDERS.morningMin!), outside_events: x.outside, planned_sessions: x.plan, again_min: x.again ?? 0,
 })
 function remindersPatch(x: Settings['reminders'], p: NonNullable<AccountEdit['reminders']>): Settings['reminders'] {
   const lead = (on: boolean | undefined, min: number | undefined, is: number | null, usual: number | null) => (on === false ? null : min ?? (on ? is ?? usual : is))
   const at = p.morning_at === undefined ? undefined : /^(\d{1,2}):(\d{2})$/.exec(p.morning_at.trim())
   if (at === null || (at && (Number(at[1]) > 23 || Number(at[2]) > 59))) throw new ToolError('morning_at is a time of the day, such as 09:00')
   return {
-    on: p.on ?? x.on, outside: p.outside_events ?? x.outside, plan: p.planned_sessions ?? x.plan,
+    on: p.on ?? x.on, outside: p.outside_events ?? x.outside, plan: p.planned_sessions ?? x.plan, again: p.again_min === undefined ? x.again : p.again_min || null,
     eventMin: lead(p.events, p.event_min, x.eventMin, REMINDERS.eventMin), dueMin: lead(p.due, p.due_min, x.dueMin, REMINDERS.dueMin),
     morningMin: lead(p.morning, at ? Number(at[1]) * 60 + Number(at[2]) : undefined, x.morningMin, REMINDERS.morningMin),
   }
@@ -162,7 +162,7 @@ const each = <K extends string, const V>(keys: readonly K[], v: V) => Object.fro
 export const SETTINGS_FORM = {
   timer: { focus_min: [1, 180], short_rest_min: [0, 60], long_rest_min: [0, 120], long_rest_every: [1, 12], auto_start_focus: 'on', auto_start_rest: 'on' },
   chores: { on: 'on', pick: ['order', 'random', 'choose'], keep_asking: 'on' },
-  reminders: { on: 'on', events: 'on', event_min: [0, 10_080], due: 'on', due_min: [0, 10_080], morning: 'on', morning_at: 'text', outside_events: 'on', planned_sessions: 'on' },
+  reminders: { on: 'on', events: 'on', event_min: [0, 10_080], due: 'on', due_min: [0, 10_080], morning: 'on', morning_at: 'text', outside_events: 'on', planned_sessions: 'on', again_min: [0, 60] },
   calendar: { time_zone: 'text', your_hours: 'week', work_hours: 'week', work_ledgers: 'names', us_holidays_off: 'on', days_ahead: [1, 28], order: ['done', 'rotate'], plan_past_due: 'on', session_min: [5, 480], session_max: [5, 480] },
   clerk: { may_start_ledgers: 'on', may_fold_ledgers: 'on', min_confidence: [0.5, 0.99], instructions_settings: ALLOW, instructions_recipes: ALLOW },
   computer: {

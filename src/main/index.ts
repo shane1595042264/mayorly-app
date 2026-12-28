@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, ringsAgain, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
@@ -1197,6 +1197,8 @@ function boot() {
       engine.act({ type: 'entry/update', id: entry.id, patch: { remindAt: Date.now() + laterMin(r) * 60_000 } })
     }
     ringer.answer(id)
+    // Answered here, it rings again nowhere. No act of a person's: it moves no desk and is nothing to undo.
+    if (entry && how !== 'later' && ringsAgain(st, r)) engine.dispatch({ type: 'entry/update', id: entry.id, patch: { heard: Date.now() } })
     if (how === 'start' && entry) {
       const to = switchToAction(st, { kind: 'entry', entry }) ?? (onDeskId(st) === entry.id && st.desk.status !== 'running' ? { type: 'desk/resume' as const } : null)
       if (to) engine.act(to, { cause: 'you', via: 'Started from its reminder' })

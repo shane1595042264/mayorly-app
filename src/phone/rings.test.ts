@@ -53,3 +53,21 @@ describe('reminders on the phone', () => {
     vi.useRealTimers()
   })
 })
+
+describe('one that rings until it is answered', () => {
+  it('leaves room for the reminders after it, and an answer here ends it', () => {
+    let s = world()
+    for (let i = 0; i < 6; i++) s = run(s, { type: 'entry/capture', text: `remind me to water fern ${i + 1} at ${i + 1}pm` })
+    s = run(s, { type: 'settings/update', patch: { reminders: { ...s.settings.reminders, again: 10, morningMin: null } } })
+    const all = ringAlarms(s, NOW)
+    expect(all.length).toBeLessThanOrEqual(RING_IDS.length)
+    expect(new Set(all.map((a) => a.title)).size).toBe(6)
+    expect(all.filter((a) => a.body.startsWith('Again')).length).toBe(6)
+    const acts: Action[] = []
+    const engine = { state: s, act: (a: Action) => void acts.push(a), dispatch: (a: Action) => void acts.push(a) }
+    answered(engine, 'done', { kind: 'remind', of: s.entries[0].id, when: NOW })
+    expect(acts.map((a) => a.type)).toEqual(['entry/update', 'entry/complete'])
+    answered(engine, 'later', { kind: 'remind', of: s.entries[0].id, when: NOW })
+    expect(acts).toHaveLength(3)
+  })
+})

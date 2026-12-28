@@ -234,7 +234,7 @@ export type Action =
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 /** What of an entry is changed by hand. */
-export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'repeat'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'heard' | 'repeat'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
 /** So many at once: a list longer than this is a file, and comes in pieces. */
 export const BATCH_MAX = 1000
 /** The most a ledger's aim for a week can be, minutes. */
@@ -1874,6 +1874,7 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
   const e = s.entries.find((x) => x.id === id)
   if (!e) return
   if (p.title !== undefined && p.title.trim()) e.title = p.title.trim()
+  if (typeof p.heard === 'number' && p.heard <= now) e.heard = Math.max(e.heard ?? 0, p.heard)
   const rang = e.remindAt && e.remindAt <= now ? wallClock(e.remindAt, s.settings.calendar.tz).minutes : null
   planPatch(e, p, s.settings.calendar.tz)
   if (p.repeat !== undefined) Object.assign(e, repeatSet(e, p.repeat, now, s.settings.calendar.tz, p.due !== undefined))

@@ -76,6 +76,10 @@ export const KNOBS: Record<string, Knob> = {
     get: (s) => s.reminders.morningMin ?? -1, put: (s, v) => ({ reminders: { ...s.reminders, morningMin: Number(v) < 0 ? null : Number(v) } }),
   },
   'reminders.outside': { title: 'Reminders for outside calendars', area: 'calendar', is: on, words: 'google calendar, notifications' },
+  'reminders.again': {
+    title: 'Ring again until I answer', area: 'calendar', is: one([[-1, 'No'], [5, 'After 5 min'], [10, 'After 10 min'], [15, 'After 15 min'], [30, 'After 30 min']]), words: 'reminder, repeat, persistent, nag, snooze, alarm, keep ringing, constant, annoying',
+    get: (s) => s.reminders.again ?? -1, put: (s, v) => ({ reminders: { ...s.reminders, again: Number(v) < 1 ? null : Number(v) } }),
+  },
   'reminders.plan': { title: 'Reminder as a planned session begins', area: 'calendar', is: on, words: 'schedule, notification, time to start' },
   'eyes.on': { title: 'Eye break', area: 'timer', is: on, words: '20 20 20, eyes, black screen, look away, rest my eyes', hotkey: 'eyes' },
   'eyes.force': {

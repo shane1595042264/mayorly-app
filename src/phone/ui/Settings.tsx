@@ -21,7 +21,7 @@ import { openShortcuts, siriAvailable } from '../siri'
 import { act, deviceId, useMayorly, useNow } from '../store'
 import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../textsize'
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
-import { leadsWith, leadWord } from '../../shared/ringer'
+import { againsWith, leadsWith, leadWord } from '../../shared/ringer'
 import { ScopedRow, useScopes } from './ScopedRow'
 import { useAllowed } from '../allowed'
 import { signedInDemo } from '../signedin'
@@ -411,6 +411,12 @@ function Reminders() {
             <select className="field lead" aria-label="What the day holds" value={r.morningMin ?? 'never'} onChange={(ev) => set({ morningMin: ev.target.value === 'never' ? null : Number(ev.target.value) })}>
               {hours.map((min) => <option key={min} value={min}>{`${Math.floor(min / 60) % 12 || 12}:${String(min % 60).padStart(2, '0')} ${min < 720 ? 'AM' : 'PM'}`}</option>)}
               <option value="never">Never</option>
+            </select>
+          </label>
+          <label className="row"><span className="row-main"><span className="row-title">Ring again until I answer</span><span className="row-sub wrap">A task's reminder, three times more at most</span></span>
+            <select className="field lead" aria-label="Ring again until I answer" value={r.again ?? 'never'} onChange={(ev) => set({ again: ev.target.value === 'never' ? null : Number(ev.target.value) })}>
+              <option value="never">No</option>
+              {againsWith(r.again).map((min) => <option key={min} value={min}>After {min} min</option>)}
             </select>
           </label>
         </>}

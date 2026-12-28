@@ -36,6 +36,9 @@ export const leadWord = (min: number | null, now = 'As it begins'): string => {
   return `${n === 1 ? (of === 'hour' ? 'An' : 'A') : n} ${of}${n === 1 ? '' : 's'} before`
 }
 
+/** How long until it rings again, as it is chosen; `is`, set by voice or an agent, is among them. */
+export const againsWith = (is: number | null | undefined): number[] => [...new Set([5, 10, 15, 30, ...(typeof is === 'number' ? [is] : [])])].sort((a, b) => a - b)
+
 export interface RingShell {
   state: () => MayorlyState
   now: () => Epoch
@@ -115,7 +118,7 @@ export class Ringer {
       if (this.kept.rung.includes(r.id) || this.up.some((x) => x.id === r.id) || !ringStands(s, r)) continue
       this.kept.rung.push(r.id)
       // Its session begins and it is what is being done.
-      if (r.kind === 'plan' && r.of === working) continue
+      if ((r.kind === 'plan' || r.first) && r.of === working) continue
       const late = missed && now - r.at > LATE_MS
       // The morning's word at three in the afternoon is still the day's; one of yesterday's is not.
       if (r.kind === 'day' && now - r.at > 8 * 60 * 60_000) continue

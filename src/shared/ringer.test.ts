@@ -103,6 +103,23 @@ describe('reminders on a computer', () => {
     expect(w.sounds.filter((x) => x === 'call mom')).toHaveLength(2)
   })
 
+  it('rings again until somebody answers, on any device, and not for what is being done', () => {
+    const { w, run, open } = world()
+    const r = open()
+    r.tick()
+    run({ type: 'settings/update', patch: { reminders: { ...w.s.settings.reminders, again: 10 } } })
+    run({ type: 'entry/capture', text: 'remind me to water the ferns at 3pm' })
+    const id = w.s.entries.at(-1)!.id
+    const at = Date.UTC(2026, 11, 28, 15, 0)
+    for (const min of [0, 5, 10]) (w.now = at + min * MIN), r.tick()
+    expect([w.sounds.length, w.up.length, w.up[0].says]).toEqual([2, 1, 'Again, from 3 PM'])
+    // Answered on a phone meanwhile: the card goes, and nothing comes after it.
+    w.now = at + 12 * MIN
+    run({ type: 'entry/update', id, patch: { heard: w.now } })
+    for (const min of [12, 20, 30, 40]) (w.now = at + min * MIN), r.tick()
+    expect([w.sounds.length, w.up.length]).toEqual([2, 0])
+  })
+
   it('says nothing of a planned session that is what is being done', () => {
     const { w, run, open } = world()
     w.s.settings.reminders = { ...w.s.settings.reminders, plan: true }

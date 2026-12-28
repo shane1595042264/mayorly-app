@@ -26,7 +26,11 @@ export interface Ring {
   of: Id | null
   /** The second line: "in 10 minutes, 3 PM". */
   says: string
+  /** It has rung before and nobody answered: when it first did. */
+  first?: Epoch
 }
+/** So many times more, where it rings until it is answered: a phone has room for so few, and past that it is only noise. */
+export const AGAIN_MOST = 3
 
 const MIN = 60_000
 const DAY = 86_400_000
@@ -66,8 +70,17 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
   if (!r?.on || to <= from) return []
   const tz = s.settings.calendar.tz
   const out: Ring[] = []
-  const put = (kind: RingKind, at: Epoch, when: Epoch, title: string, of: Id | null, says: string) => {
-    if (at > from && at <= to) out.push({ id: `${kind}:${of ?? dayAt(when, tz)}:${at}`, kind, at, when, title: cut(title, 160), of, says })
+  const put = (kind: RingKind, at: Epoch, when: Epoch, title: string, of: Id | null, says: string, first?: Epoch) => {
+    if (at > from && at <= to) out.push({ id: `${kind}:${of ?? dayAt(when, tz)}:${at}`, kind, at, when, title: cut(title, 160), of, says, ...(first ? { first } : {}) })
+  }
+  /** A task's own, and again for as long as nobody has answered it anywhere. */
+  const task = (e: Entry, kind: 'remind' | 'due', at: Epoch, when: Epoch, says: string) => {
+    put(kind, at, when, e.title, e.id, says)
+    if (!r.again || (e.heard && e.heard >= at)) return
+    for (let i = 1; i <= AGAIN_MOST; i++) {
+      const next = at + i * r.again * MIN
+      put(kind, next, when, e.title, e.id, kind === 'remind' ? `Again, from ${clockText(at, tz)}` : next <= when ? `Again: due ${ahead(when - next).toLowerCase()}, ${clockText(when, tz)}` : `Again: it was due at ${clockText(when, tz)}`, at)
+    }
   }
   for (const e of s.entries) {
     if (e.doneAt !== null) continue
@@ -75,11 +88,11 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
     for (const x of e.repeat ? comings(e, to, tz) : [e]) {
       const due = x.due && timed(x.due, tz) ? x.due : null
       // Asked for by hand, it stands for the word before the due as well.
-      if (x.remindAt) put('remind', x.remindAt, x.remindAt, e.title, e.id, due && due > x.remindAt ? `Due ${clockText(due, tz)}` : x.due && !due && dayAt(x.due, tz) > dayAt(x.remindAt, tz) ? 'You asked to be reminded' : clockText(x.remindAt, tz))
+      if (x.remindAt) task(e, 'remind', x.remindAt, x.remindAt, due && due > x.remindAt ? `Due ${clockText(due, tz)}` : x.due && !due && dayAt(x.due, tz) > dayAt(x.remindAt, tz) ? 'You asked to be reminded' : clockText(x.remindAt, tz))
       else if (due && r.dueMin !== null) {
         const early = due - r.dueMin * MIN
         const at = early <= e.createdAt + NEAR_MS ? due : early
-        put('due', at, due, e.title, e.id, at === due ? `Due now, ${clockText(due, tz)}` : `Due ${ahead(due - at).toLowerCase()}, ${clockText(due, tz)}`)
+        task(e, 'due', at, due, at === due ? `Due now, ${clockText(due, tz)}` : `Due ${ahead(due - at).toLowerCase()}, ${clockText(due, tz)}`)
       }
     }
   }
@@ -135,10 +148,13 @@ export function ringsOf(s: MayorlyState, from: Epoch, to: Epoch): Ring[] {
 /** So long an event's word stands with nobody to answer it: five minutes past its beginning. The rest stand until they are answered, an hour at most. */
 export const ringGoes = (r: Ring): Epoch => (r.kind === 'event' ? r.when + 5 * MIN : r.at + 60 * MIN)
 
+/** An answer to it counts on every device, and is worth keeping: it would ring again. */
+export const ringsAgain = (s: MayorlyState, r: Pick<Ring, 'kind' | 'of'>): boolean => !!s.settings.reminders.again && r.of !== null && (r.kind === 'remind' || r.kind === 'due')
+
 /** Whether it is still worth saying: the task is open, the event still there and at that time. */
 export function ringStands(s: MayorlyState, r: Ring): boolean {
   if (r.kind === 'event') return (r.of !== null && eventAt(s, r.of)?.start === r.when) || s.calendar.external.some((x) => x.id === r.of && x.start === r.when)
-  return r.of === null || s.entries.some((e) => e.id === r.of && e.doneAt === null)
+  return r.of === null || s.entries.some((e) => e.id === r.of && e.doneAt === null && !(r.first && e.heard && e.heard >= r.first))
 }
 
 /** What "remind me ..." comes to: a task and the moment it rings. */

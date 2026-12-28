@@ -33,9 +33,17 @@ export const EYE_IDS = Array.from({ length: EYES_MAX * 2 }, (_, i) => 1101 + i)
 export const RING_IDS = Array.from({ length: 12 }, (_, i) => 1201 + i)
 const RINGS_AHEAD_MS = 14 * 86_400_000
 
+/** One that rings again until it is answered would take the room of the ones after it: only the two that come first do so here, and the next as Mayorly is opened again. */
+function roomFor(rings: Ring[]): Ring[] {
+  const again = new Set<string>()
+  const of = (r: Ring) => `${r.of}:${r.first ?? r.at}`
+  for (const r of rings) if (r.first && again.size < 2) again.add(of(r))
+  return rings.filter((r) => !r.first || again.has(of(r))).slice(0, RING_IDS.length)
+}
+
 /** The reminders to come (core/reminders.ts), on every device alike: what a computer asleep would say late rings here on time. */
 export const ringAlarms = (s: MayorlyState, now: number): Alarm[] =>
-  ringsOf(s, now, now + RINGS_AHEAD_MS).slice(0, RING_IDS.length).map((r, i) => ({
+  roomFor(ringsOf(s, now, now + RINGS_AHEAD_MS)).map((r, i) => ({
     id: RING_IDS[i], title: r.title, body: r.says, schedule: { at: new Date(r.at), allowWhileIdle: true },
     // No chime of its own in the app yet: iOS plays its own.
     sound: 'ring.wav', interruptionLevel: 'timeSensitive', threadIdentifier: 'reminders',

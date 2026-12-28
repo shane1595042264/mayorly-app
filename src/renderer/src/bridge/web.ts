@@ -1,7 +1,7 @@
 import { exported } from '../../../shared/export'
 import { IMPORT_TYPES, textOf } from '../../../shared/import'
 import {
-  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction,
+  accountCopy, clearing, deskEntry, firstRunState, migrate, nextChore, randomTask, reduce, ringsAgain, scheduledNow, shownChore, RULE_HOTKEY, SLEEP_GAP_MS, switchToAction,
   type Action, type HotkeyAction, type HudEvent, type MayorlyState,
 } from '@core/index'
 import type { GoogleAccount } from '../../../shared/gcal'
@@ -386,6 +386,7 @@ export function createWebBridge(): Bridge {
       byHand({ type: 'entry/update', id: entry.id, patch: { remindAt: Date.now() + laterMin(r) * 60_000 } })
     }
     ringer.answer(id)
+    if (entry && how !== 'later' && ringsAgain(state, r)) dispatch({ type: 'entry/update', id: entry.id, patch: { heard: Date.now() } })
     const to = how === 'start' && entry ? switchToAction(state, { kind: 'entry', entry }) : how === 'done' && entry ? { type: 'entry/complete' as const, id: entry.id } : null
     if (to) byHand(to)
     else if (how === 'see') run('go:Flow')

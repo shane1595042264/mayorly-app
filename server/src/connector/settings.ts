@@ -34,6 +34,7 @@ export const settingsShape = {
     on: on.describe('Whether anything rings.'), events: on.describe('Before an event begins.'), event_min: min(0, 10_080).describe('So many minutes before it.'),
     due: on.describe('Before the time a task is due.'), due_min: min(0, 10_080).describe('So many minutes before it.'), morning: on.describe('Once in the morning, what is due that day.'),
     morning_at: z.string().max(64).optional().describe('When that is, such as 09:00.'), outside_events: on.describe('Events of outside calendars ring too.'), planned_sessions: on.describe('As a session the calendar planned begins.'),
+    again_min: min(0, 60).describe('A reminder of a task that nobody answers rings again after so many minutes, three times at most. 0: it rings once.'),
   }).optional().describe('What rings, and how far ahead.'),
   calendar: z.strictObject({
     time_zone: z.string().max(64).optional().describe('An IANA zone, such as America/Chicago.'),

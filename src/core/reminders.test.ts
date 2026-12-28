@@ -141,3 +141,41 @@ describe('what rings', () => {
     expect(dayAhead(s, '2026-12-29')).toEqual({ late: ['send the form'], due: ['pay the rent'], events: [], birthdays: [] })
   })
 })
+
+describe('one that rings until it is answered', () => {
+  const again = (s: MayorlyState, min: number | null) => run(s, { type: 'settings/update', patch: { reminders: { ...s.settings.reminders, again: min, morningMin: null } } })
+  const rung = (s: MayorlyState) => ringsOf(s, NOW, at(29, 12)).map((r) => `${new Date(r.at).toISOString().slice(11, 16)} ${r.says}`)
+
+  it('rings three times more, says since when, and only where somebody chose it', () => {
+    let s = run(start(), { type: 'entry/capture', text: 'remind me to call the plumber at 5pm' })
+    expect(rung(again(s, null))).toHaveLength(1)
+    s = again(s, 10)
+    expect(rung(s)).toEqual(['22:00 5 PM', '22:10 Again, from 5 PM', '22:20 Again, from 5 PM', '22:30 Again, from 5 PM'])
+    // Every one has a name of its own, or a computer would take the second for one that has rung.
+    expect(new Set(ringsOf(s, NOW, at(29, 12)).map((r) => r.id)).size).toBe(4)
+  })
+
+  it('counts down to a due and says when it has passed', () => {
+    const s = again(run(start(), { type: 'entry/capture', text: 'send the form by 5pm' }), 15)
+    expect(rung(s)).toEqual(['21:30 Due in 30 minutes, 5 PM', '21:45 Again: due in 15 minutes, 5 PM', '22:00 Again: due now, 5 PM', '22:15 Again: it was due at 5 PM'])
+  })
+
+  it('is over once it is answered, and rings anew when it is put off', () => {
+    let s = again(run(start(), { type: 'entry/capture', text: 'remind me to call the plumber at 5pm' }), 10)
+    const id = s.entries.at(-1)!.id
+    const second = ringsOf(s, NOW, at(29, 12))[1]
+    expect(ringStands(s, second)).toBe(true)
+    s = run(s, { type: 'entry/update', id, patch: { heard: at(28, 17) + 60_000 } }, at(28, 17) + 60_000)
+    expect(ringStands(s, second)).toBe(false)
+    expect(rung(s)).toEqual(['22:00 5 PM'])
+    s = run(s, { type: 'entry/update', id, patch: { remindAt: at(28, 18) } }, at(28, 17) + 60_000)
+    expect(rung(s)).toHaveLength(4)
+    // Nobody has answered what has not rung yet.
+    expect(run(s, { type: 'entry/update', id, patch: { heard: at(28, 23) } }).entries.at(-1)!.heard).toBe(at(28, 17) + 60_000)
+  })
+
+  it('leaves an event to ring once', () => {
+    const s = again(run(start(), { type: 'calendar/event-add', title: 'Dentist', start: at(28, 15), end: at(28, 16) }), 10)
+    expect(rung(s)).toEqual(['19:50 In 10 minutes, 3 PM'])
+  })
+})
