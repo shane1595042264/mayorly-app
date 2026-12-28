@@ -18,10 +18,13 @@ import { sfx } from '../lib/sound'
 import { useHudEvents, useNow } from '../store'
 import { ARM_OF_ACTION, onArm, onPick, pointArm, takeArmHint, takePickHint, type Arm, digitOf } from './arms'
 import { tip } from '../lib/tips'
+import { useDialog } from '../lib/a11y'
 
 interface Opt {
   key: string
   label: string
+  /** What it is read out as, where the label is a code. */
+  says?: string
   /** The digit that picks it; 0 is the couch. Defaults to its place in the arm. */
   n?: number
   meta?: string
@@ -136,6 +139,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
     const ledgerArm: Opt[] = s.ledgers.map((l, i) => ({
       key: l.id,
       label: l.code,
+      says: l.name,
       n: i + 1,
       icon: <span style={{ ...ledgerVars(l), color: 'var(--ledger)' }}><Glyph name={l.glyph} size={22} /></span>,
       current: l.id === ledgerId,
@@ -145,6 +149,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
     ledgerArm.push({
       key: 'couch',
       label: 'COUCH',
+      says: 'The couch',
       n: 0,
       icon: <ArtIcon id="icon.couch" size={22} fallback={<Couch size={22} weight="light" />} />,
       current: onCouch,
@@ -238,6 +243,11 @@ export function PlusMenu({ s, close, open, stage }: Props) {
       sfx.tick()
     })
   }, [])
+  // The arm you are on has the focus, so a reader says its items as the cursor goes along them; every key is heard on the window.
+  const menu = useRef<HTMLDivElement>(null)
+  // Tab is the menu's own key for the deck, so it does not go round in here.
+  useDialog(menu, { modal: false })
+  useEffect(() => document.getElementById(`plus-${arm}`)?.focus({ preventScroll: true }), [arm])
   const [cursor, setCursor] = useState<Record<Arm, number>>(() => ({ ledger: 0, entry: 0, mode: 0, orders: 0 }))
 
   // Keep each arm's cursor on its current option when the menu opens or the current changes. The
@@ -362,7 +372,12 @@ export function PlusMenu({ s, close, open, stage }: Props) {
 
   return (
     <motion.div
+      ref={menu}
       className="plus"
+      role="dialog"
+      aria-modal="true"
+      aria-label={v ? 'Swap menu' : 'Start something'}
+      tabIndex={-1}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.18 } }}
@@ -435,7 +450,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
           empty="No ledgers yet. Write one in the deck."
           onHover={(i) => { setArm('ledger'); setCursor((c) => ({ ...c, ledger: i })) }} onApply={applyOpt} />
         <ArmView id="entry" title="Entry" keyHint={keyLabel(keysFor('plus.entry', s.settings)[0] ?? '')} active={arm === 'entry'} opts={arms.entry} cursor={cursor.entry}
-          empty={onCouch ? 'The couch list is empty. Add something in the deck.' : ledger ? `Nothing open in ${ledger.code}. Capture with ${hotkeyLabel(s.settings.hotkeys.capture)}.` : 'Flow is empty.'}
+          empty={onCouch ? 'The couch list is empty. Add something in the deck.' : ledger ? `Nothing open in ${ledger.code}.${s.settings.hotkeys.capture ? ` Capture with ${hotkeyLabel(s.settings.hotkeys.capture)}.` : ''}` : 'Flow is empty.'}
           onHover={(i) => { setArm('entry'); setCursor((c) => ({ ...c, entry: i })) }} onApply={applyOpt} />
         <ArmView id="mode" title="Mode" keyHint={keyLabel(keysFor('plus.mode', s.settings)[0] ?? '')} active={arm === 'mode'} opts={arms.mode} cursor={cursor.mode}
           empty=""
@@ -471,20 +486,35 @@ function ArmView(props: {
   onApply: (o: Opt) => void
 }) {
   const { id, title, keyHint, active, opts, cursor, empty, onHover, onApply } = props
+  // The orders are done as they are picked, the other arms hold a choice.
+  const [list, item] = id === 'orders' ? (['menu', 'menuitem'] as const) : (['listbox', 'option'] as const)
   return (
-    <section className={`arm arm-${id} ${active ? 'active' : ''}`} aria-label={title} style={{ translate: ARM_AT[id] }}>
+    <section className={`arm arm-${id} ${active ? 'active' : ''}`} style={{ translate: ARM_AT[id] }}>
       <header className="arm-title caps">
         <span className="key">{keyHint}</span>
         {title}
       </header>
       {opts.length === 0 && empty && <p className="arm-empty">{empty}</p>}
-      <div className="arm-opts" role="listbox">
+      <div
+        className="arm-opts"
+        id={`plus-${id}`}
+        role={list}
+        tabIndex={active ? 0 : -1}
+        aria-label={opts.length ? title : `${title}. ${empty}`}
+        aria-orientation={id === 'ledger' || id === 'orders' ? 'horizontal' : 'vertical'}
+        aria-activedescendant={opts[cursor] ? `plus-${id}-${cursor}` : undefined}
+      >
         {opts.map((o, i) => (
           <button
             key={o.key}
-            role="option"
-            aria-selected={o.current}
+            id={`plus-${id}-${i}`}
+            role={item}
+            aria-selected={item === 'option' ? !!o.current : undefined}
+            aria-label={[o.says ?? o.label, o.meta].filter(Boolean).join(', ')}
+            tabIndex={-1}
             disabled={o.disabled}
+            // The arm keeps the focus, whatever is pressed in it.
+            onMouseDown={(e) => e.preventDefault()}
             className={`opt ${o.current ? 'current' : ''} ${active && i === cursor ? 'cursor' : ''}`}
             onMouseEnter={() => onHover(i)}
             onClick={() => onApply(o)}

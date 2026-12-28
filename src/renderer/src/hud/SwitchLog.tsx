@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
 import { ArrowRight } from '@phosphor-icons/react'
+import { useDialog } from '../lib/a11y'
 import { hotkeyLabel } from '../lib/keys'
 import { CAUSE_LABEL, endLabel, type SwitchRecord } from '../../../shared/switchlog'
 import { bridge } from '../bridge'
@@ -49,7 +50,7 @@ export function SwitchLogApp() {
 export function SwitchLog({ close, hotkey, style, where = 'below' }: { close: () => void; hotkey: string; style?: CSSProperties; where?: 'below' | 'above' | 'beside' }) {
   const list = useSwitches()
   const box = useRef<HTMLElement>(null)
-  useEffect(() => box.current?.focus(), [])
+  useDialog(box, { modal: false })
   const from = where === 'above' ? 8 : where === 'beside' ? 0 : -8
   return (
     <motion.section
@@ -73,13 +74,14 @@ export function SwitchLog({ close, hotkey, style, where = 'below' }: { close: ()
     >
       <header className="switch-log-head">
         <h2 className="switch-log-title">Switch log</h2>
-        <span className="switch-log-hint">{hotkeyLabel(hotkey)} or Esc closes</span>
+        <span className="switch-log-hint">{hotkey ? `${hotkeyLabel(hotkey)} or Esc` : 'Esc'} closes</span>
       </header>
       {list && list.length === 0 && (
         <p className="switch-log-empty">No switches yet. Each time the desk changes task, it lands here with what moved it.</p>
       )}
       {list && list.length > 0 && (
-        <ol className="switch-log-list">
+        // A stop of its own, so the arrows scroll it.
+        <ol className="switch-log-list" tabIndex={0} aria-label="Switches, the newest first">
           {list.map((r) => (
             <li key={r.id} className={`switch-log-row cause-${r.cause} ${r.kept ? 'kept' : ''}`}>
               <div className="switch-log-meta">

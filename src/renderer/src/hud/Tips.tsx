@@ -156,7 +156,7 @@ export function Tips({ enabled, tips, hotkeys, rules, talk, eyes }: { enabled: b
 
   const kicker = !shown ? '' : shown.state === 'nice' ? 'Nice.' : shown.state === 'off' ? 'Tips off' : shown.state === 'force-off' ? 'Force mode off' : shown.state === 'force-on' ? 'Force mode on' : shown.forced ? 'Use the key' : 'Tip'
   return (
-    <div className="tip-layer" aria-live="polite">
+    <div className="tip-layer">
       <AnimatePresence>
         {enabled && shown && (
           <motion.div
@@ -176,9 +176,11 @@ export function Tips({ enabled, tips, hotkeys, rules, talk, eyes }: { enabled: b
             </div>
             <p className="tip-does">{shown.state === 'tip' || shown.state === 'nice' ? shown.does : shown.state === 'off' ? 'No more tips. Clicks work as they always have.' : shown.state === 'force-off' ? 'Clicks work again. The tips still show.' : 'A click a key does now waits for the key.'}</p>
             {shown.state === 'tip' && shown.forced && <p className="tip-forced">Force mode: the click did nothing. Press the key.</p>}
+            {/* With no key of their own they are turned in Settings, and it says so: a click that does nothing must never be the only way. */}
             <p className="tip-off">
-              <span><kbd className="mono">{hotkeyLabel(hotkeys.tipsForce)}</kbd> force mode {tips.force ? 'off' : 'on'}</span>
-              <span><kbd className="mono">{hotkeyLabel(hotkeys.tips)}</kbd> tips {tips.on ? 'off' : 'on'}</span>
+              {hotkeys.tipsForce && <span><kbd className="mono">{hotkeyLabel(hotkeys.tipsForce)}</kbd> force mode {tips.force ? 'off' : 'on'}</span>}
+              {hotkeys.tips && <span><kbd className="mono">{hotkeyLabel(hotkeys.tips)}</kbd> tips {tips.on ? 'off' : 'on'}</span>}
+              {!hotkeys.tips && !hotkeys.tipsForce && <span>Settings, Hotkeys turns tips off</span>}
             </p>
           </motion.div>
         )}

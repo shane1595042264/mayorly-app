@@ -5,6 +5,7 @@ import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import type { EyeRing } from '../../../shared/eyes'
 import { REST_COLOR } from '../../../shared/impact'
 import { bridge } from '../bridge'
+import { say, useDeskSaid } from '../lib/a11y'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 import { dispatch, useEyeRing, useMayorly, useNow, useVoiceLight } from '../store'
@@ -51,12 +52,14 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
     const next = nextBlock(s, now)
     const entry = next ? s.entries.find((e) => e.id === next.entryId) : null
     // The wall clock and the next block in one format, the clock's.
+    const plus = s.settings.hotkeys.plus
+    const how = plus ? `${hotkeyLabel(plus)} to deploy.` : 'Nothing runs.'
     const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: s.settings.calendar.tz || undefined }).format(t)
     return {
       time: fmt(now),
       title: entry && next ? `Next: ${entry.title}` : 'Desk idle',
       code: null,
-      state: entry && next ? `At ${fmt(Math.max(next.start, now))}. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.` : `${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.`,
+      state: entry && next ? `At ${fmt(Math.max(next.start, now))}. ${how}` : how,
       counts: [`${today} today`],
       gone: null,
       fill: REST_COLOR,
@@ -213,6 +216,7 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
       if (!n.immersive) return
       clearTimeout(t)
       setLine(n.text)
+      say(n.text)
       t = setTimeout(() => setLine(null), n.stay ?? 5000)
     })
     return () => {
@@ -264,6 +268,8 @@ export function Immersive({ s, close }: { s: MayorlyState; close: () => void }) 
     return () => window.removeEventListener('keydown', onKey)
   }, [s, close])
 
+  // The pet, which says the desk's news, is hidden meanwhile.
+  useDeskSaid(s)
   const deaf = useVoiceLight()?.deaf ?? null
   const eye = useEyeRing()
   const face = faceOf(s, now, here)

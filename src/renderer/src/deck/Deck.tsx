@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { ChatCircleText, X } from '@phosphor-icons/react'
 import { balance, type MayorlyState } from '@core/index'
@@ -8,7 +8,7 @@ import { useShownCoins } from '../lib/coinView'
 import { hasCalendarAsk, onCalendarAsk } from '../lib/calendarAsk'
 import { onDeckTab, takeDeckTab, takeNews } from '../lib/deckTab'
 import { sfx } from '../lib/sound'
-import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
+import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
 import { current } from '../store'
 import { AiTab } from './AiTab'
 import { CalendarTab } from './CalendarTab'
@@ -25,6 +25,7 @@ import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
 import { dropMarks } from '../lib/marks'
 import { UndoBar } from './UndoBar'
+import { stepIn, useDialog } from '../lib/a11y'
 
 const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Record', 'AI', 'Settings'] as const
 /** Leisure has no tab of its own: it is behind the sofa in the Shelf's room, and asked for by its name as the tabs are. */
@@ -78,7 +79,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
   const newsOpen = useRef(false)
   newsOpen.current = !!news || !!feedback
   const panel = useRef<HTMLElement>(null)
-  useEffect(() => panel.current?.focus(), [])
+  useDialog(panel)
   const reduce = useReducedMotion()
 
   /** Which way the last tab change went: the new page slides in from that side. */
@@ -88,6 +89,16 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
     remembered = t
     setTabState(t)
     sfx.tick()
+  }
+
+  // The row of tabs is one stop for Tab, and the arrows go along it from there.
+  const alongTabs = (e: ReactKeyboardEvent) => {
+    const to = e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ? null : stepIn(e.key, TABS.indexOf(under(tab)), TABS.length)
+    if (to === null) return
+    e.preventDefault()
+    e.stopPropagation()
+    setTab(TABS[to])
+    document.getElementById(`tab-${TABS[to]}`)?.focus()
   }
 
   // The sofa in the Shelf's room, and the way back.
@@ -131,7 +142,8 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.18 } }}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
+      // Not the second press of a double click on the tomato, whose first one opened it.
+      onMouseDown={(e) => e.target === e.currentTarget && e.detail < 2 && close()}
     >
       {/* Flat at rest: no tilt and no lean toward the pointer, since any 3D turn resamples the
           founder's sprites inside. It still comes up out of the screen as it opens; at z 0 Motion
@@ -150,26 +162,26 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
       >
         <header className="deck-head">
           <span className="deck-mark caps">Mayorly</span>
-          <nav className="tabs" role="tablist">
-            <span className="key">Q</span>
+          <div className="tabs" role="tablist" aria-label="Pages of the deck" onKeyDown={alongTabs}>
+            <span className="key" aria-hidden="true">{keyLabel(keysFor('deck.prevTab', s.settings)[0] ?? '')}</span>
             {TABS.map((t, i) => (
-              <button key={t} id={`tab-${t}`} role="tab" aria-selected={under(tab) === t} aria-controls="deck-panel" className={`tab caps ${under(tab) === t ? 'on' : ''}`} onClick={() => setTab(t)} {...tip('deck.tab', `open ${t}`, String(i + 1))}>
+              <button key={t} id={`tab-${t}`} role="tab" aria-selected={under(tab) === t} tabIndex={under(tab) === t ? 0 : -1} aria-controls="deck-panel" className={`tab caps ${under(tab) === t ? 'on' : ''}`} onClick={() => setTab(t)} {...tip('deck.tab', `open ${t}`, String(i + 1))}>
                 {t}
                 <span className="tab-n mono num" aria-hidden="true">{i + 1}</span>
                 {under(tab) === t && <motion.i layoutId="tab-bar" className="tab-bar" />}
               </button>
             ))}
-            <span className="key">E</span>
-          </nav>
+            <span className="key" aria-hidden="true">{keyLabel(keysFor('deck.nextTab', s.settings)[0] ?? '')}</span>
+          </div>
           <button className="deck-feedback" onClick={() => setFeedback({ shot: null })} aria-label="Send feedback">
             <ChatCircleText size={16} />
             <span className="caps">Feedback</span>
           </button>
-          <span className="deck-balance">
+          <span className="deck-balance" role="img" aria-label={`${balance(s)} coins`}>
             <span className="mono num">{shownCoins.toLocaleString()}</span>
             <span className="caps dim">Coins</span>
           </span>
-          <button className="deck-close" onClick={close} aria-label="Close deck" {...tip('deck.close', 'close the deck')}>
+          <button className="deck-close" onClick={close} aria-label="Close the deck" {...tip('deck.close', 'close the deck')}>
             <X size={18} />
           </button>
         </header>
