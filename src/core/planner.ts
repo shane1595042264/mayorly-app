@@ -1,6 +1,7 @@
 import { spentOn } from './logindex'
 import type { Block, Entry, Id, MayorlyState, Mode, Plan, Superset } from './model'
 import { dayEdges, dayPlace, isTodays } from './day'
+import { waitingOf } from './facts'
 import { timersOf } from './scope'
 
 // The planner decides what the desk does next. It never touches time or coins;
@@ -8,9 +9,12 @@ import { timersOf } from './scope'
 
 const MIN = 60_000
 
+/** The flow: what is open, in its order, but for what waits for something or for some day (facts.ts). */
 export function openFlow(s: MayorlyState): Entry[] {
-  return s.entries.filter((e) => e.doneAt === null).sort((a, b) => a.order - b.order)
+  return s.entries.filter((e) => e.doneAt === null && !e.wait).sort((a, b) => a.order - b.order)
 }
+/** All that is open, those that wait at the end: to look among, never to go on to by itself. */
+export const openTasks = (s: MayorlyState): Entry[] => [...openFlow(s), ...waitingOf(s)]
 
 /** Put off until another day: the desk does not go on to it by itself before then. */
 export const putOff = (e: Pick<Entry, 'notBefore'>, now: number | undefined): boolean => now !== undefined && !!e.notBefore && e.notBefore > now

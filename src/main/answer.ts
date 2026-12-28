@@ -285,7 +285,7 @@ export function makeAnswers(o: AnswersDeps) {
   }
   const read = (): string | null => ((a) => (a ? o.read(a.pieces) : 'There is no answer yet'))(asks.last())
   function open(url: unknown) {
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) void shell.openExternal(url)
+    if (typeof url === 'string' && /^(?:https?:\/\/|mailto:)/i.test(url)) void shell.openExternal(url)
   }
 
   for (const what of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(what as 'display-added', () => {

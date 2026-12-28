@@ -1225,3 +1225,9 @@ body.effects { background: transparent; }
   .cashin-spark, .cashin-chip { display: none; }
   .cashin-total { animation-name: impact-words-still; }
 }
+
+/* Where one left off: one line over the notes. */
+.drawer-next { display: flex; align-items: center; gap: 10px; }
+.drawer-next > .caps { flex: none; font-size: 12px; color: var(--ink-3); }
+.drawer-next > input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); background: rgb(0 0 0 / 0.25); color: var(--ink); font: inherit; font-size: 14px; }
+.drawer-next > input:focus-visible { border-color: var(--accent); outline: none; }

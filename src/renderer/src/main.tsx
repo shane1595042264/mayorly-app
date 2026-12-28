@@ -11,6 +11,8 @@ import { ImmersiveApp } from './hud/Immersive'
 import { EffectsApp } from './hud/Effects'
 import { EyesApp } from './hud/Eyes'
 import { ErrorBoundary } from './lib/ErrorBoundary'
+import { openLinksWith } from './lib/Linked'
+import { openLink } from './deck/cardParts'
 import { wearOwnFont } from './lib/ownFont'
 import './styles/base.css'
 import './styles/hud.css'
@@ -24,6 +26,7 @@ import './styles/ownfont.css'
 // ?switchlog its switch log, ?chore the chore a rest asks for, ?immersive the full screen timer on either desktop, ?answer
 // the window with an AI's answer and ?eyes a black screen of the eye break: the same bundle, one job each, nothing else.
 wearOwnFont()
+openLinksWith(openLink)
 const params = new URLSearchParams(location.search)
 const caption = params.has('caption')
 const effects = params.has('effects')

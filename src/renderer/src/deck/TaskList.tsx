@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ArrowBendUpRight, Bell, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
+import { ArrowBendUpRight, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, Lightning, ListChecks, Note, Play, Repeat, Trash, X } from '@phosphor-icons/react'
 import {
   entrySpentMs, entryTomatoes, oftenSaid, putOff, ringSaid, span, tomorrowIn, usualLength, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
+import { tasksMarkdown } from '../../../shared/export'
 import { isEnter } from '../../../shared/ime'
+import { linksIn } from '../../../shared/links'
+import { say } from '../lib/a11y'
 import { cycleLedger, reveal, useListKeys, type ListKey } from '../lib/listkeys'
 import { keymapOpen, keyLabel, keysFor } from '../lib/keymap'
 import { holdMarks } from '../lib/marks'
@@ -14,6 +17,8 @@ import { tip } from '../lib/tips'
 import { dispatch } from '../store'
 import { CueCount, CueToggle, Cues } from './Cues'
 import { DueChip, DuePop, OftenField, OftenPop, WhenField } from './DueBox'
+import { openLink } from '../lib/Linked'
+import { FactChips, TagsField, TagsPop, WaitField, WaitPop } from './FactBoxes'
 import { LedgerSelect } from './LedgerSelect'
 import { NotesAndSteps } from '../hud/Drawer'
 import { Tomatoes } from './Tomatoes'
@@ -34,6 +39,13 @@ export interface TaskList {
   /** Whose box for how often it comes back is up. */
   often: Id | 'marks' | null
   setOften: (id: Id | 'marks' | null) => void
+  /** Whose tags are being typed, and whose wait. */
+  tags: Id | 'marks' | null
+  setTags: (id: Id | 'marks' | null) => void
+  wait: Id | 'marks' | null
+  setWait: (id: Id | 'marks' | null) => void
+  /** A press on a tag shows only what has it, where the list can. */
+  onTag?: (tag: string) => void
   toggleOpen: (id: Id) => void
   toggleMark: (id: Id) => void
   /** The row the keys are on. */
@@ -46,12 +58,14 @@ export interface TaskList {
 }
 
 /** `more`: what this list does with a key itself; false for one it leaves to every list of tasks. */
-export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => boolean | void, enabled = true): TaskList {
+export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => boolean | void, enabled = true, onTag?: (tag: string) => void): TaskList {
   const [marked, setMarked] = useState<ReadonlySet<Id>>(new Set())
   const [open, setOpen] = useState<Id | null>(null)
   const [rename, setRename] = useState({ id: '', n: 0 })
   const [due, setDue] = useState<Id | 'marks' | null>(null)
   const [often, setOften] = useState<Id | 'marks' | null>(null)
+  const [tags, setTags] = useState<Id | 'marks' | null>(null)
+  const [wait, setWait] = useState<Id | 'marks' | null>(null)
   // What is gone from the list is no longer marked.
   const marks = useMemo(() => (ids.every((id) => !marked.has(id)) ? new Set<Id>() : new Set(ids.filter((id) => marked.has(id)))), [ids.join(), marked])
   const now = useRef({ marks, ids })
@@ -92,6 +106,11 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
     // Its sheet has the box already.
     else if (action === 'list.due') { if (!marks.size && open === e.id) sheetDue(e.id)?.focus(); else setDue(marks.size ? 'marks' : e.id) }
     else if (action === 'list.often') setOften(marks.size ? 'marks' : e.id)
+    else if (action === 'list.tags') setTags(marks.size ? 'marks' : e.id)
+    else if (action === 'list.wait') setWait(marks.size ? 'marks' : e.id)
+    else if (action === 'list.twin') { for (const x of to) dispatch({ type: 'entry/duplicate', id: x }) }
+    else if (action === 'list.copy') copyTasks(s, to)
+    else if (action === 'list.link') { const href = linksOf(e)[0]; if (href) openLink(href); else return false }
     else if (action === 'list.later') later(s, to)
     else if (action === 'list.rush') patch({ rush: !e.rush })
     else if (action === 'list.estimate') document.querySelector<HTMLInputElement>(marks.size ? '.mark-strip .est' : `[data-row="${CSS.escape(e.id)}"] .est`)?.focus()
@@ -120,7 +139,7 @@ export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => bo
   }, [any])
 
   return {
-    s, ids, sel, marks, open, rename, due, setDue, often, setOften, targets: many.length ? many : sel ? [sel] : [],
+    s, ids, sel, marks, open, rename, due, setDue, often, setOften, tags, setTags, wait, setWait, onTag, targets: many.length ? many : sel ? [sel] : [],
     toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
     toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
     unmark: () => setMarked(new Set()),
@@ -141,6 +160,15 @@ const sheetDue = (id: Id) => document.querySelector<HTMLInputElement>(`[data-row
 const change = (ids: Id[], patch: EntryPatch) => dispatch(ids.length === 1 ? { type: 'entry/update', id: ids[0], patch } : { type: 'entry/batch', ids, patch })
 const done = (ids: Id[], to: 'clear' | 'delete' | 'couch') => dispatch(
   ids.length > 1 || to === 'couch' ? { type: 'entry/batch', ids, to } : { type: to === 'clear' ? 'entry/complete' : 'entry/delete', id: ids[0] } as Action)
+/** As text, to paste anywhere: a line each, with its checklist and notes under it. */
+export function copyTasks(s: MayorlyState, ids: Id[]) {
+  const tasks = ids.flatMap((id) => s.entries.find((e) => e.id === id) ?? [])
+  if (!tasks.length) return
+  void navigator.clipboard.writeText(tasksMarkdown(s, { only: ids, days: false }))
+    .then(() => say(tasks.length === 1 ? `Copied: ${tasks[0].title}` : `Copied ${tasks.length} tasks`), () => {})
+}
+/** The addresses written on a task, its title's first. */
+const linksOf = (t: Pick<Entry, 'title' | 'notes' | 'subtasks'>): string[] => linksIn(t.title, t.notes, ...(t.subtasks ?? []).map((x) => x.text))
 /** Not today: off to tomorrow, a day it was due by then along with it. */
 const later = (s: MayorlyState, ids: Id[]) => dispatch({ type: 'entry/batch', ids, to: { day: tomorrowIn(Date.now(), s.settings.calendar.tz) } })
 
@@ -177,11 +205,12 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
           <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
         )}
         <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
-        {(e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length) ? (
+        {(e.due || e.repeat || rings || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length || e.wait || e.tags?.length || linksOf(e).length) ? (
           <span className="row-facts">
             {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
             <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
             {e.repeat && <button type="button" className="row-fact is-often" aria-label={`${e.title} comes back ${oftenSaid(e.repeat)}. Change how often`} onClick={() => l.setOften(e.id)} {...tip('list.often', 'say how often it comes back')}><Repeat size={12} aria-hidden /> {oftenSaid(e.repeat)}</button>}
+            <FactChips s={s} e={e} wait={() => l.setWait(e.id)} tag={l.onTag} />
             {rings && <span className="row-fact" title="It rings then"><Bell size={12} weight="fill" aria-hidden /> {ringSaid(e.remindAt, now, tz).replace(/^, rings /, '')}</span>}
             {steps.length > 0 && <span className="row-fact mono num" title="Its checklist"><ListChecks size={12} aria-hidden /> {steps.filter((t) => t.done).length}/{steps.length}</span>}
             {e.notes && <span className="row-fact" title={e.notes.slice(0, 200)}><Note size={12} aria-label="Has notes" /></span>}
@@ -210,6 +239,8 @@ export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry;
       </span>
       {l.due === e.id && <DuePop value={e.due} tz={tz} what={e.title} set={(due) => dispatch({ type: 'entry/update', id: e.id, patch: { due } })} close={() => l.setDue(null)} />}
       {l.often === e.id && <OftenPop e={e} tz={tz} what={e.title} set={(patch) => dispatch({ type: 'entry/update', id: e.id, patch })} close={() => l.setOften(null)} skip={() => dispatch({ type: 'entry/skip', id: e.id })} />}
+      {l.tags === e.id && <TagsPop s={s} tags={e.tags ?? []} what={e.title} set={(tags) => dispatch({ type: 'entry/update', id: e.id, patch: { tags } })} close={() => l.setTags(null)} />}
+      {l.wait === e.id && <WaitPop s={s} e={e} what={e.title} set={(wait) => dispatch({ type: 'entry/update', id: e.id, patch: { wait } })} close={() => l.setWait(null)} />}
       {l.open === e.id && <TaskSheet s={s} e={e} live={live} />}
     </>
   )
@@ -274,12 +305,18 @@ export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boo
         <label className="sheet-field"><span>Remind me</span><WhenField value={e.remindAt && e.remindAt > Date.now() ? e.remindAt : null} set={(remindAt) => patch({ remindAt })} tz={tz} label="Remind me" morning={s.settings.reminders.morningMin ?? 540} /></label>
         <label className="sheet-field"><span>Comes back</span><OftenField e={e} set={patch} tz={tz} /></label>
         {e.repeat && <button type="button" className="btn ghost small sheet-skip" onClick={() => dispatch({ type: 'entry/skip', id: e.id })}><Repeat size={13} /> Skip this one</button>}
+        <label className="sheet-field"><span>Tags</span><TagsField s={s} tags={e.tags ?? []} set={(tags) => patch({ tags })} /></label>
+        <label className="sheet-field"><span>Waits for</span><WaitField s={s} e={e} set={(wait) => patch({ wait })} /></label>
         <label className="sheet-field"><span>Takes</span><span className="sheet-min"><EstimateBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} /> min</span></label>
         {usual && <button type="button" className="btn ghost small sheet-skip" title={`The one in the middle of the last ${usual.n} like it`} onClick={() => patch({ estimateMin: usual.min })}>Usually {usual.min} min</button>}
         <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><EstimateBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
         <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
         <Tick on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>
         <Tick on={!!e.offCalendar} set={(offCalendar) => patch({ offCalendar })}>Off the calendar</Tick>
+        <span className="sheet-acts">
+          <button type="button" className="btn ghost small" onClick={() => dispatch({ type: 'entry/duplicate', id: e.id })} {...tip('list.twin', 'make a copy of the row')}><CopySimple size={13} aria-hidden /> Make a copy</button>
+          <button type="button" className="btn ghost small" onClick={() => copyTasks(s, [e.id])} {...tip('list.copy', 'copy the row as text')}><Copy size={13} aria-hidden /> Copy as text</button>
+        </span>
       </div>
       <Cues inRow id={e.id} title={e.title} cues={e.cues ?? []} live={live} example="stuck 20 minutes: read the hint" />
     </div>
@@ -323,6 +360,14 @@ export function MarkStrip({ l }: { l: TaskList }) {
       </span>
       <button type="button" className="mark-do" onClick={() => later(s, ids)} {...tip('list.later', 'put them off to tomorrow')}><ArrowBendUpRight size={14} /> Tomorrow {key('list.later')}</button>
       <button type="button" className="mark-do" aria-pressed={chosen.every((e) => e.rush)} onClick={() => change(ids, { rush: !chosen.every((e) => e.rush) })} {...tip('list.rush', 'put them up next')}><Lightning size={14} /> Up next {key('list.rush')}</button>
+      <span className="mark-due">
+        <button type="button" className="mark-do" onClick={() => l.setTags('marks')} {...tip('list.tags', 'give them tags')}><Hash size={14} /> Tags {key('list.tags')}</button>
+        {l.tags === 'marks' && <TagsPop s={s} tags={(chosen[0].tags ?? []).filter((t) => chosen.every((e) => e.tags?.includes(t)))} what={`${n} tasks`} set={(tags) => change(ids, { tags })} close={() => l.setTags(null)} />}
+      </span>
+      <span className="mark-due">
+        <button type="button" className="mark-do" onClick={() => l.setWait('marks')} {...tip('list.wait', 'say what they wait for')}><HourglassMedium size={14} /> Waits {key('list.wait')}</button>
+        {l.wait === 'marks' && <WaitPop s={s} e={chosen[0]} what={`${n} tasks`} set={(wait) => change(ids, { wait })} close={() => l.setWait(null)} />}
+      </span>
       <label className="mark-est"><EstimateBox value={same((e) => e.estimateMin) ?? null} set={(estimateMin) => change(ids, { estimateMin })} label="Estimate for each, in minutes" /> min</label>
       <span className="grow" />
       <button type="button" className="mark-do" onClick={(ev) => { noteOrigin(ev.currentTarget); done(ids, 'clear') }} {...tip('list.clear', 'clear them')}><Check size={14} /> Clear {key('list.clear')}</button>

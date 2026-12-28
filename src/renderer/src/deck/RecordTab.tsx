@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { ArrowLeft, ArrowRight } from '@phosphor-icons/react'
 import {
   balance, barsOf, entrySpentMs, entryTomatoes, pastText, dayAt, plannedMs, recordOf, span, stretchBeside, stretchOf, stretchSaid, tookOf, tookSaid,
@@ -68,8 +68,11 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
   const to = (sp: RecordSpan) => { const on = bars.find((b) => barRow(b) === sel); go(sp, on?.from ?? Math.min(x.to - 1, Date.now()), !!on) }
   const wider = (by: -1 | 1) => { const sp = SPANS[SPANS.findIndex((y) => y.id === x.span) + by]; if (sp) to(sp.id) }
 
+  // Over a week the hours one would like a ledger to have stand beside what it had, also for one that had none.
+  const aims = new Map(x.span === 'week' ? s.ledgers.flatMap((l) => (l.aimMin ? [[l.id as string | null, l.aimMin * 60_000] as const] : [])) : [])
+  const rows = [...r.ledgers, ...[...aims.keys()].filter((id) => !r.ledgers.some((l) => l.ledgerId === id)).map((ledgerId) => ({ ledgerId, focusMs: 0, cleared: 0, tomatoes: 0, earned: 0 }))]
   // From the latest bar back: the keys begin at now.
-  const ids = [...bars.map(barRow).reverse(), ...r.ledgers.map((l) => `led:${l.ledgerId ?? ''}`), ...cleared.map((e) => e.id)]
+  const ids = [...bars.map(barRow).reverse(), ...rows.map((l) => `led:${l.ledgerId ?? ''}`), ...cleared.map((e) => e.id)]
   const { sel, setSel } = useListKeys(ids, ({ action, id }) => {
     if (action === 'list.history') openHistory()
     else if (action === 'list.market') openBack()
@@ -105,7 +108,7 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
   })
 
   const key = (id: string) => <i className="key">{keyLabel(keysFor(id, s.settings)[0] ?? '')}</i>
-  const most = Math.max(1, ...r.ledgers.map((l) => l.focusMs))
+  const most = Math.max(1, ...rows.map((l) => Math.max(l.focusMs, aims.get(l.ledgerId) ?? 0)))
   const name = stretchSaid(x, now, tz)
   const day = (t: number) => pastText(dayAt(t, tz), dayAt(now, tz))
   return (
@@ -146,19 +149,19 @@ function Page({ s, look, setLook, openHistory, openBack }: { s: MayorlyState; lo
 
       <section className="rec-by">
         <h3 className="side-title caps">By ledger</h3>
-        {r.ledgers.length === 0 ? <p className="dim small">{today ? 'No desk time yet today.' : 'No desk time, and nothing cleared.'}</p> : (
+        {rows.length === 0 ? <p className="dim small">{today ? 'No desk time yet today.' : 'No desk time, and nothing cleared.'}</p> : (
           <table className="rec-table">
             <thead><tr><th scope="col">Ledger</th><th scope="col" className="rec-track-head"><span className="sr-only">Share</span></th><th scope="col">Focus</th><th scope="col">Cleared</th><th scope="col">Tomatoes</th><th scope="col">Coins</th></tr></thead>
             <tbody>
-              {r.ledgers.map((b) => {
+              {rows.map((b) => {
                 const l = s.ledgers.find((y) => y.id === b.ledgerId)
                 const id = `led:${b.ledgerId ?? ''}`
                 const none = <span className="rec-none">0</span>
                 return (
                   <tr key={id} data-row={id} className={sel === id ? 'is-selected' : ''} style={l ? ledgerVars(l) : undefined} onClick={() => setSel(id)}>
                     <th scope="row"><i className={`rec-swatch ${l ? '' : 'is-none'}`} aria-hidden /><span className="mono">{l?.code ?? 'FREE'}</span>{l ? <button type="button" className="history-title dim" title="Open the ledger" onClick={() => bridge.run(`open:l:${l.id}`)} {...tip('list.go', 'open the ledger you are on')}>{l.name}</button> : <span className="dim">No ledger</span>}</th>
-                    <td className="rec-track" aria-hidden><i style={{ width: `${(b.focusMs / most) * 100}%` }} className={l ? '' : 'is-none'} /></td>
-                    <td className="mono num">{b.focusMs ? span(b.focusMs) : none}</td>
+                    <td className="rec-track" aria-hidden><i style={{ width: `${(b.focusMs / most) * 100}%` }} className={l ? '' : 'is-none'} />{aims.has(b.ledgerId) && <b style={{ '--at': aims.get(b.ledgerId)! / most } as CSSProperties} />}</td>
+                    <td className="mono num">{b.focusMs ? span(b.focusMs) : none}{aims.has(b.ledgerId) && <span className="dim"> of {span(aims.get(b.ledgerId)!)}</span>}</td>
                     <td className="mono num">{b.cleared || none}</td>
                     <td className="mono num">{b.tomatoes || none}</td>
                     <td className="mono num">{b.earned || none}</td>

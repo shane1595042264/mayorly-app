@@ -51,7 +51,7 @@ const TRAILING = /\s(?:for\s+)?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|min
 /** "Check the oven in 10 minutes" says when, not how long. */
 const UNTIL = /(?:^|\s)in$/i
 const PREFIX = /^\s*([a-z][\w-]{0,23}|家务)\s*[:：]\s*/i
-const TAG = /(?:^|\s)#([a-z][\w-]{0,23})(?=\s|$)/i
+const TAG = /(?:^|\s)#([a-z][\w-]{0,23}|家务)(?=\s|$)/gi
 
 /** The words for the couch list and for the chores, as a prefix or a tag. A ledger with exactly that name keeps it. */
 const COUCH_WORDS = new Set(['couch', 'leisure'])
@@ -120,7 +120,9 @@ export const prefixClerk: Clerk = {
       }
     }
     if (!ledger && !leisure && !chore) {
-      const tag = title.match(TAG)
+      // The first that says where it goes; any other is a tag of the task's own (facts.ts).
+      const says = (w: string) => w.toLowerCase() === 'tray' || isCouch(w, ledgers) || isChore(w, ledgers) || !!matchLedger(w, ledgers)
+      const tag = [...title.matchAll(TAG)].find((m) => says(m[1]))
       if (tag && tag[1].toLowerCase() === 'tray' && !matchLedger('tray', ledgers)) {
         title = title.replace(tag[0], ' ')
       } else if (tag && isCouch(tag[1], ledgers)) {

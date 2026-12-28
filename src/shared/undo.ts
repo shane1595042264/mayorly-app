@@ -81,6 +81,8 @@ function patchSays(p: EntryPatch, what: string, s: MayorlyState, now: number): {
   if (p.due !== undefined) return { says: p.due ? `${what} due ${dueText(p.due, now, tz).text.replace(/^late, since /, '')}` : `${what}: no due day`, loud: true }
   if (p.repeat !== undefined) return { says: `${what} ${p.repeat ? `comes back ${oftenSaid(p.repeat)}` : 'comes once'}`, loud: true }
   if (p.rush !== undefined) return { says: p.rush ? `${what} up next` : `${what} no longer up next`, loud: true }
+  if (p.wait !== undefined) return { says: p.wait ? `${what}: ${p.wait.kind === 'someday' ? 'someday' : 'waiting'}` : `${what} back in the flow`, loud: true }
+  if (p.tags !== undefined) return { says: p.tags.length ? `${what}: ${p.tags.map((t) => `#${t}`).join(' ')}` : `${what}: no tags`, loud: true }
   if (p.offCalendar !== undefined) return { says: `${what} ${p.offCalendar ? 'off' : 'on'} the calendar`, loud: true }
   if (p.title !== undefined) return { says: `Renamed: ${what}`, loud: false }
   if (p.estimateMin !== undefined) return { says: `${what}: ${p.estimateMin ? `${p.estimateMin} min` : 'no estimate'}`, loud: false }

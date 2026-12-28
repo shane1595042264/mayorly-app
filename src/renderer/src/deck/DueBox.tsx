@@ -159,7 +159,7 @@ export function OftenPop({ e, set, tz, close, what, skip }: { e: Pick<Entry, 're
   )
 }
 
-function Pop({ says, close, children }: { says: string; close: () => void; children: ReactNode }) {
+export function Pop({ says, close, children }: { says: string; close: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => reveal(box.current), [])
   useEffect(() => {

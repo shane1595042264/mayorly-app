@@ -1,4 +1,4 @@
-import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, everOn, BATCH_MAX, LEDGER_CAP, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe } from '../../core/index'
+import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, everOn, BATCH_MAX, cleanTag, cleanTags, LEDGER_CAP, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe, NOTES_MAX } from '../../core/index'
 import type { Step } from '../lines'
 import { distinctTheme } from '../themes'
 import { zonedEpoch } from '../windows'
@@ -89,7 +89,6 @@ const GLYPHS: [RegExp, GlyphName][] = [
   [/\b(?:books?|reading|b\u00fccher|livres?|libros?)\b|\u8bfb\u4e66|\u95b1\u8b80/i, 'book-open'], [/\b(?:music|musik|musique|m\u00fasica)\b|\u97f3\u4e50/i, 'music-notes'], [/\b(?:family|kids|children|familie|famille|familia)\b|\u5bb6\u5ead/i, 'users'], [/\b(?:car|auto|voiture|coche)\b|\u8f66/i, 'car'], [/\b(?:cooking|recipes|kitchen|meals)\b|\u53a8/i, 'cooking-pot'], [/\b(?:ideas?|someday)\b/i, 'lightbulb'], [/\b(?:code|coding|software|dev)\b/i, 'code'],
 ]
 
-const NOTES_MAX = 2000
 const STEP_MAX = 160
 const RECIPES_CAP = 40
 /** When a recipe that was at no time of the day runs. */
@@ -264,8 +263,11 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     const was = [tray || !row.group || same(ledger!.name) === key ? null : row.group, row.section].filter(Boolean).join(' / ')
     // Comes back by itself, but where Mayorly has no such days: then its notes say how often.
     const again = !row.done && choices.repeats !== 'once' ? row.repeat?.as ?? null : null
+    // What cannot be a tag here, a number or one too many, is kept in the notes.
+    const tags = cleanTags(row.tags)
+    const untagged = row.tags.filter((t) => !tags.includes(cleanTag(t)))
     const about = [
-      row.link, was && `Was in: ${was}`, row.tags.length > 0 && `Tags: ${row.tags.join(', ')}`, (row.priority === 'medium' || row.priority === 'low') && `Priority: ${row.priority}`, row.repeat && !again && `Repeats: ${row.repeat.words}`,
+      row.link, was && `Was in: ${was}`, untagged.length > 0 && `Tags: ${untagged.join(', ')}`, (row.priority === 'medium' || row.priority === 'low') && `Priority: ${row.priority}`, row.repeat && !again && `Repeats: ${row.repeat.words}`,
     ].filter(Boolean).join('\n')
     const body = cut(row.notes, Math.max(0, NOTES_MAX - (about ? cut(about, NOTES_MAX).length + 2 : 0)))
     if (body.length < row.notes.length) cutShort.notes++
@@ -278,7 +280,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
       id, title: named ? inTray(row) : row.title, ledgerId: ledger?.id ?? null, notes: cut(noted(body, about), NOTES_MAX),
       due, notBefore: from !== null && due !== null && from >= due ? null : from,
       checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: row.priority === 'high' && !row.done,
-      ...(again ? { repeat: again } : {}),
+      ...(again ? { repeat: again } : {}), ...(tags.length ? { tags } : {}),
       ...(createdAt !== null && createdAt <= now ? { createdAt } : {}), ...(doneAt === null ? {} : { doneAt }),
     })
     put(key, { row, as: 'task', why })

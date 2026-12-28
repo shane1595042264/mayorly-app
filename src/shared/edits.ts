@@ -1,6 +1,6 @@
 import {
   askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, dayOfDue, LEDGER_CAP, LEDGER_THEMES, OFTEN_HOW, oftenOf, MARKET_UNDO_MS, marketBought, onItsDay, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
-  type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
+  type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset, cleanTags, NOTES_MAX, typedWait,
 } from '../core/index'
 import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
 import { GLYPH_NAMES } from './glyph-names'
@@ -94,6 +94,8 @@ export interface DrawerEdit {
   add_switch_rules?: string[]
   remove_switch_rules?: string[]
   watch_stream?: boolean | null
+  /** Where they left off, or what comes next on it; "" takes it away. */
+  next_step?: string
 }
 
 export interface EntryEdit extends DrawerEdit {
@@ -114,9 +116,14 @@ export interface EntryEdit extends DrawerEdit {
   session_max?: number | null
   off_calendar?: boolean
   position?: 'first' | 'last' | number
+  /** All of its tags, in place of what is there. */
+  tags?: string[]
+  add_tags?: string[]
+  remove_tags?: string[]
+  /** "the bank's reply", the title of another task, "someday"; null or "" and it is in the flow again. */
+  waiting_for?: string | null
 }
 
-const NOTES_MAX = 2000
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** The quick drawer, the same on an entry and a couch item: notes, a checklist, context switch rules. */
@@ -167,6 +174,7 @@ function editDrawer(d: Draft, id: string, p: DrawerEdit) {
     d.do({ type: 'entry/cue-delete', id, index })
   }
   if (p.watch_stream !== undefined) d.do({ type: 'entry/watch', id, watch: p.watch_stream })
+  if (p.next_step !== undefined) d.do({ type: 'entry/next', id, text: p.next_step })
 }
 
 function editEntry(d: Draft, id: string, p: EntryEdit) {
@@ -199,6 +207,14 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   if (p.up_next !== undefined) patch.rush = p.up_next
   if (p.one_piece !== undefined) patch.splittable = !p.one_piece
   if (p.off_calendar !== undefined) patch.offCalendar = p.off_calendar
+  if (p.tags || p.add_tags || p.remove_tags) {
+    const off = new Set(cleanTags(p.remove_tags ?? []))
+    patch.tags = cleanTags([...(p.tags ?? cur.tags ?? []), ...(p.add_tags ?? [])]).filter((t) => !off.has(t))
+  }
+  if (p.waiting_for !== undefined) {
+    if (cur.doneAt !== null) throw new ToolError('A cleared entry waits for nothing. Restore it first.')
+    patch.wait = typedWait(d.s, cur.id, p.waiting_for ?? '', d.ctx.now)
+  }
   // The reducer reads 0 as no length of its own.
   if (p.session_min !== undefined) patch.minChunkMin = p.session_min ?? 0
   if (p.session_max !== undefined) patch.maxChunkMin = p.session_max ?? 0
@@ -352,7 +368,7 @@ export function removeCouchItem(d: Draft, id: string, finished: boolean) {
 
 // ---- Ledgers ----
 
-export interface LedgerEdit { name?: string; code?: string; criterion?: string; icon?: string; color?: string; pays_coins?: boolean; work?: boolean }
+export interface LedgerEdit { name?: string; code?: string; criterion?: string; icon?: string; color?: string; pays_coins?: boolean; work?: boolean; /** Hours of focus a week they would like it to have; null for none. */ weekly_hours?: number | null }
 
 export const iconNamed = (icon: string): string | undefined => ((name) => (GLYPH_NAMES.includes(name) ? name : undefined))(icon.trim().toLowerCase().replace(/[\s_]+/g, '-'))
 const iconOr = (icon: string) => {
@@ -376,7 +392,7 @@ function setWork(d: Draft, id: string, work: boolean | undefined) {
 }
 const ledgerOut = (s: MayorlyState, id: string) => {
   const l = ledgerOf(s, id)!
-  return { id: l.id, code: l.code, name: l.name, criterion: l.criterion, icon: l.glyph, color: l.theme ?? 'amber', pays_coins: l.pays !== false, work: s.settings.calendar.work.ledgerIds.includes(l.id) }
+  return { id: l.id, code: l.code, name: l.name, criterion: l.criterion, icon: l.glyph, color: l.theme ?? 'amber', pays_coins: l.pays !== false, work: s.settings.calendar.work.ledgerIds.includes(l.id), weekly_hours: l.aimMin ? l.aimMin / 60 : null }
 }
 
 export function createLedger(d: Draft, p: LedgerEdit & { name: string; criterion: string }) {
@@ -386,6 +402,7 @@ export function createLedger(d: Draft, p: LedgerEdit & { name: string; criterion
   d.do({ type: 'ledger/create', name: p.name, code: p.code ? codeFree(d.s, p.code) : undefined, criterion: p.criterion, glyph: p.icon ? iconOr(p.icon) : 'crosshair', pays: p.pays_coins, theme })
   const l = d.s.ledgers.at(-1)
   if (!l || !same(l.name, p.name)) throw new ToolError('Mayorly did not make that ledger. The name may be empty.')
+  if (p.weekly_hours) d.do({ type: 'ledger/update', id: l.id, patch: { aimMin: p.weekly_hours * 60 } })
   setWork(d, l.id, p.work)
   return { summary: `Made the ledger ${l.name} (${l.code}).`, ledger: ledgerOut(d.s, l.id) }
 }
@@ -393,7 +410,7 @@ export function createLedger(d: Draft, p: LedgerEdit & { name: string; criterion
 export function updateLedger(d: Draft, name: string, p: LedgerEdit) {
   if (!given(p)) throw new ToolError(NOTHING)
   const l = realLedger(d.s, name)
-  const patch = { name: p.name, code: p.code === undefined ? undefined : codeFree(d.s, p.code, l.id), criterion: p.criterion, glyph: p.icon === undefined ? undefined : iconOr(p.icon), theme: p.color as LedgerTheme | undefined, pays: p.pays_coins }
+  const patch = { name: p.name, code: p.code === undefined ? undefined : codeFree(d.s, p.code, l.id), criterion: p.criterion, glyph: p.icon === undefined ? undefined : iconOr(p.icon), theme: p.color as LedgerTheme | undefined, pays: p.pays_coins, aimMin: p.weekly_hours === undefined ? undefined : (p.weekly_hours ?? 0) * 60 }
   if (given(patch)) d.do({ type: 'ledger/update', id: l.id, patch })
   setWork(d, l.id, p.work)
   const out = ledgerOut(d.s, l.id)

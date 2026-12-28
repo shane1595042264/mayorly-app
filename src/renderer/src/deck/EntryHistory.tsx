@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowCounterClockwise, ArrowLeft, Check, Trash } from '@phosphor-icons/react'
 import { entryActivity, entrySpentMs, entryTomatoes, hitOf, searchEntries, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
+import { Linked } from '../lib/Linked'
 import { useListKeys } from '../lib/listkeys'
 import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
@@ -227,7 +228,7 @@ function Detail({ s, e, now }: { s: MayorlyState; e: Entry; now: number }) {
     <div className="history-detail" onClick={(ev) => ev.stopPropagation()}>
       <div>
         <h4 className="field-label caps">Notes</h4>
-        <p className="history-notes">{e.notes?.trim() ? e.notes : 'None.'}</p>
+        <p className="history-notes">{e.notes?.trim() ? <Linked text={e.notes} /> : 'None.'}</p>
         <h4 className="field-label caps">Checklist</h4>
         <Checklist subtasks={e.subtasks} />
       </div>
@@ -244,7 +245,7 @@ function Detail({ s, e, now }: { s: MayorlyState; e: Entry; now: number }) {
                   {then && (
                     <span className="history-then">
                       <span className="dim">As it was then: </span>
-                      {then.notes?.trim() ? <span className="history-notes">{then.notes}</span> : <span className="dim">no notes</span>}
+                      {then.notes?.trim() ? <span className="history-notes"><Linked text={then.notes} /></span> : <span className="dim">no notes</span>}
                       <Checklist subtasks={then.subtasks} />
                     </span>
                   )}

@@ -3,6 +3,7 @@ import { coinsBetween, focusBetween, intervalsOf, segmentMs, spentOn } from './l
 import type { Entry, Epoch, Id, MayorlyState, Ms, Segment, TokenTx } from './model'
 import { openFlow, putOff } from './planner'
 import { foldOnce } from './search'
+import { waitingOf, waitSaid } from './facts'
 import { searchWords, tomatoesOf } from './selectors'
 import { dayAt, epochOf } from './when'
 import { startOfDayIn, wallClock } from './zone'
@@ -119,6 +120,12 @@ export function recordOf(s: MayorlyState, { from, to }: Pick<Stretch, 'from' | '
     focusMs, couchMs: couchBetween(s, from, to).reduce((n, x) => n + within(x, from, to, now), 0), tomatoes, earned, spent: Math.max(0, spent), cleared,
     ledgers: [...by.values()].sort((a, b) => b.focusMs - a.focusMs || b.cleared - a.cleared),
   }
+}
+
+/** Focus a ledger has had this week, and the hours somebody would like it to have. */
+export function weekOf(s: MayorlyState, ledgerId: Id, now: Epoch): number {
+  const { from, to } = stretchOf('week', now, s.settings.calendar.tz)
+  return focusBetween(s, from, to).reduce((n, x) => n + (x.ledgerId === ledgerId ? within(x, from, to, now) : 0), 0)
 }
 
 /** One bar: its time by ledger, in the order given to them all, so one colour stands at one height. */
@@ -240,6 +247,8 @@ export interface LookBack {
   /** Due in the days to come, or put off to one of them, the soonest first. */
   ahead: Entry[]
   waiting: Waiting[]
+  /** Out of the flow until something happens, the longest there first, and then what is for some day: once a week is when to ask again. */
+  held: Entry[]
 }
 
 /** The day a task is for next: when its turn comes, else when it is due. */
@@ -265,12 +274,15 @@ export function lookBack(s: MayorlyState, now: Epoch): LookBack {
     }
   }
   return {
-    from, to, focusMs, cleared,
+    from, to, focusMs, cleared, held: waitingOf(s),
     late: late.sort((a, b) => a.due! - b.due!),
     ahead: ahead.sort((a, b) => nextDay(a, now)! - nextDay(b, now)!),
     waiting: waiting.sort((a, b) => b.putOffs - a.putOffs || (a.workedAt ?? a.since) - (b.workedAt ?? b.since)),
   }
 }
+
+/** What one that waits is waiting for, and since when: "waiting for the bank's reply, since Dec 3". */
+export const heldSaid = (s: MayorlyState, e: Entry, now: Epoch, tz: string): string => (e.wait ? `${waitSaid(s, e.wait)}, since ${pastText(dayAt(e.wait.at, tz), dayAt(now, tz)).replace('Today', 'today').replace('Yesterday', 'yesterday')}` : '')
 
 /** Why it is there: "put off 4 times", "written Nov 12, no time on it yet", "last worked on Nov 20". */
 export function waitsSaid(w: Waiting, now: Epoch, tz: string): string {

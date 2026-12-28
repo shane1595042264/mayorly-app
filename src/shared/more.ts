@@ -9,7 +9,7 @@
  */
 import {
   againId, askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, oftenSaid, onItsDay, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
-  type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings,
+  type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings, openTasks, waitSaid,
 } from '../core/index'
 import { sameValue } from '../core/same'
 import * as edits from './edits'
@@ -126,15 +126,16 @@ export function viewOf(s: MayorlyState, now: number, a: Pick<Wish, 'desk' | 'abo
   out.push(`Today is ${dayText(now, tz)}, ${clockText(now, tz)}. The days ahead: ${ahead.slice(1).map((t) => dayText(t, tz)).join(', ')}.`)
   refs.l = s.ledgers.map((l) => l.id)
   const work = s.settings.calendar.work.ledgerIds
-  out.push('Ledgers, by code:', ...s.ledgers.map((l) => `${l.code} ${title(l.name)}: ${line(l.criterion, 160) || 'no purpose written'}${facts([work.includes(l.id) && 'work', l.pays === false && 'pays no coins', l.theme && `color ${l.theme}`])}`), 'tray: filed nowhere yet')
+  out.push('Ledgers, by code:', ...s.ledgers.map((l) => `${l.code} ${title(l.name)}: ${line(l.criterion, 160) || 'no purpose written'}${facts([work.includes(l.id) && 'work', l.pays === false && 'pays no coins', l.theme && `color ${l.theme}`, l.aimMin && `${l.aimMin / 60} hours a week wanted`])}`), 'tray: filed nowhere yet')
   // A long list, for the few who ask.
   if (OF_LOOKS.test(a.words ?? '')) out.push(`Icons a ledger may have: ${GLYPH_NAMES.join(' ')}`)
 
-  const flow = openFlow(s)
+  // Those that wait stand at the end: nothing goes on to them by itself.
+  const flow = openTasks(s)
   const lately = new Set([...time.task.keys(), ...a.about])
   const told = flow.length <= MOST.tasks ? flow : [...flow.filter((e) => lately.has(e.id)), ...flow.filter((e) => !lately.has(e.id))].slice(0, MOST.tasks).sort((x, y) => flow.indexOf(x) - flow.indexOf(y))
   put('e', 'Open tasks, in their order', told, (e) => `${title(e.title)} ${code(e.ledgerId)}${facts([
-    e.estimateMin && `${e.estimateMin} min`, e.due && `due ${byDay(e.due, tz)}`, e.notBefore && `not before ${stamp(e.notBefore, tz)}`, e.repeat && oftenSaid(e.repeat), e.remindAt && e.remindAt > now && `rings ${byDay(e.remindAt, tz)}`, e.rush && 'up next', e.splittable === false && 'one piece', e.offCalendar && 'off the calendar',
+    e.estimateMin && `${e.estimateMin} min`, e.due && `due ${byDay(e.due, tz)}`, e.notBefore && `not before ${stamp(e.notBefore, tz)}`, e.repeat && oftenSaid(e.repeat), e.remindAt && e.remindAt > now && `rings ${byDay(e.remindAt, tz)}`, e.rush && 'up next', e.splittable === false && 'one piece', e.offCalendar && 'off the calendar', e.wait && waitSaid(s, e.wait), !!e.tags?.length && e.tags.map((t) => `#${t}`).join(' '), e.next && `next: ${line(e.next, 100)}`,
     time.task.has(e.id) && ((n) => n > 0 && `${n} ${n === 1 ? 'tomato' : 'tomatoes'} so far`)(Math.floor(entryTomatoes(s, e.id, now) * 10) / 10), time.task.has(e.id) && `this week ${long(time.task.get(e.id)!)}`, ...drawer(e),
   ])}`)
   if (told.length < flow.length) out.push(`and ${flow.length - told.length} more open tasks, not shown`)
@@ -320,13 +321,13 @@ ask: only when a change cannot be made without something they did not say and yo
 {"op": "add", "title": ...} a new task. Also: ledger (a code: the one whose purpose fits best), estimate_min, due, not_before, remind_at, repeat, notes, checklist [...], up_next, position, start (on the desk now)
 {"op": "add_couch", "title": ...} a new game, show or the like. Also: notes, start
 {"op": "edit", "id": ...} and only what changes:
-- of a task (e): title, ledger, estimate_min, due, not_before, remind_at (when it rings: a time, or a day alone for that morning), repeat (how often it comes back, as in add_chores, with a time where one was said: "every friday at 17:00"; "once" when it is to stop), skip: true (of one that comes back: not this time, only the next), up_next (ahead of everything), position ("first", "last" or a number), one_piece (never split up), off_calendar, and all that a couch item has. null takes estimate_min, due, not_before or remind_at away, and "" the notes
-- of a couch item (c): title, notes (writes over them), append_notes, add_checklist [...], check [...], uncheck [...], remove_checklist [...], add_switch_rules [...] (when to switch away from it), remove_switch_rules [...], watch_stream
+- of a task (e): title, next_step (where they left off with it, or what to begin with next time: "I stopped at page 40", "start with the red one"; one line, never the notes, and "" takes it away), ledger, estimate_min, due, not_before, remind_at (when it rings: a time, or a day alone for that morning), repeat (how often it comes back, as in add_chores, with a time where one was said: "every friday at 17:00"; "once" when it is to stop), skip: true (of one that comes back: not this time, only the next), up_next (ahead of everything), position ("first", "last" or a number), one_piece (never split up), off_calendar, add_tags [...] or remove_tags [...] (words that go across ledgers, such as phone or errand), waiting_for (it cannot go on until then: "the bank's reply", another task's title, or "someday" for one day, maybe; it is out of the way meanwhile, and null brings it back), and all that a couch item has. null takes estimate_min, due, not_before or remind_at away, and "" the notes
+- of a couch item (c): title, notes (writes over all of them), append_notes (a line more), add_checklist [...], check [...], uncheck [...], remove_checklist [...], add_switch_rules [...] (when to switch away from it), remove_switch_rules [...], watch_stream, next_step
 - of an event (v): title, start, end or minutes, note, later_min, remind_min (it rings so many minutes ahead; null: never)
 - of a chore (h): title, repeat (as in add_chores, or "once"), day (the day it comes onto the list: "not today" is tomorrow's date), adds_up (as in add_chores), ledger (it is no chore but a task there; "tray" for none); of a market item (m): title, price, note; of a filing rule (u): text; of an outside calendar (o): label, keep_titles
 - of a superset (s): name, slots, rounds, rest_min, round_rest_min, order ("fixed" or "shuffle")
 - of a daily task (r): name, line, ledger, daily, estimate_min, start, enabled
-- of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours)
+- of a ledger: name, criterion (its purpose), color (${LEDGER_THEMES.join(', ')}), icon, code, pays_coins, work (planned in work hours), weekly_hours (of focus they would like it to have; null for none)
 "later_min" moves an event, or when a task is due, by so many minutes from the time it is set for: "an hour later" is 60, "half an hour earlier" -30, "a day later" 1440
 {"op": "done", "id": ...} a task or a chore is finished. {"op": "not_done", "id": ...} it is not after all (d, h)
 {"op": "delete", "id": ...} anything with an id. A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
@@ -403,10 +404,10 @@ export interface Answer {
 
 type Take = 'text' | 'number' | 'on' | 'list' | 'any'
 const DRAWER: Record<string, Take> = {
-  notes: 'text', append_notes: 'text', checklist: 'list', add_checklist: 'list', check: 'list', uncheck: 'list', remove_checklist: 'list', switch_rules: 'list', add_switch_rules: 'list', remove_switch_rules: 'list', watch_stream: 'on',
+  notes: 'text', append_notes: 'text', checklist: 'list', add_checklist: 'list', check: 'list', uncheck: 'list', remove_checklist: 'list', switch_rules: 'list', add_switch_rules: 'list', remove_switch_rules: 'list', watch_stream: 'on', next_step: 'text',
 }
-const TASK: Record<string, Take> = { title: 'text', ledger: 'text', estimate_min: 'number', due: 'text', not_before: 'text', remind_at: 'text', repeat: 'text', skip: 'on', up_next: 'on', one_piece: 'on', off_calendar: 'on', session_min: 'number', session_max: 'number', position: 'any', ...DRAWER }
-const LEDGER: Record<string, Take> = { name: 'text', criterion: 'text', color: 'text', icon: 'text', code: 'text', pays_coins: 'on', work: 'on' }
+const TASK: Record<string, Take> = { title: 'text', ledger: 'text', estimate_min: 'number', due: 'text', not_before: 'text', remind_at: 'text', repeat: 'text', skip: 'on', up_next: 'on', one_piece: 'on', off_calendar: 'on', session_min: 'number', session_max: 'number', position: 'any', tags: 'list', add_tags: 'list', remove_tags: 'list', waiting_for: 'text', ...DRAWER }
+const LEDGER: Record<string, Take> = { name: 'text', criterion: 'text', color: 'text', icon: 'text', code: 'text', pays_coins: 'on', work: 'on', weekly_hours: 'number' }
 const SUPERSET: Record<string, Take> = { name: 'text', slots: 'any', rounds: 'number', rest_min: 'number', round_rest_min: 'number', order: 'text', when_cleared: 'text' }
 const DAILY: Record<string, Take> = { name: 'text', line: 'text', daily: 'any', estimate_min: 'number', start: 'on', enabled: 'on' }
 /** What may be given with each, and what it cannot do without. */
@@ -429,7 +430,7 @@ const EDITS: Partial<Record<Kind, Record<string, Take>>> = {
 
 const truth = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : /^(?:true|yes|on)$/i.test(String(v)) ? true : /^(?:false|no|off)$/i.test(String(v)) ? false : undefined)
 /** What null takes away. Next to a null for anything else it only fills a field in, as small models do. */
-const CLEARS = new Set(['remind_at', 'remind_min', 'estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day'])
+const CLEARS = new Set(['remind_at', 'remind_min', 'estimate_min', 'due', 'not_before', 'session_min', 'session_max', 'repeat', 'day', 'waiting_for', 'weekly_hours'])
 /** What of a change is given as null, and means it. */
 function cleared(op: string, x: Record<string, unknown>, takes: Record<string, Take>): Record<string, unknown> {
   const given = Object.keys(takes).filter((k) => x[k] !== undefined)
@@ -812,6 +813,9 @@ function taskWords(d: Draft, p: Record<string, unknown>, is: Entry | LeisureItem
     say('skip', (v: boolean) => (v && e.due ? `skipped, next ${sayTime(e.due, now, tz, true)}` : null))
     say('up_next', (v: boolean) => (v ? 'up next' : 'no longer up next'))
     say('position', () => ((i, n) => (i === 0 ? 'first in line' : i === n - 1 ? 'last in line' : `number ${i + 1} in line`))(openFlow(d.s).findIndex((x) => x.id === e.id), openFlow(d.s).length))
+    const tags = () => (e.tags?.length ? `tagged ${names(e.tags)}` : 'no tags')
+    if (p.tags !== undefined || p.add_tags !== undefined || p.remove_tags !== undefined) out.push(tags())
+    say('waiting_for', () => (e.wait ? waitSaid(d.s, e.wait) : 'in the flow again'))
     say('one_piece', (v: boolean) => (v ? 'in one piece' : 'may be split up'))
     say('off_calendar', (v: boolean) => (v ? 'off the calendar' : 'on the calendar again'))
     if (p.session_min !== undefined || p.session_max !== undefined) out.push(e.minChunkMin || e.maxChunkMin ? `sessions of ${[e.minChunkMin && `${e.minChunkMin} min at least`, e.maxChunkMin && `${e.maxChunkMin} at most`].filter(Boolean).join(', ')}` : 'sessions as usual')
@@ -827,6 +831,7 @@ function taskWords(d: Draft, p: Record<string, unknown>, is: Entry | LeisureItem
   say('switch_rules', () => (is.cues?.length ? `switch when: ${names(is.cues.map((c) => line(c, 60)))}` : 'no switch rules'))
   say('add_switch_rules', (v: string[]) => `switch when: ${names(v.map((c) => line(c, 60)))}`)
   say('remove_switch_rules', (v: string[]) => (v.length === 1 ? 'a switch rule less' : `${v.length} switch rules less`))
+  say('next_step', () => (is.next ? `next: ${line(is.next, 80)}` : 'no next step'))
   say('watch_stream', (v: boolean) => (v ? 'watched for the streamer dying' : 'not watched'))
   return out
 }
@@ -1275,7 +1280,7 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
       const p = known({ ...pick<edits.LedgerEdit>(op, LEDGER), ...(op.title && !op.name ? { name: op.title as string } : {}) })
       if (!Object.values(p).some((v) => v !== undefined)) throw nothing
       const l = edits.updateLedger(d, was.code, p).ledger
-      return [{ what: was.name, as: `{}: ${[p.name ? `now called ${l.name}` : '', p.code ? `its code is ${l.code}` : '', p.criterion !== undefined ? `for ${line(l.criterion, 80)}` : '', p.color ? l.color : '', p.icon ? 'a new icon' : '', p.pays_coins !== undefined ? (l.pays_coins ? 'pays coins' : 'pays no coins') : '', p.work !== undefined ? (l.work ? 'planned in work hours' : 'no longer work') : ''].filter(Boolean).join(', ')}` }]
+      return [{ what: was.name, as: `{}: ${[p.name ? `now called ${l.name}` : '', p.code ? `its code is ${l.code}` : '', p.criterion !== undefined ? `for ${line(l.criterion, 80)}` : '', p.color ? l.color : '', p.icon ? 'a new icon' : '', p.pays_coins !== undefined ? (l.pays_coins ? 'pays coins' : 'pays no coins') : '', p.work !== undefined ? (l.work ? 'planned in work hours' : 'no longer work') : '', p.weekly_hours !== undefined ? (l.weekly_hours ? `${l.weekly_hours} hours a week` : 'no hours a week') : ''].filter(Boolean).join(', ')}` }]
     }
     default: throw new ToolError('That cannot be changed')
   }
@@ -1519,17 +1524,17 @@ export function settingsBack({ was, is }: SettingsChanged, now: Settings): { pat
   return { patch: Object.keys(back).length ? Object.fromEntries(Object.keys(back).map((k) => [k, next[k as keyof Settings]])) : null, kept }
 }
 
-const PLAN = ['title', 'ledgerId', 'estimateMin', 'due', 'notBefore', 'rush', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'remindAt', 'repeat'] as const
+const PLAN = ['title', 'ledgerId', 'estimateMin', 'due', 'notBefore', 'rush', 'splittable', 'minChunkMin', 'maxChunkMin', 'offCalendar', 'remindAt', 'repeat', 'tags', 'wait'] as const
 /** What a field that was not there is when it is set back. */
-const UNSET: Record<string, unknown> = { title: '', ledgerId: null, estimateMin: null, due: null, notBefore: null, rush: false, splittable: true, minChunkMin: 0, maxChunkMin: 0, offCalendar: false, remindAt: null, repeat: null }
+const UNSET: Record<string, unknown> = { title: '', ledgerId: null, estimateMin: null, due: null, notBefore: null, rush: false, splittable: true, minChunkMin: 0, maxChunkMin: 0, offCalendar: false, remindAt: null, repeat: null, tags: [], wait: null, next: '', aimMin: null }
 
 type Fields = Record<string, unknown>
 /** The lists of an account, each with what somebody can change of what is in it. */
 const LISTS = {
-  entries: { of: (s: MayorlyState) => s.entries as unknown[], by: [...PLAN, 'notes', 'watch', 'cues', 'subtasks', 'doneAt'] },
-  leisure: { of: (s: MayorlyState) => s.leisure as unknown[], by: ['title', 'notes', 'watch', 'cues', 'subtasks', 'archivedAt', 'doneAt'] },
+  entries: { of: (s: MayorlyState) => s.entries as unknown[], by: [...PLAN, 'notes', 'next', 'watch', 'cues', 'subtasks', 'doneAt'] },
+  leisure: { of: (s: MayorlyState) => s.leisure as unknown[], by: ['title', 'notes', 'next', 'watch', 'cues', 'subtasks', 'archivedAt', 'doneAt'] },
   houseRules: { of: (s: MayorlyState) => s.houseRules as unknown[], by: ['text'] },
-  ledgers: { of: (s: MayorlyState) => s.ledgers as unknown[], by: ['name', 'code', 'criterion', 'glyph', 'pays', 'theme'] },
+  ledgers: { of: (s: MayorlyState) => s.ledgers as unknown[], by: ['name', 'code', 'criterion', 'glyph', 'pays', 'theme', 'aimMin'] },
   chores: { of: (s: MayorlyState) => s.chores as unknown[], by: ['title', 'doneAt', 'removedAt', 'repeat', 'due', 'off', 'adds'] },
   market: { of: (s: MayorlyState) => s.market as unknown[], by: ['title', 'price', 'note', 'archivedAt'] },
   supersets: { of: (s: MayorlyState) => s.supersets as unknown[], by: ['name', 'slots', 'rounds', 'restMin', 'roundRestMin', 'order', 'onClear'] },
@@ -1620,7 +1625,7 @@ export function changedIn(was: MayorlyState, is: MayorlyState, now: number, sent
 /** What each is called where it stays as somebody changed it since. */
 const FIELD: Record<string, string> = {
   title: 'name', name: 'name', label: 'name', ledgerId: 'ledger', estimateMin: 'estimate', due: 'due day', notBefore: 'first day', rush: 'place in line', splittable: 'sessions', minChunkMin: 'sessions', maxChunkMin: 'sessions', offCalendar: 'place on the calendar',
-  notes: 'notes', note: 'note', watch: 'stream', cues: 'switch rules', subtasks: 'checklist', price: 'price', text: 'words', code: 'code', criterion: 'purpose', glyph: 'icon', pays: 'coins', theme: 'color', start: 'time', end: 'time', slots: 'slots', when: 'time', line: 'line', titles: 'titles',
+  notes: 'notes', next: 'next step', tags: 'tags', wait: 'wait', aimMin: 'weekly hours', note: 'note', watch: 'stream', cues: 'switch rules', subtasks: 'checklist', price: 'price', text: 'words', code: 'code', criterion: 'purpose', glyph: 'icon', pays: 'coins', theme: 'color', start: 'time', end: 'time', slots: 'slots', when: 'time', line: 'line', titles: 'titles',
 }
 const CHANGED = 'changed since'
 /** Lines of a checklist, or rules, as they were before a request, but for what was done to them since; `kept`: one that it wrote stays as somebody changed it. */
@@ -1732,6 +1737,7 @@ export function backFrom(c: Changed, s: MayorlyState, ctx: Ctx, own = false): { 
 function drawerBack(id: Id, was: Entry | LeisureItem, is: Entry | LeisureItem): Action[] {
   const out: Action[] = []
   if (!alike(was.notes, is.notes)) out.push({ type: 'entry/note', id, text: was.notes ?? '' })
+  if (!alike(was.next, is.next)) out.push({ type: 'entry/next', id, text: was.next ?? '' })
   if (!alike(was.watch, is.watch)) out.push({ type: 'entry/watch', id, watch: was.watch ?? null })
   const [a, b] = [was.cues ?? [], is.cues ?? []]
   if (!alike(a, b)) out.push(...b.map((): Action => ({ type: 'entry/cue-delete', id, index: 0 })), ...a.map((text): Action => ({ type: 'entry/cue-add', id, text })))
@@ -1767,7 +1773,7 @@ function takenBack(was: MayorlyState, is: MayorlyState): Action[] {
   }
   // What a daily task made is not kept in the trash, or it would make nothing more that day.
   both(was.entries, is.entries, (x) => [{ type: 'entry/delete', id: x.id }, ...(x.id.startsWith('recipe:') ? [{ type: 'trash/drop', id: x.id } as Action] : [])], (x) => ((y) => (y ? [{ type: 'entry/restore', id: x.id } as Action, ...fieldsBack(x, y)] : []))(trash.get(x.id)), fieldsBack)
-  both(was.ledgers, is.ledgers, (x) => [{ type: 'ledger/delete', id: x.id }], () => [], (x) => [{ type: 'ledger/update', id: x.id, patch: { name: x.name, code: x.code, criterion: x.criterion, glyph: x.glyph, pays: x.pays !== false, theme: x.theme } }])
+  both(was.ledgers, is.ledgers, (x) => [{ type: 'ledger/delete', id: x.id }], () => [], (x) => [{ type: 'ledger/update', id: x.id, patch: { name: x.name, code: x.code, criterion: x.criterion, glyph: x.glyph, pays: x.pays !== false, theme: x.theme, aimMin: x.aimMin ?? null } }])
   both(was.chores, is.chores, (x) => [{ type: 'chore/remove', id: x.id }], () => [], (x, y) => [
     ...(!x.removedAt && y.removedAt ? [{ type: 'chore/restore', id: x.id } as Action] : []),
     // One that is off the list, done, is put back on it before anything of it is changed, and one that was done is done again last.
@@ -1811,7 +1817,7 @@ function orderBack(was: MayorlyState, is: MayorlyState, ctx: Ctx, before: Action
     while (i < want.length && stay[i]?.id === want[i].id) i++
     for (const t of now()) if (!stay.slice(0, i).includes(t)) go({ type: 'entry/subtask-delete', id: x.id, subId: t.id })
     want.forEach((t, k) => {
-      if (k >= i) return go({ type: 'entry/subtask-add', id: x.id, text: t.text, ...(t.done ? { done: true } : {}) })
+      if (k >= i) return go({ type: 'entry/subtask-add', id: x.id, subId: t.id, text: t.text, ...(t.done ? { done: true } : {}) })
       const at = now()[k]
       if (at.text !== t.text) go({ type: 'entry/subtask-edit', id: x.id, subId: at.id, text: t.text })
       if (at.done !== t.done) go({ type: 'entry/subtask-toggle', id: x.id, subId: at.id })

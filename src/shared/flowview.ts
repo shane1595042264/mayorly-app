@@ -1,5 +1,5 @@
 import {
-  addDays, agendaOf, comingDays, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip,
+  addDays, agendaOf, comingDays, dayAt, dayEdges, dayPlace, daysBetween, entrySpentMs, foldSearch, normalize, openFlow, subtract, todayOf, clip, waitingOf, waitSaid,
   type Entry, type Epoch, type MayorlyState,
 } from '../core/index'
 import { windowsFor, workWindowsFor } from './windows'
@@ -8,17 +8,19 @@ import { windowsFor, workWindowsFor } from './windows'
 // day; in your own order or another, and only what holds the words typed. The desk goes by the flow's own order whatever
 // is on the screen. Pure: the deck and the phone draw it.
 
-export type FlowView = 'all' | 'today' | 'coming' | 'none'
+export type FlowView = 'all' | 'today' | 'coming' | 'none' | 'waiting'
 export const FLOW_VIEWS: { id: FlowView; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'today', label: 'Today' }, { id: 'coming', label: 'Coming up' }, { id: 'none', label: 'No day' },
+  { id: 'all', label: 'All' }, { id: 'today', label: 'Today' }, { id: 'coming', label: 'Coming up' }, { id: 'none', label: 'No day' }, { id: 'waiting', label: 'Waiting' },
 ]
+/** The views there is something to turn to in: what waits has one once something does. */
+export const viewsOf = (counts: Record<FlowView, number>, view: FlowView) => FLOW_VIEWS.filter((v) => v.id !== 'waiting' || counts.waiting > 0 || view === 'waiting')
 export type FlowOrder = 'yours' | 'due' | 'ledger' | 'new' | 'short'
 export const FLOW_ORDERS: { id: FlowOrder; label: string }[] = [
   { id: 'yours', label: 'My order' }, { id: 'due', label: 'By day' }, { id: 'ledger', label: 'By ledger' }, { id: 'new', label: 'Newest first' }, { id: 'short', label: 'Shortest first' },
 ]
 
 export interface FlowGroup {
-  key: 'list' | 'late' | 'today' | 'planned' | `day:${string}` | `ledger:${string}`
+  key: 'list' | 'waiting' | 'someday' | 'late' | 'today' | 'planned' | `day:${string}` | `ledger:${string}`
   /** Null: the list is one and needs no name. */
   title: string | null
   tasks: Entry[]
@@ -29,7 +31,7 @@ export interface FlowGroup {
 /** How many stand in each view: late ones and today's count for today, what the calendar only planned there does not. */
 export function flowCounts(s: MayorlyState, now: Epoch): Record<FlowView, number> {
   const edges = dayEdges(now, s.settings.calendar.tz)
-  const n = { all: 0, today: 0, coming: 0, none: 0 }
+  const n = { all: 0, today: 0, coming: 0, none: 0, waiting: waitingOf(s).length }
   for (const e of openFlow(s)) {
     n.all++
     const at = dayPlace(e, now, edges)
@@ -41,7 +43,7 @@ export function flowCounts(s: MayorlyState, now: Epoch): Record<FlowView, number
 /** Everything written on a task, for the words somebody looks for; "@home" in a title is found as it is written. */
 function written(s: MayorlyState, e: Entry): string {
   const l = s.ledgers.find((x) => x.id === e.ledgerId)
-  return foldSearch([e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text), ...(e.cues ?? []), l ? `#${l.code} ${l.name}` : '#tray tray'].join('\n'))
+  return foldSearch([e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text), ...(e.cues ?? []), e.next ?? '', ...(e.tags ?? []).map((t) => `#${t}`), e.wait ? waitSaid(s, e.wait) : '', l ? `#${l.code} ${l.name}` : '#tray tray'].join('\n'))
 }
 export function holding(s: MayorlyState, tasks: Entry[], words: string): Entry[] {
   const all = foldSearch(words).split(/\s+/).filter(Boolean)
@@ -84,6 +86,13 @@ export function flowGroups(s: MayorlyState, view: FlowView, order: FlowOrder, wo
       { key: 'planned', title: 'Also planned for today', tasks: planned, at: new Map(t.planned.map((x) => [x.e.id, x.start])) },
     ])
   }
+  if (view === 'waiting') {
+    const all = waitingOf(s)
+    const of = (kind: 'waiting' | 'someday') => all.filter((e) => e.wait!.kind === kind)
+    // The longest there first, in your own order: that is who to ask again.
+    const put = (tasks: Entry[]) => (order === 'yours' ? holding(s, tasks, words) : show(tasks))
+    return some([{ key: 'waiting', title: 'Waiting', tasks: put(of('waiting')) }, { key: 'someday', title: 'Someday', tasks: put(of('someday')) }])
+  }
   if (view === 'coming') {
     const today = dayAt(now, s.settings.calendar.tz)
     return some(comingDays(s, now).map((d) => ({ key: `day:${d.day}` as const, title: dayName(d.day, today), tasks: show(d.tasks) })))
@@ -100,7 +109,7 @@ export function flowGroups(s: MayorlyState, view: FlowView, order: FlowOrder, wo
 /** Where in the flow a task goes to stand before (-1) or after (1) the next one the eye sees there: in its own group, and only in your own order. Null at the edge. */
 export function movedBy(s: MayorlyState, groups: FlowGroup[], order: FlowOrder, id: string, by: 1 | -1): number | null {
   if (order !== 'yours') return null
-  const g = groups.find((x) => x.key !== 'planned' && x.key !== 'late' && x.tasks.some((e) => e.id === id))
+  const g = groups.find((x) => !['planned', 'late', 'waiting', 'someday'].includes(x.key) && x.tasks.some((e) => e.id === id))
   const to = g?.tasks[g.tasks.findIndex((e) => e.id === id) + by]
   return to ? openFlow(s).findIndex((e) => e.id === to.id) : null
 }

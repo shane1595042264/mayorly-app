@@ -23,7 +23,8 @@ type MayorlyState = ReturnType<typeof emptyState>
  */
 const REACHED: Record<Action['type'], string | { not: string }> = {
   'entry/capture': 'mayorly_capture', 'entry/add': 'mayorly_create_entry', 'entry/update': 'mayorly_update_entry', 'entry/note': 'mayorly_update_entry',
-  'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': 'mayorly_update_entry',
+  'entry/subtask-add': 'mayorly_update_entry', 'entry/subtask-toggle': 'mayorly_update_entry', 'entry/subtask-delete': 'mayorly_update_entry', 'entry/subtask-edit': 'mayorly_update_entry', 'entry/next': 'mayorly_update_entry',
+  'entry/subtask-move': { not: 'checklist gives the whole list, in its order' }, 'entry/subtask-promote': { not: 'mayorly_create_entry, and remove_checklist' }, 'entry/duplicate': { not: 'mayorly_create_entry with the same fields' },
   'entry/cue-add': 'mayorly_update_entry', 'entry/cue-delete': 'mayorly_update_entry', 'entry/cue-edit': { not: 'switch_rules rewrites the list' }, 'entry/watch': 'mayorly_update_entry', 'entry/move': 'mayorly_update_entry',
   'entry/batch': { not: 'an agent does it entry by entry' }, 'entry/import': { not: 'a file somebody has on their computer' },
   'entry/complete': 'mayorly_clear_entry', 'entry/delete': 'mayorly_delete_entry', 'entry/reopen': 'mayorly_restore_entry', 'entry/skip': 'mayorly_update_entry', 'entry/restore': 'mayorly_restore_entry', 'entry/toLeisure': 'mayorly_move_to_couch', 'entry/toChore': 'mayorly_chore', 'chore/toEntry': 'mayorly_chore', 'entry/toEvent': { not: 'the clerk reads a tray line as an event; mayorly_add_event adds one' },
@@ -161,6 +162,16 @@ describe('entries', () => {
     expect(m.entries.find((e) => e.title === 'Send the December invoice')!.notes).toBe('To Pat.')
   })
 
+  it('tags a task, has it wait for another one, and gives a ledger its hours a week', async () => {
+    const entry_id = idOf('fix the sink')
+    const r = await ok('mayorly_update_entry', { entry_id, add_tags: ['Phone'], waiting_for: 'send the invoice', next_step: 'The left tap' })
+    expect(r.entry).toMatchObject({ tags: ['phone'], next_step: 'The left tap' })
+    expect((await doc()).state.entries.find((e) => e.id === entry_id)!.wait?.on).toBe(idOf('send the invoice'))
+    const back = await ok('mayorly_update_entry', { entry_id, waiting_for: null, tags: [], next_step: '' })
+    expect(back.entry.tags ?? []).toEqual([])
+    expect((await doc()).state.entries.find((e) => e.id === entry_id)!.wait ?? null).toBeNull()
+  })
+
   it('adds to notes and a checklist without losing them, and says back notes it wrote over', async () => {
     const entry_id = idOf('fix the sink')
     await ok('mayorly_update_entry', { entry_id, notes: 'Needs a washer.', add_checklist: ['Buy a washer', 'Turn off the water'] })
@@ -199,7 +210,7 @@ describe('entries', () => {
     const entry_id = idOf('fix the sink')
     for (const [args, says] of [
       [{ entry_id: 'nobody', title: 'x' }, 'No entry'], [{ entry_id }, 'Nothing to change'], [{ entry_id, ledger: 'nope', title: 'y' }, 'No ledger'], [{ entry_id, due: 'tomorrow' }, 'not a time'],
-      [{ entry_id, due: '2026-02-30' }, 'not a time'], [{ entry_id, due: '2026-12-15', not_before: '2026-12-16' }, 'after due'], [{ entry_id, check: ['nothing'] }, 'checklist'], [{ entry_id, notes: 'x'.repeat(1999), append_notes: 'yy' }, '2000'],
+      [{ entry_id, due: '2026-02-30' }, 'not a time'], [{ entry_id, due: '2026-12-15', not_before: '2026-12-16' }, 'after due'], [{ entry_id, check: ['nothing'] }, 'checklist'], [{ entry_id, notes: 'x'.repeat(9999), append_notes: 'yy' }, '10000'],
     ] as const) {
       const r = await call('mayorly_update_entry', args)
       expect(r.error).toBe(true)

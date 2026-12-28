@@ -958,3 +958,35 @@ it('leaves the desk to voice', () => {
   expect(changedIn(was, w.s, T0)).toBeNull()
   void ({} as Op)
 })
+
+describe('what stands on a task beside its days', () => {
+  it('is put on and taken off in a request, and said', () => {
+    const w = world()
+    const e = () => w.entry('Fix the sink')
+    expect(w.run({ do: [{ op: 'edit', id: 'e2', add_tags: ['phone', '#Errand'], waiting_for: 'the washer', next_step: 'the left tap' }] })).toMatch(/tagged .*phone.*waiting for the washer.*next: the left tap/)
+    expect([e().tags, e().wait?.said, e().next]).toEqual([['phone', 'errand'], 'the washer', 'the left tap'])
+    expect(openFlow(w.s).map((x) => x.title)).not.toContain('Fix the sink')
+    // One that waits is told of behind the others, so it has another number now.
+    const id = `e${w.refs().e!.indexOf(e().id) + 1}`
+    w.run({ do: [{ op: 'edit', id, remove_tags: ['phone'], waiting_for: null, next_step: '' }] })
+    expect([e().tags, e().wait ?? null, e().next ?? null]).toEqual([['errand'], null, null])
+    expect(openFlow(w.s).map((x) => x.title)).toContain('Fix the sink')
+  })
+  it('waits for another task by its name, and is back once that is done', () => {
+    const w = world()
+    w.run({ do: [{ op: 'edit', id: 'e2', waiting_for: 'Write the report' }] })
+    expect(w.entry('Fix the sink').wait?.on).toBe(w.entry('Write the report').id)
+    w.do({ type: 'entry/complete', id: w.entry('Write the report').id })
+    expect(w.entry('Fix the sink').wait ?? null).toBeNull()
+  })
+  it('gives a ledger its hours a week, and "undo" takes it all back', () => {
+    const w = world()
+    const code = w.s.ledgers[0].code
+    const was = w.s
+    w.run({ do: [{ op: 'edit', id: 'e2', add_tags: ['phone'], waiting_for: 'someday' }, { op: 'edit', id: code, weekly_hours: 5 }] })
+    expect(w.ledger(code).aimMin).toBe(300)
+    const back = backFrom(JSON.parse(JSON.stringify(changedIn(was, w.s, T0)!)), w.s, w.ctx)
+    w.do(...back.actions)
+    expect([w.ledger(code).aimMin ?? null, w.entry('Fix the sink').tags ?? [], w.entry('Fix the sink').wait ?? null, back.lost, back.kept]).toEqual([null, [], null, [], []])
+  })
+})

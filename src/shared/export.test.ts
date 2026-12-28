@@ -60,7 +60,7 @@ describe('the tasks as a table', () => {
   })
   it('say what was worked on each', () => {
     const [header, , a] = parseCsv(tasksCsv(state(), NOW).slice(1)).map((r) => r.cells)
-    expect(header).toEqual(['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Repeats', 'Added'])
+    expect(header).toEqual(['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Repeats', 'Added', 'Tags'])
     expect([a[0], a[2], a[3], a[8], a[9]]).toEqual(['Fix the "good" tap, again', '2026-12-30', '2026-12-29', '35', '1.4'])
     expect(a[6]).toBe('[x] Buy a washer\n  [ ] the small one\n[ ] Turn the water off')
   })

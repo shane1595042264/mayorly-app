@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { ArrowLeft } from '@phosphor-icons/react'
-import { dayAt, lookBack, span, waitsSaid, type Entry, type Id, type MayorlyState } from '@core/index'
+import { dayAt, lookBack, span, heldSaid, waitsSaid, type Entry, type Id, type MayorlyState } from '@core/index'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
 import { tip } from '../lib/tips'
 import { current, useNow } from '../store'
@@ -28,9 +28,10 @@ export function RecordBack({ s, back, openHistory }: { s: MayorlyState; back: ()
   for (const w of look.waiting) met.add(w.entry.id)
   const late = look.late.slice(0, EACH)
   const waiting = look.waiting.slice(0, EACH)
+  const held = look.held.slice(0, EACH)
   const comes = look.ahead.filter((e) => !met.has(e.id))
   const ahead = comes.slice(0, EACH)
-  const list = useTaskList(s, [...late, ...waiting.map((w) => w.entry), ...ahead].map((e) => e.id), ({ action }) => {
+  const list = useTaskList(s, [...late, ...waiting.map((w) => w.entry), ...held, ...ahead].map((e) => e.id), ({ action }) => {
     if (action === 'list.history') openHistory()
     else if (action === 'list.market') back()
     else return false
@@ -80,6 +81,7 @@ export function RecordBack({ s, back, openHistory }: { s: MayorlyState; back: ()
         <div className="rec-back-main">
           {part('Late', look.late.length, late.map((e) => row(e)), 'Nothing is late.')}
           {part('Waiting for a long time', look.waiting.length, waiting.map((w) => row(w.entry, waitsSaid(w, now, tz))), 'Nothing has waited for a month.')}
+          {look.held.length > 0 && part('Out of the flow until then', look.held.length, held.map((e) => row(e, heldSaid(s, e, now, tz))), '')}
           {part('Coming up', comes.length, ahead.map((e) => row(e)), 'Nothing has a day in the next seven.')}
           <MarkStrip l={list} />
         </div>

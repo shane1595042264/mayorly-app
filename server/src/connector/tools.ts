@@ -37,8 +37,8 @@ const page = {
 }
 
 const drawer = {
-  notes: z.string().max(2000).optional().describe('The whole notes, in place of what is there; "" clears them. To keep what is there use append_notes, or read it first with fetch (lists cut long notes short).'),
-  append_notes: z.string().min(1).max(2000).optional().describe('A line or more added under the notes.'),
+  notes: z.string().max(10000).optional().describe('The whole notes, in place of what is there; "" clears them. To keep what is there use append_notes, or read it first with fetch (lists cut long notes short).'),
+  append_notes: z.string().min(1).max(10000).optional().describe('A line or more added under the notes.'),
   checklist: z.array(z.strictObject({ text: line, done: z.boolean().optional() })).max(100).optional().describe('The whole checklist, in order, in place of what is there. An item that stays keeps its tick.'),
   add_checklist: z.array(line).max(100).optional().describe('Items added at the end of the checklist.'),
   check: z.array(line).max(100).optional().describe('Items to tick, by their text or id.'),
@@ -48,6 +48,7 @@ const drawer = {
   add_switch_rules: z.array(line).max(30).optional(),
   remove_switch_rules: z.array(line).max(30).optional(),
   watch_stream: z.boolean().nullable().optional().describe('Watch a stream for these rules; null goes by the words of the rules.'),
+  next_step: z.string().max(160).optional().describe('Where the person left off, or what comes next on it, in a line. Mayorly shows it as the desk comes back to this. "" takes it away.'),
 }
 const plan = {
   estimate_min: mins(1).nullable().optional().describe('Minutes it should take; null for no estimate.'),
@@ -61,6 +62,10 @@ const plan = {
   session_min: mins(5).nullable().optional().describe('Its own shortest planned sitting, minutes; null for the calendar\'s.'),
   session_max: mins(5).nullable().optional().describe('Its own longest planned sitting, minutes; null for the calendar\'s.'),
   off_calendar: z.boolean().optional().describe('Keep it in the flow and off the calendar.'),
+  tags: z.array(z.string().max(40)).max(12).optional().describe('All of its tags, in place of what is there: words that go across ledgers, such as phone or errand. [] for none.'),
+  add_tags: z.array(z.string().max(40)).max(12).optional(),
+  remove_tags: z.array(z.string().max(40)).max(12).optional(),
+  waiting_for: z.string().max(200).nullable().optional().describe('It cannot go on until then: "the bank\'s reply", the exact title of another entry (which brings it back once that is cleared), or "someday". It is out of the flow and the plan meanwhile; null brings it back.'),
   position: z.union([z.enum(['first', 'last']), z.number().int().min(1)]).optional().describe('Its place in the flow: first, last, or a number from 1.'),
 }
 const ledgerFields = {
@@ -69,6 +74,7 @@ const ledgerFields = {
   color: z.enum(LEDGER_THEMES).optional(),
   pays_coins: z.boolean().optional().describe('Off for work paid in money: its tomatoes earn no coins.'),
   work: z.boolean().optional().describe('It is part of the job, so its entries are planned in work hours.'),
+  weekly_hours: z.number().min(0).max(100).nullable().optional().describe('Hours of focus a week they would like this ledger to have. Shown beside what it had, and nothing hangs on it; null for none.'),
 }
 
 export function registerEditTools(server: McpServer, { user, read, write, guarded }: Doors) {

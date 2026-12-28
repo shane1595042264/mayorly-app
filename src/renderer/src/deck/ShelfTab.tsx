@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowLeft, Couch, LockSimple, PencilSimple, Play, Plus } from '@phosphor-icons/react'
 import {
-  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, startOfDay, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
+  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, openFlow, span, startOfDay, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../lib/glyphs'
 import { ArtIcon } from '../lib/Pixel'
@@ -322,6 +322,7 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
           <div className="ledger-page lp-right" style={page(1)}>
             <span className="lp-stat"><b className="mono num">{openCount}</b> open</span>
             <span className="lp-stat"><b className="mono num">{span(ms)}</b> today</span>
+            {!!ledger.aimMin && !small && <Aim ms={weekOf(s, ledger.id, Date.now())} aimMin={ledger.aimMin} />}
             {ledger.pays === false && <span className="lp-nopay" title="Paid work: its tomatoes count and earn no coins">No coins</span>}
             <span className="lp-actions">
               <button type="button" className="lp-btn" onClick={(e) => { e.stopPropagation(); open() }} {...tip('shelf.open', `open ${ledger.name}`)}>
@@ -356,6 +357,16 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
   )
 }
 
+/** What a ledger has had this week beside what one would like it to have. It says how far, and never that it is too little. */
+function Aim({ ms, aimMin }: { ms: number; aimMin: number }) {
+  return (
+    <span className="ledger-week" title="Focus this week, of the hours you would like it to have">
+      <i aria-hidden><b style={{ width: `${Math.min(100, (ms / 60_000 / aimMin) * 100)}%` }} /></i>
+      <span className="num">{span(ms)} of {span(aimMin * 60_000)} this week</span>
+    </span>
+  )
+}
+
 /** Inside one ledger: its open entries, and what was cleared today. */
 function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: Ledger; now: number; back: () => void; edit: () => void }) {
   const [history, setHistory] = useState<string | null>(null)
@@ -366,7 +377,13 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
   const live = s.desk.block?.entryId
 
   // The keyboard: the list keys on the rows; Backspace back to the shelf, f focuses here.
-  const list = useTaskList(s, entries.map((e) => e.id), ({ action }) => {
+  const list = useTaskList(s, entries.map((e) => e.id), ({ action, id, index }) => {
+    if (id && (action === 'list.moveDown' || action === 'list.moveUp')) {
+      // Past the next one of this ledger, wherever that is in the whole flow; what waits has no place in it.
+      const to = entries[index + (action === 'list.moveDown' ? 1 : -1)]
+      if (to && !to.wait && !entries[index].wait) dispatch({ type: 'entry/move', id, toIndex: openFlow(s).findIndex((e) => e.id === to.id) })
+      return true
+    }
     if (action !== 'list.history') return false
     setHistory('')
     return true
@@ -398,6 +415,7 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
         <span className="bay-code mono">{ledger.code}</span>
         <h2 className="ledger-name">{ledger.name}</h2>
         <span className="ledger-stats mono num dim">{entries.length} open, {span(ms)} today</span>
+        {!!ledger.aimMin && <Aim ms={weekOf(s, ledger.id, now)} aimMin={ledger.aimMin} />}
         <span className="ledger-actions">
           <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Runs the timer on ${ledger.name}, with no task`}>
             <Play size={14} /> Focus here
@@ -467,14 +485,20 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
     }
   }
   const [pays, setPays] = useState(ledger?.pays !== false)
+  const [hours, setHours] = useState(ledger?.aimMin ? String(ledger.aimMin / 60) : '')
+  const aimMin = Number(hours) > 0 ? Math.round(Number(hours) * 60) : null
   const [theme, setTheme] = useState<LedgerTheme>(ledger?.theme ?? 'amber')
   const [confirm, setConfirm] = useState(false)
   const taken = s.ledgers.some((l) => l.id !== ledger?.id && l.code === code.toUpperCase())
 
   const save = () => {
     if (!name.trim()) return
-    if (ledger) dispatch({ type: 'ledger/update', id: ledger.id, patch: { name, code, criterion, glyph, pays, theme } })
-    else dispatch({ type: 'ledger/create', name, code: code || undefined, criterion, glyph, pays, theme })
+    if (ledger) dispatch({ type: 'ledger/update', id: ledger.id, patch: { name, code, criterion, glyph, pays, theme, aimMin } })
+    else {
+      const id = crypto.randomUUID()
+      dispatch({ type: 'ledger/create', id, name, code: code || undefined, criterion, glyph, pays, theme })
+      if (aimMin) dispatch({ type: 'ledger/update', id, patch: { aimMin } })
+    }
     done()
   }
 
@@ -527,6 +551,10 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
           <input type="checkbox" checked={pays} onChange={(e) => setPays(e.target.checked)} />
           <span className="check-box" aria-hidden />
           <span>Pays coins</span>
+        </label>
+        <label className="ledger-aim" title="Hours of focus a week you would like it to have. The Record and the ledger show how far it is, and nothing hangs on it.">
+          <input type="number" min={0} max={100} step={0.5} className="est" value={hours} placeholder="any" onChange={(e) => setHours(e.target.value)} aria-label="Hours a week you would like it to have" />
+          <span>hours a week</span>
         </label>
       </div>
       <div className="form-actions">

@@ -2,7 +2,7 @@ import type { Block, Entry, Epoch, Id, Ledger, LeisureItem, MayorlyState, Ms, To
 import { couchTomatoes, entryTomatoes } from './accounting'
 import { coinsBetween, coinsOf, focusBetween, latest, spentOn } from './logindex'
 import { shownChore } from './chores'
-import { openFlow, peekNext, supersetOf } from './planner'
+import { openFlow, openTasks, peekNext, supersetOf } from './planner'
 import { restSession, switchBack, switchSession, type Action } from './reducer'
 import { matchLedger, parseEstimate } from './clerk'
 import { COUCH_COINS_PER_TOMATO } from './rules'
@@ -223,7 +223,7 @@ export function findTasks(s: MayorlyState, query: string, limit = 8): FoundTask[
     else if (word === 'tray') { only = null; raw = filing[2] }
   }
   const all = [
-    ...openFlow(s).map((entry) => ({ found: { kind: 'entry', entry } as FoundTask, ledgerId: entry.ledgerId as Id | null | undefined, title: foldSearch(entry.title), group: entry.ledgerId ? (ledgers.get(entry.ledgerId) ?? '') : 'tray' })),
+    ...openTasks(s).map((entry) => ({ found: { kind: 'entry', entry } as FoundTask, ledgerId: entry.ledgerId as Id | null | undefined, title: foldSearch(entry.title), group: entry.ledgerId ? (ledgers.get(entry.ledgerId) ?? '') : 'tray' })),
     ...leisureList(s).map((item) => ({ found: { kind: 'leisure', item } as FoundTask, ledgerId: undefined as Id | null | undefined, title: foldSearch(item.title), group: 'couch leisure' })),
   ]
     .filter((x) => only === undefined || (x.found.kind === 'entry' && x.ledgerId === only))
@@ -392,7 +392,7 @@ export function tray(s: MayorlyState): Entry[] {
 }
 
 export function ledgerEntries(s: MayorlyState, ledgerId: Id): Entry[] {
-  return openFlow(s).filter((e) => e.ledgerId === ledgerId)
+  return openTasks(s).filter((e) => e.ledgerId === ledgerId)
 }
 
 export function startOfDay(t: number): number {

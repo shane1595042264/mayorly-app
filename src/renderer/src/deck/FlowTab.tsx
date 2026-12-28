@@ -8,7 +8,7 @@ import { ArrowCounterClockwise, Check, Copy, MagnifyingGlass, Moon, Play, Rocket
 import {
   agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, wallClock, whenSaid, type Action, type Entry, type Id, type MayorlyState,
 } from '@core/index'
-import { FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, movedBy, todaySaid, type FlowOrder, type FlowView } from '../../../shared/flowview'
+import { FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, movedBy, todaySaid, viewsOf, type FlowOrder, type FlowView } from '../../../shared/flowview'
 import { bridge } from '../bridge'
 import { Grip } from '../lib/Grip'
 import { hotkeyLabel } from '../lib/keys'
@@ -55,6 +55,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const box = useRef<HTMLInputElement>(null)
   const flow = openFlow(s)
   const counts = flowCounts(s, now)
+  const views = viewsOf(counts, view)
   const groups = useMemo(() => flowGroups(s, view, order, words, now), [s, view, order, words, now])
   /** All of it in your own order: the one list whose rows are dragged. */
   const whole = view === 'all' && order === 'yours' && !words.trim()
@@ -103,7 +104,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     if (action === 'list.new') document.getElementById('flow-add')?.focus()
     else if (action === 'list.blitz') start()
     else if (action === 'list.trash') look({ view: view === 'today' ? 'all' : 'today' })
-    else if (action === 'list.view') look({ view: FLOW_VIEWS[(FLOW_VIEWS.findIndex((v) => v.id === view) + 1) % FLOW_VIEWS.length].id })
+    else if (action === 'list.view') look({ view: views[(views.findIndex((v) => v.id === view) + 1) % views.length].id })
     else if (action === 'list.order') look({ order: FLOW_ORDERS[(FLOW_ORDERS.findIndex((o) => o.id === order) + 1) % FLOW_ORDERS.length].id })
     else if (action === 'list.search') box.current?.focus()
     else if (action === 'list.plan') setRun('plan')
@@ -115,7 +116,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     else if (id && action === 'list.moveUp') move(id, -1)
     else return false
     return true
-  }, history === null && sets === null && run === null)
+  }, history === null && sets === null && run === null, (tag) => setWords((was) => (was.trim() === `#${tag}` ? '' : `#${tag}`)))
 
   if (history !== null) return <EntryHistory s={s} initialOpen={history} back={() => setHistory(null)} />
   if (sets !== null) return <Supersets s={s} open={sets} back={() => setSets(null)} />
@@ -175,10 +176,10 @@ export function FlowTab({ s }: { s: MayorlyState }) {
           </p>}
         </form>
 
-        {flow.length > 0 && (
+        {(flow.length > 0 || counts.waiting > 0) && (
           <div className="flow-look">
             <div className="seg" role="tablist" aria-label="Which tasks">
-              {FLOW_VIEWS.map((v) => (
+              {views.map((v) => (
                 <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className={view === v.id ? 'on' : ''} onClick={() => look({ view: v.id })} {...(v.id === 'today' ? tip('list.trash', 'see today, or all of it') : tip('list.view', 'see the next view'))}>
                   {v.label} <span className="mono num">{counts[v.id]}</span>
                 </button>
@@ -202,7 +203,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             <button type="button" className={`btn small ${evening ? 'primary' : ''}`} onClick={() => setRun('close')} {...tip('list.close', 'close the day')}><Moon size={14} aria-hidden /> Close the day</button>
           </div>
         )}
-        {flow.length === 0 ? (
+        {flow.length === 0 && view !== 'waiting' ? (
           <div className="empty">
             {/* The founder's idle desk, at the scene's 2x; nothing until it is drawn. */}
             <Pixel id="prop2x2.desk.idle" scale={2} className="empty-art" />
@@ -221,7 +222,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             })}
           </Reorder.Group>
         ) : groups.length === 0 ? (
-          <p className="dim flow-none">{words.trim() ? `Nothing here says "${words.trim()}".` : view === 'today' ? 'Nothing for today yet. Plan the day, or press z on a task elsewhere to give it one.' : view === 'coming' ? 'Nothing comes up. Say a day as you write a task, or press d on one.' : 'Every task has a day.'}</p>
+          <p className="dim flow-none">{words.trim() ? `Nothing here says "${words.trim()}".` : view === 'today' ? 'Nothing for today yet. Plan the day, or press z on a task elsewhere to give it one.' : view === 'waiting' ? 'Nothing waits. Press W on a task that cannot go on, and it is out of the way until it can.' : view === 'coming' ? 'Nothing comes up. Say a day as you write a task, or press d on one.' : 'Every task has a day.'}</p>
         ) : (
           groups.map((g) => (
             <Fragment key={g.key}>

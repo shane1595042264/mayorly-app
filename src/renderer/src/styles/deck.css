@@ -1972,3 +1972,21 @@ button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
 
 .import-repeats { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink-2); }
 .deck .import-repeats select { width: auto; }
+
+/* ---- What stands on a task beside its days (FactBoxes.tsx) ---- */
+.row-fact.is-tag { gap: 1px; color: var(--ink-2); }
+.row-fact.is-tag:disabled { cursor: default; }
+.row-fact.is-wait { color: var(--rest, #7fd6e8); }
+.row-fact.is-link { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row-fact.is-link:hover { text-decoration: underline; }
+.sheet-acts .btn { max-width: 100%; }
+.sheet-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.when-quick button.ellipsis { max-width: 260px; }
+
+.ledger-week { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.ledger-week > i { position: relative; width: 72px; height: 6px; background: var(--line); }
+.ledger-week > i > b { position: absolute; inset: 0 auto 0 0; background: var(--ledger, var(--accent)); }
+.lp-right .ledger-week { flex-wrap: wrap; gap: 3px; font-size: 12px; color: inherit; }
+.lp-right .ledger-week > i { width: 100%; background: rgb(46 34 47 / 0.25); }
+.lp-right .ledger-week > i > b { background: rgb(46 34 47 / 0.8); }
+.ledger-aim { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }

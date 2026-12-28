@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { motion } from 'motion/react'
-import { Check, Plus, X } from '@phosphor-icons/react'
+import { ArrowElbowDownRight, Check, Plus, X } from '@phosphor-icons/react'
 import { blockView, type Entry, type MayorlyState } from '@core/index'
+import { LinkStrip } from '../lib/Linked'
 import { bridge } from '../bridge'
 import { dispatch, useMayorly } from '../store'
 import { isEnter } from '../../../shared/ime'
+import { isList, unmarked } from '../../../shared/lines'
 import { useDialog } from '../lib/a11y'
 import { useDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
@@ -106,10 +108,14 @@ function SwitchWhen({ task, example }: { task: Pick<Entry, 'id' | 'cues'>; examp
 }
 
 /** Notes and a checklist, the same under an entry and a couch item. */
-export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'id' | 'notes' | 'subtasks'>; autoFocus?: boolean }) {
+export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'id' | 'title' | 'notes' | 'subtasks' | 'next'>; autoFocus?: boolean }) {
+  // A couch item is no task: a step of one stays a step.
+  const grows = 'ledgerId' in task
   return (
     <>
+      <NextStep key={`next:${task.id}`} id={task.id} text={task.next ?? ''} />
       <Notes key={`notes:${task.id}`} id={task.id} text={task.notes ?? ''} />
+      <LinkStrip of={[task.title, task.notes, ...(task.subtasks ?? []).map((t) => t.text)]} />
       <p className="drawer-label caps">Checklist</p>
       <Lines
         key={`steps:${task.id}`}
@@ -123,8 +129,25 @@ export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'i
         onEdit={(i, text) => dispatch({ type: 'entry/subtask-edit', id: task.id, subId: task.subtasks![i].id, text })}
         onToggle={(i) => dispatch({ type: 'entry/subtask-toggle', id: task.id, subId: task.subtasks![i].id })}
         onDelete={(i) => dispatch({ type: 'entry/subtask-delete', id: task.id, subId: task.subtasks![i].id })}
+        onMove={(i, to) => dispatch({ type: 'entry/subtask-move', id: task.id, subId: task.subtasks![i].id, to })}
+        onGrow={grows ? (i) => dispatch({ type: 'entry/subtask-promote', id: task.id, subId: task.subtasks![i].id }) : undefined}
       />
     </>
+  )
+}
+
+/** Where one left off, or what comes next: one line, said by the pet as the desk comes back to this. */
+function NextStep({ id, text }: { id: string; text: string }) {
+  const [value, setValue] = useState(text)
+  useEffect(() => setValue(text), [text])
+  const commit = () => { if (value.trim() !== text) dispatch({ type: 'entry/next', id, text: value }) }
+  useLeave(commit)
+  return (
+    <label className="drawer-next" title="Said beside the tomato as you come back to this">
+      <span className="caps">Next</span>
+      <input value={value} placeholder="Where you left off, for when you come back" aria-label="Next step, for when you come back" maxLength={160} spellCheck={false}
+        onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (isEnter(e)) e.currentTarget.blur() }} />
+    </label>
   )
 }
 
@@ -165,12 +188,24 @@ function Lines(props: {
   onEdit: (i: number, text: string) => void
   onToggle?: (i: number) => void
   onDelete: (i: number) => void
+  /** Option with the arrows moves a line. */
+  onMove?: (i: number, to: number) => void
+  /** A line that grew into a task of its own. */
+  onGrow?: (i: number) => void
 }) {
-  const { what, draftOf, items, done, placeholder, autoFocus = true, onAdd, onEdit, onToggle, onDelete } = props
+  const { what, draftOf, items, done, placeholder, autoFocus = true, onAdd, onEdit, onToggle, onDelete, onMove, onGrow } = props
+  const list = useRef<HTMLOListElement>(null)
+  const move = (i: number, by: number) => {
+    const to = i + by
+    if (!onMove || to < 0 || to >= items.length) return
+    onMove(i, to)
+    // The cursor goes along with the line.
+    requestAnimationFrame(() => list.current?.querySelectorAll<HTMLInputElement>('.drawer-text')[to]?.focus())
+  }
   const [draft, setDraft] = useDraft(draftOf)
   const hint = useId()
   return (
-    <ol className="drawer-lines">
+    <ol className="drawer-lines" ref={list}>
       {items.map((text, i) => (
         <li key={i} className={`drawer-line ${done?.[i] ? 'done' : ''}`}>
           {onToggle && (
@@ -178,7 +213,12 @@ function Lines(props: {
               {done?.[i] && <Check size={12} weight="bold" />}
             </button>
           )}
-          <Line text={text} what={what} onCommit={(t) => onEdit(i, t)} />
+          <Line text={text} what={what} onCommit={(t) => onEdit(i, t)} onMove={onMove && ((by) => move(i, by))} />
+          {onGrow && !done?.[i] && (
+            <button type="button" className="icon-btn drawer-x" aria-label={`Make ${text} a task of its own`} title="A task of its own" onClick={() => onGrow(i)}>
+              <ArrowElbowDownRight size={13} />
+            </button>
+          )}
           <button type="button" className="icon-btn drawer-x" aria-label={`Remove ${text}`} title="Remove" onClick={() => onDelete(i)}>
             <X size={13} />
           </button>
@@ -194,6 +234,13 @@ function Lines(props: {
           aria-describedby={hint}
           spellCheck={false}
           onChange={(e) => setDraft(e.target.value)}
+          onPaste={(e) => {
+            // A list pasted here is that many lines.
+            const words = e.clipboardData.getData('text')
+            if (!isList(words)) return
+            e.preventDefault()
+            for (const line of words.split(/\r?\n/).map((x) => unmarked(x).trim()).filter(Boolean).slice(0, 100)) onAdd(line)
+          }}
           onKeyDown={(e) => {
             if (isEnter(e) && draft.trim()) {
               e.preventDefault()
@@ -208,7 +255,7 @@ function Lines(props: {
   )
 }
 
-function Line({ text, what, onCommit }: { text: string; what: string; onCommit: (t: string) => void }) {
+function Line({ text, what, onCommit, onMove }: { text: string; what: string; onCommit: (t: string) => void; onMove?: (by: 1 | -1) => void }) {
   const [value, setValue] = useState(text)
   useEffect(() => setValue(text), [text])
   const commit = () => { if (value.trim() && value.trim() !== text) onCommit(value) }
@@ -223,6 +270,7 @@ function Line({ text, what, onCommit }: { text: string; what: string; onCommit: 
       onBlur={commit}
       onKeyDown={(e) => {
         if (isEnter(e)) (e.target as HTMLInputElement).blur()
+        if (onMove && e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopPropagation(); commit(); onMove(e.key === 'ArrowDown' ? 1 : -1) }
       }}
     />
   )

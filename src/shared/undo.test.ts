@@ -43,6 +43,19 @@ describe('undo of what is done by hand', () => {
     expect(w.undo.undo()).toBe('Undone: cleared two')
     expect(w.open()).toHaveLength(3)
   })
+  it('takes back a tag, a wait, a copy and a step made a task', async () => {
+    const w = world('one', 'two')
+    await w.act({ type: 'entry/update', id: w.id('one'), patch: { tags: ['phone'] } })
+    await w.act({ type: 'entry/update', id: w.id('one'), patch: { wait: { kind: 'waiting', on: w.id('two'), at: T0 } } })
+    await w.act({ type: 'entry/subtask-add', id: w.id('two'), text: 'three' })
+    await w.act({ type: 'entry/subtask-promote', id: w.id('two'), subId: w.s.entries.find((e) => e.title === 'two')!.subtasks![0].id })
+    expect(w.open()).toContain('three')
+    await w.act({ type: 'entry/duplicate', id: w.id('two') })
+    expect(w.open()).toHaveLength(4)
+    for (let i = 0; i < 5; i++) w.undo.undo()
+    const one = w.s.entries.find((e) => e.title === 'one')!
+    expect([w.open().sort(), one.tags ?? [], one.wait ?? null, w.s.entries.find((e) => e.title === 'two')!.subtasks ?? []]).toEqual([['one', 'two'], [], null, []])
+  })
   it('takes the next one back with one that was cleared, and says when it is', async () => {
     const w = world()
     await w.act({ type: 'entry/capture', text: 'Send the hours every friday at 5pm' })

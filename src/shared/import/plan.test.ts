@@ -69,19 +69,20 @@ describe('a task that is brought in', () => {
     })])
     expect(items(p)).toEqual([{
       id: items(p)[0].id, title: 'Plan the picnic', ledgerId: 'h', estimateMin: 45, rush: false,
-      notes: 'By the lake.\n\nhttps://example.com\nWas in: Soon\nTags: food, fun\nPriority: medium\nRepeats: every first Monday',
-      due: at(2026, 12, 30, 23, 59), notBefore: Date.UTC(2026, 11, 29, 8), createdAt: at(2026, 12, 1, 0), checklist: ['bread', '[x] - rye'],
+      notes: 'By the lake.\n\nhttps://example.com\nWas in: Soon\nPriority: medium\nRepeats: every first Monday',
+      due: at(2026, 12, 30, 23, 59), notBefore: Date.UTC(2026, 11, 29, 8), createdAt: at(2026, 12, 1, 0), checklist: ['bread', '[x] - rye'], tags: ['food', 'fun'],
     }])
   })
   it('is up next when it was the most urgent', () => {
     expect(items(plan(state(), [row('Dentist', { priority: 'high' }), row('Dust', { priority: 'low' })])).map((x) => x.rush)).toEqual([true, false])
   })
   it('keeps what fits, and the plan says what did not', () => {
-    const p = plan(state(), [row('Long', { notes: 'x'.repeat(3000), tags: ['kept'], checklist: [{ text: 'y'.repeat(200), done: false, depth: 0 }] })])
-    expect(items(p)[0].notes.length).toBe(2000)
-    expect(items(p)[0].notes.endsWith('\n\nTags: kept')).toBe(true)
+    const p = plan(state(), [row('Long', { notes: 'x'.repeat(12_000), tags: ['kept', '4'], checklist: [{ text: 'y'.repeat(200), done: false, depth: 0 }] })])
+    expect(items(p)[0].notes.length).toBe(10_000)
+    expect(items(p)[0].notes.endsWith('\n\nTags: 4')).toBe(true)
+    expect(items(p)[0].tags).toEqual(['kept'])
     expect(items(p)[0].checklist[0].length).toBe(160)
-    expect(p.short).toEqual(['1 note longer than 2,000 characters, cut there.', '1 checklist with lines too long to keep whole.'])
+    expect(p.short).toEqual(['1 note longer than 10,000 characters, cut there.', '1 checklist with lines too long to keep whole.'])
   })
   it('does not begin after it is due', () => {
     expect(items(plan(state(), [row('Dentist', { due: { day: '2026-12-29', min: 600, zone: null }, notBefore: { day: '2026-12-30', min: null, zone: null } })]))[0].notBefore).toBeNull()

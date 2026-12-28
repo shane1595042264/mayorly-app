@@ -19,7 +19,7 @@ const shown = (s: MayorlyState, ...a: [Parameters<typeof flowGroups>[1], Paramet
 describe('the flow in its views', () => {
   it('has each open task in one of them', () => {
     const s = world()
-    expect(flowCounts(s, NOW)).toEqual({ all: 5, today: 1, coming: 2, none: 2 })
+    expect(flowCounts(s, NOW)).toEqual({ all: 5, today: 1, coming: 2, none: 2, waiting: 0 })
     expect(shown(s, 'all', 'yours', '')).toEqual([[null, ['Dishes', 'Letter', 'Rent', 'Ferns', 'Attic']]])
     expect(shown(s, 'today', 'yours', '')).toEqual([['Today', ['Letter']]])
     expect(shown(s, 'coming', 'yours', '')).toEqual([['Tomorrow, Dec 29', ['Rent']], ['Friday, Jan 1', ['Ferns']]])

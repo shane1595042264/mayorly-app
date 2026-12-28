@@ -1,8 +1,8 @@
 import { matchLedger, parseEstimate } from './clerk'
 import { choreOver } from './chores'
 import { latest } from './logindex'
-import type { CalEvent, Entry, Epoch, ExternalEvent, Id, Ledger, MayorlyState, Subtask } from './model'
-import { openFlow } from './planner'
+import type { CalEvent, Entry, Epoch, ExternalEvent, Id, Ledger, MayorlyState, Subtask, Wait } from './model'
+import { openTasks } from './planner'
 import { foldSearch, nearWord, searchWords } from './selectors'
 
 // One search over everything a person has written here: what is open, what was cleared or thrown away, chores, events,
@@ -66,7 +66,10 @@ interface Text { title: string; rest: string }
 /** And kept with the thing itself, so what stays as it is is not even looked up. */
 const texts = new WeakMap<object, Text>()
 
-const drawer = (x: { notes?: string; subtasks?: Subtask[]; cues?: string[] }): Written[] => [
+const drawer = (x: { notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string; tags?: string[]; wait?: Wait }): Written[] => [
+  ...(x.next ? [{ in: 'notes' as const, text: x.next }] : []),
+  ...(x.tags?.length ? [{ in: 'about' as const, text: x.tags.map((t) => `#${t}`).join(' ') }] : []),
+  ...(x.wait?.said ? [{ in: 'about' as const, text: `waiting for ${x.wait.said}` }] : []),
   ...(x.notes ? [{ in: 'notes' as const, text: x.notes }] : []),
   ...(x.subtasks ?? []).map((t) => ({ in: 'checklist' as const, text: t.text })),
   ...(x.cues ?? []).map((text) => ({ in: 'switch' as const, text })),
@@ -110,7 +113,7 @@ function* things(s: MayorlyState, now: Epoch): Generator<Thing> {
   for (const { id } of latest(s)) if (lately.set(id, lately.size).size >= LATELY) break
   const task = (e: Entry) => ({ id: e.id, it: e, title: e.title, ledgerId: e.ledgerId, more: () => drawer(e) })
 
-  for (const [i, e] of openFlow(s).entries()) yield { ...task(e), kind: 'entry', place: ledgers.get(e.ledgerId ?? '')?.name ?? 'Tray', at: null, group: nameOf(e.ledgerId), stage: 0, near: lately.get(e.id) ?? LATELY + i }
+  for (const [i, e] of openTasks(s).entries()) yield { ...task(e), kind: 'entry', place: ledgers.get(e.ledgerId ?? '')?.name ?? 'Tray', at: null, group: nameOf(e.ledgerId), stage: 0, near: lately.get(e.id) ?? LATELY + i }
   for (const x of s.leisure) {
     const off = x.archivedAt !== null
     yield { kind: 'couch', id: x.id, it: x, title: x.title, place: 'Couch', at: x.archivedAt, ...(off ? { off } : {}), more: () => drawer(x), group: 'couch leisure', stage: off ? 2 : 0, near: off ? -x.archivedAt! : lately.get(x.id) ?? LATELY }

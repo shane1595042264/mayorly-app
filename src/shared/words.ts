@@ -62,7 +62,7 @@ export interface How {
   also: string
 }
 
-/** The ten things done most, in the order a day has them. */
+/** The things done most, in the order a day has them. */
 export const HOW: readonly How[] = [
   {
     id: 'write', title: 'Write something down',
@@ -105,6 +105,24 @@ export const HOW: readonly How[] = [
     says: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, press {list.often} on its row.',
     phone: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, tap it and choose under Comes back.',
     also: 'repeat, recurring, every day, weekly, routine',
+  },
+  {
+    id: 'waits', title: 'Put away what cannot go on',
+    says: 'Press {list.wait} on its row and type what it waits for: "a reply", the name of another task, or "someday". It is out of the flow until then, and back by itself once that other task is done. Look back on the Record has them all, once a week.',
+    phone: 'Tap it and write what it waits for: "a reply", the name of another task, or "someday". It is out of the way until then, and back by itself once that other task is done.',
+    also: 'waiting for, someday, maybe, blocked, depends, dependency, on hold, delegate, follow up',
+  },
+  {
+    id: 'tags', title: 'Tag what belongs together',
+    says: 'Write #phone in the line, or press {list.tags} on its row. A tag goes across ledgers: a press on it in the flow shows all that have it.',
+    phone: 'Write #phone in the line, or tap the task and write it under Tags.',
+    also: 'label, context, category, filter, hashtag',
+  },
+  {
+    id: 'next', title: 'Leave a note for when you come back',
+    says: 'Press {drawer} and write where you left off under Next. The tomato says it the next time this task is on.',
+    phone: 'Tap the task and write where you left off under Next. It stands under the timer the next time this task is on.',
+    also: 'next step, where was i, left off, context, bookmark, resume',
   },
   {
     id: 'undo', title: 'Take something back',

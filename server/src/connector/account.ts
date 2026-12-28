@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
-  afterRest, balance, blockView, choresOf, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openFlow, reduce,
+  afterRest, balance, blockView, choresOf, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openTasks, reduce,
   SLEEP_GAP_MS, startAction, switchBack, switchSession, unheld, wordsOf,
   type Action, type Ctx, type FoundTask, type LeisureItem, type MayorlyState,
 } from './core.js'
@@ -172,7 +172,8 @@ export function deskView(doc: MayorlyState, now: number, owner = asOwner(doc, no
 }
 
 export function entriesView(s: MayorlyState, now: number, opts: { ledger?: string; limit: number; offset: number }) {
-  let open = openFlow(s)
+  // Those that wait are at the end, and say so.
+  let open = openTasks(s)
   if (opts.ledger) {
     const l = findLedger(s, opts.ledger)
     if (!l) throw new ToolError(`No ledger is called "${opts.ledger}". mayorly_list_ledgers lists them.`)
@@ -199,7 +200,7 @@ export function entriesView(s: MayorlyState, now: number, opts: { ledger?: strin
 }
 
 export function ledgersView(s: MayorlyState) {
-  const open = openFlow(s)
+  const open = openTasks(s)
   return {
     summary: `${s.ledgers.length} ledgers. A captured line that starts with a ledger's code and a colon (for example "${s.ledgers[0]?.code ?? 'WRK'}: call the bank") is filed there.`,
     ledgers: s.ledgers.map((l) => ({
@@ -322,7 +323,7 @@ export function fetchItem(s: MayorlyState, id: string, now: number, url: (id: st
   if (kind === 'ledger') {
     const l = s.ledgers.find((x) => x.id === key)
     if (!l) throw new ToolError(`No ledger has the id ${key}. Use search to find one.`)
-    const open = openFlow(s).filter((e) => e.ledgerId === l.id)
+    const open = openTasks(s).filter((e) => e.ledgerId === l.id)
     const text = [`${l.name} (${l.code})`, `What goes here: ${l.criterion || 'not written'}`, '', `${open.length} open:`, ...open.slice(0, 100).map((e) => `- ${e.title}`)]
     return { id: `ledger:${l.id}`, title: `Ledger: ${l.name}`, text: text.join('\n'), url: url(`ledger:${l.id}`), metadata: { kind: 'ledger', code: l.code, icon: l.glyph, color: l.theme ?? 'amber', pays_coins: l.pays !== false } }
   }

@@ -33,6 +33,8 @@ export interface Ledger {
   pays?: boolean
   /** The ledger's colour on the pet, the shelf and the swap menu. Missing means amber. */
   theme?: LedgerTheme
+  /** Hours of focus a week you would like it to have, in minutes. Shown, and nothing hangs on it. */
+  aimMin?: number
 }
 
 export interface Entry {
@@ -54,6 +56,12 @@ export interface Entry {
   /** The quick drawer: a few lines of your own, and a checklist under the entry. */
   notes?: string
   subtasks?: Subtask[]
+  /** Where you left off, or what comes next on it, in a line: the pet says it as the desk comes back to this. */
+  next?: string
+  /** Words that go across ledgers, without their #: phone, errand (core/facts.ts). */
+  tags?: string[]
+  /** Out of the flow until something happens, or for some day. */
+  wait?: Wait
   /** Context switch rules, as on a couch item: cues, in your words, for when to leave this for something else. */
   cues?: string[]
   /** Whether Mayorly watches a stream for this task's rules (the streamer dies): on, off, or, when absent, by the rules' words. */
@@ -84,6 +92,14 @@ export interface Entry {
   offCalendar?: boolean
 }
 
+/** What a task waits for: another task (`on`), which brings it back once it is done; words of your own; or nothing at all. Since `at`. */
+export interface Wait {
+  kind: 'waiting' | 'someday'
+  on?: Id
+  said?: string
+  at: Epoch
+}
+
 /** A task as another app or a pasted list had it, for `entry/import`. A checklist line that begins with "[x] " is ticked. */
 export interface ImportItem {
   id: Id
@@ -96,6 +112,7 @@ export interface ImportItem {
   estimateMin: number | null
   rush: boolean
   repeat?: ChoreRepeat | null
+  tags?: string[]
   createdAt?: Epoch
   /** Done there already: it comes in cleared, and pays nothing. */
   doneAt?: Epoch
@@ -652,6 +669,7 @@ export interface LeisureItem {
   doneAt?: Epoch
   /** The quick drawer, as on an entry. */
   notes?: string
+  next?: string
   subtasks?: Subtask[]
   /** Context switch rules: cues, in your words, for when to leave this and go do something else. No logic, just the reminder. */
   cues: string[]

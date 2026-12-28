@@ -1,4 +1,4 @@
-import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type TeamSettings, type VoiceTrigger } from './model'
+import { LEDGER_THEMES, type DeepPartial, type DeviceOrder, type CalBlock, type CalendarSettings, type ClerkSettings, type CalEvent, type CalFeed, type ClerkCommand, type Wait, type Epoch, type ExternalEvent, type HoursWindow, type Interval, type LedgerTheme, type Overflow, type Calendar, type ClerkAllow, type Recipe, type RecipeWhen, type ImpactMoment, type ImpactSettings, type ImpactStyle, type Asker, type TeamSettings, type VoiceTrigger } from './model'
 import { normalize, plan, subtract, type Placement, type PlanResult, type PlanTask } from './schedule'
 import { ASKERS, DEFAULT_SETTINGS, hotkeysOf } from './seed'
 import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
@@ -27,6 +27,7 @@ import { movedOn, nextDays, nextRound, repeatLine, repeatSet, untouchedNext } fr
 import { dayAt, dayOfDue, epochOf, onItsDay, putOffTo, readLine, whenLine } from './when'
 import { wallClock } from './zone'
 import { dayMeant } from './day'
+import { NOTES_MAX, cleanTags, cleanWait, released, tagsIn, waitsInRound } from './facts'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -57,10 +58,19 @@ export type Action =
   | { type: 'entry/add'; title: string; ledgerId: Id | null; estimateMin: number | null }
   /** The quick drawer: notes, a checklist and context switch rules (cues), the same under an entry and a couch item. */
   | { type: 'entry/note'; id: Id; text: string }
-  | { type: 'entry/subtask-add'; id: Id; text: string; done?: boolean }
+  /** Where you left off on it, or what comes next: a line; empty takes it away. */
+  | { type: 'entry/next'; id: Id; text: string }
+  /** A copy right under it: the same words, days, notes, rules and checklist, unticked, with no time or coins on it. */
+  | { type: 'entry/duplicate'; id: Id }
+  /** `subId`: a line put back is the line it was. */
+  | { type: 'entry/subtask-add'; id: Id; text: string; done?: boolean; subId?: Id }
   | { type: 'entry/subtask-edit'; id: Id; subId: Id; text: string }
   | { type: 'entry/subtask-toggle'; id: Id; subId: Id }
   | { type: 'entry/subtask-delete'; id: Id; subId: Id }
+  /** To this place in the checklist. */
+  | { type: 'entry/subtask-move'; id: Id; subId: Id; to: number }
+  /** A step that grew: a task of its own, right under this one and in its ledger. */
+  | { type: 'entry/subtask-promote'; id: Id; subId: Id }
   | { type: 'entry/cue-add'; id: Id; text: string }
   | { type: 'entry/cue-edit'; id: Id; index: number; text: string }
   | { type: 'entry/cue-delete'; id: Id; index: number }
@@ -143,7 +153,7 @@ export type Action =
   | { type: 'ledger/create'; /** Its own id, for one whose entries come in the same breath. */ id?: Id; name: string; code?: string; criterion: string; glyph: GlyphName; pays?: boolean; theme?: LedgerTheme; byClerk?: boolean; log?: string }
   /** The clerk folds a ledger it started into another; everything on it moves there. `asked`: the person said so, and it may be one of theirs. */
   | { type: 'ledger/merge'; from: Id; into: Id; log?: string; asked?: boolean }
-  | { type: 'ledger/update'; id: Id; patch: Partial<Pick<Ledger, 'name' | 'code' | 'criterion' | 'glyph' | 'pays' | 'theme'>> }
+  | { type: 'ledger/update'; id: Id; patch: Partial<Pick<Ledger, 'name' | 'code' | 'criterion' | 'glyph' | 'pays' | 'theme'>> & { /** Minutes of focus a week; null for none. */ aimMin?: number | null } }
   | { type: 'ledger/delete'; id: Id }
   | { type: 'superset/save'; superset: Superset }
   | { type: 'superset/delete'; id: Id }
@@ -218,9 +228,11 @@ export type Action =
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
 
 /** What of an entry is changed by hand. */
-export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'remindAt' | 'repeat'>>
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar' | 'tags' | 'remindAt' | 'repeat'>> & { /** What it waits for; null and it is in the flow again. */ wait?: Wait | null }
 /** So many at once: a list longer than this is a file, and comes in pieces. */
 export const BATCH_MAX = 1000
+/** The most a ledger's aim for a week can be, minutes. */
+const AIM_MOST = 100 * 60
 /** So many tasks a file may bring in at once. */
 export const IMPORT_MAX = 5000
 
@@ -558,7 +570,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       }
       // When it is to be done, read out of the words: what the clerk calls it may have left them out.
       const when = byClerk ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(text, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) }
-      const e = addEntry(s, ctx, when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
+      // Tags are read off the line itself: the clerk may have left them out of what it calls it.
+      const { rest, tags } = tagsIn(when.title, s.ledgers)
+      const words = byClerk ? tagsIn(text, s.ledgers).tags : tags
+      const e = addEntry(s, ctx, rest || when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
+      if (words.length && rest) e.tags = words
       planPatch(e, { due: when.due, notBefore: when.notBefore, ...(when.remindAt ? { remindAt: when.remindAt } : {}) }, s.settings.calendar.tz)
       if (when.repeat) e.repeat = when.repeat
       if (action.day && cleanDay(action.day) && !e.due && !e.notBefore && !e.remindAt) planPatch(e, putOffTo(e, action.day, s.settings.calendar.tz), s.settings.calendar.tz)
@@ -585,16 +601,54 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
     case 'entry/note': {
       const e = taskOf(s, action.id)
       if (!e) break
-      const text = cut(action.text.trim(), 2000)
+      const text = cut(action.text.trim(), NOTES_MAX)
       if (text) e.notes = text
       else delete e.notes
+      break
+    }
+    case 'entry/next': {
+      const e = taskOf(s, action.id)
+      if (!e) break
+      const text = cut(action.text.replace(/\s+/g, ' ').trim(), 160)
+      if (text) e.next = text
+      else delete e.next
+      break
+    }
+    case 'entry/duplicate': {
+      const e = s.entries.find((x) => x.id === action.id)
+      if (!e) break
+      const { id: _id, history: _h, harvestedAt: _p, restoredAt: _r, clerkFiled: _c, putOffs: _o, ringMin: _m, next: _n, ...same } = e
+      under(s, e, {
+        ...same, id: ctx.newId(), createdAt: now, doneAt: null, tomatoes: 0,
+        ...(e.subtasks ? { subtasks: e.subtasks.map((t) => ({ ...t, id: ctx.newId(), done: false })) } : {}),
+        // What has rung has rung.
+        ...(e.remindAt ? { remindAt: e.remindAt > now ? e.remindAt : null } : {}),
+      })
+      break
+    }
+    case 'entry/subtask-move': {
+      const e = taskOf(s, action.id)
+      const from = e?.subtasks?.findIndex((t) => t.id === action.subId) ?? -1
+      if (!e || from < 0 || !Number.isFinite(action.to)) break
+      const steps = [...e.subtasks!]
+      const [t] = steps.splice(from, 1)
+      steps.splice(Math.max(0, Math.min(steps.length, Math.round(action.to))), 0, t)
+      e.subtasks = steps
+      break
+    }
+    case 'entry/subtask-promote': {
+      const e = s.entries.find((x) => x.id === action.id && x.doneAt === null)
+      const t = e?.subtasks?.find((x) => x.id === action.subId && !x.done)
+      if (!e || !t) break
+      e.subtasks = e.subtasks!.filter((x) => x !== t)
+      under(s, e, { id: ctx.newId(), title: t.text, ledgerId: e.ledgerId, estimateMin: null, order: 0, createdAt: now, doneAt: null, tomatoes: 0, ...(e.tags?.length ? { tags: e.tags } : {}) })
       break
     }
     case 'entry/subtask-add': {
       const e = taskOf(s, action.id)
       const text = cut(action.text.trim(), 160)
       if (!e || !text) break
-      e.subtasks = [...(e.subtasks ?? []), { id: ctx.newId(), text, done: action.done === true }]
+      e.subtasks = [...(e.subtasks ?? []), { id: action.subId && !e.subtasks?.some((t) => t.id === action.subId) ? action.subId : ctx.newId(), text, done: action.done === true }]
       break
     }
     case 'entry/subtask-edit': {
@@ -892,8 +946,10 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         if (gone || born < now) e.restoredAt = Math.max(now, (gone?.deletedAt ?? 0) + 1)
         planPatch(e, { due: it.due ?? null, notBefore: it.notBefore ?? null, ...(it.rush ? { rush: true } : {}) }, s.settings.calendar.tz)
         if (it.repeat && e.doneAt === null) Object.assign(e, repeatSet(e, it.repeat, now, s.settings.calendar.tz))
-        const notes = cut((it.notes ?? '').trim(), 2000)
+        const notes = cut((it.notes ?? '').trim(), NOTES_MAX)
         if (notes) e.notes = notes
+        const tags = cleanTags(it.tags)
+        if (tags.length) e.tags = tags
         const steps = (it.checklist ?? []).map((t) => ({ text: cut(t.replace(/^\[x\] /, '').trim(), 160), done: t.startsWith('[x] ') })).filter((t) => t.text).slice(0, 200)
         if (steps.length) e.subtasks = steps.map((t) => ({ id: ctx.newId(), ...t }))
         s.entries.push(e)
@@ -1014,6 +1070,11 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (p.glyph !== undefined) l.glyph = p.glyph
       if (p.pays !== undefined) l.pays = !!p.pays
       if (p.theme !== undefined) l.theme = validTheme(p.theme)
+      if (p.aimMin !== undefined) {
+        const min = Math.round(Number(p.aimMin))
+        if (Number.isFinite(min) && min > 0) l.aimMin = Math.min(AIM_MOST, min)
+        else delete l.aimMin
+      }
       if (p.code !== undefined) {
         const c = normaliseCode(p.code)
         if (c && !s.ledgers.some((o) => o.id !== l.id && o.code === c)) l.code = c
@@ -1601,7 +1662,7 @@ const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || everO
 
 /** An entry that is something else from here on: in the trash, as a delete leaves it, so a merge keeps it out and Restore brings the task back. */
 function putAway(s: MayorlyState, e: Entry, now: number) {
-  s.entries = s.entries.filter((x) => x.id !== e.id)
+  s.entries = released(s.entries.filter((x) => x.id !== e.id))
   tidyCalendar(s, e.id)
   for (const ss of s.supersets) ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
   s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
@@ -1770,6 +1831,8 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
     ev.push({ type: 'harvest', at: now, entryId: e.id, title: e.title, tomatoes: grown, tokens: amount })
   }
   comeAgain(s, e, now)
+  // What waited for this one is in the flow again, and may be what the desk goes on with.
+  s.entries = released(s.entries)
   if (s.desk.block?.entryId === id) moveOn(s, ctx, ev)
 }
 
@@ -1818,10 +1881,26 @@ function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: Entry
     e.ledgerId = to
   }
   if (p.estimateMin !== undefined) e.estimateMin = clampEstimate(p.estimateMin)
+  if (p.tags !== undefined) {
+    const tags = cleanTags(p.tags)
+    if (tags.length) e.tags = tags
+    else delete e.tags
+  }
   const b = s.desk.block
   if (b?.entryId === e.id) {
     b.ledgerId = e.ledgerId
     b.label = ledgerLabel(s, e.ledgerId)
+  }
+  if (p.wait !== undefined) {
+    const wait = cleanWait(p.wait, now)
+    const other = wait?.on ? s.entries.find((x) => x.id === wait.on && x.doneAt === null) : undefined
+    if (!wait) delete e.wait
+    // One that is done, gone or itself, or that waits for this one: there is nothing to wait for there.
+    else if (!wait.on || (other && !waitsInRound(s, e.id, other.id))) {
+      e.wait = wait
+      // Out of the flow, it is off the desk too, which goes on as when one is deleted. Its time stays with it.
+      if (s.desk.block?.entryId === e.id) leaveDeleted(s, ctx, ev, e.id, e.ledgerId)
+    }
   }
 }
 /** Moved again so soon after it taught a rule, it is one correction still being made. */
@@ -1831,7 +1910,7 @@ function deleteEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   const e = s.entries.find((x) => x.id === id)
   if (!e) return
   if (s.desk.block?.entryId === e.id) leaveDeleted(s, ctx, ev, e.id, e.ledgerId)
-  s.entries = s.entries.filter((x) => x.id !== e.id)
+  s.entries = released(s.entries.filter((x) => x.id !== e.id))
   tidyCalendar(s, e.id)
   for (const ss of s.supersets) ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
   // Into the trash, not gone: its time and tomatoes wait with it for thirty days.
@@ -2347,6 +2426,9 @@ function chargeCouch(s: MayorlyState, leisureId: Id, at: number, ev: HudEvent[])
 function openSegment(s: MayorlyState, ctx: Ctx, at: number) {
   const { block, sittingId } = s.desk
   if (!block || !sittingId) return
+  // Started, it no longer waits.
+  const on = block.entryId && s.entries.find((e) => e.id === block.entryId)
+  if (on && on.wait) delete on.wait
   // One clock: anything still open (a stray a merge brought) ends where this begins.
   closeSegment(s, at)
   s.segments.push({
@@ -2372,7 +2454,7 @@ const taskOf = (s: MayorlyState, id: Id) => s.entries.find((x) => x.id === id) ?
  * undone: those too of somebody who is on it at another computer, not having heard.
  */
 function dropForCouch(s: MayorlyState, e: Entry, now: number) {
-  s.entries = s.entries.filter((x) => x.id !== e.id)
+  s.entries = released(s.entries.filter((x) => x.id !== e.id))
   tidyCalendar(s, e.id)
   for (const ss of s.supersets) {
     ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
@@ -2411,6 +2493,14 @@ function closeSegment(s: MayorlyState, at: number, view = false) {
 
 // ---------------------------------------------------------------- helpers
 
+/** Puts a new entry right under another in the flow. */
+function under(s: MayorlyState, e: Entry, made: Entry) {
+  s.entries.push(made)
+  const flow = s.entries.filter((x) => x.doneAt === null && x !== made).sort((a, b) => a.order - b.order)
+  const at = flow.indexOf(e)
+  if (at < 0) made.order = maxOrder(s) + 1
+  else [...flow.slice(0, at + 1), made, ...flow.slice(at + 1)].forEach((x, i) => { x.order = i })
+}
 function addEntry(s: MayorlyState, ctx: Ctx, title: string, ledgerId: Id | null, estimateMin: number | null): Entry {
   const e: Entry = {
     id: ctx.newId(),

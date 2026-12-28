@@ -256,11 +256,13 @@ export function App() {
     const st = current()
     const at = st ? scheduledNow(st, Date.now()) : null
     const e = at && at.entryId !== deskTask ? st!.entries.find((x) => x.id === at.entryId) : null
-    if (!e) {
+    // Back on something, where it was left off is what one needs first.
+    const back = st?.entries.find((x) => x.id === deskTask) ?? st?.leisure.find((x) => x.id === deskTask)
+    if (!e && !back?.next) {
       setNudge(null)
       return
     }
-    setNudge(`Scheduled: ${e.title}`)
+    setNudge(back?.next ? `Next: ${back.next}` : `Scheduled: ${e!.title}`)
     const t = setTimeout(() => setNudge(null), NUDGE_MS)
     return () => clearTimeout(t)
   }, [deskTask])

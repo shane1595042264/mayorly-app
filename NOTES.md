@@ -4,6 +4,16 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## A task holds more
+
+- Tags: write #phone in the line, or press # on a row. A tag goes across ledgers, and a press on it shows all that have it. Labels from Todoist and the others come in as tags.
+- What cannot go on is put away: press W and type "a reply", the name of another task, or "someday". It is out of the flow until then, and back by itself once that other task is done. The flow has a view for them, and the weekly look back asks again.
+- Where you left off: Option+Shift+R, one line under Next, and the tomato says it the next time that task is on.
+- An address in a title or a note opens with a click, or L on the row. C makes a copy of a task, y copies it as text to paste anywhere, and a pasted list becomes a checklist.
+- A checklist is put in order with Option and the arrows, and a line of it can become a task of its own.
+- A ledger can have hours a week you would like it to have. The Record and the ledger show how far it is, and nothing hangs on it.
+- All of it can be said too: "put the ferns on hold until the pots arrive".
+
 ## A first minute, and Help
 
 - Somebody new is shown round in about a minute: what Mayorly is, a few ledgers for the parts of a life, when they get things done, signing in or not, and a first task written with the real shortcut. Every step can be skipped. The iPhone has its own three screens. <!-- phone: Somebody new gets a short welcome that ends with a first task on the timer. -->

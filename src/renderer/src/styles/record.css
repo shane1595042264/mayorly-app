@@ -97,3 +97,7 @@
   .rec-back .flow { grid-template-columns: minmax(0, 1fr); }
   .rec-back .flow-side { padding: 20px 0 0; border: 0; border-top: 1px solid var(--line); }
 }
+
+/* The hours a ledger is wanted to have over a week: a notch on its bar, as the AI plans have for how far their week is. */
+.rec-table .rec-track { position: relative; }
+.rec-track b { position: absolute; left: calc((100% - 14px) * var(--at)); top: 50%; width: 2px; height: 18px; margin: -9px 0 0 -1px; background: var(--ink); }

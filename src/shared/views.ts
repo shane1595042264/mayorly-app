@@ -1,4 +1,4 @@
-import { entryTomatoes, foldSearch, leisureSpentMs, oftenSaid, openFlow, type Entry, type Ledger, type LeisureItem, type MayorlyState } from '../core/index'
+import { entryTomatoes, foldSearch, leisureSpentMs, oftenSaid, openFlow, type Entry, type Ledger, type LeisureItem, type MayorlyState, waitSaid } from '../core/index'
 
 // What is in Mayorly as somebody outside it is told: the connector's tools (server/src/connector/) and the AI that reads
 // a longer request said out loud (more.ts). Pure: views of the document, in the account's own zone.
@@ -64,6 +64,9 @@ export function entryOut(s: MayorlyState, e: Entry, now: number, onDesk: Set<str
     due: when(e.due ?? null, tz),
     ...(e.remindAt ? { remind_at: when(e.remindAt, tz) } : {}),
     ...(e.repeat ? { repeat: oftenSaid(e.repeat) } : {}),
+    ...(e.tags?.length ? { tags: e.tags } : {}),
+    ...(e.wait ? { waiting: waitSaid(s, e.wait) } : {}),
+    ...(e.next ? { next_step: e.next } : {}),
     tomatoes: Math.floor(entryTomatoes(s, e.id, now) * 10) / 10,
     on_desk: onDesk.has(e.id),
     ...(e.notes ? { notes: e.notes.length > 300 ? `${e.notes.slice(0, 299)}…` : e.notes } : {}),
@@ -84,6 +87,7 @@ const drawerOut = (x: Entry | LeisureItem) => ({
   checklist: (x.subtasks ?? []).map((t) => ({ id: t.id, text: t.text, done: t.done })),
   switch_rules: x.cues ?? [],
   watch_stream: x.watch ?? 'by the rules',
+  next_step: x.next ?? '',
 })
 
 /** Everything mayorly_update_entry can change, as it is now. */
@@ -95,13 +99,15 @@ export function entryFull(s: MayorlyState, e: Entry, now: number) {
     title: e.title,
     ledger: ledgerRef(ledgerOf(s, e.ledgerId)) ?? 'tray',
     state: e.doneAt === null ? 'open' : 'cleared',
-    ...(e.doneAt === null ? { position: at + 1 } : { cleared: local(e.doneAt, tz) }),
+    ...(e.doneAt === null ? (at < 0 ? {} : { position: at + 1 }) : { cleared: local(e.doneAt, tz) }),
     estimate_min: e.estimateMin,
     due: local(e.due, tz),
     not_before: local(e.notBefore, tz),
     remind_at: local(e.remindAt, tz),
     repeat: e.repeat ? oftenSaid(e.repeat) : 'once',
     up_next: !!e.rush,
+    tags: e.tags ?? [],
+    waiting: e.wait ? waitSaid(s, e.wait) : null,
     one_piece: e.splittable === false,
     session_min: e.minChunkMin ?? null,
     session_max: e.maxChunkMin ?? null,
