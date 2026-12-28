@@ -1,6 +1,9 @@
 # Every push and pull request: the rules, the types, a build of all three bundles, and what only a real computer can
 # tell. A release waits for this on its own commit (dist.yml, job checks), so on main a job that fails holds it back.
 # No concurrency group that cancels: a push of nothing but docs would end the run a release is waiting for.
+#
+# An action is named by its commit, since a tag can be moved to other code by whoever gets into its repository, with the
+# version beside it; Dependabot brings a newer one as a pull request (dependabot.yml).
 name: ci
 on:
   push:
@@ -14,14 +17,17 @@ jobs:
   app:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      # None of the packages' own install scripts: whoever gets into some package would run in one before anything of it
+      # is even used. Of the few that have one (package-lock.json, hasInstallScript) esbuild's saves it a step, and the
+      # others are for an installer Mayorly does not make and for a Mac.
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
@@ -30,10 +36,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -46,7 +52,7 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content e2e-drag.json
           exit $code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: e2e-drag
@@ -57,10 +63,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -82,7 +88,7 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content e2e-stream.json
           exit $code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: e2e-stream
@@ -96,10 +102,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -135,10 +141,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -159,10 +165,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -208,7 +214,7 @@ jobs:
             "::$kind title=voice::" + $json.Substring($i, [Math]::Min(3500, $json.Length - $i)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
           }
           exit $code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: e2e-voice
@@ -222,10 +228,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -285,7 +291,7 @@ jobs:
             }
           }
           exit $code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: e2e-talk
@@ -296,18 +302,45 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # The server is built from files of ../src, whose imports resolve in the root's packages.
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+  # Known holes in the packages, as npm knows them today. It only warns: one that is found overnight in something that
+  # was fine yesterday is no reason to hold a release back, and may well be the reason for one. dist.yml neither waits
+  # for this nor counts it (MAY_FAIL). Of the server what runs there; of the app everything, since what goes into it is
+  # bundled out of its devDependencies, so what it is only built with is in the list too.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Known holes
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          look() {
+            title=$1; shift
+            npm audit --package-lock-only --audit-level=high "$@" && return
+            names=$(npm audit --package-lock-only --json "$@" | node -e '
+              const all = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).vulnerabilities ?? {})
+              console.log(all.filter((v) => ["high", "critical"].includes(v.severity)).map((v) => `${v.name} (${v.severity})`).join(", "))') || true
+            echo "::warning title=$title::${names:-npm could not say}. The log has what each is and what mends it."
+          }
+          look 'Holes in what the app is made of or with'
+          cd server && look 'Holes in what the server runs on' --omit=dev
   # The picture of the screen that may go along with "ask AI", by the app's own helper: src/main/shot.test.ts.
   shot:
     runs-on: macos-latest
@@ -315,10 +348,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -342,7 +375,7 @@ jobs:
         if: always()
         env:
           E2E_MEDIA: ${{ runner.temp }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: shot

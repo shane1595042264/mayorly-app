@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     # What never ships in the app: the server, the docs, and the CI-only end-to-end checks.
-    paths-ignore: ['server/**', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml']
+    paths-ignore: ['server/**', 'docs/**', 'CLAUDE.md', 'README.md', 'scripts/e2e-*', '.github/workflows/ci.yml', '.github/workflows/voice-models.yml', '.github/workflows/uptime.yml']
   # By hand, for main as it is, or to take a bad release back: the app as it was at an earlier commit, under a new and
   # higher version, since no installed app goes to a lower one (docs/release.md, Taking a release back).
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
       actions: read
     steps:
       # The gate as main has it, also for an earlier commit.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           sparse-checkout: scripts/ci-passed.mjs
@@ -55,7 +55,8 @@ jobs:
           # The one place for a job of ci.yml that is known to fail for reasons of its own, by its name, more with spaces
           # between: it is not waited for, and a release goes out with a warning. Take it out again once it is mended.
           # talk: somebody speaking into a sound card that is only software, stopped a moment late on a busy runner.
-          MAY_FAIL: talk
+          # audit: known holes in packages, which warns and holds nothing back.
+          MAY_FAIL: talk audit
         run: node scripts/ci-passed.mjs "$SOURCE"
   dist:
     strategy:
@@ -72,11 +73,11 @@ jobs:
       MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
       MAC_SIGNED: ${{ secrets.CSC_LINK != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -153,7 +154,7 @@ jobs:
         if: hashFiles('scripts/smoke.mjs') != ''
         timeout-minutes: 8
         run: node scripts/smoke.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mayorly-${{ matrix.os }}
           path: |
@@ -170,15 +171,16 @@ jobs:
     env:
       MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      # What is built here goes to every phone, so none of the packages' own install scripts run (ci.yml, job app).
+      - run: npm ci --ignore-scripts
       - run: npm run phone:build
       - name: Bundle and manifest
         run: |
@@ -198,7 +200,7 @@ jobs:
       # Its flat copy for the Chrome Web Store has the version in its name.
       - name: Chrome extension
         run: node --experimental-strip-types scripts/extension-zip.mts dist/mayorly-chrome-extension.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mayorly-phone
           path: |
@@ -213,7 +215,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release
           merge-multiple: true
@@ -241,7 +243,7 @@ jobs:
       # A new extension version goes to the Chrome Web Store for review, and from there to everyone who
       # installed it. Does nothing until the store's secrets are set, when the store has this version, or
       # while an earlier version is in review (the first release after that review sends the newest).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: src
           persist-credentials: false
