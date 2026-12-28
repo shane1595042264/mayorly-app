@@ -3,21 +3,21 @@ import { startOfDay, tomatoesOf, type Id, type MayorlyState } from '@core/index'
 
 // What the desk recorded, over a day, a week or a month: time, tomatoes, coins and what was cleared, by ledger and by
 // day. Read from the log alone, nothing kept and nothing compared: no goal, no run of days. The days are the phone's
-// own, as on the Desk, and a week begins on Sunday, as the phone's calendar has it.
+// own, as on the Desk, and a week begins on Sunday, as the phone's calendar has it, unless told of another day.
 
 export type Span = 'day' | 'week' | 'month'
 export const SPANS: [Span, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']]
 
 export interface Stretch { start: number; end: number; days: number[] }
 
-/** The day, the week or the month `back` of them ago, with the day after it as its end, and each of its days. */
-export function stretchOf(span: Span, now: number, back = 0): Stretch {
+/** The day, the week or the month `back` of them ago, with the day after it as its end, and each of its days. `first`: the weekday a week begins on, 0 for Sunday. */
+export function stretchOf(span: Span, now: number, back = 0, first = 0): Stretch {
   const d = new Date(startOfDay(now))
   const at = (y: number, m: number, day: number) => new Date(y, m, day).getTime()
   const [y, m, day] = [d.getFullYear(), d.getMonth(), d.getDate()]
   // Counted in days of the calendar, never in hours: a day the clocks change in has 23 of them, or 25.
   const [start, count] = span === 'day' ? [new Date(y, m, day - back), 1]
-    : span === 'week' ? [new Date(y, m, day - d.getDay() - back * 7), 7]
+    : span === 'week' ? [new Date(y, m, day - ((d.getDay() - first + 7) % 7) - back * 7), 7]
       : [new Date(y, m - back, 1), new Date(y, m - back + 1, 0).getDate()]
   const days = Array.from({ length: count + 1 }, (_, i) => at(start.getFullYear(), start.getMonth(), start.getDate() + i))
   return { start: days[0], end: days[count], days: days.slice(0, count) }

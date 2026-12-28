@@ -20,7 +20,7 @@ export function faceOf(s: MayorlyState, r: Recent, to: { event?: (start: number)
     return {
       icon: l ? <span className="glyph-dot" style={{ color: 'var(--muted)' }}><Glyph name={l.glyph} size={18} /><LedgerDot ledger={l} /></span> : <TrayArt size={18} />,
       sub: r.done ? `${l?.name ?? 'Tray'}, cleared` : l ? `${l.name}${r.guess ? ', the clerk\'s best guess' : ''}` : 'Tray, not filed yet',
-      go: r.done ? null : () => { tap(); openTask(r.id) },
+      go: () => { tap(); openTask(r.id) },
     }
   }
   if (r.kind === 'chore') return { icon: <Broom size={18} />, sub: r.often ? `Chores, ${r.often}` : 'Chores', go: to.chores ?? null }

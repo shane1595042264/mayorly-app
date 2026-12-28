@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, reduce, type Action, type MayorlyState } from '@core/index'
 import { byDay, clearedOnes, daysLeft, daysLeftSaid, pastDay, thrownOnes, tookOf, withWords } from './past'
-import { recordOf, stretchOf } from './record'
+import { dayInitial, recordOf, stretchOf, stretchSaid } from './record'
 
 // By the phone's own clock, whatever zone the tests run in.
 const day = (d: number, h = 10, min = 0) => new Date(2026, 11, d, h, min).getTime()
@@ -79,6 +79,16 @@ describe('the record', () => {
     const month = stretchOf('month', NOW)
     expect([month.start, month.end, month.days.length]).toEqual([day(1, 0), new Date(2027, 0, 1).getTime(), 31])
     expect(stretchOf('month', new Date(2026, 2, 31, 12).getTime(), 1).days).toHaveLength(28)
+  })
+  it('has a week from Monday where a week begins then', () => {
+    expect([stretchOf('week', NOW, 0, 1).start, stretchOf('week', day(20, 12), 0, 1).start, stretchOf('week', NOW, 1, 6).start]).toEqual([day(21, 0), day(14, 0), day(12, 0)])
+  })
+  it('says which one it is, and what stands under a bar', () => {
+    const said = (span: 'day' | 'week' | 'month', back: number) => stretchSaid(span, stretchOf(span, NOW, back), back)
+    expect([said('day', 0), said('day', 1), said('week', 0)]).toEqual(['Today', 'Yesterday', 'This week'])
+    expect([said('day', 2), said('week', 1), said('month', 1)]).toEqual([expect.stringContaining('20'), expect.stringMatching(/13.* to .*19/), expect.stringContaining('2026')])
+    expect([0, 1, 7, 8, 28].map((i) => dayInitial('month', NOW, i))).toEqual(['1', '', '8', '', '29'])
+    expect(dayInitial('week', NOW, 2)).toHaveLength(1)
   })
   it('counts the time and what was cleared, by ledger and by day', () => {
     const s = lived()
