@@ -13,6 +13,11 @@ native folder (below).
 | `src/phone/account.ts` | sign-in by a code from a computer, and `src/shared/sync-client.ts`, the desktop's own sync loop |
 | `src/phone/alarms.ts`, `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward (pure; the server does it too, for Siri), with a chime (`src/phone/public/*.wav`, made by `scripts/phone-chimes.mjs`), time sensitive so they come through a Focus mode |
 | `src/phone/glance.ts`, `src/phone/live.ts` | the desk as a Live Activity on the lock screen and in the Dynamic Island: `LiveActivity.swift` (over `DeskActivity.swift`, which Siri's part uses too) starts and updates it, the `DeskWidget` extension (`mobile/ios/App/DeskWidget`) draws it, `DeskAttributes.swift` is shared by both; with the eye break on, the eye beside the tomato runs down by itself from the moments in `eye` (`eyeCourse` in `src/shared/eyes.ts`); iOS 16.2 and later |
+| `src/phone/course.ts`, `Shown.swift` | the same with the blocks after it, six at most, and what Done beside each would clear: what the lock screen and the widgets go on by past the end of a block (pure; the server makes it too) |
+| `DeskButtons.swift`, `DeskPress.swift` | Pause or Resume, Skip rest and Done on the lock screen, in the island and in the widgets; iOS 17 and later |
+| `src/phone/widgets.ts`, `DeskWidget/HomeWidgets.swift` | what the widgets show, small (pure), and the three of them: the desk, today, and one that opens Capture |
+| `mobile/ios/App/ShareTask/`, `SiriServer.swift` | the share sheet: text, a link or a page as a task; the one request that takes a command to the server, which Siri's part uses too |
+| `src/phone/shared.ts`, `Kept.swift`, `KeptPlugin.swift` | the keychain: the sign-in, the AI keys and what the parts outside the page have between them; and what a tapped widget wants opened |
 | `src/phone/siri.ts`, `SiriIntents.swift`, `SiriDesk.swift`, `SiriPlugin.swift` | Siri: her phrases, who carries a command out, and the page's side of it; iOS 17 and later (docs/voice.md, section 3) |
 | `src/phone/ui/Task.tsx`, `tasks.ts`, `taskacts.ts` | a task: its sheet, its row, and what a tap or a swipe does with Undo |
 | `src/phone/rings.ts` | reminders as notifications, with Start, Done and In 10 minutes |
@@ -47,7 +52,7 @@ computer (Settings, Account, Link a phone): eight characters, ten minutes, once,
 server, traded at `/auth/link/claim`. Either way the phone gets its own 30-day session.
 
 **The clerk and the inbox.** The clerk is `src/shared/ai`, the same code the computers run, with
-keys in `ai.json` in the app's Library folder. The keys come from the computers through the key vault
+keys in the iPhone's keychain (below). The keys come from the computers through the key vault
 on their own after sign-in: the server holds the vault's key (`/vault/escrow`), so there is no
 passphrase to type. A key pasted on the phone goes to the computers the same way. Capture is the white button in the middle of the tab
 bar: type a line or tap the microphone and say it (`Dictation.swift`, `SFSpeechRecognizer`, on-device
@@ -87,6 +92,19 @@ own colour is its dot, the primary control is a white pill. Barlow Condensed for
 the system face for reading. The clock is the biggest thing on the phone because the screen's one
 question is what am I on and how much is left.
 
+## Outside the app
+
+Four parts run with no page: Siri (docs/voice.md, section 3), the lock screen's buttons, the widgets and the share sheet. None of them has a rule of its own. What is to be done goes through Siri's desk (`SiriDesk.swift`): the page when Mayorly is in front, else the server as this phone.
+
+- **The keychain** (`Kept.swift`) is what they share, since xcodebuild registers no app group for this account. All is in one group, the app's own (`<team>.app.mayorly`): the app names none and so writes there, and the two extensions name that one alone in their entitlements. In it: `session` and `ai`, what the widgets show, where a line is sent and as which phone, and each line shared that the account has not got yet. Readable from the first unlock after a restart on, since Siri and the buttons work behind a locked screen.
+- **The sign-in and the AI keys** were files in the Library folder. `secretsOf` in `shared.ts` moves each over the first time it is read: written, read back, and only when it is the very same is the file deleted. A file that is there counts as the newer one, since one is only ever written when the keychain would not take it. The keychain outlives an app that was deleted, so the first run of a new install empties it (`moved-in`, an empty file in the app's folder, says that it has): deleting Mayorly signs out, as before.
+- **The lock screen past the end of a block.** iOS draws an activity once more by itself, at the end it was given, and never again. So what it draws then has the block that is on with a clock of its own, and the one after it below, both true whenever they are looked at. After those two it stands at 0:00 until Mayorly is opened or a button is pressed. The widgets have a timeline and go through all six.
+- **The buttons** show at once what they will do, then what came of it. Done is about what it stood beside (`of`): pressed after the desk has gone on, it clears nothing and says so. With no connection the lock screen goes back and says that. Before iOS 17 there are none, and a tap opens Mayorly.
+- **The share sheet** has the line ready to change and where it goes, the tray or a ledger. The line is written down before anything is sent. One that went out and was never answered is asked for again under the same id, which the server does once; one with no network, or longer than the server takes (a very long link, which is never cut), waits for Mayorly to be opened. Not signed in, it waits too. iOS 17 and later.
+- **The widgets**: the desk and today's tasks (small, medium, the lock screen's round and rectangular ones) and Capture (small and round). A tap opens `mayorly://desk`, `mayorly://task/<id>` or `mayorly://capture`, which iOS hands to the app a widget belongs to with no address registered. `widgets.ts` writes three days ahead, so that a morning nobody opened Mayorly in has its own list.
+
+What the tests hold: the shapes the page and the Swift files hand each other, the words behind the buttons and that every file is in the project (`src/phone/native.test.ts`), the course, the widgets' file and the move into the keychain. Both projects also build with no signing and no simulator (`xcodebuild -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`). What only a signed install shows, so look at it on the phone after a change: the three reading one another's keychain items, a button pressed behind a locked screen, a line shared with no network and taken in once, and how it all looks at the size iOS gives it.
+
 ## Force mode, on the founder's iPhone
 
 The computers' eye break has a force mode that turns every screen black (MAYOR-90). iOS lets no app do that to another, or mute the phone, but Screen Time lets one cover apps. So Settings, Eye break, Force mode covers the apps you pick for 20 seconds, every 20 minutes by the clock (MAYOR-99).
@@ -113,7 +131,8 @@ What is known of Apple's side is thin (its pages give no number for the shortest
    `markBooted`, or the next launch comes up on the last good one and the bad commit is skipped.
 3. **A native change** changes the shell id, which is made from the Capacitor packages and their
    versions and the files in `NATIVE_FILES`, nothing else: a new native file goes into that list
-   with it, and a change elsewhere in `mobile/ios` (the Xcode project, say) does not count. Bundles
+   with it, those of the widgets and the share sheet too (`native.test.ts` fails for one that is not),
+   and a change elsewhere in `mobile/ios` (the Xcode project, say) does not count. Bundles
    built for another shell wait, and Settings says the update needs an install. Run `ship:ios` again.
 
 A release built before the phone's own build is never taken, so a `ship:ios` ahead of CI is not undone.
