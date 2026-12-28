@@ -77,7 +77,8 @@ import { Overlay } from './overlay'
 import { lostQuestion, restoredWords, Store } from './store'
 import { asBack } from '../shared/copies'
 import { copyKeeper } from './restore'
-import { speakLike, startWays, systemSays } from './ways'
+import { regionHere, speakLike, startWays, systemSays } from './ways'
+import { usHolidaysHere } from '../shared/region'
 import { createTray } from './tray'
 import { bootGuard, safeMode, type BootGuard } from './bootguard'
 import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
@@ -219,6 +220,11 @@ function boot() {
   speakLike(engine.state.settings.clock)
   engine.on((s) => speakLike(s.settings.clock))
   ipcMain.handle(IPC.systemSays, systemSays)
+  // The holidays Mayorly knows are those of the US: a list begun elsewhere has work on them. One there was before keeps what it says.
+  if (engine.fresh && !usHolidaysHere(regionHere())) {
+    const { calendar } = engine.state.settings
+    engine.dispatch({ type: 'settings/update', patch: { calendar: { ...calendar, work: { ...calendar.work, usHolidays: false } } } })
+  }
   const command = (cmd: Command) => {
     if (!overlay.win.isVisible()) overlay.toggleVisible()
     send(IPC.command, cmd)
@@ -1123,7 +1129,7 @@ function boot() {
     if (!res.ok && res.status !== 401) throw new Error(`The server answered ${res.status}`)
     setSession(null)
   })
-  ipcMain.handle(IPC.getInfo, () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id }))
+  ipcMain.handle(IPC.getInfo, () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, dataDir, packaged: app.isPackaged, commit: BUILD.commit, builtAt: BUILD.builtAt, device: device.id, region: regionHere() }))
   // What changed: once per build on this machine. notes.json beside the save remembers the
   // build last seen. A first run has nothing to compare with and is not an update.
   const notesFile = join(dataDir, 'notes.json')

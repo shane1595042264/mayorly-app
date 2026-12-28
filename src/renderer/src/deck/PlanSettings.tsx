@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { HoursWindow, MayorlyState, PlanMode, WorkSchedule } from '@core/index'
 import { firstWeekday } from '../../../shared/daylayout'
+import { usHolidaysHere } from '../../../shared/region'
+import { bridge } from '../bridge'
+import { keyLabel, keysFor } from '../lib/keymap'
 import { dispatch } from '../store'
 
 // How the calendar is planned: your hours, your job's hours, session lengths, range and
@@ -65,6 +68,10 @@ function Minutes({ label, value, min, max, onChange }: { label: string; value: n
   )
 }
 
+/** The country this computer is set to, asked once; null until it has said, and where it does not. */
+let region: string | null = null
+const asked = bridge.getInfo().then((i) => (region = i.region ?? null), () => null)
+
 /** The calendar settings and what changes them, shared by every part below. */
 function usePlan(s: MayorlyState) {
   const c = s.settings.calendar
@@ -73,6 +80,8 @@ function usePlan(s: MayorlyState) {
     const work = { ...c.work, ...patch }
     // The first work day: the ledgers for paid work are the likely work ledgers.
     if (patch.hours && work.ledgerIds.length === 0 && !c.work.hours.some((d) => d.length)) work.ledgerIds = s.ledgers.filter((l) => l.pays === false).map((l) => l.id)
+    // And nobody has been asked about the holidays yet: they are days off by themselves in the US alone.
+    if (patch.hours && !c.work.hours.some((d) => d.length) && !usHolidaysHere(region)) work.usHolidays = false
     set({ work })
   }
   const hasWork = c.work.hours.some((d) => d.length > 0)
@@ -91,6 +100,9 @@ export const PLAN_HELP = {
 
 export function WorkFields({ s }: { s: MayorlyState }) {
   const { c, setWork, hasWork } = usePlan(s)
+  const [here, setHere] = useState(region)
+  const offKey = keyLabel(keysFor('cal.dayOff', s.settings)[0] ?? '')
+  useEffect(() => void asked.then(setHere), [])
   const toggleLedger = (id: string) => setWork({ ledgerIds: c.work.ledgerIds.includes(id) ? c.work.ledgerIds.filter((x) => x !== id) : [...c.work.ledgerIds, id] })
   return (
     <>
@@ -113,6 +125,7 @@ export function WorkFields({ s }: { s: MayorlyState }) {
             <span className="check-box" aria-hidden />
             <span>No work on US federal holidays</span>
           </label>
+          {!usHolidaysHere(here) && <p className="field-help">Holidays of other countries are not known here. Mark a day off by hand: click its work on the calendar{offKey && `, or press ${offKey} with that day picked`}.</p>}
         </>
       )}
     </>

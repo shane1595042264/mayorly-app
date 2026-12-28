@@ -266,6 +266,8 @@ export interface AppInfo {
   builtAt: number
   /** This computer's id, to tell the active device from this one. */
   device: string
+  /** The country this computer is set to, two letters; null where it does not say. */
+  region?: string | null
 }
 
 /** The top section of NOTES.md, stamped into the build. */

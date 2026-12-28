@@ -17,6 +17,7 @@ import { webToggled } from '../../../shared/weboff'
 import { SWITCH_LOG_MAX, switchRecord, type SwitchRecord, type SwitchWhy } from '../../../shared/switchlog'
 import { demoCopies } from './copiesdemo'
 import { demoTrouble } from './troubledemo'
+import { regionOf } from '../../../shared/region'
 import { demoAsks } from './askdemo'
 import { planBars, type UsageView } from '../../../shared/usage'
 import { demoTeam } from './teamdemo'
@@ -545,7 +546,7 @@ export function createWebBridge(): Bridge {
     onFeedbackShot: () => () => {},
     linkPhone: async () => ({ code: 'K7QX4M2P', expiresAt: new Date(Date.now() + 600_000).toISOString() }),
     log: (level, message) => console[level](message),
-    getInfo: async () => ({ version: BUILD.version, platform: 'web', arch: '', dataDir: 'this browser', packaged: false, commit: BUILD.commit, builtAt: BUILD.builtAt, device: 'web' }),
+    getInfo: async () => ({ version: BUILD.version, platform: 'web', arch: '', dataDir: 'this browser', packaged: false, commit: BUILD.commit, builtAt: BUILD.builtAt, device: 'web', region: params.get('region') ?? regionOf(navigator.language) }),
     ...(trouble ? { updates: trouble.updates, helpers: trouble.helpers } : {}),
     getBuild: async () => BUILD,
     // ?demo&notes or ?fresh&notes shows the card; a real preview shows it once per build like the app.
