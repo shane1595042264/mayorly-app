@@ -6,6 +6,7 @@ import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { onVisit, setPage } from '../pages'
+import { DayHost } from './DayRun'
 import { onOpened } from '../shared'
 import { onShowCalendar, openTask } from '../taskacts'
 import { taskById } from '../tasks'
@@ -243,6 +244,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
       <input ref={kbProxy} className="kb-proxy" aria-hidden tabIndex={-1} />
       <AnimatePresence>{picking && <Picker key={`picker-${opens}`} scope={scope} onClose={closePicker} />}</AnimatePresence>
       <TaskHost />
+      <DayHost />
       <AnimatePresence>{copy && <SaveNote key="copy" copy={copy} onClose={() => setCopy(null)} />}</AnimatePresence>
       <AnimatePresence>{capturing && <Capture key={`capture-${capturing.n}`} onClose={closeCapture} />}</AnimatePresence>
       <AnimatePresence>{ais && <Ais key={`ais-${ais.n}`} onClose={closeAis} />}</AnimatePresence>

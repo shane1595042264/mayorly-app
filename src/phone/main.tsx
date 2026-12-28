@@ -34,6 +34,7 @@ import { Boundary } from './ui/Boundary'
 import { Elsewhere, NoStart, SaveStopped } from './ui/Stopped'
 import './phone.css'
 import './lists.css'
+import './dayrun.css'
 import './web.css'
 
 const root = createRoot(document.getElementById('root')!)

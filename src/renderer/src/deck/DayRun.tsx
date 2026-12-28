@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowCounterClockwise, ArrowDown, ArrowLeft, ArrowRight, CalendarBlank, Check, Moon, Play, SunHorizon, Trash } from '@phosphor-icons/react'
-import {
-  agendaOf, clockText, comingDays, dayAt, dayEdges, dayPlace, dueText, entrySpentMs, entryTomatoes, lastDays, span, toClose, tomorrowIn, toPlan, todayOf,
-  type Action, type Entry, type Id, type MayorlyState,
-} from '@core/index'
-import { dayName, lengthSaid, loadOf, nextWeek, roomToday, todaySaid } from '../../../shared/flowview'
+import { entryTomatoes, toClose, tomorrowIn, toPlan, todayOf, type Entry, type Id, type MayorlyState } from '@core/index'
+import { answered, cardFacts, closed, planned, whyAsked, type Answer, type Run } from '../../../shared/dayrun'
+import { todaySaid } from '../../../shared/flowview'
 import { bridge } from '../bridge'
 import { actionFor, keyLabel, keymapOpen, keysFor, recordUse } from '../lib/keymap'
 import { sfx } from '../lib/sfx'
@@ -17,8 +15,7 @@ import { Tomatoes } from './Tomatoes'
 // to another day, and the day is over. Every answer is a key, each can be taken back, and nothing here counts, praises or
 // scolds: a task that is put off again is only put off.
 
-export type Run = 'plan' | 'close'
-type Answer = 'today' | 'tomorrow' | 'week' | 'leave' | 'done' | 'delete'
+export type { Run }
 const GOES: Record<Answer, { x: number; y: number }> = { today: { x: 0, y: 70 }, tomorrow: { x: 120, y: 0 }, week: { x: 120, y: -46 }, leave: { x: 0, y: -34 }, done: { x: 0, y: -60 }, delete: { x: -90, y: 24 } }
 
 export function DayRun({ s, kind, back }: { s: MayorlyState; kind: Run; back: () => void }) {
@@ -39,14 +36,9 @@ export function DayRun({ s, kind, back }: { s: MayorlyState; kind: Run; back: ()
 
   const answer = (a: Answer, id: Id | undefined = state.current.e?.id) => {
     if (!id) return
-    const t = Date.now()
-    const day = a === 'today' ? dayAt(t, tz) : a === 'tomorrow' ? tomorrowIn(t, tz) : a === 'week' ? nextWeek(t, tz) : null
-    const act: Action | null = day ? { type: 'entry/batch', ids: [id], to: { day } } : a === 'done' ? { type: 'entry/complete', id } : a === 'delete' ? { type: 'entry/delete', id } : null
-    const entry = state.current.s.entries.find((x) => x.id === id)
-    // For today already, and nothing to move: it stays as it is, with nothing to take back.
-    const same = a === 'today' && !!entry && ['today', 'earlier'].includes(dayPlace(entry, t, dayEdges(t, tz)))
-    if (act && !same) dispatch(act)
-    answers.current.push({ i: state.current.i, acted: !!act && !same })
+    const act = answered(state.current.s, id, a, Date.now())
+    if (act) dispatch(act)
+    answers.current.push({ i: state.current.i, acted: !!act })
     setWent(a)
     setAt(state.current.i + 1)
     if (a !== 'done') sfx.tick()
@@ -172,67 +164,50 @@ export function DayRun({ s, kind, back }: { s: MayorlyState; kind: Run; back: ()
 }
 
 function Card({ s, e, now, count }: { s: MayorlyState; e: Entry; now: number; count: number }) {
-  const tz = s.settings.calendar.tz
   const l = s.ledgers.find((x) => x.id === e.ledgerId)
-  const place = dayPlace(e, now, dayEdges(now, tz))
-  const spent = entrySpentMs(s, e.id, now)
-  const steps = e.subtasks ?? []
-  const why = place === 'late' ? `Was due ${dueText(e.due!, now, tz).text.replace(/^late, since /, '')}` : place === 'earlier' ? `For ${dayName(dayAt(e.notBefore!, tz), dayAt(now, tz))}, and still open`
-    : place === 'today' ? 'For today' : e.due ? `Due ${dueText(e.due, now, tz).text}` : e.ledgerId === null ? 'In the tray' : 'No day yet'
+  const why = whyAsked(s, e, now)
+  const has = cardFacts(s, e, now)
   return (
     <>
       <p className="day-card-top"><span className="mono">{l?.code ?? 'TRY'}</span> {l?.name ?? 'The tray'}<span className="day-card-left mono num">{count} to go</span></p>
       <h3>{e.title}</h3>
-      <p className={`day-card-why ${place === 'late' ? 'is-late' : ''}`}>{why}</p>
+      <p className={`day-card-why ${why.late ? 'is-late' : ''}`}>{why.text}</p>
       <p className="day-card-facts mono num">
-        {e.estimateMin ? `${lengthSaid(e.estimateMin)} planned` : 'no estimate'}
-        {spent >= 60_000 && <span>, {span(spent)} in <Tomatoes n={entryTomatoes(s, e.id, now)} /></span>}
-        {steps.length > 0 && <span>, {steps.filter((t) => t.done).length} of {steps.length} steps</span>}
+        {has.estimate}
+        {has.spent && <span>, {has.spent} in <Tomatoes n={entryTomatoes(s, e.id, now)} /></span>}
+        {has.steps && <span>, {has.steps}</span>}
       </p>
       {e.notes && <p className="day-card-notes">{e.notes.slice(0, 280)}</p>}
     </>
   )
 }
 
-/** What the day has become, before it begins. */
 function Planned({ s, now }: { s: MayorlyState; now: number }) {
-  const tz = s.settings.calendar.tz
-  const t = todayOf(s, now)
-  const tasks = [...t.late, ...t.today]
-  const events = agendaOf(s, now)
-  const room = roomToday(s, now)
-  const { min } = loadOf(s, tasks, now)
+  const { title, why, tasks, events } = planned(s, now)
   return (
     <>
-      <h3>{tasks.length ? 'That is today.' : 'Nothing is set for today.'}</h3>
-      <p className="day-card-why">{tasks.length ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}, about ${lengthSaid(min)}${room !== null && room > 0 && min > room ? `. ${lengthSaid(min - room)} more than your hours have left: what does not fit waits its turn` : ''}.` : 'The flow is there when you want it.'}</p>
+      <h3>{title}</h3>
+      <p className="day-card-why">{why}</p>
       <ol className="day-card-list">
         {tasks.slice(0, 9).map((e) => <li key={e.id}><span className="mono dim">{s.ledgers.find((l) => l.id === e.ledgerId)?.code ?? 'TRY'}</span> {e.title}</li>)}
         {tasks.length > 9 && <li className="dim">and {tasks.length - 9} more</li>}
       </ol>
-      {events.length > 0 && <p className="day-card-facts">{events.slice(0, 4).map((x) => `${x.allDay ? 'All day' : clockText(x.start, tz)} ${x.title}`).join(' · ')}</p>}
+      {events.length > 0 && <p className="day-card-facts">{events.join(' · ')}</p>}
     </>
   )
 }
 
-/** What the day was, and what tomorrow begins with. */
 function Closed({ s, now }: { s: MayorlyState; now: number }) {
-  const tz = s.settings.calendar.tz
-  const { start, end } = dayEdges(now, tz)
-  const done = s.entries.filter((e) => e.doneAt !== null && e.doneAt >= start && e.doneAt < end)
-  const worked = lastDays(s, now, 1)[0]?.focusMs ?? 0
-  const day = tomorrowIn(now, tz)
-  const next = comingDays(s, now).find((d) => d.day === day)?.tasks ?? []
-  const first = agendaOf(s, end).find((x) => !x.allDay)
+  const { title, worked, done, tomorrow } = closed(s, now)
   return (
     <>
-      <h3>{done.length ? `${done.length} cleared today` : 'The day is closed.'}</h3>
-      {worked >= 60_000 && <p className="day-card-why">{span(worked)} at the desk.</p>}
+      <h3>{title}</h3>
+      {worked && <p className="day-card-why">{worked}</p>}
       <ol className="day-card-list">
         {done.slice(0, 7).map((e) => <li key={e.id}><Check size={13} aria-hidden /> {e.title}</li>)}
         {done.length > 7 && <li className="dim">and {done.length - 7} more</li>}
       </ol>
-      <p className="day-card-facts">Tomorrow: {next.length ? `${next.length} ${next.length === 1 ? 'task' : 'tasks'}, ${next.slice(0, 2).map((e) => e.title).join(' and ')}${next.length > 2 ? ' among them' : ''}` : 'nothing set yet'}{first ? `. First at ${clockText(first.start, tz)}, ${first.title}` : ''}.</p>
+      <p className="day-card-facts">{tomorrow}</p>
     </>
   )
 }

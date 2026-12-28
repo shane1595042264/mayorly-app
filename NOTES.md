@@ -12,6 +12,7 @@ A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- pho
 - The whole flow is a list there: everything, today, late, later and what waits. Hold a task and carry it to another place. <!-- phone -->
 - History, trash and the record, by day, week and month. A search shows a task as well as starting it, and finds everything you ever cleared. <!-- phone -->
 - A task's sheet has where you left off, tags, what it waits for and its links; the timer says where you left off. <!-- phone -->
+- Plan the day and close it with a thumb: one task at a time, thrown to the right for today and to the left for tomorrow, and each can be taken back. It is under the flow's Today and at the foot of the Desk. <!-- phone -->
 - Capture comes up with the keyboard, Return adds a line and the next one can be typed at once. <!-- phone -->
 - Settings say who is signed in to your account and can sign any of them out, and the iPhone says so when its notifications are off. Your sign-in and AI keys are in the iPhone's keychain now. <!-- phone -->
 

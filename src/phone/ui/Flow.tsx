@@ -7,6 +7,7 @@ import { tap } from '../feel'
 import { act, current, useMayorly, useNow } from '../store'
 import { openTask } from '../taskacts'
 import { HoldList } from './HoldList'
+import { DayWays } from './DayWays'
 import { Seg } from './parts'
 import { RowCrop, TaskRow } from './Task'
 
@@ -49,6 +50,7 @@ export function Flow({ side, turn, back, onSearch }: { side: FlowSide; turn: (to
       <h1 className="title">Flow</h1>
       <Seg label="Which of the flow" options={sidesOf(s, side)} value={side} onChange={(to) => { tap(); turn(to) }} />
       {groups.length > 0 && <p className="help flow-said">{said}{can && <span aria-hidden> Hold one to move it.</span>}</p>}
+      {side === 'today' && <DayWays />}
       {startable && !on && <button type="button" className="btn white flow-start" onClick={start}><Play size={18} weight="fill" />{side === 'today' ? 'Start today' : 'Start the flow'}</button>}
       {groups.map((g) => (
         <section key={`${side}-${g.key}`} aria-label={g.title ?? undefined}>

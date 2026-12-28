@@ -20,6 +20,7 @@ import { EyeMeter } from '../../renderer/src/hud/EyeMeter'
 import { Coin, CouchArt, LedgerDot, Tomato } from './parts'
 import { AiBars } from './Ais'
 import { Chore } from './Chore'
+import { DayWays } from './DayWays'
 import { SilentNote } from './Silent'
 import { TaskMarks, TaskRow } from './Task'
 
@@ -283,6 +284,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <span className="stat"><b><Pop value={span(today.focusMs)} /></b><span>at the desk</span></span>
         <span className="stat"><b><Pop value={today.cleared} /></b><span>cleared</span></span>
       </button>
+      <DayWays one />
     </>
   )
 }
