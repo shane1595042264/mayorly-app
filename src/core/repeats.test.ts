@@ -27,6 +27,10 @@ describe('a line that says how often', () => {
     ['Pay the rent monthly on the 1st', 'Pay the rent', 'Every month on the 1st', '2027-01-01 23:59'],
     ['every monday send the plan', 'send the plan', 'Every Monday', '2026-12-28 23:59'],
     ['water the ferns every 3 days', 'water the ferns', 'Every 3 days', '2026-12-28 23:59'],
+    ["water the ferns every 3 weeks after it's done", 'water the ferns', 'Every 21 days', '2026-12-28 23:59'],
+    ['water the ferns every 10 days after I did it', 'water the ferns', 'Every 10 days', '2026-12-28 23:59'],
+    ['water the ferns every! 2 weeks', 'water the ferns', 'Every 14 days', '2026-12-28 23:59'],
+    ['water the ferns every week after doing it', 'water the ferns', 'Every 7 days', '2026-12-28 23:59'],
     ['Call grandma every other Sunday', 'Call grandma', 'Every other Sunday', '2027-01-03 23:59'],
     ['Back up the laptop every month on the 31st', 'Back up the laptop', 'Every month on the last day', '2026-12-31 23:59'],
   ])('%s', (t, title, often, due) => expect(line(t)).toEqual([title, often, due, null]))

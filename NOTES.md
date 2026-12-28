@@ -4,6 +4,12 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## As you say it
+
+- "Every 3 weeks after it's done" and Todoist's "every! 3 weeks" are read as you mean them: a number of days counts from the day you did it. <!-- phone -->
+- What "ask AI" and your own words type into another app comes out letter for letter, also when that app is slow.
+- The browser inside Mayorly and the server have the newest security fixes.
+
 ## Until you answer
 
 - A task's reminder can ring again after 5, 10, 15 or 30 minutes, three times at most, until you answer it on any device. It is off until you choose it: Settings, Calendar, Reminders. <!-- phone: A task's reminder can ring again until you answer it, here or on a computer: Settings, Reminders. -->

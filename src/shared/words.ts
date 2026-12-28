@@ -28,7 +28,7 @@ export const WORDS: readonly Word[] = [
   { word: 'Tray', means: 'Where a task is while it is in no ledger yet. It is on the flow like any other.', also: 'inbox, unfiled, unsorted' },
   { word: 'Clerk', means: 'An AI of yours that reads what you write and files it: which ledger, how long it takes, what day. Without one a task goes where the word in front of it says, or into the tray.', also: 'ai, assistant, filing, auto-classify' },
   { word: 'House rule', means: 'What the clerk learned when you moved something it had filed. Each one is a sentence you can change or take out.', also: 'learn, correction, teach' },
-  { word: 'Recipe', means: 'A task that is written down for you every day at a time you choose, or when you press a key.', also: 'daily task, automation, template' },
+  { word: 'Recipe', means: 'A task that is written down for you on the days you choose, or when you press a key.', also: 'daily task, automation, template' },
   { word: 'Clear', means: 'To be done with a task. It is kept in the history, and can be opened again.', also: 'finish, complete, done, check off, tick' },
   { word: 'Coin', means: 'What focus earns: one for each tomato. Coins pay for time on the couch and for what you put in the market. No money is ever involved.', also: 'token, points, reward, balance' },
   { word: 'Harvest', means: 'The coins a task has earned, paid all at once as you clear it.', also: 'coins, reward, paid' },
@@ -102,8 +102,8 @@ export const HOW: readonly How[] = [
   },
   {
     id: 'often', title: 'Have a task come back',
-    says: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, press {list.often} on its row. An event in the calendar comes back the same way: "standup every weekday at 9:30" as its title.',
-    phone: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, tap it and choose under Comes back. An event in the calendar has How often in its form.',
+    says: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, press {list.often} on its row. Every 10 days counts from the day you did it; weekdays and dates stay where they are. An event in the calendar comes back the same way: "standup every weekday at 9:30" as its title.',
+    phone: 'Say how often in the line: "send the hours every friday at 5pm". For a task that is there already, tap it and choose under Comes back. Every 10 days counts from the day you did it. An event in the calendar has How often in its form.',
     also: 'repeat, recurring, every day, weekly, routine, event, series, meeting',
   },
   {

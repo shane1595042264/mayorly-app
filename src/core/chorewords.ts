@@ -58,6 +58,8 @@ const whole = (re: string) => new RegExp(`^(?:${re})$`)
 const RE = {
   daily: whole('(?:every|each) (?:single )?(?:day|morning|evening|night)|every ?day|daily|nightly|once a day'),
   days: whole(`(?:every|each) ${N} days?`),
+  // Counted from the day it was done, which a number of days always is: "every 3 weeks after it's done", and Todoist's "every! 3 weeks".
+  after: whole(`(?:every|each)!? (?:(?:a )?(day|week|month)|${N} (days?|weeks?|months?)) after (?:(?:i(?:'ve| have)? )?(?:did|do|done|doing|finish(?:ed|ing)?|clear(?:ed|ing)?|complet(?:ed|ing|ion))(?: it)?|it(?:['\u2019]s| is| was| has been)? (?:done|finished|cleared|completed)|the last(?: time| one)?)|(?:every|each)! (?:(day|week|month)|${N} (days?|weeks?|months?))`),
   weekdays: whole(`(?:every|each) (?:${N} )?(${DAYS})`),
   weeks: whole(`(?:(?:every|each)(?: ${N})? weeks?|weekly|once a week|(bi-?weekly|fortnightly|every fortnight))(?:,? (?:on )?(${DAYS}))?`),
   plural: whole('(?:on )?((?:(?:sun|mon|tues|wednes|thurs|fri|satur)days(?:,? and |, | & |$)?)+|week ?days|week ?ends)'),
@@ -96,8 +98,12 @@ export function whenOf(text: string, today: string): When | null {
   if (cleanDay(t.replace(/^on /, ''))) return { repeat: null, due: t.replace(/^on /, '') }
   if (RE.daily.test(t)) return repeat({ every: 'day', n: 1 })
   if (RE.yearly.test(t)) return repeat({ every: 'month', n: 12, day: Number(today.slice(8)) })
-  let m = RE.days.exec(t)
-  if (m) return repeat({ every: 'day', n: num(m[1], m[2]) })
+  let m = RE.after.exec(t)
+  if (m) {
+    const unit = (m[1] ?? m[4] ?? m[5] ?? m[8])[0]
+    return repeat({ every: 'day', n: (m[4] ? num(m[2], m[3]) : m[8] ? num(m[6], m[7]) : 1) * (unit === 'm' ? 30 : unit === 'w' ? 7 : 1) })
+  }
+  if ((m = RE.days.exec(t))) return repeat({ every: 'day', n: num(m[1], m[2]) })
   if ((m = RE.weekdays.exec(t))) return repeat({ every: 'week', n: num(m[1], m[2]), days: daysIn(m[3]) })
   if ((m = RE.weeks.exec(t))) return repeat({ every: 'week', n: m[3] ? 2 : num(m[1], m[2]), days: m[4] ? daysIn(m[4]) : [weekdayOf(today)] })
   if ((m = RE.plural.exec(t))) return repeat({ every: 'week', n: 1, days: daysIn(m[1]) })
