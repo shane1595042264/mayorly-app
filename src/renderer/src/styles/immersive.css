@@ -69,7 +69,7 @@ html:has(.immersive) body {
 }
 
 .imm-count {
-  opacity: 0.62;
+  opacity: 0.8;
   font-variant-numeric: tabular-nums;
 }
 
@@ -102,7 +102,7 @@ html:has(.immersive) body {
 }
 
 .imm-keys {
-  opacity: 0.5;
+  opacity: 0.75;
   white-space: pre;
   text-align: right;
 }
