@@ -124,7 +124,7 @@ export function VoiceArea({ s, voice, open }: { s: MayorlyState; voice: Voice; o
     <>
       <Row
         title="Listen"
-        desc={`It hears you all the time it is on, so the light that says the microphone is in use stays on, and it takes about half a gigabyte of memory. No sound is kept or sent: it is turned into words on this computer, and what is not for Mayorly is dropped at once. A line you add goes to the clerk, as if you had typed it.`}
+        desc={`It hears you all the time it is on, so the light that says the microphone is in use stays on, and it takes about 500 MB of memory: asleep too, since "wake up" has to be heard, but not while this computer is locked. No sound is kept or sent: it is turned into words on this computer, and what is not for Mayorly is dropped at once. A line you add goes to the clerk, as if you had typed it.`}
         setting="voice, speech, microphone, listen, talk, say, commands, hands free, speak, privacy"
       >
         <div className="checks">
