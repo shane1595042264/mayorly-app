@@ -55,9 +55,13 @@ export function AskClerk() {
     setProposal(null)
   }
 
+  // The keys are the card's as it comes up, once: what is typed beside it later is not taken from its box.
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => card.current?.focus(), [proposal?.id])
+
   if (proposal) {
     return (
-      <section className="cal-sel ask-card" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); discard() } else if (isEnter(e) && !needs.length) { e.preventDefault(); void apply() } e.stopPropagation() }} tabIndex={-1} ref={(el) => el?.focus()}>
+      <section className="cal-sel ask-card" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); discard() } else if (isEnter(e) && !needs.length && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); void apply() } e.stopPropagation() }} tabIndex={-1} ref={card}>
         <h3 className="side-title caps"><ArtIcon id="icon.clerk" size={12} fallback={<Sparkle size={12} weight="fill" />} /> The clerk proposes</h3>
         <p className="ask-say mono">{proposal.say}</p>
         {proposal.ask && <p className="field-help">{proposal.ask}</p>}
@@ -99,17 +103,17 @@ export function AskClerk() {
         ref={input}
         value={text}
         disabled={busy}
-        placeholder={aiOn() ? 'move leetcode to tomorrow 9am' : 'Sign in to an AI on the AI tab to ask'}
+        placeholder={aiOn() ? 'move the ferns to tomorrow 9am' : 'Sign in to an AI on the AI tab to ask'}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (isEnter(e)) {
             e.preventDefault()
             void send(text)
-          }
+          } else if (e.key === 'Escape') e.currentTarget.blur()
           e.stopPropagation()
         }}
       />
-      <p className="field-help">{busy ? 'The clerk is reading.' : note ?? 'The plan is already made; ask only to correct it. The clerk can change estimates, dues, order and splitting, place an entry at a time, or block time for you. It cannot touch your own events.'}</p>
+      <p className={`field-help ${busy || note ? '' : 'ask-help'}`}>{busy ? 'The clerk is reading.' : note ?? 'The plan is already made; ask only to correct it. The clerk can change estimates, dues, order and splitting, place an entry at a time, or block time for you. It cannot touch your own events.'}</p>
     </section>
   )
 }

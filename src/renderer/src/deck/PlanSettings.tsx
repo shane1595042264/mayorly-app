@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { HoursWindow, MayorlyState, PlanMode, WorkSchedule } from '@core/index'
+import { firstWeekday } from '../../../shared/daylayout'
 import { dispatch } from '../store'
 
 // How the calendar is planned: your hours, your job's hours, session lengths, range and
@@ -15,13 +16,14 @@ const RANGES: [number, string][] = [[1, 'This day'], [2, 'A day ahead'], [7, 'Th
 const MODES: [PlanMode, string][] = [['done', 'Get it done'], ['rotate', 'Rotate']]
 const length = (m: number) => (m % 60 === 0 ? `${m / 60} h` : m > 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`)
 
-/** One window a day; the reducer keeps any extra ones a request added. */
+/** One window a day, from the day a week begins on here; they are kept Sunday first. The reducer keeps any extra ones a request added. */
 function HoursGrid({ hours, onChange, fresh, name }: { hours: HoursWindow[][]; onChange: (h: HoursWindow[][]) => void; fresh: HoursWindow; name: string }) {
   const setDay = (d: number, w: HoursWindow | null) => onChange(hours.map((list, i) => (i === d ? (w ? [w, ...list.slice(1)] : []) : list)))
   return (
     <div className="hours-grid">
-      {DAY_NAMES.map((day, d) => {
-        const w = hours[d]?.[0]
+      {DAY_NAMES.map((_, i) => {
+        const d = (firstWeekday() + i) % 7
+        const [day, w] = [DAY_NAMES[d], hours[d]?.[0]]
         return (
           <div key={day} className="hours-row">
             <label className="check">
