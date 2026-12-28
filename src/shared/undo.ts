@@ -1,6 +1,7 @@
-import { againId, cut, dueText, filesChanged, oftenSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, type TrashedEntry, fromText } from '../core/index'
+import { againId, cut, dueText, filesChanged, oftenSaid, openFlow, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, type TrashedEntry, fromText } from '../core/index'
 import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
+import { movesTo } from './ordering'
 import { deskEnd } from './switchlog'
 
 // Undo of what is done by hand: a task cleared by mistake, forty moved to the wrong ledger, a chore taken off. It goes by
@@ -28,6 +29,8 @@ interface Step {
   files: FileChange[]
   /** Deleted from the trash, for good but for this: `back`, the way back puts it there again. In memory alone, as all of this. */
   binned?: { t: TrashedEntry; back: boolean }[]
+  /** Rows moved in the flow, and nothing else: its order before and after. */
+  flow?: { was: Id[]; is: Id[] }
   /** Put on the desk by the very act that made it, so it may have been worked on. */
   own: boolean
   /** Typed on into the same box, it is one change. */
@@ -48,6 +51,8 @@ export interface UndoShell {
 const KEPT = 60
 /** So soon after the last letter it is the same change. */
 const GOES_ON_MS = 4_000
+/** And so soon after the last row was moved: a key held down, or the whole flow put into another order, a move at a time. */
+const MOVES_ON_MS = 500
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const named = (title: string) => cut(title, 48)
@@ -122,6 +127,24 @@ function filesBackFrom(files: FileChange[], s: MayorlyState): Action[] {
 /** One deleted for good was in the trash already: what it is goes along here, since nothing in the state has it any more. */
 const binnedSays = (list: { t: TrashedEntry }[]) => `Deleted for good: ${list.length === 1 ? named(list[0].t.title) : plural(list.length, 'task')}`
 
+const flowOf = (s: MayorlyState) => openFlow(s).map((e) => e.id)
+/** What was moved in the flow between these two, if anything. */
+const flowMoved = (before: MayorlyState, after: MayorlyState): Step['flow'] => {
+  const [was, is] = [flowOf(before), flowOf(after)]
+  return was.length === is.length && was.some((id, i) => is[i] !== id) ? { was, is } : undefined
+}
+const movedSays = ({ was, is }: NonNullable<Step['flow']>) => ((n) => ({ says: n > 1 ? `Moved ${n} tasks in the flow` : 'Moved in the flow', loud: n > 1 }))(movesTo(was, is).length)
+/** The moves back, of those that are open still; none where somebody has put them into yet another order since. What is new since stays where it stands. */
+function flowBack({ was, is }: NonNullable<Step['flow']>, s: MayorlyState): Action[] {
+  const flow = flowOf(s)
+  const [now, then] = [new Set(flow), new Set(is)]
+  const left = is.filter((id) => now.has(id))
+  if (flow.filter((id) => then.has(id)).some((id, i) => left[i] !== id)) return []
+  const want = was.filter((id) => now.has(id))
+  let n = 0
+  return movesTo(flow, flow.map((id) => (then.has(id) ? want[n++] : id))).map((m) => ({ type: 'entry/move', ...m }))
+}
+
 /** What these acts are is no change of a list: the timer, a setting, what another device sent, the planner. */
 const NOT_OURS = /^(?:desk|settings|sync|schedule|birthdays|voice)\/|^(?:chore\/another|chore\/later|calendar\/external|trash\/empty|market\/(?:buy|undo)|entry\/(?:file|confirm|watch))$/
 /** Of what is new only what a person wrote counts as changed since: the clerk files it a moment later. */
@@ -131,7 +154,7 @@ export function makeUndo(shell: UndoShell) {
   const done: Step[] = []
   const undone: Step[] = []
   /** Acts of one moment are one: "both of them", said in a sentence, or a line and the ledger made for it. */
-  let open: { before: MayorlyState; first: Action; many: boolean; binned: Id[] } | null = null
+  let open: { before: MayorlyState; first: Action; many: boolean; binned: Id[]; moves: boolean } | null = null
   let quiet = false
 
   const close = () => {
@@ -142,24 +165,26 @@ export function makeUndo(shell: UndoShell) {
     const { now } = shell.ctx()
     const last = done.at(-1)
     const key = keyOf(o.first)
-    const goesOn = !o.many && key !== '' && last?.key === key && last.before && now - last.at < GOES_ON_MS
+    const goesOn = (!o.many || o.moves) && key !== '' && last?.key === key && last.before && now - last.at < (o.moves ? MOVES_ON_MS : GOES_ON_MS)
     const before = goesOn ? last!.before! : o.before
     const all = changedIn(before, after, now)
     if (all) delete all.settings
-    const c = all && (all.things.length || all.order || all.marks) ? all : null
+    // Rows moved, and nothing but that: the order alone, however long the flow is.
+    const flow = o.moves && !all?.things.length ? flowMoved(before, after) : undefined
+    const c = !flow && all && (all.things.length || all.order || all.marks) ? all : null
     const files = filesChanged(before, after)
     // One key does it, with no question before it, so it can be taken back like any other. Emptying the trash asks first, and is for good.
     const binned = before.trash.filter((t) => o.binned.includes(t.id) && !after.trash.some((x) => x.id === t.id) && !after.entries.some((x) => x.id === t.id)).map((t) => ({ t, back: true }))
-    if (!c && !files.length && !binned.length) {
+    if (!c && !files.length && !binned.length && !flow) {
       if (goesOn) done.pop()
       return
     }
     for (const x of c?.things ?? []) if (!x.was && x.is) x.is = Object.fromEntries(Object.entries(x.is).filter(([k]) => WRITTEN.includes(k)))
-    const { says, loud } = binned.length && !c ? { says: binnedSays(binned), loud: true } : !c ? filesDid(files) : o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
+    const { says, loud } = flow ? movedSays(flow) : binned.length && !c ? { says: binnedSays(binned), loud: true } : !c ? filesDid(files) : o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
     const was = o.before.desk
     const id = was.status === 'running' ? was.block?.entryId ?? was.block?.leisureId ?? null : null
     const step: Step = {
-      says, loud, at: now, changed: c, files, ...(binned.length ? { binned } : {}), key, before, own: 'start' in o.first && !!o.first.start,
+      says, loud, at: now, changed: c, files, ...(binned.length ? { binned } : {}), ...(flow ? { flow } : {}), key, before, own: 'start' in o.first && !!o.first.start,
       ...(id && after.desk.status === 'running' && deskEnd(after)?.key !== deskEnd(o.before)?.key ? { desk: { id, to: deskEnd(after)?.key ?? null } } : {}),
     }
     if (goesOn) done.pop()
@@ -180,6 +205,7 @@ export function makeUndo(shell: UndoShell) {
     quiet = true
     try {
       for (const a of actions) shell.act(a)
+      if (step.flow) for (const a of flowBack(step.flow, before)) shell.act(a)
       for (const a of filesBackFrom(step.files, shell.state())) shell.act(a)
       for (const { t, back } of step.binned ?? []) shell.act({ type: 'trash/drop', id: t.id, ...(back ? { back: t } : {}) })
       // It was taken off the running desk by this, and the desk is still on what came after it: back to it, the clock where it is.
@@ -194,10 +220,11 @@ export function makeUndo(shell: UndoShell) {
     if (c) delete c.settings
     const files = filesChanged(before, after)
     const binned = (step.binned ?? []).filter(({ t }) => before.trash.some((x) => x.id === t.id) !== after.trash.some((x) => x.id === t.id)).map((x) => ({ ...x, back: !x.back }))
-    const any = c || files.length > 0 || binned.length > 0
-    const what = step.says.replace(/^([A-Z][a-z ]+): /, (_, did: string) => `${did.toLowerCase()} `)
+    const flow = step.flow && flowMoved(before, after)
+    const any = c || files.length > 0 || binned.length > 0 || !!flow
+    const what = step.says.replace(/^([A-Z][a-z ]+): /, (_, did: string) => `${did.toLowerCase()} `).replace(/^Moved /, 'moved ')
     const says = !any ? `Changed since, so it stays: ${what}` : `${redo ? 'Done again' : 'Undone'}: ${what}${kept.length ? `. Stays: ${kept.slice(0, 2).join(', ')}` : ''}`
-    if (any) to.push({ says: step.says, loud: step.loud, at: now, changed: c, files, ...(binned.length ? { binned } : {}), own: false, key: '' })
+    if (any) to.push({ says: step.says, loud: step.loud, at: now, changed: flow ? null : c, files, ...(binned.length ? { binned } : {}), ...(flow ? { flow } : {}), own: false, key: '' })
     shell.note({ says, at: now, next: redo ? 'undo' : 'redo', loud: true })
     return says
   }
@@ -208,11 +235,12 @@ export function makeUndo(shell: UndoShell) {
       if (quiet || NOT_OURS.test(action.type) || shell.state() === before) return
       const binned = action.type === 'trash/drop' ? [action.id] : []
       if (open) {
+        open.moves &&= action.type === 'entry/move'
         // Several of them out of the trash at once are one act still.
         open.many ||= !binned.length || !open.binned.length
         return void open.binned.push(...binned)
       }
-      open = { before, first: action, many: false, binned }
+      open = { before, first: action, many: false, binned, moves: action.type === 'entry/move' }
       queueMicrotask(close)
     },
     undo: () => go(done, undone, false),
@@ -222,11 +250,12 @@ export function makeUndo(shell: UndoShell) {
   }
 }
 
-/** The box somebody is typing in, for acts that come letter by letter. */
+/** The box somebody is typing in, for acts that come letter by letter; or the flow, for a row that is moved step by step. */
 function keyOf(a: Action): string {
   if (a.type === 'entry/update') return `${a.id} ${Object.keys(a.patch).sort().join()}`
   if (a.type === 'entry/note') return `${a.id} note`
   if (a.type === 'entry/subtask-edit') return `${a.id} ${a.subId}`
+  if (a.type === 'entry/move') return 'order'
   return ''
 }
 

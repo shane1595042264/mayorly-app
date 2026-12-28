@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, epochOf, onDeskId, openFlow, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
 import { eventsIn, onId } from '../core/calevents'
+import { movesTo } from './ordering'
 import { makeUndo, type UndoNote } from './undo'
 
 const T0 = Date.UTC(2026, 11, 28, 15, 30)
@@ -43,6 +44,46 @@ describe('undo of what is done by hand', () => {
     expect(w.open()).not.toContain('two')
     expect(w.undo.undo()).toBe('Undone: cleared two')
     expect(w.open()).toHaveLength(3)
+  })
+  it('takes back a flow put into another order as one thing, however many moves it was, and one row held on to', async () => {
+    const titles = Array.from({ length: 90 }, (_, i) => `task ${i}`)
+    const w = world(...titles)
+    const flow = () => openFlow(w.s).map((e) => e.title)
+    // As the shell hears it: each move by itself, one right after the other.
+    const move = async (id: string, toIndex: number, after = 5) => {
+      const before = w.s
+      w.now += after
+      w.run({ type: 'entry/move', id, toIndex })
+      w.undo.acted({ type: 'entry/move', id, toIndex }, before)
+      await Promise.resolve()
+    }
+    const turned = openFlow(w.s).map((e) => e.id).reverse()
+    for (const m of movesTo(openFlow(w.s).map((e) => e.id), turned)) await move(m.id, m.toIndex)
+    expect(flow()).toEqual([...titles].reverse())
+    expect(w.notes.at(-1)).toMatchObject({ says: 'Moved 89 tasks in the flow', loud: true })
+    expect(w.undo.undo()).toBe('Undone: moved 89 tasks in the flow')
+    expect(flow()).toEqual(titles)
+    expect(w.undo.redo()).toBe('Done again: moved 89 tasks in the flow')
+    expect(flow()).toEqual([...titles].reverse())
+    w.undo.undo()
+    expect(w.undo.undo()).toBe('Nothing to undo')
+    // One row, step by step with the key held down, is one move; another one later is another.
+    for (const at of [1, 2, 3]) await move(w.id('task 0'), at, 40)
+    await move(w.id('task 9'), 0, 2_000)
+    expect(flow().slice(0, 5)).toEqual(['task 9', 'task 1', 'task 2', 'task 3', 'task 0'])
+    w.undo.undo()
+    expect(flow().slice(0, 4)).toEqual(['task 1', 'task 2', 'task 3', 'task 0'])
+    w.undo.undo()
+    expect(flow()).toEqual(titles)
+    // Somebody put them into yet another order meanwhile: that stays. One written since stays where it is.
+    await move(w.id('task 5'), 0, 2_000)
+    w.run({ type: 'entry/move', id: w.id('task 7'), toIndex: 0 })
+    expect(w.undo.undo()).toBe('Changed since, so it stays: moved in the flow')
+    expect(flow().slice(0, 3)).toEqual(['task 7', 'task 5', 'task 0'])
+    await move(w.id('task 5'), 0, 2_000)
+    w.run({ type: 'entry/add', title: 'new', ledgerId: null, estimateMin: null })
+    w.undo.undo()
+    expect([flow().slice(0, 2), flow().at(-1)]).toEqual([['task 7', 'task 5'], 'new'])
   })
   it('takes back a tag, a wait, a copy and a step made a task', async () => {
     const w = world('one', 'two')
