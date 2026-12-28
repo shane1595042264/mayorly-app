@@ -21,4 +21,7 @@ export default defineConfig({
   define: { __MAYORLY_BUILD__: JSON.stringify(buildInfo()) },
   plugins: [react(), webCsp()],
   server: { port: 5199, strictPort: true },
+  // Built, it is one file: the app has its pages in pieces (main.tsx) beside it on the disk, while the smallest of
+  // servers, which is what a built preview is looked at through, drops some of thirty asked for at once.
+  build: { rollupOptions: { output: { inlineDynamicImports: true } } },
 })

@@ -1,22 +1,40 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type Bridge } from '../shared/bridge'
+import type { StateLine } from '../shared/patch'
+
+// A page comes in pieces (main.tsx), and the shell speaks to it as soon as its first one is there: a caption's words, an
+// effect, where the tomato is, a command. What is said before anybody in the page listens is kept for whoever is first
+// to, for as long as a page may take to come.
+const EARLY = [IPC.caption, IPC.effect, IPC.layout, IPC.command, IPC.events, IPC.clerk, IPC.hotkeyFailures, IPC.eyes, IPC.ask] as const
+const COMING_MS = 15_000
+const early = new Map<string, { said: unknown[]; over: () => void }>()
+for (const channel of EARLY) {
+  const said: unknown[] = []
+  const h = (_: IpcRendererEvent, v: unknown) => void said.push(v)
+  ipcRenderer.on(channel, h)
+  early.set(channel, { said, over: () => { ipcRenderer.off(channel, h); early.delete(channel) } })
+}
+setTimeout(() => { for (const x of [...early.values()]) x.over() }, COMING_MS)
 
 function sub<T>(channel: string, fn: (v: T) => void): () => void {
   const h = (_: IpcRendererEvent, v: T) => fn(v)
+  const before = early.get(channel)
+  before?.over()
   ipcRenderer.on(channel, h)
+  for (const v of before?.said ?? []) fn(v as T)
   return () => ipcRenderer.off(channel, h)
 }
 
-const bridge: Bridge = {
+/** The state comes as all of it once and then as what is new (shared/patch.ts), and is put together in the page: what crosses from here into it is copied, so nothing would stay the object it was. */
+const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
   kind: 'electron',
   alarms: {
     pick: () => ipcRenderer.invoke(IPC.alarmPick),
     save: (kind, name, dataUrl) => ipcRenderer.invoke(IPC.alarmSave, kind, name, dataUrl),
     read: (id) => ipcRenderer.invoke(IPC.alarmRead, id),
   },
-  getState: () => ipcRenderer.invoke(IPC.getState),
+  states: { whole: () => ipcRenderer.invoke(IPC.getState), onPatch: (fn) => sub(IPC.state, fn) },
   dispatch: (action) => ipcRenderer.invoke(IPC.dispatch, action),
-  onState: (fn) => sub(IPC.state, fn),
   onEvents: (fn) => sub(IPC.events, fn),
   onCommand: (fn) => sub(IPC.command, fn),
   setMode: (mode) => ipcRenderer.send(IPC.setMode, mode),

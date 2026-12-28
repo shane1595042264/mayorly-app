@@ -6,8 +6,6 @@
 // you type; the network is asked only for words the catalogue barely covers.
 // Both hosts are named in the page's Content-Security-Policy, and nothing else is fetched.
 
-import catalogue from './sound-index.json'
-
 const API = 'https://api.openverse.org/v1/audio/'
 const FILE_HOST = 'cdn.freesound.org'
 const MAX_BYTES = 5 * 1024 * 1024
@@ -147,8 +145,6 @@ export const unpack = (x: Packed): IndexedSound => ({
   tags: x.g,
 })
 
-const INDEX: IndexedSound[] = (catalogue as { sounds: Packed[] }).sounds.map(unpack)
-
 const tokens = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
 /**
@@ -174,10 +170,16 @@ export function rankSounds(list: IndexedSound[], query: string, limit = 30): Fou
     .map(({ s: { tags: _tags, ...found } }) => found)
 }
 
-export const findLocal = (query: string, limit = 30) => rankSounds(INDEX, query, limit)
+let index: IndexedSound[] | null = null
+let coming: Promise<void> | null = null
+/** The catalogue is half a megabyte: it comes as the search is first drawn, before anybody has typed a letter into it. */
+export const catalogue = () =>
+  (coming ??= import('./sound-index.json').then((x) => void (index = (x.default as { sounds: Packed[] }).sounds.map(unpack)), () => void (coming = null)))
 
-/** How many sounds ship with the app. */
-export const catalogueSize = INDEX.length
+export const findLocal = (query: string, limit = 30): FoundSound[] => {
+  void catalogue()
+  return index ? rankSounds(index, query, limit) : []
+}
 
 /** The name the alarm keeps, with the credit Creative Commons asks for. */
 export const soundName = (s: FoundSound) => `${s.title} by ${s.creator} (${s.license})`.slice(0, 120)

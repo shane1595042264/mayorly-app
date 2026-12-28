@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { licenseLabel, rankSounds, soundName, toFound, unpack } from './soundSearch'
+import { catalogue, findLocal, licenseLabel, rankSounds, soundName, toFound, unpack } from './soundSearch'
 
 const hit = (over: Record<string, unknown> = {}) => ({
   id: 'a1',
@@ -63,5 +63,11 @@ describe('the catalogue that ships with the app', () => {
 
   it('gives back sounds the alarms can download', () => {
     expect(rankSounds(sounds, 'gong')[0]).toEqual({ id: '4', title: 'Gong hit', creator: 'd', license: 'CC BY', durationMs: 4000, url: 'https://cdn.freesound.org/previews/4.mp3', page: null })
+  })
+
+  it('is there once the search has been drawn, and nothing before', async () => {
+    expect(findLocal('')).toEqual([])
+    await catalogue()
+    expect(findLocal('bell').length).toBeGreaterThan(8)
   })
 })

@@ -7,6 +7,7 @@ import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HO
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
+import { teller } from '../shared/patch'
 import { tellNow, toldOf, twinsUntil, type KeyGuardStatus } from '../shared/keyguard'
 import { BUILD } from '../shared/build'
 import { KNOBS, ownKeysOf, stepOf, valueOf, type On, type Shell } from '../shared/commands'
@@ -195,6 +196,8 @@ function boot() {
   const send = (channel: string, payload: unknown) => {
     for (const wc of overlay.pages()) wc.send(channel, payload)
   }
+  // Of the state they hear what changed: all of it is megabytes at some years, and it went to each of them at every act.
+  const states = teller(() => engine.state, (p) => send(IPC.state, p))
   const command = (cmd: Command) => {
     if (!overlay.win.isVisible()) overlay.toggleVisible()
     send(IPC.command, cmd)
@@ -756,7 +759,7 @@ function boot() {
   ipcMain.handle(IPC.getState, (e) => {
     // The HUD's page runs and asks for what to show: half a minute of that is a good start.
     if (e.sender === overlay.win.webContents) started?.loaded()
-    return engine.state
+    return states.whole()
   })
   // Everything the pages send is something a person did here.
   ipcMain.handle(IPC.dispatch, (_e, action: Action) => {
@@ -1097,7 +1100,7 @@ function boot() {
   // What the desk looked like before each step, for the moments only a change shows (a pause, a rest ending).
   let seen = deskSeen(engine.state)
   engine.on((state, all, late) => {
-    send(IPC.state, state)
+    states.tell()
     // A block that ended hours ago, while the computer slept, rings nothing now: it is said in a line instead.
     const events = all.filter((ev) => Date.now() - ev.at < LATE_MS)
     if (events.length < all.length) sayMissed()
