@@ -53,7 +53,8 @@ function rowOf(x: Listed, here: Here, unread: Unread[]): Row {
   })
   // "#errand" at the end of a line, never in the middle, where it may be a word of it.
   for (let m; (m = /\s#([\p{L}][\p{L}\p{N}_/-]*)\s*$/u.exec(title)); title = title.slice(0, m.index)) row.tags.unshift(m[1])
-  const t = titled(title)
+  // One of those signs with a stroke before it was meant as it stands: so does Markdown, and Mayorly's own export.
+  const t = titled(title.replace(/\\([@#])/g, '$1'))
   return { ...row, title: t.title || x.title, link: t.link }
 }
 /** Whether a tag stands where tags do: behind the words, with nothing after it but others of its kind. */

@@ -127,7 +127,7 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
         <p className="import-what">{own ? 'Mayorly, its own data' : got.rows.length ? whatItWas(got) : got.problem ?? 'No tasks were found.'}</p>
         <p className="field-help import-from">
           {from}
-          {!own && got.rows.length > 0 && `. ${coming === got.rows.length ? 'All of them are new.' : `${coming.toLocaleString('en-US')} to bring in${left ? `, ${left.toLocaleString('en-US')} left out` : ''}.`}`}
+          {!own && got.rows.length > 0 && `: ${coming === got.rows.length ? 'all to bring in' : `${coming.toLocaleString('en-US')} to bring in, ${left.toLocaleString('en-US')} left out`}.`}
         </p>
 
         {own ? (
@@ -197,7 +197,7 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
             {got.unread.length > 0 && (
               <div className="import-more">
                 <button type="button" className="btn ghost small" aria-expanded={open === 'unread'} onClick={() => setOpen(open === 'unread' ? null : 'unread')}>
-                  {open === 'unread' ? <CaretDown size={12} /> : <CaretRight size={12} />} {counted(got.unread.length, 'line')} not read as it stands
+                  {open === 'unread' ? <CaretDown size={12} /> : <CaretRight size={12} />} {counted(got.unread.length, 'thing')} that could not be read
                 </button>
                 {open === 'unread' && (
                   <ul className="import-unread">

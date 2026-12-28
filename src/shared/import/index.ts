@@ -1,3 +1,4 @@
+import { LOG_COLUMNS } from '../export'
 import { readIcs } from './ics'
 import { readJson } from './json'
 import { fileTitle, readTable, type Choice } from './table'
@@ -45,6 +46,7 @@ export function read(text: string, fileName: string, here: Here, choice: Choice 
   if (!start) return none('There is nothing in it.')
   if (start.slice(0, 4000).includes('\u0000')) return none('This is not a file with text in it.')
   if (/^<(?:\?xml|!doctype|html|opml)/i.test(start)) return none('This is a web page or an XML file. Mayorly reads CSV, JSON, ICS, Markdown and plain text.')
+  if (start.startsWith(`${LOG_COLUMNS.join(',')}\r`) || start.startsWith(`${LOG_COLUMNS.join(',')}\n`)) return none('This is Mayorly\'s time log. It says when you worked on what, and has no tasks in it to bring in.')
 
   const got = /^[{[]/.test(start) && !/^\[[ xX]?\]\s/.test(start) ? readJson(start, here, choice) : null
   if (!got && ext === 'json') return none('This JSON file is broken: it ends or begins in the wrong place.')
