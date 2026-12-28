@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
@@ -309,7 +309,9 @@ export function makeTeam(o: TeamDeps, at = { script: TEAM_FILE, key: TEAM_KEY, p
     const folder = str(a.folder, 1_000).replace(/^~(?=$|[\\/])/, homedir())
     const changes = a.changes === true
     if (!title || !task) return bad('Give it a title and a task.')
-    const why = folderWhy(folder, homedir(), changes) ?? (existsSync(folder) && statSync(folder).isDirectory() ? null : 'there is no such folder')
+    const there = existsSync(folder) && statSync(folder).isDirectory()
+    // Also by where it leads: a link into the home folder is the home folder.
+    const why = folderWhy(folder, homedir(), changes) ?? (there ? folderWhy(realpathSync(folder), realpathSync(homedir()), changes) : 'there is no such folder')
     if (why) return bad(`Not started: ${why}.`)
     if (running.size >= AT_ONCE) return bad(`${AT_ONCE} pieces of work run already. Wait for one with check.`)
     if (o.plans.status().some((p) => p.is === 'unknown')) await o.plans.look()

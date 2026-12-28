@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,7 @@ import type { By } from '../shared/ask'
 // Asking on a plan, with stand-ins for the two programs that speak as the real ones do (Claude Code 2.1.312, Codex 0.179).
 
 vi.mock('./log', () => ({ log: { info: () => {}, warn: vi.fn() } }))
-const { askWhoever, makePlans, planEnv } = await import('./plans')
+const { askWhoever, historyOf, makePlans, planEnv } = await import('./plans')
 
 const Q: Question = { system: () => 'Be brief.', before: [], question: 'How far is the moon?', web: false }
 
@@ -305,15 +305,17 @@ describe.skipIf(process.platform === 'win32')('an account Google has not verifie
 
 describe.skipIf(process.platform === 'win32')('work in a folder, for the AI that leads (shared/team.ts)', () => {
   const W = { folder: '', changes: true, internet: false, session: null }
-  const RUN = (body: string) => `
+  /** `says`: its help, and its version. */
+  const RUN = (body: string, says = 'codex-cli 0.179.0') => `
+if (args[0] === '--help' || args[0] === '--version') { console.log(${JSON.stringify(says)}); process.exit(0) }
 if (args[0] === 'auth') { say(${JSON.stringify(SIGNED)}); process.exit(0) }
 if (args[0] === 'app-server') lines((m) => m.method === 'initialize' ? say({ id: m.id, result: {} }) : m.method === 'account/read' ? say({ id: m.id, result: { account: ${JSON.stringify(PLUS)} } }) : m.method === 'model/list' ? say({ id: m.id, result: { data: [] } }) : m.id !== undefined && say({ id: m.id, result: {} }))
-else { let t = ''; process.stdin.on('data', (c) => (t += c)).on('end', () => { fs.writeFileSync(dir + '/run.json', JSON.stringify({ args, cwd: process.cwd(), task: t, asks: process.env.MAYORLY_ASKS })); ${body} }) }`
+else { let t = ''; process.stdin.on('data', (c) => (t += c)).on('end', () => { fs.writeFileSync(dir + '/run.json', JSON.stringify({ args, cwd: process.cwd(), task: t, asks: process.env.MAYORLY_ASKS, git: process.env.GIT_CONFIG_GLOBAL })); ${body} }) }`
   const work = async (id: 'claude' | 'chatgpt' | 'gemini', p: ReturnType<typeof programs>, over: object = {}, signal = new AbortController().signal) => {
     await p.plans.look()
     const does: string[] = []
     const r = await p.plans.work(id, { ...W, folder: p.dir, ...over }, 'Build it.', (b) => void (b.does && does.push(b.does)), signal).catch((e: Error & { kind?: string }) => ({ no: e.message, kind: e.kind }))
-    return { r, does, run: JSON.parse(p.given('run.json') ?? '{}') as { args: string[]; cwd: string; task: string; asks?: string } }
+    return { r, does, run: JSON.parse(p.given('run.json') ?? '{}') as { args: string[]; cwd: string; task: string; asks?: string; git?: string } }
   }
 
   it("Codex in the folder, by its own sandbox, and what it says last is the report", async () => {
@@ -373,6 +375,35 @@ else { let t = ''; process.stdin.on('data', (c) => (t += c)).on('end', () => { f
     expect(spent.r).toMatchObject({ kind: 'rate' })
     const broke = await work('chatgpt', programs(RUN(''), RUN(`console.error('no such flag'); process.exit(2)`)))
     expect(broke.r).toMatchObject({ kind: 'other', no: expect.stringContaining('no such flag') })
+  })
+
+  it('is held to the folder where it only looks, by a version that can be', async () => {
+    const done = [`say({ type: 'result', subtype: 'success', result: 'Seen.' })`, `say({ type: 'item.completed', item: { type: 'agent_message', text: 'Seen.' } }); say({ type: 'turn.completed' })`]
+    const now = programs(RUN(done[0], '  --restricted   Restricted mode'), RUN(done[1], 'codex-cli 0.180.0-alpha.5.1'))
+    expect((await work('claude', now, { changes: false })).run.args).toContain('--restricted')
+    expect((await work('claude', now)).run.args).not.toContain('--restricted')
+    const looks = (await work('chatgpt', now, { changes: false })).run
+    if (process.platform === 'win32') expect(looks.args).toContain('-s')
+    else expect([looks.args.includes('default_permissions="mayorly"'), looks.args.includes('-s'), looks.git]).toEqual([true, false, '/dev/null'])
+    // An older one is asked for nothing it does not know.
+    const old = programs(RUN(done[0], '  --resume'), RUN(done[1]))
+    expect((await work('claude', old, { changes: false })).run.args).not.toContain('--restricted')
+    expect((await work('chatgpt', old, { changes: false })).run.args.join(' ')).toMatch(/-s read-only -$/)
+  })
+
+  it('takes the history of a worktree along, and no other place its folder points to', () => {
+    const at = mkdtempSync(join(tmpdir(), 'history-'))
+    const make = (p: string, text?: string) => (mkdirSync(join(at, p, text === undefined ? '' : '..'), { recursive: true }), text !== undefined && writeFileSync(join(at, p), text))
+    make('main/.git/objects')
+    make('main/.git/HEAD', 'ref: refs/heads/main')
+    make('main/.git/worktrees/ferns/commondir', '../..\n')
+    make('ferns/.git', `gitdir: ${join(at, 'main/.git/worktrees/ferns')}\n`)
+    expect(historyOf(join(at, 'ferns'))).toEqual([realpathSync(join(at, 'main/.git'))])
+    // A repository has its own in it already, and a folder can write anything into that file.
+    make('.ssh/id', 'x')
+    make('trick/.git', `gitdir: ${join(at, '.ssh')}\n`)
+    expect([historyOf(join(at, 'main')), historyOf(join(at, 'trick')), historyOf(join(at, 'nowhere'))]).toEqual([[], [], []])
+    rmSync(at, { recursive: true, force: true })
   })
 
   it('stops when it is told to', async () => {

@@ -53,8 +53,14 @@ describe('where they work', () => {
     for (const fine of ['/Users/sam/Projects/garden', '/Users/sam/garden', '/Volumes/Disk/garden', '/Users/samantha/x']) expect(folderWhy(fine, home, true), fine).toBeNull()
     expect(folderWhy('C:\\Users\\sam', 'C:\\Users\\sam', true)).not.toBeNull()
     expect(folderWhy('C:\\Users\\sam\\garden', 'C:\\Users\\sam', true)).toBeNull()
-    // To look, anywhere.
-    expect(folderWhy('/Users/sam', home, false)).toBeNull()
+  })
+
+  it('to look, any folder but the whole home, all above it, and what has keys and sign-ins in it', () => {
+    const home = '/Users/sam'
+    for (const bad of ['garden', '/', '/Users', '/Users/sam', '/Users/sam/', '/users/SAM', '/Users/sam/x/..', '/System/Volumes/Data/Users/sam', '/Users/sam/.ssh', '/Users/sam/.ssh/old', '/Users/sam/.config', '/Users/sam/Library', '/Users/sam/Library/Application Support/Mayorly', '/Users/sam/.mayorly', '/Users/sam/.claude']) expect(folderWhy(bad, home, false), bad).not.toBeNull()
+    for (const fine of ['/Users/sam/garden', '/Users/sam/.config/nvim', '/Users/sam/.claude/skills', '/Users/sam/Library/Fonts', '/Volumes/Disk', '/Users/samantha/x', '/opt/homebrew/etc']) expect(folderWhy(fine, home, false), fine).toBeNull()
+    for (const bad of ['C:\\', 'C:\\Users', 'c:/users/sam', 'C:\\Users\\sam\\AppData\\Roaming\\Mayorly']) expect(folderWhy(bad, 'C:\\Users\\sam', false), bad).not.toBeNull()
+    expect(folderWhy('D:\\garden', 'C:\\Users\\sam', false)).toBeNull()
   })
 
   it('each by its own rules: a sandbox, a judge, or nothing but looking', () => {
@@ -63,14 +69,36 @@ describe('where they work', () => {
     expect(codexWorkArgs(w).join(' ')).not.toContain('network_access')
     expect(codexWorkArgs({ ...w, internet: true }).join(' ')).toContain('sandbox_workspace_write.network_access=true')
     expect(codexWorkArgs({ ...w, changes: false, internet: true }).join(' ')).toMatch(/-s read-only -$/)
+    // The profile counts only where no flag says how: that would stand above it, and read the whole disk.
+    const looks = codexWorkArgs({ ...w, folder: '/p q', changes: false, held: { also: ['/g/.git'] } })
+    expect(looks).not.toContain('-s')
+    expect(looks).toEqual(expect.arrayContaining(['sandbox_mode="read-only"', 'default_permissions="mayorly"', 'project_root_markers=[]']))
+    expect(looks.find((x) => x.startsWith('permissions.'))).toMatch(/^permissions\.mayorly\.filesystem=\{":minimal"="read","\/p q"="read","\/g\/\.git"="read",.*"\/p q\/\*\*\/\.env"="none"/)
+    expect(codexWorkArgs({ ...w, changes: false, held: { also: [] }, session: 'S' })).toEqual(expect.arrayContaining(['resume', 'default_permissions="mayorly"']))
+    // A name Codex would take for a pattern, and work that may write, go as they did.
+    for (const as of [{ folder: '/p/[id]', changes: false }, { changes: true }]) expect(codexWorkArgs({ ...w, ...as, held: { also: [] } }).join(' ')).not.toContain('default_permissions')
     expect(codexWorkArgs({ ...w, session: 'S' }).join(' ')).toMatch(/^exec resume .*sandbox_mode="workspace-write" S -$/)
     expect(claudeWorkArgs(w).join(' ')).toContain('--permission-mode auto')
-    expect(claudeWorkArgs({ ...w, changes: false }).join(' ')).toContain('--permission-mode dontAsk --tools Read,Grep,Glob,WebSearch,WebFetch')
+    expect(claudeWorkArgs({ ...w, changes: false }).join(' ')).toContain('--permission-mode dontAsk --tools Read,Grep,Glob,WebSearch,WebFetch --allowedTools WebSearch,WebFetch --disallowedTools')
+    expect(claudeWorkArgs({ ...w, changes: false, held: { also: [] } })).toContain('--restricted')
+    expect(claudeWorkArgs({ ...w, held: { also: [] } })).not.toContain('--restricted')
     expect([...claudeWorkArgs(w), ...codexWorkArgs(w)].join(' ')).not.toMatch(/bypass|danger/i)
     const ask = (kind: string, changes: boolean) => (workMay({ toolCall: { kind }, options: [{ optionId: 'y', kind: 'allow_once' }, { optionId: 'n', kind: 'reject_once' }] }, changes).outcome as { optionId: string }).optionId
     expect(['read', 'edit', 'execute', 'delete'].map((k) => ask(k, true))).toEqual(['y', 'y', 'y', 'n'])
     expect(['read', 'fetch', 'edit', 'execute'].map((k) => ask(k, false))).toEqual(['y', 'y', 'n', 'n'])
     expect(workMay({ toolCall: { kind: 'read' }, options: [] }, true)).toEqual({ outcome: { outcome: 'cancelled' } })
+  })
+
+  it('one that only looks is told no to a file elsewhere, however it is named', () => {
+    const may = (toolCall: object) => (workMay({ toolCall, options: [{ optionId: 'y', kind: 'allow_once' }, { optionId: 'n', kind: 'reject_once' }] }, false, '/Users/sam/garden').outcome as { optionId: string }).optionId
+    for (const bad of [
+      { kind: 'read', title: 'File /Users/sam/letters/a.md' }, { kind: 'read', title: 'File', locations: [{ path: '/Users/sam/garden-old/a.md' }] }, { kind: 'search', title: 'Search', rawInput: { path: '~/letters', pattern: 'x' } },
+      { kind: 'search', title: 'Search', rawInput: { directory: '../letters' } }, { kind: 'search', title: 'Search', rawInput: { paths: ['src', '/Users/sam/letters'] } }, { kind: 'read', title: 'File /Users/sam/garden/../letters/a.md' }, { kind: 'read', title: 'Read', rawInput: { uri: 'file:///Users/sam/letters/a.md' } },
+    ]) expect(may(bad), JSON.stringify(bad)).toBe('n')
+    for (const fine of [
+      { kind: 'read', title: 'File /Users/sam/garden/src/a.ts' }, { kind: 'read', title: 'File', locations: [{ path: '/users/sam/Garden/a.md' }] }, { kind: 'search', title: 'Search', rawInput: { path: './src', pattern: '/api/.*' } },
+      { kind: 'fetch', title: 'https://example.com/a', rawInput: { url: 'https://example.com/a' } }, { kind: 'read', title: 'Read', rawInput: { path: 'src/../a.ts' } },
+    ]) expect(may(fine), JSON.stringify(fine)).toBe('y')
   })
 
   it('never with the keys and sign-ins of this computer', () => {
