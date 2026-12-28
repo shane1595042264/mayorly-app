@@ -337,7 +337,11 @@ export interface CalendarSettings {
   /** A planned session's shortest and longest length, minutes. The clerk picks each entry's length between them. */
   sessionMin: number
   sessionMax: number
+  /** The day a week begins on, for the calendar and the record: as each device's system or region has it, or this one everywhere. */
+  weekBegins: WeekBegins
 }
+
+export type WeekBegins = 'system' | 'sunday' | 'monday' | 'saturday'
 
 export type PlanMode = 'done' | 'rotate'
 

@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { clockText, dayTime, dueText, fromText, sayLike, titleSaid, whenLine, zonedEpoch } from '../core/index'
+import { DEFAULT_SETTINGS } from '../core/seed'
+import type { Settings, WeekBegins } from '../core/model'
 import { byLocale, dayBefore, macLocale, macSays, waysOf, windowsSays } from './clock'
+
+const set = (clock: Settings['clock'], weekBegins: WeekBegins = 'system') => ({ clock, calendar: { ...DEFAULT_SETTINGS.calendar, weekBegins } })
 import { firstWeekday, rangeLabel, timeLabel } from './daylayout'
 
 const TZ = 'Europe/Berlin'
@@ -17,10 +21,12 @@ describe('what a system says', () => {
   })
 
   it('takes the setting before the system, and the system before the region', () => {
-    expect(waysOf(null, 'system', 'en-US')).toEqual({ h24: false, dayFirst: false, firstDay: 0 })
-    expect(waysOf({ h24: true, firstDay: 1 }, 'system', 'en-US')).toEqual({ h24: true, dayFirst: false, firstDay: 1 })
-    expect(waysOf({ h24: true }, '12', 'de-DE')).toEqual({ h24: false, dayFirst: true, firstDay: 1 })
-    expect(waysOf(null, '24', 'en-US').h24).toBe(true)
+    expect(waysOf(null, set('system'), 'en-US')).toEqual({ h24: false, dayFirst: false, firstDay: 0 })
+    expect(waysOf({ h24: true, firstDay: 1 }, set('system'), 'en-US')).toEqual({ h24: true, dayFirst: false, firstDay: 1 })
+    expect(waysOf({ h24: true }, set('12'), 'de-DE')).toEqual({ h24: false, dayFirst: true, firstDay: 1 })
+    expect(waysOf(null, set('24'), 'en-US').h24).toBe(true)
+    // The day a week begins on, chosen, beats the system and the region.
+    expect([set('system', 'sunday'), set('system', 'monday'), set('system', 'saturday')].map((x) => waysOf({ firstDay: 3 }, x, 'de-DE').firstDay)).toEqual([0, 1, 6])
   })
 
   it('reads a Mac: its region, its 24-Hour Time, its first day and its own order of a date', () => {

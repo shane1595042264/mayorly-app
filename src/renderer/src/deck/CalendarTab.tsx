@@ -54,7 +54,7 @@ export function CalendarTab({ s }: { s: MayorlyState }) {
   const cal = s.calendar
   const tz = s.settings.calendar.tz
   const today = startOfDayIn(now, tz)
-  const first = useMemo(() => firstWeekday(), [])
+  const first = firstWeekday()
   const [weekOffset, setWeekOffset] = useState(0)
   const start = addDays(weekStart(today, tz, first), weekOffset * 7, tz)
   const days = useMemo(() => weekDays(start, tz), [start, tz])

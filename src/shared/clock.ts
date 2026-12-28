@@ -41,13 +41,14 @@ function regionSays(locale?: string): Ways {
   }
 }
 
-/** How things are said here: the setting before the system, the system before the region. */
-export function waysOf(says: SystemSays | null, clock: Settings['clock'], locale?: string): Ways {
+const BEGINS = { sunday: 0, monday: 1, saturday: 6 }
+/** How things are said here: the settings before the system, the system before the region. */
+export function waysOf(says: SystemSays | null, { clock, calendar }: Pick<Settings, 'clock' | 'calendar'>, locale?: string): Ways {
   const region = byLocale(locale)
   return {
     h24: clock === 'system' ? says?.h24 ?? region.h24 : clock === '24',
     dayFirst: says?.dayFirst ?? region.dayFirst,
-    firstDay: says?.firstDay ?? region.firstDay,
+    firstDay: calendar.weekBegins === 'system' ? says?.firstDay ?? region.firstDay : BEGINS[calendar.weekBegins],
   }
 }
 

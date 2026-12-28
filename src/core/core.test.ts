@@ -777,17 +777,18 @@ describe('the calendar', () => {
 
   it.each(['sync/replace', 'sync/merge'] as const)('%s preserves planner controls stripped by an older build, and accepts current ones', (type) => {
     const w = calWorld()
-    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, mode: 'rotate', defaultMin: 45, horizonDays: 1 } } })
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, mode: 'rotate', defaultMin: 45, horizonDays: 1, weekBegins: 'monday' } } })
     const old = structuredClone(w.s)
     const oldCalendar = old.settings.calendar as Partial<typeof old.settings.calendar>
     delete oldCalendar.mode
     delete oldCalendar.defaultMin
+    delete oldCalendar.weekBegins
     oldCalendar.horizonDays = 7
     oldCalendar.breakMin = 10
     old.calendar.plannedMode = 'rotate'
     old.calendar.plannedAt = w.now
     w.do(type === 'sync/merge' ? { type, state: old, syncedAt: null } : { type, state: old })
-    expect(w.s.settings.calendar).toMatchObject({ mode: 'rotate', defaultMin: 45, horizonDays: 1, breakMin: 10 })
+    expect(w.s.settings.calendar).toMatchObject({ mode: 'rotate', defaultMin: 45, horizonDays: 1, breakMin: 10, weekBegins: 'monday' })
     expect(w.s.calendar.plannedMode).toBe('done')
     const current = structuredClone(w.s)
     current.settings.calendar = { ...current.settings.calendar, mode: 'done', defaultMin: 60, horizonDays: 2 }
@@ -1042,8 +1043,10 @@ describe('the calendar', () => {
 
   it('calendar settings are sanitised and an old save loads with defaults', () => {
     const w = world()
-    w.do({ type: 'settings/update', patch: { calendar: { tz: 'America/Chicago', hours: [[], [{ start: 600, end: 540 }, { start: 480, end: 720 }, { start: 700, end: 900 }], [], [], [], [], []], breakMin: 7, minChunkMin: 2, horizonDays: 99, spill: false, defaultMin: 1000, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 960 }, { start: 900, end: 1000 }], [], [], [], [], []], ledgerIds: ['a', 'a', 3 as never], usHolidays: false }, sessionMin: 47, sessionMax: 20 } } })
-    expect(w.s.settings.calendar).toEqual({ tz: 'America/Chicago', hours: [[], [{ start: 480, end: 900 }], [], [], [], [], []], breakMin: 5, minChunkMin: 5, horizonDays: 28, spill: false, defaultMin: 240, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 1000 }], [], [], [], [], []], ledgerIds: ['a'], usHolidays: false }, sessionMin: 45, sessionMax: 45 })
+    w.do({ type: 'settings/update', patch: { calendar: { tz: 'America/Chicago', hours: [[], [{ start: 600, end: 540 }, { start: 480, end: 720 }, { start: 700, end: 900 }], [], [], [], [], []], breakMin: 7, minChunkMin: 2, horizonDays: 99, spill: false, defaultMin: 1000, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 960 }, { start: 900, end: 1000 }], [], [], [], [], []], ledgerIds: ['a', 'a', 3 as never], usHolidays: false }, sessionMin: 47, sessionMax: 20, weekBegins: 'someday' as never } } })
+    expect(w.s.settings.calendar).toEqual({ tz: 'America/Chicago', hours: [[], [{ start: 480, end: 900 }], [], [], [], [], []], breakMin: 5, minChunkMin: 5, horizonDays: 28, spill: false, defaultMin: 240, mode: 'rotate', work: { hours: [[], [{ start: 420, end: 1000 }], [], [], [], [], []], ledgerIds: ['a'], usHolidays: false }, sessionMin: 45, sessionMax: 45, weekBegins: 'system' })
+    w.do({ type: 'settings/update', patch: { calendar: { ...w.s.settings.calendar, weekBegins: 'monday' } } })
+    expect(w.s.settings.calendar).toMatchObject({ weekBegins: 'monday', mode: 'rotate' })
     const old = JSON.parse(JSON.stringify(w.s)) as Record<string, unknown>
     delete old.calendar
     delete (old.settings as Record<string, unknown>).calendar

@@ -301,6 +301,7 @@ function migrateSync(raw: unknown, local: MayorlyState): MayorlyState | null {
     incoming.calendar.plannedMode = 'done'
   }
   if (calendar?.defaultMin === undefined) incoming.settings.calendar.defaultMin = local.settings.calendar.defaultMin
+  if (calendar?.weekBegins === undefined) incoming.settings.calendar.weekBegins = local.settings.calendar.weekBegins
   return incoming
 }
 
@@ -2884,6 +2885,7 @@ function sanitiseCalendar(c: Partial<CalendarSettings> | undefined): CalendarSet
     },
     sessionMin,
     sessionMax: Math.max(sessionMin, step5(c?.sessionMax, 5, 480, base.sessionMax)),
+    weekBegins: c?.weekBegins === 'sunday' || c?.weekBegins === 'monday' || c?.weekBegins === 'saturday' ? c.weekBegins : 'system',
   }
 }
 

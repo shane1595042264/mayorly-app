@@ -149,6 +149,7 @@ export const KNOBS: Record<string, Knob> = {
   openAtLogin: { title: 'Open at login', area: 'pet', is: on, words: 'startup, start with the computer, boot, launch', only: 'app' },
   trayTimer: { title: 'Timer in the menu bar', area: 'pet', is: on, words: 'clock, tray, top of the screen', only: 'mac' },
 
+  'calendar.weekBegins': { title: 'The day a week begins on', area: 'calendar', is: one([['system', 'As the system'], ['sunday', 'Sunday'], ['monday', 'Monday'], ['saturday', 'Saturday']]), words: 'first day of the week, start of the week, week starts on, calendar' },
   'calendar.horizonDays': { title: 'How far ahead it plans', area: 'calendar', is: one([[1, 'This day'], [2, 'A day ahead'], [7, 'The week ahead'], [14, 'Two weeks']]), words: 'calendar, plan, horizon, range, schedule' },
   'calendar.mode': { title: 'How it plans', area: 'calendar', is: one([['done', 'Get it done'], ['rotate', 'Rotate']]), words: 'calendar, plan, order, mode, schedule' },
   'calendar.spill': { title: 'Keep planning work past its due', area: 'calendar', is: on, words: 'calendar, late, overdue, schedule' },

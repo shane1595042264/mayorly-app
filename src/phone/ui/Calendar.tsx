@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, type PanInfo, type Variants } from 'motion/react'
 import { ArrowCounterClockwise, Cake, NotePencil, PencilSimple, Play, Plus, PushPin, PushPinSlash, Repeat, SlidersHorizontal, Sparkle, SunHorizon, Trash, Warning, X } from '@phosphor-icons/react'
-import { birthdayIndex, openFlow, span, type BirthdayIndex, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WorkSchedule } from '@core/index'
+import { birthdayIndex, openFlow, span, type BirthdayIndex, type Entry, type HoursWindow, type Ledger, type LedgerTheme, type MayorlyState, type PlanMode, type WeekBegins, type WorkSchedule } from '@core/index'
 import { comesBack, comesText, eventAt, type EventOn, type Reach } from '@core/calevents'
 import { dayAt } from '@core/when'
 import { sameValue } from '@core/same'
@@ -1052,6 +1052,7 @@ function TroublesSheet({ trouble, tz, horizonEnd, onClose, onOpen, onPlan }: {
 
 const RANGES: [number, string][] = [[1, 'Today'], [2, '2 days'], [7, 'A week'], [14, '2 weeks']]
 const MODES: [PlanMode, string][] = [['done', 'Get it done'], ['rotate', 'Rotate']]
+const WEEK_BEGINS: [WeekBegins, string][] = [['system', 'Region'], ['sunday', 'Sun'], ['monday', 'Mon'], ['saturday', 'Sat']]
 
 /** One window a day, as the desktop's grid edits it; extra windows a clerk's request added are kept. */
 function HoursList({ name, hours, fresh, onChange }: { name: string; hours: HoursWindow[][]; fresh: HoursWindow; onChange: (h: HoursWindow[][]) => void }) {
@@ -1126,6 +1127,8 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
       <h3 className="section-title">Plan ahead</h3>
       <Seg label="How far ahead the plan reaches" options={RANGES} value={c.horizonDays} onChange={(horizonDays) => set({ horizonDays })} />
       <p className="help">{RANGES.some(([d]) => d === c.horizonDays) ? 'What does not fit waits for the days after.' : `${c.horizonDays} days, today included.`}</p>
+      <h3 className="section-title">A week begins on</h3>
+      <Seg label="The day a week begins on" options={WEEK_BEGINS} value={c.weekBegins} onChange={(weekBegins) => set({ weekBegins })} />
       <h3 className="section-title">Order</h3>
       <Seg label="Planning order" options={MODES} value={c.mode} onChange={(mode) => set({ mode })} />
       <p className="help">{c.mode === 'rotate' ? 'One entry from each ledger in turn, then the rest. Up next goes first. A turn can delay a due.' : "Earliest due first, up next ahead of all, then the flow's order."}</p>

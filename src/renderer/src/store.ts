@@ -12,7 +12,7 @@ let system: SystemSays | null = null
 const set = (s: MayorlyState) => {
   state = s
   // Before anything of it is drawn: how a time is said here (shared/clock.ts).
-  sayLike(waysOf(system, s.settings.clock))
+  sayLike(waysOf(system, s.settings))
   subs.forEach((f) => f())
 }
 void Promise.all([bridge.getState(), bridge.system?.says()]).then(([s, says]) => {

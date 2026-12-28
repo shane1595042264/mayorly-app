@@ -212,9 +212,9 @@ function boot() {
   // Of the state they hear what changed: all of it is megabytes at some years, and it went to each of them at every act.
   const states = teller(() => engine.state, (p) => send(IPC.state, p))
   // How a time and a date are said on this computer (ways.ts), before anything is put into words, here and in the pages.
-  startWays((says) => { speakLike(engine.state.settings.clock); send(IPC.systemSays, says) })
-  speakLike(engine.state.settings.clock)
-  engine.on((s) => speakLike(s.settings.clock))
+  startWays((says) => { speakLike(engine.state.settings); send(IPC.systemSays, says) })
+  speakLike(engine.state.settings)
+  engine.on((s) => speakLike(s.settings))
   ipcMain.handle(IPC.systemSays, systemSays)
   const command = (cmd: Command) => {
     if (!overlay.win.isVisible()) overlay.toggleVisible()

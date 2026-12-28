@@ -8,7 +8,7 @@ import type { PhoneEngine } from './engine'
  * region, so somebody who turned that one says it here too.
  */
 export function startWays(engine: PhoneEngine): void {
-  const say = () => sayLike(waysOf(null, engine.state.settings.clock))
+  const say = () => sayLike(waysOf(null, engine.state.settings))
   say()
   engine.on(say)
 }

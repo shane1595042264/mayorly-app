@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { app, systemPreferences } from 'electron'
 import { sayLike } from '../core/format'
 import type { Settings } from '../core/model'
-import { macLocale, macSays, waysOf, windowsSays, type SystemSays } from '../shared/clock'
+import { byLocale, macLocale, macSays, waysOf, windowsSays, type SystemSays } from '../shared/clock'
 import { log } from './log'
 
 // What this computer was set to for a clock, a date and the first day of a week (shared/clock.ts reads it, pure). A
@@ -35,7 +35,7 @@ export function startWays(changed: (says: SystemSays) => void): void {
       says = askMac()
       systemPreferences.subscribeLocalNotification('NSCurrentLocaleDidChangeNotification', () => take(askMac()))
     } else if (process.platform === 'win32') {
-      says = app.getSystemLocale() ? waysOf(null, 'system', app.getSystemLocale()) : {}
+      says = app.getSystemLocale() ? byLocale(app.getSystemLocale()) : {}
       execFile('reg.exe', ['query', KEY], { timeout: 5000, windowsHide: true }, (err, out) => (err ? log.warn('[ways]', err.message) : take({ ...says, ...windowsSays(out) })))
     }
   } catch (e) {
@@ -44,4 +44,4 @@ export function startWays(changed: (says: SystemSays) => void): void {
 }
 
 /** Core says them so from here on: at the start, and whenever the setting or the system changes. */
-export const speakLike = (clock: Settings['clock']): void => sayLike(waysOf(says, clock))
+export const speakLike = (settings: Settings): void => sayLike(waysOf(says, settings))
