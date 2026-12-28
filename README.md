@@ -1,5 +1,7 @@
 # Mayorly
 
+**The only to-do app you will ever need.**
+
 Mayorly is a list of everything you have to do, and one timer that runs it. It lives on Windows and macOS as a small tomato in the corner of your screen, over whatever you are doing, and on the iPhone as an app of its own. Everything can be done from the keys.
 
 ![The tomato with its timer and the task it runs](docs/screenshots/field.jpg)
@@ -30,6 +32,10 @@ Help in the app (`i` in the deck, or the tray menu) has all of them. These are e
 - **Chores in the rests.** A rest can ask for a small job from a list of your own: the dishes, the ferns on Saturdays.
 - **Files by itself, if you like.** With an AI of yours the clerk picks the ledger, the length and the day, and learns from every correction.
 - **In any browser too**, for Linux, a Chromebook, Android or a computer that is not yours: [open it](https://mayorly-api-production.up.railway.app/app/), or [try it with sample tasks](https://mayorly-api-production.up.railway.app/app/?demo).
+- **Share a list by a link**: the groceries, seen and helped with by whoever you send it to, in any browser, with no account.
+- **Pictures and files on a task**, pasted, dropped or taken with the phone.
+- **Rings when it should**: at a time you say, before something is due, before an event, and again until you answer if you want it to, on every device you have.
+- **Views of your own.** Search the flow for a tag, a ledger, `-word` for without it or `~15` for what is short, and keep it under a name.
 - **Undo for everything done by hand**, a trash that keeps thirty days, and a history of what was cleared.
 - **Bring your tasks along.** Settings reads files from Todoist, TickTick, Microsoft To Do, Things, Google Tasks and Reminders, or any CSV, JSON, ICS, Markdown or text file, and shows what comes in before anything is made. What is in Mayorly can be written out again as JSON, CSV or Markdown.
 - **More, all of it off until you turn it on**: spoken commands heard on the computer itself, and a break for your eyes every twenty minutes.

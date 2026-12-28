@@ -6,7 +6,7 @@ import { LEDGER_CAP, readLine, whenSaid } from '@core/index'
 import { isEnter } from '../../shared/ime'
 import { THEME_COLORS } from '../../shared/themes'
 import { allThings, firstLine, firstNew, HOURS, hoursNow, JOB_LEDGER, jobChoices, jobNow, nothingHere, OFFERS, withHours } from '../../shared/welcome'
-import { WHAT } from '../../shared/words'
+import { SLOGAN, WHAT } from '../../shared/words'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 import { Pixel } from '../../renderer/src/lib/Pixel'
 import { accountsAvailable, signInWithApple, signInWithGoogle, useAccount } from '../account'
@@ -182,7 +182,7 @@ function Parts() {
   return (
     <Screen
       art={<Tomato />}
-      title="Hello."
+      title={SLOGAN}
       lead={<>{WHAT} Which parts does your life have? Each becomes a ledger, the place its tasks are filed under.</>}
       foot={
         <>

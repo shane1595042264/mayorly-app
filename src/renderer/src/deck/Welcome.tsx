@@ -6,7 +6,7 @@ import { LEDGER_CAP, type HoursWindow, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { THEME_COLORS } from '../../../shared/themes'
 import { firstLine, HOURS, hoursNow, JOB_LEDGER, jobChoices, jobNow, nothingHere, OFFERS, withHours } from '../../../shared/welcome'
-import { WHAT, WHAT_TOMATO } from '../../../shared/words'
+import { SLOGAN, WHAT, WHAT_TOMATO } from '../../../shared/words'
 import { bridge } from '../bridge'
 import { Glyph } from '../lib/glyphs'
 import { Pixel } from '../lib/Pixel'
@@ -174,7 +174,7 @@ function Hello({ s, say, next, leave, bring }: { s: MayorlyState; say: Say; next
   return (
     <div className="wel-hello">
       <Pixel id="icon.tomato" scale={5} className="wel-tomato" />
-      <h2>{theirs ? `Welcome back${account?.name ? `, ${account.name.split(' ')[0]}` : ''}.` : 'Hello.'}</h2>
+      <h2>{theirs ? `Welcome back${account?.name ? `, ${account.name.split(' ')[0]}` : ''}.` : SLOGAN}</h2>
       <p className="wel-what">{theirs ? 'Everything in your account is here now.' : WHAT}</p>
       <p>{WHAT_TOMATO}</p>
       <div className="wel-go">

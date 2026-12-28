@@ -4,6 +4,7 @@
 // an essay, an invoice, never one person's own. Pure, and free of React, so that any of them may read it.
 
 /** What Mayorly is, in one sentence. */
+export const SLOGAN = 'The only to-do app you will ever need.'
 export const WHAT = 'Mayorly is a list of everything you have to do, and one timer that runs it.'
 /** And what stands in the corner of the screen. */
 export const WHAT_TOMATO = 'The tomato in the corner of your screen is that timer.'
