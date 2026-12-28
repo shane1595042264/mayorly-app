@@ -559,7 +559,7 @@ function AccountRow() {
             <span>{account.name ?? account.email}</span>
             {account.name && <span className="field-help">{account.email}</span>}
           </div>
-          <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{wrong?.text ?? line}{size && !wrong ? `${line ? ', ' : ''}${size}` : ''}</span>
+          <span className={`field-help ${sync.phase === 'error' ? 'field-error' : ''}`}>{wrong?.text ?? line}{size && !wrong && !full ? `${line ? ', ' : ''}${size}` : ''}</span>
           {full && <p className="account-full">{sync.bytes && sync.limit ? `${mb(sync.bytes)} of ${mb(sync.limit)}. ` : ''}{full}</p>}
           <div className="form-actions">
             <button className="btn" onClick={() => void bridge.signOut()}>Sign out</button>
