@@ -36,7 +36,7 @@ curl -s https://mayorly-api-production.up.railway.app/health/deep
 
 An answer is shared for five seconds, so asking often costs nothing. Neither page says anything about anybody.
 
-The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[feedback]`.
+The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[feedback]`, `[apns]`, `[pocket]`.
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
 
@@ -85,6 +85,7 @@ Devices that were ahead of the backup notice that the server went back, and merg
 | What the connector or Siri writes | the same, less 256 kB, so that the devices always have room to say something | the agent is told that the account is full; Siri opens Mayorly |
 | Documents read at once | 4 | the others wait their turn |
 | Connections to the database | 5 | requests wait: `pool.waiting` |
+| What a closed iPhone asks for (`POST /pocket`) | 30 a minute for a phone | 429; it keeps what it has set and asks another time |
 | Sign-ins; link codes | 30; 20 in ten minutes from one address | 429 |
 | Crash reports | 16 kB, 20 an hour from one address, 2,000 an hour and 2,000 different ones in all | 413 or 429 |
 | Feedback | 12 MB with its picture; 20 an hour and 60 a day from one account, or from one address where nobody is signed in; 100 an hour from one address in all; 60 an hour and 200 a day from everybody who is not signed in together | 413 or 429, with a sentence that says which |
@@ -105,6 +106,17 @@ SELECT pg_size_pretty(pg_total_relation_size('state_history')) AS copies;
 The disk needs room for the accounts and about five times as much again: thirty packed copies of each.
 
 A document of 27 MB takes the server about 160 MB of memory for a third of a second. Four at once are over 600 MB, so give the service a gigabyte before accounts are that large.
+
+## The iPhone while Mayorly is closed
+
+How it works and how the key is made is in `docs/phone.md`, While Mayorly is closed. What there is to it here:
+
+- **The variables** `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` go together. With none of them the server sends nothing, says nothing about it and answers `POST /pocket` as ever, which is what the phone asks when iOS lets it. With some of them, or a key that is none, one line at the start says what is missing: `[apns] nothing is sent to iPhones: APNS_KEY_ID is missing`. The key itself is never in the log.
+- **The table `pockets`** has a row for each phone that is signed in: where Apple reaches it, the token of its lock screen, its name and Mayorly settings (the same `siri.json` that a command to Siri brings), and when it last had an answer. A row goes with a sign-out, with the account, when Apple says that the token is no more, and a month after the phone was last there. One whose sign-in was ended from elsewhere (Sign out everywhere, or that device signed out) is told nothing from that moment on. A token is of no use without the key.
+- **How much is sent.** Eight seconds between two pushes to a phone at least, and half an hour where it can wait. `POST /pocket` answers 30 times a minute for a phone, then 429. A push that Apple did not take is tried again four times, further and further apart (30 seconds to 4 minutes); after that the next change, or the phone's own look, brings it. What each phone was told last is in memory: after a new start, a phone whose account was written since it last had an answer is told once more.
+- **In the log** `[pocket]` lines say that Apple refused something and with which of its words, never what for or for whom. `BadEnvironmentKeyIdInToken`: the key is for Apple's other environment (step 6 there). `InvalidProviderToken`: `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` do not belong together, or the key was revoked. `TopicDisallowed` or `DeviceTokenNotForTopic`: Push Notifications is not ticked for `app.mayorly`, or `APNS_TOPIC` is another app's.
+- **Deploy it again after a change** to `src/phone/alarms.ts`, `course.ts`, `glance.ts` or `outside.ts`: the server has them bundled, and would set on a closed phone what the page no longer does.
+- **Turning it off** for a while: take `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` out. Phones go on by looking for themselves.
 
 ## When something breaks
 

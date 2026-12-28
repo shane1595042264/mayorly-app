@@ -18,6 +18,10 @@ native folder (below).
 | `src/phone/widgets.ts`, `DeskWidget/HomeWidgets.swift` | what the widgets show, small (pure), and the three of them: the desk, today, and one that opens Capture |
 | `mobile/ios/App/ShareTask/`, `SiriServer.swift` | the share sheet: text, a link or a page as a task; the one request that takes a command to the server, which Siri's part uses too |
 | `src/phone/shared.ts`, `Kept.swift`, `KeptPlugin.swift` | the keychain: the sign-in, the AI keys and what the parts outside the page have between them; and what a tapped widget wants opened |
+| `src/phone/pocket.ts`, `Refresh.swift`, `PushToken.swift`, `PocketPlugin.swift`, `server/src/pocket.ts` | what changed elsewhere while Mayorly is closed: iOS lets the app look by itself, or the server says that there is something new; iOS 17 and later |
+| `src/phone/outside.ts` | what rings, the widgets' file and the open tasks, as the server works them out for a closed phone (pure) |
+| `DeskControls.swift`, `DeskWidget/Controls.swift` | Capture, Timer and Start today for Control Center, the lock screen and the Action button; iOS 18 and later |
+| `Found.swift`, `ui/OutsideApp.tsx` | the open tasks in the phone's own search, and the switch for it |
 | `src/phone/siri.ts`, `SiriIntents.swift`, `SiriDesk.swift`, `SiriPlugin.swift` | Siri: her phrases, who carries a command out, and the page's side of it; iOS 17 and later (docs/voice.md, section 3) |
 | `src/phone/ui/Task.tsx`, `tasks.ts`, `taskacts.ts` | a task: its sheet, its row, and what a tap or a swipe does with Undo |
 | `src/phone/rings.ts` | reminders as notifications, with Start, Done and In 10 minutes |
@@ -98,12 +102,58 @@ Four parts run with no page: Siri (docs/voice.md, section 3), the lock screen's 
 
 - **The keychain** (`Kept.swift`) is what they share, since xcodebuild registers no app group for this account. All is in one group, the app's own (`<team>.app.mayorly`): the app names none and so writes there, and the two extensions name that one alone in their entitlements. In it: `session` and `ai`, what the widgets show, where a line is sent and as which phone, and each line shared that the account has not got yet. Readable from the first unlock after a restart on, since Siri and the buttons work behind a locked screen.
 - **The sign-in and the AI keys** were files in the Library folder. `secretsOf` in `shared.ts` moves each over the first time it is read: written, read back, and only when it is the very same is the file deleted. A file that is there counts as the newer one, since one is only ever written when the keychain would not take it. The keychain outlives an app that was deleted, so the first run of a new install empties it (`moved-in`, an empty file in the app's folder, says that it has): deleting Mayorly signs out, as before.
-- **The lock screen past the end of a block.** iOS draws an activity once more by itself, at the end it was given, and never again. So what it draws then has the block that is on with a clock of its own, and the one after it below, both true whenever they are looked at. After those two it stands at 0:00 until Mayorly is opened or a button is pressed. The widgets have a timeline and go through all six.
+- **The lock screen past the end of a block.** iOS draws an activity once more by itself, at the end it was given, and never again. So what it draws then has the block that is on with a clock of its own, and the one after it below, both true whenever they are looked at. After those two it stands at 0:00 until Mayorly is opened, a button is pressed, or the server sets it (the next section). The widgets have a timeline and go through all six.
 - **The buttons** show at once what they will do, then what came of it. Done is about what it stood beside (`of`): pressed after the desk has gone on, it clears nothing and says so. With no connection the lock screen goes back and says that. Before iOS 17 there are none, and a tap opens Mayorly.
 - **The share sheet** has the line ready to change and where it goes, the tray or a ledger. The line is written down before anything is sent. One that went out and was never answered is asked for again under the same id, which the server does once; one with no network, or longer than the server takes (a very long link, which is never cut), waits for Mayorly to be opened. Not signed in, it waits too. iOS 17 and later.
-- **The widgets**: the desk and today's tasks (small, medium, the lock screen's round and rectangular ones) and Capture (small and round). A tap opens `mayorly://desk`, `mayorly://task/<id>` or `mayorly://capture`, which iOS hands to the app a widget belongs to with no address registered. `widgets.ts` writes three days ahead, so that a morning nobody opened Mayorly in has its own list.
+- **The widgets**: the desk and today's tasks (small, medium, the lock screen's round and rectangular ones) and Capture (small and round). A tap opens `mayorly://desk`, `mayorly://task/<id>` or `mayorly://capture`, which iOS hands to the app a widget belongs to with no address registered. `widgets.ts` writes three days ahead, so that a morning nobody opened Mayorly in has its own list. The first task of the wide Today widget has Start beside it, which does what "switch to" said to Siri does; it says nothing where there is no connection.
+- **The controls** (iOS 18): Capture opens Mayorly there, Timer pauses this phone's desk and goes on with it, Start today puts the first task left for today on the desk. They are added in Control Center, on the lock screen or on the Action button like any app's. Timer shows this phone's desk alone: one that runs on a computer is not here to be paused.
+- **The phone's own search** has the open tasks, 400 at most, the ones worked on last first, each with its ledger. They are put there by the page as they change and by the native part while Mayorly is closed, and taken out as they are cleared. A tap opens the task. They lie on the phone alone. Settings, Outside the app, turns it off, which takes all of them out.
 
 What the tests hold: the shapes the page and the Swift files hand each other, the words behind the buttons and that every file is in the project (`src/phone/native.test.ts`), the course, the widgets' file and the move into the keychain. Both projects also build with no signing and no simulator (`xcodebuild -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`). What only a signed install shows, so look at it on the phone after a change: the three reading one another's keychain items, a button pressed behind a locked screen, a line shared with no network and taken in once, and how it all looks at the size iOS gives it.
+
+## While Mayorly is closed
+
+What changes on a computer, in a browser or through an assistant is set on the phone without Mayorly being opened: what rings, the lock screen, the widgets and the search. Nothing is written to the account for it, and no desk is claimed.
+
+- **The one request.** `POST /pocket` with the phone's own sign-in and `siri.json` (`Outside` in `Refresh.swift`). The server takes the account as this phone would, with this phone's own settings, and answers with what to ring (under the page's own ids: all of `clear` go, `alarms` are set), what the lock screen shows, the widgets' file, the names Siri goes by, the open tasks, and the revision all of it speaks of. A phone that is ahead of the account (something was done there with no network) gets 409 and keeps what it has.
+- **iOS lets the app look by itself** now and then (`BGAppRefreshTask`, `app.mayorly.refresh`), as often as it sees fit: some times a day for an app that is used, seldom for one that is not, and never for one that was swiped away. This needs no key and nothing set up.
+- **A push, for at once.** The phone tells the server where Apple reaches it (`PUT /pocket/phone`). On a write by anybody but that phone, the server works out what the phone would ring and show, and where that is another than before it sends a silent push: no words, nothing on the screen, and no question for anybody, since a silent push needs no permission. The phone then makes the one request. Apple lets through two or three of these an hour, so what can wait (a widget's list, a bell more than an hour and a half off) is sent every half hour at most, and what cannot (a block that ends elsewhere, a reminder soon) at once, eight seconds apart.
+- **The lock screen has pushes of its own.** Each Live Activity has a token, and the server sets what it shows directly: at each end of a block, and as the desk is moved elsewhere. So it stays true past the first two blocks. It is put up by the app alone: a desk that starts on a computer runs there, and is no news to a lock screen.
+- **When the page is back** it sets all of that itself, but only once it has the account's revision that the native part went by: with no network, what was set is the newer (`pocket.ts`).
+- **Every failure is quiet** and leaves what was set. A build without the entitlement (`aps-environment`), a server without a key and an iPhone with Background App Refresh turned off all go on by whatever is left.
+- **Signing out** has the server forget the phone: the phone says so with the sign-in that ended, and a sign-in that is ended from elsewhere is not told anything.
+
+### The key for pushes, once
+
+Without it nothing fails and iOS lets the phone look by itself. With it a change arrives in seconds. Read on Apple's pages on 2026-12-28; it takes the paid Developer Program and the role Account Holder or Admin.
+
+1. Open https://developer.apple.com/account/resources and sign in. This is **Certificates, Identifiers & Profiles**.
+2. Click **Identifiers** in the sidebar, then `app.mayorly`. In the list of capabilities tick **Push Notifications**, click **Save**, then **Confirm**. Xcode may have done this already, as `ship:ios` signed with the entitlement.
+3. Click **Keys** in the sidebar, then the **add button (+)** at the top left.
+4. **Key Name**: `Mayorly push`.
+5. Tick **Apple Push Notification service** and click **Configure** next to it.
+6. Choose the environment. If one choice is good for both (**Sandbox & Production**), take that. If it has to be one of the two, take **Sandbox**: that is where an app put on by `npm run ship:ios` is reached. An app from TestFlight is reached in **Production**, and the server takes one key, so on the day TestFlight is used again it needs a key for that instead.
+7. Choose the type of key: **Team Scoped**. Apple allows two of those for each environment; if both are taken, **Topic Specific** with the topic `app.mayorly` and, if it is listed by itself, `app.mayorly.push-type.liveactivity` does as well.
+8. Click **Continue**, look it over, then **Confirm**.
+9. Click **Download**. The file `AuthKey_<Key ID>.p8` can be downloaded once and never again: keep it where you keep passwords, never in this repository. Click **Done**.
+10. Note the **Key ID**, ten letters and digits: it is in the file's name, and under the key's name in the list. The **Team ID**, ten as well, is under Membership details in the account (`docs/phone.md` has it below, One-time setup).
+11. On railway.com open the project `mayorly`, the service `mayorly-api`, the tab **Variables**, and add with **New Variable**:
+
+| Variable | What goes in |
+|---|---|
+| `APNS_KEY` | the whole text of the `.p8` file, with its first and last line. The line ends may be real ones (Cmd+Enter in the box) or written as `\n` |
+| `APNS_KEY_ID` | the Key ID |
+| `APNS_TEAM_ID` | the Team ID |
+
+12. Deploy the change that Railway now shows as staged.
+13. Look at the service's log. A line that begins with `[apns] nothing is sent to iPhones` says which of the three is missing or wrong. With no such line it is ready.
+14. `npm run ship:ios` once, for a build with the entitlement, and open Mayorly on the phone. Then close it, start a pomodoro on the computer or add a task for today there, and look at the widget.
+
+Two more, which nobody needs as things are: `APNS_TOPIC`, the app's bundle id, `app.mayorly` unless told otherwise, and `APNS_HOST`, one of Apple's two servers for every phone (`api.sandbox.push.apple.com` or `api.push.apple.com`), where otherwise each phone says which of the two is its own.
+
+A key that somebody else saw: **Keys**, the key, **Revoke**, then make a new one and set the first two variables again.
+
+**What only the phone shows**, so look at it there after a change: whether iOS lets the app look at all and how often, whether a push arrives with the app closed and the phone locked, the controls' looks, and a task found in the search. In Xcode a push can be tried without the server (Window, Devices), and a refresh from the debugger with Apple's `_simulateLaunchForTaskWithIdentifier`.
 
 ## Force mode, on the founder's iPhone
 

@@ -134,6 +134,8 @@ export function apnsOf(env: Env = process.env, apple = APPLE): Apns | null {
       if (r.status === 400 && r.reason === 'BadDeviceToken' && !only) {
         r = await once(p.built ? apple.store : apple.built, p)
         sent = 'other'
+        // A key may be good for one of the two alone (Apple's own advice): then nobody can say more of this token.
+        if (r.status === 403 && r.reason === 'BadEnvironmentKeyIdInToken') return 'gone'
       }
       if (r.status === 200) return sent
       if (r.status === 410 || (r.status === 400 && r.reason === 'BadDeviceToken')) return 'gone'

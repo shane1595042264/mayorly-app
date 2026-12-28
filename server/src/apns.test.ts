@@ -74,6 +74,15 @@ describe('what is said to Apple', () => {
     expect([store.heard.length, built.heard.length]).toEqual([2, 1])
   })
 
+  it('ends for a token its own server does not know, where the key is not good for the other one', async () => {
+    const [store, built] = [await apple(() => ({ status: 403, reason: 'BadEnvironmentKeyIdInToken' })), await apple(() => ({ status: 400, reason: 'BadDeviceToken' }))]
+    const apns = apnsOf({ APNS_KEY: KEY, APNS_KEY_ID: 'K', APNS_TEAM_ID: 'T' }, { store: store.host, built: built.host })!
+    open.push(() => apns.close())
+    expect(await apns.send(wake)).toBe('gone')
+    // One the key was never good for is no word on the token.
+    await expect(apns.send({ ...wake, built: false })).rejects.toThrow('Apple answered 403 BadEnvironmentKeyIdInToken')
+  })
+
   it('ends for a phone that is gone, and is an error where Apple would not have it', async () => {
     for (const [status, reason] of [[410, 'Unregistered'], [410, 'ExpiredToken'], [400, 'BadDeviceToken']] as const) expect(await (await apple(() => ({ status, reason }))).apns.send(wake)).toBe('gone')
     for (const [status, reason] of [[403, 'InvalidProviderToken'], [429, 'TooManyRequests'], [503, 'Shutdown'], [400, 'DeviceTokenNotForTopic']] as const) {
