@@ -1,14 +1,17 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { crashText } from '../../shared/crash'
 import type { SaveTrouble } from '../savefile'
 import { thisDevice } from '../platform'
+import { reportOf, SENT_WORDS, sendReport, type SentWord } from '../report'
 import { canGoBack, goBack, restartIntoUpdate, useUpdates } from '../updater'
+import '../report.css'
 
 // The whole screen when Mayorly cannot go on by itself: what happened, in plain words, and what there is to do
 // about it. Nothing here moves, sounds or reads the account, since what broke may be any of that.
 
-interface Way { label: string; go: () => void }
+interface Way { label: string; go: () => void; busy?: boolean }
 
-export function Stopped({ title, children, detail, ways }: { title: string; children: ReactNode; detail?: string; ways: Way[] }) {
+export function Stopped({ title, children, detail, ways, foot }: { title: string; children: ReactNode; detail?: string; ways: Way[]; foot?: ReactNode }) {
   const u = useUpdates()
   const all: Way[] = [
     // A newer version that came down meanwhile is the likeliest to help.
@@ -21,19 +24,45 @@ export function Stopped({ title, children, detail, ways }: { title: string; chil
       <h1>{title}</h1>
       {children}
       <div className="stopped-ways">
-        {all.map((w, i) => <button type="button" key={w.label} className={`btn ${i === 0 ? 'white' : ''}`} onClick={w.go}>{w.label}</button>)}
+        {all.map((w, i) => <button type="button" key={w.label} className={`btn ${i === 0 ? 'white' : ''}`} disabled={w.busy} onClick={w.go}>{w.label}</button>)}
       </div>
       {detail && <p className="stopped-detail">{detail}</p>}
+      {foot}
     </main>
   )
 }
 
 const reload = () => location.reload()
 
+/** Send a report of it, by this press and no other way, with all that is in one to be read before. */
+function useReport(error: unknown, within?: string): { ways: Way[]; foot: ReactNode } {
+  const report = useMemo(() => reportOf(error, within), [error, within])
+  const [word, setWord] = useState<SentWord | 'going' | null>(null)
+  if (!report) return { ways: [], foot: null }
+  const send = () => {
+    setWord('going')
+    void sendReport(report).then(setWord)
+  }
+  return {
+    ways: word === 'sent' || word === 'enough' ? [] : [{ label: word === 'going' ? 'Sending' : 'Send a report', go: send, busy: word === 'going' }],
+    foot: (
+      <>
+        <p role="status">{word && word !== 'going' ? SENT_WORDS[word] : ''}</p>
+        <details className="stopped-report">
+          <summary>What is in a report</summary>
+          <p>Which version it was and where in the code it broke. No title and no name is in it, and not who sent it. This is all of it:</p>
+          <pre>{crashText(report)}</pre>
+        </details>
+      </>
+    ),
+  }
+}
+
 /** The screen broke as it was drawn. */
-export function Broke({ error }: { error: unknown }) {
+export function Broke({ error, within }: { error: unknown; within?: string }) {
+  const { ways, foot } = useReport(error, within)
   return (
-    <Stopped title="Mayorly stopped drawing" detail={error instanceof Error ? error.message : String(error)} ways={[{ label: 'Reload', go: reload }]}>
+    <Stopped title="Mayorly stopped drawing" detail={error instanceof Error ? error.message : String(error)} ways={[{ label: 'Reload', go: reload }, ...ways]} foot={foot}>
       <p>Something on the screen broke. Your tasks are in {thisDevice} as you left them.</p>
     </Stopped>
   )
@@ -41,8 +70,9 @@ export function Broke({ error }: { error: unknown }) {
 
 /** It never got as far as a screen. */
 export function NoStart({ error }: { error: unknown }) {
+  const { ways, foot } = useReport(error)
   return (
-    <Stopped title="Mayorly did not start" detail={error instanceof Error ? error.message : String(error)} ways={[{ label: 'Try again', go: reload }]}>
+    <Stopped title="Mayorly did not start" detail={error instanceof Error ? error.message : String(error)} ways={[{ label: 'Try again', go: reload }, ...ways]} foot={foot}>
       <p>Your tasks are still in {thisDevice}.</p>
     </Stopped>
   )

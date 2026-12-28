@@ -1,0 +1,6 @@
+/* Under the ways on from a screen that broke: what a report of it holds, before it goes. */
+.stopped-report { color: var(--muted); font-size: calc(14 * var(--px)); line-height: 1.5; }
+.stopped-report summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.stopped-report summary::before { content: '+'; width: 1.2em; }
+.stopped-report[open] summary::before { content: '\2212'; }
+.stopped-report pre { max-height: 34vh; margin-top: 8px; padding: 12px; overflow: auto; border-radius: 12px; background: var(--surface); font: calc(12 * var(--px))/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
