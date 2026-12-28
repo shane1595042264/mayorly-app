@@ -93,13 +93,19 @@ The overlay is one transparent, frameless, always-on-top window. On Windows it c
 
 `%APPDATA%\Mayorly\mayorly.json` on Windows and `~/Library/Application Support/Mayorly/mayorly.json` on macOS, written to a temp file and renamed, debounced. An unreadable file is moved aside, never overwritten. The file carries a schema number and `migrate()` fills new fields without dropping anything.
 
-The spec's target is SQLite with transactions. `src/main/store.ts` is the only module that knows the format, so swapping it touches nothing else. Segments are the one collection that grows without bound, roughly 1 MB a year of heavy use, which is the trigger to move.
+The spec's target is SQLite with transactions. `src/main/store.ts` is the only module that knows the format, so swapping it touches nothing else. Segments are the one collection that grows without bound: about 230 bytes an interval, so a day of 60 or 70 switches is some 16 kB and a year of them about 6 MB, which is the trigger to move. The account's document on the server grows by the same, and has a limit (below).
 
 ## Account and sync
 
 `server/` is mayorly-api: Hono on Node, Postgres, deployed on Railway from its Dockerfile. It mirrors the shanejli.com contract: the client brings a Google ID token, `POST /auth/google` verifies it against Google's key set, finds or creates the user, and returns a 30-day JWT. The desktop app gets the ID token the way an installed app does: the system browser signs in, Google redirects to a one-shot loopback server on 127.0.0.1 (PKCE), and the code is exchanged for tokens. The session is kept in `session.bin`, encrypted with the OS keychain.
 
 Sync is one document per account with a revision (`GET`/`PUT /sync/state`). The main process pushes a few seconds after a change (at most every 20 s while a block runs, since the heartbeat changes state every second), pulls on launch and once a minute, and flushes once on quit. A `PUT` carries the revision it was based on; `409` returns the document that won, which enters this machine through `sync/replace` in the reducer. That action keeps this machine's own settings and pauses a desk left running elsewhere. The server stores JSON and a revision and holds no rules.
+
+An account's document may be 32 MB (`STATE_LIMIT` in `server/src/document.ts`), counted unpacked. Every answer about the document says what the server takes (`takes`: the limit, and that it reads gzip) and how large it is (`bytes`), so a device packs a push over 64 kB only for a server that said so, and a server or an app from before either goes on as it did. Unpacking stops at the limit, whatever would have come of it. A device measures its document before it sends it: one past the limit is not sent, `SyncStatus` says the size, the limit, since when it is refused and what to do, and it is measured again every five minutes. A write made on the server itself (the connector, Siri) stops 256 kB short of the limit, so that the devices always have room to say something.
+
+The first write of a day keeps the document as the day before left it, in the same transaction: `state_history`, packed, thirty for each account, gone with it. `npm run history` in `server/` puts one back as the next revision (`docs/operations.md`).
+
+When the server ends a session, the reason stays in `SyncStatus.endedAt` after the shell has let go of the token, over a restart as well, until somebody signs in again.
 
 ## How the rest of Mayorly plugs in
 

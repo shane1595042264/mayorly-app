@@ -1,0 +1,165 @@
+# Keeping Mayorly running
+
+For whoever runs mayorly-api: what runs where, how to see whether it is up, what is backed up and how to put it back, what the limits are, and what to do when something breaks. How a release is made is in `docs/release.md`; what the server is, in `server/README.md`.
+
+## What runs where
+
+| What | Where | If it is gone |
+|---|---|---|
+| mayorly-api, one instance | Railway, project `mayorly`, service `mayorly-api`, deployed from `server/` with `npm run deploy` | the apps go on with the copy each has and send what changed once it is back; signing in, the connector, Siri behind a locked phone and feedback do not work meanwhile |
+| Postgres | the same project, its own service with a volume | the same, and nothing is lost that a device has |
+| The apps' updates | GitHub releases (`.github/workflows/dist.yml`) | the apps run on as they are |
+| The Chrome extension | the Chrome Web Store | what is installed goes on |
+| Google sign-in | Google | nobody new gets in; who is signed in stays in |
+
+One instance on purpose: who is waiting at `GET /sync/wait` is known in memory (`server/src/live.ts`), so with two a change would reach only the devices held by the one that took it. The others would have it at their next look, a minute later.
+
+Every device holds the whole document of its account, so the server is the meeting place and not the only copy. An account with one device, or with none left, has only the server's.
+
+## Is it up
+
+```
+curl -s https://mayorly-api-production.up.railway.app/health
+curl -s https://mayorly-api-production.up.railway.app/health/deep
+```
+
+`/health` is 200 when the server runs and reaches the database, and says which commit it is: `{"ok":true,"commit":"09889c5"}`. `commit` is null when the deploy did not say. Railway asks it before a deploy goes live and again and again after that; a server that keeps failing it is restarted by the restart policy.
+
+`/health/deep` writes a row and reads it back, so it also fails when the database can be read but not written (a full disk): 503, or 200 with
+
+| Field | What it is | When to look closer |
+|---|---|---|
+| `ms` | the write and the read together | over 500, more than once |
+| `pool.waiting` | requests waiting for a connection to the database, of `pool.most` there may be | above 0, more than once |
+| `rejections` | promises that failed with nobody waiting for them, since the start | above 0: the log says which |
+| `upSeconds` | since the start | small, and nobody deployed |
+
+An answer is shared for five seconds, so asking often costs nothing. Neither page says anything about anybody.
+
+The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[feedback]`.
+
+**Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
+
+## Backups, and how to put one back
+
+There are three, for three kinds of trouble.
+
+**1. The server's own: an account's last 30 days.** For an account whose document went wrong and was taken in by all its devices. The first write of a day keeps what the day before left (`state_history`, `server/src/history.ts`), 30 copies for each account, packed, only of days on which something changed (by UTC). They go with the account when it is deleted.
+
+They are on the same disk as the account itself, so they are no help when the database is lost. That is what the next one is for.
+
+To see them and put one back, from a computer with this repository and the Railway CLI linked to the project:
+
+1. The database has to be reachable from outside: in Railway, Postgres, Settings, Networking, Public Access. If it was off, turn it off again at the end.
+2. `cd server`
+3. `railway run --service Postgres npm run history -- <account id or email>` lists the copies: day, revision, size. It prints nothing of what is in them, nor the database's address.
+4. `railway run --service Postgres npm run history -- <account id or email> --put-back <revision>`
+
+It overwrites nothing. The copy becomes the account's next revision, and what was there until then is kept as a copy too, so it can be put back the same way. The devices take it at their next look at the server, a minute at most once they are open. What a device did and had not sent yet is merged in. Time on the desk stays, since each device has its own record of it; a task cleared since that day is open again and its coins are paid when it is cleared again.
+
+**2. Railway's: the whole disk of the database.** For a lost or broken database. See the clicks below; it is off until somebody turns it on (databases made from a template in a Pro workspace start with it on). Daily copies are kept 6 days, weekly ones 27, monthly ones 89.
+
+To put one back:
+
+1. Railway, project `mayorly`, Postgres, Backups.
+2. Find the backup by its date and press **Restore**.
+3. Press **Details** at the top of the project and look at what would change: a new volume with the backup's date for its name. The one in use now stays, unmounted.
+4. Press **Deploy**.
+5. Ask `/health/deep`. Then open Mayorly on a computer and look at its Account in Settings: it says when it last synced.
+
+Devices that were ahead of the backup notice that the server went back, and merge what they have into it. Nothing has to be done on them.
+
+**3. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`), and Export in Settings.
+
+## Limits
+
+| What | How much | Past it |
+|---|---|---|
+| An account's document | 32 MB, counted unpacked (`STATE_LIMIT`, `server/src/document.ts`) | a push is refused with 413; the app says how large it is and what to do, keeps everything on the device, and sends it once it fits |
+| What the connector or Siri writes | the same, less 256 kB, so that the devices always have room to say something | the agent is told that the account is full; Siri opens Mayorly |
+| Documents read at once | 4 | the others wait their turn |
+| Connections to the database | 5 | requests wait: `pool.waiting` |
+| Sign-ins; link codes | 30; 20 in ten minutes from one address | 429 |
+| Crash reports | 16 kB, 20 an hour from one address, 2,000 an hour and 2,000 different ones in all | 413 or 429 |
+
+A document over 64 kB goes packed (gzip) both ways, about a sixth of its size. An older app sends and gets it as it is.
+
+What makes a document grow is time on the desk: an interval is about 230 bytes and is never thrown away, so a day of 60 or 70 switches is about 16 kB and a year of such days about 6 MB. 32 MB is some five years of that. Before the first account comes near it, old intervals need a place of their own outside the document.
+
+How large the accounts are, without looking into any:
+
+```sql
+SELECT pg_size_pretty(max(bytes)::bigint) AS largest, pg_size_pretty(sum(bytes)::bigint) AS together, count(*) FROM states;
+SELECT pg_size_pretty(pg_total_relation_size('state_history')) AS copies;
+```
+
+The disk needs room for the accounts and about five times as much again: thirty packed copies of each.
+
+A document of 27 MB takes the server about 160 MB of memory for a third of a second. Four at once are over 600 MB, so give the service a gigabyte before accounts are that large.
+
+## When something breaks
+
+**`/health` does not answer, or is not 200.**
+1. Railway, `mayorly-api`, Deployments: is the active one Crashed, Unresponsive or Building?
+2. View logs. `[db]` lines saying that it tries again mean that Postgres is not there: look at Postgres first. The server goes on trying, a minute apart at most, and is up by itself once the database is.
+3. Crashed with nothing wrong at the database: **Restart**. If it came with the last deploy, open the one before it in the list and choose **Redeploy** or **Rollback** from its menu. The tables are only ever added to, so an older server runs on them.
+
+**`/health` is fine and `/health/deep` is 503.** The database can be read and not written, which is most often a full disk: Railway, Postgres, the volume, its size. Volumes can be made larger there while they run, never smaller.
+
+**People say that their devices do not agree.** Ask what Settings, Account says on each. "Signed out": sign in again. "This account is ... MB": the limit, above. Anything else: the log at that time, then the account's copies, above.
+
+**An account is wrong on every device.** Its copies, above. A single task needs none of it: History on the Flow tab has everything cleared and the trash, and brings either back.
+
+**A key was seen by somebody.** Change it at whoever gave it out, then in Railway, `mayorly-api`, Variables. A new `JWT_SECRET` signs everybody out. The AI keys people sync are sealed under `ESCROW_SECRET`, or under `JWT_SECRET` where there is no such variable: then set `ESCROW_SECRET` to the old `JWT_SECRET` at the same time, or no device can open the synced ones any more. The keys on each computer stay there either way.
+
+**A deploy stopped with a plan.** Somebody changed a setting on Railway's dashboard, or `server/.railway/railway.ts` was edited. `docs/release.md`, The server.
+
+## Only the maker can do these
+
+### Proposed: settings of the service
+
+Not applied. In `server/.railway/railway.ts`, `deploy` as it should be:
+
+```ts
+        deploy: {
+          healthcheckPath: '/health',
+          restartPolicyType: 'ALWAYS',
+          drainingSeconds: 15,
+        },
+```
+
+- `restartPolicyType: 'ALWAYS'` instead of `'ON_FAILURE'` with `restartPolicyMaxRetries: 3`. Railway restarts a server that keeps failing `/health`, and it fails while the database is away: as it is now, a database gone for some minutes uses up the three restarts, and then nothing starts the server again until somebody looks. It needs a paid plan; on the free one, `'ON_FAILURE'` with `restartPolicyMaxRetries: 10` is the most there is.
+- `drainingSeconds: 15`. Railway gives an old server 0 seconds after it is asked to stop unless told otherwise, so what is being written then is cut off. The server needs 10 at most (`stop` in `server/src/index.ts`).
+- No `overlapSeconds`: with two servers at once a change reaches only the devices held by one of them (above).
+
+Then `cd server && npm run deploy -- --dry-run` shows the plan, and `npm run deploy -- --settings` applies it and deploys.
+
+### Turn on the database's backups
+
+1. Open railway.com and the project `mayorly`.
+2. Click **Postgres**, then the **Backups** tab.
+3. Choose the schedule and tick **Daily**, **Weekly** and **Monthly**. All three can be on at once.
+4. Press **Create Backup** once, so that there is one from today.
+5. Look again the next day: there should be a second one.
+
+Wiping the volume deletes its backups as well. Twice a year, try one: on a backup's row, the menu with three dots, **Restore into new service**, look whether it starts, and delete that new service again.
+
+### Have somebody outside look whether it is up
+
+Railway does not tell anybody that a service is down, and a server cannot say so itself. Any uptime service will do; UptimeRobot's free plan looks every five minutes and sends a mail.
+
+1. Make an account at uptimerobot.com.
+2. **New monitor**, type **HTTP(s)**.
+3. URL: `https://mayorly-api-production.up.railway.app/health/deep`
+4. Name: `mayorly-api`. Interval: 5 minutes.
+5. Alert contact: your mail. Save.
+6. A second one of type **Keyword**, only if you want to be told of a wrong answer as well: the same address, alert when `"ok":true` is not there.
+
+### Hear of a failed deploy
+
+1. Railway, project `mayorly`, **Settings** at the top right, **Webhooks**.
+2. Paste the address of a Slack or Discord webhook, choose the deployment events, **Save Webhook**, then **Test Webhook**.
+
+### The commit in `/health`
+
+It is null until the deploy passes it on: `server/scripts/deploy.mjs` has to write the commit into the staged `Dockerfile`, at `ARG MAYORLY_COMMIT=""`. Until then it can be set by hand as the variable `MAYORLY_COMMIT` of the service, and is then wrong after the next deploy, so better not.
