@@ -4,7 +4,7 @@ import type { Filing } from '@core/index'
 // Lines typed one after the other, faster than the clerk reads them: each is known by what became of it.
 const asked = vi.hoisted(() => ({ lines: new Map<string, (f: (Partial<Filing> & { eventAsk?: { day: string; minutes: number } }) | null) => void>(), left: new Set<string>(), over: [] as string[] }))
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove() {} }) } }))
-vi.mock('./platform', () => ({ deviceName: 'Phone', API_URL: '', readJson: async () => null, writeJson: async () => {} }))
+vi.mock('./platform', () => ({ deviceName: 'Phone', API_URL: '', native: false, web: false, readJson: async () => null, writeJson: async () => {} }))
 vi.mock('./feel', () => ({ afterAct: () => {}, afterEvents: () => {}, beginAct: () => {} }))
 vi.mock('./account', () => ({ onSessionToken: () => {}, sessionToken: () => null }))
 vi.mock('./toast', () => ({ showToast: () => {}, holdToast: () => {} }))
