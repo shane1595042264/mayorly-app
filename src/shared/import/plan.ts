@@ -337,17 +337,19 @@ export function doneWords(p: Plan): string {
 }
 
 /** An import taken back (Undo): what it made and nobody worked on since goes, the tasks to the trash, and a new ledger once nothing is on it. */
-export function takenBack(p: Plan, s: MayorlyState): Action[] {
+export function takenBack(p: { actions: PlanAction[] }, s: MayorlyState): Action[] {
   const ids = new Set(p.actions.flatMap((a) => (a.type === 'entry/import' ? (a as ImportAction).items.map((x) => x.id) : [])))
   const going = s.entries.filter((e) => ids.has(e.id) && !s.segments.some((seg) => seg.entryId === e.id))
   const gone = new Set(going.map((e) => e.id))
   const titles = new Set(p.actions.flatMap((a) => (a.type === 'chore/add' ? [a.title.toLowerCase()] : [])))
   const recipes = new Set(p.actions.flatMap((a) => (a.type === 'recipe/add' ? [a.recipe.id] : [])))
   const ledgers = new Set(p.actions.flatMap((a) => (a.type === 'ledger/create' && 'id' in a ? [a.id] : [])))
+  const couch = p.actions.flatMap((a) => (a.type === 'leisure/add' ? [same(a.title)] : []))
   return [
     ...going.map((e): Action => ({ type: 'entry/delete', id: e.id })),
     ...choresOf(s).filter((c) => titles.has(c.title.toLowerCase()) && c.doneAt === null).map((c): Action => ({ type: 'chore/remove', id: c.id })),
     ...s.recipes.filter((r) => recipes.has(r.id)).map((r): Action => ({ type: 'recipe/remove', id: r.id })),
+    ...s.leisure.filter((x) => couch.includes(same(x.title)) && x.archivedAt === null && !s.segments.some((seg) => seg.leisureId === x.id)).map((x): Action => ({ type: 'leisure/delete', id: x.id })),
     ...s.ledgers.filter((l) => ledgers.has(l.id) && !s.entries.some((e) => e.ledgerId === l.id && !gone.has(e.id))).map((l): Action => ({ type: 'ledger/delete', id: l.id })),
   ]
 }

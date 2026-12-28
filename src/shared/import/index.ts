@@ -11,6 +11,7 @@ import { MOST_ROWS, type Here, type Read } from './rows'
 
 export * from './rows'
 export * from './plan'
+export * from './paste'
 export type { Choice } from './table'
 
 /** What Windows-1252 has where Latin-1 has nothing, 0x80 to 0x9f. By hand: some versions of Node give bytes back for it. */

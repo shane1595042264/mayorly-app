@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { choresOf, emptyState, reduce, type Action, type Ledger, type MayorlyState } from '../../core/index'
+import { pasted, takenBack, tasksIn } from './index'
+
+const NOW = Date.UTC(2026, 11, 28, 16)
+let n = 0
+const newId = () => `n${++n}`
+function state(): MayorlyState {
+  const s = emptyState()
+  s.settings.calendar.tz = 'America/Chicago'
+  s.ledgers = [['h', 'Home', 'HOM'], ['g', 'Garden', 'GRD']].map(([id, name, code]): Ledger => ({ id, name, code, criterion: '', glyph: 'folder', handWritten: true, createdAt: 0 }))
+  return s
+}
+const paste = (text: string, typed = '') => pasted(state(), text, typed, NOW, newId)!
+
+describe('a list pasted where a task is typed', () => {
+  it('is a task a line, in the ledger the line or its heading names, else in the tray', () => {
+    const p = paste('Home:\n- Dishes ~20\n- garden: water the ferns\n\nTrip:\n- [x] Socks\n- Passport\n  - photo')
+    expect(p.count).toBe(4)
+    expect(tasksIn(p.many).map((x) => [x.title, x.ledgerId, x.estimateMin, x.checklist, x.doneAt])).toEqual([['Dishes', 'h', 20, [], undefined], ['water the ferns', 'g', null, [], undefined], ['Trip: Socks', null, null, [], NOW], ['Trip: Passport', null, null, ['photo'], undefined]])
+    expect(p.many.some((a) => a.type === 'ledger/create')).toBe(false)
+  })
+  it('has a chore and something for the couch go where they say, and all of it comes back out', () => {
+    const p = paste('chore: mop every Sunday\ncouch: The long film\nDentist')
+    expect(p.many.map((a) => a.type)).toEqual(['chore/add', 'leisure/add', 'entry/import'])
+    const run = (s: MayorlyState, as: Action[]) => as.reduce((x, a) => reduce(x, a, { now: NOW, newId, random: () => 0.5, device: 'here' }).state, s)
+    const after = run(state(), p.many.filter((a) => a.type !== 'entry/import') as Action[])
+    expect([choresOf(after)[0].title, after.leisure[0].title]).toEqual(['mop', 'The long film'])
+    const is = run(after, takenBack({ actions: p.many }, after))
+    expect([choresOf(is).length, is.leisure.filter((x) => x.archivedAt === null).length]).toEqual([0, 0])
+  })
+  it('is new each time, also what is there already', () => {
+    const [a, b] = [paste('Dishes\nBins'), paste('Dishes\nBins')].map((p) => tasksIn(p.many).map((x) => x.id))
+    expect(new Set([...a, ...b]).size).toBe(4)
+  })
+  it('can be one task with the lines under it, called what is in the box, over the list, or first on it', () => {
+    const one = (text: string, typed?: string) => tasksIn(paste(text, typed).one).map((x) => [x.title, x.ledgerId, x.checklist])
+    expect(one('- Passport\n  - photo\n- [x] Socks', 'home: pack for the trip')).toEqual([['pack for the trip', 'h', ['Passport', '- photo', '[x] Socks']]])
+    expect(one('Trip:\n- Passport\n- Socks')).toEqual([['Trip', null, ['Passport', 'Socks']]])
+    expect(one('Trip\nPassport\nSocks')).toEqual([['Trip', null, ['Passport', 'Socks']]])
+    expect(one('- Passport\n- Socks\n- Hat')).toEqual([['Passport and 2 more', null, ['Passport', 'Socks', 'Hat']]])
+  })
+  it('is no list with one thing on it', () => {
+    expect(pasted(state(), 'Dishes\n', '', NOW, newId)).toBeNull()
+  })
+})
