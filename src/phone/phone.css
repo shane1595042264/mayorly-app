@@ -1114,3 +1114,6 @@ textarea.field.task-notes { min-height: 76px; max-height: 38dvh; overflow-y: aut
 .stopped .stopped-detail { margin-top: 10px; font-size: calc(13 * var(--px)); color: var(--meta); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .note-text { color: var(--muted); line-height: 1.5; padding: 0 4px; }
 .note-text + .note-text { margin-top: 10px; }
+
+/* A choice of a few, at a row's end. */
+.field.lead { width: auto; min-width: 118px; max-width: 46%; min-height: 40px; padding: 6px 12px; text-align: right; text-align-last: right; appearance: none; }

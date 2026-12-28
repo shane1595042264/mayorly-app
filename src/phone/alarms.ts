@@ -1,4 +1,4 @@
-import { awaySince, ownTimers, timersOf, unheld, type MayorlyState } from '../core/index'
+import { awaySince, ownTimers, ringsOf, timersOf, unheld, type MayorlyState, type Ring } from '../core/index'
 import { EYE, eyeBreaks, eyeRun } from '../shared/eyes'
 import { ahead } from './endings'
 
@@ -20,12 +20,28 @@ export interface Alarm {
   threadIdentifier?: string
   /** Whether it shows with Mayorly in front. */
   foreground?: boolean
+  /** The buttons it has, and what it is about (rings.ts). */
+  actionTypeId?: string
+  extra?: { kind: Ring['kind']; of: string | null; when: number }
 }
 
 export const IDS = Array.from({ length: 12 }, (_, i) => 1001 + i)
-/** iOS keeps 64 notifications waiting for an app: 12 block ends and 20 breaks of two are 52. */
+/** iOS keeps 64 notifications waiting for an app: 12 block ends, 20 breaks of two and 12 reminders. */
 const EYES_MAX = 20
 export const EYE_IDS = Array.from({ length: EYES_MAX * 2 }, (_, i) => 1101 + i)
+/** What is left of the 64 is for reminders, the soonest first; the next ones are set as Mayorly is opened again. */
+export const RING_IDS = Array.from({ length: 12 }, (_, i) => 1201 + i)
+const RINGS_AHEAD_MS = 14 * 86_400_000
+
+/** The reminders to come (core/reminders.ts), on every device alike: what a computer asleep would say late rings here on time. */
+export const ringAlarms = (s: MayorlyState, now: number): Alarm[] =>
+  ringsOf(s, now, now + RINGS_AHEAD_MS).slice(0, RING_IDS.length).map((r, i) => ({
+    id: RING_IDS[i], title: r.title, body: r.says, schedule: { at: new Date(r.at), allowWhileIdle: true },
+    // No chime of its own in the app yet: iOS plays its own.
+    sound: 'ring.wav', interruptionLevel: 'timeSensitive', threadIdentifier: 'reminders',
+    ...(r.of && (r.kind === 'remind' || r.kind === 'due' || r.kind === 'plan') ? { actionTypeId: 'task' } : {}),
+    extra: { kind: r.kind, of: r.of, when: r.when },
+  }))
 /** Such a block is planned again this long after, while Mayorly is in front or as it comes there. */
 const RENEW_MS = 30 * 60_000
 

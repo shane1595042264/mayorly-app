@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
+import { onShowCalendar } from '../taskacts'
 import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
 import { Couch, showCouchSide } from './Couch'
@@ -128,6 +129,7 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
     dismissToast()
     setTab(t)
   }
+  useEffect(() => onShowCalendar((t) => { showDayOf(t, current().settings.calendar.tz); setSettingsOpen(false); setTab('calendar') }), [])
   useEffect(() => onFeel((f) => {
     if (f === 'start') setDir(-1)
   }), [])

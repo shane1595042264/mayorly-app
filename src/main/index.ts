@@ -407,6 +407,7 @@ function boot() {
   // Its keys ride the account's sign-in to the other computers, sealed with the sync passphrase (ai/keysync.ts).
   const keySync = new KeySync(config.apiUrl, clerk)
   const say = (n: ClerkNotice) => send(IPC.clerk, n)
+  engine.onSaved((saved, why) => say(saved ? { phase: 'done', text: 'Saved again' } : { phase: 'done', oops: true, must: true, stay: 15_000, text: `Could not save: ${why}. Trying again` }))
   /** The same, through the system while the HUD is hidden, as a block's end is. */
   const sayOut = (n: ClerkNotice) => {
     if (overlay.win.isVisible()) say(n)

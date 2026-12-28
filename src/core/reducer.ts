@@ -14,7 +14,7 @@ import { awaySince, giveClaim, giveStop, giveWord, heldRun, isPhone, knownEnd, l
 import { sanitiseAlarms } from './alarms'
 import { couchCharges, couchCoin, harvestedTomatoes, housed, ledgerCoin, ledgerKey, ledgerPays, ledgerTomatoes, settleHarvests, unharvestedTomatoes, wholeTomatoes } from './accounting'
 import { completionHistory } from './history'
-import { carry } from './logindex'
+import { carry, everOn } from './logindex'
 import { readBirthdays } from './birthdays'
 import { mergeEars, tellEar } from './ears'
 import { brief, cut } from './format'
@@ -1564,7 +1564,7 @@ function addChore(s: MayorlyState, ctx: Ctx, it: { title: string; repeat?: Chore
 const saidChore = (s: MayorlyState, line: string, now: number) => (({ title, when }) => ({ title, repeat: when?.repeat, due: when?.due }))(choreLine(line, choreToday(s, now)))
 
 /** Time on the desk stays with a task. */
-const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || s.segments.some((seg) => seg.entryId === id)
+const workedOn = (s: MayorlyState, id: Id): boolean => deskHolds(s, id) || everOn(s, id)
 
 /** An entry that is something else from here on: in the trash, as a delete leaves it, so a merge keeps it out and Restore brings the task back. */
 function putAway(s: MayorlyState, e: Entry, now: number) {

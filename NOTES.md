@@ -4,6 +4,17 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Quick with years in it, and a proper task on the iPhone
+
+- Mayorly stays quick however much is in it: a note typed, a switch, a pause and opening the app no longer go through everything you ever did. History opens at once with thousands of cleared tasks. <!-- phone: Mayorly stays quick however many years are in it. -->
+- A task on the iPhone opens to all of it: notes, checklist, due day, first day, reminder, ledger, estimate, switch rules and its place in the flow. <!-- phone -->
+- Tap a task's circle to clear it, or swipe it right. Swipe left to start it, put it off until tomorrow or delete it. Each has an Undo. <!-- phone -->
+- Reminders ring on the iPhone too, with Start, Done and In 10 minutes on the lock screen. Settings, Reminders. <!-- phone -->
+- Paste a list into Capture on the iPhone and each line can be a task of its own. <!-- phone: Paste a list into Capture and each line can be a task of its own. -->
+- The iPhone's Settings has a text size, and VoiceOver says which task is on the desk and finds its way in and out of every sheet. <!-- phone: Settings has a text size, and VoiceOver finds its way in and out of every sheet. -->
+- If the save on the iPhone is ever damaged, Mayorly opens today's or yesterday's copy and says so, and a new version that breaks can go back to the one before. <!-- phone -->
+- When your save cannot be written, because the disk is full for example, Mayorly says so and tries again every ten seconds.
+
 ## Move in, move out, and sturdier underneath
 
 - Coming from another app? Settings, Your data, From another app takes the files Todoist, TickTick, Microsoft To Do, Things, Google Tasks and Reminders give you, and any CSV, JSON, ICS, Markdown or text file. You see what is in it, which ledger each project goes to and what you have already, before anything is made. The same file twice adds nothing twice, and Undo takes it all back.

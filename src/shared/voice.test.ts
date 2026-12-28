@@ -27,7 +27,7 @@ function world() {
   const entry = (title: string) => s.entries.find((e) => e.title === title)!
   const couch = (title: string) => s.leisure.find((l) => l.title === title)!
   run({ type: 'desk/select', entryId: entry('Review lease renewal').id, ledgerId: entry('Review lease renewal').ledgerId })
-  return { get s() { return s }, run, entry, couch }
+  return { get s() { return s }, set s(to) { s = to }, run, entry, couch }
 }
 
 /** Says each line in turn from a fresh conversation, the replies in order. */
@@ -889,7 +889,7 @@ describe('voice: a couch with no coin left', () => {
   const NO_COIN = 'No coins: a tomato at the desk buys a tomato on the couch'
   const broke = () => {
     const w = world()
-    w.s.tokens = []
+    w.s = { ...w.s, tokens: [] }
     return w
   }
 
@@ -909,7 +909,7 @@ describe('voice: a couch with no coin left', () => {
     w.run({ type: 'desk/select', leisureId: w.couch("Baldur's Gate 3").id })
     w.run({ type: 'desk/select', entryId: w.entry('Do the dishes').id })
     expect(one(w.s, 'switch')).toMatchObject({ kind: 'act', says: "On Baldur's Gate 3" })
-    w.s.tokens = []
+    w.s = { ...w.s, tokens: [] }
     expect(one(w.s, 'switch')).toEqual({ kind: 'say', says: NO_COIN })
   })
 })
@@ -1241,7 +1241,7 @@ describe('voice: running it', () => {
     // The couch has no coin left: the item is on its list again, and the desk stays where it can be.
     await voice.hear("switch to Baldur's Gate three")
     await voice.hear('done')
-    w.s.tokens = []
+    w.s = { ...w.s, tokens: [] }
     const before = on(w)
     await voice.hear('undo')
     expect(w.couch("Baldur's Gate 3").archivedAt).toBeNull()
@@ -1642,7 +1642,7 @@ describe('voice: any wording, read by an AI', () => {
     const w = world()
     const v = shell(w)
     // The gift is yesterday's.
-    for (const coin of w.s.tokens) coin.at -= 24 * 60 * 60_000
+    w.s = { ...w.s, tokens: w.s.tokens.map((c) => ({ ...c, at: c.at - 24 * 60 * 60_000 })) }
     await v.says('did I even do anything today', 'today')
     expect(v.shown.at(-1)).toMatchObject({ kind: 'say', says: 'Nothing yet today' })
     v.at.now += 65 * 60_000

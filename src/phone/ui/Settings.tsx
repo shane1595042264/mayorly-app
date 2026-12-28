@@ -19,6 +19,7 @@ import { openShortcuts, siriAvailable } from '../siri'
 import { act, deviceId, useMayorly, useNow } from '../store'
 import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../textsize'
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
+import { leadsWith, leadWord } from '../../shared/ringer'
 import { ScopedRow, useScopes } from './ScopedRow'
 
 // The account (a code from a computer), the cadence, and what build this is.
@@ -52,6 +53,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
       </section>
       <TextSize />
       <Siri />
+      <Reminders />
       <Chores open={openChores} />
       <EyeBreaks />
       <Birthdays />
@@ -118,6 +120,8 @@ function Account() {
     const m = Math.round((now - sync.at) / 60_000)
     line = m < 1 ? 'Synced just now' : `Synced ${m} min ago`
   }
+  const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${Math.round((n / 1024 / 1024) * 10) / 10} MB`)
+  if (sync.bytes && sync.limit) line += `, ${mb(sync.bytes)} of ${mb(sync.limit)}`
   return (
     <section>
       <h2 className="section-title" data-setting="Account, Apple, Google, sign in, sign out, sync, code">Account</h2>
@@ -134,6 +138,7 @@ function Account() {
         </div>
       ) : (
         <>
+          {sync.endedAt && <p className="error">{sync.message}</p>}
           <p className="help" style={{ paddingTop: 0, paddingBottom: 10 }}>{google || apple ? 'Sign in to sync with your other devices; with the same email, Apple and Google are one account.' : 'Link this phone to your computers with a code.'} Your ledgers, entries and the desk then sync, and what is on this phone now is kept.</p>
           {apple && (
             <button type="button" className="primary apple-signin" style={{ width: '100%' }} disabled={busy} onClick={() => void signIn('apple')}>
@@ -365,6 +370,41 @@ function Chores({ open }: { open?: () => void }) {
       <Seg label="Which chore a rest asks for" value={c.pick} options={[['order', 'In turn'], ['random', 'Random'], ['choose', 'I pick']]} onChange={(pick) => set({ pick })} />
       <p className="help">It shows on the Desk and in the notification at the end of a focus block. No coins. One you add while a rest is on is asked for in that rest. {n === 0 ? 'Nothing is on the list now, so rests ask for nothing.' : `${n} on the list now.`}</p>
       {open && <div className="btn-row" style={{ marginTop: 10 }}><button type="button" className="btn" onClick={() => { tap(); open() }}><Broom size={18} />Open the chores</button></div>}
+    </section>
+  )
+}
+
+/** What rings (core/reminders.ts): on this phone as notifications, on a computer as a card beside the tomato. */
+function Reminders() {
+  const s = useMayorly()
+  const r = s.settings.reminders
+  const set = (patch: Partial<S['reminders']>) => act({ type: 'settings/update', patch: { reminders: { ...r, ...patch } } })
+  const lead = (title: string, sub: string, k: 'eventMin' | 'dueMin', now: string) => (
+    <label className="row"><span className="row-main"><span className="row-title">{title}</span><span className="row-sub wrap">{sub}</span></span>
+      <select className="field lead" aria-label={title} value={r[k] ?? 'never'} onChange={(ev) => set({ [k]: ev.target.value === 'never' ? null : Number(ev.target.value) })}>
+        {leadsWith(r[k]).map((min) => <option key={min} value={min}>{leadWord(min, now).replace('minutes', 'min')}</option>)}
+        <option value="never">Never</option>
+      </select>
+    </label>
+  )
+  const hours = [...new Set([360, 420, 480, 540, 600, ...(r.morningMin === null ? [] : [r.morningMin])])].sort((a, b) => a - b)
+  return (
+    <section>
+      <h2 className="section-title" data-setting="Reminders, remind me, notification, alarm, ring, event, due, morning, before">Reminders</h2>
+      <div className="list">
+        <ScopedRow k="reminders" title="Ring for reminders, events and what is due" sub="Type it as you add a task: remind me to call the plumber at 5pm"><Toggle label="Ring for reminders" on={r.on} onChange={(on) => set({ on })} /></ScopedRow>
+        {r.on && <>
+          {lead('Before an event', 'Your own, and your outside calendars', 'eventMin', 'As it begins')}
+          {lead('Before a task is due', 'One with a time to be done by', 'dueMin', 'At that time')}
+          <label className="row"><span className="row-main"><span className="row-title">What the day holds</span><span className="row-sub wrap">Once in the morning; a reminder for a day rings then too</span></span>
+            <select className="field lead" aria-label="What the day holds" value={r.morningMin ?? 'never'} onChange={(ev) => set({ morningMin: ev.target.value === 'never' ? null : Number(ev.target.value) })}>
+              {hours.map((min) => <option key={min} value={min}>{`${Math.floor(min / 60) % 12 || 12}:${String(min % 60).padStart(2, '0')} ${min < 720 ? 'AM' : 'PM'}`}</option>)}
+              <option value="never">Never</option>
+            </select>
+          </label>
+        </>}
+      </div>
+      <p className="help">From the lock screen, Done clears the task and In 10 minutes asks again.</p>
     </section>
   )
 }

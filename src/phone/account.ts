@@ -4,7 +4,7 @@ import type { Account, SyncStatus } from '../shared/bridge'
 import { SyncClient } from '../shared/sync-client'
 import type { PhoneEngine } from './engine'
 import { googleIdToken } from './google'
-import { API_URL, hash, platformName, readJson, removeFile, writeJson } from './platform'
+import { API_URL, deviceName, hash, platformName, readJson, removeFile, writeJson } from './platform'
 
 // The phone's account: Google sign-in through iOS's sheet (google.ts), or a one-time code made
 // on a computer (Settings, Account, Link a phone); then the same sync loop the desktop runs. The token lives in the app's
@@ -66,8 +66,11 @@ export async function startAccount(engine: PhoneEngine): Promise<void> {
     loadSave: () => engine.takeSave(),
     saveMark: (m) => engine.keep(m),
     newDevice: () => `${platformName}-${crypto.randomUUID().slice(0, 8)}`,
+    name: deviceName,
     signs: (): Record<string, string> => (siri && engine.state.pushes?.siri === siri.before ? { siri: siri.id } : {}),
   }, (sync) => set({ sync }))
+  // What it knew before this start: that the server ended the session, say.
+  set({ sync: client.current() })
   client.onExpired = () => void signOut()
   client.onRefreshed = (token) => {
     if (!session) return

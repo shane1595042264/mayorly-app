@@ -1,5 +1,6 @@
 import type { Action, Entry, LeisureItem, MayorlyState } from '@core/index'
-import { foldSearch, openFlow } from '@core/index'
+import { foldSearch, openFlow, ringSaid } from '@core/index'
+import { unmarked } from '../shared/lines'
 import { startOfDayIn } from '../shared/windows'
 import { addDays, atMinutes, dateOf, DAY_MIN, dayTimeLabel, longDate, nearDay, shortDate, timeLabel, wallMinutes, weekdayShort } from './calendar'
 
@@ -36,15 +37,18 @@ export function dueLabel(due: number, now: number, tz: string): string {
   return nearDay(day, startOfDayIn(now, tz), tz) ?? longDate(day, tz)
 }
 
+/** When it rings, where it still will. */
+export const ringsAt = (t: Pick<Entry, 'remindAt'>, now: number, tz: string): string | null => (t.remindAt && t.remindAt > now ? ringSaid(t.remindAt, now, tz).replace(/^, rings /, '') : null)
 /** What a row shows of a task beside its title: its day, the day it waits for, its notes and how far its checklist is. */
-export interface Has { due: DueChip | null; from: string | null; notes: boolean; steps: { done: number; of: number } | null }
-export function hasOf(t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks'>, now: number, tz: string): Has {
+export interface Has { due: DueChip | null; from: string | null; /** "5 PM", "tomorrow 9 AM". */ rings: string | null; notes: boolean; steps: { done: number; of: number } | null }
+export function hasOf(t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt'>, now: number, tz: string): Has {
   const steps = t.subtasks ?? []
   const first = isPutOff(t, now) ? startOfDayIn(t.notBefore!, tz) : null
   return {
     due: t.due != null ? dueChip(t.due, now, tz) : null,
     // Due on the very day it waits for, the day is said once.
     from: first !== null && (t.due == null || startOfDayIn(t.due, tz) !== first) ? `from ${dayWord(first, startOfDayIn(now, tz), tz)}` : null,
+    rings: ringsAt(t, now, tz),
     notes: !!t.notes,
     steps: steps.length ? { done: steps.filter((x) => x.done).length, of: steps.length } : null,
   }
@@ -59,6 +63,17 @@ export function nextWeek(today: number, tz: string): number {
 export function daysOffered(now: number, tz: string): { label: string; day: number }[] {
   const today = startOfDayIn(now, tz)
   return [{ label: 'Today', day: today }, { label: 'Tomorrow', day: addDays(today, 1, tz) }, { label: 'Next week', day: nextWeek(today, tz) }]
+}
+
+/** The times a reminder is offered for with one tap: in an hour, this evening while that is still to come, tomorrow morning. */
+export function ringsOffered(now: number, tz: string, morningMin: number | null): { label: string; at: number }[] {
+  const today = startOfDayIn(now, tz)
+  const evening = atMinutes(today, 18 * 60, tz)
+  return [
+    { label: 'In an hour', at: Math.ceil((now + 3_600_000) / 300_000) * 300_000 },
+    ...(evening > now + 3_600_000 ? [{ label: 'This evening', at: evening }] : []),
+    { label: 'Tomorrow', at: atMinutes(addDays(today, 1, tz), morningMin ?? 9 * 60, tz) },
+  ]
 }
 
 // ------------------------------------------------------------------ tomorrow
@@ -94,19 +109,10 @@ export function firstUp(s: MayorlyState, now: number): Entry | null {
 
 // ------------------------------------------------------------------ a list
 
-/**
- * What a line begins with in a list copied from somewhere else: a bullet or a number, then a box, ticked or
- * not. The same as the chores' (shared/chores.ts), whose own reader takes the days out of a line too: "call
- * the plumber on Monday" keeps its Monday here.
- */
-const MARK = /^\s*(?:(?:[-*+\u2022\u25e6\u25aa\u2023\u2043\u2013\u2014]|\d{1,3}[.)])\s+)?(?:(?:\[[ xX]?\]|[\u2610\u2611\u2612\u25a1\u2705\u2713\u2714]\ufe0f?)\s+)?/
-/** A line across the page, or a bullet with nothing after it. */
-const RULE = /^[-*+_=\u2022\u2013\u2014\s]*$/
-
 /** Pasted text as its lines, none twice, without what a list puts before each. */
 export function listLines(text: string): string[] {
   const seen = new Set<string>()
-  return text.split(/\r?\n/).map((l) => (RULE.test(l) ? '' : l.replace(MARK, '').replace(/\s+/g, ' ').trim())).filter((l) => l !== '' && !seen.has(l.toLowerCase()) && !!seen.add(l.toLowerCase()))
+  return text.split(/\r?\n/).map((l) => unmarked(l).replace(/\s+/g, ' ').trim()).filter((l) => l !== '' && !seen.has(l.toLowerCase()) && !!seen.add(l.toLowerCase()))
 }
 /** The same, without what is on the list already, in the flow or on the couch. */
 export function newLines(s: MayorlyState, text: string): string[] {

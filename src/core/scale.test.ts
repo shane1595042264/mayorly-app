@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { entryTomatoes, migrate, reduce, dayStats, entryActivity, entrySpentMs, lastDays, leisureSpentMs, recentTasks, sittingFocus, startOfDay, taskTomatoes, type Action, type Ctx, type MayorlyState, type Segment } from './index'
 import { everOn } from './logindex'
 import { longId, years } from './scale.fixture'
+
+// Freezing what goes in would go through the log itself.
+vi.unmock('./reducer')
 
 // Five thousand entries and fifty thousand intervals: some years of a busy desk. Nothing here is timed, since a test
 // computer is as fast as it is that day. It counts how often the log is gone through, which is what made all of this slow.

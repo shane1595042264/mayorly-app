@@ -91,7 +91,7 @@ The overlay is one transparent, frameless, always-on-top window. On Windows it c
 
 ## Persistence
 
-`%APPDATA%\Mayorly\mayorly.json` on Windows and `~/Library/Application Support/Mayorly/mayorly.json` on macOS, written to a temp file and renamed, debounced. An unreadable file is moved aside, never overwritten. The file carries a schema number and `migrate()` fills new fields without dropping anything.
+`%APPDATA%\Mayorly\mayorly.json` on Windows and `~/Library/Application Support/Mayorly/mayorly.json` on macOS, written to a temp file and renamed, debounced. It is written only when something in it changed. While the desk runs, the heartbeat goes into `beat.json` beside it every 15 seconds, and a launch takes whichever of the two was written last. An unreadable file is moved aside, never overwritten. The file carries a schema number and `migrate()` fills new fields without dropping anything.
 
 The spec's target is SQLite with transactions. `src/main/store.ts` is the only module that knows the format, so swapping it touches nothing else. Segments are the one collection that grows without bound: about 230 bytes an interval, so a day of 60 or 70 switches is some 16 kB and a year of them about 6 MB, which is the trigger to move. The account's document on the server grows by the same, and has a limit (below).
 

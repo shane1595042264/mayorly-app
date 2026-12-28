@@ -12,6 +12,7 @@ import { startEyes } from './eyes'
 import { demoForce, onForce, startForce } from './force'
 import { startNews } from './news'
 import { startAlarms } from './notify'
+import { startRings } from './rings'
 import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
 import { afterEvents } from './feel'
@@ -69,6 +70,7 @@ async function start(goOn = false) {
   engine.start()
   onForce(() => void showDesk(engine.state, engine.deviceId))
   startAlarms(engine)
+  startRings(engine)
   startEyes(engine)
   void startForce(engine, engine.scratch && new URLSearchParams(location.search).has('force') ? demoForce() : undefined)
   listenForScreenshots()

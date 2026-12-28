@@ -14,6 +14,10 @@ native folder (below).
 | `src/phone/alarms.ts`, `src/phone/notify.ts` | local notifications for every block end, worked out by running the reducer forward (pure; the server does it too, for Siri), with a chime (`src/phone/public/*.wav`, made by `scripts/phone-chimes.mjs`), time sensitive so they come through a Focus mode |
 | `src/phone/glance.ts`, `src/phone/live.ts` | the desk as a Live Activity on the lock screen and in the Dynamic Island: `LiveActivity.swift` (over `DeskActivity.swift`, which Siri's part uses too) starts and updates it, the `DeskWidget` extension (`mobile/ios/App/DeskWidget`) draws it, `DeskAttributes.swift` is shared by both; with the eye break on, the eye beside the tomato runs down by itself from the moments in `eye` (`eyeCourse` in `src/shared/eyes.ts`); iOS 16.2 and later |
 | `src/phone/siri.ts`, `SiriIntents.swift`, `SiriDesk.swift`, `SiriPlugin.swift` | Siri: her phrases, who carries a command out, and the page's side of it; iOS 17 and later (docs/voice.md, section 3) |
+| `src/phone/ui/Task.tsx`, `tasks.ts`, `taskacts.ts` | a task: its sheet, its row, and what a tap or a swipe does with Undo |
+| `src/phone/rings.ts` | reminders as notifications, with Start, Done and In 10 minutes |
+| `src/phone/savefile.ts`, `drawn.ts`, `ui/Boundary.tsx`, `ui/Stopped.tsx`, `ui/SaveNote.tsx` | the save and its copies, and what shows when Mayorly cannot go on |
+| `src/phone/focus.ts`, `textsize.ts` | VoiceOver and keys in and out of a sheet; the size of the words |
 | `src/phone/updater.ts` | the web layer over the air from GitHub releases, tried before it is kept |
 | `src/phone/news.ts`, `ui/WhatsNew.tsx` | what changed, once after an update that brings something for a phone: the lines of `NOTES.md` marked for it (`src/shared/notes.ts`) |
 | `src/phone/ui/` | four tabs (Desk, Ledgers, Calendar, Couch with the market as its other side), Settings as a sheet from the Desk's gear, and the picker sheet |

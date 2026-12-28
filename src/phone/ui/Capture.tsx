@@ -13,7 +13,7 @@ import { dictationAvailable, listen } from '../dictation'
 import { act, useMayorly } from '../store'
 import { addList, LIST_UNDO_MS } from '../taskacts'
 import { listLines, newLines } from '../tasks'
-import { findTasks, foldSearch, onDeskId, prefixClerk } from '@core/index'
+import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid } from '@core/index'
 import { CouchArt, LedgerDot, Sheet, TrayArt } from './parts'
 import { marked } from './Picker'
 import { Glyph } from '../../renderer/src/lib/glyphs'
@@ -42,6 +42,9 @@ export function Capture({ onClose }: { onClose: () => void }) {
   // Several lines: each a task of its own, but those that are on the list already.
   const lines = isList(text) ? listLines(text) : null
   const fresh = lines ? newLines(s, text).length : 0
+  // When, as the words say it: "due Fri 5 PM", "rings tomorrow 9 AM".
+  const tz = s.settings.calendar.tz
+  const read = text.trim() ? whenSaid(readLine(text, s.ledgers, Date.now(), tz, s.settings.reminders.morningMin), Date.now(), tz).replace(/^, (.)/, (_, c: string) => c.toUpperCase()) : ''
   const existing = !lines && text.trim().length >= 3 ? findTasks(s, text, 3) : []
   // Under the buttons, so they never move as you type; held as they were once one is tapped.
   const [leaving, setLeaving] = useState<typeof existing | null>(null)
@@ -170,6 +173,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
           </>
         )}
       </div>
+      {!lines && read && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{read}</p>}
       {lines && <p className="help" style={{ marginTop: 10, marginBottom: 0 }}>{listWords(lines.length, fresh)}</p>}
       {error && <p className="error">{error}</p>}
       <AnimatePresence initial={false}>

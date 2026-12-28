@@ -21,6 +21,17 @@ export const openTask = (id: string) => set({ id, n: ++opened })
 export const closeTask = () => set(null)
 export const useOpenTask = () => useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => open)
 
+/** The Calendar tab at a day, asked for from outside the page (rings.ts). App says how; what is asked before it is up waits. */
+let turn: ((t: number) => void) | null = null
+let waits: number | null = null
+export const onShowCalendar = (f: (t: number) => void) => {
+  turn = f
+  if (waits !== null) f(waits)
+  waits = null
+  return () => void (turn = null)
+}
+export const showCalendar = (t: number) => (turn ? turn(t) : void (waits = t))
+
 const titleOf = (id: string) => taskById(current(), id)?.it.title ?? ''
 const openEntry = (id: string) => current().entries.find((e) => e.id === id && e.doneAt === null) ?? null
 

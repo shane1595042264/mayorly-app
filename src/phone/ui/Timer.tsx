@@ -133,6 +133,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
   let syncLine = ''
   if (account && sync.phase === 'error') syncLine = 'Sync failed'
   else if (account && sync.phase === 'syncing') syncLine = 'Syncing'
+  else if (!account && sync.endedAt) syncLine = 'Signed out'
 
   return (
     <>
@@ -140,7 +141,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <span className="top-tomato"><Tomato scale={2} />{eye && <EyeMeter ring={eye} size={32} />}</span>
         <span className="word">Mayorly</span>
         <span className="spacer" />
-        {syncLine && <button type="button" className={`sync ${sync.phase === 'error' ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}
+        {syncLine && <button type="button" className={`sync ${sync.phase === 'error' || (!account && sync.endedAt) ? 'err' : ''}`} onClick={openSettings}>{syncLine}</button>}
         <motion.button type="button" className="feedback-btn" aria-label="Send feedback" onClick={() => openFeedback()} whileTap={{ scale: 0.88 }}><ChatCircleText size={20} /></motion.button>
         <motion.button type="button" className="feedback-btn" aria-label="Settings" onClick={openSettings} whileTap={{ scale: 0.88 }}><GearSix size={20} /></motion.button>
         <span className="coins num"><Coin scale={1} /><Pop value={balance(s)} /><span className="sr-only">{balance(s) === 1 ? ' coin' : ' coins'}</span></span>

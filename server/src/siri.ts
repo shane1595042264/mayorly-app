@@ -6,7 +6,7 @@ import type { Room, Step } from '../../src/shared/meaning'
 import { Elsewhere, settingsBefore } from '../../src/shared/more'
 import { askSiri, siriTasks, talkOf, whereIs, type SiriCommand, type SiriTask } from '../../src/shared/siri'
 import { VOICE_START, type Choice, type More } from '../../src/shared/voice'
-import { alarmsOf, EYE_IDS, IDS } from '../../src/phone/alarms'
+import { alarmsOf, EYE_IDS, IDS, RING_IDS, ringAlarms } from '../../src/phone/alarms'
 import { glanceOf, type Glance } from '../../src/phone/glance'
 import { accountCopy, DEVICE_SETTINGS, emptyState, heardOf, isPhone, mergeSettings, migrate, reduce, unheld, type Action, type Ctx, type DeepPartial, type MayorlyState, type Settings } from './connector/core.js'
 import { asRun, capture, ctxAt, done, load, ToolError } from './connector/account.js'
@@ -79,8 +79,8 @@ export interface Answered {
 /** What the phone has to set by itself for the desk as it is: what will ring there, and what its lock screen shows. */
 const sets = (s: MayorlyState, now: number, { id: phone, force }: Phone): Pick<Answered, 'ring' | 'glance'> => ({
   ring: {
-    clear: [...IDS, ...EYE_IDS],
-    alarms: alarmsOf(s, now, phone, null, typeof force === 'number').notifications.map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })),
+    clear: [...IDS, ...EYE_IDS, ...RING_IDS],
+    alarms: [...alarmsOf(s, now, phone, null, typeof force === 'number').notifications, ...ringAlarms(s, now)].map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })),
   },
   glance: glanceOf(s, now, phone, null, typeof force === 'number' ? force : null)?.show ?? null,
 })

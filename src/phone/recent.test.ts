@@ -30,8 +30,9 @@ describe('recently added', () => {
     expect(recentlyAdded(with_, NOW)[0]).toMatchObject({ kind: 'chore', title: 'Water the ferns', often: 'every Monday' })
     expect(recentlyAdded(s, NOW).find((r) => r.id === 'sorted')).toMatchObject({ ledgerId: lgl.id, guess: true })
     // Moved by hand since: no longer the clerk's guess.
-    s.entries.find((e) => e.id === 'sorted')!.ledgerId = s.ledgers[1].id
-    expect(recentlyAdded(s, NOW).find((r) => r.id === 'sorted')).toMatchObject({ guess: false })
+    const moved = structuredClone(s)
+    moved.entries.find((e) => e.id === 'sorted')!.ledgerId = s.ledgers[1].id
+    expect(recentlyAdded(moved, NOW).find((r) => r.id === 'sorted')).toMatchObject({ guess: false })
   })
 
   it('looks back a week, at most as many as asked', () => {

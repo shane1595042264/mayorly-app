@@ -1,4 +1,4 @@
-import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, BATCH_MAX, LEDGER_CAP, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe } from '../../core/index'
+import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, everOn, BATCH_MAX, LEDGER_CAP, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe } from '../../core/index'
 import type { Step } from '../lines'
 import { distinctTheme } from '../themes'
 import { zonedEpoch } from '../windows'
@@ -323,7 +323,7 @@ const inPieces = (ids: Id[]) => Array.from({ length: Math.ceil(ids.length / BATC
 /** An import taken back (Undo): what it made and nobody worked on since goes, the tasks to the trash, and a new ledger once nothing is on it. */
 export function takenBack(p: { actions: PlanAction[] }, s: MayorlyState): Action[] {
   const ids = new Set(p.actions.flatMap((a) => (a.type === 'entry/import' ? a.items.map((x) => x.id) : [])))
-  const going = s.entries.filter((e) => ids.has(e.id) && !s.segments.some((seg) => seg.entryId === e.id))
+  const going = s.entries.filter((e) => ids.has(e.id) && !everOn(s, e.id))
   const gone = new Set(going.map((e) => e.id))
   const titles = new Set(p.actions.flatMap((a) => (a.type === 'chore/add' ? [a.title.toLowerCase()] : [])))
   const recipes = new Set(p.actions.flatMap((a) => (a.type === 'recipe/add' ? [a.recipe.id] : [])))
