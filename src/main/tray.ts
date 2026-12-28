@@ -1,5 +1,6 @@
 import { Menu, Tray, nativeImage, shell, app, type BrowserWindow, type MenuItemConstructorOptions, type NativeImage } from 'electron'
-import { blockView, clock, type MayorlyState } from '@core/index'
+import { blockView, clearing, clock, quickSwitch, type MayorlyState } from '@core/index'
+import { trayDesk } from '../shared/traydesk'
 import tray1x from '../../build/tomato@1x.png?asset'
 import tray2x from '../../build/tray.png?asset'
 import type { Engine } from './engine'
@@ -8,7 +9,7 @@ import type { Updates } from './updates'
 import type { VoiceService } from './voice/service'
 
 export interface TrayActions {
-  command: (cmd: 'plus' | 'capture' | 'palette' | 'deck' | 'feedback') => void
+  command: (cmd: 'plus' | 'capture' | 'find' | 'palette' | 'deck' | 'feedback' | 'run:help' | 'run:welcome') => void
   togglePause: () => void
   dataDir: string
   updates: Updates
@@ -35,34 +36,49 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
   // On macOS a click opens the menu itself (and would fire this as well); Deck is in the menu.
   if (process.platform !== 'darwin') tray.on('click', () => act.command('deck'))
 
+  const time = (at: number) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  /** Looks again once the chore just done has stopped showing: that is no change of the desk, so nothing else would. */
+  let again: ReturnType<typeof setTimeout> | null = null
   const rebuild = (s: MayorlyState) => {
-    const status = statusOf(s)
-    tray.setToolTip(`Mayorly  ${status}`)
-    tray.setContextMenu(Menu.buildFromTemplate(items(s, status)))
+    const d = trayDesk(s, Date.now(), time)
+    if (again) clearTimeout(again)
+    again = d.soon ? setTimeout(() => rebuild(engine.state), 4500) : null
+    tray.setToolTip(`Mayorly  ${d.status}`)
+    tray.setContextMenu(Menu.buildFromTemplate(items(s)))
   }
 
-  const items = (s: MayorlyState, status: string): MenuItemConstructorOptions[] => {
+  const items = (s: MayorlyState): MenuItemConstructorOptions[] => {
     const hk = s.settings.hotkeys
     const voice = act.voice.status()
+    const d = trayDesk(s, Date.now(), time)
+    // What each comes to is asked again as it is pressed: a menu can stand open while the desk goes on.
+    const switchNow = () => {
+      const a = quickSwitch(engine.state)
+      if (a) engine.act(a, { cause: 'you', via: 'The tray menu: Switch' })
+    }
+    const doneNow = () => {
+      const c = clearing(engine.state, Date.now())
+      if (c) engine.act(c.action, { cause: 'you', via: c.what === 'couch' ? 'The tray menu: Done; back to the task before it' : 'The tray menu: Done; the desk took the next' })
+    }
     return [
-      { label: status, enabled: false },
+      { label: d.status, enabled: false },
+      { label: d.pause.label, accelerator: hk.pause || undefined, enabled: d.pause.on, click: act.togglePause },
+      { label: d.switch.label, accelerator: hk.switch || undefined, enabled: !!d.switch.go, click: switchNow },
+      { label: d.done.label, accelerator: hk.clear || undefined, enabled: !!d.done.go, click: doneNow },
       { type: 'separator' },
-      { label: 'Swap', accelerator: hk.plus, click: () => act.command('plus') },
-      { label: 'Capture', accelerator: hk.capture, click: () => act.command('capture') },
+      { label: 'Write something down', accelerator: hk.capture || undefined, click: () => act.command('capture') },
+      { label: 'Find or start a task', accelerator: hk.find || undefined, click: () => act.command('find') },
+      { label: 'Swap menu', accelerator: hk.plus || undefined, click: () => act.command('plus') },
       { label: 'Do anything', accelerator: hk.palette || undefined, click: () => act.command('palette') },
-      { label: 'Deck', accelerator: hk.deck, click: () => act.command('deck') },
+      { type: 'separator' },
+      { label: 'Open the deck', accelerator: hk.deck || undefined, click: () => act.command('deck') },
       { label: 'Immersive', accelerator: hk.immersive || undefined, click: () => overlay.toggleImmersive() },
-      { label: 'Send feedback', click: () => act.command('feedback') },
-      {
-        label: s.desk.status === 'running' ? 'Hold' : 'Resume',
-        accelerator: hk.pause,
-        enabled: s.desk.status !== 'idle',
-        click: act.togglePause,
-      },
-      { label: overlay.win.isVisible() ? 'Hide HUD' : 'Show HUD', accelerator: hk.hide, click: () => { overlay.toggleVisible(); rebuild(engine.state) } },
-      { label: s.desk.holster ? `Switch to ${s.desk.holster.block.label}` : 'Switch session', accelerator: hk.switch, enabled: !!s.desk.holster, click: () => engine.act({ type: 'desk/switch' }, { cause: 'you', via: 'The tray menu: Switch' }) },
-      { label: 'Clear entry', accelerator: hk.clear, enabled: !!s.desk.block?.entryId, click: () => { const id = engine.state.desk.block?.entryId; if (id) engine.act({ type: 'entry/complete', id }) } },
+      { label: overlay.win.isVisible() ? 'Hide the tomato' : 'Show the tomato', accelerator: hk.hide || undefined, click: () => { overlay.toggleVisible(); rebuild(engine.state) } },
       ...(voice.phase === 'on' ? [{ label: voice.asleep ? 'Wake voice' : 'Put voice to sleep', accelerator: hk.voice || undefined, click: () => act.voice.toggle() }] : []),
+      { type: 'separator' },
+      { label: 'Help', click: () => act.command('run:help') },
+      { label: 'Show the welcome again', click: () => act.command('run:welcome') },
+      { label: 'Send feedback', click: () => act.command('feedback') },
       { type: 'separator' },
       {
         label: 'Display',
@@ -85,14 +101,6 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
       { label: 'Quit Mayorly', click: () => app.quit() },
     ]
   }
-  const statusOf = (s: MayorlyState) => {
-    const v = blockView(s, Date.now())
-    return !v ? 'Desk idle'
-      : v.status === 'paused' ? `Holding  ${v.block.label}`
-        : v.block.kind === 'leisure' ? `Couch  ${v.block.label}  ${v.remainingMs !== null ? clock(v.remainingMs) : ''}`
-          : v.block.kind === 'rest' ? `${v.block.label}  ${v.remainingMs !== null ? clock(v.remainingMs) : ''}`
-            : `${v.ledger?.code ?? 'FREE'}  ${v.entry?.title ?? v.block.label}`
-  }
 
   rebuild(engine.state)
   act.updates.onReady(() => rebuild(engine.state))
@@ -113,16 +121,15 @@ export function createTray(engine: Engine, overlay: Overlay, act: TrayActions): 
   engine.on((s) => {
     title()
     // Only rebuild when something the menu shows has changed, not on every tick.
-    const key = JSON.stringify([s.desk.status, s.desk.block?.label, s.desk.block?.entryId, s.desk.holster?.block.label ?? null, s.settings.hotkeys, s.settings.openAtLogin])
+    const key = JSON.stringify([trayDesk(s, Date.now(), time), s.settings.hotkeys, s.settings.openAtLogin])
     if (key !== last) {
       last = key
       rebuild(s)
     }
   })
   const popup = (win: BrowserWindow) => {
-    const s = engine.state
     overlay.menuOpen = true
-    Menu.buildFromTemplate(items(s, statusOf(s))).popup({ window: win, callback: () => { overlay.menuOpen = false } })
+    Menu.buildFromTemplate(items(engine.state)).popup({ window: win, callback: () => { overlay.menuOpen = false } })
   }
   return { tray, popup, again: () => rebuild(engine.state) }
 }
