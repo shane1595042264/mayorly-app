@@ -12,6 +12,8 @@ import { ledgerVars } from './themes'
 const TRAY = '@tray'
 
 export interface Drag {
+  /** The row whose grip it is. */
+  row: Id
   /** What goes along: the row, or all that is marked. */
   ids: Id[]
   /** The ledger under the pointer; '' beside them, where nothing comes of letting go. */
@@ -58,7 +60,7 @@ export function useDrop(s: MayorlyState, marks: ReadonlySet<Id>, ids: Id[], put:
     begin: (id, end) => {
       off.current = false
       stop.current = end
-      set({ ids: marks.has(id) ? ids.filter((x) => marks.has(x)) : [id], over: null })
+      set({ row: id, ids: marks.has(id) ? ids.filter((x) => marks.has(x)) : [id], over: null })
     },
     move: ({ x, y }) => {
       if (!now.current) return

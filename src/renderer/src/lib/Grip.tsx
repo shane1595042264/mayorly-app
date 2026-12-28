@@ -4,9 +4,9 @@ import { say, stepIn } from './a11y'
 
 /**
  * The handle a row of a list is moved by: dragged, or, once Tab got to it, with Up and Down, Home and End. `at` counts
- * from 0, and `move` is given the place the row is to have.
+ * from 0, and `move` is given the place the row is to have. `said`: where it stands, in other words than its number.
  */
-export function Grip({ what, at, of, move, grab }: { what: string; at: number; of: number; move: (to: number) => void; grab: (e: PointerEvent) => void }) {
+export function Grip({ what, at, of, said, move, grab }: { what: string; at: number; of: number; said?: string; move: (to: number) => void; grab: (e: PointerEvent) => void }) {
   const button = useRef<HTMLButtonElement>(null)
   // A row that changed its place is taken off the page and put back, and the focus is lost with it.
   const moved = useRef(false)
@@ -14,7 +14,7 @@ export function Grip({ what, at, of, move, grab }: { what: string; at: number; o
     if (!moved.current) return
     moved.current = false
     button.current?.focus()
-    say(`${what}, ${at + 1} of ${of}`)
+    say(`${what}, ${said ?? `${at + 1} of ${of}`}`)
   }, [at])
   return (
     <button

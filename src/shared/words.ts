@@ -165,7 +165,7 @@ export const HOW: readonly How[] = [
   },
   {
     id: 'sections', title: 'Put headings in a ledger',
-    says: 'Open a ledger and press {list.section} for a new section, such as Garden or Kitchen. Tasks can be dragged under it, or written there: "home/garden: water the ferns". Take a section off and its tasks stay in the ledger. The flow has no sections.',
+    says: 'Open a ledger and press {list.section} for a new section, such as Garden or Kitchen. Tasks can be dragged under it, moved there with {list.moveDown} and {list.moveUp}, or written there: "home/garden: water the ferns". {list.cues} on a section folds it. Take one off and its tasks stay in the ledger. The flow has no sections.',
     phone: 'Open a ledger and tap New section, then tap a task and choose under Section. Or write it there: "home/garden: water the ferns". Take a section off and its tasks stay in the ledger. The flow has no sections.',
     also: 'section, heading, group, folder, project, subproject, column, board, divide, sort, sublist, part',
   },

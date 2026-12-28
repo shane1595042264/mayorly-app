@@ -2,8 +2,10 @@ import { Reorder } from 'motion/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyState, reduce, type Action, type MayorlyState } from '@core/index'
+import { emptyState, reduce, type Action, type Entry, type MayorlyState } from '@core/index'
 import { AiOrder, moveAsker, turnAsker } from '../deck/AiOrder'
+import { LevelField } from '../deck/FactBoxes'
+import { LedgerSelect, placeOfOption } from '../deck/LedgerSelect'
 import { useTaskList, DragRow } from '../deck/TaskList'
 import { useDrop } from './Drops'
 import { FilePop } from './FilePop'
@@ -24,6 +26,11 @@ const shelf = () => run(emptyState(),
   { type: 'ledger/create', id: 'health', name: 'Health', code: 'HEA', criterion: '', glyph: 'heart' } as Action,
   { type: 'entry/add', title: 'Water the ferns', ledgerId: 'home', estimateMin: null },
   { type: 'entry/add', title: 'Book the dentist', ledgerId: null, estimateMin: 20 })
+/** Two sections in Home, and the ferns in the first of them. */
+const parted = () => {
+  const s = run(shelf(), { type: 'section/add', ledgerId: 'home', name: 'Garden' }, { type: 'section/add', ledgerId: 'home', name: 'Kitchen' })
+  return run(s, { type: 'entry/update', id: at(s, 'Water the ferns').id, patch: { sectionId: s.ledgers[0].sections![0].id } })
+}
 // Whoever had the focus before a panel came up.
 vi.stubGlobal('document', { activeElement: null })
 beforeEach(() => void did.splice(0))
@@ -74,12 +81,49 @@ describe('where a task can go', () => {
     expect(html).toMatch(/aria-selected="true"[^>]*class="file-to is-on"[^>]*><i[^>]*>0<\/i>/)
     expect(html).toContain('here')
   })
+  it('is a heading of a ledger too, under it and with no key of its own', () => {
+    const s = parted()
+    const [garden, kitchen] = s.ledgers[0].sections!
+    const [ferns, dentist] = s.entries
+    const all = placesOf(s, [dentist], ['j', 'k'])
+    expect(all.map((p) => [p.to, p.section?.name ?? null, p.digit, p.letter])).toEqual([
+      ['home', null, '1', 'h'], ['home', 'Garden', null, null], ['home', 'Kitchen', null, null], ['health', null, '2', 'e'], [null, null, '0', 't'], [CHORES, null, null, 'c'], [COUCH, null, null, 'o'],
+    ])
+    const pop = (id: string) => renderToStaticMarkup(createElement(FilePop, { s, ids: [id], what: '', close: () => {} }))
+    // It stands on where the task is: its section, or its ledger where it is in none.
+    expect(pop(ferns.id)).toMatch(/aria-selected="true"[^>]*aria-label="Home, Garden"[^>]*class="file-to is-section is-on"/)
+    expect(pop(dentist.id)).toMatch(/aria-selected="true"[^>]*class="file-to is-on"[^>]*><i[^>]*>0<\/i>/)
+    // Into another section it stays in its ledger, out of it too; from another ledger both change at once.
+    for (const [id, sectionId] of [[ferns.id, kitchen.id], [ferns.id, null], [dentist.id, garden.id]] as const) fileTo(s, [id], 'home', sectionId)
+    const after = did.splice(0).map((a) => run(s, a as Action)).map((x) => [ferns.id, dentist.id].map((id) => x.entries.find((e) => e.id === id)!).map((e) => [e.ledgerId, e.sectionId ?? null]))
+    expect(after).toEqual([[['home', kitchen.id], [null, null]], [['home', null], [null, null]], [['home', garden.id], ['home', garden.id]]])
+  })
+  it('is in the menu of a row the same way, whose face stays the code of the ledger', () => {
+    const s = parted()
+    const [garden] = s.ledgers[0].sections!
+    const menu = (e: Entry) => renderToStaticMarkup(createElement(LedgerSelect, { e, s })).match(/<select[^>]*>|<option[^>]*>[^<]*/g)!
+    const mine = menu(s.entries[0])
+    expect(mine[0]).toContain('title="Home, Garden"')
+    expect(mine.filter((x) => /selected/.test(x))).toEqual(['<option value="home" selected="">HOM'])
+    expect(mine.map((x) => x.replace(/<[^>]*>|\u00a0/g, '')).slice(1, 7)).toEqual(['TRAY', 'HOM', 'Garden (here)', 'Kitchen', 'No section', 'HEA'])
+    expect(menu(s.entries[1]).join()).not.toMatch(/here|No section|title=/)
+    expect([placeOfOption(s, garden.id, null), placeOfOption(s, '@top', 'home'), placeOfOption(s, 'health', 'home')]).toEqual([{ ledgerId: 'home', sectionId: garden.id }, { ledgerId: 'home', sectionId: null }, null])
+  })
+})
+
+describe('how much a task matters', () => {
+  it('is one of four, of which Tab reaches the one that is on', () => {
+    const html = (level: 1 | 3 | null) => renderToStaticMarkup(createElement(LevelField, { level, set: () => {} })).match(/<button[^>]*>/g)!
+    expect(html(null).map((x) => x.match(/aria-label="([^"]*)"/)![1])).toEqual(['priority 1', 'priority 2', 'priority 3', 'no priority'])
+    expect(html(3).map((x) => [/aria-checked="true"/.test(x), /tabindex="0"/.test(x)])).toEqual([[false, false], [false, false], [true, true], [false, false]])
+    expect(html(null)[3]).toContain('tabindex="0"')
+  })
 })
 
 describe('the keys of the lists', () => {
   const s = emptyState().settings
   it('that came last do nothing else where they work, and are in the Keymap', () => {
-    for (const id of ['list.file', 'list.byPlan', 'list.print']) {
+    for (const id of ['list.file', 'list.byPlan', 'list.print', 'list.level', 'list.section']) {
       expect(KEYS.some((k) => k.id === id && k.note), id).toBe(true)
       expect(conflictsOf(id, keysFor(id, s), s).map((k) => k.id), id).toEqual([])
     }

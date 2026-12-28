@@ -1,4 +1,4 @@
-import { brief, choreNamed, choresOf, choreTitle, type Entry, type Id, type MayorlyState } from '@core/index'
+import { brief, choreNamed, choresOf, choreTitle, droppedOn, type Entry, type Id, type MayorlyState, type Section } from '@core/index'
 import { everOn } from '@core/logindex'
 import { dispatch } from '../store'
 
@@ -16,6 +16,8 @@ export interface Place {
   name: string
   digit: string | null
   letter: string | null
+  /** A heading of that ledger: it stands under it, a little further in, and is picked with the arrows or a click. */
+  section?: Section
 }
 
 /**
@@ -41,7 +43,10 @@ export function placesOf(s: MayorlyState, tasks: Entry[], not: Iterable<string> 
   const e = tasks.length === 1 ? tasks[0] : null
   const chore = e && s.desk.block?.entryId !== e.id && !everOn(s, e.id) && !choreNamed(choresOf(s), choreTitle(e.title))
   const all: Omit<Place, 'letter'>[] = [
-    ...s.ledgers.map((l, i) => ({ to: l.id, code: l.code, name: l.name, digit: i < 9 ? String(i + 1) : null })),
+    ...s.ledgers.flatMap((l, i): Omit<Place, 'letter'>[] => [
+      { to: l.id, code: l.code, name: l.name, digit: i < 9 ? String(i + 1) : null },
+      ...(l.sections ?? []).map((section) => ({ to: l.id, code: '', name: section.name, digit: null, section })),
+    ]),
     { to: null, code: 'TRAY', name: 'No ledger yet', digit: '0' },
     ...(chore ? [{ to: CHORES, code: 'CHORES', name: 'A chore, for the rests', digit: null }] : []),
     { to: COUCH, code: 'COUCH', name: 'The couch list', digit: null },
@@ -50,8 +55,10 @@ export function placesOf(s: MayorlyState, tasks: Entry[], not: Iterable<string> 
   return all.map((p, i) => ({ ...p, letter: letters[i] }))
 }
 
-/** Files them there, as one step. */
-export function fileTo(s: MayorlyState, ids: Id[], to: Where): void {
+/** Files them there, as one step. `sectionId`: under that heading of the ledger, or null for the top of it; without, one of the same name takes them, as ever. */
+export function fileTo(s: MayorlyState, ids: Id[], to: Where, sectionId?: Id | null): void {
+  // What stays in its ledger is not filed anew (core/sections.ts), or the clerk would learn a rule from it.
+  if (sectionId !== undefined) return droppedOn(s, ids, { ledgerId: to, sectionId }).forEach((a) => void dispatch(a))
   const e = ids.length === 1 ? s.entries.find((x) => x.id === ids[0]) : undefined
   if (to === COUCH && e) {
     // On the desk, the block goes to the couch on the same clock, as the clerk's move does.

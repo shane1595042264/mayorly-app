@@ -47,6 +47,10 @@ describe('a row that did not change is not drawn again', () => {
     const line = look(s, e)
     // A ledger's code and colour stand in every row, and a chore of its name takes a choice away.
     expect(look(run(s, T0, { type: 'ledger/update', id: 'home', patch: { code: 'HSE' } }), e)).not.toBe(line)
+    // And the sections there are, which its menu has.
+    expect(look(run(s, T0, { type: 'section/add', ledgerId: 'home', name: 'Garden' }), e)).not.toBe(line)
+    const p1 = run(s, T0, { type: 'entry/update', id: e.id, patch: { level: 1 } })
+    expect(sameFields(e, at(p1, e.title))).toBe(false)
     expect(look(run(s, T0, { type: 'chore/add', title: 'Water the ferns' } as Action), e)).not.toBe(line)
     sayLike({ h24: true })
     expect(look(s, e)).not.toBe(line)

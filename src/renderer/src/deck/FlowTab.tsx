@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder } from 'motion/react'
 import { ArrowCounterClockwise, BookmarkSimple, CalendarCheck, Check, Copy, MagnifyingGlass, Moon, Play, Printer, Rocket, Sparkle, SunHorizon, X } from '@phosphor-icons/react'
 import {
-  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, todayFrom, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
+  agendaOf, choresNow, clockText, dayAt, entrySpentMs, entryTomatoes, formatSuperset, levelSaid, openFlow, readLine, span, todayFrom, VIEW_NAME_MAX, wallClock, whenSaid, type Action, type FlowOrder, type FlowView, type Id, type KeptView, type MayorlyState,
 } from '@core/index'
 import { FIND_HOW, FLOW_ORDERS, FLOW_VIEWS, flowCounts, flowGroups, keptAs, movedBy, nameFor, todaySaid, viewsOf, withoutView, withView, worthKeeping } from '../../../shared/flowview'
 import { byThePlan, movesTo } from '../../../shared/ordering'
@@ -103,6 +103,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   const [draft, setDraft] = useDraft('flow:add')
   const filing = draft.trim() ? readLine(draft, s.ledgers, now, s.settings.calendar.tz, s.settings.reminders.morningMin) : null
   const filedTo = s.ledgers.find((l) => l.id === filing?.ledgerId)
+  const filedIn = filedTo?.sections?.find((x) => x.id === filing?.sectionId)
 
   const today = todayFrom(s, now)
   const cleared = s.entries
@@ -233,7 +234,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             </p>
           )}
           {!came && <p className="field-help">
-            {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : `Begin with a ledger (${EXAMPLES.prefix}) or tag one (${EXAMPLES.tag}). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.`}
+            {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}${filedIn ? `, ${filedIn.name}` : ''}` : 'Lands in the tray, no ledger named') : `Begin with a ledger (${EXAMPLES.prefix}) or tag one (${EXAMPLES.tag}). Add ~30 for minutes, and a day as you would say it: by friday 5pm, or remind me at 3.`}
+            {filing?.level ? `, ${levelSaid(filing.level)}` : ''}
             {filing?.estimateMin ? `, est ${filing.estimateMin}m` : ''}
             {filing ? whenSaid(filing, now, s.settings.calendar.tz) || (view === 'today' && !filing.chore && !filing.leisure ? ', for today' : '') : ''}
           </p>}

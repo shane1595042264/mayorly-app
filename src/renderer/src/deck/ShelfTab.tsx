@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Reorder } from 'motion/react'
-import { ArrowLeft, Check, Copy, Couch, LockSimple, PencilSimple, Play, Plus, Printer } from '@phosphor-icons/react'
+import { Couch, LockSimple, PencilSimple, Plus } from '@phosphor-icons/react'
 import {
-  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, todayFrom, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
+  dayStats, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, todayFrom, weekOf, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../lib/glyphs'
 import { ArtIcon } from '../lib/Pixel'
@@ -11,23 +10,17 @@ import { onDeckTab, requestShare, takeLedger } from '../lib/deckTab'
 import { distinctTheme, ledgerVars, THEME_COLORS } from '../lib/themes'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { current, dispatch, useNow } from '../store'
-import { Tomatoes } from './Tomatoes'
-import { EntryHistory } from './EntryHistory'
-import { DragRow, MarkStrip, PlainRow, useTaskList } from './TaskList'
+import { Aim, LedgerView } from './LedgerView'
 import { ShareButton, SharedMark } from './ShareLedger'
 import { ShelfRoomArt, ShelfScene } from './ShelfScene'
 import { OPEN, PAGES, roomLayout } from './shelfLayout'
 import { art } from '../lib/art'
 import { Pixel } from '../lib/Pixel'
 import { keyLabel, keysFor } from '../lib/keymap'
-import { hotkeyLabel } from '../lib/keys'
 import { tip } from '../lib/tips'
 import { EXAMPLES } from '../../../shared/words'
-import { placeAmong } from '../../../shared/ordering'
-import { Drops, useDrop } from '../lib/Drops'
 import { pressesControl } from '../lib/listkeys'
 import { NumberBox } from '../lib/NumberBox'
-import { printTasks } from '../lib/print'
 import { draftOf, keepDraft } from '../lib/useDraft'
 import { useLeave } from '../lib/useLeave'
 
@@ -151,7 +144,7 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
 
   const opened = open ? s.ledgers.find((l) => l.id === open) : null
   if (opened) {
-    return <LedgerView s={s} ledger={opened} now={now} back={() => setOpen(null)} edit={() => { setOpen(null); setEditing(opened.id) }} />
+    return <LedgerView key={opened.id} s={s} ledger={opened} now={now} back={() => setOpen(null)} edit={() => { setOpen(null); setEditing(opened.id) }} />
   }
 
   const room = size && art('prop2x4.bookshelf') ? roomLayout(size.w, size.h, !!art('char.clerk.stand')) : null
@@ -366,128 +359,6 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
             </span>
           </div>
         </>
-      )}
-    </div>
-  )
-}
-
-/** What a ledger has had this week beside what one would like it to have. It says how far, and never that it is too little. */
-function Aim({ ms, aimMin }: { ms: number; aimMin: number }) {
-  return (
-    <span className="ledger-week" title="Focus this week, of the hours you would like it to have">
-      <i aria-hidden><b style={{ width: `${Math.min(100, (ms / 60_000 / aimMin) * 100)}%` }} /></i>
-      <span className="num">{span(ms)} of {span(aimMin * 60_000)} this week</span>
-    </span>
-  )
-}
-
-/** Inside one ledger: its open entries, and what was cleared today. */
-function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: Ledger; now: number; back: () => void; edit: () => void }) {
-  const [history, setHistory] = useState<string | null>(null)
-  const entries = ledgerEntries(s, ledger.id)
-  const today = todayFrom(s, now)
-  const cleared = s.entries.filter((e) => e.ledgerId === ledger.id && e.doneAt !== null && e.doneAt >= today).sort((a, b) => b.doneAt! - a.doneAt!)
-  const ms = dayStats(s, today, now).byLedger.find((b) => b.ledgerId === ledger.id)?.focusMs ?? 0
-  const live = s.desk.block?.entryId
-
-  // Its own rows, in the order they are dragged into; what waits stands behind them and has no place in the flow.
-  const mine = entries.filter((e) => !e.wait).map((e) => e.id)
-  const waits = entries.filter((e) => e.wait)
-  const [order, setOrder] = useState(mine)
-  const mineKey = mine.join()
-  useEffect(() => setOrder(mine), [mineKey])
-  const rows = order.flatMap((id) => entries.find((e) => e.id === id && !e.wait) ?? [])
-  // Past the next one of this ledger, wherever that is in the whole flow.
-  const move = (id: string, to: number) => {
-    const toIndex = placeAmong(s, mine, id, to)
-    if (toIndex !== null) dispatch({ type: 'entry/move', id, toIndex })
-  }
-
-  // The keyboard: the list keys on the rows; Backspace back to the shelf, f focuses here.
-  const list = useTaskList(s, [...rows, ...waits].map((e) => e.id), ({ action, id }) => {
-    if (id && (action === 'list.moveDown' || action === 'list.moveUp')) {
-      if (mine.includes(id)) move(id, mine.indexOf(id) + (action === 'list.moveDown' ? 1 : -1))
-      return true
-    }
-    if (action !== 'list.history') return false
-    setHistory('')
-    return true
-  }, history === null, undefined, (only) => printTasks(s, ledger.name, [{ title: null, tasks: [...rows, ...waits].filter((e) => !only || only.includes(e.id)) }]))
-  const drop = useDrop(s, list.marks, list.ids, move, () => setOrder(mine))
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (keymapOpen() || e.altKey || e.ctrlKey || e.metaKey) return
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
-      const st = current()
-      const a = st ? actionFor(e, 'shelf', st.settings) : null
-      if (a === 'shelf.back') back()
-      else if (a === 'shelf.share') requestShare(ledger.id)
-      else if (a === 'shelf.focus') dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })
-      else return
-      e.preventDefault()
-      recordUse(a)
-    }
-    if (history !== null) return
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [back, ledger.id, history])
-
-  if (history !== null) return <EntryHistory s={s} ledgerId={ledger.id} initialOpen={history} back={() => setHistory(null)} />
-
-  return (
-    <div className="ledger-view">
-      <div className="ledger-head">
-        <button className="btn ghost" onClick={back}><ArrowLeft size={14} /> Shelf</button>
-        <span className="bay-glyph"><Glyph name={ledger.glyph} size={22} /></span>
-        <span className="bay-code mono">{ledger.code}</span>
-        <h2 className="ledger-name">{ledger.name}</h2>
-        <span className="ledger-stats mono num dim">{entries.length} open, {span(ms)} today</span>
-        {!!ledger.aimMin && <Aim ms={weekOf(s, ledger.id, now)} aimMin={ledger.aimMin} />}
-        <span className="ledger-actions">
-          <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Runs the timer on ${ledger.name}, with no task`}>
-            <Play size={14} /> Focus here
-          </button>
-          <ShareButton ledger={ledger} />
-          <button className="btn ghost" onClick={edit}><PencilSimple size={14} /> Edit ledger</button>
-          <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
-          <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.print} aria-label={list.marks.size ? 'Print what is marked' : 'Print the list'} title="Print the list" {...tip('list.print', 'print the list')}><Printer size={16} /></button>
-        </span>
-      </div>
-      <p className="shelf-note dim">{ledger.criterion || 'What belongs in it is not written yet.'}</p>
-
-      {entries.length === 0 ? (
-        <div className="empty">
-          <p className="empty-title">Nothing open in {ledger.name}.</p>
-          <p>{s.settings.hotkeys.capture ? `${hotkeyLabel(s.settings.hotkeys.capture)} writes something down from any app.` : 'Write something down.'} It comes here when it fits the line above, or when it begins with {ledger.code.toLowerCase()}:</p>
-        </div>
-      ) : (
-        <Reorder.Group axis="y" values={order} onReorder={(to) => { if (!drop.over()) setOrder(to) }} className="flow-list" as="ol">
-          {rows.map((e, i) => (
-            <DragRow key={e.id} l={list} e={e} at={i} of={rows.length} live={live === e.id} now={now} look={list.look(e, live === e.id, now)} drop={drop} />
-          ))}
-          {waits.map((e, i) => (
-            <PlainRow key={e.id} l={list} e={e} at={rows.length + i} live={live === e.id} now={now} look={list.look(e, live === e.id, now)} when="" />
-          ))}
-        </Reorder.Group>
-      )}
-      <MarkStrip l={list} />
-      <Drops s={s} drop={drop} />
-
-      {s.entries.some(e => e.ledgerId === ledger.id && completionHistory(s, e).some(h => h.kind === 'cleared')) && (
-        <section className="flow-cleared">
-          <div className="history-heading"><h3 className="side-title caps">Cleared today</h3><button type="button" className="btn ghost small" title="Everything cleared in this ledger, and its trash (H)" onClick={() => setHistory('')}>History</button></div>
-          <ol className="flow-list">
-            {cleared.map((e) => (
-              <li key={e.id} className="row done">
-                <button className="row-title history-title" onClick={() => setHistory(e.id)}>{e.title}</button>
-                <span className="row-time mono num">
-                  <Tomatoes n={entryTomatoes(s, e.id, now)} showZero />
-                  {span(entrySpentMs(s, e.id, now))}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
       )}
     </div>
   )

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Book, Broom, CalendarBlank, MagnifyingGlass, Notepad, Plus, Repeat, Scroll, Storefront, type Icon } from '@phosphor-icons/react'
-import { balance, dayAt, dueText, findTasks, COUCH_COINS_PER_TOMATO, pastText, recentTasks, searchAll, type Found, type FoundKind, type FoundTask, type Hit, type MayorlyState } from '@core/index'
+import { balance, dayAt, dueText, findTasks, COUCH_COINS_PER_TOMATO, levelText, pastText, recentTasks, searchAll, type Found, type FoundKind, type FoundTask, type Hit, type MayorlyState } from '@core/index'
 import { openFound, openHistory, opens } from '../lib/found'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { reveal } from '../lib/listkeys'
@@ -264,7 +264,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
                 <li {...props}>
                   <span className="find-code">{ledger?.code ?? 'TRAY'}</span>
                   <span className="find-title">{titleShown(row.entry.title)}</span>
-                  <span className="find-meta">{onDesk ? 'On the desk' : [row.entry.due ? dueText(row.entry.due, Date.now(), s.settings.calendar.tz).text : '', row.entry.estimateMin ? `${row.entry.estimateMin}m` : ''].filter(Boolean).join(', ')}</span>
+                  <span className="find-meta">{onDesk ? 'On the desk' : [levelText(row.entry.level), row.entry.due ? dueText(row.entry.due, Date.now(), s.settings.calendar.tz).text : '', row.entry.estimateMin ? `${row.entry.estimateMin}m` : ''].filter(Boolean).join(', ')}</span>
                 </li>,
               )
             })}

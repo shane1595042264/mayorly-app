@@ -52,6 +52,28 @@ export function takeLedger(): string | null {
   return l
 }
 
+let heading: { ledger: string; id: string | null; at: number } | null = null
+const headings = new Set<() => void>()
+/** That ledger's page at one of its sections, or with the box for a new one open (null). */
+export function requestHeading(ledger: string, id: string | null) {
+  heading = { ledger, id, at: Date.now() }
+  requestLedger(ledger)
+  headings.forEach((f) => f())
+}
+export const onHeading = (f: () => void) => (headings.add(f), () => void headings.delete(f))
+/** What was asked for on that ledger's page, once; undefined for nothing. */
+export function takeHeading(ledger: string): string | null | undefined {
+  if (heading?.ledger !== ledger) return undefined
+  const { id, at } = heading
+  heading = null
+  return Date.now() - at < 3000 ? id : undefined
+}
+
+/** The ledger whose page is up, and when it went; the box with everything in it takes the place of the deck. */
+let up: { id: string; gone: number | null } | null = null
+export const ledgerUp = (id: string | null) => { up = id ? { id, gone: null } : up && { ...up, gone: Date.now() } }
+export const openLedger = (): string | null => (up && (up.gone === null || Date.now() - up.gone < 1000) ? up.id : null)
+
 const whole = new Set<() => void>()
 let wholeAt = 0
 /** The flow with all of it on the page, whatever view, search or card was up there; the page may only be on its way. */
