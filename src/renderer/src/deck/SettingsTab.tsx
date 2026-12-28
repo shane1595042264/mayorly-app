@@ -30,6 +30,7 @@ import { SoundSearch } from './SoundSearch'
 import { HoursFields, PLAN_HELP, PlanFields, SessionFields, WorkFields } from './PlanSettings'
 import { dayKey } from '../../../shared/windows'
 import { jumpTo, SettingsSearch } from '../lib/settingsSearch'
+import { percent, Slider } from '../lib/Slider'
 import { tip } from '../lib/tips'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
@@ -232,11 +233,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
                   </div>
                 </div>
                 <div className="scoped-field">
-                  <label className="field">
-                    <span className="field-label caps">Scale</span>
-                    <input type="range" min={0.7} max={1.6} step={0.05} value={st.hudScale} onChange={(e) => set({ hudScale: Number(e.target.value) })} />
-                    <span className="field-help mono num">{Math.round(st.hudScale * 100)}%</span>
-                  </label>
+                  <Slider label="Scale" min={0.7} max={1.6} step={0.05} value={st.hudScale} says={percent} onChange={(hudScale) => set({ hudScale })} />
                   <span className="marks"><KeyMark knob="hudScale" /><ScopeMark k="hudScale" what="Scale" /></span>
                 </div>
               </div>
@@ -259,11 +256,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
             )}
             <Row scope="immersive" title="Immersive" desc={`The screen becomes the timer${st.hotkeys.immersive ? ` (${hotkeyLabel(st.hotkeys.immersive)})` : ''}. How much its dark ground covers what is behind it.`} setting="immersive, full screen, background, ground, transparent, opacity, dim">
               <div className="rules">
-                <label className="field">
-                  <span className="field-label caps">Ground</span>
-                  <input type="range" min={0} max={1} step={0.05} value={st.immersive.ground} onChange={(e) => set({ immersive: { ...st.immersive, ground: Number(e.target.value) } })} />
-                  <span className="field-help mono num">{Math.round(st.immersive.ground * 100)}%</span>
-                </label>
+                <Slider label="Ground" min={0} max={1} step={0.05} value={st.immersive.ground} says={percent} onChange={(ground) => set({ immersive: { ...st.immersive, ground } })} />
               </div>
             </Row>
             {kind === 'electron' && (
@@ -869,11 +862,7 @@ function ClerkShelf({ clerk, set, ai }: { clerk: ClerkSettings; set: (p: Partial
       {(clerk.createLedgers || clerk.consolidate) && (
         <>
           <div className="scoped-field">
-            <label className="field">
-              <span className="field-label caps">How sure</span>
-              <input type="range" min={0.5} max={0.99} step={0.01} value={level} onChange={(e) => set({ minConfidence: Number(e.target.value) })} />
-              <span className="field-help mono num">{pct(level)} {whose}</span>
-            </label>
+            <Slider label="How sure" min={0.5} max={0.99} step={0.01} value={level} says={(n) => `${percent(n)} ${whose}`} onChange={(minConfidence) => set({ minConfidence })} />
             <ScopeMark k="clerk.minConfidence" what="How sure" />
           </div>
           <p className="field-help">
@@ -1782,11 +1771,7 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
 function TextSize({ knob, label, value, onChange }: { knob: string; label: string; value: number; onChange: (n: number) => void }) {
   return (
     <div className="scoped-field">
-    <label className="field">
-      <span className="field-label caps">{label}</span>
-      <input type="range" min={TEXT_MIN} max={TEXT_MAX} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="field-help mono num">{Math.round(value * 100)}%</span>
-    </label>
+    <Slider label={label} min={TEXT_MIN} max={TEXT_MAX} step={0.05} value={value} says={percent} onChange={onChange} />
     <span className="marks"><KeyMark knob={knob} /></span>
     </div>
   )
