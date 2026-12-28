@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { MicrophoneSlash } from '@phosphor-icons/react'
-import { afterRest, askedChore, blockView, clock, dayStats, nextBlock, shownChore, startOfDay, taskTomatoes, thereNow, tomatoLabel, type MayorlyState } from '@core/index'
+import { afterRest, askedChore, blockView, clock, dayStats, dayTime, nextBlock, shownChore, startOfDay, taskTomatoes, thereNow, tomatoLabel, wallClock, type MayorlyState } from '@core/index'
 import { COUCH_COLOR, pulseColor } from '../../../shared/pulse'
 import type { EyeRing } from '../../../shared/eyes'
 import { REST_COLOR } from '../../../shared/impact'
@@ -52,15 +52,15 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
   if (!v) {
     const next = nextBlock(s, now)
     const entry = next ? s.entries.find((e) => e.id === next.entryId) : null
-    // The wall clock and the next block in one format, the clock's.
     const plus = s.settings.hotkeys.plus
     const how = plus ? `${hotkeyLabel(plus)} to start something.` : 'Nothing runs.'
-    const fmt = (t: number) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: s.settings.calendar.tz || undefined }).format(t)
+    const at = (t: number) => dayTime(wallClock(t, s.settings.calendar.tz).minutes, true)
     return {
-      time: fmt(now),
+      // A clock on the wall says no AM or PM.
+      time: at(now).replace(/ [AP]M$/, ''),
       title: entry && next ? `Next: ${entry.title}` : 'Desk idle',
       code: null,
-      state: entry && next ? `At ${fmt(Math.max(next.start, now))}. ${how}` : how,
+      state: entry && next ? `At ${at(Math.max(next.start, now))}. ${how}` : how,
       counts: [`${today} today`],
       gone: null,
       fill: REST_COLOR,

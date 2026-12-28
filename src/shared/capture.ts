@@ -1,4 +1,4 @@
-import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, readLine, titleSaid } from '@core/index'
+import { brief, hourCycle, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, readLine, titleSaid } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -44,7 +44,7 @@ export interface CaptureHooks {
 
 /** A time as the notices say it, in the calendar's zone: Tue, Dec 22, 3:00 PM. */
 export function whenLabel(t: number, tz: string): string {
-  return new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(t)
+  return new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
 }
 
 /** A day as the notices say it: Tue, Dec 22. */

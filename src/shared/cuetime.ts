@@ -1,4 +1,4 @@
-import { wallClock, type Entry, type Epoch, type LeisureItem, type MayorlyState, type Ms } from '../core/index'
+import { dayTime, wallClock, type Entry, type Epoch, type LeisureItem, type MayorlyState, type Ms } from '../core/index'
 import { segmentMs } from '../core/accounting'
 import { intervalsIn } from '../core/logindex'
 
@@ -72,10 +72,7 @@ function timeOf(m: RegExpExecArray): number | null {
 
 /** How it is said beside the rule: "said after 20 minutes on it". */
 export function cueTimeSaid(c: CueTime): string {
-  if ('at' in c) {
-    const h = Math.floor(c.at / 60)
-    return `said at ${h % 12 || 12}:${String(c.at % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
-  }
+  if ('at' in c) return `said at ${dayTime(c.at, true)}`
   const [h, m] = [Math.floor(c.after / 60), c.after % 60]
   const long = [h && `${h} hour${h === 1 ? '' : 's'}`, m && `${m} minute${m === 1 ? '' : 's'}`].filter(Boolean).join(' and ')
   return c.every ? `said every ${long} on it` : `said after ${long} on it`

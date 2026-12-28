@@ -4,7 +4,7 @@ import { birthdayIndex, birthdaysOn, span, type CalBlock, type Entry, type Exter
 import { comesText, type EventOn } from '@core/calevents'
 import { dayAt } from '@core/when'
 import {
-  dateOf, DAY, DAY_MIN, hoursOn, layoutDay, MIN, minuteOn, openingMinute, rangeLabel, shortDate, timeLabel, timeOn, wallMinutes, weekdayShort, workedMs, type Placed, type Worked,
+  dateOf, DAY, DAY_MIN, hourLabel, hoursOn, layoutDay, MIN, minuteOn, openingMinute, rangeLabel, shortDate, timeLabel, timeOn, wallMinutes, weekdayShort, workedMs, type Placed, type Worked,
 } from '../../../shared/daylayout'
 import { dayKey } from '../../../shared/windows'
 import { ArtIcon } from '../lib/Pixel'
@@ -222,7 +222,7 @@ export function CalGrid({ s, now, days, ends, today, items, worked, nameOf, sel,
         })}
         <div className="cal-hours">
           {Array.from({ length: 24 }, (_, h) => (
-            <span key={h} className="cal-hour mono num" style={{ top: h * HOUR_PX }}>{h % 12 || 12} {h < 12 ? 'AM' : 'PM'}</span>
+            <span key={h} className="cal-hour mono num" style={{ top: h * HOUR_PX }}>{hourLabel(h)}</span>
           ))}
         </div>
         {days.map((d, i) => (

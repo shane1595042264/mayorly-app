@@ -11,6 +11,8 @@ import type { SyncStatus } from './sync-client'
 import type { Action, AlarmKind, HudEvent, ImpactMoment, ImpactStyle, MayorlyState, VoiceSettings } from '../core/index'
 import type { AgentApp } from './aiswitch'
 import type { ChromeStatus } from './chromecopy'
+import type { SystemSays } from './clock'
+import type { CopyList, CopyLook } from './copies'
 import type { AskView, AskWho } from './ask'
 import type { EyeRing } from './eyes'
 import type { InstructionPlan } from './instruct'
@@ -388,6 +390,8 @@ export interface Bridge {
     read(id: string): Promise<string | null>
   }
   getState(): Promise<MayorlyState>
+  /** What the system was set to for a clock, a date and a week, which a page's Intl does not know; absent in a browser. */
+  system?: { says(): Promise<SystemSays>; onSays(fn: (says: SystemSays) => void): () => void }
   /** Resolves when the main process has reduced it; rejects when it could not. */
   dispatch(action: Action): Promise<unknown>
   onState(fn: (state: MayorlyState) => void): () => void
@@ -461,6 +465,8 @@ export interface Bridge {
   runImport(actions: PlanAction[]): Promise<void>
   /** Mayorly's own data out of such a file: put together with what is here, where what is here now wins, or in the place of it. */
   importOwn(state: unknown, how: 'merge' | 'replace'): Promise<{ ok: boolean; message: string }>
+  /** The copies kept on this computer and in the account: which there are, what is in one, and one put back in the place of what is here. Absent in a browser. */
+  copies?: { list(): Promise<CopyList>; look(id: string): Promise<CopyLook>; putBack(id: string): Promise<{ tasks: number; was: string | null }> }
   /** The tasks or the time log, written where the user says; the path, or null when cancelled. Throws when it cannot be written. */
   exportAs(kind: ExportKind): Promise<string | null>
   onAccount(fn: (account: Account | null) => void): () => void
@@ -680,6 +686,8 @@ export const IPC = {
   alarmSave: 'mayorly:alarm-save',
   alarmRead: 'mayorly:alarm-read',
   getState: 'mayorly:get-state',
+  /** What the system says of a clock, a date and a week (shared/clock.ts): asked as a page begins, and said when it changes. */
+  systemSays: 'mayorly:system-says',
   dispatch: 'mayorly:dispatch',
   state: 'mayorly:state',
   events: 'mayorly:events',
@@ -720,6 +728,9 @@ export const IPC = {
   pickImport: 'mayorly:pick-import',
   runImport: 'mayorly:run-import',
   importOwn: 'mayorly:import-own',
+  copyList: 'mayorly:copy-list',
+  copyLook: 'mayorly:copy-look',
+  copyPutBack: 'mayorly:copy-put-back',
   exportAs: 'mayorly:export-as',
   account: 'mayorly:account',
   sync: 'mayorly:sync',

@@ -1,12 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { firstRunState, migrate, type MayorlyState } from '../core/index'
+import { firstRunState, hourCycle, migrate, type MayorlyState } from '../core/index'
 import { replace, settle, settleFolder } from './whole'
 
 // Local-first: one JSON file in the user's app data folder (AppData on Windows,
 // Application Support on macOS), written atomically. Beside it, backups/: one copy a
 // day (14 kept) and one before anything that replaces the whole state (a sync, an
-// import; 6 kept). A save that cannot be read, or is gone, falls back to the newest backup
+// import, one put back by hand from Settings (restore.ts); 6 kept). A save that cannot be read, or is gone, falls back to the newest backup
 // that can be read, and either way it says so (`trouble`): it never passes for a first run.
 // It is written when something in it changed. While the desk only runs on, the heartbeat
 // goes into beat.json by itself, some bytes in place of years of them every fifteen seconds.
@@ -60,7 +60,7 @@ export interface SaveTrouble {
 
 /** Said on the pet when a copy stands in for the save. */
 export function restoredWords(t: SaveTrouble, account: boolean): string {
-  const day = new Date(t.from!.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const day = new Date(t.from!.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() })
   return `Your save ${t.kind === 'gone' ? 'was gone' : 'could not be read'}, so this is the copy from ${day}.${account ? ' What came after it comes back from your account.' : t.parked ? ' The damaged one is kept beside it.' : ''}`
 }
 
@@ -235,9 +235,9 @@ export class Store {
   }
 
   /** The save with the last heartbeat in it, for a copy, which has none beside it. */
-  private whole() {
+  private whole(): boolean {
     if (this.written && this.written.lastBeat !== this.lastBeat) this.pending ??= { ...this.written, lastBeat: this.lastBeat }
-    this.flush()
+    return this.flush()
   }
 
   /** Whether what there was to write is written. When not, it is tried again until it is. */
@@ -280,13 +280,15 @@ export class Store {
     if (times > 1) this.onSaved?.(true, null)
   }
 
-  /** A copy of the save as it is now, before something replaces the whole state. */
-  backup(reason: string) {
-    this.whole()
-    if (!existsSync(this.file)) return
+  /** A copy of the save as it is now, before something replaces the whole state. What it is called; null when there is none, or not of all there is. */
+  backup(reason: string): string | null {
+    const whole = this.whole()
+    if (!existsSync(this.file)) return null
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    this.copy(`mayorly-${reason}-${stamp}.json`)
+    const name = `mayorly-${reason}-${stamp}.json`
+    const made = this.copy(name)
     this.prune(`mayorly-${reason}-`, EVENT_KEEP)
+    return whole && made ? name : null
   }
 
   /** Backups, newest first: by when each was made, since a day's and one before a sync are named apart. */
@@ -315,7 +317,7 @@ export class Store {
     return join(this.backups, `mayorly-day-${day}.json`)
   }
 
-  private copy(name: string) {
+  private copy(name: string): boolean {
     try {
       mkdirSync(this.backups, { recursive: true })
       // As the save itself: half a copy would stand there as the day's.
@@ -324,8 +326,10 @@ export class Store {
       settle(`${to}.tmp`, 'r+')
       renameSync(`${to}.tmp`, to)
       settleFolder(this.backups)
+      return true
     } catch (err) {
       console.error('[store] could not write backup:', err)
+      return false
     }
   }
 

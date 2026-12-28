@@ -12,6 +12,7 @@ import {
   type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings, openTasks, waitSaid,
 } from '../core/index'
 import { comesBack, comesText, eventAt, eventsIn, linkOf, nextOn, type EventOn, type Reach } from '../core/calevents'
+import { dayTime } from '../core/format'
 import { sameValue } from '../core/same'
 import { dayAt } from '../core/when'
 import * as edits from './edits'
@@ -231,7 +232,7 @@ const SETTING: Record<string, { is: string; unit?: 'min' | '%'; words?: Record<s
   'clerk.may_start_ledgers': { is: 'The clerk may start ledgers' }, 'clerk.may_fold_ledgers': { is: 'The clerk may fold ledgers' }, 'clerk.min_confidence': { is: 'How sure the clerk must be', unit: '%', hint: 'null: tuned by itself' },
   'clerk.instructions_settings': { is: 'Settings changed by the clerk', hint: 'when an instruction is typed' }, 'clerk.instructions_recipes': { is: 'Daily tasks made by the clerk' },
   'computer.sound': { is: 'Sound' }, 'computer.gaming_mode': { is: 'Gaming mode', hint: 'lets go of the shortcuts' }, 'computer.open_at_login': { is: 'Opens at login' }, 'computer.run_when_closed': { is: 'The timer goes on when this computer is closed or locked' }, 'computer.unused_plan_notice': { is: 'A word before an AI plan resets unused' }, 'computer.plan_bars': { is: 'The AI plans under the tomato', hint: 'small bars, how much of Claude, ChatGPT and Gemini is used' }, 'computer.plans_on_phone': { is: 'The AI plans on the phone' },
-  'computer.menu_bar_timer': { is: 'The clock in the menu bar' }, 'computer.side': { is: 'The side of the tomato' }, 'computer.scale': { is: 'The size of the tomato', unit: '%', hint: 'how big the tomato is, which they may call the pet; 1 is normal' }, 'computer.text_size.pet': { is: 'Text beside the tomato', unit: '%', hint: 'only the words beside it' },
+  'computer.clock': { is: 'The clock', words: { system: 'as the system', 12: 'of 12 hours', 24: 'of 24 hours' }, hint: 'how a time of day is written: 5 PM or 17:00' }, 'computer.menu_bar_timer': { is: 'The clock in the menu bar' }, 'computer.side': { is: 'The side of the tomato' }, 'computer.scale': { is: 'The size of the tomato', unit: '%', hint: 'how big the tomato is, which they may call the pet; 1 is normal' }, 'computer.text_size.pet': { is: 'Text beside the tomato', unit: '%', hint: 'only the words beside it' },
   'computer.text_size.deck': { is: 'Text in the deck', unit: '%' }, 'computer.text_size.plus': { is: 'Text in the swap menu', unit: '%' }, 'computer.immersive_ground': { is: 'How dark Immersive is', unit: '%' }, 'computer.alarms.work': { is: 'The work alarm' }, 'computer.alarms.rest': { is: 'The rest alarm' },
   'computer.impact.every_screen': { is: 'Effects on every screen' }, 'computer.impact.words': { is: 'Words with the effects' }, 'computer.tips.on': { is: 'Tips' }, 'computer.tips.force': { is: 'Force mode for tips', hint: 'only keys work, not the mouse' }, 'computer.tips.echo': { is: 'Keys shown as you press them' },
   'computer.auto_switch.aiPrompt': { is: 'Switching when you prompt an AI', hint: 'to the task before, while the AI answers' }, 'computer.auto_switch.streamDeath': { is: 'Switching when the streamer dies', hint: 'in the game they play: off the stream, to the task before' }, 'computer.auto_switch.streamAd': { is: 'Switching on an ad break', hint: 'of a stream' }, 'computer.auto_switch.streamOpen': { is: 'Switching when you open a stream', hint: 'to the task that watches it' },
@@ -263,7 +264,7 @@ function weekText(w: Record<string, string[]>): string {
 /** The same for the person: "Mon to Fri, 9 AM to 5 PM; Sat and Sun, none". */
 const weekWords = (w: Record<string, string[]>): string => weekText(w).split('; ').map((x) => {
   const [, days, hours] = x.match(/^((?:[a-z]{3}(?: to |, )?)+) (.+)$/)!
-  const at = (t: string) => ((h, m) => `${h % 12 || 12}${m ? `:${two(m)}` : ''} ${h % 24 < 12 ? 'AM' : 'PM'}`)(...(t.split(':').map(Number) as [number, number]))
+  const at = (t: string) => ((h, m) => dayTime(h * 60 + m))(...(t.split(':').map(Number) as [number, number]))
   return `${days.replace(/\b[a-z]{3}\b/g, (d) => d[0].toUpperCase() + d.slice(1)).replace(/, (?=\S+$)/, ' and ')}, ${hours.replace(/(\d\d:\d\d)-(\d\d:\d\d)/g, (_, a: string, b: string) => `${at(a)} to ${at(b)}`)}`
 }).join('; ')
 
@@ -783,7 +784,7 @@ export function sayTime(t: number, now: number, tz: string, whole = false): stri
   if (whole && wallClock(t, tz).minutes === 24 * 60 - 1) return day
   return day === 'today' ? sayClock(t, tz) : `${day}, ${sayClock(t, tz)}`
 }
-const sayClock = (t: number, tz: string) => ((m) => `${Math.floor(m / 60) % 12 || 12}${m % 60 ? `:${two(m % 60)}` : ''} ${m < 12 * 60 ? 'AM' : 'PM'}`)(wallClock(t, tz).minutes)
+const sayClock = (t: number, tz: string) => dayTime(wallClock(t, tz).minutes)
 export function sayDay(t: number, now: number, tz: string): string {
   const days = Math.round((startOfDayIn(t, tz) - startOfDayIn(now, tz)) / DAY)
   if (days === 0) return 'today'
@@ -1187,7 +1188,7 @@ function dailyOn(text: string): 'everyday' | 'weekdays' | 'workdays' | null {
 function dailyWords(d: Draft, id: Id): string {
   const r = d.s.recipes.find((x) => x.id === id)
   if (!r || r.when.kind === 'key') return 'on its key'
-  const at = `${Math.floor(r.when.at / 60) % 12 || 12}${r.when.at % 60 ? `:${two(r.when.at % 60)}` : ''} ${r.when.at < 12 * 60 ? 'AM' : 'PM'}`
+  const at = dayTime(r.when.at)
   return `${r.when.kind === 'repeat' ? recipeTyped(r.when) : { workdays: 'every work day', weekdays: 'Monday to Friday', everyday: 'every day' }[r.when.days]} at ${at}`
 }
 

@@ -1,3 +1,4 @@
+import { dayTime } from '../core/format'
 import type { AutoSwitchRules, Settings, WebOff, WebTrigger } from '../core/index'
 import type { AgentApp } from './aiswitch'
 
@@ -55,7 +56,7 @@ export function webNext(off: WebOff): number | null {
 export function untilText(until: number, now: number, it: 'it' | 'them' = 'it'): string {
   if (until >= WEB_FOREVER) return `until you turn ${it} on`
   const at = new Date(until)
-  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const time = dayTime(at.getHours() * 60 + at.getMinutes(), true)
   return at.toDateString() === new Date(now).toDateString() ? `until ${time}` : `until ${at.toLocaleDateString('en-US', { weekday: 'long' })} at ${time}`
 }
 

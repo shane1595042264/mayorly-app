@@ -1,5 +1,5 @@
 import {
-  ALARM_TONES, dayAt, foldSearch, nearWord, RULE_HOTKEY, RULE_NAME, searchWords,
+  ALARM_TONES, dayAt, dayTime, foldSearch, nearWord, RULE_HOTKEY, RULE_NAME, searchWords,
   type Action, type AutoSwitchRules, type HotkeyAction, type MayorlyState, type Settings,
 } from '../core/index'
 import { IMPACT_MOMENTS, IMPACT_STYLES } from './impact'
@@ -72,9 +72,11 @@ export const KNOBS: Record<string, Knob> = {
   'reminders.eventMin': { title: 'Reminder before an event', area: 'calendar', is: lead('As it begins'), words: 'notification, alert, minutes before, meeting, appointment', ...leadOf('eventMin') },
   'reminders.dueMin': { title: 'Reminder before a task is due', area: 'calendar', is: lead('When it is due'), words: 'notification, alert, minutes before, deadline', ...leadOf('dueMin') },
   'reminders.morningMin': {
-    title: 'What the day holds, in the morning', area: 'calendar', is: one([[-1, 'Never'], ...[6, 7, 8, 9, 10, 11].map((h) => [h * 60, `${h} AM`] as Choice)]), words: 'daily summary, digest, notification, today',
+    // Said as it is asked for: how this device says an hour is known only once it runs.
+    title: 'What the day holds, in the morning', area: 'calendar', get is() { return one([[-1, 'Never'], ...[6, 7, 8, 9, 10, 11].map((h) => [h * 60, dayTime(h * 60)] as Choice)]) }, words: 'daily summary, digest, notification, today',
     get: (s) => s.reminders.morningMin ?? -1, put: (s, v) => ({ reminders: { ...s.reminders, morningMin: Number(v) < 0 ? null : Number(v) } }),
   },
+  clock: { title: '12 or 24 hour clock', area: 'calendar', is: one([['system', 'As the system'], ['12', '5:00 PM'], ['24', '17:00']]), words: 'time format, am pm, military time, hours, 24h, 12h' },
   'reminders.outside': { title: 'Reminders for outside calendars', area: 'calendar', is: on, words: 'google calendar, notifications' },
   'reminders.plan': { title: 'Reminder as a planned session begins', area: 'calendar', is: on, words: 'schedule, notification, time to start' },
   'eyes.on': { title: 'Eye break', area: 'timer', is: on, words: '20 20 20, eyes, black screen, look away, rest my eyes', hotkey: 'eyes' },

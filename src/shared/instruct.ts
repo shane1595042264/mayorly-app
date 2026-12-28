@@ -1,4 +1,4 @@
-import { type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
+import { dayTime, type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
 import { recipeSaid, recipeWhen } from './recipes'
 import { dayKey, wallClock } from './windows'
 
@@ -62,11 +62,7 @@ const minutesOf = (v: unknown): number | null => {
   const n = Number(m[1]) * 60 + Number(m[2])
   return n >= 0 && n <= 1440 ? n : null
 }
-const clock = (m: number) => {
-  const h = Math.floor(m / 60) % 24
-  const mm = m % 60
-  return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`
-}
+const clock = (m: number) => dayTime(m)
 
 export const INSTRUCT_SYSTEM = [
   'You are the clerk of Mayorly, a personal task app whose first rule is zero friction. The user typed an instruction into the capture line.',

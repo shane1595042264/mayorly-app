@@ -1,5 +1,6 @@
 import { pastText } from './chorewords'
 import { coinsBetween, focusBetween, intervalsOf, segmentMs, spentOn } from './logindex'
+import { saidLike } from './format'
 import type { Entry, Epoch, Id, MayorlyState, Ms, Segment, TokenTx } from './model'
 import { openFlow, putOff } from './planner'
 import { foldOnce } from './search'
@@ -28,10 +29,10 @@ const monthOn = (t: Epoch, n: number, tz: string): Epoch => {
   return epochOf({ day: `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}-01`, min: 0 }, tz)
 }
 
-/** The day, the week (from Sunday, as the calendar has it), the month or the year a moment is in. */
-export function stretchOf(span: RecordSpan, at: Epoch, tz: string): Stretch {
+/** The day, the week (from the day the calendar has it begin on here), the month or the year a moment is in. */
+export function stretchOf(span: RecordSpan, at: Epoch, tz: string, first = saidLike().firstDay ?? 0): Stretch {
   const { m, weekday } = wallClock(at, tz)
-  const from = span === 'day' ? dayOn(at, 0, tz) : span === 'week' ? dayOn(at, -weekday, tz) : span === 'month' ? monthOn(at, 0, tz) : monthOn(at, 1 - m, tz)
+  const from = span === 'day' ? dayOn(at, 0, tz) : span === 'week' ? dayOn(at, -((weekday - first + 7) % 7), tz) : span === 'month' ? monthOn(at, 0, tz) : monthOn(at, 1 - m, tz)
   return { span, from, to: span === 'day' ? dayOn(from, 1, tz) : span === 'week' ? dayOn(from, 7, tz) : monthOn(from, span === 'month' ? 1 : 12, tz) }
 }
 /** The one before it, or the one after. */

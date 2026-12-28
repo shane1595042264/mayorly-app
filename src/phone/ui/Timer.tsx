@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowsLeftRight, CaretRight, ChatCircleText, GearSix, ListBullets, Check, NotePencil, Pause, Play, SkipForward, Stop } from '@phosphor-icons/react'
 import {
-  balance, blockView, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
+  balance, blockView, hourCycle, switchSession, clock, dayStats, onDeskId, openFlow, span, startOfDay, switchTarget, taskTomatoes, thereNow, timersOf, tomatoLabel,
 } from '@core/index'
 import { AnimatePresence, motion } from 'motion/react'
 import { useAccount } from '../account'
@@ -32,7 +32,7 @@ const wholePixels = ({ y }: { y?: string | number }) => `translateY(${Math.round
 // it and is the biggest thing on the phone. Below it the task (tap to pick another), one white
 // control for the next thing to do, and three quiet ones: skip, clear, stand down.
 
-const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(t)
+const at = (t: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hourCycle: hourCycle() }).format(t)
 
 export function Timer({ openPicker, openSettings, openAis }: { openPicker: () => void; openSettings: () => void; openAis: () => void }) {
   const s = useMayorly()

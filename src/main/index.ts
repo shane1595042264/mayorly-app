@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session as pages, shell, systemPreferences, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
-import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, DEFAULT_HOTKEYS, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
+import { accountCopy, askedChore, awaySince, CHORE_DONE_MS, clearing, clockHere, DEFAULT_HOTKEYS, isDeviceOnly, mergeStates, migrate, nextChore, onDeskId, shownChore, type Birthday, type HotkeyAction, randomTask, RULE_HOTKEY, RULE_NAME, scheduledNow, switchToAction, type Action, type AutoSwitchRules, type ClerkCommand, type HudEvent, type ImpactMoment, type ImpactStyle, type MayorlyState, type Settings } from '@core/index'
 import { IPC, type AiProvider, type Arrangement, type CaptionStyle, type ClaudeHookStatus, type ClerkNotice, type CodexHookStatus, type Command, type UiMode, type SignedIn, type SyncStatus } from '../shared/bridge'
 import { acceleratorHere, acceleratorKey, CONTROL_OPTION_APPS, takenBy, twinOf } from '../shared/accelerator'
 import { eyeTold } from '../shared/eyes'
@@ -74,6 +74,9 @@ import { dropHotkeys, hearAlso, holdTwins, refusedAsOptionOnly, registerHotkeys,
 import { keyGuard, type KeyGuard } from './keyguard'
 import { Overlay } from './overlay'
 import { lostQuestion, restoredWords, Store } from './store'
+import { asBack } from '../shared/copies'
+import { copyKeeper } from './restore'
+import { speakLike, startWays, systemSays } from './ways'
 import { createTray } from './tray'
 import { bootGuard, safeMode, type BootGuard } from './bootguard'
 import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
@@ -203,6 +206,11 @@ function boot() {
   }
   // Of the state they hear what changed: all of it is megabytes at some years, and it went to each of them at every act.
   const states = teller(() => engine.state, (p) => send(IPC.state, p))
+  // How a time and a date are said on this computer (ways.ts), before anything is put into words, here and in the pages.
+  startWays((says) => { speakLike(engine.state.settings.clock); send(IPC.systemSays, says) })
+  speakLike(engine.state.settings.clock)
+  engine.on((s) => speakLike(s.settings.clock))
+  ipcMain.handle(IPC.systemSays, systemSays)
   const command = (cmd: Command) => {
     if (!overlay.win.isVisible()) overlay.toggleVisible()
     send(IPC.command, cmd)
@@ -330,7 +338,7 @@ function boot() {
       // Nothing heard of the server since: a moment longer, ten seconds at most.
       if (st.phase !== 'off' && (st.at ?? 0) < backAt && Date.now() - backAt < 10_000) return sayMissed(500)
       const missed = engine.takeMissed()
-      const line = engine.state.desk.heldAt === null ? awayLine(missed, engine.state, (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : null
+      const line = engine.state.desk.heldAt === null ? awayLine(missed, engine.state, clockHere) : null
       if (!line) return
       log.info('[away]', line)
       sayOut({ phase: 'done', text: line, stay: 12_000, immersive: true })
@@ -763,7 +771,8 @@ function boot() {
   setInterval(() => void consolidate(), 6 * 3_600_000)
   ipcMain.handle(IPC.getState, (e) => {
     // The HUD's page runs and asks for what to show: half a minute of that is a good start.
-    if (e.sender === overlay.win.webContents) started?.loaded()
+    // Asked once more as the app goes down, the window is no longer there to ask about.
+    if (!overlay.win.isDestroyed() && e.sender === overlay.win.webContents) started?.loaded()
     return states.whole()
   })
   // Everything the pages send is something a person did here.
@@ -1072,11 +1081,20 @@ function boot() {
     if (!file) return { ok: false, message: 'That file is not a Mayorly export.' }
     engine.snapshot('before-import')
     // The file goes in as the copy that has not heard of anything since: `sync/merge` would have it the other way round, and an old title would win.
-    const state = how === 'replace' ? file : mergeStates(file, engine.state, null, engine.deviceId)
+    const state = how === 'replace' ? asBack(file, engine.state, Date.now()) : mergeStates(file, engine.state, null, engine.deviceId)
     const had = engine.state.entries.length
     engine.dispatch({ type: 'sync/replace', state }, { cause: 'import', via: 'Imported a save' })
     return { ok: true, message: how === 'replace' ? `Imported ${state.entries.length} tasks and ${state.ledgers.length} ledgers. The copy from before is in backups.` : `Merged. ${engine.state.entries.length - had} tasks were not here. The copy from before is in backups.` }
   })
+  // The copies there are, by hand: which, what is in one, and one put back (restore.ts).
+  const copies = copyKeeper({
+    backups: store.backups, names: () => store.list(), state: () => engine.state, account: () => !!session, ask: asAccount,
+    keep: () => engine.snapshot('before-restore'),
+    take: (state) => void engine.dispatch({ type: 'sync/replace', state }, { cause: 'import', via: 'Put a copy back' }),
+  })
+  ipcMain.handle(IPC.copyList, () => copies.list())
+  ipcMain.handle(IPC.copyLook, (_e, id: string) => copies.look(String(id)))
+  ipcMain.handle(IPC.copyPutBack, (_e, id: string) => copies.putBack(String(id)))
   const exportAs = async (kind: ExportKind): Promise<string | null> => {
     dialogOpen = true
     try {
@@ -1167,7 +1185,7 @@ function boot() {
       }
     },
     log: (line) => log.info('[remind]', line),
-    clock: (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    clock: clockHere,
     show: (up, fresh) => {
       holdRingKeys(up.length > 0 && !inGame())
       ringsNow = { up, fresh: fresh?.id ?? null, keys: ringKeys ? RING_KEYS : null }

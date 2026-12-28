@@ -15,6 +15,7 @@ import { startWelcome } from './welcome'
 import { startAlarms } from './notify'
 import { answered, startRings } from './rings'
 import { startWidgets } from './shared'
+import { startWays } from './ways'
 import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
 import { showDesk } from './live'
 import { listenForScreenshots } from './feedback'
@@ -67,6 +68,8 @@ async function start(goOn = false) {
     return void checkForUpdate()
   }
   setEngine(engine)
+  // Before anything is put into words: how a time is said here (shared/clock.ts), and again as the setting turns.
+  startWays(engine)
   if (native) void StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
   // The desk's own turns are heard and felt (feel.ts); what a person does is answered in store.act.
   engine.onEvents(afterEvents)

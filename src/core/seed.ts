@@ -136,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keymap: {},
   openAtLogin: false,
   gaming: false,
+  clock: 'system',
   runWhenClosed: false,
   unusedNotice: true,
   planBars: true,
