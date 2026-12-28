@@ -119,6 +119,12 @@ export const HOW: readonly How[] = [
     also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, gmail, link, url, shortcuts, raycast, zapier, ifttt, webhook, api',
   },
   {
+    id: 'place', title: 'Be reminded at a place',
+    says: 'An iPhone does it: in its Shortcuts app, under Automation, choose Arrive and the place, set it to run at once, and pick Add Task of Mayorly with a line such as "remind me in 1 minute to buy milk". Switch Task there puts a task on the timer as you arrive.',
+    phone: 'In the Shortcuts app, under Automation, choose Arrive and the place, set it to run at once, and pick Add Task of Mayorly with a line such as "remind me in 1 minute to buy milk". Switch Task there puts a task on the timer as you arrive.',
+    also: 'location, geofence, when i get home, at the store, arrive, leave, gps, where',
+  },
+  {
     id: 'waits', title: 'Put away what cannot go on',
     says: 'Press {list.wait} on its row and type what it waits for: "a reply", the name of another task, or "someday". It is out of the flow until then, and back by itself once that other task is done. Look back on the Record has them all, once a week.',
     phone: 'Tap it and write what it waits for: "a reply", the name of another task, or "someday". It is out of the way until then, and back by itself once that other task is done.',
