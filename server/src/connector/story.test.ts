@@ -767,7 +767,7 @@ async function story(seed: number) {
     const until = told[i + 1]?.at ?? now
     let stop = Math.min(until, t.stop ?? until)
     if (t.away && awaySince(t.state.desk) === null) {
-      // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it. A blitz has no end but its estimate's.
+      // Asked for a computer that was not there and had not said so: its block runs out, and what comes after waits for it. One of an older app may have no end.
       const { runStartedAt, block, bankMs } = t.state.desk
       const left = (block!.durationMs ?? 0) - bankMs - (t.at - runStartedAt!)
       const end = t.at + (left > 0 ? left : t.state.desk.plan!.mode === 'blitz' ? timersOf(t.state).focusMin * MIN : 0)

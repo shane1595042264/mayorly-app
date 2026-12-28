@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useAnimate, useReducedMotion, useTransform } from 'motion/react'
 import {
-  ArrowsClockwise, Broom, Check, Couch, Lightning, Pause, Play, Repeat, SkipForward, SquaresFour, Stop, Timer, Tray,
+  ArrowsClockwise, Broom, Check, Couch, ListChecks, Pause, Play, Repeat, SkipForward, SquaresFour, Stop, Timer, Tray,
 } from '@phosphor-icons/react'
 import {
   askedChore, balance, blockView, clock, leisureList, COUCH_COINS_PER_TOMATO, openFlow, type Action, type HudEvent, type Id, type MayorlyState, type Mode,
@@ -186,9 +186,9 @@ export function PlusMenu({ s, close, open, stage }: Props) {
         },
         {
           key: 'blitz',
-          label: 'Blitz flow',
-          meta: `${flow.length} in flow`,
-          icon: <Lightning size={18} weight="light" />,
+          label: 'Flow',
+          meta: `${flow.length} ${flow.length === 1 ? 'task' : 'tasks'}`,
+          icon: <ListChecks size={18} weight="light" />,
           current: (pick.mode ?? plan?.mode) === 'blitz',
           disabled: flow.length === 0,
           apply: () => deploy('blitz'),
@@ -355,7 +355,7 @@ export function PlusMenu({ s, close, open, stage }: Props) {
   const mode = onCouch ? 'couch' : pick.mode ?? s.desk.plan?.mode
   const modeName = mode === 'superset'
     ? s.supersets.find((x) => x.id === (pick.supersetId ?? s.desk.plan?.supersetId))?.name ?? 'Superset'
-    : mode === 'blitz' ? 'Blitz flow' : mode === 'couch' ? 'Couch' : 'Pomodoro'
+    : mode === 'blitz' ? 'Flow' : mode === 'couch' ? 'Couch' : 'Pomodoro'
 
   const status = picked ? 'Selected' : !v ? 'Idle' : v.status === 'paused' ? 'Hold' : v.status === 'ready' ? 'Ready' : v.block.kind === 'rest' ? 'Rest' : 'Live'
   const time = !v ? clock(s.settings.focusMin * 60_000) : v.remainingMs === null ? clock(v.elapsedMs, false) : clock(v.remainingMs)

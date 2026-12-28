@@ -16,7 +16,7 @@ export function phaseOf(s: MayorlyState): string {
   let kind: string
   if (b.kind === 'rest') kind = b.label || 'Rest'
   else if (b.kind === 'leisure') kind = 'Couch'
-  else if (d.plan?.mode === 'blitz') kind = 'Blitz'
+  else if (d.plan?.mode === 'blitz') kind = `Flow, round ${Math.max(1, b.round)}`
   else if (obj) kind = `${obj.name || 'Superset'}, round ${obj.round}${obj.rounds ? ` of ${obj.rounds}` : ''}`
   else kind = `Focus, round ${Math.max(1, b.round)}`
   // Held from another device the desk only looks paused here; the line under the clock says where it runs.

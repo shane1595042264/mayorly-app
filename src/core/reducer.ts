@@ -5,7 +5,7 @@ import { deriveCode, prefixClerk, type Clerk, type Filing } from './clerk'
 import type {
   Birthday, Block, Chore, ChoreRepeat, ChoreSettings, Ctx, Ear, Entry, GlyphName, HeldSession, HudEvent, Id, Ledger, LeisureItem, MayorlyState, Mode, Plan, Settings, Superset, TokenTx, VoiceSettings, WebOff, WebTrigger,
 } from './model'
-import { advance, blitzBlock, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, openFlow, type DeployOpts } from './planner'
+import { advance, entrySpentMs, firstBlock, firstOpenInLedger, focusForSlot, initialPlan, leisureBlock, nextInFlow, nextOfFlow, openFlow, type DeployOpts } from './planner'
 import { CLERK_LOG_CAP, LEDGER_CAP, COUCH_COINS_PER_TOMATO, PROMPTS_KEPT, SLEEP_GAP_MS, tokensForTomato, WORD_CAP } from './rules'
 import { migrate } from './seed'
 import { deskWinner, mergeStates, replaceState, yielded, type SyncBase } from './merge'
@@ -606,7 +606,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (s.desk.block?.entryId === e.id) {
         s.desk.block.ledgerId = e.ledgerId
         s.desk.block.label = ledgerLabel(s, e.ledgerId)
-        if (s.desk.plan?.mode === 'pomodoro') s.desk.plan.anchorLedgerId = e.ledgerId
+        if (cycles(s.desk.plan)) s.desk.plan.anchorLedgerId = e.ledgerId
       }
       if (typeof action.log === 'string' && action.log.trim()) log(s, now, action.log)
       break
@@ -1086,7 +1086,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         log(s, now, action.log?.trim() || `couch '${brief(e.title)}': entertainment, not a ledger`)
         break
       }
-      // Elsewhere (a superset, blitz): the desk goes back to what it was on, so that is what the couch parks.
+      // Behind a rest: the desk goes back to what it was on, so that is what the couch parks.
       const back = action.start ? s.desk.previous : null
       if (onDesk && action.start && !back) endSitting(s, now, ev, 'stood')
       else if (onDesk) swapTo(s, ctx, ev, back?.entryId ?? null, back?.ledgerId ?? s.desk.block?.ledgerId ?? null)
@@ -1137,8 +1137,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       break
     case 'desk/rest': {
       const d = s.desk
-      // A superset's rest leads to another slot than the one it came from, and a blitz has none.
-      if (!d.block || !d.plan || (d.plan.mode !== 'pomodoro' && d.plan.mode !== 'couch') || d.block.kind === 'rest' || action.block.kind !== 'rest') break
+      // A superset's rest leads to another slot than the one it came from.
+      if (!d.block || !d.plan || d.plan.mode === 'superset' || d.block.kind === 'rest' || action.block.kind !== 'rest') break
       if (d.status === 'running') closeSegment(s, now)
       mint(s, now, ev)
       d.restTask = { plan: structuredClone(d.plan), block: d.block }
@@ -1154,7 +1154,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       if (!block || !plan || status === 'idle') break
       if (status === 'running') closeSegment(s, now)
       mint(s, now, ev)
-      const next = advanceDesk(s, ctx, now)
+      const next = advanceDesk(s, ctx)
       if (!next) endSitting(s, now, ev, plan.mode === 'blitz' ? 'flow-clear' : 'complete')
       else startBlock(s, ctx, ev, next, now, true)
       break
@@ -1185,7 +1185,8 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
           break
         }
         if (action.mode || action.leisureId || s.desk.block?.kind !== 'focus') {
-          deploy(s, ctx, ev, { ...action, mode: action.leisureId ? 'couch' : action.mode ?? 'pomodoro' })
+          // A task picked in a rest of the flow goes on in the flow.
+          deploy(s, ctx, ev, { ...action, mode: action.leisureId ? 'couch' : action.mode ?? (s.desk.plan?.mode === 'blitz' && action.entryId ? 'blitz' : 'pomodoro') })
           break
         }
       }
@@ -1356,7 +1357,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
     ev.push({ type: 'notice', at: now, text: opts.mode === 'blitz' ? 'Flow is empty' : opts.mode === 'couch' ? 'Pick something from the couch list' : 'Superset has no slots' })
     return
   }
-  const next = firstBlock(s, plan, now)
+  const next = firstBlock(s, plan)
   const d = s.desk
   const samePlan = (p: typeof plan | null) => p?.mode === plan.mode && p.supersetId === plan.supersetId
   const resting = restSession(s)
@@ -1386,7 +1387,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
     s.sittings.push({ id: sittingId, startedAt: now, endedAt: null, tomatoMs: timersOf(s).focusMin * 60_000, focusMs: 0, tomatoes: 0, ledgerTomatoes: {}, tokens: 0 })
     s.desk.sittingId = sittingId
     s.desk.plan = plan
-    const block = firstBlock(s, plan, now)
+    const block = firstBlock(s, plan)
     if (!block) {
       endSitting(s, now, ev, 'complete')
       return
@@ -1411,7 +1412,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
     s.desk.sittingId = id
   }
   s.desk.plan = plan
-  const block = firstBlock(s, plan, now)
+  const block = firstBlock(s, plan)
   if (!block) {
     endSitting(s, now, ev, 'complete')
     return
@@ -1515,9 +1516,23 @@ function putAway(s: MayorlyState, e: Entry, now: number) {
   s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
 }
 
+/** How long the block on the desk has run by `at`. */
+const spent = (d: MayorlyState['desk'], at: number) => d.bankMs + (d.status === 'running' && d.runStartedAt !== null ? Math.max(0, at - d.runStartedAt) : 0)
+
+/**
+ * Every block has an end. One an app from before 2026-12-27 began in a blitz may have none, or be past it (it counted
+ * up, or ran over its estimate): as somebody next does something there it ends with the focus block it has got to.
+ */
+function timed(s: MayorlyState, block: Block, spentMs: number) {
+  if (block.durationMs !== null && block.durationMs >= spentMs) return
+  const focus = timersOf(s).focusMin * 60_000
+  block.durationMs = focus * (Math.floor(spentMs / focus) + 1)
+}
+
 function resumeDesk(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
   const d = s.desk
   if ((d.status !== 'paused' && d.status !== 'ready') || !d.block) return
+  timed(s, d.block, d.bankMs)
   d.status = 'running'
   d.runStartedAt = ctx.now
   openSegment(s, ctx, ctx.now)
@@ -1533,12 +1548,11 @@ function resumeDesk(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
 /**
  * Tasks and the couch share one clock. While a block is on (not a rest), a couch item can take a
  * task's place, or the other way round, without a new block: the time already run stays, only what
- * it is on changes. In a superset the slot keeps its place in the round. Blitz times the entry
- * itself, so it deploys the couch apart.
+ * it is on changes. In a superset the slot keeps its place in the round, and the flow its place in the list.
  */
 export function sharesClock(s: MayorlyState): boolean {
   const { plan, block, status } = s.desk
-  return status !== 'idle' && !!plan && !!block && plan.mode !== 'blitz' && (block.kind === 'focus' || block.kind === 'leisure')
+  return status !== 'idle' && !!plan && !!block && (block.kind === 'focus' || block.kind === 'leisure')
 }
 
 /**
@@ -1560,6 +1574,7 @@ function swapAcross(s: MayorlyState, ctx: Ctx, ev: HudEvent[], to: { entryId: Id
   const now = ctx.now
   const running = d.status === 'running'
   const starting = !running && (d.status === 'paused' || d.status === 'ready')
+  timed(s, block, spent(d, now))
   if (running) closeSegment(s, now)
   mint(s, now, ev)
   d.previous = block.kind === 'leisure'
@@ -1571,8 +1586,9 @@ function swapAcross(s: MayorlyState, ctx: Ctx, ev: HudEvent[], to: { entryId: Id
     block.entryId = null
     block.ledgerId = null
     block.label = item.title
-    // A pomodoro becomes the couch's cadence and back; a superset keeps its round and slot.
+    // A pomodoro or the flow becomes the couch's cadence and back; a superset keeps its round and slot.
     if (plan.mode !== 'superset') {
+      if (plan.mode === 'blitz') plan.flow = true
       plan.mode = 'couch'
       plan.leisureId = item.id
     }
@@ -1583,7 +1599,8 @@ function swapAcross(s: MayorlyState, ctx: Ctx, ev: HudEvent[], to: { entryId: Id
     block.ledgerId = to.ledgerId
     block.label = ledgerLabel(s, to.ledgerId)
     if (plan.mode !== 'superset') {
-      plan.mode = 'pomodoro'
+      plan.mode = plan.flow ? 'blitz' : 'pomodoro'
+      delete plan.flow
       plan.leisureId = null
       plan.anchorEntryId = to.entryId
       plan.anchorLedgerId = to.ledgerId
@@ -1597,6 +1614,9 @@ function swapAcross(s: MayorlyState, ctx: Ctx, ev: HudEvent[], to: { entryId: Id
   ev.push({ type: 'swap', at: now, ledgerId: block.ledgerId, entryId: block.entryId })
 }
 
+/** One entry at a time on focus and rest: a pomodoro, which stays in its ledger, and the flow, which goes down the list. */
+const cycles = (plan: Plan | null | undefined): plan is Plan => plan?.mode === 'pomodoro' || plan?.mode === 'blitz'
+
 function swapTo(s: MayorlyState, ctx: Ctx, ev: HudEvent[], entryId: Id | null, ledgerId: Id | null, resume = false) {
   const d = s.desk
   const block = d.block
@@ -1604,6 +1624,7 @@ function swapTo(s: MayorlyState, ctx: Ctx, ev: HudEvent[], entryId: Id | null, l
   const now = ctx.now
   const running = d.status === 'running'
   const starting = !running && resume && (d.status === 'paused' || d.status === 'ready')
+  timed(s, block, spent(d, now))
   if (running) closeSegment(s, now)
   mint(s, now, ev)
   // What the desk leaves is what the quick switch brings back.
@@ -1613,18 +1634,9 @@ function swapTo(s: MayorlyState, ctx: Ctx, ev: HudEvent[], entryId: Id | null, l
   block.entryId = entryId
   block.ledgerId = ledgerId
   block.label = ledgerLabel(s, ledgerId)
-  if (d.plan?.mode === 'pomodoro') {
+  if (cycles(d.plan)) {
     d.plan.anchorEntryId = entryId
     d.plan.anchorLedgerId = ledgerId
-  }
-  if (d.plan?.mode === 'blitz' && entryId) {
-    // In blitz the timer belongs to the entry, so a swap re-arms it.
-    const e = s.entries.find((x) => x.id === entryId)!
-    d.plan.anchorEntryId = entryId
-    block.durationMs = blitzBlock(s, e, now).durationMs
-    ripens(s, d.sittingId, block)
-    d.bankMs = 0
-    if (running) d.runStartedAt = now
   }
   if (starting) {
     d.status = 'running'
@@ -1669,10 +1681,10 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   if (s.desk.block?.entryId === id) moveOn(s, ctx, ev)
 }
 
-/** The desk leaves an entry that is deleted, for the next in its ledger or that ledger's own time. */
+/** The desk leaves an entry that is deleted, for the next in its ledger, or in the flow, or that ledger's own time. */
 function leaveDeleted(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, ledgerId: Id | null) {
   const { plan, block } = s.desk
-  const next = plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id) : null
+  const next = plan?.mode === 'blitz' ? nextOfFlow(s, id) : plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id) : null
   swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? block?.ledgerId ?? null)
 }
 
@@ -1685,11 +1697,10 @@ function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
   const mode = d.plan.mode
 
   if (mode === 'blitz') {
-    if (d.status === 'running') closeSegment(s, now)
-    mint(s, now, ev)
-    const next = advanceDesk(s, ctx, now)
-    if (!next) endSitting(s, now, ev, 'flow-clear')
-    else startBlock(s, ctx, ev, next, now, false)
+    // The block goes on where it is, on the next of the flow.
+    const next = nextOfFlow(s, id)
+    if (next) swapTo(s, ctx, ev, next.id, next.ledgerId)
+    else endSitting(s, now, ev, 'flow-clear')
     return
   }
   if (mode === 'superset') {
@@ -1697,7 +1708,7 @@ function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
     if (ss?.onClear === 'next-slot') {
       if (d.status === 'running') closeSegment(s, now)
       mint(s, now, ev)
-      const next = advanceDesk(s, ctx, now)
+      const next = advanceDesk(s, ctx)
       if (!next) endSitting(s, now, ev, 'complete')
       else startBlock(s, ctx, ev, next, now, false)
       return
@@ -1804,7 +1815,7 @@ export function switchBack(s: MayorlyState): { entryId: Id | null; ledgerId: Id 
   const block = restSession(s)?.block ?? d.block
   if (!p || !block) return null
   // The couch and a task trade places on one clock (sharesClock); a rest resolves to its task first.
-  const oneClock = !!d.plan && d.plan.mode !== 'blitz' && (block.kind === 'focus' || block.kind === 'leisure')
+  const oneClock = !!d.plan && (block.kind === 'focus' || block.kind === 'leisure')
   if (p.leisureId) {
     const item = s.leisure.find((x) => x.id === p.leisureId && x.archivedAt === null)
     return oneClock && item && block.leisureId !== item.id ? { entryId: null, ledgerId: null, leisureId: item.id } : null
@@ -1869,7 +1880,7 @@ function park(s: MayorlyState, at: number, ev: HudEvent[]): HeldSession | null {
   }
   if (d.status === 'running') closeSegment(s, at)
   mint(s, at, ev)
-  const bankMs = d.bankMs + (d.status === 'running' && d.runStartedAt !== null ? Math.max(0, at - d.runStartedAt) : 0)
+  const bankMs = spent(d, at)
   const held = taskSession(s, { sittingId: d.sittingId, plan: d.plan, block: d.block, bankMs, restTask: d.restTask })
   d.holster = held
   d.previous = null
@@ -1906,6 +1917,7 @@ function quickSwitchDesk(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
 /** Brings a parked session back as the current one, running (the switch) or paused (after a stand down). */
 function restore(s: MayorlyState, ctx: Ctx | null, held: HeldSession, at: number, run: boolean) {
   const d = s.desk
+  timed(s, held.block, held.bankMs)
   if (d.holster === held) d.holster = null
   d.sittingId = held.sittingId
   d.plan = held.plan
@@ -1923,15 +1935,15 @@ function restore(s: MayorlyState, ctx: Ctx | null, held: HeldSession, at: number
 }
 
 /** Preserve the task before advance changes its plan to point past a rest. */
-function advanceDesk(s: MayorlyState, ctx: Ctx, at: number): Block | null {
+function advanceDesk(s: MayorlyState, ctx: Ctx): Block | null {
   const d = s.desk
   if (!d.plan || !d.block) return null
   const task = d.block.kind !== 'rest' ? { plan: structuredClone(d.plan), block: structuredClone(d.block) } : null
-  const next = advance(s, d.plan, d.block, at, ctx.random)
+  const next = advance(s, d.plan, d.block, ctx.random)
   if (next?.kind === 'rest' && task) {
     // The completed block still counts toward cadence and has already paid its coin, if any.
     task.plan.focusCount = d.plan.focusCount
-    if (task.plan.mode === 'couch' || task.plan.mode === 'pomodoro') task.block.round = d.plan.focusCount + 1
+    if (task.plan.mode !== 'superset') task.block.round = d.plan.focusCount + 1
     d.restTask = task
   }
   return next
@@ -1946,14 +1958,6 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
   if (!rest && (held.block.kind === 'leisure'
     ? s.leisure.some(x => x.id === held.block.leisureId && x.archivedAt === null)
     : !held.block.entryId || s.entries.some(e => e.id === held.block.entryId && e.doneAt === null))) return held
-  if (!rest && held.plan.mode === 'blitz') {
-    // A blitz times the entry itself, and goes on with the next of the flow, or is over.
-    const next = nextInFlow(s, held.block.entryId)
-    if (!next) return null
-    const block = blitzBlock(s, next, s.segments.at(-1)?.start ?? 0)
-    ripens(s, held.sittingId, block)
-    return { ...held, plan: { ...held.plan, anchorEntryId: next.id }, block, bankMs: 0 }
-  }
   const plan = structuredClone((rest && held.restTask?.plan) || held.plan)
   const task = rest ? held.restTask?.block : held.block
   let block = task ? structuredClone(task) : null
@@ -1973,15 +1977,15 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
       plan.step = Math.max(0, plan.sequence.indexOf(slot))
       block = focusForSlot(s, ss, slot, plan.round)
       if (last) { block.entryId = last.entryId; block.ledgerId = last.ledgerId }
-    } else if (plan.mode === 'pomodoro') {
+    } else {
       if (last) { plan.anchorEntryId = last.entryId; plan.anchorLedgerId = last.ledgerId }
-      block = firstBlock(s, plan, 0)
+      block = firstBlock(s, plan)
       if (block) block.round = plan.focusCount + 1
     }
   }
   if (!block || block.kind === 'rest') return null
   // A fresh block is as long as the one the clock would begin after the rest: the timers may have changed, or be another device's.
-  if (rest && (plan.mode === 'pomodoro' || plan.mode === 'couch')) block.durationMs = timersOf(s).focusMin * 60_000
+  if (rest && plan.mode !== 'superset') block.durationMs = timersOf(s).focusMin * 60_000
   if (rest) ripens(s, held.sittingId, block)
   if (block.kind === 'leisure') {
     const item = s.leisure.find(x => x.id === block!.leisureId && x.archivedAt === null)
@@ -1989,11 +1993,15 @@ function taskSession(s: MayorlyState, held: HeldSession): HeldSession | null {
     block.label = item.title
   } else {
     const ledger = s.ledgers.find(l => l.id === block!.ledgerId)
-    const entry = s.entries.find(e => e.id === block!.entryId && e.doneAt === null) ?? firstOpenInLedger(s, ledger?.id ?? null)
+    const open = s.entries.find(e => e.id === block!.entryId && e.doneAt === null)
+    // The flow goes on with the next one on it, or is over.
+    const next = !open && plan.mode === 'blitz' && block.entryId ? nextOfFlow(s, block.entryId) : null
+    if (!open && !next && plan.mode === 'blitz' && block.entryId) return null
+    const entry = open ?? next ?? firstOpenInLedger(s, ledger?.id ?? null)
     block.entryId = entry?.id ?? null
     block.ledgerId = entry?.ledgerId ?? ledger?.id ?? null
     block.label = ledgerLabel(s, block.ledgerId)
-    if (plan.mode === 'pomodoro') {
+    if (cycles(plan)) {
       plan.anchorEntryId = block.entryId
       plan.anchorLedgerId = block.ledgerId
     }
@@ -2009,7 +2017,11 @@ export function restSession(s: MayorlyState): HeldSession | null {
 
 function leaveRest(s: MayorlyState, ctx: Ctx, ev: HudEvent[], run: boolean, cut?: { durationMs: number | null; spentMs: number }) {
   const held = restSession(s)
-  if (!held) return
+  if (!held) {
+    // The last of the flow was cleared in its own rest.
+    if (s.desk.block?.kind === 'rest' && s.desk.plan?.mode === 'blitz') endSitting(s, ctx.now, ev, 'flow-clear')
+    return
+  }
   if (held.block.kind === 'leisure' && balanceOf(s) < COUCH_COINS_PER_TOMATO) {
     ev.push({ type: 'notice', at: ctx.now, text: 'No coins: a tomato at the desk buys a tomato on the couch' })
     return
@@ -2017,7 +2029,7 @@ function leaveRest(s: MayorlyState, ctx: Ctx, ev: HudEvent[], run: boolean, cut?
   if (cut) {
     // That rest never was, so its block counts toward a long one only once it is over.
     held.plan.focusCount = Math.max(0, held.plan.focusCount - 1)
-    if (held.plan.mode === 'pomodoro' || held.plan.mode === 'couch') held.block.round = held.plan.focusCount + 1
+    if (held.plan.mode !== 'superset') held.block.round = held.plan.focusCount + 1
     held.block.durationMs = cut.durationMs
     held.bankMs = Math.max(0, cut.spentMs)
   }
@@ -2041,13 +2053,11 @@ function tickDue(s: MayorlyState, now: number): boolean {
   return wholeTomatoes(ledgerTomatoes(s, sitting.id, d.block.ledgerId, now)) > (sitting.ledgerTomatoes?.[ledgerKey(d.block.ledgerId)] ?? 0)
 }
 
-/** Absolute end of the running block, or null when it counts up or never auto-ends. */
+/** Absolute end of the running block, or null when it has none (`timed`). */
 export function blockEndsAt(s: MayorlyState): number | null {
   const d = s.desk
   if (!d.block || d.runStartedAt === null || d.block.durationMs === null) return null
-  // A blitz entry is finished by you, not by the clock; past its estimate it runs into overtime.
-  if (d.plan?.mode === 'blitz' && d.block.kind === 'focus') return null
-  return d.runStartedAt + (d.block.durationMs - d.bankMs)
+  return d.runStartedAt + Math.max(0, d.block.durationMs - d.bankMs)
 }
 
 /**
@@ -2077,7 +2087,7 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       mint(s, now, ev)
       return
     }
-    // A blitz has no end of its own: nobody is there, and it goes no further until somebody is.
+    // A block with no end of its own (`timed`): nobody is there, and it goes no further until somebody is.
     const open = blockEndsAt(s) === null
     closeSegment(s, end)
     mint(s, end, ev)
@@ -2089,9 +2099,9 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       giveStop(s, ctx.device, end)
       return
     }
-    const next = advanceDesk(s, ctx, end)
+    const next = advanceDesk(s, ctx)
     if (!next) {
-      endSitting(s, end, ev, 'complete')
+      endSitting(s, end, ev, d.plan.mode === 'blitz' ? 'flow-clear' : 'complete')
       return
     }
     // The clock's own block, not anybody's: every copy that replays this run gives it the same id, so a merge finds one.

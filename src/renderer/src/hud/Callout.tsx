@@ -41,7 +41,7 @@ export function Callout({ quiet }: { quiet: boolean }) {
             } else {
               const mode = s.desk.plan?.mode
               show({
-                kicker: mode === 'superset' ? `Round ${b.round}` : mode === 'blitz' ? 'Blitz' : 'Focus',
+                kicker: mode === 'superset' ? `Round ${b.round}` : mode === 'blitz' ? 'Flow' : 'Focus',
                 title: ledger?.name ?? b.label,
                 detail: `${entry ? entry.title + '   ' : ''}${length}${e.started ? '' : '   ready'}`,
               })

@@ -2,6 +2,13 @@
 
 Newest first. Each entry records what was decided, why, and what would reverse it. Product-level decisions live in [mayorly-design/docs/04-decisions.md](https://github.com/shane1595042264/mayorly-design/blob/main/docs/04-decisions.md); these are the ones this layer made.
 
+## 2026-12-27
+
+### The flow runs on the pomodoro timer
+The flow is every open entry in one order. Starting it works down that list on the timer everything else has: focus and rest, a long rest every fourth, the clock counting down. Clearing a task puts the next one of the list on the desk inside the same block, whatever ledger it is in; that is all that sets it apart from a pomodoro, which stays in its ledger. Picks, the couch and a rest leave you in the flow, and it is clear when nothing on it is open. An estimate is for the calendar and times nothing. In the code the mode is still `blitz`; people read Flow.
+
+**What it was:** Blitz, from the first build (2026-10-09), after an app called Blitzit: each entry timed against its own estimate, no rests, the next one running the moment you cleared the last. It was put in one line of the README and one row of the architecture page and never argued here, so nobody could look up why. **Why it changed:** the founder: "What is flow doing? Why is it counting up? Can we make it a standard Pomodoro style?" An estimate was the whole idea, and of 109 entries one had ever been given one, so for them it only ever counted up from zero, with no end and no rest, and no rest means no chore was ever asked for. **Rejected:** a setting for which of the two it is, a second timer to explain for a way of working nobody used; the estimate as the length of the block, which is a clock for whoever plans, and the calendar has that. **Cost:** a block an older app began may still have no end; it goes on as it was until somebody does something there, and then ends with the focus block it has got to (`timed` in the reducer). **Reverses if:** estimates come to be filled in as a habit; then racing one is an option on the flow, with the rests kept.
+
 ## 2026-11-23
 
 ### The founder's sprites replace stock visuals where they say something at a glance

@@ -27,7 +27,7 @@ Mayorly is a desk timer for people with too many things to do. Put what you need
 
 THE DESK
 - One clock, one task. The clock is the biggest thing on the screen, because the only question is what you are on and how much is left.
-- Pomodoro, blitz through a list, or a superset that rotates between tasks.
+- Pomodoro, your whole list one task after another, or a superset that rotates between tasks.
 - Rests come on their own. A chime rings when a block ends, even with the phone locked, and the running block shows on the lock screen and in the Dynamic Island.
 
 LEDGERS

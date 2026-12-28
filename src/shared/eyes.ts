@@ -300,7 +300,7 @@ function eyeCount(run: Stretch[], last: number | null, until: number, max = Infi
 /**
  * The phone, which sleeps through most of a block: when each break comes, worked out ahead from what ran
  * and what will (eyeRun). Every 20 minutes of focus, carried from one block to
- * the next and over a short pause, as the computers count: a Blitz and a superset without rests have breaks
+ * the next and over a short pause, as the computers count: a superset without rests has breaks
  * too. One that falls in a block's last two minutes comes with the next block, when no rest does.
  *
  * `last`: the break before, which the count goes on from; null when nobody knows (Mayorly just started), and

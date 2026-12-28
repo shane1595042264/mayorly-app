@@ -160,8 +160,8 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
   }, async ({ action }) => guarded('mayorly_control_desk', () => write((raw, now) => controlDesk(raw, action, now))))
 
   server.registerTool('mayorly_start_mode', {
-    title: 'Start a ledger, blitz or superset',
-    description: 'Starts the desk on something other than one entry: ledger works on the next open entry of a ledger; blitz runs the flow from the top, each entry timed against its estimate; superset rotates through a superset\'s slots. For one entry or couch item use mayorly_start.',
+    title: 'Start a ledger, the flow or a superset',
+    description: 'Starts the desk on something other than one entry: ledger works on the next open entry of a ledger; blitz is the flow: all open entries from the top on the pomodoro timer, each one cleared going on to the next; superset rotates through a superset\'s slots. For one entry or couch item use mayorly_start.',
     inputSchema: z.strictObject({ mode: z.enum(['ledger', 'blitz', 'superset']), ledger: z.string().max(100).optional().describe('For ledger: its code, name or id.'), superset: z.string().max(200).optional().describe('For superset: its name or id.') }),
     annotations: ADD,
   }, async ({ mode, ...p }) => guarded('mayorly_start_mode', () => write((raw, now) => startMode(raw, mode, p, now))))

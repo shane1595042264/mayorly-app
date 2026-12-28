@@ -75,7 +75,7 @@ function faceOf(s: MayorlyState, now: number, here: string | null): Face {
     : v.status === 'paused' ? `${kind}, on hold` : v.status === 'ready' ? `${kind}, ready to start` : kind
   const grown = taskTomatoes(s, now)
   // On a rest the number is the next task's, so it is said with its name.
-  const then = afterRest(s, now)
+  const then = afterRest(s)
   const counts = [then ? `Next: ${then.title}${grown !== null ? `, ${tomatoLabel(grown)} so far` : ''}` : grown !== null ? `${tomatoLabel(grown)} on this` : null, `${today} today`].filter((x): x is string => x !== null)
   return {
     time,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, Check, DotsSixVertical, Lightning, Play, Rocket, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, Check, DotsSixVertical, Play, Rocket, Sparkle, Trash } from '@phosphor-icons/react'
 import {
   entrySpentMs, entryTomatoes, formatSuperset, openFlow, prefixClerk, span, startOfDay, type Entry, type Id, type MayorlyState,
 } from '@core/index'
@@ -129,8 +129,8 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             >
               <ArtIcon id="icon.clerk" size={16} fallback={<Sparkle size={16} />} /> {sorting ? 'Sorting' : 'Auto-classify'}
             </button>
-            <button type="button" className="btn" disabled={flow.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'blitz' })} {...tip('list.blitz', 'blitz the flow')}>
-              <Lightning size={16} /> Blitz the flow
+            <button type="button" className="btn" disabled={flow.length === 0} onClick={() => dispatch({ type: 'desk/deploy', mode: 'blitz' })} title="Works down this list on the pomodoro timer: clear a task and the next one is on" {...tip('list.blitz', 'start the flow')}>
+              <Play size={16} /> Start the flow
             </button>
           </div>
           <p className="field-help">
@@ -144,7 +144,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             {/* The founder's idle desk, at the scene's 2x; nothing until it is drawn. */}
             <Pixel id="prop2x2.desk.idle" scale={2} className="empty-art" />
             <p className="empty-title">The flow is empty.</p>
-            <p>Capture anything from anywhere with {hotkeyLabel(s.settings.hotkeys.capture)}. It lands here in order, and Blitz runs it top to bottom.</p>
+            <p>Capture anything from anywhere with {hotkeyLabel(s.settings.hotkeys.capture)}. It lands here in order, and Start the flow works down it.</p>
             <p>{hotkeyLabel(s.settings.hotkeys.plus)} deploys the desk, {hotkeyLabel(s.settings.hotkeys.deck)} opens this deck, and ? lists every key.</p>
             {s.ledgers.length === 0 && <p>No ledgers yet: write one or three on the Shelf (press 3) so the clerk has somewhere to file.</p>}
           </div>

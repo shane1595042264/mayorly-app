@@ -120,7 +120,7 @@ export const KEYS: KeyDef[] = [
   { id: 'list.market', scope: 'list', label: 'The other side', keys: ['m'], note: 'The flow or its supersets; in Leisure, the couch or the market' },
   { id: 'list.cues', scope: 'list', label: 'Context switch rules', keys: ['Space'], note: 'Open or close the row\'s cues: the flow, a ledger, the couch list. Of a chore, how often it comes up' },
   { id: 'list.later', scope: 'list', label: 'Not today', keys: ['z'], note: 'The chores: off the list until tomorrow; one that comes up later is put on it now' },
-  { id: 'list.blitz', scope: 'list', label: 'Blitz the flow', keys: ['b'] },
+  { id: 'list.blitz', scope: 'list', label: 'Start the flow', keys: ['b'], note: 'Down the list on the pomodoro timer' },
   { id: 'list.sort', scope: 'list', label: 'Auto-classify the tray', keys: ['s'] },
   { id: 'list.history', scope: 'list', label: 'Open the history', keys: ['H'], note: 'Everything cleared, and the trash' },
   { id: 'list.restore', scope: 'list', label: 'Restore the row', keys: ['u'], note: 'In the history: reopen a cleared entry, or bring one back from the trash; in the market, undo the last purchase or removal; in the chores, the last thing you did' },

@@ -411,14 +411,14 @@ export function deskAction(s: MayorlyState, what: 'skip' | 'skip_rest' | 'switch
   return { type: 'desk/switch' }
 }
 
-/** Working through a ledger, the whole flow against the clock, or a superset. */
+/** Working through a ledger, the whole flow, or a superset. */
 export function modeAction(s: MayorlyState, mode: 'ledger' | 'blitz' | 'superset', p: { ledger?: string; superset?: string }): Action {
   if (mode === 'ledger') {
     if (!p.ledger) throw new ToolError('Name the ledger to work in.')
     return { type: 'desk/select', ledgerId: realLedger(s, p.ledger).id }
   }
   if (mode === 'blitz') {
-    if (!openFlow(s).length) throw new ToolError('The flow is empty: there is nothing to blitz.')
+    if (!openFlow(s).length) throw new ToolError('The flow is empty: there is nothing to start.')
     return { type: 'desk/deploy', mode: 'blitz' as Mode }
   }
   if (!p.superset) throw new ToolError('Name the superset to run. mayorly_list_supersets lists them.')

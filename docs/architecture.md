@@ -41,7 +41,7 @@ New nouns this layer adds:
 
 | noun | what it is |
 |---|---|
-| **flow** | open entries in order. Blitz runs it top to bottom. |
+| **flow** | open entries in order. Started, it runs top to bottom on the pomodoro timer (mode `blitz`). |
 | **superset** | a rotation rule: slots (a ledger or a pinned entry, plus minutes), rounds, rest, round rest, fixed or shuffled order, and what to do when an entry is cleared mid-block |
 | **mode** | how the planner picks the next block: `pomodoro`, `blitz`, `superset` |
 | **block** | one stretch of focus or rest the desk is running now |
@@ -64,7 +64,7 @@ New nouns this layer adds:
 - **Block ends are exact.** The heartbeat closes a block at its true end time, not at the tick that noticed, and can roll through several blocks in one tick.
 - **Sleep is not desk time.** If the heartbeat sees a gap over two minutes the desk is paused at the last beat. On launch, a desk left running is paused at the last persisted beat. With Closed or locked on (`settings.runWhenClosed`), a computer that is closed or locked runs the block it is in to its end instead, and the next one waits.
 - **Redeploying keeps the sitting.** Switching from a pomodoro to a superset mid-sitting keeps banked focus toward the three-tomato bonus.
-- **Swaps keep the clock.** Swapping ledger or entry closes one segment and opens the next at the same instant; the block timer runs on. In blitz the timer belongs to the entry, so a swap re-arms it.
+- **Swaps keep the clock.** Swapping ledger or entry closes one segment and opens the next at the same instant; the block timer runs on.
 
 ### The planner
 
@@ -73,7 +73,7 @@ New nouns this layer adds:
 | mode | after focus | after rest | when the entry is cleared |
 |---|---|---|---|
 | pomodoro | rest, long rest every Nth | focus on the anchor, or the next open entry in its ledger | stay in the ledger, block continues |
-| blitz | (focus ends only when you clear it) | | next entry in the flow starts, timed to its own estimate |
+| blitz, the flow | rest, long rest every Nth | focus on the anchor, or the next open entry in the flow | next entry in the flow, block continues; flow clear when none is left |
 | superset | rest, or round rest after the last slot, or done | the next slot | next entry in the same ledger, or jump to the next slot |
 
 A superset slot that targets a ledger with nothing open still runs, as ledger time. "Practice dance for 25 minutes" does not need a task to exist.

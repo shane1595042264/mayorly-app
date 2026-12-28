@@ -25,6 +25,11 @@ export function nextInFlow(s: MayorlyState, afterId: Id | null, exclude?: Id): E
   return flow.find((e) => e.order > after.order) ?? null
 }
 
+/** What the flow goes on with once `id` is off it: the next one under it, else the first still open above. Null when the flow is clear. */
+export function nextOfFlow(s: MayorlyState, id: Id | null): Entry | null {
+  return nextInFlow(s, id, id ?? undefined) ?? openFlow(s).find((e) => e.id !== id) ?? null
+}
+
 export function entrySpentMs(s: MayorlyState, entryId: Id, now: number): number {
   let ms = 0
   for (const seg of s.segments) {
@@ -70,20 +75,6 @@ export function focusForEntry(s: MayorlyState, entry: Entry | null, minutes: num
     slotIndex: null,
     round,
     label: ledgerName(s, ledgerId),
-  }
-}
-
-/** Blitz runs an entry against what is left of its estimate, or counts up without one. */
-export function blitzBlock(s: MayorlyState, entry: Entry, now: number): Block {
-  const left = entry.estimateMin ? entry.estimateMin * MIN - entrySpentMs(s, entry.id, now) : null
-  return {
-    kind: 'focus',
-    ledgerId: entry.ledgerId,
-    entryId: entry.id,
-    durationMs: left !== null && left > 0 ? left : null,
-    slotIndex: null,
-    round: 1,
-    label: ledgerName(s, entry.ledgerId),
   }
 }
 
@@ -165,7 +156,7 @@ export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => num
   return plan
 }
 
-export function firstBlock(s: MayorlyState, plan: Plan, now: number): Block | null {
+export function firstBlock(s: MayorlyState, plan: Plan): Block | null {
   const minutes = timersOf(s).focusMin
   if (plan.mode === 'couch') return plan.leisureId ? leisureBlock(s, plan.leisureId, 1) : null
   if (plan.mode === 'superset') {
@@ -173,7 +164,7 @@ export function firstBlock(s: MayorlyState, plan: Plan, now: number): Block | nu
     return ss ? focusForSlot(s, ss, plan.sequence[0], 1) : null
   }
   const anchor = s.entries.find((e) => e.id === plan.anchorEntryId) ?? null
-  if (plan.mode === 'blitz') return anchor ? blitzBlock(s, anchor, now) : null
+  if (plan.mode === 'blitz' && !anchor) return null
   return focusForEntry(s, anchor, minutes, 1, plan.anchorLedgerId)
 }
 
@@ -185,7 +176,6 @@ export function advance(
   s: MayorlyState,
   plan: Plan,
   finished: Block,
-  now: number,
   random: () => number,
 ): Block | null {
   const st = timersOf(s)
@@ -202,13 +192,8 @@ export function advance(
     return leisureBlock(s, plan.leisureId, plan.focusCount + 1)
   }
 
-  if (plan.mode === 'blitz') {
-    const next = nextInFlow(s, finished.entryId, finished.entryId ?? undefined)
-    plan.anchorEntryId = next?.id ?? null
-    return next ? blitzBlock(s, next, now) : null
-  }
-
-  if (plan.mode === 'pomodoro') {
+  // The flow runs on the same timer as a pomodoro: what comes after a rest is the same task until it is cleared.
+  if (plan.mode === 'pomodoro' || plan.mode === 'blitz') {
     if (finished.kind === 'focus') {
       plan.focusCount++
       const long = plan.focusCount % Math.max(1, st.longRestEvery) === 0
@@ -216,7 +201,12 @@ export function advance(
       if (minutes > 0) return rest(long ? 'Long rest' : 'Rest', minutes, plan.focusCount + 1)
     }
     let anchor = s.entries.find((e) => e.id === plan.anchorEntryId && e.doneAt === null) ?? null
-    if (!anchor && plan.anchorLedgerId) anchor = firstOpenInLedger(s, plan.anchorLedgerId)
+    if (!anchor && plan.mode === 'blitz' && plan.anchorEntryId) {
+      // Cleared or gone meanwhile: the flow has the next one, or is clear.
+      anchor = nextOfFlow(s, plan.anchorEntryId)
+      if (!anchor) return null
+      plan.anchorLedgerId = anchor.ledgerId
+    } else if (!anchor && plan.anchorLedgerId) anchor = firstOpenInLedger(s, plan.anchorLedgerId)
     else if (!anchor && plan.anchorEntryId) anchor = nextInFlow(s, plan.anchorEntryId)
     plan.anchorEntryId = anchor?.id ?? null
     return focusForEntry(s, anchor, st.focusMin, plan.focusCount + 1, plan.anchorLedgerId)
@@ -245,9 +235,9 @@ export function advance(
 }
 
 /** A look at the next block without committing to it. Shuffles are previewed unshuffled. */
-export function peekNext(s: MayorlyState, now: number): Block | null {
+export function peekNext(s: MayorlyState): Block | null {
   const { plan, block } = s.desk
   if (!plan || !block) return null
   const draft: Plan = { ...plan, sequence: [...plan.sequence] }
-  return advance(s, draft, block, now, () => 0.999999)
+  return advance(s, draft, block, () => 0.999999)
 }

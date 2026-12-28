@@ -25,7 +25,7 @@ export function endedIn(before: MayorlyState, events: HudEvent[], after: Mayorly
       out.push({ at: e.at, what: 'sitting' })
     }
   }
-  // A blitz reached its estimate and waits there: only the desk itself says so.
+  // A block with no end (`timed` in the reducer) stopped by itself: only the desk says so.
   if (!out.length && after.desk.status === 'paused') {
     out.push({ at: Math.max(...after.segments.filter((x) => x.sittingId === after.desk.sittingId).map((x) => x.end ?? 0)), what: 'paused' })
   }

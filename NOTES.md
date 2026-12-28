@@ -4,6 +4,11 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Flow is a normal Pomodoro
+
+- Starting the flow used to count up from zero and never rested. Now it runs like any Pomodoro: focus counts down, then a rest. It works down your whole list: clear a task and the next one is on, with the clock where it was. <!-- phone: Flow, called Blitz until now, runs like any Pomodoro: focus counts down, then a rest. Clear a task and the next one on your list is on, with the clock where it was. -->
+- Blitz is called Flow everywhere now. Your estimates still shape the calendar.
+
 ## Gemini's app counts now
 
 - A question you send in Gemini's app on a Mac switches your task, as in the others. It never did where Gemini's sidebar was full of chats: Mayorly looked for its Stop button through all of them and ran out of time. The small Gemini chat over other apps counts too.

@@ -54,6 +54,7 @@ describe('tomatoes belong to the time on each task', () => {
   it('keeps fractions across switches and never gives B the tomato started on A', () => {
     const w = world()
     w.act({ type: 'desk/deploy', mode: 'blitz', entryId: w.a })
+    w.s.desk.block!.durationMs = 60 * MIN
     w.advance(29)
     w.act({ type: 'desk/swap', entryId: w.b })
     w.advance(3)
@@ -143,7 +144,9 @@ describe('tomatoes belong to the time on each task', () => {
 
   it('does not mint a deleted task or borrow its remainder for ledger time', () => {
     const w = world()
+    w.act({ type: 'entry/delete', id: w.b })
     w.act({ type: 'desk/deploy', mode: 'blitz', entryId: w.a })
+    w.s.desk.block!.durationMs = 60 * MIN
     w.advance(29)
     w.act({ type: 'entry/delete', id: w.a })
     w.advance(1)

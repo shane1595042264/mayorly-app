@@ -322,9 +322,9 @@ describe('closed with the timer left going', () => {
     steps.length = 0
     asleep(3 * HOUR)
     engine.back('asleep')
-    // It waits at its estimate, since hours ago: the screen is not hit with a pause.
-    expect(steps).toEqual([['paused', true]])
-    expect(engine.takeMissed().map((m) => m.what)).toEqual(['paused'])
+    // The next block waits, since hours ago: the screen is not hit with it.
+    expect(steps).toEqual([['ready', true]])
+    expect(engine.takeMissed().map((m) => m.what)).toEqual(['rest'])
     steps.length = 0
     engine.act({ type: 'desk/resume' })
     engine.act({ type: 'desk/pause' })

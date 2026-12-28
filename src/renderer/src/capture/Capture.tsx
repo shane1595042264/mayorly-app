@@ -12,7 +12,7 @@ import { readerWords } from '../../../shared/ask'
 import { aiOn, dispatch, useAi } from '../store'
 
 // The command line. Plain text is an entry for the clerk to file. A leading slash
-// is an order:  /ss legal 25, dance 20 x3   /pomo dance   /blitz   /hold   /stand
+// is an order:  /ss legal 25, dance 20 x3   /pomo dance   /flow   /hold   /stand
 // The prompt is the founder's letter (icon.letter, an unfiled entry) and the clerk's answer carries
 // the clerk's face (icon.clerk), each at 1x; until they are drawn, the caret and the sparkle.
 
@@ -61,8 +61,9 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
           run: go({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger?.id ?? null }),
         }
       }
+      case 'flow':
       case 'blitz':
-        return { tone: 'order', text: 'Blitz the flow from the top', run: go({ type: 'desk/deploy', mode: 'blitz' }) }
+        return { tone: 'order', text: `Start the flow from the top, ${s.settings.focusMin}m focus`, run: go({ type: 'desk/deploy', mode: 'blitz' }) }
       case 'hold':
         return { tone: 'order', text: 'Hold the desk', run: go({ type: 'desk/pause' }) }
       case 'go':
@@ -77,7 +78,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
         if (!arg) return { tone: 'error', text: 'Ask the clerk about the calendar: /cal move leetcode to tomorrow 9am' }
         return { tone: 'order', text: `Ask the clerk: ${arg}`, run: () => askCalendar(arg) }
       default:
-        return { tone: 'error', text: 'Orders: /ss  /pomo  /blitz  /hold  /go  /skip  /stand  /cal' }
+        return { tone: 'error', text: 'Orders: /ss  /pomo  /flow  /hold  /go  /skip  /stand  /cal' }
     }
   }
 

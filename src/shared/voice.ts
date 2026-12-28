@@ -876,7 +876,7 @@ function wayBack(s: MayorlyState, a: Action, now: number): Done['desk'] | null {
   if (a.type === 'desk/skip') return { at: deskAt(after), back: [{ type: 'desk/skipRest', ...(block ? { cut: { durationMs: block.durationMs, spentMs: blockElapsed(s, now) } } : {}) }, ...stood(s)] }
   if (a.type === 'desk/pause' || a.type === 'desk/resume') return { at: deskAt(after), back: [{ type: a.type === 'desk/pause' ? 'desk/resume' : 'desk/pause' }] }
   const resting = block?.kind === 'rest'
-  const rest: Action[] = resting && (plan?.mode === 'pomodoro' || plan?.mode === 'couch') ? [{ type: 'desk/rest', block, spentMs: blockElapsed(s, now) }] : []
+  const rest: Action[] = resting && plan?.mode !== 'superset' ? [{ type: 'desk/rest', block, spentMs: blockElapsed(s, now) }] : []
   if (a.type === 'desk/skipRest' && !rest.length) return null
   const there: Action[] = status === 'idle' ? [{ type: 'desk/standDown' }] : a.type === 'desk/skipRest' ? [] : [{ type: 'desk/switch' }]
   const back = [...there, ...rest, ...stood(s)]
@@ -906,7 +906,7 @@ function deskBack(was: MayorlyState, is: MayorlyState, now: number): NonNullable
   const f = to ? foundById(is, to) : null
   const go = f && switchToAction(is, f)
   const resting = block?.kind === 'rest'
-  const rest: Action[] = resting && (plan?.mode === 'pomodoro' || plan?.mode === 'couch') ? [{ type: 'desk/rest', block, spentMs: blockElapsed(was, now) }] : []
+  const rest: Action[] = resting && plan?.mode !== 'superset' ? [{ type: 'desk/rest', block, spentMs: blockElapsed(was, now) }] : []
   const cut: Action = { type: 'desk/skipRest', ...(block && !resting ? { cut: { durationMs: block.durationMs, spentMs: blockElapsed(was, now) } } : {}) }
   const there: Action[][] = [[], [cut], [{ type: 'desk/switch' }], ...(go ? [[go], [{ type: 'desk/switch' } as Action, go], [{ type: 'desk/standDown' } as Action, go]] : [])]
   const ways: Action[][] = status === 'idle' ? [[{ type: 'desk/standDown' }]] : there.map((way) => [...way, ...rest])
@@ -2017,7 +2017,7 @@ function doing(v: VoiceState, d: Deed, heard: string, s: MayorlyState, now: numb
     case 'rest': {
       if (s.desk.status === 'idle') return saying(v, 'Nothing on the desk')
       if (s.desk.block?.kind === 'rest') return saying(v, 'Already resting')
-      // A blitz has no rest to go to, and a superset may go on to its next slot: there the clock stops instead.
+      // A superset may go on to its next slot, with no rest between: there the clock stops instead.
       return tried(s, [{ type: 'desk/skip' }], now).s.desk.block?.kind === 'rest' ? act(v, s, { type: 'desk/skip' }, 'A rest', 'Back to work', heard, now) : pausing(v, s, heard, now)
     }
     case 'stop': {

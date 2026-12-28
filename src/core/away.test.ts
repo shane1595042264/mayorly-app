@@ -17,6 +17,8 @@ const step = (s: MayorlyState, a: Action, now: number, device = 'mac'): { state:
 const run = (s: MayorlyState, a: Action, now: number, device = 'mac') => step(s, a, now, device).state
 const act = (s: MayorlyState, a: Action, now: number, device = 'mac', asked = false) => run(run(s, { type: 'desk/claim', name: device, ...(asked ? { asked } : {}) }, now, device), a, now, device)
 const copy = (s: MayorlyState) => JSON.parse(JSON.stringify(s)) as MayorlyState
+/** On the desk as a blitz from before 2026-12-27 has it: a block that counts up, with no end. */
+const endless = (s: MayorlyState): MayorlyState => ({ ...s, desk: { ...s.desk, block: { ...s.desk.block!, durationMs: null } } })
 
 function account(settings: Partial<Settings> = {}, coins = 0) {
   let s: MayorlyState = { ...sampleState(T0 - HOUR, () => `s${++n}`), entries: [], leisure: [], tokens: [], segments: [], sittings: [], supersets: [] }
@@ -115,24 +117,26 @@ describe('a computer closed with the timer going', () => {
     expect(minutes(open, report, now) + minutes(open, dishes, now)).toBe(20)
   })
 
-  it('a blitz runs to its estimate, then pauses; without one, for a focus block; past it, where you left', () => {
-    const { s, dishes, report } = account()
-    const blitz = (entryId: string) => act(s, { type: 'desk/deploy', mode: 'blitz', entryId } as Action, T0)
+  it('the flow is as any pomodoro: its block ends, and the one after the rest waits', () => {
+    const { s, dishes } = account()
+    const open = run(run(act(s, { type: 'desk/deploy', mode: 'blitz', entryId: dishes } as Action, T0), { type: 'desk/leave', at: T0 + 4 * MIN }, T0 + 4 * MIN), { type: 'desk/back' }, T0 + 6 * HOUR)
+    expect(open.desk).toMatchObject({ status: 'ready', plan: { mode: 'blitz' }, block: { kind: 'focus', entryId: dishes, durationMs: 25 * MIN } })
+    expect(minutes(open, dishes, T0 + 6 * HOUR)).toBe(25)
+  })
+
+  it('a block with no end, of an older app, runs for a focus block, then pauses; past that, where you left', () => {
+    const { s, report } = account()
+    const blitz = endless(act(s, { type: 'desk/deploy', mode: 'blitz', entryId: report } as Action, T0))
     const shut = (x: MayorlyState, at: number) => run(run(x, { type: 'desk/leave', at }, at), { type: 'desk/back' }, T0 + 6 * HOUR)
-    const est = shut(blitz(dishes), T0 + 4 * MIN)
-    expect(est.desk).toMatchObject({ status: 'paused', bankMs: 10 * MIN, block: { entryId: dishes } })
-    expect(minutes(est, dishes, T0 + 6 * HOUR)).toBe(10)
-    expect(minutes(shut(blitz(dishes), T0 + 12 * MIN), dishes, T0 + 6 * HOUR)).toBe(12)
-    expect(minutes(shut(blitz(report), T0 + 4 * MIN), report, T0 + 6 * HOUR)).toBe(25)
-    expect(minutes(shut(blitz(report), T0 + 40 * MIN), report, T0 + 6 * HOUR)).toBe(40)
+    const over = shut(blitz, T0 + 4 * MIN)
+    expect(over.desk).toMatchObject({ status: 'paused', bankMs: 25 * MIN, block: { entryId: report } })
+    expect(minutes(over, report, T0 + 6 * HOUR)).toBe(25)
+    expect(minutes(shut(blitz, T0 + 40 * MIN), report, T0 + 6 * HOUR)).toBe(40)
     // Only locked, it stops there at once, not at the next thing the clock is due for.
-    expect(run(run(blitz(dishes), { type: 'desk/leave', at: T0 + 4 * MIN }, T0 + 4 * MIN), { type: 'desk/tick' }, T0 + 10 * MIN).desk.status).toBe('paused')
-    // Paused for a while first, what it had by then counts.
-    const again = act(act(blitz(dishes), { type: 'desk/pause' }, T0 + 4 * MIN), { type: 'desk/resume' }, T0 + 20 * MIN)
-    expect(minutes(shut(again, T0 + 21 * MIN), dishes, T0 + 6 * HOUR)).toBe(10)
-    // Going on adds to what it had.
-    const on = act(est, { type: 'desk/resume' }, T0 + 6 * HOUR)
-    expect(blockView(on, T0 + 6 * HOUR + MIN)).toMatchObject({ elapsedMs: 11 * MIN })
+    expect(run(run(blitz, { type: 'desk/leave', at: T0 + 4 * MIN }, T0 + 4 * MIN), { type: 'desk/tick' }, T0 + 25 * MIN).desk.status).toBe('paused')
+    // Going on adds to what it had, to the end of the next one.
+    const on = act(over, { type: 'desk/resume' }, T0 + 6 * HOUR)
+    expect(blockView(on, T0 + 6 * HOUR + MIN)).toMatchObject({ elapsedMs: 26 * MIN, remainingMs: 24 * MIN })
   })
 
   it('the couch takes the coins of its block and no more', () => {
@@ -216,9 +220,9 @@ describe('the same desk from another device', () => {
     expect(awaySince(unheld(phone).desk)).toBe(T0 + 10 * MIN)
   })
 
-  it('a blitz that stopped on one nobody could hear from is no longer than that, though another computer went on from it later', () => {
+  it('a block with no end that stopped on one nobody could hear from is no longer than that, though another computer went on from it later', () => {
     const { s, report, dishes } = account()
-    const blitz = run(act(s, { type: 'desk/deploy', mode: 'blitz', entryId: report }, T0), { type: 'desk/tick' }, T0 + 26 * MIN)
+    const blitz = run(endless(act(s, { type: 'desk/deploy', mode: 'blitz', entryId: report }, T0)), { type: 'desk/tick' }, T0 + 26 * MIN)
     const pc = act(run(s, { type: 'sync/replace', state: copy(blitz) }, T0 + 26 * MIN, 'pc'), { type: 'desk/select', entryId: dishes }, T0 + 40 * MIN, 'pc')
     // It heard of the first tomato, the next is due at 50 minutes, and it took the laptop to be at it still.
     expect(minutes(pc, report, T0 + 40 * MIN)).toBe(40)
@@ -258,22 +262,22 @@ describe('the same desk from another device', () => {
 
   it('shows its clock as far as it went there, on every device that holds it', () => {
     const { s, report, dishes, hades } = account({}, 5)
-    const start = { pomodoro: { type: 'desk/select', entryId: report }, couch: { type: 'desk/select', leisureId: hades }, blitz: { type: 'desk/deploy', mode: 'blitz', entryId: report }, 'blitz of 10': { type: 'desk/deploy', mode: 'blitz', entryId: dishes } } as Record<string, Action>
+    const start = { pomodoro: { type: 'desk/select', entryId: report }, couch: { type: 'desk/select', leisureId: hades }, flow: { type: 'desk/deploy', mode: 'blitz', entryId: dishes }, 'no end': { type: 'desk/deploy', mode: 'blitz', entryId: report } } as Record<string, Action>
     const at = (doc: MayorlyState, heard: number, min: number) => {
       const t = thereNow(held(doc, T0 + heard * MIN), T0 + min * MIN)!
       return [t.elapsedMs / MIN, t.over]
     }
     for (const [name, a] of Object.entries(start)) {
-      const open = act(s, a, T0)
+      const open = name === 'no end' ? endless(act(s, a, T0)) : act(s, a, T0)
       const shut = run(open, { type: 'desk/leave', at: T0 + 4 * MIN }, T0 + 4 * MIN)
-      const end = name === 'blitz of 10' ? 10 : 25
+      const end = 25
       for (const heard of [5, 190]) {
         expect(at(shut, heard, 190), `${name}, closed, heard at ${heard}`).toEqual([end, true])
         if (heard < end) expect(at(shut, heard, end - 1), `${name}, closed`).toEqual([end - 1, false])
       }
-      // At an open computer a blitz goes on past its estimate, and any other block's end is told as it comes.
+      // At an open computer one with no end goes on, and any other block's end is told as it comes.
       expect(at(open, 5, 24), `${name}, open`).toEqual([24, false])
-      if (name.startsWith('blitz')) expect(at(open, 5, 50), `${name}, open`).toEqual([50, false])
+      expect(at(open, 5, 50), `${name}, open`).toEqual(name === 'no end' ? [50, false] : [25, true])
     }
     // Here, or held by nobody, there is nothing to say.
     expect(thereNow(s, T0)).toBeNull()

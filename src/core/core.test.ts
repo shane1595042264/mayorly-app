@@ -207,19 +207,20 @@ describe('when the desk\'s clock shows another second', () => {
   }
 
   it('is told to the millisecond: down, past the end and counting up', () => {
-    // A block with a length, a task past its minute, and one without an estimate.
-    for (const [mode, estimateMin] of [['pomodoro', null], ['blitz', 1], ['blitz', null]] as const) {
+    // A block with a length, one held here past its minute, and one of an older app that has no end.
+    for (const length of [25 * MIN, MIN, null]) {
       const w = world()
-      w.do({ type: 'entry/add', title: 'Read', ledgerId: w.s.ledgers[0].id, estimateMin })
-      w.do({ type: 'desk/select', entryId: w.entry('Read').id, mode })
+      w.do({ type: 'entry/add', title: 'Read', ledgerId: w.s.ledgers[0].id, estimateMin: null })
+      w.do({ type: 'desk/select', entryId: w.entry('Read').id, mode: 'pomodoro' })
+      w.s.desk.block!.durationMs = length
       let now = w.now
       let looks = 0
       for (const until = now + 90_000; now < until; looks++) {
         const ms = nextSecond(w.s, now)!
         expect(ms).toBeGreaterThan(0)
         expect(ms).toBeLessThanOrEqual(1000)
-        expect(label(w.s, now + ms - 1), `${mode} ${estimateMin} ${now - w.now}`).toBe(label(w.s, now))
-        expect(label(w.s, now + ms), `${mode} ${estimateMin} ${now - w.now}`).not.toBe(label(w.s, now))
+        expect(label(w.s, now + ms - 1), `${length} ${now - w.now}`).toBe(label(w.s, now))
+        expect(label(w.s, now + ms), `${length} ${now - w.now}`).not.toBe(label(w.s, now))
         now += ms + (looks % 3) * 137
       }
     }
@@ -235,22 +236,145 @@ describe('when the desk\'s clock shows another second', () => {
   })
 })
 
-describe('blitz flow', () => {
-  it('times each entry against its estimate and rolls to the next when cleared', () => {
-    const w = world()
-    w.do({ type: 'entry/capture', text: 'legal: first ~10' })
-    w.do({ type: 'entry/capture', text: 'career: second' })
-    w.do({ type: 'desk/deploy', mode: 'blitz' })
-    expect(w.s.desk.block?.durationMs).toBe(10 * MIN)
+describe('the flow', () => {
+  /** Three tasks in three ledgers, and nothing else on the list. */
+  const flow = () => {
+    const w = world((s) => { s.entries = []; s.settings.focusMin = 25; s.settings.shortRestMin = 5; s.settings.autoStartRest = true; s.settings.autoStartFocus = true })
+    for (const text of ['legal: first ~10', 'career: second', 'dance: third', 'legal: fourth']) w.do({ type: 'entry/capture', text })
+    return w
+  }
+  const left = (w: ReturnType<typeof world>) => blockView(w.s, w.now)!.remainingMs! / MIN
+  const on = (w: ReturnType<typeof world>) => { const b = w.s.desk.block; return b?.kind === 'focus' ? w.s.entries.find((e) => e.id === b.entryId)?.title : b?.kind }
+  const start = (title = 'first') => { const w = flow(); w.do({ type: 'desk/deploy', mode: 'blitz', entryId: w.entry(title).id }); return w }
+
+  it('runs on focus and rest whatever a task is thought to take, and stays on it until it is cleared', () => {
+    const w = start()
+    expect([on(w), left(w), w.s.desk.block!.label]).toEqual(['first', 25, w.ledger('LGL').name])
     w.wait(12 * MIN)
-    const v = blockView(w.s, w.now)!
-    expect(v.entry?.title).toBe('first')
-    expect(v.overtimeMs).toBe(2 * MIN)
+    expect([on(w), left(w), blockView(w.s, w.now)!.overtimeMs]).toEqual(['first', 13, 0])
+    w.wait(14 * MIN)
+    expect([on(w), left(w), afterRest(w.s)!.title]).toEqual(['rest', 4, 'first'])
+    w.wait(5 * MIN)
+    expect([on(w), left(w), w.s.desk.block!.round]).toEqual(['first', 24, 2])
+    // The fourth rest is a long one, as a pomodoro's.
+    w.wait(84 * MIN)
+    expect(w.s.desk.block).toMatchObject({ kind: 'rest', durationMs: w.s.settings.longRestMin * MIN })
+  })
+
+  it('goes down the whole list as tasks are cleared, the block where it was', () => {
+    const w = start()
+    w.wait(12 * MIN)
     w.do({ type: 'entry/complete', id: w.entry('first').id })
-    expect(w.s.desk.block).toMatchObject({ entryId: w.entry('second').id, durationMs: null })
+    // The next one, not the next in its ledger.
+    expect([on(w), left(w), w.s.desk.status, w.s.desk.plan!.mode]).toEqual(['second', 13, 'running', 'blitz'])
+    w.wait(20 * MIN)
+    expect([on(w), entryTomatoes(w.s, w.entry('second').id, w.now)]).toEqual(['second', 13 / 25 + 2 / 25])
     w.do({ type: 'entry/complete', id: w.entry('second').id })
+    w.do({ type: 'entry/complete', id: w.entry('third').id })
+    w.do({ type: 'entry/complete', id: w.entry('fourth').id })
     expect(w.s.desk.status).toBe('idle')
     expect(w.events.at(-1)).toMatchObject({ type: 'sitting-end', reason: 'flow-clear' })
+  })
+
+  it('is clear only when nothing on it is open: what was picked past comes after the last', () => {
+    const w = start('fourth')
+    w.do({ type: 'entry/complete', id: w.entry('fourth').id })
+    expect(on(w)).toBe('first')
+    w.do({ type: 'entry/delete', id: w.entry('first').id })
+    expect([on(w), w.s.desk.plan!.mode]).toEqual(['second', 'blitz'])
+  })
+
+  it('finds the next one after a rest its task was cleared in, and ends when that was the last', () => {
+    for (const how of ['wait', 'skip', 'skipRest'] as const) {
+      const w = start()
+      w.wait(26 * MIN)
+      const over = () => (how === 'wait' ? w.wait(5 * MIN) : void w.do({ type: how === 'skip' ? 'desk/skip' : 'desk/skipRest' }))
+      w.do({ type: 'entry/complete', id: w.entry('first').id })
+      expect(afterRest(w.s)!.title).toBe('second')
+      const { s } = w
+      over()
+      expect([how, on(w), w.s.desk.plan!.mode], how).toEqual([how, 'second', 'blitz'])
+      const last = start()
+      last.wait(26 * MIN)
+      for (const title of ['first', 'second', 'third', 'fourth']) last.do({ type: 'entry/complete', id: last.entry(title).id })
+      expect(afterRest(last.s)).toBeNull()
+      if (how === 'wait') last.wait(5 * MIN)
+      else last.do({ type: how === 'skip' ? 'desk/skip' : 'desk/skipRest' })
+      expect([how, last.s.desk.status]).toEqual([how, 'idle'])
+      expect(last.events.at(-1)).toMatchObject({ type: 'sitting-end', reason: 'flow-clear' })
+      expect(s.desk.block!.kind).toBe('rest')
+    }
+  })
+
+  it('goes on from a task picked, from the couch and from a break, with its clock', () => {
+    const w = start()
+    w.s.tokens.push({ id: 'gift', at: w.now, amount: 5, reason: 'harvest', tomatoes: 5, sittingId: 'old' })
+    w.wait(5 * MIN)
+    w.do({ type: 'desk/select', entryId: w.entry('third').id })
+    expect([on(w), left(w), w.s.desk.plan!.mode]).toEqual(['third', 20, 'blitz'])
+    w.do({ type: 'leisure/add', title: 'Hades' })
+    w.do({ type: 'desk/select', leisureId: w.s.leisure.find((x) => x.title === 'Hades')!.id })
+    w.wait(5 * MIN)
+    expect([on(w), left(w), w.s.desk.plan!.mode]).toEqual(['leisure', 15, 'couch'])
+    w.do({ type: 'desk/switch' })
+    expect([on(w), left(w), w.s.desk.plan!.mode, 'flow' in w.s.desk.plan!]).toEqual(['third', 15, 'blitz', false])
+    w.do({ type: 'entry/complete', id: w.entry('third').id })
+    expect([on(w), left(w)]).toEqual(['fourth', 15])
+    // Picked in a rest, it is the flow's next, with a block of its own.
+    w.wait(16 * MIN)
+    w.do({ type: 'desk/select', entryId: w.entry('second').id })
+    expect([on(w), left(w), w.s.desk.plan!.mode]).toEqual(['second', 25, 'blitz'])
+  })
+
+  it('has its breaks taken back as a pomodoro has: the block, or the rest, where it was', () => {
+    const w = start()
+    w.wait(10 * MIN)
+    const { block } = structuredClone(w.s.desk)
+    w.do({ type: 'desk/skip' })
+    expect(on(w)).toBe('rest')
+    w.do({ type: 'desk/skipRest', cut: { durationMs: block!.durationMs, spentMs: 10 * MIN } })
+    expect([on(w), left(w), w.s.desk.block!.round, w.s.desk.plan!.focusCount]).toEqual(['first', 15, 1, 0])
+    w.wait(17 * MIN)
+    const rest = structuredClone(w.s.desk.block!)
+    w.do({ type: 'desk/skipRest' })
+    expect([on(w), left(w)]).toEqual(['first', 25])
+    w.do({ type: 'desk/rest', block: rest, spentMs: 2 * MIN })
+    expect([on(w), left(w), w.s.desk.plan!.mode, afterRest(w.s)!.title]).toEqual(['rest', 3, 'blitz', 'first'])
+  })
+
+  it('waits aside with its clock, on the next of the list when its task is cleared meanwhile', () => {
+    const w = start()
+    w.wait(5 * MIN)
+    w.do({ type: 'desk/deploy', mode: 'pomodoro', entryId: w.entry('fourth').id })
+    w.do({ type: 'entry/complete', id: w.entry('first').id })
+    w.do({ type: 'desk/switch' })
+    expect([on(w), left(w), w.s.desk.plan!.mode]).toEqual(['second', 20, 'blitz'])
+  })
+
+  it('gives a block that counted up, from an app before it had a timer, the end of the focus block it has got to', () => {
+    for (const [ran, end] of [[4, 25], [25, 50], [60, 75]]) {
+      const old = () => { const w = start(); w.s.desk.block!.durationMs = null; w.wait(ran * MIN); return w }
+      // It goes on as it was until somebody does something there.
+      expect(blockView(old().s, T0 + ran * MIN)).toMatchObject({ remainingMs: null, elapsedMs: ran * MIN })
+      const cleared = old()
+      cleared.do({ type: 'entry/complete', id: cleared.entry('first').id })
+      expect([on(cleared), left(cleared)]).toEqual(['second', end - ran])
+      const paused = old()
+      paused.do({ type: 'desk/pause' })
+      paused.do({ type: 'desk/resume' })
+      expect([on(paused), left(paused)]).toEqual(['first', end - ran])
+      const parked = old()
+      parked.do({ type: 'desk/deploy', mode: 'pomodoro', entryId: parked.entry('fourth').id })
+      parked.do({ type: 'desk/switch' })
+      expect([on(parked), left(parked)]).toEqual(['first', end - ran])
+    }
+    // Past an estimate it was timed against.
+    const over = start()
+    over.do({ type: 'desk/pause' })
+    over.s.desk.block!.durationMs = 10 * MIN
+    over.s.desk.bankMs = 12 * MIN
+    over.do({ type: 'desk/resume' })
+    expect([on(over), left(over)]).toEqual(['first', 13])
   })
 })
 
@@ -3112,7 +3236,7 @@ describe('what a rest leads to', () => {
   /** Runs the desk to its next rest, reads the preview, then lets the rest end: the two must agree. */
   const check = (w: ReturnType<typeof world>) => {
     while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
-    const said = afterRest(w.s, w.now)!
+    const said = afterRest(w.s)!
     const number = taskTomatoes(w.s, w.now)
     while (w.s.desk.block!.kind === 'rest') w.wait(MIN)
     const b = w.s.desk.block!
@@ -3126,11 +3250,11 @@ describe('what a rest leads to', () => {
     for (const t of ['iem', 'chore']) w.do({ type: 'entry/capture', text: `legal: ${t}` })
     const pick = (t: string) => w.do({ type: 'desk/select', entryId: w.entry(t).id, ledgerId: w.entry(t).ledgerId })
     pick('iem')
-    expect(afterRest(w.s, w.now)).toBeNull()
+    expect(afterRest(w.s)).toBeNull()
     w.wait(20 * MIN)
     pick('chore')
     expect(check(w)).toEqual({ title: 'chore', number: '0.2' })
-    expect(afterRest(w.s, w.now)).toBeNull()
+    expect(afterRest(w.s)).toBeNull()
     while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
     const before = taskTomatoes(w.s, w.now)
     w.wait(2 * MIN)
@@ -3155,6 +3279,6 @@ describe('what a rest leads to', () => {
     expect(check(w).title).toBe('civ')
     while (w.s.desk.block!.kind !== 'rest') w.wait(MIN)
     const broke = { ...w.s, tokens: [] } as MayorlyState
-    expect(afterRest(broke, w.now)).toBeNull()
+    expect(afterRest(broke)).toBeNull()
   })
 })

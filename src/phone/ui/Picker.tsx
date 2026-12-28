@@ -20,7 +20,7 @@ import { isEnter } from '../../shared/ime'
 
 const MODES: { id: Mode; label: string }[] = [
   { id: 'pomodoro', label: 'Pomodoro' },
-  { id: 'blitz', label: 'Blitz' },
+  { id: 'blitz', label: 'Flow' },
   { id: 'superset', label: 'Superset' },
 ]
 
@@ -41,9 +41,10 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   }
   const now = useNow(5000)
   const running = s.desk.status !== 'idle' && !!s.desk.block
-  // A pick during a rest starts a pomodoro (the reducer's rule), so the picker says Pomodoro then.
+  // A pick during a rest starts a pomodoro, or goes on in the flow (the reducer's rule), so the picker says so then.
   const resting = running && s.desk.block?.kind === 'rest'
-  const currentMode: Mode = resting || s.desk.plan?.mode === 'couch' ? 'pomodoro' : s.desk.plan?.mode ?? 'pomodoro'
+  const inFlow = s.desk.plan?.mode === 'blitz' || (!resting && !!s.desk.plan?.flow)
+  const currentMode: Mode = inFlow ? 'blitz' : resting || s.desk.plan?.mode === 'couch' ? 'pomodoro' : s.desk.plan?.mode ?? 'pomodoro'
   const [mode, setMode] = useState<Mode>(currentMode)
   // One list per mode, whatever was tapped before: in Superset the saved supersets, and while one
   // runs the tasks first, since a pick then takes the slot that is running.
@@ -299,7 +300,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
       <AnimatePresence initial={false}>
         {resting && (
           <motion.p key="rest-hint" className="help" style={{ padding: '14px 4px 0', overflow: 'hidden' }} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
-            A pick ends the rest and starts a pomodoro.
+            A pick ends the rest and {mode === 'blitz' ? 'goes on down the flow from there' : 'starts a pomodoro'}.
           </motion.p>
         )}
         {inSuperset && mode === 'superset' && (
@@ -316,7 +317,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
         )}
         {inSuperset && mode !== 'superset' && (
           <motion.p key="leave-set" className="help" style={{ padding: '12px 4px 0', overflow: 'hidden' }} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
-            A pick leaves {runningSet?.name || 'the superset'} and starts a {mode === 'blitz' ? 'blitz' : 'pomodoro'}.
+            A pick leaves {runningSet?.name || 'the superset'} and starts {mode === 'blitz' ? 'the flow there' : 'a pomodoro'}.
           </motion.p>
         )}
         {!inSuperset && !resting && running && s.desk.status !== 'running' && mode === currentMode && (

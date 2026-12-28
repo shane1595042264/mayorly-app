@@ -9,13 +9,15 @@ const step = (s: MayorlyState, a: Action, now: number) => reduce(s, a, { now, ne
 const clock = (at: number) => `+${Math.round((at - T0) / MIN)}`
 
 /** What somebody reads on opening the computer `opened` minutes after a block began, having closed it `shut` minutes in. */
-function told(start: (s: MayorlyState) => Action, o: { shut: number; opened: number; settings?: Partial<Settings>; coins?: number }) {
+function told(start: (s: MayorlyState) => Action, o: { shut: number; opened: number; settings?: Partial<Settings>; coins?: number; endless?: boolean }) {
   let s: MayorlyState = { ...sampleState(T0, () => `s${++n}`), entries: [], leisure: [], tokens: [], segments: [], sittings: [], supersets: [] }
   s = step(s, { type: 'settings/update', patch: { focusMin: 25, shortRestMin: 5, autoStartFocus: true, autoStartRest: true, runWhenClosed: true, ...o.settings } }, T0).state
   s = step(s, { type: 'entry/capture', text: 'legal: Report ~10' }, T0).state
   s = step(s, { type: 'leisure/add', title: 'Hades' }, T0).state
   s = { ...s, tokens: [{ id: 'gift', at: T0, amount: o.coins ?? 3, reason: 'harvest', tomatoes: 3, sittingId: 'old' }] }
   s = step(s, start(s), T0).state
+  // A block of an older app, which counts up.
+  if (o.endless) s.desk.block!.durationMs = null
   s = step(s, { type: 'desk/leave', at: T0 + o.shut * MIN }, T0 + o.shut * MIN).state
   const { state, events } = step(s, { type: 'desk/back' }, T0 + o.opened * MIN)
   return awayLine(endedIn(s, events, state), state, clock)
@@ -38,8 +40,10 @@ describe('the line for somebody coming back', () => {
     // Closed a minute after the focus ended: that end was heard, or came with the first look at the clock.
     expect(line).toMatch(/at \+30\. The next block is waiting\.$/)
   })
-  it('a blitz at its estimate, the couch, and coins that ran out', () => {
-    expect(told((s) => ({ type: 'desk/deploy', mode: 'blitz', entryId: s.entries[0].id } as Action), { shut: 4, opened: 300 })).toBe('Paused at +10.')
+  it('the flow, a block with no end, the couch, and coins that ran out', () => {
+    const flow = (s: MayorlyState) => ({ type: 'desk/deploy', mode: 'blitz', entryId: s.entries[0].id }) as Action
+    expect(told(flow, { shut: 4, opened: 300 })).toBe('Focus ended at +25, the rest at +30. The next block is waiting.')
+    expect(told(flow, { shut: 4, opened: 300, endless: true })).toBe('Paused at +25.')
     expect(told((s) => ({ type: 'desk/select', leisureId: s.leisure[0].id }), { shut: 4, opened: 300 })).toBe('Couch time ended at +25, the rest at +30. The next block is waiting.')
     expect(told((s) => ({ type: 'desk/select', leisureId: s.leisure[0].id }), { shut: 4, opened: 300, coins: 1 })).toBe('The sitting ended at +30.')
   })
@@ -61,10 +65,11 @@ describe('the line for somebody coming back', () => {
     expect(endedIn(s, [], s)).toEqual([])
   })
   it('is the same read off the log, after a launch that did not see it happen', () => {
-    const both = (start: (s: MayorlyState) => Action, o: { shut: number; settings?: Partial<Settings>; coins?: number }) => {
+    const both = (start: (s: MayorlyState) => Action, o: { shut: number; settings?: Partial<Settings>; coins?: number; endless?: boolean }) => {
       let s: MayorlyState | null = null
       const line = told((x) => { s = x; return start(x) }, { ...o, opened: 300 })
       let doc = step(s!, start(s!), T0).state
+      if (o.endless) doc.desk.block!.durationMs = null
       doc = step(doc, { type: 'desk/leave', at: T0 + o.shut * MIN }, T0 + o.shut * MIN).state
       doc = step(doc, { type: 'desk/tick' }, T0 + 300 * MIN).state
       expect(awaySince(doc.desk)).not.toBeNull()
@@ -73,7 +78,7 @@ describe('the line for somebody coming back', () => {
     }
     expect(both(report, { shut: 10 })).toContain('Focus ended at +25, the rest at +30')
     expect(both(report, { shut: 10, settings: { autoStartRest: false } })).toContain('Focus ended')
-    expect(both((s) => ({ type: 'desk/deploy', mode: 'blitz', entryId: s.entries[0].id } as Action), { shut: 4 })).toBe('Paused at +10.')
+    expect(both((s) => ({ type: 'desk/deploy', mode: 'blitz', entryId: s.entries[0].id } as Action), { shut: 4, endless: true })).toBe('Paused at +25.')
     expect(both((s) => ({ type: 'desk/select', leisureId: s.leisure[0].id }), { shut: 4, coins: 1 })).toBe('The sitting ended at +30.')
   })
   it('and has nothing of a desk nobody left, or whose block still runs', () => {

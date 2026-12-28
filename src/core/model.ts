@@ -359,7 +359,7 @@ export interface Superset {
 
 /**
  * pomodoro: one entry, focus and rest cycles (Focus To-Do).
- * blitz: run the flow top to bottom, one entry at a time, timed against its estimate (Blitzit).
+ * blitz: the flow, top to bottom, on the same cycles: an entry cleared goes on to the next on the list, whatever its ledger.
  * superset: rotate through a superset's slots automatically.
  */
 export type Mode = 'pomodoro' | 'blitz' | 'superset' | 'couch'
@@ -370,7 +370,7 @@ export interface Block {
   entryId: Id | null
   /** leisure: what is being consumed. */
   leisureId?: Id | null
-  /** null counts up with no end, used by blitz entries that have no estimate. */
+  /** null counts up with no end: only what an app from before 2026-12-27 began, whose blitz had no timer (`timed` in the reducer gives it one). */
   durationMs: Ms | null
   /** How long a tomato in it is, where the sitting began with another length: on another device, or before Focus was changed. */
   tomatoMs?: Ms
@@ -397,6 +397,8 @@ export interface Plan {
   sequence: number[]
   /** Focus blocks finished in this plan, drives the long-rest cadence. */
   focusCount: number
+  /** couch: it took a task's place in the flow, which goes on with the next task picked. */
+  flow?: true
   /** couch: the entertainment being consumed. */
   leisureId?: Id | null
 }

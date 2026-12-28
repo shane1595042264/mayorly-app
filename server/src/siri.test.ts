@@ -223,9 +223,10 @@ describe('Siri behind a locked screen: the desk', () => {
 
   it('clears what is on it, and pays for it', async () => {
     const w = world()
-    // A blitz goes on past a tomato.
+    // The flow, on its second block with a tomato behind it.
     w.mac = as(w.mac, { type: 'desk/deploy', mode: 'blitz', entryId: w.mac.entries.find((e) => e.title === 'write the report')!.id }, T0, 'mac-1')
-    const { doc, answer } = await say(w, ['done'], T0 + 26 * MIN)
+    const on = await say(w, ['pause', 'resume'], T0)
+    const { doc, answer } = await say(w, ['done'], T0 + 36 * MIN, on.doc)
     expect(answer.says).toBe('Cleared write the report. Now on do the dishes')
     expect(doc.entries.find((e) => e.title === 'write the report')!.doneAt).not.toBeNull()
     expect(balance(doc)).toBe(6)

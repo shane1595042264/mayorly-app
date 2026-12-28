@@ -9,7 +9,7 @@ It is the whole product: the entries, ledgers, desk, tomatoes and coins from [ma
 ## What it does
 
 - **Lock in on one thing.** Pick an entry or a ledger and deploy. At rest the HUD is only the founder's tomato holding one number: the countdown while a block runs, today's tomatoes when the desk is idle, with the entry's name in small type above it, cut to one line. Hover it for the whole name. On a Mac, drag the tomato to put it where you like.
-- **Continuous flow, like Blitz.** Blitz mode runs your flow top to bottom. Clear an entry and the next one is already running, timed against its own estimate. No list to go back to.
+- **The flow.** Start it and it works down your whole list on the pomodoro timer. Clear an entry and the next one is already on, inside the same block. No list to go back to.
 - **Pomodoro, like Focus To-Do.** Focus and rest cycles with a long rest every fourth, on any entry or on a ledger alone ("Dance time, no entry").
 - **Supersets: your own rotation rules.** Legal 25, Dance 20, Career 25, three rounds, five minutes of rest between, fifteen between rounds. The desk switches on its own. Order can be fixed or shuffled per round, and you choose what happens when you clear an entry mid-block.
 - **Swap in real time.** Hold or tap **Alt+T** for the Plus menu: the loadout floats in 3D with four attachment arms around it. Ledger up, entry left, mode right, orders down. Press **1-9** to jump ledgers, or click. The block timer keeps running through a swap; only the work changes.
@@ -61,7 +61,7 @@ A leading slash is an order:
 
 ```
 /ss legal 25, dance 20, career 25 x3 rest 5 rr 15     write a superset and deploy it
-/pomo dance        /blitz        /hold        /go        /skip        /stand
+/pomo dance        /flow         /hold        /go        /skip        /stand
 ```
 
 Superset options: `x3` rounds, `loop` until you stand down, `rest 5`, `rr 15` between rounds, `shuffle`, `clear-next` to jump to the next slot when an entry is cleared.

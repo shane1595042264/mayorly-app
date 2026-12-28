@@ -51,7 +51,7 @@ Writes (closed world; the ones that delete are marked destructive, so an assista
 | `mayorly_delete_entry`, `mayorly_restore_entry`, `mayorly_empty_trash` | to the trash; back from it, or open again after a clear; gone for good |
 | `mayorly_move_to_couch`, `mayorly_update_couch_item`, `mayorly_remove_couch_item` | the couch list |
 | `mayorly_create_ledger`, `mayorly_update_ledger`, `mayorly_delete_ledger` | ledgers, with `work` for the job's; a delete sends the entries to the tray, or into `merge_into` |
-| `mayorly_control_desk`, `mayorly_start_mode` | skip, skip a rest, switch back, stand down; a ledger, blitz or a superset |
+| `mayorly_control_desk`, `mayorly_start_mode` | skip, skip a rest, switch back, stand down; a ledger, the flow (`blitz`) or a superset |
 | `mayorly_save_superset`, `mayorly_delete_superset` | supersets |
 | `mayorly_market` | add, update, remove, restore, buy, undo a purchase |
 | `mayorly_add_event`, `mayorly_update_event`, `mayorly_delete_event` | the calendar; with `entry_id` an event is a pin. Planned blocks are derived, so moving one is pinning its entry |

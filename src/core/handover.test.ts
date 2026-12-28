@@ -16,6 +16,8 @@ let n = 0
 const run = (s: MayorlyState, a: Action, now: number, device: string): { state: MayorlyState; events: HudEvent[] } =>
   reduce(s, a, { now, newId: () => `n${++n}`, random: () => 0.5, device })
 const copy = (s: MayorlyState) => JSON.parse(JSON.stringify(s)) as MayorlyState
+/** On the desk as a blitz from before 2026-12-27 has it: a block that counts up, with no end. */
+const endless = (s: MayorlyState): MayorlyState => ({ ...s, desk: { ...s.desk, block: { ...s.desk.block!, durationMs: null } } })
 /** Somebody at a device does something at `now`; `asked`: an agent does, for it. */
 const act = (s: MayorlyState, device: string, now: number, a: Action, asked = false) =>
   run(run(copy(s), { type: 'desk/claim', name: device, ...(asked ? { asked } : {}) }, now, device).state, a, now, device).state
@@ -430,7 +432,7 @@ describe('taking a desk another device was last known to run', () => {
   it('counts a run from where it began, even when it was first heard of hours later', () => {
     const { s, report } = account()
     // A block without an end, on a phone since noon; the Mac opened three hours on.
-    const phone = act(s, 'phone-1', T0, { type: 'desk/deploy', mode: 'blitz' })
+    const phone = endless(act(s, 'phone-1', T0, { type: 'desk/deploy', mode: 'blitz' }))
     expect(phone.desk.block?.entryId).toBe(report)
     const heard = T0 + 180 * MIN
     const held = take(s, 'mac', heard, phone).state
@@ -721,18 +723,18 @@ describe('a desk left running on a computer that went away', () => {
     expect(leftAt(asked, at + 600 * MIN, null)).toBe(end)
     // Its computer took it up, then went: its own run again.
     expect(leftAt(asked, at + 600 * MIN, at + 7 * MIN)).toBe(at + 7 * MIN)
-    // A count-up block has no end: its estimate, or one focus block.
-    const blitz = act(mac, 'mac', at, { type: 'desk/deploy', mode: 'blitz' }, true)
+    // A block of an older app may have no end: one focus block.
+    const blitz = endless(act(mac, 'mac', at, { type: 'desk/deploy', mode: 'blitz' }, true))
     expect(blockView(blitz, at)?.remainingMs).toBeNull()
     expect(leftAt(blitz, at + 600 * MIN, T0 + 5 * MIN)).toBe(at + 25 * MIN)
     expect(leftAt(blitz, at + 600 * MIN, null)).toBe(at + 25 * MIN)
   })
 
-  it('and a blitz is followed as far as its computer told of it, a tomato at a time', () => {
+  it('and one with no end is followed as far as its computer told of it, a tomato at a time', () => {
     const { s, report } = account()
     // One tomato's worth of Report is behind it already, half of the next one too.
     const before = act(clock(act(s, 'mac', T0 - 60 * MIN, { type: 'desk/select', entryId: report }), 'mac', T0 - 60 * MIN, T0 - 60 * MIN + 12 * MIN), 'mac', T0 - 48 * MIN, { type: 'desk/standDown' })
-    const blitz = (min: number) => clock(act(before, 'mac', T0, { type: 'desk/deploy', mode: 'blitz' }), 'mac', T0, T0 + min * MIN)
+    const blitz = (min: number) => clock(endless(act(before, 'mac', T0, { type: 'desk/deploy', mode: 'blitz' })), 'mac', T0, T0 + min * MIN)
     const last = (min: number) => { const c = blitz(min); return (now: number) => leftAt(c, T0 + now * MIN, null) }
     // Up and running: what this copy has is its last tomato, sent as it ripened at 13, 38 and 63 minutes.
     for (const [sent, now] of [[0, 10], [0, 26], [13, 37], [38, 62], [63, 87], [63, 89]]) expect(last(sent)(now), `${sent} ${now}`).toBeNull()
@@ -1350,13 +1352,13 @@ describe('a session put aside, when its task is done or gone meanwhile', () => {
     }
   })
 
-  it('or, a blitz, on the next of the flow with a clock of its own, and is over with none', () => {
+  it('or, the flow, on the next of the list, its clock as it was, and is over with none', () => {
     const { s, report, dishes, hades } = account(3)
     let mac = clock(act(s, 'mac', T0, { type: 'desk/deploy', mode: 'blitz', entryId: report }), 'mac', T0, T0 + 10 * MIN)
     mac = act(mac, 'mac', T0 + 10 * MIN, { type: 'desk/deploy', mode: 'couch', leisureId: hades })
     mac = act(mac, 'mac', T0 + 12 * MIN, { type: 'entry/complete', id: report })
     const next = act(mac, 'mac', T0 + 15 * MIN, { type: 'desk/standDown' })
-    expect(next.desk).toMatchObject({ status: 'paused', bankMs: 0, block: { entryId: dishes }, plan: { mode: 'blitz' } })
+    expect(next.desk).toMatchObject({ status: 'paused', bankMs: 10 * MIN, block: { entryId: dishes }, plan: { mode: 'blitz' } })
     const none = act(act(mac, 'mac', T0 + 13 * MIN, { type: 'entry/complete', id: dishes }), 'mac', T0 + 15 * MIN, { type: 'desk/standDown' })
     expect(none.desk).toMatchObject({ status: 'idle', block: null })
   })

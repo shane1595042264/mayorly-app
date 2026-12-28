@@ -330,7 +330,7 @@ ask: only when a change cannot be made without something they did not say and yo
 {"op": "delete", "id": ...} anything with an id. A ledger's tasks go to the tray, or with "into" to another ledger. What is in the trash (t) is then gone for good
 {"op": "restore", "id": ...} back from the trash (t), or on sale again (g). {"op": "empty_trash"}
 {"op": "to_couch", "id": ...} a task becomes a couch item. {"op": "to_chores", "id": ...} a task becomes a chore. Also: repeat, day, adds_up
-{"op": "start", "id": ...} on the desk, with the clock running. Or in place of id: "ledger" to work through one, "superset", or "blitz": true for all tasks against the clock
+{"op": "start", "id": ...} on the desk, with the clock running. Or in place of id: "ledger" to work through one, "superset", or "blitz": true for the flow, all tasks one after another
 {"op": "pause"} {"op": "resume"} {"op": "skip"} (to what comes next) {"op": "skip_rest"} {"op": "switch_back"} {"op": "stand_down"} (finished for today)
 {"op": "add_event", "title": ..., "start": ...} with end or minutes; without either it takes an hour. A whole day, such as a birthday, has the day without a time as start and again as end; of several days, end is the last one. Also: note, task (an e, when it is time to work on that)
 {"op": "day_off", "day": "2026-12-24", "off": true} no work that day; false: work after all. Of several days in a row also the last, "to". Only whole days: no part of one can be taken off, and the hours in the settings are those of every week
@@ -953,6 +953,10 @@ function carriedOut(d: Draft, op: Op): Did[] {
     case 'start': {
       if (r) {
         const to = only(op, 'ecls', 'Only a task, a ledger or a superset can go on the desk')
+        if (to.kind === 'e' && op.blitz) {
+          d.do({ type: 'desk/deploy', mode: 'blitz', entryId: to.id })
+          return [{ what: entryOf(d, to.id).title, as: 'The flow, from {}', ask: 'Start the flow from {}' }]
+        }
         if (to.kind === 'e' || to.kind === 'c') {
           onDesk(to.kind === 'e' ? 'entry' : 'leisure', to.id)
           return [{ what: (to.kind === 'e' ? entryOf(d, to.id) : couchOf(d, to.id)).title, as: 'On {}', ask: 'Switch to {}' }]
@@ -964,7 +968,7 @@ function carriedOut(d: Draft, op: Op): Did[] {
       const was = d.s.desk
       d.do(a)
       if (d.s.desk.status === 'idle' || d.s.desk === was) throw new ToolError('That would not start')
-      return op.blitz ? [{ what: '', as: 'Blitz: one task after another', ask: 'Start a blitz' }]
+      return op.blitz ? [{ what: '', as: 'The flow: one task after another', ask: 'Start the flow' }]
         : round ? [{ what: d.s.supersets.find((x) => x.id === round || foldSearch(x.name) === foldSearch(round))?.name ?? 'it', as: 'The superset {} is on', ask: 'Start the superset {}' }]
         : [{ what: ((l) => (l && l !== 'tray' ? l.name : ''))(findLedger(d.s, ledger ?? '')), as: 'Working through {}', ask: 'Work through {}' }]
     }

@@ -1476,6 +1476,7 @@ describe('undo, part by part', () => {
     for (const [line, ops] of [
       ['done with it, start buy milk', [{ op: 'done', id: 'e1' }, { op: 'add', title: 'Buy milk', start: true }]], ['delete it, start the sink', [{ op: 'delete', id: 'e1' }, { op: 'start', id: 'e2' }]], ['it is a couch thing, start buy milk', [{ op: 'to_couch', id: 'e1' }, { op: 'add', title: 'Buy milk', start: true }]],
       ['done with it, start my rotation', [{ op: 'done', id: 'e1' }, { op: 'start', superset: 's1' }]], ['done with it, blitz', [{ op: 'done', id: 'e1' }, { op: 'start', blitz: true }]], ['done with it and pause', [{ op: 'done', id: 'e1' }, { op: 'pause' }]],
+      ['the flow from the sink', [{ op: 'start', id: 'e2', blitz: true }]],
     ] as const) {
       const v = shell()
       const id = v.w.entry('Write the report').id
@@ -1483,6 +1484,16 @@ describe('undo, part by part', () => {
       expect(v.w.s.desk.block?.entryId === id && v.w.s.desk.status === 'running', line).toBe(false)
       await v.voice.hear('undo')
       expect([v.said(), onDeskId(v.w.s), v.w.s.desk.status, v.w.s.desk.plan?.mode, v.w.entry('Write the report').doneAt, v.w.entry('Buy milk')], line).toEqual(['Back as it was', id, 'running', 'pomodoro', null, undefined])
+    }
+  })
+
+  it('starts the flow, from the top or from a task', async () => {
+    for (const [line, op, on, says] of [['start the flow', { op: 'start', blitz: true }, 0, 'The flow: one task after another'], ['the flow, from the sink', { op: 'start', id: 'e2', blitz: true }, 1, 'The flow, from ']] as const) {
+      const v = shell()
+      const flow = openFlow(v.w.s)
+      await v.says(line, { do: [op] })
+      expect([v.w.s.desk.plan?.mode, v.w.s.desk.block?.entryId, v.w.s.desk.block?.durationMs], line).toEqual(['blitz', flow[on].id, v.w.s.settings.focusMin * 60_000])
+      expect(v.said(), line).toContain(says)
     }
   })
 

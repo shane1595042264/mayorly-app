@@ -26,8 +26,8 @@ export const awaySince = (d: Desk): number | null =>
   d.away !== undefined && (d.device?.asked || d.away >= (d.device?.at ?? 0)) ? d.away : null
 
 /**
- * When the running block stops by itself, or null when only a person ends it. A blitz never does, unless nobody is
- * there: then it runs to its estimate, or for one focus block without one, and no further than they stayed past that.
+ * When the running block stops by itself, or null when only a person ends it. One with no end, from an app before
+ * 2026-12-27, never does, unless nobody is there: then it runs for one focus block, and no further than they stayed past that.
  */
 export function stopsAt(s: MayorlyState): number | null {
   const end = blockEndsAt(s)
@@ -69,14 +69,14 @@ export function unheld(s: MayorlyState): MayorlyState {
 /** Whether a desk stands still by `now`, its block having ended at `end`: what comes next begins by itself only as the timers of the device running it say. */
 function waitsAfter(s: MayorlyState, end: number, now: number): boolean {
   const { autoStartRest, autoStartFocus } = timersOf(s)
-  const next = peekNext(s, end)
+  const next = peekNext(s)
   if (next?.kind !== 'rest') return !next || !autoStartFocus
   return !autoStartRest || (!autoStartFocus && now >= end + (next.durationMs ?? 0))
 }
 
 /**
  * The clock of a desk held here, where it runs: how long its block has gone, and whether it has ended there, though no
- * word of that has come. A blitz goes on past its estimate, unless nobody is at that computer, and a phone, locked in a
+ * word of that has come. One with no end goes on, unless nobody is at that computer, and a phone, locked in a
  * pocket, goes on to its next block, unless that waits. Null when none is held.
  */
 export function thereNow(s: MayorlyState, now: number): { elapsedMs: number; over: boolean } | null {
@@ -420,8 +420,8 @@ function seenTo(s: MayorlyState): number {
  * when it went; one an agent started for it later runs to the end of the block that was asked for. With
  * nothing to say when it went, a block the clock ended long ago does, since a computer that is up tells of
  * that within a second: then all that is sure of its own run is that it began, or that somebody was there.
- * A blitz has no end of its own, but grows a tomato every so often, as long as its block's are, and a computer that
- * is up tells of that too.
+ * A block of an older app may have no end of its own, but grows a tomato every so often, as long as its block's are,
+ * and a computer that is up tells of that too.
  * One closed with the timer left going said so itself (awaySince), and its clock is caught up instead.
  * `patience`: how long past its end a block may go unheard of.
  */
@@ -439,7 +439,7 @@ export function leftAt(s: MayorlyState, now: number, last: number | null, patien
   if (gone && (claimed <= last || !asked)) return Math.min(end ?? Infinity, Math.max(known, last))
   if (end !== null) return now - end <= patience ? null : asked ? end : Math.min(end, known)
   if (last !== null && !gone) return null
-  // Of a blitz, what is left of its estimate, or one of its tomatoes; an agent asked for one focus block from when it did: a swap keeps the clock.
+  // Of one with no end, one of its tomatoes; an agent asked for one focus block from when it did: a swap keeps the clock.
   const tomato = timersOf(s).focusMin * 60_000
   const ripe = d.block.tomatoMs ?? s.sittings.find((x) => x.id === d.sittingId)?.tomatoMs ?? tomato
   const from = asked ? Math.max(d.runStartedAt, claimed) : d.runStartedAt

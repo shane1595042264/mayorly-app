@@ -203,7 +203,7 @@ const connectorPage = () => page('Mayorly connector', `
 <ul>
 <li>Read the desk, open entries by ledger, the ledgers, the couch list, coins, and a day's plan; search and fetch entries.</li>
 <li>File, edit, move, clear, delete and restore entries: title, notes, checklist, ledger, estimate, due time.</li>
-<li>Run the desk: start, switch, pause, skip, stand down, blitz and supersets.</li>
+<li>Run the desk: start, switch, pause, skip, stand down, the flow and supersets.</li>
 <li>Make and edit ledgers, calendar events, work days, the couch list, the market, house rules and recipes.</li>
 <li>Change settings, and add or remove AI API keys. A key is never shown back, only its last four characters.</li>
 </ul>
