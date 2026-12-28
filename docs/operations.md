@@ -25,6 +25,8 @@ curl -s https://mayorly-api-production.up.railway.app/health/deep
 
 `/health` is 200 when the server runs and reaches the database, and says which commit it is: `{"ok":true,"commit":"09889c5"}`. `commit` is null when the deploy did not say. Railway asks it before a deploy goes live and again and again after that; a server that keeps failing it is restarted by the restart policy.
 
+GitHub asks it every 15 minutes as well (`.github/workflows/uptime.yml`). When there is no good answer twice, three minutes apart, the run fails and GitHub mails whoever changed that file's schedule last; a deploy or a restart is over in less. GitHub starts such runs late when it is busy, and stops them in a repository nobody has pushed to for 60 days, so for being told within minutes there is Have somebody outside look, below.
+
 `/health/deep` writes a row and reads it back, so it also fails when the database can be read but not written (a full disk): 503, or 200 with
 
 | Field | What it is | When to look closer |
@@ -36,7 +38,7 @@ curl -s https://mayorly-api-production.up.railway.app/health/deep
 
 An answer is shared for five seconds, so asking often costs nothing. Neither page says anything about anybody.
 
-The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[feedback]`, `[apns]`, `[pocket]`, `[files]`.
+The log is on Railway: project `mayorly`, `mayorly-api`, Deployments, the active one, View logs. Lines begin with where they are from: `[api]`, `[auth]`, `[db]`, `[health]`, `[crash]`, `[siri]`, `[oauth]` (the connector), `[hooks]` (the API's webhooks), `[secrets]`, `[feedback]`, `[apns]`, `[pocket]`, `[files]`.
 
 **Crash reports.** `GET /crash`, signed in as an admin (`ADMIN_EMAILS`), lists what the apps sent, the latest first: version, commit, system, the kind of error, the frames of the stack, how often, first and last seen. A crash not seen before is also a `[crash] new in` line in the log. Kept 90 days after it was last seen.
 
@@ -48,7 +50,7 @@ Mostly the log on that computer says more, `logs/mayorly.log` in the data folder
 
 ## Backups, and how to put one back
 
-There are three, for three kinds of trouble.
+There are four, for four kinds of trouble.
 
 **1. The server's own: an account's last 30 days.** For an account whose document went wrong and was taken in by all its devices. The first write of a day keeps what the day before left (`state_history`, `server/src/history.ts`), 30 copies for each account, packed, only of days on which something changed (by UTC). They go with the account when it is deleted.
 
@@ -75,7 +77,51 @@ To put one back:
 
 Devices that were ahead of the backup notice that the server went back, and merge what they have into it. Nothing has to be done on them.
 
-**3. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`), and Export in Settings. Settings, Account and data, Copies of your tasks lists these and, signed in, the account's last 30 days (`GET /sync/history`), says what is in one and puts it back; the other devices follow. The steps above are for an account nobody can open Mayorly on.
+**3. One you make yourself: a file with the whole database in it.** For the day Railway itself is what is lost, or the project, or the volume with its backups; and to have one from before something you are about to do. It is made with `pg_dump`, Postgres' own program, so any Postgres can read it.
+
+Once, on the computer it is made on:
+
+1. `brew install libpq`. That is `pg_dump` and `pg_restore` alone, no database. The script finds them where Homebrew puts them.
+2. The disk should be encrypted: System Settings, Privacy & Security, FileVault. The file has everybody's tasks in it.
+
+Each time:
+
+1. The database has to be reachable from outside: in Railway, Postgres, Settings, Networking, Public Access. If it was off, turn it off again at the end.
+2. `cd server`
+3. `railway run --service Postgres npm run backup` makes `mayorly-<day>-<time>.dump` in `mayorly-backups` in your home folder. `-- <folder>` behind it takes another folder.
+
+It reads the database's address from `DATABASE_PUBLIC_URL`, which `railway run` gives it, and prints it nowhere, not when it fails either. The file can be opened by you alone (0600). Before it counts it is read back (`pg_restore --list`) and has to have the tables in it that make it Mayorly's; one that is not whole is thrown away and the script says so. It refuses a folder that is part of a repository.
+
+The file says until when to keep it: 89 days, since the privacy policy says that what somebody deleted is out of every backup by then. Look at an old one with `npm run backup -- --check <file>`.
+
+What is in it is as the database has it. The AI keys people sync and the secrets of webhooks are sealed, so they open only together with `ESCROW_SECRET` and `SEAL_SECRET`, or `JWT_SECRET` where those are not set. Those are Railway's variables and are not in the file: keep them where you keep passwords.
+
+To bring one back, into a new database beside the one there is:
+
+1. Railway, project `mayorly`, **Create**, **Database**, **PostgreSQL**. Give the new service a name, say `Postgres-back`, and turn Public Access on. It should be at least as new as the one the file came from.
+2. `cd server`
+3. `railway run --service Postgres-back npm run backup -- --put-back <file>`. It goes in as a whole or not at all, and into nothing but an empty database: one that has tables refuses it, so the one in use cannot be hit by mistake. If it says `unrecognized configuration parameter`, the programs are newer than that database: `brew install postgresql@16` (its number), and put `PG_BIN=$(brew --prefix postgresql@16)/bin` in front of `npm`.
+4. Look at it: in Railway, `Postgres-back`, Data, the table `users` should have as many rows as you expect.
+5. `mayorly-api`, Variables, `DATABASE_URL`: make it `${{Postgres-back.DATABASE_URL}}` and deploy. The server brings the tables up to date by itself (Tables, below).
+6. Ask `/health/deep`, then open Mayorly on a computer and look at when it last synced. Devices that were ahead of the file merge what they have into it, as after any backup.
+7. Turn Public Access off again. Take the old database away only days later.
+
+Try steps 1 to 4 once before you need them, and delete that service again.
+
+**4. On each computer.** The save and its daily copies, in `backups/` beside it (`src/main/store.ts`), and Export in Settings. Settings, Account and data, Copies of your tasks lists these and, signed in, the account's last 30 days (`GET /sync/history`), says what is in one and puts it back; the other devices follow. The steps above are for an account nobody can open Mayorly on.
+
+## Tables
+
+The tables are made and changed by the server itself as it starts, in steps (`STEPS`, `server/src/schema.ts`). The database keeps in `schema_steps` which it has had, so each runs once, in a transaction, with one server at a time (an advisory lock). A start with something to do says `[db] schema step 3 done`; one with nothing to do says nothing.
+
+- Step 1 is all the tables as they were when steps came, each statement made to be safe on a database that has them. The live one was brought up to date by running all of that at every start, so it takes step 1 with nothing changed.
+- A change is a new step at the end. One that has run anywhere is never edited: a database that has it would not hear of it. `server/src/schema.test.ts` holds each to a hash, and puts them all on the schema as it was before there were steps.
+- A step only adds: a table, a column that may be empty, an index. The server before has to run on what it leaves, or there is no going back to it. What is to go goes a release later than the last server that read it.
+- One that fails leaves nothing of itself behind. The server tries again and takes no request meanwhile, so that deploy never goes live and the one before stays. The log has why, after `[db] not ready`.
+
+```sql
+SELECT id, what, at FROM schema_steps ORDER BY id;
+```
 
 ## Limits
 
@@ -85,11 +131,16 @@ Devices that were ahead of the backup notice that the server went back, and merg
 | What the connector or Siri writes | the same, less 256 kB, so that the devices always have room to say something | the agent is told that the account is full; Siri opens Mayorly |
 | A picture or a file on a task | 10 MB each, 100 MB an account (`FILE_MAX` and `ACCOUNT_MAX`, `src/shared/files.ts`), 20 a task, 4 of an account going up at once | 413 or 429; the file stays on the device it was added on, which says so under the task and tries again now and then |
 | Documents read at once | 4 | the others wait their turn |
-| Connections to the database | 5 | requests wait: `pool.waiting` |
+| Connections to the database | 10 | requests wait: `pool.waiting` |
+| One question to the database; a transaction in which nothing happens | 30 seconds each | Postgres ends it, the request fails, and nothing of it is kept |
+| Pushes of an account (`PUT /sync/state`), all of its devices together | 60 a minute | 429 with `Retry-After`. The device keeps what it has and sends it then; an app from before this waits half a minute and longer each time |
+| The API (`/v1`, `docs/api.md`) | 600 reads and 300 changes in ten minutes for an account, a change being up to 100 tasks; 2 MB a request; 20 tokens an account | 429 with `Retry-After`, or 413 |
+| Tokens of the API that open nothing | 60 in ten minutes from one address | 429 |
+| A webhook | 10 seconds to answer; up to 100 events go in one request, and 1,000 requests may wait | the oldest go first; tried again after 10 seconds, 1, 5 and 30 minutes, then every 2 hours, and given up after a day of failing, which Settings says |
 | What a closed iPhone asks for (`POST /pocket`) | 30 a minute for a phone | 429; it keeps what it has set and asks another time |
 | Sign-ins; link codes | 30; 20 in ten minutes from one address | 429 |
 | Crash reports | 16 kB, 20 an hour from one address, 2,000 an hour and 2,000 different ones in all | 413 or 429 |
-| Feedback | 12 MB with its picture; 20 an hour and 60 a day from one account, or from one address where nobody is signed in; 100 an hour from one address in all; 60 an hour and 200 a day from everybody who is not signed in together | 413 or 429, with a sentence that says which |
+| Feedback | 12 MB with its picture, and 1 MB for the picture of somebody who is not signed in; 20 an hour and 60 a day from one account, or from one address where nobody is signed in; 100 an hour from one address in all; 60 an hour and 200 a day from everybody who is not signed in together | 413 or 429, with a sentence that says which |
 
 An address is what Railway's edge saw (`x-real-ip`), and of an IPv6 one the first half, which is one home (`addressOf`, `server/src/limits.ts`). The counts are in memory: a restart forgets them. Whoever is signed in is never kept out by what others send without an account.
 
@@ -163,9 +214,11 @@ A file somebody is missing: it is on the device it was added on until that says 
 
 **People say that their devices do not agree.** Ask what Settings, Account says on each. "Signed out": sign in again. "This account is ... MB": the limit, above. Anything else: the log at that time, then the account's copies, above.
 
+**A device says it will send later, again and again.** The account is past 60 pushes in a minute. One device writes every twenty seconds at most, so that is a loop: two devices with the same id answering each other, or a script that has somebody's sign-in. Settings, Account, Who is signed in on that account's computer says which there are. Nothing is lost by it.
+
 **An account is wrong on every device.** Its copies, above. A single task needs none of it: History on the Flow tab has everything cleared and the trash, and brings either back.
 
-**Somebody lost a device.** `GET /auth/sessions` lists who is signed in to an account and `DELETE /auth/sessions/:id` signs one out, both as that person. Until the apps show the list: Settings, Account, Sign out everywhere on a computer.
+**Somebody lost a device.** Settings, Account, Who is signed in, on any other device of theirs, lists every device, browser and assistant and signs one out. Sign out everywhere there ends all of them at once, the assistants and the API's tokens too.
 
 **The board fills up with nonsense.** The limits above hold it to 200 a day from people without an account and 60 from one with. To stop it altogether for a while, take `JIRA_TOKEN` out of `mayorly-api`'s variables: feedback then answers that it is not set up, and nothing else changes. An account that does it can be deleted by its id in the table `users`; its feedback goes with it, the tickets stay.
 
@@ -175,29 +228,65 @@ A file somebody is missing: it is on the device it was added on until that says 
 
 **A window of Mayorly that is gone.** A page that dies or stands still is started again by itself: at once the first three times, then after 1, 2, 4, 8 and 10 minutes, and a notification says so once. The log has `render-process-gone` with the reason. Reasons that come again and again are `oom` (no memory left) and `launch-failed` (often a security program on Windows).
 
-**A key was seen by somebody.** Change it at whoever gave it out, then in Railway, `mayorly-api`, Variables. A new `JWT_SECRET` signs everybody out. The AI keys people sync are sealed under `ESCROW_SECRET`, or under `JWT_SECRET` where there is no such variable: then set `ESCROW_SECRET` to the old `JWT_SECRET` at the same time, or no device can open the synced ones any more. The keys on each computer stay there either way.
+**A key was seen by somebody.** One that somebody else gave out (Google, Jira, Apple): change it there, then in Railway, `mayorly-api`, Variables. One of the server's own secrets: Changing a secret, below, and the last paragraph of it.
+
+**The log says `no secret opens`.** `[secrets] key vaults no secret opens: 4`: four accounts' vaults are sealed under a secret the server no longer has. Put it back under the same name with `_OLD` behind it, and the next start seals them anew. If it is lost: each computer still has its own AI keys, only bringing them to a new device by itself does not work for those accounts any more. Of calendar addresses it means that they go on working and that Settings cannot show them again (a new one can be made there); of webhook secrets, that those are given up, and that the person sets the address again.
 
 **A deploy stopped with a plan.** Somebody changed a setting on Railway's dashboard, or `server/.railway/railway.ts` was edited. `docs/release.md`, The server.
 
+## Changing a secret
+
+Five of the server's variables on Railway are secrets of its own. Only the first has to be there: one of the others that is not set, or is empty, is `JWT_SECRET`, which is how it was before they had names.
+
+| Variable | What it does | What still needs the old one |
+|---|---|---|
+| `JWT_SECRET` | signs the sessions of the apps | whoever is signed in, for 30 days at most: a session is renewed under the new one long before |
+| `ESCROW_SECRET` | seals the key of each account's vault of AI keys | the vaults, until they are sealed anew |
+| `SEAL_SECRET` | seals what a person is shown again and the server signs with: calendar addresses and the webhooks' secrets | those, until they are sealed anew |
+| `FLOW_SECRET` | signs a sign-in in progress, in a browser and of an assistant | whoever is in the middle of one, for 15 minutes |
+| `PUSH_SECRET` | the key pair the server signs notifications for browsers with is made of it | browsers that subscribed under it, until Mayorly is next opened there |
+
+Each has a second name with `_OLD` behind it. What is written is written under the first; what is there under the old one is still read.
+
+**To change one**, with nobody signed out and nothing lost:
+
+1. Make a new value: `openssl rand -base64 48`. Every one of its own, 32 characters at least, never the same for two.
+2. Railway, `mayorly-api`, **Variables**. Copy the value there is into a new variable with `_OLD` behind the name (`JWT_SECRET_OLD`), and put the new value under the name itself. Both in one go: Railway collects the changes and deploys once, as you press **Deploy**.
+3. Look at the log of the new start. For `ESCROW_SECRET` and `SEAL_SECRET` it says how many were sealed anew: `[secrets] key vaults sealed under the new secret: 12`. That happens at every start and once a day.
+4. Take the `_OLD` one away again, once nothing needs it any more:
+   - `JWT_SECRET_OLD` after 30 days;
+   - `ESCROW_SECRET_OLD` and `SEAL_SECRET_OLD` after a second start that says neither `sealed under the new secret` nor `no secret opens`;
+   - `FLOW_SECRET_OLD` after a day;
+   - `PUSH_SECRET_OLD` after some weeks. A browser Mayorly was not opened in until then gets no notifications until it is.
+
+**To give one that had none a value of its own** (all but `JWT_SECRET`, today): only set it. What was sealed or signed under `JWT_SECRET` is still read, since that is always tried as well, and is sealed anew under the new one. No `_OLD` is needed.
+
+**Before `JWT_SECRET` is changed for the first time** give `ESCROW_SECRET` and `SEAL_SECRET` values of their own and look at the log as in step 3. After that `JWT_SECRET` seals nothing any more and can be changed at any time. Changed without that and without `JWT_SECRET_OLD`, no new device gets the AI keys people sync.
+
+**When one was seen by somebody** the old value must not be read any more, so it gets no `_OLD`:
+
+- `JWT_SECRET`: put a new one in, alone. Everybody is signed out and signs in again; nothing on any device is lost. Whoever saw it could have signed in as anybody until then. If `ESCROW_SECRET` or `SEAL_SECRET` are not set, set each to the *old* `JWT_SECRET` in the same go, or what is sealed is lost with it; then change those two as below.
+- `ESCROW_SECRET`, `SEAL_SECRET`: whoever has it needs a copy of the database as well. Change it with `_OLD` as above, since without it what is sealed is lost, look at the log, and take `_OLD` away within minutes. If the database was seen too, the AI keys in it count as seen: tell people to change them at their makers.
+- `FLOW_SECRET`, `PUSH_SECRET`: put a new one in, alone.
+
+A copy of these belongs where you keep passwords, and nowhere in a repository or a chat. The backups do not have them.
+
 ## Only the maker can do these
 
-### Proposed: settings of the service
+### Apply the settings of the service
 
-Not applied. In `server/.railway/railway.ts`, `deploy` as it should be:
+`server/.railway/railway.ts` says since 2026-12-28 that a server that ended is started again however often, and that one asked to stop has 15 seconds for it. Railway hears of it only when it is applied, so the next `npm run deploy` stops and shows the plan:
 
-```ts
-        deploy: {
-          healthcheckPath: '/health',
-          restartPolicyType: 'ALWAYS',
-          drainingSeconds: 15,
-        },
-```
+1. `cd server && npm run deploy -- --dry-run`. The plan should have `restartPolicyType` (`ALWAYS`) and `drainingSeconds` (15) in it and nothing else.
+2. `npm run deploy -- --settings` applies it and deploys.
 
-- `restartPolicyType: 'ALWAYS'` instead of `'ON_FAILURE'` with `restartPolicyMaxRetries: 3`. Railway restarts a server that keeps failing `/health`, and it fails while the database is away: as it is now, a database gone for some minutes uses up the three restarts, and then nothing starts the server again until somebody looks. It needs a paid plan; on the free one, `'ON_FAILURE'` with `restartPolicyMaxRetries: 10` is the most there is.
-- `drainingSeconds: 15`. Railway gives an old server 0 seconds after it is asked to stop unless told otherwise, so what is being written then is cut off. The server needs 10 at most (`stop` in `server/src/index.ts`).
+- `ALWAYS`: Railway restarts a server that keeps failing `/health`, and it fails while the database is away. With `ON_FAILURE` and three tries, as it was, a database gone for some minutes used those up, and then nothing started the server again until somebody looked. It needs a paid plan; on the free one `restartPolicyType: 'ON_FAILURE'` with `restartPolicyMaxRetries: 10` is the most there is.
+- `drainingSeconds`: Railway gives an old server 0 seconds after it is asked to stop unless told otherwise, so what was being written then was cut off. The server stops taking requests, answers the ones held open, finishes what it is at and closes the database, in 10 seconds at most (`server/src/stop.ts`).
 - No `overlapSeconds`: with two servers at once a change reaches only the devices held by one of them (above).
 
-Then `cd server && npm run deploy -- --dry-run` shows the plan, and `npm run deploy -- --settings` applies it and deploys.
+### Give the secrets values of their own
+
+Changing a secret, above: `ESCROW_SECRET`, if it is not set, and `SEAL_SECRET`, then `FLOW_SECRET` and `PUSH_SECRET`. Nothing changes for anybody by it, and from then on one that was seen is one to change and not five.
 
 ### Turn on the database's backups
 
@@ -211,7 +300,7 @@ Wiping the volume deletes its backups as well. Twice a year, try one: on a backu
 
 ### Have somebody outside look whether it is up
 
-Railway does not tell anybody that a service is down, and a server cannot say so itself. Any uptime service will do; UptimeRobot's free plan looks every five minutes and sends a mail.
+Railway does not tell anybody that a service is down, and a server cannot say so itself. GitHub asks every 15 minutes and mails after the second failure (above), which may be an hour late. For minutes, any uptime service will do; UptimeRobot's free plan looks every five minutes and sends a mail.
 
 1. Make an account at uptimerobot.com.
 2. **New monitor**, type **HTTP(s)**.
@@ -232,7 +321,3 @@ All three were off on 2026-12-28. On github.com, the repository, **Settings**, t
 
 1. Railway, project `mayorly`, **Settings** at the top right, **Webhooks**.
 2. Paste the address of a Slack or Discord webhook, choose the deployment events, **Save Webhook**, then **Test Webhook**.
-
-### The commit in `/health`
-
-It is null until the deploy passes it on: `server/scripts/deploy.mjs` has to write the commit into the staged `Dockerfile`, at `ARG MAYORLY_COMMIT=""`. Until then it can be set by hand as the variable `MAYORLY_COMMIT` of the service, and is then wrong after the next deploy, so better not.

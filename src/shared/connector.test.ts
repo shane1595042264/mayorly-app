@@ -10,7 +10,7 @@ describe('how an assistant gets in', () => {
   })
   it('names the menus as the docs do', () => {
     const docs = readFileSync('docs/connector.md', 'utf8')
-    for (const menu of ['Add custom connector', 'Add custom MCP server', 'Continue with Google']) {
+    for (const menu of ['Add custom connector', 'Add custom MCP server', 'Continue with Google', 'Read and change', 'Read only']) {
       expect(docs).toContain(menu)
       expect(JSON.stringify(ASSISTANTS)).toContain(menu)
     }

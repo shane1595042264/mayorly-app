@@ -97,13 +97,17 @@ Stop sharing ends the link at once, and so does making a new one, deleting the l
 
 ## If you connect an AI assistant
 
-The Mayorly connector lets an assistant such as Claude or ChatGPT read and change your Mayorly document, after you sign in with the same Google account on a Mayorly page and agree. For that the server stores the assistant's registration (its name and where to send you back), and for each connection a record of when it was made and hashes of its access and refresh tokens, never the tokens themselves.
+The Mayorly connector lets an assistant such as Claude or ChatGPT read and change your Mayorly document, after you sign in with the same Google account on a Mayorly page and agree. On that page you choose Read and change or Read only, and one that may only read can change nothing of what stands below. For that the server stores the assistant's registration (its name and where to send you back), and for each connection a record of when it was made and hashes of its access and refresh tokens, never the tokens themselves. A registration nobody signed in with is deleted after 90 days.
 
 When the assistant calls a tool, the server reads your document and sends the assistant what the tool answers: your desk, your entries with their notes, your ledgers, couch list, coins, calendar, record and settings, as asked. Of a picture or a file on a task it is told the name, never what is in it. What the assistant does with it is under that assistant's terms. It can change whatever you can change in the app: entries, ledgers, the calendar, the couch list, the market, rules, settings and the desk. When it does, the server makes the change the way the app would and saves it as the next revision of your document, which your computers and phone pick up at their next sync. The server keeps no log of the calls beyond errors.
 
 An assistant can also list, add and remove your AI API keys. For that the server opens your key vault for the moment of the call. The assistant is told a key's provider and last four characters, never a whole key. A key you type into a chat is in that chat, under the assistant's terms, so adding it in Mayorly's Settings is the more private way.
 
 Disconnecting the connector in the assistant ends it. Sign out everywhere in Mayorly's Settings ends every connection, and deleting your account removes them with everything else.
+
+## If you make a token for the API
+
+A token you make in Settings lets a shortcut, a script or a service such as Zapier read your tasks, ledgers and desk and, unless you made it Read only, add and change tasks. The server keeps its name, a hash of it and never the token itself, whether it may change things, when you made it and when it was last used. If you give a token an address to call, the server keeps that address and the secret the calls are signed with, sealed, and tells that address of each task added, cleared, thrown away or given another title, ledger or day: its id, its title, its ledger and its days, and nothing else of it. What waits to be sent is deleted once the address has taken it, or after a day of the address not answering. Whoever runs that service or that address sees what it is sent, under their own terms. Ending a token ends all of this at once, and so do Sign out everywhere and deleting your account.
 
 ## The AI clerk, and if you add an AI key
 
