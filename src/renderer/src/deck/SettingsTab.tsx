@@ -679,7 +679,7 @@ function DataRows({ s, kind, ownDates, openNotes }: { s: MayorlyState; kind: 'el
         </div>
         {ownDates.reads && <p className="field-help">From Reminders come the open ones of every list, with their days, alarms and notes. A subtask comes as a task of its own. Nothing in Reminders is changed.</p>}
         {none && (
-          <div className="switch-rule-link" role="status">
+          <div className="switch-rule-link" style={{ marginLeft: 0 }} role="status">
             <span>{remindersWord(none, 'Mac')}</span>
             {(none.access === 'denied' || none.access === 'writeOnly') && <button className="btn" onClick={() => void bridge.dates?.openSettings('reminders')}>Open Reminders settings</button>}
           </div>
