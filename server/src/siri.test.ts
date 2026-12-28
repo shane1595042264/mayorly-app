@@ -621,7 +621,7 @@ describe('POST /siri', () => {
       it('has the line in that it asks about, and takes it out once that is answered', async () => {
         askMore.mockImplementation(later({ ask: 'What time on Friday?' }))
         const asks = await post(command('add lunch with Mike on Friday'))
-        const holds = async () => ((s) => [s.entries.filter((e) => e.title === 'lunch with Mike on Friday').length, s.calendar.events.length])((await row()).state)
+        const holds = async () => ((s) => [s.entries.filter((e) => e.title === 'lunch with Mike' && e.due).length, s.calendar.events.length])((await row()).state)
         expect([asks.body.says, asks.body.asks, await holds()]).toEqual(['What time on Friday?', true, [1, 0]])
         askMore.mockImplementation(later({ do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] }))
         const done = await post({ ...command('noon'), talk: asks.body.talk })

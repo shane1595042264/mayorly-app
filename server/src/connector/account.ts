@@ -133,7 +133,7 @@ export function deskView(doc: MayorlyState, now: number, owner = asOwner(doc, no
   const tz = zoneOf(s)
   const d = s.desk
   const v = blockView(s, at)
-  const next = afterRest(s)
+  const next = afterRest(s, at)
   const on = onDeskId(s)
   const couch = on ? s.leisure.find((x) => x.id === on) ?? null : null
   const entry = on && !couch ? s.entries.find((e) => e.id === on) ?? null : null

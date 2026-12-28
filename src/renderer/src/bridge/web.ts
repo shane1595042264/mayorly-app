@@ -21,6 +21,7 @@ import { demoVoice } from './voicedemo'
 import { permit, resolveInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { ownKeysOf, stepOf, type On } from '../../../shared/commands'
 import { makeTell } from '../../../shared/tell'
+import { makeUndo, type UndoNote } from '../../../shared/undo'
 import { IS_MAC, physicalKey } from '../lib/keys'
 import { sfx } from '../lib/sfx'
 import { demoState } from './demo'
@@ -260,6 +261,7 @@ export function createWebBridge(): Bridge {
       const st = state.desk.status
       dispatch(st === 'running' ? { type: 'desk/pause' } : { type: 'desk/resume' })
     } else if (cmd === 'skipRest') dispatch({ type: 'desk/skipRest' })
+    else if (cmd === 'undo') takeBack(false)
     else if (cmd === 'clear') {
       const c = clearing(state, Date.now())
       if (c) dispatch(c.action)
@@ -287,6 +289,19 @@ export function createWebBridge(): Bridge {
       else cmdSubs.forEach((f) => f(cmd as Command))
     }
   }
+  // What is done by hand can be taken back, as on a computer.
+  const undoSubs = new Set<(n: UndoNote) => void>()
+  const undo = makeUndo({ state: () => state, ctx: () => ({ now: Date.now(), newId, random: Math.random, device: 'web' }), act: (a) => dispatch(a), note: (n) => undoSubs.forEach((f) => f(n)) })
+  const byHand = (a: Action) => {
+    const before = state
+    dispatch(a)
+    undo.acted(a, before)
+  }
+  const takeBack = (redo: boolean) => {
+    const text = redo ? undo.redo() : undo.undo()
+    say(text)
+    return text
+  }
   /** Anything out of the list of everything (shared/commands.ts), as the shell does it. */
   const run = (id: string, value?: unknown) => {
     const step = stepOf(state, id, ON, Date.now(), value)
@@ -302,7 +317,8 @@ export function createWebBridge(): Bridge {
       const act = step.kind === 'e' ? entry && switchToAction(state, { kind: 'entry', entry }) : item && switchToAction(state, { kind: 'leisure', item })
       if (act) dispatch(act)
     } else if (step.do === 'shell') {
-      if (step.shell.startsWith('corner-')) place(cornerAnchor(area(), Number(step.shell.at(-1)) as 1 | 2 | 3 | 4, state.settings.hudScale))
+      if (step.shell === 'redo') takeBack(true)
+      else if (step.shell.startsWith('corner-')) place(cornerAnchor(area(), Number(step.shell.at(-1)) as 1 | 2 | 3 | 4, state.settings.hudScale))
       else say('Only in the desktop app')
     } else cmdSubs.forEach((f) => f(`run:${id}`))
   }
@@ -354,7 +370,9 @@ export function createWebBridge(): Bridge {
     usage,
     team: demoTeam(params.get('ai'), () => state.settings.team.on),
     getState: async () => state,
-    dispatch: async (a: Action) => dispatch(a),
+    dispatch: async (a: Action) => byHand(a),
+    undo: async (redo) => takeBack(redo === true),
+    onUndo: (fn) => sub(undoSubs, fn),
     onState: (fn) => sub(stateSubs, fn),
     onEvents: (fn) => sub(eventSubs, fn),
     onCommand: (fn) => sub(cmdSubs, fn),
@@ -362,10 +380,10 @@ export function createWebBridge(): Bridge {
     // No AI here, so only what the commands know.
     tell: makeTell({
       state: () => state, now: Date.now, pickTask: async () => null, tellMakers: async () => 'only in the desktop app',
-      act: (actions) => actions.forEach((a) => dispatch(a)),
+      act: (actions) => actions.forEach((a) => byHand(a)),
       capture: async (line, landed) => {
         const had = new Set(state.entries.map((e) => e.id))
-        dispatch({ type: 'entry/capture', text: line })
+        byHand({ type: 'entry/capture', text: line })
         landed(state.entries.filter((e) => !had.has(e.id)).map((e) => ({ type: 'entry/delete', id: e.id })))
       },
     }),

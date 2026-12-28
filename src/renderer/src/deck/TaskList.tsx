@@ -1,0 +1,311 @@
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { ArrowBendUpRight, CalendarBlank, Check, Lightning, ListChecks, Note, Play, Trash, X } from '@phosphor-icons/react'
+import {
+  entrySpentMs, entryTomatoes, putOff, span, tomorrowIn, type Action, type Entry, type EntryPatch, type Id, type MayorlyState,
+} from '@core/index'
+import { bridge } from '../bridge'
+import { isEnter } from '../../../shared/ime'
+import { cycleLedger, reveal, useListKeys, type ListKey } from '../lib/listkeys'
+import { keymapOpen, keyLabel, keysFor } from '../lib/keymap'
+import { holdMarks } from '../lib/marks'
+import { noteOrigin } from '../lib/origin'
+import { ledgerVars } from '../lib/themes'
+import { tip } from '../lib/tips'
+import { dispatch } from '../store'
+import { CueCount, CueToggle, Cues } from './Cues'
+import { DueChip, DuePop, WhenField } from './DueBox'
+import { LedgerSelect } from './LedgerSelect'
+import { NotesAndSteps } from '../hud/Drawer'
+import { Tomatoes } from './Tomatoes'
+
+// A list of tasks, wherever one stands: the flow, a ledger, a day. One row, one set of keys, and one way to change many
+// at once (MAYOR-139): v or a click on its number marks a row, Shift with the arrows or a click marks on from there, and
+// from then on every key and the strip at the foot act on all that is marked. Each act is one step, and one Undo.
+
+export interface TaskList {
+  s: MayorlyState
+  ids: Id[]
+  sel: Id | null
+  marks: ReadonlySet<Id>
+  open: Id | null
+  rename: { id: Id; n: number }
+  due: Id | 'marks' | null
+  setDue: (id: Id | 'marks' | null) => void
+  toggleOpen: (id: Id) => void
+  toggleMark: (id: Id) => void
+  unmark: () => void
+  /** A press on a row that is on no control of it: picked, marked with Cmd or Ctrl, marked on to it with Shift. */
+  press: (e: ReactMouseEvent, id: Id) => void
+  /** What a key or a button of the strip acts on. */
+  targets: Id[]
+}
+
+/** `more`: what this list does with a key itself; false for one it leaves to every list of tasks. */
+export function useTaskList(s: MayorlyState, ids: Id[], more: (k: ListKey) => boolean | void, enabled = true): TaskList {
+  const [marked, setMarked] = useState<ReadonlySet<Id>>(new Set())
+  const [open, setOpen] = useState<Id | null>(null)
+  const [rename, setRename] = useState({ id: '', n: 0 })
+  const [due, setDue] = useState<Id | 'marks' | null>(null)
+  // What is gone from the list is no longer marked.
+  const marks = useMemo(() => (ids.every((id) => !marked.has(id)) ? new Set<Id>() : new Set(ids.filter((id) => marked.has(id)))), [ids.join(), marked])
+  const now = useRef({ marks, ids })
+  now.current = { marks, ids }
+  const byId = (id: Id) => s.entries.find((e) => e.id === id)
+  const many = ids.filter((id) => marks.has(id))
+  const mark = (on: Id[], off = false) => setMarked((m) => { const next = new Set(m); for (const id of on) off ? next.delete(id) : next.add(id); return next })
+
+  const { sel, setSel } = useListKeys(ids, (k) => {
+    if (more(k) !== false) return true
+    const { action, id, index } = k
+    const list = now.current.ids
+    const { marks } = now.current
+    const to = marks.size ? list.filter((x) => marks.has(x)) : id ? [id] : []
+    const e = byId(to[0] ?? '')
+    if (action === 'list.restore') { void bridge.undo(); return true }
+    if (action === 'list.markAll') { marks.size === list.length ? setMarked(new Set()) : mark(list); return list.length > 0 }
+    if (action === 'list.markDown' || action === 'list.markUp') {
+      const next = list[index < 0 ? 0 : Math.min(Math.max(index + (action === 'list.markDown' ? 1 : -1), 0), list.length - 1)]
+      if (!next) return false
+      // Back over what was just marked lets go of it.
+      if (id && marks.has(next) && marks.has(id) && next !== id) mark([id], true)
+      else mark(id ? [id, next] : [next])
+      setSel(next)
+      return true
+    }
+    if (!e) return false
+    const patch = (p: EntryPatch) => change(to, p)
+    if (action === 'list.go') dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: id ?? e.id })
+    else if (action === 'list.mark') { if (id) mark([id], marks.has(id)); else return false }
+    else if (action === 'list.clear') {
+      if (to.length === 1) noteOrigin(document.querySelector(`[data-row="${CSS.escape(e.id)}"] [aria-label^="Clear"]`))
+      done(to, 'clear')
+    } else if (action === 'list.delete') done(to, 'delete')
+    else if (action === 'list.rename') { if (id) setRename((r) => ({ id, n: r.n + 1 })) }
+    else if (action === 'list.cues') { if (id) setOpen((o) => (o === id ? null : id)) }
+    else if (action === 'list.ledgerNext' || action === 'list.ledgerPrev') patch({ ledgerId: cycleLedger(s, e.ledgerId, action === 'list.ledgerNext' ? 1 : -1) })
+    // Its sheet has the box already.
+    else if (action === 'list.due') { if (!marks.size && open === e.id) sheetDue(e.id)?.focus(); else setDue(marks.size ? 'marks' : e.id) }
+    else if (action === 'list.later') later(s, to)
+    else if (action === 'list.rush') patch({ rush: !e.rush })
+    else if (action === 'list.estimate') document.querySelector<HTMLInputElement>(marks.size ? '.mark-strip .est' : `[data-row="${CSS.escape(e.id)}"] .est`)?.focus()
+    else return false
+    return true
+  }, enabled)
+
+  // Cmd or Ctrl with A marks them all, as anywhere.
+  useEffect(() => {
+    if (!enabled) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'a' || keymapOpen()) return
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]') || !now.current.ids.length) return
+      e.preventDefault()
+      mark(now.current.ids)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [enabled])
+
+  const any = marks.size > 0
+  useEffect(() => {
+    if (!any) return
+    holdMarks(() => setMarked(new Set()))
+    return () => holdMarks(null)
+  }, [any])
+
+  return {
+    s, ids, sel, marks, open, rename, due, setDue, targets: many.length ? many : sel ? [sel] : [],
+    toggleOpen: (id) => setOpen((o) => (o === id ? null : id)),
+    toggleMark: (id) => { mark([id], marks.has(id)); setSel(id) },
+    unmark: () => setMarked(new Set()),
+    press: (e, id) => {
+      if ((e.target as HTMLElement).closest('button, input, select, textarea, a, [role="button"], .row-sheet, .due-pop')) return
+      if (e.shiftKey && sel) {
+        const [a, b] = [ids.indexOf(sel), ids.indexOf(id)].sort((x, y) => x - y)
+        mark(ids.slice(a, b + 1))
+        window.getSelection()?.removeAllRanges()
+      } else if (e.metaKey || e.ctrlKey) mark([id], marks.has(id))
+      setSel(id)
+    },
+  }
+}
+
+const sheetDue = (id: Id) => document.querySelector<HTMLInputElement>(`[data-row="${CSS.escape(id)}"] .row-sheet-facts input`)
+const change = (ids: Id[], patch: EntryPatch) => dispatch(ids.length === 1 ? { type: 'entry/update', id: ids[0], patch } : { type: 'entry/batch', ids, patch })
+const done = (ids: Id[], to: 'clear' | 'delete' | 'couch') => dispatch(
+  ids.length > 1 || to === 'couch' ? { type: 'entry/batch', ids, to } : { type: to === 'clear' ? 'entry/complete' : 'entry/delete', id: ids[0] } as Action)
+/** Not today: off to tomorrow, a day it was due by then along with it. */
+const later = (s: MayorlyState, ids: Id[]) => dispatch({ type: 'entry/batch', ids, to: { day: tomorrowIn(Date.now(), s.settings.calendar.tz) } })
+
+/** What a row's own element needs, a plain one or one that can be dragged. */
+export function rowProps(l: TaskList, e: Entry, now: number, live: boolean) {
+  return {
+    className: `row has-cues task-row ${live ? 'live' : ''} ${l.sel === e.id ? 'is-selected' : ''} ${l.marks.has(e.id) ? 'is-marked' : ''} ${l.open === e.id ? 'expanded' : ''} ${putOff(e, now) ? 'is-put-off' : ''}`,
+    style: ledgerVars(l.s.ledgers.find((x) => x.id === e.ledgerId)),
+    'data-row': e.id,
+    'aria-current': l.sel === e.id ? ('true' as const) : undefined,
+    onClick: (ev: ReactMouseEvent) => l.press(ev, e.id),
+  }
+}
+
+/** Everything in a row: its number, which marks it, its ledger, its title and day, what it has taken, and what can be done. */
+export function TaskCells({ l, e, n, now, live, grip }: { l: TaskList; e: Entry; n: number; now: number; live: boolean; grip?: ReactNode }) {
+  const { s } = l
+  const tz = s.settings.calendar.tz
+  const marked = l.marks.has(e.id)
+  const spent = entrySpentMs(s, e.id, now)
+  const steps = e.subtasks ?? []
+  return (
+    <>
+      {grip}
+      <button type="button" className="row-n mono num dim" role="checkbox" aria-checked={marked} aria-label={`Mark ${e.title}`} title="Mark it, to change several at once" onClick={() => l.toggleMark(e.id)} {...tip('list.mark', 'mark the row, then every key acts on all that is marked')}>
+        <span className="row-n-digits">{String(n).padStart(2, '0')}</span>
+        <span className="row-n-box" aria-hidden>{marked && <Check size={12} weight="bold" />}</span>
+      </button>
+      <CueToggle open={l.open === e.id} onToggle={() => l.toggleOpen(e.id)} what="notes, checklist, dates and rules" />
+      <LedgerSelect e={e} s={s} />
+      <div className="row-main">
+        {e.clerkFiled?.confidence === 'unsure' && (
+          <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
+        )}
+        <Title e={e} tick={l.rename.id === e.id ? l.rename.n : 0} />
+        {(e.due || putOff(e, now) || e.rush || steps.length > 0 || e.notes || e.cues?.length) ? (
+          <span className="row-facts">
+            {e.rush && <span className="row-fact is-rush" title="Up next: ahead of every other on the calendar"><Lightning size={12} weight="fill" aria-hidden /> Up next</span>}
+            <DueChip e={e} now={now} tz={tz} onClick={() => l.setDue(e.id)} />
+            {steps.length > 0 && <span className="row-fact mono num" title="Its checklist"><ListChecks size={12} aria-hidden /> {steps.filter((t) => t.done).length}/{steps.length}</span>}
+            {e.notes && <span className="row-fact" title={e.notes.slice(0, 200)}><Note size={12} aria-label="Has notes" /></span>}
+            <CueCount cues={e.cues} />
+          </span>
+        ) : null}
+      </div>
+      <span className="row-time mono num">
+        <Tomatoes n={entryTomatoes(s, e.id, now)} />
+        {spent >= 60_000 ? span(spent) : ''}
+        <EstimateBox value={e.estimateMin} set={(estimateMin) => dispatch({ type: 'entry/update', id: e.id, patch: { estimateMin } })} />
+      </span>
+      <span className="row-actions">
+        <button className="icon-btn" aria-label={`When ${e.title} is due`} title="Due" onClick={() => l.setDue(e.id)} {...tip('list.due', 'say when the row is due')}>
+          <CalendarBlank size={14} />
+        </button>
+        <button className="icon-btn" aria-label={`Focus on ${e.title}`} title="Pomodoro on this entry" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })} {...tip('list.go', 'start the row you are on; j and k pick the row')}>
+          <Play size={14} />
+        </button>
+        <button className="icon-btn" aria-label={`Clear ${e.title}`} title="Clear" onClick={(ev) => { noteOrigin(ev.currentTarget); dispatch({ type: 'entry/complete', id: e.id }) }} {...tip('list.clear', 'clear the row you are on; j and k pick the row')}>
+          <Check size={14} />
+        </button>
+        <button className="icon-btn" aria-label={`Delete ${e.title}`} title="Delete" onClick={() => dispatch({ type: 'entry/delete', id: e.id })} {...tip('list.delete', 'delete the row you are on; j and k pick the row')}>
+          <Trash size={14} />
+        </button>
+      </span>
+      {l.due === e.id && <DuePop value={e.due} tz={tz} what={e.title} set={(due) => dispatch({ type: 'entry/update', id: e.id, patch: { due } })} close={() => l.setDue(null)} />}
+      {l.open === e.id && <TaskSheet s={s} e={e} live={live} />}
+    </>
+  )
+}
+
+/** The title, and the box that renames it. It begins from what it is called now, so a name changed elsewhere meanwhile is never written over. */
+function Title({ e, tick }: { e: Entry; tick: number }) {
+  const [title, setTitle] = useState<string | null>(null)
+  const start = () => setTitle(e.title)
+  useEffect(() => { if (tick) start() }, [tick])
+  if (title === null) return <span className="row-title ellipsis" onDoubleClick={start} title="Double-click to rename">{e.title}</span>
+  return (
+    <input
+      className="row-edit"
+      autoFocus
+      value={title}
+      aria-label="Name"
+      onChange={(ev) => setTitle(ev.target.value)}
+      onBlur={() => {
+        if (title.trim() && title.trim() !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
+        setTitle(null)
+      }}
+      onKeyDown={(ev) => {
+        if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
+        if (ev.key === 'Escape') setTitle(null)
+      }}
+    />
+  )
+}
+
+function EstimateBox({ value, set, label = 'Estimate in minutes', none = 'est' }: { value: number | null; set: (min: number | null) => void; label?: string; none?: string }) {
+  return (
+    <input
+      className="est"
+      type="number"
+      min={0}
+      step={5}
+      value={value ?? ''}
+      placeholder={none}
+      aria-label={label}
+      onChange={(ev) => set(ev.target.value ? Number(ev.target.value) : null)}
+      onKeyDown={(ev) => { if (isEnter(ev)) (ev.target as HTMLInputElement).blur() }}
+    />
+  )
+}
+
+/** Everything about one task, under its row: notes and a checklist, when, how long and how it is placed, and when to leave it for something else. */
+export function TaskSheet({ s, e, live }: { s: MayorlyState; e: Entry; live: boolean }) {
+  const tz = s.settings.calendar.tz
+  const patch = (p: EntryPatch) => dispatch({ type: 'entry/update', id: e.id, patch: p })
+  const box = useRef<HTMLDivElement>(null)
+  // The foot of it into view first, then its row, which matters more where the two do not fit.
+  useEffect(() => { reveal(box.current); reveal(box.current?.closest<HTMLElement>('[data-row]')?.querySelector<HTMLElement>('.row-main') ?? null) }, [])
+  return (
+    <div className="row-sheet" ref={box}>
+      <div className="row-sheet-write"><NotesAndSteps task={e} autoFocus={false} /></div>
+      <div className="row-sheet-facts">
+        <label className="sheet-field"><span>Due</span><WhenField value={e.due} set={(due) => patch({ due })} tz={tz} label="Due" /></label>
+        <label className="sheet-field"><span>Not before</span><WhenField value={e.notBefore} set={(notBefore) => patch({ notBefore })} tz={tz} label="Not before" from /></label>
+        <label className="sheet-field"><span>Takes</span><span className="sheet-min"><EstimateBox value={e.estimateMin} set={(estimateMin) => patch({ estimateMin })} /> min</span></label>
+        <label className="sheet-field"><span>Longest sitting</span><span className="sheet-min"><EstimateBox value={e.maxChunkMin ?? null} set={(n) => patch({ maxChunkMin: n ?? 0 })} label="Longest sitting in minutes" none="any" /> min</span></label>
+        <Tick on={!!e.rush} set={(rush) => patch({ rush })}>Up next, ahead of the others</Tick>
+        <Tick on={e.splittable === false} set={(on) => patch({ splittable: !on })}>In one piece on the calendar</Tick>
+        <Tick on={!!e.offCalendar} set={(offCalendar) => patch({ offCalendar })}>Off the calendar</Tick>
+      </div>
+      <Cues inRow id={e.id} title={e.title} cues={e.cues ?? []} live={live} example="stuck 20 minutes: read the hint" />
+    </div>
+  )
+}
+
+const Tick = ({ on, set, children }: { on: boolean; set: (on: boolean) => void; children: ReactNode }) => (
+  <label className="check"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span className="check-box" aria-hidden />{children}</label>
+)
+
+/** What can be done to all that is marked, at the foot of the list while anything is. */
+export function MarkStrip({ l }: { l: TaskList }) {
+  const { s, marks } = l
+  const ids = l.targets
+  const n = marks.size
+  if (!n) return null
+  const key = (id: string) => <i className="key">{keyLabel(keysFor(id, s.settings)[0] ?? '')}</i>
+  const chosen = s.entries.filter((e) => marks.has(e.id))
+  const same = <T,>(of: (e: Entry) => T): T | undefined => (chosen.every((e) => of(e) === of(chosen[0])) ? of(chosen[0]) : undefined)
+  return (
+    <div className="mark-strip" role="toolbar" aria-label={`${n} marked`}>
+      <span className="mark-count"><span className="mono num">{n}</span> marked</span>
+      <select
+        className="code-select mono"
+        aria-label="File them to"
+        value={same((e) => e.ledgerId ?? '') ?? '-'}
+        onChange={(e) => (e.target.value === '@couch' ? done(ids, 'couch') : change(ids, { ledgerId: e.target.value || null }))}
+      >
+        <option value="-" disabled>File to</option>
+        <option value="">TRAY</option>
+        {s.ledgers.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}
+        <option value="@couch">COUCH</option>
+      </select>
+      <span className="mark-due">
+        <button type="button" className="mark-do" onClick={() => l.setDue('marks')} {...tip('list.due', 'say when they are due')}><CalendarBlank size={14} /> Due {key('list.due')}</button>
+        {l.due === 'marks' && <DuePop value={same((e) => e.due ?? null)} tz={s.settings.calendar.tz} what={`${n} tasks`} set={(due) => change(ids, { due })} close={() => l.setDue(null)} />}
+      </span>
+      <button type="button" className="mark-do" onClick={() => later(s, ids)} {...tip('list.later', 'put them off to tomorrow')}><ArrowBendUpRight size={14} /> Tomorrow {key('list.later')}</button>
+      <button type="button" className="mark-do" aria-pressed={chosen.every((e) => e.rush)} onClick={() => change(ids, { rush: !chosen.every((e) => e.rush) })} {...tip('list.rush', 'put them up next')}><Lightning size={14} /> Up next {key('list.rush')}</button>
+      <label className="mark-est"><EstimateBox value={same((e) => e.estimateMin) ?? null} set={(estimateMin) => change(ids, { estimateMin })} label="Estimate for each, in minutes" /> min</label>
+      <span className="grow" />
+      <button type="button" className="mark-do" onClick={(ev) => { noteOrigin(ev.currentTarget); done(ids, 'clear') }} {...tip('list.clear', 'clear them')}><Check size={14} /> Clear {key('list.clear')}</button>
+      <button type="button" className="mark-do is-warn" onClick={() => done(ids, 'delete')} {...tip('list.delete', 'delete them')}><Trash size={14} /> Delete {key('list.delete')}</button>
+      <button type="button" className="icon-btn" aria-label="Let go of them" title="Let go of them (Esc)" onClick={l.unmark}><X size={15} /></button>
+    </div>
+  )
+}

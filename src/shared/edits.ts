@@ -1,5 +1,5 @@
 import {
-  askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
+  askedChore, balance, choreComes, choreDue, choreLate, choreNamed, choreOwed, CHORES_CAP, choresNow, choresOf, choreTitle, choreToday, cleanDay, dayOfDue, LEDGER_CAP, LEDGER_THEMES, MARKET_UNDO_MS, marketBought, onItsDay, openFlow, purchases, reduce, restSession, switchBack, switchSession, switchToAction, timersOf,
   type Action, type Chore, type Ctx, type LedgerTheme, type MayorlyState, type Mode, type Recipe, type Superset,
 } from '../core/index'
 import { choreLine, dayFor, nextText, oftenText, repeatText, whenOf, type When } from './chores'
@@ -176,6 +176,8 @@ function editEntry(d: Draft, id: string, p: EntryEdit) {
   if (p.estimate_min !== undefined) patch.estimateMin = p.estimate_min
   if (p.due !== undefined) patch.due = p.due === null ? null : parseTime(p.due, tz, 'end')
   if (p.not_before !== undefined) patch.notBefore = p.not_before === null ? null : parseTime(p.not_before, tz)
+  // One to be done on its day is, on another day, to be done on that.
+  if (patch.due !== undefined && patch.notBefore === undefined && onItsDay(cur, tz)) patch.notBefore = patch.due && dayOfDue(patch.due, tz)
   const due = patch.due !== undefined ? patch.due : cur.due
   const from = patch.notBefore !== undefined ? patch.notBefore : cur.notBefore
   if (due && from && from > due) throw new ToolError(`not_before (${local(from, tz)}) is after due (${local(due, tz)}). Change or clear one of them.`)

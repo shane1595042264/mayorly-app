@@ -153,7 +153,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const done = grown === null ? null : tomatoLabel(grown)
   // A rest counts for nothing: the sign says Rest, then what comes after it, and the number sits on
   // that name, since it is that task's and not the rest's.
-  const then = v ? afterRest(s) : null
+  const then = v ? afterRest(s, now) : null
   if (!v) {
     sign = String(dayStats(s, startOfDay(now), now).tomatoes)
     tone = 'idle'

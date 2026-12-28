@@ -19,6 +19,9 @@ export interface Filing {
   leisure?: boolean
   /** No ledger fits, and the clerk proposes one; `ledgerId` is then the closest existing one. Capture decides whether to start it. */
   newLedger?: { name: string; criterion: string; confidence: number }
+  /** When it is to be done, where the line says so. The reducer reads that itself (`readLine`), so a clerk that leaves it out loses nothing. */
+  due?: Epoch | null
+  notBefore?: Epoch | null
   /** The AI clerk's pick for one sitting on it, minutes: the entry's longest session on the calendar. */
   sessionMin?: number | null
   /** The line is something at a set time (an appointment, a meeting): it goes on the calendar as an event of yours, not into a ledger. */

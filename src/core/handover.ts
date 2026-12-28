@@ -69,7 +69,7 @@ export function unheld(s: MayorlyState): MayorlyState {
 /** Whether a desk stands still by `now`, its block having ended at `end`: what comes next begins by itself only as the timers of the device running it say. */
 function waitsAfter(s: MayorlyState, end: number, now: number): boolean {
   const { autoStartRest, autoStartFocus } = timersOf(s)
-  const next = peekNext(s)
+  const next = peekNext(s, now)
   if (next?.kind !== 'rest') return !next || !autoStartFocus
   return !autoStartRest || (!autoStartFocus && now >= end + (next.durationMs ?? 0))
 }

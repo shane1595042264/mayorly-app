@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { useDraft } from '../lib/useDraft'
 import { CaretRight, Check, Prohibit, Question, Sparkle } from '@phosphor-icons/react'
-import { choreLine, choreToday, matchLedger, parseSuperset, prefixClerk, type Action, type MayorlyState } from '@core/index'
+import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type MayorlyState } from '@core/index'
 import { oftenText } from '../../../shared/chores'
 import { looksLikeInstruction, stripInstruction, type InstructionPlan } from '../../../shared/instruct'
 import { bridge } from '../bridge'
@@ -88,7 +88,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
     return { tone: 'order', text: `Clerk: ${stripInstruction(text)}`, instruct: text }
   }
 
-  const f = prefixClerk.file(text, s.ledgers)
+  const f = readLine(text, s.ledgers, Date.now(), s.settings.calendar.tz)
   if (f.leisure) {
     return {
       tone: 'file',
@@ -103,7 +103,7 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean }): 
     return { tone: 'file', text: `Chore   ${line.title}${line.when?.repeat ? `, ${oftenText({ repeat: line.when.repeat })}` : ''}`, run, start: run }
   }
   const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
-  const est = f.estimateMin ? `   est ${f.estimateMin}m` : ''
+  const est = `${f.estimateMin ? `   est ${f.estimateMin}m` : ''}${whenSaid(f, Date.now(), s.settings.calendar.tz).replace(/^, /, '   ')}`
   // With a plan or a key, the clerk reads the line itself; the prefix is the floor, not the answer.
   const clerk = aiOn() && !ledger
   return {

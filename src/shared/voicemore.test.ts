@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balance, blockElapsed, choresOf, onDeskId, openFlow, reduce, sampleState, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { balance, blockElapsed, choresOf, onDeskId, openFlow, reduce, sampleState, titleSaid, type Action, type Ctx, type Entry, type MayorlyState } from '../core/index'
 import { stepsOf, type Room } from './meaning'
 import { hear, makeVoice, OPEN_MS, WINDOW_MS, type VoiceOptions, type VoiceReply } from './voice'
 
@@ -8,6 +8,9 @@ import { hear, makeVoice, OPEN_MS, WINDOW_MS, type VoiceOptions, type VoiceReply
 /** Wed, 23 Dec 2026, 2:10 PM in New York. */
 const T0 = Date.UTC(2026, 11, 23, 19, 10)
 const at = (iso: string) => Date.parse(`${iso}:00-05:00`)
+
+/** A task as it was said, its day in its words. */
+const said = (v: { now: { at: number } }, e: Entry) => titleSaid(e, v.now.at, 'America/New_York')
 
 function world() {
   let n = 0
@@ -885,7 +888,7 @@ describe('a request of its own, said to a question', () => {
     const line = 'lunch with Mike on Friday'
     const other = { ask: 'What time on Saturday?', answers: false }
     const dinner = { do: [{ op: 'add_event', title: 'Dinner with Sam', start: '2026-12-26T19:00', minutes: 60 }], answers: true }
-    const lines = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => e.title === line).length
+    const lines = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => said(v, e) === line).length
     const v = await asks(`add ${line}`)
     await v.says('put dinner with Sam on Saturday', other)
     expect([v.said(), lines(v)]).toEqual(['What time on Saturday?', 1])
@@ -1052,7 +1055,7 @@ describe('a line to add that an AI has a question about', () => {
     await v.says(`add ${line}`, { ask: 'What time on Friday?' })
     return v
   }
-  const lines = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => e.title === line).length
+  const lines = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => said(v, e) === line).length
 
   it('is added as it was said when nobody answers: by its time, a command, sleep or being turned off', async () => {
     for (const [how, end] of [
@@ -1111,7 +1114,7 @@ describe('a line to add that an AI has a question about', () => {
 
   it('is one in any words, whatever else is up, and whatever becomes of it', async () => {
     const free = 'oh I have to buy milk on Friday'
-    const milk = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => e.title === 'buy milk on Friday').length
+    const milk = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => said(v, e) === 'buy milk on Friday').length
     for (const then of [null, '{}', 'what?', JSON.stringify({ ask: 'What time on Friday?' })]) for (const up of ['nothing', 'a letter', 'which one']) {
       const v = shell()
       if (up === 'a letter') await v.says('tell the makers it is lovely', { do: [{ op: 'feedback', text: 'It is lovely.' }] })
@@ -1214,7 +1217,7 @@ describe('a line to add that an AI has a question about', () => {
   })
 
   it('is one line where it is said again, or whole this time', async () => {
-    const all = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => /lunch|IEM/i.test(e.title)).map((e) => e.title)
+    const all = (v: ReturnType<typeof shell>) => v.w.s.entries.filter((e) => /lunch|IEM/i.test(e.title)).map((e) => said(v, e))
     const late = (v: ReturnType<typeof shell>) => (v.now.at += 2 * OPEN_MS, v.voice.late(), all(v))
     const v = await asks()
     await v.says(`add ${line}`, { ask: 'What time on Friday?', answers: false })

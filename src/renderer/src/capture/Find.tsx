@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { MagnifyingGlass, Plus } from '@phosphor-icons/react'
-import { balance, findTasks, COUCH_COINS_PER_TOMATO, recentTasks, type FoundTask, type MayorlyState } from '@core/index'
+import { balance, dueText, findTasks, COUCH_COINS_PER_TOMATO, recentTasks, type FoundTask, type MayorlyState } from '@core/index'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
 import { dispatch } from '../store'
 import { plan } from './Capture'
@@ -149,7 +149,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
                 <li {...props}>
                   <span className="find-code">{ledger?.code ?? 'TRAY'}</span>
                   <span className="find-title">{row.entry.title}</span>
-                  <span className="find-meta">{onDesk ? 'On the desk' : row.entry.estimateMin ? `${row.entry.estimateMin}m` : ''}</span>
+                  <span className="find-meta">{onDesk ? 'On the desk' : [row.entry.due ? dueText(row.entry.due, Date.now(), s.settings.calendar.tz).text : '', row.entry.estimateMin ? `${row.entry.estimateMin}m` : ''].filter(Boolean).join(', ')}</span>
                 </li>,
               )
             })}

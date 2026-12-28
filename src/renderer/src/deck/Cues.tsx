@@ -14,9 +14,9 @@ import { current, dispatch } from '../store'
 // words say (`entry/watch`).
 
 /** The caret that opens a row's rules; Space does the same on the selected row. */
-export function CueToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export function CueToggle({ open, onToggle, what = 'context switch rules' }: { open: boolean; onToggle: () => void; what?: string }) {
   return (
-    <button className="icon-btn" aria-expanded={open} aria-label={open ? 'Hide context switch rules' : 'Show context switch rules'} title="Context switch rules" onClick={onToggle}>
+    <button className="icon-btn" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${what}`} title={`${what[0].toUpperCase()}${what.slice(1)}`} onClick={onToggle}>
       {open ? <CaretDown size={14} /> : <CaretRight size={14} />}
     </button>
   )

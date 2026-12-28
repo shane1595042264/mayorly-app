@@ -98,7 +98,7 @@ function SwitchWhen({ task, example }: { task: Pick<Entry, 'id' | 'cues'>; examp
 }
 
 /** Notes and a checklist, the same under an entry and a couch item. */
-function NotesAndSteps({ task }: { task: Pick<Entry, 'id' | 'notes' | 'subtasks'> }) {
+export function NotesAndSteps({ task, autoFocus = true }: { task: Pick<Entry, 'id' | 'notes' | 'subtasks'>; autoFocus?: boolean }) {
   return (
     <>
       <Notes key={task.id} id={task.id} text={task.notes ?? ''} />
@@ -107,6 +107,7 @@ function NotesAndSteps({ task }: { task: Pick<Entry, 'id' | 'notes' | 'subtasks'
         items={(task.subtasks ?? []).map((t) => t.text)}
         done={(task.subtasks ?? []).map((t) => t.done)}
         placeholder="A step"
+        autoFocus={autoFocus}
         onAdd={(text) => dispatch({ type: 'entry/subtask-add', id: task.id, text })}
         onEdit={(i, text) => dispatch({ type: 'entry/subtask-edit', id: task.id, subId: task.subtasks![i].id, text })}
         onToggle={(i) => dispatch({ type: 'entry/subtask-toggle', id: task.id, subId: task.subtasks![i].id })}
@@ -140,12 +141,14 @@ function Lines(props: {
   items: string[]
   done?: boolean[]
   placeholder: string
+  /** The cursor goes into its last box as it opens; so it does in the drawer. */
+  autoFocus?: boolean
   onAdd: (text: string) => void
   onEdit: (i: number, text: string) => void
   onToggle?: (i: number) => void
   onDelete: (i: number) => void
 }) {
-  const { items, done, placeholder, onAdd, onEdit, onToggle, onDelete } = props
+  const { items, done, placeholder, autoFocus = true, onAdd, onEdit, onToggle, onDelete } = props
   const [draft, setDraft] = useState('')
   return (
     <ol className="drawer-lines">
@@ -165,7 +168,7 @@ function Lines(props: {
       <li className="drawer-line drawer-add">
         <Plus size={13} className="drawer-plus" aria-hidden />
         <input
-          autoFocus
+          autoFocus={autoFocus}
           value={draft}
           placeholder={placeholder}
           spellCheck={false}

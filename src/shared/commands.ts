@@ -196,6 +196,7 @@ export const HOTKEY_LABELS: readonly (readonly [HotkeyAction, string])[] = [
   ['switch', 'Switch tasks: tap for the last one, hold for the list'],
   ['clear', 'Clear what is on the desk, a task or a couch item; in a rest, its chore is done'],
   ['chore', 'Another chore than the one a rest asks for'],
+  ['undo', 'Undo what was done last: a task cleared, deleted, moved or changed'],
   ['move', 'Move the tomato by keyboard'],
   ['drawer', 'Quick drawer for what is on the desk'],
   ['schedule', 'The schedule: the deck on the Calendar'],
@@ -217,14 +218,14 @@ export const HOTKEY_LABELS: readonly (readonly [HotkeyAction, string])[] = [
 const HOTKEY_WORDS: Partial<Record<HotkeyAction, string>> = {
   plus: 'wheel, change task, pick', capture: 'add a task, new task, inbox, quick add, write down', find: 'search, look for', ask: 'claude, chatgpt, gemini, question', deck: 'open mayorly, main window, dashboard',
   pause: 'pause, stop the timer, continue, unpause', skipRest: 'break, back to work', hide: 'hide the tomato, show, disappear', switch: 'last task, go back, alt tab, previous', clear: 'done, finish, complete, check off',
-  chore: 'next chore, different', move: 'drag, position', drawer: 'notes, subtasks, checklist, details', schedule: 'calendar, plan, week', scheduled: 'what now, what should I do, next',
+  chore: 'next chore, different', undo: 'take back, bring back, restore, mistake, oops', move: 'drag, position', drawer: 'notes, subtasks, checklist, details', schedule: 'calendar, plan, week', scheduled: 'what now, what should I do, next',
   switchLog: 'history, why did it switch', immersive: 'full screen, zen, focus mode', voice: 'sleep, wake up, microphone, mute me', webOff: 'browser, chrome, extension', palette: 'command palette, commands, anything',
 }
 
 // ---- What can be done ----
 
 /** What only the shell of a computer can do. */
-export type Shell = 'sync' | 'update' | 'export' | 'import' | 'folder' | 'quit' | 'eyes' | 'sort' | 'corner-1' | 'corner-2' | 'corner-3' | 'corner-4'
+export type Shell = 'sync' | 'update' | 'export' | 'import' | 'folder' | 'quit' | 'eyes' | 'sort' | 'redo' | 'corner-1' | 'corner-2' | 'corner-3' | 'corner-4'
 /** Somewhere in the deck, a key pressed once it is there, and a section of Settings looked for by its title. */
 export interface Page { tab: Tab; area?: AreaId; press?: string; title?: string; card?: 'keymap' | 'news' | 'feedback' }
 
@@ -263,6 +264,7 @@ export const DEEDS: Record<string, Deed> = {
   },
   'do:sort': { title: 'Sort the tray', group: 'Desk', words: 'clerk, inbox, file, auto-classify, ai', shell: 'sort' },
   'do:eyes': { title: 'Eye break now', group: 'Desk', words: '20 20 20, look away, black screen, try', shell: 'eyes' },
+  'do:redo': { title: 'Do again what was undone', group: 'Desk', words: 'redo, undo the undo', shell: 'redo' },
   'do:trash': { title: 'Empty the trash', group: 'Lists', words: 'delete for good', sure: 'Everything in the trash goes for good. Enter again.', act: (s) => (s.trash.length ? { type: 'trash/empty' } : 'The trash is empty') },
 
   'new:event': go('New event', { tab: 'Calendar', press: 'cal.new' }, 'calendar, meeting, appointment, add', 'New'),

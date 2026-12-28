@@ -1392,21 +1392,21 @@ describe('the clerk and the calendar', () => {
   it('a tray line read as an event becomes one, and waits in the trash as the task', () => {
     const w = world()
     w.do({ type: 'entry/capture', text: 'haircut friday 10am' })
-    const e = w.entry('haircut friday 10am')
+    const e = w.entry('haircut')
     const start = T0 + 72 * HOUR
     w.do({ type: 'entry/toEvent', id: e.id, start, end: start + HOUR / 2, log: "calendar 'haircut friday 10am' (clerk, test, from the tray)" })
     expect(w.s.entries.some((x) => x.id === e.id)).toBe(false)
     expect(w.s.trash.map((t) => t.id)).toEqual([e.id])
-    expect(w.s.calendar.events).toEqual([expect.objectContaining({ title: 'haircut friday 10am', origin: 'user', start, end: start + HOUR / 2 })])
+    expect(w.s.calendar.events).toEqual([expect.objectContaining({ title: 'haircut', origin: 'user', start, end: start + HOUR / 2 })])
     w.do({ type: 'entry/restore', id: e.id })
-    expect(w.entry('haircut friday 10am').ledgerId).toBeNull()
+    expect(w.entry('haircut').ledgerId).toBeNull()
   })
 
   it('a line on the desk, worked on or cleared stays a task', () => {
     const w = world()
     const start = T0 + 72 * HOUR
     w.do({ type: 'entry/capture', text: 'call the bank at 4', start: true })
-    const onDesk = w.entry('call the bank at 4')
+    const onDesk = w.entry('call the bank')
     w.do({ type: 'entry/toEvent', id: onDesk.id, start, end: start + HOUR })
     w.wait(60_000)
     w.do({ type: 'desk/standDown' })
@@ -1453,7 +1453,8 @@ describe('house rules', () => {
     expect(w.s.houseRules).toHaveLength(1)
     expect(w.s.houseRules[0].text).toBe('Entries like "battle prep drills" go to Dance, not Career.')
     expect(w.entry('battle prep drills').clerkFiled).toBeUndefined()
-    // Moving it again is the user's own business, not a correction of the clerk.
+    // Moving it again some time later is the user's own business, not a correction of the clerk.
+    w.wait(10 * 60_000)
     w.do({ type: 'entry/update', id: e.id, patch: { ledgerId: car.id } })
     expect(w.s.houseRules).toHaveLength(1)
   })

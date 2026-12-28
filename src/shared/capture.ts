@@ -1,4 +1,4 @@
-import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState } from '@core/index'
+import { brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type Filing, type MayorlyState, dueText, titleSaid } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -156,7 +156,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       if (!quiet) say({ phase: 'working', text: `Clerk is sorting the tray, ${tray.length} ${tray.length === 1 ? 'entry' : 'entries'}` })
       let filed: Awaited<ReturnType<typeof clerk.fileMany>>
       try {
-        filed = await clerk.fileMany(tray.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts(tray.map((e) => e.title)))
+        filed = await clerk.fileMany(tray.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) })), engine.state.ledgers, rules(), opts(tray.map((e) => e.title)))
       } catch (err) {
         console.warn('[clerk] could not sort the tray:', err instanceof Error ? err.message : String(err))
         if (!quiet) say({ phase: 'done', text: 'The clerk could not reach its model. The tray stays as it is.' })
@@ -238,7 +238,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     if (sweeping) return scheduleRetry()
     sweeping = true
     try {
-      const filed = await clerk.fileMany(waiting.map((e) => ({ id: e.id, title: e.title })), engine.state.ledgers, rules(), opts(waiting.map((e) => e.title)))
+      const filed = await clerk.fileMany(waiting.map((e) => ({ id: e.id, title: titleSaid(e, Date.now(), tz()) })), engine.state.ledgers, rules(), opts(waiting.map((e) => e.title)))
       const done = await apply(filed)
       // Said by name, as a captured line is: where each one went once the model answered.
       if (done.moved.length === 1 && done.waiting.length === 0) say({ phase: 'done', text: `'${short(done.moved[0].title)}' went ${done.moved[0].to}` })
@@ -398,13 +398,12 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const r = lands(filing ? { ...action, filing } : action)
     const added = engine.state.entries.find((x) => !before.has(x.id))
     const ledger = added?.ledgerId ? engine.state.ledgers.find((l) => l.id === added.ledgerId) : null
-    const title = short(filing?.title ?? text.trim())
+    const title = short(added?.title ?? filing?.title ?? text.trim())
     const event = filing?.event && !added ? engine.state.calendar.events.find((x) => x.start === filing.event!.start && x.title === filing.title.slice(0, 160)) : null
     const said = filing?.leisure ? `'${title}' is entertainment: on the couch list`
       : filing?.chore && !added ? choreSaid(filing.title, had)
       : event ? `'${title}' is on the calendar, ${whenLabel(event.start, tz())}`
-      : ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}`
-      : `'${title}' stays in the tray`
+      : `${ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${added?.due ? `, due ${dueText(added.due, Date.now(), tz()).text}` : ''}`
     say({ phase: 'done', text: said })
     void sweepTray({ quiet: true, said, skip: added?.id })
     return r

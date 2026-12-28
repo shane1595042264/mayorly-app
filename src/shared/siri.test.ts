@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { emptyState, onDeskId, reduce, sampleState, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { emptyState, onDeskId, reduce, sampleState, titleSaid, type Action, type Ctx, type Entry, type MayorlyState } from '../core/index'
 import { actOnPhone } from './away'
 import { stepsOf, type Room } from './meaning'
 import { askSiri, SIRI_TASKS, siriTasks, talkOf, type SiriAnswer, type SiriCommand, whereIs } from './siri'
@@ -8,6 +8,9 @@ import { VOICE_START, type Choice } from './voice'
 
 const T0 = Date.UTC(2026, 11, 21, 15, 0)
 type Asked = Omit<Partial<SiriCommand>, 'id'> | string
+
+/** A task as it was said, its day in its words. */
+const said = (w: { now: number; s: MayorlyState }, e: Entry) => titleSaid(e, w.now, w.s.settings.calendar.tz)
 
 /** An iPhone with the lease on its desk, the dishes in the tray and two Baldur's Gates on the couch. */
 function world(o: { coins?: number; clerk?: (words: string, options: Choice[]) => Promise<number | null>; ai?: string | null; then?: object | null } = {}) {
@@ -70,11 +73,12 @@ function world(o: { coins?: number; clerk?: (words: string, options: Choice[]) =
   ] as Action[]) w.run(a)
   w.run({ type: 'desk/claim', name: 'iPhone' })
   w.run({ type: 'desk/select', entryId: w.id('Review lease renewal'), ledgerId: w.s.entries.find((e) => e.title === 'Review lease renewal')!.ledgerId })
+  w.s = { ...w.s, settings: { ...w.s.settings, calendar: { ...w.s.settings.calendar, tz: 'UTC' } } }
   return w
 }
 
 describe('Siri: a longer request', () => {
-  const entry = (w: ReturnType<typeof world>, title: string) => w.s.entries.find((e) => e.title === title)
+  const entry = (w: ReturnType<typeof world>, title: string) => w.s.entries.find((e) => said(w, e) === title)
 
   it('does what it comes to, says what that was, and takes it back', async () => {
     const w = world({ ai: 'more', then: { do: [{ op: 'edit', id: '{Do the dishes}', estimate_min: 45, notes: 'Mind the glasses' }] } })
@@ -199,7 +203,7 @@ describe('Siri: a longer request', () => {
       w.run({ type: 'entry/delete', id: w.id('gone') })
       const r = await w.ask({ kind: 'add', text: 'lunch with Mike on Friday' })
       expect([r.says, r.asks, r.options, w.talk.window], JSON.stringify(then)).toEqual(['Added to the tray: lunch with Mike on Friday', undefined, undefined, null])
-      expect(w.s.entries.filter((e) => e.title === 'lunch with Mike on Friday')).toHaveLength(1)
+      expect(w.s.entries.filter((e) => said(w, e) === 'lunch with Mike on Friday')).toHaveLength(1)
       await w.ask('undo')
       expect(entry(w, 'lunch with Mike on Friday')).toBeUndefined()
     }
@@ -214,7 +218,7 @@ describe('Siri: a longer request', () => {
       return w
     }
     const noon = { do: [{ op: 'add_event', title: 'Lunch with Mike', start: '2026-12-25T12:00', minutes: 60 }] }
-    const lines = (w: ReturnType<typeof world>) => [w.s.entries.filter((e) => e.title === line).length, w.s.calendar.events.length]
+    const lines = (w: ReturnType<typeof world>) => [w.s.entries.filter((e) => said(w, e) === line).length, w.s.calendar.events.length]
     // Answered, it is what was made of it, also after a second question.
     let w = await asks()
     w.then = { ask: 'In the morning?' }
@@ -242,9 +246,9 @@ describe('Siri: a longer request', () => {
     expect(lines(w)).toEqual([1, 0])
     // Changed itself, it is what they wanted; and a picked answer counts as a spoken one.
     w = await asks()
-    w.then = { do: [{ op: 'edit', id: `{${line}}`, title: 'Lunch with Mike', due: '2026-12-25' }] }
+    w.then = { do: [{ op: 'edit', id: '{lunch with Mike}', title: 'Lunch with Mike', due: '2026-12-25' }] }
     await w.ask('just put it down for that day')
-    expect(entry(w, 'Lunch with Mike')).toBeDefined()
+    expect(entry(w, 'Lunch with Mike on Friday')).toBeDefined()
     // Another line with a question of its own leaves the first where it is.
     w = await asks()
     w.then = { ask: 'What time on Saturday?' }
@@ -282,7 +286,7 @@ describe('Siri: a longer request', () => {
   })
 
   it('has it once, said again or whole this time, and two lines as two', async () => {
-    const lunch = (w: ReturnType<typeof world>) => w.s.entries.filter((e) => /lunch|dinner/.test(e.title)).map((e) => e.title)
+    const lunch = (w: ReturnType<typeof world>) => w.s.entries.filter((e) => /lunch|dinner/.test(e.title)).map((e) => said(w, e))
     const asks = async () => {
       const w = world({ ai: 'more', then: { ask: 'What time on Friday?' } })
       await w.ask('add lunch with Sam on Friday')
@@ -422,7 +426,7 @@ describe('Siri: a longer request', () => {
   it('asks again after what was no answer, and does another request beside it without losing the first', async () => {
     const w = world({ ai: 'more', then: { ask: 'What time on Friday?' } })
     await w.ask('add lunch with Mike on Friday')
-    const line = w.s.entries.at(-1)!.title
+    const line = said(w, w.s.entries.at(-1)!)
     w.then = { say: 'You have 3 coins.', answers: false }
     expect(await w.ask('how many coins do I have')).toMatchObject({ says: 'You have 3 coins. What time on Friday?', asks: true })
     w.then = { do: [{ op: 'edit', id: '{Do the dishes}', estimate_min: 20 }], answers: false }
@@ -476,7 +480,7 @@ describe('Siri: a longer request', () => {
     expect(await w.says('remind me on Sunday to call my mom')).toBe('Added to the tray: call my mom on Sunday. It will not ring')
     expect(await w.says({ kind: 'add', text: 'water the plants every Friday' })).toBe('Added to the tray: water the plants every Friday')
     w.then = {}
-    expect(await w.says('add a card for Dana by Monday')).toBe('Added to the tray: a card for Dana by Monday')
+    expect(await w.says('add a card for Dana by Tuesday')).toBe('Added to the tray: a card for Dana by tomorrow')
   })
 
   it('does the rest of the breath as well, and only its part as the longer one', async () => {
@@ -793,7 +797,7 @@ describe('Siri: a command', () => {
     for (const text of ['remind me in 5 minutes', 'set a reminder for 5 minutes']) expect(await w.says(text), text).toMatch(/^Nothing was added. Say/)
     expect([w.s.entries.length, w.desk()]).toEqual([n, 'Review lease renewal, running'])
     // Time as part of a task is one.
-    for (const [text, title] of [['add an hour of reading', 'an hour of reading'], ['add 30 minutes of guitar', 'guitar'], ['add meeting minutes', 'meeting minutes'], ['add call mom in 10 minutes', 'call mom in 10 minutes'], ['add time sheet', 'time sheet']]) {
+    for (const [text, title] of [['add an hour of reading', 'an hour of reading'], ['add 30 minutes of guitar', 'guitar'], ['add meeting minutes', 'meeting minutes'], ['add call mom in 10 minutes', 'call mom'], ['add time sheet', 'time sheet']]) {
       await w.says(text)
       expect(w.s.entries.at(-1)!.title, text).toBe(title)
     }
@@ -854,7 +858,7 @@ describe('Siri: a command', () => {
     for (const said of ['Add a task', 'New task in Mayorly', 'add it', 'add something', 'Add', 'remind me']) expect(await w.says(said), said).toBe('Nothing was added. Say "add" and the task')
     for (const text of ['  ', 'legal:', '?', 'never mind', 'nothing']) expect(await w.says({ kind: 'add', text }), text).toBe('Nothing was added. Say "add" and the task')
     expect(w.s.entries).toHaveLength(n)
-    expect(await w.says('remind me in 10 minutes to check the oven')).toBe('Added to the tray: check the oven in 10 minutes. It will not ring')
+    expect(await w.says('remind me in 10 minutes to check the oven')).toBe('Added to the tray: check the oven at 3:11 PM. It will not ring')
   })
 
   it('takes the desk from the computer that runs it, as a tap on the phone does', async () => {

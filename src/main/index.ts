@@ -15,6 +15,7 @@ import { modelName } from '../shared/ask'
 import { makeCapture } from '../shared/capture'
 import type { Room } from '../shared/meaning'
 import { makeTell } from '../shared/tell'
+import { makeUndo } from '../shared/undo'
 import { INSTRUCT_SYSTEM, instructContext, parseInstruction, permit, resolveInstruction, stripInstruction, type InstructionPlan } from '../shared/instruct'
 import { dayKey, machineZone, recipeRunsOn, wallClock } from '../shared/windows'
 import { watchAgents } from './agents'
@@ -681,6 +682,18 @@ function boot() {
     },
     tellMakers: (text) => (session ? toMakers({ text, screenshot: null }).then(() => null, (err) => (err instanceof Error ? err.message : String(err))) : Promise.resolve('sign in first, in Settings, Account')),
   })
+  // What is done by hand can be taken back: a task cleared, forty moved. The deck shows a line of it, the pet says what came of it.
+  const undo = makeUndo({
+    state: () => engine.state, ctx: () => ({ now: Date.now(), newId: randomUUID, random: Math.random, device: engine.deviceId }),
+    act: (a) => engine.act(a, { cause: 'you', via: 'Undone' }), note: (n) => send(IPC.undoNote, n),
+  })
+  engine.onAct((action, before) => undo.acted(action, before))
+  const takeBack = (redo: boolean) => {
+    const text = redo ? undo.redo() : undo.undo()
+    say({ phase: 'done', text })
+    return text
+  }
+  ipcMain.handle(IPC.undo, (_e, redo: unknown) => takeBack(redo === true))
   ipcMain.handle(IPC.tell, (_e, text: unknown, picked: unknown) => tell(String(text ?? '').slice(0, 1000), typeof picked === 'string' ? picked : undefined))
   // The trial that sets the level for starting a ledger goes to the log, line by line.
   clerk.onTuned = (lines) => {
@@ -1269,6 +1282,7 @@ function boot() {
     immersive: opens(() => overlay.toggleImmersive()),
     clear: clearDesk,
     chore: otherChore,
+    undo: () => takeBack(false),
     schedule: opens(() => command('schedule')),
     scheduled: goScheduled,
     gaming: toggleGaming,
@@ -1296,6 +1310,7 @@ function boot() {
     quit: () => app.quit(),
     eyes: () => eyes.now(),
     sort: () => void sweepTray(),
+    redo: () => takeBack(true),
     'corner-1': () => overlay.snap(1), 'corner-2': () => overlay.snap(2), 'corner-3': () => overlay.snap(3), 'corner-4': () => overlay.snap(4),
   }
   /** Anything out of the list of everything (shared/commands.ts): from the box, or from a shortcut of its own. */

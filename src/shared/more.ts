@@ -8,7 +8,7 @@
  * undoes it. voice.ts runs it. Every sentence about what was done is made here from the state, never by the AI.
  */
 import {
-  askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
+  askedChore, balance, choreComes, choreDue, choreNamed, choreOver, choresDone, choresOf, choreToday, cut, entryTomatoes, foldSearch, isPhone, LEDGER_THEMES, leisureSpentMs, MARKET_UNDO_MS, mergeSettings, onItsDay, openFlow, purchases, startAction, switchToAction, TRASH_KEEP_MS, wordsOf,
   type Action, type CalEvent, type Ctx, type DeepPartial, type Entry, type Id, type LeisureItem, type MayorlyState, type Recipe, type Settings, type VoiceSettings,
 } from '../core/index'
 import { sameValue } from '../core/same'
@@ -267,7 +267,7 @@ const OF_EFFECTS = /\b(?:effects?|impacts?|animations?|waves?|ripples?|tsunami|s
 const keyText = (k: string, mac?: boolean | null) => (mac === null ? k.replace(/\bAlt\b/g, 'Option or Alt') : mac ? k.replace(/\bAlt\b/g, 'Option').replace(/\bCtrl\b/g, 'Control') : k)
 /** What each shortcut is for. */
 const KEYS: Record<string, string> = {
-  plus: 'the swap menu', capture: 'Capture', find: 'Find', palette: 'Do anything, the box with every action and setting', deck: 'the deck', pause: 'pause and resume', skipRest: 'skipping a rest', hide: 'hiding Mayorly', switch: 'switching tasks', clear: 'clearing a task', chore: 'another chore in a rest', move: 'moving the tomato', drawer: 'the quick drawer', schedule: 'the calendar', scheduled: 'what is scheduled', gaming: 'gaming mode', switchLog: 'the switch log', immersive: 'Immersive', tips: 'tips', tipsForce: 'force mode for tips', voice: 'voice', voiceTalk: 'its questions out loud', webOff: "the browser's triggers", eyes: 'the eye break',
+  plus: 'the swap menu', capture: 'Capture', find: 'Find', palette: 'Do anything, the box with every action and setting', deck: 'the deck', pause: 'pause and resume', skipRest: 'skipping a rest', hide: 'hiding Mayorly', switch: 'switching tasks', clear: 'clearing a task', chore: 'another chore in a rest', undo: 'undoing what was done last', move: 'moving the tomato', drawer: 'the quick drawer', schedule: 'the calendar', scheduled: 'what is scheduled', gaming: 'gaming mode', switchLog: 'the switch log', immersive: 'Immersive', tips: 'tips', tipsForce: 'force mode for tips', voice: 'voice', voiceTalk: 'its questions out loud', webOff: "the browser's triggers", eyes: 'the eye break',
   ruleAiPrompt: 'the AI prompt rule', ruleStreamDeath: 'the streamer rule', ruleStreamAd: 'the ad break rule', ruleStreamOpen: 'the opened stream rule', ruleStreamMute: 'the muting rule', ruleLeaguePlay: 'the League rule', ruleBg3Loading: "the Baldur's Gate rule",
 }
 /** And each effect. */
@@ -1181,7 +1181,8 @@ function edited(d: Draft, op: Op, r: Ref, tz: string, now: number): Did[] {
       if (due && wallClock(due, tz).minutes !== 24 * 60 - 1) rest.due = keptTime(rest.due, due, tz)
       if (rest.due === undefined) delete rest.due
       const [end, from] = [rest.due === undefined ? due : rest.due && edits.parseTime(rest.due as string, tz, 'end'), rest.not_before === undefined ? ('notBefore' in was ? was.notBefore : null) : rest.not_before && edits.parseTime(rest.not_before as string, tz)] as (number | null)[]
-      if (end && from && from > end) throw new ToolError(rest.not_before === undefined ? `${was.title} is not to be started before ${sayDay(from, now, tz)}, so it cannot be due ${sayDay(end, now, tz)}` : `${was.title} ${end < now ? 'was' : 'is'} due ${sayDay(end, now, tz)}, so it cannot wait until ${sayDay(from, now, tz)}`)
+      // One to be done on its day goes to the other day whole (edits.ts).
+      if (end && from && from > end && !(isTask && rest.not_before === undefined && onItsDay(was as Entry, tz))) throw new ToolError(rest.not_before === undefined ? `${was.title} is not to be started before ${sayDay(from, now, tz)}, so it cannot be due ${sayDay(end, now, tz)}` : `${was.title} ${end < now ? 'was' : 'is'} due ${sayDay(end, now, tz)}, so it cannot wait until ${sayDay(from, now, tz)}`)
       const all = { ...rest, ...(checklist ? { checklist: (checklist as string[]).map((text) => ({ text })) } : {}), ...(position !== undefined ? { position: placeOf(position) } : {}), ...(rest.ledger === null ? { ledger: 'tray' } : {}) }
       if (isTask) edits.updateEntry(d, r.id, all as edits.EntryEdit)
       else edits.updateCouchItem(d, r.id, all as edits.DrawerEdit)

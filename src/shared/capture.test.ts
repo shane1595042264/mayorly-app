@@ -213,12 +213,12 @@ describe('saying where a captured line went', () => {
     const clerk = { enabled: () => true, canFile: () => true, fileEntry: vi.fn(async () => ({ ...ask, title: 'Haircut' })), fileMany: vi.fn(async (rows: { id: string }[]) => new Map(rows.map((r) => [r.id, ask]))) } as unknown as AiClerk
     const { captureLine, sweepTray } = makeCapture(engine, clerk, (n) => said.push(n.text))
     await captureLine('add a haircut to the calendar thursday')
-    const e = engine.state.entries.find((x) => x.title === 'add a haircut to the calendar thursday')!
+    const e = engine.state.entries.find((x) => x.title === 'add a haircut to the calendar')!
     expect(e.ledgerId).toBeNull()
     expect(said.at(-1)).toContain('with no time said: it waits in the tray')
     await sweepTray()
     expect(engine.state.entries.find((x) => x.id === e.id)?.ledgerId).toBeNull()
-    expect(said.at(-1)).toBe("The clerk left the tray as it is. Waiting for a time: 'add a haircut to the calendar thurs…' on Thu, Dec 24")
+    expect(said.at(-1)).toBe("The clerk left the tray as it is. Waiting for a time: 'add a haircut to the calendar' on Thu, Dec 24")
   })
 
   describe('of a line said to Siri', () => {
@@ -238,7 +238,8 @@ describe('saying where a captured line went', () => {
       const going = captureLine(line, false, (u) => undo.push(u), 5_000)
       await vi.advanceTimersByTimeAsync(5_000)
       await going
-      const there = (title: string) => engine.state.entries.find((e) => e.title === title)
+      // By its words, the day in them or out of them by now.
+      const there = (title: string) => engine.state.entries.find((e) => title.startsWith(e.title))
       const then = { entry: there(line), undo: undo[0] }
       meanwhile?.(engine, undo[0])
       await vi.advanceTimersByTimeAsync(20_000)

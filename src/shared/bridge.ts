@@ -1,4 +1,5 @@
 import type { Told } from './tell'
+import type { UndoNote } from './undo'
 import type { GoogleAccount } from './gcal'
 import type { PlanId } from './ai/plans'
 import type { TeamView } from './team'
@@ -485,6 +486,10 @@ export interface Bridge {
   run(id: string, value?: unknown): void
   /** Asked for in one's own words, typed (shared/tell.ts); `picked`: a task out of those it asked about. */
   tell(text: string, picked?: string): Promise<Told>
+  /** Takes back what was done last by hand, or does it again; what was said of it. */
+  undo(redo?: boolean): Promise<string>
+  /** Something was done by hand that can be taken back, or was just taken back. */
+  onUndo(fn: (n: UndoNote) => void): () => void
   /** What the clerk is doing right now, for the pet to say. */
   onClerk(fn: (n: ClerkNotice) => void): () => void
   onClerkAsk(fn: (q: ClerkQuestion) => void): () => void
@@ -727,6 +732,8 @@ export const IPC = {
   hotkeysHold: 'mayorly:hotkeys-hold',
   run: 'mayorly:run',
   tell: 'mayorly:tell',
+  undo: 'mayorly:undo',
+  undoNote: 'mayorly:undo-note',
   keyGuard: 'mayorly:key-guard',
   keyGuardGet: 'mayorly:key-guard-get',
   birthdaysGet: 'mayorly:birthdays-get',

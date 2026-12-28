@@ -1,4 +1,4 @@
-import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, type Action, type Id, type MayorlyState } from '../core/index'
+import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, titleSaid, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
 import { asSaid, digitsOf } from './numbers'
 import { deskEnd } from './switchlog'
@@ -166,7 +166,7 @@ const isDone = (a: Done | null, b: Done) => a?.at === b.at && a.says === b.says 
 
 /** A line that is on the list as it was said, since nobody answered what she asked about it, and the way back from it; null when it is gone. */
 function asItWasSaid(s: MayorlyState, undo: Action[], at: number): Done | null {
-  const title = undo.map((a) => titleOf(s, [a])).filter(Boolean).join('. ')
+  const title = undo.map((a) => titleOf(s, [a], at)).filter(Boolean).join('. ')
   return title ? { at, undo, says: `Took back: ${title}`, did: `Added ${title}` } : null
 }
 
@@ -231,7 +231,7 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
       const landed = await landing[nth]
       // As it was filed, and with whatever else was to be said of it. What is on the couch or a chore already is not put there twice.
       const plain = prefixClerk.file(r.line, shell.state().ledgers)
-      return landed && !landed.undo.length ? `Already ${plain.chore ? 'a chore' : 'on the couch'}: ${plain.title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? []) ?? r.line}${r.says.slice(`Added: ${r.line}`.length)}`
+      return landed && !landed.undo.length ? `Already ${plain.chore ? 'a chore' : 'on the couch'}: ${plain.title || r.line}` : `Added${landed?.where ? ` to ${landed.where}` : ''}: ${titleOf(shell.state(), landed?.undo ?? [], shell.now()) ?? r.line}${r.says.slice(`Added: ${r.line}`.length)}`
     }
     // Sleep, and an answer to nothing: for a computer, which listens by itself.
     if (r.kind === 'say') return r.says === 'Never mind' ? refused : r.own ? 'That is for a computer that listens' : after ? r.says.replace(/^Already on /, 'On ') : r.says
@@ -266,7 +266,7 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
     const did = goesOn(soOf(window)) ? doneOf(window) : ''
     const made = told.flatMap(({ reply }) => (reply.kind === 'act' && reply.ops && goesOn(reply.ops.so) ? reply.ops.list : []))
     const not = told.flatMap(({ reply }) => (reply.kind === 'act' && reply.ops?.not) || [])
-    const title = (undo: Action[]) => undo.map((a) => titleOf(at, [a])).filter(Boolean).join('. ')
+    const title = (undo: Action[]) => undo.map((a) => titleOf(at, [a], shell.now())).filter(Boolean).join('. ')
     /** She asks about it still, or that part could not be done: it stays as it was said. */
     const waits = (a: Action) => (made.length ? !nothingOf(not, title([a]), at) && nothingOf(made, title([a]), at) : window?.kind === 'more' && goesOn(window.so) && !covers([did], title([a])))
     // The question is over, and nothing came of it: said, and "undo" is of that.
@@ -487,12 +487,14 @@ export function siriTasks(s: MayorlyState): SiriTask[] {
 }
 
 /** What a line just added is called now, by what would take it back. */
-function titleOf(s: MayorlyState, undo: Action[]): string | null {
+function titleOf(s: MayorlyState, undo: Action[], now: number): string | null {
   const a = undo[0]
   if (a?.type === 'leisure/delete') return s.leisure.find((l) => l.id === a.id)?.title ?? null
   if (a?.type === 'calendar/event-delete') return s.calendar.events.find((e) => e.id === a.id)?.title ?? null
   if (a?.type === 'chore/remove') return s.chores.find((c) => c.id === a.id)?.title ?? null
-  return a?.type === 'entry/delete' ? (s.entries.find((e) => e.id === a.id)?.title ?? null) : null
+  const e = a?.type === 'entry/delete' ? s.entries.find((x) => x.id === a.id) : undefined
+  // Its day is said with it: that was read out of the words.
+  return e ? titleSaid(e, now, s.settings.calendar.tz) : null
 }
 
 /** Where a line just added is now, by what would take it back: its ledger's name, the tray, the couch, the chores or the calendar. */

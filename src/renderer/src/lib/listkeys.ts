@@ -146,8 +146,10 @@ export function reveal(el: Element | null) {
   const b = box.getBoundingClientRect()
   // Room for anything stuck to the top of the box (the market's notice line), as it declares.
   const pad = 8 + (parseFloat(getComputedStyle(box).scrollPaddingTop) || 0)
+  // And for what stands at its foot (the strip for marked rows).
+  const foot = 8 + (parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0)
   if (r.top < b.top + pad) box.scrollTop -= b.top + pad - r.top
-  else if (r.bottom > b.bottom - pad) box.scrollTop += r.bottom - (b.bottom - pad)
+  else if (r.bottom > b.bottom - foot) box.scrollTop += r.bottom - (b.bottom - foot)
 }
 
 /** The ledger after (or before) this one, the tray included, round and round. */

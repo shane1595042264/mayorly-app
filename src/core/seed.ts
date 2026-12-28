@@ -13,6 +13,8 @@ export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   find: 'Alt+F',
   // Everything there is to do or set, in one box.
   palette: 'Alt+K',
+  // What was done last by hand, taken back.
+  undo: 'Alt+U',
   // Ask an AI, with the screen as it is (MAYOR-132).
   ask: 'Alt+O',
   deck: 'Alt+M',

@@ -23,6 +23,8 @@ import { WhatsNew } from './WhatsNew'
 import { Feedback } from './Feedback'
 import { onFeedback, takeFeedback, type FeedbackAsk } from '../lib/feedback'
 import { tip } from '../lib/tips'
+import { dropMarks } from '../lib/marks'
+import { UndoBar } from './UndoBar'
 
 const TABS = ['Flow', 'Calendar', 'Shelf', 'Chores', 'Record', 'AI', 'Settings'] as const
 /** Leisure has no tab of its own: it is behind the sofa in the Shelf's room, and asked for by its name as the tabs are. */
@@ -101,11 +103,16 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
         if (e.key === 'Escape') (typing as HTMLElement).blur()
         return
       }
-      if (e.altKey || e.ctrlKey || e.metaKey) return
       const st = current()
       const a = st ? actionFor(e, 'deck', st.settings) : null
+      if (a === 'deck.undo' || a === 'deck.redo') {
+        e.preventDefault()
+        void bridge.undo(a === 'deck.redo')
+        return recordUse(a)
+      }
+      if (e.altKey || e.ctrlKey || e.metaKey) return
       const i = TABS.indexOf(under(remembered))
-      if (a === 'deck.close') close()
+      if (a === 'deck.close') dropMarks() || close()
       else if (a === 'deck.prevTab') setTab(TABS[(i + TABS.length - 1) % TABS.length])
       else if (a === 'deck.nextTab') setTab(TABS[(i + 1) % TABS.length])
       else if (a === 'deck.keymap') setKeymap(true)
@@ -191,6 +198,7 @@ export function Deck({ s, close, kind }: { s: MayorlyState; close: () => void; k
           {tab === 'AI' && <AiTab s={s} />}
           {tab === 'Settings' && <SettingsTab s={s} kind={kind} openKeymap={() => setKeymap(true)} openNotes={openNotes} />}
         </motion.div>
+        <UndoBar s={s} />
         {keymap && <Keymap s={s} close={() => setKeymap(false)} />}
         {news && <WhatsNew build={news} close={closeNotes} />}
         {feedback && !news && <Feedback shot={feedback.shot} close={() => setFeedback(null)} />}

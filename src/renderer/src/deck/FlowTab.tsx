@@ -1,23 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
-import { ArrowCounterClockwise, Check, DotsSixVertical, Play, Rocket, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, DotsSixVertical, Play, Rocket, Sparkle } from '@phosphor-icons/react'
 import {
-  entrySpentMs, entryTomatoes, formatSuperset, openFlow, prefixClerk, span, startOfDay, type Entry, type Id, type MayorlyState,
+  entrySpentMs, entryTomatoes, formatSuperset, openFlow, readLine, span, startOfDay, whenSaid, type Entry, type Id, type MayorlyState,
 } from '@core/index'
 import { bridge } from '../bridge'
 import { hotkeyLabel } from '../lib/keys'
-import { cycleLedger, useListKeys } from '../lib/listkeys'
-import { noteOrigin } from '../lib/origin'
 import { ArtIcon, Pixel } from '../lib/Pixel'
 import { aiReads, dispatch, useAi, useNow } from '../store'
-import { ledgerVars } from '../lib/themes'
 import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
-import { CueCount, CueToggle, Cues } from './Cues'
-import { LedgerSelect } from './LedgerSelect'
 import { Supersets } from './Supersets'
 import { tip } from '../lib/tips'
-import { isEnter } from '../../../shared/ime'
+import { MarkStrip, rowProps, TaskCells, useTaskList, type TaskList } from './TaskList'
 
 /**
  * What the desk can run: the flow, top to bottom, and beside it the supersets, which go round ledgers. A superset is
@@ -35,7 +30,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
   useEffect(() => setIds(flow.map((e) => e.id)), [key])
 
   const [draft, setDraft] = useState('')
-  const filing = draft.trim() ? prefixClerk.file(draft, s.ledgers) : null
+  const filing = draft.trim() ? readLine(draft, s.ledgers, now, s.settings.calendar.tz) : null
   const filedTo = s.ledgers.find((l) => l.id === filing?.ledgerId)
 
   const today = startOfDay(now)
@@ -57,47 +52,16 @@ export function FlowTab({ s }: { s: MayorlyState }) {
     }
   }
 
-  // The keyboard: j and k pick a row, the list keys act on it.
-  const [rename, setRename] = useState({ id: '', n: 0 })
-  const [open, setOpen] = useState<string | null>(null)
-  const { sel } = useListKeys(ids, ({ action, id, index }) => {
-    if (action === 'list.new') {
-      document.getElementById('flow-add')?.focus()
-      return true
-    }
-    if (action === 'list.blitz') {
-      if (flow.length) dispatch({ type: 'desk/deploy', mode: 'blitz' })
-      return true
-    }
-    if (action === 'list.sort') {
-      if (clerkOn && trayCount > 0 && !sorting) void autoClassify()
-      return true
-    }
-    if (action === 'list.history') {
-      setHistory('')
-      return true
-    }
-    if (action === 'list.market') {
-      setSets('last')
-      return true
-    }
-    const e = id ? byId.get(id) : undefined
-    if (!e) return false
-    if (action === 'list.go') dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })
-    else if (action === 'list.clear') {
-      noteOrigin(document.querySelector(`[data-row="${CSS.escape(e.id)}"] [aria-label^="Clear"]`))
-      dispatch({ type: 'entry/complete', id: e.id })
-    }
-    else if (action === 'list.delete') dispatch({ type: 'entry/delete', id: e.id })
-    else if (action === 'list.rename') setRename((r) => ({ id: e.id, n: r.n + 1 }))
-    else if (action === 'list.cues') setOpen((o) => (o === e.id ? null : e.id))
-    else if (action === 'list.ledgerNext' || action === 'list.ledgerPrev') {
-      dispatch({ type: 'entry/update', id: e.id, patch: { ledgerId: cycleLedger(s, e.ledgerId, action === 'list.ledgerNext' ? 1 : -1) } })
-    } else if (action === 'list.moveDown') {
-      if (index < ids.length - 1) dispatch({ type: 'entry/move', id: e.id, toIndex: index + 1 })
-    } else if (action === 'list.moveUp') {
-      if (index > 0) dispatch({ type: 'entry/move', id: e.id, toIndex: index - 1 })
-    } else return false
+  // The keyboard: j and k pick a row, the list keys act on it, or on all that is marked (TaskList.tsx).
+  const list = useTaskList(s, ids, ({ action, id, index }) => {
+    if (action === 'list.new') document.getElementById('flow-add')?.focus()
+    else if (action === 'list.blitz') { if (flow.length) dispatch({ type: 'desk/deploy', mode: 'blitz' }) }
+    else if (action === 'list.sort') { if (clerkOn && trayCount > 0 && !sorting) void autoClassify() }
+    else if (action === 'list.history') setHistory('')
+    else if (action === 'list.market') setSets('last')
+    else if (id && action === 'list.moveDown') { if (index < ids.length - 1) dispatch({ type: 'entry/move', id, toIndex: index + 1 }) }
+    else if (id && action === 'list.moveUp') { if (index > 0) dispatch({ type: 'entry/move', id, toIndex: index - 1 }) }
+    else return false
     return true
   }, history === null && sets === null)
 
@@ -136,6 +100,7 @@ export function FlowTab({ s }: { s: MayorlyState }) {
           <p className="field-help">
             {filing ? (filing.chore ? 'Goes to the chores' : filing.leisure ? 'Goes to the couch list' : filedTo ? `Files to ${filedTo.code} ${filedTo.name}` : 'Lands in the tray, no ledger named') : 'Prefix a ledger (legal:) or tag one (#dnc). Add ~30 for minutes.'}
             {filing?.estimateMin ? `, est ${filing.estimateMin}m` : ''}
+            {filing ? whenSaid(filing, now, s.settings.calendar.tz) : ''}
           </p>
         </form>
 
@@ -153,11 +118,12 @@ export function FlowTab({ s }: { s: MayorlyState }) {
             {ids.map((id, i) => {
               const e = byId.get(id)
               return e ? (
-                <Row key={id} e={e} s={s} index={i} live={live === id} selected={sel === id} renameTick={rename.id === id ? rename.n : 0} now={now} onDrop={() => dispatch({ type: 'entry/move', id, toIndex: ids.indexOf(id) })} expanded={open === id} onToggle={() => setOpen((o) => (o === id ? null : id))} />
+<Row key={id} l={list} e={e} n={i + 1} live={live === id} now={now} onDrop={() => dispatch({ type: 'entry/move', id, toIndex: ids.indexOf(id) })} />
               ) : null
             })}
           </Reorder.Group>
         )}
+        <MarkStrip l={list} />
       </section>
 
       <aside className="flow-side">
@@ -219,78 +185,14 @@ function SupersetList({ s, open }: { s: MayorlyState; open: (id: Id | 'new') => 
   )
 }
 
-function Row({ e, s, index, live, selected, renameTick, now, onDrop, expanded, onToggle }: { e: Entry; s: MayorlyState; index: number; live: boolean; selected: boolean; renameTick: number; now: number; onDrop: () => void; expanded: boolean; onToggle: () => void }) {
+function Row({ l, e, n, live, now, onDrop }: { l: TaskList; e: Entry; n: number; live: boolean; now: number; onDrop: () => void }) {
   const controls = useDragControls()
-  const [editing, setEditing] = useState(false)
-  const [title, setTitle] = useState(e.title)
-  // The rename key: each press opens the title for editing.
-  useEffect(() => {
-    if (renameTick) setEditing(true)
-  }, [renameTick])
-  const spent = entrySpentMs(s, e.id, now)
-  const est = e.estimateMin
-
   return (
-    <Reorder.Item value={e.id} dragListener={false} dragControls={controls} onDragEnd={onDrop} className={`row has-cues ${live ? 'live' : ''} ${selected ? 'is-selected' : ''} ${expanded ? 'expanded' : ''}`} style={ledgerVars(s.ledgers.find((l) => l.id === e.ledgerId))} data-row={e.id} aria-current={selected ? 'true' : undefined} as="li">
-      <span className="grip" role="button" onPointerDown={(ev) => controls.start(ev)} aria-label="Drag to reorder">
-        <DotsSixVertical size={16} />
-      </span>
-      <span className="row-n mono num dim">{String(index + 1).padStart(2, '0')}</span>
-      <CueToggle open={expanded} onToggle={onToggle} />
-      <LedgerSelect e={e} s={s} />
-      {e.clerkFiled?.confidence === 'unsure' && (
-        <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
-      )}
-      {editing ? (
-        <input
-          className="row-edit"
-          autoFocus
-          value={title}
-          onChange={(ev) => setTitle(ev.target.value)}
-          onBlur={() => {
-            setEditing(false)
-            if (title.trim() && title !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
-          }}
-          onKeyDown={(ev) => {
-            if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
-            if (ev.key === 'Escape') {
-              setTitle(e.title)
-              setEditing(false)
-            }
-          }}
-        />
-      ) : (
-        <span className="row-title ellipsis" onDoubleClick={() => setEditing(true)} title="Double-click to rename">
-          {e.title}
-          <CueCount cues={e.cues} />
-        </span>
-      )}
-      <span className="row-time mono num">
-        <Tomatoes n={entryTomatoes(s, e.id, now)} />
-        {spent >= 60_000 ? span(spent) : ''}
-        <input
-          className="est"
-          type="number"
-          min={0}
-          step={5}
-          value={est ?? ''}
-          placeholder="est"
-          aria-label="Estimate in minutes"
-          onChange={(ev) => dispatch({ type: 'entry/update', id: e.id, patch: { estimateMin: ev.target.value ? Number(ev.target.value) : null } })}
-        />
-      </span>
-      <span className="row-actions">
-        <button className="icon-btn" aria-label={`Focus on ${e.title}`} title="Pomodoro on this entry" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })} {...tip('list.go', 'start the row you are on; j and k pick the row')}>
-          <Play size={14} />
-        </button>
-        <button className="icon-btn" aria-label={`Clear ${e.title}`} title="Clear" onClick={(ev) => { noteOrigin(ev.currentTarget); dispatch({ type: 'entry/complete', id: e.id }) }} {...tip('list.clear', 'clear the row you are on; j and k pick the row')}>
-          <Check size={14} />
-        </button>
-        <button className="icon-btn" aria-label={`Delete ${e.title}`} title="Delete" onClick={() => dispatch({ type: 'entry/delete', id: e.id })} {...tip('list.delete', 'delete the row you are on; j and k pick the row')}>
-          <Trash size={14} />
-        </button>
-      </span>
-      {expanded && <Cues inRow id={e.id} title={e.title} cues={e.cues ?? []} live={live} example="stuck 20 minutes: read the hint" />}
+    <Reorder.Item value={e.id} dragListener={false} dragControls={controls} onDragEnd={onDrop} {...rowProps(l, e, now, live)}>
+      <TaskCells
+        l={l} e={e} n={n} now={now} live={live}
+        grip={<span className="grip" role="button" onPointerDown={(ev) => controls.start(ev)} aria-label="Drag to reorder"><DotsSixVertical size={16} /></span>}
+      />
     </Reorder.Item>
   )
 }

@@ -4,6 +4,14 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## Change many tasks at once, say when, and undo
+
+- Mark several tasks and change them together: click a row's number, or press v, or Shift with the arrows. A strip at the bottom then files them, sets a day, moves them to tomorrow, clears or deletes them, all in one go. A marks every one, Esc lets go.
+- Say the day as you add something: "send the form by friday 5pm", "call the plumber tomorrow", "sort photos next week". Mayorly takes the day out of the title and keeps it as the due date, and every list shows it. A task for a later day waits its turn: the flow skips it until then. <!-- phone: Say the day as you add something: "send the form by friday 5pm", "call the plumber tomorrow". Mayorly takes the day out of the title and keeps it as the due date. A task for a later day waits until then. -->
+- d on a row sets its day, z moves it to tomorrow, ! puts it up next. Space opens everything about it: notes, checklist, days, how long, and its switch rules.
+- Undo. Option+U (Alt+U on a PC) takes back what you did last, from anywhere: a cleared task, a deleted one, a move, a rename. Inside the deck Cmd+Z works too, and a line with Undo shows after each change.
+- Renaming a task no longer writes an old name over one changed on another device, and moving a task past a ledger on the way to the right one teaches the clerk nothing wrong.
+
 ## One key for everything
 
 - Option+K (Alt+K on a PC) opens Do anything: every setting, page, ledger, task and action in one box. Type what you want. "focus 45" sets it, "sound off" turns it off, and other words find it too: "make the letters bigger".

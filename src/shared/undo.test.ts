@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { emptyState, epochOf, onDeskId, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
+import { makeUndo, type UndoNote } from './undo'
+
+const T0 = Date.UTC(2026, 11, 28, 15, 30)
+const TZ = 'America/New_York'
+function world(...titles: string[]) {
+  let n = 0
+  const base = emptyState()
+  const notes: UndoNote[] = []
+  const w = {
+    s: { ...base, settings: { ...base.settings, calendar: { ...base.settings.calendar, tz: TZ } } } as MayorlyState,
+    now: T0,
+    ctx: (): Ctx => ({ now: w.now, newId: () => `id${++n}`, random: () => 0.5, device: 'mac' }),
+    /** As the app does what the clerk or the clock does. */
+    run: (a: Action) => { w.s = reduce(w.s, a, w.ctx()).state },
+    /** As somebody does it; the next one is another moment. */
+    act: async (...list: Action[]) => { for (const a of list) { const before = w.s; w.run(a); undo.acted(a, before) } await Promise.resolve(); w.now += 10_000 },
+    id: (t: string) => [...w.s.entries, ...w.s.leisure].find((e) => e.title === t)!.id,
+    open: () => w.s.entries.filter((e) => e.doneAt === null).map((e) => e.title),
+    notes, says: () => notes.at(-1)?.says,
+  }
+  const undo = makeUndo({ state: () => w.s, ctx: w.ctx, act: w.run, note: (x) => notes.push(x) })
+  w.run({ type: 'ledger/create', name: 'Work', code: 'WRK', glyph: 'briefcase', criterion: '' } as Action)
+  for (const title of titles) w.run({ type: 'entry/add', title, ledgerId: null, estimateMin: null })
+  return Object.assign(w, { undo })
+}
+
+describe('undo of what is done by hand', () => {
+  it('brings back what was cleared or deleted, where it stood, and does it again', async () => {
+    const w = world('one', 'two', 'three')
+    await w.act({ type: 'entry/complete', id: w.id('two') })
+    expect([w.open(), w.notes.at(-1)]).toEqual([['one', 'three'], { says: 'Cleared: two', at: T0, next: 'undo', loud: true }])
+    await w.act({ type: 'entry/delete', id: w.id('one') })
+    expect([w.open(), w.says()]).toEqual([['three'], 'Deleted: one'])
+    expect(w.undo.undo()).toBe('Undone: deleted one')
+    expect(w.undo.undo()).toBe('Undone: cleared two')
+    expect(w.s.entries.filter((e) => !e.doneAt).sort((a, b) => a.order - b.order).map((e) => e.title)).toEqual(['one', 'two', 'three'])
+    expect([w.undo.undo(), w.open().length]).toEqual(['Nothing to undo', 3])
+    expect(w.undo.redo()).toBe('Done again: cleared two')
+    expect(w.open()).toEqual(['three', 'one'].filter((t) => w.open().includes(t)).sort((a, b) => w.open().indexOf(a) - w.open().indexOf(b)))
+    expect(w.open()).not.toContain('two')
+    expect(w.undo.undo()).toBe('Undone: cleared two')
+    expect(w.open()).toHaveLength(3)
+  })
+  it('takes many at once for one', async () => {
+    const w = world('one', 'two', 'three')
+    const ids = ['one', 'two', 'three'].map(w.id)
+    await w.act({ type: 'entry/batch', ids, patch: { ledgerId: w.s.ledgers[0].id } })
+    expect(w.says()).toBe('3 tasks to Work')
+    await w.act({ type: 'entry/batch', ids, patch: { due: epochOf({ day: '2027-01-01', min: null }, TZ) } })
+    expect(w.says()).toBe('3 tasks due Fri')
+    await w.act({ type: 'entry/batch', ids, to: { day: '2026-12-29' } })
+    expect(w.says()).toBe('3 tasks put off to tomorrow')
+    await w.act({ type: 'entry/batch', ids, to: 'clear' })
+    expect([w.says(), w.open()]).toEqual(['Cleared: 3 tasks', []])
+    for (let i = 0; i < 4; i++) w.undo.undo()
+    expect(w.s.entries.map((e) => [e.ledgerId, e.due ?? null, e.notBefore ?? null, e.doneAt])).toEqual([[null, null, null, null], [null, null, null, null], [null, null, null, null]])
+    // And what several acts of one moment did goes back in one.
+    await w.act({ type: 'entry/complete', id: ids[0] }, { type: 'entry/complete', id: ids[1] })
+    expect(w.open()).toEqual(['three'])
+    w.undo.undo()
+    expect(w.open()).toHaveLength(3)
+  })
+  it('takes what is typed letter by letter for one change', async () => {
+    const w = world('one')
+    const id = w.id('one')
+    for (const estimateMin of [4, 45]) { await w.act({ type: 'entry/update', id, patch: { estimateMin } }); w.now -= 9_000 }
+    w.now += 60_000
+    expect(w.undo.undo()).toBe('Undone: one: 45 min')
+    expect([w.s.entries[0].estimateMin, w.undo.undo()]).toEqual([null, 'Nothing to undo'])
+  })
+  it('leaves what was changed since, and says so', async () => {
+    const w = world('one')
+    const id = w.id('one')
+    await w.act({ type: 'entry/update', id, patch: { due: epochOf({ day: '2027-01-01', min: null }, TZ) } })
+    w.run({ type: 'entry/update', id, patch: { due: epochOf({ day: '2027-01-02', min: null }, TZ) } })
+    expect(w.undo.undo()).toBe('Changed since, so it stays: one due Fri')
+    expect(w.s.entries[0].due).toBe(epochOf({ day: '2027-01-02', min: null }, TZ))
+  })
+  it('takes out a line that was added, also once the clerk has filed it', async () => {
+    const w = world()
+    await w.act({ type: 'entry/capture', text: 'buy stamps' })
+    w.run({ type: 'entry/file', id: w.id('buy stamps'), ledgerId: w.s.ledgers[0].id, estimateMin: 5, log: '', model: 'm', confidence: 'sure' } as Action)
+    expect([w.undo.undo(), w.open()]).toEqual(['Undone: added buy stamps', []])
+  })
+  it('puts a task back on the running desk it was cleared from, its clock going on, and leaves another desk alone', async () => {
+    const w = world('one', 'two')
+    w.run({ type: 'desk/deploy', mode: 'blitz' })
+    w.now += 60_000
+    await w.act({ type: 'entry/complete', id: w.id('one') })
+    expect(onDeskId(w.s)).toBe(w.id('two'))
+    w.undo.undo()
+    expect([onDeskId(w.s), w.s.desk.status, w.open()]).toEqual([w.id('one'), 'running', ['one', 'two']])
+    await w.act({ type: 'entry/complete', id: w.id('one') })
+    w.run({ type: 'desk/pause' })
+    w.undo.undo()
+    expect([onDeskId(w.s), w.s.desk.status]).toEqual([w.id('two'), 'paused'])
+  })
+  it('knows the other lists, and not the timer or a setting', async () => {
+    const w = world('one')
+    await w.act({ type: 'desk/deploy', mode: 'pomodoro' })
+    await w.act({ type: 'settings/update', patch: { hudScale: 1.2 } })
+    expect([w.undo.next(), w.notes]).toEqual([null, []])
+    await w.act({ type: 'leisure/add', title: 'Tetris' })
+    await w.act({ type: 'leisure/delete', id: w.id('Tetris') })
+    expect(w.says()).toBe('Removed: Tetris')
+    w.undo.undo()
+    expect(w.s.leisure[0].archivedAt).toBeNull()
+    await w.act({ type: 'chore/add', title: 'Dishes' })
+    await w.act({ type: 'chore/done', id: w.s.chores[0].id })
+    expect([w.says(), w.s.chores[0].doneAt !== null]).toEqual(['Done: Dishes', true])
+    w.undo.undo()
+    expect(w.s.chores[0].doneAt).toBeNull()
+  })
+})

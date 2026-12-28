@@ -495,9 +495,9 @@ export function leisureTokensSpent(s: MayorlyState, leisureId: Id): number {
  * couch, the next slot in a superset. `title` is the task's, or the ledger's name with no task. Null off a
  * rest, and when nothing follows it (a couch with no coin left).
  */
-export function afterRest(s: MayorlyState): { block: Block; title: string } | null {
+export function afterRest(s: MayorlyState, now?: number): { block: Block; title: string } | null {
   if (s.desk.block?.kind !== 'rest') return null
-  const block = peekNext(s)
+  const block = peekNext(s, now)
   if (!block || block.kind === 'rest') return null
   if (block.kind === 'leisure' && balance(s) < COUCH_COINS_PER_TOMATO) return null
   return { block, title: s.entries.find((e) => e.id === block.entryId)?.title ?? block.label }
@@ -510,7 +510,7 @@ export function afterRest(s: MayorlyState): { block: Block; title: string } | nu
  * Null when the desk is on no task (idle, or ledger time with no entry).
  */
 export function taskTomatoes(s: MayorlyState, now: number): number | null {
-  const block = afterRest(s)?.block ?? s.desk.block
+  const block = afterRest(s, now)?.block ?? s.desk.block
   if (!block || block.kind === 'rest') return null
   if (block.kind === 'leisure') return block.leisureId ? couchTomatoes(s, block.leisureId, now) : null
   return block.entryId ? entryTomatoes(s, block.entryId, now) : null

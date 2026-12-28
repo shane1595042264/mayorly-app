@@ -20,6 +20,7 @@ import { brief, cut } from './format'
 import { sameValue } from './same'
 import { askedChore, CHORE_FORGET_MS, choreDay, choreDue, choreFinish, choreFor, choreId, choreNamed, choreOver, CHORES_CAP, choreSet, choresOf, choreTitle, choreToday, cleanChores, cleanDay, cleanRepeat, seeksChore, withRoutine } from './chores'
 import { choreLine, repeatText } from './chorewords'
+import { dayOfDue, onItsDay, putOffTo, readLine, whenLine } from './when'
 
 /** The settings with what `patch` changed of the young ones marked as this device's. */
 function setHere(settings: Settings, patch: object, device: Id | undefined): Settings {
@@ -92,7 +93,11 @@ export type Action =
   | { type: 'recipe/run'; id: Id; day: string; start?: boolean }
   /** Your answer to the clerk's question: appended to the rule it learned, or a new rule when it only confirmed. */
   | { type: 'rule/explain'; entryId: Id; ruleId: Id | null; text: string }
-  | { type: 'entry/update'; id: Id; patch: Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>> }
+  | { type: 'entry/update'; id: Id; patch: EntryPatch }
+  /** The same done to many at once, in the order given: a patch, cleared, deleted, on the couch list, or put off to a day (YYYY-MM-DD), a due that falls before it going along. */
+  | { type: 'entry/batch'; ids: Id[]; patch?: EntryPatch; to?: 'clear' | 'delete' | 'couch' | { day: string } }
+  /** Tasks from somewhere else, made here with their own ids, so a second copy of the same file makes none twice. */
+  | { type: 'entry/import'; items: ImportedEntry[] }
   /** The calendar. Events are the user's (or the clerk's pins); the planner routes around them and never moves one. */
   | { type: 'calendar/event-add'; title: string; start: Epoch; end: Epoch; entryId?: Id | null; note?: string; origin?: 'user' | 'clerk' }
   | { type: 'calendar/event-update'; id: Id; patch: Partial<Pick<CalEvent, 'title' | 'start' | 'end' | 'note' | 'entryId'>> }
@@ -203,6 +208,24 @@ export type Action =
    */
   | { type: 'sync/replace'; state: unknown; agent?: string; computer?: boolean }
   | { type: 'sync/merge'; state: unknown; syncedAt: number | null; base?: SyncBase | null; agent?: string; computer?: boolean }
+
+/** What of an entry is changed by hand. */
+export type EntryPatch = Partial<Pick<Entry, 'title' | 'ledgerId' | 'estimateMin' | 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>>
+/** A task as another app had it (shared/import). */
+export interface ImportedEntry {
+  id: Id
+  title: string
+  ledgerId?: Id | null
+  notes?: string
+  due?: Epoch | null
+  notBefore?: Epoch | null
+  checklist?: string[]
+  estimateMin?: number | null
+  rush?: boolean
+  createdAt?: Epoch
+}
+/** So many at once: a list longer than this is a file, and comes in pieces. */
+export const BATCH_MAX = 1000
 
 export interface Result {
   state: MayorlyState
@@ -510,7 +533,10 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         }
         // The list is full: a task, so the line is kept.
       }
-      const e = addEntry(s, ctx, filing.title, filing.ledgerId, filing.estimateMin)
+      // When it is to be done, read out of the words: what the clerk calls it may have left them out.
+      const when = byClerk ? readWhen(s, filing.title, text, now) : { ...filing, ...readLine(text, s.ledgers, now, s.settings.calendar.tz) }
+      const e = addEntry(s, ctx, when.title, filing.ledgerId, filing.estimateMin ?? when.estimateMin)
+      planPatch(e, { due: when.due, notBefore: when.notBefore }, s.settings.calendar.tz)
       if (byClerk) {
         e.clerkFiled = { ledgerId: filing.ledgerId, model: filing.model ?? 'clerk', confidence: filing.confidence ?? 'sure' }
         clerkSession(e, filing.sessionMin)
@@ -795,28 +821,46 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       }
       break
     }
-    case 'entry/update': {
-      const e = s.entries.find((x) => x.id === action.id)
-      if (!e) break
-      const p = action.patch
-      if (p.title !== undefined && p.title.trim()) e.title = p.title.trim()
-      planPatch(e, p)
-      if (p.ledgerId !== undefined) {
-        const to = validLedger(s, p.ledgerId)
-        // Moving an entry the clerk filed is a correction: it becomes a house rule.
-        if (e.clerkFiled && to !== e.clerkFiled.ledgerId) {
-          const ruleId = learnRule(s, ctx, e.title, e.clerkFiled.ledgerId, to)
-          log(s, now, `house rule learned: '${brief(e.title)}' -> ${ledgerCode(s, to)}, not ${ledgerCode(s, e.clerkFiled.ledgerId)}`)
-          ev.push({ type: 'clerk-wonders', at: now, entryId: e.id, ruleId, title: e.title, ledgerId: to, fromLedgerId: e.clerkFiled.ledgerId, reason: 'moved' })
+    case 'entry/update':
+      updateEntry(s, ctx, ev, action.id, action.patch)
+      break
+    case 'entry/batch':
+      for (const id of [...new Set(action.ids)].slice(0, BATCH_MAX)) {
+        const e = s.entries.find((x) => x.id === id && x.doneAt === null)
+        if (!e) continue
+        if (action.patch) updateEntry(s, ctx, ev, id, action.patch)
+        if (typeof action.to === 'object') {
+          if (cleanDay(action.to.day)) planPatch(e, putOffTo(e, action.to.day, s.settings.calendar.tz), s.settings.calendar.tz)
+        } else if (action.to === 'delete') deleteEntry(s, ctx, ev, id)
+        else if (action.to === 'clear') {
+          completeEntry(s, ctx, ev, id)
+          tidyCalendar(s, id)
+        } else if (action.to === 'couch' && s.desk.block?.entryId !== id) {
+          couchItem(s, ctx, e.title, e)
+          dropForCouch(s, e, now)
         }
-        delete e.clerkFiled
-        e.ledgerId = to
       }
-      if (p.estimateMin !== undefined) e.estimateMin = clampEstimate(p.estimateMin)
-      const b = s.desk.block
-      if (b?.entryId === e.id) {
-        b.ledgerId = e.ledgerId
-        b.label = ledgerLabel(s, e.ledgerId)
+      break
+    case 'entry/import': {
+      const had = new Set(s.entries.map((e) => e.id))
+      for (const it of action.items.slice(0, BATCH_MAX)) {
+        const title = cut(it.title.replace(/\s+/g, ' ').trim(), 400)
+        if (!title || !it.id || had.has(it.id)) continue
+        had.add(it.id)
+        const e = addEntry(s, ctx, title, validLedger(s, it.ledgerId ?? null), clampEstimate(it.estimateMin ?? null))
+        e.id = it.id
+        // Brought in before and thrown away since: it was asked for again.
+        const gone = s.trash.find((t) => t.id === it.id)
+        if (gone) {
+          s.trash = s.trash.filter((t) => t !== gone)
+          e.restoredAt = Math.max(now, gone.deletedAt + 1)
+        }
+        if (it.createdAt && Number.isFinite(it.createdAt) && it.createdAt < now) e.createdAt = it.createdAt
+        planPatch(e, { due: it.due ?? null, notBefore: it.notBefore ?? null, ...(it.rush ? { rush: true } : {}) }, s.settings.calendar.tz)
+        const notes = cut((it.notes ?? '').trim(), 2000)
+        if (notes) e.notes = notes
+        const steps = (it.checklist ?? []).map((t) => cut(t.trim(), 160)).filter(Boolean).slice(0, 200)
+        if (steps.length) e.subtasks = steps.map((text) => ({ id: ctx.newId(), text, done: false }))
       }
       break
     }
@@ -832,19 +876,9 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
       e.order = maxOrder(s) + 1
       break
     }
-    case 'entry/delete': {
-      const e = s.entries.find((x) => x.id === action.id)
-      if (!e) break
-      if (s.desk.block?.entryId === e.id) leaveDeleted(s, ctx, ev, e.id, e.ledgerId)
-      s.entries = s.entries.filter((x) => x.id !== e.id)
-      tidyCalendar(s, e.id)
-      for (const ss of s.supersets) {
-        ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
-      }
-      // Into the trash, not gone: its time and tomatoes wait with it for thirty days.
-      s.trash = [...purgedTrash(s, now).filter((t) => t.id !== e.id), { ...e, deletedAt: now }]
+    case 'entry/delete':
+      deleteEntry(s, ctx, ev, action.id)
       break
-    }
     case 'entry/restore': {
       const t = s.trash.find((x) => x.id === action.id)
       if (!t || s.entries.some((x) => x.id === t.id)) break
@@ -1178,7 +1212,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
           else {
             const e = action.entryId ? s.entries.find((x) => x.id === action.entryId && x.doneAt === null) : undefined
             const ledgerId = e ? e.ledgerId : action.ledgerId ?? null
-            const entryId = e ? e.id : ledgerId ? firstOpenInLedger(s, ledgerId)?.id ?? null : null
+            const entryId = e ? e.id : ledgerId ? firstOpenInLedger(s, ledgerId, undefined, ctx.now)?.id ?? null : null
             if (!entryId && !ledgerId) break
             swapAcross(s, ctx, ev, { entryId, ledgerId, leisureId: null })
           }
@@ -1200,7 +1234,7 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
         ledgerId = e.ledgerId
       } else if (ledgerId) {
         if (!s.ledgers.some((l) => l.id === ledgerId)) break
-        entryId = firstOpenInLedger(s, ledgerId)?.id ?? null
+        entryId = firstOpenInLedger(s, ledgerId, undefined, ctx.now)?.id ?? null
       } else break
       swapTo(s, ctx, ev, entryId, ledgerId, true)
       break
@@ -1352,12 +1386,12 @@ export function reduce(state: MayorlyState, action: Action, ctx: Ctx, clerk: Cle
 
 function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
   const now = ctx.now
-  const plan = initialPlan(s, opts, ctx.random)
+  const plan = initialPlan(s, opts, ctx.random, ctx.now)
   if (!plan) {
     ev.push({ type: 'notice', at: now, text: opts.mode === 'blitz' ? 'Flow is empty' : opts.mode === 'couch' ? 'Pick something from the couch list' : 'Superset has no slots' })
     return
   }
-  const next = firstBlock(s, plan)
+  const next = firstBlock(s, plan, ctx.now)
   const d = s.desk
   const samePlan = (p: typeof plan | null) => p?.mode === plan.mode && p.supersetId === plan.supersetId
   const resting = restSession(s)
@@ -1387,7 +1421,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
     s.sittings.push({ id: sittingId, startedAt: now, endedAt: null, tomatoMs: timersOf(s).focusMin * 60_000, focusMs: 0, tomatoes: 0, ledgerTomatoes: {}, tokens: 0 })
     s.desk.sittingId = sittingId
     s.desk.plan = plan
-    const block = firstBlock(s, plan)
+    const block = firstBlock(s, plan, ctx.now)
     if (!block) {
       endSitting(s, now, ev, 'complete')
       return
@@ -1412,7 +1446,7 @@ function deploy(s: MayorlyState, ctx: Ctx, ev: HudEvent[], opts: DeployOpts) {
     s.desk.sittingId = id
   }
   s.desk.plan = plan
-  const block = firstBlock(s, plan)
+  const block = firstBlock(s, plan, ctx.now)
   if (!block) {
     endSitting(s, now, ev, 'complete')
     return
@@ -1681,10 +1715,62 @@ function completeEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
   if (s.desk.block?.entryId === id) moveOn(s, ctx, ev)
 }
 
+/** What somebody changed of an entry. Moving one the clerk filed teaches it. */
+function updateEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, p: EntryPatch) {
+  const now = ctx.now
+  const e = s.entries.find((x) => x.id === id)
+  if (!e) return
+  if (p.title !== undefined && p.title.trim()) e.title = p.title.trim()
+  planPatch(e, p, s.settings.calendar.tz)
+  if (p.ledgerId !== undefined) {
+    const to = validLedger(s, p.ledgerId)
+    // On its way through the ledgers with ] it has taught the first one it came to: what is meant is where it ends.
+    const taught = e.clerkFiled ? undefined : s.houseRules.find((r) => r.learnedFrom && !r.learnedFrom.chore && r.learnedFrom.title === e.title && r.learnedFrom.toLedgerId === e.ledgerId && now - r.createdAt < STILL_MOVING_MS)
+    // Moving an entry the clerk filed is a correction: it becomes a house rule.
+    if (e.clerkFiled && to !== e.clerkFiled.ledgerId) {
+      const ruleId = learnRule(s, ctx, e.title, e.clerkFiled.ledgerId, to)
+      log(s, now, `house rule learned: '${brief(e.title)}' -> ${ledgerCode(s, to)}, not ${ledgerCode(s, e.clerkFiled.ledgerId)}`)
+      ev.push({ type: 'clerk-wonders', at: now, entryId: e.id, ruleId, title: e.title, ledgerId: to, fromLedgerId: e.clerkFiled.ledgerId, reason: 'moved' })
+    } else if (taught && to !== e.ledgerId) {
+      const from = taught.learnedFrom!.fromLedgerId
+      s.houseRules = s.houseRules.filter((r) => r !== taught)
+      if (to !== from) learnRule(s, ctx, e.title, from, to)
+    }
+    delete e.clerkFiled
+    e.ledgerId = to
+  }
+  if (p.estimateMin !== undefined) e.estimateMin = clampEstimate(p.estimateMin)
+  const b = s.desk.block
+  if (b?.entryId === e.id) {
+    b.ledgerId = e.ledgerId
+    b.label = ledgerLabel(s, e.ledgerId)
+  }
+}
+/** Moved again so soon after it taught a rule, it is one correction still being made. */
+const STILL_MOVING_MS = 5 * 60_000
+
+function deleteEntry(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id) {
+  const e = s.entries.find((x) => x.id === id)
+  if (!e) return
+  if (s.desk.block?.entryId === e.id) leaveDeleted(s, ctx, ev, e.id, e.ledgerId)
+  s.entries = s.entries.filter((x) => x.id !== e.id)
+  tidyCalendar(s, e.id)
+  for (const ss of s.supersets) ss.slots = ss.slots.filter((sl) => !(sl.target.kind === 'entry' && sl.target.entryId === e.id))
+  // Into the trash, not gone: its time and tomatoes wait with it for thirty days.
+  s.trash = [...purgedTrash(s, ctx.now).filter((t) => t.id !== e.id), { ...e, deletedAt: ctx.now }]
+}
+
+/** When a captured line is to be done: out of the title it was given, else out of the words as they were typed. */
+function readWhen(s: MayorlyState, title: string, line: string, now: number): Pick<Filing, 'title' | 'estimateMin' | 'due' | 'notBefore'> {
+  const tz = s.settings.calendar.tz
+  const [own, typed] = [whenLine(title, now, tz), readLine(line, s.ledgers, now, tz)]
+  return { title: own.title, estimateMin: typed.estimateMin, due: own.said ? own.due ?? null : typed.due ?? null, notBefore: own.said ? own.notBefore ?? null : typed.notBefore ?? null }
+}
+
 /** The desk leaves an entry that is deleted, for the next in its ledger, or in the flow, or that ledger's own time. */
 function leaveDeleted(s: MayorlyState, ctx: Ctx, ev: HudEvent[], id: Id, ledgerId: Id | null) {
   const { plan, block } = s.desk
-  const next = plan?.mode === 'blitz' ? nextOfFlow(s, id) : plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id) : null
+  const next = plan?.mode === 'blitz' ? nextOfFlow(s, id, ctx.now) : plan?.mode === 'superset' || plan?.mode === 'pomodoro' ? firstOpenInLedger(s, ledgerId, id, ctx.now) : null
   swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? block?.ledgerId ?? null)
 }
 
@@ -1698,7 +1784,7 @@ function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
 
   if (mode === 'blitz') {
     // The block goes on where it is, on the next of the flow.
-    const next = nextOfFlow(s, id)
+    const next = nextOfFlow(s, id, ctx.now)
     if (next) swapTo(s, ctx, ev, next.id, next.ledgerId)
     else endSitting(s, now, ev, 'flow-clear')
     return
@@ -1713,13 +1799,13 @@ function moveOn(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
       else startBlock(s, ctx, ev, next, now, false)
       return
     }
-    const next = firstOpenInLedger(s, d.block.ledgerId)
+    const next = firstOpenInLedger(s, d.block.ledgerId, undefined, ctx.now)
     swapTo(s, ctx, ev, next?.id ?? null, d.block.ledgerId)
     return
   }
   // Pomodoro stays in the ledger you were working; only a ledger-less plan follows the flow.
   const stay = d.plan.anchorLedgerId
-  const next = stay ? firstOpenInLedger(s, stay) : nextInFlow(s, id)
+  const next = stay ? firstOpenInLedger(s, stay, undefined, ctx.now) : nextInFlow(s, id)
   swapTo(s, ctx, ev, next?.id ?? null, next?.ledgerId ?? stay ?? null)
 }
 
@@ -1939,7 +2025,7 @@ function advanceDesk(s: MayorlyState, ctx: Ctx): Block | null {
   const d = s.desk
   if (!d.plan || !d.block) return null
   const task = d.block.kind !== 'rest' ? { plan: structuredClone(d.plan), block: structuredClone(d.block) } : null
-  const next = advance(s, d.plan, d.block, ctx.random)
+  const next = advance(s, d.plan, d.block, ctx.random, ctx.now)
   if (next?.kind === 'rest' && task) {
     // The completed block still counts toward cadence and has already paid its coin, if any.
     task.plan.focusCount = d.plan.focusCount
@@ -2605,10 +2691,12 @@ function clerkSession(e: Entry, n: unknown) {
 }
 
 /** The calendar knobs on an entry, each checked; a bad value is left as it was. */
-function planPatch(e: Entry, p: Partial<Pick<Entry, 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>>) {
+function planPatch(e: Entry, p: Partial<Pick<Entry, 'due' | 'notBefore' | 'rush' | 'splittable' | 'minChunkMin' | 'maxChunkMin' | 'offCalendar'>>, tz: string) {
   const epochOrNull = (v: unknown): Epoch | null | undefined => (v === null ? null : typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : undefined)
   if (p.due !== undefined) {
     const v = epochOrNull(p.due)
+    // One to be done on its day is, on another day, to be done on that.
+    if (v !== undefined && p.notBefore === undefined && onItsDay(e, tz)) e.notBefore = v && dayOfDue(v, tz)
     if (v !== undefined) e.due = v
   }
   if (p.notBefore !== undefined) {
@@ -2662,7 +2750,7 @@ function applyClerkCommand(s: MayorlyState, ctx: Ctx, c: ClerkCommand): boolean 
       }
       // A due in the past is allowed: it is what makes something late.
       if (typeof c.at !== 'number' || !Number.isFinite(c.at) || c.at > horizon) return false
-      planPatch(e, { due: Math.round(c.at) })
+      planPatch(e, { due: Math.round(c.at) }, s.settings.calendar.tz)
       return true
     }
     case 'notBefore': {
@@ -2672,7 +2760,7 @@ function applyClerkCommand(s: MayorlyState, ctx: Ctx, c: ClerkCommand): boolean 
       }
       const t = future(c.at)
       if (t === null) return false
-      planPatch(e, { notBefore: t })
+      planPatch(e, { notBefore: t }, s.settings.calendar.tz)
       return true
     }
     case 'rush':
@@ -2682,7 +2770,7 @@ function applyClerkCommand(s: MayorlyState, ctx: Ctx, c: ClerkCommand): boolean 
       e.offCalendar = !!c.on
       return true
     case 'split':
-      planPatch(e, { splittable: !!c.splittable, minChunkMin: c.minChunkMin, maxChunkMin: c.maxChunkMin })
+      planPatch(e, { splittable: !!c.splittable, minChunkMin: c.minChunkMin, maxChunkMin: c.maxChunkMin }, s.settings.calendar.tz)
       return true
     case 'order': {
       const flow = openFlow(s)

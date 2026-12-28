@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, Check, Couch, LockSimple, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Couch, LockSimple, PencilSimple, Play, Plus } from '@phosphor-icons/react'
 import {
-  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, startOfDay, type Entry, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
+  completionHistory, dayStats, entrySpentMs, entryTomatoes, LEDGER_CAP, LEDGER_THEMES, ledgerEntries, span, startOfDay, type GlyphName, type Ledger, type LedgerTheme, type MayorlyState,
 } from '@core/index'
 import { Glyph, GLYPH_NAMES, glyphKey, localGlyph } from '../lib/glyphs'
 import { ArtIcon } from '../lib/Pixel'
@@ -9,20 +9,16 @@ import { bridge } from '../bridge'
 import { onDeckTab, takeLedger } from '../lib/deckTab'
 import { distinctTheme, ledgerVars, THEME_COLORS } from '../lib/themes'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
-import { cycleLedger, useListKeys } from '../lib/listkeys'
-import { noteOrigin } from '../lib/origin'
 import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
-import { CueCount, CueToggle, Cues } from './Cues'
-import { LedgerSelect } from './LedgerSelect'
+import { MarkStrip, rowProps, TaskCells, useTaskList } from './TaskList'
 import { ShelfRoomArt, ShelfScene } from './ShelfScene'
 import { OPEN, PAGES, roomLayout } from './shelfLayout'
 import { art } from '../lib/art'
 import { Pixel } from '../lib/Pixel'
 import { keyLabel, keysFor } from '../lib/keymap'
 import { tip } from '../lib/tips'
-import { isEnter } from '../../../shared/ime'
 
 // The ledger shelf: nine bays. Every ledger here is hand-written by you, so the
 // clerk may file into it but never rename, merge or remove it. With room for it, the
@@ -365,26 +361,9 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
   const live = s.desk.block?.entryId
 
   // The keyboard: the list keys on the rows; Backspace back to the shelf, f focuses here.
-  const [rename, setRename] = useState({ id: '', n: 0 })
-  const [open, setOpen] = useState<string | null>(null)
-  const { sel } = useListKeys(entries.map((e) => e.id), ({ action, id }) => {
-    if (action === 'list.history') {
-      setHistory('')
-      return true
-    }
-    const e = id ? entries.find((x) => x.id === id) : undefined
-    if (!e) return false
-    if (action === 'list.go') dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })
-    else if (action === 'list.clear') {
-      noteOrigin(document.querySelector(`[data-row="${CSS.escape(e.id)}"] [aria-label^="Clear"]`))
-      dispatch({ type: 'entry/complete', id: e.id })
-    }
-    else if (action === 'list.delete') dispatch({ type: 'entry/delete', id: e.id })
-    else if (action === 'list.rename') setRename((r) => ({ id: e.id, n: r.n + 1 }))
-    else if (action === 'list.cues') setOpen((o) => (o === e.id ? null : e.id))
-    else if (action === 'list.ledgerNext' || action === 'list.ledgerPrev') {
-      dispatch({ type: 'entry/update', id: e.id, patch: { ledgerId: cycleLedger(s, e.ledgerId, action === 'list.ledgerNext' ? 1 : -1) } })
-    } else return false
+  const list = useTaskList(s, entries.map((e) => e.id), ({ action }) => {
+    if (action !== 'list.history') return false
+    setHistory('')
     return true
   }, history === null)
   useEffect(() => {
@@ -430,9 +409,14 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
         </div>
       ) : (
         <ol className="flow-list">
-          {entries.map((e, i) => <LedgerRow key={e.id} s={s} e={e} index={i} now={now} live={live === e.id} selected={sel === e.id} renameTick={rename.id === e.id ? rename.n : 0} expanded={open === e.id} onToggle={() => setOpen((o) => (o === e.id ? null : e.id))} />)}
+          {entries.map((e, i) => (
+            <li key={e.id} {...rowProps(list, e, now, live === e.id)} data-plain="">
+              <TaskCells l={list} e={e} n={i + 1} now={now} live={live === e.id} />
+            </li>
+          ))}
         </ol>
       )}
+      <MarkStrip l={list} />
 
       {s.entries.some(e => e.ledgerId === ledger.id && completionHistory(s, e).some(h => h.kind === 'cleared')) && (
         <section className="flow-cleared">
@@ -451,63 +435,6 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
         </section>
       )}
     </div>
-  )
-}
-
-function LedgerRow({ s, e, index, now, live, selected, renameTick, expanded, onToggle }: { s: MayorlyState; e: Entry; index: number; now: number; live: boolean; selected: boolean; renameTick: number; expanded: boolean; onToggle: () => void }) {
-  const [editing, setEditing] = useState(false)
-  const [title, setTitle] = useState(e.title)
-  useEffect(() => {
-    if (renameTick) setEditing(true)
-  }, [renameTick])
-  const spent = entrySpentMs(s, e.id, now)
-  return (
-    <li className={`row no-grip has-cues ${live ? 'live' : ''} ${selected ? 'is-selected' : ''} ${expanded ? 'expanded' : ''}`} style={ledgerVars(s.ledgers.find((l) => l.id === e.ledgerId))} data-row={e.id} aria-current={selected ? 'true' : undefined}>
-      <span className="row-n mono num dim">{String(index + 1).padStart(2, '0')}</span>
-      <CueToggle open={expanded} onToggle={onToggle} />
-      <LedgerSelect e={e} s={s} />
-      {e.clerkFiled?.confidence === 'unsure' && (
-        <button className="unsure" title="The clerk was not sure. Move it to teach a rule, or click to keep it here." aria-label="Clerk unsure, click to confirm" onClick={() => dispatch({ type: 'entry/confirm', id: e.id })}>?</button>
-      )}
-      {editing ? (
-        <input
-          className="row-edit"
-          autoFocus
-          value={title}
-          onChange={(ev) => setTitle(ev.target.value)}
-          onBlur={() => {
-            setEditing(false)
-            if (title.trim() && title !== e.title) dispatch({ type: 'entry/update', id: e.id, patch: { title } })
-          }}
-          onKeyDown={(ev) => {
-            if (isEnter(ev)) (ev.target as HTMLInputElement).blur()
-            if (ev.key === 'Escape') { setTitle(e.title); setEditing(false) }
-          }}
-        />
-      ) : (
-        <span className="row-title ellipsis" onDoubleClick={() => setEditing(true)} title="Double-click to rename">{e.title}<CueCount cues={e.cues} /></span>
-      )}
-      <span className="row-time mono num">
-        <Tomatoes n={entryTomatoes(s, e.id, now)} />
-        {spent >= 60_000 ? span(spent) : ''}
-        <input
-          className="est"
-          type="number"
-          min={0}
-          step={5}
-          value={e.estimateMin ?? ''}
-          placeholder="est"
-          aria-label="Estimate in minutes"
-          onChange={(ev) => dispatch({ type: 'entry/update', id: e.id, patch: { estimateMin: ev.target.value ? Number(ev.target.value) : null } })}
-        />
-      </span>
-      <span className="row-actions">
-        <button className="icon-btn" aria-label={`Focus on ${e.title}`} title="Pomodoro on this entry" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', entryId: e.id })}><Play size={14} /></button>
-        <button className="icon-btn" aria-label={`Clear ${e.title}`} title="Clear" onClick={(ev) => { noteOrigin(ev.currentTarget); dispatch({ type: 'entry/complete', id: e.id }) }}><Check size={14} /></button>
-        <button className="icon-btn" aria-label={`Delete ${e.title}`} title="Delete" onClick={() => dispatch({ type: 'entry/delete', id: e.id })}><Trash size={14} /></button>
-      </span>
-      {expanded && <Cues inRow id={e.id} title={e.title} cues={e.cues ?? []} live={live} example="stuck 20 minutes: read the hint" />}
-    </li>
   )
 }
 

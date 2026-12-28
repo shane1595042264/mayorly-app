@@ -11,9 +11,14 @@ export function openFlow(s: MayorlyState): Entry[] {
   return s.entries.filter((e) => e.doneAt === null).sort((a, b) => a.order - b.order)
 }
 
-export function firstOpenInLedger(s: MayorlyState, ledgerId: Id | null, exclude?: Id): Entry | null {
+/** Put off until another day: the desk does not go on to it by itself before then. */
+export const putOff = (e: Pick<Entry, 'notBefore'>, now: number | undefined): boolean => now !== undefined && !!e.notBefore && e.notBefore > now
+
+/** The first open one of a ledger; with `now`, one that is put off only where there is no other. */
+export function firstOpenInLedger(s: MayorlyState, ledgerId: Id | null, exclude?: Id, now?: number): Entry | null {
   if (!ledgerId) return null
-  return openFlow(s).find((e) => e.ledgerId === ledgerId && e.id !== exclude) ?? null
+  const open = openFlow(s).filter((e) => e.ledgerId === ledgerId && e.id !== exclude)
+  return open.find((e) => !putOff(e, now)) ?? open[0] ?? null
 }
 
 /** The next open entry after `afterId` in flow order, falling back to the top. */
@@ -25,9 +30,11 @@ export function nextInFlow(s: MayorlyState, afterId: Id | null, exclude?: Id): E
   return flow.find((e) => e.order > after.order) ?? null
 }
 
-/** What the flow goes on with once `id` is off it: the next one under it, else the first still open above. Null when the flow is clear. */
-export function nextOfFlow(s: MayorlyState, id: Id | null): Entry | null {
-  return nextInFlow(s, id, id ?? undefined) ?? openFlow(s).find((e) => e.id !== id) ?? null
+/** What the flow goes on with once `id` is off it: the next one under it, else the first still open above, and none that is put off. Null when the flow is clear for now. */
+export function nextOfFlow(s: MayorlyState, id: Id | null, now?: number): Entry | null {
+  const flow = openFlow(s).filter((e) => e.id !== id && !putOff(e, now))
+  const after = id ? s.entries.find((e) => e.id === id) : undefined
+  return (after && flow.find((e) => e.order > after.order)) ?? flow[0] ?? null
 }
 
 export function entrySpentMs(s: MayorlyState, entryId: Id, now: number): number {
@@ -78,18 +85,18 @@ export function focusForEntry(s: MayorlyState, entry: Entry | null, minutes: num
   }
 }
 
-export function focusForSlot(s: MayorlyState, ss: Superset, slotIndex: number, round: number): Block {
+export function focusForSlot(s: MayorlyState, ss: Superset, slotIndex: number, round: number, now?: number): Block {
   const slot = ss.slots[slotIndex] ?? ss.slots[ss.slots.length - 1]
   let ledgerId: Id | null = null
   let entry: Entry | null = null
   if (slot.target.kind === 'ledger') {
     ledgerId = slot.target.ledgerId
-    entry = firstOpenInLedger(s, ledgerId)
+    entry = firstOpenInLedger(s, ledgerId, undefined, now)
   } else {
     const targetId = slot.target.entryId
     const pinned = s.entries.find((e) => e.id === targetId) ?? null
     ledgerId = pinned?.ledgerId ?? null
-    entry = pinned && pinned.doneAt === null ? pinned : firstOpenInLedger(s, ledgerId)
+    entry = pinned && pinned.doneAt === null ? pinned : firstOpenInLedger(s, ledgerId, undefined, now)
   }
   return {
     kind: 'focus',
@@ -118,7 +125,7 @@ export function leisureBlock(s: MayorlyState, leisureId: Id, round: number): Blo
   return { kind: 'leisure', ledgerId: null, entryId: null, leisureId, durationMs: timersOf(s).focusMin * MIN, slotIndex: null, round, label: item?.title ?? 'Leisure' }
 }
 
-export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => number): Plan | null {
+export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => number, now: number): Plan | null {
   const plan: Plan = {
     mode: opts.mode,
     supersetId: null,
@@ -146,22 +153,22 @@ export function initialPlan(s: MayorlyState, opts: DeployOpts, random: () => num
   const ledgerId = opts.ledgerId && s.ledgers.some((l) => l.id === opts.ledgerId) ? opts.ledgerId : null
   if (opts.mode === 'pomodoro' && !pick && ledgerId) {
     plan.anchorLedgerId = ledgerId
-    plan.anchorEntryId = firstOpenInLedger(s, ledgerId)?.id ?? null
+    plan.anchorEntryId = firstOpenInLedger(s, ledgerId, undefined, now)?.id ?? null
     return plan
   }
-  const anchor = pick ?? openFlow(s)[0] ?? null
+  const anchor = pick ?? nextOfFlow(s, null, now) ?? openFlow(s)[0] ?? null
   if (opts.mode === 'blitz' && !anchor) return null
   plan.anchorEntryId = anchor?.id ?? null
   plan.anchorLedgerId = anchor?.ledgerId ?? null
   return plan
 }
 
-export function firstBlock(s: MayorlyState, plan: Plan): Block | null {
+export function firstBlock(s: MayorlyState, plan: Plan, now?: number): Block | null {
   const minutes = timersOf(s).focusMin
   if (plan.mode === 'couch') return plan.leisureId ? leisureBlock(s, plan.leisureId, 1) : null
   if (plan.mode === 'superset') {
     const ss = supersetOf(s, plan)
-    return ss ? focusForSlot(s, ss, plan.sequence[0], 1) : null
+    return ss ? focusForSlot(s, ss, plan.sequence[0], 1, now) : null
   }
   const anchor = s.entries.find((e) => e.id === plan.anchorEntryId) ?? null
   if (plan.mode === 'blitz' && !anchor) return null
@@ -177,6 +184,7 @@ export function advance(
   plan: Plan,
   finished: Block,
   random: () => number,
+  now?: number,
 ): Block | null {
   const st = timersOf(s)
 
@@ -203,10 +211,10 @@ export function advance(
     let anchor = s.entries.find((e) => e.id === plan.anchorEntryId && e.doneAt === null) ?? null
     if (!anchor && plan.mode === 'blitz' && plan.anchorEntryId) {
       // Cleared or gone meanwhile: the flow has the next one, or is clear.
-      anchor = nextOfFlow(s, plan.anchorEntryId)
+      anchor = nextOfFlow(s, plan.anchorEntryId, now)
       if (!anchor) return null
       plan.anchorLedgerId = anchor.ledgerId
-    } else if (!anchor && plan.anchorLedgerId) anchor = firstOpenInLedger(s, plan.anchorLedgerId)
+    } else if (!anchor && plan.anchorLedgerId) anchor = firstOpenInLedger(s, plan.anchorLedgerId, undefined, now)
     else if (!anchor && plan.anchorEntryId) anchor = nextInFlow(s, plan.anchorEntryId)
     plan.anchorEntryId = anchor?.id ?? null
     return focusForEntry(s, anchor, st.focusMin, plan.focusCount + 1, plan.anchorLedgerId)
@@ -216,7 +224,7 @@ export function advance(
   if (!ss || ss.slots.length === 0) return null
 
   if (finished.kind === 'rest') {
-    return focusForSlot(s, ss, plan.sequence[plan.step], plan.round)
+    return focusForSlot(s, ss, plan.sequence[plan.step], plan.round, now)
   }
 
   plan.focusCount++
@@ -224,20 +232,20 @@ export function advance(
   if (!lastInRound) {
     plan.step++
     if (ss.restMin > 0) return rest('Rest', ss.restMin, plan.round)
-    return focusForSlot(s, ss, plan.sequence[plan.step], plan.round)
+    return focusForSlot(s, ss, plan.sequence[plan.step], plan.round, now)
   }
   if (ss.rounds !== 0 && plan.round >= ss.rounds) return null
   plan.round++
   plan.step = 0
   plan.sequence = sequenceFor(ss, random)
   if (ss.roundRestMin > 0) return rest('Round rest', ss.roundRestMin, plan.round)
-  return focusForSlot(s, ss, plan.sequence[0], plan.round)
+  return focusForSlot(s, ss, plan.sequence[0], plan.round, now)
 }
 
 /** A look at the next block without committing to it. Shuffles are previewed unshuffled. */
-export function peekNext(s: MayorlyState): Block | null {
+export function peekNext(s: MayorlyState, now?: number): Block | null {
   const { plan, block } = s.desk
   if (!plan || !block) return null
   const draft: Plan = { ...plan, sequence: [...plan.sequence] }
-  return advance(s, draft, block, () => 0.999999)
+  return advance(s, draft, block, () => 0.999999, now)
 }

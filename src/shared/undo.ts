@@ -1,0 +1,185 @@
+import { cut, dueText, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type Id, type MayorlyState } from '../core/index'
+import { backFrom, changedIn, type Changed } from './more'
+import { deskEnd } from './switchlog'
+
+// Undo of what is done by hand: a task cleared by mistake, forty moved to the wrong ledger, a chore taken off. It goes by
+// what each act changed (more.ts, which undoes what was asked for in words), so it puts back only what is still as that
+// act left it, whatever came between, and works for every list there is. What the timer does is no part of it (Alt+Q goes
+// back there), nor are settings, which have a control each. In memory only: a restart has nothing to undo.
+
+/** What was just done or taken back, for the line that offers the way back. */
+export interface UndoNote {
+  /** "Cleared Fix the sink", "3 tasks due Fri", "Undone: cleared Fix the sink". */
+  says: string
+  at: number
+  /** Undo, or, of something just taken back, Redo. */
+  next: 'undo' | 'redo'
+  /** Worth a line of its own: a task gone from the list or moved, not a letter typed into a box. */
+  loud: boolean
+}
+
+interface Step {
+  says: string
+  at: number
+  loud: boolean
+  changed: Changed
+  /** Put on the desk by the very act that made it, so it may have been worked on. */
+  own: boolean
+  /** Typed on into the same box, it is one change. */
+  key: string
+  /** The state it began from, while it may still go on. */
+  before?: MayorlyState
+  /** The task it took off the running desk, and what the desk went on to. */
+  desk?: { id: Id; to: string | null }
+}
+
+export interface UndoShell {
+  state(): MayorlyState
+  ctx(): Ctx
+  act(action: Action): void
+  note(n: UndoNote): void
+}
+
+const KEPT = 60
+/** So soon after the last letter it is the same change. */
+const GOES_ON_MS = 4_000
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const named = (title: string) => cut(title, 48)
+
+/** What an act was, in a few words with a capital, from what it changed. */
+export function didOf(action: Action, c: Changed, s: MayorlyState, now: number): { says: string; loud: boolean } {
+  const tz = s.settings.calendar.tz
+  const things = c.things.filter((x) => x.list !== 'houseRules')
+  const one = things.length === 1 ? named(things[0].title) : null
+  const kind = (list: string) => (list === 'entries' ? 'task' : list === 'leisure' ? 'couch item' : list === 'chores' ? 'chore' : list === 'events' ? 'event' : 'thing')
+  const all = one ?? plural(things.length, things.every((x) => x.list === things[0]?.list) ? kind(things[0]?.list ?? '') : 'thing')
+  const patch = action.type === 'entry/update' || action.type === 'entry/batch' ? action.patch : undefined
+  const loud = (says: string) => ({ says, loud: true })
+  const cleared = things.length > 0 && things.every((x) => x.was && x.is && ((x.list === 'entries' && x.is.doneAt) || (x.list === 'leisure' && x.is.archivedAt && x.is.doneAt) || (x.list === 'chores' && x.is.doneAt)))
+  if (cleared) return loud(`${things.every((x) => x.list === 'chores') ? 'Done' : 'Cleared'}: ${all}`)
+  if (things.length && things.every((x) => x.is === null)) return loud(`Deleted: ${all}`)
+  if (things.length && things.every((x) => x.was && x.is && (x.is.archivedAt || x.is.removedAt))) return loud(`Removed: ${all}`)
+  if (action.type === 'entry/batch' && action.to === 'couch') return loud(`To the couch list: ${plural(action.ids.length, 'task')}`)
+  if (things.length && things.every((x) => x.was === null)) return { says: `Added: ${all}`, loud: action.type !== 'entry/capture' }
+  if (action.type === 'entry/batch' && typeof action.to === 'object') {
+    const e = s.entries.find((x) => x.id === action.ids[0])
+    return loud(`${all} put off${e?.notBefore && putOff(e, now) ? ` to ${dueText(e.notBefore, now, tz).text.replace(/ 12 AM$/, '')}` : ''}`)
+  }
+  if (patch) return patchSays(patch, all, s, now)
+  if (!things.length && c.order) return { says: 'Moved in the flow', loud: false }
+  if (action.type === 'entry/reopen' || action.type === 'entry/restore') return loud(`Back on the list: ${all}`)
+  return { says: `Changed: ${all}`, loud: false }
+}
+
+function patchSays(p: EntryPatch, what: string, s: MayorlyState, now: number): { says: string; loud: boolean } {
+  const tz = s.settings.calendar.tz
+  if (p.ledgerId !== undefined) return { says: `${what} to ${s.ledgers.find((l) => l.id === p.ledgerId)?.name ?? 'the tray'}`, loud: true }
+  if (p.due !== undefined) return { says: p.due ? `${what} due ${dueText(p.due, now, tz).text.replace(/^late, since /, '')}` : `${what}: no due day`, loud: true }
+  if (p.rush !== undefined) return { says: p.rush ? `${what} up next` : `${what} no longer up next`, loud: true }
+  if (p.offCalendar !== undefined) return { says: `${what} ${p.offCalendar ? 'off' : 'on'} the calendar`, loud: true }
+  if (p.title !== undefined) return { says: `Renamed: ${what}`, loud: false }
+  if (p.estimateMin !== undefined) return { says: `${what}: ${p.estimateMin ? `${p.estimateMin} min` : 'no estimate'}`, loud: false }
+  return { says: `Changed: ${what}`, loud: false }
+}
+
+/** What these acts are is no change of a list: the timer, a setting, what another device sent, the planner. */
+const NOT_OURS = /^(?:desk|settings|sync|schedule|birthdays|voice)\/|^(?:chore\/another|chore\/later|calendar\/external|trash\/(?:drop|empty)|market\/(?:buy|undo)|entry\/(?:file|confirm|watch))$/
+/** Of what is new only what a person wrote counts as changed since: the clerk files it a moment later. */
+const WRITTEN = ['title', 'notes', 'doneAt', 'subtasks', 'archivedAt', 'removedAt']
+
+export function makeUndo(shell: UndoShell) {
+  const done: Step[] = []
+  const undone: Step[] = []
+  /** Acts of one moment are one: "both of them", said in a sentence, or a line and the ledger made for it. */
+  let open: { before: MayorlyState; first: Action; many: boolean } | null = null
+  let quiet = false
+
+  const close = () => {
+    const o = open
+    open = null
+    if (!o) return
+    const after = shell.state()
+    const { now } = shell.ctx()
+    const last = done.at(-1)
+    const key = keyOf(o.first)
+    const goesOn = !o.many && key !== '' && last?.key === key && last.before && now - last.at < GOES_ON_MS
+    const before = goesOn ? last!.before! : o.before
+    const c = changedIn(before, after, now)
+    if (c) delete c.settings
+    if (!c || (!c.things.length && !c.order && !c.marks)) {
+      if (goesOn) done.pop()
+      return
+    }
+    for (const x of c.things) if (!x.was && x.is) x.is = Object.fromEntries(Object.entries(x.is).filter(([k]) => WRITTEN.includes(k)))
+    const { says, loud } = o.many ? { says: `Changed: ${c.things.length === 1 ? named(c.things[0].title) : plural(c.things.length, 'thing')}`, loud: true } : didOf(o.first, c, after, now)
+    const was = o.before.desk
+    const id = was.status === 'running' ? was.block?.entryId ?? was.block?.leisureId ?? null : null
+    const step: Step = {
+      says, loud, at: now, changed: c, key, before, own: 'start' in o.first && !!o.first.start,
+      ...(id && after.desk.status === 'running' && deskEnd(after)?.key !== deskEnd(o.before)?.key ? { desk: { id, to: deskEnd(after)?.key ?? null } } : {}),
+    }
+    if (goesOn) done.pop()
+    // Only the newest can go on, and a whole state is much to hold.
+    if (last) delete last.before
+    done.push(step)
+    done.splice(0, done.length - KEPT)
+    undone.length = 0
+    shell.note({ says, at: now, next: 'undo', loud })
+  }
+
+  const go = (from: Step[], to: Step[], redo: boolean): string => {
+    if (open) close()
+    const step = from.pop()
+    if (!step) return redo ? 'Nothing to do again' : 'Nothing to undo'
+    const before = shell.state()
+    const { actions, kept } = backFrom(step.changed, before, shell.ctx(), step.own)
+    quiet = true
+    try {
+      for (const a of actions) shell.act(a)
+      // It was taken off the running desk by this, and the desk is still on what came after it: back to it, the clock where it is.
+      const s = shell.state()
+      const e = step.desk && !redo && s.desk.status === 'running' && deskEnd(s)?.key === step.desk.to ? found(s, step.desk.id) : null
+      const back = e && switchToAction(s, e)
+      if (back) shell.act(back)
+    } finally { quiet = false }
+    const after = shell.state()
+    const now = shell.ctx().now
+    const c = changedIn(before, after, now)
+    if (c) delete c.settings
+    const what = step.says.replace(/^([A-Z][a-z ]+): /, (_, did: string) => `${did.toLowerCase()} `)
+    const says = !c ? `Changed since, so it stays: ${what}` : `${redo ? 'Done again' : 'Undone'}: ${what}${kept.length ? `. Stays: ${kept.slice(0, 2).join(', ')}` : ''}`
+    if (c) to.push({ says: step.says, loud: step.loud, at: now, changed: c, own: false, key: '' })
+    shell.note({ says, at: now, next: redo ? 'undo' : 'redo', loud: true })
+    return says
+  }
+
+  return {
+    /** Somebody did this here, and it is done. */
+    acted(action: Action, before: MayorlyState) {
+      if (quiet || NOT_OURS.test(action.type) || shell.state() === before) return
+      if (open) return void (open.many = true)
+      open = { before, first: action, many: false }
+      queueMicrotask(close)
+    },
+    undo: () => go(done, undone, false),
+    redo: () => go(undone, done, true),
+    /** What undo would take back now. */
+    next: (): string | null => done.at(-1)?.says ?? null,
+  }
+}
+
+/** The box somebody is typing in, for acts that come letter by letter. */
+function keyOf(a: Action): string {
+  if (a.type === 'entry/update') return `${a.id} ${Object.keys(a.patch).sort().join()}`
+  if (a.type === 'entry/note') return `${a.id} note`
+  if (a.type === 'entry/subtask-edit') return `${a.id} ${a.subId}`
+  return ''
+}
+
+const found = (s: MayorlyState, id: Id) => {
+  const entry = s.entries.find((e: Entry) => e.id === id && e.doneAt === null)
+  if (entry) return { kind: 'entry' as const, entry }
+  const item = s.leisure.find((x) => x.id === id && x.archivedAt === null)
+  return item ? { kind: 'leisure' as const, item } : null
+}

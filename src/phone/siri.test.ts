@@ -70,8 +70,10 @@ function page(o: { fresh?: (w: { s: MayorlyState; now: number; waiting: Handed[]
     },
     add: async (line, ms) => {
       w.filed.push(ms)
+      const had = new Set(w.s.entries.map((e) => e.id))
       w.run({ type: 'entry/capture', text: line })
-      return { undo: [{ type: 'entry/delete', id: w.id(line) }], where: 'the tray' }
+      // By what is new: a day said in the line is no part of the title.
+      return { undo: [{ type: 'entry/delete', id: w.s.entries.find((e) => !had.has(e.id))!.id }], where: 'the tray' }
     },
     fresh: async (ms) => {
       w.order.push('fresh')

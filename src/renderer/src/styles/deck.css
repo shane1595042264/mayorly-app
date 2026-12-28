@@ -1772,3 +1772,82 @@ button.bay:hover { border-color: var(--line-2); background: rgb(237 240 241 / 0.
 .ai-ses-at { flex: none; font-size: 14px; }
 .ai-ses-at.is-on { color: var(--accent); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .ai-fill, .ai-part, .ai-flag, .ai-turns { animation: none; } }
+
+/* ------------------------------------------------------------ a list of tasks: marks, days, the sheet (TaskList.tsx) */
+
+.row.has-cues.task-row { grid-template-columns: 22px 26px 24px 76px minmax(0, 1fr) auto auto; }
+.row.has-cues.task-row[data-plain] { grid-template-columns: 26px 24px 76px minmax(0, 1fr) auto auto; }
+.row.is-marked { border-color: var(--accent-2); background: rgb(240 174 60 / 0.1); }
+.row.is-marked.is-selected { border-color: var(--accent); }
+.row.is-put-off:not(.is-selected) > .row-main, .row.is-put-off:not(.is-selected) > .row-time { opacity: 0.62; }
+/* The number is where a row is marked: a box takes its place under the pointer, and stays once it is. */
+.task-row .row-n { position: relative; display: grid; place-items: center; width: 26px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+.row-n-box { position: absolute; width: 16px; height: 16px; display: grid; place-items: center; border: 1px solid var(--line-2); color: var(--void); opacity: 0; }
+.task-row .row-n:hover .row-n-box, .task-row .row-n:focus-visible .row-n-box, .is-marked .row-n-box { opacity: 1; }
+.task-row .row-n:hover .row-n-digits, .task-row .row-n:focus-visible .row-n-digits, .is-marked .row-n-digits { opacity: 0; }
+.is-marked .row-n-box { background: var(--accent); border-color: var(--accent); }
+.row-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.row-main > .row-title { flex: 0 1 auto; min-width: 0; }
+.row-main > .row-edit { flex: 1; min-width: 0; }
+.row-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--ink-3); }
+.row-fact { display: inline-flex; align-items: center; gap: 4px; }
+.row-fact.is-rush { color: var(--accent); }
+.row-facts .row-cue-count { margin-left: 0; }
+.due-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 0 7px; border: 1px solid var(--line); background: none; color: var(--ink-2); font: inherit; font-size: 13px; white-space: nowrap; }
+button.due-chip { cursor: pointer; }
+button.due-chip:hover { color: var(--ink); border-color: var(--ink-2); }
+.due-chip.is-today { color: var(--accent); border-color: var(--accent-2); }
+.due-chip.is-soon { color: var(--ink); }
+.due-chip.is-late { color: #ffb4a6; border-color: rgb(255 155 140 / 0.45); }
+
+.task-row { position: relative; }
+.due-pop {
+  position: absolute; z-index: 6; top: calc(100% - 4px); right: 8px; width: min(430px, 92%);
+  padding: 10px; border: 1px solid var(--line-2); background: #14181a; box-shadow: 0 14px 34px rgb(0 0 0 / 0.55);
+}
+.when-field { display: grid; gap: 6px; min-width: 0; }
+.when-field input { width: 100%; height: 32px; }
+.when-read { font-size: 13px; color: var(--accent); }
+.when-read.is-no { color: var(--ink-3); }
+.when-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.when-quick button { min-height: 28px; padding: 0 10px; border: 1px solid var(--line); background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.when-quick button:hover { color: var(--ink); border-color: var(--ink-2); }
+
+/* Everything about one task, under its row. */
+.row-sheet { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(230px, 1fr); gap: 14px 28px; margin: 4px -8px -5px; padding: 14px 14px 14px 66px; border-top: 1px solid var(--line); cursor: default; }
+.row-sheet-write { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.row-sheet-write .drawer-notes { width: 100%; min-height: 74px; }
+.row-sheet-facts { display: grid; align-content: start; gap: 9px; }
+.row-sheet .cues-band.in-row { grid-column: 1 / -1; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); background: none; }
+.sheet-field { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; font-size: 14px; color: var(--ink-2); }
+.sheet-field > .when-field { gap: 2px; }
+.sheet-min { display: inline-flex; align-items: center; gap: 8px; }
+
+/* What can be done to all that is marked. */
+.mark-strip {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px;
+  margin-top: 14px; padding: 7px 8px 7px 12px; border: 1px solid var(--accent-2); background: #17150f; box-shadow: 0 -10px 26px rgb(0 0 0 / 0.45);
+}
+.deck .mark-strip select { width: auto; }
+.deck-body:has(.mark-strip) { scroll-padding-bottom: 76px; }
+.mark-count { margin-right: 8px; font-size: 15px; color: var(--accent); }
+.mark-do, .mark-est { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 14px; color: var(--ink-2); }
+.mark-est { margin-left: 6px; }
+.mark-do { padding: 0 7px; border: 1px solid transparent; background: none; cursor: pointer; font-family: inherit; }
+.mark-do:hover { color: var(--ink); border-color: var(--line-2); }
+.mark-do[aria-pressed='true'] { color: var(--accent); }
+.mark-do.is-warn:hover { color: #ffb4a6; border-color: rgb(255 155 140 / 0.5); }
+.mark-due { position: relative; }
+.mark-due .due-pop { top: auto; bottom: calc(100% + 10px); right: auto; left: 0; width: 400px; }
+
+.undo-bar {
+  position: absolute; z-index: 8; left: 50%; bottom: 18px; translate: -50% 0; display: flex; align-items: center; gap: 14px; max-width: min(640px, 84%);
+  padding: 7px 8px 7px 16px; border: 1px solid var(--line-2); background: #14181a; box-shadow: 0 14px 34px rgb(0 0 0 / 0.55); font-size: 15px;
+}
+.undo-says { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-do { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 11px; border: 1px solid var(--accent-2); background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.undo-do:hover { border-color: var(--accent); background: var(--accent-3); }
+
+@media (max-width: 1080px) {
+  .row-sheet { grid-template-columns: minmax(0, 1fr); padding-left: 14px; }
+}

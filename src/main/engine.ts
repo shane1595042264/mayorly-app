@@ -30,6 +30,7 @@ export class Engine {
   private lastBeat: number | null
   private listeners = new Set<Listener>()
   private actionListeners = new Set<ActionListener>()
+  private actListeners = new Set<(action: Action, before: MayorlyState) => void>()
   private switchListeners = new Set<(r: SwitchRecord) => void>()
   private beat: NodeJS.Timeout | null = null
   private lastPersistedBeat = 0
@@ -123,6 +124,12 @@ export class Engine {
     return () => this.actionListeners.delete(fn)
   }
 
+  /** Every act of a person here, with the state it was done to: what undo goes by. */
+  onAct(fn: (action: Action, before: MayorlyState) => void): () => void {
+    this.actListeners.add(fn)
+    return () => this.actListeners.delete(fn)
+  }
+
   /** Every time the task on the desk changes, with what moved it (the switch log). */
   onSwitch(fn: (r: SwitchRecord) => void): () => void {
     this.switchListeners.add(fn)
@@ -168,7 +175,9 @@ export class Engine {
   act(action: Action, why?: SwitchWhy) {
     // A desk left going is brought up to now first, apart from what the person does with it.
     if (awaySince(this.state.desk) !== null && this.state.desk.heldAt === null) this.dispatch({ type: 'desk/back' })
+    const before = this.state
     this.run([{ type: 'desk/claim', name: this.device.name }, action], action, why)
+    for (const fn of this.actListeners) fn(action, before)
   }
 
   private run(actions: Action[], action: Action, why?: SwitchWhy) {

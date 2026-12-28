@@ -1,36 +1,14 @@
 import type { CalendarSettings, HoursWindow, Interval, WorkMark } from '../core/model'
-import { wallClock } from '../core/zone'
+import { startOfDayIn, wallClock, zonedEpoch } from '../core/zone'
 import { usHolidayOn } from './holidays'
 
-export { wallClock }
+export { startOfDayIn, wallClock, zonedEpoch }
 
 // Work hours as absolute intervals, expanded in the calendar's own zone with Intl, so two
 // machines in different places agree on the same windows. Outside core on purpose: core knows
 // epochs, and of wall clocks only which day it is (core/zone.ts), for the chores.
 
 const DAY = 86_400_000
-
-/** Wall time to epoch: use the earlier occurrence of a repeated time, and move gaps forward. */
-export function zonedEpoch(tz: string, y: number, m: number, d: number, minutes: number): number {
-  const want = Date.UTC(y, m - 1, d) + minutes * 60_000
-  const wallEpoch = (t: number) => {
-    const w = wallClock(t, tz)
-    return Date.UTC(w.y, w.m - 1, w.d) + w.minutes * 60_000
-  }
-  // Offsets on both sides of a transition give both candidates. A missing midnight must
-  // resolve to the first instant of the new day, not the previous evening.
-  const offsets = new Set([-DAY, 0, DAY].map((delta) => wallEpoch(want + delta) - (want + delta)))
-  const candidates = [...offsets].map((offset) => want - offset).sort((a, b) => a - b)
-  return candidates.find((t) => wallEpoch(t) === want)
-    ?? candidates.find((t) => wallEpoch(t) > want)
-    ?? candidates[candidates.length - 1]
-}
-
-/** Midnight of the day `t` falls in, in the zone. */
-export function startOfDayIn(t: number, tz: string): number {
-  const w = wallClock(t, tz)
-  return zonedEpoch(tz, w.y, w.m, w.d, 0)
-}
 
 /** The windows from the day of `from` through `days` days, absolute, sorted; the planner clips them to its horizon. */
 export function windowsFor(cal: CalendarSettings, from: number, days: number): Interval[] {
