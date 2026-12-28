@@ -1,16 +1,18 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowCounterClockwise, ArrowLeft, Check, Trash } from '@phosphor-icons/react'
-import { entryActivity, entrySpentMs, entryTomatoes, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
+import { entryActivity, entrySpentMs, entryTomatoes, hitOf, searchEntries, span, TRASH_KEEP_MS, type Entry, type MayorlyState, type Subtask, type TrashedEntry } from '@core/index'
 import { actionFor, keymapOpen, recordUse } from '../lib/keymap'
 import { useListKeys } from '../lib/listkeys'
 import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
+import '../styles/find.css'
 
 // The history: everything ever cleared, with its time, its tomatoes and what it said when it
 // was cleared; and the trash, where a deleted entry waits thirty days with all of that. Nothing
 // is lost by looking. j and k walk the rows, Enter opens one, u restores (a cleared entry back
 // into the flow, a deleted one out of the trash), x deletes, t turns to the trash and back,
-// / searches, Backspace goes back, like from inside a ledger.
+// / searches, by the rules of the one search over everything (core/search.ts), Backspace goes back, like from inside a
+// ledger.
 
 type View = 'cleared' | 'trash'
 const DAY = 86_400_000
@@ -28,26 +30,25 @@ const useFormat = (year = false) => useMemo(() => {
   return (at: number) => f.format(at)
 }, [year])
 
-export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlyState; ledgerId?: string; initialOpen?: string; back: () => void }) {
+/** `initialOpen`, `initialView` and `initialQuery`: what somebody came for, one of them opened, or what they had searched for. */
+export function EntryHistory({ s, ledgerId, initialOpen, initialView = 'cleared', initialQuery = '', back }: { s: MayorlyState; ledgerId?: string; initialOpen?: string; initialView?: View; initialQuery?: string; back: () => void }) {
   // Only the trash has a clock, which counts days. What was cleared stands as it is in this state.
   const now = useNow(60_000)
   const asOf = useMemo(() => Date.now(), [s])
   const when = useFormat()
-  const [view, setView] = useState<View>('cleared')
-  const [query, setQuery] = useState('')
+  const [view, setView] = useState<View>(initialView)
+  const [query, setQuery] = useState(initialQuery)
   const [open, setOpen] = useState<string | null>(initialOpen || null)
   const search = useRef<HTMLInputElement>(null)
 
   const inLedger = (e: Entry) => !ledgerId || e.ledgerId === ledgerId
   const cleared = useMemo(() => s.entries.filter((e) => e.doneAt !== null && inLedger(e)).sort((a, b) => b.doneAt! - a.doneAt!), [s.entries, ledgerId])
   const trash = useMemo(() => s.trash.filter(inLedger).sort((a, b) => b.deletedAt - a.deletedAt), [s.trash, ledgerId])
-  const rows: Entry[] = view === 'cleared' ? cleared : trash
-  const needle = query.trim().toLowerCase()
-  // The search goes through all of it, drawn or not.
-  const shown = useMemo(
-    () => (needle ? rows.filter((e) => [e.title, e.notes ?? '', ...(e.subtasks ?? []).map((t) => t.text)].join(' ').toLowerCase().includes(needle)) : rows),
-    [rows, needle],
-  )
+  const needle = query.trim()
+  // The search goes through all of it, drawn or not, and through the other side too, whose number says whether to look there.
+  const inCleared = useMemo(() => searchEntries(cleared, needle, s.ledgers), [cleared, needle, s.ledgers])
+  const inTrash = useMemo(() => searchEntries(trash, needle, s.ledgers), [trash, needle, s.ledgers])
+  const shown: Entry[] = view === 'cleared' ? inCleared : inTrash
   const ids = useMemo(() => shown.map((e) => e.id), [shown])
   const ledger = ledgerId ? s.ledgers.find((l) => l.id === ledgerId) : null
 
@@ -124,8 +125,8 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
         <button type="button" className="btn ghost" onClick={back}><ArrowLeft size={14} /> Back</button>
         <h3 className="side-title caps">{ledger ? `${ledger.name}, history` : 'History'}</h3>
         <div className="seg" role="radiogroup" aria-label="Cleared or the trash">
-          <button type="button" role="radio" aria-checked={view === 'cleared'} className={view === 'cleared' ? 'on' : ''} onClick={() => show('cleared')}>Cleared <span className="mono num dim">{cleared.length}</span></button>
-          <button type="button" role="radio" aria-checked={view === 'trash'} className={view === 'trash' ? 'on' : ''} onClick={() => show('trash')}>Trash <span className="mono num dim">{trash.length}</span></button>
+          <button type="button" role="radio" aria-checked={view === 'cleared'} className={view === 'cleared' ? 'on' : ''} onClick={() => show('cleared')}>Cleared <span className="mono num dim">{inCleared.length}</span></button>
+          <button type="button" role="radio" aria-checked={view === 'trash'} className={view === 'trash' ? 'on' : ''} onClick={() => show('trash')}>Trash <span className="mono num dim">{inTrash.length}</span></button>
         </div>
         <input
           ref={search}
@@ -133,7 +134,7 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
           className="history-search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search title, notes, checklist"
+          placeholder="Search titles, notes, checklists"
           aria-label="Search the history"
           spellCheck={false}
           onKeyDown={(e) => {
@@ -150,7 +151,7 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
           : 'Everything cleared, with its time, its tomatoes and what it said when it was cleared. u reopens an entry into the flow, x moves it to the trash.'}
         {` j and k walk the rows, Enter opens one, t turns to the ${view === 'trash' ? 'cleared' : 'trash'}, / searches, Backspace goes back.`}
       </p>
-      {shown.length === 0 && <p className="dim small">{needle ? 'Nothing matches.' : view === 'trash' ? 'The trash is empty.' : 'Nothing cleared yet.'}</p>}
+      {shown.length === 0 && <p className="dim small">{needle ? (view === 'cleared' && inTrash.length ? 'Nothing cleared matches. There is something in the trash.' : 'Nothing matches.') : view === 'trash' ? 'The trash is empty.' : 'Nothing cleared yet.'}</p>}
       <ol className="flow-list history-list">
         {shown.slice(0, n).map((e) => {
           const t = view === 'trash' ? (e as TrashedEntry) : null
@@ -162,6 +163,7 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
               now={asOf}
               left={t ? Math.max(0, Math.ceil((t.deletedAt + TRASH_KEEP_MS - now) / DAY)) : null}
               when={when}
+              needle={needle}
               selected={sel === e.id}
               isOpen={open === e.id}
               pick={pick}
@@ -177,12 +179,14 @@ export function EntryHistory({ s, ledgerId, initialOpen, back }: { s: MayorlySta
 }
 
 /** One entry. `left`: the days it has in the trash, or null for one that was cleared. Drawn again only as something in it changes. */
-const Row = memo(function Row({ s, e, now, left, when, selected, isOpen, pick, restore, remove }: {
+const Row = memo(function Row({ s, e, now, left, when, needle, selected, isOpen, pick, restore, remove }: {
   s: MayorlyState
   e: Entry
   now: number
   left: number | null
   when: (at: number) => string
+  /** What is searched for: found in its notes, its checklist or its rules, that is shown under the title. */
+  needle: string
   selected: boolean
   isOpen: boolean
   pick: (id: string) => void
@@ -191,6 +195,7 @@ const Row = memo(function Row({ s, e, now, left, when, selected, isOpen, pick, r
 }) {
   const t = left !== null
   const code = s.ledgers.find((l) => l.id === e.ledgerId)?.code ?? 'TRY'
+  const hit = needle && !isOpen ? hitOf(e, needle, s.ledgers) : null
   return (
     <li className={`row done history-row ${selected ? 'is-selected' : ''} ${isOpen ? 'is-open' : ''}`} data-row={e.id} aria-current={selected ? 'true' : undefined} onClick={() => pick(e.id)}>
       <span className="mono dim row-n">{code}</span>
@@ -208,6 +213,7 @@ const Row = memo(function Row({ s, e, now, left, when, selected, isOpen, pick, r
           <Trash size={14} />
         </button>
       </span>
+      {hit && <span className="history-hit">{hit.pieces.map((p, i) => (p.on ? <mark key={i}>{p.text}</mark> : p.text))}</span>}
       {isOpen && <Detail s={s} e={e} now={now} />}
     </li>
   )

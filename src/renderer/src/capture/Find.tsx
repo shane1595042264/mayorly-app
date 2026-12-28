@@ -1,20 +1,50 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { MagnifyingGlass, Plus } from '@phosphor-icons/react'
-import { balance, dueText, findTasks, COUCH_COINS_PER_TOMATO, recentTasks, type FoundTask, type MayorlyState } from '@core/index'
+import { ArrowRight, Book, Broom, CalendarBlank, MagnifyingGlass, Notepad, Plus, Repeat, Scroll, Storefront, type Icon } from '@phosphor-icons/react'
+import { balance, dayAt, dueText, findTasks, COUCH_COINS_PER_TOMATO, pastText, recentTasks, searchAll, type Found, type FoundKind, type FoundTask, type Hit, type MayorlyState } from '@core/index'
+import { openFound, openHistory, opens } from '../lib/found'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
+import { reveal } from '../lib/listkeys'
 import { dispatch } from '../store'
 import { isList } from '../../../shared/lines'
 import { pasted, type Pasted } from '../../../shared/import'
 import { ListCard, plan } from './Capture'
 import { tip } from '../lib/tips'
 import { useDraft } from '../lib/useDraft'
+import '../styles/find.css'
 
 // Search and capture in one line. Typing narrows the open tasks and the couch list; Enter starts
 // the one selected. A line nothing matches is a new task, read the way the capture box reads it.
 // Shift+Enter makes the typed line a new task without starting it, whatever is selected.
+//
+// Under those, in groups, is everything else that has the words (core/search.ts): tasks that have them in their notes,
+// what was cleared or thrown away, chores, events, ledgers and the rest. Enter opens one where it lives, and the foot of
+// the box says what it will do with the one selected. A new task comes before them all, so a line typed to be made is.
 
-type Row = FoundTask | { kind: 'new' }
+type Row = FoundTask | { kind: 'new' } | { kind: 'else'; f: Found; group: string } | { kind: 'all'; view: 'cleared' | 'trash'; n: number; group: string }
+
+/** So many of a kind, and so many in all, under what can be started. */
+const [EACH, MOST] = [3, 12]
+const GROUP: Record<FoundKind, string> = { entry: 'More tasks', couch: 'Off the couch list', cleared: 'Cleared', trash: 'Trash', chore: 'Chores', event: 'Calendar', ledger: 'Ledgers', superset: 'Supersets', market: 'Market', recipe: 'Recipes', rule: 'House rules' }
+const ICON: Partial<Record<FoundKind, Icon>> = { chore: Broom, event: CalendarBlank, ledger: Book, superset: Repeat, market: Storefront, recipe: Notepad, rule: Scroll }
+const UNDER: Record<Hit['in'], string> = { notes: 'Notes', checklist: 'Checklist', switch: 'Switch when', about: 'Says' }
+
+/** Everything else a line finds, one kind after the other, the likeliest kind first. */
+export function elsewhere(s: MayorlyState, query: string, shown: FoundTask[]): Row[] {
+  const { found, total } = searchAll(s, query, { now: Date.now(), each: EACH, limit: MOST, but: new Set(shown.map((f) => (f.kind === 'entry' ? f.entry.id : f.item.id))) })
+  const groups = new Map<string, Row[]>()
+  for (const f of found) {
+    const open = (f.kind === 'entry' || f.kind === 'couch') && !f.off
+    const n = total[f.kind] ?? 0
+    const group = open ? (f.hit ? 'In notes and checklists' : GROUP.entry) : n > EACH ? `${GROUP[f.kind]}, ${EACH} of ${n.toLocaleString()}` : GROUP[f.kind]
+    groups.set(group, [...(groups.get(group) ?? []), { kind: 'else', f, group }])
+  }
+  for (const [group, rows] of groups) {
+    const kind = rows[0].kind === 'else' ? rows[0].f.kind : null
+    if ((kind === 'cleared' || kind === 'trash') && total[kind]! > EACH) rows.push({ kind: 'all', view: kind, n: total[kind]!, group })
+  }
+  return [...groups.values()].flat()
+}
 
 const rowId = (i: number) => `find-row-${i}`
 const titleOf = (f: FoundTask) => (f.kind === 'entry' ? f.entry.title : f.item.title)
@@ -30,15 +60,27 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
     if (query.startsWith('/')) return [{ kind: 'new' }]
     const found = findTasks(s, query)
     const exact = found.some((f) => titleOf(f).toLowerCase() === query.toLowerCase())
-    return [...found, ...(query && !exact ? [{ kind: 'new' } as const] : [])]
+    return [...found, ...(query && !exact ? [{ kind: 'new' } as const] : []), ...(query ? elsewhere(s, query, found) : [])]
   }, [s, query])
   const at = Math.min(picked, Math.max(0, rows.length - 1))
   // With nothing typed the list starts with what was used last, and says so.
   const recent = query ? 0 : recentTasks(s).length
 
+  // A row the keys come to is brought into view; one the pointer is on is in view.
+  const byKey = useRef(false)
+  useEffect(() => { if (byKey.current) reveal(document.getElementById(rowId(at))) }, [at])
+
   const start = (row: Row | undefined) => {
     if (!row) return
-    if (row.kind === 'entry') dispatch({ type: 'desk/select', entryId: row.entry.id, ledgerId: row.entry.ledgerId })
+    // The deck comes up in this box's place, so nothing closes in between.
+    if ((row.kind === 'else' && (row.f.kind !== 'entry' && (row.f.kind !== 'couch' || row.f.off))) || row.kind === 'all') {
+      setText('')
+      if (row.kind === 'all') openHistory({ view: row.view, query })
+      else openFound(row.f)
+      return
+    }
+    if (row.kind === 'else') dispatch(row.f.kind === 'couch' ? { type: 'desk/select', leisureId: row.f.id } : { type: 'desk/select', entryId: row.f.id, ledgerId: row.f.ledgerId })
+    else if (row.kind === 'entry') dispatch({ type: 'desk/select', entryId: row.entry.id, ledgerId: row.entry.ledgerId })
     else if (row.kind === 'leisure') dispatch({ type: 'desk/select', leisureId: row.item.id })
     else {
       const go = create.start ?? create.run
@@ -66,8 +108,17 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
     recordUse(action)
     if (action === 'find.start') start(rows[at])
     else if (action === 'find.add') add()
-    else if (rows.length) setPicked((at + (action === 'find.down' ? 1 : rows.length - 1)) % rows.length)
+    else if (rows.length) byKey.current = true, setPicked((at + (action === 'find.down' ? 1 : rows.length - 1)) % rows.length)
   }
+
+  const tz = s.settings.calendar.tz
+  const past = (t: number) => pastText(dayAt(t, tz), dayAt(Date.now(), tz)).replace('Today', 'today')
+  /** Where one is, and since or from when. */
+  const placeOf = (f: Found): string =>
+    f.off ? `Taken off ${past(f.at!)}` : f.kind === 'cleared' ? `Cleared ${past(f.at!)}` : f.kind === 'trash' ? `Deleted ${past(f.at!)}`
+      : f.kind === 'event' ? `${f.at! > Date.now() ? dueText(f.at!, Date.now(), tz).text : past(f.at!)}${f.place === 'Calendar' ? '' : `, ${f.place}`}` : f.place
+  /** What Enter does with the row it is on. */
+  const does = (row: Row | undefined): string => (!row || row.kind === 'entry' || row.kind === 'leisure' ? 'Start' : row.kind === 'new' ? (query.startsWith('/') ? 'Run' : 'Create and start') : row.kind === 'all' ? 'Open them in the history' : opens(row.f))
 
   const label = (id: string) => keysFor(id, s.settings).map(keyLabel).join(' / ')
   const coins = balance(s)
@@ -108,27 +159,30 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
             setText('')
             setList(found)
           }}
-          placeholder="Search your tasks, or type a new one"
+          placeholder="Search everything, or type a new task"
         />
       </div>
       <div className="capture-under">
         {rows.length === 0 ? (
           <p className="capture-preview">Nothing open yet. Type a task to create and start it.</p>
         ) : (
-          <ul className="find-list" id="find-list" role="listbox" aria-label="Tasks">
+          <ul className="find-list is-all" id="find-list" role="listbox" aria-label={query ? 'What was found' : 'Tasks'}>
             {rows.map((row, i) => {
-              const key = row.kind === 'entry' ? row.entry.id : row.kind === 'leisure' ? row.item.id : 'new'
+              const key = row.kind === 'entry' ? row.entry.id : row.kind === 'leisure' ? row.item.id : row.kind === 'else' ? `${row.f.kind}:${row.f.id}` : row.kind === 'all' ? `all:${row.view}` : 'new'
               const props = {
                 id: rowId(i),
                 role: 'option' as const,
                 'aria-selected': i === at,
                 className: `find-row ${i === at ? 'is-on' : ''}`,
-                onPointerMove: () => setPicked(i),
+                onPointerMove: () => { byKey.current = false; setPicked(i) },
                 style: { '--i': i } as React.CSSProperties,
                 onClick: () => start(row),
                 ...tip('find.start', 'start the highlighted task; the arrows move it'),
               }
-              const heading = recent === 0 ? null : i === 0 ? 'Recent' : i === recent ? 'Flow' : null
+              const before = rows[i - 1]
+              const heading = row.kind === 'else' || row.kind === 'all'
+                ? (before && 'group' in before && before.group === row.group ? null : row.group)
+                : recent === 0 ? null : i === 0 ? 'Recent' : i === recent ? 'Flow' : null
               const titled = (li: React.ReactNode) => (
                 <Fragment key={key}>
                   {heading && <li role="presentation" className="find-section caps">{heading}</li>}
@@ -156,6 +210,29 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
                   </li>,
                 )
               }
+              if (row.kind === 'all') {
+                return titled(
+                  <li {...props} {...tip('find.start', 'see all of them; the arrows move the highlight')}>
+                    <ArrowRight size={14} weight="bold" className="find-code" aria-hidden />
+                    <span className="find-title">All {row.n.toLocaleString()} of them</span>
+                    <span className="find-meta">{row.view === 'trash' ? 'Trash' : 'History'}</span>
+                  </li>,
+                )
+              }
+              if (row.kind === 'else') {
+                const { f } = row
+                const Mark = ICON[f.kind]
+                return titled(
+                  <li {...props} className={`${props.className} ${f.hit ? 'has-hit' : ''}`} {...tip('find.start', 'open the highlighted one; the arrows move it')}>
+                    {Mark ? <Mark size={15} className="find-code" aria-hidden /> : <span className="find-code">{f.kind === 'couch' ? 'COUCH' : s.ledgers.find((l) => l.id === f.ledgerId)?.code ?? 'TRAY'}</span>}
+                    <span className="find-both">
+                      <span className="find-title">{f.title}</span>
+                      {f.hit && <span className="find-hit">{UNDER[f.hit.in]}: {f.hit.pieces.map((p, n) => (p.on ? <mark key={n}>{p.text}</mark> : p.text))}</span>}
+                    </span>
+                    <span className="find-meta">{placeOf(f)}</span>
+                  </li>,
+                )
+              }
               const ledger = s.ledgers.find((l) => l.id === row.entry.ledgerId)
               const onDesk = s.desk.block?.entryId === row.entry.id
               return titled(
@@ -169,7 +246,7 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
           </ul>
         )}
         <footer className="hint-row">
-          <span><i className="key">{label('find.start')}</i> Start</span>
+          <span role="status"><i className="key">{label('find.start')}</i> {does(rows[at])}</span>
           {query && !query.startsWith('/') && create.run && <span><i className="key">{label('find.add')}</i> Add, not start</span>}
           <span><i className="key">{label('find.up')}</i> <i className="key">{label('find.down')}</i> Choose</span>
           <span><i className="key">Esc</i> Close</span>
