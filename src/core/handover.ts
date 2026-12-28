@@ -336,6 +336,7 @@ export function overlaps(spans: Span[], one: MayorlyState, other: MayorlyState, 
  * else: the time, the coins it paid or took for it, and the end it may have put to a sitting that went on.
  */
 export function without(mine: MayorlyState, theirs: MayorlyState, spans: Span[], now: number): MayorlyState {
+  if (!spans.length) return mine
   const cut = mine.segments.flatMap((x) => {
     const parts = spans.reduce<Span[]>((list, [from, to]) => list.flatMap(([start, end]): Span[] =>
       end <= from || start >= to ? [[start, end]] : [...(start < from ? [[start, from] as Span] : []), ...(end > to ? [[to, end] as Span] : [])],

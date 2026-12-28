@@ -1,7 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { HotkeyAction, MayorlyState, Settings } from '@core/index'
 import { withKeys } from '../../../shared/words'
-import { bridge } from '../bridge'
 import { keyLabel, keysFor, setKeymapOpen } from '../lib/keymap'
 import { hotkeyLabel } from '../lib/keys'
 

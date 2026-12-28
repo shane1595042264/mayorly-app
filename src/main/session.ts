@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Session } from './auth'
 import type { Seal } from './seal'
+import { keep } from './whole'
 
 // The session token on disk, sealed (see seal.ts: the OS store, or the local key on a Mac).
 // When nothing can seal it the token stays in memory for this run and nothing is written:
@@ -34,7 +35,7 @@ export class SessionStore {
       console.warn('[session] nothing to seal with; the sign-in is kept for this run only')
       return
     }
-    writeFileSync(this.file, this.seal.seal(JSON.stringify(s)))
+    keep(this.file, this.seal.seal(JSON.stringify(s)))
   }
 
   clear() {

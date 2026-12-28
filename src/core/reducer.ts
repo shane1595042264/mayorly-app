@@ -2358,7 +2358,9 @@ function tick(s: MayorlyState, ctx: Ctx, ev: HudEvent[]) {
     }
     // The clock's own block, not anybody's: every copy that replays this run gives it the same id, so a merge finds one.
     const run = s.segments.findLast((x) => x.end === end)
-    startBlock(s, { ...ctx, now: end, newId: () => (run ? `${run.id.split(':')[0]}:${end}` : ctx.newId()) }, ev, next, end, false, turned >= TICK_BLOCKS)
+    // One that was over as it began (taken over with more behind it than it lasts) has that very name already.
+    const id = run && `${run.id.split(':')[0]}:${end}`
+    startBlock(s, { ...ctx, now: end, newId: () => (!id ? ctx.newId() : run.id.startsWith(id) ? `${run.id}+` : id) }, ev, next, end, false, turned >= TICK_BLOCKS)
   }
 }
 

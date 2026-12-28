@@ -394,6 +394,27 @@ describe('a desk another device holds', () => {
   })
 })
 
+describe('a block that is over as it begins', () => {
+  it('leaves no two intervals of one name, and two copies of it still meet', () => {
+    const { s, report, dishes } = account()
+    const at = (m: number) => T0 + m * MIN
+    // On its second block of focus, which the clock began at minute 30, with more behind it than it lasts.
+    const mac = clock(act(s, 'mac', T0, { type: 'desk/select', entryId: report }), 'mac', T0, at(30))
+    expect(mac.desk.block?.kind).toBe('focus')
+    const over = { ...mac, desk: { ...mac.desk, bankMs: 26 * MIN } }
+    const on = run(over, { type: 'desk/tick' }, at(31), 'mac').state
+    expect(on.desk.block?.kind).toBe('rest')
+    expect(new Set(on.segments.map((x) => x.id)).size).toBe(on.segments.length)
+    // The same on every copy that replays it.
+    expect(run(over, { type: 'desk/tick' }, at(33), 'pc').state.segments.map((x) => x.id)).toEqual(on.segments.map((x) => x.id))
+    const pc = act(mac, 'pc', at(32), { type: 'desk/select', entryId: dishes })
+    sound(take(on, 'mac', at(34), pc).state, at(34))
+    // A copy that has two of one name from before says so by nothing worse than being taken as it is.
+    const two = { ...on, segments: on.segments.map((x) => ({ ...x, id: x.id.replace('+', '') })) }
+    expect(without(two, two, [], at(34))).toBe(two)
+  })
+})
+
 describe('a hold an app from before this sent on', () => {
   it('is a run that goes on, to a third device too', () => {
     const { s, report } = account()

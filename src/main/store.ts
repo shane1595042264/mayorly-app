@@ -1,6 +1,7 @@
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { firstRunState, migrate, type MayorlyState } from '../core/index'
+import { replace, settle, settleFolder } from './whole'
 
 // Local-first: one JSON file in the user's app data folder (AppData on Windows,
 // Application Support on macOS), written atomically. Beside it, backups/: one copy a
@@ -29,38 +30,6 @@ const EVENT_KEEP = 6
 const WAIT_MS = 400
 /** How soon a write that failed is tried again, for as long as there is something to write. */
 const RETRY_MS = 10_000
-
-/** What a system holds back what is written for a moment, to do it in one go, goes onto the disk now. */
-function settle(path: string, how: 'r' | 'r+') {
-  const fd = openSync(path, how)
-  try {
-    fsyncSync(fd)
-  } finally {
-    closeSync(fd)
-  }
-}
-
-/** The new name of a file, onto the disk. Windows opens no folder, and keeps the name safe by itself. */
-function settleFolder(dir: string) {
-  if (process.platform === 'win32') return
-  try {
-    settle(dir, 'r')
-  } catch {
-    // A disk that cannot: then it is as it was before this was asked of it.
-  }
-}
-
-/**
- * Whole or not at all: beside the file first, then in its place. `safe`: also when the power goes at that very moment.
- * A system may put the new name on the disk before what is in the file, and a save would come back empty.
- */
-function replace(file: string, text: string, safe = true) {
-  const beside = `${file}.tmp`
-  writeFileSync(beside, text)
-  if (safe) settle(beside, 'r+')
-  renameSync(beside, file)
-  if (safe) settleFolder(dirname(file))
-}
 
 /** Something else has the file for a moment: a virus scanner, a program that copies the folder somewhere. */
 const HELD = ['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE', 'ENFILE', 'EIO']

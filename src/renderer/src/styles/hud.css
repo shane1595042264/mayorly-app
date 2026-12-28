@@ -640,18 +640,6 @@ body.effects { background: transparent; }
 /* The drawn spin (icon.coin.spin): the strip inside turns the coin, this box only travels. */
 .cashin-coin.is-spin { display: block; line-height: 0; }
 
-/* ------------------------------------------------------------ when the HUD itself breaks */
-.hud-error { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-toast); display: grid; gap: 8px; max-width: 360px; padding: 14px 16px; border: 1px solid var(--line-2); background: var(--glass); color: var(--ink); box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); }
-.hud-error-title { margin: 0; font-size: 15px; }
-.hud-error-text { margin: 0; font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
-.hud-error .btn { justify-self: start; }
-
-/* ------------------------------------------------------------ when the HUD itself breaks */
-.hud-error { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-toast); display: grid; gap: 8px; max-width: 360px; padding: 14px 16px; border: 1px solid var(--line-2); background: var(--glass); color: var(--ink); box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); }
-.hud-error-title { margin: 0; font-size: 15px; }
-.hud-error-text { margin: 0; font-size: 11px; color: var(--ink-3); overflow-wrap: anywhere; }
-.hud-error .btn { justify-self: start; }
-
 /* ------------------------------------------------------------ the clerk's answer in the capture box */
 
 .order-card { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--accent-2); background: var(--glass); outline: none; }

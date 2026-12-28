@@ -37,6 +37,8 @@ export default defineConfig({
     resolve: { alias },
     define,
     plugins: [react(), devCsp()],
+    // A crash report is code alone (shared/crash.ts), so it has to say which function that was: 4% more to load, off the disk.
+    esbuild: { keepNames: true },
     build: { minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), mic: resolve('src/renderer/mic.html') } } },
   },
 })
