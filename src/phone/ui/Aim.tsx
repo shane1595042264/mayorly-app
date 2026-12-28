@@ -1,4 +1,5 @@
 import { span, weekOf, type Ledger, type MayorlyState } from '@core/index'
+import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { hoursTyped } from '../record'
 import '../aims.css'
 
@@ -11,7 +12,7 @@ export function Aim({ s, ledger, now }: { s: MayorlyState; ledger: Ledger; now: 
   const ms = weekOf(s, ledger.id, now)
   return (
     <p className="aim">
-      <i aria-hidden><b style={{ width: `${Math.min(100, (ms / 60_000 / ledger.aimMin) * 100)}%` }} /></i>
+      <i aria-hidden><b style={{ width: `${Math.min(100, (ms / 60_000 / ledger.aimMin) * 100)}%`, background: THEME_COLORS[ledger.theme ?? 'amber'] }} /></i>
       <span>{span(ms)} of {span(ledger.aimMin * 60_000)} this week</span>
     </p>
   )

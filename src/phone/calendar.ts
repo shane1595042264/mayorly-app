@@ -24,6 +24,11 @@ export function longDate(day: number, tz: string): string {
   return format(tz, { weekday: 'long', month: 'long', day: 'numeric' }).format(day + DAY / 2)
 }
 
+/** Sat, Dec 19: where something stands beside it. */
+export function midDate(day: number, tz: string): string {
+  return format(tz, { weekday: 'short', month: 'short', day: 'numeric' }).format(day + DAY / 2)
+}
+
 /** The weekday's first letter for the week strip: S M T W T F S, in the person's language. */
 export function weekdayLetter(day: number, tz: string): string {
   return format(tz, { weekday: 'narrow' }).format(day + DAY / 2)

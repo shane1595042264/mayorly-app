@@ -21,7 +21,7 @@ import { sfx } from '../../renderer/src/lib/sfx'
 import { Seg, nudge, pulse, reduced, SettingRow, Sheet, Stepper, Toggle, useArm, useLast, useWhileUp } from './parts'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, dateOf, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hasWork, hhmm, hourLabel, hoursOn,
-  itemsOn, layoutDay, lengthLabel, longDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
+  itemsOn, layoutDay, lengthLabel, longDate, midDate, MIN, minuteOn, minutesOf, monthDay, monthTitle, nearDay, newEventTimes, openingMinute, rangeLabel, runningOn, shortDate,
   startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayLetter, weekdayName, wallTimeLabel, weekdayNames, firstWeekday, weekDays, weekStart, whenLabel, workedDay, workedMs, workedOn, zoneAt, zoneName,
   type CalItem, type Placed, type Trouble, type Worked,
 } from '../calendar'
@@ -356,7 +356,7 @@ function DayHead({ s, day, next, today, tz, births, empty, worked, trouble, onAl
     <div className="cal-dayhead">
       <div className="cal-dayline">
         <h2 className="cal-dayname">{near ?? weekdayName(day, tz)}</h2>
-        <span className="cal-daydate">{near ? longDate(day, tz) : monthDay(day, tz)}</span>
+        <span className="cal-daydate">{!near ? monthDay(day, tz) : done >= MIN ? midDate(day, tz) : longDate(day, tz)}</span>
         {done >= MIN && <span className="cal-done num">{span(done)} worked</span>}
       </div>
       {chips && (
