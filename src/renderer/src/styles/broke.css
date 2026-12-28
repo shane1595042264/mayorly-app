@@ -1,0 +1,35 @@
+/* A page that broke (lib/ErrorBoundary.tsx): small in the tomato's place with nothing open, or a card in the middle.
+   It draws with as little as it can, since what broke may be anything. */
+
+.broke { color: var(--ink); background: #101315; border: 1px solid var(--line-2); box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); }
+.broke p { margin: 0; }
+.broke-title { margin: 0; font-weight: 600; }
+.broke-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.broke-small { position: fixed; right: 64px; bottom: 28px; z-index: var(--z-toast); width: 214px; min-height: 84px; display: grid; align-content: center; gap: 10px; padding: 10px 12px; }
+.broke-small .broke-title { font-size: 15px; line-height: 1.15; }
+.broke-small .broke-ways { gap: 6px; }
+.broke-small .btn { height: 28px; padding: 0 9px; font-size: 11px; letter-spacing: 0.08em; }
+/* A window of its own size: the pet's on a Mac, or a chore's. */
+.broke-small.is-own { inset: 4px; width: auto; min-height: 0; padding: 8px 10px; gap: 8px; }
+
+.broke-over { position: fixed; inset: 0; z-index: var(--z-toast); display: grid; place-items: center; padding: 8px; }
+.broke-full { box-sizing: border-box; width: min(560px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 14px; padding: 22px 24px; font-size: 16px; line-height: 1.35; user-select: text; }
+.broke-full .broke-title { font-size: 24px; line-height: 1.1; }
+.broke-details { margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); background: #0b0d0e; color: var(--ink-2); font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.broke-note { font-size: 14px; color: var(--ink-2); }
+.broke-full .btn .key { color: inherit; border-color: currentcolor; opacity: 0.6; }
+/* The quick drawer, the switch log. */
+@media (max-width: 420px) {
+  .broke-full { padding: 14px; gap: 10px; font-size: 14px; }
+  .broke-full .broke-title { font-size: 19px; }
+  .broke-details { max-height: 110px; }
+  .broke-note { font-size: 12px; }
+  .broke-full .btn { height: 30px; padding: 0 10px; font-size: 12px; letter-spacing: 0.06em; }
+}
+/* The tomato at 70%. */
+@media (max-width: 190px) {
+  .broke-small.is-own { padding: 6px 8px; }
+  .broke-small.is-own .broke-title { font-size: 13px; }
+  .broke-small.is-own .btn { height: 24px; padding: 0 6px; letter-spacing: 0.04em; }
+}
