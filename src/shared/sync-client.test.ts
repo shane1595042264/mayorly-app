@@ -363,11 +363,11 @@ describe('a desk moved here', () => {
  * A server with the account's document, and one computer that matched it: `launch` starts its loop, as many
  * times as it is started. `put` and `get` say what becomes of the next requests: taken and answered (ok),
  * taken but the answer lost (lost), refused (down), past what it takes (big), of a session that is over (over), never
- * there (off), left on the wire until let go (hang), or left there by a system that does not listen when it is called
+ * there (off), told to come back in 40 seconds (later) or only that it was too much (much), left on the wire until let go (hang), or left there by a system that does not listen when it is called
  * off (deaf). `takes`: what a server of today says it does, with the size of what it has.
  */
 function wire({ live = false }: { live?: boolean } = {}) {
-  type Fate = 'ok' | 'lost' | 'down' | 'big' | 'over' | 'off' | 'hang' | 'deaf'
+  type Fate = 'ok' | 'lost' | 'down' | 'big' | 'over' | 'off' | 'hang' | 'deaf' | 'later' | 'much'
   let n = 0
   const at = (s: MayorlyState, a: Action, device = 'mac', now = Date.now()) => reduce(s, a, { now, newId: () => `w${++n}`, random: () => 0.5, device }).state
   let doc = firstRunState(T0, () => `w${++n}`)
@@ -396,6 +396,8 @@ function wire({ live = false }: { live?: boolean } = {}) {
     const fate = init?.method === 'PUT' ? server.put : server.get
     if (fate === 'down') return new Response('', { status: 502 })
     if (fate === 'big') return new Response('', { status: 413 })
+    if (fate === 'later') return new Response('{}', { status: 429, headers: { 'Retry-After': '40' } })
+    if (fate === 'much') return new Response('{}', { status: 429 })
     if (fate === 'over') return new Response('', { status: 401 })
     if (fate === 'off') throw new Error('no network')
     if (fate === 'deaf') return new Promise<Response>(() => {})
@@ -639,6 +641,49 @@ describe('work done here while the line is slow, down or gone', () => {
     await vi.advanceTimersByTimeAsync(11 * 60_000)
     expect(w.names(w.server.state)).toContain('call the bank')
     expect(c.current().phase).toBe('idle')
+  })
+
+  it('goes again when a server that has too much to do said to, with all that was done meanwhile and nothing said of it', async () => {
+    const w = wire()
+    const c = await w.launch()
+    w.server.put = 'later'
+    const from = w.urls.length
+    const puts = () => w.urls.slice(from).filter((u) => u.startsWith('PUT')).length
+    w.act({ type: 'entry/capture', text: 'water the ferns' })
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(puts()).toBe(1)
+    w.act({ type: 'entry/capture', text: 'dishes' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(puts()).toBe(1)
+    expect(w.said.some((x) => x.phase === 'error')).toBe(false)
+    expect(c.current()).not.toHaveProperty('refusedSince')
+    w.server.put = 'ok'
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(puts()).toBe(2)
+    expect(w.names(w.server.state)).toEqual(expect.arrayContaining(['dishes', 'water the ferns']))
+    // Quit while it waits: what is here goes with the next launch.
+    w.server.put = 'later'
+    w.act({ type: 'entry/capture', text: 'dentist' })
+    await vi.advanceTimersByTimeAsync(25_000)
+    await c.flush(1_000)
+    w.quit()
+    w.server.put = 'ok'
+    await w.launch()
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(w.names(w.server.state)).toContain('dentist')
+  })
+
+  it('and loses nothing where it is only told that it was too much, as every app from before takes it', async () => {
+    const w = wire()
+    const c = await w.launch()
+    w.server.put = 'much'
+    w.act({ type: 'entry/capture', text: 'water the ferns' })
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(c.current().phase).toBe('error')
+    w.server.put = 'ok'
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    expect(w.names(w.server.state)).toContain('water the ferns')
+    expect(c.current()).toMatchObject({ phase: 'idle' })
   })
 
   it('gives a pull a minute and a push three, then tries again', async () => {
