@@ -1,6 +1,7 @@
 import { startOfDayIn } from './zone'
 import { eventsIn } from './calevents'
 import { addDays } from './chores'
+import { byLevel } from './levels'
 import { dayAt, epochOf } from './when'
 import { openFlow } from './planner'
 import type { Entry, Epoch, Interval, MayorlyState } from './model'
@@ -93,16 +94,19 @@ export function agendaOf(s: MayorlyState, now: Epoch): { id: string; title: stri
 export const PLAN_MOST = 20
 /**
  * What to look at to plan the day: what is late, what is for today already, what is due in the next three days, and then
- * the top of the flow, the tray first since nobody has looked at those yet.
+ * the top of the flow, the tray first since nobody has looked at those yet. Of those that nothing else tells apart, what
+ * matters more comes first; the flow and the day's own list stay in the order they are in.
  */
 export function toPlan(s: MayorlyState, now: Epoch): Entry[] {
   const tz = s.settings.calendar.tz
-  const { late, today } = todayOf(s, now)
+  const day = todayOf(s, now)
+  const byDue = (a: Entry, b: Entry) => a.due! - b.due! || byLevel(a, b) || a.order - b.order
+  const [late, today] = [[...day.late].sort(byDue), [...day.today].sort(byLevel)]
   const soon = epochOf({ day: addDays(dayAt(now, tz), 3), min: null }, tz)
   const had = new Set([...late, ...today].map((e) => e.id))
   const rest = openFlow(s).filter((e) => !had.has(e.id) && !(e.notBefore && e.notBefore > now))
-  const due = rest.filter((e) => e.due && e.due <= soon).sort((a, b) => a.due! - b.due!)
-  const free = rest.filter((e) => !e.due)
+  const due = rest.filter((e) => e.due && e.due <= soon).sort(byDue)
+  const free = rest.filter((e) => !e.due).sort(byLevel)
   const first = [...late, ...today, ...due]
   const more = [...free.filter((e) => e.ledgerId === null), ...free.filter((e) => e.ledgerId !== null)]
   return [...first, ...more.slice(0, Math.max(0, PLAN_MOST - first.length))].slice(0, 60)

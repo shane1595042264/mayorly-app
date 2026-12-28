@@ -1,8 +1,8 @@
-import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, everOn, BATCH_MAX, cleanTag, cleanTags, LEDGER_CAP, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type MayorlyState, type Recipe, NOTES_MAX } from '../../core/index'
+import { choreNamed, choresOf, choreTitle, CHORES_CAP, CHORE_TITLE_MAX, cut, deriveCode, everOn, BATCH_MAX, cleanTag, cleanTags, LEDGER_CAP, sectionIdOf, sectionName, sectionNamed, withSection, type Action, type ImportItem, type ChoreRepeat, type Epoch, type GlyphName, type Id, type LedgerTheme, type Level, type MayorlyState, type Recipe, type Section, NOTES_MAX } from '../../core/index'
 import type { Step } from '../lines'
 import { distinctTheme } from '../themes'
 import { zonedEpoch } from '../windows'
-import { KIND_NAMES, noted, type Kind, type Read, type Row, type When } from './rows'
+import { KIND_NAMES, noted, type Kind, type Priority, type Read, type Row, type When } from './rows'
 
 // What the tasks of another app come to here (pure): where each of its projects goes, which of them are here already, what
 // repeats, and the actions that make it so. Nothing is made before a person has seen it (`deck/ImportCard.tsx`).
@@ -22,6 +22,8 @@ export interface Choices {
   done?: boolean
   /** The ones that are here already as well. */
   again?: boolean
+  /** False: what stands under a heading the ledger does not have says so in its notes, and none is made. A paste asks for that, since nobody looks at it first. */
+  sections?: boolean
   /** What repeats is a task that comes back (as it is unless chosen), a chore or a recipe where that holds all of it, or a task to do once. */
   repeats?: 'task' | 'back' | 'once'
 }
@@ -54,13 +56,15 @@ export interface Plan {
   tasks: number
   chores: number
   recipes: number
+  /** How many sections it makes, in the new ledgers and in those that are here. */
+  sections: number
   /** Left out, by why. */
   out: Record<LeftOut, number>
   /** How many more ledgers the shelf has room for, those the plan makes counted. */
   room: number
   /** What is not brought in whole, each a sentence. */
   short: string[]
-  /** In this order. The new ledgers come first: the tasks name them by their ids. */
+  /** In this order. The new ledgers come first, then their sections: the tasks name them by their ids. */
   actions: PlanAction[]
 }
 
@@ -89,6 +93,7 @@ const GLYPHS: [RegExp, GlyphName][] = [
   [/\b(?:books?|reading|b\u00fccher|livres?|libros?)\b|\u8bfb\u4e66|\u95b1\u8b80/i, 'book-open'], [/\b(?:music|musik|musique|m\u00fasica)\b|\u97f3\u4e50/i, 'music-notes'], [/\b(?:family|kids|children|familie|famille|familia)\b|\u5bb6\u5ead/i, 'users'], [/\b(?:car|auto|voiture|coche)\b|\u8f66/i, 'car'], [/\b(?:cooking|recipes|kitchen|meals)\b|\u53a8/i, 'cooking-pot'], [/\b(?:ideas?|someday)\b/i, 'lightbulb'], [/\b(?:code|coding|software|dev)\b/i, 'code'],
 ]
 
+const LEVEL: Record<Priority, Level> = { high: 1, medium: 2, low: 3 }
 const STEP_MAX = 160
 const RECIPES_CAP = 40
 /** When a recipe that was at no time of the day runs. */
@@ -203,6 +208,23 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     return at.kind === 'ledger' ? s.ledgers.find((l) => l.id === at.id) ?? null : null
   }
 
+  // ---- Their sections ----
+  const headings: Action[] = []
+  const shelves = new Map<Id, Section[]>(s.ledgers.map((l) => [l.id, l.sections ?? []]))
+  /** The section of a ledger that a heading of the file is: the one of its name, one an import made that is called something else by now, or a new one while there is room. */
+  const sectionFor = (l: { id: Id; name: string }, heading: string): Id | null => {
+    const list = shelves.get(l.id) ?? []
+    const name = sectionName(heading)
+    const is = sectionNamed(list, name) ?? list.find((x) => x.id === sectionIdOf(l.id, name))
+    if (is || choices.sections === false) return is?.id ?? null
+    const more = withSection({ ...l, sections: list }, name)
+    const made = more.find((x) => !list.includes(x))
+    if (!made) return null
+    shelves.set(l.id, more)
+    headings.push({ type: 'section/add', ledgerId: l.id, name: made.name, id: made.id })
+    return made.id
+  }
+
   // ---- The rows ----
   const items: ImportItem[] = []
   const back: Action[] = []
@@ -260,14 +282,17 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
 
     const tray = at.kind === 'tray' || !ledger
     const named = tray && row.group !== null && !INBOX.test(row.group.trim())
-    const was = [tray || !row.group || same(ledger!.name) === key ? null : row.group, row.section].filter(Boolean).join(' / ')
+    const sectionId = !tray && row.section ? sectionFor(ledger!, row.section) : null
+    // A heading there was no room for, or one longer than a section's name, is kept in the notes.
+    const heading = sectionId !== null && same(sectionName(row.section)) === same(row.section!) ? null : row.section
+    const was = [tray || !row.group || same(ledger!.name) === key ? null : row.group, heading].filter(Boolean).join(' / ')
     // Comes back by itself, but where Mayorly has no such days: then its notes say how often.
     const again = !row.done && choices.repeats !== 'once' ? row.repeat?.as ?? null : null
     // What cannot be a tag here, a number or one too many, is kept in the notes.
     const tags = cleanTags(row.tags)
     const untagged = row.tags.filter((t) => !tags.includes(cleanTag(t)))
     const about = [
-      row.link, was && `Was in: ${was}`, untagged.length > 0 && `Tags: ${untagged.join(', ')}`, (row.priority === 'medium' || row.priority === 'low') && `Priority: ${row.priority}`, row.repeat && !again && `Repeats: ${row.repeat.words}`,
+      row.link, was && `Was in: ${was}`, untagged.length > 0 && `Tags: ${untagged.join(', ')}`, row.repeat && !again && `Repeats: ${row.repeat.words}`,
     ].filter(Boolean).join('\n')
     const body = cut(row.notes, Math.max(0, NOTES_MAX - (about ? cut(about, NOTES_MAX).length + 2 : 0)))
     if (body.length < row.notes.length) cutShort.notes++
@@ -280,14 +305,15 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
     items.push({
       id, title: named ? inTray(row) : row.title, ledgerId: ledger?.id ?? null, notes: cut(noted(body, about), NOTES_MAX),
       due, notBefore: from !== null && due !== null && from >= due ? null : from,
-      checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: row.priority === 'high' && !row.done,
+      checklist: row.checklist.map(stepText).filter(Boolean), estimateMin: row.estimateMin, rush: !!row.rush && !row.done,
+      ...(row.priority ? { level: LEVEL[row.priority] } : {}), ...(sectionId ? { sectionId } : {}),
       ...(again ? { repeat: again } : {}), ...(remindAt !== null ? { remindAt } : {}), ...(row.place ? { place: row.place } : {}), ...(tags.length ? { tags } : {}),
       ...(createdAt !== null && createdAt <= now ? { createdAt } : {}), ...(doneAt === null ? {} : { doneAt }),
     })
     put(key, { row, as: 'task', why })
   }
   if (items.length) back.push({ type: 'entry/import', items })
-  actions.push(...back)
+  actions.push(...headings, ...back)
 
   const out: Record<LeftOut, number> = { done: 0, here: 0, before: 0, twice: 0, skip: 0 }
   for (const p of planned) if (p.as === null) out[p.why!]++
@@ -298,7 +324,7 @@ export function planOf(s: MayorlyState, read: Pick<Read, 'kind' | 'rows'>, choic
   ].filter((x): x is string => !!x)
 
   return {
-    rows: planned, tasks: items.length, chores, recipes: made_, out, room, short, actions,
+    rows: planned, tasks: items.length, chores, recipes: made_, sections: headings.length, out, room, short, actions,
     groups: [...groups].map(([key, { name, of }]) => ({
       key, name, to: to.get(key)!,
       coming: coming.get(key)?.length ?? 0,
@@ -326,7 +352,7 @@ export function doneWords(p: Plan): string {
 /** So many as one step takes. */
 const inPieces = (ids: Id[]) => Array.from({ length: Math.ceil(ids.length / BATCH_MAX) }, (_, i) => ids.slice(i * BATCH_MAX, (i + 1) * BATCH_MAX))
 
-/** An import taken back (Undo): what it made and nobody worked on since goes, the tasks to the trash, and a new ledger once nothing is on it. */
+/** An import taken back (Undo): what it made and nobody worked on since goes, the tasks to the trash, and a new ledger or section once nothing is on it. */
 export function takenBack(p: { actions: PlanAction[] }, s: MayorlyState): Action[] {
   const ids = new Set(p.actions.flatMap((a) => (a.type === 'entry/import' ? a.items.map((x) => x.id) : [])))
   const going = s.entries.filter((e) => ids.has(e.id) && !everOn(s, e.id))
@@ -334,12 +360,16 @@ export function takenBack(p: { actions: PlanAction[] }, s: MayorlyState): Action
   const titles = new Set(p.actions.flatMap((a) => (a.type === 'chore/add' ? [a.title.toLowerCase()] : [])))
   const recipes = new Set(p.actions.flatMap((a) => (a.type === 'recipe/add' ? [a.recipe.id] : [])))
   const ledgers = new Set(p.actions.flatMap((a) => (a.type === 'ledger/create' && 'id' in a ? [a.id] : [])))
+  const sections = new Set(p.actions.flatMap((a) => (a.type === 'section/add' && a.id ? [a.id] : [])))
   const couch = p.actions.flatMap((a) => (a.type === 'leisure/add' ? [same(a.title)] : []))
+  const left = s.entries.filter((e) => !gone.has(e.id))
+  const goes = (l: { id: Id }) => ledgers.has(l.id) && !left.some((e) => e.ledgerId === l.id)
   return [
     ...inPieces(going.map((e) => e.id)).map((some): Action => ({ type: 'entry/batch', ids: some, to: 'delete' })),
     ...choresOf(s).filter((c) => titles.has(c.title.toLowerCase()) && c.doneAt === null).map((c): Action => ({ type: 'chore/remove', id: c.id })),
     ...s.recipes.filter((r) => recipes.has(r.id)).map((r): Action => ({ type: 'recipe/remove', id: r.id })),
     ...s.leisure.filter((x) => couch.includes(same(x.title)) && x.archivedAt === null && !s.segments.some((seg) => seg.leisureId === x.id)).map((x): Action => ({ type: 'leisure/delete', id: x.id })),
-    ...s.ledgers.filter((l) => ledgers.has(l.id) && !s.entries.some((e) => e.ledgerId === l.id && !gone.has(e.id))).map((l): Action => ({ type: 'ledger/delete', id: l.id })),
+    ...s.ledgers.flatMap((l) => (goes(l) ? [] : (l.sections ?? []).filter((x) => sections.has(x.id) && !left.some((e) => e.sectionId === x.id)).map((x): Action => ({ type: 'section/remove', ledgerId: l.id, id: x.id })))),
+    ...s.ledgers.filter(goes).map((l): Action => ({ type: 'ledger/delete', id: l.id })),
   ]
 }

@@ -1,4 +1,4 @@
-import { asMeant, asWritten, brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, prefixClerk, type Action, type Chore, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle } from '@core/index'
+import { asMeant, asWritten, brief, choreNamed, choresOf, choreTitle, choreToday, LEDGER_CAP, placeInShelf, prefixClerk, type Action, type Chore, type Entry, type FileRef, type Filing, type MayorlyState, dueText, keptOf, readLine, titleSaid, usualLength, hourCycle } from '@core/index'
 import type { ClerkNotice } from './bridge'
 import { FREE_USED_UP, TRAY_BATCH, type AiClerk, type EventAsk, type TrayFiling } from './ai/service'
 import { ProviderError } from './ai/providers'
@@ -371,7 +371,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       engine.dispatch({ type: 'entry/file', id: e.id, ledgerId: elsewhere ? filing.ledgerId : now()!.ledgerId, estimateMin: filing.estimateMin, log: filing.log, model: filing.model, confidence: filing.confidence, sessionMin: filing.sessionMin, ...dayFrom(filing) })
     }
     const ledger = engine.state.ledgers.find((l) => l.id === now()?.ledgerId)
-    say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}${dueSaid(now())}` : `'${short(e.title)}' stays in the tray${dueSaid(now())}` })
+    say({ phase: 'done', text: ledger ? `'${short(e.title)}' went to ${placeInShelf(engine.state, now()!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}${dueSaid(now())}` : `'${short(e.title)}' stays in the tray${dueSaid(now())}` })
   }
   /** The clerk's answer for a line, any ledger it proposed started. */
   const file = async (text: string, files = false, asIs: string[] = []) => {
@@ -404,6 +404,14 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
       const added = chores().find((c) => !had.has(c.id))
       const is = added ?? choreCalled(named.title)
       say({ phase: 'done', text: added ? `'${short(added.title)}' ${filedText(added)}` : more.files?.length ? `A chore holds no picture or file: '${short(named.title)}' is a task in the tray` : is ? choreSaid(is.title, true) : `The chore list is full: '${short(named.title)}' is in the tray` })
+      return r
+    }
+    // Nor in one that names its ledger with a heading there: that is where it goes, as a task.
+    if (named.sectionId) {
+      const before = new Set(engine.state.entries.map((x) => x.id))
+      const r = lands(action)
+      const added = engine.state.entries.find((x) => !before.has(x.id))
+      if (added) say({ phase: 'done', text: `'${short(added.title)}' went to ${placeInShelf(engine.state, added)}${dueSaid(added)}` })
       return r
     }
     if (!clerk.canFile() || named.leisure) return lands(action)
@@ -470,7 +478,7 @@ export function makeCapture(engine: CaptureEngine, clerk: AiClerk, say: (n: Cler
     const said = filing?.leisure ? `'${title}' is entertainment: on the couch list`
       : filing?.chore && !added ? choreSaid(filing.title, had)
       : event ? `'${title}' is on the calendar, ${whenLabel(event.start, tz())}`
-      : `${ledger ? `'${title}' went to ${ledger.name}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${dueSaid(added)}`
+      : `${ledger ? `'${title}' went to ${placeInShelf(engine.state, added!)}${filing?.confidence === 'unsure' ? ', best guess' : ''}` : `'${title}' stays in the tray`}${dueSaid(added)}`
     say({ phase: 'done', text: said })
     void sweepTray({ quiet: true, said, skip: added?.id })
     return r

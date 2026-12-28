@@ -49,8 +49,8 @@ export const bothSettings: Both = (key, was, mine, theirs) =>
   : key === 'views' ? threeWayList(list<{ name: string }>(was), list<{ name: string }>(mine), list<{ name: string }>(theirs), (x) => x.name.toLowerCase())
   : isGroup(was) && isGroup(mine) && isGroup(theirs) ? threeWay(was, mine, theirs, bothSettings) : theirs
 
-/** An entry or a couch item: its checklist, its files and its switch rules are lists, and of one both made, what only one of them filled in counts. */
+/** An entry, a couch item or a ledger: its checklist, its files, its sections and its switch rules are lists, and of one both made, what only one of them filled in counts. */
 export const bothTask: Both = (key, was, mine, theirs) =>
   was === undefined && theirs === null ? mine
-  : key === 'subtasks' || key === 'files' || key === 'talk' ? threeWayList(list<{ id: string }>(was), list<{ id: string }>(mine), list<{ id: string }>(theirs), (x) => x.id)
+  : key === 'subtasks' || key === 'files' || key === 'talk' || key === 'sections' ? threeWayList(list<{ id: string }>(was), list<{ id: string }>(mine), list<{ id: string }>(theirs), (x) => x.id)
   : key === 'cues' ? threeWayList(list<string>(was), list<string>(mine), list<string>(theirs), (x) => x) : theirs

@@ -208,6 +208,7 @@ export function tableRows(header: string[], records: Record_[], columns: Columns
     row.done = row.doneAt !== null || dayDone !== null || (percent ? parseFloat(status) >= 100 || /^1(?:\.0+)?$/.test(status) : numbered && /^\d$/.test(status) ? status === '2' : isDone(status) || (!!doneAt && isDone(doneAt)))
     row.tags = get('tags').split(/[,;|]/).map((t) => t.trim().replace(/^[#@]/, '')).filter(Boolean)
     row.priority = priorityOf(get('priority'))
+    if (isDone(get('upNext'))) row.rush = true
     row.estimateMin = minutesOf(get('estimate'), unit)
     const steps = get('checklist')
     if (steps && !/^\d+(?:\/\d+)?$/.test(steps)) row.checklist = stepsOf(/\n/.test(steps) ? steps : steps.replace(/\s*[;|]\s*/g, '\n'))

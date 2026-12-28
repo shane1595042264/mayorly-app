@@ -1,5 +1,5 @@
 import { segmentMs } from '../core/accounting'
-import { entryTomatoes, oftenSaid, wallClock, type Entry, type Epoch, type Id, type MayorlyState } from '../core/index'
+import { bySection, entryTomatoes, levelText, oftenSaid, wallClock, type Entry, type Epoch, type Id, type MayorlyState } from '../core/index'
 import { csvOf } from './import/csv'
 import { realZone } from './import/dates'
 import { machineZone } from './windows'
@@ -40,13 +40,15 @@ function inOrder(s: MayorlyState, only?: readonly Id[]): Entry[] {
 export function tasksCsv(s: MayorlyState, now: Epoch): string {
   const tz = zoneFor(s)
   const ledgers = new Map(s.ledgers.map((l) => [l.id, l.name]))
+  const sections = new Map(s.ledgers.flatMap((l) => (l.sections ?? []).map((x) => [x.id, x.name] as const)))
   const worked = new Map<Id, number>()
   for (const seg of s.segments) if (seg.kind === 'focus' && seg.entryId) worked.set(seg.entryId, (worked.get(seg.entryId) ?? 0) + segmentMs(seg, now))
   return `\ufeff${csvOf([
-    ['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Repeats', 'Added', 'Tags'],
+    ['Title', 'Ledger', 'Due', 'Not before', 'Estimate (min)', 'Notes', 'Checklist', 'Cleared on', 'Minutes', 'Tomatoes', 'Priority', 'Repeats', 'Added', 'Tags', 'Section', 'Up next'],
     ...inOrder(s).map((e) => [
       e.title, (e.ledgerId && ledgers.get(e.ledgerId)) || '', dayOr(e.due, tz, '23:59'), dayOr(e.notBefore, tz, '00:00'), e.estimateMin, e.notes ?? '', stepLines(e).join('\n'), e.doneAt === null ? '' : stamp(e.doneAt, tz),
-      Math.round((worked.get(e.id) ?? 0) / 60_000), worked.has(e.id) ? Math.floor(entryTomatoes(s, e.id, now) * 10 + 1e-9) / 10 : 0, e.rush ? 'high' : '', oftenSaid(e.repeat), stamp(e.createdAt, tz), (e.tags ?? []).join(', '),
+      Math.round((worked.get(e.id) ?? 0) / 60_000), worked.has(e.id) ? Math.floor(entryTomatoes(s, e.id, now) * 10 + 1e-9) / 10 : 0, levelText(e.level), oftenSaid(e.repeat), stamp(e.createdAt, tz), (e.tags ?? []).join(', '),
+      (e.sectionId && sections.get(e.sectionId)) || '', e.rush ? 'yes' : '',
     ]),
   ])}`
 }
@@ -63,13 +65,13 @@ export interface AsText {
 /** What would be read as a tag of its own: "call @home", "fix #4". */
 const plain = (title: string) => title.replace(/(^|\s)([@#])(?=[\p{L}])/gu, '$1\\$2')
 
-/** The tasks as Markdown: a heading a ledger, a box a task, its checklist further in and its notes as a quote under it. */
+/** The tasks as Markdown: a heading a ledger, a smaller one a section of it, a box a task, its checklist further in and its notes as a quote under it. */
 export function tasksMarkdown(s: MayorlyState, { only, done = false, days = true }: AsText = {}): string {
   const tz = zoneFor(s)
   const all = inOrder(s, only).filter((e) => done || e.doneAt === null)
   const lines = (e: Entry): string[] => {
     const tags = [
-      e.due != null && `@due(${dayOr(e.due, tz, '23:59')})`, e.notBefore != null && `@start(${dayOr(e.notBefore, tz, '00:00')})`, e.estimateMin && `@estimate(${e.estimateMin}m)`, e.rush && '@high', e.repeat && `@repeat(${oftenSaid(e.repeat)})`, e.doneAt !== null && `@done(${stamp(e.doneAt, tz)})`,
+      e.due != null && `@due(${dayOr(e.due, tz, '23:59')})`, e.notBefore != null && `@start(${dayOr(e.notBefore, tz, '00:00')})`, e.estimateMin && `@estimate(${e.estimateMin}m)`, e.rush && '@upnext', e.level && `@priority(${e.level})`, e.repeat && `@repeat(${oftenSaid(e.repeat)})`, e.doneAt !== null && `@done(${stamp(e.doneAt, tz)})`,
     ].filter(Boolean)
     return [
       `- [${e.doneAt === null ? ' ' : 'x'}] ${[days ? plain(e.title) : e.title, ...(days ? tags : []), ...(e.tags ?? []).map((t) => `#${t}`)].join(' ')}`,
@@ -78,9 +80,12 @@ export function tasksMarkdown(s: MayorlyState, { only, done = false, days = true
     ]
   }
   const of = (id: Id | null) => all.filter((e) => (id === null ? !e.ledgerId || !s.ledgers.some((l) => l.id === e.ledgerId) : e.ledgerId === id))
-  const parts = [...s.ledgers.map((l) => ({ name: l.name, of: of(l.id) })), { name: 'Tray', of: of(null) }].filter((p) => p.of.length)
+  const parts = [...s.ledgers.map((l) => ({ name: l.name, of: bySection(s, l.id, of(l.id)) })), { name: 'Tray', of: [{ section: null, tasks: of(null) }] }].filter((p) => p.of.some((g) => g.tasks.length))
   // One ledger's list needs no heading over it, where only that was asked for.
-  return parts.map((p) => [...(only && parts.length === 1 ? [] : [`## ${p.name}`, '']), ...p.of.flatMap(lines), ''].join('\n')).join('\n')
+  return parts.map((p) => [
+    ...(only && parts.length === 1 ? [] : [`## ${p.name}`, '']),
+    ...p.of.flatMap((g) => (g.tasks.length ? [...(g.section ? [`### ${g.section.name}`, ''] : []), ...g.tasks.flatMap(lines), ''] : [])),
+  ].join('\n')).join('\n')
 }
 
 /** What stands over the time log, by which the import knows it for one: there is no task to do in it. */

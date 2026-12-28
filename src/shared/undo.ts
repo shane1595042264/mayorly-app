@@ -1,4 +1,4 @@
-import { againId, cut, dueText, filesChanged, oftenSaid, openFlow, placeSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, type TrashedEntry, fromText } from '../core/index'
+import { againId, cut, dueText, filesChanged, oftenSaid, openFlow, levelSaid, placeSaid, putOff, switchToAction, type Action, type Ctx, type Entry, type EntryPatch, type FileChange, type Id, type MayorlyState, type TrashedEntry, fromText } from '../core/index'
 import { eventDid } from './eventform'
 import { backFrom, changedIn, type Changed } from './more'
 import { movesTo } from './ordering'
@@ -71,6 +71,8 @@ export function didOf(action: Action, c: Changed, s: MayorlyState, now: number):
   // One of an event that comes back, it and the later ones, or all of them.
   const event = eventDid(action, named(things.find((x) => x.list === 'events')?.title ?? ''), now, tz)
   if (event) return loud(event)
+  const heading = sectionDid(action, c, s)
+  if (heading) return heading
   const cleared = things.length > 0 && things.every((x) => x.was && x.is && ((x.list === 'entries' && x.is.doneAt) || (x.list === 'leisure' && x.is.archivedAt && x.is.doneAt) || (x.list === 'chores' && x.is.doneAt)))
   // One that comes back: when the next is.
   const again = cleared && things.length === 1 ? s.entries.find((e) => e.doneAt === null && e.createdAt === s.entries.find((x) => x.id === things[0].id)?.doneAt && e.id.startsWith(againId(things[0].id, ''))) : undefined
@@ -90,12 +92,26 @@ export function didOf(action: Action, c: Changed, s: MayorlyState, now: number):
   return { says: `Changed: ${all}`, loud: false }
 }
 
+/** A section made, renamed, moved or taken off. Only the last says so in a line of its own: the others are there to see. */
+function sectionDid(a: Action, c: Changed, s: MayorlyState): { says: string; loud: boolean } | null {
+  if (a.type !== 'section/add' && a.type !== 'section/rename' && a.type !== 'section/move' && a.type !== 'section/remove') return null
+  const l = c.things.find((x) => x.list === 'ledgers')
+  const list = (x: typeof l, at: 'was' | 'is') => (x?.[at]?.sections ?? []) as { id: Id; name: string }[]
+  const name = named(a.type === 'section/add' ? a.name : (list(l, 'is').find((x) => x.id === a.id) ?? list(l, 'was').find((x) => x.id === a.id))?.name ?? '')
+  if (a.type !== 'section/remove') return { says: `${a.type === 'section/add' ? 'New section' : a.type === 'section/rename' ? 'Section renamed' : 'Section moved'}: ${name}`, loud: false }
+  const n = c.things.filter((x) => x.list === 'entries' && s.entries.some((e) => e.id === x.id && e.doneAt === null)).length
+  return { says: `Section taken off: ${name}${n ? `, its ${n === 1 ? 'task stays' : `${n} tasks stay`} in ${s.ledgers.find((x) => x.id === a.ledgerId)?.name ?? 'the ledger'}` : ''}`, loud: true }
+}
+
 function patchSays(p: EntryPatch, what: string, s: MayorlyState, now: number): { says: string; loud: boolean } {
   const tz = s.settings.calendar.tz
-  if (p.ledgerId !== undefined) return { says: `${what} to ${s.ledgers.find((l) => l.id === p.ledgerId)?.name ?? 'the tray'}`, loud: true }
+  const section = p.sectionId ? s.ledgers.flatMap((l) => l.sections ?? []).find((x) => x.id === p.sectionId)?.name : undefined
+  if (p.ledgerId !== undefined) return { says: `${what} to ${[s.ledgers.find((l) => l.id === p.ledgerId)?.name ?? 'the tray', section].filter(Boolean).join(', ')}`, loud: true }
+  if (p.sectionId !== undefined) return { says: section ? `${what} under ${section}` : `${what}: no section`, loud: true }
   if (p.due !== undefined) return { says: p.due ? `${what} due ${dueText(p.due, now, tz).text.replace(/^late, since /, '')}` : `${what}: no due day`, loud: true }
   if (p.repeat !== undefined) return { says: `${what} ${p.repeat ? `comes back ${oftenSaid(p.repeat)}` : 'comes once'}`, loud: true }
   if (p.rush !== undefined) return { says: p.rush ? `${what} up next` : `${what} no longer up next`, loud: true }
+  if (p.level !== undefined) return { says: `${what}: ${levelSaid(p.level)}`, loud: true }
   if (p.wait !== undefined) return { says: p.wait ? `${what}: ${p.wait.kind === 'someday' ? 'someday' : 'waiting'}` : `${what} back in the flow`, loud: true }
   if (p.tags !== undefined) return { says: p.tags.length ? `${what}: ${p.tags.map((t) => `#${t}`).join(' ')}` : `${what}: no tags`, loud: true }
   if (p.offCalendar !== undefined) return { says: `${what} ${p.offCalendar ? 'off' : 'on'} the calendar`, loud: true }
@@ -237,6 +253,9 @@ export function makeUndo(shell: UndoShell) {
       if (quiet || NOT_OURS.test(action.type) || shell.state() === before) return
       const binned = action.type === 'trash/drop' ? [action.id] : []
       if (open) {
+        // Dropped under a heading, or into another ledger, and at a place there: one act, called by the first half of it.
+        const { first } = open
+        if (action.type === 'entry/move' && first.type === 'entry/batch' && first.patch && first.ids.length === 1 && first.ids[0] === action.id) return
         open.moves &&= action.type === 'entry/move'
         // Several of them out of the trash at once are one act still.
         open.many ||= !binned.length || !open.binned.length

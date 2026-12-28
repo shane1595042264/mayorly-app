@@ -1,10 +1,12 @@
 import { comesBack, linkOf, nextOn, seriesOf } from './calevents'
-import { matchLedger, parseEstimate } from './clerk'
+import { parseEstimate, placeAsked } from './clerk'
 import { choreOver } from './chores'
+import { levelWord } from './levels'
 import { latest } from './logindex'
-import type { CalEvent, Entry, Epoch, ExternalEvent, FileRef, Id, Ledger, MayorlyState, Said, Subtask, TaskPlace, Wait } from './model'
+import type { CalEvent, Entry, Epoch, ExternalEvent, FileRef, Id, Ledger, Level, MayorlyState, Said, Subtask, TaskPlace, Wait } from './model'
 import { placeSaid } from './place'
 import { openTasks } from './planner'
+import { placeInShelf } from './sections'
 import { foldSearch, nearWord, searchWords } from './selectors'
 
 // One search over everything a person has written here: what is open, what was cleared or thrown away, chores, events,
@@ -14,7 +16,7 @@ import { foldSearch, nearWord, searchWords } from './selectors'
 // The words may come in any order, and capitals, accents and marks do not count (`foldSearch`). What is still to be done
 // comes before what is done, and what was used last before the rest.
 
-export type FoundKind = 'entry' | 'couch' | 'cleared' | 'trash' | 'chore' | 'event' | 'market' | 'superset' | 'recipe' | 'ledger' | 'rule'
+export type FoundKind = 'entry' | 'couch' | 'cleared' | 'trash' | 'chore' | 'event' | 'market' | 'superset' | 'recipe' | 'ledger' | 'section' | 'rule'
 
 /** Text in pieces, `on` for one that was searched for. */
 export interface Piece { text: string; on: boolean }
@@ -25,9 +27,9 @@ export interface Found {
   kind: FoundKind
   id: Id
   title: string
-  /** Where it is, as the app calls it: a ledger's name, Tray, Couch, History, Chores. */
+  /** Where it is, as the app calls it: a ledger's name, with the section behind it for a task that stands in one ("Home, Garden"), Tray, Couch, History, Chores. */
   place: string
-  /** The ledger it belongs to, for one that can have one; null is the tray. */
+  /** The ledger it belongs to, for one that can have one; null is the tray. A section's is the one to open. */
   ledgerId?: Id | null
   /** When it was cleared, thrown away, taken off its list, or begins. */
   at: Epoch | null
@@ -93,7 +95,7 @@ function textOf(it: object, title: string, more: () => Written[]): Text {
 // ---- Everything there is ----
 
 /** `stage`: 0 to be done, 1 here to be used, 2 over, 3 thrown away. `near`: the smaller, the likelier among its own. */
-interface Thing extends Omit<Found, 'hit'> { it: object; more: () => Written[]; group: string; stage: 0 | 1 | 2 | 3; near: number }
+interface Thing extends Omit<Found, 'hit'> { it: object; more: () => Written[]; group: string; level?: Level | null; stage: 0 | 1 | 2 | 3; near: number }
 
 /** One of each series of an outside calendar: the next that comes, else the last there was. */
 function series(s: MayorlyState, now: Epoch): ExternalEvent[] {
@@ -111,20 +113,19 @@ function series(s: MayorlyState, now: Epoch): ExternalEvent[] {
 const LATELY = 200
 
 function* things(s: MayorlyState, now: Epoch): Generator<Thing> {
-  const ledgers = new Map(s.ledgers.map((l) => [l.id, l]))
   const names = new Map(s.ledgers.map((l) => [l.id, foldOnce(`${l.name} ${l.code}`)]))
-  const nameOf = (id: Id | null) => (id === null ? 'tray' : names.get(id) ?? '')
+  const nameOf = groupsOf(s.ledgers)
   const lately = new Map<Id, number>()
   for (const { id } of latest(s)) if (lately.set(id, lately.size).size >= LATELY) break
-  const task = (e: Entry) => ({ id: e.id, it: e, title: e.title, ledgerId: e.ledgerId, more: () => drawer(e) })
+  const task = (e: Entry) => ({ id: e.id, it: e, title: e.title, ledgerId: e.ledgerId, level: e.level ?? null, more: () => drawer(e) })
 
-  for (const [i, e] of openTasks(s).entries()) yield { ...task(e), kind: 'entry', place: ledgers.get(e.ledgerId ?? '')?.name ?? 'Tray', at: null, group: nameOf(e.ledgerId), stage: 0, near: lately.get(e.id) ?? LATELY + i }
+  for (const [i, e] of openTasks(s).entries()) yield { ...task(e), kind: 'entry', place: placeInShelf(s, e), at: null, group: nameOf(e), stage: 0, near: lately.get(e.id) ?? LATELY + i }
   for (const x of s.leisure) {
     const off = x.archivedAt !== null
     yield { kind: 'couch', id: x.id, it: x, title: x.title, place: 'Couch', at: x.archivedAt, ...(off ? { off } : {}), more: () => drawer(x), group: 'couch leisure', stage: off ? 2 : 0, near: off ? -x.archivedAt! : lately.get(x.id) ?? LATELY }
   }
-  for (const e of s.entries) if (e.doneAt !== null) yield { ...task(e), kind: 'cleared', place: 'History', at: e.doneAt, group: `${nameOf(e.ledgerId)} cleared done history`, stage: 2, near: -e.doneAt }
-  for (const e of s.trash) yield { ...task(e), kind: 'trash', place: 'Trash', at: e.deletedAt, group: `${nameOf(e.ledgerId)} trash deleted`, stage: 3, near: -e.deletedAt }
+  for (const e of s.entries) if (e.doneAt !== null) yield { ...task(e), kind: 'cleared', place: 'History', at: e.doneAt, group: `${nameOf(e)} cleared done history`, stage: 2, near: -e.doneAt }
+  for (const e of s.trash) yield { ...task(e), kind: 'trash', place: 'Trash', at: e.deletedAt, group: `${nameOf(e)} trash deleted`, stage: 3, near: -e.deletedAt }
 
   for (const [i, c] of s.chores.entries()) if (c.removedAt === null && !choreOver(c)) yield { kind: 'chore', id: c.id, it: c, title: c.title, place: 'Chores', at: null, more: () => [], group: 'chores', stage: 1, near: i }
   const event = (x: CalEvent | ExternalEvent, place: string, more: () => Written[]): Thing => ({ kind: 'event', id: x.id, it: x, title: x.title, place, at: x.start, more, group: 'calendar event', stage: x.end > now ? 1 : 2, near: x.end > now ? x.start : -x.start })
@@ -141,6 +142,8 @@ function* things(s: MayorlyState, now: Epoch): Generator<Thing> {
 
   const page = (kind: FoundKind, i: number, x: { id: Id }, title: string, place: string, group: string, more: () => Written[]): Thing => ({ kind, id: x.id, it: x, title, place, at: null, more, group, stage: 1, near: i })
   for (const [i, l] of s.ledgers.entries()) yield page('ledger', i, l, l.name, 'Shelf', `${names.get(l.id)} ledger`, () => about(l.criterion))
+  let i = 0
+  for (const l of s.ledgers) for (const x of l.sections ?? []) yield { ...page('section', i++, x, x.name, l.name, `${names.get(l.id)} section`, () => []), ledgerId: l.id }
   for (const [i, x] of s.supersets.entries()) yield page('superset', i, x, x.name, 'Supersets', 'superset', () => [])
   for (const [i, m] of (s.market ?? []).entries()) {
     const off = m.archivedAt !== null
@@ -150,38 +153,40 @@ function* things(s: MayorlyState, now: Epoch): Generator<Thing> {
   for (const [i, r] of s.houseRules.entries()) yield page('rule', i, r, r.text, 'House rules', 'house rule', () => [])
 }
 
+/** What a task is found by besides what is written in it: its ledger and the section it stands in, or the tray. */
+function groupsOf(ledgers: Ledger[]): (e: Pick<Entry, 'ledgerId' | 'sectionId'>) => string {
+  const names = new Map(ledgers.map((l) => [l.id, foldOnce(`${l.name} ${l.code}`)]))
+  const under = new Map(ledgers.flatMap((l) => (l.sections ?? []).map((x) => [x.id, foldOnce(x.name)] as const)))
+  return (e) => (e.ledgerId === null ? 'tray' : [names.get(e.ledgerId) ?? '', (e.sectionId && under.get(e.sectionId)) ?? ''].join(' ').trim())
+}
+
 // ---- The words ----
 
 const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u
 const NUMBERED = /\p{N}/u
 const startsWord = (text: string, w: string): boolean => text.startsWith(w) || text.includes(` ${w}`) || (UNSPACED.test(w[0]) && text.includes(w))
 
-interface Asked { q: string; words: string[]; /** Kept to a ledger, or to the tray (null): "legal: lease", "#legal lease". */ only?: Id | null }
+interface Asked { q: string; words: string[]; /** Kept to a ledger, or to the tray (null): "legal: lease", "#legal lease". */ only?: Id | null; /** And to one of its sections: "home/garden: fence". */ under?: Id }
+/** Not where it is kept to another place. */
+const inPlace = (a: Asked, x: { ledgerId?: Id | null; sectionId?: Id | null }): boolean => a.only === undefined || (x.ledgerId === a.only && (!a.under || x.sectionId === a.under))
 
 /** What was typed, read as `findTasks` reads it: no estimate, a filing in front keeps it to that ledger. Null where it says nothing to look for. */
 function asked(query: string, ledgers: Ledger[]): Asked | null {
-  let raw = parseEstimate(query.trim()).rest.trim()
-  let only: Id | null | undefined
-  const filing = raw.match(/^#(\S+)\s*(.*)$/) ?? raw.match(/^([^\s:]+):\s*(.*)$/)
-  if (filing) {
-    const ledger = matchLedger(filing[1], ledgers)
-    if (ledger) only = ledger.id
-    else if (filing[1].toLowerCase() === 'tray') only = null
-    if (only !== undefined) raw = filing[2]
-  }
-  const q = foldSearch(raw)
-  return q ? { q, words: searchWords(q), only } : null
+  const raw = parseEstimate(query.trim()).rest.trim()
+  const at = placeAsked(raw, ledgers)
+  const q = foldSearch(at?.rest ?? raw)
+  return q ? { q, words: searchWords(q), only: at?.ledgerId, under: at?.sectionId } : null
 }
 
 /** One letter, or two typed alone, count only where a word starts, or "e" would be in every title. */
 const holds = (text: string, w: string, a: Asked) => (w.length === 1 || (w.length === 2 && a.words.length === 1) ? startsWord(text, w) : text.includes(w))
 
-/** How well it has them all, 0 the best, and under the title from 4 on; null where it lacks one. */
-function rankOf(a: Asked, t: Text, group: string): number | null {
+/** How well it has them all, 0 the best, and under the title from 4 on; null where it lacks one. p1 to p3 are a task's priority as well as a word. */
+function rankOf(a: Asked, t: Text, group: string, level?: Level | null): number | null {
   if (t.title.startsWith(a.q)) return 0
   let rank = 1
   for (const w of a.words) {
-    const is = holds(t.title, w, a) ? (startsWord(t.title, w) ? 1 : 2) : holds(group, w, a) ? 3 : t.rest && holds(t.rest, w, a) ? 4 : null
+    const is = holds(t.title, w, a) ? (startsWord(t.title, w) ? 1 : 2) : holds(group, w, a) || (level && levelWord(w) === level) ? 3 : t.rest && holds(t.rest, w, a) ? 4 : null
     if (is === null) return null
     rank = Math.max(rank, is)
   }
@@ -268,7 +273,7 @@ function hitIn(parts: Written[], a: Asked): Hit | null {
 
 // ---- Asking ----
 
-const KIND_ORDER: FoundKind[] = ['entry', 'couch', 'chore', 'event', 'ledger', 'superset', 'market', 'recipe', 'rule', 'cleared', 'trash']
+const KIND_ORDER: FoundKind[] = ['entry', 'couch', 'chore', 'event', 'ledger', 'section', 'superset', 'market', 'recipe', 'rule', 'cleared', 'trash']
 
 /**
  * Everything that has the words, the likeliest first, and how many of each kind there are. What has them all comes
@@ -282,9 +287,9 @@ export function searchAll(s: MayorlyState, query: string, { now, limit = 40, eac
   let hits: { t: Thing; rank: number }[] = []
   const close: typeof hits = []
   for (const t of things(s, now)) {
-    if (but?.has(t.id) || (a.only !== undefined && t.ledgerId !== a.only)) continue
+    if (but?.has(t.id) || !inPlace(a, 'sectionId' in t.it ? { ...t, sectionId: (t.it as Entry).sectionId } : t)) continue
     const text = textOf(t.it, t.title, t.more)
-    const rank = rankOf(a, text, t.group)
+    const rank = rankOf(a, text, t.group, t.level)
     if (rank !== null) hits.push({ t, rank })
     else if (!hits.length) {
       const n = nearly(a, text.title)
@@ -298,7 +303,7 @@ export function searchAll(s: MayorlyState, query: string, { now, limit = 40, eac
   for (const { t, rank } of hits) {
     const n = (total[t.kind] = (total[t.kind] ?? 0) + 1)
     if (n > each || found.length >= limit) continue
-    const { it: _it, more, group: _group, stage: _stage, near: _near, ...is } = t
+    const { it: _it, more, group: _group, level: _level, stage: _stage, near: _near, ...is } = t
     found.push({ ...is, hit: rank === 4 ? hitIn(more(), a) : null })
   }
   return { found, total }
@@ -308,9 +313,9 @@ export function searchAll(s: MayorlyState, query: string, { now, limit = 40, eac
 export function searchEntries<T extends Entry>(list: T[], query: string, ledgers: Ledger[]): T[] {
   const a = asked(query, ledgers)
   if (!a) return query.trim() ? [] : list
-  const names = new Map(ledgers.map((l) => [l.id, foldOnce(`${l.name} ${l.code}`)]))
-  const mine = a.only === undefined ? list : list.filter((e) => e.ledgerId === a.only)
-  const has = mine.filter((e) => rankOf(a, textOf(e, e.title, () => drawer(e)), names.get(e.ledgerId ?? '') ?? 'tray') !== null)
+  const nameOf = groupsOf(ledgers)
+  const mine = a.only === undefined ? list : list.filter((e) => inPlace(a, e))
+  const has = mine.filter((e) => rankOf(a, textOf(e, e.title, () => drawer(e)), nameOf(e), e.level) !== null)
   return has.length ? has : mine.filter((e) => nearly(a, textOf(e, e.title, () => drawer(e)).title) !== null)
 }
 

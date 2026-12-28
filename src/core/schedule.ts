@@ -1,18 +1,19 @@
-import type { Epoch, Id, Interval, Ms, PlanMode } from './model'
+import { byLevel } from './levels'
+import type { Epoch, Id, Interval, Level, Ms, PlanMode } from './model'
 
 // The planner: entries with real or assumed lengths become blocks, placed into work hours
 // around everything fixed (the user's events, the clerk's pins, outside calendars). Pure and
 // deterministic: the same input gives byte-identical output, and nothing here reads a clock.
 //
-// The rule is earliest deadline first with the flow's own order as the tiebreak, which is the
-// list the user already keeps; the only extra tier is `rush` (up next). In rotate mode the
-// order after rush is a round: one task from each group (ledger) in turn, so no two in a row
-// come from the same ledger while other groups remain (rush is exempt). Dues order each
-// group's own tasks; rotation may delay a due across groups. Placements stick from
-// one run to the next unless something fixed landed on them, so the calendar does not churn;
-// stickiness yields once to a deadline it would make late. What cannot fit is reported as
-// overflow, never thrown and never silently dropped. No weights, no scoring: a plan the user
-// can predict beats one that is slightly cleverer.
+// The rule is earliest deadline first; of two due alike the one that matters more (its level), and
+// then the flow's own order, which is the list the user already keeps. The only tier above a
+// deadline is `rush` (up next). In rotate mode the order after rush is a round: one task from each
+// group (ledger) in turn, so no two in a row come from the same ledger while other groups remain
+// (rush is exempt). Dues, and then levels, order each group's own tasks; rotation may delay a due
+// across groups. Placements stick from one run to the next unless something fixed landed on them, so
+// the calendar does not churn; stickiness yields once to a deadline it would make late. What cannot
+// fit is reported as overflow, never thrown and never silently dropped. No weights, no scoring: a
+// plan the user can predict beats one that is slightly cleverer.
 
 const MIN = 60_000
 
@@ -34,6 +35,8 @@ export interface PlanTask {
   hard?: Epoch | null
   /** Up next: ahead of every deadline. */
   rush: boolean
+  /** How much it matters: the tiebreak where the dues are alike, ahead of the flow's order. */
+  level?: Level | null
   /** The flow's order; lower first. */
   order: number
   splittable: boolean
@@ -301,10 +304,11 @@ function planned(input: PlanInput, pull: boolean): PlanResult {
 
 const key = (p: Placement) => `${p.taskId}|${p.start}|${p.end}`
 
-/** rush, then earliest due, then the flow's order, then id: a total order. */
+/** rush, then earliest due, then the level, then the flow's order, then id: a total order. */
 function byDue(a: PlanTask, b: PlanTask): number {
   return Number(b.rush) - Number(a.rush) ||
     (a.due ?? Infinity) - (b.due ?? Infinity) ||
+    byLevel(a, b) ||
     a.order - b.order ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }

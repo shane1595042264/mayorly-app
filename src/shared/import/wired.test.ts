@@ -19,7 +19,7 @@ it('goes in once, however often the file is taken, and comes out again', () => {
   const p = planOf(fresh(), got, {}, NOW)
   const s = run(fresh(), p.actions as Action[])
   expect(s.ledgers.map((l) => [l.name, l.handWritten])).toEqual([['Home', true]])
-  expect(s.entries.map((e) => [e.title, e.ledgerId, e.notes, e.rush, e.subtasks?.map((x) => x.text)])).toEqual([['Dishes', s.ledgers[0].id, 'by hand', true, ['plates']], ['Mop', s.ledgers[0].id, undefined, undefined, undefined]])
+  expect(s.entries.map((e) => [e.title, e.ledgerId, e.notes, e.level, e.subtasks?.map((x) => x.text)])).toEqual([['Dishes', s.ledgers[0].id, 'by hand', 1, ['plates']], ['Mop', s.ledgers[0].id, undefined, undefined, undefined]])
   expect(s.entries[1].repeat).toEqual({ every: 'week', n: 1, days: [0] })
   expect(planOf(s, got, {}, NOW).actions).toEqual([])
   expect(run(s, p.actions as Action[]).entries.length).toBe(2)

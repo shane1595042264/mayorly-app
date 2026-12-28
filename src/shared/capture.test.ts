@@ -81,6 +81,22 @@ describe('saying where a captured line went', () => {
     expect(clerk.fileMany).not.toHaveBeenCalled()
   })
 
+  it('goes where it says, under a heading of a ledger, without asking anybody, and takes how much it matters off the title', async () => {
+    const engine = real()
+    const [lgl, dnc] = ['LGL', 'DNC'].map((c) => ledger(engine, c).id)
+    engine.act({ type: 'section/add', ledgerId: dnc, name: 'Studio' })
+    const said: string[] = []
+    const clerk = clerkFiling({ title: 'Sweep the floor p1', ledgerId: lgl, estimateMin: null, log: 'x', model: 'm', confidence: 'sure' })
+    const { captureLine } = makeCapture(engine, clerk, (n) => said.push(n.text))
+    await captureLine('dance/studio: sweep the floor p1')
+    expect(clerk.fileEntry).not.toHaveBeenCalled()
+    expect(engine.state.entries.at(-1)).toMatchObject({ title: 'sweep the floor', ledgerId: dnc, sectionId: ledger(engine, 'DNC').sections![0].id, level: 1 })
+    expect(said.at(-1)).toBe("'sweep the floor' went to Dance, Studio")
+    // Where it goes is the clerk's to say in any other; that it matters is the person's.
+    await captureLine('sweep the floor p1')
+    expect(engine.state.entries.at(-1)).toMatchObject({ title: 'Sweep the floor', ledgerId: lgl, level: 1 })
+    expect(engine.state.entries.at(-1)!.sectionId ?? null).toBeNull()
+  })
   it('keeps the line\'s word and adds what the sweep after it moved, by name', async () => {
     const engine = real((s) => s.entries.push({ ...s.entries[0], id: 'waiting', title: 'buy stamps', ledgerId: null, doneAt: null, order: 99 }))
     const lgl = ledger(engine, 'LGL')

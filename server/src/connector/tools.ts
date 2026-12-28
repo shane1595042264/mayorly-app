@@ -71,7 +71,9 @@ const plan = {
   place: z.string().max(90).nullable().optional().describe('Where it rings on their iPhone, by the name of a place one of their entries has had: "Home" as they arrive, "leaving Home" as they leave; null for nowhere. A new place can only be picked on the iPhone.'),
   repeat: z.string().max(80).nullable().optional().describe('How often it comes back, for something to be done again and again: "every day", "every friday at 5pm", "every weekday", "every 2 weeks on mon", "every month on the 1st"; "once" or null when it does not. Cleared, it is done, and the next one waits for its day. Small things about the house are chores instead (mayorly_chore).'),
   skip: z.boolean().optional().describe('Of one that comes back: not this time. It goes to its next day, with nothing in the history.'),
-  up_next: z.boolean().optional().describe('Plan it ahead of every due time.'),
+  priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable().optional().describe('How much it matters: 1 the most, 2 or 3; null for none, which most entries have. It settles what is planned first of two that are due alike, and moves nothing in the flow.'),
+  section: z.string().max(60).nullable().optional().describe('The heading it stands under in its ledger, by name, as mayorly_list_ledgers gives them; null for none. It has to be there: mayorly_update_ledger with add_sections makes one. Filed into another ledger, an entry keeps its section only where that one has one of the same name.'),
+  up_next: z.boolean().optional().describe('Plan it ahead of every due time and every priority.'),
   one_piece: z.boolean().optional().describe('Plan it in one sitting, never split.'),
   session_min: mins(5).nullable().optional().describe('Its own shortest planned sitting, minutes; null for the calendar\'s.'),
   session_max: mins(5).nullable().optional().describe('Its own longest planned sitting, minutes; null for the calendar\'s.'),
@@ -93,13 +95,20 @@ const ledgerFields = {
   work: z.boolean().optional().describe('It is part of the job, so its entries are planned in work hours.'),
   weekly_hours: z.number().min(0).max(100).nullable().optional().describe('Hours of focus a week they would like this ledger to have. Shown beside what it had, and nothing hangs on it; null for none.'),
 }
+const heading = z.string().trim().min(1).max(40)
+/** What of its headings can be changed: all of them as they are to be, or some more or fewer. */
+const sectionFields = {
+  sections: z.array(z.union([heading, z.strictObject({ from: heading, to: heading })])).max(20).optional().describe('All the headings inside it, in order, in place of those there are. One that stays, by its name, keeps its entries; {"from": "Shed", "to": "Tool shed"} is one that is called otherwise from now on, with its entries; one that is left out goes, and its entries stay in the ledger with no section. [] for none.'),
+  add_sections: z.array(heading).max(20).optional().describe('More headings, at the end.'),
+  remove_sections: z.array(heading).max(20).optional().describe('Headings to take off, by name. Their entries stay in the ledger with no section.'),
+}
 
 export function registerEditTools(server: McpServer, { user, read, write, guarded }: Doors) {
   // ---- Entries ----
 
   server.registerTool('mayorly_update_entry', {
     title: 'Edit an entry',
-    description: 'Changes an existing entry: title, ledger, estimate, notes, checklist, due time, place in the flow, context switch rules and how it is planned. Only the fields given change. Answers with the whole entry as it is now. Examples: rename it with title; file it elsewhere with ledger="WRK"; write in it with append_notes; tick a step with check=["Book the room"].',
+    description: 'Changes an existing entry: title, ledger and section, priority, estimate, notes, checklist, due time, place in the flow, context switch rules and how it is planned. Only the fields given change. Answers with the whole entry as it is now. Examples: rename it with title; file it elsewhere with ledger="WRK"; write in it with append_notes; tick a step with check=["Book the room"].',
     inputSchema: z.strictObject({ entry_id: id('The entry id, from mayorly_list_entries or search.'), title: z.string().trim().min(1).max(300).optional(), ledger: z.string().min(1).max(100).optional().describe('The ledger to move it to: a code, name or id, or "tray".'), ...plan, ...drawer }),
     annotations: EDIT,
   }, async ({ entry_id, ...p }) => guarded('mayorly_update_entry', () => write((raw, now) => updateEntry(raw, entry_id, p, now))))
@@ -165,14 +174,14 @@ export function registerEditTools(server: McpServer, { user, read, write, guarde
   server.registerTool('mayorly_create_ledger', {
     title: 'New ledger',
     description: 'Makes a ledger. The criterion says in words what belongs in it; the AI clerk files by it. A shelf holds nine. A code, icon and colour are picked when not given.',
-    inputSchema: z.strictObject({ name: z.string().trim().min(1).max(60), criterion: z.string().max(600).describe('What belongs here, such as "Contracts, filings, anything with a lawyer."'), ...ledgerFields }),
+    inputSchema: z.strictObject({ name: z.string().trim().min(1).max(60), criterion: z.string().max(600).describe('What belongs here, such as "Contracts, filings, anything with a lawyer."'), ...ledgerFields, sections: z.array(heading).max(20).optional().describe('Headings inside it, in order, for a ledger that holds more than one kind of thing.') }),
     annotations: ADD,
   }, async (p) => guarded('mayorly_create_ledger', () => write((raw, now) => createLedger(raw, p, now))))
 
   server.registerTool('mayorly_update_ledger', {
     title: 'Edit a ledger',
-    description: 'Changes a ledger\'s name, code, criterion, icon, colour, whether it pays coins, or whether it is work. Only the fields given change.',
-    inputSchema: z.strictObject({ ledger: id('The ledger: its code, name or id.'), name: z.string().trim().min(1).max(60).optional(), criterion: z.string().max(600).optional(), ...ledgerFields }),
+    description: 'Changes a ledger\'s name, code, criterion, icon, colour, its sections (headings inside it, 20 at most), whether it pays coins, or whether it is work. Only the fields given change. Examples: one more heading with add_sections=["Garden"]; another order, or another name, with the whole list in sections.',
+    inputSchema: z.strictObject({ ledger: id('The ledger: its code, name or id.'), name: z.string().trim().min(1).max(60).optional(), criterion: z.string().max(600).optional(), ...ledgerFields, ...sectionFields }),
     annotations: EDIT,
   }, async ({ ledger, ...p }) => guarded('mayorly_update_ledger', () => write((raw, now) => updateLedger(raw, ledger, p, now))))
 

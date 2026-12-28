@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
-  afterRest, balance, blockView, choresOf, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openTasks, reduce,
+  afterRest, balance, blockView, choresOf, couchTomatoes, emptyState, entryTomatoes, findTasks, foldSearch, inPerson, isPhone, leave, leftAt, leisureList, leisureSpentMs, migrate, onDeskId, openTasks, reduce, sectionOf,
   SLEEP_GAP_MS, startAction, switchBack, switchSession, unheld, wordsOf,
   type Action, type Ctx, type FoundTask, type LeisureItem, type MayorlyState,
 } from './core.js'
@@ -174,7 +174,7 @@ export function deskView(doc: MayorlyState, now: number, owner = asOwner(doc, no
   }
 }
 
-export function entriesView(s: MayorlyState, now: number, opts: { ledger?: string; limit: number; offset: number }) {
+export function entriesView(s: MayorlyState, now: number, opts: { ledger?: string; priority?: 1 | 2 | 3; limit: number; offset: number }) {
   // Those that wait are at the end, and say so.
   let open = openTasks(s)
   if (opts.ledger) {
@@ -182,6 +182,7 @@ export function entriesView(s: MayorlyState, now: number, opts: { ledger?: strin
     if (!l) throw new ToolError(`No ledger is called "${opts.ledger}". mayorly_list_ledgers lists them.`)
     open = open.filter((e) => (l === 'tray' ? e.ledgerId === null : e.ledgerId === l.id))
   }
+  if (opts.priority) open = open.filter((e) => e.level === opts.priority)
   const onDesk = deskIds(s)
   const page = open.slice(opts.offset, opts.offset + opts.limit)
   const groups = new Map<string, { ledger: ReturnType<typeof ledgerRef> | { code: null; name: 'Tray' }; entries: ReturnType<typeof entryOut>[] }>()
@@ -192,7 +193,7 @@ export function entriesView(s: MayorlyState, now: number, opts: { ledger?: strin
   }
   const next = opts.offset + page.length
   return {
-    summary: `${open.length} open ${open.length === 1 ? 'entry' : 'entries'}${opts.ledger ? ` in ${opts.ledger}` : ''}; showing ${page.length}.`,
+    summary: `${open.length} open ${open.length === 1 ? 'entry' : 'entries'}${opts.ledger ? ` in ${opts.ledger}` : ''}${opts.priority ? ` with priority ${opts.priority}` : ''}; showing ${page.length}.`,
     total: open.length,
     count: page.length,
     offset: opts.offset,
@@ -211,6 +212,7 @@ export function ledgersView(s: MayorlyState) {
       code: l.code,
       name: l.name,
       criterion: l.criterion,
+      sections: (l.sections ?? []).map((x) => x.name),
       icon: l.glyph,
       color: l.theme ?? 'amber',
       open_entries: open.filter((e) => e.ledgerId === l.id).length,
@@ -307,6 +309,8 @@ export function fetchItem(s: MayorlyState, id: string, now: number, url: (id: st
     const lines = [
       e.title,
       `Ledger: ${l ? `${l.name} (${l.code})` : 'Tray'}`,
+      ...(sectionOf(s, e) ? [`Section: ${sectionOf(s, e)!.name}`] : []),
+      ...(e.level ? [`Priority: ${e.level}, where 1 is the most`] : []),
       e.doneAt === null ? 'Open' : `Cleared ${when(e.doneAt, tz)}`,
       `Filed ${when(e.createdAt, tz)}`,
       ...(e.estimateMin ? [`Estimate: ${e.estimateMin} minutes`] : []),
