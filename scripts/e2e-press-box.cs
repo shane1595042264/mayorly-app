@@ -61,13 +61,22 @@ class Box : Form {
   }
   class Plain : Form {
     public Action<char> Got;
+    // It comes up over the others and leaves the keyboard where it was.
+    public bool Shy;
+    protected override bool ShowWithoutActivation { get { return Shy; } }
     protected override void OnKeyPress(KeyPressEventArgs e) { Got(e.KeyChar); }
   }
   void Open() {
     if (shown != null) {
       if (kind == "switch" && shown.Visible) { shown.Hide(); return; }
-    } else if (kind == "raw") {
-      var p = new Plain();
+    } else if (kind == "raw" || kind == "shy" || kind == "asks") {
+      var p = new Plain { Shy = kind != "raw", TopMost = kind != "raw" };
+      // A question with an answer in its middle, which nobody is to press.
+      if (kind == "asks") {
+        var yes = new Button { Text = "Yes", Dock = DockStyle.Fill };
+        yes.Click += delegate { entered++; };
+        p.Controls.Add(yes);
+      }
       p.Got = delegate(char c) { if (c == '\r') entered++; else raw.Append(c); };
       shown = p;
     } else {
@@ -89,6 +98,7 @@ class Box : Form {
     shown.Location = new Point(520, 300);
     shown.Size = new Size(420, 120);
     shown.Show();
+    if (kind == "shy" || kind == "asks") return;
     SetForegroundWindow(shown.Handle);
     shown.Activate();
     if (kind != "raw") text.Focus();

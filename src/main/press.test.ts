@@ -291,6 +291,7 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
     const box = await open(kind, late)
     const why: (string | null)[] = []
     const ms: number[] = []
+    const before = vi.mocked(log.warn).mock.calls.length
     for (const who of has) {
       if (who === 'mail') await mail.front()
       const from = Date.now()
@@ -299,7 +300,7 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
       await wait(400)
     }
     const is = await box.end()
-    told.push(`${kind} after ${late} ms, with ${has.join(' and ')} in front: ${why.map((w, i) => `${w ?? 'done'} in ${ms[i]} ms`).join(', ')}, ${JSON.stringify(is)}`)
+    told.push(`${kind} after ${late} ms, with ${has.join(' and ')} in front: ${why.map((w, i) => `${w ?? 'done'} in ${ms[i]} ms`).join(', ')}, ${JSON.stringify(is)}${vi.mocked(log.warn).mock.calls.slice(before).map((c) => ` (${c.join(' ')})`).join('')}`)
     return { why: why.length > 1 ? why : why[0], ...is }
   }
 
@@ -313,7 +314,11 @@ describe.runIf(!!E2E_PRESS && process.platform === 'win32')('for real, on Window
   }, 40_000)
   it('a window that says nothing of what is in it gets them as well', async () => {
     expect(await tried('raw')).toEqual({ why: null, pressed: 1, entered: 1, text: '', rest: WORDS })
-  }, 40_000)
+    // Windows does not always let one have the keyboard, and this one never asks for it: it is clicked in its middle.
+    expect(await tried('shy')).toEqual({ why: null, pressed: 1, entered: 1, text: '', rest: WORDS })
+    // Not where there is something in it that a click would press.
+    expect(await tried('asks')).toMatchObject({ why: 'Nothing to type in came up, so nothing was typed', pressed: 1, entered: 0, rest: '' })
+  }, 60_000)
   it('types nothing into a password box, nor where nothing came up', async () => {
     expect(await tried('password')).toEqual({ why: 'That is a password box, so nothing was typed', pressed: 1, entered: 0, text: '', rest: '' })
     expect(await tried('nothing')).toEqual({ why: 'Nothing to type in came up, so nothing was typed', pressed: 1, entered: 0, text: '', rest: '' })

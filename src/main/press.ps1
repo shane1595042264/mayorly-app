@@ -7,6 +7,7 @@
 #   {"id":3,"do":"type","text":"how far","app":"claude","window":"1312"} -> {"id":3,"ok":true}
 #   {"id":4,"do":"enter","app":"claude","window":"1312"}              -> {"id":4,"ok":true}
 #   {"id":5,"do":"click","app":"claude","window":"1312"}              -> {"id":5,"ok":true}, into the text box in that window
+#                                                                         "anyway":true into the middle of one that says nothing at all of what is in it
 #   {"id":6,"do":"escape","app":"claude","window":"1312"}             -> {"id":6,"ok":true}
 #   or "no": "key" there is none such, "admin" the program in front runs as administrator and Windows lets nobody else press
 #   keys in it, "moved" something else has the keyboard now and nothing was typed, "password" it is a password box,
@@ -261,9 +262,20 @@ public static class Presser {
     }
     return best;
   }
+  /** It says nothing at all of what is in it: there is its title, and what only holds other things. */
+  static bool Silent(AutomationElement of, ref int left) {
+    for (AutomationElement e = TreeWalker.ControlViewWalker.GetFirstChild(of); e != null; e = TreeWalker.ControlViewWalker.GetNextSibling(e)) {
+      if (left-- <= 0) return false;
+      ControlType is_ = e.Current.ControlType;
+      if (is_ == ControlType.TitleBar) continue;
+      if (is_ != ControlType.Pane && is_ != ControlType.Group && is_ != ControlType.Custom && is_ != ControlType.Window) return false;
+      if (!Silent(e, ref left)) return false;
+    }
+    return true;
+  }
   static int clicked = 0;
   /** Clicks into it as a hand would, and puts the pointer back where it was. */
-  public static string Click(string window) {
+  public static string Click(string window, bool anyway) {
     IntPtr w = new IntPtr(long.Parse(window));
     if (Above(w)) return "admin";
     // Where it is in the screen's own pixels, on a screen that shows everything larger as well.
@@ -271,7 +283,11 @@ public static class Presser {
     try { was = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
     try {
       System.Windows.Rect at = System.Windows.Rect.Empty;
-      try { at = BoxIn(w); } catch (Exception) { }
+      try {
+        at = BoxIn(w);
+        int left = 200;
+        if (at.IsEmpty && anyway && Silent(AutomationElement.FromHandle(w), ref left)) at = AutomationElement.FromHandle(w).Current.BoundingRectangle;
+      } catch (Exception) { }
       if (at.IsEmpty) return "box";
       POINT p = new POINT(), back;
       // Something may lie over a part of it. One that lets clicks through, as Mayorly's own does, lies over nothing.
@@ -336,7 +352,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     elseif ($ask.do -eq 'type') { $no = [Presser]::Type([string]$ask.text, [string]$ask.app, [string]$ask.window) }
     elseif ($ask.do -eq 'enter') { $no = [Presser]::One(0x0D, [string]$ask.app, [string]$ask.window) }
     elseif ($ask.do -eq 'escape') { $no = [Presser]::One(0x1B, [string]$ask.app, [string]$ask.window) }
-    elseif ($ask.do -eq 'click') { $no = [Presser]::Click([string]$ask.window) }
+    elseif ($ask.do -eq 'click') { $no = [Presser]::Click([string]$ask.window, [bool]$ask.anyway) }
     if ($no) { Say-Line @{ id = $ask.id; no = $no } } else { Say-Line @{ id = $ask.id; ok = $true } }
   } catch { Say-Line @{ id = $ask.id; no = 'helper'; why = $_.Exception.Message } }
 }
