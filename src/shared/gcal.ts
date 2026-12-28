@@ -18,15 +18,38 @@ export interface GoogleAccount {
   cals: GoogleCal[]
   /** Why nothing of it can be read; `again` where another sign-in mends it, `fix` a page of Google's where it is mended. */
   error: { says: string; again: boolean; fix: string | null } | null
+  /** The plan written into this account (main/calendar/gcalsync.ts); absent where it never was. */
+  plan?: PlanThere
 }
 
-interface RawCal { id?: unknown; summary?: unknown; summaryOverride?: unknown; primary?: unknown; selected?: unknown; hidden?: unknown; deleted?: unknown; accessRole?: unknown }
+/** How the plan stands in a Google account. */
+export interface PlanThere {
+  on: boolean
+  /** When it was the same here and there last; null before the first time. */
+  at: number | null
+  error: GoogleAccount['error']
+  /** The Google account it goes to, where another one was chosen in the browser than the one it is shown under. */
+  owner: string | null
+  /** The computer that writes it now, since it was used last; null where it is this one. */
+  waits: string | null
+}
+
+interface RawCal { id?: unknown; summary?: unknown; summaryOverride?: unknown; description?: unknown; primary?: unknown; selected?: unknown; hidden?: unknown; deleted?: unknown; accessRole?: unknown }
 const word = (x: unknown): string => (typeof x === 'string' ? x : '')
 
 export interface Listed extends Omit<GoogleCal, 'feedId'> {
   /** Theirs, and ticked in Google Calendar: read without being asked for. */
   picked: boolean
+  /** The calendar Mayorly itself writes the plan into, and whose Mayorly that is. Read as an outside one it would have the plan go round itself. */
+  ours?: string
 }
+
+/** What the calendar Mayorly makes says of itself in Google. Its last word is how another computer of the same person finds it again. */
+export const planCalendar = (whose: string) => ({
+  summary: 'Mayorly',
+  description: `Your plan in Mayorly. What you move, add or delete here is moved, added or deleted there.\nmayorly:${whose}`,
+})
+const whoseOf = (description: string): string | undefined => /(?:^|\s)mayorly:([0-9a-z]{4,40})(?=\s|$)/.exec(description)?.[1]
 
 /** Holidays, birthdays and week numbers: days with a name, no time taken. */
 const NO_TIME = /#(holiday|contacts|weeknum)@group\.v\.calendar\.google\.com$/
@@ -36,12 +59,16 @@ export function calendarsOf(items: unknown): Listed[] {
   if (!Array.isArray(items)) return []
   return (items as RawCal[])
     .filter((c) => c && word(c.id) && c.deleted !== true && !NO_TIME.test(word(c.id)))
-    .map((c) => ({
-      id: word(c.id),
-      name: (word(c.summaryOverride) || word(c.summary) || word(c.id)).slice(0, 60),
-      primary: c.primary === true,
-      picked: c.primary === true || (c.selected === true && c.hidden !== true && (c.accessRole === 'owner' || c.accessRole === 'writer')),
-    }))
+    .map((c) => {
+      const ours = whoseOf(word(c.description))
+      return {
+        id: word(c.id),
+        name: (word(c.summaryOverride) || word(c.summary) || word(c.id)).slice(0, 60),
+        primary: c.primary === true,
+        picked: c.primary === true || (!ours && c.selected === true && c.hidden !== true && (c.accessRole === 'owner' || c.accessRole === 'writer')),
+        ...(ours ? { ours } : {}),
+      }
+    })
     .sort((a, b) => Number(b.primary) - Number(a.primary) || Number(b.picked) - Number(a.picked) || a.name.localeCompare(b.name))
 }
 
@@ -109,4 +136,23 @@ export function refusal(status: number, body: unknown): NonNullable<GoogleAccoun
   if (why.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT') || why.includes('insufficientPermissions')) return { says: 'Mayorly was not let see the calendars. Sign in again and allow it.', again: true, fix: null }
   if (status === 404) return { says: 'That calendar is no longer there.', again: false, fix: null }
   return { says: `Google answered ${status}; keeping the last read.`, again: false, fix: null }
+}
+
+/**
+ * What Google said no with to the plan it was to take. `again`: only another yes in the browser mends it. `slow`: too much at
+ * once, so later. `gone`: the calendar, or the event, is not there. `other`: tried again by itself.
+ */
+export interface OutNo { kind: 'again' | 'slow' | 'gone' | 'other'; why: NonNullable<GoogleAccount['error']> }
+const SLOW = ['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded', 'dailyLimitExceeded', 'RATE_LIMIT_EXCEEDED', 'calendarUsageLimitsExceeded']
+
+export function outRefusal(status: number, body: unknown): OutNo {
+  const e = (body as { error?: { errors?: { reason?: unknown }[]; details?: { reason?: unknown }[] } } | null)?.error
+  const reasons = e && typeof e === 'object' ? [...(e.errors ?? []), ...(e.details ?? [])].map((x) => word(x?.reason)) : []
+  const say = (kind: OutNo['kind'], says: string, fix: string | null = null): OutNo => ({ kind, why: { says, again: kind === 'again', fix } })
+  if (status === 429 || reasons.some((r) => SLOW.includes(r))) return say('slow', 'Google wants fewer changes at once. The rest goes there in a while.')
+  const read = refusal(status, body)
+  if (read.fix || /still off/.test(read.says)) return say('other', read.says, read.fix)
+  if (read.again) return say('again', status === 403 ? 'Google does not let Mayorly write there, so your plan stays here. Turn it on again and allow it.' : 'Google took the permission back, so your plan no longer goes there. Turn it on again to go on.')
+  if (status === 404 || status === 410) return say('gone', 'The calendar Mayorly is no longer there.')
+  return say('other', `Google answered ${status}. Your plan goes there as soon as it takes it.`)
 }
