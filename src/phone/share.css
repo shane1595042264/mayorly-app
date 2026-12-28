@@ -1,0 +1,10 @@
+/* A ledger shared by a link (ui/ShareLedger.tsx): its sheet, the mark on a ledger that has one, who added a task. */
+.shared-mark { display: inline-flex; flex: none; color: var(--muted); }
+.by-guest { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 40%; color: var(--muted); font-size: calc(13 * var(--px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.share-says { margin: 0 0 14px; }
+.share-url { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); color: var(--text); font-size: calc(14 * var(--px)); line-height: 1.45; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+/* The longer of the two words has the wider side, and goes on to a second line where the text is large. */
+.share-seg .seg { grid-auto-columns: auto; grid-template-columns: 1.6fr 1fr; }
+.share-seg .seg button { height: auto; min-height: 36px; padding: 4px 10px; line-height: 1.2; }
+.share-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-acts .btn { flex: 1 1 130px; justify-content: center; }

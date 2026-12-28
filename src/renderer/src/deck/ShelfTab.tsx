@@ -13,6 +13,7 @@ import { current, dispatch, useNow } from '../store'
 import { Tomatoes } from './Tomatoes'
 import { EntryHistory } from './EntryHistory'
 import { MarkStrip, rowProps, TaskCells, useTaskList } from './TaskList'
+import { ShareButton, SharedMark } from './ShareLedger'
 import { ShelfRoomArt, ShelfScene } from './ShelfScene'
 import { OPEN, PAGES, roomLayout } from './shelfLayout'
 import { art } from '../lib/art'
@@ -192,6 +193,7 @@ export function ShelfTab({ s, leisure }: { s: MayorlyState; leisure: () => void 
         <span className="bay-stats mono num">
           <span>{openCount} open</span>
           <span>{span(ms)} today</span>
+          <SharedMark ledgerId={l.id} />
           {l.pays === false && <span className="bay-nopay" title="Paid work: its tomatoes count and earn no coins">no coins</span>}
           {l.handWritten && (
             <span className="bay-lock" role="img" aria-label={YOURS} title={YOURS}>
@@ -323,6 +325,7 @@ function OpenLedger({ s, ledger, slot, k, zoom, box, openCount, ms, open, edit, 
             <span className="lp-stat"><b className="mono num">{openCount}</b> open</span>
             <span className="lp-stat"><b className="mono num">{span(ms)}</b> today</span>
             {!!ledger.aimMin && !small && <Aim ms={weekOf(s, ledger.id, Date.now())} aimMin={ledger.aimMin} />}
+            <SharedMark ledgerId={ledger.id} size={small ? 14 : 16} words />
             {ledger.pays === false && <span className="lp-nopay" title="Paid work: its tomatoes count and earn no coins">No coins</span>}
             <span className="lp-actions">
               <button type="button" className="lp-btn" onClick={(e) => { e.stopPropagation(); open() }} {...tip('shelf.open', `open ${ledger.name}`)}>
@@ -420,6 +423,7 @@ function LedgerView({ s, ledger, now, back, edit }: { s: MayorlyState; ledger: L
           <button className="btn" onClick={() => dispatch({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: ledger.id })} title={`Runs the timer on ${ledger.name}, with no task`}>
             <Play size={14} /> Focus here
           </button>
+          <ShareButton ledger={ledger} />
           <button className="btn ghost" onClick={edit}><PencilSimple size={14} /> Edit ledger</button>
           <button type="button" className="icon-btn flow-copy" disabled={!entries.length} onClick={list.copy} aria-label={list.marks.size ? 'Copy what is marked as text' : 'Copy the list as text'} title="Copy the list as text" {...tip('list.copy', 'copy the list as text')}>{list.copied ? <Check size={16} /> : <Copy size={16} />}</button>
         </span>
@@ -561,6 +565,7 @@ function LedgerForm({ s, ledger, done }: { s: MayorlyState; ledger: Ledger | nul
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={!name.trim() || taken}>Save</button>
         <button type="button" className="btn" onClick={done}>Cancel</button>
+        {ledger && <ShareButton ledger={ledger} />}
         {ledger && (
           <button
             type="button"

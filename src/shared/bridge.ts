@@ -425,6 +425,8 @@ export interface Bridge {
   signOutEverywhere(): Promise<void>
   /** The devices signed in to the account and the assistants connected to it; `endSession` signs one of them out. */
   signedIn(): Promise<SignedIn>
+  /** The ledgers shared by a link (shared/share.ts): which are, and one shared, changed, given a new link or stopped. */
+  share(ask: import('./share').ShareAsk): Promise<import('./share').ShareSaid>
   endSession(id: string): Promise<void>
   /** A one-time code that signs a phone in to this account: eight characters, ten minutes. */
   linkPhone(): Promise<{ code: string; expiresAt: string }>
@@ -702,6 +704,7 @@ export const IPC = {
   deleteAccount: 'mayorly:delete-account',
   signOutEverywhere: 'mayorly:sign-out-everywhere',
   signedIn: 'mayorly:signed-in',
+  share: 'mayorly:share',
   endSession: 'mayorly:end-session',
   linkPhone: 'mayorly:link-phone',
   adminPeople: 'mayorly:admin-people',

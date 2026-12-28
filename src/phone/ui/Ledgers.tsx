@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { AnimatePresence, motion, type HTMLMotionProps, type Variants } from 'motion/react'
 import { rowIn, soft, spring } from './motion'
-import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import { MagnifyingGlass, SquaresFour, Rows, ArrowCounterClockwise, ArrowLeft, CaretRight, ChartBar, ClockCounterClockwise, ListNumbers, PencilSimple, Plus, Trash, UsersThree } from '@phosphor-icons/react'
 import {
   dayStats, deriveCode, parseEstimate, LEDGER_CAP, LEDGER_THEMES, openFlow, span, startOfDay,
   type Ledger, type LedgerTheme,
@@ -25,6 +25,7 @@ import { Past } from './Past'
 import { Record } from './Record'
 import { LedgerDot, Sheet, Toggle, TrayArt, useArm, useOpen } from './parts'
 import { faceOf } from './Recent'
+import { ByGuest, canShare, SharedMark, ShareSheet } from './ShareLedger'
 import { RowCrop, TaskRow } from './Task'
 import { agoLabel, recentlyAdded } from '../recent'
 import { isEnter } from '../../shared/ime'
@@ -93,6 +94,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
   }, [key])
   useEffect(() => { if (justVisited() && open) landOn(wrap.current?.querySelector('h1')) }, [open])
   const [editing, edit, closeForm] = useOpen<Ledger | 'new'>()
+  const [sharing, share, closeShare] = useOpen<Ledger>()
   const flow = openFlow(s)
   const today = dayStats(s, startOfDay(now), now)
   const todayOf = (id: string | null) => today.byLedger.find((b) => b.ledgerId === id)?.focusMs ?? 0
@@ -104,7 +106,12 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
     return null
   }
   const icons = s.settings.ledgerView === 'icons'
-  const form = <AnimatePresence>{editing && <LedgerForm key={`ledger-form-${editing.n}`} ledger={editing.it === 'new' ? null : editing.it} onClose={closeForm} />}</AnimatePresence>
+  const form = (
+    <>
+      <AnimatePresence>{editing && <LedgerForm key={`ledger-form-${editing.n}`} ledger={editing.it === 'new' ? null : editing.it} onClose={closeForm} share={share} />}</AnimatePresence>
+      <AnimatePresence>{sharing && <ShareSheet key={`share-${sharing.n}`} ledger={s.ledgers.find((l) => l.id === sharing.it.id) ?? sharing.it} onClose={closeShare} />}</AnimatePresence>
+    </>
+  )
   const tray = flow.filter((e) => e.ledgerId === null)
   // A ledger opens like an iOS push: it slides in over the shelf, which slips back and dims under
   // it, and Back plays it in reverse. Both pages are drawn for the whole move, so no frame is empty.
@@ -114,7 +121,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
       <AnimatePresence initial={false} custom={dir} mode="popLayout">
         {open ? (
           <motion.div key={key} data-page={key} className="push-page" style={{ zIndex: 2 }} custom={dir} variants={PUSH} initial="enter" animate="center" exit="leave">
-            {open.kind === 'ledger' && <LedgerView ledger={openLedger} back={() => setOpen(null)} edit={() => openLedger && edit(openLedger)} onSearch={onSearch} />}
+            {open.kind === 'ledger' && <LedgerView ledger={openLedger} back={() => setOpen(null)} edit={() => openLedger && edit(openLedger)} share={() => openLedger && share(openLedger)} onSearch={onSearch} />}
             {open.kind === 'flow' && <Flow side={open.side} turn={(side) => setOpen({ kind: 'flow', side })} back={() => setOpen(null)} onSearch={onSearch && (() => onSearch())} />}
             {open.kind === 'past' && <Past side={open.side} words={open.words} look={(to) => setOpen({ kind: 'past', ...to })} back={() => setOpen(null)} />}
             {open.kind === 'record' && <Record back={() => setOpen(null)} openPast={() => { tap(); setOpen({ kind: 'past', side: 'cleared', words: '' }) }} />}
@@ -162,7 +169,7 @@ export function Ledgers({ home = 0, onSearch, onShow }: { home?: number; onSearc
               <button type="button" key={l.id} className="row" data-opens={`ledger-${l.id}`} onClick={() => setOpen({ kind: 'ledger', id: l.id })}>
                 <span className="glyph"><Glyph name={l.glyph} size={20} /></span>
                 <span className="row-main">
-                  <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><LedgerDot ledger={l} />{l.name}</span>
+                  <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><LedgerDot ledger={l} />{l.name}<SharedMark ledgerId={l.id} /></span>
                   <span className="row-sub">{l.code}, {n} open{t >= 60_000 ? `, ${span(t)} today` : ''}{l.pays === false ? ', pays no coins' : ''}</span>
                 </span>
                 <CaretRight size={16} className="row-end" />
@@ -281,7 +288,7 @@ function LedgerIcons({ ledgers, count, today, tray, open }: { ledgers: Ledger[];
                 <span className="book-unit">open</span>
               </span>
             </span>
-            <span className="ledger-icon-name">{l.name}</span>
+            <span className="ledger-icon-name">{l.name} <SharedMark ledgerId={l.id} size={13} /></span>
             <span className="ledger-icon-sub">{time || 'No time today'}</span>
           </motion.button>
         )
@@ -305,7 +312,7 @@ const PUSH: Variants = {
   leave: (d: number) => (d > 0 ? { x: '-28%', opacity: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } } : { x: '100%', opacity: 1, transition: pushSpring }),
 }
 
-function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; back: () => void; edit: () => void; onSearch?: (ledgerId?: string | null) => void }) {
+function LedgerView({ ledger, back, edit, share, onSearch }: { ledger: Ledger | null; back: () => void; edit: () => void; share: () => void; onSearch?: (ledgerId?: string | null) => void }) {
   const s = useMayorly()
   const now = useNow(10_000)
   const [title, setTitle] = useState('')
@@ -327,10 +334,11 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
         <button type="button" className="btn" onClick={back} style={{ paddingLeft: 12 }}><ArrowLeft size={18} />Ledgers</button>
         <span className="spacer" />
         {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task" onClick={() => onSearch(ledger?.id ?? null)} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
+        {ledger && canShare && <motion.button type="button" className="btn icon-btn" aria-label={`Share ${ledger.name}`} aria-haspopup="dialog" onClick={() => { tap(); share() }} whileTap={{ scale: 0.9 }}><UsersThree size={18} /></motion.button>}
         {ledger && <button type="button" className="btn" onClick={edit}><PencilSimple size={16} />Edit</button>}
       </header>
       <h1 className="title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}</> : 'Tray'}
+        {ledger ? <><LedgerDot ledger={ledger} />{ledger.name}<SharedMark ledgerId={ledger.id} size={20} /></> : 'Tray'}
       </h1>
       {ledger?.criterion && <p className="help" style={{ marginTop: -8, marginBottom: 12 }}>{ledger.criterion}</p>}
       <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => isEnter(e) && add()} placeholder={ledger ? `Add to ${ledger.name}; ~30m sets an estimate` : 'Add to the tray; ~30m sets an estimate'} aria-label="New entry" enterKeyHint="done" />
@@ -338,7 +346,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
         <HoldList
           ids={entries.map((e) => e.id)}
           onMove={(id, over) => { const toIndex = placeAt(current(), over); if (toIndex !== null) act({ type: 'entry/move', id, toIndex }) }}
-          row={(id, i, still) => <TaskRow e={entries[i]} i={i} now={now} still={still} onTap={() => { tap(); openTask(id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (e) => e.ledgerId === (ledger?.id ?? null) }) }}><RowCrop e={entries[i]} now={now} /></TaskRow>}
+          row={(id, i, still) => <TaskRow e={entries[i]} i={i} now={now} still={still} onTap={() => { tap(); openTask(id, { said: ledger ? `in ${ledger.name}` : 'in the tray', holds: (e) => e.ledgerId === (ledger?.id ?? null) }) }}><ByGuest e={entries[i]} /><RowCrop e={entries[i]} now={now} /></TaskRow>}
         />
         {entries.length === 0 && <p className="empty">Nothing open here.</p>}
       </div>
@@ -359,7 +367,7 @@ function LedgerView({ ledger, back, edit, onSearch }: { ledger: Ledger | null; b
   )
 }
 
-function LedgerForm({ ledger, onClose }: { ledger: Ledger | null; onClose: () => void }) {
+function LedgerForm({ ledger, onClose, share }: { ledger: Ledger | null; onClose: () => void; share: (ledger: Ledger) => void }) {
   const s = useMayorly()
   const others = s.ledgers.filter((l) => l.id !== ledger?.id)
   const [name, setName] = useState(ledger?.name ?? '')
@@ -430,6 +438,8 @@ function LedgerForm({ ledger, onClose }: { ledger: Ledger | null; onClose: () =>
       </div>
       {ledger && (
         <div className="menu" style={{ marginTop: 16 }}>
+          {/* What was typed here is kept first, as on any way out of the form. */}
+          {canShare && <button type="button" onClick={() => { tap(); close(); share(ledger) }}><UsersThree size={20} />Share this ledger</button>}
           <button type="button" className="danger" data-armed={confirm || undefined} onClick={() => { if (yes()) { act({ type: 'ledger/delete', id: ledger.id }); onClose() } }}>
             <Trash size={20} />{confirm ? 'Delete: its entries go to the tray' : 'Delete ledger'}
           </button>
