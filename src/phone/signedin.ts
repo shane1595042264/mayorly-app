@@ -60,5 +60,5 @@ export function signedInRows(x: SignedIn, now: number): SignedRow[] {
     const system = SYSTEM[d.system ?? '']
     return { id: d.id, name: d.name ?? system ?? 'A device', what: [...(d.name && system ? [system] : []), d.here ? (web ? 'this browser' : 'this phone') : seen(d.seen)].join(', '), here: d.here }
   })
-  return [...devices.filter((d) => d.here), ...devices.filter((d) => !d.here), ...x.assistants.map((a) => ({ id: a.id, name: a.name, what: `connected assistant, ${seen(a.seen)}`, here: false }))]
+  return [...devices.filter((d) => d.here), ...devices.filter((d) => !d.here), ...x.assistants.map((a) => ({ id: a.id, name: a.name, what: `connected assistant, ${a.readOnly ? 'read only, ' : ''}${seen(a.seen)}`, here: false }))]
 }

@@ -385,7 +385,7 @@ export interface CodexHookStatus {
 /** `system`: mac, windows, linux or ios. Times as the server writes them. */
 export interface SignedIn {
   devices: { id: string; name: string | null; system: string | null; since: string; seen: string; here: boolean }[]
-  assistants: { id: string; name: string; since: string; seen: string }[]
+  assistants: { id: string; name: string; since: string; seen: string; readOnly?: boolean }[]
 }
 
 export interface Bridge {

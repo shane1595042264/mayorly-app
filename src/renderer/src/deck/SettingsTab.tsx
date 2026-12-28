@@ -489,7 +489,7 @@ function SignedInList({ now }: { now: number }) {
   }
   const rows = list && [
     ...list.devices.map((d) => ({ id: d.id, name: d.name ?? SYSTEM[d.system ?? ''] ?? 'A device', what: [d.name && SYSTEM[d.system ?? ''], d.here ? 'this device' : seen(d.seen)].filter(Boolean).join(', '), here: d.here })),
-    ...list.assistants.map((a) => ({ id: a.id, name: a.name, what: `connected assistant, ${seen(a.seen)}`, here: false })),
+    ...list.assistants.map((a) => ({ id: a.id, name: a.name, what: `connected assistant, ${a.readOnly ? 'read only, ' : ''}${seen(a.seen)}`, here: false })),
   ]
   return (
     <div className="signed-in" data-setting="Who is signed in, devices, sessions, sign out one device, connected assistants">
