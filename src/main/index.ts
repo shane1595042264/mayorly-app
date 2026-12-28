@@ -49,6 +49,7 @@ import { pauser } from './media'
 import { muter } from './mute'
 import { SwitchLog } from './switchlog'
 import { deskEnd, endLabel, type SwitchWhy } from '../shared/switchlog'
+import { addAddress, addRequest, type AddOp } from '../shared/adding'
 import { AGENT_NAME, HOOK_OF, PAIR_WAIT_MS, aiOf, askedForYou, hookSaidUntyped, pairedHook, promptStep, type AgentApp, type AgentPrompt } from '../shared/aiswitch'
 import { awayLine, LATE_MS } from '../shared/away'
 import { lockedNow } from './locked'
@@ -945,10 +946,8 @@ function boot() {
   })
   // The plan's feed address: the server keeps one secret token per account; the address is
   // the API's own, so a subscriber reads the plan straight from it.
-  ipcMain.handle(IPC.calFeed, async (_e, op: 'get' | 'create' | 'rotate' | 'drop'): Promise<string | null> => {
+  const addressToken = async (op: AddOp, { path, method }: { path: string; method: string }): Promise<string | null> => {
     if (!session) throw new Error('Sign in first')
-    const path = op === 'rotate' ? '/cal/feed/rotate' : '/cal/feed'
-    const method = op === 'get' ? 'GET' : op === 'drop' ? 'DELETE' : 'POST'
     const res = await fetch(`${config.apiUrl}${path}`, { method, headers: { Authorization: `Bearer ${session.token}` } })
     if (res.status === 401) {
       sync.expired()
@@ -956,9 +955,14 @@ function boot() {
     }
     if (!res.ok) throw new Error(`The server answered ${res.status}`)
     if (op === 'drop') return null
-    const body = (await res.json()) as { token?: string | null }
-    return body.token ? `${config.apiUrl}/cal/${body.token}.ics` : null
+    return ((await res.json()) as { token?: string | null }).token ?? null
+  }
+  ipcMain.handle(IPC.calFeed, async (_e, op: AddOp) => {
+    const token = await addressToken(op, { ...addRequest(op), path: op === 'rotate' ? '/cal/feed/rotate' : '/cal/feed' })
+    return token ? `${config.apiUrl}/cal/${token}.ics` : null
   })
+  // The other address of theirs: it adds a task and can do nothing else.
+  ipcMain.handle(IPC.addAddress, async (_e, op: AddOp) => addAddress(config.apiUrl, await addressToken(op, addRequest(op))))
   ipcMain.on(IPC.log, (_e, level: string, message: string) => (level === 'error' ? log.error : log.warn)('[renderer]', String(message).slice(0, 2000)))
   ipcMain.handle(IPC.linkPhone, async () => {
     if (!session) throw new Error('Sign in first')

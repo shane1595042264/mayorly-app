@@ -1,3 +1,4 @@
+import type { AddOp } from './adding'
 import type { ExportKind } from './export'
 import type { ImportFile, PlanAction } from './import'
 import type { Told } from './tell'
@@ -509,6 +510,8 @@ export interface Bridge {
     /** The plan's own feed address on the server, for Google to subscribe to. get: the address or null; create: made if missing; rotate: a fresh one; drop: none. Needs an account. */
     feed(op: 'get' | 'create' | 'rotate' | 'drop'): Promise<string | null>
   }
+  /** The account's own address that adds a task (shared/adding.ts), or null for none. Needs an account. */
+  addAddress(op: AddOp): Promise<string | null>
   /** Anything out of the list of everything (shared/commands.ts), by its id; `value`: what a setting should be. The pet says what came of it. */
   run(id: string, value?: unknown): void
   /** Asked for in one's own words, typed (shared/tell.ts); `picked`: a task out of those it asked about. */
@@ -746,6 +749,7 @@ export const IPC = {
   calGooglePick: 'mayorly:cal-google-pick',
   calGoogleDrop: 'mayorly:cal-google-drop',
   calFeed: 'mayorly:cal-feed',
+  addAddress: 'mayorly:add-address',
   aiApplyArrangement: 'mayorly:ai-apply-arrangement',
   aiDiscardArrangement: 'mayorly:ai-discard-arrangement',
   ai: 'mayorly:ai',

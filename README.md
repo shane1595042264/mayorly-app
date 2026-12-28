@@ -102,6 +102,8 @@ Any page can open a link, so none clears, deletes or spends anything.
 
 What you find elsewhere comes in by itself: `Alt+Shift+N` takes the words selected in the app you are in, and the Chrome extension the page you are on, a link or a selection, each with where it is from in the notes.
 
+What runs with nobody there, such as a mail label, a form or a script, has a web address of your own that adds a task and can do nothing else: [docs/adding.md](docs/adding.md).
+
 ## Install
 
 **Windows.** Download `Mayorly-Setup-<version>.exe` or the portable exe from [Releases](https://github.com/shane1595042264/mayorly-app/releases). The installer is not signed yet, so SmartScreen warns the first time: More info, Run anyway. The portable exe never updates itself.

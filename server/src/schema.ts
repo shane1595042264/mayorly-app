@@ -190,4 +190,10 @@ export const SCHEMA = `
       seen_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+    -- The address that adds a task (door.ts): one an account, and all it can do.
+    CREATE TABLE IF NOT EXISTS door_tokens (
+      user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      token text NOT NULL UNIQUE,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
 `

@@ -114,9 +114,9 @@ export const HOW: readonly How[] = [
   },
   {
     id: 'anywhere', title: 'Add something from another app',
-    says: 'Mark the words there and press {grab}: Capture opens with them, and where they are from in the notes. In Chrome the Mayorly extension adds the page, a link or a selection. A link such as mayorly://add?title=Water the ferns works from Shortcuts, Raycast or a note.',
+    says: 'Mark the words there and press {grab}: Capture opens with them, and where they are from in the notes. In Chrome the Mayorly extension adds the page, a link or a selection. A link such as mayorly://add?title=Water the ferns works from Shortcuts, Raycast or a note. A mail label, a form or a script can add as well: Settings, Account and data, Add from anywhere.',
     phone: 'Press Share in any app and choose Mayorly. If it is not in the row, More has it.',
-    also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, link, url, shortcuts, raycast',
+    also: 'selection, clipboard, web page, share sheet, browser, extension, email, mail, gmail, link, url, shortcuts, raycast, zapier, ifttt, webhook, api',
   },
   {
     id: 'waits', title: 'Put away what cannot go on',

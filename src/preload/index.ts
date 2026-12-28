@@ -108,6 +108,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
     dropGoogle: (account) => ipcRenderer.invoke(IPC.calGoogleDrop, account),
     feed: (op) => ipcRenderer.invoke(IPC.calFeed, op),
   },
+  addAddress: (op) => ipcRenderer.invoke(IPC.addAddress, op),
   run: (id, value) => ipcRenderer.send(IPC.run, id, value),
   tell: (text, picked) => ipcRenderer.invoke(IPC.tell, text, picked),
   undo: (redo) => ipcRenderer.invoke(IPC.undo, redo === true),

@@ -31,6 +31,7 @@ import { HoursFields, PLAN_HELP, PlanFields, SessionFields, WorkFields } from '.
 import { jumpTo, SettingsSearch } from '../lib/settingsSearch'
 import { percent, Slider } from '../lib/Slider'
 import { tip } from '../lib/tips'
+import { AddAddress } from './AddAddress'
 import { AdminPanel } from './AdminPanel'
 import { ScopeLegend, ScopeMark, ScopeMarks } from './ScopeMark'
 import { againsWith, leadsWith, leadWord } from '../../../shared/ringer'
@@ -329,6 +330,7 @@ function Page({ s, kind, openKeymap, openNotes }: TabProps) {
 
           <Area id="account" title={kind === 'electron' ? 'Account and data' : 'Your data'} open={area}>
             {kind === 'electron' && <AccountRow />}
+            <AddAddress />
             <DataRows s={s} kind={kind} openNotes={openNotes} />
             {kind === 'electron' && <DeleteAccountRow />}
           </Area>

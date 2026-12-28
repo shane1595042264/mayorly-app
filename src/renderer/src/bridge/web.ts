@@ -642,6 +642,7 @@ export function createWebBridge(): Bridge {
       },
       feed: async (op) => (demo && op !== 'drop' ? 'https://api.mayorly.example/cal/demo-token-demo-token-demo-tok.ics' : null),
     },
+    addAddress: async (op) => (demo && op !== 'drop' ? 'https://api.mayorly.example/add/demo-token-demo-token-demo-token' : null),
     onClerk: (fn) => {
       clerkSubs.add(fn)
       return () => clerkSubs.delete(fn)

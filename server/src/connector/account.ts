@@ -373,6 +373,23 @@ export function capture(raw: unknown, text: string, start: boolean, now: number)
   })
 }
 
+/** A line that came by the account's own address (door.ts). `id`: the one its task gets, so that the same call twice is one task. */
+export function captureFrom(raw: unknown, line: { text: string; notes: string }, id: string | null, now: number): Written<{ title: string; to: string; new: boolean }> {
+  const doc = load(raw)
+  const known = id ? doc.entries.find((e) => e.id === id) ?? (doc.trash ?? []).find((e) => e.id === id) : undefined
+  if (known) return { doc: null, result: { title: known.title, to: ledgerOf(doc, known.ledgerId)?.name ?? 'Tray', new: false } }
+  const before = asRun(doc, now)
+  const usual = ctxAt(now)
+  // The task is the first thing a line makes, and so what takes the id.
+  const ids = id ? [id] : []
+  const ctx: Ctx = { ...usual, newId: () => ids.pop() ?? usual.newId() }
+  const after = reduce(before, { type: 'entry/capture', text: line.text, ...(line.notes ? { notes: line.notes } : {}) }, ctx).state
+  const entry = after.entries.find((e) => !before.entries.some((b) => b.id === e.id))
+  const other = after.leisure.find((x) => !before.leisure.some((b) => b.id === x.id)) ?? choresOf(after).find((x) => !choresOf(before).some((b) => b.id === x.id))
+  if (!entry && !other) throw new ToolError('Mayorly filed nothing for that line. A chore or a couch item of that name may be there already.')
+  return done(raw, doc, after, now, { title: (entry ?? other)!.title, to: entry ? ledgerOf(after, entry.ledgerId)?.name ?? 'Tray' : after.leisure.some((x) => x.id === other!.id) ? 'Couch' : 'Chores', new: true })
+}
+
 /** An id as search gives it (entry:..., couch:...) or as a list does. */
 const bare = (id: string) => id.trim().replace(/^(?:entry|couch):/, '')
 

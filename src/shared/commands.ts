@@ -330,6 +330,7 @@ export const DEEDS: Record<string, Deed> = {
   'spot:recipes': spot('Recipes', 'clerk', 'daily task, repeat every day, automatic'),
   'spot:keys': spot('AI keys', 'clerk', 'api key, claude, openai, gemini, grok'),
   'spot:library': spot('Sound library', 'sound', 'find a sound, alarm, freesound'),
+  'spot:add': spot('Add from anywhere', 'account', 'email to task, gmail, api, webhook, zapier, ifttt, shortcuts, form, script, address', 'app'),
   'spot:account': spot('Account', 'account', 'google, sign in, sign out, link a phone, iphone', 'app'),
 
   'do:sync': { title: 'Sync now', group: 'App', words: 'refresh, account, devices', only: 'app', shell: 'sync' },
