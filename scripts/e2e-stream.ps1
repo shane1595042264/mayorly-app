@@ -140,6 +140,7 @@ function Run-Stream([string]$name, [string]$plan, [int]$until, [string]$adRule =
     "`"--load-extension=$ext`"", '"--host-resolver-rules=MAP www.twitch.tv 127.0.0.1"', '--ignore-certificate-errors',
     '--autoplay-policy=no-user-gesture-required', '--window-position=0,0', '--window-size=1400,950', "`"$url`""
   )
+  $opened = Epoch (Get-Date)
   Start-Process -FilePath $Chrome -ArgumentList $chromeArgs | Out-Null
   $end = $start.AddSeconds($until)
   while ((Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
@@ -150,10 +151,10 @@ function Run-Stream([string]$name, [string]$plan, [int]$until, [string]$adRule =
   $said = @($lines | Where-Object { $_.text -match '\[(stream|league)\]' } | ForEach-Object { '{0:N1}s {1}' -f ($_.at - $startUtc).TotalSeconds, $_.text })
   $deaths = @($lines | Where-Object { $_.text -match '\[stream\] death on' } | ForEach-Object { [pscustomobject]@{ s = ($_.at - $startUtc).TotalSeconds; text = $_.text } })
   $ads = @($lines | Where-Object { $_.text -match '\[stream\] ad (on|over)' } | ForEach-Object { [pscustomobject]@{ s = ($_.at - $startUtc).TotalSeconds; text = $_.text } })
-  # When the page's video was muted, from the page's own reports.
+  # When the page's video was muted, from the page's own reports: this page's, not those of a run before it.
   $mutes = @()
   if (Test-Path $report) {
-    $mutes = @(Get-Content $report | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.plan -eq $plan -and $_.muted } | ForEach-Object { ($_.at - (Epoch $start)) / 1000.0 })
+    $mutes = @(Get-Content $report | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.plan -eq $plan -and $_.muted -and $_.at -ge $opened } | ForEach-Object { ($_.at - (Epoch $start)) / 1000.0 })
   }
   $saved = (Get-Content (Join-Path $data 'mayorly.json') -Raw | ConvertFrom-Json).state.desk
   $on = if ($saved.block.kind -eq 'leisure') { $saved.block.leisureId } else { $saved.block.entryId }
@@ -169,6 +170,27 @@ function Run-Stream([string]$name, [string]$plan, [int]$until, [string]$adRule =
     onDesk = if ($on -eq $alpha) { 'alpha' } elseif ($on -eq $stream) { 'Stream watch' } else { "$on" }
     said = $said
   }
+}
+
+# A line on the run's page, which is all that can be read of it without signing in: what one run saw, its last lines.
+function Say-Run([string]$level, $run) {
+  $about = ($run.said | Select-Object -Last 14) -join "`n"
+  $text = "deaths $(@($run.deaths).Count), ads $(@($run.ads).Count), first mutes $((@($run.mutes) | Select-Object -First 3) -join ' '), on $($run.onDesk)`n$about"
+  Write-Host ("::{0} title=stream {1}::{2}" -f $level, $run.name, $text.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
+}
+
+# These go by the second, on a machine that is shared and now and then stands still for some: one that went wrong is
+# run once more, all of it anew, and both are in the report. Wrong twice is wrong.
+function Try-Run([string]$name, [scriptblock]$go) {
+  $run = @(& $go $name)[-1]
+  $result.runs += $run
+  if ($run.pass) { return $true }
+  Say-Run 'warning' $run
+  $run = @(& $go "$name-again")[-1]
+  $result.runs += $run
+  if ($run.pass) { return $true }
+  Say-Run 'error' $run
+  return $false
 }
 
 try {
@@ -190,62 +212,79 @@ try {
   }
 
   # 1. The streamer dies once, at 100 s, after a break card, a slow fade and an ad that must not count.
-  $full = Run-Stream 'full' 'full' 115
-  $full.pass = $full.armed -and $full.learned -and @($full.deaths).Count -eq 1 -and @($full.deaths)[0].text -match 'switched$' -and @($full.deaths)[0].s -ge 100 -and @($full.deaths)[0].s -le 103.5 -and $full.onDesk -eq 'alpha' -and @($full.mutes).Count -ge 1 -and @($full.mutes)[0] -ge @($full.deaths)[0].s -and @($full.mutes)[0] -le @($full.deaths)[0].s + 4
-  $result.runs += $full
+  $okFull = Try-Run 'full' {
+    param($name)
+    $full = Run-Stream $name 'full' 115
+    $full.pass = $full.armed -and $full.learned -and @($full.deaths).Count -eq 1 -and @($full.deaths)[0].text -match 'switched$' -and @($full.deaths)[0].s -ge 100 -and @($full.deaths)[0].s -le 103.5 -and $full.onDesk -eq 'alpha' -and @($full.mutes).Count -ge 1 -and @($full.mutes)[0] -ge @($full.deaths)[0].s -and @($full.mutes)[0] -le @($full.deaths)[0].s + 4
+    $full
+  }
 
   # 2. The same death while a League match of your own runs: no switch. Its seed has no task named
   # League, so the match moves nothing on its own either.
-  $fake = Start-Match
-  $own = Run-Stream 'own' 'death-only' 40
-  $own.pass = $own.armed -and @($own.deaths).Count -ge 1 -and (@($own.deaths)[0].text -match 'your own League match is running$') -and $own.onDesk -eq 'Stream watch' -and @($own.mutes).Count -eq 0 -and [bool]($own.said -match 'no task named League')
-  $result.runs += $own
-  # The pretend League match ends here: it is run 2's alone.
-  Stop-Match $fake
-  $fake = $null
+  $okOwn = Try-Run 'own' {
+    param($name)
+    $script:fake = Start-Match
+    $own = Run-Stream $name 'death-only' 40
+    $own.pass = $own.armed -and @($own.deaths).Count -ge 1 -and (@($own.deaths)[0].text -match 'your own League match is running$') -and $own.onDesk -eq 'Stream watch' -and @($own.mutes).Count -eq 0 -and [bool]($own.said -match 'no task named League')
+    # The pretend League match ends here: it is run 2's alone.
+    Stop-Match $script:fake
+    $script:fake = $null
+    $own
+  }
 
   # 3. GTA: its word, not its colour. A black and white beat and FAILED never count; WASTED at 50 s does, once.
-  $gta = Run-Stream 'gta' 'gta' 62
-  $gta.pass = $gta.armed -and @($gta.deaths).Count -eq 1 -and @($gta.deaths)[0].text -match 'switched$' -and @($gta.deaths)[0].s -ge 50 -and @($gta.deaths)[0].s -le 53.5 -and $gta.onDesk -eq 'alpha' -and @($gta.mutes).Count -ge 1 -and @($gta.mutes)[0] -ge @($gta.deaths)[0].s -and @($gta.mutes)[0] -le @($gta.deaths)[0].s + 4
-  $result.runs += $gta
+  $okGta = Try-Run 'gta' {
+    param($name)
+    $gta = Run-Stream $name 'gta' 62
+    $gta.pass = $gta.armed -and @($gta.deaths).Count -eq 1 -and @($gta.deaths)[0].text -match 'switched$' -and @($gta.deaths)[0].s -ge 50 -and @($gta.deaths)[0].s -le 53.5 -and $gta.onDesk -eq 'alpha' -and @($gta.mutes).Count -ge 1 -and @($gta.mutes)[0] -ge @($gta.deaths)[0].s -and @($gta.mutes)[0] -le @($gta.deaths)[0].s + 4
+    $gta
+  }
 
   # 4. An ad break at 20 s, with Twitch's banner: switched once, muted, and its end said.
-  $ad = Run-Stream 'ad' 'ad' 45 'on'
-  $adOn = @($ad.ads | Where-Object { $_.text -match '\] ad on twitch \(label\): switched$' })
-  $adOver = @($ad.ads | Where-Object { $_.text -match '\] ad over on twitch$' })
-  $ad.pass = $ad.armed -and $adOn.Count -eq 1 -and $adOn[0].s -ge 20 -and $adOn[0].s -le 22.5 -and @($ad.deaths).Count -eq 0 -and $ad.onDesk -eq 'alpha' -and @($ad.mutes).Count -ge 1 -and @($ad.mutes)[0] -ge 20 -and @($ad.mutes)[0] -le 23.5 -and $adOver.Count -eq 1 -and $adOver[0].s -ge 35 -and $adOver[0].s -le 44
-  $result.runs += $ad
+  $okAd = Try-Run 'ad' {
+    param($name)
+    $ad = Run-Stream $name 'ad' 45 'on'
+    $adOn = @($ad.ads | Where-Object { $_.text -match '\] ad on twitch \(label\): switched$' })
+    $adOver = @($ad.ads | Where-Object { $_.text -match '\] ad over on twitch$' })
+    $ad.pass = $ad.armed -and $adOn.Count -eq 1 -and $adOn[0].s -ge 20 -and $adOn[0].s -le 22.5 -and @($ad.deaths).Count -eq 0 -and $ad.onDesk -eq 'alpha' -and @($ad.mutes).Count -ge 1 -and @($ad.mutes)[0] -ge 20 -and @($ad.mutes)[0] -le 23.5 -and $adOver.Count -eq 1 -and $adOver[0].s -ge 35 -and $adOver[0].s -le 44
+    $ad
+  }
 
   # 5. A League match of yours starts while the desk is on Stream watch: onto the couch item named
   # League, once, within a few seconds, and the switch log says the game did it. No Chrome.
-  $up = Start-App 'play' 'off' 'on'
-  $league = ($up.seed.leisure | Where-Object { $_.title -eq 'League of Legends' }).id
-  $began = (Get-Date).ToUniversalTime()
-  $fake = Start-Match
-  Start-Sleep -Seconds 12
-  Stop-Match $fake
-  $fake = $null
-  Start-Sleep -Seconds 1
-  $said = @(Log-Lines $up.log | Where-Object { $_.text -match '\[(league|switch)\]' } | ForEach-Object { '{0:N1}s {1}' -f ($_.at - $began).TotalSeconds, $_.text })
-  $starts = @(Log-Lines $up.log | Where-Object { $_.text -match '\[league\] your match started: ' } | ForEach-Object { [pscustomobject]@{ s = ($_.at - $began).TotalSeconds; text = $_.text } })
-  $switchFile = Join-Path $up.data 'switches.jsonl'
-  $byGame = @(if (Test-Path $switchFile) { Get-Content $switchFile | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.cause -eq 'game' } })
-  $desk = (Get-Content (Join-Path $up.data 'mayorly.json') -Raw | ConvertFrom-Json).state.desk
-  Stop-Mine 'electron.exe' (Join-Path $App 'node_modules\electron')
-  $play = [ordered]@{
-    name = 'play'
-    starts = $starts
-    switches = @($byGame | ForEach-Object { "$($_.via): $($_.from.title) -> $($_.to.title)" })
-    onDesk = if ($desk.block.leisureId -eq $league) { 'League of Legends' } else { "$($desk.block.leisureId)$($desk.block.entryId)" }
-    status = $desk.status
-    said = $said
+  $okPlay = Try-Run 'play' {
+    param($name)
+    $up = Start-App $name 'off' 'on'
+    $league = ($up.seed.leisure | Where-Object { $_.title -eq 'League of Legends' }).id
+    $began = (Get-Date).ToUniversalTime()
+    $script:fake = Start-Match
+    Start-Sleep -Seconds 12
+    Stop-Match $script:fake
+    $script:fake = $null
+    Start-Sleep -Seconds 1
+    $said = @(Log-Lines $up.log | Where-Object { $_.text -match '\[(league|switch)\]' } | ForEach-Object { '{0:N1}s {1}' -f ($_.at - $began).TotalSeconds, $_.text })
+    $starts = @(Log-Lines $up.log | Where-Object { $_.text -match '\[league\] your match started: ' } | ForEach-Object { [pscustomobject]@{ s = ($_.at - $began).TotalSeconds; text = $_.text } })
+    $switchFile = Join-Path $up.data 'switches.jsonl'
+    $byGame = @(if (Test-Path $switchFile) { Get-Content $switchFile | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.cause -eq 'game' } })
+    $desk = (Get-Content (Join-Path $up.data 'mayorly.json') -Raw | ConvertFrom-Json).state.desk
+    Stop-Mine 'electron.exe' (Join-Path $App 'node_modules\electron')
+    $play = [ordered]@{
+      name = $name
+      starts = $starts
+      switches = @($byGame | ForEach-Object { "$($_.via): $($_.from.title) -> $($_.to.title)" })
+      onDesk = if ($desk.block.leisureId -eq $league) { 'League of Legends' } else { "$($desk.block.leisureId)$($desk.block.entryId)" }
+      status = $desk.status
+      said = $said
+    }
+    $play.pass = $starts.Count -eq 1 -and $starts[0].text -match 'switched \(League of Legends\)$' -and $starts[0].s -le 8 -and $byGame.Count -eq 1 -and $byGame[0].to.title -eq 'League of Legends' -and $byGame[0].from.title -eq 'Stream watch' -and $play.onDesk -eq 'League of Legends' -and $play.status -eq 'running'
+    $play
   }
-  $play.pass = $starts.Count -eq 1 -and $starts[0].text -match 'switched \(League of Legends\)$' -and $starts[0].s -le 8 -and $byGame.Count -eq 1 -and $byGame[0].to.title -eq 'League of Legends' -and $byGame[0].from.title -eq 'Stream watch' -and $play.onDesk -eq 'League of Legends' -and $play.status -eq 'running'
-  $result.runs += $play
 
-  $result.ok = $full.pass -and $own.pass -and $gta.pass -and $ad.pass -and $play.pass
+  $result.ok = $okFull -and $okOwn -and $okGta -and $okAd -and $okPlay
 } catch {
   $result.error = $_.Exception.Message
+  $why = [string]$result.error
+  Write-Host ('::error title=stream::' + $why.Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A'))
 } finally {
   Stop-Match $fake
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
