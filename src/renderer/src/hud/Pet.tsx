@@ -21,12 +21,13 @@ import { PetSprite, petDrawn } from './PetSprite'
 import { drawnPlay, petPlays, type PetMoment, type PetTone } from './petMoves'
 import { usePetWay } from './usePetWay'
 import { tip } from '../lib/tips'
+import { deskWords, say, useDeskSaid } from '../lib/a11y'
 
 // The resting HUD is the founder's tomato holding one sign: the clock while a block
 // runs, with the tomatoes finished on that task in a small number beside it, and today's
 // tomatoes when the desk is idle. Hover it and it hops and the sign
-// says in one line what the desk is on. Everything else is a hotkey; the sign opens
-// the swap menu. On macOS the tomato is the window's drag handle, the window is exactly
+// says in one line what the desk is on. A click on the tomato opens the deck, the sign opens
+// the swap menu, and everything else is a hotkey. On macOS the window is exactly
 // the pet, and the caption is the shell's own click-through window beside it. Nothing
 // here changes the window's size: that would make the tomato jump for a frame.
 //
@@ -77,6 +78,13 @@ interface Props {
   plans?: UsageView | null
 }
 
+/**
+ * A Mac's shell carrying the window by the tomato: how far the hand has gone since it took it, and whether it let go. The
+ * page has to tell it, since a window's own drag region says nothing of a press that never moved, which is a click. A
+ * shell from before it has none, and there the tomato is a drag region and no more.
+ */
+const carryPet = (bridge as { carryPet?: (dx: number, dy: number, done: boolean) => void }).carryPet
+
 const MOVE_HINT = 'Arrows move, + and - resize, 1 to 4 corners, Enter when done'
 /** A press that moves less than this is not a drag. */
 const DRAG_PX = 4
@@ -110,6 +118,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const now = useSecond(s)
   const reduce = useReducedMotion()
   const [hover, setHover] = useState(false)
+  /** The pointer is on the tomato itself, which a click opens the deck by. */
+  const [onTomato, setOnTomato] = useState(false)
   const v = blockView(s, now)
   // The AI plans' bars, looked at once a minute; the one pointed at says itself in the caption.
   const minute = useNow(60_000)
@@ -133,6 +143,11 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   useEffect(() => {
     if (dragging) setHover(false)
   }, [dragging])
+
+  // Heard and not seen: what the desk is at as that changes, and each notice. Never the clock.
+  useDeskSaid(s)
+  const told = notice ?? nudge
+  useEffect(() => { if (told) say(told) }, [told])
 
   const { run, look, side: runs, carried } = usePetWay(dragging)
   // Something it does once, where the founder has drawn it doing that.
@@ -181,12 +196,16 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const nextEntry = next && next.start - now < 2 * 3_600_000 ? s.entries.find((e) => e.id === next.entryId) : null
   const nextAt = next ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: s.settings.calendar.tz || undefined }).format(Math.max(next.start, now)) : ''
   // How gaming mode is left and whose desk this is come first; voice's not hearing has its mark as well.
+  const key = (a: 'plus' | 'gaming' | 'switch') => hotkeyLabel(s.settings.hotkeys[a])
+  const click = onTomato && (!compact || !!carryPet)
+  // How one starts something: by its key, by a click on the tomato, or by the sign, which is always there.
+  const starts = click ? `Click for the deck${key('plus') ? `, ${key('plus')} to deploy` : ''}.` : key('plus') ? `${key('plus')} to deploy.` : 'The sign starts something.'
   const hint = bar
     ? barWords(bar, minute)
     : gaming
     ? eye?.waits && !s.settings.eyes.force
-      ? `Gaming mode: the eye break waits. ${hotkeyLabel(s.settings.hotkeys.gaming)} ends it.`
-      : `Gaming mode: shortcuts off. ${hotkeyLabel(s.settings.hotkeys.gaming)} turns them on.`
+      ? `Gaming mode: the eye break waits. ${key('gaming') || 'Settings'} ends it.`
+      : `Gaming mode: shortcuts off. ${key('gaming') || 'Settings'} turns them on.`
     : v && s.desk.heldAt !== null && s.desk.device && s.desk.device.id !== here
     ? `${thereNow(s, now)?.over ? 'Ended on' : 'Running on'} ${s.desk.device.name}. Anything you do here takes it over.`
     : eye?.waits
@@ -194,16 +213,18 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
     : voice?.deaf
     ? `${voice.deaf}.`
     : !v
-    ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.` : `Desk idle. ${hotkeyLabel(s.settings.hotkeys.plus)} to deploy.`
-    : back ? `${hotkeyLabel(s.settings.hotkeys.switch)}: back to ${back}` : ''
+    ? nextEntry ? `Next: ${nextEntry.title}, ${nextAt}. ${starts}` : `Desk idle. ${starts}`
+    : [back && key('switch') ? `${key('switch')}: back to ${back}${click ? '.' : ''}` : '', click ? 'Click for the deck.' : ''].filter(Boolean).join(' ')
+  /** What a click does is said clear of the task's name, as a plan's bar is: it is there at every hover. */
+  const clear = !!bar || (click && !!v)
   const quiet = !moving && !notice && !!nudge && !(hover && !dragging)
   const text = moving ? MOVE_HINT : (notice ?? (quiet ? nudge! : hint))
   const showCaption = moving || !!notice || quiet || (hover && !dragging && hint !== '')
 
   // macOS: the caption is the shell's window. Elsewhere it is drawn in the same box, in this window.
   useEffect(() => {
-    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (must ? 'must' : 'notice') : quiet ? 'scheduled' : bar ? 'bar' : undefined)
-  }, [compact, showCaption, text, quiet, notice, must, moving, barAt])
+    if (compact) bridge.setCaption(showCaption ? text : null, moving ? undefined : notice ? (must ? 'must' : 'notice') : quiet ? 'scheduled' : clear ? 'bar' : undefined)
+  }, [compact, showCaption, text, quiet, notice, must, moving, clear])
 
   // Windows: the pet's box and the caption's, from where the tomato is, as the Mac would hang its windows.
   const scale = s.settings.hudScale
@@ -212,8 +233,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
   const tomatoAt = box ? anchorInBox(box, side, scale, worn) : null
   // A notice or the schedule's line: under the tomato, else over the whole pet, task lines and all,
   // and never over an open drawer or switch log (then not at all, unless it must be read; the panel
-  // has your eyes), and so is what a plan's bar says. Any other hover hint hugs the tomato.
-  const lineUp = !moving && (!!notice || quiet || !!bar)
+  // has your eyes), and so is what a plan's bar says, and a click. Any other hover hint hugs the tomato.
+  const lineUp = !moving && (!!notice || quiet || clear)
   const cap = !tomatoAt
     ? null
     : lineUp
@@ -227,12 +248,16 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
       : { left: box.x + INSET.x, bottom: area.height - (box.y + box.height - foot) }
     : compact ? { bottom: foot } : {}
 
-  // Windows: the page drags the tomato. On a Mac it is the window's drag region instead. The drag is
-  // kept in desktop coordinates and followed on the window, not the element: the overlay moves
+  // The page drags the tomato, in its own window on Windows and by having the shell carry the window on a Mac. The
+  // drag is kept in desktop coordinates and followed on the window, not the element: the overlay moves
   // between displays under the pointer, and the mouse capture does not always survive the border.
+  // A press that went nowhere is a click, and opens the deck. It carries no tip: force mode swallows a press on what
+  // has one, and the tomato could not be dragged any more.
   const grab = useRef<{ stop: () => void } | null>(null)
   useEffect(() => () => grab.current?.stop(), [])
-  const drag = compact || !tomatoAt
+  const openDeck = () => { if (!moving) open('deck') }
+  const from = compact ? (carryPet ? { x: 0, y: 0 } : null) : tomatoAt
+  const drag = !from
     ? {}
     : {
         onPointerDown: (e: React.PointerEvent) => {
@@ -245,9 +270,9 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
           }
           const id = e.pointerId
           const down = { x: e.screenX, y: e.screenY }
-          const start = { x: tomatoAt.x + e.screenX - e.clientX, y: tomatoAt.y + e.screenY - e.clientY }
+          const start = { x: from.x + e.screenX - e.clientX, y: from.y + e.screenY - e.clientY }
           let moved = false
-          let page: Point = tomatoAt
+          let page: Point = from
           let desk: Point = start
           const track = (ev: PointerEvent) => {
             desk = { x: start.x + ev.screenX - down.x, y: start.y + ev.screenY - down.y }
@@ -260,9 +285,12 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             grab.current = null
             onGrab(false)
           }
+          const tell = (done: boolean) => carryPet?.(desk.x - start.x, desk.y - start.y, done)
           function finish() {
             stop()
-            if (moved) onPlace(page, desk)
+            if (!moved) return
+            if (compact) tell(true)
+            else onPlace(page, desk)
           }
           function onMove(ev: PointerEvent) {
             if (ev.pointerId !== id) return
@@ -271,6 +299,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             if (!moved && Math.hypot(ev.screenX - down.x, ev.screenY - down.y) < DRAG_PX) return
             moved = true
             track(ev)
+            // On a Mac the shell sees which way its window goes, and tells the tomato.
+            if (compact) return tell(false)
             carried(desk)
             onDrag(page)
           }
@@ -278,11 +308,13 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             if (ev.pointerId !== id) return
             if (moved) track(ev)
             finish()
+            if (!moved) openDeck()
           }
           window.addEventListener('pointermove', onMove)
           window.addEventListener('pointerup', onUp)
           window.addEventListener('pointercancel', finish)
-          grab.current = { stop }
+          // The page may go in the middle of it, and the shell is not to hold the window for good.
+          grab.current = { stop: () => { stop(); if (moved && compact) tell(true) } }
           onGrab(true, true)
         },
       }
@@ -337,7 +369,7 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             exit={{ opacity: 0, y: cap.below ? -4 : 4, transition: { duration: 0.12 } }}
             transition={{ type: 'spring', stiffness: 260, damping: 26 }}
           >
-            <p className={`pet-sign is-caption ${notice ? 'is-notice' : ''} ${quiet ? 'is-scheduled' : ''}`} role="status">
+            <p className={`pet-sign is-caption ${notice ? 'is-notice' : ''} ${quiet ? 'is-scheduled' : ''}`}>
               {text}
             </p>
           </motion.div>
@@ -357,10 +389,12 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
           bridge.petMenu()
         }}
         data-hit
+        // Faded under a panel it is nowhere to go for Tab, and nothing to be read.
+        inert={away}
       >
         {/* The HUD scale is on everything in here: the digits fall back to text where it would make their pixels uneven. */}
         <PixelZoom.Provider value={scale}>
-        <div className="pet" role="status" aria-label="Desk status">
+        <div className="pet" role="group" aria-label="Mayorly">
           <div className="pet-col">
             {then ? (
               <span className={`pet-task is-next tone-${tone}`} title={`${task}, then ${then.title}`} aria-label={`${task}, then ${then.title}${done === null ? '' : `, ${done} ${done === '1' ? 'tomato' : 'tomatoes'} so far`}`}>
@@ -381,6 +415,8 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
                 className={`pet-sign num tone-${tone} ${tone === 'hold' ? 'pulse' : ''}`}
                 onClick={() => open('plus')}
                 title={v ? 'Swap' : 'Deploy'}
+                // Whole minutes, or a reader standing on it would read every second out.
+                aria-label={`${v ? 'Swap menu' : 'Start something'}. ${deskWords(s, now)}`}
                 {...tip('hotkey:plus', v ? 'open the swap menu' : 'open the menu to start something')}
               >
                 <PixelNumber text={sign} scale={SIGN_SCALE} maxWidth={SIGN_TEXT_PX} />
@@ -388,9 +424,21 @@ export function Pet({ s, away, moving, open, side, dragging, compact, notice, mu
             </div>
           </div>
           <motion.div
-            className={`pet-body ${moving ? 'is-moving' : ''} ${dragging ? 'is-dragging' : ''}`}
-            title="Drag to move"
+            className={`pet-body ${moving ? 'is-moving' : ''} ${dragging ? 'is-dragging' : ''} ${compact && carryPet ? 'is-carried' : ''}`}
+            title={from ? 'Click for the deck, drag to move' : 'Drag to move'}
             {...drag}
+            role="button"
+            tabIndex={0}
+            aria-label="Open the deck"
+            onMouseEnter={() => setOnTomato(true)}
+            onMouseLeave={() => setOnTomato(false)}
+            // A press that came from no pointer: a screen reader's, or Enter and Space.
+            onClick={(e) => { if (e.detail === 0) openDeck() }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              e.preventDefault()
+              openDeck()
+            }}
             // The hop lands on whole pixels; only the plain tomato is ever scaled (its breath).
             transformTemplate={(t) => wholePixels(t, !drawn)}
             animate={
