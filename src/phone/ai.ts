@@ -8,7 +8,8 @@ import { makeCapture, whenLabel, type TimeAsk } from '../shared/capture'
 import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
-import { API_URL, readJson, web, writeJson } from './platform'
+import { API_URL, web } from './platform'
+import { readSecret, writeSecret } from './shared'
 import { anySheet } from './sheets'
 import { holdToast, showToast } from './toast'
 import { leftOver, reading } from './typed'
@@ -16,10 +17,8 @@ import { leftOver, reading } from './typed'
 // The clerk on the phone: the same AiClerk, KeySync and capture as the computers. Keys come over
 // from the computers through the key vault once the sync passphrase is typed here (the keys made
 // from it are kept, never the passphrase), or are pasted here and go to the computers the same
-// way. They live in ai.json in the app's Library folder, which iOS keeps encrypted while the
-// phone is locked.
+// way. They live in the iPhone's keychain (shared.ts).
 
-const FILE = 'ai.json'
 
 interface View {
   ai: AiPublic | null
@@ -59,11 +58,11 @@ let capture: ReturnType<typeof makeCapture> | null = null
 
 export async function startClerk(engine: PhoneEngine): Promise<void> {
   engineRef = engine
-  const saved = engine.scratch ? null : await readJson<{ text: string }>(FILE)
+  const saved = engine.scratch ? null : await readSecret<{ text: string }>('ai')
   clerk = new AiClerk({
     load: () => (saved?.text ? { text: saved.text } : null),
     available: () => !engine.scratch,
-    save: (text) => void writeJson(FILE, { text }).catch((err) => console.error('[clerk] could not save the keys:', err)),
+    save: (text) => void writeSecret('ai', { text }).catch((err) => console.error('[clerk] could not save the keys:', err)),
   }, (ai) => set({ ai }))
   // Never to a browser, which may be anybody's: a line left in the tray there is read by a computer with a key or a plan.
   if (!web) keySync = new KeySync(API_URL, clerk)

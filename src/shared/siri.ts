@@ -1,4 +1,4 @@
-import { blockElapsed, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
+import { blockElapsed, clearing, cut, findTasks, foldSearch, lastAt, onDeskId, prefixClerk, titleSaid, ringSaid, type Action, type Id, type MayorlyState } from '../core/index'
 import type { Step } from './meaning'
 import { asSaid, digitsOf } from './numbers'
 import { deskEnd } from './switchlog'
@@ -21,6 +21,8 @@ export interface SiriCommand {
   text: string
   /** Of `switch`: it was picked from the tasks she had just asked about; false, it was named by itself. An app from before this does not say. */
   picked?: boolean
+  /** Of Done on the lock screen: what the button stood beside, by its id. Nothing else is cleared by it. */
+  of?: Id
 }
 
 /** The conversation as it is kept between two commands. */
@@ -356,6 +358,11 @@ export async function askSiri(shell: SiriShell, { placed: put, ...talk }: SiriTa
     const would = voice.would(c.text)
     const line = would.kind === 'capture' || would.kind === 'ask' ? would.line : undefined
     return add(line ?? c.text, line === undefined ? undefined : c.text, false)
+  }
+  // A button beside one task, pressed after the desk has gone on to another.
+  if (c.of !== undefined) {
+    const on = clearing(shell.state(), shell.now())
+    if (!on || !('id' in on.action) || on.action.id !== c.of) return only('That one is over')
   }
   // "Can you pause it" is said to Mayorly here, and to nobody else.
   const text = c.text.trim().replace(/^(?:hey[\s,]+)?siri[\s,]+(?=\S)/i, '').replace(/^(?:(?:hey|ok|okay|please)[\s,]+)*(?:can|could|would|will) you (?:please )?/i, '')

@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { ArrowLeft, CaretLeft, CaretRight, ClockCounterClockwise } from '@phosphor-icons/react'
 import { span as timeOf } from '@core/index'
+import { firstWeekday } from '../calendar'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { tap } from '../feel'
 import { dayInitial, recordOf, SPANS, stretchOf, stretchSaid, type Span } from '../record'
@@ -15,7 +16,7 @@ export function Record({ back, openPast }: { back: () => void; openPast: () => v
   const now = useNow(30_000)
   const [span, setSpan] = useState<Span>('day')
   const [ago, setAgo] = useState(0)
-  const stretch = stretchOf(span, now, ago)
+  const stretch = stretchOf(span, now, ago, firstWeekday())
   const r = recordOf(s, stretch, now)
   const title = stretchSaid(span, stretch, ago)
   const most = Math.max(...r.days.map((d) => d.focusMs), 1)

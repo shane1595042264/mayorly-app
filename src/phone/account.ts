@@ -4,13 +4,12 @@ import type { Account, SyncStatus } from '../shared/bridge'
 import { SyncClient } from '../shared/sync-client'
 import type { PhoneEngine } from './engine'
 import { googleIdToken } from './google'
-import { API_URL, deviceName, hash, platformName, readJson, removeFile, web, writeJson } from './platform'
+import { API_URL, deviceName, hash, platformName, web } from './platform'
+import { readSecret, removeSecret, writeSecret } from './shared'
 
 // The phone's account: Google sign-in through iOS's sheet (google.ts), or a one-time code made
-// on a computer (Settings, Account, Link a phone); then the same sync loop the desktop runs. The token lives in the app's
-// Library folder, which iOS encrypts while the phone is locked; there is nothing else secret here.
-
-const SESSION = 'session.json'
+// on a computer (Settings, Account, Link a phone); then the same sync loop the desktop runs. The token lives in the
+// iPhone's keychain (shared.ts), where Siri's part and the share sheet read it too; in a browser it is a file.
 
 interface Session {
   token: string
@@ -58,7 +57,7 @@ export const freshAccount = async (ms: number): Promise<void> => client?.fresh(m
 export async function startAccount(engine: PhoneEngine): Promise<void> {
   if (!accountsAvailable || engine.scratch) return
   running = engine
-  session = await readJson<Session>(SESSION)
+  session = await readSecret<Session>('session')
   client = new SyncClient(engine, API_URL, {
     hash,
     // The save's own, or its copy's (savefile.ts).
@@ -77,7 +76,7 @@ export async function startAccount(engine: PhoneEngine): Promise<void> {
   client.onRefreshed = (token) => {
     if (!session) return
     session = { ...session, token }
-    void writeJson(SESSION, session)
+    void writeSecret('session', session)
     tellToken(token, true)
   }
   engine.onForeground = (front) => {
@@ -101,7 +100,7 @@ async function signInWith(path: string, body: unknown): Promise<void> {
   const data = (await res.json().catch(() => ({}))) as { token?: string; user?: Account; error?: string }
   if (!res.ok || !data.token || !data.user) throw new Error(data.error ?? `The server answered ${res.status}`)
   session = { token: data.token, user: { email: data.user.email, name: data.user.name, avatarUrl: data.user.avatarUrl } }
-  await writeJson(SESSION, session)
+  await writeSecret('session', session)
   set({ account: session.user })
   client.setSession(session.token)
   tellToken(session.token)
@@ -142,7 +141,7 @@ export async function deleteAccount(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   session = null
-  await removeFile(SESSION)
+  await removeSecret('session')
   client?.setSession(null)
   set({ account: null })
   tellToken(null)

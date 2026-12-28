@@ -911,6 +911,18 @@ describe('Siri: where a line went', () => {
   })
 })
 
+describe('a button on the lock screen', () => {
+  it('clears what it stood beside, and nothing that is on the desk since', async () => {
+    const w = world()
+    await w.ask({ kind: 'switch', taskId: w.id('Do the dishes'), text: 'Do the dishes' })
+    const other = w.id("Baldur's Gate 3")
+    expect((await w.ask({ text: 'done', of: other })).says).toBe('That one is over')
+    expect(w.desk()).toBe('Do the dishes, running')
+    await w.ask({ text: 'done', of: w.id('Do the dishes') })
+    expect(w.s.entries.find((e) => e.title === 'Do the dishes')?.doneAt).not.toBeNull()
+  })
+})
+
 describe('Siri: the tasks she knows by name', () => {
   it('has the ones worked on last first, each with its place and what else it is called', () => {
     const w = world()

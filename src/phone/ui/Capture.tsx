@@ -10,7 +10,6 @@ import { isEnter } from '../../shared/ime'
 import { isList } from '../../shared/chores'
 import { fromFields } from '../calendar'
 import { dictationAvailable, listen } from '../dictation'
-import { web } from '../platform'
 import { act, useMayorly } from '../store'
 import { addList, LIST_UNDO_MS } from '../taskacts'
 import { listLines, newLines } from '../tasks'
@@ -43,8 +42,6 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const stopRef = useRef<(() => Promise<void>) | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  // Opened with a key, in a browser, it is typed into at once; on an iPhone the microphone is as likely.
-  useEffect(() => { if (web) field.current?.focus({ preventScroll: true }) }, [])
   const reads = ai?.reads ?? null
   const tray = s.entries.filter((e) => e.ledgerId === null && e.doneAt === null).length
   const canTalk = dictationAvailable()

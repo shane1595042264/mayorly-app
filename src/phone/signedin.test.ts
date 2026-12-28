@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const token = vi.hoisted(() => ({ is: 'made-up' as string | null }))
 vi.mock('./account', () => ({ sessionToken: () => token.is }))
-vi.mock('./platform', () => ({ API_URL: 'https://api.test', native: true }))
+vi.mock('./platform', () => ({ web: false, API_URL: 'https://api.test', native: true }))
 
 import { endSession, readSignedIn, signedInRows } from './signedin'
 

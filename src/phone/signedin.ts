@@ -1,6 +1,6 @@
 import type { SignedIn } from '../shared/bridge'
 import { sessionToken } from './account'
-import { API_URL, native } from './platform'
+import { API_URL, native, web } from './platform'
 
 // Who is signed in to the account, from the server's own list (server/src/sessions.ts), and signing out one of them: the
 // phone that was lost, a computer sold on, an assistant no longer used.
@@ -24,7 +24,7 @@ function sample(): SignedIn {
 
 async function ask(path: string, method: 'GET' | 'DELETE'): Promise<Response> {
   const token = sessionToken()
-  if (!token) throw new Error('This phone is signed out.')
+  if (!token) throw new Error(web ? 'This browser is signed out.' : 'This phone is signed out.')
   let res: Response
   try {
     res = await fetch(`${API_URL}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) })
@@ -58,7 +58,7 @@ export function signedInRows(x: SignedIn, now: number): SignedRow[] {
   }
   const devices = x.devices.map((d) => {
     const system = SYSTEM[d.system ?? '']
-    return { id: d.id, name: d.name ?? system ?? 'A device', what: [...(d.name && system ? [system] : []), d.here ? 'this phone' : seen(d.seen)].join(', '), here: d.here }
+    return { id: d.id, name: d.name ?? system ?? 'A device', what: [...(d.name && system ? [system] : []), d.here ? (web ? 'this browser' : 'this phone') : seen(d.seen)].join(', '), here: d.here }
   })
   return [...devices.filter((d) => d.here), ...devices.filter((d) => !d.here), ...x.assistants.map((a) => ({ id: a.id, name: a.name, what: `connected assistant, ${seen(a.seen)}`, here: false }))]
 }

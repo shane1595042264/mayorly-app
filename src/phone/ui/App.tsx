@@ -6,7 +6,9 @@ import { onFeel, tap } from '../feel'
 import { leftScreen } from '../juice'
 import { CalendarBlank, Couch as CouchIcon, Plus, SquaresFour, Timer as TimerIcon, type Icon } from '@phosphor-icons/react'
 import { onVisit, setPage } from '../pages'
-import { onShowCalendar } from '../taskacts'
+import { onOpened } from '../shared'
+import { onShowCalendar, openTask } from '../taskacts'
+import { taskById } from '../tasks'
 import { onWebKey, WEB_KEYS, type WebKey } from '../webkeys'
 import { Calendar, showDayOf } from './Calendar'
 import { Capture } from './Capture'
@@ -145,6 +147,15 @@ export function App({ restored = null }: { restored?: { at: number; gone: boolea
   }
   useEffect(() => onWebKey((k) => keyed.current(k)), [])
   useEffect(() => onShowCalendar((t) => { showDayOf(t, current().settings.calendar.tz); setSettingsOpen(false); setTab('calendar') }), [])
+  // A widget was tapped (shared.ts).
+  useEffect(() => onOpened((o) => {
+    closePicker()
+    setSettingsOpen(false)
+    if (o.to === 'capture') return openCapture(true)
+    closeCapture()
+    setTab('desk')
+    if (o.to === 'task' && taskById(current(), o.id)) openTask(o.id)
+  }), [])
   useEffect(() => onFeel((f) => {
     if (f === 'start') setDir(-1)
   }), [])

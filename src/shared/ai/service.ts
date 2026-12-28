@@ -16,7 +16,7 @@ import { oftenText } from '../chores'
 
 // The AI clerk, the same on every platform. Keys are the user's own, any number per provider,
 // kept where the platform's ClerkStore puts them: on a computer sealed in ai.bin beside the state
-// file (src/main/ai/store.ts, seal.ts), on the phone in the app's Library folder. They leave the machine only to call their provider, and, when the user
+// file (src/main/ai/store.ts, seal.ts), on the phone in the iPhone's keychain (src/phone/shared.ts). They leave the machine only to call their provider, and, when the user
 // sets a sync passphrase, sealed again with a key made from it for their other computers
 // (keysync.ts); the server never sees a key. Adding a key proves it the shanejli.com way: detect
 // the provider from its shape, list its models, then spend one token on the cheapest until one

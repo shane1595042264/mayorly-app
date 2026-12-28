@@ -1,5 +1,6 @@
 import { migrate, type MayorlyState } from '@core/index'
 import { copyFile, listFiles, readJson, readText, removeFile, renameFile, writeJson } from './platform'
+import { readSecret } from './shared'
 
 // The phone's save and its copies. A save that is there and cannot be read is never written over: first the
 // newest copy that can be read takes its place, and the file itself is kept under another name. Where there is
@@ -99,7 +100,7 @@ async function outOfTheWay(names: string[]): Promise<void> {
  * goes on without it, with a copy or with nothing.
  */
 export async function openSave(goOn = false): Promise<Save | null> {
-  const account = async () => (await readJson<{ token?: string }>('session.json').catch(() => null))?.token !== undefined
+  const account = async () => (await readSecret<{ token?: string }>('session').catch(() => null))?.token !== undefined
   let gone = false
   let closed: string | null = null
   try {

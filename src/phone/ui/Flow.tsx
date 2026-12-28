@@ -2,7 +2,7 @@ import { ArrowLeft, MagnifyingGlass, Play } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { openFlow, type Entry } from '@core/index'
 import { todaySaid } from '../../shared/flowview'
-import { FLOW_SIDES, inOrder, placeAt, seenIn, sideGroups, type FlowSide } from '../flowlist'
+import { inOrder, placeAt, seenIn, sideGroups, sidesOf, type FlowSide } from '../flowlist'
 import { tap } from '../feel'
 import { act, current, useMayorly, useNow } from '../store'
 import { openTask } from '../taskacts'
@@ -18,6 +18,7 @@ const NOTHING: Record<FlowSide, string> = {
   today: 'Nothing is for today.',
   late: 'Nothing is late.',
   later: 'Nothing waits for a later day.',
+  waiting: 'Nothing waits for anything.',
 }
 
 export function Flow({ side, turn, back, onSearch }: { side: FlowSide; turn: (to: FlowSide) => void; back: () => void; onSearch?: () => void }) {
@@ -28,7 +29,7 @@ export function Flow({ side, turn, back, onSearch }: { side: FlowSide; turn: (to
   const can = groups.some((g) => inOrder(g) && g.tasks.length > 1)
   const said = side === 'today' ? todaySaid(s, now)
     : side === 'all' ? `${n} open, in the order the desk goes down them.`
-      : side === 'late' ? 'Past their due, the oldest first.' : 'For a day to come, or put off until then.'
+      : side === 'late' ? 'Past their due, the oldest first.' : side === 'waiting' ? 'Out of the flow until they can go on, the longest there first.' : 'For a day to come, or put off until then.'
   // The desk is on it already: nothing to start. Today's own run counts for Today alone.
   const on = s.desk.status !== 'idle' && s.desk.plan?.mode === 'blitz' && !!s.desk.plan.today === (side === 'today')
   const startable = side === 'all' ? n > 0 : side === 'today' && groups.some((g) => g.key !== 'planned')
@@ -46,7 +47,7 @@ export function Flow({ side, turn, back, onSearch }: { side: FlowSide; turn: (to
         {onSearch && <motion.button type="button" className="btn icon-btn" aria-label="Find a task" onClick={onSearch} whileTap={{ scale: 0.9 }}><MagnifyingGlass size={18} /></motion.button>}
       </header>
       <h1 className="title">Flow</h1>
-      <Seg label="Which of the flow" options={FLOW_SIDES} value={side} onChange={(to) => { tap(); turn(to) }} />
+      <Seg label="Which of the flow" options={sidesOf(s, side)} value={side} onChange={(to) => { tap(); turn(to) }} />
       {groups.length > 0 && <p className="help flow-said">{said}{can && <span aria-hidden> Hold one to move it.</span>}</p>}
       {startable && !on && <button type="button" className="btn white flow-start" onClick={start}><Play size={18} weight="fill" />{side === 'today' ? 'Start today' : 'Start the flow'}</button>}
       {groups.map((g) => (

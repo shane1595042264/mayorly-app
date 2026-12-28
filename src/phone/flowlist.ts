@@ -1,12 +1,14 @@
-import { dayEdges, dayOfTask, dayPlace, openFlow, todayOf, type Entry, type MayorlyState } from '@core/index'
+import { dayEdges, dayOfTask, dayPlace, openFlow, todayOf, waitingOf, type Entry, type MayorlyState } from '@core/index'
 import { flowCounts, flowGroups, type FlowGroup } from '../shared/flowview'
 
-// The whole flow as the phone shows it, the part with no screen: its four sides, what each holds, and where a row
+// The whole flow as the phone shows it, the part with no screen: its sides, what each holds, and where a row
 // that was carried to another place, or sent there from a task's sheet, stands afterwards. The groups are the ones
 // the deck has (shared/flowview.ts), always in the person's own order.
 
-export type FlowSide = 'all' | 'today' | 'late' | 'later'
-export const FLOW_SIDES: [FlowSide, string][] = [['all', 'All'], ['today', 'Today'], ['late', 'Late'], ['later', 'Later']]
+export type FlowSide = 'all' | 'today' | 'late' | 'later' | 'waiting'
+export const FLOW_SIDES: [FlowSide, string][] = [['all', 'All'], ['today', 'Today'], ['late', 'Late'], ['later', 'Later'], ['waiting', 'Waiting']]
+/** The sides there is something to turn to in: what waits has one once something does. */
+export const sidesOf = (s: MayorlyState, side: FlowSide): [FlowSide, string][] => FLOW_SIDES.filter(([id]) => id !== 'waiting' || side === 'waiting' || waitingOf(s).length > 0)
 export const isFlowSide = (x: string | null): x is FlowSide => FLOW_SIDES.some(([id]) => id === x)
 
 /** What stands on one side: today with what is late first and what the calendar planned last, and later day by day. */

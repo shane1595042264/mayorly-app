@@ -1,13 +1,16 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, ListChecks, Minus, NoteBlank, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
-import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, onDeskId, openFlow, span, tomatoLabel, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
+import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, Bell, CalendarBlank, Check, Copy, CopySimple, Hash, HourglassMedium, ListChecks, Minus, MoonStars, NoteBlank, Play, Repeat, SkipForward, SunHorizon, Trash, X } from '@phosphor-icons/react'
+import { choreNamed, choresOf, choreTitle, dayAt, entryTomatoes, epochOf, everOn, oftenSaid, NOTES_MAX, onDeskId, openFlow, span, tagsOf, tomatoLabel, typedTags, typedWait, waitSaid, wallClock, type ChoreRepeat, type Entry, type LeisureItem, type Subtask, type TrashedEntry } from '@core/index'
 import { isList } from '../../shared/chores'
+import { tasksMarkdown } from '../../shared/export'
+import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
 import { startOfDayIn } from '../../shared/windows'
 import { THEME_COLORS } from '../../renderer/src/lib/themes'
 import { dayTimeLabel, fromFields, MIN, runningOn, shortDate, toFields } from '../calendar'
 import { onFeel, refuse, tap } from '../feel'
 import { act, actAll, current, useMayorly, useNow } from '../store'
+import { showToast } from '../toast'
 import type { Seen } from '../flowlist'
 import { daysLeft, daysLeftSaid, tookOf } from '../past'
 import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
@@ -38,11 +41,15 @@ const Said = ({ show, say, icon, className }: { show?: string; say: string; icon
 )
 
 /** What a task has beside its title, quietly: its day, its estimate, its checklist, that it has notes. Nothing for a task with none of it. */
-export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat'> & { estimateMin?: number | null }; now: number; tz: string }) {
+export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' | 'notes' | 'subtasks' | 'remindAt' | 'repeat' | 'tags' | 'wait'> & { estimateMin?: number | null }; now: number; tz: string }) {
+  const s = useMayorly()
   const has = hasOf(t, now, tz)
-  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin) return null
+  const tags = t.tags ?? []
+  if (!has.due && !has.from && !has.rings && !has.often && !has.notes && !has.steps && !t.estimateMin && !tags.length && !t.wait) return null
+  const waits = t.wait ? waitSaid(s, t.wait) : ''
   return (
     <span className="row-sub marks">
+      {t.wait && <Said show={waits} say={waits} icon={t.wait.kind === 'someday' ? <MoonStars size={13} /> : <HourglassMedium size={13} />} className="is-wait" />}
       {has.due && <Said show={has.due.text} say={has.due.said} icon={<CalendarBlank size={13} />} className={has.due.late ? 'is-late' : ''} />}
       {has.from && <Said show={has.from} say={has.from} icon={<SunHorizon size={13} />} />}
       {has.often && <Said show={has.often} say={`comes back ${has.often}`} icon={<Repeat size={13} />} />}
@@ -50,6 +57,7 @@ export function TaskMarks({ t, now, tz }: { t: Pick<Entry, 'due' | 'notBefore' |
       {t.estimateMin ? <Said show={span(t.estimateMin * MIN)} say={span(t.estimateMin * MIN)} /> : null}
       {has.steps && <Said show={`${has.steps.done}/${has.steps.of}`} say={`${has.steps.done} of ${has.steps.of} steps done`} icon={<ListChecks size={14} />} />}
       {has.notes && <Said say="has notes" icon={<NoteBlank size={13} />} />}
+      {tags.map((x) => <Said key={x} show={x} say={`tagged ${x}`} icon={<Hash size={12} />} />)}
     </span>
   )
 }
@@ -150,6 +158,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
         <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
         {!onDesk && <button type="button" className="btn" onClick={go(putOff)}><SunHorizon size={18} />{isPutOff(e, now) ? 'Today' : 'Tomorrow'}</button>}
       </div>
+      <Next t={e} />
       <Checklist t={e} />
       <Notes t={e} />
       <Days e={e} now={now} tz={s.settings.calendar.tz} update={update} />
@@ -169,9 +178,13 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
           <Kept id="task-est" className="field num" numeric value={e.estimateMin ? String(e.estimateMin) : ''} placeholder="None" onKeep={(v) => update({ estimateMin: Number(v) > 0 ? Number(v) : null })} />
         </div>
       </div>
-      <Cues t={e} hint="stuck 20 minutes, read the hint" />
+      <Waits s={s} e={e} />
+      <Tags s={s} e={e} />
+      <Cues t={e} hint="after 20 minutes: read the hint" />
       <Place s={s} e={e} seen={seen} />
       <div className="menu task-end">
+        <button type="button" onClick={go((id) => { act({ type: 'entry/duplicate', id }); showToast(`Copied: ${e.title}`, { name: e.title }) })}><CopySimple size={20} />Make a copy</button>
+        <button type="button" onClick={() => { tap(); void navigator.clipboard.writeText(tasksMarkdown(current(), { only: [e.id], days: false })).then(() => showToast('Copied as text'), () => refuse()) }}><Copy size={20} />Copy as text</button>
         <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
           <Trash size={20} />{armed ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
         </button>
@@ -203,7 +216,7 @@ function OverBody({ s, e, go }: { s: State; e: Entry; go: Go }) {
           ? <button type="button" className="btn white" onClick={go(restoreTask)}><ArrowCounterClockwise size={18} />Put it back</button>
           : <button type="button" className="btn white" onClick={go(reopenTask)}><ArrowCounterClockwise size={18} />Open it again</button>}
       </div>
-      {!!e.notes?.trim() && <><h3 className="section-title">Notes</h3><p className="past-notes">{e.notes}</p></>}
+      {!!e.notes?.trim() && <><h3 className="section-title">Notes</h3><p className="past-notes"><Linked text={e.notes} /></p></>}
       {steps.length > 0 && (
         <>
           <h3 className="section-title">Checklist<span className="num">{steps.filter((x) => x.done).length}/{steps.length}</span></h3>
@@ -241,9 +254,10 @@ function CouchBody({ s, x, go }: { s: State; x: LeisureItem; go: Go }) {
           : <button type="button" className="btn white" onClick={go(startTask)}><Play size={18} weight="fill" />{onDesk ? 'Go on with it' : 'Sit down now'}</button>}
         <button type="button" className="btn" onClick={go(clearTask)}><Check size={18} />Clear</button>
       </div>
+      <Next t={x} />
       <Checklist t={x} />
       <Notes t={x} />
-      <Cues t={x} hint="one game, then the desk" />
+      <Cues t={x} hint="after 2 hours: back to work" />
       <div className="menu task-end">
         {/* What is on the desk is not taken off the list under it; stand down first. */}
         <button type="button" className="danger" disabled={onDesk} data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
@@ -259,13 +273,61 @@ function Title({ value, max, onKeep }: { value: string; max: number; onKeep: (ti
   return <Kept className="field task-name" label="Title" value={value} max={max} onKeep={(v) => { const title = v.replace(/\s+/g, ' ').trim(); if (!title) return false; onKeep(title) }} />
 }
 
-type Has = { id: string; notes?: string; subtasks?: Subtask[]; cues?: string[] }
+type Has = { id: string; title: string; notes?: string; subtasks?: Subtask[]; cues?: string[]; next?: string }
+
+/** Where one left off, in a line. The timer says it the next time this is on. */
+function Next({ t }: { t: Has }) {
+  return (
+    <>
+      <h3 className="section-title">Next</h3>
+      <Kept className="field is-line" label="Next, where you left off" value={t.next ?? ''} max={200} placeholder="Where you left off, for when you come back" onKeep={(text) => act({ type: 'entry/next', id: t.id, text: text.replace(/\s+/g, ' ') })} />
+    </>
+  )
+}
+
+/** Words that go across ledgers, typed as one writes them, and the ones used most to tap. */
+function Tags({ s, e }: { s: State; e: Entry }) {
+  const has = e.tags ?? []
+  const set = (tags: string[]) => act({ type: 'entry/update', id: e.id, patch: { tags } })
+  const more = tagsOf(s).filter((x) => !has.includes(x.tag)).slice(0, 6)
+  return (
+    <>
+      <h3 className="section-title" id="task-tags">Tags</h3>
+      <Kept className="field is-line" label="Tags" value={has.map((x) => `#${x}`).join(' ')} placeholder="phone, errand" onKeep={(text) => set(typedTags(text))} />
+      {(has.length > 0 || more.length > 0) && (
+        <div className="cal-chips" role="group" aria-labelledby="task-tags">
+          {has.map((x) => <button key={x} type="button" className="cal-chip pick" aria-pressed onClick={() => { tap(); set(has.filter((y) => y !== x)) }}>{x}</button>)}
+          {more.map((x) => <button key={x.tag} type="button" className="cal-chip pick" aria-pressed={false} onClick={() => { tap(); set([...has, x.tag]) }}>{x.tag}</button>)}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** What keeps it from going on: with that it is out of the flow, and back once the task it waits for is done or somebody says so. */
+function Waits({ s, e }: { s: State; e: Entry }) {
+  const is = e.wait ? waitSaid(s, e.wait) : ''
+  const set = (text: string) => act({ type: 'entry/update', id: e.id, patch: { wait: typedWait(current(), e.id, text, Date.now()) } })
+  const chip = (label: string, on: boolean, text: string) => <button key={label} type="button" className="cal-chip pick" aria-pressed={on} onClick={() => { tap(); set(text) }}>{label}</button>
+  return (
+    <>
+      <h3 className="section-title" id="task-waits">Waits for{e.wait && <span>out of the flow</span>}</h3>
+      <div className="cal-chips" role="group" aria-labelledby="task-waits">
+        {chip('Nothing', !e.wait, '')}
+        {chip('A reply', e.wait?.said === 'a reply', 'for a reply')}
+        {chip('Someday', e.wait?.kind === 'someday', 'someday')}
+      </div>
+      <Kept className="field is-line" label="Waits for" value={is} max={160} placeholder="Or say what, or another task's name" onKeep={(text) => { if (text.trim() !== is) set(text) }} />
+    </>
+  )
+}
 
 function Notes({ t }: { t: Has }) {
   return (
     <>
       <h3 className="section-title">Notes</h3>
-      <Kept className="field task-notes" label="Notes" lines value={t.notes ?? ''} max={2000} placeholder="Anything to know about it" onKeep={(text) => act({ type: 'entry/note', id: t.id, text })} />
+      <Kept className="field task-notes" label="Notes" lines value={t.notes ?? ''} max={NOTES_MAX} placeholder="Anything to know about it" onKeep={(text) => act({ type: 'entry/note', id: t.id, text })} />
+      <LinkStrip of={[t.title, t.notes, ...(t.subtasks ?? []).map((x) => x.text)]} />
     </>
   )
 }

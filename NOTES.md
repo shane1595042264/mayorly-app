@@ -4,6 +4,17 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## The iPhone, whole
+
+- Widgets for the home screen and the lock screen: what is on the desk with its clock, what is for today, and one that opens Capture. Press and hold the home screen to add them. <!-- phone -->
+- Share a text, a link or a page from any app on the iPhone and it is a task. With no network it is kept and added when you next open Mayorly. <!-- phone -->
+- Pause, Resume, Skip rest and Done are on the lock screen, in the Dynamic Island and in the desk widget, and the lock screen goes on when a block ends. <!-- phone -->
+- The whole flow is a list there: everything, today, late, later and what waits. Hold a task and carry it to another place. <!-- phone -->
+- History, trash and the record, by day, week and month. A search shows a task as well as starting it, and finds everything you ever cleared. <!-- phone -->
+- A task's sheet has where you left off, tags, what it waits for and its links; the timer says where you left off. <!-- phone -->
+- Capture comes up with the keyboard, Return adds a line and the next one can be typed at once. <!-- phone -->
+- Settings say who is signed in to your account and can sign any of them out, and the iPhone says so when its notifications are off. Your sign-in and AI keys are in the iPhone's keychain now. <!-- phone -->
+
 ## A task holds more
 
 - Tags: write #phone in the line, or press # on a row. A tag goes across ledgers, and a press on it shows all that have it. Labels from Todoist and the others come in as tags.

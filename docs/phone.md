@@ -175,7 +175,7 @@ Capacitor Android serves from. Nothing in `src/core` or `src/shared` changes.
 ## Checking it
 
 ```
-npm run phone                      the app at localhost:5200 (?demo, ?fresh, &tab=, &pick)
+npm run phone                      the app at localhost:5200 (?demo, ?fresh, &tab=, &pick; ?refused with notifications off, ?signedin with a made-up list of devices)
 IOS_SIM=1 npm run ship:ios         build and run in the booted simulator
 npm run ship:ios                   on the phone
 ```

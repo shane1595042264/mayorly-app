@@ -187,6 +187,7 @@ export function Timer({ openPicker, openSettings, openAis }: { openPicker: () =>
         <span className={`task-title ${(idle && !entry) || (!idle && !entry && !leisure && !ledger) ? 'placeholder' : ''}`}>
           {leisure ? leisure.title : entry ? entry.title : idle ? 'Your desk is clear' : ledger ? 'Ledger time' : 'Nothing picked'}
         </span>
+        {!idle && (entry?.next ?? leisure?.next) && <span className="task-next">Next: {entry?.next ?? leisure?.next}</span>}
         {crop === null ? <span className="crop num">{idle ? (nextUp ? 'Tap Start, or tap here for another' : 'Tap here to choose one') : ledger ? 'Time on this ledger counts' : 'The time counts; tap here to pick a task'}</span> : (
           <span className="crop num">
             {/* A new tomato hops; it never turns, which would smear the founder's pixels. */}
