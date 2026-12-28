@@ -9,6 +9,7 @@ import { onSessionToken, sessionToken } from './account'
 import type { PhoneEngine } from './engine'
 import { afterAct, beginAct } from './feel'
 import { API_URL, web } from './platform'
+import { startRecipes } from './recipes'
 import { readSecret, writeSecret } from './shared'
 import { anySheet } from './sheets'
 import { holdToast, showToast } from './toast'
@@ -38,15 +39,16 @@ export const useClerk = () => useSyncExternalStore((f) => {
 }, () => view)
 
 /** Whether the Capture sheet is up: the clerk's word shows there; anywhere else it is a toast. */
-let captureUp = false
+let sheetUp = false
 export function captureShown(up: boolean) {
-  captureUp = up
+  sheetUp = up
 }
+export const captureUp = (): boolean => sheetUp
 
 /** What the clerk did, said: in the Capture sheet while it is up, else in a toast, held under any sheet. */
 function tell(n: ClerkNotice) {
   set({ notice: { ...n, at: Date.now() } })
-  if (n.phase !== 'done' || captureUp) return
+  if (n.phase !== 'done' || sheetUp) return
   showToast(n.text, { ms: 6000 })
   if (anySheet()) holdToast()
 }
@@ -93,6 +95,8 @@ export async function startClerk(engine: PhoneEngine): Promise<void> {
   const left = leftOver()
   for (const text of left) engine.dispatch({ type: 'entry/capture', text })
   if (left.length) sweepLater(3000)
+  // Its recipes too: this phone makes what is due while Mayorly is open on it.
+  startRecipes(engine)
   // A key a provider turned away for a rate limit comes back on its own.
   setTimeout(() => void clerk?.heal(true), 20_000)
   setInterval(() => void clerk?.heal(), 2 * 60_000)
@@ -150,6 +154,9 @@ export async function addLine(text: string, ms: number): Promise<Action[]> {
   return undo
 }
 
+/** An instruction read for orders.ts, by whichever of the person's AIs answers; null without one. */
+export const instruct = async (system: string, prompt: string) => (await clerk?.instruct(system, prompt)) ?? null
+
 /** The clerk's pick for a name nothing matches, or null without a key, or without an answer in `ms`. */
 export const pickTask = async (words: string, options: { title: string; where: string }[], ms: number): Promise<number | null> =>
   clerk?.enabled() ? Promise.race([clerk.pickTask(words, options), new Promise<null>((r) => setTimeout(() => r(null), ms))]) : null
@@ -172,6 +179,8 @@ export const sweepLater = (ms: number) => void setTimeout(() => void capture?.sw
 export const demoClerk = {
   ask: (a: TimeAsk) => set({ ask: a }),
   say: (text: string) => tell({ phase: 'done', text }),
+  /** An instruction, and the operations a model would answer with (shared/instruct.ts). */
+  order: (line: string, ops: unknown[], say = '') => void import('./orders').then((o) => o.giveOrder(line, async () => ({ text: JSON.stringify({ kind: 'ops', say, ops }), model: 'demo' }))),
 }
 
 /** The time chosen for a line the clerk read as something for the calendar: it goes on as an event of yours. */

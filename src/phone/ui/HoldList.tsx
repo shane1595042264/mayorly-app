@@ -73,7 +73,7 @@ export function HoldList({ ids, onMove, row }: { ids: string[]; onMove: (id: str
       const stood: Stood[] = rows.map((r) => ({ top: r!.offsetTop, height: r!.offsetHeight }))
       const last = stood[stood.length - 1]
       const [least, most] = [stood[0].top - stood[at].top, last.top + last.height - stood[at].top - stood[at].height]
-      const screen = el.closest<HTMLElement>('.screen')
+      const screen = el.closest<HTMLElement>('.screen, .sheet-body')
       const scrolled = screen?.scrollTop ?? 0
       let y = y0
       let to = at

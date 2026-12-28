@@ -1,20 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowCounterClockwise, ClockCounterClockwise, KeyReturn, MagnifyingGlass, NotePencil, Plus, Repeat, X } from '@phosphor-icons/react'
 import {
-  findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, startOfDay, leisureList, matchLedger, onDeskId, openFlow, parseSuperset, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
+  findTasks, foldSearch, formatSuperset, oneEdit, parseEstimate, startOfDay, leisureList, matchLedger, onDeskId, openFlow, prefixClerk, recentTasks, tomatoLabel, entryTomatoes,
   type Entry, type FoundTask, type Mode,
 } from '@core/index'
 import { Glyph } from '../../renderer/src/lib/glyphs'
 import { act, useMayorly, useNow } from '../store'
 import { captureLine, useClerk } from '../ai'
-import { CouchArt, LedgerDot, Sheet, Tomato, TrayArt } from './parts'
+import { CouchArt, LedgerDot, Sheet, Tomato, TrayArt, useOpen } from './parts'
+import { Over } from './SetupParts'
+import { SupersetSheet } from './Supersets'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, softConfirm, tap } from '../feel'
 import { isEnter } from '../../shared/ime'
 import { EXAMPLES } from '../../shared/words'
 import { visitPage } from '../pages'
+import { setFromLine } from '../supersets'
 import { clearedOnes, withWords } from '../past'
 import { openTask } from '../taskacts'
+import { showToast } from '../toast'
 import { titleShown } from '../../shared/links'
 
 // Picking what the desk is on: every ledger's open entries, the tray, the couch, the saved
@@ -65,6 +69,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
   useEffect(() => { field.current?.closest('.sheet-body')?.scrollTo({ top: 0 }) }, [q])
   const [ssLine, setSsLine] = useState('')
   const [ssError, setSsError] = useState<string | null>(null)
+  const [setOpen, showSet, closeSet] = useOpen<string>()
   const onDesk = onDeskId(s)
   const keys = (useClerk().ai?.keys.filter((k) => k.status === 'ok').length ?? 0) > 0
   const flow = openFlow(s)
@@ -99,7 +104,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
     onClose()
   }
   const saveSuperset = () => {
-    const r = parseSuperset(ssLine, s.ledgers, () => crypto.randomUUID())
+    const r = setFromLine(ssLine, s.ledgers, () => crypto.randomUUID())
     if (!r.ok) return setSsError(r.error)
     act({ type: 'superset/save', superset: r.superset })
     captured()
@@ -203,13 +208,16 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
           <h3 className="section-title">Supersets</h3>
           <div className="list ss-list">
             {s.supersets.map((ss) => (
-              <button type="button" key={ss.id} className="row" onClick={() => { act({ type: 'desk/deploy', mode: 'superset', supersetId: ss.id }); onClose() }}>
-                <span className="glyph"><Repeat size={18} /></span>
-                <span className="row-main">
-                  <span className="row-title">{ss.name || 'Superset'}{ss.id === runningSet?.id ? ', running' : ''}</span>
-                  <span className="row-sub">{formatSuperset(ss, s.ledgers, s.entries).replace(/ rest (\d+)/, ', rest $1').replace(/ rr (\d+)/, ', long rest $1')}</span>
-                </span>
-              </button>
+              <div key={ss.id} className="with-more">
+                <button type="button" className="row" onClick={() => { act({ type: 'desk/deploy', mode: 'superset', supersetId: ss.id }); onClose() }}>
+                  <span className="glyph"><Repeat size={18} /></span>
+                  <span className="row-main">
+                    <span className="row-title">{ss.name || 'Superset'}{ss.id === runningSet?.id ? ', running' : ''}</span>
+                    <span className="row-sub">{formatSuperset(ss, s.ledgers, s.entries).replace(/ rest (\d+)/, ', rest $1').replace(/ rr (\d+)/, ', long rest $1')}</span>
+                  </span>
+                </button>
+                <button type="button" className="row-more" aria-label={`Change ${ss.name || 'this superset'}`} onClick={() => { tap(); showSet(ss.id) }}><NotePencil size={19} /></button>
+              </div>
             ))}
             {s.supersets.length === 0 && <p className="empty">No supersets yet. Write one below.</p>}
           </div>
@@ -416,6 +424,7 @@ export function Picker({ onClose, scope }: { onClose: () => void; scope?: Picker
           {inSuperset && mode === 'superset' && supersets}
         </>
       )}
+      <Over>{setOpen && <SupersetSheet key={`set-${setOpen.n}`} superset={s.supersets.find((x) => x.id === setOpen.it)} onClose={closeSet} onRemoved={(ss) => showToast(`Removed: ${ss.name}`, { undo: () => act({ type: 'superset/save', superset: ss }), name: ss.name })} />}</Over>
     </Sheet>
   )
 }

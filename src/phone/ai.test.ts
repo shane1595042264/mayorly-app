@@ -6,7 +6,7 @@ const asked = vi.hoisted(() => ({ lines: new Map<string, (f: (Partial<Filing> & 
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove() {} }) } }))
 vi.mock('./platform', () => ({ deviceName: 'Phone', API_URL: '', native: false, web: false, readJson: async () => null, writeJson: async () => {} }))
 vi.mock('./feel', () => ({ afterAct: () => {}, afterEvents: () => {}, beginAct: () => {} }))
-vi.mock('./account', () => ({ onSessionToken: () => {}, sessionToken: () => null }))
+vi.mock('./account', () => ({ onSessionToken: () => {}, sessionToken: () => null, freshAccount: async () => {} }))
 vi.mock('./toast', () => ({ showToast: () => {}, holdToast: () => {} }))
 vi.mock('./typed', () => ({ leftOver: () => asked.over.splice(0), reading: (t: string) => { asked.left.add(t); return () => void asked.left.delete(t) } }))
 vi.mock('../shared/ai/keysync', () => ({ KeySync: class {} }))

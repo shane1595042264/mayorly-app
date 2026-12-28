@@ -14,6 +14,7 @@ import type { Seen } from '../flowlist'
 import { daysLeft, daysLeftSaid, tookOf } from '../past'
 import { clearTask, closeTask, deleteTask, putOff, reopenTask, restoreTask, skipTask, startTask, toChores, toCouch, useOpenTask } from '../taskacts'
 import { RepeatPicker } from './Chores'
+import { KeepAsRecipe } from './Recipes'
 import { daysOffered, dueLabel, oftenOffered, endOf, hasOf, ringsAt, ringsOffered, isPutOff, listLines, placeOf, putOffTo, taskById } from '../tasks'
 import { Linked, LinkStrip } from '../../renderer/src/lib/Linked'
 import { spring } from './motion'
@@ -186,6 +187,7 @@ function EntryBody({ s, e, seen, go }: { s: State; e: Entry; seen: Seen | null; 
       <div className="menu task-end">
         <button type="button" onClick={go((id) => { act({ type: 'entry/duplicate', id }); showToast(`Copied: ${e.title}`, { name: e.title }) })}><CopySimple size={20} />Make a copy</button>
         <button type="button" onClick={() => { tap(); void navigator.clipboard.writeText(tasksMarkdown(current(), { only: [e.id], days: false })).then(() => showToast('Copied as text'), () => refuse()) }}><Copy size={20} />Copy as text</button>
+        <KeepAsRecipe e={e} />
         <button type="button" className="danger" data-armed={armed || undefined} onClick={() => { if (yes()) go(deleteTask)() }}>
           <Trash size={20} />{armed ? (crop >= 0.1 ? 'Delete: its tomatoes go too' : 'Tap again to delete') : 'Delete'}
         </button>

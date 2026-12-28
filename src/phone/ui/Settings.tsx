@@ -23,6 +23,7 @@ import { setTextSize, TEXT_MAX, TEXT_MIN, TEXT_STEP, useTextSize } from '../text
 import { Seg, SettingRow, Stepper, Toggle, useArm } from './parts'
 import { leadsWith, leadWord } from '../../shared/ringer'
 import { ScopedRow, useScopes } from './ScopedRow'
+import { SetUp } from './Setup'
 import { useAllowed } from '../allowed'
 import { signedInDemo } from '../signedin'
 import { SignedIn } from './SignedIn'
@@ -45,6 +46,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
       <SettingsSearch root={page} />
       <Account />
       <Clerk />
+      <SetUp />
       <section>
       <h2 className="section-title" data-setting="Timer, focus, rest, pomodoro, cadence, auto start, sound, mute, universal, this device, sync">Timer</h2>
       <div className="list">
