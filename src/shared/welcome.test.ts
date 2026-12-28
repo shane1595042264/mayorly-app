@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyState, firstRunState, LEDGER_CAP, LEDGER_THEMES, readLine, reduce, type Action, type Ctx, type MayorlyState } from '../core/index'
 import { GLYPH_NAMES } from './glyph-names'
-import { allThings, firstLine, firstNew, HOURS, hoursNow, nothingHere, OFFERS, startLedgers, welcomeAt, WELCOME_OVER, withHours } from './welcome'
+import { allThings, firstLine, firstNew, HOURS, hoursNow, jobChoices, jobNow, nothingHere, NOTHING_PICKED, OFFERS, setUp, startLedgers, welcomeAt, WELCOME_OVER, withHours } from './welcome'
 
 const NOW = Date.UTC(2026, 11, 28, 15)
 let n = 0
@@ -56,6 +56,32 @@ describe('the welcome\'s choices', () => {
     // Hours of one's own are none of the choices.
     const own = { ...s, settings: { ...s.settings, calendar: { ...s.settings.calendar, hours: [[], [], [], [], [], [], [{ start: 60, end: 120 }]] } } }
     expect(hoursNow(own)).toBeNull()
+  })
+  it('asks what a job by day is filed under where nothing says it, and starts a ledger called Work for it', () => {
+    const job = (s: MayorlyState) => run(s, { type: 'settings/update', patch: { calendar: withHours(s, 'job')! } })
+    const icon = () => 'plant'
+    const make = (s: MayorlyState, picked: Partial<typeof NOTHING_PICKED>) => run(s, ...setUp(s, { ...NOTHING_PICKED, ...picked }, icon, ctx.newId))
+    const fresh = job(firstRunState(NOW, ctx.newId))
+    // With other hours there is nothing to ask, and nothing is started.
+    expect(jobChoices(firstRunState(NOW, ctx.newId), { offers: ['Home'], own: [] })).toEqual([])
+    expect(make(firstRunState(NOW, ctx.newId), { offers: ['Home'] }).ledgers.map((l) => l.name)).toEqual(['Home'])
+    // Work is picked already, or a ledger is chosen for the job.
+    expect(jobChoices(fresh, { offers: ['Work'], own: [] })).toEqual([])
+    expect(jobChoices(job(withLedgers('Work')), { offers: [], own: [] })).toEqual([])
+
+    const own = [{ name: 'Office', belongs: 'The shop and its orders.' }]
+    expect(jobChoices(fresh, { offers: ['Home'], own })).toEqual(['Work', 'Home', 'Office'])
+    expect([jobNow(['Work', 'Home'], null), jobNow(['Work', 'Home'], 'Home'), jobNow([], null)]).toEqual(['Work', 'Home', undefined])
+    const plain = make(fresh, { offers: ['Home'], own })
+    expect(plain.ledgers.map((l) => l.name)).toEqual(['Work', 'Home', 'Office'])
+    expect(plain.settings.calendar.work.ledgerIds).toEqual([plain.ledgers[0].id])
+    const office = make(fresh, { offers: ['Home'], own, job: 'Office' })
+    expect(office.ledgers.map((l) => l.name)).toEqual(['Home', 'Office'])
+    expect(office.settings.calendar.work.ledgerIds).toEqual([office.ledgers[1].id])
+    expect(hoursNow(office)).toBe('job')
+    // Gone through once more, it comes to nothing.
+    expect(setUp(office, NOTHING_PICKED, icon, ctx.newId)).toEqual([])
+    expect(setUp(plain, NOTHING_PICKED, icon, ctx.newId)).toEqual([])
   })
   it('offers a first line in a ledger they have', () => {
     for (const o of OFFERS) {

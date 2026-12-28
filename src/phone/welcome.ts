@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { MayorlyState } from '@core/index'
-import { hoursNow, startLedgers, WELCOME_OVER, welcomeAt, withHours, type Own } from '../shared/welcome'
+import { NOTHING_PICKED, setUp, WELCOME_OVER, welcomeAt, type Own, type Picked } from '../shared/welcome'
 import { localGlyph } from '../renderer/src/lib/glyphs'
 import { sessionToken } from './account'
 import { act, current } from './store'
@@ -13,16 +13,13 @@ import { act, current } from './store'
 export const STEPS = ['parts', 'hours', 'first'] as const
 export type Step = (typeof STEPS)[number]
 
-export interface WelcomeView {
+export interface WelcomeView extends Picked {
   card: 'welcome' | 'help' | null
   /** Counted up at each opening: a card still on its way out is not the one that comes in. */
   n: number
   step: Step
   /** Which way the last step went, for how the next one comes in. */
   way: 1 | -1
-  /** What was picked and is not made yet: a sign-in on the second screen may bring the very same ledgers. */
-  offers: string[]
-  own: Own[]
   /** Signed in from here: what the account has is told, and nobody is asked to set it up again. */
   signed: boolean
 }
@@ -48,7 +45,7 @@ const seen = (): string | null => {
   }
 }
 
-let view: WelcomeView = { card: null, n: 0, step: 'parts', way: 1, offers: [], own: [], signed: false }
+let view: WelcomeView = { card: null, n: 0, step: 'parts', way: 1, ...NOTHING_PICKED, signed: false }
 const subs = new Set<() => void>()
 const set = (patch: Partial<WelcomeView>) => {
   view = { ...view, ...patch }
@@ -60,24 +57,23 @@ export const openHelp = () => set({ card: 'help', n: view.n + 1 })
 export const closeHelp = () => void (view.card === 'help' && set({ card: null }))
 export function openWelcome(step: Step = 'parts') {
   remember(step)
-  set({ card: 'welcome', n: view.n + 1, step, way: 1, offers: [], own: [], signed: false })
+  set({ card: 'welcome', n: view.n + 1, step, way: 1, ...NOTHING_PICKED, signed: false })
 }
 
 /** An offer picked, or put back. */
 export const pickOffer = (name: string, on: boolean) => set({ offers: on ? [...new Set([...view.offers, name])] : view.offers.filter((x) => x !== name) })
 /** One of their own, put with the rest or taken out. */
 export const pickOwn = (o: Own, on: boolean) => set({ own: on ? [...view.own, o] : view.own.filter((x) => x !== o) })
+/** What the job is filed under, where nothing else says it. */
+export const pickJob = (job: string) => set({ job })
 /** The icon one of their own gets, by its words. */
 export const iconFor = (o: Own, worn: string[] = []): string => localGlyph(o.name, o.belongs, worn) ?? 'book-open'
 export const signedHere = () => set({ signed: true })
 
 /** What was picked becomes ledgers, and the hours of a job find the one they are for. Nothing that is there already is made twice. */
 function make() {
-  for (const a of startLedgers(current(), view.offers, view.own, iconFor)) act(a)
-  const s = current()
-  const calendar = hoursNow(s) === 'job' ? withHours(s, 'job') : null
-  if (calendar && calendar.work.ledgerIds.length !== s.settings.calendar.work.ledgerIds.length) act({ type: 'settings/update', patch: { calendar } })
-  set({ offers: [], own: [] })
+  for (const a of setUp(current(), view, iconFor, () => crypto.randomUUID())) act(a)
+  set(NOTHING_PICKED)
 }
 
 export function toStep(step: Step) {

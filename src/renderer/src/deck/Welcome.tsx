@@ -5,25 +5,23 @@ import { ArrowRight, Check, Export, GoogleLogo, Plus, X } from '@phosphor-icons/
 import { LEDGER_CAP, type HoursWindow, type MayorlyState } from '@core/index'
 import { isEnter } from '../../../shared/ime'
 import { THEME_COLORS } from '../../../shared/themes'
-import { firstLine, HOURS, hoursNow, nothingHere, OFFERS, startLedgers, withHours, type Own } from '../../../shared/welcome'
+import { firstLine, HOURS, hoursNow, JOB_LEDGER, jobChoices, jobNow, nothingHere, OFFERS, withHours } from '../../../shared/welcome'
 import { WHAT, WHAT_TOMATO } from '../../../shared/words'
 import { bridge } from '../bridge'
-import { Glyph, localGlyph } from '../lib/glyphs'
+import { Glyph } from '../lib/glyphs'
 import { Pixel } from '../lib/Pixel'
 import { sfx } from '../lib/sound'
-import { signInHere, STEPS, toStep, useWelcome, welcomeNow, type Coach, type Step } from '../lib/welcome'
+import { iconFor, makePicked, pick, signInHere, STEPS, toStep, useWelcome, welcomeNow, type Coach, type Step } from '../lib/welcome'
 import { dispatch, useAccount, useSyncStatus } from '../store'
 import { KeyCap, keyNow, letGo, onControl, useCardKeys } from './cardParts'
 import { ui9Frame } from './ui9'
 import '../styles/welcome.css'
+import '../styles/job.css'
 
 // Somebody's first minutes: what Mayorly is in a sentence, then four short steps, each of which may be skipped, all of
 // them from the keys. The last one is done for real: the shortcut opens the box, and the deck comes back with what was
 // written on the flow (WelcomeCoach, below, which stands beside both). Which step it is at and whether it was seen is
 // lib/welcome.ts; what it offers is shared/welcome.ts, the same as on the phone.
-
-/** What was chosen and not yet started, kept while the deck is away: it closes as another app takes the focus. */
-let chosen: { offers: string[]; own: Own[] } = { offers: [], own: [] }
 
 /** What a step does with a digit, and as it is left for the next one. */
 interface Acts { digit?: (n: number) => void; next?: () => void; label?: string }
@@ -53,6 +51,15 @@ export function Welcome({ s, leave, write, bring }: Props) {
     acts.current = a
     setLabel(a.label)
   }])) as Record<Step, Say>, [])
+
+  // The ledgers are made as the last step comes, and one signed in to a step ago says first what it has, or the same
+  // ledger would be there twice.
+  const account = useAccount()
+  const sync = useSyncStatus()
+  const answered = !account || sync.at !== null || sync.phase === 'error'
+  useEffect(() => {
+    if (step === 'keys' && answered) makePicked()
+  }, [step, answered])
 
   const next = () => {
     acts.current.next?.()
@@ -198,11 +205,10 @@ function Hello({ s, say, next, leave, bring }: { s: MayorlyState; say: Say; next
 
 function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
   const has = (name: string) => s.ledgers.some((l) => l.name.trim().toLowerCase() === name.trim().toLowerCase())
-  const [picked, setPicked] = useState(chosen)
+  const { picked } = useWelcome()
   const [name, setName] = useState('')
   const [belongs, setBelongs] = useState('')
   const nameBox = useRef<HTMLInputElement>(null)
-  useEffect(() => void (chosen = picked), [picked])
   const offers = OFFERS.filter((o) => !has(o.name))
   const own = picked.own.filter((o) => !has(o.name))
   const on = picked.offers.filter((n) => offers.some((o) => o.name === n))
@@ -214,7 +220,7 @@ function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
     if (!was && room <= 0) return sfx.nope()
     if (was) sfx.drop()
     else sfx.place()
-    setPicked({ offers: was ? on.filter((x) => x !== n) : [...on, n], own })
+    pick({ offers: was ? on.filter((x) => x !== n) : [...on, n], own })
   }
   const add = () => {
     const n = name.trim()
@@ -228,17 +234,12 @@ function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
     // One of those offered, typed: it is that one.
     const offer = offers.find((o) => o.name.toLowerCase() === n.toLowerCase())
     sfx.place()
-    setPicked(offer ? { offers: [...new Set([...on, offer.name])], own } : { offers: on, own: [...own, { name: n, belongs: belongs.trim() }] })
+    pick(offer ? { offers: [...new Set([...on, offer.name])], own } : { offers: on, own: [...own, { name: n, belongs: belongs.trim() }] })
     nameBox.current?.focus()
     return true
   }
-  const make = () => {
-    const mine: Own[] = name.trim() ? [...own, { name, belongs }] : own
-    for (const a of startLedgers(s, on, mine, (o, worn) => localGlyph(o.name, o.belongs, worn) ?? 'book-open')) dispatch(a)
-    chosen = { offers: [], own: [] }
-  }
   // Every turn: what a digit or Next does goes by what is picked now.
-  useEffect(() => say({ digit: (n) => offers[n - 1] && toggle(offers[n - 1].name), next: make, label: count || name.trim() ? 'Start these' : 'Skip' }))
+  useEffect(() => say({ digit: (n) => offers[n - 1] && toggle(offers[n - 1].name), next: () => void add(), label: count || name.trim() ? 'Go on with these' : 'Skip' }))
 
   return (
     <>
@@ -261,9 +262,9 @@ function Ledgers({ s, say }: { s: MayorlyState; say: Say }) {
           </button>
         ))}
         {own.map((o) => (
-          <button key={o.name} type="button" className="wel-ledger is-on is-own" aria-label={`Take ${o.name} out`} onClick={(e) => (letGo(e), sfx.drop(), setPicked({ offers: on, own: own.filter((x) => x !== o) }))}>
+          <button key={o.name} type="button" className="wel-ledger is-on is-own" aria-label={`Take ${o.name} out`} onClick={(e) => (letGo(e), sfx.drop(), pick({ offers: on, own: own.filter((x) => x !== o) }))}>
             <X size={14} weight="bold" aria-hidden />
-            <Glyph name={localGlyph(o.name, o.belongs, []) ?? 'book-open'} size={24} />
+            <Glyph name={iconFor(o)} size={24} />
             <span className="wel-ledger-words"><b>{o.name}</b><span>{o.belongs || 'Yours'}</span></span>
           </button>
         ))}
@@ -293,14 +294,22 @@ function Week({ hours, work }: { hours: HoursWindow[][]; work?: HoursWindow[][] 
 }
 
 function Hours({ s, say }: { s: MayorlyState; say: Say }) {
+  const { picked } = useWelcome()
   const now = hoursNow(s)
-  const pick = (id: string) => {
+  const choose = (id: string) => {
     const calendar = withHours(s, id)
     if (!calendar) return
     sfx.place()
     dispatch({ type: 'settings/update', patch: { calendar } })
   }
-  useEffect(() => say({ digit: (n) => HOURS[n - 1] && pick(HOURS[n - 1].id) }))
+  // A job by day, and nothing here says what of it all is the job: asked, or its hours would stand empty.
+  const jobs = jobChoices(s, picked)
+  const job = jobNow(jobs, picked.job)
+  const file = (name: string) => {
+    sfx.place()
+    pick({ job: name })
+  }
+  useEffect(() => say({ digit: (n) => (n > HOURS.length ? jobs[n - HOURS.length - 1] && file(jobs[n - HOURS.length - 1]) : HOURS[n - 1] && choose(HOURS[n - 1].id)) }))
   return (
     <>
       <Head title="When do you get things done?">
@@ -308,13 +317,24 @@ function Hours({ s, say }: { s: MayorlyState; say: Say }) {
       </Head>
       <div className="wel-hours" role="radiogroup" aria-label="When do you get things done?">
         {HOURS.map((h, i) => (
-          <button key={h.id} type="button" role="radio" aria-checked={now === h.id} className={`wel-choice ${now === h.id ? 'is-on' : ''}`} onClick={(e) => (letGo(e), pick(h.id))}>
+          <button key={h.id} type="button" role="radio" aria-checked={now === h.id} className={`wel-choice ${now === h.id ? 'is-on' : ''}`} onClick={(e) => (letGo(e), choose(h.id))}>
             <KeyCap>{i + 1}</KeyCap>
             <span className="wel-choice-words"><b>{h.title}</b><span>{h.says}</span></span>
             <Week hours={h.hours} work={h.work} />
           </button>
         ))}
       </div>
+      {jobs.length > 0 && (
+        <div className="wel-job" role="radiogroup" aria-label="Where do the tasks of the job go?">
+          <p>Where do the tasks of the job go? From 9 to 5 only those are planned.</p>
+          {jobs.map((x, i) => (
+            <button key={x} type="button" role="radio" aria-checked={x === job} className={x === job ? 'is-on' : ''} onClick={(e) => (letGo(e), file(x))}>
+              {i + HOURS.length < 9 && <KeyCap>{i + HOURS.length + 1}</KeyCap>}
+              <b>{x}</b>{x === JOB_LEDGER && <span>a new ledger</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </>
   )
 }
