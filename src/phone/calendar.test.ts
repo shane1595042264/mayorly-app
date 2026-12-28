@@ -5,7 +5,7 @@ import { onId } from '@core/calevents'
 import {
   addDays, allDayOn, atMinutes, birthdaysFor, bothAt, DAY, DAY_MIN, dayTimeLabel, eventKind, eventProblem, fromFields, hhmm, hourLabel, instantsAt, itemsOn, layoutDay, lengthLabel, MIN,
   minuteOn, minutesOf, monthTitle, newEventTimes, openingMinute, rangeLabel, runningOn, startEntry, timeLabel, toFields, troubles, wallMinutes, weekdayNames,
-  wallTimeLabel, weekDays, weekStart, whenLabel, zoneAt, zoneName, type Placed,
+  wallTimeLabel, weekDays, weekStart, whenLabel, workedDay, workedOn, zoneAt, zoneName, type Placed,
 } from './calendar'
 
 // The phone calendar's arithmetic, in a zone with clock changes (Chicago: 8 March and 1 November 2026),
@@ -349,6 +349,33 @@ describe('what a day holds', () => {
     expect(lengthLabel(DAY)).toBe('1 day')
     expect(lengthLabel((62 * 60 + 20) * MIN)).toBe('2 days 14h')
     expect(lengthLabel(47 * 60 * MIN + 40 * MIN)).toBe('2 days')
+  })
+})
+
+describe('what was worked', () => {
+  it('is called by its task, wherever that is by now, or by the ledger its time went to', () => {
+    const t0 = at(2026, 12, 14, 9)
+    const w = world(t0)
+    const [lease, notary] = w.s.entries
+    w.run({ type: 'desk/deploy', mode: 'pomodoro', entryId: lease.id })
+    w.run({ type: 'desk/select', entryId: notary.id }, t0 + 20 * MIN)
+    w.run({ type: 'desk/standDown' }, t0 + 40 * MIN)
+    w.run({ type: 'ledger/create', id: 'garden', name: 'Garden', criterion: '', glyph: 'plant' })
+    w.run({ type: 'desk/deploy', mode: 'pomodoro', ledgerId: 'garden' }, t0 + 60 * MIN)
+    w.run({ type: 'desk/standDown' }, t0 + 75 * MIN)
+    w.run({ type: 'entry/complete', id: lease.id }, t0 + 80 * MIN)
+    w.run({ type: 'entry/delete', id: notary.id }, t0 + 81 * MIN)
+    const day = startOfDayIn(t0, TZ)
+    const worked = workedDay(w.s, day, addDays(day, 1, TZ), t0 + 90 * MIN)
+    expect(worked.map((x) => [x.start - t0, x.end - t0, workedOn(w.s, x)])).toEqual([
+      [0, 20 * MIN, { title: 'Review the lease', opens: 'task' }],
+      [20 * MIN, 40 * MIN, { title: 'Call the notary', opens: 'task' }],
+      [60 * MIN, 75 * MIN, { title: 'Garden', opens: 'ledger' }],
+    ])
+    w.run({ type: 'trash/empty' }, t0 + 85 * MIN)
+    w.run({ type: 'ledger/delete', id: 'garden' }, t0 + 86 * MIN)
+    // Out of the trash for good, its time is its ledger's.
+    expect(worked.map((x) => workedOn(w.s, x).opens)).toEqual(['task', 'ledger', null])
   })
 })
 

@@ -1,0 +1,12 @@
+/*
+  What was really worked on a day of the calendar (planning-14): a wash of the ledger's colour under the plan, with its
+  name where nothing planned stands over it, and a thin bar down the day's end that shows whatever does. The planned things
+  leave that bar free, so it is seen and can be tapped beside them.
+*/
+.cal-timeline.has-worked { --side: 9px; }
+/* No layer of its own, so that the wash lies under the plan and its bar over it. */
+.cal-worked { position: absolute; left: var(--gut); right: 0; display: block; padding: 1px 12px 0 10px; text-align: left; font-size: calc(12 * var(--px)); line-height: 1.25; color: var(--muted); background: color-mix(in srgb, var(--c) 9%, transparent); }
+.cal-worked > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-worked > i { position: absolute; z-index: 2; top: 0; bottom: 0; right: 0; width: 4px; border-radius: 2px; background: color-mix(in srgb, var(--c) 70%, var(--ground)); }
+.cal-worked > i::after { content: ''; position: absolute; inset: -5px -20px -5px -16px; }
+.cal-done { flex: none; margin-left: auto; padding-left: 8px; font-size: calc(14 * var(--px)); color: var(--muted); white-space: nowrap; }
