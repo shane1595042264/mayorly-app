@@ -1,6 +1,7 @@
-import { dayTime, type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
+import { dayTime, foldSearch, searchWords, type Action, type ClerkAllow, type HotkeyAction, type MayorlyState, type Recipe, type RecipeWhen } from '../core/index'
+import { KNOBS, patchOf, saidOf, valueFrom, valueOf, type On, type Value } from './commands'
 import { recipeSaid, recipeWhen } from './recipes'
-import { dayKey, wallClock } from './windows'
+import { dayKey, wallClock, zonedEpoch } from './windows'
 
 // An instruction typed into Alt+N: the clerk reads it into a few typed steps, and this file
 // turns those into reducer actions, each with its undo, under the permission for its kind.
@@ -30,6 +31,86 @@ export function looksLikeInstruction(text: string): boolean {
 
 export const stripInstruction = (text: string) => text.trim().replace(/^(!|do:)\s*/i, '')
 
+// ---- Which way a line goes ----
+
+/**
+ * What becomes of a line that is said to Mayorly and is no task. `set`: one setting, named so plainly that nobody has to
+ * read it. `clerk`: work hours, days off, sessions, recipes, the calendar, which the clerk reads into steps. `tell`: all
+ * else, the way a sentence typed into Do anything goes (tell.ts).
+ */
+export type OrderWay = { way: 'set'; path: string; value: Value } | { way: 'clerk' } | { way: 'tell' }
+
+/** What people call a setting beside its title. Only words that are no thing in a room: "the microphone" may be one to switch off. */
+const CALLED: Record<string, RegExp> = {
+  sound: /^(?:sounds?|sound (?:cues?|effects?)|audio)$/,
+  'voice.on': /^(?:voice|voice (?:control|commands?)|listening)$/,
+  'voice.talk': /^(?:narration|narrating|talking)$/,
+  'eyes.on': /^(?:20 20 20|eye breaks?)$/,
+  'reminders.on': /^(?:reminders?|notifications?)$/,
+  gaming: /^(?:gaming|gaming mode|game mode)$/,
+  'tips.on': /^(?:tips|the tips|mouse tips)$/,
+  focusMin: /^(?:(?:focus|work) (?:blocks?|time|length|sessions?)|blocks?|focus|pomodoros?|tomato(?:es)?)$/,
+  shortRestMin: /^(?:rests?|breaks?|short (?:rests?|breaks?)|rest (?:length|time))$/,
+  longRestMin: /^long (?:rests?|breaks?)$/,
+}
+const one = (w: string) => (w.length > 3 ? w.replace(/s$/, '') : w)
+/** Whether that is what the setting is called: by one of its names, or by its title or most of it, and nothing beside it. */
+function calls(path: string, said: string): boolean {
+  if (CALLED[path]?.test(said)) return true
+  const title = searchWords(foldSearch(KNOBS[path].title)).map(one)
+  const words = searchWords(said).map(one)
+  return words.length > 1 && words.every((w) => title.includes(w)) && words.length * 2 > title.length
+}
+
+/** "Turn off the sounds", "make my blocks 45 minutes": the one setting that is meant, and what it is to be. */
+function settingSaid(line: string, on: On): { path: string; value: Value } | null {
+  const q = foldSearch(line)
+  const turn = /^(?:turn|switch) (on|off) (?:the |my )?(.+)$/.exec(q) ?? /^(enable|disable) (?:the |my )?(.+)$/.exec(q)
+  const tail = turn ? null : /^(?:turn|switch) (?:the |my )?(.+) (on|off)$/.exec(q)
+  const num = turn || tail ? null : /^(?:set|make|change) (?:the |my )?(.+?) (?:to |be )?(\d{1,3}) ?(?:min|mins|minutes?|m|percent)?(?: long| each)?$/.exec(q)
+  const [name, v]: [string, Value] = turn ? [turn[2], /^(?:on|enable)$/.test(turn[1])] : tail ? [tail[1], tail[2] === 'on'] : num ? [num[1], Number(num[2])] : ['', '']
+  if (!name) return null
+  const all = Object.entries(KNOBS).filter(([path, k]) => k.is.kind === (typeof v === 'number' ? 'number' : 'on') && (!k.only || (k.only === 'mac' ? on.mac && on.app : on.app)) && calls(path, name))
+  // "Pet size" is that, though the size of the pet's text has both words as well.
+  const hits = all.length > 1 ? all.filter(([path, k]) => CALLED[path]?.test(name) || foldSearch(k.title) === name) : all
+  if (hits.length !== 1) return null
+  const [path, { is }] = hits[0]
+  // Out of what it can be is no such order: "make the rest 300".
+  if (is.kind === 'number' && ((v as number) < is.min || (v as number) > is.max)) return null
+  const value = valueFrom(is, v)
+  return value === null ? null : { path, value }
+}
+
+const DOES = '(?:delete|remove|trash|rename|reschedule|postpone|move|push|put|clear|finish|complete|mark|tick off|cross off|check off|start|pause|resume)'
+/** "Delete the dentist task", "move the ferns chore to Friday": what is done to something, and what Mayorly calls it. */
+const TO_IT = new RegExp(`^${DOES} (?:off )?(?:the |my )?(.+?) (task|entry|chore|event|couch item|ledger|superset|recipe)(?: (?:to|until|till|by|off|as|into|onto|on|in|for|done|for good)\\b.*)?$`)
+/** Whether something of that kind, by that name, is here: without it the line is a thing to do like any other. */
+function isHere(s: MayorlyState, kind: string, name: string): boolean {
+  const words = searchWords(name).map(one)
+  const has = (title: string) => { const t = foldSearch(title).split(' ').map(one); return words.every((w) => t.includes(w)) }
+  const titles = kind === 'chore' ? s.chores.filter((c) => c.removedAt == null).map((c) => c.title)
+    : kind === 'event' ? s.calendar.events.map((e) => e.title)
+      : kind === 'ledger' ? s.ledgers.map((l) => l.name) : kind === 'superset' ? s.supersets.map((x) => x.name) : kind === 'recipe' ? s.recipes.map((r) => r.name)
+        : [...(kind === 'couch item' ? [] : s.entries.filter((e) => e.doneAt === null).map((e) => e.title)), ...s.leisure.filter((l) => l.archivedAt === null).map((l) => l.title)]
+  return words.length > 0 && titles.some(has)
+}
+
+/**
+ * Where a captured line goes when it is said to Mayorly, or null for a task, which is what a line is unless it is plain
+ * that it is not. `ai`: somebody is there to read it; without one only a setting by its name is understood.
+ */
+export function orderWay(text: string, s: MayorlyState, on: On, ai: boolean): OrderWay | null {
+  const line = stripInstruction(text)
+  if (!line) return null
+  const set = settingSaid(line, on)
+  if (set) return { way: 'set', ...set }
+  if (!ai) return null
+  if (LOOKS_LIKE.test(line)) return { way: 'clerk' }
+  if (looksLikeInstruction(text)) return { way: 'tell' }
+  const to = TO_IT.exec(foldSearch(line))
+  return to && isHere(s, to[2], to[1]) ? { way: 'tell' } : null
+}
+
 export type InstructionScope = 'settings' | 'recipes'
 
 export interface InstructionStep {
@@ -51,6 +132,8 @@ export interface InstructionPlan {
   calendarAsk: string | null
   /** Things the clerk could not do, in plain words. */
   refused: string[]
+  /** What else was asked for that is none of the clerk's own business, in the person's words: it goes the way of Do anything. */
+  rest?: string
   model?: string
 }
 
@@ -75,7 +158,8 @@ export const INSTRUCT_SYSTEM = [
   '{"op": "recipe", "name": a few words, "when": {"kind": "daily", "days": "workdays", "weekdays" or "everyday", "at": "HH:MM", "holidays": true or false} or {"kind": "repeat", "often": "every friday", "at": "HH:MM"} or {"kind": "key", "key": "Alt+H"}, "line": the entry as typed into the capture line, "estimateMin": minutes or null, "start": true or false, "notes": text or left out, "steps": [the checklist, one text each] or left out}: something to add again on its own.',
   'For a recipe: line keeps a ledger prefix such as "PRO: " when the user gave one, and writes the date as {date} wherever the user wants today\'s date (date.today(), today, the date). workdays means the work schedule\'s days (Monday to Friday without one); holidays false skips US federal holidays. Any other days are kind repeat, with often in words such as "every friday", "every mon and thu", "every 3 days", "every 2 weeks on mon", "every month on the 1st", "every year". at is when the entry is added; without a time given use 06:00. A key recipe has start true unless the user says otherwise, and its key is written like Alt+H. One tomato is the focus length given below; an estimate in tomatoes is that many times it, in minutes.',
   '{"op": "calendar", "ask": the request in the user\'s words}: anything about placing, moving or blocking time on the calendar.',
-  'Use only these operations. When part of the instruction cannot be done with them, leave it out and say so in say.',
+  '{"op": "other", "ask": that part in the user\'s words}: whatever else Mayorly is asked to do or to tell: any other setting (how long a focus block or a rest is, sounds, the size of things), a task, chore, event or couch item that is there already, the timer.',
+  'Use only these operations, and leave no part of the instruction out: a part that none of the others covers is an "other" of its own.',
 ].join(' ')
 
 /** What the clerk needs to know to read an instruction: today, the shelf, the schedule, the keys in use. */
@@ -84,8 +168,11 @@ export function instructContext(s: MayorlyState, now: number): string {
   const w = wallClock(now, cal.tz)
   const week = (days: { start: number; end: number }[][]) => days.map((d, i) => (d.length ? `${DAY[i]} ${d.map((h) => `${hhmm(h.start)}-${hhmm(h.end)}`).join(',')}` : null)).filter(Boolean).join('; ')
   const codes = (ids: string[]) => ids.map((id) => s.ledgers.find((l) => l.id === id)?.code).filter(Boolean).join(', ')
+  // Counted out here: a small model asked for Friday's date gave one two weeks off.
+  const ahead = Array.from({ length: 14 }, (_, i) => `${DAY[(w.weekday + i + 1) % 7]} ${dayKey(zonedEpoch(cal.tz, w.y, w.m, w.d + i + 1, 12 * 60), cal.tz)}`)
   return [
     `Today: ${DAY[w.weekday]} ${dayKey(now, cal.tz)}, ${hhmm(w.minutes)} (${cal.tz || 'local time'}).`,
+    `The days ahead: ${ahead.join(', ')}.`,
     `Ledgers: ${s.ledgers.map((l) => `${l.code} (${l.name})`).join(', ') || 'none'}.`,
     `Work hours: ${week(cal.work.hours) || 'none set'}; work ledgers: ${codes(cal.work.ledgerIds) || 'none'}; ${cal.work.usHolidays ? 'no work on US federal holidays' : 'holidays are workdays'}.`,
     `Sessions: ${cal.sessionMin} to ${cal.sessionMax} minutes. One tomato is ${s.settings.focusMin} minutes.`,
@@ -122,13 +209,14 @@ const HOTKEY_NAMES: Partial<Record<HotkeyAction, string>> = { undo: 'Undo', hide
  * The clerk's answer as steps: each op checked against the state, turned into actions with
  * their undo. `newId` names a new recipe. Ops that make no sense are refused in words.
  */
-export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number, newId: () => string): InstructionPlan {
+export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number, newId: () => string, on: On = { mac: false, app: true }): InstructionPlan {
   const say = typeof raw.say === 'string' ? raw.say.trim().slice(0, 200) : ''
   if (raw.kind === 'task') return { kind: 'task', say, steps: [], calendarAsk: null, refused: [] }
   const ops = Array.isArray(raw.ops) ? raw.ops.slice(0, 6) : []
   const steps: InstructionStep[] = []
   const refused: string[] = []
   let calendarAsk: string | null = null
+  let rest = ''
   const cal = s.settings.calendar
   const code = (c: unknown) => s.ledgers.find((l) => l.code.toLowerCase() === String(c ?? '').toLowerCase()) ?? null
   const calendarAction = (next: typeof cal): Action => ({ type: 'settings/update', patch: { calendar: next } })
@@ -196,10 +284,22 @@ export function resolveInstruction(raw: RawAnswer, s: MayorlyState, now: number,
     } else if (o.op === 'calendar') {
       const ask = String(o.ask ?? '').trim().slice(0, 300)
       if (ask) calendarAsk = calendarAsk ? `${calendarAsk}; ${ask}` : ask
+    } else if (o.op === 'other') {
+      const ask = String(o.ask ?? '').trim().slice(0, 300)
+      if (ask) rest = rest ? `${rest}; ${ask}` : ask
+    } else if (o.op === 'set') {
+      // Never the clerk's answer, which knows no such operation: a setting said by its name (orderWay).
+      const path = String(o.path ?? '')
+      const k = Object.hasOwn(KNOBS, path) ? KNOBS[path] : null
+      const v = k && valueFrom(k.is, o.value)
+      if (!k || v === null) continue
+      const was = valueOf(s.settings, path, on)
+      const patch = (x: Value): Action => ({ type: 'settings/update', patch: patchOf(s.settings, path, x, now) })
+      steps.push({ scope: 'settings', says: `${k.title}: ${saidOf(k.is, v as Value).replace(/^O(?=n$|ff$)/, 'o')}${was === v ? ', as it was' : ''}`, actions: [patch(v as Value)], undo: [patch(was)] })
     }
   }
   const kind = steps.length || calendarAsk ? 'steps' : 'none'
-  return { kind, say, steps, calendarAsk, refused }
+  return { kind, say, steps, calendarAsk, refused, ...(rest ? { rest } : {}) }
 }
 
 function recipeOf(o: Record<string, unknown>, now: number, tz: string, newId: () => string): Recipe | null {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, firstRunState, reduce, sampleState, SCOPES, type Action, type Ctx, type MayorlyState } from '../core/index'
-import { askedOf, commandOf, commandsOf, DEEDS, keyOfCommand, keyTaken, KNOBS, NOT_HERE, ownKeysOf, patchOf, saidOf, searchCommands, stepOf, stepped, valueOf, withKey, type On } from './commands'
+import { askedOf, commandOf, commandsOf, DEEDS, keyOfCommand, keyTaken, KNOBS, NOT_HERE, nowOf, ownKeysOf, patchOf, saidOf, searchCommands, stepOf, stepped, valueOf, withKey, type On } from './commands'
 import { readFileSync, readdirSync } from 'node:fs'
 
 const MAC: On = { mac: true, app: true }
@@ -132,6 +132,49 @@ describe('doing it', () => {
     expect(stepOf(s, 'do:trash', MAC, NOW)).toEqual({ do: 'no', why: 'The trash is empty' })
     expect(stepOf(s, 'do:flow', MAC, NOW)?.do).toBe('act')
     expect(commandOf(s, 'do:trash', MAC)?.sure).toBeTruthy()
+  })
+})
+
+describe('the desk by name', () => {
+  const at = (min: number) => NOW + min * 60_000
+  const does = (s: MayorlyState, id: string, now = NOW) => { const x = stepOf(s, id, MAC, now); return x?.do === 'act' ? reduce(s, x.action, ctx(now)).state : x }
+  const open = () => act(act(state(), { type: 'entry/capture', text: 'water the ferns' }), { type: 'entry/capture', text: 'call the dentist' })
+  it('is found by what one would type', () => {
+    const s = act(open(), { type: 'desk/deploy', mode: 'blitz' })
+    const first = (typed: string) => top(typed, s)?.command.id
+    for (const [id, typed] of Object.entries({
+      'do:rest': ['rest now', 'rest', 'break', 'take a break', 'take five', 'breather'], 'do:stand': ['stand down', 'stop', 'stop working', 'end the sitting', 'stop the timer'],
+      'do:flow': ['start the flow', 'go down the list', 'start working'],
+    })) for (const t of typed) expect([t, first(t)]).toEqual([t, id])
+    expect(top('eye break now', s)?.command.id).toBe('do:eyes')
+  })
+  it('rests as the block would, and says why it cannot', () => {
+    const s = act(open(), { type: 'desk/deploy', mode: 'blitz' })
+    expect(nowOf(s, 'do:rest', at(5))).toBe('5 min')
+    const resting = does(s, 'do:rest', at(5)) as MayorlyState
+    expect([resting.desk.block?.kind, resting.desk.status]).toEqual(['rest', 'running'])
+    expect(does(resting, 'do:rest', at(6))).toEqual({ do: 'no', why: 'This is a rest already' })
+    expect(nowOf(resting, 'do:rest', at(6))).toBe('This is a rest already')
+    // One on hold is gone on with.
+    const held = reduce(resting, { type: 'desk/pause' }, ctx(at(6))).state
+    expect((does(held, 'do:rest', at(7)) as MayorlyState).desk).toMatchObject({ status: 'running', block: { kind: 'rest' } })
+    const idle = act(s, { type: 'desk/standDown' })
+    expect(does(idle, 'do:rest')).toEqual({ do: 'no', why: 'Nothing is running to take a rest from' })
+    // A superset that goes from slot to slot.
+    const [one, two] = s.ledgers
+    const slot = (id: string, l: string) => ({ id, target: { kind: 'ledger' as const, ledgerId: l }, minutes: 10 })
+    const ss = act(act(idle, { type: 'superset/save', superset: { ...s.supersets[0], id: 'pair', name: 'Pair', slots: [slot('a', one.id), slot('b', two.id)], restMin: 0, roundRestMin: 0, rounds: 1 } as never }), { type: 'desk/deploy', mode: 'superset', supersetId: 'pair' })
+    expect(does(ss, 'do:rest')).toMatchObject({ do: 'no', why: expect.stringMatching(/^No rest comes next here: /) })
+  })
+  it('says what each comes to now', () => {
+    const s = open()
+    expect(nowOf(s, 'do:flow', NOW)).toBe('From water the ferns')
+    expect(nowOf(state(), 'do:flow', NOW)).toBe('Nothing is open in it')
+    expect(nowOf(s, 'do:stand', NOW)).toBe('The desk is idle already')
+    const on = act(s, { type: 'desk/deploy', mode: 'blitz' })
+    expect(nowOf(on, 'do:stand', at(65))).toBe('Ends the sitting, 1 h 5 min in')
+    expect(nowOf(on, 'do:skip', at(5))).toBe('Rest, 5 min')
+    expect(nowOf(s, 'go:Flow', NOW)).toBe('')
   })
 })
 

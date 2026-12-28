@@ -8,8 +8,9 @@ import { meaningBy, nearest, type Meaning } from './nearby'
 // would look for under `data-setting` ("passphrase" on key sync, "Google" on the account). What
 // has the words typed comes first; under it what is close to them in meaning (nearby.ts), so "font
 // size" finds Text size.
-// Choosing a result scrolls it to the middle of the view and flashes a ring around it, then puts
-// the cursor in its first field.
+// Choosing a result scrolls it to the middle of the view and flashes a ring around it, then puts the
+// keys on its first control, whatever that is: a field has the cursor, Space turns a switch, and the
+// arrows move along a choice from the button that is chosen.
 
 const SOURCES = '[data-setting], .side-title, .section-title, .field-label, .check > span:last-child, .row-title, .label'
 const HEADINGS = '.side-title, .section-title'
@@ -77,7 +78,31 @@ const words = () => (meaning ??= import('./settings-words.json').then((x) => mea
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-/** To the setting: centred, ringed, and the cursor in its first field once the scroll lands. */
+const CONTROLS = 'input:not([type=hidden], [type=file]), textarea, select, button, [role="switch"], [role="slider"], [tabindex="0"]'
+/** What stands beside a control and is none of what was looked for: whose the setting is, its shortcut, a word of help. */
+const BESIDE = '.scope-mark, .key-mark, [hidden]'
+
+/** The first control in it that can be used, the chosen one where it is a choice; itself, when it is one. */
+export function firstControl(el: HTMLElement): HTMLElement | null {
+  const able = (x: HTMLElement) => !x.matches(':disabled') && !x.closest(BESIDE) && x.getClientRects().length > 0
+  const first = [...(el.matches(CONTROLS) ? [el] : []), ...el.querySelectorAll<HTMLElement>(CONTROLS)].find(able)
+  return first?.closest('[role="radiogroup"]')?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ?? first ?? null
+}
+
+const ALONG: Record<string, 1 | -1> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+/** An arrow on a choice: the next button of it is chosen and has the keys, round at the ends. False for any other key or place. */
+function along(e: KeyboardEvent, root: HTMLElement | null): boolean {
+  const at = e.target as HTMLElement | null
+  if (!ALONG[e.key] || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !at?.matches?.('[role="radio"]') || !root?.contains(at)) return false
+  const all = [...(at.closest('[role="radiogroup"]')?.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)') ?? [])]
+  const next = all[(all.indexOf(at) + ALONG[e.key] + all.length) % all.length]
+  if (!next || next === at) return false
+  next.focus()
+  next.click()
+  return true
+}
+
+/** To the setting: centred, ringed, and the keys on its first control once the scroll lands. */
 export function jumpTo(el: HTMLElement) {
   el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' })
   el.classList.remove('setting-flash')
@@ -85,10 +110,7 @@ export function jumpTo(el: HTMLElement) {
   void el.offsetWidth
   el.classList.add('setting-flash')
   window.setTimeout(() => el.classList.remove('setting-flash'), 2000)
-  window.setTimeout(() => {
-    const field = el.querySelector<HTMLElement>('input:not([type=checkbox]), textarea, select')
-    field?.focus({ preventScroll: true })
-  }, reduced() ? 0 : 420)
+  window.setTimeout(() => firstControl(el)?.focus({ preventScroll: true }), reduced() ? 0 : 420)
 }
 
 /** The part of the label that matched, in bold. */
@@ -131,9 +153,19 @@ export function SettingsSearch({ root, placeholder = 'Search settings', reveal }
       e.preventDefault()
       input.current?.focus()
     }
+    // Before whoever else goes by the arrows: on a button of a choice they are the choice's.
+    const onArrow = (e: KeyboardEvent) => {
+      if (!along(e, root.current)) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    window.addEventListener('keydown', onArrow, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onArrow, true)
+    }
+  }, [root])
 
   const choose = (hit: SettingHit | undefined) => {
     if (!hit) return

@@ -1,0 +1,26 @@
+/* What Capture shows under its box (capture/Capture.tsx): the chips of what was read in a line, the orders behind a slash,
+   and what came of a line that was said to Mayorly. The box itself is hud.css's. */
+
+/* Nothing typed yet: all of what there is to know, on two lines where one is too short. */
+.capture-under > .capture-preview.tone-idle { white-space: normal; }
+
+.part-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.part-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 0 8px; border: 1px solid var(--line-2); background: var(--glass-3); color: var(--ink); font-size: 13px; line-height: 1.2; cursor: pointer; }
+.part-chip > svg { flex: none; color: var(--accent); }
+.part-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-chip > .part-x { color: var(--ink-3); }
+.part-chip:hover { border-color: var(--accent-2); }
+.part-chip:hover > .part-x { color: var(--ink); }
+.part-chip.is-as-is { border-style: dashed; background: none; color: var(--ink-2); }
+
+.slash-row { grid-template-columns: 58px minmax(0, 1fr) minmax(0, max-content); }
+.slash-name { font-family: var(--font-data); font-size: 14px; color: var(--ink); }
+.slash-row.is-on .slash-name { color: var(--accent); }
+.slash-like { font-family: var(--font-data); font-size: 12px; color: var(--ink-2); }
+
+.order-told { display: grid; }
+.order-told:empty { display: none; }
+.order-told p { margin: 0; font-size: 17px; line-height: 1.4; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
+.order-pick { display: grid; gap: 4px; }
+.order-pick .btn { justify-content: flex-start; min-width: 0; text-align: left; }
+.order-pick .btn > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

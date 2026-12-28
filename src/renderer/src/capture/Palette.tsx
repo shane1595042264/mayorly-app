@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowCounterClockwise, ArrowRight, ChatText, Command as CommandIcon, Couch, Gear, Keyboard, ListChecks, Notebook, Play, Plus, Repeat, SquaresFour, type Icon } from '@phosphor-icons/react'
 import { blockView, findTasks, type FoundTask, type MayorlyState } from '@core/index'
-import { commandOf, commandsOf, keyOfCommand, saidOf, searchCommands, stepped, valueFrom, type Command, type Value } from '../../../shared/commands'
+import { commandOf, commandsOf, keyOfCommand, nowOf, saidOf, searchCommands, stepped, valueFrom, type Command, type Value } from '../../../shared/commands'
 import type { UiMode } from '../../../shared/bridge'
 import type { Told } from '../../../shared/tell'
 import { bridge } from '../bridge'
@@ -47,7 +47,7 @@ const ICONS: Record<string, Icon> = { Desk: Play, Ledger: Notebook, Superset: Re
 function offered(s: MayorlyState, all: Command[]): Command[] {
   const live = blockView(s, Date.now())
   const now = !live ? ['do:flow', 'do:pomodoro', 'key:scheduled', 'key:capture']
-    : live.block.kind === 'rest' ? ['key:skipRest', 'key:chore', 'key:pause', 'do:stand'] : ['key:pause', 'key:clear', 'do:back', 'do:skip', 'do:stand']
+    : live.block.kind === 'rest' ? ['key:skipRest', 'key:chore', 'key:pause', 'do:stand'] : ['key:pause', 'key:clear', 'do:rest', 'do:back', 'do:skip', 'do:stand']
   const often = all.map((c) => [usesOf(c.id), c] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).map(([, c]) => c.id)
   const ids = [...new Set([...now, ...often, 'go:Calendar', 'set:eyes.on', 'set:sound', 'set:focusMin', 'at:keys', 'go:keymap'])].slice(0, MOST)
   return ids.flatMap((id) => all.find((c) => c.id === id) ?? [])
@@ -252,7 +252,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
     return (
       <li key={c.id} {...props}>
         <I size={16} className="find-code" aria-hidden />
-        <span className="find-title">{asks ? <span className="tone-order">{c.sure}</span> : r.kind === 'task' ? titleShown(titleOf(r.f)) : c.title}{!asks && <span className="palette-group">{c.group}</span>}</span>
+        <span className="find-title">{asks ? <span className="tone-order">{c.sure}</span> : r.kind === 'task' ? titleShown(titleOf(r.f)) : c.title}{/* What it comes to at this moment, where that is worth saying: "5 min" beside Rest now. */}{!asks && <span className="palette-group">{nowOf(s, c.id, Date.now()) || c.group}</span>}</span>
         <span className="find-meta">
           {c.is && <span className={`palette-value ${c.is.kind === 'on' && now ? 'is-true' : ''}`}>{saidOf(c.is, now!)}{to !== undefined && to !== now && <> <ArrowRight size={11} aria-label="to" /> <b>{saidOf(c.is, to)}</b></>}</span>}
           {key && <i className="key">{hotkeyLabel(key)}</i>}

@@ -1,46 +1,60 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { grabbedNotes, keepDraft, useDraft } from '../lib/useDraft'
-import { CaretRight, Check, Note, Paperclip, Prohibit, Question, Sparkle, X } from '@phosphor-icons/react'
+import { CaretRight, Note, Paperclip, X } from '@phosphor-icons/react'
 import { choreLine, choreToday, matchLedger, parseSuperset, readLine, whenSaid, type Action, type FileRef, type MayorlyState } from '@core/index'
 import { oftenText } from '../../../shared/chores'
 import { pasted, takenBack, type Pasted, type PlanAction } from '../../../shared/import'
 import { isList } from '../../../shared/lines'
-import { looksLikeInstruction, stripInstruction, type InstructionPlan } from '../../../shared/instruct'
+import { KNOBS, saidOf } from '../../../shared/commands'
+import { orderWay, permit, resolveInstruction, stripInstruction, type OrderWay } from '../../../shared/instruct'
 import { bridge } from '../bridge'
 import { FilesHeld } from '../lib/Files'
 import { useHeldFiles } from '../lib/filesDesk'
 import { askCalendar } from '../lib/calendarAsk'
+import { HERE } from '../lib/keyCapture'
 import { actionFor, keyLabel, keysFor, recordUse } from '../lib/keymap'
+import { useLineRead } from '../lib/lineRead'
+import { PartChips } from '../lib/PartChips'
 import { ArtIcon } from '../lib/Pixel'
 import { readerWords } from '../../../shared/ask'
 import { aiOn, current, dispatch, useAi } from '../store'
 import { EXAMPLES } from '../../../shared/words'
 import { Box } from './Box'
+import { ORDER_LINGER_MS, OrderCard, useCard, type Order } from './OrderCard'
+import { slashEnter, slashList, slashTo, type Slash } from './slash'
+import { SlashList, slashRow } from './SlashList'
+import '../styles/capture.css'
 
 // The command line. Plain text is an entry for the clerk to file. A leading slash
 // is an order:  /ss legal 25, dance 20 x3   /pomo dance   /flow   /hold   /stand
+// and lists them all as it is typed (slash.ts). A line that is said to Mayorly, and is nothing to do, is done here too:
+// a setting by its name at once, what the clerk knows by the clerk, all else as Do anything does it (OrderCard.tsx).
+// What was read out of a line stands under it, a chip for each (lib/lineRead.ts).
 // The prompt is the founder's letter (icon.letter, an unfiled entry) and the clerk's answer carries
 // the clerk's face (icon.clerk), each at 1x; until they are drawn, the caret and the sparkle.
 
 interface Plan {
   tone: 'file' | 'tray' | 'order' | 'error' | 'idle'
   text: string
+  /** The same without what the chips under the box say. */
+  bare?: string
   run?: () => void
   /** File the line and put it on the desk now, the clock where it is. */
   start?: () => void
-  /** The line is an instruction for the clerk: the box stays open for its answer. */
-  instruct?: string
+  /** The line is said to Mayorly: which way it goes. The box stays open for what comes of it. */
+  way?: OrderWay
 }
 
 /**
  * `tasks`: the line is a task whatever it looks like (Find, which starts or adds, never instructs). `notes`: it was selected in
- * another app, and this is where it came from; a slash in front of it is then only a slash.
+ * another app, and this is where it came from; a slash in front of it is then only a slash. `asIs`: words of it that are meant
+ * as they are written.
  */
-export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; notes?: string | null; files?: FileRef[] }): Plan {
+export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; notes?: string | null; files?: FileRef[]; asIs?: string[] }): Plan {
   const text = raw.trim()
-  if (!text) return { tone: 'idle', text: `Type an entry. Begin with a ledger like ${EXAMPLES.prefix}, or couch: for the couch list, and add ~30 for an estimate.` }
+  if (!text) return { tone: 'idle', text: `Begin with a ledger like ${EXAMPLES.prefix}, or couch: for the couch list. ~30 is an estimate, and / gives orders.` }
 
-  const from = { ...(opts?.notes ? { notes: opts.notes } : {}), ...(opts?.files?.length ? { files: opts.files } : {}) }
+  const from = { ...(opts?.notes ? { notes: opts.notes } : {}), ...(opts?.files?.length ? { files: opts.files } : {}), ...(opts?.asIs?.length ? { asIs: opts.asIs } : {}) }
 
   if (text.startsWith('/') && typeof opts?.notes !== 'string') {
     const [cmd, ...rest] = text.slice(1).split(/\s+/)
@@ -93,12 +107,14 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; not
     }
   }
 
-  // An instruction about how Mayorly works: the clerk reads it and does it, or asks first.
-  if (!opts?.tasks && aiOn() && looksLikeInstruction(text)) {
-    return { tone: 'order', text: `Clerk: ${stripInstruction(text)}`, instruct: text }
+  // Said to Mayorly, about how it works or about what is in it: it is done, or asked about first.
+  const way = opts?.tasks ? null : orderWay(text, s, HERE, aiOn())
+  if (way) {
+    const knob = way.way === 'set' ? KNOBS[way.path] : null
+    return { tone: 'order', text: knob && way.way === 'set' ? `Set ${knob.title}: ${saidOf(knob.is, way.value).toLowerCase()}` : `${way.way === 'clerk' ? 'Clerk' : 'Mayorly'}: ${stripInstruction(text)}`, way }
   }
 
-  const f = readLine(text, s.ledgers, Date.now(), s.settings.calendar.tz, s.settings.reminders.morningMin)
+  const f = readLine(text, s.ledgers, Date.now(), s.settings.calendar.tz, s.settings.reminders.morningMin, opts?.asIs)
   if (f.leisure) {
     return {
       tone: 'file',
@@ -110,15 +126,17 @@ export function plan(raw: string, s: MayorlyState, opts?: { tasks?: boolean; not
   if (f.chore) {
     const line = choreLine(f.title, choreToday(s, Date.now()))
     const run = () => dispatch({ type: 'entry/capture', text, ...from })
-    return { tone: 'file', text: `Chore   ${line.title}${line.when?.repeat ? `, ${oftenText({ repeat: line.when.repeat })}` : ''}`, run, start: run }
+    return { tone: 'file', text: `Chore   ${line.title}${line.when?.repeat ? `, ${oftenText({ repeat: line.when.repeat })}` : ''}`, bare: `Chore   ${line.title}`, run, start: run }
   }
   const ledger = s.ledgers.find((l) => l.id === f.ledgerId)
   const est = `${f.estimateMin ? `   est ${f.estimateMin}m` : ''}${whenSaid(f, Date.now(), s.settings.calendar.tz).replace(/^, /, '   ')}`
   // With a plan or a key, the clerk reads the line itself; the prefix is the floor, not the answer.
   const clerk = aiOn() && !ledger
+  const bare = `${ledger ? `${ledger.code}  ${ledger.name}` : clerk ? 'Clerk files' : 'Tray'}   ${f.title}`
   return {
     tone: ledger ? 'file' : clerk ? 'file' : 'tray',
-    text: ledger ? `${ledger.code}  ${ledger.name}   ${f.title}${est}` : clerk ? `Clerk files   ${f.title}${est}` : `Tray   ${f.title}${est}`,
+    text: `${bare}${est}`,
+    bare,
     run: () => dispatch({ type: 'entry/capture', text, ...from }),
     start: () => dispatch({ type: 'entry/capture', text, start: true, ...from }),
   }
@@ -130,29 +148,64 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
   const [text, setText] = useDraft(notes === null ? 'capture' : 'grab', 'capture-input')
   // Pictures and files pasted, dropped or chosen here go onto the task the line becomes.
   const held = useHeldFiles()
-  const p = useMemo(() => plan(text, s, { tasks: notes !== null || held.files.length > 0, notes: notes ?? undefined, files: held.files }), [text, s, notes, held.files])
+  // An order's list, while its name is typed; something selected in another app has a slash that is only one.
+  const slashes = notes === null ? slashList(text) : []
+  const line = useLineRead(s, text, notes === null ? 'capture' : 'grab', slashes.length === 0 && !text.trim().startsWith('/'))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const p = useMemo(() => plan(text, s, { tasks: notes !== null || held.files.length > 0, notes: notes ?? undefined, files: held.files, asIs: line.asIs }), [text, s, notes, held.files, line.kept])
+  const [picked, setPicked] = useState(0)
+  const at = Math.min(picked, Math.max(0, slashes.length - 1))
   const [flash, setFlash] = useState(0)
   const { reads } = useAi()
-  const [order, setOrder] = useState<{ line: string; plan: InstructionPlan | null } | null>(null)
+  const [order, setOrder] = useState<Order | null>(null)
   const [list, setList] = useState<Pasted | null>(null)
 
-  const instruct = async (line: string, startNow: boolean) => {
-    setOrder({ line, plan: null })
-    const r = await bridge.ai.instruct(line)
+  const instruct = async (said: string, way: OrderWay, startNow: boolean) => {
+    if (way.way === 'tell') return setOrder({ line: said, plan: null, rest: stripInstruction(said) })
+    if (way.way === 'set') {
+      // Named so plainly that nobody has to read it, and done as far as the clerk may change settings.
+      const set = permit(resolveInstruction({ kind: 'ops', ops: [{ op: 'set', path: way.path, value: way.value }] }, s, Date.now(), () => crypto.randomUUID(), HERE), s.settings.clerk.allow)
+      for (const x of set.steps) if (x.status === 'done') for (const a of x.actions) void dispatch(a)
+      return setOrder({ line: said, plan: set, rest: null })
+    }
+    setOrder({ line: said, plan: null, rest: null })
+    const r = await bridge.ai.instruct(said)
     // Read as a task after all: filed as one, as the line would have been.
     if (r.kind === 'task') {
-      void dispatch({ type: 'entry/capture', text: stripInstruction(line), start: startNow })
+      void dispatch({ type: 'entry/capture', text: stripInstruction(said), start: startNow })
       close()
       return
     }
     if (r.calendarAsk) askCalendar(r.calendarAsk)
-    setOrder({ line, plan: r })
+    // What the clerk has no way to do is said the other way: all of it, or the part that is left.
+    setOrder(r.kind === 'none' ? { line: said, plan: null, rest: stripInstruction(said) } : { line: said, plan: r, rest: r.rest ?? null })
+  }
+
+  const write = (t: string) => {
+    setText(t)
+    line.changed(t, t.length)
+    setPicked(0)
+    document.getElementById('capture-input')?.focus()
+  }
+  /** The order the keys are on: run, or into the box where it needs more. */
+  const give = (o: Slash, keepOpen = false) => {
+    const does = slashEnter(o, text)
+    if ('type' in does) return write(does.type)
+    const { run } = plan(does.run, s)
+    // It says itself what is wrong with it.
+    if (!run) return write(does.run)
+    run()
+    setText('')
+    setPicked(0)
+    if (!keepOpen) close()
   }
 
   const submit = (keepOpen: boolean, startNow = false) => {
-    if (p.instruct) {
-      void instruct(p.instruct, startNow)
+    if (slashes[at]) return give(slashes[at], keepOpen)
+    if (p.way) {
+      void instruct(text.trim(), p.way, startNow)
       setText('')
+      line.clear()
       return
     }
     const go = startNow && p.start ? p.start : p.run
@@ -161,13 +214,16 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
     go()
     if (p.tone !== 'order') held.clear()
     setText('')
+    line.clear()
     setNotes(null)
     setFlash((n) => n + 1)
     if (!keepOpen) close()
   }
 
+  const label = (id: string) => keysFor(id, s.settings).map(keyLabel).join(' / ')
+
   if (list) return <ListCard list={list} close={close} />
-  if (order) return <OrderCard order={order} close={close} again={() => setOrder(null)} />
+  if (order) return <OrderCard order={order} close={close} again={() => { setText(order.line); setOrder(null) }} />
 
   return (
     <Box
@@ -192,8 +248,16 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
           autoFocus
           spellCheck={false}
           autoComplete="off"
+          role={slashes.length ? 'combobox' : undefined}
+          aria-expanded={slashes.length ? true : undefined}
+          aria-controls={slashes.length ? 'slash-list' : undefined}
+          aria-activedescendant={slashes.length ? slashRow(at) : undefined}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            line.changed(e.target.value, e.target.selectionStart ?? e.target.value.length)
+            setText(e.target.value)
+            setPicked(0)
+          }}
           onPaste={(e) => {
             // One line of text has no line breaks to keep: a list in it became one long title.
             const words = e.clipboardData.getData('text')
@@ -204,7 +268,19 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
             setList(found)
           }}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || e.repeat) return
+            if (e.nativeEvent.isComposing) return
+            // The keys Find goes through its list with.
+            const step = slashes.length ? actionFor(e.nativeEvent, 'find', s.settings) : null
+            if (step === 'find.down' || step === 'find.up') {
+              e.preventDefault()
+              return setPicked((at + (step === 'find.down' ? 1 : slashes.length - 1)) % slashes.length)
+            }
+            if (e.repeat) return
+            if (e.key === 'Tab' && !e.shiftKey && slashes[at] && slashTo(slashes[at], text) !== text) {
+              e.preventDefault()
+              return write(slashTo(slashes[at], text))
+            }
+            if (line.key(e)) return
             if (e.key === 'Escape') close()
             else {
               const action = actionFor(e.nativeEvent, 'capture', s.settings)
@@ -226,24 +302,39 @@ export function Capture({ s, close }: { s: MayorlyState; close: () => void }) {
       )}
       <FilesHeld held={held} />
       <div className="capture-under">
-        <p className={`capture-preview tone-${p.tone}`} aria-live="polite">{p.text}</p>
+        {slashes.length > 0 && <SlashList list={slashes} at={at} s={s} point={setPicked} act={(o) => give(o)} />}
+        {/* What it says of the order, once something stands behind its name. */}
+        {(!slashes.length || /\S\s+\S/.test(text)) && (
+          <p className={`capture-preview tone-${p.tone}`} aria-live="polite">
+            {p.bare && line.parts.length ? <><span aria-hidden>{p.bare}</span><span className="sr-only">{p.text}</span></> : p.text}
+          </p>
+        )}
+        {!p.way && <PartChips line={line} />}
         <footer className="hint-row">
-          <span><i className="key">{keysFor('capture.start', s.settings).map(keyLabel).join(' / ')}</i> File and start</span>
-          <span><i className="key">{keysFor('capture.file', s.settings).map(keyLabel).join(' / ')}</i> File only</span>
-          <span><i className="key">{keysFor('capture.keep', s.settings).map(keyLabel).join(' / ')}</i> Keep open</span>
-          <span><i className="key">Esc</i> Close</span>
-          <button type="button" className="files-add" title="Or paste a picture, or drop a file here" onClick={held.add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>
+          {slashes.length > 0 ? (
+            <>
+              <span><i className="key">{label('capture.start')}</i> {'type' in slashEnter(slashes[at], text) ? 'Write it' : 'Run'}</span>
+              <span><i className="key">{label('find.up')}</i> <i className="key">{label('find.down')}</i> Choose</span>
+              <span><i className="key">Tab</i> Complete</span>
+              <span><i className="key">Esc</i> Close</span>
+            </>
+          ) : (
+            <>
+              {p.way ? <span><i className="key">{label('capture.start')}</i> Do it</span> : (
+                <>
+                  <span><i className="key">{label('capture.start')}</i> File and start</span>
+                  <span><i className="key">{label('capture.file')}</i> File only</span>
+                  <span><i className="key">{label('capture.keep')}</i> Keep open</span>
+                </>
+              )}
+              <span><i className="key">Esc</i> Close</span>
+              <button type="button" className="files-add" title="Or paste a picture, or drop a file here" onClick={held.add}><Paperclip size={15} aria-hidden /> Add a picture or file</button>
+            </>
+          )}
         </footer>
       </div>
     </Box>
   )
-}
-
-/** The card in the box has the keys as it comes, and again when what is on it changes: the button that did that is gone with it. */
-function useCard(changes: unknown) {
-  const card = useRef<HTMLDivElement>(null)
-  useEffect(() => card.current?.focus({ preventScroll: true }), [changes])
-  return card
 }
 
 /** A pasted list: each line a task, or one task with the lines under it. What was done can be undone while the card is up. */
@@ -289,96 +380,6 @@ export function ListCard({ list, close }: { list: Pasted; close: () => void }) {
       </div>
       <footer className="hint-row">
         {did ? <span><i className="key">U</i> Undo</span> : <><span><i className="key">Enter</i> {list.count} tasks</span><span><i className="key">Shift+Enter</i> One task</span></>}
-        <span><i className="key">Esc</i> Close</span>
-      </footer>
-    </Box>
-  )
-}
-
-/** How long a card with nothing left to ask stays before it closes on its own; Undo works until then. */
-const ORDER_LINGER_MS = 8000
-
-/**
- * The clerk's answer to an instruction, in the capture box: each step done (with Undo), waiting
- * for Apply, or not allowed. Enter applies what waits, or closes; Esc closes.
- */
-function OrderCard({ order, close, again }: { order: { line: string; plan: InstructionPlan | null }; close: () => void; again: () => void }) {
-  const [steps, setSteps] = useState(order.plan?.steps ?? [])
-  const [undone, setUndone] = useState(false)
-  useEffect(() => setSteps(order.plan?.steps ?? []), [order.plan])
-  const plan = order.plan
-  const waiting = steps.some((x) => x.status === 'ask')
-  const done = steps.some((x) => x.status === 'done')
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Nothing to decide: the card goes by itself, as a capture would.
-  useEffect(() => {
-    if (!plan || waiting || undone) return
-    timer.current = setTimeout(close, plan.kind === 'none' ? ORDER_LINGER_MS / 2 : ORDER_LINGER_MS)
-    return () => {
-      if (timer.current) clearTimeout(timer.current)
-    }
-  }, [plan, waiting, undone, close])
-  const apply = () => {
-    for (const st of steps) if (st.status === 'ask') for (const a of st.actions) void dispatch(a)
-    setSteps((xs) => xs.map((x) => (x.status === 'ask' ? { ...x, status: 'done' } : x)))
-  }
-  const skip = () => setSteps((xs) => xs.filter((x) => x.status !== 'ask'))
-  const undo = () => {
-    for (const st of [...steps].reverse()) if (st.status === 'done') for (const a of st.undo) void dispatch(a)
-    setUndone(true)
-    setTimeout(close, 900)
-  }
-  const card = useCard(`${!!plan}${steps.length}${done}${undone}`)
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') close()
-    // A button got to with Tab is pressed by its own Enter.
-    else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
-      e.preventDefault()
-      if (waiting) apply()
-      else close()
-    }
-  }
-  return (
-    <Box
-      label="The clerk's answer"
-      className="capture"
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 16, transition: { duration: 0.15 } }}
-      transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-    >
-      <span className="capture-label caps">Clerk</span>
-      <div className="order-card" role="group" tabIndex={-1} onKeyDown={onKey} ref={card}>
-        <p className="order-line"><ArtIcon id="icon.clerk" size={14} fallback={<Sparkle size={14} weight="fill" />} /> {stripInstruction(order.line)}</p>
-        {!plan ? (
-          <p className="order-say dim">Reading it…</p>
-        ) : (
-          <>
-            {steps.length > 0 && (
-              <ul className="order-steps">
-                {steps.map((st, i) => (
-                  <li key={i} className={`order-step is-${undone && st.status === 'done' ? 'undone' : st.status}`}>
-                    {st.status === 'done' ? <Check size={14} weight="bold" /> : st.status === 'never' ? <Prohibit size={14} /> : <Question size={14} />}
-                    <span>{st.says}{st.status === 'never' ? '. Not allowed: Settings, Clerk, What the clerk may do.' : ''}{undone && st.status === 'done' ? '. Undone.' : ''}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {plan.calendarAsk && <p className="order-say">The calendar opens with the clerk's plan for: {plan.calendarAsk}</p>}
-            {plan.refused.length > 0 && <p className="order-say dim">Could not do: {plan.refused.join(', ')}.</p>}
-            {(plan.say || plan.kind === 'none') && <p className="order-say dim">{plan.say || 'Nothing to do.'}</p>}
-            <div className="form-actions">
-              {waiting && <button type="button" className="btn primary" onClick={apply}>Apply</button>}
-              {waiting && <button type="button" className="btn ghost" onClick={skip}>Skip</button>}
-              {done && !undone && <button type="button" className="btn ghost" onClick={undo}>Undo</button>}
-              {plan.kind === 'none' && <button type="button" className="btn ghost" onClick={again}>Say it again</button>}
-              <button type="button" className="btn ghost" onClick={close}>Close</button>
-            </div>
-          </>
-        )}
-      </div>
-      <footer className="hint-row">
-        <span><i className="key">Enter</i> {waiting ? 'Apply' : 'Close'}</span>
         <span><i className="key">Esc</i> Close</span>
       </footer>
     </Box>
