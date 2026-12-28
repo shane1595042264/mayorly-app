@@ -518,6 +518,8 @@ export interface Bridge {
     connectGoogle(): Promise<{ ok: boolean; message: string }>
     pickGoogle(account: string, cal: string, on: boolean): Promise<void>
     dropGoogle(account: string): Promise<void>
+    /** The plan in a calendar of its own there (shared/gcalout.ts). on: asks Google in the browser; keep and delete: off, and what becomes of that calendar; retry: now, not when it would be tried again. */
+    planGoogle(account: string, how: 'on' | 'keep' | 'delete' | 'retry'): Promise<{ ok: boolean; message: string }>
     /** The plan's own feed address on the server, for Google to subscribe to. get: the address or null; create: made if missing; rotate: a fresh one; drop: none. Needs an account. */
     feed(op: 'get' | 'create' | 'rotate' | 'drop'): Promise<string | null>
   }
@@ -775,6 +777,7 @@ export const IPC = {
   calGoogleConnect: 'mayorly:cal-google-connect',
   calGooglePick: 'mayorly:cal-google-pick',
   calGoogleDrop: 'mayorly:cal-google-drop',
+  calGooglePlan: 'mayorly:cal-google-plan',
   calFeed: 'mayorly:cal-feed',
   addAddress: 'mayorly:add-address',
   aiApplyArrangement: 'mayorly:ai-apply-arrangement',

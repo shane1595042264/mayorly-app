@@ -634,7 +634,7 @@ export function createWebBridge(): Bridge {
         dispatch({ type: 'calendar/feed-add', id: 'g1', label: 'dana@example.com', titles: true })
         const t = Date.now()
         dispatch({ type: 'calendar/external', feedId: 'g1', fetchedAt: t, error: null, events: [{ id: 'g1:a:1', feedId: 'g1', title: 'Dentist', start: t + 86_400_000, end: t + 86_400_000 + 3_600_000, allDay: false, free: false }] })
-        tellGcals([{ id: 'a', email: 'dana@example.com', error: null, cals: [{ id: 'dana@example.com', name: 'dana@example.com', primary: true, feedId: 'g1' }, { id: 'f', name: 'Family', primary: false, feedId: null }, { id: 'c', name: 'Climbing club', primary: false, feedId: null }] }])
+        tellGcals([{ id: 'a', email: 'dana@example.com', error: null, plan: { on: true, at: t, error: null, owner: null, waits: null }, cals: [{ id: 'dana@example.com', name: 'dana@example.com', primary: true, feedId: 'g1' }, { id: 'f', name: 'Family', primary: false, feedId: null }, { id: 'c', name: 'Climbing club', primary: false, feedId: null }] }])
         return { ok: true, message: 'Reading 1 calendar, 1 event.' }
       },
       async pickGoogle(account, cal, on) {
@@ -647,6 +647,12 @@ export function createWebBridge(): Bridge {
       async dropGoogle(account) {
         for (const c of gcals.find((a) => a.id === account)?.cals ?? []) if (c.feedId) dispatch({ type: 'calendar/feed-remove', id: c.feedId })
         tellGcals(gcals.filter((a) => a.id !== account))
+      },
+      async planGoogle(account, how) {
+        await new Promise((r) => setTimeout(r, 600))
+        const on = how === 'on' || how === 'retry'
+        tellGcals(gcals.map(({ plan: _was, ...a }) => (a.id === account && on ? { ...a, plan: { on, at: Date.now(), error: null, owner: null, waits: null } } : a)))
+        return { ok: true, message: on ? 'Your plan is in Google Calendar, in the calendar Mayorly.' : how === 'delete' ? 'Off, and the calendar Mayorly is deleted.' : 'Off. The calendar Mayorly stays there as it is.' }
       },
       feed: async (op) => (demo && op !== 'drop' ? 'https://api.mayorly.example/cal/demo-token-demo-token-demo-tok.ics' : null),
     },

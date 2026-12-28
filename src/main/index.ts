@@ -83,6 +83,7 @@ import { bootGuard, safeMode, type BootGuard } from './bootguard'
 import { BUILD_ID, DID_NOT_INSTALL, installUpdates } from './updates'
 import { installReplanner } from './calendar/replanner'
 import { Feeds } from './calendar/feeds'
+import { PlanOut } from './calendar/gcalsync'
 import { AlarmFiles, AUDIO_EXTENSIONS } from './alarms'
 import { shaOf, TaskFiles } from './files'
 import { FileSync } from '../shared/filesync'
@@ -369,7 +370,7 @@ function boot() {
 
   // The AI clerk: a captured line goes to the user's own model first, when there is
   // one, and arrives at the reducer with its filing. Any failure files by prefix.
-  installReplanner(engine)
+  const planner = installReplanner(engine)
   const seal = new Seal(dataDir)
   const feeds: Feeds = new Feeds(engine, seal, dataDir, () => send(IPC.calGoogleView, feeds.accounts()))
   ipcMain.handle(IPC.calAddSource, (_e, url: string, label: string, titles: boolean) => feeds.add(String(url ?? ''), String(label ?? ''), !!titles))
@@ -384,6 +385,32 @@ function boot() {
   })
   ipcMain.handle(IPC.calGooglePick, (_e, account: string, cal: string, on: boolean) => feeds.pick(String(account), String(cal), on === true))
   ipcMain.handle(IPC.calGoogleDrop, (_e, account: string) => feeds.drop(String(account)))
+  // The plan in a calendar of its own there, and what is changed in it done here: by no hand at this computer, so it takes
+  // no desk, and undo has it all the same.
+  let fromGoogle = false
+  const planOut = new PlanOut({
+    engine, feeds, replan: planner.replan, who: () => session?.user.email.toLowerCase() ?? engine.deviceId,
+    inStep: () => !session || Date.now() - (sync.current().at ?? 0) < 3 * 60_000,
+    did: (acts) => {
+      fromGoogle = true
+      for (const x of acts) undo.acted(x.action, x.before)
+      // After undo has said what it was, which it does as this is over.
+      queueMicrotask(() => void (fromGoogle = false))
+    },
+    say: (text) => say({ phase: 'done', text, stay: 9_000 }),
+    log: (line) => log.info('[gcal]', line),
+    changed: () => send(IPC.calGoogleView, feeds.accounts()),
+  })
+  feeds.planThere = (account) => planOut.told(account)
+  feeds.planDropped = (account) => planOut.dropped(account)
+  ipcMain.handle(IPC.calGooglePlan, async (_e, account: string, how: unknown) => {
+    if (how === 'retry') return planOut.retry()
+    if (how !== 'on') return planOut.turnOff(how === 'delete')
+    const r = await planOut.turnOn(String(account))
+    // The deck closed as the browser took the screen.
+    say({ phase: 'done', text: r.message, oops: !r.ok, stay: 9_000 })
+    return r
+  })
   // Birthdays from this Mac's Contacts (birthdays.ts): macOS is asked once, when the Calendar tab
   // first opens. A reading is the app's, not a person's, so it never takes the desk.
   const birthdays = birthdayReader({
@@ -752,7 +779,7 @@ function boot() {
   // What is done by hand can be taken back: a task cleared, forty moved. The deck shows a line of it, the pet says what came of it.
   const undo = makeUndo({
     state: () => engine.state, ctx: () => ({ now: Date.now(), newId: randomUUID, random: Math.random, device: engine.deviceId }),
-    act: (a) => engine.act(a, { cause: 'you', via: 'Undone' }), note: (n) => send(IPC.undoNote, n),
+    act: (a) => engine.act(a, { cause: 'you', via: 'Undone' }), note: (n) => send(IPC.undoNote, fromGoogle ? { ...n, says: `${n.says}, in Google Calendar`, loud: true } : n),
   })
   engine.onAct((action, before) => undo.acted(action, before))
   const takeBack = (redo: boolean) => {
@@ -1139,6 +1166,7 @@ function boot() {
   }
   if (engine.fresh) markSeen()
   feeds.start()
+  planOut.start()
   ipcMain.handle(IPC.getBuild, () => BUILD)
   ipcMain.handle(IPC.whatsNew, () => app.isPackaged && seenBuild() !== BUILD.commit)
   ipcMain.on(IPC.seenBuild, markSeen)

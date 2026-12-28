@@ -123,6 +123,7 @@ const bridge: Omit<Bridge, 'getState' | 'onState'> & { states: StateLine } = {
     connectGoogle: () => ipcRenderer.invoke(IPC.calGoogleConnect),
     pickGoogle: (account, cal, on) => ipcRenderer.invoke(IPC.calGooglePick, account, cal, on),
     dropGoogle: (account) => ipcRenderer.invoke(IPC.calGoogleDrop, account),
+    planGoogle: (account, how) => ipcRenderer.invoke(IPC.calGooglePlan, account, how),
     feed: (op) => ipcRenderer.invoke(IPC.calFeed, op),
   },
   addAddress: (op) => ipcRenderer.invoke(IPC.addAddress, op),

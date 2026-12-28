@@ -39,6 +39,7 @@ import { Check, KeyMark, Marks, Row, Seg } from './SettingsParts'
 import { AnywhereRow } from './AnywhereRow'
 import { ClockRow } from './ClockRow'
 import { CopiesRow } from './CopiesRow'
+import { GooglePlan } from './GooglePlan'
 import { RecipesRow } from './RecipeForm'
 import { ConnectorRow } from './ConnectorRow'
 import { VoiceArea } from './VoiceArea'
@@ -1613,7 +1614,7 @@ function PlanFeed() {
       desc="A calendar address Google can subscribe to: the planned blocks, the events made here, and each task on the moment it is due."
       setting="feed, subscribe, google calendar, ical, share the plan"
     >
-      <p className="field-help">In Google Calendar, Other calendars, plus, From URL. Google reads it on its own clock, often hours apart; the plan here is always current. Reminders go along for a calendar app that rings those of an address, as Apple's does when you allow it; Google's leaves them out. Anyone with the address can read your plan, so keep it to yourself or make a new one.</p>
+      <p className="field-help">In Google Calendar, Other calendars, plus, From URL. Google reads it on its own clock, often hours apart; the plan here is always current. Within a minute, and both ways, it goes with a sign-in: Outside calendars, above. One of the two is enough, or you see it twice. Reminders go along for a calendar app that rings those of an address, as Apple's does when you allow it; Google's leaves them out. Anyone with the address can read your plan, so keep it to yourself or make a new one.</p>
       {url ? (
         <>
           <div className="form-row">
@@ -1686,8 +1687,8 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
   return (
     <Row
       title="Outside calendars"
-      desc="Your Google calendars, read as busy time so the planner routes around it. Mayorly only reads them."
-      setting="google calendar, sign in with google, connect calendar, ical, ics, busy, outside calendar, secret address"
+      desc="Your Google calendars, read as busy time so the planner routes around it. Mayorly changes nothing on them. Your plan can have a calendar of its own there."
+      setting="google calendar, sign in with google, connect calendar, ical, ics, busy, outside calendar, secret address, put my plan into google calendar, two way sync, both ways"
     >
       {accounts.map((a) => (
         <div key={a.id} className="gcal">
@@ -1718,6 +1719,7 @@ function OutsideCalendars({ s }: { s: MayorlyState }) {
               </div>
             )
           })}
+          <GooglePlan account={a} other={accounts.find((x) => x !== a && x.plan?.on)?.email ?? null} />
         </div>
       ))}
       {feeds.filter((f) => !google.has(f.id)).map((f) => (
