@@ -44,7 +44,7 @@ function useTold() {
 }
 
 /** `again`: back into the box with the line. */
-export function OrderCard({ order, close, again }: { order: Order; close: () => void; again: () => void }) {
+export function OrderCard({ order, close: shut, again }: { order: Order; close: () => void; again: () => void }) {
   const { plan, rest } = order
   const [steps, setSteps] = useState(plan?.steps ?? [])
   const [undone, setUndone] = useState(false)
@@ -63,6 +63,11 @@ export function OrderCard({ order, close, again }: { order: Order; close: () => 
   const does = steps.some((x) => x.status === 'done')
   const open = !!told?.is?.options || !!told?.is?.asks
   const done = !undone && (does || !!told?.is?.undoes)
+  const close = useCallback(() => {
+    // A question left unanswered is over, or the next sentence would have it asked again.
+    if (open) void bridge.tell('never mind')
+    shut()
+  }, [open, shut])
   /** It said something that is there to be read: that stays. */
   const says = !!told?.is && !told.is.undoes
   // Nothing to decide: the card goes by itself, as a capture would.

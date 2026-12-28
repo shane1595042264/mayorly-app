@@ -24,3 +24,6 @@
 .order-pick { display: grid; gap: 4px; }
 .order-pick .btn { justify-content: flex-start; min-width: 0; text-align: left; }
 .order-pick .btn > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In a narrow window the keys go on over two lines, and none of them runs into its word. */
+.capture .hint-row { flex-wrap: wrap; row-gap: 8px; }
+.capture .hint-row > * { white-space: nowrap; flex: none; }

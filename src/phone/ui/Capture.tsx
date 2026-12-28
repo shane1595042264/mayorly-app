@@ -1,21 +1,26 @@
 import { readerWords } from '../../shared/ask'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDraft } from '../../renderer/src/lib/useDraft'
+import { useLineRead } from '../../renderer/src/lib/lineRead'
+import { PartChips } from '../../renderer/src/lib/PartChips'
 import { AnimatePresence, motion } from 'motion/react'
 import { announce, captured, refuse, tap } from '../feel'
-import { Broom, CalendarPlus, ListPlus, Microphone, Paperclip, Play, Stop } from '@phosphor-icons/react'
+import { Broom, CalendarPlus, ListChecks, ListPlus, Microphone, Paperclip, Play, Stop } from '@phosphor-icons/react'
 import { captureLine, captureShown, clearNotice, keepAsTask, placeAsk, sweepLater, sweepTray, useClerk } from '../ai'
 import type { TimeAsk } from '../../shared/capture'
 import { isEnter } from '../../shared/ime'
 import { isList } from '../../shared/chores'
-import { stripInstruction } from '../../shared/instruct'
+import { KNOBS, saidOf } from '../../shared/commands'
+import { stripInstruction, type OrderWay } from '../../shared/instruct'
 import { fromFields } from '../calendar'
 import { dictationAvailable, listen } from '../dictation'
-import { closeOrder, giveOrder, isOrder, isOrderUnread, supersetIn, UNREAD, useOrder } from '../orders'
+import { closeOrder, isOrderUnread, supersetIn, UNREAD, useOrder } from '../orders'
+import { addOffer, offerOf, oneLine } from '../pastelist'
 import { act, actAll, useMayorly } from '../store'
 import { addList, LIST_UNDO_MS } from '../taskacts'
 import { listLines, newLines } from '../tasks'
 import { setSaid, slotsSaid } from '../supersets'
+import { closeTalk, giveLine, talkLeft, useTalk, wayOf } from '../told'
 import { keepTyped } from '../typed'
 import { findTasks, foldSearch, onDeskId, prefixClerk, readLine, whenSaid, type FileRef } from '@core/index'
 import { OrderCard } from './Order'
@@ -24,7 +29,9 @@ import { marked } from './Picker'
 import { FilesHeld } from '../../renderer/src/lib/Files'
 import { useHeldFiles } from '../../renderer/src/lib/addFiles'
 import { JustAdded, type Added } from './Recent'
+import { TalkCard } from './Told'
 import { Glyph } from '../../renderer/src/lib/glyphs'
+import '../capture.css'
 
 // The inbox, one tap from anywhere, with the keyboard up as it comes: type a line or say it, and the clerk
 // files it into a ledger (or onto the couch, or the calendar). Return adds it and the box is ready for the
@@ -33,9 +40,10 @@ import { Glyph } from '../../renderer/src/lib/glyphs'
 // by its first word when that names a ledger, else it waits in the tray. Something for the calendar
 // with a time goes straight on as an event; with only a day, the sheet asks for the time, and a
 // sheet closed before it was given keeps the line as a task. Several lines, pasted from another app,
-// are offered as so many tasks, with one Undo for all of them; the clerk reads them in one go after.
-// A line that says how Mayorly is to work goes to the clerk as an instruction (orders.ts), and `/ss study 25, home 10 x3`
-// starts a superset, both as on a computer.
+// are offered as so many tasks, or as one with them on its checklist, with one Undo for all of them (pastelist.ts); the
+// clerk reads them in one go after. What was read out of a line stands under it, a chip for each, and one tapped says that
+// its words are meant as they are written. A line that is said to Mayorly and is nothing to do is done here too
+// (told.ts), and `/ss study 25, home 10 x3` starts a superset, both as on a computer.
 
 export function Capture({ onClose }: { onClose: () => void }) {
   const s = useMayorly()
@@ -55,17 +63,23 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const reads = ai?.reads ?? null
   const tray = s.entries.filter((e) => e.ledgerId === null && e.doneAt === null).length
   const canTalk = dictationAvailable()
-  // Several lines: each a task of its own, but those that are on the list already.
-  const lines = isList(text) ? listLines(text) : null
-  const fresh = lines ? newLines(s, text).length : 0
-  // When, as the words say it: "due Fri 5 PM", "rings tomorrow 9 AM".
-  const tz = s.settings.calendar.tz
-  const read = text.trim() ? whenSaid(readLine(text, s.ledgers, Date.now(), tz, s.settings.reminders.morningMin), Date.now(), tz).replace(/^, (.)/, (_, c: string) => c.toUpperCase()) : ''
-  // Said to the clerk, not to be done by hand; and a superset in a line, which starts as it is added.
+  // Several lines: each a task of its own, but those that are on the list already, or one task with them to tick off.
+  const several = isList(text)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const offer = useMemo(() => (several ? offerOf(s, text, Date.now(), () => crypto.randomUUID()) : null), [several, text, s.entries, s.leisure, s.chores, s.ledgers])
+  // The same line twice, or a name with one thing under it, is no list.
+  const lines = several && !offer ? listLines(text) : null
+  const fresh = offer ? offer.fresh : lines ? newLines(s, text).length : 0
+  // Said to Mayorly, not to be done by hand; and a superset in a line, which starts as it is added.
   const order = useOrder()
-  const told = !lines && isOrder(text)
-  const set = lines ? null : supersetIn(text, s, () => crypto.randomUUID())
-  const existing = !lines && !told && !set && text.trim().length >= 3 ? findTasks(s, text, 3) : []
+  const talk = useTalk()
+  const way = several || held.files.length ? null : wayOf(text, s)
+  const set = several ? null : supersetIn(text, s, () => crypto.randomUUID())
+  const read = useLineRead(s, text, 'capture', !several && !way && !set)
+  // When, as the words say it, for whoever hears the page: "due Fri 5 PM", "rings tomorrow 9 AM".
+  const tz = s.settings.calendar.tz
+  const when = !several && !way && text.trim() ? whenSaid(readLine(text, s.ledgers, Date.now(), tz, s.settings.reminders.morningMin, read.asIs), Date.now(), tz).replace(/^, (.)/, (_, c: string) => c.toUpperCase()) : ''
+  const existing = !several && !way && !set && text.trim().length >= 3 ? findTasks(s, text, 3) : []
   // Under the buttons, so they never move as you type; held as they were once one is tapped.
   const [leaving, setLeaving] = useState<typeof existing | null>(null)
   const shown = leaving ?? existing
@@ -81,12 +95,14 @@ export function Capture({ onClose }: { onClose: () => void }) {
     act(f.kind === 'entry' ? { type: 'desk/select', entryId: f.entry.id, ledgerId: f.entry.ledgerId } : { type: 'desk/select', leisureId: f.item.id })
     if (onDesk) announce('start')
     setText('')
+    read.clear()
     onClose()
   }
 
   useEffect(() => {
     clearNotice()
     closeOrder()
+    closeTalk()
     captureShown(true)
     // The keyboard is up from the tap that opened this (App's stand-in took it), and the microphone stands over it.
     field.current?.focus({ preventScroll: true })
@@ -94,6 +110,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
       void stopRef.current?.()
       captureShown(false)
       closeOrder()
+      talkLeft()
       // Closed without a time for the calendar: the line is kept as a task, and a toast says where.
       keepAsTask()
     }
@@ -126,52 +143,55 @@ export function Capture({ onClose }: { onClose: () => void }) {
   }
 
   // The sheet gives way to the word of what was added, whose Undo takes all of it back.
-  const addAll = async () => {
-    if (!fresh || busy || acting.current) return
+  const addAll = async (as: 'many' | 'one' = 'many') => {
+    if ((as === 'many' && !fresh) || busy || acting.current) return
     acting.current = true
     if (listening) await stopRef.current?.()
     captured()
-    if (addList(text)) sweepLater(LIST_UNDO_MS + 1000)
+    if (offer ? addOffer(offer, as) : addList(text)) sweepLater(LIST_UNDO_MS + 1000)
     setText('')
+    read.clear()
     onClose()
   }
 
   const add = async (start: boolean, asTask = false) => {
-    // Lines kept together are one line: a title has no line breaks in it.
-    const typed = text.trim().replace(/\s*\n\s*/g, ' ')
+    const typed = oneLine(text)
     const line = asTask ? stripInstruction(typed) : typed
     // One press is one line: nothing is added twice while the microphone is on its way down.
     if (!line || busy || acting.current || held.coming) return
     const { files } = held
+    const { asIs } = read
     if (same && !files.length) { setLeaving(existing); deskAtLeave.current = onDeskId(s); return startExisting(same) }
     if (set && !asTask && !files.length) return startSet()
     // What the clerk answered to the line before this one has been read; one it still asks about stays.
     closeOrder()
+    closeTalk()
     acting.current = true
     if (listening) await stopRef.current?.()
     setText('')
+    read.clear()
     held.clear()
     captured()
-    // With a picture or a file it is something to do, never an instruction.
-    if (told && !asTask && !files.length) {
+    // With a picture or a file it is something to do, never an instruction (`way`).
+    if (way && !asTask) {
       acting.current = false
       // One that turns out to be something to do is filed like any other.
-      if (!(await giveOrder(line))) await file(stripInstruction(line))
+      if (!(await giveLine(line, way))) await file(stripInstruction(line))
       return
     }
     if (start) {
       setBusy(true)
-      await captureLine(line, true, files).finally(() => setBusy(false))
+      await captureLine(line, true, files, asIs).finally(() => setBusy(false))
       return onClose()
     }
     // The next line may be written while the clerk reads this one, and the one before it.
     acting.current = false
-    await file(line, files)
+    await file(line, files, asIs)
   }
-  const file = async (line: string, files: FileRef[] = []) => {
+  const file = async (line: string, files: FileRef[] = [], asIs: string[] = []) => {
     const n = ++count.current
     setAdded((all) => [{ n, text: line, ids: null }, ...all])
-    const ids = await captureLine(line, false, files).catch(() => [])
+    const ids = await captureLine(line, false, files, asIs).catch(() => [])
     setAdded((all) => all.flatMap((x) => (x.n !== n ? [x] : ids.length ? [{ ...x, ids }] : [])))
   }
   const startSet = () => {
@@ -181,6 +201,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
     actAll([{ type: 'superset/save', superset: set.superset }, { type: 'desk/deploy', mode: 'superset', supersetId: set.superset.id }])
     onClose()
   }
+  const again = (line: string) => { setText(line); field.current?.focus() }
   // A tap on a button leaves the cursor, and so the keyboard, where it is.
   const stays = { onMouseDown: (e: { preventDefault(): void }) => e.preventDefault() }
 
@@ -190,8 +211,12 @@ export function Capture({ onClose }: { onClose: () => void }) {
         ref={field}
         className="field capture-field"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          read.changed(e.target.value, e.target.selectionStart ?? e.target.value.length)
+          setText(e.target.value)
+        }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || read.key(e)) return
           if (isEnter(e) && !e.shiftKey) {
             e.preventDefault()
             void (fresh ? addAll() : add(false))
@@ -199,7 +224,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
         }}
         placeholder={listening ? 'Listening' : canTalk ? 'Type a task, or tap the microphone and say it' : 'Type a task'}
         aria-label="Task to capture"
-        enterKeyHint={lines ? 'done' : 'next'}
+        enterKeyHint={several ? 'done' : 'next'}
         rows={2}
         data-pull={pulls ? '' : undefined}
       />
@@ -216,32 +241,37 @@ export function Capture({ onClose }: { onClose: () => void }) {
             </AnimatePresence>
           </motion.button>
         )}
-        {lines ? (
+        {several ? (
           <>
             {fresh > 0 && <motion.button type="button" className="btn white" {...stays} disabled={busy} onClick={() => void addAll()} whileTap={{ scale: 0.94 }}><ListPlus size={18} />{fresh === 1 ? 'Add 1 task' : `Add ${fresh} tasks`}</motion.button>}
-            <motion.button type="button" className={`btn ${fresh ? '' : 'white'}`} {...stays} disabled={busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>One task</motion.button>
+            {offer && <motion.button type="button" className={`btn ${fresh ? '' : 'white'}`} {...stays} disabled={busy} onClick={() => void addAll('one')} whileTap={{ scale: 0.94 }}><ListChecks size={18} />One with a checklist</motion.button>}
+            <motion.button type="button" className={`btn ${fresh || offer ? '' : 'white'}`} {...stays} disabled={busy} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{offer ? 'One as it is' : 'One task'}</motion.button>
           </>
         ) : (
           <>
-            <motion.button type="button" className="btn white" {...stays} disabled={!text.trim() || busy || (!!set && !set.ok)} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : told ? 'Tell the clerk' : set ? 'Start it' : 'Add'}</motion.button>
-            {told && <motion.button type="button" className="btn" {...stays} disabled={busy} onClick={() => void add(false, true)} whileTap={{ scale: 0.94 }}>Add as a task</motion.button>}
-            {!same && !told && !set && <motion.button type="button" className="btn" {...stays} disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
+            <motion.button type="button" className="btn white" {...stays} disabled={!text.trim() || busy || (!!set && !set.ok)} onClick={() => void add(false)} whileTap={{ scale: 0.94 }}>{same ? 'Start it' : way ? (way.way === 'clerk' ? 'Tell the clerk' : 'Do it') : set ? 'Start it' : 'Add'}</motion.button>
+            {way && <motion.button type="button" className="btn" {...stays} disabled={busy} onClick={() => void add(false, true)} whileTap={{ scale: 0.94 }}>Add as a task</motion.button>}
+            {!same && !way && !set && <motion.button type="button" className="btn" {...stays} disabled={!text.trim() || busy} onClick={() => void add(true)} whileTap={{ scale: 0.94 }}><Play size={16} weight="fill" />Add and start</motion.button>}
           </>
         )}
       </div>
       {set ? <p className={set.ok ? 'help' : 'error'} role="status" style={{ marginTop: 10, marginBottom: 0 }}>{set.ok ? `${slotsSaid(s, set.superset)}. ${setSaid(set.superset)}.` : set.error}</p>
-        : told ? <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>The clerk does it, or asks first.</p>
-          : !lines && read && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{read}</p>}
-      {!lines && !read && isOrderUnread(text) && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{UNREAD}</p>}
+        : way ? <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{wayWords(way)}</p>
+          : when && <p className="sr-only" role="status">{when}</p>}
+      <PartChips line={read} size={16} onPress={tap} />
+      {!several && !way && !when && isOrderUnread(text) && <p className="help" role="status" style={{ marginTop: 10, marginBottom: 0 }}>{UNREAD}</p>}
       <FilesHeld held={held} />
       <button type="button" className="files-add" onClick={held.add}><Paperclip size={18} aria-hidden /> Add a picture or file</button>
-      {lines && <p className="help" style={{ marginTop: 10, marginBottom: 0 }}>{listWords(lines.length, fresh)}</p>}
+      {several && <p className="help" style={{ marginTop: 10, marginBottom: 0 }}>{listWords(offer?.count ?? lines!.length, fresh, !!offer)}</p>}
       {error && <p className="error">{error}</p>}
       <AnimatePresence initial={false}>
         {ask && <WhenCard key={`${ask.text}|${ask.day}`} ask={ask} />}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {order && <OrderCard key={order.n} order={order} onTask={(line) => { captured(); void file(line) }} onAgain={(line) => { setText(line); field.current?.focus() }} />}
+        {order && <OrderCard key={order.n} order={order} onTask={(line) => { captured(); void file(line) }} onAgain={again} />}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {talk && <TalkCard key={talk.n} talk={talk} onTask={(line) => { captured(); void file(line) }} onAgain={again} />}
       </AnimatePresence>
       {/* A line that is already a task offers that task, so Capture never makes a second copy. */}
       <AnimatePresence initial={false}>
@@ -271,8 +301,8 @@ export function Capture({ onClose }: { onClose: () => void }) {
         )}
       </AnimatePresence>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.p key={notice?.text ?? (told || set || order ? 'none' : 'hint')} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
-          {notice ? notice.text : told || set || order ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
+        <motion.p key={notice?.text ?? (way || set || order || talk ? 'none' : 'hint')} className={`help capture-note ${notice ? 'said' : ''} ${added.length ? 'is-short' : ''}`} aria-live="polite" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
+          {notice ? notice.text : way || set || order || talk ? '' : reads ? `Read by ${readerWords(reads)}: into a ledger, onto the couch, or on the calendar when it has a time.` : 'It goes to the tray, and a computer of yours with an AI plan files it while Mayorly is open there. Or name the ledger yourself, like legal: call the notary.'}
         </motion.p>
       </AnimatePresence>
       <JustAdded lines={added} />
@@ -285,12 +315,19 @@ export function Capture({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** What Capture says of a line that is said to Mayorly. */
+const wayWords = (way: OrderWay) => {
+  if (way.way !== 'set') return `${way.way === 'clerk' ? 'The clerk' : 'Mayorly'} does it, or asks first.`
+  const k = KNOBS[way.path]
+  return `${k.title}: ${saidOf(k.is, way.value).toLowerCase()}.`
+}
+
 /** What Capture says of several lines: how many, and how many of them would be a second copy. */
-const listWords = (lines: number, fresh: number) => {
+const listWords = (lines: number, fresh: number, list: boolean) => {
   const had = lines - fresh
   if (lines === 1) return had ? 'It is on your list already.' : 'The same line, more than once.'
-  if (!fresh) return `All ${lines} lines are on your list already.`
-  return `${lines} lines, each a task of its own.${had ? ` ${had} of them ${had === 1 ? 'is' : 'are'} on your list already.` : ''}`
+  if (!fresh) return `All ${lines} of them are on your list already.`
+  return `${lines} ${list ? 'things: a task each, or one task with them on its checklist' : 'lines, each a task of its own'}.${had ? ` ${had} of them ${had === 1 ? 'is' : 'are'} on your list already.` : ''}`
 }
 
 /** How long an event runs, as the length picker says it: 45 min, 1 h, 1 h 30 min. */

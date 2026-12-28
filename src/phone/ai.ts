@@ -180,6 +180,8 @@ export const demoClerk = {
   ask: (a: TimeAsk) => set({ ask: a }),
   say: (text: string) => tell({ phase: 'done', text }),
   /** An instruction, and the operations a model would answer with (shared/instruct.ts). */
+  /** A sentence to Mayorly: without a model only what it knows by the book. */
+  tell: (line: string) => void import('./told').then((t) => t.say(line)),
   order: (line: string, ops: unknown[], say = '') => void import('./orders').then((o) => o.giveOrder(line, async () => ({ text: JSON.stringify({ kind: 'ops', say, ops }), model: 'demo' }))),
 }
 
