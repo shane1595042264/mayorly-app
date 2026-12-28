@@ -51,6 +51,7 @@ describe('the boot guard', () => {
 
   it('counts a start until the HUD has been up for 30 seconds', () => {
     const g = start()
+    expect(g.counted).toBe(true)
     expect(existsSync(file)).toBe(true)
     g.loaded()
     vi.advanceTimersByTime(BOOT_UP_MS - 1)
@@ -105,11 +106,11 @@ describe('the boot guard', () => {
     writeFileSync(file, JSON.stringify({ build: 'a', tries: BOOT_TRIES }))
     // A folder of that name takes no file, whoever runs the test.
     const inside = join(dir, 'gone', 'boot.json')
-    expect(bootGuard(inside, 'a').safe).toBe(false)
+    expect(bootGuard(inside, 'a')).toMatchObject({ safe: false, counted: false })
     rmSync(file)
     mkdirSync(file)
     const g = start()
-    expect(g.safe).toBe(false)
+    expect(g).toMatchObject({ safe: false, counted: false })
     expect(() => g.clear()).not.toThrow()
   })
 

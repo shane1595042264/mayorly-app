@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
 import { log } from './log'
-import { NEWEST, NO_ANSWER, NO_UPDATES, type Updates } from './updates'
+import { installUpdates, NEWEST, NO_ANSWER, NO_UPDATES, type Updates } from './updates'
 
 // A release that dies as it starts takes its updater with it: the first look for a newer version comes half a minute
 // in, so nothing that is put right afterwards would ever reach that computer. So each start is written down beside
@@ -45,6 +45,8 @@ export function readBoot(raw: string): BootKept | null {
 export interface BootGuard {
   /** The last two starts of this build came to nothing: safeMode, and no more. */
   safe: boolean
+  /** This start is written down, so one that breaks off may start again by itself: the second in a row ends in safe mode, and never in a circle. */
+  counted: boolean
   /** The HUD's page runs: this start is a good one 30 seconds from now. */
   loaded(): void
   /** The page went down again before that. */
@@ -64,11 +66,12 @@ export function bootGuard(file: string, build: string): BootGuard {
     // The first start, or the last one was a good one.
   }
   let { safe, kept } = bootStep(was, build)
+  let counted = true
   try {
     writeFileSync(file, JSON.stringify(kept))
   } catch (err) {
     // Then nothing could take the count back either, and safe mode would be for good: Mayorly just starts.
-    safe = false
+    safe = counted = false
     log.warn('[boot]', `not counted: ${err instanceof Error ? err.message : String(err)}`)
   }
   if (safe) log.warn('[boot]', `${BOOT_TRIES} starts came to nothing: safe mode`)
@@ -90,6 +93,7 @@ export function bootGuard(file: string, build: string): BootGuard {
   }
   return {
     safe,
+    counted,
     loaded() {
       if (done) return
       timer ??= setTimeout(() => {
@@ -179,8 +183,12 @@ export async function safeSteps(o: SafeParts): Promise<void> {
   await talk()
 }
 
-/** Safe mode on a real screen, instead of everything else Mayorly starts. */
-export function safeMode(dataDir: string, updates: Updates): Promise<void> {
+/**
+ * Safe mode on a real screen, instead of everything else Mayorly starts. Async, so that what goes wrong even here is a
+ * line in the log and never a launch that broke off, which would start again.
+ */
+export async function safeMode(dataDir: string): Promise<void> {
+  const updates = installUpdates(dataDir)
   const mac = process.platform === 'darwin'
   // On a Mac a dialog of no window holds everything up until it is answered, the update too, so it gets a small one to
   // hang from; and a place in the Dock, or a menu bar app's window would be lost behind the others.
