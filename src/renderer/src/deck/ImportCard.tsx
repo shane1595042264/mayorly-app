@@ -5,6 +5,7 @@ import type { MayorlyState } from '@core/index'
 import { counted, joined, planOf, read, whatItWas, type Choice, type Choices, type Field, type GroupPlan, type ImportFile, type Plan, type Read, type To } from '../../../shared/import'
 import { dayKey } from '../../../shared/windows'
 import '../styles/import.css'
+import { useDialog } from '../lib/a11y'
 import { Check } from './SettingsParts'
 import { ui9Frame } from './ui9'
 
@@ -63,7 +64,7 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
     onImport(plan)
   }
 
-  useEffect(() => card.current?.focus(), [])
+  useDialog(card)
   useEffect(() => {
     card.current?.querySelectorAll('.import-group')[at]?.scrollIntoView({ block: 'nearest' })
   }, [at])
@@ -80,17 +81,7 @@ export function ImportCard({ s, read: got, from, onImport, onCancel, onChoice, o
         else onCancel()
         return
       }
-      if (e.key === 'Tab') {
-        const all = [...(card.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select, input') ?? [])]
-        const i = on ? all.indexOf(on) : -1
-        const next = e.shiftKey ? (i <= 0 ? all.length - 1 : -1) : i === all.length - 1 ? 0 : -1
-        // Round the card, never out of it and into the deck.
-        if (next >= 0) {
-          e.preventDefault()
-          all[next]?.focus()
-        }
-        return
-      }
+      if (e.key === 'Tab') return
       if (e.metaKey || e.ctrlKey || e.altKey) {
         if (e.key === 'Enter' && !e.altKey) {
           e.preventDefault()

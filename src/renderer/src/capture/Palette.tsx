@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { motion } from 'motion/react'
 import { ArrowCounterClockwise, ArrowRight, ChatText, Command as CommandIcon, Couch, Gear, Keyboard, ListChecks, Notebook, Play, Plus, Repeat, SquaresFour, type Icon } from '@phosphor-icons/react'
 import { blockView, findTasks, type FoundTask, type MayorlyState } from '@core/index'
 import { commandOf, commandsOf, keyOfCommand, saidOf, searchCommands, stepped, valueFrom, type Command, type Value } from '../../../shared/commands'
@@ -15,6 +14,7 @@ import { sfx } from '../lib/sound'
 import { useDraft } from '../lib/useDraft'
 import { aiReads, dispatch, useAi } from '../store'
 import { readerWords } from '../../../shared/ask'
+import { Box } from './Box'
 import { plan } from './Capture'
 import { titleShown } from '../../../shared/links'
 
@@ -262,7 +262,10 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
   }
 
   return (
-    <motion.div
+    <Box
+      label="Do anything"
+      hold={!!keyFor}
+      close={keyFor ? undefined : close}
       className="capture find palette"
       initial={{ opacity: 0, y: -18, scale: 0.86, rotate: -2 }}
       animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
@@ -314,7 +317,7 @@ export function Palette({ s, close, open }: { s: MayorlyState; close: () => void
           </footer>
         )}
       </div>
-    </motion.div>
+    </Box>
   )
 }
 

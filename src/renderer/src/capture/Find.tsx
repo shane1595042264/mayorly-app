@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'motion/react'
 import { ArrowRight, Book, Broom, CalendarBlank, MagnifyingGlass, Notepad, Plus, Repeat, Scroll, Storefront, type Icon } from '@phosphor-icons/react'
 import { balance, dayAt, dueText, findTasks, COUCH_COINS_PER_TOMATO, pastText, recentTasks, searchAll, type Found, type FoundKind, type FoundTask, type Hit, type MayorlyState } from '@core/index'
 import { openFound, openHistory, opens } from '../lib/found'
@@ -8,6 +7,7 @@ import { reveal } from '../lib/listkeys'
 import { dispatch } from '../store'
 import { isList } from '../../../shared/lines'
 import { pasted, type Pasted } from '../../../shared/import'
+import { Box } from './Box'
 import { ListCard, plan } from './Capture'
 import { tip } from '../lib/tips'
 import { useDraft } from '../lib/useDraft'
@@ -127,7 +127,9 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
   if (list) return <ListCard list={list} close={close} />
 
   return (
-    <motion.div
+    <Box
+      label="Find or start"
+      close={close}
       className="capture find"
       initial={{ opacity: 0, y: -18, scale: 0.86, rotate: 2 }}
       animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
@@ -253,6 +255,6 @@ export function Find({ s, close }: { s: MayorlyState; close: () => void }) {
           <span><i className="key">Esc</i> Close</span>
         </footer>
       </div>
-    </motion.div>
+    </Box>
   )
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarBlank } from '@phosphor-icons/react'
-import { dayAt, dueOf, dueText, epochOf, momentOf, oftenOf, oftenSaid, ringSaid, startOfDayIn, wallClock, WEEKDAYS, type Entry, type EntryPatch, type Epoch } from '@core/index'
+import { dayAt, dayTime, dueOf, dueText, epochOf, fromText, momentOf, oftenOf, oftenSaid, ringSaid, startOfDayIn, wallClock, WEEKDAYS, type Entry, type EntryPatch, type Epoch } from '@core/index'
 import { isEnter } from '../../../shared/ime'
+import { useDialog } from '../lib/a11y'
 import { reveal } from '../lib/listkeys'
 
 // When something is due, typed as it is said: "fri 5pm", "in 3 days", "end of month", "none". The box says what it makes
@@ -12,7 +13,7 @@ import { reveal } from '../lib/listkeys'
 const readBack = (t: Epoch, tz: string) => {
   const day = new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, weekday: 'short', month: 'short', day: 'numeric' }).format(t)
   const { minutes } = wallClock(t, tz)
-  return minutes === 24 * 60 - 1 || minutes === 0 ? day : `${day}, ${new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, hour: 'numeric', minute: '2-digit' }).format(t).replace(':00', '')}`
+  return minutes === 24 * 60 - 1 || minutes === 0 ? day : `${day}, ${dayTime(minutes)}`
 }
 const QUICK = ['Today', 'Tomorrow', 'This weekend', 'Next week']
 
@@ -161,6 +162,8 @@ export function OftenPop({ e, set, tz, close, what, skip }: { e: Pick<Entry, 're
 
 export function Pop({ says, close, children }: { says: string; close: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
+  // Tab goes round the box and the days under it, and what opened it has the cursor back.
+  useDialog(box)
   useEffect(() => reveal(box.current), [])
   useEffect(() => {
     const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close() }
@@ -168,7 +171,7 @@ export function Pop({ says, close, children }: { says: string; close: () => void
     return () => window.removeEventListener('pointerdown', off, true)
   }, [close])
   return (
-    <div className="due-pop" ref={box} role="dialog" aria-label={says} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
+    <div className="due-pop" ref={box} role="dialog" aria-modal="true" aria-label={says} tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
       {children}
     </div>
   )
@@ -180,7 +183,7 @@ export function DueChip({ e, now, tz, onClick }: { e: Pick<Entry, 'due' | 'notBe
   if (!e.due && !off) return null
   const due = e.due ? dueText(e.due, now, tz) : null
   // On its day, from then on is that day.
-  const from = off && !(e.due && startOfDayIn(e.due, tz) === startOfDayIn(off, tz)) ? `from ${dueText(off, now, tz).text.replace(/ 12 AM$/, '')}` : null
+  const from = off && !(e.due && startOfDayIn(e.due, tz) === startOfDayIn(off, tz)) ? `from ${fromText(off, now, tz)}` : null
   const text = [due?.text, from].filter(Boolean).join(', ')
   const Box = onClick ? 'button' : 'span'
   return (

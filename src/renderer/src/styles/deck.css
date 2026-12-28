@@ -31,7 +31,7 @@
   container: deck-head / inline-size;
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 18px;
   height: 62px;
   padding: 0 22px 0 28px;
   border-bottom: 1px solid var(--line);
@@ -64,6 +64,8 @@
 .deck-balance .caps { font-size: 12px; }
 .deck-close {
   display: grid;
+  /* The way out gives nothing up to a name that is long or a count of coins that is. */
+  flex: none;
   place-items: center;
   width: 34px;
   height: 34px;
@@ -84,13 +86,22 @@
   .tab { padding: 0 8px; letter-spacing: 0.08em; }
   .tab-bar { left: 8px; right: 8px; }
 }
-/* A very small one: the way out stays on it, and what stands beside a page goes under it. */
-@media (max-width: 700px) {
-  .deck-head { gap: 10px; padding: 0 12px; }
+/* Half of a display: the keys beside the tabs go too, which the tabs' own digits make up for. */
+@media (max-width: 860px) {
+  .deck-head { gap: 12px; padding: 0 14px 0 16px; }
   .tabs { margin-left: 0; }
   .tabs > .key { display: none; }
+}
+/* A very small one: the way out stays on it. */
+@media (max-width: 750px) {
+  .deck-head { gap: 10px; padding: 0 12px; }
   .tab { padding: 0 5px; letter-spacing: 0.04em; }
   .tab-bar { left: 5px; right: 5px; }
+}
+@media (max-width: 640px) {
+  .deck-head { gap: 6px; padding: 0 8px; }
+  .tab { padding: 0 3px; font-size: 14px; letter-spacing: 0; }
+  .tab-bar { left: 3px; right: 3px; }
 }
 
 .deck-body {
