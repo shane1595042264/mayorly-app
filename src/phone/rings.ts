@@ -3,6 +3,7 @@ import { ringsAgain, type MayorlyState } from '@core/index'
 import { RING_IDS, ringAlarms, type Alarm } from './alarms'
 import type { PhoneEngine } from './engine'
 import { native } from './platform'
+import { onAgain } from './pocket'
 import { setAhead } from './ahead'
 import { showCalendar, openTask, startTask } from './taskacts'
 
@@ -46,6 +47,10 @@ export function startRings(engine: PhoneEngine): void {
   engine.on(look)
   setInterval(look, 60_000)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && look())
+  onAgain(() => {
+    set = ''
+    look()
+  })
   look()
   if (!native) return
   void LocalNotifications.registerActionTypes({

@@ -3,7 +3,7 @@ import { IconContext } from '@phosphor-icons/react'
 import { MotionConfig } from 'motion/react'
 import { createRoot } from 'react-dom/client'
 import { PhoneEngine } from './engine'
-import { startAccount } from './account'
+import { freshAccount, onSessionToken, startAccount } from './account'
 import { demoClerk, startClerk } from './ai'
 import { startBirthdays } from './birthdays'
 import { startSiri } from './siri'
@@ -17,6 +17,7 @@ import { startGuests } from './share'
 import { startWidgets } from './shared'
 import { isParked, readAddress, startWeb, takeTab, unpark } from './web'
 import { showDesk } from './live'
+import { onAgain, startPocket } from './pocket'
 import { listenForScreenshots } from './feedback'
 import { afterEvents } from './feel'
 import { startJuice } from './juice'
@@ -82,6 +83,7 @@ async function start(goOn = false) {
   if (engine.scratch) Object.assign(window, { __mayorly: { state: () => engine.state, dispatch: (a: Parameters<typeof engine.act>[0]) => engine.act(a), clerk: demoClerk } })
   engine.start()
   onForce(() => void showDesk(engine.state, engine.deviceId))
+  onAgain(() => void showDesk(engine.state, engine.deviceId, true))
   startAlarms(engine)
   startRings(engine)
   startGuests(engine)
@@ -111,6 +113,8 @@ async function start(goOn = false) {
     startWelcome(engine)
     // After the two: a command may need the account as it is by now, and the clerk.
     startSiri(engine)
+    // After the account: with somebody signed in the server hears where this phone is reached.
+    startPocket(engine, { fresh: freshAccount, onToken: onSessionToken })
     // After the clerk too: a link may bring a line for it to file.
     startLinks()
     // After the account: iOS is asked for Contacts only while signed in.

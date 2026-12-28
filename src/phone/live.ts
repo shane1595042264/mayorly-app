@@ -18,13 +18,14 @@ const LiveActivity = registerPlugin<LiveActivityPlugin>('LiveActivity')
 
 let lastKey = ''
 
-export async function showDesk(s: MayorlyState, device: string): Promise<void> {
+/** `again`: put up anew, though the page has nothing new to say: it was changed behind its back (pocket.ts). */
+export async function showDesk(s: MayorlyState, device: string, again = false): Promise<void> {
   if (!native || !Capacitor.isPluginAvailable('LiveActivity')) return
   const now = Date.now()
   const g = shownOf(s, now, device, lastEyes(now), forced(now))
   // With Siri's last command: her native part put up what is shown then (siri.ts), also where the desk is what it was.
   const key = `${g?.key ?? 'off'} ${s.pushes?.siri ?? ''}`
-  if (key === lastKey) return
+  if (key === lastKey && !again) return
   lastKey = key
   if (!g) {
     await LiveActivity.end().catch(() => {})

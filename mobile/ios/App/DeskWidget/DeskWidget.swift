@@ -7,7 +7,7 @@ import WidgetKit
 // have one. The clock counts down by itself (Text with a timer interval), so the app updates the
 // activity only when the block changes. The tomato is the founder's drawing, 16 px, shown at a
 // whole multiple (16 pt and 32 pt are 3x and 6x on a 3x screen) with no smoothing. HomeWidgets.swift
-// has the widgets.
+// has the widgets, Controls.swift the controls.
 
 @main
 struct DeskWidgets: WidgetBundle {
@@ -16,6 +16,11 @@ struct DeskWidgets: WidgetBundle {
         DeskHomeWidget()
         TodayWidget()
         CaptureWidget()
+        if #available(iOS 18.0, *) {
+            CaptureControl()
+            TimerControl()
+            TodayControl()
+        }
     }
 }
 

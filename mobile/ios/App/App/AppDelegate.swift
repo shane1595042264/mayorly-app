@@ -7,8 +7,25 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Before this is over, or iOS takes none: what it may wake Mayorly for (Refresh.swift).
+        if #available(iOS 17.0, *) { Refresh.start() }
         return true
+    }
+
+    // MARK: Told by the server that something has changed (PushToken.swift)
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        if #available(iOS 17.0, *) { Task { await PushToken.shared.heard(deviceToken) } }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // A build that may not have them, or no network: iOS lets it look by itself now and then.
+        NSLog("[pocket] no pushes: %@", error.localizedDescription)
+    }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard #available(iOS 17.0, *) else { return done(.noData) }
+        Task { @MainActor in done(await Refresh.pushed()) }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

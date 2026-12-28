@@ -6,8 +6,8 @@ import type { Room, Step } from '../../src/shared/meaning'
 import { Elsewhere, settingsBefore } from '../../src/shared/more'
 import { askSiri, siriTasks, talkOf, whereIs, type SiriCommand, type SiriTask } from '../../src/shared/siri'
 import { VOICE_START, type Choice, type More } from '../../src/shared/voice'
-import { alarmsOf, EYE_IDS, IDS, RING_IDS, ringAlarms } from '../../src/phone/alarms'
 import { shownOf, type Shown } from '../../src/phone/course'
+import { ringOf } from '../../src/phone/outside'
 import { accountCopy, DEVICE_SETTINGS, emptyState, heardOf, isPhone, mergeSettings, migrate, reduce, unheld, type Action, type Ctx, type DeepPartial, type MayorlyState, type Settings } from './connector/core.js'
 import { asRun, capture, ctxAt, done, load, ToolError } from './connector/account.js'
 import { deskStays } from './connector/edit.js'
@@ -69,7 +69,7 @@ export interface Answered {
   /** It is a question, and what is said next is the answer. */
   asks?: true
   /** Set where the desk was moved: all of `clear` go, and these ring. */
-  ring?: { clear: number[]; alarms: { id: number; title: string; body: string; at: number; sound: string; thread?: string }[] }
+  ring?: ReturnType<typeof ringOf>
   /** Set where the desk was moved: what the lock screen shows, or null for nothing. */
   glance?: Shown | null
   /** The names Siri goes by next time. */
@@ -78,10 +78,7 @@ export interface Answered {
 
 /** What the phone has to set by itself for the desk as it is: what will ring there, and what its lock screen shows. */
 const sets = (s: MayorlyState, now: number, { id: phone, force }: Phone): Pick<Answered, 'ring' | 'glance'> => ({
-  ring: {
-    clear: [...IDS, ...EYE_IDS, ...RING_IDS],
-    alarms: [...alarmsOf(s, now, phone, null, typeof force === 'number').notifications, ...ringAlarms(s, now)].map((n) => ({ id: n.id, title: n.title, body: n.body, at: n.schedule.at.getTime(), sound: n.sound, ...(n.threadIdentifier ? { thread: n.threadIdentifier } : {}) })),
-  },
+  ring: ringOf(s, now, phone, typeof force === 'number'),
   glance: shownOf(s, now, phone, null, typeof force === 'number' ? force : null)?.show ?? null,
 })
 

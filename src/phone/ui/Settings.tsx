@@ -27,6 +27,7 @@ import { ScopedRow, useScopes } from './ScopedRow'
 import { SetUp } from './Setup'
 import { useAllowed } from '../allowed'
 import { signedInDemo } from '../signedin'
+import { OutsideApp } from './OutsideApp'
 import { SignedIn } from './SignedIn'
 import { SilentRow } from './Silent'
 
@@ -65,6 +66,7 @@ export function Settings({ inSheet = false, openChores }: { inSheet?: boolean; o
       <TextSize />
       <ThisBrowser />
       <Siri />
+      <OutsideApp />
       <Reminders />
       <Chores open={openChores} />
       <EyeBreaks />

@@ -20,7 +20,12 @@ enum DeskActivity {
             for extra in running.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
             await first.update(content)
         } else {
-            _ = try Activity.request(attributes: DeskAttributes(), content: content, pushType: nil)
+            // With a token of its own the server keeps it true (PushToken.swift). A build that may not have pushes puts it up without.
+            do {
+                _ = try Activity.request(attributes: DeskAttributes(), content: content, pushType: .token)
+            } catch {
+                _ = try Activity.request(attributes: DeskAttributes(), content: content, pushType: nil)
+            }
         }
         return true
     }

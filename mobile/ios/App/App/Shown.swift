@@ -64,7 +64,7 @@ struct DeskShown: Codable, Hashable, Sendable {
 }
 
 /// What the widgets and the share sheet go by.
-struct WidgetFile: Codable, Sendable {
+struct WidgetFile: Codable, Hashable, Sendable {
     struct Task: Codable, Hashable, Sendable, Identifiable {
         let id: String
         let title: String
@@ -74,7 +74,7 @@ struct WidgetFile: Codable, Sendable {
         /// From here on it is late.
         var due: Double?
     }
-    struct Day: Codable, Sendable {
+    struct Day: Codable, Hashable, Sendable {
         /// The day's first moment.
         let from: Double
         let tasks: [Task]

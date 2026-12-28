@@ -4,6 +4,7 @@ import { EYE_IDS, IDS, NO_PLAN, planned } from './alarms'
 import type { PhoneEngine } from './engine'
 import { forced, onForce } from './force'
 import { native } from './platform'
+import { onAgain } from './pocket'
 import { setAhead } from './ahead'
 
 // The phone rings at every block end while it sits locked. The app cannot run then, so what will ring is worked out
@@ -42,6 +43,11 @@ export function startAlarms(engine: PhoneEngine): void {
   const look = () => void scheduleAlarms(engine.state, engine.deviceId, !engine.scratch)
   engine.on(look)
   onForce(look)
+  // Set by the native part while this page was closed: all of them once more.
+  onAgain(() => {
+    plan = { ...plan, key: '' }
+    look()
+  })
   setInterval(look, 60_000)
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && look())
   look()

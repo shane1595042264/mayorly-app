@@ -2,6 +2,7 @@ import { App as CapApp } from '@capacitor/app'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { PhoneEngine } from './engine'
 import { native, readText, removeFile, writeJson } from './platform'
+import { onAgain } from './pocket'
 import { widgetsOf } from './widgets'
 
 // What the page and the parts of Mayorly outside it have between them (KeptPlugin.swift, Kept.swift): the sign-in and the
@@ -161,9 +162,15 @@ const opened = (o: Opened) => (opens ? opens(o) : void (asked = o))
 export function startWidgets(engine: PhoneEngine): void {
   if (!here() || engine.scratch) return
   // Behind a locked screen the server may have moved the desk, and the native part changed the widgets then (SiriDesk.swift).
-  const moved = () => engine.state.pushes?.siri ?? ''
+  // So it may have while this page was closed (pocket.ts).
+  let again = 0
+  const moved = () => `${engine.state.pushes?.siri ?? ''} ${again}`
   const w = widgetWriter(() => JSON.stringify(widgetsOf(engine.state, Date.now(), engine.deviceId)), moved, (json) => Kept.widgets({ json }))
   engine.on(() => w.soon())
+  onAgain(() => {
+    again += 1
+    void w.now()
+  })
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? void w.now() : w.soon()))
   void w.now()
   // iOS holds the address back until somebody listens, so one that started Mayorly is heard too.

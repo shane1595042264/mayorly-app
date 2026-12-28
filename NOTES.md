@@ -4,6 +4,14 @@ The top section is what the app shows once per build, the first time that build 
 
 A line that is news on a phone as well ends in `<!-- phone -->`, or in `<!-- phone: other words -->` where the phone needs its own; a line that is nothing else is for phones alone, and a section's title can have its own words too. The phone's card shows those lines and no others, each once.
 
+## The iPhone with Mayorly closed
+
+- What rings on the iPhone, its widgets and its lock screen follow what you change on a computer, without Mayorly being opened there. <!-- phone: What rings here, the widgets and the lock screen follow what you change on a computer, without Mayorly being opened. iOS decides how often it may look. -->
+- <!-- phone: Capture, Timer and Start today can be put in Control Center, on the lock screen or on the Action button, from iOS 18 on. -->
+- <!-- phone: The first task in the wide Today widget has a Start button. -->
+- <!-- phone: Your open tasks are in the iPhone's own search, and a tap opens the task. Settings, Outside the app, turns that off. -->
+- <!-- phone: A reminder set again after you talked to Siri keeps its Start, Done and In 10 minutes buttons. -->
+
 ## Shared, and all of it on the phone
 
 - Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Press S on a ledger. <!-- phone: Share a ledger by a link: the groceries, seen and helped with by whoever you send it to, in any browser, with no account and nothing to install. Open a ledger and tap Share. -->

@@ -110,7 +110,9 @@ public class KeptPlugin: CAPPlugin, CAPBridgedPlugin {
         Self.share()
         do {
             try Self.moveIn()
-            if try Kept.put(Kept.widgets, Data(json.utf8)) { WidgetCenter.shared.reloadAllTimelines() }
+            if try Kept.put(Kept.widgets, Data(json.utf8)) {
+                if #available(iOS 17.0, *) { SiriDesk.drawAnew() } else { WidgetCenter.shared.reloadAllTimelines() }
+            }
             call.resolve()
         } catch {
             call.reject("\(error)")

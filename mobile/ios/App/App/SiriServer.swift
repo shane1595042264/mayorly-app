@@ -55,6 +55,14 @@ struct SiriAnswer: Decodable, Sendable {
         let at: Double
         let sound: String
         let thread: String?
+        /// Its buttons, by the name the page gave iOS for them, and what they are about (src/phone/rings.ts).
+        var action: String?
+        var extra: About?
+    }
+    struct About: Decodable, Sendable {
+        let kind: String
+        var of: String?
+        let when: Double
     }
     struct Ring: Decodable, Sendable {
         let clear: [Int]
@@ -147,6 +155,8 @@ extension SiriAnswer.Alarm {
         content.sound = UNNotificationSound(named: UNNotificationSoundName("public/\(sound)"))
         content.interruptionLevel = .timeSensitive
         if let thread { content.threadIdentifier = thread }
+        if let action { content.categoryIdentifier = action }
+        if let extra { content.userInfo["cap_extra"] = ["kind": extra.kind, "when": extra.when].merging(extra.of.map { ["of": $0] } ?? [:]) { $1 } }
         let after = max(1, at / 1000 - Date().timeIntervalSince1970)
         return UNNotificationRequest(identifier: String(id), content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false))
     }
